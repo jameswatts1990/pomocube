@@ -1,0 +1,716 @@
+#include "BoardHardware.h"
+
+#include <driver/rtc_io.h>
+#include <esp_sleep.h>
+#include <math.h>
+
+namespace {
+constexpr uint8_t QMI_WHO_AM_I = 0x00;
+constexpr uint8_t QMI_CTRL1 = 0x02;
+constexpr uint8_t QMI_CTRL2 = 0x03;
+constexpr uint8_t QMI_CTRL3 = 0x04;
+constexpr uint8_t QMI_CTRL7 = 0x08;
+constexpr uint8_t QMI_AX_L = 0x35;
+constexpr uint8_t QMI_RESET = 0x60;
+constexpr uint8_t QMI_ID = 0x05;
+constexpr uint32_t IMU_INTERVAL_MS = 40;
+constexpr uint32_t TOUCH_EVENT_DEBOUNCE_MS = 220;
+constexpr uint32_t TOUCH_RETRY_MS = 2000;
+// The CST816S keeps re-reporting a held finger for as long as it stays down,
+// so a touch is only over once its event stream says so or goes quiet. The
+// idle fallback covers a lift interrupt that never arrived: without it a
+// dropped lift would latch the contact and swallow every later tap.
+constexpr uint32_t TOUCH_CONTACT_IDLE_MS = 500;
+// A press in the swipe band has its tap withheld until the gesture it might
+// become is settled, so the window must close while the driver still believes
+// the finger is down. If it did not, the idle fallback above would tear the
+// contact down first and the tap the owner made would never be delivered.
+static_assert(SWIPE_MAX_MS < TOUCH_CONTACT_IDLE_MS,
+              "the swipe window must close before the contact is torn down");
+constexpr uint8_t CST816_GESTURE_LONG_PRESS = 0x0C;
+// Bits 7:6 of register 0x03 carry the event type alongside the X high nibble.
+constexpr uint8_t CST816_EVENT_UP = 0x01;
+constexpr float ACCEL_ALPHA = 0.25f;
+
+// Time to cross the full 0-255 PWM range. Fading down happens on a timeout the
+// user did not ask for, so it is slow enough to sit at the edge of attention;
+// fading up answers a tap and has to feel immediate.
+constexpr uint32_t BRIGHTNESS_FADE_OUT_MS = 900;
+constexpr uint32_t BRIGHTNESS_FADE_IN_MS = 250;
+}
+
+bool BoardHardware::begin(const DeviceConfig& config) {
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
+    rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_TOUCH_INT));
+  }
+
+  // Hold the backlight dark until the panel has been cleared: neither the
+  // GC9A01's GRAM nor a freshly allocated framebuffer is zeroed, so raising it
+  // any earlier shows a block of noise while Wi-Fi is still coming up.
+  pinMode(PIN_LCD_BL, OUTPUT);
+  ledcAttach(PIN_LCD_BL, 5000, 8);
+  setBrightnessImmediate(0);
+
+  bus_ = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCLK,
+                              PIN_LCD_MOSI, PIN_LCD_MISO);
+  panel_ = new Arduino_GC9A01(bus_, PIN_LCD_RST, 0, true);
+  if (!panel_ || !panel_->begin(80000000)) return false;
+  panel_->fillScreen(C_BLACK);
+
+  // Draw through a back buffer so a repaint reaches the glass as one blit
+  // instead of a visible clear-then-redraw. An 8-bit indexed buffer costs
+  // 57,600 B where a 16-bit one needs 115,200 B; the UI paints from a fixed
+  // palette of well under the 256 entries the index holds, so nothing is lost,
+  // and the reference board reports no PSRAM (see README) which makes the
+  // smaller buffer the difference between a comfortable and a marginal heap.
+  canvas_ = new Arduino_Canvas_Indexed(240, 240, panel_);
+  if (canvas_ && canvas_->begin(GFX_SKIP_OUTPUT_BEGIN)) {
+    display_ = canvas_;
+    display_->fillScreen(C_BLACK);
+  } else {
+    // A unit too short of heap stays fully usable, it just repaints straight
+    // to the panel the way it always did.
+    delete canvas_;
+    canvas_ = nullptr;
+    display_ = panel_;
+  }
+  Serial.printf("[display] buffered=%s heap=%lu\n", canvas_ ? "yes" : "no",
+                static_cast<unsigned long>(ESP.getFreeHeap()));
+  setBrightnessImmediate(config.activeBrightness);
+
+  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
+  touchAvailable_ = beginTouch();
+  imuAvailable_ = beginImu();
+  analogReadResolution(12);
+  // Stated rather than inherited. The cell reaches the pin through a 200k/100k
+  // divider, so a full 4.2 V arrives as 1.4 V and needs the widest attenuation
+  // to sit inside the ADC's range; the core happens to default to it today, but
+  // a default that moved would silently clip the top of the gauge.
+  analogSetPinAttenuation(PIN_BATTERY_ADC, ADC_11db);
+
+  Serial.printf("[hardware] touch=%s imu=%s imuAddress=0x%02X\n",
+                touchAvailable_ ? "ok" : "missing",
+                imuAvailable_ ? "ok" : "missing", imuAddress_);
+  return true;
+}
+
+bool BoardHardware::i2cRead(uint8_t address, uint8_t reg, uint8_t* output,
+                            size_t length) {
+  Wire.beginTransmission(address);
+  Wire.write(reg);
+  // Both onboard I2C devices are read this way in Waveshare's reference code:
+  // finish the register-address write with STOP, then issue the read request.
+  if (Wire.endTransmission(true) != 0) return false;
+  if (Wire.requestFrom(static_cast<int>(address), static_cast<int>(length)) != length) {
+    return false;
+  }
+  for (size_t i = 0; i < length; ++i) output[i] = Wire.read();
+  return true;
+}
+
+bool BoardHardware::i2cWrite(uint8_t address, uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(address);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
+}
+
+bool BoardHardware::beginTouch() {
+  detachInterrupt(PIN_TOUCH_INT);
+  pinMode(PIN_TOUCH_INT, INPUT);
+  pinMode(PIN_TOUCH_RST, OUTPUT);
+  // Waveshare/CST816S reference reset sequence.
+  digitalWrite(PIN_TOUCH_RST, HIGH);
+  delay(50);
+  digitalWrite(PIN_TOUCH_RST, LOW);
+  delay(5);
+  digitalWrite(PIN_TOUCH_RST, HIGH);
+  delay(50);
+
+  uint8_t versionInfo[3]{};
+  if (!i2cRead(CST816S_ADDRESS, 0xA7, versionInfo, sizeof(versionInfo))) {
+    touchInputArmed_ = false;
+    return false;
+  }
+
+  touchInterruptPending_ = false;
+  touchReadFailures_ = 0;
+  // The controller has just been reset, so whatever finger the driver thought
+  // was on the glass is gone along with any gesture it was part way through.
+  contact_ = Contact::None;
+  touchInputArmed_ = true;
+  attachInterruptArg(PIN_TOUCH_INT, touchInterruptThunk, this, RISING);
+  Serial.printf("[touch] ready chip=0x%02X project=0x%02X fw=0x%02X\n",
+                versionInfo[0], versionInfo[1], versionInfo[2]);
+  return true;
+}
+
+void IRAM_ATTR BoardHardware::touchInterruptThunk(void* argument) {
+  static_cast<BoardHardware*>(argument)->touchInterruptPending_ = true;
+}
+
+bool BoardHardware::beginImu() {
+  uint8_t id = 0;
+  for (uint8_t address : {QMI8658_ADDRESS_HIGH, QMI8658_ADDRESS_LOW}) {
+    if (i2cRead(address, QMI_WHO_AM_I, &id, 1) && id == QMI_ID) {
+      imuAddress_ = address;
+      break;
+    }
+  }
+  if (imuAddress_ == 0) return false;
+
+  // Datasheet/Waveshare sequence: reset, address auto-increment, 2 g accel at
+  // 125 Hz, 256 dps gyro at 125 Hz, then enable accelerometer and gyro.
+  i2cWrite(imuAddress_, QMI_RESET, 0xB0);
+  delay(20);
+  const bool ok = i2cWrite(imuAddress_, QMI_CTRL1, 0x60) &&
+                  i2cWrite(imuAddress_, QMI_CTRL2, 0x06) &&
+                  i2cWrite(imuAddress_, QMI_CTRL3, 0x46) &&
+                  i2cWrite(imuAddress_, QMI_CTRL7, 0x03);
+  delay(20);
+  return ok;
+}
+
+bool BoardHardware::readImu(float& ax, float& ay, float& az, float& gyroDps) {
+  uint8_t raw[12];
+  if (!i2cRead(imuAddress_, QMI_AX_L, raw, sizeof(raw))) return false;
+  const int16_t values[6] = {
+      static_cast<int16_t>((raw[1] << 8) | raw[0]),
+      static_cast<int16_t>((raw[3] << 8) | raw[2]),
+      static_cast<int16_t>((raw[5] << 8) | raw[4]),
+      static_cast<int16_t>((raw[7] << 8) | raw[6]),
+      static_cast<int16_t>((raw[9] << 8) | raw[8]),
+      static_cast<int16_t>((raw[11] << 8) | raw[10])};
+  ax = values[0] / 16384.0f;
+  ay = values[1] / 16384.0f;
+  az = values[2] / 16384.0f;
+  const float gx = values[3] / 128.0f;
+  const float gy = values[4] / 128.0f;
+  const float gz = values[5] / 128.0f;
+  gyroDps = sqrtf(gx * gx + gy * gy + gz * gz);
+  return true;
+}
+
+uint8_t BoardHardware::sideForAxis(int8_t axis, const DeviceConfig& config) const {
+  for (uint8_t i = 0; i < 5; ++i) {
+    if (config.sideAxis[i] == axis) return i + 1;
+  }
+  return 0;
+}
+
+OrientationSample BoardHardware::pollOrientation(uint32_t now,
+                                                  const DeviceConfig& config) {
+  if (!imuAvailable_ || !elapsedMs(now, lastImuRead_, IMU_INTERVAL_MS)) {
+    return orientation_;
+  }
+  lastImuRead_ = now;
+
+  float ax, ay, az, gyro;
+  if (!readImu(ax, ay, az, gyro)) {
+    orientation_.sensorAvailable = false;
+    orientation_.moving = true;
+    orientation_.stable = false;
+    orientation_.dominantAxis = 0;
+    orientation_.side = 0;
+    axisStable_ = false;
+    return orientation_;
+  }
+
+  if (!orientation_.sensorAvailable) {
+    filteredAx_ = ax;
+    filteredAy_ = ay;
+    filteredAz_ = az;
+  } else {
+    filteredAx_ += ACCEL_ALPHA * (ax - filteredAx_);
+    filteredAy_ += ACCEL_ALPHA * (ay - filteredAy_);
+    filteredAz_ += ACCEL_ALPHA * (az - filteredAz_);
+  }
+
+  orientation_.sensorAvailable = true;
+  orientation_.ax = filteredAx_;
+  orientation_.ay = filteredAy_;
+  orientation_.az = filteredAz_;
+  orientation_.gyroDps = gyro;
+
+  const float magnitude = sqrtf(filteredAx_ * filteredAx_ +
+                                filteredAy_ * filteredAy_ +
+                                filteredAz_ * filteredAz_);
+  const bool gravityReadable = isfinite(magnitude) && magnitude > 0.12f;
+  orientation_.moving = !gravityReadable || gyro > 80.0f;
+  if (orientation_.moving) {
+    orientation_.stable = false;
+    orientation_.side = 0;
+    orientation_.dominantAxis = 0;
+    candidateAxis_ = 0;
+    axisStable_ = false;
+    return orientation_;
+  }
+
+  // Calibration is interested in direction, not the sensor's exact 1 g scale.
+  // Normalising here tolerates board-to-board gain error and avoids rejecting a
+  // perfectly still cube forever because its reported magnitude is not 1.00 g.
+  const int8_t axis = dominantAxis(filteredAx_ / magnitude,
+                                   filteredAy_ / magnitude,
+                                   filteredAz_ / magnitude, 0.68f);
+  orientation_.dominantAxis = axis;
+  if (axis == 0) {
+    orientation_.stable = false;
+    orientation_.side = 0;
+    candidateAxis_ = 0;
+    axisStable_ = false;
+    return orientation_;
+  }
+
+  if (candidateAxis_ != axis) {
+    candidateAxis_ = axis;
+    candidateSince_ = now;
+    axisStable_ = false;
+    orientation_.stable = false;
+    orientation_.side = 0;
+  } else if (elapsedMs(now, candidateSince_, config.stableOrientationMs)) {
+    axisStable_ = true;
+    orientation_.side = sideForAxis(axis, config);
+    orientation_.stable = orientation_.side != 0;
+  }
+  return orientation_;
+}
+
+void BoardHardware::transformTouch(uint16_t rawX, uint16_t rawY,
+                                   uint16_t& x, uint16_t& y) const {
+  if (rawX > 239) rawX = 239;
+  if (rawY > 239) rawY = 239;
+  // Glass coordinates to canvas coordinates. The mapping and its inverse live
+  // in CoreLogic.h, where the host tests assert they compose to the identity:
+  // this used to apply the forward rotation instead of the inverse, which put
+  // every tap 180 degrees out whenever the cube rested on side 1 or side 3.
+  x = panelToCanvasX(rawX, rawY, rotation_);
+  y = panelToCanvasY(rawX, rawY, rotation_);
+}
+
+TouchEvent BoardHardware::pollTouch(uint32_t now) {
+  TouchEvent event;
+  if (!touchAvailable_) {
+    if (elapsedMs(now, lastTouchRetry_, TOUCH_RETRY_MS)) {
+      lastTouchRetry_ = now;
+      touchAvailable_ = beginTouch();
+      if (touchAvailable_) {
+        Serial.println("[touch] controller recovered");
+      } else {
+        Serial.println("[touch] controller retry failed");
+      }
+    }
+    return event;
+  }
+
+  bool pending = false;
+  noInterrupts();
+  pending = touchInterruptPending_;
+  touchInterruptPending_ = false;
+  interrupts();
+  if (!pending) {
+    // A withheld tap has to be released even when no further report arrives -
+    // a finger held perfectly still may stop generating them, and a lost lift
+    // interrupt certainly does. Without this the one press the owner made
+    // would be swallowed by the teardown below. This is the only path that
+    // returns an event without an I2C read, so the coordinates it carries are
+    // the stored origin rather than a fresh reading.
+    if (contact_ == Contact::Deferred &&
+        elapsedMs(now, contactStartedAt_, SWIPE_MAX_MS)) {
+      releaseDeferredTap(event);
+    }
+    // No further reports means the finger is off the glass even if the lift
+    // itself was never delivered.
+    if (contact_ != Contact::None &&
+        elapsedMs(now, lastTouchEventAt_, TOUCH_CONTACT_IDLE_MS)) {
+      contact_ = Contact::None;
+    }
+    return event;
+  }
+
+  // Register 0x01 returns gesture, point count, event/X high, X low,
+  // Y high, and Y low, matching Waveshare's official CST816S driver.
+  uint8_t raw[6];
+  if (!i2cRead(CST816S_ADDRESS, 0x01, raw, sizeof(raw))) {
+    if (++touchReadFailures_ >= 3) {
+      detachInterrupt(PIN_TOUCH_INT);
+      touchAvailable_ = false;
+      touchInputArmed_ = false;
+      lastTouchRetry_ = now;
+      Serial.println("[touch] repeated read failure; resetting controller");
+    }
+    return event;
+  }
+  touchReadFailures_ = 0;
+  const uint8_t gesture = raw[0];
+  const uint8_t pointCount = raw[1] & 0x0F;
+  const uint8_t eventType = raw[2] >> 6;
+  const uint16_t rawX = ((raw[2] & 0x0F) << 8) | raw[3];
+  const uint16_t rawY = ((raw[4] & 0x0F) << 8) | raw[5];
+  lastTouchEventAt_ = now;
+
+  // One gesture per touch: report it on the report that qualifies and then stay
+  // silent until the finger lifts, so holding still cannot repeat the gesture or
+  // turn the eventual lift into a tap. A lift is also an UP event carrying a
+  // point count, which the old long-press latch did not accept - so it held for
+  // the full idle timeout after such a lift and swallowed the next quick tap.
+  if (contact_ == Contact::Spent) {
+    if (pointCount == 0 || eventType == CST816_EVENT_UP) {
+      contact_ = Contact::None;
+    }
+    return event;
+  }
+
+  // The controller interrupts on the lift as well as on the press, and the
+  // lift report carries no usable coordinate. Treating it as a second tap
+  // fired two UI actions from one finger: the press opened the start-session
+  // confirmation and the lift answered it on the spot, so the confirmation
+  // vanished before it could be read and no session could ever be started.
+  // The lift is not an input; it just re-arms the next press - with one
+  // exception, because a lift is precisely the proof that a withheld press was
+  // a tap after all and never became a swipe.
+  if (pointCount == 0 || eventType == CST816_EVENT_UP) {
+    if (contact_ == Contact::Deferred) releaseDeferredTap(event);
+    contact_ = Contact::None;
+    return event;
+  }
+  if (pointCount > 1 || rawX >= 240 || rawY >= 240) return event;
+
+  transformTouch(rawX, rawY, event.x, event.y);
+  if (gesture == CST816_GESTURE_LONG_PRESS) {
+    // A finger that dawdles in the band without covering the travel becomes a
+    // long press instead, and the menu's gesture wins: the swipe dies with it,
+    // and so does the tap it was holding back, because a hold was never a tap.
+    contact_ = Contact::Spent;
+    event.gesture = TouchGesture::LongPress;
+    return event;
+  }
+
+  // Contact reports repeat for as long as the finger rests on the glass, so the
+  // tap belongs to the first report of a touch and the rest are the same press
+  // still in progress - which also makes them the only reports that can carry
+  // any travel.
+  if (contact_ != Contact::None) {
+    if (contact_ != Contact::Deferred) return event;
+    // Abandon the finger rather than measure across two frames. The origin was
+    // captured under one panel turn and this point read under another, so dy is
+    // 90 degrees out and reads as dx - the rotation inverse bug's shape, one
+    // call site earlier. It is reachable: a firm swipe can nudge the cube enough
+    // to park the timer in MovingPaused, which follows gravity on every pass.
+    // A disarm mid-contact goes the same way, and the withheld tap is dropped
+    // rather than released, because the screen it would be dispatched against is
+    // no longer the one the finger landed on.
+    if (rotation_ != contactRotation_ || !swipeEdgeArmed(contactEdge_)) {
+      contact_ = Contact::Spent;
+      return event;
+    }
+    switch (classifySwipe(contactEdge_, static_cast<int16_t>(contactOriginX_),
+                          static_cast<int16_t>(contactOriginY_),
+                          static_cast<int16_t>(event.x),
+                          static_cast<int16_t>(event.y),
+                          now - contactStartedAt_)) {
+      case SwipeState::Recognised:
+        contact_ = Contact::Spent;
+        // The band the finger started in names the gesture: down from the top,
+        // up from the bottom, and either way across the middle. classifySwipe()
+        // has already refused the opposite travel for the two rims, so they have
+        // no direction left to read; the middle has both, and reads it from the
+        // origin the classifier just approved rather than from a later point.
+        event.gesture =
+            contactEdge_ == SwipeEdge::Middle
+                ? (swipeWentRight(static_cast<int16_t>(contactOriginX_),
+                                  static_cast<int16_t>(event.x))
+                       ? TouchGesture::SwipeRight
+                       : TouchGesture::SwipeLeft)
+            : contactEdge_ == SwipeEdge::Bottom ? TouchGesture::SwipeUp
+                                                : TouchGesture::SwipeDown;
+        break;
+      case SwipeState::Abandoned:
+        releaseDeferredTap(event);
+        break;
+      case SwipeState::Watching:
+        break;
+    }
+    return event;
+  }
+
+  contactOriginX_ = event.x;
+  contactOriginY_ = event.y;
+  contactStartedAt_ = now;
+  contactRotation_ = rotation_;
+
+  // The contact itself is reported whether or not it carries an action: waking
+  // from dim standby and the idle clocks are about a finger arriving, not about
+  // what it eventually turns out to mean.
+  event.pressed = true;
+
+  // The debounce decision stays here, on the first contact, so a withheld tap
+  // has exactly the semantics a delivered one would have had and only its
+  // delivery moves.
+  if (!elapsedMs(now, lastTapAt_, TOUCH_EVENT_DEBOUNCE_MS)) {
+    contact_ = Contact::Tapped;
+    return event;
+  }
+  lastTapAt_ = now;
+
+  // A press that lands in an armed swipe band has its tap WITHHELD rather than
+  // delivered and then undone. Undoing it was the obvious alternative - the long
+  // press already reaches back through preTapState_ - but a tap on a running
+  // timer pauses it, and a pause is not free to take back. It puts the coral
+  // paused face on the glass for the 40-200 ms until the travel is covered,
+  // which is a frame of the wrong screen; and updateSession() credits nothing
+  // while the state is not a timing one, so time already worked would be lost
+  // rather than deferred and every glance would quietly shave a fraction of a
+  // second off an honest count. Withholding costs the tap up to SWIPE_MAX_MS of
+  // latency in the two bands of the three running-timer screens and changes
+  // nothing anywhere else - those screens draw no control in either band, so
+  // there is nothing under a withheld press but the tap-to-pause the delay
+  // applies to.
+  contactEdge_ = armedEdgeAt(static_cast<int16_t>(event.y));
+  if (contactEdge_ != SwipeEdge::None) {
+    contact_ = Contact::Deferred;
+    return event;
+  }
+  contact_ = Contact::Tapped;
+  event.gesture = TouchGesture::Tap;
+  return event;
+}
+
+// The band a press landed in, but only if that band's gesture is on offer. An
+// unarmed band is not a band: its presses are ordinary taps, delivered on
+// contact like every other press on every other screen.
+SwipeEdge BoardHardware::armedEdgeAt(int16_t y) const {
+  const SwipeEdge edge = swipeEdgeAt(y);
+  return swipeEdgeArmed(edge) ? edge : SwipeEdge::None;
+}
+
+bool BoardHardware::swipeEdgeArmed(SwipeEdge edge) const {
+  return edge == SwipeEdge::Top      ? swipeTopArmed_
+         : edge == SwipeEdge::Bottom ? swipeBottomArmed_
+         : edge == SwipeEdge::Middle ? swipeSideArmed_
+                                     : false;
+}
+
+// The withheld tap, delivered at the moment the swipe it might have become is
+// ruled out. The coordinates are the ORIGIN rather than the point that ruled it
+// out: where the finger landed is what the owner aimed at, and by now it may
+// have wandered most of a fingertip away from it.
+void BoardHardware::releaseDeferredTap(TouchEvent& event) {
+  event.gesture = TouchGesture::Tap;
+  event.x = contactOriginX_;
+  event.y = contactOriginY_;
+  contact_ = Contact::Tapped;
+}
+
+void BoardHardware::setRotation(uint8_t rotation) {
+  rotation &= 0x03;
+  if (rotation_ == rotation) return;
+  rotation_ = rotation;
+  // The rotation stays on the panel's MADCTL rather than on the back buffer:
+  // flush() blits the buffer whole at its native orientation, so leaving the
+  // transform in hardware keeps transformTouch() below correct unchanged.
+  panel_->setRotation(rotation_);
+}
+
+void BoardHardware::flushDisplay() {
+  // Arduino_GFX::flush() is an empty virtual, so this is also correct on the
+  // unbuffered fallback path where display_ is the panel itself.
+  display_->flush();
+}
+
+void BoardHardware::setBrightness(uint8_t brightness) {
+  brightnessTarget_ = brightness;
+}
+
+void BoardHardware::setBrightnessImmediate(uint8_t brightness) {
+  brightness_ = brightnessTarget_ = brightness;
+  ledcWrite(PIN_LCD_BL, brightness_);
+}
+
+void BoardHardware::updateBrightness(uint32_t now) {
+  if (brightness_ == brightnessTarget_) {
+    lastBrightnessStepAt_ = now;
+    return;
+  }
+
+  // Step by however many PWM counts the elapsed time has earned rather than by
+  // one per call: the loop period varies with Wi-Fi and render work, and a
+  // fade tied to it would visibly change speed.
+  const bool fadingUp = brightnessTarget_ > brightness_;
+  const uint32_t span = fadingUp ? BRIGHTNESS_FADE_IN_MS : BRIGHTNESS_FADE_OUT_MS;
+  const uint32_t elapsed = now - lastBrightnessStepAt_;
+  uint32_t earned = (elapsed * 255UL) / span;
+  if (earned == 0) return;  // Let the remainder accumulate for the next pass.
+  if (earned > 255UL) earned = 255UL;
+  int32_t steps = static_cast<int32_t>(earned);
+  lastBrightnessStepAt_ = now;
+
+  const int32_t remaining = fadingUp
+                                ? static_cast<int32_t>(brightnessTarget_) -
+                                      static_cast<int32_t>(brightness_)
+                                : static_cast<int32_t>(brightness_) -
+                                      static_cast<int32_t>(brightnessTarget_);
+  if (steps > remaining) steps = remaining;
+  brightness_ = static_cast<uint8_t>(static_cast<int32_t>(brightness_) +
+                                     (fadingUp ? steps : -steps));
+  ledcWrite(PIN_LCD_BL, brightness_);
+}
+
+uint16_t BoardHardware::sampleBatteryMillivolts() {
+  uint16_t reads[BATTERY_SAMPLE_READS];
+  for (uint8_t i = 0; i < BATTERY_SAMPLE_READS; ++i) {
+    // analogReadMilliVolts(), not analogRead() scaled by 3.3/4096. Waveshare's
+    // reference formula is the latter, and the divider it assumes is right -
+    // 200k over 100k, so three times what the pin sees. What is not right is
+    // the reference it assumes: the ESP32-S3's is nominally 1100 mV but is
+    // documented as varying from 1000 to 1200 mV between chips, so the linear
+    // form can be some nine per cent out. On a 4.0 V cell that is 0.36 V of
+    // error against a curve whose whole useful span is under a volt - enough on
+    // its own to put the gauge tens of points wrong on a particular board.
+    // analogReadMilliVolts() applies the factory eFuse calibration instead.
+    reads[i] = static_cast<uint16_t>(analogReadMilliVolts(PIN_BATTERY_ADC) * 3);
+  }
+  return medianMillivolts(reads, BATTERY_SAMPLE_READS);
+}
+
+uint16_t BoardHardware::estimateBatteryMinutes(uint32_t now) const {
+  // Walked from the head rather than from index 0. The head always points at
+  // either the next empty slot or, once the ring has wrapped at least once,
+  // the oldest occupied one about to be overwritten - so one lap from there,
+  // keeping only the occupied slots, visits them oldest first for free.
+  // Reasoning about which slot is eldest by comparing indices, the way the
+  // two-point form used to, is exactly the sort of arithmetic that survives
+  // review and then fails at the wrap; a fixed walk order needs none of it.
+  uint32_t ages[BATTERY_ESTIMATE_MAX_POINTS];
+  uint8_t percents[BATTERY_ESTIMATE_MAX_POINTS];
+  uint8_t count = 0;
+  for (uint8_t i = 0; i < BATTERY_HISTORY_SLOTS; ++i) {
+    const uint8_t slot =
+        static_cast<uint8_t>((batteryHistoryHead_ + i) % BATTERY_HISTORY_SLOTS);
+    if (!batteryHistory_[slot].used) continue;
+    ages[count] = batteryHistory_[slot].at;
+    percents[count] = batteryHistory_[slot].percent;
+    ++count;
+  }
+  // The live reading, newer than the last stored anchor by up to one history
+  // interval - appended rather than waited for, so the estimate always uses
+  // the most current figure the owner is actually looking at.
+  ages[count] = now;
+  percents[count] = battery_.percent;
+  ++count;
+  return batteryMinutesRemainingFromHistory(ages, percents, count,
+                                            battery_.percent);
+}
+
+void BoardHardware::resetBatteryEstimate(uint32_t now) {
+  for (uint8_t i = 0; i < BATTERY_HISTORY_SLOTS; ++i) {
+    batteryHistory_[i].used = false;
+  }
+  batteryHistoryHead_ = 0;
+  // Backdated a whole interval so the first anchor lands on the very next
+  // sample. Left at now, the ring would sit empty for five minutes and the
+  // window would start five minutes short of where the owner thinks it did.
+  lastBatteryHistoryAt_ = now - BATTERY_HISTORY_INTERVAL_MS;
+  battery_.minutesRemaining = 0;
+}
+
+void BoardHardware::updateBattery(uint32_t now) {
+  if (battery_.valid &&
+      !elapsedMs(now, lastBatterySampleAt_, BATTERY_SAMPLE_INTERVAL_MS)) {
+    return;
+  }
+  lastBatterySampleAt_ = now;
+
+  const uint16_t sample = sampleBatteryMillivolts();
+  // Transmit sag, not charge leaving. Dropped rather than averaged in: the
+  // radio's peak is around 120 mA and the dip it puts in the cell is both large
+  // and brief, so a filter slow enough to absorb it would be too slow to notice
+  // a charger. But a rejection that has stood for BATTERY_STUCK_MS is refused
+  // anyway: see batterySampleUsable() for why a filter must never be allowed to
+  // out-argue every sample that disagrees with it forever.
+  const uint32_t sinceAccepted = now - lastBatteryAcceptedAt_;
+  if (!batterySampleUsable(batteryScaled_, sample, battery_.valid,
+                           sinceAccepted)) {
+    return;
+  }
+  const bool stuck = batteryShouldReseed(battery_.valid, sinceAccepted);
+  if (stuck && battery_.valid) {
+    // Not the first-ever sample - a recovery from one that had been stuck long
+    // enough to distrust. Said once, because it means the reading on the glass
+    // has been wrong, possibly for a while, and there is otherwise nothing in
+    // the log that would ever say so.
+    Serial.printf(
+        "[battery] gauge stuck %lu ms; was %u mV, resampling at %u mV\n",
+        static_cast<unsigned long>(sinceAccepted),
+        batteryFilteredMillivolts(batteryScaled_), sample);
+  }
+  lastBatteryAcceptedAt_ = now;
+
+  if (stuck) {
+    // Reseeded rather than filtered a step at a time: the filter's own history
+    // is what is wrong here, whether this is the very first sample or a
+    // recovery, and a sixty-fourth-at-a-time nudge would spend minutes closing
+    // a gap that is already known.
+    batteryScaled_ = batteryScaled(sample);
+    batteryChargeReferenceMv_ = sample;
+    batteryChargeReferenceAt_ = now;
+    resetBatteryEstimate(now);
+  } else {
+    batteryScaled_ = batteryFilterStep(batteryScaled_, sample);
+  }
+
+  const uint16_t filtered = batteryFilteredMillivolts(batteryScaled_);
+  if (filtered <= batteryChargeReferenceMv_) {
+    batteryChargeReferenceMv_ = filtered;
+    batteryChargeReferenceAt_ = now;
+  }
+  const bool charging = batteryChargingInferred(
+      filtered, batteryChargeReferenceMv_, now - batteryChargeReferenceAt_);
+
+  const uint8_t measured = batteryPercentFor(filtered);
+  battery_.percent = batteryDisplayPercent(battery_.percent, measured, charging,
+                                           battery_.valid);
+  battery_.millivolts = filtered;
+  // A slope measured across a charge describes nothing about the discharge that
+  // follows it, and vice versa. Either edge throws the window away.
+  if (charging != battery_.charging) resetBatteryEstimate(now);
+  battery_.charging = charging;
+  battery_.valid = true;
+
+  if (!charging &&
+      elapsedMs(now, lastBatteryHistoryAt_, BATTERY_HISTORY_INTERVAL_MS)) {
+    lastBatteryHistoryAt_ = now;
+    batteryHistory_[batteryHistoryHead_] =
+        BatteryHistoryEntry{now, battery_.percent, true};
+    batteryHistoryHead_ =
+        static_cast<uint8_t>((batteryHistoryHead_ + 1) % BATTERY_HISTORY_SLOTS);
+  }
+  // Anchored on the held percent, which only ever falls, so the slope can never
+  // come out negative and the sentence can never lengthen while the cube sits
+  // there discharging.
+  battery_.minutesRemaining = charging ? 0 : estimateBatteryMinutes(now);
+}
+
+bool BoardHardware::enterDeepSleep() {
+  // CST816S deep-sleep (A5=3) only wakes through reset, so leave automatic
+  // standby enabled. A touch should pull INT low while the controller remains
+  // powered by the board's 3V3 rail.
+  i2cWrite(CST816S_ADDRESS, 0xFE, 0x00);
+  i2cWrite(CST816S_ADDRESS, 0xF9, 0x05);
+  delay(15);
+  if (digitalRead(PIN_TOUCH_INT) == LOW) {
+    Serial.println("[power] touch INT stuck low; refusing deep sleep");
+    return false;
+  }
+
+  const esp_err_t result = esp_sleep_enable_ext0_wakeup(
+      static_cast<gpio_num_t>(PIN_TOUCH_INT), 0);
+  if (result != ESP_OK) {
+    Serial.printf("[power] ext0 setup failed: %d\n", result);
+    return false;
+  }
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+  setBrightnessImmediate(0);
+  Serial.flush();
+  esp_deep_sleep_start();
+  return true;
+}

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Guards on how the on-device site assembles and serves a page.
+
+Every failure this file rejects was silent on hardware. The cube reports
+nothing, the serial log stays clean, and the owner is served a page that is
+merely missing most of itself - which is exactly what happened: the stylesheet
+was inlined into every response, the two largest pages needed a contiguous
+allocation the heap could not always meet, and Arduino's String operator+
+invalidates the whole accumulated temporary when a reallocation fails. Settings
+and Help arrived containing their footer timestamp and nothing else.
+
+So this checks the shape of the fix rather than the symptom:
+
+  1. The stylesheet is a single flash literal with balanced braces, and it is
+     served from its own cached route rather than pasted into each page.
+  2. Nothing assembles a page with a String operator+ chain. The whole document
+     goes out through sendPage(), in pieces, with += everywhere else.
+  3. pageHead() reserves at least the shell it then builds. The reserve that
+     drifted 3 KB short of the sheet is what made every page realloc on a
+     fragmented heap in the first place, and nothing noticed for months.
+  4. The stylesheet URL carries the firmware version, so an immutable cache
+     entry can never outlive the sheet it holds.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "ESP32_S3_Pomodoro" / "Connectivity.cpp"
+
+BACKSLASH = chr(92)
+
+
+def literal_text(lines):
+    """The concatenated content of the C string literals on these lines."""
+    out = []
+    for line in lines:
+        i, in_string, escaped = 0, False, False
+        while i < len(line):
+            char = line[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                    out.append(char)
+                elif char == BACKSLASH:
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+                else:
+                    out.append(char)
+            else:
+                if char == '"':
+                    in_string = True
+                elif char == "/" and line[i + 1:i + 2] == "/":
+                    break
+            i += 1
+    return "".join(out)
+
+
+def function_body(lines, signature):
+    """The lines of a top-level function, from its signature to its closing brace."""
+    for index, line in enumerate(lines):
+        if line.startswith(signature):
+            for end in range(index, len(lines)):
+                if lines[end] == "}":
+                    return lines[index:end + 1]
+            break
+    return None
+
+
+def main():
+    lines = SOURCE.read_text(encoding="utf-8").split("\n")
+    failures = []
+
+    # ---------------------------------------------------------------- the sheet
+    start = next((i for i, l in enumerate(lines)
+                  if l.startswith("static const char STYLESHEET[] =")), None)
+    if start is None:
+        print("FAIL: no STYLESHEET literal in Connectivity.cpp")
+        return 1
+    end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() == ";")
+    sheet = literal_text(lines[start + 1:end])
+
+    if not sheet:
+        failures.append("the STYLESHEET literal is empty")
+    if sheet.count("{") != sheet.count("}"):
+        failures.append(
+            "the stylesheet has %d '{' against %d '}' - a truncated rule takes "
+            "every rule after it down with it" % (sheet.count("{"), sheet.count("}")))
+    if "<style" in sheet or "</style" in sheet:
+        failures.append("the stylesheet contains a <style> tag; it is served as CSS")
+
+    # ------------------------------------------------------- how pages are sent
+    source = "\n".join(lines)
+
+    # A page is head + body + foot, sent as three writes. Any operator+ chain
+    # feeding a response is the failure mode this file exists to prevent: on a
+    # failed reallocation the temporary does not truncate, it empties.
+    for match in re.finditer(r'server_\.send\(\s*\d+\s*,\s*"text/html"\s*,\s*([^;]*);',
+                             source, re.S):
+        argument = match.group(1).strip()
+        if argument.startswith('""'):
+            continue  # sendPage() opening a streamed response
+        if "+" in argument:
+            failures.append(
+                "a text/html response is built with String operator+: %s"
+                % " ".join(argument.split())[:70])
+
+    if "sendPage(" not in source:
+        failures.append("sendPage() is gone; pages are being assembled whole again")
+
+    # ---------------------------------------------------------- the shell's own
+    head = function_body(lines, "String Connectivity::pageHead(")
+    nav = function_body(lines, "String Connectivity::navigation(")
+    if head is None or nav is None:
+        failures.append("pageHead() or navigation() not found")
+        shell = ""
+    else:
+        # The nav is appended to the same String inside pageHead(), so it is
+        # part of what the reserve has to cover. Measuring the head alone is how
+        # the old reserve came to sit 3 KB under what it was reserving for.
+        shell = literal_text(head) + literal_text(nav)
+        reserve = re.search(r"html\.reserve\((\d+)\)", "\n".join(head))
+        if not reserve:
+            failures.append("pageHead() no longer reserves before assembling")
+        elif int(reserve.group(1)) < len(shell):
+            failures.append(
+                "pageHead() reserves %s bytes for a shell of %d - every page "
+                "will reallocate" % (reserve.group(1), len(shell)))
+        if "STYLESHEET" in "\n".join(head):
+            failures.append("pageHead() inlines the stylesheet again")
+        if "/style.css?v=" not in shell:
+            failures.append(
+                "the stylesheet link carries no version; an immutable cache "
+                "entry would outlive the sheet it holds")
+
+    # ------------------------------------------------------------- the route
+    if 'server_.on("/style.css"' not in source:
+        failures.append("/style.css is not routed")
+    if "If-None-Match" not in source:
+        failures.append(
+            "If-None-Match is not collected, so the sheet can never answer 304")
+
+    if failures:
+        for failure in failures:
+            print("FAIL: %s" % failure)
+        return 1
+
+    print("stylesheet %d bytes in flash, %d rules, served from /style.css"
+          % (len(sheet), sheet.count("{")))
+    print("page shell %d bytes including the nav, streamed around the body"
+          % len(shell))
+    print("the web shell holds together")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

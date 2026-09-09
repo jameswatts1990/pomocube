@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Back to it</title>
+<style>
+  /* Mirrors Theme.h — see README. A running timer is the cube's calm ground, so
+     the pause page takes the same ink ground rather than paper. */
+  :root { --ground: #141916; --text: #f3f1eb; --muted: #aeb6af; --accent: #c9efe1; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: grid; place-items: center; text-align: center;
+    background: var(--ground); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 2rem;
+  }
+  .wrap { max-width: 26rem; }
+  .mark { width: .8rem; height: .8rem; border-radius: 50%; background: var(--accent);
+    margin: 0 auto 1.5rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .5rem; font-weight: 650; }
+  p { margin: 0 0 .5rem; color: var(--muted); }
+  .site { color: var(--text); }
+  .left { color: var(--accent); font-variant-numeric: tabular-nums; }
+  button { margin-top: 1.5rem; font: inherit; padding: .5rem 1.1rem;
+    border-radius: 9px; border: 1px solid var(--text); background: transparent;
+    color: var(--text); cursor: pointer; }
+  button[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="mark" aria-hidden="true"></div>
+  <h1>Back to it.</h1>
+  <p><span class="site" id="site">This site</span> is set aside while you focus.</p>
+  <p id="left" class="left"></p>
+  <p id="ended" hidden>Your timer has ended — this site is open again.</p>
+  <button id="reload" hidden>Reload the page</button>
+</div>
+<script src="blocked.js"></script>
+</body>
+</html>

@@ -1,0 +1,371 @@
+#pragma once
+
+#include <time.h>
+
+#include <DNSServer.h>
+#include <WebServer.h>
+#include <WiFi.h>
+
+#include "BoardHardware.h"
+#include "ConfigStore.h"
+#include "HistoryStore.h"
+
+// What the glass is doing right now, pushed from AppController so the dashboard
+// can show it without reading LittleFS on every poll. Cheap to keep current and
+// cheap to serve: no file access, no history scan.
+struct LiveTimer {
+  bool sessionActive = false;
+  bool timing = false;     // a timer is counting at this moment
+  bool paused = false;     // held by a tap, or parked by movement
+  bool onBreak = false;
+  bool countdown = false;  // seconds counts DOWN to a target
+  bool pomodoro = false;   // a work countdown, rather than a break or open timer
+  uint32_t seconds = 0;
+  // What the ring is filling towards, so the dashboard can draw the ring the
+  // glass is drawing rather than inferring one from the figure. Zero is an
+  // open-ended timer, which orbits a pip instead - see drawOrbitPip().
+  uint32_t targetSeconds = 0;
+  uint16_t colour = 0;     // the activity colour, as the ring carries it
+  String activity;
+  // The face the glass is offering to start while the timer above is held, and
+  // empty when it is not asking. Without it the dashboard tells the owner to
+  // press Resume on a screen that is showing Start and End timer instead - the
+  // panel is a second display, and it may not describe controls the glass has
+  // stopped drawing.
+  String offer;
+};
+
+// The outcome of actually trying the credentials the owner typed, rather than
+// saving them and asserting three steps later that the cube "will connect".
+enum class WifiTrial : uint8_t {
+  Idle,        // nothing has been tried
+  Running,     // association in progress
+  Passed,      // the cube reached the network
+  NotFound,    // the SSID never answered - wrong name, or a 5 GHz-only network
+  AuthFailed,  // the network answered and refused the password
+  Failed       // no verdict inside the timeout
+};
+
+class Connectivity {
+ public:
+  void begin(ConfigStore& config, HistoryStore& history, BoardHardware& hardware);
+  void loop(uint32_t now);
+  bool wifiConnected() const { return WiFi.status() == WL_CONNECTED; }
+  bool timeValid() const;
+  // The clock as the stores should see it: zero until NTP has answered, so a
+  // reading taken before the first sync can never be mistaken for 1970.
+  time_t epochNow() const { return timeValid() ? time(nullptr) : 0; }
+  bool syncTimeNow();
+  String timeText() const;
+  String dateText() const;
+  // A past moment, dated in full - see the note at the definition.
+  String stampText(time_t when) const;
+  String stationIp() const;
+  String setupSsid() const { return setupSsid_; }
+  String setupPassword() const;
+  bool accessPointReady() const { return apReady_; }
+  // apReady_ records that configuration succeeded; WiFi.AP.started() reads
+  // ESP_NETIF_STARTED_BIT, which the core maintains in the system event task.
+  // Only the pair together mean the soft-AP is actually up.
+  bool accessPointLive() const { return apReady_ && WiFi.AP.started(); }
+  // A phone or laptop has associated with the setup network. Onboarding reads
+  // this to confirm the join happened - not to move itself along. Association
+  // is not arrival: the captive window may still be closed, and a phone that
+  // fumbles the passphrase gets its next attempt from the same screen.
+  bool setupClientJoined() const {
+    return accessPointLive() && WiFi.softAPgetStationNum() > 0;
+  }
+  // A browser has actually reached the sign-in step - the PIN prompt has been
+  // served to it, or a session is already open. This, and not association, is
+  // what retires the password from the glass, so the two surfaces change over
+  // together: the browser asks for the PIN on the same beat the cube starts
+  // showing it.
+  bool browserReachedPin() const { return pinPromptServed_ || browserSignedIn_; }
+  // Someone has entered the PIN in a browser, so the glass can stop repeating
+  // the address and the PIN and say where setup continues instead.
+  bool browserSignedIn() const { return browserSignedIn_; }
+  void regenerateSecurity();
+  void setDeviceState(const String& state) { deviceState_ = state; }
+  void setLiveTimer(const LiveTimer& live) { live_ = live; }
+  WifiTrial wifiTrial() const { return trial_; }
+  bool mdnsActive() const { return mdnsStarted_; }
+  // What the open calibration panel is asking for, in the sketch loop's clock
+  // domain. The panel polls /orientation about once a second, and that poll is
+  // what keeps this alive: close the tab and the prompt lapses on its own, so
+  // the screen never asks for a side nobody is waiting on.
+  CalibrationPrompt calibrationPrompt(uint32_t now) const;
+  // millis() stamp of the last authenticated HTTP request. AppController folds
+  // this into the deep-sleep idle timer, so reading the dashboard counts as
+  // activity - without it the cube can drop off the network mid-page.
+  uint32_t lastRequestAt() const { return lastRequestAt_; }
+
+ private:
+  WebServer server_{80};
+  DNSServer dns_;
+  ConfigStore* config_ = nullptr;
+  HistoryStore* history_ = nullptr;
+  BoardHardware* hardware_ = nullptr;
+  // A ring of sessions rather than one token, written oldest-first: a phone
+  // and a laptop can be signed in at once, and a bookmarked dashboard tab is
+  // no longer evicted by the next login from another device. RAM only, so a
+  // reboot still signs everyone out.
+  static constexpr uint8_t SESSION_SLOTS = 4;
+  static constexpr uint32_t SESSION_MAX_AGE_SECONDS = 2592000UL;  // 30 days.
+
+  String setupSsid_;
+  String sessions_[SESSION_SLOTS];
+  bool browserSignedIn_ = false;
+  // Latched by requireLogin(), which is the one funnel every unauthenticated
+  // route passes through, so it records the PIN form reaching a browser rather
+  // than any one page's guess at where the owner is.
+  bool pinPromptServed_ = false;
+  uint8_t nextSessionSlot_ = 0;
+  // Both are in the sketch loop's clock domain, not raw millis(). HTTP
+  // handlers run inside Connectivity::loop(now), so millis() read from a
+  // handler is strictly AHEAD of the now that AppController::updatePower is
+  // handed on the same pass - and elapsedMs() would then underflow to ~4.29e9
+  // and report the device idle on the very pass that served a request.
+  uint32_t loopNow_ = 0;
+  uint32_t lastRequestAt_ = 0;
+  String deviceState_ = "boot";
+  LiveTimer live_;
+  WifiTrial trial_ = WifiTrial::Idle;
+  uint32_t trialStartedAt_ = 0;
+  // Written from the Wi-Fi event task, read from the sketch loop. Only ever a
+  // store of a byte and a flag - the handler must stay trivial, because the
+  // user event queue is bounded and its producer blocks.
+  volatile uint8_t trialDisconnectReason_ = 0;
+  volatile bool trialDisconnected_ = false;
+  // Long enough for a slow router and the core's own first-connect retry, short
+  // enough that someone holding a phone does not conclude it has hung.
+  static constexpr uint32_t WIFI_TRIAL_TIMEOUT_MS = 20000;
+  uint32_t lastWifiAttempt_ = 0;
+  uint32_t lastApAttempt_ = 0;
+  uint32_t stationTransitionAt_ = 0;
+  bool apReady_ = false;
+  volatile uint32_t probeRequests_ = 0;
+  uint32_t reportedProbeRequests_ = 0;
+  uint32_t lastProbeReport_ = 0;
+  bool wifiEventsRegistered_ = false;
+  // What was last written to the radio, so the policy can be evaluated every
+  // second without calling into the driver on every one of them. The applied
+  // flag is load-bearing rather than tidy: the driver's own default is
+  // WIFI_PS_MIN_MODEM, so a cache that started out claiming WIFI_PS_NONE would
+  // match on the first evaluation, write nothing, and leave the setup access
+  // point dozing - which is the one case this whole policy exists to prevent.
+  wifi_ps_type_t radioPowerSave_ = WIFI_PS_NONE;
+  bool radioPowerSaveApplied_ = false;
+  uint32_t lastRadioPolicyAt_ = 0;
+  // Import upload state, carried across the chunks of one request. The framing
+  // itself lives in CoreLogic.h so the host tests can drive it directly - a
+  // record split across a chunk boundary inside a quoted activity name is not
+  // something to find out about on hardware.
+  String importBuffer_;
+  JsonObjectFramer importFramer_;
+  bool importAuthorised_ = false;
+  bool importOpen_ = false;
+  // Framing failures - a run of bytes that never closed into a record. Kept
+  // apart from the store's own count of records that failed their CRC, because
+  // the two mean different things to whoever is reading the outcome.
+  uint32_t importMalformed_ = 0;
+  bool mdnsStarted_ = false;
+  bool ntpStarted_ = false;
+  uint8_t calibrationSide_ = 0;
+  uint32_t calibrationSeenAt_ = 0;
+  uint8_t calibrationResultSide_ = 0;
+  bool calibrationResultSaved_ = false;
+  uint32_t calibrationResultAt_ = 0;
+  // Comfortably longer than the panel's poll interval, so a slow reply or a
+  // dropped packet does not blink the screen back to the clock mid-capture.
+  static constexpr uint32_t CALIBRATION_PROMPT_MS = 4000;
+  static constexpr uint32_t CALIBRATION_RESULT_MS = 1800;
+
+  void configureRoutes();
+  // countsAsActivity is false for the dashboard's background poll. Every other
+  // authenticated request defers deep sleep, which is right for someone reading
+  // a page - but a tab polling every twenty seconds would hold the cube awake
+  // for as long as it stayed open, silently disabling the sleep setting.
+  bool authenticated(bool countsAsActivity = true);
+  void requireLogin(bool invalidPin = false);
+  void handleLogin();
+  void handleCaptiveProbe();
+  void handleSetup();
+  void handleWifiScan();
+  void handleSetupNetwork();
+  void handleSetupActivities();
+  void handleSetupPreferences();
+  void handleSetupComplete();
+  void handleDashboard();
+  void handleStatus();
+  void handleConfig();
+  void handleSaveConfig();
+  // The four activity sides and the break base, on a page of their own. They
+  // were the top half of the configuration form, which put the settings an
+  // owner returns to weekly under the same Save button as the ones they set
+  // once - and pushed calibration below a screenful of power settings.
+  void handleSides();
+  void handleSaveSides();
+  void handleSaveWifi();
+  void handleHistory();
+  void handleJsonExport();
+  void handleCsvExport();
+  void handleDeleteHistory();
+  // The help page. Every figure on it is built from the constants the firmware
+  // draws with - the swipe bands from SWIPE_BAND_ROWS, the face from the FACE_*
+  // geometry, the screens from the pill rectangles and text rows the render
+  // functions pass - so a gesture or a layout that moves on the glass moves
+  // here too, rather than leaving a drawing that quietly stops being true.
+  void handleHelp();
+  // The shapes the page reuses, the pointing hand above all: it appears seven
+  // times, and seven copies of the same four primitives is 3 KB of heap spent
+  // on a hand that has not changed between them.
+  static String helpSprite();
+  static String helpGesture(const char* eyebrow, const char* title,
+                            const String& body, const char* when,
+                            const String& art);
+  // body is a String, not a const char*, because a caption may be computed -
+  // the menu's counts its own entries from T_MENU_SEGMENTS so a segment added
+  // or removed cannot leave the sentence behind.
+  static String helpScreen(const char* title, const String& body,
+                           const String& art);
+  // The cube in the reference pose the numbering is defined from, carrying the
+  // owner's own side names and colours - so the page that explains the sides is
+  // the page that says which of theirs is which.
+  String helpCube() const;
+  // The seven screens, drawn at the panel's own 240 square. A member rather
+  // than a free function because two of them paint the calm ground, which
+  // follows the appearance setting.
+  String helpScreens() const;
+  String helpLifeSupport() const;
+  void handleCalibration();
+  void handleOrientation();
+  void noteCalibrationPrompt(uint8_t side);
+  void handleRegenerateSecurity();
+  void handleLive();
+  void handleFocusJson();
+  void handleNetworkCheck();
+  void beginWifiTrial();
+  void updateWifiTrial(uint32_t now);
+  void finishWifiTrial(WifiTrial result);
+  static String wifiTrialNotice(WifiTrial trial);
+  void handleLogout();
+  void handleNotFound();
+  void registerWifiEvents();
+  bool startSetupAccessPoint();
+  void stopSetupAccessPoint();
+  void scheduleStationTransition(uint32_t delayMs = 1800);
+  void updateNetworkLifecycle(uint32_t now);
+  void updateMdns();
+  void connectStation();
+  // The one owner of the radio's power-save register. See the definition for
+  // which states refuse modem sleep and why.
+  void applyRadioPowerPolicy();
+  void beginWifiScan();
+  String wifiScanOptions() const;
+  // The shell, in two halves. Nothing assembles head + body + foot into one
+  // String any more: the finished document and a full copy of the body used to
+  // be live at the same instant, and on a board with no PSRAM that peak is what
+  // made the two largest pages fail to render at all.
+  //
+  // bodyClass reaches the <body> element so a page can declare a whole-page
+  // mode in its first bytes. The dashboard uses it to dim itself around a
+  // running timer without a paint at full strength first.
+  String pageHead(const String& title, const String& bodyClass = String());
+  String pageFoot();
+  // The only way a page reaches the browser. Sends the shell around the body as
+  // three writes with the length declared up front, so the largest allocation a
+  // response makes is whatever the body already was.
+  void sendPage(int code, const String& title, const String& body,
+                const String& bodyClass = String());
+  // The same thing for a page built in two halves. Not an overload: the four
+  // String arguments would be indistinguishable from the bodyClass form above.
+  //
+  // The two largest pages on the device are the two that once arrived carrying
+  // their footer timestamp and nothing else, because assembling them needed one
+  // contiguous block the heap could not always meet. A body built as two halves
+  // never holds a block larger than half of it - and Arduino's String
+  // reallocates on every concat, so the peak is what decides whether the page
+  // renders at all.
+  void sendSplitPage(int code, const String& title, const String& headBody,
+                     const String& tailBody);
+  // The stylesheet, out of the page and cached for the life of the firmware
+  // version. Unauthenticated by design - see the definition.
+  void handleStylesheet();
+  // Takes the request path rather than reading it back off the server:
+  // pageHead() already has it, WebServer::uri() is not const, and passing it
+  // keeps the "which tab am I on" decision in one place.
+  static String navigation(const String& path);
+  // Shared by first-time setup and the configuration page so the printed
+  // numbering is described in exactly one place on the web side too. The
+  // notice is rendered inside the panel: a rejected capture has to come back
+  // to the step it failed on, not strand the owner on a bare error page.
+  String calibrationPanel(bool duringSetup, const String& notice) const;
+  // The four reminder cards on the settings page. A panel of its own for the
+  // reason calibrationPanel() is one: it is four repeats of the same group, and
+  // inlining it would bury the rest of the form under it.
+  //
+  // The reminder colours are inlined from Theme.h through lifeSupportColour()
+  // rather than mirrored as CSS custom properties, which is what the side
+  // colours already do and is the reason a life-support colour cannot drift
+  // between the surfaces: there is no second copy of it to drift from.
+  String lifeSupportPanel() const;
+  // The two history charts, drawn as inline SVG. Server-side because the site
+  // may load no script from anywhere (DESIGN.md 18) and the device is the only
+  // thing that can read the file the charts describe.
+  String focusBarChart(const HistoryStore::FocusBuckets& buckets, bool monthly) const;
+  String focusDonutChart(const HistoryStore::FocusBuckets& buckets) const;
+  // A side's colour as the browser will paint it, with the mint recovery
+  // register standing in for a break - which has no side of its own.
+  String sideAccent(uint8_t side) const;
+  static String calibrationNotice(const String& code);
+  static String setupFailurePage(const String& heading, const String& detail,
+                                 const String& backHref, const String& backLabel);
+  static String colourHex(uint16_t colour);
+  static String htmlEscape(const String& text);
+  static String historyNotice(const String& code);
+  // The two halves of an import. The upload handler is called once per chunk of
+  // the file and runs BEFORE the completion handler, so authentication and the
+  // decision to accept the import both have to be made in it - by the time the
+  // completion handler could refuse, the whole file would already be on flash.
+  void handleImportUpload();
+  void handleImportDone();
+  // Counts travel in the query string rather than in a member, so the outcome
+  // survives a refresh instead of quietly becoming a different sentence.
+  static String importNotice(const String& code, uint32_t accepted,
+                             uint32_t bad);
+  // Extracts whole {...} objects from the upload stream. The export is one long
+  // line rather than one record per line, and a chunk boundary falls wherever
+  // the browser puts it, so records are framed by counting braces rather than
+  // by splitting on newlines. String-aware: an activity name containing a brace
+  // must not be read as structure.
+  void importFeed(const uint8_t* data, size_t length);
+  void importResetParser();
+  // The backup warning, or "" while the store has room. Shared by the dashboard
+  // and the history page rather than written twice: they are the two pages an
+  // owner lands on, and a warning that appeared on only one of them would be
+  // missed by whichever half of the habit they have.
+  String storageBanner() const;
+  static String saveNotice(const String& code);
+  // Both halves of the time zone control live here so first-time setup and
+  // the configuration page offer an identical picker: the labelled <select>
+  // plus its custom POSIX escape hatch, and the reverse mapping back out of
+  // whichever of the two fields the browser filled in.
+  static String timezoneField(const String& label, const char* current);
+  static String timezoneFromForm(WebServer& server);
+  static long boundedArg(WebServer& server, const String& name, long fallback,
+                         long minimum, long maximum);
+  String randomToken() const;
+  String liveJson() const;
+  String focusJson() const;
+  String liveStrip() const;
+  // A timer with digits on it, whether or not those digits are moving. This is
+  // what decides between the full live panel and the one-line strip: an idle
+  // cube, or a session with no timer, has no face to enlarge.
+  bool liveFaceReady() const;
+  // The cube's own timer face, rebuilt in the browser: the ink disc, the
+  // activity-coloured ring, and the same MM:SS the glass is showing.
+  String livePanel() const;
+  String liveKindLabel() const;
+  static String jsonEscape(const String& text);
+  static String liveTimerText(const LiveTimer& live);
+};

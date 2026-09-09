@@ -1,0 +1,466 @@
+#pragma once
+
+#include "BoardHardware.h"
+#include "ConfigStore.h"
+#include "Connectivity.h"
+#include "HistoryStore.h"
+#include "Theme.h"
+
+class AppController {
+ public:
+  void begin(ConfigStore& config, HistoryStore& history,
+             BoardHardware& hardware, Connectivity& connectivity);
+  void loop(uint32_t now);
+  const char* stateName() const;
+
+ private:
+  struct RuntimeSession {
+    bool valid = false;
+    bool established = false;
+    SessionKind kind = SessionKind::Work;
+    bool pomodoro = false;
+    uint8_t side = 0;
+    char name[25]{};
+    uint16_t colour = C_WHITE;
+    uint32_t targetMs = 0;
+    uint32_t trackedMs = 0;
+    time_t startTimestamp = 0;
+  } session_;
+
+  ConfigStore* config_ = nullptr;
+  HistoryStore* history_ = nullptr;
+  BoardHardware* hardware_ = nullptr;
+  Connectivity* connectivity_ = nullptr;
+  DeviceState state_ = DeviceState::BootSetup;
+  DeviceState menuReturnState_ = DeviceState::ClockStandby;
+  // The screen as it was immediately before the tap that the current finger
+  // already fired. A long press arrives on a later report of that same finger,
+  // so this is what the menu must return to if it is not to leave the owner in
+  // the state their hold incidentally triggered. DeviceMenu is the "nothing
+  // recorded" value, since a tap is never dispatched from inside the menu into
+  // this field before it is read.
+  DeviceState preTapState_ = DeviceState::DeviceMenu;
+  uint32_t preTapStateAt_ = 0;
+  // Comfortably past the controller's long-press threshold, so the pairing only
+  // ever spans one finger.
+  static constexpr uint32_t LONG_PRESS_TAP_WINDOW_MS = 2000;
+  DeviceState dimReturnState_ = DeviceState::ClockStandby;
+  // The timer the revealed clock is standing in front of, so a tap can hand the
+  // glass back to the screen the owner pulled it down over. Held rather than
+  // recomputed from the session, because a face has to know what it is covering
+  // even in the moment the thing underneath it stops existing.
+  //
+  // DimStandby never carries a glance and so never appears here: updatePower()
+  // returns early while a timer runs, which is the whole of the time a glance
+  // can be up.
+  DeviceState glanceReturnState_ = DeviceState::ActivePomodoro;
+  // Where declining the end-session question hands the glass back to. Only ever
+  // one of the three running-timer states, because those are the only screens
+  // the swipe that raises the question is armed on - which is what keeps
+  // effectiveState() one hop deep.
+  DeviceState endConfirmReturnState_ = DeviceState::ActiveOpenEndedTimer;
+  OrientationSample orientation_{};
+  bool focusSessionActive_ = false;
+  bool focusSessionIdle_ = false;
+  uint32_t focusSessionId_ = 0;
+  uint32_t focusSessionStartedAt_ = 0;
+  uint32_t focusSessionIdleStartedAt_ = 0;
+  time_t focusSessionStartTimestamp_ = 0;
+  bool wasMoving_ = true;
+  bool pausedHadSession_ = false;
+  bool decisionRequired_ = false;
+  // The side the five-minute decision is about, tracked while the prompt is up.
+  // The prompt outlives any one landing, so a press answering it starts the
+  // activity of the face the cube is actually on rather than the one it was on
+  // when the prompt first appeared.
+  uint8_t decisionSide_ = 0;
+  uint8_t pendingSide_ = 0;
+  uint8_t lastActivitySide_ = 1;
+  uint32_t provisionalStartedAt_ = 0;
+  uint32_t movementStartedAt_ = 0;
+  uint32_t bootStartedAt_ = 0;
+  uint32_t lastLoopAt_ = 0;
+  uint32_t lastRenderAt_ = 0;
+  uint32_t lastStandbyCheckAt_ = 0;
+  // The Battery status row's own once-a-second check, in the manner of
+  // lastStandbyCheckAt_/lastClockText_ below: BoardHardware keeps sampling
+  // regardless of what is on the glass, so without this the row an owner is
+  // actually looking at would sit on whatever it read at the moment they
+  // opened the menu until some unrelated redraw happened to pass through it.
+  uint32_t lastMenuBatteryCheckAt_ = 0;
+  uint32_t lastInteractionAt_ = 0;
+  uint32_t lastRenderedSecond_ = UINT32_MAX;
+  // Separate from lastRenderedSecond_: the live snapshot is pushed even on the
+  // passes where nothing is repainted, because the browser is a second display
+  // and it is not looking at the glass.
+  uint32_t lastLiveSecond_ = UINT32_MAX;
+  bool redraw_ = true;
+  // Which of the running timer's two views is up. Not a DeviceState: the timer
+  // underneath is unchanged and must keep running, completing and being paused
+  // exactly as it does on the other view - a state of its own would have to
+  // duplicate every one of those transitions. Cleared by changeState(), so any
+  // departure at all - a pause, a completion, the menu - hands the glass back
+  // to the digits rather than leaving a face on a screen that has grown pills.
+  bool faceView_ = false;
+  // When the face went up. The blink and the gaze are pure functions of time
+  // SINCE THEN rather than of millis(), so the view opens with its eyes open and
+  // looking at you instead of a third of the way through someone else's
+  // schedule - and an unsigned difference cannot be caught out by the rollover.
+  uint32_t faceOpenedAt_ = 0;
+  // What the face looked like when it was last drawn. The face is the only
+  // screen whose picture changes without the clock or the countdown changing,
+  // so it carries its own "has this changed?" the way they carry theirs - and
+  // that is what keeps an idle minute of it costing no frames at all.
+  uint32_t lastFaceKey_ = 0;
+  bool customBreakMode_ = false;
+  uint16_t customBreakMinutes_ = 10;
+  uint32_t endedTimerSeconds_ = 0;
+  uint8_t endedTimerSide_ = 0;
+  char endedTimerName_[25]{};
+  // The completion breath is phased from the moment the screen appeared rather
+  // than from millis(), so it always opens at the calm end of the fade and its
+  // phase survives the millis() rollover - see breathStep() in CoreLogic.h.
+  uint32_t completionShownAt_ = 0;
+  // The activity colour is snapshotted with it. The timer that just finished
+  // took its own copy when it started, so reading live configuration here would
+  // let a colour edited in the browser change the breath halfway through a
+  // cycle, on a screen that is describing work already written to history.
+  uint16_t completionColour_ = T_MINT;
+  // ---------------------------------------------------------------------
+  // The life-support reminders
+  // ---------------------------------------------------------------------
+  // Four clocks of TRACKED WORK, one per reminder, advanced from exactly the
+  // delta the work timer's own tracked time is advanced by and from nowhere
+  // else. That is what makes "time that was not tracked is not counted" true of
+  // these as well: a cube left on the desk for an hour, or picked up, or sitting
+  // on a completion prompt, moves none of them.
+  //
+  // They accumulate across the whole focus session rather than per timer, since
+  // what the owner has not had is water, not water since the last Pomodoro.
+  uint32_t lifeSupportElapsedMs_[LIFE_SUPPORT_KINDS]{};
+  // Which reminders are waiting for the glass. Set when a clock reaches its
+  // interval and cleared when the notice is shown - and only ever one deep per
+  // kind, so a reminder that came due four times behind a long prompt arrives
+  // once rather than four times over.
+  bool lifeSupportDue_[LIFE_SUPPORT_KINDS]{};
+  // The notice on the glass, as an index into the arrays above.
+  // LIFE_SUPPORT_NONE when none is up.
+  uint8_t lifeSupportShowing_ = LIFE_SUPPORT_NONE;
+  // The colour and the name the notice was raised with, snapshotted for the
+  // reason completionColour_ above is: the manual reminder's are the owner's to
+  // edit from the browser at any moment, and a ground that changed halfway up a
+  // pulse, or a name that changed under it, would be the cube arguing with
+  // itself on a screen that is up for two seconds.
+  uint16_t lifeSupportGround_ = T_LIFE_MANUAL_DEFAULT;
+  char lifeSupportName_[LIFE_SUPPORT_NAME_SIZE]{};
+  // Phased from the moment the notice appeared, for the reason the completion
+  // breath is: the unsigned difference wraps exactly, and the pulse then opens
+  // on the ink end rather than wherever millis() happened to be.
+  uint32_t lifeSupportShownAt_ = 0;
+  // When the last notice came down, so two reminders that fell due together are
+  // separated by a beat of the timer rather than reading as one long flash.
+  uint32_t lifeSupportLastAt_ = 0;
+  // The screen the notice is standing in front of. Only ever one of the three
+  // running-timer states, since those are the only ones it is raised over -
+  // which is what keeps effectiveState() one hop deep.
+  DeviceState lifeSupportReturnState_ = DeviceState::ActivePomodoro;
+  // Long enough to see the timer again between two notices, short enough that
+  // the second still belongs to the moment the first did.
+  static constexpr uint32_t LIFE_SUPPORT_GAP_MS = 3000;
+  uint8_t menuItem_ = 0;
+  // Which menu entry is armed for its second, confirming press. 0xFF is none.
+  // Cleared on every scroll and on every entry to the menu, so an arm cannot
+  // outlive the moment it was made.
+  uint8_t menuArmedItem_ = 0xFF;
+  uint8_t onboardingPage_ = 0;
+  // Set once the network page has handed over to the PIN page on its own, so
+  // Back stays usable afterwards. See the note at the test in loop().
+  bool autoAdvancedToPin_ = false;
+  // What the calibration screen is currently showing. Held rather than read
+  // afresh in render() so the comparison that requests a repaint and the frame
+  // that answers it cannot disagree.
+  uint8_t calibrationSide_ = 0;
+  uint8_t calibrationResultSide_ = 0;
+  // The offer the frame on the glass is carrying, so the comparison that asks
+  // for a repaint and the frame that answers it cannot disagree - and so a
+  // condition re-derived on every loop pass costs one repaint rather than one
+  // per pass. See the note beside startOfferSide().
+  uint8_t shownOfferSide_ = 0;
+  // The appearance the frame on the glass is in, for the same reason and in the
+  // same manner as shownOfferSide_ above: the setting can move from the browser
+  // without anything on this side being told, so the repaint is driven by the
+  // difference rather than by whoever changed it.
+  bool shownDarkMode_ = false;
+  bool calibrationResultSaved_ = false;
+  bool calibrationSteady_ = false;
+  bool calibrationRightKind_ = false;
+  String menuMessage_;
+  // What the Battery status row last showed, compared rather than timed: the
+  // reading itself only moves in whole percentage points and named minute
+  // bands, so a plain per-second tick would repaint identical pixels far more
+  // often than the figure actually changes.
+  String lastMenuBatteryText_;
+  String lastClockText_;
+  // The standby figures, held as rendered text rather than as numbers. They are
+  // read from LittleFS, which is far too slow to touch on the render path, so
+  // they are computed when standby is entered and again when the date rolls
+  // over - see refreshStandbyStats().
+  char standbyFocusText_[STAT_TEXT_SIZE]{};
+  char standbyStreakText_[STAT_TEXT_SIZE]{};
+  // The storage mark on the standby face, and the two figures the menu turns it
+  // back into words with. Sampled in refreshStandbyStats() rather than read on
+  // the render path - see the note there.
+  bool standbyStorageWarning_ = false;
+  bool standbyStorageTrimmed_ = false;
+  uint8_t standbyStoragePercent_ = 0;
+  bool standbyStatsValid_ = false;
+  // The date the two figures above describe, so a midnight rollover and the
+  // first NTP answer after a cold boot both refresh them.
+  String standbyStatsDate_;
+
+  void changeState(DeviceState state);
+  void refreshStandbyStats();
+  void updateOrientation(uint32_t now);
+  void updateCalibrationLink(uint32_t now);
+  void updateSession(uint32_t now, uint32_t delta);
+  // The four clocks, advanced by the same delta the tracked timer took. Called
+  // from updateSession() rather than from loop() so there is one place that
+  // decides what counts as tracked work, and one delta that reaches both.
+  void advanceLifeSupport(uint32_t delta);
+  // Raises a waiting notice when the glass is free to carry one, and retires
+  // the one that is up when its pulse is finished.
+  void updateLifeSupport(uint32_t now);
+  void raiseLifeSupport(uint8_t index, uint32_t now);
+  // Back to zero, for the start and the end of a focus session. A reminder that
+  // came due in the last minute of one has nothing to say in the next.
+  void resetLifeSupport(uint32_t now);
+  // The name on the glass: the product's for the three fixed reminders, the
+  // owner's for the manual one.
+  String lifeSupportLabel(uint8_t index) const;
+  // How many reminders would actually run, which is what the menu prints. Asked
+  // through lifeSupportArmed(), so an enabled reminder with no interval is
+  // counted the way it behaves - not at all.
+  uint8_t lifeSupportArmedCount() const;
+  void handleTouch(const TouchEvent& touch, uint32_t now);
+  void updatePower(uint32_t now);
+  // Whether what is on the glass raised itself to be seen, and so outranks the
+  // timer dim underneath it. Reads state_ rather than effectiveState() - see
+  // the definition.
+  bool screenDemandsAttention() const;
+  bool setPanelRotation(uint8_t rotation);
+  void followGravityRotation();
+  bool applySideRotation(uint8_t side);
+  void beginCurrentSide(uint32_t now);
+  void startProvisional(uint8_t side, uint32_t now);
+  void startExtension(uint32_t now);
+  void startBreak(uint16_t minutes, uint32_t now);
+  void pauseSession();
+  void resumeSession();
+  void endPausedTimer();
+  void startOfferedSide(uint32_t now);
+  void discardProvisional();
+  void finishSession(bool completed);
+  void beginFocusSession(uint32_t now);
+  void endFocusSession(uint32_t now, bool automatic = false);
+  // The running timer's tracked seconds - what finishSession() would write to
+  // history, which is NOT what the timer face is showing. displaySeconds()
+  // counts a Pomodoro DOWN, so a confirmation built from it would promise to
+  // save four minutes while writing twenty-one.
+  uint32_t sessionSavedSeconds() const;
+  void updateFocusSession(uint32_t now);
+  // Which screen is really in charge, seen through the faces that stand in front
+  // of another one - the device menu, the revealed clock, and the end-session
+  // question. Four call sites wrote this ternary out by hand, and each would
+  // have had to learn about the glance separately: miss one and the timer keeps
+  // running on three of them and silently stops on the fourth. The third face
+  // proved the point, so standingOverTimer() below now names the set once.
+  DeviceState effectiveState() const;
+  bool effectiveTimingState() const;
+  // Whether the screen on the glass is a face in front of another one. Written
+  // as the list rather than as state_ != effectiveState(), which happens to be
+  // equivalent today only because no return member can hold a face: that is an
+  // invariant three call sites away, and a predicate that quietly depended on it
+  // would answer "no face" the day one did.
+  bool standingOverTimer() const;
+  bool activeTimer() const;
+  // Whether a pull from either rim currently means anything. The driver is told
+  // once a pass, because whether the gestures exist is a property of the state
+  // machine rather than of the glass.
+  //
+  // One predicate for both. They read as opposites - a glance costs nothing, an
+  // end writes history - but the screens that can offer them are the same
+  // screens for the same reason, and those are also the only screens with no
+  // drawn control in either band. Splitting the test would invite a second
+  // answer to a question that has one.
+  bool swipeGesturesAvailable() const;
+  // Which screens offer the sideways drag. A superset of the two rim gestures:
+  // standby has a second view worth reaching but nothing to end and no clock to
+  // reveal over itself, so the three bands are no longer armed together. That
+  // divergence is why setSwipeArmed() takes them as three arguments.
+  bool faceViewAvailable() const;
+  // A timer that has earned its place in history and has not been written yet -
+  // the owner's work, not the cube's guess about what they are doing. It is what
+  // makes the ink timer face the right thing to draw on a paused screen, and
+  // what the cube must never close without being asked.
+  bool holdingTimer() const {
+    return session_.valid && session_.established;
+  }
+  // The face the cube is resting on, when starting it would replace the held
+  // timer - and 0 when there is nothing to offer.
+  //
+  // Derived on every read rather than latched, and deliberately so. The offer is
+  // not a fact the firmware knows separately from the cube's pose, so there is no
+  // sixth flag to clear at the eight sites that already clear pausedHadSession_
+  // and decisionRequired_ - and the pill and the press consult the same accessor,
+  // which is the only way DESIGN.md 7 can hold. The one stored value is
+  // shownOfferSide_, a render cache in the manner of calibrationSide_: it exists
+  // so the panel repaints when the answer changes rather than once per loop pass.
+  uint8_t startOfferSide() const;
+  String startOfferText(uint8_t side) const;
+  DeviceState activeStateForSession() const;
+  const ActivityConfig* activityForSide(uint8_t side) const;
+  uint32_t displaySeconds() const;
+  float progress() const;
+
+  // The website's type scale, named by role rather than by point size, so a
+  // screen asks for an eyebrow and cannot accidentally set one in 18 pt.
+  enum class Text : uint8_t {
+    Eyebrow,  // 9 pt bold, tracked, uppercase, muted - the site's .eyebrow
+    Meta,     // 9 pt regular, muted - footnotes and status
+    Body,     // 12 pt bold - activity headings and primary actions
+    Title,    // 18 pt bold - state titles
+    Hero      // 24 pt bold - the clock and timer, digits only
+  };
+
+  // The site's button system: one filled primary, one hairline secondary, one
+  // danger, plus an accent fill for the break presets.
+  enum class Pill : uint8_t { Primary, Hairline, Danger, Accent };
+
+  // A drawn touch target. Hit testing reads these rather than its own hardcoded
+  // thresholds, so a tap can only land on something the frame actually shows.
+  struct Hit {
+    int16_t x = 0, y = 0, width = 0, height = 0;
+    uint8_t id = 0;
+  };
+  static constexpr uint8_t MAX_HITS = 6;
+  Hit hits_[MAX_HITS];
+  uint8_t hitCount_ = 0;
+  // The menu's ring, recorded the same way and for the same reason: the band a
+  // frame actually drew is the band a tap can land in. A wedge is not a
+  // rectangle, and fourteen boxes approximating fourteen arcs would put the
+  // corners of each box over its neighbour - so this is one target that
+  // answers with an index rather than fourteen that answer with a name.
+  //
+  // segments == 0 means the frame drew no ring, which is every screen but the
+  // menu; resetHits() puts it back to that before each frame.
+  struct RingHit {
+    // The band a touch selects in, which reaches further in than the band the
+    // frame draws: inner is T_MENU_TOUCH_INNER, not T_MENU_RING_INNER. The two
+    // differ on purpose - see the note on that constant.
+    int16_t inner = 0, outer = 0;
+    uint8_t segments = 0;
+    uint8_t baseId = 0;
+    uint8_t centreId = 0;
+  };
+  RingHit ringHit_;
+  // The ground's ROLE, which is what the pill and ring styles read to decide
+  // whether they are drawing on paper or on ink, and the tone actually painted.
+  // They are the same value on every screen but the breathing completion one,
+  // where the paint drifts a little towards the activity colour and the role
+  // must not drift with it: a Primary pill on ink is a paper fill either way.
+  //
+  // The role is the painted value and not the state, so in the dark appearance
+  // it is T_INK on every screen - see the note in Theme.h. Both fields are
+  // written by clear(), which every render path calls before it draws anything,
+  // so these initialisers are only ever the value before the first frame.
+  uint16_t ground_ = T_PAPER;
+  uint16_t groundTone_ = T_PAPER;
+  uint32_t lastOverflowWarningAt_ = 0;
+
+  void render(uint32_t now);
+  void clear(uint16_t colour = theme().groundCalm);
+  void clear(uint16_t colour, uint16_t tone);
+  const GFXfont* fontFor(Text role) const;
+  int16_t advanceWidth(const String& text, Text role) const;
+  void warnIfClipped(const String& text, int16_t y, int16_t height,
+                     int16_t width, int16_t safeRadius);
+  void centred(const String& text, int16_t y, Text role, uint16_t colour,
+               int16_t safeRadius = T_SAFE_R_PLAIN);
+  void centredEyebrow(const String& text, int16_t y, uint16_t colour,
+                      int16_t safeRadius = T_SAFE_R_PLAIN);
+  void heroDigits(const String& text, int16_t y, uint16_t colour);
+  String fitted(const String& text, int16_t budget, Text role) const;
+  // safeRadius is passed on to both rows, so the second line is measured where
+  // it actually lands rather than against the glass - which matters on the one
+  // screen that wraps, since the menu ring leaves it a much smaller circle.
+  void centredWrapped(const String& text, int16_t y, Text role,
+                      uint16_t colour, int16_t budget, int16_t lineHeight = 18,
+                      int16_t safeRadius = T_SAFE_R_PLAIN);
+  // One line carrying a mark and a word, centred as a group. moon picks which
+  // of the two; scripts/check_layout.py measures the pair together.
+  void centredMarked(const String& text, int16_t y, Text role, uint16_t colour,
+                     bool moon, int16_t safeRadius = T_SAFE_R_PLAIN);
+  void drawStepDots(int16_t y, uint8_t step, uint8_t total);
+  void drawRing(float fraction, uint16_t colour);
+  // The open-ended timer's mark: a fixed-length arc whose START moves, rather
+  // than a fixed start whose length grows. phase is 0..1 of one revolution.
+  void drawOrbitPip(float phase, uint16_t colour);
+  void drawBrandMark(int16_t cx, int16_t cy);
+  // The appearance marks. Both are T_MARK_RADIUS and are drawn from their
+  // centre, so the two states of the setting occupy the same box and the line
+  // does not shift as it is toggled.
+  void drawSunMark(int16_t cx, int16_t cy, uint16_t colour);
+  void drawMoonMark(int16_t cx, int16_t cy, uint16_t colour);
+  // The menu's band: one segment per entry, the selected one filled, an icon
+  // in each. Records the ring as this frame's touch target. The icons
+  // themselves are file-local, beside the life-support set they follow.
+  void drawMenuRing(uint8_t selected);
+  // The storage mark: a caution triangle, and the only thing on the standby
+  // face drawn in the danger register. Says that the store is at its limit and
+  // the oldest sessions are going; the menu says it in words.
+  void drawStorageMark(int16_t cx, int16_t cy);
+  // safeRadius is the radius the pill must stay inside. It defaults to the
+  // glass, but a screen that fills the progress ring has to pass the ring's
+  // inner bound instead, or a control is drawn over the ring - which neither
+  // the panel nor scripts/check_layout.py would report.
+  void drawPill(int16_t x, int16_t y, int16_t width, int16_t height,
+                const String& text, Pill style, uint8_t id = 0,
+                uint16_t accent = T_MINT,
+                int16_t safeRadius = T_SAFE_R_PLAIN);
+  void resetHits();
+  void addHit(int16_t x, int16_t y, int16_t width, int16_t height, uint8_t id);
+  // Records the band drawn by drawMenuRing(). A touch inside it answers
+  // baseId + the index of the segment it landed in, counting clockwise from
+  // twelve, so the ids stay contiguous the way the break presets' do.
+  // centreId answers a touch inside the band rather than in it, so the ring
+  // describes the whole face: no rectangle has to stand in for the disc the
+  // wedges enclose, and the four slivers an inscribed square would leave dead
+  // stay live.
+  void addRingHit(int16_t inner, int16_t outer, uint8_t segments,
+                  uint8_t baseId, uint8_t centreId);
+  uint8_t hitAt(uint16_t x, uint16_t y) const;
+  void renderBoot();
+  void renderClock(bool dimmed);
+  void renderConfirmation();
+  void renderEndConfirmation();
+  void renderTimer(uint32_t now);
+  void renderFace(uint32_t now);
+  void drawMouthArc(const FaceExpression& face, int16_t grow, uint16_t colour);
+  void renderMoving();
+  void renderTimerEnded();
+  void renderCompletion(uint32_t now);
+  void renderBreakSelection();
+  void renderBreakComplete();
+  // The reminder: a pulsing ground, an icon, and the name. Drawn from the
+  // snapshot taken when it was raised rather than from live configuration, so a
+  // colour or a name edited in the browser cannot change the notice halfway
+  // through its own pulse.
+  void renderLifeSupport(uint32_t now);
+  void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy,
+                           uint16_t colour);
+  void renderMenu();
+  void renderSleeping();
+  void renderCalibration();
+  void activateMenuItem(uint32_t now);
+  String menuDetail(uint8_t item) const;
+};

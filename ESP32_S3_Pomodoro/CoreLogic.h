@@ -1,0 +1,2114 @@
+#pragma once
+
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+// Hardware-independent logic shared by the firmware and desktop tests.
+constexpr bool elapsedMs(uint32_t now, uint32_t since, uint32_t interval) {
+  return static_cast<uint32_t>(now - since) >= interval;
+}
+
+constexpr uint32_t timerDisplaySeconds(uint32_t trackedMs,
+                                       uint32_t targetMs) {
+  if (targetMs == 0) return trackedMs / 1000UL;
+  return trackedMs >= targetMs ? 0 : (targetMs - trackedMs + 999UL) / 1000UL;
+}
+
+constexpr bool timerComplete(uint32_t trackedMs, uint32_t targetMs) {
+  return targetMs > 0 && trackedMs >= targetMs;
+}
+
+// Where the open-ended timer's pip sits, as a fraction of one revolution. One
+// turn per minute: fast enough to be visibly alive at a glance, slow enough not
+// to be a distraction on a screen someone is working beside.
+//
+// This replaces feeding an open-ended timer through timerProgress(), whose
+// targetMs == 0 branch swept a FILLING ring once an hour. At 59 minutes that
+// ring was 98% closed and indistinguishable from the solid one the completion
+// and ended screens use to mean "finished" - so the screen that meant "still
+// running" looked exactly like the screen that meant "done".
+constexpr uint32_t ORBIT_PERIOD_MS = 60000UL;
+
+constexpr float orbitPhase(uint32_t trackedMs) {
+  return (trackedMs % ORBIT_PERIOD_MS) / static_cast<float>(ORBIT_PERIOD_MS);
+}
+
+constexpr float timerProgress(uint32_t trackedMs, uint32_t targetMs) {
+  if (targetMs == 0) return (trackedMs % 3600000UL) / 3600000.0f;
+  const float progress = trackedMs / static_cast<float>(targetMs);
+  return progress < 0.0f ? 0.0f : (progress > 1.0f ? 1.0f : progress);
+}
+
+constexpr bool calibrationComplete(uint8_t mask) {
+  return (mask & 0x1FU) == 0x1FU;
+}
+
+// ---------------------------------------------------------------------------
+// Colour blending
+// ---------------------------------------------------------------------------
+// Linear blend of two RGB565 values, each channel at its own bit depth. The
+// clamp is load-bearing rather than defensive: an amount above one overshoots
+// the five bits red is given, and the carry lands in green, so an unclamped
+// 1.5 towards mint returns a dark blue-grey rather than a brighter mint. It
+// lives here rather than in AppController.cpp so a host test can prove that.
+constexpr uint16_t mixRgb565(uint16_t from, uint16_t to, float amount) {
+  const float a = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount);
+  const int32_t fr = (from >> 11) & 0x1F;
+  const int32_t fg = (from >> 5) & 0x3F;
+  const int32_t fb = from & 0x1F;
+  const int32_t tr = (to >> 11) & 0x1F;
+  const int32_t tg = (to >> 5) & 0x3F;
+  const int32_t tb = to & 0x1F;
+  return static_cast<uint16_t>(
+      ((fr + static_cast<int32_t>((tr - fr) * a)) << 11) |
+      ((fg + static_cast<int32_t>((tg - fg) * a)) << 5) |
+      (fb + static_cast<int32_t>((tb - fb) * a)));
+}
+
+// ---------------------------------------------------------------------------
+// The completion breath
+// ---------------------------------------------------------------------------
+// A finished work timer holds the glass and breathes rather than advancing on
+// its own. Three constraints shape the arithmetic, and none of them are
+// cosmetic:
+//
+// Quantised, because Arduino_Canvas_Indexed gives every distinct RGB565 value a
+// slot in a 256-entry palette that is never reset for the life of the canvas. A
+// continuously interpolated ground would keep claiming slots until the canvas
+// coarsened every colour on the device. Six steps cost six slots per activity
+// colour, once.
+//
+// Slotted on a whole multiple of the 250 ms animation cadence in loop(), and
+// deliberately a little slower than it. The previous ring breath quantised
+// 1200 ms into six steps and was then sampled every 250 ms, so it silently
+// showed four or five of them and dropped a different one depending on when the
+// screen appeared. At 300 ms a slot cannot be stepped over by a 250 ms sample.
+//
+// Fed the time since the screen appeared rather than millis() itself. The
+// unsigned difference wraps exactly, where an absolute now % period does not:
+// 2^32 is not a multiple of the period, so the phase would jump once every
+// 49.7 days. It also starts the breath at the calm end instead of wherever the
+// clock happened to be.
+constexpr uint8_t BREATH_STEPS = 6;
+constexpr uint32_t BREATH_SLOT_MS = 300;
+constexpr uint8_t BREATH_SLOTS = BREATH_STEPS * 2;  // up, then back down
+constexpr uint32_t BREATH_PERIOD_MS = BREATH_SLOT_MS * BREATH_SLOTS;
+
+// Which of the six tones is showing, sinceMs after the screen appeared. Each
+// step is visited exactly twice per cycle, so both ends of the fade hold for a
+// moment rather than snapping over.
+constexpr uint8_t breathStep(uint32_t sinceMs) {
+  const uint32_t slot = (sinceMs / BREATH_SLOT_MS) % BREATH_SLOTS;
+  return static_cast<uint8_t>(slot < BREATH_STEPS ? slot
+                                                  : BREATH_SLOTS - 1 - slot);
+}
+
+// How far towards the lifted colour that step sits, 0 at the calm end.
+constexpr float breathAmount(uint8_t step, float depth) {
+  return (step >= BREATH_STEPS ? BREATH_STEPS - 1 : step) * depth /
+         (BREATH_STEPS - 1);
+}
+
+// The ground a breathing screen paints at that step.
+//
+// The far anchor is the activity colour lifted towards paper, not the activity
+// colour itself, and that is what makes the breath work for a colour the owner
+// picked rather than only for the four shipped accents. Breathing straight at
+// the raw colour has an amplitude of |colour - ground|, so a side configured
+// near-black barely moves: measured across all 65536 RGB565 values, 46.7% of
+// them yield fewer than six distinct tones and 704 yield exactly one - a
+// completion screen that does not animate at all. Lifting the anchor puts a
+// floor under the amplitude while keeping the hue, and at these two constants
+// every one of the 65536 possible side colours produces six distinct tones.
+//
+// The depth is then bounded from above by legibility rather than by taste: the
+// text on this screen is paper and muted-ink, and at 0.18 the worst ground any
+// side colour can produce still carries them at 9.6:1 and 5.1:1.
+constexpr float BREATH_LIFT = 0.60f;
+constexpr float BREATH_DEPTH = 0.18f;
+
+constexpr uint16_t breathTone(uint16_t ground, uint16_t paper, uint16_t colour,
+                              uint8_t step) {
+  return mixRgb565(ground, mixRgb565(colour, paper, BREATH_LIFT),
+                   breathAmount(step, BREATH_DEPTH));
+}
+
+// ---------------------------------------------------------------------------
+// Extending a finished Pomodoro
+// ---------------------------------------------------------------------------
+// The completion prompt offers five more minutes on the same activity instead
+// of the break. The extension is its own countdown on its own history record:
+// the finished Pomodoro is written the moment it reaches its target, exactly as
+// before, so no completed work is ever held unwritten in RAM waiting for the
+// owner to answer a prompt.
+constexpr uint16_t POMODORO_EXTENSION_MINUTES = 5;
+
+constexpr uint32_t extensionTargetMs() {
+  return static_cast<uint32_t>(POMODORO_EXTENSION_MINUTES) * 60000UL;
+}
+
+// ---------------------------------------------------------------------------
+// Life-support reminders
+// ---------------------------------------------------------------------------
+// Four reminders that ask for water, a stretch, a look away from the glass, or
+// whatever the owner named the fourth. Each one is a notice the cube raises over
+// a running timer for one pulse and then takes away itself: it never pauses the
+// count, never writes history, and never becomes a screen the owner has to
+// answer. The three fixed ones carry their identity here, in code, because a
+// colour and a name the owner cannot edit are the product's rather than theirs;
+// only the manual reminder's are stored.
+//
+// The declaration order below is the order everything uses - the stored array,
+// the browser's form, and the order two reminders falling due on the same pass
+// are shown in. With the default intervals that collision is routine rather
+// than exotic: hydration at ten minutes and a screen break at twenty coincide
+// every twenty minutes of tracked work.
+enum class LifeSupportKind : uint8_t { Stretch, Hydration, Screen, Manual };
+constexpr uint8_t LIFE_SUPPORT_KINDS = 4;
+// No kind is due. Kept as a value rather than a separate flag so the "which one
+// next" answer is one field with one meaning.
+constexpr uint8_t LIFE_SUPPORT_NONE = 0xFF;
+
+constexpr uint8_t lifeSupportIndex(LifeSupportKind kind) {
+  return static_cast<uint8_t>(kind);
+}
+
+// The intervals of TRACKED WORK each reminder ships with, in minutes. Zero is
+// the manual reminder's: it has no default interval, and an interval of zero is
+// what "not set yet" means everywhere below, so a manual reminder switched on
+// before it has been given one stays quiet rather than firing at some invented
+// cadence.
+constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {60, 10,
+                                                                      20, 0};
+constexpr uint16_t LIFE_SUPPORT_MAX_MINUTES = 240;
+// The manual reminder's name, bounded to what the 18 pt face can hold on a row
+// of the circle rather than to the 24 characters an activity name gets: this
+// name is the whole of the message, where an activity name sits under a figure
+// that is the subject.
+constexpr size_t LIFE_SUPPORT_NAME_SIZE = 17;
+
+// Sentence case, as all the product's copy is. The manual reminder answers with
+// an empty string: its name comes from the configuration, and a default here
+// would be a name the owner never chose appearing on the glass.
+constexpr const char* lifeSupportName(LifeSupportKind kind) {
+  return kind == LifeSupportKind::Stretch     ? "Stretch break"
+         : kind == LifeSupportKind::Hydration ? "Hydration break"
+         : kind == LifeSupportKind::Screen    ? "Screen break"
+                                              : "";
+}
+
+// A reminder runs only when it is switched on AND has an interval. Both halves
+// are asked here so the browser, the device menu and the loop cannot answer the
+// question differently - the menu's count of what is running would otherwise
+// include a reminder that never fires.
+constexpr bool lifeSupportArmed(bool enabled, uint16_t intervalMinutes) {
+  return enabled && intervalMinutes > 0;
+}
+
+constexpr uint32_t lifeSupportIntervalMs(uint16_t intervalMinutes) {
+  return static_cast<uint32_t>(intervalMinutes) * 60000UL;
+}
+
+// Whether a reminder's own clock has reached its interval. The clock counts
+// tracked work and nothing else, so this is a plain comparison rather than an
+// elapsedMs() rollover test: it is a duration the firmware accumulated, not a
+// difference of two millis() readings.
+constexpr bool lifeSupportDue(uint32_t elapsedMs, uint16_t intervalMinutes) {
+  return intervalMinutes > 0 &&
+         elapsedMs >= lifeSupportIntervalMs(intervalMinutes);
+}
+
+// Which reminder to show next, out of those waiting. Only one notice can be on
+// the glass at a time and two can fall due on the same pass, so the order has
+// to be decided somewhere; deciding it here rather than at the raise site is
+// what keeps it the declaration order above rather than whichever arm of an if
+// was written first.
+constexpr uint8_t firstDueLifeSupport(const bool* due) {
+  for (uint8_t index = 0; index < LIFE_SUPPORT_KINDS; ++index) {
+    if (due[index]) return index;
+  }
+  return LIFE_SUPPORT_NONE;
+}
+
+// ---------------------------------------------------------------------------
+// The pulse
+// ---------------------------------------------------------------------------
+// The notice's ground goes from ink to the reminder's colour and back, once,
+// over the whole time it is on the glass - so it opens and closes on the ground
+// the timer behind it uses and there is no cut from a lit screen back to a dark
+// one. Four steps rather than the completion breath's six, on the same 300 ms
+// slot: the slot has to stay longer than the 250 ms animation cadence in loop()
+// or a sample steps over one, and eight slots of it is the 2.4 seconds this
+// notice is meant to last.
+//
+// Four steps also bounds what it costs. Arduino_Canvas_Indexed gives every
+// distinct RGB565 value a palette slot it never reclaims, so the four
+// reminders spend sixteen between them, once - and three each in practice,
+// since step zero is the ink every other screen already uses.
+constexpr uint8_t LIFE_PULSE_STEPS = 4;
+constexpr uint32_t LIFE_PULSE_SLOT_MS = 300;
+constexpr uint8_t LIFE_PULSE_SLOTS = LIFE_PULSE_STEPS * 2;  // up, then back down
+constexpr uint32_t LIFE_PULSE_MS = LIFE_PULSE_SLOT_MS * LIFE_PULSE_SLOTS;
+
+// Which of the four tones is showing, sinceMs after the notice appeared. Fed
+// the time since the screen appeared rather than millis() itself, for the two
+// reasons breathStep() is: the unsigned difference wraps exactly where an
+// absolute now % period does not, and the pulse then opens at the ink end.
+constexpr uint8_t lifePulseStep(uint32_t sinceMs) {
+  const uint32_t slot = (sinceMs / LIFE_PULSE_SLOT_MS) % LIFE_PULSE_SLOTS;
+  return static_cast<uint8_t>(slot < LIFE_PULSE_STEPS
+                                  ? slot
+                                  : LIFE_PULSE_SLOTS - 1 - slot);
+}
+
+// The ground that step paints: ink at step 0, the colour itself at the top.
+// Unlike the completion breath this reaches the whole way, because the notice
+// has to be seen from across the desk by someone who is not looking at it.
+constexpr uint16_t lifePulseTone(uint16_t ink, uint16_t colour, uint8_t step) {
+  const uint8_t held = step >= LIFE_PULSE_STEPS ? LIFE_PULSE_STEPS - 1 : step;
+  return mixRgb565(ink, colour, static_cast<float>(held) /
+                                    static_cast<float>(LIFE_PULSE_STEPS - 1));
+}
+
+// ---------------------------------------------------------------------------
+// Relative luminance, in integers
+// ---------------------------------------------------------------------------
+// The sRGB transfer function applied to each channel at its own bit depth and
+// scaled to 0..65535, so a colour's WCAG relative luminance can be had on the
+// render path without powf(). 192 bytes of flash for the two tables, and the
+// answer is the real one rather than a gamma-2 approximation - which matters
+// because the thing it decides is whether text is legible, and a proxy that is
+// wrong by a few percent either refuses colours that were fine or accepts ones
+// that are not.
+constexpr uint16_t SRGB_LIN5[32] = {
+        0,   159,   340,   599,   997,  1453,  2013,  2681,
+     3570,  4488,  5530,  6700,  8177,  9635, 11235, 12980,
+    15122, 17187, 19407, 21787, 24658, 27386, 30282, 33350,
+    37008, 40449, 44069, 47871, 52369, 56567, 60955, 65535,
+};
+constexpr uint16_t SRGB_LIN6[64] = {
+        0,    80,   159,   241,   340,   458,   599,   761,
+      947,  1156,  1391,  1651,  1937,  2250,  2592,  2961,
+     3464,  3900,  4366,  4864,  5392,  5953,  6547,  7174,
+     7834,  8528,  9258, 10022, 10822, 11658, 12530, 13440,
+    14629, 15623, 16656, 17727, 18837, 19987, 21177, 22407,
+    23678, 24990, 26344, 27739, 29176, 30656, 32179, 33745,
+    35764, 37429, 39138, 40891, 42690, 44534, 46423, 48359,
+    50341, 52369, 54445, 56567, 58737, 60955, 63221, 65535,
+};
+
+// 0..65535, matching the tables above.
+constexpr uint32_t luminanceRgb565(uint16_t colour) {
+  return (2126UL * SRGB_LIN5[(colour >> 11) & 0x1F] +
+          7152UL * SRGB_LIN6[(colour >> 5) & 0x3F] +
+          722UL * SRGB_LIN5[colour & 0x1F]) /
+         10000UL;
+}
+
+// WCAG's 0.05 flare term, in the same units.
+constexpr uint32_t LUMINANCE_FLARE = 3277;
+
+// The brightest ground the given text colour can sit on and still clear 4.5:1.
+// Expressed as a division by nine halves rather than by 4.5 so it stays integer
+// arithmetic; the rounding is towards the safe side.
+constexpr uint32_t maxGroundLuminance(uint16_t textColour) {
+  return (luminanceRgb565(textColour) + LUMINANCE_FLARE) * 2UL / 9UL -
+         LUMINANCE_FLARE;
+}
+
+// A colour the owner picked, darkened towards ink until light text clears the
+// contrast floor on it - and returned untouched when it already does.
+//
+// The manual reminder takes any of the 65536 colours the panel can hold, and
+// the icon and name on its notice are paper, so a pale choice would be paper
+// text on a near-paper ground. The alternative to darkening the colour was
+// switching the text colour partway up the pulse, which is a face changing its
+// mind in front of the owner. This is applied on the way INTO storage, in
+// ConfigStore::validate(), so the browser shows back the colour the cube will
+// actually paint - the same bargain the side colours already make with RGB565
+// quantisation - and the renderer has nothing to decide.
+//
+// Idempotent by construction: a colour that clears the floor leaves the loop
+// immediately, so validating twice cannot darken it twice. Four steps is the
+// most any colour needs, measured over all 65536; the bound is eight.
+constexpr uint16_t readableGroundRgb565(uint16_t colour, uint16_t ink,
+                                        uint16_t textColour) {
+  const uint32_t ceiling = maxGroundLuminance(textColour);
+  uint16_t ground = colour;
+  for (uint8_t step = 0; step < 8 && luminanceRgb565(ground) > ceiling;
+       ++step) {
+    ground = mixRgb565(ground, ink, 0.25f);
+  }
+  return ground;
+}
+
+// ---------------------------------------------------------------------------
+// Side numbering: the shared language between the printed inserts and the code
+// ---------------------------------------------------------------------------
+// A single reference pose fixes every side number. Hold the cube so the glass
+// faces you and the interface reads upright. From there:
+//
+//                     side 2  - the wall above the glass
+//                   _______________
+//                  |               |
+//   side 1         |               |         side 3
+//   the wall       |    glass 6    |         the wall
+//   on your left   |               |         on your right
+//                  |_______________|
+//                     side 4  - the wall below the glass, which is the face
+//                               the cube rests on in this pose
+//
+//   side 5  the base, directly behind the glass. Resting on it leaves the
+//           screen horizontal and facing the ceiling: that is break mode.
+//   side 6  the glass itself. Deliberately not an activity - resting the cube
+//           screen-down matches no side, which pauses tracking.
+//
+// "Side N" always means the face carrying the printed numeral N, and a side is
+// chosen by resting that face on the desk. Sides 1-4 are the activities and
+// side 5 opens the break selector, so only 1-5 are ever calibrated.
+constexpr uint8_t POMO_SIDES = 5;
+constexpr uint8_t POMO_ACTIVITY_SIDES = 4;
+constexpr uint8_t POMO_BREAK_SIDE = 5;
+constexpr uint8_t POMO_GLASS_SIDE = 6;
+
+// sideAxis[N - 1] holds the IMU axis pointing UP, away from the desk, while
+// side N is the resting face. It is therefore the negated outward normal of
+// side N: a still accelerometer reads +1 g along whichever axis points at the
+// ceiling, so the face against the desk is the opposite one.
+//
+// Sides 1-4 are walls, so they can only measure a horizontal axis (X or Y);
+// side 5 is the base, so it can only measure the glass normal (Z). The sign of
+// that normal follows from how the board is mounted rather than from the
+// numbering, which is why calibration is left free to choose it.
+constexpr bool wallAxis(int8_t axis) {
+  return axis == 1 || axis == -1 || axis == 2 || axis == -2;
+}
+
+constexpr bool glassNormalAxis(int8_t axis) {
+  return axis == 3 || axis == -3;
+}
+
+constexpr bool sideAxisPlausible(uint8_t side, int8_t axis) {
+  return side >= 1 && side <= POMO_ACTIVITY_SIDES
+             ? wallAxis(axis)
+             : (side == POMO_BREAK_SIDE ? glassNormalAxis(axis) : false);
+}
+
+// Factory map for the numbering above, used until calibration measures the
+// real one. Only sides 2 and 4 are certain here: the panel's native rotation
+// is the reference pose, which pins -X up to the wall below the glass and +X
+// up to the wall above it. Whether +Y up is the left or the right wall depends
+// on the IMU's handedness relative to the glass, so if calibration reports
+// side 1 as "right", swap the Y entries here and in restingFaceText together.
+constexpr int8_t defaultSideAxis(uint8_t side) {
+  return side == 1 ? 2
+       : side == 2 ? 1
+       : side == 3 ? -2
+       : side == 4 ? -1
+       : side == POMO_BREAK_SIDE ? 3
+       : 0;
+}
+
+// Where the resting face sits in the reference pose, given the axis measured
+// while the cube rests on it. This is what makes a capture checkable by eye:
+// ask for side 2 and the cube should answer "above". Any other answer means
+// the numeral on the desk is not the one the screen asked for.
+//
+// baseAxis is the calibrated side 5 axis, so the two Z directions are named
+// from what the cube actually measured rather than from an assumed sign.
+constexpr const char* restingFaceText(
+    int8_t axis, int8_t baseAxis = defaultSideAxis(POMO_BREAK_SIDE)) {
+  return axis == 0 ? "--"
+       : axis == 1 ? "above"
+       : axis == -1 ? "below"
+       : axis == 2 ? "left"
+       : axis == -2 ? "right"
+       : axis == baseAxis ? "base"
+       : "glass";
+}
+
+// The position side N occupies by definition, for prompts that have to name a
+// face before anything has been measured. Shared by the screen and the web
+// page so one wording change cannot leave the two disagreeing.
+constexpr const char* sideDescription(uint8_t side) {
+  return side == 1 ? "the wall on your left"
+       : side == 2 ? "the wall above the glass"
+       : side == 3 ? "the wall on your right"
+       : side == 4 ? "the wall below the glass"
+       : side == POMO_BREAK_SIDE ? "the base behind the glass"
+       : side == POMO_GLASS_SIDE ? "the glass itself"
+       : "an unnumbered face";
+}
+
+// True when a measured axis agrees with the factory map for that side, which
+// lets calibration tell the owner whether the face on the desk is the one the
+// numbering expects. Side 5 accepts either glass normal direction because only
+// the board mounting decides its sign.
+//
+// If sides 2 and 4 agree but 1 and 3 both disagree, this board reads Y the
+// other way round: swap the Y entries in defaultSideAxis() and restingFaceText()
+// together. Captures stay correct either way, because they store the measured
+// axis rather than the expected one.
+constexpr bool axisMatchesNumbering(uint8_t side, int8_t axis) {
+  return side == POMO_BREAK_SIDE ? glassNormalAxis(axis)
+                                 : axis == defaultSideAxis(side);
+}
+
+// The order the guided calibration asks for the sides in. Side 4 comes first
+// because resting on it stands the cube up with the glass facing the owner,
+// which is the pose they are already holding; 1, 2 and 3 then walk round the
+// remaining walls, and the base closes the set. Position is 0-based.
+constexpr uint8_t calibrationOrder(uint8_t position) {
+  return position == 0 ? 4
+       : position == 1 ? 1
+       : position == 2 ? 2
+       : position == 3 ? 3
+       : POMO_BREAK_SIDE;
+}
+
+constexpr uint8_t calibrationCaptured(uint8_t mask) {
+  uint8_t captured = 0;
+  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+    if (mask & (1U << (side - 1))) ++captured;
+  }
+  return captured;
+}
+
+// The side the guided flow should ask for next, or 0 once every side is
+// captured. Derived from the stored mask rather than from a cursor, so a
+// reload, a Back button, or a cube that arrives half-calibrated all resume at
+// the right prompt instead of restarting or skipping a face.
+constexpr uint8_t nextCalibrationSide(uint8_t mask) {
+  for (uint8_t position = 0; position < POMO_SIDES; ++position) {
+    const uint8_t side = calibrationOrder(position);
+    if (!(mask & (1U << (side - 1)))) return side;
+  }
+  return 0;
+}
+
+// Only the four walls stand the cube upright, so only they give the screen a
+// gravity-defined up to follow. Resting on the base (side 5) or the glass
+// (side 6) leaves the panel horizontal, where every turn is equally correct:
+// screens that track the resting face keep the turn they already had rather
+// than snapping to an arbitrary one.
+constexpr bool sideDefinesScreenUp(uint8_t side) {
+  return side >= 1 && side <= POMO_ACTIVITY_SIDES;
+}
+
+// Whether a paused timer's screen should offer to start the face the cube is
+// resting on, rather than closing the timer and starting it unasked.
+//
+// Pure, and here rather than inline in AppController, because the rule has four
+// ways to say no and only one to say yes, and three of the four are silent on
+// hardware until the wrong one fires: an offer over a provisional timer would
+// discard work that was never written, an offer on the timer's own face would
+// close a timer nobody asked to close, and an offer on a switched-off face would
+// close one and start nothing. The one true case is the cheap one to notice.
+//
+// restingSideEnabled is read from the activity configuration and ignored for the
+// break side, which carries no ActivityConfig and opens the break selector -
+// still something the press can start.
+constexpr bool offersSideStart(bool holdingTimer, bool stable,
+                               uint8_t restingSide, uint8_t timerSide,
+                               bool restingSideEnabled) {
+  return holdingTimer && stable && restingSide != 0 &&
+         restingSide != timerSide &&
+         (restingSide == POMO_BREAK_SIDE || restingSideEnabled);
+}
+
+// Arduino_GFX rotation n turns what is drawn n * 90 degrees clockwise on the
+// glass, so the map below runs anticlockwise through the four upright axes to
+// cancel that out. Rotation 0 is the reference pose above, resting on side 4.
+// Side 5 (the base, screen facing up) has no gravity-defined "up", so it keeps
+// rotation 0, and so does side 6 with the screen face down.
+constexpr uint8_t rotationForAxis(int8_t axis) {
+  return axis == 2 ? 3 : axis == -1 ? 0 : axis == -2 ? 1 : axis == 1 ? 2 : 0;
+}
+
+// The turn the screen should take for a measured gravity axis, given the one it
+// already has. Stated in terms of what the accelerometer read rather than which
+// numeral calibration wrote onto the face, so it still answers for a cube
+// resting on a side nobody has taught it - and for one still in a hand, where
+// no side matches at all. Off the walls it holds the current turn rather than
+// taking rotationForAxis()'s fallback of zero: lying flat, no turn is more
+// upright than another, and snapping to one spins the picture for a reason the
+// owner cannot see. The rule sideDefinesScreenUp() states, applied to an axis.
+constexpr uint8_t screenRotationForAxis(int8_t axis, uint8_t current) {
+  return wallAxis(axis) ? rotationForAxis(axis)
+                        : static_cast<uint8_t>(current & 0x03);
+}
+
+constexpr int8_t dominantAxis(float ax, float ay, float az,
+                              float minimum = 0.72f) {
+  float largest = ax < 0 ? -ax : ax;
+  int8_t axis = ax >= 0 ? 1 : -1;
+  const float absY = ay < 0 ? -ay : ay;
+  const float absZ = az < 0 ? -az : az;
+  if (absY > largest) {
+    largest = absY;
+    axis = ay >= 0 ? 2 : -2;
+  }
+  if (absZ > largest) {
+    largest = absZ;
+    axis = az >= 0 ? 3 : -3;
+  }
+  return largest >= minimum ? axis : 0;
+}
+
+// Returns the next supported schema, or zero when no safe migration exists.
+constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
+  return current == 3 ? 4 : current == 4 ? 5 : current == 5 ? 6
+       : current == 6 ? 7 : current == 7 ? 8 : current == 8 ? 9
+       : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
+       : current == 12 ? 13 : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Focus-signal endpoint (/focus.json)
+// ---------------------------------------------------------------------------
+// The one fact a browser add-on or a phone shortcut needs to lock itself down:
+// is the cube in a state that should keep the owner off distractions right now?
+// True only while a work timer is actually running - a paused timer is the
+// owner deliberately stepping away, and a break is time the product hands back,
+// so neither should hold a blocklist closed. Kept here, with a host test, so the
+// cube and every consumer of the endpoint derive the boolean from the same rule
+// rather than three subtly different ones drifting apart.
+constexpr bool focusEnforcementActive(bool timing, bool paused, bool onBreak) {
+  return timing && !paused && !onBreak;
+}
+static_assert(focusEnforcementActive(true, false, false),
+              "a running, unpaused work timer must enforce focus");
+static_assert(!focusEnforcementActive(false, false, false) &&
+                  !focusEnforcementActive(true, true, false) &&
+                  !focusEnforcementActive(true, false, true),
+              "no timer, a paused timer, and a break must all release focus");
+
+// Equality for the focus-link token, folded over the whole of both strings so a
+// wrong guess does not return the instant its first character differs - the
+// prefix-timing oracle a plain strcmp or String::operator!= leaks. This is not a
+// defence against a determined attacker: the token crosses the LAN in clear HTTP
+// and length still shows in the timing. It removes the free per-character oracle,
+// and - the property that actually matters here - an empty stored token can
+// never match, so an unset cube does not answer an empty ?token= as authorised.
+inline bool focusTokenEquals(const char* provided, const char* stored) {
+  if (provided == nullptr || stored == nullptr) return false;
+  const size_t storedLen = strlen(stored);
+  if (storedLen == 0) return false;  // an unset token authorises nobody
+  const size_t providedLen = strlen(provided);
+  uint32_t diff = static_cast<uint32_t>(storedLen ^ providedLen);
+  const size_t span = storedLen > providedLen ? storedLen : providedLen;
+  for (size_t i = 0; i < span; ++i) {
+    const uint8_t a = i < providedLen ? static_cast<uint8_t>(provided[i]) : 0;
+    const uint8_t b = i < storedLen ? static_cast<uint8_t>(stored[i]) : 0;
+    diff |= static_cast<uint32_t>(a ^ b);
+  }
+  return diff == 0;
+}
+
+// ---------------------------------------------------------------------------
+// Circular safe area
+// ---------------------------------------------------------------------------
+// Only the inscribed circle of the 240x240 panel is visible, so the usable
+// width of a row depends on how far that row sits from the centre. Anything
+// laid out against the square - a full-width pill, a long line of 9 pt text -
+// is drawn into glass that does not exist at the top and bottom of the screen.
+//
+// Kept here rather than in the renderer so the geometry is checked by the host
+// tests, in the same way the orientation map is.
+
+constexpr int32_t integerSqrt(int32_t value) {
+  if (value <= 0) return 0;
+  int32_t guess = value;
+  int32_t next = (guess + 1) / 2;
+  while (next < guess) {
+    guess = next;
+    next = (guess + value / guess) / 2;
+  }
+  return guess;
+}
+
+// Half the chord length at vertical distance dy from the centre: the furthest a
+// row may extend either side of x = 120 and still land on the glass.
+constexpr int16_t safeHalfWidth(int16_t dy, int16_t radius = 112) {
+  const int32_t r = radius;
+  const int32_t d = dy < 0 ? -dy : dy;
+  return d >= r ? 0
+                : static_cast<int16_t>(integerSqrt(r * r - d * d));
+}
+
+// The widest a horizontally centred box spanning rows [top, top + height) may
+// be. The binding row is whichever end is further from the centre, because the
+// chord narrows monotonically away from it.
+constexpr int16_t safeWidthForRows(int16_t top, int16_t height,
+                                   int16_t radius = 112) {
+  const int16_t centre = 120;
+  const int16_t topDy = static_cast<int16_t>(top - centre);
+  const int16_t bottomDy = static_cast<int16_t>(top + height - 1 - centre);
+  const int16_t worst = (topDy < 0 ? -topDy : topDy) >
+                                (bottomDy < 0 ? -bottomDy : bottomDy)
+                            ? topDy
+                            : bottomDy;
+  return static_cast<int16_t>(2 * safeHalfWidth(worst, radius));
+}
+
+// ---------------------------------------------------------------------------
+// The menu ring's touch zones
+// ---------------------------------------------------------------------------
+// The ring is two targets meeting at one radius: outside it a touch belongs to
+// the segment it is in line with, inside it to the middle, which acts on
+// whatever is selected. Kept here rather than in the renderer for the reason
+// the safe area above is - it is arithmetic, and an off-by-one in the segment
+// mapping would be invisible on ten of twelve segments, which is exactly how
+// the rotation inverse bug survived two sides.
+//
+// The split sits well INSIDE the band that is drawn, so each segment answers a
+// wedge deeper than it looks: a finger aiming at an entry and falling short
+// selects that entry rather than pressing the last one. See
+// T_MENU_TOUCH_INNER in Theme.h for why the asymmetry runs that way.
+//
+// There is no dead zone. One was tried here - a ring that answered nothing
+// between the band and the middle - and the wedges are strictly better: they
+// absorb the same undershoot and do the right thing with it instead of
+// throwing the tap away.
+enum class RingTouch : uint8_t { Outside, Band, Press };
+
+constexpr RingTouch ringTouchZone(int32_t dx, int32_t dy, int16_t inner,
+                                  int16_t outer) {
+  const int32_t distance = dx * dx + dy * dy;
+  return distance < static_cast<int32_t>(inner) * inner ? RingTouch::Press
+         : distance <= static_cast<int32_t>(outer) * outer
+             ? RingTouch::Band
+             : RingTouch::Outside;
+}
+
+// Which segment a touch in the band belongs to, counting clockwise from twelve
+// with segment zero CENTRED on twelve rather than starting there - the ring is
+// drawn that way, and the two have to agree or every tap lands half a segment
+// out. atan2(dx, -dy) instead of the usual (dy, dx) applies that quarter turn
+// and the y-down flip in one step.
+inline uint8_t ringSegmentIndex(int32_t dx, int32_t dy, uint8_t segments) {
+  if (segments == 0) return 0;
+  const float segment = 360.0f / static_cast<float>(segments);
+  float degrees = atan2f(static_cast<float>(dx), static_cast<float>(-dy)) *
+                  57.2957795f;
+  if (degrees < 0.0f) degrees += 360.0f;
+  degrees += segment / 2.0f;
+  if (degrees >= 360.0f) degrees -= 360.0f;
+  const uint8_t index = static_cast<uint8_t>(degrees / segment);
+  // The float division can only reach `segments` exactly at the top of the last
+  // segment, but a tap that answers segment twelve of twelve is a crash rather
+  // than a mis-selection, so it is clamped rather than trusted.
+  return index >= segments ? static_cast<uint8_t>(segments - 1) : index;
+}
+
+// ---------------------------------------------------------------------------
+// Panel rotation and touch
+// ---------------------------------------------------------------------------
+// The UI is drawn into an unrotated back buffer and the turn lives in the
+// panel's MADCTL, so the whole frame is rotated on its way to the glass.
+// Arduino_GFX rotation n turns what is drawn n * 90 degrees CLOCKWISE, which
+// puts a point drawn at canvas (x, y) on the glass at:
+//
+//   0: (x, y)    1: (239 - y, x)    2: (239 - x, 239 - y)    3: (y, 239 - x)
+//
+// The touch controller reports GLASS coordinates, so hit testing needs the
+// inverse of that map, not the map itself. The two differ for rotations 1 and
+// 3 - each is the other's inverse - and applying the forward map there puts
+// every tap exactly 180 degrees from where the user pressed. Both directions
+// are written out below and asserted to compose to the identity, so the pair
+// cannot drift apart again.
+constexpr uint16_t PANEL_MAX = 239;
+
+constexpr uint16_t canvasToPanelX(uint16_t x, uint16_t y, uint8_t rotation) {
+  return rotation == 1   ? static_cast<uint16_t>(PANEL_MAX - y)
+         : rotation == 2 ? static_cast<uint16_t>(PANEL_MAX - x)
+         : rotation == 3 ? y
+                         : x;
+}
+
+constexpr uint16_t canvasToPanelY(uint16_t x, uint16_t y, uint8_t rotation) {
+  return rotation == 1   ? x
+         : rotation == 2 ? static_cast<uint16_t>(PANEL_MAX - y)
+         : rotation == 3 ? static_cast<uint16_t>(PANEL_MAX - x)
+                         : y;
+}
+
+constexpr uint16_t panelToCanvasX(uint16_t px, uint16_t py, uint8_t rotation) {
+  return rotation == 1   ? py
+         : rotation == 2 ? static_cast<uint16_t>(PANEL_MAX - px)
+         : rotation == 3 ? static_cast<uint16_t>(PANEL_MAX - py)
+                         : px;
+}
+
+constexpr uint16_t panelToCanvasY(uint16_t px, uint16_t py, uint8_t rotation) {
+  return rotation == 1   ? static_cast<uint16_t>(PANEL_MAX - px)
+         : rotation == 2 ? static_cast<uint16_t>(PANEL_MAX - py)
+         : rotation == 3 ? px
+                         : py;
+}
+
+// ---------------------------------------------------------------------------
+// Swipe recognition
+// ---------------------------------------------------------------------------
+// The CST816S reports slide gestures of its own, but only once MotionMask
+// (0xEC) is written, and its reset default is undocumented in everything
+// reachable outside Waveshare's own datasheet. beginTouch() writes no
+// configuration register at all, so a working controller would have to be
+// reconfigured on a guess to use them. The gesture is recognised here instead,
+// from the repeat contact reports the driver already receives.
+//
+// Every number below is stated against the physical glass rather than borrowed
+// from a phone. The visible circle is 240 px across roughly 32 mm, so 7.5 px/mm,
+// which puts an adult fingertip's ~8 mm contact patch at about 60 px - a quarter
+// of the whole picture. A phone's screen is ten times the area and has no rim to
+// run out of, so its thresholds mean nothing here.
+constexpr int16_t FINGERTIP_PX = 60;
+
+// The rows a swipe must START in: the top quarter of the picture for the pull
+// that reveals the clock, and the mirrored bottom quarter for the push that
+// ends the session.
+// Deep enough to plant a finger in without aiming, and - the constraint that
+// actually sizes it - deep enough to absorb one loop pass of report coalescing.
+// The touch interrupt sets a single flag, so every report that arrives between
+// two passes collapses into one register read, and the FIRST point the driver
+// sees may already be some 35 px down the glass on a brisk pull. A tighter band
+// would miss real swipes and pause the timer instead, which is the failure the
+// owner would notice.
+constexpr int16_t SWIPE_BAND_ROWS = 60;
+// One fingertip of travel. A finger held still wanders a few pixels, and
+// pressing then lifting rolls the reported centroid by up to a third of the
+// patch with no intent to move; this is three times that roll. Nothing else on
+// the glass competes for the distance, so there is no reason to shave it.
+constexpr int16_t SWIPE_MIN_TRAVEL_PX = FINGERTIP_PX;
+// 5.3 mm of sideways wander, which at the minimum travel bounds the gesture to
+// 34 degrees off vertical: a thumb's natural arc fits, a diagonal drag does not.
+// One absolute cap rather than a cap and a ratio, so there is a single number to
+// keep in step.
+constexpr int16_t SWIPE_MAX_DRIFT_PX = 40;
+// Three to eight times a real pull, which covers 60 px at anything from a
+// deliberate 60 mm/s to a brisk 150 mm/s. It also caps how long a press in the
+// band can have its tap withheld, and it must close while the driver still
+// believes the finger is down - see the assertion beside TOUCH_CONTACT_IDLE_MS.
+constexpr uint32_t SWIPE_MAX_MS = 400;
+
+// Three answers, not a boolean: the driver has to tell "not yet" from "never",
+// because a press in the band has its tap withheld for exactly as long as the
+// gesture is still open, and Abandoned is what releases it.
+enum class SwipeState : uint8_t { Watching, Recognised, Abandoned };
+
+// Where the finger started, and so which way it has to travel to mean
+// anything: a pull down from the top reveals the clock, a push up from the
+// bottom ends the session, and a drag either way across the middle turns the
+// running timer between its two views.
+//
+// Middle is not a rim, and is named for where the contact begins like the other
+// two rather than for an edge it does not have. It is the band the other two
+// leave over, which is what keeps the three exhaustive and stops a press
+// falling through to a tap the owner did not mean - the failure that made a
+// sideways drag pause the timer.
+//
+// None is therefore no longer "the middle half". It is what armedEdgeAt()
+// returns when the band a press landed in is not currently offering its
+// gesture, which is every screen but the three running timers.
+//
+// The band is carried rather than re-derived at each step because "in the top
+// band" and "in the top band while that gesture is armed" are different
+// questions, and only the driver knows the second one.
+enum class SwipeEdge : uint8_t { None, Top, Bottom, Middle };
+
+constexpr bool topBandContains(int16_t y) {
+  return y >= 0 && y < SWIPE_BAND_ROWS;
+}
+
+// Mirrored row for row rather than given a depth of its own, so the reasoning
+// behind SWIPE_BAND_ROWS - a fingertip, plus one loop pass of report coalescing
+// - sizes both bands and there is one number to keep honest.
+constexpr bool bottomBandContains(int16_t y) {
+  return y > static_cast<int16_t>(PANEL_MAX) - SWIPE_BAND_ROWS &&
+         y <= static_cast<int16_t>(PANEL_MAX);
+}
+
+// Defined as whatever the two rim bands leave rather than as its own pair of
+// bounds: a middle with a depth of its own could be edited into overlapping a
+// rim, and the overlap would show up as a sideways drag that sometimes ends the
+// session instead.
+constexpr bool middleBandContains(int16_t y) {
+  return y >= 0 && y <= static_cast<int16_t>(PANEL_MAX) &&
+         !topBandContains(y) && !bottomBandContains(y);
+}
+
+constexpr SwipeEdge swipeEdgeAt(int16_t y) {
+  return topBandContains(y)      ? SwipeEdge::Top
+         : bottomBandContains(y) ? SwipeEdge::Bottom
+         : middleBandContains(y) ? SwipeEdge::Middle
+                                 : SwipeEdge::None;
+}
+
+// x before y throughout, matching panelToCanvasX(px, py, rotation) above. The
+// rotation inverse bug was a swapped frame; a swapped argument pair is the same
+// error one call site earlier, and the static assertions below are written to
+// fail on it.
+//
+// travel is measured INWARDS from whichever rim the contact began at, so the
+// four thresholds below read identically for both gestures and neither can
+// drift from the other. The sign is the whole gesture - a pull that starts at
+// the bottom and continues downwards is a finger sliding off the rim, not an
+// end-session request - so the mirrored case is asserted as carefully as the
+// original.
+//
+// The middle band turns that ninety degrees and drops the sign: travel is along
+// x, the wander it tolerates is along y, and BOTH directions are the gesture,
+// because the two views it moves between sit either side of the one on screen.
+// Which direction it was is not this function's answer - it reports only that
+// the contact qualified - so the caller reads it off the same origin, and
+// swipeGestureFor() below is the one place that does.
+constexpr bool swipeIsHorizontal(SwipeEdge edge) {
+  return edge == SwipeEdge::Middle;
+}
+
+constexpr SwipeState classifySwipe(SwipeEdge edge, int16_t originX,
+                                   int16_t originY, int16_t x, int16_t y,
+                                   uint32_t heldMs) {
+  // The axis the gesture is measured along, and the one it merely tolerates.
+  const int16_t along = swipeIsHorizontal(edge)
+                            ? static_cast<int16_t>(x - originX)
+                        : edge == SwipeEdge::Bottom
+                            ? static_cast<int16_t>(originY - y)
+                            : static_cast<int16_t>(y - originY);
+  const int16_t wander = swipeIsHorizontal(edge)
+                             ? static_cast<int16_t>(y - originY)
+                             : static_cast<int16_t>(x - originX);
+  // Unsigned for the middle, because a drag to either side is the gesture; the
+  // rim bands keep the signed value, where travelling back out is a refusal.
+  const int16_t travel =
+      swipeIsHorizontal(edge) ? (along < 0 ? static_cast<int16_t>(-along) : along)
+                              : along;
+  return edge == SwipeEdge::None                           ? SwipeState::Abandoned
+         : swipeEdgeAt(originY) != edge                    ? SwipeState::Abandoned
+         : heldMs >= SWIPE_MAX_MS                          ? SwipeState::Abandoned
+         : (wander < 0 ? -wander : wander) > SWIPE_MAX_DRIFT_PX
+             ? SwipeState::Abandoned
+         : travel <= -SWIPE_MIN_TRAVEL_PX                  ? SwipeState::Abandoned
+         : travel >= SWIPE_MIN_TRAVEL_PX                   ? SwipeState::Recognised
+                                                           : SwipeState::Watching;
+}
+
+// Which way a recognised middle-band drag went. Separate from the classifier so
+// the direction is read once, from the origin the classifier already approved,
+// rather than re-derived at the call site from a point that may have travelled
+// further since. Positive is rightwards on the canvas.
+constexpr bool swipeWentRight(int16_t originX, int16_t x) {
+  return x >= originX;
+}
+
+// ---------------------------------------------------------------------------
+// The face
+// ---------------------------------------------------------------------------
+// The running timer's second view, reached by the middle band's sideways drag.
+// It keeps what the timer screen keeps - the ring, and the activity name at the
+// row the timer screen already puts it on, so the drag holds the name still and
+// changes everything under it - and trades the countdown for two eyes, a mouth,
+// and the time put in rather than the time left.
+//
+// The geometry lives here rather than in the renderer for the reason the swipe
+// bands do: the ring is up on this screen, so every box has to clear
+// T_SAFE_R_RING rather than the plain radius, and a host test is the only thing
+// that can prove it. The panel drops whatever falls outside the circle without
+// a word, and a face is all shapes - there is no string for check_layout.py to
+// catch.
+constexpr int16_t FACE_EYE_CY = 120;
+constexpr int16_t FACE_EYE_W = 46;  // the widest any mood asks for
+constexpr int16_t FACE_EYE_R = 23;   // half the width, so the eye is a capsule
+constexpr int16_t FACE_EYE_GAP = 74;  // between centres
+// 162 rather than 166. At the break's sagitta the arc bows to 174 and its halo
+// to 181, which left three pixels above the figure on row 188 - the haloes may
+// blend, that is what a bloom does, but a lit core three pixels off a digit
+// reads as a collision. Four pixels up costs nothing above: the eye cores stop
+// at 143 and the mouth core starts at 159.
+constexpr int16_t FACE_MOUTH_CY = 162;
+constexpr int16_t FACE_MOUTH_THICK = 7;
+// The two halo passes that stand in for a blur. Arduino_GFX has no filter, so
+// the bloom is the same shape drawn twice more, grown and dimmed - see
+// AppController::renderFace().
+constexpr int16_t FACE_GLOW_OUTER = 7;
+constexpr int16_t FACE_GLOW_INNER = 3;
+constexpr float FACE_GLOW_OUTER_MIX = 0.20f;
+constexpr float FACE_GLOW_INNER_MIX = 0.45f;
+
+// A blink is the same rounded rect a few rows tall, which is why the eye is a
+// rect: nothing new is drawn for it, and nothing new can be clipped by it.
+constexpr int16_t FACE_BLINK_H = 4;
+constexpr uint32_t FACE_BLINK_MS = 250;
+// A thing on a desk that blinks every few seconds reads as agitated. A person
+// does it fifteen times a minute and a person is not what this is, so the floor
+// is a deliberate 25 s - and the jitter above it is what stops the rest reading
+// as a pulse, because a fixed rhythm is the one thing that makes a face look
+// mechanical however good the shapes are.
+constexpr uint32_t FACE_BLINK_MIN_GAP_MS = 25000;
+constexpr uint32_t FACE_BLINK_JITTER_MS = 10000;
+// The blink is placed at a hashed offset inside a FIXED slot rather than by
+// accumulating random intervals, which keeps the whole schedule a pure function
+// of the clock: no state to carry across frames, and a host test can sweep it
+// exhaustively instead of sampling a generator.
+//
+// Making the slot the floor PLUS the jitter is what turns the floor into a
+// guarantee rather than an average. The closest two blinks can fall is one at
+// the very end of its slot and the next at the very start of the following one,
+// which is still a whole floor apart; the furthest is the floor plus twice the
+// jitter. See the sweep in tests/core_logic_test.cpp.
+constexpr uint32_t FACE_BLINK_SLOT_MS =
+    FACE_BLINK_MIN_GAP_MS + FACE_BLINK_JITTER_MS;
+// lowbias32. Any cheap integer hash would do; what earns this one its place is
+// that it is constexpr, so the schedule it drives can be asserted at compile
+// time rather than trusted at runtime.
+constexpr uint32_t faceHash(uint32_t x) {
+  x ^= x >> 16;
+  x *= 0x7feb352dU;
+  x ^= x >> 15;
+  x *= 0x846ca68bU;
+  x ^= x >> 16;
+  return x;
+}
+
+// Salted, and never zero. faceHash(0) is 0 - the one input that family of
+// hashes fixes rather than spreads - which would put the very first blink at
+// the instant the view opens, the one moment it must not be: running the clock
+// from the view rather than from millis() is precisely so it opens with the eyes
+// open. Bounding the offset away from zero makes that structural instead of a
+// property of the salt, and costs one millisecond of the jitter's range.
+constexpr uint32_t faceBlinkOffsetMs(uint32_t slot) {
+  return 1U + faceHash(slot + 0x51ed2701U) % (FACE_BLINK_JITTER_MS - 1U);
+}
+
+// elapsed is time since the view opened, not millis(). Two reasons: the face
+// should open with its eyes open rather than mid-blink, and an unsigned
+// difference is rollover-safe where a raw millis() would put one irregular gap
+// in the schedule every 49 days.
+constexpr bool faceBlinking(uint32_t elapsed) {
+  const uint32_t at = faceBlinkOffsetMs(elapsed / FACE_BLINK_SLOT_MS);
+  const uint32_t within = elapsed % FACE_BLINK_SLOT_MS;
+  return within >= at && within < at + FACE_BLINK_MS;
+}
+
+// Three moods, one per screen the view can be reached from: the two a running
+// timer can be in, and the one a cube with no timer at all is in. The
+// nine-expression sheet the study drew covers states this view cannot be
+// reached from, and adding those here would be inventing a second state machine
+// for screens that never show it.
+enum class FaceMood : uint8_t { Working, Resting, Idle };
+
+struct FaceExpression {
+  int16_t eyeWidth;        // the lit width of each eye
+  int16_t eyeHeight;       // and its height; the corner radius clamps to half
+  int16_t mouthHalfWidth;  // from the centre line to either end
+  int16_t mouthSagitta;    // how far the arc bows below its ends; 0 is a bar
+};
+
+// Work is narrowed and level - attention, not pleasure. A break lowers the lids
+// and opens the mouth into a curve, which is the same face at rest. Standby is
+// neither: nothing is being timed, so the eyes are the tallest and narrowest
+// they get - rounder, reading as awake rather than as concentrating - over a
+// small unhurried smile. One character in three postures, not three characters.
+constexpr FaceExpression faceFor(FaceMood mood, bool blinking) {
+  return mood == FaceMood::Resting
+             ? FaceExpression{46, blinking ? FACE_BLINK_H : int16_t(34), 21, 9}
+         : mood == FaceMood::Idle
+             // 42 by 42, which the corner radius rounds into an actual circle -
+             // the one shape the two timing moods never take, and the cheapest
+             // way for standby to read as a different posture rather than a
+             // different character. It is also the shortest of the three, which
+             // is what keeps the tallest eye from crowding the mouth.
+             ? FaceExpression{42, blinking ? FACE_BLINK_H : int16_t(42), 18, 6}
+             : FaceExpression{46, blinking ? FACE_BLINK_H : int16_t(44), 15, 2};
+}
+
+// ---------------------------------------------------------------------------
+// Where it is looking
+// ---------------------------------------------------------------------------
+// The pair holds a position for a couple of seconds and then jumps together -
+// both eyes at one thing, no drift between them. That is the shape of a real
+// saccade, and it is also the only one worth drawing here: at four pixels the
+// difference between a snap and a glide is a single frame.
+//
+// The amplitude is deliberately under a fifth of an eye. Enough to read as alive
+// from across a desk, not enough to read as the face looking away from you -
+// and small enough that the mouth can stay still, which keeps the whole
+// movement about the eyes rather than about the head.
+// The slot is short, and a hashed share of slots are HOLDS - they repeat the
+// previous slot's position instead of drawing a new one - so a fixation comes
+// out at one, two or three slots rather than always the same length. A fixed
+// hold would be a metronome for the eyes exactly as a fixed gap would be for the
+// blink, and the eyes are the half of this a person actually watches.
+constexpr uint32_t FACE_GAZE_SLOT_MS = 1500;
+constexpr int16_t FACE_GAZE_X_PX = 4;
+constexpr int16_t FACE_GAZE_Y_PX = 2;
+// A cube with nothing to time is not concentrating on anything, so its gaze
+// travels further and returns to centre less often. That is the whole of the
+// behavioural difference between the two faces - everything else about them is
+// the same five shapes on the same schedule.
+constexpr int16_t FACE_GAZE_IDLE_X_PX = 8;
+constexpr int16_t FACE_GAZE_IDLE_Y_PX = 4;
+
+struct FaceGaze {
+  int16_t dx;
+  int16_t dy;
+};
+
+// One slot in four is a hold. Salted away from both the blink's slot hash and
+// the gaze's own position hash, so the three schedules cannot fall into step.
+constexpr bool faceGazeHolds(uint32_t slot) {
+  return (faceHash(slot + 0x2545f491U) & 3U) == 0U;
+}
+
+// Which fixation a moment belongs to. It walks back over at most two holds,
+// which is what caps a fixation at three slots and keeps this bounded rather
+// than recursive: it has to stay constexpr, and a walk that could run away
+// would not be.
+constexpr uint32_t faceGazeIndex(uint32_t elapsed) {
+  const uint32_t slot = elapsed / FACE_GAZE_SLOT_MS;
+  return (slot > 0 && faceGazeHolds(slot))
+             ? ((slot > 1 && faceGazeHolds(slot - 1)) ? slot - 2 : slot - 1)
+             : slot;
+}
+
+// Three slots in eight are dead centre, so the face keeps returning to looking
+// at you rather than wandering evenly around the glass. It also gives the even
+// slot an uneven rhythm for nothing: consecutive slots that draw the same
+// position - usually two centres - read as one hold of twice the length, which
+// happens often enough to break the metre without needing a second clock.
+constexpr FaceGaze faceGazeAt(uint32_t elapsed, FaceMood mood) {
+  const uint32_t h = faceHash(faceGazeIndex(elapsed) + 0x9e3779b9U);
+  const bool idle = mood == FaceMood::Idle;
+  // Two slots in eight dead centre when idle against three when timing: the
+  // same face paying less attention, rather than a different face.
+  return (h & 7U) < (idle ? 2U : 3U)
+             ? FaceGaze{0, 0}
+             : FaceGaze{static_cast<int16_t>(
+                            (static_cast<int16_t>((h >> 3) % 5U) - 2) *
+                            ((idle ? FACE_GAZE_IDLE_X_PX : FACE_GAZE_X_PX) / 2)),
+                        static_cast<int16_t>(
+                            (static_cast<int16_t>((h >> 8) % 3U) - 1) *
+                            (idle ? FACE_GAZE_IDLE_Y_PX : FACE_GAZE_Y_PX))};
+}
+
+// Everything about the face that can change from one frame to the next, packed
+// into one number so the render loop can ask "has this changed?" exactly as it
+// already does for the clock and the countdown. Nothing else on the face moves,
+// so this is what lets the screen cost a frame only when it has something new to
+// show: a blink lands on its own millisecond, and an idle minute costs nothing.
+// It is also what makes the standby face affordable at all - that screen has no
+// per-second repaint of its own to ride on.
+constexpr uint32_t faceFrameKey(uint32_t elapsed) {
+  return faceGazeIndex(elapsed) * 2U + (faceBlinking(elapsed) ? 1U : 0U);
+}
+
+// The furthest any lit pixel of an expression sits from the centre of the
+// glass, halo included. Written as the worst corner of each box rather than as
+// a bound to trust, so the host test can compare it with T_SAFE_R_RING and fail
+// on a geometry edit that quietly puts an eye under the ring.
+constexpr int16_t FACE_EYE_CX_OUTER =
+    static_cast<int16_t>(120 + FACE_EYE_GAP / 2 + FACE_EYE_W / 2 +
+                         FACE_GLOW_OUTER);
+
+// ---------------------------------------------------------------------------
+// Colour interchange
+// ---------------------------------------------------------------------------
+// Activity colours are stored as RGB565 because that is what the panel takes,
+// but the web form edits them as a 24-bit CSS hex value and the dashboard needs
+// the same value to tint its cards. One conversion pair serves both, so the
+// cube and the browser cannot disagree about what a side looks like.
+//
+// The expansion replicates each channel's high bits into its low ones rather
+// than shifting in zeros, so full scale stays full scale (0x1F -> 0xFF, not
+// 0xF8) and rgb565ToHex24 -> hex24ToRgb565 is exactly the identity.
+
+constexpr uint32_t rgb565ToHex24(uint16_t colour) {
+  const uint32_t r5 = (colour >> 11) & 0x1F;
+  const uint32_t g6 = (colour >> 5) & 0x3F;
+  const uint32_t b5 = colour & 0x1F;
+  return (((r5 << 3) | (r5 >> 2)) << 16) | (((g6 << 2) | (g6 >> 4)) << 8) |
+         ((b5 << 3) | (b5 >> 2));
+}
+
+constexpr uint16_t hex24ToRgb565(uint32_t hex) {
+  return static_cast<uint16_t>(((((hex >> 16) & 0xFF) >> 3) << 11) |
+                               ((((hex >> 8) & 0xFF) >> 2) << 5) |
+                               ((hex & 0xFF) >> 3));
+}
+
+// ---------------------------------------------------------------------------
+// Daily focus statistics
+// ---------------------------------------------------------------------------
+// The standby face carries two figures: tracked work today, and the run of
+// consecutive days with work behind it. Both are questions about local calendar
+// days rather than about elapsed seconds, so a day is identified by its civil
+// date instead of by dividing a difference by 86400. Under the default
+// Europe/London zone that division is wrong twice a year - one day is 23 hours
+// long and another 25 - which would file a late-evening session under the wrong
+// date and break a streak for a reason nothing on the glass could explain.
+
+// Days since 1970-01-01 in the proleptic Gregorian calendar, after Howard
+// Hinnant's days_from_civil. month is 1-12 and day is 1-31 as printed, not as
+// struct tm holds them.
+constexpr int32_t civilDayNumber(int32_t year, int32_t month, int32_t day) {
+  const int32_t shifted = year - (month <= 2 ? 1 : 0);
+  const int32_t era = (shifted >= 0 ? shifted : shifted - 399) / 400;
+  const int32_t yearOfEra = shifted - era * 400;                     // [0, 399]
+  const int32_t dayOfYear =
+      (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;      // [0, 365]
+  const int32_t dayOfEra =
+      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+  return era * 146097 + dayOfEra - 719468;
+}
+
+// How far back a streak may reach. This used to be the retention period plus
+// slack, because a record older than ninety days did not exist to be counted.
+// With history kept until the partition fills, the bound is no longer the file
+// but the day array the scan fills: one uint32_t per day, which is why the
+// window is a deliberate figure rather than "all of it". A year and five weeks
+// outlasts any streak an owner is realistically holding, and the array it
+// implies is 1.6 KB - small enough to keep, too large to leave on the loop
+// task's stack, so focusSummary() holds it statically.
+constexpr uint16_t STREAK_WINDOW_DAYS = 400;
+
+// A day joins the streak once it holds a minute of tracked work. Without a
+// floor, a cube knocked onto a side for twenty seconds would carry a streak
+// through a day with no focus in it at all.
+constexpr uint32_t STREAK_MIN_SECONDS = 60;
+
+// daySeconds[0] is today, [1] yesterday, and so on. The count starts at today
+// when today already qualifies and at yesterday when it does not: a streak that
+// reset to zero every midnight would read "no streak" all morning, which is the
+// hour it is least true.
+constexpr uint16_t streakLength(const uint32_t* daySeconds, uint16_t count,
+                                uint32_t minimum = STREAK_MIN_SECONDS) {
+  if (daySeconds == nullptr || count == 0) return 0;
+  uint16_t index = daySeconds[0] >= minimum ? 0 : 1;
+  uint16_t days = 0;
+  while (index < count && daySeconds[index] >= minimum) {
+    ++days;
+    ++index;
+  }
+  return days;
+}
+
+// Room for the widest line either helper below can produce.
+constexpr size_t STAT_TEXT_SIZE = 28;
+
+// The digits on the timer face: MM:SS, gaining a third pair once an hour is on
+// the clock. It lived as a file-static in the renderer until the dashboard
+// began drawing the same face - a second implementation in JavaScript is
+// unavoidable, since the browser formats its own local ticks between polls, but
+// a third one in C++ was not. Both surfaces now format from here.
+constexpr size_t TIMER_DIGITS_SIZE = 12;
+
+inline void timerDigitsText(uint32_t seconds, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (seconds >= 3600) {
+    snprintf(out, size, "%02lu:%02lu:%02lu",
+             static_cast<unsigned long>(seconds / 3600),
+             static_cast<unsigned long>((seconds / 60) % 60),
+             static_cast<unsigned long>(seconds % 60));
+  } else {
+    snprintf(out, size, "%02lu:%02lu",
+             static_cast<unsigned long>(seconds / 60),
+             static_cast<unsigned long>(seconds % 60));
+  }
+}
+
+// The wording of the two stat rows, kept here rather than inline in the
+// renderer so the host tests cover the boundaries the eye would miss: the hour
+// that has no minutes with it, and the day with nothing on it yet.
+inline void focusTodayText(uint32_t seconds, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const unsigned long minutes = seconds / 60UL;
+  if (minutes == 0) {
+    snprintf(out, size, "No focus yet today");
+  } else if (minutes < 60) {
+    snprintf(out, size, "%lum focused today", minutes);
+  } else if (minutes % 60 == 0) {
+    snprintf(out, size, "%luh focused today", minutes / 60);
+  } else {
+    snprintf(out, size, "%luh %lum focused today", minutes / 60, minutes % 60);
+  }
+}
+
+// The hand-over prompt names the window it is reporting. That window is the
+// configurable resumeWindowSeconds (30 s to 30 min), and the screen used to
+// assert "five minutes" regardless - so every cube whose owner had changed it
+// read out a number that was not the one being applied. Whole minutes are
+// spelled, because a sentence on the glass reads better than a numeral, and
+// anything with a remainder falls back to the numeral rather than inventing
+// copy for "four and a half minutes".
+inline void awayWindowText(uint16_t seconds, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (seconds < 60) {
+    snprintf(out, size, "%u seconds", static_cast<unsigned>(seconds));
+    return;
+  }
+  const unsigned minutes = seconds / 60U;
+  if (seconds % 60U != 0) {
+    snprintf(out, size, "%u minutes", minutes);
+    return;
+  }
+  static const char* const SPELLED[] = {"",     "one",  "two",  "three",
+                                        "four", "five", "six",  "seven",
+                                        "eight", "nine", "ten"};
+  if (minutes <= 10) {
+    snprintf(out, size, "%s minute%s", SPELLED[minutes], minutes == 1 ? "" : "s");
+  } else {
+    snprintf(out, size, "%u minutes", minutes);
+  }
+}
+
+inline void focusStreakText(uint16_t days, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (days == 0) {
+    snprintf(out, size, "No streak yet");
+  } else {
+    snprintf(out, size, "%u day streak", static_cast<unsigned>(days));
+  }
+}
+
+// How full the history partition may get before the cube starts asking for a
+// backup. History is no longer dropped at ninety days, which removes a silent
+// and undated loss of the oldest records but gives the store an end it did not
+// have before. An end that arrives unannounced is the worse failure of the two,
+// so the warning is deliberately early: at 80% a daily owner still has weeks to
+// export, where a threshold set at 95% would leave days.
+constexpr uint8_t STORAGE_WARN_PERCENT = 80;
+
+// Floored, so the figure never claims ground the store has not lost yet, and
+// 100 is reserved for a partition with genuinely nothing left: a reading that
+// rounded 99.6% up to full would present a working cube as a stopped one.
+constexpr uint8_t storagePercentUsed(uint32_t usedBytes, uint32_t totalBytes) {
+  if (totalBytes == 0) return 0;
+  if (usedBytes >= totalBytes) return 100;
+  return static_cast<uint8_t>((static_cast<uint64_t>(usedBytes) * 100ULL) /
+                              totalBytes);
+}
+
+// A store whose size could not be read is not near full - it is unknown, and
+// the caller reports that as a fault rather than as room to spare. Deciding it
+// here would turn an unreadable partition into a reassuring 0%.
+constexpr bool storageNearFull(uint32_t usedBytes, uint32_t totalBytes) {
+  return totalBytes != 0 &&
+         storagePercentUsed(usedBytes, totalBytes) >= STORAGE_WARN_PERCENT;
+}
+
+// The device menu's storage readout - the words behind the caution mark on the
+// standby face, which is a symbol and cannot say which of the two states it
+// means. Kept here with the other stat wordings so the host tests cover the
+// boundary the eye would miss: the difference between a store that is merely
+// full and one that has begun forgetting.
+//
+// ASCII only. The generated faces are subset and carry no en or em dash.
+// Frames whole {...} objects out of a byte stream, for importing an export back
+// onto a cube.
+//
+// It has to be a state machine rather than a split on newlines, for two
+// reasons. The JSON export is one long line, so there are no newlines to split
+// on; and the browser hands the file over in chunks whose boundaries fall
+// wherever the network put them, so a record is routinely cut in half between
+// two calls. Counting braces survives both.
+//
+// String-aware, and that is the part worth testing rather than eyeballing: an
+// activity name is the owner's own text, so a name containing a brace must not
+// be read as structure, a quote inside one must not end the string early, and a
+// backslash before that quote must not be read as escaping it when it was
+// itself escaped.
+enum class FrameStep : uint8_t {
+  Skip,    // Between records. The caller is holding nothing.
+  Begin,   // Opened a record: start the buffer with this byte.
+  Inside,  // Part of the record: append this byte.
+  End      // Closed the record: append this byte, then take the buffer.
+};
+
+struct JsonObjectFramer {
+  uint16_t depth = 0;
+  bool inString = false;
+  bool escaped = false;
+
+  void reset() {
+    depth = 0;
+    inString = false;
+    escaped = false;
+  }
+
+  constexpr FrameStep feed(char c) {
+    if (depth == 0) {
+      if (c != '{') return FrameStep::Skip;
+      depth = 1;
+      inString = false;
+      escaped = false;
+      return FrameStep::Begin;
+    }
+    if (escaped) {
+      // Whatever this byte is, it was spoken for by the backslash before it -
+      // including a backslash, which is why the flag is cleared rather than
+      // toggled.
+      escaped = false;
+      return FrameStep::Inside;
+    }
+    if (c == '\\') {
+      escaped = true;
+      return FrameStep::Inside;
+    }
+    if (c == '"') {
+      inString = !inString;
+      return FrameStep::Inside;
+    }
+    if (inString) return FrameStep::Inside;
+    if (c == '{') {
+      ++depth;
+      return FrameStep::Inside;
+    }
+    if (c == '}') {
+      --depth;
+      return depth == 0 ? FrameStep::End : FrameStep::Inside;
+    }
+    return FrameStep::Inside;
+  }
+};
+
+inline void storageMenuText(uint8_t percent, bool trimmed, char* out,
+                            size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (trimmed) {
+    snprintf(out, size, "%u%% full, oldest deleted",
+             static_cast<unsigned>(percent));
+  } else {
+    snprintf(out, size, "%u%% full", static_cast<unsigned>(percent));
+  }
+}
+
+static_assert(elapsedMs(4U, UINT32_MAX - 5U, 10U),
+              "millis rollover arithmetic must remain unsigned");
+static_assert(timerDisplaySeconds(500U, 1500U) == 1U,
+              "countdowns must round partial seconds up");
+static_assert(dominantAxis(0.1f, -0.9f, 0.2f) == -2,
+              "orientation axis selection changed unexpectedly");
+static_assert(nextConfigSchemaVersion(3) == 4 &&
+                  nextConfigSchemaVersion(4) == 5 &&
+                  nextConfigSchemaVersion(5) == 6 &&
+                  nextConfigSchemaVersion(6) == 7 &&
+                  nextConfigSchemaVersion(7) == 8 &&
+                  nextConfigSchemaVersion(8) == 9 &&
+                  nextConfigSchemaVersion(9) == 10 &&
+                  nextConfigSchemaVersion(10) == 11 &&
+                  nextConfigSchemaVersion(11) == 12 &&
+                  nextConfigSchemaVersion(12) == 13,
+              "the supported migration chain must be retained");
+// The pulse has to visit every one of its steps, and the slot has to outlast
+// the 250 ms animation cadence in loop() or a sample steps over one - which is
+// the bug the completion breath had before its slot was widened to 300 ms.
+static_assert(LIFE_PULSE_SLOT_MS > 250,
+              "a pulse slot shorter than the render cadence is not shown");
+static_assert(lifePulseStep(0) == 0 &&
+                  lifePulseStep(LIFE_PULSE_SLOT_MS * 3) ==
+                      LIFE_PULSE_STEPS - 1 &&
+                  lifePulseStep(LIFE_PULSE_SLOT_MS * 4) ==
+                      LIFE_PULSE_STEPS - 1 &&
+                  lifePulseStep(LIFE_PULSE_MS - 1) == 0,
+              "the pulse must open and close on the ink end");
+// Zero is "not set", not "every moment".
+static_assert(!lifeSupportDue(600000UL, 0) && !lifeSupportArmed(true, 0) &&
+                  lifeSupportDue(600000UL, 10) &&
+                  !lifeSupportDue(599999UL, 10),
+              "a reminder with no interval must never come due");
+static_assert(civilDayNumber(1970, 1, 1) == 0 &&
+                  civilDayNumber(1970, 1, 2) == 1 &&
+                  civilDayNumber(2000, 3, 1) - civilDayNumber(2000, 2, 28) == 2 &&
+                  civilDayNumber(1900, 3, 1) - civilDayNumber(1900, 2, 28) == 1 &&
+                  civilDayNumber(2026, 3, 30) - civilDayNumber(2026, 3, 29) == 1,
+              "civil days must survive leap years and the century rule");
+// A partition whose size is unknown must not read as an empty one, and the
+// percentage must floor rather than round - 819 of 1024 is 79%, one byte short
+// of the warning, and rounding would raise it a day early every time.
+static_assert(storagePercentUsed(0, 0) == 0 && !storageNearFull(0, 0) &&
+                  !storageNearFull(500, 0) &&
+                  storagePercentUsed(819, 1024) == 79 &&
+                  storagePercentUsed(820, 1024) == 80 &&
+                  !storageNearFull(819, 1024) && storageNearFull(820, 1024) &&
+                  storagePercentUsed(1023, 1024) == 99 &&
+                  storagePercentUsed(1024, 1024) == 100 &&
+                  storagePercentUsed(2048, 1024) == 100,
+              "the storage warning must floor and must not fire on an unknown "
+              "partition");
+static_assert(integerSqrt(0) == 0 && integerSqrt(1) == 1 &&
+                  integerSqrt(6768) == 82 && integerSqrt(12544) == 112 &&
+                  integerSqrt(12543) == 111,
+              "integerSqrt must floor, including just below a perfect square");
+static_assert(safeHalfWidth(0) == 112 && safeHalfWidth(76) == 82 &&
+                  safeHalfWidth(-76) == 82 && safeHalfWidth(96) == 57 &&
+                  safeHalfWidth(112) == 0 && safeHalfWidth(200) == 0,
+              "the safe chord must be symmetric and vanish at the rim");
+static_assert(safeWidthForRows(154, 42) == 2 * safeHalfWidth(75),
+              "a box below the centre is bound by its bottom row");
+static_assert(safeWidthForRows(24, 20) == 2 * safeHalfWidth(-96),
+              "a box above the centre is bound by its top row");
+// Composing the two directions must return the original point, for every
+// rotation and in both orders. This is the assertion that would have caught
+// taps landing 180 degrees out on sides 1 and 3.
+static_assert(panelToCanvasX(canvasToPanelX(70, 30, 1),
+                             canvasToPanelY(70, 30, 1), 1) == 70 &&
+                  panelToCanvasY(canvasToPanelX(70, 30, 1),
+                                 canvasToPanelY(70, 30, 1), 1) == 30 &&
+                  panelToCanvasX(canvasToPanelX(70, 30, 3),
+                                 canvasToPanelY(70, 30, 3), 3) == 70 &&
+                  panelToCanvasY(canvasToPanelX(70, 30, 3),
+                                 canvasToPanelY(70, 30, 3), 3) == 30,
+              "the touch map must invert the rotation, not repeat it");
+static_assert(canvasToPanelX(0, 0, 1) == 239 && canvasToPanelY(0, 0, 1) == 0,
+              "rotation 1 sends the canvas origin to the top right of the glass");
+static_assert(panelToCanvasX(239, 0, 1) == 0 && panelToCanvasY(239, 0, 1) == 0,
+              "so a touch at the top right of the glass is the canvas origin");
+// The swipe classifier, asserted against the two mistakes it is easiest to make
+// and impossible to see on hardware: a negated axis, and a swapped pair.
+static_assert(classifySwipe(SwipeEdge::Top, 120, 20, 120,
+                            20 + SWIPE_MIN_TRAVEL_PX, 200) ==
+                  SwipeState::Recognised,
+              "a straight pull down from inside the top band is the gesture");
+static_assert(classifySwipe(SwipeEdge::Top, 120, 20, 120,
+                            20 - SWIPE_MIN_TRAVEL_PX, 200) ==
+                  SwipeState::Abandoned,
+              "the same travel upwards is not: the sign of dy IS the gesture");
+static_assert(classifySwipe(SwipeEdge::Top, 20, 120, 20,
+                            120 + SWIPE_MIN_TRAVEL_PX, 200) ==
+                  SwipeState::Abandoned,
+              "the band is rows, not columns: the left rim is not a top edge");
+static_assert(classifySwipe(SwipeEdge::Top, 120, 20, 120 + SWIPE_MIN_TRAVEL_PX,
+                            20, 200) == SwipeState::Abandoned,
+              "a sideways drag of identical length is not a swipe down");
+static_assert(classifySwipe(SwipeEdge::Top, 120, SWIPE_BAND_ROWS, 120,
+                            SWIPE_BAND_ROWS + SWIPE_MIN_TRAVEL_PX, 200) ==
+                  SwipeState::Abandoned,
+              "the band is half-open, so its first row below is already out");
+static_assert(classifySwipe(SwipeEdge::Top, 120, 20, 120, 30, 100) ==
+                  SwipeState::Watching,
+              "short of the travel the gesture is open and the tap withheld");
+// The mirror. Written out rather than trusted to the shared arithmetic, because
+// the whole point of the second band is that its sign is reversed, and a
+// classifier that ignored the edge would pass every assertion above.
+static_assert(classifySwipe(SwipeEdge::Bottom, 120, 220, 120,
+                            220 - SWIPE_MIN_TRAVEL_PX, 200) ==
+                  SwipeState::Recognised,
+              "a straight push up from inside the bottom band is the gesture");
+static_assert(classifySwipe(SwipeEdge::Bottom, 120, 220, 120,
+                            220 + SWIPE_MIN_TRAVEL_PX, 200) ==
+                  SwipeState::Abandoned,
+              "a finger sliding further down off the bottom rim ends nothing");
+static_assert(classifySwipe(SwipeEdge::Top, 120, 220, 120,
+                            220 - SWIPE_MIN_TRAVEL_PX, 200) ==
+                  SwipeState::Abandoned &&
+                  classifySwipe(SwipeEdge::Bottom, 120, 20, 120,
+                                20 + SWIPE_MIN_TRAVEL_PX, 200) ==
+                      SwipeState::Abandoned,
+              "an origin in the other band is not the gesture the edge claims");
+// The middle band is the same classifier turned ninety degrees, so the two
+// mistakes it guards against are the same two: a swapped axis pair, and a sign
+// treated as meaningful when here it is not.
+static_assert(classifySwipe(SwipeEdge::Middle, 120, 120,
+                            120 + SWIPE_MIN_TRAVEL_PX, 120, 200) ==
+                      SwipeState::Recognised &&
+                  classifySwipe(SwipeEdge::Middle, 120, 120,
+                                120 - SWIPE_MIN_TRAVEL_PX, 120, 200) ==
+                      SwipeState::Recognised,
+              "either way across the middle is the gesture; the sign is not");
+static_assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120,
+                            120 + SWIPE_MIN_TRAVEL_PX, 200) ==
+                  SwipeState::Abandoned,
+              "the same travel up or down the middle is not: the axes are not "
+              "interchangeable");
+static_assert(classifySwipe(SwipeEdge::Middle, 120, 20,
+                            120 + SWIPE_MIN_TRAVEL_PX, 20, 200) ==
+                  SwipeState::Abandoned,
+              "an origin in a rim band is not the middle, however it travelled");
+static_assert(swipeEdgeAt(SWIPE_BAND_ROWS) == SwipeEdge::Middle &&
+                  swipeEdgeAt(SWIPE_BAND_ROWS - 1) == SwipeEdge::Top &&
+                  swipeEdgeAt(static_cast<int16_t>(PANEL_MAX) -
+                              SWIPE_BAND_ROWS) == SwipeEdge::Middle,
+              "the middle begins exactly where each rim band stops");
+static_assert(classifySwipe(SwipeEdge::None, 120, 120, 120,
+                            120 - SWIPE_MIN_TRAVEL_PX, 200) ==
+                      SwipeState::Abandoned &&
+                  classifySwipe(SwipeEdge::None, 120, 20, 120,
+                                20 + SWIPE_MIN_TRAVEL_PX, 200) ==
+                      SwipeState::Abandoned,
+              "an unarmed contact is never a gesture, wherever it landed");
+static_assert(!topBandContains(static_cast<int16_t>(PANEL_MAX) -
+                               SWIPE_BAND_ROWS + 1) &&
+                  !bottomBandContains(SWIPE_BAND_ROWS - 1),
+              "the two bands must not meet in the middle of the glass");
+// Only the inscribed circle exists, so a band whose widest row is narrower than
+// a fingertip could not be pressed at all - check_layout.py's failure mode
+// applied to an input region rather than to a drawn string.
+static_assert(2 * safeHalfWidth(SWIPE_BAND_ROWS - 1 - 120) >= FINGERTIP_PX,
+              "the top band's widest row must hold a fingertip");
+static_assert(2 * safeHalfWidth(static_cast<int16_t>(
+                  static_cast<int16_t>(PANEL_MAX) - SWIPE_BAND_ROWS + 1 -
+                  120)) >= FINGERTIP_PX,
+              "and so must the bottom band's");
+static_assert(hex24ToRgb565(0xF3F1EB) == 0xF79D &&
+                  hex24ToRgb565(0x141916) == 0x10C2 &&
+                  hex24ToRgb565(0xDFFF72) == 0xDFEE &&
+                  hex24ToRgb565(0xD8D0FF) == 0xDE9F &&
+                  hex24ToRgb565(0xFF826D) == 0xFC0D &&
+                  hex24ToRgb565(0xC9EFE1) == 0xCF7C,
+              "the web tokens must encode to the values Theme.h declares");
+static_assert(hex24ToRgb565(rgb565ToHex24(0x0000)) == 0x0000 &&
+                  hex24ToRgb565(rgb565ToHex24(0xFFFF)) == 0xFFFF &&
+                  hex24ToRgb565(rgb565ToHex24(0xDFEE)) == 0xDFEE &&
+                  hex24ToRgb565(rgb565ToHex24(0x10C2)) == 0x10C2,
+              "RGB565 must survive a round trip through the web form");
+static_assert(rotationForAxis(2) == 3 && rotationForAxis(-1) == 0 &&
+                  rotationForAxis(-2) == 1 && rotationForAxis(1) == 2,
+              "upright sides must cancel the panel's clockwise rotation");
+static_assert(sideDefinesScreenUp(1) && sideDefinesScreenUp(4) &&
+                  !sideDefinesScreenUp(POMO_BREAK_SIDE) &&
+                  !sideDefinesScreenUp(POMO_GLASS_SIDE) &&
+                  !sideDefinesScreenUp(0),
+              "only the walls rest the cube upright");
+static_assert(screenRotationForAxis(2, 1) == 3 && screenRotationForAxis(-1, 2) == 0 &&
+                  screenRotationForAxis(1, 0) == 2 &&
+                  screenRotationForAxis(-2, 3) == 1,
+              "a wall decides the turn whatever the panel is showing now");
+static_assert(screenRotationForAxis(3, 2) == 2 && screenRotationForAxis(-3, 1) == 1 &&
+                  screenRotationForAxis(0, 3) == 3,
+              "flat and unreadable poses keep the turn they already had");
+static_assert(rotationForAxis(defaultSideAxis(4)) == 0,
+              "the reference pose rests on side 4 in the panel's native rotation");
+static_assert(rotationForAxis(defaultSideAxis(2)) == 2,
+              "side 2 is the wall opposite side 4, so it is a half turn away");
+static_assert(sideAxisPlausible(1, defaultSideAxis(1)) &&
+                  sideAxisPlausible(2, defaultSideAxis(2)) &&
+                  sideAxisPlausible(3, defaultSideAxis(3)) &&
+                  sideAxisPlausible(4, defaultSideAxis(4)) &&
+                  sideAxisPlausible(POMO_BREAK_SIDE,
+                                    defaultSideAxis(POMO_BREAK_SIDE)),
+              "the factory map must satisfy the geometry it is checked against");
+static_assert(!sideAxisPlausible(1, 3) &&
+                  !sideAxisPlausible(POMO_BREAK_SIDE, 1) &&
+                  !sideAxisPlausible(POMO_GLASS_SIDE, -3),
+              "walls, the base and the glass must not be interchangeable");
+
+// ---------------------------------------------------------------------------
+// Battery
+// ---------------------------------------------------------------------------
+// What the cube can honestly say about its own cell, given one voltage divider
+// and no fuel gauge. Three separate problems live here, and they were being
+// answered by a single subtraction:
+//
+//   1. The reading moves. Wi-Fi transmit peaks pull the cell down through its
+//      internal resistance, and the old gauge sampled on demand - twelve reads
+//      in a tight loop, taken at the moment the radio was sending the very page
+//      that would display them. The sag is always downward, which is what makes
+//      it separable from the cell actually emptying.
+//   2. The reading was uncalibrated. See BoardHardware::sampleBattery() for
+//      that half; it is a property of the ADC, not of the arithmetic here.
+//   3. Volts are not charge. A lithium cell spends about half its capacity
+//      between 3.70 and 3.90 V, so a straight line across the range is wrong
+//      where it matters most - at 3.70 V the old map read 44% of a cell holding
+//      nearer 15%, and promised the better part of an hour that was not there.
+//
+// All of it is pure, so the host tests can walk a discharge that would take a
+// day on the bench.
+
+// Sampling cadence. Slow on purpose: nothing here needs to be timely, and a
+// once-a-second sample is what lets the filter below be as heavy as it is.
+constexpr uint32_t BATTERY_SAMPLE_INTERVAL_MS = 1000;
+
+// How far below the filtered value a sample has to fall before it is read as
+// transmit sag rather than as charge leaving. Only downward: an upward step of
+// the same size is a charger being connected, and rejecting that would delay
+// the charge detection below by minutes.
+constexpr uint16_t BATTERY_SAG_REJECT_MV = 120;
+
+// The escape valve the rule above needs and did not have. Rejecting on the
+// FILTERED value rather than on the last sample means a filter that starts out
+// wrong - one noisy first read seeding it high, say - has nothing that ever
+// disagrees with it: every honest sample after that sits below the stuck
+// value by more than the threshold and is refused forever, and the gauge
+// reports a frozen, too-high reading for as long as the cube runs. A real
+// transmit sag lasts tens of milliseconds; a rejection that has stood for this
+// long is not one, and the filter's own history is what is wrong.
+constexpr uint32_t BATTERY_STUCK_MS = 30000;
+
+// How many reads make one sample. A median, not a mean: the S3's ADC throws the
+// occasional wild single conversion, and a mean carries that outlier into the
+// filter where a median discards it outright. Odd, so the middle is a reading
+// the hardware actually returned rather than the average of two.
+constexpr uint8_t BATTERY_SAMPLE_READS = 9;
+
+// Reorders the caller's scratch array - it has no storage of its own and the
+// caller has no further use for the order. Insertion sort because nine elements
+// is below where anything cleverer starts paying for itself.
+inline uint16_t medianMillivolts(uint16_t* samples, uint8_t count) {
+  if (!samples || count == 0) return 0;
+  for (uint8_t i = 1; i < count; ++i) {
+    const uint16_t key = samples[i];
+    uint8_t j = i;
+    while (j > 0 && samples[j - 1] > key) {
+      samples[j] = samples[j - 1];
+      --j;
+    }
+    samples[j] = key;
+  }
+  // For an even count this is the upper of the two middles, which is the
+  // conservative choice here: the noise this rejects is downward.
+  return samples[count / 2];
+}
+
+// The filter runs in fixed point because the obvious form does not converge.
+// Written as filtered += (sample - filtered) / 64 on plain millivolts, every
+// difference smaller than 64 mV truncates to zero and the gauge sticks - which
+// is every difference that matters once it has settled. Holding the state
+// scaled by 1024 keeps a 1 mV step worth 16 units after the division.
+constexpr int32_t BATTERY_FILTER_SCALE = 1024;
+// Alpha of 1/64 at one sample a second is a time constant near a minute.
+constexpr int32_t BATTERY_FILTER_DIVISOR = 64;
+
+constexpr int32_t batteryScaled(uint16_t millivolts) {
+  return static_cast<int32_t>(millivolts) * BATTERY_FILTER_SCALE;
+}
+
+constexpr uint16_t batteryFilteredMillivolts(int32_t scaled) {
+  if (scaled <= 0) return 0;
+  // Rounded rather than truncated, so a filter settled just under a millivolt
+  // boundary does not read a whole millivolt low for as long as it sits there.
+  return static_cast<uint16_t>((scaled + BATTERY_FILTER_SCALE / 2) /
+                               BATTERY_FILTER_SCALE);
+}
+
+constexpr int32_t batteryFilterStep(int32_t scaled, uint16_t sampleMillivolts) {
+  return scaled +
+         (batteryScaled(sampleMillivolts) - scaled) / BATTERY_FILTER_DIVISOR;
+}
+
+// Whether a fresh sample should reach the filter at all. An unseeded filter
+// takes anything - it has nothing to compare against, and the first sample is
+// what seeds it. msSinceAccepted is how long it has been since a sample last
+// got through; once that passes BATTERY_STUCK_MS, the sag rule stops applying
+// and the sample is taken regardless of how far it has fallen - see
+// BATTERY_STUCK_MS for why a rejection cannot be trusted for that long.
+constexpr bool batterySampleUsable(int32_t scaled, uint16_t sampleMillivolts,
+                                   bool seeded, uint32_t msSinceAccepted) {
+  if (!seeded) return true;
+  if (msSinceAccepted >= BATTERY_STUCK_MS) return true;
+  return sampleMillivolts + BATTERY_SAG_REJECT_MV >=
+         batteryFilteredMillivolts(scaled);
+}
+
+// Whether the filter's own history should be thrown away rather than nudged
+// towards this sample. True for the very first sample ever, and true again for
+// the first one accepted after a stuck run: a filter that has been frozen for
+// BATTERY_STUCK_MS is not off by a nudge, it is off by however far the cell has
+// actually moved since it last got to update, and stepping towards the truth a
+// sixty-fourth at a time would take minutes to catch up on ground already lost.
+constexpr bool batteryShouldReseed(bool seeded, uint32_t msSinceAccepted) {
+  return !seeded || msSinceAccepted >= BATTERY_STUCK_MS;
+}
+
+// A single-cell lithium polymer resting curve, in descending millivolts. The
+// shape is the whole point: the steep ends carry little charge and the flat
+// middle carries most of it, which is exactly what a straight line cannot say.
+struct BatteryPoint {
+  uint16_t millivolts;
+  uint8_t percent;
+};
+
+constexpr BatteryPoint BATTERY_CURVE[] = {
+    {4200, 100}, {4150, 95}, {4110, 90}, {4080, 85}, {4020, 80},
+    {3980, 75},  {3950, 70}, {3910, 65}, {3870, 60}, {3850, 55},
+    {3840, 50},  {3820, 45}, {3800, 40}, {3790, 35}, {3770, 30},
+    {3750, 25},  {3730, 20}, {3710, 15}, {3690, 10}, {3610, 5},
+    {3270, 0}};
+constexpr uint8_t BATTERY_CURVE_POINTS =
+    static_cast<uint8_t>(sizeof(BATTERY_CURVE) / sizeof(BATTERY_CURVE[0]));
+
+// Linear interpolation between the two points either side. Clamped at both
+// ends: above the top of the curve the cell is full or on charge, and below the
+// bottom it is at a cut-off the protection circuit will act on regardless.
+constexpr uint8_t batteryPercentFor(uint16_t millivolts) {
+  if (millivolts >= BATTERY_CURVE[0].millivolts) return 100;
+  for (uint8_t i = 1; i < BATTERY_CURVE_POINTS; ++i) {
+    const BatteryPoint below = BATTERY_CURVE[i];
+    if (millivolts >= below.millivolts) {
+      const BatteryPoint above = BATTERY_CURVE[i - 1];
+      const uint16_t span =
+          static_cast<uint16_t>(above.millivolts - below.millivolts);
+      const uint8_t rise = static_cast<uint8_t>(above.percent - below.percent);
+      const uint16_t into = static_cast<uint16_t>(millivolts - below.millivolts);
+      return static_cast<uint8_t>(
+          below.percent + (static_cast<uint32_t>(into) * rise) / span);
+    }
+  }
+  return 0;
+}
+
+// Charging has to be inferred. The board brings the cell out on a 200k/100k
+// divider to GPIO1 and exposes no charge-status line, so there is nothing to
+// read - only a voltage that behaves differently when something is pushing
+// current back in. Two signatures, either being enough: a sustained rise, or a
+// cell sitting at a float voltage no discharging cell reaches.
+constexpr uint16_t BATTERY_CHARGE_RISE_MV = 20;
+constexpr uint32_t BATTERY_CHARGE_RISE_MS = 180000UL;
+constexpr uint16_t BATTERY_CHARGE_FLOAT_MV = 4150;
+
+constexpr bool batteryChargingInferred(uint16_t filteredMillivolts,
+                                       uint16_t referenceMillivolts,
+                                       uint32_t sinceReferenceMs) {
+  if (filteredMillivolts >= BATTERY_CHARGE_FLOAT_MV) return true;
+  return sinceReferenceMs >= BATTERY_CHARGE_RISE_MS &&
+         filteredMillivolts >= referenceMillivolts + BATTERY_CHARGE_RISE_MV;
+}
+
+// The figure the owner sees. Charge does not come back on its own, so while the
+// cube is discharging the number is held non-increasing: the filter can still
+// wander a point either way, and a gauge that ticks back up is one nobody
+// believes afterwards. A rise is allowed only once charging is detected.
+constexpr uint8_t batteryDisplayPercent(uint8_t held, uint8_t measured,
+                                        bool charging, bool seeded) {
+  if (!seeded || charging) return measured;
+  return measured < held ? measured : held;
+}
+
+// Time remaining, measured rather than modelled. The cube's load is about to
+// change - modem sleep and the timer dim both land in this same firmware - so
+// the estimate comes from watching the gauge actually fall rather than from a
+// current budget that would need re-tuning every time the firmware got
+// thriftier. Watching the slope costs nothing and re-tunes itself.
+//
+// It used to be one slope, oldest anchor to newest reading, across the whole
+// window in hand. That is exactly one sample from being wrong: whatever the
+// cube was doing in that single span is what the answer claims for every
+// hour after it, and the span is at its shortest and most easily distorted in
+// the twenty minutes right after a boot or a charge - which a debugging
+// session spent poking at the very screen showing the figure is a good way to
+// produce. A single lively stretch read as "minutes, not hours" and stayed
+// wrong for the better part of an hour, because nothing in the maths could
+// tell a real trend from one unusual span.
+//
+// Below is a median over every interval the ring still holds instead - the
+// same reasoning already applied one level down to the raw ADC reads, where a
+// median of nine discards the S3's occasional wild single conversion outright
+// rather than letting a mean carry it into the filter. One busy five minutes
+// among a dozen calmer ones no longer gets to speak for the hour.
+//
+// Below this the answer is mostly the filter still settling. Twenty minutes
+// out of a day is a small enough sample to be wrong by hours and a large
+// enough one to be right about the order of magnitude, which is all the
+// sentence claims.
+constexpr uint32_t BATTERY_ESTIMATE_MIN_MS = 1200000UL;
+// A cube on a nearly flat slope would otherwise report a number of days that
+// is arithmetically true and says nothing. Capped at four days.
+constexpr uint16_t BATTERY_ESTIMATE_MAX_MINUTES = 5760;
+// One more than the ring can hold, for the live reading appended after the
+// stored anchors - see BoardHardware::estimateBatteryMinutes(). Held apart
+// from BoardHardware's own BATTERY_HISTORY_SLOTS so this header does not have
+// to know the board's ring size; BoardHardware.h asserts the two agree.
+constexpr uint8_t BATTERY_ESTIMATE_MAX_POINTS = 14;
+// Scales a percent-per-millisecond rate into a whole integer worth sorting.
+// The ring's anchors sit five minutes apart, so an unscaled one-point fall
+// over that span is itself a few thousandths of a percent per millisecond -
+// small enough that two different intervals could round to the same integer
+// and the median would stop discriminating between them.
+constexpr uint64_t BATTERY_RATE_SCALE = 1000000000ULL;
+
+// Reorders the caller's scratch array, in the manner of medianMillivolts()
+// above. The upper of two middles on a tie, and for the mirror-image reason:
+// that filter reads sag cautiously by refusing to believe the cell emptied
+// faster than it did, and this one reads the slope cautiously by refusing to
+// believe it emptied slower. Overstating the rate costs nothing but an early
+// warning; understating it costs the warning itself.
+inline uint32_t medianRate(uint32_t* rates, uint8_t count) {
+  if (!rates || count == 0) return 0;
+  for (uint8_t i = 1; i < count; ++i) {
+    const uint32_t key = rates[i];
+    uint8_t j = i;
+    while (j > 0 && rates[j - 1] > key) {
+      rates[j] = rates[j - 1];
+      --j;
+    }
+    rates[j] = key;
+  }
+  return rates[count / 2];
+}
+
+// ages must be ascending (oldest first), and percents non-increasing alongside
+// them - which the caller gets for free, since the only percent ever written
+// into an anchor is the already-clamped, monotonic displayed figure
+// batteryDisplayPercent() produces. currentPercent is the live reading, newer
+// than the last anchor by up to one history interval.
+inline uint16_t batteryMinutesRemainingFromHistory(const uint32_t* ages,
+                                                    const uint8_t* percents,
+                                                    uint8_t count,
+                                                    uint8_t currentPercent) {
+  if (!ages || !percents || count < 2) return 0;
+  if (ages[count - 1] - ages[0] < BATTERY_ESTIMATE_MIN_MS) return 0;
+
+  uint32_t rates[BATTERY_ESTIMATE_MAX_POINTS - 1];
+  uint8_t rateCount = 0;
+  for (uint8_t i = 1; i < count && rateCount < BATTERY_ESTIMATE_MAX_POINTS - 1;
+       ++i) {
+    const uint32_t dt = ages[i] - ages[i - 1];
+    // Zero-width or actually rising: neither has a rate worth a vote. A rise
+    // should not occur - the anchors are meant to be non-increasing - but a
+    // defensive skip here costs nothing and an underflowed subtraction would.
+    if (dt == 0 || percents[i] > percents[i - 1]) continue;
+    const uint32_t fall =
+        static_cast<uint32_t>(percents[i - 1] - percents[i]);
+    const uint64_t scaled =
+        (static_cast<uint64_t>(fall) * BATTERY_RATE_SCALE) / dt;
+    rates[rateCount++] =
+        scaled > 0xFFFFFFFFULL ? 0xFFFFFFFFU : static_cast<uint32_t>(scaled);
+  }
+  if (rateCount == 0) return 0;
+
+  const uint32_t rate = medianRate(rates, rateCount);  // scaled percent/ms
+  if (rate == 0) return 0;  // The typical interval was flat; nothing to say yet.
+
+  // Time to empty at the median rate, inverted the same way the old two-point
+  // form was: currentPercent divided by the rate, in minutes.
+  const uint64_t minutes =
+      (static_cast<uint64_t>(currentPercent) * BATTERY_RATE_SCALE) /
+      (static_cast<uint64_t>(rate) * 60000ULL);
+  if (minutes >= BATTERY_ESTIMATE_MAX_MINUTES) {
+    return BATTERY_ESTIMATE_MAX_MINUTES;
+  }
+  return static_cast<uint16_t>(minutes);
+}
+
+// ASCII only, in the manner of the stat wordings above: the generated faces are
+// subset and carry no en or em dash. "About" throughout, because every one of
+// these is an extrapolation from a slope and none of them earns a decimal.
+constexpr size_t BATTERY_TEXT_SIZE = 24;
+
+inline void batteryRemainingText(uint16_t minutes, bool charging, char* out,
+                                 size_t size) {
+  if (!out || size == 0) return;
+  if (charging) {
+    snprintf(out, size, "Charging");
+  } else if (minutes == 0) {
+    snprintf(out, size, "Estimating");
+  } else if (minutes < 10) {
+    // The one case that is a warning rather than an estimate, so it does not
+    // hedge and does not invite the owner to round it up.
+    snprintf(out, size, "Under 10 minutes");
+  } else if (minutes < 90) {
+    snprintf(out, size, "About %u minutes", static_cast<unsigned>(minutes));
+  } else {
+    snprintf(out, size, "About %u hours", static_cast<unsigned>((minutes + 30U) / 60U));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Screen brightness
+// ---------------------------------------------------------------------------
+// One derivation rather than a flag. The backlight level used to be pushed from
+// whichever transition happened to know about it, and updatePower() returned
+// early for the whole of a running timer - so a Pomodoro held the glass at full
+// brightness for twenty-five minutes whether or not anyone was looking at it.
+//
+// Adding a timerDimmed_ boolean would have meant clearing it from the three
+// places that already stamp lastInteractionAt_, and one missed clear leaves the
+// cube dim for the rest of the session. Deriving the level instead leaves
+// nothing to go stale: setBrightness() only moves the fade target, so this can
+// be recomputed and handed over on every pass.
+//
+// Worth stating where someone will find it: on this panel the backlight costs
+// what its PWM duty costs and nothing else. Drawing a darker screen saves no
+// power whatever, so the dim has to be a duty change - see DESIGN.md.
+constexpr uint8_t intendedBrightness(bool demandsAttention, bool dimStandby,
+                                     bool timing, uint32_t sinceInteractionMs,
+                                     uint32_t timerDimAfterMs, uint8_t active,
+                                     uint8_t timerLevel, uint8_t standby) {
+  // A screen that raised itself to be seen outranks every timeout underneath
+  // it. This is why the caller passes the raw state and not the effective one:
+  // a reminder standing in front of a running timer is still a running timer to
+  // effectiveState(), and would inherit the very dim it exists to interrupt.
+  if (demandsAttention) return active;
+  // Never brighter than the owner's own active level, on either dim path.
+  // Someone who has set the cube to 10 has already said what their room needs,
+  // and a dim that read 12 would raise the backlight in the name of saving
+  // power. Standby carried the same risk and not the same clamp: its range
+  // tops out at 50 against an active floor of 10, so a cube set dark for a dark
+  // room got FIVE TIMES brighter at the moment it was supposed to settle.
+  if (dimStandby) return standby < active ? standby : active;
+  if (timing && sinceInteractionMs >= timerDimAfterMs) {
+    return timerLevel < active ? timerLevel : active;
+  }
+  return active;
+}
+
+// ---------------------------------------------------------------------------
+// Named settings groups
+// ---------------------------------------------------------------------------
+// Three places in the configuration ask the owner for numbers they cannot
+// reason about one at a time. A brighter glass with the same dim delay spends
+// the cost twice over; a settling time means nothing without the hold that
+// qualifies it; a reminder interval is a rhythm rather than a figure. Each is
+// offered as a short list of named points, with the numbers themselves kept
+// behind a disclosure for anyone who wants them.
+//
+// Nothing here is stored, and that is the whole design. The existing fields
+// stay the record; a preset is a point in their space, matched on the way out
+// and expanded on the way in. So there is no schema field, no version bump and
+// no migration - and an owner who moves one number by hand has not created a
+// state the configuration has to remember. They have simply stopped matching,
+// and match*() says so by returning CUSTOM.
+//
+// The middle entry of every list is the shipped default exactly, so a cube that
+// has never been configured resolves to a name rather than to Custom.
+
+// Not an option the owner can pick. It is a readout of a state they reached by
+// moving a number themselves, and DESIGN.md 14 is the rule it answers to:
+// readouts are not buttons.
+constexpr uint8_t PRESET_CUSTOM = 0xFF;
+
+struct PowerSettings {
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  uint8_t timerBrightness;
+  uint16_t timerDimAfterSeconds;
+  uint32_t dimAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+};
+
+struct PowerPreset {
+  const char* name;
+  // What it does on the desk, never what it yields. The backlight is around
+  // 8 mA of a ~115 mA budget (README, "Where the current goes"), and the cube's
+  // own time-remaining figure is a measured slope that takes twenty minutes to
+  // notice a change - so a preset quoting hours would be quoting the load it
+  // had just replaced.
+  const char* effect;
+  PowerSettings values;
+};
+
+constexpr uint8_t POWER_PRESET_COUNT = 4;
+
+// deepSleepEnabled is deliberately absent. It takes the cube off the network
+// and rests on a touch-wake path no physical unit has tested, so it stays an
+// opt-in the owner makes knowingly rather than one inherited from picking the
+// battery end of a list.
+constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
+    {"Longest battery", "Dimmest, and gives the screen up soonest.",
+     {30, 1, 6, 20, 120UL, 900UL}},
+    {"Balanced", "Readable at arm's length, and dark when nobody is there.",
+     {60, 3, 12, 60, 900UL, 3600UL}},
+    {"Brighter screen", "Easier to read across a room, and slower to dim.",
+     {120, 6, 20, 180, 1800UL, 7200UL}},
+    {"Brightest", "As bright as the glass goes, and slowest to give it up.",
+     {200, 10, 30, 300, 3600UL, 14400UL}},
+};
+
+constexpr bool powerSettingsEqual(const PowerSettings& a,
+                                  const PowerSettings& b) {
+  return a.activeBrightness == b.activeBrightness &&
+         a.standbyBrightness == b.standbyBrightness &&
+         a.timerBrightness == b.timerBrightness &&
+         a.timerDimAfterSeconds == b.timerDimAfterSeconds &&
+         a.dimAfterSeconds == b.dimAfterSeconds &&
+         a.deepSleepAfterSeconds == b.deepSleepAfterSeconds;
+}
+
+constexpr uint8_t matchPowerPreset(const PowerSettings& current) {
+  for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+    if (powerSettingsEqual(current, POWER_PRESETS[index].values)) return index;
+  }
+  return PRESET_CUSTOM;
+}
+
+// How the cube reads the desk: the grace period before a new side starts
+// timing, and the hold that qualifies a side as chosen. These two were the
+// obscurest controls on the page - one was labelled in milliseconds - and they
+// are the pair a knocked desk moves together.
+struct DeskSettings {
+  uint16_t provisionalSeconds;
+  uint16_t stableOrientationMs;
+};
+
+struct DeskPreset {
+  const char* name;
+  const char* effect;
+  DeskSettings values;
+};
+
+constexpr uint8_t DESK_PRESET_COUNT = 3;
+
+constexpr DeskPreset DESK_PRESETS[DESK_PRESET_COUNT] = {
+    {"Quick to notice", "Starts timing almost as soon as the cube lands.",
+     {2, 400}},
+    {"Balanced", "Waits long enough to tell a turn from a pass.", {3, 800}},
+    {"Ignores knocks", "For a desk that gets bumped, or a cube that is handled.",
+     {8, 2000}},
+};
+
+constexpr uint8_t matchDeskPreset(const DeskSettings& current) {
+  for (uint8_t index = 0; index < DESK_PRESET_COUNT; ++index) {
+    const DeskSettings& v = DESK_PRESETS[index].values;
+    if (current.provisionalSeconds == v.provisionalSeconds &&
+        current.stableOrientationMs == v.stableOrientationMs) {
+      return index;
+    }
+  }
+  return PRESET_CUSTOM;
+}
+
+// The three product reminders move together as a rhythm; the manual one is the
+// owner's own and keeps whatever interval they gave it. Manual being last in
+// LifeSupportKind is what lets the fixed three be a prefix of the array.
+constexpr uint8_t LIFE_SUPPORT_FIXED_KINDS = LIFE_SUPPORT_KINDS - 1;
+static_assert(lifeSupportIndex(LifeSupportKind::Manual) ==
+                  LIFE_SUPPORT_FIXED_KINDS,
+              "the manual reminder must stay last, or a cadence would write "
+              "over the interval the owner set for it");
+
+struct ReminderCadence {
+  const char* name;
+  const char* effect;
+  // Indexed as LifeSupportKind declares: Stretch, Hydration, Screen.
+  uint16_t intervalMinutes[LIFE_SUPPORT_FIXED_KINDS];
+};
+
+constexpr uint8_t REMINDER_CADENCE_COUNT = 3;
+
+constexpr ReminderCadence REMINDER_CADENCES[REMINDER_CADENCE_COUNT] = {
+    {"Occasional", "A light touch, for a day of long sittings.", {90, 20, 40}},
+    {"Regular", "The shipped rhythm.", {60, 10, 20}},
+    {"Frequent", "Close attention, for a day at the desk.", {30, 5, 10}},
+};
+
+constexpr uint8_t matchReminderCadence(const uint16_t* intervalMinutes) {
+  for (uint8_t index = 0; index < REMINDER_CADENCE_COUNT; ++index) {
+    bool same = true;
+    for (uint8_t kind = 0; kind < LIFE_SUPPORT_FIXED_KINDS; ++kind) {
+      if (intervalMinutes[kind] !=
+          REMINDER_CADENCES[index].intervalMinutes[kind]) {
+        same = false;
+      }
+    }
+    if (same) return index;
+  }
+  return PRESET_CUSTOM;
+}
+
+// Which control the owner actually moved, for a form that posts both a named
+// choice and the numbers underneath it.
+//
+// A collapsed <details> still submits the fields inside it, so the numbers
+// always arrive whether or not anyone opened the block. The page therefore
+// sends back the preset it rendered, and a posted value that differs from it is
+// the owner moving the row - which wins, because the numbers it arrived with
+// are the ones the row was chosen to replace. When the two agree the row was
+// not touched and the numbers are the intent.
+//
+// An out-of-range posted value is never a choice: PRESET_CUSTOM arrives that
+// way whenever no row is checked, which is exactly the untouched Custom case.
+constexpr bool presetChosen(long posted, long rendered, uint8_t count) {
+  return posted != rendered && posted >= 0 && posted < static_cast<long>(count);
+}

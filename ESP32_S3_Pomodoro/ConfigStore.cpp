@@ -1,0 +1,718 @@
+#include "ConfigStore.h"
+#include "Theme.h"
+#include "FirmwareInfo.h"
+
+#include <esp_system.h>
+#include <string.h>
+
+namespace {
+// Schemas 3-6 shared this payload. Keep an explicit reader so appending the
+// session timeout in schema 7 migrates existing cubes instead of treating the
+// changed struct size as corrupt and factory-resetting their configuration.
+struct DeviceConfigV6 {
+  uint32_t version;
+  ActivityConfig activities[4];
+  uint16_t breakPresets[4];
+  uint16_t provisionalSeconds;
+  uint16_t stableOrientationMs;
+  uint16_t resumeWindowSeconds;
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  uint32_t dimAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+  bool deepSleepEnabled;
+  char timezone[65];
+  char wifiSsid[33];
+  char wifiPassword[65];
+  char devicePin[7];
+  char setupPassword[17];
+  int8_t sideAxis[5];
+  uint8_t sideRotation[5];
+};
+
+// Schemas 7-10 shared this payload, 384 bytes of it. Schema 10 did not grow the
+// struct - darkMode is a single byte and landed in the trailing padding the
+// layout already carried to its 4-byte alignment - so a schema-7, -8, -9 or -10
+// blob is all this one size, and the stored version field is what tells the
+// migration which of them it is holding.
+//
+// Schema 11 is the growth this was written to catch. The life-support fields
+// take the payload to 420 bytes, so a stored 384-byte blob no longer matches
+// sizeof(DeviceConfig) - and without a reader for it begin() would call it
+// neither known size, declare it corrupt, and factory-reset the configuration
+// of every cube that had one. Hence the explicit copy in begin(), in the manner
+// of DeviceConfigV6, and the size assertions below: this struct describes what
+// is on someone's cube and may never be edited again.
+struct DeviceConfigV10 {
+  uint32_t version;
+  ActivityConfig activities[4];
+  uint16_t breakPresets[4];
+  uint16_t provisionalSeconds;
+  uint16_t stableOrientationMs;
+  uint16_t resumeWindowSeconds;
+  uint16_t sessionInactivityMinutes;
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  uint32_t dimAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+  bool deepSleepEnabled;
+  char timezone[65];
+  char wifiSsid[33];
+  char wifiPassword[65];
+  char devicePin[7];
+  char setupPassword[17];
+  int8_t sideAxis[5];
+  uint8_t sideRotation[5];
+  // Present in schema 10 and pure padding in 7, 8 and 9 - which is harmless to
+  // read, because every blob was written from a struct that had been memset to
+  // zero, and false is exactly what the schema-10 step would set here anyway.
+  bool darkMode;
+};
+static_assert(sizeof(DeviceConfigV10) == 384,
+              "the schema 7-10 payload is what is stored on existing cubes and "
+              "may not change size");
+
+// Schema 11's payload, 420 bytes of it, and the growth schema 12 catches. The
+// focus token appends a char[17] to this, so a stored 420-byte blob no longer
+// matches sizeof(DeviceConfig); without a reader for it begin() would call it
+// neither known size and factory-reset every cube that had one. Written in the
+// manner of DeviceConfigV10 above: it describes what is on someone's cube and
+// may never be edited again.
+struct DeviceConfigV11 {
+  uint32_t version;
+  ActivityConfig activities[4];
+  uint16_t breakPresets[4];
+  uint16_t provisionalSeconds;
+  uint16_t stableOrientationMs;
+  uint16_t resumeWindowSeconds;
+  uint16_t sessionInactivityMinutes;
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  uint32_t dimAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+  bool deepSleepEnabled;
+  char timezone[65];
+  char wifiSsid[33];
+  char wifiPassword[65];
+  char devicePin[7];
+  char setupPassword[17];
+  int8_t sideAxis[5];
+  uint8_t sideRotation[5];
+  bool darkMode;
+  bool lifeSupportEnabled;
+  LifeSupportConfig lifeSupport[LIFE_SUPPORT_KINDS];
+  uint16_t manualLifeSupportColour;
+  char manualLifeSupportName[LIFE_SUPPORT_NAME_SIZE];
+};
+static_assert(sizeof(DeviceConfigV11) == 420,
+              "the schema 11 payload is what is stored on existing cubes and "
+              "may not change size");
+
+// Schema 12's payload, and the growth schema 13 catches. The timer-dim pair
+// appends four bytes to this, so a stored 440-byte blob no longer matches
+// sizeof(DeviceConfig); without a reader for it begin() would call it neither
+// known size and factory-reset every cube that had one. Written in the manner
+// of the two above: it describes what is on someone's cube and may never be
+// edited again.
+struct DeviceConfigV12 {
+  uint32_t version;
+  ActivityConfig activities[4];
+  uint16_t breakPresets[4];
+  uint16_t provisionalSeconds;
+  uint16_t stableOrientationMs;
+  uint16_t resumeWindowSeconds;
+  uint16_t sessionInactivityMinutes;
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  uint32_t dimAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+  bool deepSleepEnabled;
+  char timezone[65];
+  char wifiSsid[33];
+  char wifiPassword[65];
+  char devicePin[7];
+  char setupPassword[17];
+  int8_t sideAxis[5];
+  uint8_t sideRotation[5];
+  bool darkMode;
+  bool lifeSupportEnabled;
+  LifeSupportConfig lifeSupport[LIFE_SUPPORT_KINDS];
+  uint16_t manualLifeSupportColour;
+  char manualLifeSupportName[LIFE_SUPPORT_NAME_SIZE];
+  char focusToken[17];
+};
+// 436, not 437: the focus token was laid into the trailing padding schema 11's
+// layout was already carrying, so the array costs sixteen bytes of growth
+// rather than seventeen. Measured from the compiler rather than reasoned about,
+// which is the only way this number is ever right.
+static_assert(sizeof(DeviceConfigV12) == 436,
+              "the schema 12 payload is what is stored on existing cubes and "
+              "may not change size");
+static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV12),
+              "the current layout must stay distinguishable by size from the "
+              "one before it, since that is how begin() tells them apart");
+static_assert(sizeof(DeviceConfigV12) > sizeof(DeviceConfigV11),
+              "every stored layout must have its own size, or begin() reads a "
+              "blob back through the wrong struct");
+
+void copyText(char* destination, size_t size, const char* source) {
+  if (size == 0) return;
+  strlcpy(destination, source ? source : "", size);
+}
+
+bool validDevicePin(const char* pin) {
+  if (!pin || strlen(pin) != 6) return false;
+  for (uint8_t i = 0; i < 6; ++i) {
+    if (pin[i] < '0' || pin[i] > '9') return false;
+  }
+  return true;
+}
+
+bool validSetupPassword(const char* password) {
+  if (!password) return false;
+  const size_t length = strlen(password);
+  return length >= 8 && length <= 16;
+}
+
+// A focus token is repaired on the same footing as the PIN and setup password:
+// an interrupted NVS write can leave it empty, and an empty token would make
+// /focus.json unusable rather than merely stale. Exactly sixteen characters, as
+// regenerateSecurity() writes it.
+bool validFocusToken(const char* token) {
+  return token && strlen(token) == 16;
+}
+
+// The reminders as they ship, and as a cube upgrading onto schema 11 receives
+// them: every one switched off, with the interval each is meant to run at
+// already in the field. Off is not timidity - a reminder takes the glass from
+// whatever is on it, so it is the owner's to ask for - and a pre-filled
+// interval is what makes asking cost one checkbox.
+//
+// The manual reminder gets no interval, because it has no natural one to guess:
+// it is whatever the owner decided to be reminded of. Zero means "not set" and
+// never fires; lifeSupportArmed() is where the two halves are read together.
+void applyLifeSupportDefaults(DeviceConfig& config) {
+  config.lifeSupportEnabled = false;
+  for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
+    config.lifeSupport[i].enabled = false;
+    config.lifeSupport[i].intervalMinutes = LIFE_SUPPORT_DEFAULT_MINUTES[i];
+  }
+  config.manualLifeSupportColour = T_LIFE_MANUAL_DEFAULT;
+  copyText(config.manualLifeSupportName,
+           sizeof(config.manualLifeSupportName), "Reminder");
+}
+
+// Twelve of 255 is roughly a twentieth of the backlight, and the figure is set
+// by what can still be read across a desk rather than by what draws least - a
+// timer nobody can see from their chair has stopped being a timer. A minute of
+// stillness before it falls: long enough that setting a session going and
+// watching the first digits change is never interrupted, short enough that the
+// twenty-four minutes nobody is looking at are spent dark.
+void applyTimerDimDefaults(DeviceConfig& config) {
+  config.timerBrightness = 12;
+  config.timerDimAfterSeconds = 60;
+}
+
+void applyDefaultOrientation(DeviceConfig& config) {
+  // Both halves come from CoreLogic.h so the numbering lives in exactly one
+  // place: defaultSideAxis() states which face is which, and rotationForAxis()
+  // turns that into a screen rotation. Calibration can replace the result
+  // later without changing any other setting.
+  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+    config.sideAxis[side - 1] = defaultSideAxis(side);
+    config.sideRotation[side - 1] = rotationForAxis(defaultSideAxis(side));
+  }
+}
+}
+
+bool ConfigStore::begin() {
+  if (!preferences_.begin("pomocube", false)) return false;
+  bool migrated = false;
+  setupComplete_ = preferences_.getBool("setupDone", false);
+  calibrationMask_ = preferences_.getUChar("calMask", 0);
+  const size_t storedSize = preferences_.getBytesLength("config");
+  if (storedSize == sizeof(config_)) {
+    preferences_.getBytes("config", &config_, sizeof(config_));
+  } else if (storedSize == sizeof(DeviceConfigV6)) {
+    DeviceConfigV6 old{};
+    preferences_.getBytes("config", &old, sizeof(old));
+    config_.version = old.version;
+    memcpy(config_.activities, old.activities, sizeof(old.activities));
+    memcpy(config_.breakPresets, old.breakPresets, sizeof(old.breakPresets));
+    config_.provisionalSeconds = old.provisionalSeconds;
+    config_.stableOrientationMs = old.stableOrientationMs;
+    config_.resumeWindowSeconds = old.resumeWindowSeconds;
+    config_.sessionInactivityMinutes = 30;
+    config_.activeBrightness = old.activeBrightness;
+    config_.standbyBrightness = old.standbyBrightness;
+    config_.dimAfterSeconds = old.dimAfterSeconds;
+    config_.deepSleepAfterSeconds = old.deepSleepAfterSeconds;
+    config_.deepSleepEnabled = old.deepSleepEnabled;
+    memcpy(config_.timezone, old.timezone, sizeof(old.timezone));
+    memcpy(config_.wifiSsid, old.wifiSsid, sizeof(old.wifiSsid));
+    memcpy(config_.wifiPassword, old.wifiPassword, sizeof(old.wifiPassword));
+    memcpy(config_.devicePin, old.devicePin, sizeof(old.devicePin));
+    memcpy(config_.setupPassword, old.setupPassword, sizeof(old.setupPassword));
+    memcpy(config_.sideAxis, old.sideAxis, sizeof(old.sideAxis));
+    memcpy(config_.sideRotation, old.sideRotation, sizeof(old.sideRotation));
+    config_.darkMode = false;
+  } else if (storedSize == sizeof(DeviceConfigV10)) {
+    // Schemas 7 to 10. Copied field by field rather than memcpy'd as a prefix:
+    // the two layouts do agree up to darkMode, but that is a fact about the
+    // compiler's padding rather than one this file states, and a silent
+    // disagreement would land every setting an owner has on the wrong field.
+    DeviceConfigV10 old{};
+    preferences_.getBytes("config", &old, sizeof(old));
+    config_.version = old.version;
+    memcpy(config_.activities, old.activities, sizeof(old.activities));
+    memcpy(config_.breakPresets, old.breakPresets, sizeof(old.breakPresets));
+    config_.provisionalSeconds = old.provisionalSeconds;
+    config_.stableOrientationMs = old.stableOrientationMs;
+    config_.resumeWindowSeconds = old.resumeWindowSeconds;
+    config_.sessionInactivityMinutes = old.sessionInactivityMinutes;
+    config_.activeBrightness = old.activeBrightness;
+    config_.standbyBrightness = old.standbyBrightness;
+    config_.dimAfterSeconds = old.dimAfterSeconds;
+    config_.deepSleepAfterSeconds = old.deepSleepAfterSeconds;
+    config_.deepSleepEnabled = old.deepSleepEnabled;
+    memcpy(config_.timezone, old.timezone, sizeof(old.timezone));
+    memcpy(config_.wifiSsid, old.wifiSsid, sizeof(old.wifiSsid));
+    memcpy(config_.wifiPassword, old.wifiPassword, sizeof(old.wifiPassword));
+    memcpy(config_.devicePin, old.devicePin, sizeof(old.devicePin));
+    memcpy(config_.setupPassword, old.setupPassword, sizeof(old.setupPassword));
+    memcpy(config_.sideAxis, old.sideAxis, sizeof(old.sideAxis));
+    memcpy(config_.sideRotation, old.sideRotation, sizeof(old.sideRotation));
+    // Only meaningful from schema 10, and false in the earlier three - which is
+    // the value their own migration step would supply.
+    config_.darkMode = old.darkMode;
+    // The reminders themselves are the schema-11 step's business, below.
+  } else if (storedSize == sizeof(DeviceConfigV11)) {
+    // Schema 11. Copied field by field for the same reason as the block above:
+    // the two layouts agree up to focusToken, but that is padding, not a
+    // promise. The token itself is not in this blob - it is the schema-12
+    // migration's business, below - so it is left empty here and generated there.
+    DeviceConfigV11 old{};
+    preferences_.getBytes("config", &old, sizeof(old));
+    config_.version = old.version;
+    memcpy(config_.activities, old.activities, sizeof(old.activities));
+    memcpy(config_.breakPresets, old.breakPresets, sizeof(old.breakPresets));
+    config_.provisionalSeconds = old.provisionalSeconds;
+    config_.stableOrientationMs = old.stableOrientationMs;
+    config_.resumeWindowSeconds = old.resumeWindowSeconds;
+    config_.sessionInactivityMinutes = old.sessionInactivityMinutes;
+    config_.activeBrightness = old.activeBrightness;
+    config_.standbyBrightness = old.standbyBrightness;
+    config_.dimAfterSeconds = old.dimAfterSeconds;
+    config_.deepSleepAfterSeconds = old.deepSleepAfterSeconds;
+    config_.deepSleepEnabled = old.deepSleepEnabled;
+    memcpy(config_.timezone, old.timezone, sizeof(old.timezone));
+    memcpy(config_.wifiSsid, old.wifiSsid, sizeof(old.wifiSsid));
+    memcpy(config_.wifiPassword, old.wifiPassword, sizeof(old.wifiPassword));
+    memcpy(config_.devicePin, old.devicePin, sizeof(old.devicePin));
+    memcpy(config_.setupPassword, old.setupPassword, sizeof(old.setupPassword));
+    memcpy(config_.sideAxis, old.sideAxis, sizeof(old.sideAxis));
+    memcpy(config_.sideRotation, old.sideRotation, sizeof(old.sideRotation));
+    config_.darkMode = old.darkMode;
+    config_.lifeSupportEnabled = old.lifeSupportEnabled;
+    memcpy(config_.lifeSupport, old.lifeSupport, sizeof(old.lifeSupport));
+    config_.manualLifeSupportColour = old.manualLifeSupportColour;
+    memcpy(config_.manualLifeSupportName, old.manualLifeSupportName,
+           sizeof(old.manualLifeSupportName));
+    config_.focusToken[0] = '\0';
+  } else if (storedSize == sizeof(DeviceConfigV12)) {
+    // Schema 12. Copied field by field for the same reason as the blocks above:
+    // the layouts do agree up to the timer-dim pair, but that is the compiler's
+    // padding rather than a promise this file makes. The pair itself is the
+    // schema-13 migration's business, below.
+    DeviceConfigV12 old{};
+    preferences_.getBytes("config", &old, sizeof(old));
+    config_.version = old.version;
+    memcpy(config_.activities, old.activities, sizeof(old.activities));
+    memcpy(config_.breakPresets, old.breakPresets, sizeof(old.breakPresets));
+    config_.provisionalSeconds = old.provisionalSeconds;
+    config_.stableOrientationMs = old.stableOrientationMs;
+    config_.resumeWindowSeconds = old.resumeWindowSeconds;
+    config_.sessionInactivityMinutes = old.sessionInactivityMinutes;
+    config_.activeBrightness = old.activeBrightness;
+    config_.standbyBrightness = old.standbyBrightness;
+    config_.dimAfterSeconds = old.dimAfterSeconds;
+    config_.deepSleepAfterSeconds = old.deepSleepAfterSeconds;
+    config_.deepSleepEnabled = old.deepSleepEnabled;
+    memcpy(config_.timezone, old.timezone, sizeof(old.timezone));
+    memcpy(config_.wifiSsid, old.wifiSsid, sizeof(old.wifiSsid));
+    memcpy(config_.wifiPassword, old.wifiPassword, sizeof(old.wifiPassword));
+    memcpy(config_.devicePin, old.devicePin, sizeof(old.devicePin));
+    memcpy(config_.setupPassword, old.setupPassword, sizeof(old.setupPassword));
+    memcpy(config_.sideAxis, old.sideAxis, sizeof(old.sideAxis));
+    memcpy(config_.sideRotation, old.sideRotation, sizeof(old.sideRotation));
+    config_.darkMode = old.darkMode;
+    config_.lifeSupportEnabled = old.lifeSupportEnabled;
+    memcpy(config_.lifeSupport, old.lifeSupport, sizeof(old.lifeSupport));
+    config_.manualLifeSupportColour = old.manualLifeSupportColour;
+    memcpy(config_.manualLifeSupportName, old.manualLifeSupportName,
+           sizeof(old.manualLifeSupportName));
+    memcpy(config_.focusToken, old.focusToken, sizeof(old.focusToken));
+  }
+  if (config_.version != POMO_CONFIG_SCHEMA_VERSION) {
+    if (!migrate(config_)) {
+      Serial.printf("[config] unsupported schema %lu; starting first-time setup\n",
+                    static_cast<unsigned long>(config_.version));
+      factoryDefaults();
+      setupComplete_ = false;
+      calibrationMask_ = 0;
+      preferences_.putBool("setupDone", false);
+      preferences_.putUChar("calMask", 0);
+      return save();
+    }
+    migrated = true;
+  }
+  validate(config_);
+
+  // Older or interrupted NVS writes can leave the AP password or login PIN
+  // empty. An invalid WPA2 password makes softAP() fail completely, which is
+  // indistinguishable from a hidden SSID to the person holding the cube.
+  bool repairedSecurity = false;
+  if (!validDevicePin(config_.devicePin)) {
+    generateDigits(config_.devicePin, 6);
+    repairedSecurity = true;
+  }
+  if (!validSetupPassword(config_.setupPassword)) {
+    generatePassword(config_.setupPassword, 10);
+    repairedSecurity = true;
+  }
+  // A cube that migrated up from schema 11 reaches here with an empty token
+  // (the schema-12 step fills it), but an interrupted write can also empty it,
+  // so it is repaired on the same footing as the two credentials above.
+  if (!validFocusToken(config_.focusToken)) {
+    generatePassword(config_.focusToken, 16);
+    repairedSecurity = true;
+  }
+  if (repairedSecurity) {
+    Serial.println("[config] repaired invalid setup security credentials");
+  }
+  applyAppearance();
+  return (migrated || repairedSecurity) ? save() : true;
+}
+
+bool ConfigStore::migrate(DeviceConfig& config) {
+  const uint32_t original = config.version;
+  while (config.version != POMO_CONFIG_SCHEMA_VERSION) {
+    const uint32_t next = nextConfigSchemaVersion(config.version);
+    if (next == 0 || next > POMO_CONFIG_SCHEMA_VERSION) return false;
+
+    // Schema 4 has no step of its own: it added release/migration
+    // infrastructure without changing the stored payload, so v3 values are
+    // retained byte-for-byte.
+
+    if (next == 6) {
+      // Schema 6 settles the side numbering against the printed inserts: with
+      // the glass facing you, 1 is the left wall, 2 the wall above the glass,
+      // 3 the right wall and 4 the wall below it. Schemas up to 5 numbered
+      // those two horizontal walls the other way round, so the stored map is
+      // relabelled rather than remeasured - the faces did not move, only their
+      // names did, and swapping the entries keeps every face bound to the
+      // orientation it was actually captured at.
+      const int8_t above = config.sideAxis[3];
+      config.sideAxis[3] = config.sideAxis[1];
+      config.sideAxis[1] = above;
+      const uint8_t twoAndFour = calibrationMask_ & 0x0AU;
+      if (twoAndFour != 0x0AU && twoAndFour != 0x00U) {
+        // Only one of the pair was captured, so its "captured" flag has to
+        // follow the label it now belongs to.
+        calibrationMask_ = static_cast<uint8_t>((calibrationMask_ & ~0x0AU) |
+                                               (twoAndFour ^ 0x0AU));
+        preferences_.putUChar("calMask", calibrationMask_);
+      }
+    }
+    if (next == 7) {
+      config.sessionInactivityMinutes = 30;
+    }
+    if (next == 8) {
+      // Schema 8 moves the activity colours onto the website palette so the
+      // cube and the dashboard stop disagreeing about what a side looks like.
+      //
+      // Only colours still sitting on the old saturated defaults are moved. A
+      // colour the owner chose is theirs, and silently repainting it would be
+      // the same class of bug this migration exists to fix.
+      const uint16_t legacyDefaults[4] = {C_RED, C_ORANGE, C_CYAN, C_PURPLE};
+      for (uint8_t i = 0; i < 4; ++i) {
+        if (config.activities[i].colour == legacyDefaults[i]) {
+          config.activities[i].colour = T_SIDE_DEFAULTS[i];
+        }
+      }
+    }
+    if (next == 5 || next == 6) {
+      // Schema 5 corrected the axis-to-rotation map, which left every upright
+      // side a quarter turn clockwise, and schema 6 moves two axes between
+      // labels. sideAxis holds what calibration actually measured either way,
+      // so the rotations are re-derived from it instead of asking the owner to
+      // calibrate the cube again.
+      for (uint8_t i = 0; i < POMO_SIDES; ++i) {
+        config.sideRotation[i] = rotationForAxis(config.sideAxis[i]);
+      }
+    }
+    if (next == 10) {
+      // Schema 10 adds the light/dark choice. Existing cubes keep the paper
+      // appearance they were set up with: a stored configuration says nothing
+      // about a setting that did not exist, and guessing dark would repaint
+      // every screen on an owner who never asked for it.
+      config.darkMode = false;
+    }
+    if (next == 11) {
+      // Schema 11 adds the life-support reminders, and adds them switched OFF -
+      // the whole system and all four of them. The intervals are filled in so
+      // that switching one on is one checkbox rather than a form to complete,
+      // but nothing starts pulsing at a cube that was set up before the feature
+      // existed. That is the same reading schema 10 took of the appearance
+      // setting, and it matters more here: this one interrupts the screen an
+      // owner is looking at, and §15 of DESIGN.md is "never interrupt a running
+      // timer".
+      applyLifeSupportDefaults(config);
+    }
+    if (next == 9) {
+      // Five seconds of settling reads as hesitation in use. Only cubes still
+      // on the old default are moved; a threshold that was chosen deliberately
+      // in the web form stays where it was put.
+      if (config.provisionalSeconds == 5) config.provisionalSeconds = 3;
+    }
+    if (next == 12) {
+      // Schema 12 adds the focus-link token. An upgrading cube is given a fresh
+      // one so /focus.json works the moment the firmware lands; nothing on the
+      // cube changes visibly, and the owner copies the link from the dashboard
+      // when they want the add-on or a shortcut to read it.
+      generatePassword(config.focusToken, 16);
+    }
+    if (next == 13) {
+      // Schema 13 dims the glass during a running timer. It arrives switched
+      // ON, which is the opposite reading to schemas 10 and 11 - and
+      // deliberately so. Those two added things that would have interrupted an
+      // owner who never asked for them; this one only makes an idle screen
+      // darker, and the cube it lands on is running about eight hours to a
+      // charge. Defaulting it off would hide the change from every existing
+      // cube behind a setting nobody knew to look for.
+      applyTimerDimDefaults(config);
+    }
+    config.version = next;
+  }
+  Serial.printf("[config] migrated schema %lu -> %lu\n",
+                static_cast<unsigned long>(original),
+                static_cast<unsigned long>(config.version));
+  return true;
+}
+
+void ConfigStore::factoryDefaults() {
+  memset(&config_, 0, sizeof(config_));
+  config_.version = POMO_CONFIG_SCHEMA_VERSION;
+
+  const char* names[] = {"Deep Work", "Admin", "Learning", "Creative"};
+  // Mint, lilac, coral, lime - the same four accents .activity-card.side-N
+  // paints in the browser, so a side is one colour across both surfaces.
+  const uint16_t* colours = T_SIDE_DEFAULTS;
+  for (uint8_t i = 0; i < 4; ++i) {
+    copyText(config_.activities[i].name, sizeof(config_.activities[i].name), names[i]);
+    config_.activities[i].colour = colours[i];
+    config_.activities[i].enabled = true;
+    config_.activities[i].pomodoro = i != 1;
+    config_.activities[i].workMinutes = 25;
+    config_.activities[i].breakMinutes = 5;
+    config_.activities[i].dailyTargetMinutes = 60;
+    config_.activities[i].side = i + 1;
+  }
+
+  config_.breakPresets[0] = 5;
+  config_.breakPresets[1] = 15;
+  config_.breakPresets[2] = 30;
+  config_.breakPresets[3] = 60;
+  config_.provisionalSeconds = 3;
+  config_.stableOrientationMs = 800;
+  config_.resumeWindowSeconds = 300;
+  config_.sessionInactivityMinutes = 30;
+  config_.activeBrightness = 60;
+  config_.standbyBrightness = 3;
+  config_.dimAfterSeconds = 15UL * 60UL;
+  config_.deepSleepAfterSeconds = 60UL * 60UL;
+  config_.deepSleepEnabled = false;  // Opt in after touch-wake hardware test.
+  applyTimerDimDefaults(config_);
+  config_.darkMode = false;          // The paper ground is the product's default.
+  copyText(config_.timezone, sizeof(config_.timezone), "GMT0BST,M3.5.0/1,M10.5.0");
+
+  // Off on a new cube for the same reason as on an upgraded one: the reminders
+  // take the glass, so they are asked for rather than assumed.
+  applyLifeSupportDefaults(config_);
+  applyDefaultOrientation(config_);
+  regenerateSecurity();
+}
+
+void ConfigStore::generateDigits(char* output, size_t digits) {
+  for (size_t i = 0; i < digits; ++i) output[i] = '0' + (esp_random() % 10);
+  output[digits] = '\0';
+}
+
+void ConfigStore::generatePassword(char* output, size_t chars) {
+  // Lower case and digits only, minus the letters that are either wide or easy
+  // to misread off a small round screen: l and o for their digit twins, and m
+  // and w because a string of them is half again as wide as the rest of the
+  // alphabet and would not fit the one line the setup screen has for it.
+  // Thirty-one characters over ten positions is about 49 bits, which is ample
+  // for a network that exists for the length of one setup.
+  static const char alphabet[] = "abcdefghijknpqrstuvxyz23456789";
+  for (size_t i = 0; i < chars; ++i) {
+    output[i] = alphabet[esp_random() % (sizeof(alphabet) - 1)];
+  }
+  output[chars] = '\0';
+}
+
+void ConfigStore::regenerateSecurity() {
+  generateDigits(config_.devicePin, 6);
+  generatePassword(config_.setupPassword, 12);
+  // The focus link is a credential too: regenerating security invalidates it
+  // alongside the PIN, so any add-on or shortcut that held the old token stops
+  // reading focus state until the owner copies the new link.
+  generatePassword(config_.focusToken, 16);
+}
+
+void ConfigStore::validate(DeviceConfig& c) {
+  c.version = POMO_CONFIG_SCHEMA_VERSION;
+  for (uint8_t i = 0; i < 4; ++i) {
+    c.activities[i].name[sizeof(c.activities[i].name) - 1] = '\0';
+    if (c.activities[i].name[0] == '\0') snprintf(c.activities[i].name, 25, "Side %u", i + 1);
+    c.activities[i].side = i + 1;
+    c.activities[i].workMinutes = constrain(c.activities[i].workMinutes, 1, 240);
+    c.activities[i].breakMinutes = constrain(c.activities[i].breakMinutes, 1, 120);
+    c.activities[i].dailyTargetMinutes = constrain(c.activities[i].dailyTargetMinutes, 1, 1440);
+  }
+  for (uint8_t i = 0; i < 4; ++i) c.breakPresets[i] = constrain(c.breakPresets[i], 1, 240);
+  c.provisionalSeconds = constrain(c.provisionalSeconds, 2, 60);
+  c.stableOrientationMs = constrain(c.stableOrientationMs, 300, 5000);
+  c.resumeWindowSeconds = constrain(c.resumeWindowSeconds, 30, 1800);
+  c.sessionInactivityMinutes =
+      constrain(c.sessionInactivityMinutes, 5, 24 * 60);
+  c.activeBrightness = constrain(c.activeBrightness, 10, 255);
+  c.standbyBrightness = constrain(c.standbyBrightness, 1, 50);
+  c.timerBrightness = constrain(c.timerBrightness, 1, 50);
+  // Floor of fifteen seconds rather than zero: a timer that dimmed the instant
+  // it started would look like a cube that had crashed on being set going.
+  c.timerDimAfterSeconds = constrain(c.timerDimAfterSeconds, 15UL, 900UL);
+  c.dimAfterSeconds = constrain(c.dimAfterSeconds, 60UL, 86400UL);
+  c.deepSleepAfterSeconds = constrain(c.deepSleepAfterSeconds, c.dimAfterSeconds, 604800UL);
+  c.timezone[sizeof(c.timezone) - 1] = '\0';
+  c.wifiSsid[sizeof(c.wifiSsid) - 1] = '\0';
+  c.wifiPassword[sizeof(c.wifiPassword) - 1] = '\0';
+  c.devicePin[6] = '\0';
+  c.setupPassword[16] = '\0';
+  c.focusToken[16] = '\0';
+  for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
+    // Zero survives the clamp, deliberately: it is the manual reminder's "no
+    // interval yet", and clamping it up to one minute would turn an unset
+    // reminder into one that pulses every sixty seconds the moment it is
+    // switched on.
+    if (c.lifeSupport[i].intervalMinutes > LIFE_SUPPORT_MAX_MINUTES) {
+      c.lifeSupport[i].intervalMinutes = LIFE_SUPPORT_MAX_MINUTES;
+    }
+  }
+  c.manualLifeSupportName[sizeof(c.manualLifeSupportName) - 1] = '\0';
+  if (c.manualLifeSupportName[0] == '\0') {
+    copyText(c.manualLifeSupportName, sizeof(c.manualLifeSupportName),
+             "Reminder");
+  }
+  // Black is the unset value for a stored colour rather than a choice: it is
+  // what a corrupt or half-written record reads as, and as a pulse it would be
+  // a screen that lights up to no visible difference.
+  if (c.manualLifeSupportColour == 0) {
+    c.manualLifeSupportColour = T_LIFE_MANUAL_DEFAULT;
+  }
+  // Applied on the way IN, so the stored colour is the colour the glass will
+  // paint and the browser will show back. A pale choice is darkened here rather
+  // than compensated for on the render path - see readableGroundRgb565().
+  c.manualLifeSupportColour =
+      readableGroundRgb565(c.manualLifeSupportColour, T_INK, T_PAPER);
+  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+    // A stored axis that the numbering cannot produce - a wall claiming the
+    // glass normal, or the base claiming a horizontal axis - is a corrupt or
+    // pre-numbering record rather than a measurement, so that one side falls
+    // back to the factory map and re-derives its rotation with it. The old
+    // fallback here could write axis 4, which is not an axis at all.
+    if (!sideAxisPlausible(side, c.sideAxis[side - 1])) {
+      c.sideAxis[side - 1] = defaultSideAxis(side);
+    }
+    // Re-derived rather than merely masked. Every writer of sideRotation
+    // computes it from the axis, and the paused screens now take their turn
+    // from the measured axis directly, so a stored rotation that disagreed with
+    // its own axis would put those screens and the hand-overs at different
+    // angles for the same face. Deriving it here makes the two the same fact.
+    c.sideRotation[side - 1] = rotationForAxis(c.sideAxis[side - 1]);
+  }
+}
+
+bool ConfigStore::save() {
+  validate(config_);
+  applyAppearance();
+  return preferences_.putBytes("config", &config_, sizeof(config_)) == sizeof(config_);
+}
+
+// The stored appearance and the palette the renderer reads are one fact, so
+// they are made to agree here rather than at each of the places that can change
+// it - the web form, the menu entry, a migration, a factory reset. Called on
+// every load and every save, which between them are every moment the setting
+// can move.
+void ConfigStore::applyAppearance() { setThemeDark(config_.darkMode); }
+
+bool ConfigStore::markSetupComplete() {
+  if (!calibrationComplete(calibrationMask_)) return false;
+  if (preferences_.putBool("setupDone", true) == 0) return false;
+  setupComplete_ = true;
+  return true;
+}
+
+bool ConfigStore::sideCalibrated(uint8_t side) const {
+  return side >= 1 && side <= 5 && (calibrationMask_ & (1U << (side - 1)));
+}
+
+bool ConfigStore::markSideCalibrated(uint8_t side) {
+  if (side < 1 || side > 5) return false;
+  const uint8_t updatedMask = calibrationMask_ | (1U << (side - 1));
+  if (preferences_.putUChar("calMask", updatedMask) != sizeof(updatedMask)) {
+    return false;
+  }
+  calibrationMask_ = updatedMask;
+  return true;
+}
+
+SideCapture ConfigStore::captureSideCalibration(uint8_t side, int8_t axis) {
+  if (side < 1 || side > POMO_SIDES || axis == 0 || abs(axis) > 3) {
+    return SideCapture::UnknownSide;
+  }
+  // The numbering itself says which orientations a side can legally measure,
+  // so a face resting on the desk that contradicts its own numeral is caught
+  // here rather than stored and puzzled over later.
+  if (!sideAxisPlausible(side, axis)) {
+    return wallAxis(axis) ? SideCapture::WantsBase : SideCapture::WantsWall;
+  }
+  for (uint8_t other = 1; other <= POMO_SIDES; ++other) {
+    if (other != side && sideCalibrated(other) &&
+        config_.sideAxis[other - 1] == axis) {
+      return SideCapture::AxisInUse;
+    }
+  }
+
+  config_.sideAxis[side - 1] = axis;
+  config_.sideRotation[side - 1] = rotationForAxis(axis);
+  if (!save() || !markSideCalibrated(side)) return SideCapture::StorageFailed;
+  return SideCapture::Saved;
+}
+
+void ConfigStore::clearCalibration() {
+  calibrationMask_ = 0;
+  preferences_.putUChar("calMask", calibrationMask_);
+}
+
+bool ConfigStore::useDefaultCalibration() {
+  applyDefaultOrientation(config_);
+  if (!save()) return false;
+  constexpr uint8_t defaultMask = 0x1F;
+  if (preferences_.putUChar("calMask", defaultMask) != sizeof(defaultMask)) {
+    return false;
+  }
+  calibrationMask_ = defaultMask;
+  return true;
+}

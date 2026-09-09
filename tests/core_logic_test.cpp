@@ -1,0 +1,1984 @@
+#include "../ESP32_S3_Pomodoro/CoreLogic.h"
+
+#include "../ESP32_S3_Pomodoro/Theme.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <string>
+#include <vector>
+
+int main() {
+  // millis() subtraction must remain correct across the 32-bit rollover.
+  assert(!elapsedMs(3U, UINT32_MAX - 5U, 10U));
+  assert(elapsedMs(4U, UINT32_MAX - 5U, 10U));
+
+  // Countdown display rounds partial seconds up and clamps at completion.
+  assert(timerDisplaySeconds(0, 1500) == 2);
+  assert(timerDisplaySeconds(500, 1500) == 1);
+  assert(timerDisplaySeconds(1500, 1500) == 0);
+  assert(timerComplete(1500, 1500));
+  assert(!timerComplete(1499, 1500));
+
+  // Open timers count upward; their ring cycles once per hour.
+  assert(timerDisplaySeconds(61500, 0) == 61);
+  assert(fabsf(timerProgress(1800000, 0) - 0.5f) < 0.0001f);
+  assert(fabsf(timerProgress(750, 1500) - 0.5f) < 0.0001f);
+  assert(timerProgress(2000, 1500) == 1.0f);
+
+  assert(dominantAxis(0.95f, 0.1f, 0.0f) == 1);
+  assert(dominantAxis(0.1f, -0.94f, 0.2f) == -2);
+  assert(dominantAxis(0.1f, 0.2f, 0.98f) == 3);
+  assert(dominantAxis(0.4f, 0.3f, 0.2f) == 0);
+
+  assert(!calibrationComplete(0x0F));
+  assert(calibrationComplete(0x1F));
+
+  // The guided capture order starts on side 4, the pose that stands the cube
+  // up facing the owner, then walks the remaining walls and ends on the base.
+  assert(calibrationOrder(0) == 4);
+  assert(calibrationOrder(1) == 1);
+  assert(calibrationOrder(2) == 2);
+  assert(calibrationOrder(3) == 3);
+  assert(calibrationOrder(4) == POMO_BREAK_SIDE);
+
+  assert(calibrationCaptured(0x00) == 0);
+  assert(calibrationCaptured(0x09) == 2);
+  assert(calibrationCaptured(0x1F) == POMO_SIDES);
+
+  // The prompt is derived from the mask alone, so a reload, a redo, or a cube
+  // that arrives part-calibrated all resume on the first uncaptured side in
+  // order rather than restarting or skipping one.
+  assert(nextCalibrationSide(0x00) == 4);
+  assert(nextCalibrationSide(0x08) == 1);          // side 4 done.
+  assert(nextCalibrationSide(0x09) == 2);          // sides 4 and 1 done.
+  assert(nextCalibrationSide(0x0B) == 3);          // only side 3 and base left.
+  assert(nextCalibrationSide(0x0F) == POMO_BREAK_SIDE);
+  assert(nextCalibrationSide(0x1E) == 1);          // a gap mid-order is filled.
+  assert(nextCalibrationSide(0x1F) == 0);
+
+  // Each upright side cancels the panel's clockwise rotation, and stepping
+  // once anticlockwise round the four axes must stay a bijection onto 0..3.
+  assert(rotationForAxis(2) == 3);
+  assert(rotationForAxis(-1) == 0);
+  assert(rotationForAxis(-2) == 1);
+  assert(rotationForAxis(1) == 2);
+  // Side 5 faces up, where gravity gives no "up" to align to.
+  assert(rotationForAxis(3) == 0);
+  assert(rotationForAxis(0) == 0);
+
+  // Screens that follow the resting face may only do so on the four walls:
+  // the base and the glass leave the panel horizontal, and side 0 means the
+  // cube is between faces.
+  assert(sideDefinesScreenUp(1));
+  assert(sideDefinesScreenUp(2));
+  assert(sideDefinesScreenUp(3));
+  assert(sideDefinesScreenUp(4));
+  assert(!sideDefinesScreenUp(POMO_BREAK_SIDE));
+  assert(!sideDefinesScreenUp(POMO_GLASS_SIDE));
+  assert(!sideDefinesScreenUp(0));
+
+  // Side numbering. With the glass facing you and the interface upright:
+  // 1 left wall, 2 above the glass, 3 right wall, 4 below the glass, 5 the
+  // base behind it, 6 the glass itself.
+  assert(defaultSideAxis(1) == 2);
+  assert(defaultSideAxis(2) == 1);
+  assert(defaultSideAxis(3) == -2);
+  assert(defaultSideAxis(4) == -1);
+  assert(defaultSideAxis(POMO_BREAK_SIDE) == 3);
+  assert(defaultSideAxis(POMO_GLASS_SIDE) == 0);
+
+  // The five default axes must be distinct, or two numerals would select the
+  // same physical orientation.
+  for (uint8_t a = 1; a <= POMO_SIDES; ++a) {
+    for (uint8_t b = 1; b <= POMO_SIDES; ++b) {
+      assert((a == b) == (defaultSideAxis(a) == defaultSideAxis(b)));
+    }
+  }
+
+  // Sides 1-4 are the walls, so they can only ever measure a horizontal axis;
+  // side 5 is the base, so it can only measure the glass normal.
+  for (uint8_t side = 1; side <= POMO_ACTIVITY_SIDES; ++side) {
+    assert(wallAxis(defaultSideAxis(side)));
+    assert(sideAxisPlausible(side, defaultSideAxis(side)));
+    assert(!sideAxisPlausible(side, 3) && !sideAxisPlausible(side, -3));
+  }
+  assert(glassNormalAxis(defaultSideAxis(POMO_BREAK_SIDE)));
+  assert(sideAxisPlausible(POMO_BREAK_SIDE, 3));
+  assert(sideAxisPlausible(POMO_BREAK_SIDE, -3));
+  assert(!sideAxisPlausible(POMO_BREAK_SIDE, 1));
+  assert(!sideAxisPlausible(POMO_GLASS_SIDE, -3));
+
+  // Rotation 0 is the reference pose, resting on side 4, and each quarter turn
+  // round the walls steps the compensation by one.
+  assert(rotationForAxis(defaultSideAxis(4)) == 0);
+  assert(rotationForAxis(defaultSideAxis(3)) == 1);
+  assert(rotationForAxis(defaultSideAxis(2)) == 2);
+  assert(rotationForAxis(defaultSideAxis(1)) == 3);
+  assert(rotationForAxis(defaultSideAxis(POMO_BREAK_SIDE)) == 0);
+
+  // The numbering is checkable by eye: the position reported back for a
+  // measured axis is the position the numeral claims.
+  assert(strcmp(restingFaceText(defaultSideAxis(1)), "left") == 0);
+  assert(strcmp(restingFaceText(defaultSideAxis(2)), "above") == 0);
+  assert(strcmp(restingFaceText(defaultSideAxis(3)), "right") == 0);
+  assert(strcmp(restingFaceText(defaultSideAxis(4)), "below") == 0);
+  assert(strcmp(restingFaceText(3), "base") == 0);
+  assert(strcmp(restingFaceText(-3), "glass") == 0);
+  // Side 5 names the two glass directions from what it measured, so a board
+  // that reads the base as -Z still calls the base the base.
+  assert(strcmp(restingFaceText(-3, -3), "base") == 0);
+  assert(strcmp(restingFaceText(3, -3), "glass") == 0);
+  assert(strcmp(restingFaceText(0), "--") == 0);
+
+  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+    assert(axisMatchesNumbering(side, defaultSideAxis(side)));
+  }
+  assert(!axisMatchesNumbering(2, defaultSideAxis(4)));
+  assert(!axisMatchesNumbering(4, defaultSideAxis(2)));
+  // Only the mounting decides the sign of the glass normal, so either
+  // direction is an acceptable answer for the base.
+  assert(axisMatchesNumbering(POMO_BREAK_SIDE, -3));
+  assert(!axisMatchesNumbering(POMO_BREAK_SIDE, 1));
+
+  assert(strcmp(sideDescription(1), "the wall on your left") == 0);
+  assert(strcmp(sideDescription(POMO_BREAK_SIDE), "the base behind the glass") == 0);
+  assert(strcmp(sideDescription(POMO_GLASS_SIDE), "the glass itself") == 0);
+
+  // Schema 6 relabels rather than remeasures: schemas up to 5 numbered the two
+  // horizontal walls the other way round, so swapping the stored entries for
+  // sides 2 and 4 is exactly what turns that map into this one.
+  const int8_t legacyDefaults[5] = {2, -1, -2, 1, 3};
+  int8_t relabelled[5];
+  for (uint8_t i = 0; i < 5; ++i) relabelled[i] = legacyDefaults[i];
+  const int8_t above = relabelled[3];
+  relabelled[3] = relabelled[1];
+  relabelled[1] = above;
+  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+    assert(relabelled[side - 1] == defaultSideAxis(side));
+  }
+
+  assert(nextConfigSchemaVersion(3) == 4);
+  assert(nextConfigSchemaVersion(4) == 5);
+  assert(nextConfigSchemaVersion(5) == 6);
+  assert(nextConfigSchemaVersion(6) == 7);
+  assert(nextConfigSchemaVersion(2) == 0);
+  assert(nextConfigSchemaVersion(7) == 8);
+  assert(nextConfigSchemaVersion(8) == 9);
+  assert(nextConfigSchemaVersion(9) == 10);
+  assert(nextConfigSchemaVersion(10) == 11);
+  assert(nextConfigSchemaVersion(11) == 12);
+  assert(nextConfigSchemaVersion(12) == 13);
+  // The head of the chain, which is what makes an unknown schema a refusal
+  // rather than an endless migration loop.
+  assert(nextConfigSchemaVersion(13) == 0);
+
+  // ---------------------------------------------------------------------
+  // Circular safe area
+  // ---------------------------------------------------------------------
+  // Only the inscribed circle of the panel is visible. The chord must be
+  // symmetric about the centre, widest there, and vanish at the rim.
+  assert(safeHalfWidth(0) == 112);
+  assert(safeHalfWidth(75) == 83);
+  assert(safeHalfWidth(96) == 57);
+  assert(safeHalfWidth(112) == 0);
+  assert(safeHalfWidth(240) == 0);
+  for (int16_t dy = 0; dy < 112; ++dy) {
+    assert(safeHalfWidth(dy) == safeHalfWidth(static_cast<int16_t>(-dy)));
+    assert(safeHalfWidth(dy) >= safeHalfWidth(static_cast<int16_t>(dy + 1)));
+    // Never optimistic: the returned half-chord must actually be inside the
+    // circle it describes, which is what makes it safe to lay out against.
+    assert(safeHalfWidth(dy) * safeHalfWidth(dy) + dy * dy <= 112 * 112);
+  }
+
+  // Regressions for elements that are clipped by the glass today. Each is the
+  // geometry the renderer passes, and each must now be rejected as too wide.
+  // Completion's "START BREAK" pill: x 20..113 across rows 154..195.
+  assert(safeWidthForRows(154, 42) == 166);   // so x must stay within 37..203
+  assert(20 < 120 - safeWidthForRows(154, 42) / 2);
+  // Boot page 3's closing line and the menu's footer, both 9 pt.
+  assert(safeWidthForRows(204, 13) < 156);
+  assert(safeWidthForRows(216, 13) < 110);
+  // The ring encloses less than the glass, so ringed screens are stricter.
+  assert(safeWidthForRows(48, 20, 100) < safeWidthForRows(48, 20, 112));
+
+  // ---------------------------------------------------------------------
+  // Panel rotation and touch
+  // ---------------------------------------------------------------------
+  // Every point, every rotation: mapping the canvas onto the glass and back
+  // must return where it started. Applying the forward map to a touch instead
+  // of its inverse is a 180-degree error that only shows on two of the four
+  // resting faces, which is exactly how it survived unnoticed.
+  for (uint8_t rotation = 0; rotation < 4; ++rotation) {
+    for (uint16_t x = 0; x <= 239; x += 7) {
+      for (uint16_t y = 0; y <= 239; y += 7) {
+        const uint16_t px = canvasToPanelX(x, y, rotation);
+        const uint16_t py = canvasToPanelY(x, y, rotation);
+        assert(px <= 239 && py <= 239);
+        assert(panelToCanvasX(px, py, rotation) == x);
+        assert(panelToCanvasY(px, py, rotation) == y);
+      }
+    }
+  }
+  // Rotation 1 is a quarter turn clockwise, so the canvas origin lands top
+  // right and rotations 1 and 3 are each other's inverse rather than their own.
+  assert(canvasToPanelX(0, 0, 1) == 239 && canvasToPanelY(0, 0, 1) == 0);
+  assert(canvasToPanelX(0, 0, 3) == 0 && canvasToPanelY(0, 0, 3) == 239);
+  assert(panelToCanvasX(0, 0, 1) == 0 && panelToCanvasY(0, 0, 1) == 239);
+  assert(panelToCanvasX(0, 0, 3) == 239 && panelToCanvasY(0, 0, 3) == 0);
+  // Rotations 0 and 2 are their own inverse, which is why they always worked.
+  for (uint16_t v = 0; v <= 239; v += 13) {
+    assert(panelToCanvasX(v, v, 0) == canvasToPanelX(v, v, 0));
+    assert(panelToCanvasX(v, v, 2) == canvasToPanelX(v, v, 2));
+  }
+
+  // Which way up the picture sits is measured, not looked up: the same axis
+  // must give the same turn whether or not a side has been calibrated onto that
+  // face. Following the matched side instead is why a cube resting on an
+  // untaught face - or simply still in a hand, where no side matches at all -
+  // never turned, and sat the wrong way up until it was next picked up.
+  for (uint8_t current = 0; current < 4; ++current) {
+    assert(screenRotationForAxis(2, current) == rotationForAxis(2));
+    assert(screenRotationForAxis(-1, current) == rotationForAxis(-1));
+    assert(screenRotationForAxis(1, current) == rotationForAxis(1));
+    assert(screenRotationForAxis(-2, current) == rotationForAxis(-2));
+    // Flat on the base, flat on the glass, and a reading too weak to call: no
+    // turn is more upright than another, so the frame keeps the one it has
+    // rather than snapping to rotationForAxis()'s fallback of zero.
+    assert(screenRotationForAxis(3, current) == current);
+    assert(screenRotationForAxis(-3, current) == current);
+    assert(screenRotationForAxis(0, current) == current);
+  }
+
+  // The measured map and the stored map must agree on every wall: the paused
+  // screens take their turn from the axis while the hand-overs take theirs from
+  // sideRotation[], so a disagreement would sit the same face at two different
+  // angles depending on which route reached it. Checked here for the factory
+  // map; ConfigStore::validate() is what holds it for a calibrated one, by
+  // re-deriving every stored rotation from the axis it belongs to.
+  for (uint8_t side = 1; side <= POMO_ACTIVITY_SIDES; ++side) {
+    const int8_t axis = defaultSideAxis(side);
+    assert(wallAxis(axis));
+    assert(sideDefinesScreenUp(side));
+    assert(screenRotationForAxis(axis, 0) == rotationForAxis(axis));
+  }
+  // The base is the exception applySideRotation()'s guard exists for: it has no
+  // gravity-defined up, so a hand-over onto it leaves the turn alone rather
+  // than applying the zero the side map stores.
+  assert(!sideDefinesScreenUp(POMO_BREAK_SIDE));
+  assert(screenRotationForAxis(defaultSideAxis(POMO_BREAK_SIDE), 2) == 2);
+
+  // A hit rectangle recorded under one rotation is not reachable by a press
+  // mapped under another, which is the whole of "the button does not respond"
+  // once the panel has turned under a frame that was never repainted. The
+  // rectangle is the decision pill on the in-the-air screen, drawn at
+  // (52, 158, 136, 40); the press is aimed at its centre on the glass.
+  {
+    const uint16_t hx = 52, hy = 158, hw = 136, hh = 40;
+    const uint16_t cxMid = 120, cyMid = 178;  // the pill's centre on the canvas
+    for (uint8_t drawn = 0; drawn < 4; ++drawn) {
+      // Where that centre actually sits on the glass in the frame the owner is
+      // looking at, which is the point a finger aiming at the pill presses.
+      const uint16_t pressX = canvasToPanelX(cxMid, cyMid, drawn);
+      const uint16_t pressY = canvasToPanelY(cxMid, cyMid, drawn);
+      for (uint8_t mapped = 0; mapped < 4; ++mapped) {
+        const uint16_t cx = panelToCanvasX(pressX, pressY, mapped);
+        const uint16_t cy = panelToCanvasY(pressX, pressY, mapped);
+        const bool inside = cx >= hx && cx < hx + hw && cy >= hy && cy < hy + hh;
+        // Only when the frame on the glass and the touch map agree does the
+        // centre of the pill press the pill. Every mismatch is a miss, so a
+        // turn without a repaint is a dead control, not a slightly offset one.
+        assert(inside == (drawn == mapped));
+      }
+    }
+    // Named explicitly, because these are the two the owner actually hit. With
+    // the decision frame drawn at rotation 0, a half turn of the cube puts the
+    // press at canvas (119, 61) and a quarter turn at (178, 119) - both well
+    // clear of the pill's x 52..187, y 158..197.
+    assert(panelToCanvasX(120, 178, 2) == 119 && panelToCanvasY(120, 178, 2) == 61);
+    assert(panelToCanvasX(120, 178, 1) == 178 && panelToCanvasY(120, 178, 1) == 119);
+  }
+
+  // ---------------------------------------------------------------------
+  // Colour interchange
+  // ---------------------------------------------------------------------
+  // The website's tokens must encode to the constants Theme.h declares, or the
+  // same side ends up a different colour on the cube and in the browser.
+  assert(hex24ToRgb565(0xF3F1EB) == 0xF79D);  // paper
+  assert(hex24ToRgb565(0xFBFAF6) == 0xFFDE);  // surface
+  assert(hex24ToRgb565(0x141916) == 0x10C2);  // ink
+  assert(hex24ToRgb565(0x6F756F) == 0x6BAD);  // muted
+  assert(hex24ToRgb565(0xAEB6AF) == 0xADB5);  // muted on ink
+  assert(hex24ToRgb565(0xDEDFD8) == 0xDEFB);  // hairline
+  assert(hex24ToRgb565(0xE4E5DF) == 0xE73B);  // track
+  assert(hex24ToRgb565(0x4F5650) == 0x4AAA);  // label
+  assert(hex24ToRgb565(0xDFFF72) == 0xDFEE);  // lime
+  assert(hex24ToRgb565(0xD8D0FF) == 0xDE9F);  // lilac
+  assert(hex24ToRgb565(0xFF826D) == 0xFC0D);  // coral
+  assert(hex24ToRgb565(0xC9EFE1) == 0xCF7C);  // mint
+  assert(hex24ToRgb565(0xFFE3DF) == 0xFF1B);  // danger fill
+  assert(hex24ToRgb565(0x8D281E) == 0x8943);  // danger ink
+
+  // A colour chosen in the browser is stored as RGB565 and read back out to
+  // tint the same card, so the trip has to be lossless in that direction for
+  // every representable value - not just the palette.
+  for (uint32_t raw = 0; raw <= 0xFFFF; ++raw) {
+    const uint16_t colour = static_cast<uint16_t>(raw);
+    assert(hex24ToRgb565(rgb565ToHex24(colour)) == colour);
+  }
+  // Full scale must stay full scale rather than landing on 0xF8F8F8.
+  assert(rgb565ToHex24(0xFFFF) == 0xFFFFFF);
+  assert(rgb565ToHex24(0x0000) == 0x000000);
+
+  // ---------------------------------------------------------------------
+  // The standby figures
+  // ---------------------------------------------------------------------
+  // Consecutive dates must differ by exactly one, including across the clock
+  // changes that make a local day 23 or 25 hours long. This is the property
+  // that a (now - start) / 86400 bucket does not have, and the reason the
+  // streak counts civil dates instead.
+  assert(civilDayNumber(2026, 3, 30) - civilDayNumber(2026, 3, 29) == 1);
+  assert(civilDayNumber(2026, 10, 26) - civilDayNumber(2026, 10, 25) == 1);
+  assert(civilDayNumber(2026, 1, 1) - civilDayNumber(2025, 12, 31) == 1);
+  assert(civilDayNumber(2024, 3, 1) - civilDayNumber(2024, 2, 29) == 1);
+  assert(civilDayNumber(2024, 2, 29) - civilDayNumber(2024, 2, 28) == 1);
+  assert(civilDayNumber(2100, 3, 1) - civilDayNumber(2100, 2, 28) == 1);
+
+  {
+    // Today, yesterday, the day before, and so on backwards.
+    const uint32_t threeInARow[] = {3600, 3600, 3600, 0, 3600};
+    assert(streakLength(threeInARow, 5) == 3);
+
+    // Nothing tracked yet today, but yesterday counts: the streak stands until
+    // a whole day passes without work, rather than resetting every midnight.
+    const uint32_t notYetToday[] = {0, 3600, 3600, 0};
+    assert(streakLength(notYetToday, 4) == 2);
+
+    // Two clear days ends it.
+    const uint32_t broken[] = {0, 0, 3600, 3600};
+    assert(streakLength(broken, 4) == 0);
+
+    // A cube knocked onto a side for a moment is not a day of focus.
+    const uint32_t brushed[] = {30, 3600, 3600};
+    assert(streakLength(brushed, 3) == 2);
+    const uint32_t justEnough[] = {STREAK_MIN_SECONDS, 3600};
+    assert(streakLength(justEnough, 2) == 2);
+
+    // A run that fills the window reports the window, not one past it.
+    uint32_t full[STREAK_WINDOW_DAYS];
+    for (uint16_t day = 0; day < STREAK_WINDOW_DAYS; ++day) full[day] = 3600;
+    assert(streakLength(full, STREAK_WINDOW_DAYS) == STREAK_WINDOW_DAYS);
+
+    const uint32_t nothing[] = {0};
+    assert(streakLength(nothing, 1) == 0);
+    assert(streakLength(nothing, 0) == 0);
+    assert(streakLength(nullptr, 4) == 0);
+  }
+
+  {
+    // The digits on the timer face, which the cube and the dashboard both draw
+    // and which the dashboard's script re-implements in JavaScript to step its
+    // own local ticks. Pinning the boundaries here is what keeps that copy
+    // honest: the point the string gains a third pair, and the point it must
+    // not gain one early.
+    char text[TIMER_DIGITS_SIZE];
+    timerDigitsText(0, text, sizeof(text));
+    assert(strcmp(text, "00:00") == 0);
+    timerDigitsText(9, text, sizeof(text));
+    assert(strcmp(text, "00:09") == 0);
+    timerDigitsText(60, text, sizeof(text));
+    assert(strcmp(text, "01:00") == 0);
+    timerDigitsText(25 * 60, text, sizeof(text));
+    assert(strcmp(text, "25:00") == 0);
+    // The last second that fits in MM:SS, and the first that does not. The
+    // renderer steps the face down a size on the longer string, and the
+    // dashboard steps its own type down on the same test - a string of more
+    // than five characters.
+    timerDigitsText(3599, text, sizeof(text));
+    assert(strcmp(text, "59:59") == 0);
+    assert(strlen(text) == 5);
+    timerDigitsText(3600, text, sizeof(text));
+    assert(strcmp(text, "01:00:00") == 0);
+    assert(strlen(text) > 5);
+    timerDigitsText(3661, text, sizeof(text));
+    assert(strcmp(text, "01:01:01") == 0);
+    // The widest string the buffer has to hold: a session left running for
+    // more than a day still has to fit, not truncate.
+    timerDigitsText(99 * 3600 + 59 * 60 + 59, text, sizeof(text));
+    assert(strcmp(text, "99:59:59") == 0);
+  }
+
+  {
+    char text[STAT_TEXT_SIZE];
+    focusTodayText(0, text, sizeof(text));
+    assert(strcmp(text, "No focus yet today") == 0);
+    // Under a minute has been tracked but cannot be shown as one.
+    focusTodayText(45, text, sizeof(text));
+    assert(strcmp(text, "No focus yet today") == 0);
+    focusTodayText(60, text, sizeof(text));
+    assert(strcmp(text, "1m focused today") == 0);
+    focusTodayText(45 * 60, text, sizeof(text));
+    assert(strcmp(text, "45m focused today") == 0);
+    // A whole number of hours drops the minutes rather than reading "2h 0m".
+    focusTodayText(2 * 3600, text, sizeof(text));
+    assert(strcmp(text, "2h focused today") == 0);
+    focusTodayText(2 * 3600 + 15 * 60 + 59, text, sizeof(text));
+    assert(strcmp(text, "2h 15m focused today") == 0);
+    // The widest wording the row can be asked to carry, which is what
+    // scripts/check_layout.py measures against the chord at that row.
+    focusTodayText(24 * 3600 + 59 * 60, text, sizeof(text));
+    assert(strcmp(text, "24h 59m focused today") == 0);
+
+    focusStreakText(0, text, sizeof(text));
+    assert(strcmp(text, "No streak yet") == 0);
+    focusStreakText(1, text, sizeof(text));
+    assert(strcmp(text, "1 day streak") == 0);
+    focusStreakText(3, text, sizeof(text));
+    assert(strcmp(text, "3 day streak") == 0);
+    // The longest streak the window can name. Asserted against the constant
+    // rather than a pinned string: the window is no longer a retention period
+    // in disguise, so it can move, and the wording must survive three digits
+    // in the buffer it shares with the storage warning.
+    focusStreakText(STREAK_WINDOW_DAYS, text, sizeof(text));
+    char widest[STAT_TEXT_SIZE] = {};
+    snprintf(widest, sizeof(widest), "%u day streak",
+             static_cast<unsigned>(STREAK_WINDOW_DAYS));
+    assert(strcmp(text, widest) == 0);
+    assert(strlen(text) < STAT_TEXT_SIZE);
+  }
+
+  // -------------------------------------------------------------------------
+  // The away window the hand-over prompt names
+  // -------------------------------------------------------------------------
+  // The prompt used to assert "five minutes" while the window it reported came
+  // from resumeWindowSeconds, which the owner can set anywhere from 30 s to
+  // 30 min. Both ends of that range, and the default, have to read as English.
+  {
+    char text[STAT_TEXT_SIZE];
+    awayWindowText(30, text, sizeof(text));
+    assert(strcmp(text, "30 seconds") == 0);
+    awayWindowText(59, text, sizeof(text));
+    assert(strcmp(text, "59 seconds") == 0);
+    awayWindowText(60, text, sizeof(text));
+    assert(strcmp(text, "one minute") == 0);
+    // The shipped default, and the wording the screen carried hardcoded.
+    awayWindowText(300, text, sizeof(text));
+    assert(strcmp(text, "five minutes") == 0);
+    awayWindowText(600, text, sizeof(text));
+    assert(strcmp(text, "ten minutes") == 0);
+    // Past ten the numeral is used rather than inventing more spelled words.
+    awayWindowText(660, text, sizeof(text));
+    assert(strcmp(text, "11 minutes") == 0);
+    // The widest string this can produce, which is what the row must fit.
+    awayWindowText(1800, text, sizeof(text));
+    assert(strcmp(text, "30 minutes") == 0);
+    // A value with a remainder rounds down to whole minutes rather than
+    // reading as seconds or inventing "four and a half".
+    awayWindowText(270, text, sizeof(text));
+    assert(strcmp(text, "4 minutes") == 0);
+  }
+  // -------------------------------------------------------------------------
+  // Colour blending
+  // -------------------------------------------------------------------------
+  // The clamp is the whole point of the function. Red has five bits, so an
+  // amount above one overshoots into green's bits and the result is a different
+  // hue rather than a brighter one - which is why an out-of-range amount must
+  // saturate at the endpoint instead of extrapolating past it.
+  assert(mixRgb565(T_INK, T_MINT, 0.0f) == T_INK);
+  assert(mixRgb565(T_INK, T_MINT, 1.0f) == T_MINT);
+  assert(mixRgb565(T_INK, T_MINT, -1.0f) == T_INK);
+  assert(mixRgb565(T_INK, T_MINT, 2.0f) == T_MINT);
+  // Monotone per channel is what actually catches the overflow class, rather
+  // than the two endpoints above catching two instances of it.
+  {
+    uint16_t previous = mixRgb565(T_INK, T_LIME, 0.0f);
+    for (int i = 1; i <= 32; ++i) {
+      const uint16_t next = mixRgb565(T_INK, T_LIME, i / 32.0f);
+      assert(((next >> 11) & 0x1F) >= ((previous >> 11) & 0x1F));
+      assert(((next >> 5) & 0x3F) >= ((previous >> 5) & 0x3F));
+      assert((next & 0x1F) >= (previous & 0x1F));
+      previous = next;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The completion breath
+  // -------------------------------------------------------------------------
+  // Twelve slots, up and back down, each step held for exactly two of them so
+  // both ends of the fade rest rather than snapping over.
+  {
+    const uint8_t expected[BREATH_SLOTS] = {0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0};
+    for (uint8_t slot = 0; slot < BREATH_SLOTS; ++slot) {
+      assert(breathStep(slot * BREATH_SLOT_MS) == expected[slot]);
+      // Mid-slot samples land on the same step: loop() renders every 250 ms
+      // against a 300 ms slot, so a slot must never be stepped over.
+      assert(breathStep(slot * BREATH_SLOT_MS + BREATH_SLOT_MS - 1) ==
+             expected[slot]);
+    }
+    // And it repeats rather than running off the end.
+    assert(breathStep(BREATH_PERIOD_MS) == 0);
+    assert(breathStep(BREATH_PERIOD_MS + BREATH_SLOT_MS) == 1);
+  }
+  // Sampling at the real 250 ms render cadence must visit every one of the six
+  // steps within a cycle. The previous ring breath quantised 1200 ms into six
+  // steps and was sampled at 250 ms, so it silently showed four or five of them
+  // and dropped a different one depending on when the screen appeared.
+  {
+    bool seen[BREATH_STEPS] = {false, false, false, false, false, false};
+    for (uint32_t elapsed = 0; elapsed < BREATH_PERIOD_MS; elapsed += 250) {
+      seen[breathStep(elapsed)] = true;
+    }
+    for (uint8_t step = 0; step < BREATH_STEPS; ++step) assert(seen[step]);
+  }
+  assert(breathAmount(0, BREATH_DEPTH) == 0.0f);
+  assert(fabsf(breathAmount(BREATH_STEPS - 1, BREATH_DEPTH) - BREATH_DEPTH) <
+         0.0001f);
+  // Out of range saturates rather than running past the depth.
+  assert(fabsf(breathAmount(200, BREATH_DEPTH) - BREATH_DEPTH) < 0.0001f);
+
+  // The breath has to be visible for a colour the OWNER chose, not merely for
+  // the four shipped accents. Breathing straight at the raw activity colour has
+  // an amplitude of |colour - ground|, so a side configured near-black barely
+  // moves: 46.7% of the 65536 RGB565 values yield fewer than six distinct tones
+  // that way and 704 yield exactly one. Lifting the far anchor towards paper
+  // puts a floor under the amplitude, and this is the assertion that holds it
+  // there - every colour the web form can produce, not a sample of four.
+  {
+    for (uint32_t colour = 0; colour <= 0xFFFF; ++colour) {
+      uint16_t tones[BREATH_STEPS];
+      for (uint8_t step = 0; step < BREATH_STEPS; ++step) {
+        tones[step] =
+            breathTone(T_INK, T_PAPER, static_cast<uint16_t>(colour), step);
+      }
+      for (uint8_t a = 0; a < BREATH_STEPS; ++a) {
+        for (uint8_t b = a + 1; b < BREATH_STEPS; ++b) assert(tones[a] != tones[b]);
+      }
+      // The calm end is the untinted ground, so a still frame of this screen is
+      // the same ink every other focused screen uses.
+      assert(tones[0] == T_INK);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Extending a finished Pomodoro
+  // -------------------------------------------------------------------------
+  // Five minutes, and a fresh countdown rather than a bump to one already at
+  // its target - so the button can never be pressed into a timer that is
+  // already complete and bounces straight back to the prompt.
+  // -------------------------------------------------------------------------
+  // The open-ended timer's orbiting pip
+  // -------------------------------------------------------------------------
+  // One revolution a minute, and - the whole point - never a value that a
+  // filling ring would read as "nearly complete". The old open-ended branch of
+  // timerProgress() reached 0.98 at 59 minutes, which is what made a running
+  // timer look like a finished one.
+  assert(orbitPhase(0) == 0.0f);
+  assert(orbitPhase(30000) == 0.5f);
+  assert(orbitPhase(59999) > 0.999f);
+  // Wraps rather than saturating, so the mark keeps moving for as long as the
+  // timer runs.
+  assert(orbitPhase(60000) == 0.0f);
+  assert(orbitPhase(90000) == 0.5f);
+  assert(orbitPhase(3600000UL - 1000UL) == orbitPhase(59000));
+  // An hour in, the pip is where it was a minute in - a position, not a level.
+  assert(orbitPhase(3660000UL) == orbitPhase(60000UL));
+  // Always a legal fraction of a turn, at every point across a long timer.
+  for (uint32_t ms = 0; ms < 7200000UL; ms += 997UL) {
+    const float phase = orbitPhase(ms);
+    assert(phase >= 0.0f && phase < 1.0f);
+  }
+
+  assert(extensionTargetMs() == 5UL * 60000UL);
+  assert(!timerComplete(0, extensionTargetMs()));
+  assert(timerDisplaySeconds(0, extensionTargetMs()) == 300);
+  assert(timerComplete(extensionTargetMs(), extensionTargetMs()));
+
+  // -------------------------------------------------------------------------
+  // The two rim swipes: the clock glance, and the end-session push
+  // -------------------------------------------------------------------------
+  // Recognised from the repeat contact reports rather than from the CST816S's
+  // own gesture byte, which would need MotionMask written on a guess. The panel
+  // has no way to show that any of this is wrong: a negated dy reveals the clock
+  // on an upward flick, and a swapped pair makes the left rim behave like the top
+  // edge. Both are the rotation inverse bug's shape, and both are cheap here.
+  //
+  // The second band raises the stakes rather than merely doubling the surface.
+  // An edge the classifier failed to honour would end the owner's session on the
+  // pull that was meant to reveal the clock behind it - a mistake that writes
+  // history and cannot be taken back, from a gesture whose whole promise is that
+  // it changes nothing. So the mirror is asserted move for move, and the crossed
+  // cases are asserted on their own.
+  {
+    const int16_t travel = SWIPE_MIN_TRAVEL_PX;
+    const SwipeEdge edges[2] = {SwipeEdge::Top, SwipeEdge::Bottom};
+    // Mirror images about the centre line: 20 rows inside each rim.
+    const int16_t origins[2] = {20, 219};
+
+    // The row a finger reaches after travelling `inward` px towards the middle
+    // of the glass, which is downwards from the top rim and upwards from the
+    // bottom one. Every shared assertion below is written in these terms, so
+    // neither gesture can quietly acquire a threshold the other does not have.
+    const auto inwards = [](SwipeEdge edge, int16_t origin, int16_t inward) {
+      return static_cast<int16_t>(edge == SwipeEdge::Bottom ? origin - inward
+                                                            : origin + inward);
+    };
+
+    for (int i = 0; i < 2; ++i) {
+      const SwipeEdge edge = edges[i];
+      const int16_t oy = origins[i];
+
+      // The gesture itself, and the sign of dy that defines it. Outwards is a
+      // finger sliding off the rim it came from, never the gesture.
+      assert(classifySwipe(edge, 120, oy, 120, inwards(edge, oy, travel),
+                           200) == SwipeState::Recognised);
+      assert(classifySwipe(edge, 120, oy, 120, inwards(edge, oy, -travel),
+                           200) == SwipeState::Abandoned);
+
+      // Just short of the travel the gesture is still open, which is what keeps
+      // the finger's tap withheld rather than delivered or dropped.
+      assert(classifySwipe(edge, 120, oy, 120, inwards(edge, oy, travel - 1),
+                           200) == SwipeState::Watching);
+      assert(classifySwipe(edge, 120, oy, 120, oy, 0) == SwipeState::Watching);
+
+      // A sideways drag of identical length is not a pull, and neither is a
+      // diagonal one past the drift cap. One pixel inside it still is.
+      assert(classifySwipe(edge, 120, oy, 120 + travel, oy, 200) ==
+             SwipeState::Abandoned);
+      assert(classifySwipe(edge, 120, oy, 120 + SWIPE_MAX_DRIFT_PX + 1,
+                           inwards(edge, oy, travel), 200) ==
+             SwipeState::Abandoned);
+      assert(classifySwipe(edge, 120, oy, 120 - SWIPE_MAX_DRIFT_PX - 1,
+                           inwards(edge, oy, travel), 200) ==
+             SwipeState::Abandoned);
+      assert(classifySwipe(edge, 120, oy, 120 + SWIPE_MAX_DRIFT_PX,
+                           inwards(edge, oy, travel), 200) ==
+             SwipeState::Recognised);
+      assert(classifySwipe(edge, 120, oy, 120 - SWIPE_MAX_DRIFT_PX,
+                           inwards(edge, oy, travel), 200) ==
+             SwipeState::Recognised);
+
+      // The window is closed at its edge and open a millisecond inside it, so a
+      // finger that rests in the band and then slides off is not a swipe.
+      assert(classifySwipe(edge, 120, oy, 120, inwards(edge, oy, travel),
+                           SWIPE_MAX_MS) == SwipeState::Abandoned);
+      assert(classifySwipe(edge, 120, oy, 120, inwards(edge, oy, travel),
+                           SWIPE_MAX_MS - 1) == SwipeState::Recognised);
+    }
+
+    // The bands are rows, not columns. Origin (20, 120) is on the left rim, and
+    // a predicate that indexed x would accept it as "near the top".
+    assert(swipeEdgeAt(120) == SwipeEdge::Middle);
+    assert(classifySwipe(SwipeEdge::Top, 20, 120, 20, 120 + travel, 200) ==
+           SwipeState::Abandoned);
+
+    // Each band, its first row and its last, and the first row outside it. The
+    // top band is half-open at the bottom and the bottom band at the top, which
+    // is the only way 60 rows each can mirror on a 240 row panel.
+    assert(topBandContains(0) && topBandContains(SWIPE_BAND_ROWS - 1));
+    assert(!topBandContains(SWIPE_BAND_ROWS));
+    assert(!topBandContains(239));
+    assert(bottomBandContains(239) && bottomBandContains(240 - SWIPE_BAND_ROWS));
+    assert(!bottomBandContains(240 - SWIPE_BAND_ROWS - 1));
+    assert(!bottomBandContains(0));
+    // Mirror images row for row, and the middle of the glass belongs to
+    // neither, so no press can be a candidate for both gestures at once.
+    for (int16_t y = 0; y < 240; ++y) {
+      assert(topBandContains(y) == bottomBandContains(239 - y));
+      assert(!(topBandContains(y) && bottomBandContains(y)));
+      assert(swipeEdgeAt(y) == (topBandContains(y)      ? SwipeEdge::Top
+                                : bottomBandContains(y) ? SwipeEdge::Bottom
+                                                        : SwipeEdge::Middle));
+      // The three are exhaustive over the panel and pairwise exclusive. That is
+      // the property the sideways gesture rests on: a press that matched none
+      // of them used to fall through to a tap, and a tap on a running timer
+      // pauses it - which is exactly what a sideways drag used to do.
+      assert(topBandContains(y) + bottomBandContains(y) +
+                 middleBandContains(y) ==
+             1);
+    }
+    assert(!middleBandContains(-1) && !middleBandContains(240));
+    // A full-travel pull that starts on the first row outside a band is not the
+    // gesture, checked through the classifier as well as through the predicate.
+    assert(classifySwipe(SwipeEdge::Top, 120, SWIPE_BAND_ROWS, 120,
+                         SWIPE_BAND_ROWS + travel, 200) ==
+           SwipeState::Abandoned);
+    assert(classifySwipe(SwipeEdge::Bottom, 120, 240 - SWIPE_BAND_ROWS - 1, 120,
+                         240 - SWIPE_BAND_ROWS - 1 - travel, 200) ==
+           SwipeState::Abandoned);
+
+    // The crossed cases. A classifier that took the direction from the origin
+    // rather than from the edge it was handed would pass every assertion above
+    // and still end a session on the pull meant to reveal the clock - so the
+    // edge and the origin are made to disagree here on purpose, both ways round
+    // and in both directions of travel.
+    assert(classifySwipe(SwipeEdge::Bottom, 120, 20, 120, 20 - travel, 200) ==
+           SwipeState::Abandoned);
+    assert(classifySwipe(SwipeEdge::Top, 120, 219, 120, 219 + travel, 200) ==
+           SwipeState::Abandoned);
+    assert(classifySwipe(SwipeEdge::Bottom, 120, 20, 120, 20 + travel, 200) ==
+           SwipeState::Abandoned);
+    assert(classifySwipe(SwipeEdge::Top, 120, 219, 120, 219 - travel, 200) ==
+           SwipeState::Abandoned);
+
+    // An unarmed contact - which is what the driver reports for every press
+    // outside both bands, and for a band whose gesture the current screen does
+    // not offer - is never a gesture, wherever it landed and however it moved.
+    for (int16_t oy = 0; oy < 240; oy += 7) {
+      for (int16_t y = 0; y < 240; y += 7) {
+        assert(classifySwipe(SwipeEdge::None, 120, oy, 120, y, 100) ==
+               SwipeState::Abandoned);
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // The middle band, which is the same classifier turned ninety degrees.
+    // ---------------------------------------------------------------------
+    // Both directions are the gesture here, which is the one way this band
+    // differs from the two rims - so each is asserted, and the vertical
+    // equivalent of each is asserted to still be refused.
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 + travel, 120, 200) ==
+           SwipeState::Recognised);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 - travel, 120, 200) ==
+           SwipeState::Recognised);
+    assert(swipeWentRight(120, 120 + travel));
+    assert(!swipeWentRight(120, 120 - travel));
+    // A drag of identical length up or down the middle is not it. This is the
+    // assertion that fails if the axes are swapped, which is the rotation
+    // inverse bug's shape one call site earlier.
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120, 120 + travel, 200) ==
+           SwipeState::Abandoned);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120, 120 - travel, 200) ==
+           SwipeState::Abandoned);
+    // The wander it tolerates is now the other axis, bounded by the same cap.
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 + travel,
+                         120 + SWIPE_MAX_DRIFT_PX, 200) ==
+           SwipeState::Recognised);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 + travel,
+                         120 + SWIPE_MAX_DRIFT_PX + 1, 200) ==
+           SwipeState::Abandoned);
+    // Short of the travel it is still open, so the tap stays withheld.
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 + travel - 1, 120,
+                         200) == SwipeState::Watching);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120, 120, 0) ==
+           SwipeState::Watching);
+    // And it closes on the same clock as the other two.
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 + travel, 120,
+                         SWIPE_MAX_MS) == SwipeState::Abandoned);
+    // An origin in either rim is not the middle, whichever way it then went.
+    const int16_t rimRows[2] = {20, 219};
+    for (int i = 0; i < 2; ++i) {
+      const int16_t oy = rimRows[i];
+      assert(classifySwipe(SwipeEdge::Middle, 120, oy, 120 + travel, oy, 200) ==
+             SwipeState::Abandoned);
+      assert(classifySwipe(SwipeEdge::Middle, 120, oy, 120 - travel, oy, 200) ==
+             SwipeState::Abandoned);
+    }
+    // The reverse crossing: a rim edge handed a middle origin is refused too,
+    // so neither band can be made to answer for the other.
+    assert(classifySwipe(SwipeEdge::Top, 120, 120, 120, 120 + travel, 200) ==
+           SwipeState::Abandoned);
+    assert(classifySwipe(SwipeEdge::Bottom, 120, 120, 120, 120 - travel, 200) ==
+           SwipeState::Abandoned);
+
+    // The same sweep the two rims get: only ever one of the three answers, and
+    // never Recognised without the full sideways travel and a bounded wander.
+    for (int16_t oy = 0; oy < 240; oy += 7) {
+      for (int16_t ox = 0; ox < 240; ox += 7) {
+        for (int16_t x = 0; x < 240; x += 7) {
+          for (int16_t dy = -60; dy <= 60; dy += 15) {
+            const SwipeState state = classifySwipe(SwipeEdge::Middle, ox, oy, x,
+                                                   static_cast<int16_t>(oy + dy),
+                                                   100);
+            assert(state == SwipeState::Watching ||
+                   state == SwipeState::Recognised ||
+                   state == SwipeState::Abandoned);
+            if (state == SwipeState::Recognised) {
+              assert(middleBandContains(oy));
+              const int16_t moved = static_cast<int16_t>(x - ox);
+              assert((moved < 0 ? -moved : moved) >= SWIPE_MIN_TRAVEL_PX);
+              assert((dy < 0 ? -dy : dy) <= SWIPE_MAX_DRIFT_PX);
+              assert(swipeWentRight(ox, x) == (x >= ox));
+            }
+          }
+        }
+      }
+    }
+
+    // Whatever the report stream does, the classifier only ever answers one of
+    // the three - and never Recognised without the full travel inwards from the
+    // band the edge names.
+    for (int i = 0; i < 2; ++i) {
+      const SwipeEdge edge = edges[i];
+      for (int16_t oy = 0; oy < 240; oy += 7) {
+        for (int16_t y = 0; y < 240; y += 7) {
+          for (int16_t dx = -60; dx <= 60; dx += 15) {
+            const SwipeState state =
+                classifySwipe(edge, 120, oy, 120 + dx, y, 100);
+            assert(state == SwipeState::Watching ||
+                   state == SwipeState::Recognised ||
+                   state == SwipeState::Abandoned);
+            if (state == SwipeState::Recognised) {
+              assert(swipeEdgeAt(oy) == edge);
+              assert((edge == SwipeEdge::Bottom ? oy - y : y - oy) >=
+                     SWIPE_MIN_TRAVEL_PX);
+              assert((dx < 0 ? -dx : dx) <= SWIPE_MAX_DRIFT_PX);
+            }
+          }
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // The face, which is all shapes and so invisible to check_layout.py.
+    // ---------------------------------------------------------------------
+    // The ring is up on this screen, so the budget is T_SAFE_R_RING and not the
+    // plain radius. Every lit box is measured at its worst corner with the
+    // widest halo on, in both moods and blinking, because the panel drops what
+    // falls outside the circle without a word and nothing else would catch it.
+    {
+      const auto corner = [](double x, double y) {
+        const double dx = x - 120.0, dy = y - 120.0;
+        return sqrt(dx * dx + dy * dy);
+      };
+      const FaceMood moods[3] = {FaceMood::Working, FaceMood::Resting,
+                                 FaceMood::Idle};
+      double worst = 0;
+      for (int m = 0; m < 3; ++m) {
+        for (int b = 0; b < 2; ++b) {
+          const FaceExpression face = faceFor(moods[m], b != 0);
+          assert(face.eyeHeight > 0 && face.mouthHalfWidth > 0);
+          assert(face.eyeWidth > 0 && face.eyeWidth <= FACE_EYE_W);
+          // The idle face travels twice as far, so its own amplitude is the one
+          // measured. Both are checked against the RING radius even though the
+          // standby face has no ring and the plainer 112 px to play with -
+          // holding every mood to the tighter of the two budgets means the
+          // moods stay interchangeable between the two screens.
+          const double gazeX = moods[m] == FaceMood::Idle
+                                   ? FACE_GAZE_IDLE_X_PX
+                                   : FACE_GAZE_X_PX;
+          const double gazeY = moods[m] == FaceMood::Idle
+                                   ? FACE_GAZE_IDLE_Y_PX
+                                   : FACE_GAZE_Y_PX;
+          // An eye, grown by the outer halo. Both eyes are mirrored about the
+          // centre line, so the left one's outer corners are the worst case.
+          // At its furthest gaze, which is the case that actually goes closest
+          // to the ring - the static face clears it by more than the eyes can
+          // travel, but that is a fact to prove and not one to assume.
+          const double eyeLeft = 120.0 - FACE_EYE_GAP / 2.0 -
+                                 face.eyeWidth / 2.0 - FACE_GLOW_OUTER - gazeX;
+          const double eyeTop = FACE_EYE_CY - face.eyeHeight / 2.0 -
+                                FACE_GLOW_OUTER - gazeY;
+          const double eyeBottom = FACE_EYE_CY + face.eyeHeight / 2.0 +
+                                   FACE_GLOW_OUTER + gazeY;
+          worst = worst > corner(eyeLeft, eyeTop) ? worst : corner(eyeLeft, eyeTop);
+          worst = worst > corner(eyeLeft, eyeBottom) ? worst
+                                                     : corner(eyeLeft, eyeBottom);
+          // The mouth, at the end of its arc and at the bottom of its bow.
+          const double capR = FACE_MOUTH_THICK / 2.0 + FACE_GLOW_OUTER;
+          const double mouthEnd = 120.0 - face.mouthHalfWidth;
+          worst = worst > corner(mouthEnd - capR, FACE_MOUTH_CY + capR)
+                      ? worst
+                      : corner(mouthEnd - capR, FACE_MOUTH_CY + capR);
+          const double bowBottom = FACE_MOUTH_CY + face.mouthSagitta + capR;
+          worst = worst > corner(120.0, bowBottom) ? worst
+                                                   : corner(120.0, bowBottom);
+        }
+      }
+      assert(worst <= T_SAFE_R_RING);
+      // And the eye is a capsule, not a rounded box: a radius wider than half
+      // the shape is what makes fillRoundRect draw nothing on the blink frame.
+      assert(FACE_EYE_R * 2 <= FACE_EYE_W);
+      // The two eyes and their haloes must not touch at the widest mood, or the
+      // pair would read as one bar.
+      assert(FACE_EYE_GAP > FACE_EYE_W + 2 * FACE_GLOW_OUTER);
+      assert(FACE_EYE_CX_OUTER < 240);
+
+      // The blink schedule. The floor is the promise, so it is swept rather
+      // than sampled: every gap between consecutive blinks over four hours of
+      // slots, computed from the schedule itself.
+      uint32_t previousStart = 0;
+      uint32_t shortest = UINT32_MAX, longest = 0;
+      bool sawTwoLengths = false;
+      const uint32_t slots = 4UL * 3600UL * 1000UL / FACE_BLINK_SLOT_MS;
+      for (uint32_t slot = 0; slot <= slots; ++slot) {
+        const uint32_t start = slot * FACE_BLINK_SLOT_MS +
+                               faceBlinkOffsetMs(slot);
+        // The blink has to fall wholly inside its own slot, or the slot
+        // arithmetic that guarantees the floor would not describe it.
+        assert(faceBlinkOffsetMs(slot) + FACE_BLINK_MS < FACE_BLINK_SLOT_MS);
+        // It is on for exactly the duration, and off either side of it.
+        assert(start > 0);  // faceBlinkOffsetMs never returns zero
+        assert(faceBlinking(start));
+        assert(faceBlinking(start + FACE_BLINK_MS - 1));
+        assert(!faceBlinking(start + FACE_BLINK_MS));
+        assert(!faceBlinking(start - 1));
+        // And the frame key changes on both edges of it, which is what makes
+        // the render loop draw the blink and then clear it.
+        assert(faceFrameKey(start) != faceFrameKey(start - 1));
+        assert(faceFrameKey(start + FACE_BLINK_MS) !=
+               faceFrameKey(start + FACE_BLINK_MS - 1));
+        if (slot > 0) {
+          const uint32_t gap = start - previousStart;
+          assert(gap >= FACE_BLINK_MIN_GAP_MS);
+          if (shortest != UINT32_MAX && gap != shortest) sawTwoLengths = true;
+          if (gap < shortest) shortest = gap;
+          if (gap > longest) longest = gap;
+        }
+        previousStart = start;
+      }
+      // A schedule that always returned the same offset would satisfy every
+      // assertion above and be exactly the metronome the jitter exists to
+      // avoid, so the spread is asserted too.
+      assert(sawTwoLengths);
+      assert(longest - shortest > FACE_BLINK_JITTER_MS / 2);
+      assert(longest <= FACE_BLINK_MIN_GAP_MS + 2 * FACE_BLINK_JITTER_MS);
+      // The eyes are open far more often than they are shut: over a whole hour
+      // the closed frames must not reach a hundredth of it.
+      uint32_t closed = 0;
+      for (uint32_t t = 0; t < 3600000UL; t += 50) {
+        if (faceBlinking(t)) closed += 50;
+      }
+      assert(closed * 100UL < 3600000UL);
+      // The view opens with the eyes open, which is why the clock runs from the
+      // view rather than from millis().
+      assert(!faceBlinking(0));
+
+      // ---------------------------------------------------------------
+      // The gaze
+      // ---------------------------------------------------------------
+      // Bounded, centred often, and it actually moves - three properties, and
+      // the third is the one a broken hash would quietly lose.
+      const FaceMood gazeMoods[2] = {FaceMood::Working, FaceMood::Idle};
+      for (int m = 0; m < 2; ++m) {
+        const FaceMood mood = gazeMoods[m];
+        const bool idle = mood == FaceMood::Idle;
+        const int16_t maxX = idle ? FACE_GAZE_IDLE_X_PX : FACE_GAZE_X_PX;
+        const int16_t maxY = idle ? FACE_GAZE_IDLE_Y_PX : FACE_GAZE_Y_PX;
+        bool sawCentre = false, sawLeft = false, sawRight = false;
+        bool sawUp = false, sawDown = false, sawFurthest = false;
+        uint32_t centreSlots = 0, gazeSlots = 0;
+        for (uint32_t t = 0; t < 1200000UL; t += FACE_GAZE_SLOT_MS) {
+          const FaceGaze g = faceGazeAt(t, mood);
+          assert(g.dx >= -maxX && g.dx <= maxX);
+          assert(g.dy >= -maxY && g.dy <= maxY);
+          // Even steps only - an odd offset would mean the two eyes could land
+          // a pixel apart from each other after the halves are taken.
+          assert(g.dx % 2 == 0 && g.dy % 2 == 0);
+          if (g.dx == 0 && g.dy == 0) { sawCentre = true; ++centreSlots; }
+          if (g.dx < 0) sawLeft = true;
+          if (g.dx > 0) sawRight = true;
+          if (g.dy < 0) sawUp = true;
+          if (g.dy > 0) sawDown = true;
+          if (g.dx == maxX || g.dx == -maxX) sawFurthest = true;
+          ++gazeSlots;
+        }
+        assert(sawCentre && sawLeft && sawRight && sawUp && sawDown);
+        // The full amplitude is actually reached, or the constant would be
+        // describing a travel the face never makes.
+        assert(sawFurthest);
+        // Assert the band rather than the figure, so the intent survives a
+        // re-tuned hash - but assert the ORDER exactly, because the idle face
+        // wandering more than the working one is the whole difference between
+        // them and a swapped pair would be invisible on hardware.
+        assert(centreSlots * 6 > gazeSlots && centreSlots * 2 < gazeSlots);
+      }
+      assert(FACE_GAZE_IDLE_X_PX > FACE_GAZE_X_PX &&
+             FACE_GAZE_IDLE_Y_PX > FACE_GAZE_Y_PX);
+      {
+        uint32_t idleCentre = 0, workCentre = 0;
+        for (uint32_t t = 0; t < 6000000UL; t += FACE_GAZE_SLOT_MS) {
+          const FaceGaze i = faceGazeAt(t, FaceMood::Idle);
+          const FaceGaze w = faceGazeAt(t, FaceMood::Working);
+          if (i.dx == 0 && i.dy == 0) ++idleCentre;
+          if (w.dx == 0 && w.dy == 0) ++workCentre;
+        }
+        assert(idleCentre < workCentre);
+      }
+
+      // A fixation holds for one, two or three slots - never four, and not
+      // always the same, which is the point of the hold hash.
+      {
+        uint32_t run = 1, shortestRun = UINT32_MAX, longestRun = 0;
+        uint32_t previous = faceGazeIndex(0);
+        for (uint32_t slot = 1; slot < 4000; ++slot) {
+          const uint32_t index = faceGazeIndex(slot * FACE_GAZE_SLOT_MS);
+          // It never goes backwards, so a fixation cannot be revisited.
+          assert(index >= previous);
+          if (index == previous) {
+            ++run;
+          } else {
+            if (run < shortestRun) shortestRun = run;
+            if (run > longestRun) longestRun = run;
+            run = 1;
+          }
+          previous = index;
+        }
+        assert(shortestRun == 1);
+        assert(longestRun >= 2 && longestRun <= 3);
+      }
+      // Sampling twice inside one slot gives one position.
+      assert(faceGazeAt(0, FaceMood::Idle).dx ==
+             faceGazeAt(FACE_GAZE_SLOT_MS - 1, FaceMood::Idle).dx);
+
+      // The frame key: it changes when, and only when, the picture does.
+      {
+        uint32_t frames = 0;
+        uint32_t key = faceFrameKey(0);
+        for (uint32_t t = 1; t < 600000UL; ++t) {
+          const uint32_t next = faceFrameKey(t);
+          if (next == key) {
+            // Same key means the same picture, which is what makes skipping the
+            // repaint safe rather than merely cheap.
+            assert(faceBlinking(t) == faceBlinking(t - 1));
+            assert(faceGazeIndex(t) == faceGazeIndex(t - 1));
+          } else {
+            ++frames;
+            key = next;
+          }
+        }
+        // Ten minutes of standby costs a few hundred frames, not the 144,000 a
+        // four-a-second animation would have cost.
+        assert(frames > 100 && frames < 1500);
+      }
+
+      assert(faceFor(FaceMood::Working, true).eyeHeight == FACE_BLINK_H &&
+             faceFor(FaceMood::Resting, true).eyeHeight == FACE_BLINK_H);
+      // A blink closes the eyes and leaves the mouth alone - the mood still
+      // reads while they are shut.
+      assert(faceFor(FaceMood::Working, true).mouthHalfWidth ==
+             faceFor(FaceMood::Working, false).mouthHalfWidth);
+      assert(faceFor(FaceMood::Resting, false).eyeHeight <
+             faceFor(FaceMood::Working, false).eyeHeight);
+      assert(faceFor(FaceMood::Resting, false).mouthSagitta >
+             faceFor(FaceMood::Working, false).mouthSagitta);
+    }
+
+    // Both bands have to be reachable on a circle, not just on the 240 px
+    // square: the widest row of each must hold a fingertip, or the gesture
+    // could not be started. The bottom band's widest row is its first.
+    assert(2 * safeHalfWidth(SWIPE_BAND_ROWS - 1 - 120) >= FINGERTIP_PX);
+    assert(2 * safeHalfWidth(240 - SWIPE_BAND_ROWS - 120) >= FINGERTIP_PX);
+    // And a pull that starts at either band's deepest row still has room to
+    // finish inside the glass, which is what makes the travel achievable.
+    assert(SWIPE_BAND_ROWS - 1 + SWIPE_MIN_TRAVEL_PX < 240);
+    assert(240 - SWIPE_BAND_ROWS - SWIPE_MIN_TRAVEL_PX >= 0);
+  }
+
+  // The offer a paused timer makes when the cube is set down on another face.
+  // Arguments: holdingTimer, stable, restingSide, timerSide, restingSideEnabled.
+  {
+    // The one true case: an established timer for side 1, cube at rest on an
+    // enabled side 2.
+    assert(offersSideStart(true, true, 2, 1, true));
+
+    // Nothing to offer against. A provisional timer has not earned a place in
+    // history, so closing it would discard it rather than write it - the press
+    // must never be able to reach that.
+    assert(!offersSideStart(false, true, 2, 1, true));
+
+    // In the hand, or on a face no calibration answers to. Both report
+    // stable=false with side 0, so held time can never be handed to an activity
+    // by a press on a screen that is describing a cube in mid-air.
+    assert(!offersSideStart(true, false, 2, 1, true));
+    assert(!offersSideStart(true, false, 0, 1, true));
+    assert(!offersSideStart(true, true, 0, 1, true));
+
+    // The timer's own face is resumed, never offered - offering it would ask
+    // whether to close a timer that nothing has stopped.
+    assert(!offersSideStart(true, true, 1, 1, true));
+
+    // A switched-off face would close the held timer and start nothing.
+    assert(!offersSideStart(true, true, 3, 1, false));
+
+    // The break side has no ActivityConfig to be enabled, and is offered anyway:
+    // its press opens break selection, which is still something to start.
+    assert(offersSideStart(true, true, POMO_BREAK_SIDE, 1, false));
+    // Including from a break already running on the base, which is the same
+    // face and so is still not offered.
+    assert(!offersSideStart(true, true, POMO_BREAK_SIDE, POMO_BREAK_SIDE, false));
+    // And a break running on the base offers an enabled activity face normally.
+    assert(offersSideStart(true, true, 4, POMO_BREAK_SIDE, true));
+
+    // Every activity face behaves the same way, so the rule cannot be right for
+    // the side it was written against and wrong for the other three.
+    for (uint8_t resting = 1; resting <= POMO_ACTIVITY_SIDES; ++resting) {
+      for (uint8_t timer = 1; timer <= POMO_ACTIVITY_SIDES; ++timer) {
+        assert(offersSideStart(true, true, resting, timer, true) ==
+               (resting != timer));
+        assert(!offersSideStart(true, true, resting, timer, false));
+      }
+    }
+  }
+
+  {
+    // The light and dark appearances, which are one setting resolving to one
+    // palette. Pure arithmetic and a flag, so it belongs here rather than on
+    // the glass - and the two claims worth holding are structural rather than
+    // aesthetic, which is exactly what a host test can hold.
+    // Both new constants are claimed to be EXACTLY encodable, so the panel and
+    // the browser quote the same colour for the same token rather than the
+    // nearest one. rgb565ToHex24 is the exact inverse, so this is that claim.
+    assert(rgb565ToHex24(T_INK_SURFACE) == 0x212821u);
+    assert(rgb565ToHex24(T_DANGER_INK_LIGHT) == 0xff9e8cu);
+
+    // Light is the default and is unchanged from the palette the product had.
+    assert(!themeIsDark());
+    assert(theme().groundCalm == T_PAPER);
+    assert(theme().text == T_INK);
+    assert(theme().muted == T_MUTED);
+    assert(theme().hairline == T_HAIRLINE);
+    assert(theme().surface == T_SURFACE);
+    assert(theme().label == T_LABEL);
+    assert(theme().dangerText == T_DANGER_INK);
+    assert(theme().brandDisc == T_INK);
+
+    setThemeDark(true);
+    assert(themeIsDark());
+    // The load-bearing one. The dark calm ground is not merely dark, it is
+    // T_GROUND_FOCUS itself - which is what lets drawPill(), drawRing() and
+    // drawOrbitPip() reach their ink treatment through the ground_ == T_INK
+    // test they already had, with no branch on the setting anywhere in the
+    // renderer. If these two ever stop being the same value, every pill on
+    // every calm screen silently reverts to its paper styling on a dark
+    // ground: a white fill with white text, and nothing to show for it on a
+    // machine without a panel attached.
+    assert(theme().groundCalm == T_GROUND_FOCUS);
+    assert(theme().groundCalm == T_INK);
+    // And the text roles arrive at the ink values the focused screens use, so
+    // a calm screen in dark reads exactly as the timer beside it does.
+    assert(theme().text == T_TEXT_ON_INK);
+    assert(theme().muted == T_MUTED_ON_INK);
+    assert(theme().hairline == T_TRACK_INK);
+    assert(theme().dangerText == T_DANGER_INK_LIGHT);
+    // A refusal has to be readable on the ground it is refused on, which the
+    // paper danger ink is not: keeping it here would have left "Not saved" at
+    // 1.3:1 on the calibration screen.
+    assert(theme().dangerText != T_DANGER_INK);
+    // The mark's disc must not be the ground it sits on, or the brand mark is
+    // a lime ring around nothing.
+    assert(theme().brandDisc != theme().groundCalm);
+
+    // The setting is a toggle, so it has to come back.
+    setThemeDark(false);
+    assert(!themeIsDark());
+    assert(theme().groundCalm == T_PAPER);
+    assert(theme().text == T_INK);
+  }
+
+  // -------------------------------------------------------------------------
+  // Life-support reminders
+  // -------------------------------------------------------------------------
+  {
+    // Zero is "no interval yet", not "every instant". Both halves of the
+    // question are asked through the same two helpers everywhere - the loop,
+    // the menu's count and the browser's form - so a reminder that is ticked
+    // but unset behaves the same way in all three.
+    assert(!lifeSupportArmed(true, 0));
+    assert(!lifeSupportArmed(false, 30));
+    assert(lifeSupportArmed(true, 30));
+    assert(!lifeSupportDue(60UL * 60000UL, 0));
+    assert(lifeSupportDue(10UL * 60000UL, 10));
+    assert(!lifeSupportDue(10UL * 60000UL - 1UL, 10));
+
+    // The shipped intervals are the ones the product promises: an hour, ten
+    // minutes, twenty minutes, and nothing at all for the owner's own.
+    assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
+               LifeSupportKind::Stretch)] == 60);
+    assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
+               LifeSupportKind::Hydration)] == 10);
+    assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
+               LifeSupportKind::Screen)] == 20);
+    assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
+               LifeSupportKind::Manual)] == 0);
+
+    // Two reminders falling due together is routine rather than exotic at
+    // those defaults - hydration and the screen break coincide every twenty
+    // minutes of tracked work - so the order they are shown in is decided
+    // once, here, and is the order the browser lists them in.
+    bool due[LIFE_SUPPORT_KINDS] = {false, false, false, false};
+    assert(firstDueLifeSupport(due) == LIFE_SUPPORT_NONE);
+    due[lifeSupportIndex(LifeSupportKind::Screen)] = true;
+    due[lifeSupportIndex(LifeSupportKind::Hydration)] = true;
+    assert(firstDueLifeSupport(due) ==
+           lifeSupportIndex(LifeSupportKind::Hydration));
+    due[lifeSupportIndex(LifeSupportKind::Stretch)] = true;
+    assert(firstDueLifeSupport(due) ==
+           lifeSupportIndex(LifeSupportKind::Stretch));
+
+    // The three fixed reminders carry the product's own name and colour; only
+    // the manual one takes the owner's, and it takes it whole.
+    assert(strcmp(lifeSupportName(LifeSupportKind::Hydration),
+                  "Hydration break") == 0);
+    assert(strcmp(lifeSupportName(LifeSupportKind::Manual), "") == 0);
+    assert(lifeSupportColour(LifeSupportKind::Screen, T_CORAL) ==
+           T_LIFE_SCREEN);
+    assert(lifeSupportColour(LifeSupportKind::Manual, T_CORAL) == T_CORAL);
+  }
+
+  // -------------------------------------------------------------------------
+  // The pulse, and the contrast floor it holds on every step
+  // -------------------------------------------------------------------------
+  {
+    // One pulse per notice: it opens on ink, reaches the colour in the middle,
+    // and is back on ink by the end - so the notice never cuts from a lit
+    // screen to the timer's dark one.
+    assert(lifePulseStep(0) == 0);
+    assert(lifePulseStep(LIFE_PULSE_SLOT_MS - 1) == 0);
+    assert(lifePulseStep(LIFE_PULSE_SLOT_MS) == 1);
+    assert(lifePulseStep(LIFE_PULSE_SLOT_MS * 3) == LIFE_PULSE_STEPS - 1);
+    // The top step is held for two slots, which is what keeps the peak from
+    // reading as a flicker at the 250 ms render cadence.
+    assert(lifePulseStep(LIFE_PULSE_SLOT_MS * 4) == LIFE_PULSE_STEPS - 1);
+    assert(lifePulseStep(LIFE_PULSE_MS - 1) == 0);
+    assert(LIFE_PULSE_MS == 2400);
+
+    // Every step is visited by a sampler running at the loop's 250 ms
+    // animation cadence. This is the failure the completion breath had: a
+    // 1200 ms fade quantised into six steps and then sampled every 250 ms
+    // showed four or five of them, and a different four depending on when the
+    // screen appeared.
+    bool seen[LIFE_PULSE_STEPS] = {false, false, false, false};
+    for (uint32_t at = 0; at < LIFE_PULSE_MS; at += 250) {
+      seen[lifePulseStep(at)] = true;
+    }
+    for (uint8_t step = 0; step < LIFE_PULSE_STEPS; ++step) assert(seen[step]);
+
+    // The ends are exact: ink itself, and the colour itself. The completion
+    // breath deliberately stops short of its colour; this one does not, which
+    // is the difference between "still here" and "look up".
+    assert(lifePulseTone(T_INK, T_LIFE_HYDRATION, 0) == T_INK);
+    assert(lifePulseTone(T_INK, T_LIFE_HYDRATION, LIFE_PULSE_STEPS - 1) ==
+           T_LIFE_HYDRATION);
+    // A step past the end is held rather than allowed to overshoot the five
+    // bits red is given - the clamp mixRgb565() documents.
+    assert(lifePulseTone(T_INK, T_LIFE_HYDRATION, 200) == T_LIFE_HYDRATION);
+
+    // The integer luminance tables have to agree with the real transfer
+    // function, since what they decide is whether text is legible.
+    assert(luminanceRgb565(0x0000) == 0);
+    assert(luminanceRgb565(0xFFFF) == 65535);
+    assert(luminanceRgb565(T_PAPER) > luminanceRgb565(T_MUTED));
+    assert(luminanceRgb565(T_MUTED) > luminanceRgb565(T_INK));
+
+    // WCAG contrast, computed the way the browser computes it. The tables are
+    // an integer restatement of this, and this is what proves the two are the
+    // same thing rather than merely similar.
+    auto expand5 = [](int v) { return (v << 3) | (v >> 2); };
+    auto expand6 = [](int v) { return (v << 2) | (v >> 4); };
+    auto channel = [](double v) {
+      v /= 255.0;
+      return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+    };
+    auto trueLuminance = [&](uint16_t colour) {
+      const double red = channel(expand5((colour >> 11) & 0x1F));
+      const double green = channel(expand6((colour >> 5) & 0x3F));
+      const double blue = channel(expand5(colour & 0x1F));
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    auto contrast = [&](uint16_t a, uint16_t b) {
+      const double first = trueLuminance(a), second = trueLuminance(b);
+      const double high = first > second ? first : second;
+      const double low = first > second ? second : first;
+      return (high + 0.05) / (low + 0.05);
+    };
+    for (uint32_t colour = 0; colour <= 0xFFFF; colour += 257) {
+      const double integer =
+          luminanceRgb565(static_cast<uint16_t>(colour)) / 65535.0;
+      assert(fabs(integer - trueLuminance(static_cast<uint16_t>(colour))) <
+             0.0005);
+    }
+
+    // The shipped grounds are deep enough to carry the icon and the name, and
+    // light enough that the step up from ink is a flash rather than a shrug.
+    // Both bounds are measured rather than eyeballed.
+    const uint16_t shipped[4] = {T_LIFE_STRETCH, T_LIFE_HYDRATION,
+                                 T_LIFE_SCREEN, T_LIFE_MANUAL_DEFAULT};
+    for (uint16_t ground : shipped) {
+      assert(contrast(ground, T_PAPER) >= 4.5);
+      assert(contrast(ground, T_INK) >= 2.9);
+      // And each is exactly what readableGroundRgb565() leaves it as, so no
+      // shipped colour is quietly repainted by the rule that exists for a
+      // colour the owner picked.
+      assert(readableGroundRgb565(ground, T_INK, T_PAPER) == ground);
+      // Four distinct tones, so the pulse is a pulse.
+      uint16_t tones[LIFE_PULSE_STEPS];
+      for (uint8_t step = 0; step < LIFE_PULSE_STEPS; ++step) {
+        tones[step] = lifePulseTone(T_INK, ground, step);
+        for (uint8_t earlier = 0; earlier < step; ++earlier) {
+          assert(tones[earlier] != tones[step]);
+        }
+      }
+    }
+
+    // The manual reminder takes any of the 65536 colours the panel can hold,
+    // and the icon and name on its notice are paper - so the invariant is
+    // brute-forced rather than argued: whatever an owner picks, every step of
+    // the pulse it produces carries paper text at 4.5:1 or better.
+    //
+    // This is the check that makes the free colour picker safe. Without it the
+    // failure is a notice nobody can read, on a screen that is up for two
+    // seconds, and only for the colours nobody tried.
+    uint32_t darkened = 0;
+    double worst = 100.0;
+    for (uint32_t raw = 0; raw <= 0xFFFF; ++raw) {
+      const uint16_t picked = static_cast<uint16_t>(raw);
+      const uint16_t ground = readableGroundRgb565(picked, T_INK, T_PAPER);
+      if (ground != picked) ++darkened;
+      // Idempotent, which matters because validate() runs on every load and
+      // every save: a colour that had to be darkened must not be darkened
+      // again each time it is read back.
+      assert(readableGroundRgb565(ground, T_INK, T_PAPER) == ground);
+      for (uint8_t step = 0; step < LIFE_PULSE_STEPS; ++step) {
+        const double ratio =
+            contrast(lifePulseTone(T_INK, ground, step), T_PAPER);
+        if (ratio < worst) worst = ratio;
+        assert(ratio >= 4.5);
+      }
+    }
+    // A little over two thirds of the colour space is too light to carry paper
+    // text and is darkened. The figure is asserted loosely, as a guard against
+    // the rule silently becoming either a no-op or a repaint of everything.
+    assert(darkened > 40000 && darkened < 50000);
+    assert(worst >= 4.5);
+  }
+
+  // Storage pressure. The percentage floors, so the warning never fires a day
+  // early on a rounding, and an unreadable partition (total 0) is neither empty
+  // nor near full - the caller reports that as a fault instead.
+  {
+    assert(storagePercentUsed(0, 0) == 0);
+    assert(!storageNearFull(0, 0));
+    assert(!storageNearFull(999999, 0));
+    assert(storagePercentUsed(0, 917504) == 0);
+    // The real partition: huge_app gives the store 896 KB, so the warning lands
+    // at 716,800 bytes used and not a byte before.
+    assert(storagePercentUsed(734003, 917504) == 79);
+    assert(!storageNearFull(734003, 917504));
+    assert(storagePercentUsed(734004, 917504) == 80);
+    assert(storageNearFull(734004, 917504));
+    // 100 is reserved for a store with nothing left, so that the figure on the
+    // glass cannot read "full" while records are still being written.
+    assert(storagePercentUsed(917503, 917504) == 99);
+    assert(storagePercentUsed(917504, 917504) == 100);
+    assert(storagePercentUsed(1000000, 917504) == 100);
+    // The product of used and 100 must not wrap. A 32-bit multiply overflows
+    // above ~43 MB, which a future partition table could reach.
+    assert(storagePercentUsed(60000000U, 100000000U) == 60);
+
+    // The menu readout behind the caution mark. The mark is a symbol and cannot
+    // say which state it means, so the distinction between a full store and one
+    // that has begun forgetting lives entirely in this line - and it has to fit
+    // the buffer the other stat wordings share.
+    char text[STAT_TEXT_SIZE] = {};
+    storageMenuText(84, false, text, sizeof(text));
+    assert(strcmp(text, "84% full") == 0);
+    storageMenuText(84, true, text, sizeof(text));
+    assert(strcmp(text, "84% full, oldest deleted") == 0);
+    // The widest form, which is the one that has to survive the buffer.
+    storageMenuText(100, true, text, sizeof(text));
+    assert(strcmp(text, "100% full, oldest deleted") == 0);
+    assert(strlen(text) < STAT_TEXT_SIZE);
+  }
+
+  // The streak window is no longer tied to a retention period, so a streak may
+  // now run past the ninety days the prune used to allow. The window is the
+  // only bound left.
+  {
+    static uint32_t days[STREAK_WINDOW_DAYS];
+    for (uint16_t i = 0; i < STREAK_WINDOW_DAYS; ++i) days[i] = 3600;
+    assert(streakLength(days, STREAK_WINDOW_DAYS) == STREAK_WINDOW_DAYS);
+    assert(STREAK_WINDOW_DAYS > 365);
+    // A day under the floor still ends it, wherever it falls.
+    days[120] = STREAK_MIN_SECONDS - 1;
+    assert(streakLength(days, STREAK_WINDOW_DAYS) == 120);
+  }
+
+  // The two rules /focus.json shares with every add-on and shortcut that reads
+  // it, pinned here so the cube and its consumers cannot drift apart on either.
+  {
+    // Enforcement is on only while a work timer is genuinely running: not when
+    // there is no timer, not when it is paused (the owner stepped away), and not
+    // on a break (time the product is handing back).
+    assert(focusEnforcementActive(true, false, false));
+    assert(!focusEnforcementActive(false, false, false));
+    assert(!focusEnforcementActive(true, true, false));
+    assert(!focusEnforcementActive(true, false, true));
+    assert(!focusEnforcementActive(true, true, true));
+
+    // The token compare admits the exact token and nothing else. The property
+    // that matters most: an unset (empty) token admits no one, so a cube that
+    // never generated one cannot be read by an empty ?token=.
+    assert(focusTokenEquals("abc123def456ghij", "abc123def456ghij"));
+    assert(!focusTokenEquals("abc123def456ghi", "abc123def456ghij"));    // short
+    assert(!focusTokenEquals("abc123def456ghijk", "abc123def456ghij"));  // long
+    assert(!focusTokenEquals("Abc123def456ghij", "abc123def456ghij"));   // 1 char
+    assert(!focusTokenEquals("", ""));
+    assert(!focusTokenEquals("anything", ""));
+    assert(!focusTokenEquals("", "realtoken"));
+    assert(!focusTokenEquals(nullptr, "realtoken"));
+    assert(!focusTokenEquals("realtoken", nullptr));
+  }
+
+  // Framing records out of an import upload. Driven at every chunk size from 1
+  // byte upwards, because the boundary is the whole risk: the browser splits
+  // the file wherever it likes, and a split inside a quoted activity name is
+  // the case that would survive every hand test and fail on a real export.
+  {
+    // Records the framer must survive: a brace and a quote inside an owner's
+    // own activity name, an escaped backslash immediately before a quote (so
+    // the quote really does close the string), and the export's own wrapping.
+    const char* records[] = {
+        "{\"v\":2,\"name\":\"Deep work\",\"crc\":\"AAAAAAAA\"}",
+        "{\"v\":2,\"name\":\"{not structure}\",\"crc\":\"BBBBBBBB\"}",
+        "{\"v\":2,\"name\":\"say \\\"hi\\\"\",\"crc\":\"CCCCCCCC\"}",
+        "{\"v\":2,\"name\":\"back\\\\\",\"crc\":\"DDDDDDDD\"}",
+    };
+    const size_t recordCount = sizeof(records) / sizeof(records[0]);
+
+    // The stream as handleJsonExport writes it: one line, no newlines.
+    std::string stream = "[";
+    for (size_t i = 0; i < recordCount; ++i) {
+      if (i) stream += ",";
+      stream += records[i];
+    }
+    stream += "]";
+
+    for (size_t chunk = 1; chunk <= stream.size(); ++chunk) {
+      JsonObjectFramer framer;
+      std::vector<std::string> found;
+      std::string buffer;
+      for (size_t at = 0; at < stream.size(); at += chunk) {
+        const std::string piece = stream.substr(at, chunk);
+        for (char c : piece) {
+          switch (framer.feed(c)) {
+            case FrameStep::Skip:
+              break;
+            case FrameStep::Begin:
+              buffer = std::string(1, c);
+              break;
+            case FrameStep::Inside:
+              buffer += c;
+              break;
+            case FrameStep::End:
+              buffer += c;
+              found.push_back(buffer);
+              buffer.clear();
+              break;
+          }
+        }
+      }
+      assert(found.size() == recordCount);
+      for (size_t i = 0; i < recordCount; ++i) {
+        assert(found[i] == records[i]);
+      }
+      // Nothing left half-read: every record the stream contained came out.
+      assert(buffer.empty());
+    }
+
+    // Newline-delimited input has to frame identically - the store's own file
+    // format is one record per line, and an owner may well hand that back.
+    {
+      JsonObjectFramer framer;
+      int complete = 0;
+      std::string lines;
+      for (size_t i = 0; i < recordCount; ++i) {
+        lines += records[i];
+        lines += "\r\n";
+      }
+      for (char c : lines) {
+        if (framer.feed(c) == FrameStep::End) ++complete;
+      }
+      assert(complete == static_cast<int>(recordCount));
+    }
+
+    // A record that never closes leaves the framer inside it rather than
+    // emitting a truncated one. Connectivity's caller is what bounds the
+    // buffer; the framer's job is only to never claim a record it did not see
+    // the end of.
+    {
+      JsonObjectFramer framer;
+      int complete = 0;
+      for (char c : std::string("{\"v\":2,\"name\":\"unclosed")) {
+        if (framer.feed(c) == FrameStep::End) ++complete;
+      }
+      assert(complete == 0);
+      assert(framer.depth == 1);
+      assert(framer.inString);
+      // And reset really does clear it, so the next upload starts clean rather
+      // than inheriting the last one's half-record.
+      framer.reset();
+      assert(framer.depth == 0 && !framer.inString && !framer.escaped);
+    }
+
+    // A brace outside any record is structure, not the start of one - so the
+    // framer must not be fooled into opening a record by the export's brackets
+    // or by trailing whitespace.
+    {
+      JsonObjectFramer framer;
+      int complete = 0;
+      for (char c : std::string("[ , \r\n ]")) {
+        if (framer.feed(c) != FrameStep::Skip) ++complete;
+      }
+      assert(complete == 0);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Battery
+  // -------------------------------------------------------------------------
+  {
+    // The median rejects the outlier a mean would carry. Eight honest reads
+    // around 3850 and one wild conversion: the mean lands 100 mV low, which is
+    // eleven points of charge on the curve below.
+    uint16_t noisy[BATTERY_SAMPLE_READS] = {3851, 3849, 3850, 3852, 2900,
+                                            3848, 3850, 3851, 3849};
+    assert(medianMillivolts(noisy, BATTERY_SAMPLE_READS) == 3850);
+    // Reordering the caller's array is the documented cost, not a surprise.
+    assert(noisy[0] == 2900);
+
+    uint16_t single[1] = {4000};
+    assert(medianMillivolts(single, 1) == 4000);
+    assert(medianMillivolts(nullptr, 4) == 0);
+    assert(medianMillivolts(single, 0) == 0);
+  }
+
+  {
+    // The curve is monotonic in the direction a cell actually discharges. This
+    // is what the old straight line could not go wrong at and the table can:
+    // one transposed pair would make the gauge climb as the cube emptied.
+    for (uint8_t i = 1; i < BATTERY_CURVE_POINTS; ++i) {
+      assert(BATTERY_CURVE[i].millivolts < BATTERY_CURVE[i - 1].millivolts);
+      assert(BATTERY_CURVE[i].percent < BATTERY_CURVE[i - 1].percent);
+    }
+    uint8_t previous = 0;
+    for (uint16_t mv = 3200; mv <= 4300; ++mv) {
+      const uint8_t percent = batteryPercentFor(mv);
+      assert(percent >= previous);
+      previous = percent;
+    }
+
+    // Both ends clamp rather than wrapping or extrapolating.
+    assert(batteryPercentFor(4200) == 100);
+    assert(batteryPercentFor(4500) == 100);
+    assert(batteryPercentFor(3270) == 0);
+    assert(batteryPercentFor(3000) == 0);
+    assert(batteryPercentFor(0) == 0);
+
+    // Table points land exactly on themselves.
+    for (uint8_t i = 0; i < BATTERY_CURVE_POINTS; ++i) {
+      assert(batteryPercentFor(BATTERY_CURVE[i].millivolts) ==
+             BATTERY_CURVE[i].percent);
+    }
+    // And a point between two of them interpolates rather than stepping.
+    assert(batteryPercentFor(3830) == 47);
+
+    // The reason the table exists. The old map was
+    // (v - 3.30) * 100 / 0.90, which reads 44% at 3.70 V - a cell holding
+    // nearer fifteen, and about six hours of runtime that was never there.
+    assert(batteryPercentFor(3700) <= 15);
+    assert(batteryPercentFor(3700) >= 10);
+  }
+
+  {
+    // The filter converges. Written on plain millivolts with a divide by 64
+    // this loop would stall the moment the gap fell under 64 mV and the gauge
+    // would sit permanently short of the truth.
+    int32_t scaled = batteryScaled(3700);
+    for (int i = 0; i < 2000; ++i) scaled = batteryFilterStep(scaled, 4000);
+    assert(batteryFilteredMillivolts(scaled) == 4000);
+
+    // And it is slow: one sample a second, so a step change takes minutes, not
+    // the two seconds it would take to make the reading jump on screen again.
+    scaled = batteryScaled(3700);
+    for (int i = 0; i < 10; ++i) scaled = batteryFilterStep(scaled, 4000);
+    assert(batteryFilteredMillivolts(scaled) < 3750);
+  }
+
+  {
+    // Transmit sag is refused; a rise of the same size is not, because that is
+    // a charger being connected and delaying it costs minutes of wrong answer.
+    const int32_t settled = batteryScaled(3900);
+    assert(!batterySampleUsable(settled, 3700, true, 0));
+    assert(batterySampleUsable(settled, 3790, true, 0));
+    assert(batterySampleUsable(settled, 4100, true, 0));
+    // An unseeded filter takes whatever arrives - it has nothing to judge it
+    // against, and that first sample is what seeds it.
+    assert(batterySampleUsable(0, 3700, false, 0));
+
+    // The escape valve. A rejection that would otherwise stand forever - the
+    // bug this exists to close - is let through once it has stood for
+    // BATTERY_STUCK_MS, on the reasoning that a real transmit sag never lasts
+    // anywhere near that long.
+    assert(!batterySampleUsable(settled, 3700, true, BATTERY_STUCK_MS - 1));
+    assert(batterySampleUsable(settled, 3700, true, BATTERY_STUCK_MS));
+
+    // And the escape valve is exactly what decides whether the filter is
+    // reseeded outright rather than nudged - a stuck filter's history is not
+    // worth stepping towards a sixty-fourth at a time.
+    assert(batteryShouldReseed(false, 0));
+    assert(!batteryShouldReseed(true, BATTERY_STUCK_MS - 1));
+    assert(batteryShouldReseed(true, BATTERY_STUCK_MS));
+  }
+
+  {
+    // Charging is inferred two ways. A sustained rise off the running minimum:
+    assert(batteryChargingInferred(3920, 3890, BATTERY_CHARGE_RISE_MS));
+    // ...but not one that has not been held long enough,
+    assert(!batteryChargingInferred(3920, 3890, BATTERY_CHARGE_RISE_MS - 1));
+    // ...nor one too small to be anything but the filter wandering.
+    assert(!batteryChargingInferred(3900, 3890, BATTERY_CHARGE_RISE_MS * 4));
+    // A cell at float voltage is charging or has just come off charge, and
+    // either way it is full - so no rise is required to say so.
+    assert(batteryChargingInferred(4180, 4180, 0));
+    assert(!batteryChargingInferred(4140, 4140, 0));
+  }
+
+  {
+    // The displayed figure never climbs while discharging, however the filter
+    // wanders. This is most of what makes the gauge believable.
+    assert(batteryDisplayPercent(70, 68, false, true) == 68);
+    assert(batteryDisplayPercent(70, 72, false, true) == 70);
+    // On charge it tracks freely in both directions.
+    assert(batteryDisplayPercent(70, 72, true, true) == 72);
+    // And the very first reading is taken as-is rather than clamped against
+    // the zero the field was initialised to.
+    assert(batteryDisplayPercent(0, 64, false, false) == 64);
+  }
+
+  {
+    // Too few points, or not enough time between the oldest and the live
+    // reading, to mean anything.
+    assert(batteryMinutesRemainingFromHistory(nullptr, nullptr, 0, 50) == 0);
+    {
+      const uint32_t ages[2] = {0, BATTERY_ESTIMATE_MIN_MS - 1};
+      const uint8_t percents[2] = {90, 80};
+      assert(batteryMinutesRemainingFromHistory(ages, percents, 2, 80) == 0);
+    }
+
+    // A flat or rising gauge yields no slope to extrapolate.
+    {
+      const uint32_t ages[2] = {0, 60UL * 60000};
+      const uint8_t flat[2] = {80, 80};
+      assert(batteryMinutesRemainingFromHistory(ages, flat, 2, 80) == 0);
+      const uint8_t rising[2] = {80, 82};
+      assert(batteryMinutesRemainingFromHistory(ages, rising, 2, 82) == 0);
+    }
+
+    // Two steady thirty-minute intervals reduce to the same answer the old
+    // two-point form gave for the same overall fall: 60 to 50 across an hour
+    // is five hours left; 84 to 80 is twenty.
+    {
+      const uint32_t ages[3] = {0, 30UL * 60000, 60UL * 60000};
+      const uint8_t percentsA[3] = {60, 55, 50};
+      assert(batteryMinutesRemainingFromHistory(ages, percentsA, 3, 50) ==
+             300);
+      const uint8_t percentsB[3] = {84, 82, 80};
+      assert(batteryMinutesRemainingFromHistory(ages, percentsB, 3, 80) ==
+             1200);
+    }
+
+    // The reason this replaced the two-point form. Four calm five-minute
+    // intervals falling one point each, and one - the kind a stuck-then-
+    // corrected reading, or just an unusually active few minutes, produces -
+    // falling forty-one. The old oldest-vs-newest slope had no way to tell
+    // that stretch apart from a real trend and reported thirty minutes left;
+    // a median across the five intervals puts the outlier at one end and
+    // answers from the four that agree, at 275.
+    {
+      const uint32_t ages[6] = {0, 5UL * 60000, 10UL * 60000, 15UL * 60000,
+                                20UL * 60000, 25UL * 60000};
+      const uint8_t percents[6] = {100, 99, 98, 97, 56, 55};
+      assert(batteryMinutesRemainingFromHistory(ages, percents, 6, 55) ==
+             275);
+    }
+
+    // A barely-moving gauge is capped rather than reporting a fortnight.
+    {
+      const uint32_t ages[2] = {0, 60UL * 60000};
+      const uint8_t percents[2] = {100, 99};
+      assert(batteryMinutesRemainingFromHistory(ages, percents, 2, 99) ==
+             BATTERY_ESTIMATE_MAX_MINUTES);
+    }
+  }
+
+  {
+    // medianRate() on its own: the same upper-of-two-middles rule as
+    // medianMillivolts(), read the opposite way - a rate is never understated
+    // on a tie, because understating it is the one failure that costs the
+    // warning itself.
+    uint32_t rates[4] = {40, 10, 10, 10};
+    assert(medianRate(rates, 4) == 10);
+    uint32_t tie[2] = {5, 15};
+    assert(medianRate(tie, 2) == 15);
+    assert(medianRate(nullptr, 3) == 0);
+    assert(medianRate(rates, 0) == 0);
+  }
+
+  {
+    char text[BATTERY_TEXT_SIZE];
+    batteryRemainingText(0, true, text, sizeof(text));
+    assert(strcmp(text, "Charging") == 0);
+    // Charging outranks a stale slope rather than quoting it.
+    batteryRemainingText(300, true, text, sizeof(text));
+    assert(strcmp(text, "Charging") == 0);
+    batteryRemainingText(0, false, text, sizeof(text));
+    assert(strcmp(text, "Estimating") == 0);
+    batteryRemainingText(6, false, text, sizeof(text));
+    assert(strcmp(text, "Under 10 minutes") == 0);
+    batteryRemainingText(45, false, text, sizeof(text));
+    assert(strcmp(text, "About 45 minutes") == 0);
+    batteryRemainingText(89, false, text, sizeof(text));
+    assert(strcmp(text, "About 89 minutes") == 0);
+    batteryRemainingText(90, false, text, sizeof(text));
+    assert(strcmp(text, "About 2 hours") == 0);
+    batteryRemainingText(540, false, text, sizeof(text));
+    assert(strcmp(text, "About 9 hours") == 0);
+    // The widest wording the buffer has to hold, at the cap.
+    batteryRemainingText(BATTERY_ESTIMATE_MAX_MINUTES, false, text,
+                         sizeof(text));
+    assert(strlen(text) < BATTERY_TEXT_SIZE);
+    // A null destination is ignored rather than dereferenced.
+    batteryRemainingText(45, false, nullptr, sizeof(text));
+  }
+
+  // -------------------------------------------------------------------------
+  // Screen brightness
+  // -------------------------------------------------------------------------
+  {
+    const uint8_t active = 60;
+    const uint8_t timer = 12;
+    const uint8_t standby = 3;
+    const uint32_t after = 60000;
+
+    // A timer that has just been touched stays where the owner set it, and
+    // falls to the timer level once the wait is up. This is the whole change:
+    // before it, both of these returned 60 for twenty-five minutes.
+    assert(intendedBrightness(false, false, true, 0, after, active, timer,
+                              standby) == active);
+    assert(intendedBrightness(false, false, true, after - 1, after, active,
+                              timer, standby) == active);
+    assert(intendedBrightness(false, false, true, after, after, active, timer,
+                              standby) == timer);
+
+    // Nothing dims a screen that is not timing - standby has its own path.
+    assert(intendedBrightness(false, false, false, after * 10, after, active,
+                              timer, standby) == active);
+    assert(intendedBrightness(false, true, false, 0, after, active, timer,
+                              standby) == standby);
+
+    // A screen that raised itself to be seen outranks both timeouts. A
+    // reminder over a running, long-dimmed timer is the case that matters:
+    // it interrupts precisely in order to be looked at.
+    assert(intendedBrightness(true, false, true, after * 10, after, active,
+                              timer, standby) == active);
+    assert(intendedBrightness(true, true, true, after * 10, after, active,
+                              timer, standby) == active);
+
+    // The dim may never be brighter than the owner's own active level, or a
+    // cube set dark for a dark room would raise its backlight to save power.
+    assert(intendedBrightness(false, false, true, after, after, 10, timer,
+                              standby) == 10);
+
+    // Standby carried the same risk and not the same clamp. Its range tops out
+    // at 50 against an active floor of 10, so this pair - both legal, both
+    // reachable from the form - used to make the glass five times brighter at
+    // the moment it was supposed to settle.
+    assert(intendedBrightness(false, true, false, 0, after, 10, timer, 50) ==
+           10);
+    assert(intendedBrightness(false, true, false, 0, after, 60, timer, 3) == 3);
+  }
+
+  // -------------------------------------------------------------------------
+  // Named settings groups
+  // -------------------------------------------------------------------------
+  {
+    // Every preset resolves back to itself. This is what lets the browser store
+    // nothing: the page reads the name off the fields it already had.
+    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+      assert(matchPowerPreset(POWER_PRESETS[index].values) == index);
+    }
+    for (uint8_t index = 0; index < DESK_PRESET_COUNT; ++index) {
+      assert(matchDeskPreset(DESK_PRESETS[index].values) == index);
+    }
+    for (uint8_t index = 0; index < REMINDER_CADENCE_COUNT; ++index) {
+      assert(matchReminderCadence(REMINDER_CADENCES[index].intervalMinutes) ==
+             index);
+    }
+
+    // The middle entry is the shipped configuration exactly, so a cube that has
+    // never been configured reads as Balanced rather than as Custom. These are
+    // ConfigStore::factoryDefaults(); if that file moves a default, this fails
+    // rather than the owner quietly losing the name for their settings.
+    const PowerSettings shippedPower = {60, 3, 12, 60, 900UL, 3600UL};
+    assert(matchPowerPreset(shippedPower) == 1);
+    const DeskSettings shippedDesk = {3, 800};
+    assert(matchDeskPreset(shippedDesk) == 1);
+    assert(matchReminderCadence(LIFE_SUPPORT_DEFAULT_MINUTES) == 1);
+
+    // One field moved by hand is Custom, not the nearest neighbour. The page
+    // opens its Advanced block on this and says so.
+    PowerSettings edited = POWER_PRESETS[1].values;
+    edited.activeBrightness = 137;
+    assert(matchPowerPreset(edited) == PRESET_CUSTOM);
+    DeskSettings nudged = DESK_PRESETS[1].values;
+    nudged.stableOrientationMs = 1234;
+    assert(matchDeskPreset(nudged) == PRESET_CUSTOM);
+
+    // Every value sits inside the range the save path clamps to, or a preset
+    // would be altered on the way in and never match itself again. The bounds
+    // are ConfigStore::validate()'s, mirrored by the form's min and max.
+    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+      const PowerSettings& v = POWER_PRESETS[index].values;
+      assert(v.activeBrightness >= 10 && v.activeBrightness <= 255);
+      assert(v.standbyBrightness >= 1 && v.standbyBrightness <= 50);
+      assert(v.timerBrightness >= 1 && v.timerBrightness <= 50);
+      assert(v.timerDimAfterSeconds >= 15 && v.timerDimAfterSeconds <= 900);
+      assert(v.dimAfterSeconds >= 60UL && v.dimAfterSeconds <= 86400UL);
+      // validate() raises the sleep delay to the dim delay whenever it is set
+      // below it, so a preset that broke this would not survive its own save.
+      assert(v.deepSleepAfterSeconds >= v.dimAfterSeconds);
+      assert(v.deepSleepAfterSeconds <= 604800UL);
+      // And neither dim may outrank the level it is dimming from, or
+      // intendedBrightness() clamps it and the preset stops matching.
+      assert(v.standbyBrightness < v.activeBrightness);
+      assert(v.timerBrightness < v.activeBrightness);
+    }
+    for (uint8_t index = 0; index < DESK_PRESET_COUNT; ++index) {
+      const DeskSettings& v = DESK_PRESETS[index].values;
+      assert(v.provisionalSeconds >= 2 && v.provisionalSeconds <= 60);
+      assert(v.stableOrientationMs >= 300 && v.stableOrientationMs <= 5000);
+    }
+    for (uint8_t index = 0; index < REMINDER_CADENCE_COUNT; ++index) {
+      for (uint8_t kind = 0; kind < LIFE_SUPPORT_FIXED_KINDS; ++kind) {
+        const uint16_t minutes = REMINDER_CADENCES[index].intervalMinutes[kind];
+        // One rather than zero: zero is "not set", which is the manual
+        // reminder's shipped state and never a rhythm the product offers.
+        assert(minutes >= 1 && minutes <= LIFE_SUPPORT_MAX_MINUTES);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Which control the owner moved
+  // -------------------------------------------------------------------------
+  {
+    // Moving the row wins: the numbers that arrived with it are the ones it was
+    // chosen to replace. This is the case that used to make a preset appear to
+    // do nothing at all.
+    assert(presetChosen(0, 1, POWER_PRESET_COUNT));
+    assert(presetChosen(3, 1, POWER_PRESET_COUNT));
+
+    // Leaving it alone does not: the numbers underneath are then the intent,
+    // which is how an edit under Advanced survives a save.
+    assert(!presetChosen(1, 1, POWER_PRESET_COUNT));
+
+    // A page showing Custom checks no row at all, so nothing is posted and the
+    // fallback arrives on both sides. That is the untouched Custom case, and it
+    // must read as untouched rather than as a choice.
+    assert(!presetChosen(PRESET_CUSTOM, PRESET_CUSTOM, POWER_PRESET_COUNT));
+
+    // Coming off Custom by picking a row is a choice.
+    assert(presetChosen(2, PRESET_CUSTOM, POWER_PRESET_COUNT));
+
+    // Nothing out of range is ever a choice, whatever it is compared against -
+    // a posted index the table does not have would otherwise index past it.
+    assert(!presetChosen(PRESET_CUSTOM, 1, POWER_PRESET_COUNT));
+    assert(!presetChosen(POWER_PRESET_COUNT, 1, POWER_PRESET_COUNT));
+    assert(!presetChosen(-1, 1, POWER_PRESET_COUNT));
+
+    // The same rule serves the shorter tables.
+    assert(presetChosen(0, 2, DESK_PRESET_COUNT));
+    assert(!presetChosen(DESK_PRESET_COUNT, 0, DESK_PRESET_COUNT));
+    assert(presetChosen(2, 1, REMINDER_CADENCE_COUNT));
+    assert(!presetChosen(REMINDER_CADENCE_COUNT, 1, REMINDER_CADENCE_COUNT));
+  }
+
+  // -------------------------------------------------------------------------
+  // The menu ring's touch zones
+  // -------------------------------------------------------------------------
+  {
+    // The menu's own radii, from Theme.h. The band that is TOUCHED reaches a
+    // whole band's depth further in than the band that is drawn: entries are
+    // selected from r 72 outwards, the fills are painted from r 94 outwards,
+    // and the middle - which acts - is everything inside 72.
+    const int16_t touchInner = 72, outer = 116, drawnInner = 94;
+
+    // Straight up from the centre, out through both zones.
+    assert(ringTouchZone(0, 0, touchInner, outer) == RingTouch::Press);
+    assert(ringTouchZone(0, -71, touchInner, outer) == RingTouch::Press);
+    assert(ringTouchZone(0, -72, touchInner, outer) == RingTouch::Band);
+    assert(ringTouchZone(0, -116, touchInner, outer) == RingTouch::Band);
+    assert(ringTouchZone(0, -117, touchInner, outer) == RingTouch::Outside);
+    // The extension is the point of the whole arrangement: every pixel between
+    // where the touched band starts and where the drawn one does must select,
+    // not press. This is the assertion that a finger falling short of a
+    // segment gets that segment rather than acting on the last one.
+    for (int16_t r = touchInner; r < drawnInner; ++r) {
+      assert(ringTouchZone(0, -r, touchInner, outer) == RingTouch::Band);
+      assert(ringTouchZone(r, 0, touchInner, outer) == RingTouch::Band);
+    }
+    // And it is one drawn band deep, so the reach is not a number someone
+    // picked twice: 116 - 94 is 22, and 94 - 72 is 22.
+    assert(drawnInner - touchInner == outer - drawnInner);
+    // The zones are radial, so a diagonal at the same distance answers the
+    // same thing: 50, 50 is r = 70.7, inside the middle; 60, 60 is r = 84.9,
+    // in the extension and so on the band. A square test would get both wrong.
+    assert(ringTouchZone(50, 50, touchInner, outer) == RingTouch::Press);
+    assert(ringTouchZone(60, 60, touchInner, outer) == RingTouch::Band);
+
+    // A wedge is in line with its own segment all the way in. Twelve o'clock
+    // at the drawn band and twelve o'clock deep in the extension must both be
+    // segment zero, or the wedges would fan away from the fills they belong to.
+    assert(ringSegmentIndex(0, -105, 12) == ringSegmentIndex(0, -75, 12));
+    assert(ringSegmentIndex(105, 0, 12) == ringSegmentIndex(75, 0, 12));
+
+    // Segment zero is CENTRED on twelve, not starting there - so straight up,
+    // and a little either side of straight up, are all segment zero. If this
+    // ever comes back as 11 or 1, every tap on the ring is half a segment out.
+    const uint8_t segments = 12;
+    assert(ringSegmentIndex(0, -105, segments) == 0);
+    assert(ringSegmentIndex(-8, -105, segments) == 0);
+    assert(ringSegmentIndex(8, -105, segments) == 0);
+    // Clockwise from there, one segment at a time. Three o'clock is a quarter
+    // of the way round, which with twelve segments is exactly segment three.
+    assert(ringSegmentIndex(105, 0, segments) == 3);
+    assert(ringSegmentIndex(0, 105, segments) == 6);
+    assert(ringSegmentIndex(-105, 0, segments) == 9);
+    // The last segment, anticlockwise of twelve: its centre is at -30 degrees,
+    // which is where 105 px puts (-52, -91). Note that (-14, -104) is only 8
+    // degrees off twelve and so is still segment ZERO - segment zero straddles
+    // twelve, and half of it lies anticlockwise of it.
+    assert(ringSegmentIndex(-52, -91, segments) == 11);
+    assert(ringSegmentIndex(-14, -104, segments) == 0);
+    // Every direction answers a segment that exists, and each of the twelve is
+    // reachable - a mapping that skipped one would leave an entry that cannot
+    // be selected at all.
+    bool seen[12] = {};
+    for (int degrees = 0; degrees < 360; ++degrees) {
+      const float radians = static_cast<float>(degrees) * 0.0174532925f;
+      const int32_t dx = static_cast<int32_t>(sinf(radians) * 105.0f);
+      const int32_t dy = static_cast<int32_t>(-cosf(radians) * 105.0f);
+      const uint8_t index = ringSegmentIndex(dx, dy, segments);
+      assert(index < segments);
+      seen[index] = true;
+    }
+    for (uint8_t i = 0; i < segments; ++i) assert(seen[i]);
+
+    // The fourteen-segment ring this replaced, so the mapping is not quietly
+    // tied to one count: twelve o'clock is still segment zero, and six
+    // o'clock - which is 7.5 segments round, comfortably inside one - is seven.
+    // A quarter turn is deliberately NOT asserted here: at 25.71 degrees a
+    // segment, three o'clock falls exactly on the boundary between segments
+    // three and four, and which side a float lands on is not a property worth
+    // pinning down.
+    assert(ringSegmentIndex(0, -105, 14) == 0);
+    assert(ringSegmentIndex(0, 105, 14) == 7);
+    // A degenerate ring answers zero rather than dividing by it.
+    assert(ringSegmentIndex(0, -105, 0) == 0);
+  }
+
+  return 0;
+}

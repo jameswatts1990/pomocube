@@ -1,0 +1,38 @@
+#pragma once
+
+#include <Preferences.h>
+#include "AppTypes.h"
+
+class ConfigStore {
+ public:
+  bool begin();
+  DeviceConfig& data() { return config_; }
+  const DeviceConfig& data() const { return config_; }
+  bool save();
+  void factoryDefaults();
+  void regenerateSecurity();
+  bool isSetupComplete() const { return setupComplete_; }
+  bool markSetupComplete();
+  uint8_t calibrationMask() const { return calibrationMask_; }
+  bool sideCalibrated(uint8_t side) const;
+  bool markSideCalibrated(uint8_t side);
+  SideCapture captureSideCalibration(uint8_t side, int8_t axis);
+  // The axis measured with the cube on its base, which names the two glass
+  // normal directions for restingFaceText() without assuming a sign.
+  int8_t baseAxis() const { return config_.sideAxis[POMO_BREAK_SIDE - 1]; }
+  void clearCalibration();
+  bool useDefaultCalibration();
+  static void validate(DeviceConfig& config);
+
+ private:
+  Preferences preferences_;
+  DeviceConfig config_{};
+  bool setupComplete_ = false;
+  uint8_t calibrationMask_ = 0;
+  bool migrate(DeviceConfig& config);
+  // Points Theme.h's palette at the stored appearance. See the note beside the
+  // definition for why it lives here rather than at each caller.
+  void applyAppearance();
+  void generateDigits(char* output, size_t digits);
+  void generatePassword(char* output, size_t chars);
+};

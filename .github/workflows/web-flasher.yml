@@ -1,0 +1,60 @@
+name: Build and publish browser flasher
+
+on:
+  push:
+    # Both names, because a repository created locally starts on master and a
+    # repository created on GitHub starts on main. Publishing the installer is
+    # not worth a silent no-op on whichever one this clone happens to use.
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Before anything is published, not after: the page states a firmware
+      # version and asks for an image by name, and both are only true if they
+      # still agree with FirmwareInfo.h and with the copy step below.
+      - name: Verify release metadata
+        run: python tests/release_metadata_test.py
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 core and libraries
+        run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli lib install "GFX Library for Arduino@1.6.7"
+          arduino-cli lib install "Adafruit GFX Library@1.12.6"
+      - name: Compile merged installation image
+        run: >-
+          arduino-cli compile
+          --fqbn esp32:esp32:esp32s3:UploadSpeed=115200,USBMode=hwcdc,CDCOnBoot=default,CPUFreq=160,FlashMode=qio,FlashSize=16M,PartitionScheme=huge_app,PSRAM=enabled,DebugLevel=none
+          --build-path build
+          ESP32_S3_Pomodoro
+      - name: Assemble static installer
+        run: |
+          mkdir -p site/firmware
+          cp web/flash/index.html web/flash/manifest.json site/
+          cp build/ESP32_S3_Pomodoro.ino.merged.bin site/firmware/PomoCube-esp32s3.bin
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+

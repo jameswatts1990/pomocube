@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Install Pomo Cube</title>
+  <meta name="description" content="Install the Pomo Cube firmware on a Waveshare ESP32-S3-Touch-LCD-1.28 from the browser. One cable, about a minute, nothing to download.">
+  <meta name="theme-color" content="#f3f1eb">
+  <!-- The brand mark as geometry rather than a second file to fetch: an ink
+       disc and a lime ring with the gap at twelve, which is the mark the device
+       site sets in CSS and the cube draws in pixels. -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23141916'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23dfff72' stroke-width='5' stroke-dasharray='47.1 15.7' transform='rotate(-45 16 16)'/%3E%3C/svg%3E">
+
+  <!-- ESP Web Tools does the flashing itself, over Web Serial, in this tab.
+       Pinned to an exact version rather than a range: the steps below name
+       buttons that belong to its dialog, so a floating major could reword the
+       instructions out from under them. -->
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.4.0/dist/web/install-button.js?module"></script>
+
+  <style>
+    /* The installer's half of the palette (DESIGN.md 1). Every value is copied
+       from Connectivity.cpp's :root rather than re-picked - a colour that has
+       drifted from the device's is exactly the regression the shared token list
+       exists to prevent. There is no dark half: this page runs before there is
+       a cube to ask for the setting, so it stays on paper (DESIGN.md 2b). */
+    :root{
+      color-scheme:light;
+      --paper:#f3f1eb;--ink:#141916;--muted:#525952;--line:#dedfd8;
+      --lime:#dfff72;--lilac:#d8d0ff;
+      --on-invert:#fff;--brand-disc:#141916;--inset:#f0efe9;
+      --card-bg:rgba(251,250,246,.86);--card-line:rgba(20,25,22,.07);
+      --card-lift:rgba(255,255,255,.7);
+      --bloom-1:rgba(216,208,255,.5);--bloom-2:rgba(201,239,225,.65);
+      /* The danger register (DESIGN.md 1): refusals, and the only place this
+         page raises its voice. The device site carries the same pair. */
+      --danger-fill:#ffe3df;--danger-ink:#8d281e;
+      --focus:#7769ef;
+      --shadow:0 18px 48px rgba(26,34,29,.08);--radius:24px;
+    }
+
+    *{box-sizing:border-box}
+    html{background:var(--paper)}
+    body{
+      margin:0;min-height:100vh;background:var(--paper);color:var(--ink);
+      font:15px/1.5 ui-rounded,"SF Pro Rounded","Avenir Next",Avenir,system-ui,sans-serif;
+      -webkit-font-smoothing:antialiased;
+      /* One counter for the whole procedure, so the two cards read as steps
+         1-3 and 4-6 of one thing rather than as two lists that both start
+         again at one. */
+      counter-reset:steps;
+    }
+    body:before{
+      content:"";position:fixed;z-index:-1;inset:-20vh -20vw auto;height:55vh;
+      background:radial-gradient(circle at 80% 20%,var(--bloom-1),transparent 45%),
+                 radial-gradient(circle at 15% 10%,var(--bloom-2),transparent 40%);
+    }
+
+    h1,h2,p{margin-top:0}
+    h1{font-size:clamp(2.8rem,13vw,4.2rem);line-height:.98;letter-spacing:-.055em;margin:14px 0 18px}
+    p{color:var(--muted)}
+    b,strong{color:var(--ink);font-weight:800}
+    a{color:inherit;text-underline-offset:3px}
+    a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+    .eyebrow{margin-bottom:10px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+    .lede{font-size:1.05rem;max-width:26rem;margin:0 auto}
+
+    /* Header, hero and footer --------------------------------------------- */
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;
+      width:min(100% - 28px,640px);height:68px;margin:0 auto;padding:10px 0}
+    .brand{display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:800;letter-spacing:-.03em}
+    .brand-mark{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;
+      background:var(--brand-disc);box-shadow:0 0 0 3px rgba(223,255,114,.5)}
+    .brand-mark:after{content:"";width:10px;height:10px;border:3px solid var(--lime);
+      border-radius:50%;border-top-color:transparent}
+    .chip{padding:6px 12px;border-radius:999px;background:var(--inset);color:var(--muted);
+      font-size:.72rem;font-weight:800;letter-spacing:.06em}
+    main{width:min(100% - 28px,640px);margin:0 auto;padding:5vh 0 40px}
+    .hero{text-align:center;padding:0 12px 26px}
+    /* The login page's mark at the login page's size: this is the same moment
+       in the product, one device earlier. */
+    .mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 28px;
+      border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}
+    .mark:after{content:"";width:28px;height:28px;border:7px solid var(--lime);
+      border-radius:50%;border-top-color:transparent}
+    footer{width:min(100% - 28px,640px);margin:0 auto;padding:0 0 60px;
+      color:var(--muted);font-size:.75rem;text-align:center}
+
+    /* Cards ---------------------------------------------------------------- */
+    .card{margin:12px 0;padding:22px;border:1px solid var(--card-line);border-radius:var(--radius);
+      background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift),var(--shadow)}
+    .card h2{color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.14em;
+      text-transform:uppercase;margin:0 0 2px}
+
+    ol.steps{list-style:none;padding:0;margin:0}
+    ol.steps li{position:relative;counter-increment:steps;padding:14px 0 14px 45px;
+      border-bottom:1px solid var(--line);color:var(--muted)}
+    ol.steps li:last-child{border-bottom:0;padding-bottom:4px}
+    ol.steps li:before{content:counter(steps);position:absolute;left:0;top:12px;
+      display:grid;place-items:center;width:28px;height:28px;border-radius:50%;
+      background:var(--lilac);color:var(--ink);font-size:.85rem;font-weight:800}
+    /* The instruction itself in ink, the reason for it in muted underneath:
+       the step can be followed at a glance and read when it goes wrong. */
+    ol.steps .said{display:block;color:var(--ink);font-weight:800}
+
+    /* The install control -------------------------------------------------- */
+    esp-web-install-button{display:block;text-align:center;margin:20px 0 6px}
+    button[slot=activate]{
+      display:inline-flex;align-items:center;justify-content:center;gap:8px;
+      width:100%;min-height:54px;border:0;border-radius:999px;padding:14px 24px;
+      background:var(--ink);color:var(--on-invert);font:800 1rem/1 inherit;cursor:pointer;
+      box-shadow:0 10px 24px rgba(20,25,22,.18);transition:transform .12s ease}
+    button[slot=activate]:hover{transform:translateY(-1px)}
+    @media(prefers-reduced-motion:reduce){
+      button[slot=activate]{transition:none}
+      button[slot=activate]:hover{transform:none}
+    }
+    /* A refusal, in the register the rest of the product refuses in. */
+    .refusal{margin:8px 0 0;padding:13px 15px;border-radius:14px;
+      background:var(--danger-fill);color:var(--danger-ink);font-weight:700;text-align:left}
+    .refusal b{color:inherit}
+    .note{margin:16px 3px 0;font-size:.8rem;text-align:center}
+
+    /* Until the module arrives the element is undefined and its children are
+       plain HTML: a dead button and both refusals, all visible at once. Hide
+       them, say what is happening, and if the script never lands say that
+       instead of leaving a button that does nothing when it is pressed. */
+    esp-web-install-button:not(:defined){min-height:54px}
+    esp-web-install-button:not(:defined)>*{display:none}
+    esp-web-install-button:not(:defined):after{content:"Loading the installer\2026";
+      display:block;padding:18px 0;color:var(--muted);font-size:.85rem}
+    body.stalled esp-web-install-button{display:none}
+    .stalled-note{display:none}
+    body.stalled .stalled-note{display:block}
+
+    /* Troubleshooting, folded away ----------------------------------------- */
+    details.card{padding:0}
+    details.card>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;
+      padding:20px 22px;border-radius:var(--radius);font-weight:800;cursor:pointer;list-style:none}
+    details.card>summary::-webkit-details-marker{display:none}
+    details.card>summary:after{content:"";width:7px;height:7px;flex:none;
+      border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+    details.card[open]>summary:after{margin-top:2px;transform:rotate(-135deg)}
+    details.card .body{padding:0 22px 20px}
+    details.card dl{margin:0}
+    details.card dt{margin-top:16px;font-weight:800}
+    details.card dt:first-child{margin-top:0}
+    details.card dd{margin:4px 0 0;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Pomo</span></span>
+    <span class="chip">Firmware v0.8.0</span>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="mark" aria-hidden="true"></div>
+      <p class="eyebrow">Browser installer</p>
+      <h1>Make focus<br>feel tangible.</h1>
+      <p class="lede">Put the firmware on your cube from this page. No toolchain, no
+        download &mdash; one cable and about a minute.</p>
+    </div>
+
+    <section class="card">
+      <h2>Install</h2>
+      <ol class="steps">
+        <li><span class="said">Connect the cube to this computer.</span>
+          A USB-C cable that carries data, not a charge-only one. The round display
+          lights up once the cube has power.</li>
+        <li><span class="said">Press Install Pomo Cube, then choose the cube's port.</span>
+          It appears as <b>USB JTAG/serial debug unit</b>, or as a plain serial
+          device: <b>COM3</b> and up on Windows, <b>/dev/cu.usbmodem&hellip;</b> on a Mac.</li>
+        <li><span class="said">On a first installation, tick Erase device.</span>
+          Then <b>Next</b>, and wait for <b>Installation complete!</b> Erasing clears
+          settings and history, so leave it unticked when you are updating a cube
+          that is already set up.</li>
+      </ol>
+
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate" type="button">Install Pomo Cube &rarr;</button>
+        <p slot="unsupported" class="refusal">This browser cannot reach a USB device.
+          Open the page in desktop <b>Chrome</b> or <b>Edge</b> &mdash; Safari, Firefox
+          and every browser on iOS have no Web Serial.</p>
+        <p slot="not-allowed" class="refusal">Flashing needs a secure connection. Open
+          this page over <b>https://</b> rather than from a file on disk.</p>
+      </esp-web-install-button>
+      <p class="stalled-note refusal">The installer did not load. Reload the page, and
+        allow <b>unpkg.com</b> if something here is blocking it. Failing that, flash
+        <b>PomoCube-esp32s3.bin</b> from the release with esptool.</p>
+      <noscript><p class="refusal">The installer needs JavaScript.</p></noscript>
+
+      <p class="note">The cube is flashed by this tab, over the cable. Nothing about
+        you or your device is sent anywhere.</p>
+    </section>
+
+    <section class="card">
+      <h2>Then set it up on the cube</h2>
+      <ol class="steps">
+        <li><span class="said">Join the cube's own network.</span>
+          It starts up as <b>POMO-CUBE-SETUP</b> and shows the password on the glass.</li>
+        <li><span class="said">Open http://192.168.4.1/</span>
+          if the page does not appear by itself, and enter the six-digit PIN the
+          display is showing.</li>
+        <li><span class="said">Choose your Wi-Fi, name sides 1 to 4, and rest each
+          side on the desk once to calibrate.</span>
+          The cube then leaves its setup network and joins yours. Turn a numbered
+          face down and the timer starts.</li>
+      </ol>
+      <p class="note">The setup password and the PIN are only ever shown on the cube,
+        and the history stays on it.</p>
+    </section>
+
+    <details class="card">
+      <summary><span>If something did not work</span></summary>
+      <div class="body">
+        <dl>
+          <dt>No port offered</dt>
+          <dd>Most often the cable. Swap it for one you know carries data, and try a
+            different socket. If the cube is still not offered, hold <b>BOOT</b>, tap
+            <b>RESET</b>, release <b>BOOT</b>, and press Install again.</dd>
+          <dt>The install fails part-way</dt>
+          <dd>Use a socket on the computer itself rather than a hub, close anything
+            else holding the port &mdash; Arduino IDE's Serial Monitor included &mdash;
+            and try once more.</dd>
+          <dt>It installed, but the display stays dark</dt>
+          <dd>Tap <b>RESET</b> once. If it is still dark, open <b>Logs &amp; Console</b>
+            in the installer dialog at 115200 baud: the boot line names what the
+            firmware found.</dd>
+          <dt>The setup network never appears</dt>
+          <dd>It is 2.4 GHz, and so is the network the cube joins afterwards. A phone
+            or laptop holding a 5 GHz-only band will not see it.</dd>
+        </dl>
+      </div>
+    </details>
+  </main>
+
+  <footer>Pomo Cube &nbsp;&middot;&nbsp; v0.8.0 &nbsp;&middot;&nbsp; Waveshare ESP32-S3-Touch-LCD-1.28</footer>
+
+  <script>
+    // The button is a custom element fetched from a CDN. If that request never
+    // lands the page otherwise shows a button that silently does nothing, which
+    // is the one failure this page cannot afford: it is the first thing an owner
+    // touches, and they have no way to tell a slow install from a dead script.
+    addEventListener("load", function () {
+      setTimeout(function () {
+        if (!customElements.get("esp-web-install-button")) {
+          document.body.classList.add("stalled");
+        }
+      }, 6000);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Pomo Cube focus lock",
+  "version": "0.1.0",
+  "description": "Blocks distracting sites while your Pomo Cube reports a running focus timer, and lets them back in when it ends.",
+  "permissions": ["declarativeNetRequest", "storage", "alarms"],
+  "optional_host_permissions": ["*://*/*"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Pomo Cube focus lock",
+    "default_popup": "options.html"
+  }
+}

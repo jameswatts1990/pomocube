@@ -1,0 +1,58 @@
+name: Verify Arduino firmware
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify release metadata
+        run: python tests/release_metadata_test.py
+      - name: Run host-side core tests
+        run: g++ -std=c++17 -Wall -Wextra -Werror tests/core_logic_test.cpp -o /tmp/core_logic_test && /tmp/core_logic_test
+      # Only the inscribed circle of the panel is visible, and the hardware
+      # discards whatever falls outside it without complaint. This measures every
+      # drawn string against the real generated font metrics, so a layout that
+      # would be trimmed on the glass fails here instead.
+      - name: Check the circular layout
+        run: python scripts/check_layout.py
+      # A CSS custom property with no dark value is dropped by the browser
+      # without a word, leaving the element on whatever it inherited - which on
+      # a dark ground is a light value that a screenshot will often forgive.
+      # This also measures the dark text pairs, which cannot be eyeballed, and
+      # rejects a rule that hardcodes its text colour on a ground that moves -
+      # a near-white card carrying white text, in one appearance only.
+      - name: Check both appearances
+        run: python scripts/check_theme.py
+      # The cube serves its own site with no CDN and no second chance: a page
+      # that cannot be allocated is not an error, it is a page with its body
+      # missing, and the device says nothing. This rejects the assembly that
+      # made that possible - the stylesheet back inside every response, a
+      # String operator+ chain feeding a send, a shell reserve gone short.
+      - name: Check the web shell
+        run: python scripts/check_web_shell.py
+      # A generated font header whose glyph sizes do not add up to its bitmap
+      # array renders as noise from the first mismatched glyph onwards.
+      - name: Check the generated font headers
+        run: |
+          for header in ESP32_S3_Pomodoro/FontNunito*.h; do
+            python scripts/verify_gfxfont.py "$header" "" | tee /tmp/font.log
+            grep -q "^  OK:" /tmp/font.log
+          done
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 core and libraries
+        run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli lib install "GFX Library for Arduino@1.6.7"
+          arduino-cli lib install "Adafruit GFX Library@1.12.6"
+      - name: Compile ESP32-S3 sketch
+        run: >-
+          arduino-cli compile
+          --fqbn esp32:esp32:esp32s3:UploadSpeed=115200,USBMode=hwcdc,CDCOnBoot=default,CPUFreq=160,FlashMode=qio,FlashSize=16M,PartitionScheme=huge_app,PSRAM=enabled,DebugLevel=none
+          --build-path build
+          ESP32_S3_Pomodoro

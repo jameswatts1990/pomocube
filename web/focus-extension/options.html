@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomo Cube focus lock</title>
+<style>
+  /* The product palette, so this fourth surface reads as part of the cube's
+     world. Values mirror Theme.h; see web/focus-extension/README.md. */
+  :root {
+    --paper: #f3f1eb; --surface: #fbfaf6; --ink: #141916; --muted: #525952;
+    --hairline: #dedfd8; --label: #4f5650; --accent: #c9efe1;
+    --danger-ink: #8d281e; --danger-fill: #ffe3df; --field-bg: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #141916; --surface: #212821; --ink: #f3f1eb; --muted: #aeb6af;
+      --hairline: #2b322d; --label: #aeb6af; --field-bg: #0f1411;
+      --danger-ink: #ff9e8c; --danger-fill: #3a201c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
+  .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: .7rem;
+    color: var(--muted); margin: 0 0 .4rem; }
+  .lede { color: var(--muted); margin: 0 0 1.5rem; }
+  section { background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 14px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
+  h2 { font-size: .95rem; margin: 0 0 .75rem; }
+  label { display: block; font-size: .8rem; color: var(--label);
+    margin: 0 0 .9rem; }
+  input[type=text], input[type=number], textarea {
+    display: block; width: 100%; margin-top: .3rem; padding: .5rem .6rem;
+    font: inherit; color: var(--ink); background: var(--field-bg);
+    border: 1px solid var(--hairline); border-radius: 9px;
+  }
+  textarea { min-height: 6rem; resize: vertical; }
+  .row { display: flex; align-items: center; gap: .5rem; margin: 0 0 .9rem; }
+  .row label { margin: 0; }
+  .row input[type=checkbox] { margin: 0; }
+  .muted { color: var(--muted); font-size: .8rem; }
+  button { font: inherit; padding: .5rem 1rem; border-radius: 9px;
+    border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
+    cursor: pointer; }
+  button.secondary { background: transparent; color: var(--ink); }
+  .status { display: flex; align-items: baseline; gap: .5rem; }
+  .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--muted);
+    display: inline-block; }
+  .dot.blocking { background: var(--danger-ink); }
+  .dot.watching { background: #007942; }
+  .dot.warn { background: #b54500; }
+  .actions { display: flex; gap: .5rem; margin-top: .5rem; }
+  code { background: var(--paper); padding: .05rem .3rem; border-radius: 5px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Pomo Cube</p>
+  <h1>Focus lock.</h1>
+  <p class="lede">While your cube reports a running work timer, the sites below step
+    aside. When the timer ends, pauses, or the session closes, they come back.</p>
+
+  <section>
+    <h2>Now</h2>
+    <div class="status"><span id="dot" class="dot"></span><span id="statusText">Checking…</span></div>
+    <p class="muted" id="statusDetail"></p>
+    <div class="actions"><button type="button" class="secondary" id="check">Check now</button></div>
+  </section>
+
+  <section>
+    <h2>Focus link</h2>
+    <label>Paste the link from the cube's dashboard (its <code>Focus link</code> card)
+      <input type="text" id="link" placeholder="http://pomocube.local/focus.json?token=…" spellcheck="false" autocomplete="off">
+    </label>
+    <p class="muted">If <code>pomocube.local</code> will not resolve here, paste the
+      cube's numeric address version instead.</p>
+  </section>
+
+  <section>
+    <h2>Blocklist</h2>
+    <label>One site per line. A bare domain covers its subdomains too.
+      <textarea id="blocklist" placeholder="reddit.com&#10;news.ycombinator.com&#10;youtube.com" spellcheck="false"></textarea>
+    </label>
+    <div class="row">
+      <input type="checkbox" id="blockDuringBreaks">
+      <label for="blockDuringBreaks">Keep blocking during breaks</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Behaviour</h2>
+    <label>Check the cube every (seconds)
+      <input type="number" id="intervalSec" min="15" max="600" step="5">
+    </label>
+    <p class="muted">The browser floors this at about 30 seconds, so blocking can
+      lag the cube by up to that much.</p>
+    <div class="row">
+      <input type="checkbox" id="failOpen">
+      <label for="failOpen">If the cube can't be reached, leave sites open</label>
+    </div>
+    <p class="muted">Recommended. With this off, a cube that is asleep or off the
+      network keeps the last block in place until it answers again.</p>
+  </section>
+
+  <div class="actions">
+    <button type="button" id="save">Save</button>
+    <span class="muted" id="saveNote"></span>
+  </div>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

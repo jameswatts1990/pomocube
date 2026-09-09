@@ -1,0 +1,326 @@
+#pragma once
+
+#include <stdint.h>
+
+// One-way, and it stays that way: CoreLogic.h includes nothing of the project's
+// and knows nothing of the palette, while this file needs its colour arithmetic
+// and the kinds of reminder a colour is chosen for. The dependency is here
+// rather than at each caller so a surface asking for "the hydration ground"
+// gets one answer.
+#include "CoreLogic.h"
+
+// ---------------------------------------------------------------------------
+// The shared design system, as RGB565
+// ---------------------------------------------------------------------------
+// These are the same tokens the browser installer (web/flash/index.html) and
+// the on-device site (Connectivity::page) declare as CSS custom properties,
+// converted once here so one palette drives all three surfaces. Conversion is
+// ((R >> 3) << 11) | ((G >> 2) << 5) | (B >> 3); CoreLogic.h carries the same
+// arithmetic as hex24ToRgb565() for values that arrive from the web form.
+//
+// RGB565 cannot represent every 24-bit value exactly, so each constant is the
+// nearest encodable colour rather than the CSS value itself. That is invisible
+// at these chroma levels and is why the hex comment is kept beside each entry:
+// it names the intent, the constant is what the panel receives.
+
+constexpr uint16_t T_PAPER = 0xF79D;      // #f3f1eb  warm page ground
+constexpr uint16_t T_SURFACE = 0xFFDE;    // #fbfaf6  raised card on paper
+constexpr uint16_t T_INK = 0x10C2;        // #141916  near-black, faintly green
+// Darkened from #6f756f, which measured 3.86:1 on paper and 4.37:1 on the
+// lilac metric card - both short of the 4.5:1 normal-text floor, on the one
+// colour the product uses for every footnote, unit and caption. #525952 is
+// exactly encodable in RGB565 and clears 4.5:1 on paper, on all four accent
+// fills and on the #f0efe9 inset, so the same token stays right on the glass
+// and in the browser.
+constexpr uint16_t T_MUTED = 0x52CA;      // #525952  secondary text on paper
+constexpr uint16_t T_MUTED_INK = 0xADB5;  // #aeb6af  secondary text on ink
+constexpr uint16_t T_HAIRLINE = 0xDEFB;   // #dedfd8  1 px borders on paper
+constexpr uint16_t T_TRACK = 0xE73B;      // #e4e5df  unfilled progress track
+constexpr uint16_t T_TRACK_INK = 0x2985;  // #2b322d  the same track on ink
+constexpr uint16_t T_LABEL = 0x4AAA;      // #4f5650  form-label ink
+
+constexpr uint16_t T_LIME = 0xDFEE;   // #dfff72
+constexpr uint16_t T_LILAC = 0xDE9F;  // #d8d0ff
+constexpr uint16_t T_CORAL = 0xFC0D;  // #ff826d
+constexpr uint16_t T_MINT = 0xCF7C;   // #c9efe1
+
+constexpr uint16_t T_DANGER_FILL = 0xFF1B;  // #ffe3df
+constexpr uint16_t T_DANGER_INK = 0x8943;   // #8d281e
+
+// Two more values the dark appearance needs, and only it. Both are exactly
+// encodable in RGB565, so the panel and the browser receive the same colour
+// rather than the nearest one either way.
+constexpr uint16_t T_INK_SURFACE = 0x2144;  // #212821  raised card on ink
+// A refusal has to be readable on the ground it is refused on. #8d281e is the
+// danger register's TEXT-ON-FILL value and measures 1.3:1 against ink, so the
+// dark appearance sets a refusal in the light end of the same register - 8.9:1
+// on ink - rather than reusing coral, which is a side accent and would say
+// "activity" on the one line that means "that did not work".
+constexpr uint16_t T_DANGER_INK_LIGHT = 0xFCF1;  // #ff9e8c  refusal, on ink
+
+// ---------------------------------------------------------------------------
+// How the palette is allowed to be used
+// ---------------------------------------------------------------------------
+// The four accents are FILLS on the website - a card background, an accent bar,
+// a chip - and never text on paper. Their luminance sits within a few percent
+// of #f3f1eb, so lime or mint text on the paper ground is close to invisible on
+// the panel, and no amount of weight rescues it. The rule that keeps the two
+// surfaces consistent and the device readable:
+//
+//   paper screens - an accent may fill a pill, a chip or the ring; text stays
+//                   T_INK or T_MUTED
+//   ink screens   - an accent may also carry text, because it is now the light
+//                   value against a dark ground
+//
+// Ground assignment follows the website's structure rather than inverting it
+// wholesale. The site is a paper page carrying one ink "hero card" for the
+// number that matters most; the cube is a paper device whose running timer is
+// that hero card.
+
+constexpr uint16_t T_GROUND_FOCUS = T_INK;   // running timer, completion
+
+constexpr uint16_t T_TEXT_ON_INK = T_PAPER;
+constexpr uint16_t T_MUTED_ON_INK = T_MUTED_INK;
+
+// ---------------------------------------------------------------------------
+// Light and dark
+// ---------------------------------------------------------------------------
+// The owner picks one of two appearances (DeviceConfig::darkMode, and the
+// toggle beside it in the browser). The choice moves the CALM ground only: the
+// focused screens - the running timer, a paused timer, the completion breath -
+// are already ink and are left exactly as they are. Dark is therefore not an
+// inversion of the product but the rest of the cube arriving at the ground the
+// timer has always used, which is why the one screen an owner looks at most is
+// the one screen the setting cannot change.
+//
+// It is also what makes it cheap. Every style that needs to know whether it is
+// drawing on ink already asks that of the painted ground rather than of the
+// state it is in, so a calm ground of T_INK hands the pills, the ring track and
+// the pill borders their ink treatment with nothing further to say.
+//
+// Only the roles that actually flip are here. T_TEXT_ON_INK, T_MUTED_ON_INK,
+// the four accents and the whole danger PILL are the same either way - an
+// accent or a danger fill is a light value carrying ink text on both grounds,
+// which is the rule §3 of DESIGN.md already states.
+struct ThemePalette {
+  uint16_t groundCalm;  // standby, menu, boot, selection, calibration
+  uint16_t surface;     // the hairline pill's fill on that ground
+  uint16_t text;        // primary text on that ground
+  uint16_t muted;       // captions, units, footnotes
+  uint16_t hairline;    // 1 px rims, unfilled step dots
+  uint16_t label;       // the menu's detail line
+  uint16_t dangerText;  // a refusal set as text rather than as a pill
+  uint16_t brandDisc;   // the mark's disc, which must not sink into the ground
+};
+
+inline constexpr ThemePalette T_PALETTE_LIGHT = {
+    T_PAPER, T_SURFACE, T_INK, T_MUTED, T_HAIRLINE, T_LABEL, T_DANGER_INK,
+    T_INK};
+
+// The muted value doubles as the label ink here. On paper the two differ by one
+// step of green (#4f5650 against #525952) and the distinction is invisible at
+// any size the cube draws; inventing a second near-identical light grey would
+// add a token to every surface for nothing.
+inline constexpr ThemePalette T_PALETTE_DARK = {
+    T_INK,       T_INK_SURFACE, T_PAPER,             T_MUTED_INK,
+    T_TRACK_INK, T_MUTED_INK,   T_DANGER_INK_LIGHT,  T_TRACK_INK};
+
+// Held in a function-local static rather than a file-scope variable so the
+// palette stays header-only: this file is included by the sketch and by the
+// host tests, and neither should need a Theme.cpp to link against.
+inline bool& themeDarkFlag() {
+  static bool dark = false;
+  return dark;
+}
+inline void setThemeDark(bool dark) { themeDarkFlag() = dark; }
+inline bool themeIsDark() { return themeDarkFlag(); }
+inline const ThemePalette& theme() {
+  return themeIsDark() ? T_PALETTE_DARK : T_PALETTE_LIGHT;
+}
+
+// Break is the site's "recovery" register, which it paints mint.
+constexpr uint16_t T_ACCENT_BREAK = T_MINT;
+
+// The default activity colours, matching .activity-card.side-N on the web so a
+// side is the same colour on the cube and in the browser. ConfigStore's schema
+// 8 migration moves cubes still holding the old primaries onto these.
+constexpr uint16_t T_SIDE_DEFAULTS[4] = {T_MINT, T_LILAC, T_CORAL, T_LIME};
+
+// ---------------------------------------------------------------------------
+// The life-support register
+// ---------------------------------------------------------------------------
+// Four deep, saturated GROUNDS, and the only part of the palette that is one.
+// The four accents above are light values that fill a pill or a ring; these
+// fill the whole glass, at the top of a pulse, carrying the icon and name in
+// paper - so they are chosen the other way round from an accent. Each one is
+// dark enough that paper text on it clears 4.5:1 (DESIGN.md 1) and light enough
+// that the step from ink reads as a flash from across the desk, which puts all
+// four within a few percent of the same luminance.
+//
+// Exactly encodable in RGB565, so the browser's swatch and the panel's ground
+// are the same colour rather than the nearest one either way, and never moved
+// by the appearance setting: this face is ink by structure, like the running
+// timer, so there is no light version of it to define.
+constexpr uint16_t T_LIFE_STRETCH = 0xB220;    // #b54500  burnt orange
+constexpr uint16_t T_LIFE_HYDRATION = 0x02BF;  // #0055ff  water blue
+constexpr uint16_t T_LIFE_SCREEN = 0x03C8;     // #007942  jade
+// What the manual reminder starts on, and the only one of the four an owner can
+// change. A deep violet because it is the one hue the register does not already
+// use and the one the four accents do not either, so a reminder left on the
+// default is not mistaken for a side.
+constexpr uint16_t T_LIFE_MANUAL_DEFAULT = 0x901F;  // #9400ff  violet
+
+// A reminder's ground. The manual one's arrives from the configuration, already
+// darkened into legibility by readableGroundRgb565() on the way into storage;
+// the other three are the constants above. Asked here rather than at the two
+// call sites so the glass and the browser cannot disagree about which colour a
+// reminder is.
+constexpr uint16_t lifeSupportColour(LifeSupportKind kind,
+                                     uint16_t manualColour) {
+  return kind == LifeSupportKind::Stretch     ? T_LIFE_STRETCH
+         : kind == LifeSupportKind::Hydration ? T_LIFE_HYDRATION
+         : kind == LifeSupportKind::Screen    ? T_LIFE_SCREEN
+                                              : manualColour;
+}
+
+// The three shipped grounds must not need darkening: readableGroundRgb565()
+// exists for a colour the owner picked, and a constant of ours that tripped it
+// would be shipping a colour the product then quietly repaints.
+static_assert(readableGroundRgb565(T_LIFE_STRETCH, T_INK, T_PAPER) ==
+                      T_LIFE_STRETCH &&
+                  readableGroundRgb565(T_LIFE_HYDRATION, T_INK, T_PAPER) ==
+                      T_LIFE_HYDRATION &&
+                  readableGroundRgb565(T_LIFE_SCREEN, T_INK, T_PAPER) ==
+                      T_LIFE_SCREEN &&
+                  readableGroundRgb565(T_LIFE_MANUAL_DEFAULT, T_INK, T_PAPER) ==
+                      T_LIFE_MANUAL_DEFAULT,
+              "a shipped life-support ground must already carry paper text");
+
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+// The panel is a 240x240 square of which only the inscribed circle is visible,
+// so every bound below is a radius, not an edge. Screens that draw the progress
+// ring must keep their content inside it, not merely inside the glass.
+
+constexpr int16_t T_CENTRE = 120;
+constexpr int16_t T_RING_OUTER = 116;
+constexpr int16_t T_RING_INNER = 106;  // 10 px, echoing the site's 9 px bar
+constexpr int16_t T_SAFE_R_PLAIN = 112;  // 4 px inside the glass edge
+constexpr int16_t T_SAFE_R_RING = 100;   // 6 px inside the ring
+
+// The arc an open-ended timer orbits instead of filling. Short enough that it
+// can never be mistaken for a ring approaching full, long enough to read as a
+// deliberate mark rather than a stray pixel at arm's length.
+constexpr float T_ORBIT_PIP_DEGREES = 26.0f;
+constexpr int16_t T_PILL_RADIUS = 999;   // clamped to height/2, as border-radius:999px
+
+// The site's .eyebrow is letter-spacing:.14em on a 0.72rem face. GFXfont
+// rendering has no tracking control, so it is applied per character.
+constexpr int16_t T_EYEBROW_TRACKING = 2;
+
+// ---------------------------------------------------------------------------
+// The appearance marks
+// ---------------------------------------------------------------------------
+// A sun and a moon, the convention every other app uses for this setting, on
+// the menu entry that carries it and on the browser's switch. The panel has no
+// icon font - the generated faces are latin and digits - so on the glass they
+// are geometry, and these are the numbers.
+//
+// Chosen at the panel's real pixel grid rather than by proportion, because the
+// panel does not anti-alias and the arithmetic does not predict what survives
+// that. At r=9 the rays close up against the core and the mark reads as a fuzzy
+// disc; with four rays instead of eight it reads as a dot with nubs. The
+// browser's SVG is scaled to the same shape so the two surfaces show one mark:
+// eight rays off a small core, and a crescent bitten out of the upper right.
+constexpr int16_t T_MARK_RADIUS = 11;
+constexpr int16_t T_MARK_GAP = 6;  // between a mark and the word beside it
+constexpr int16_t T_SUN_CORE_R = 4;
+constexpr int16_t T_SUN_RAY_INNER = 6;  // rays run from here to T_MARK_RADIUS
+constexpr int16_t T_SUN_RAY_THICKNESS = 2;
+// The bite that makes the crescent, offset up and to the right of the disc.
+constexpr int16_t T_MOON_BITE_OFFSET = 5;
+constexpr int16_t T_MOON_BITE_R = 10;
+
+// ---------------------------------------------------------------------------
+// The menu ring
+// ---------------------------------------------------------------------------
+// The menu carries all fourteen entries at once, as segments of the outer band
+// with the selected one filled. Its outer edge is T_RING_OUTER, so the menu
+// occupies exactly the annulus a running timer's progress ring does: the two
+// faces then keep one boundary between "the rim" and "the card", and a screen
+// that already stays clear of the ring needs nothing new to avoid. The menu has
+// no progress to show, which is what frees the band to be 22 px rather than 10
+// and leaves room for an icon inside it.
+//
+// Here rather than in AppController.cpp because Connectivity's help page draws
+// this ring too, and a figure drawn by eye is one that a moved threshold
+// silently leaves behind.
+//
+// Twelve, not the fourteen the list started with. Regenerating the PIN and
+// asking for a time sync both left the glass for the browser, which already
+// carried them - and the two entries were worth more as width than as
+// shortcuts: at twelve, a segment is 30 degrees and 55 px of arc at the icon's
+// radius rather than 25.7 and 47.
+constexpr uint8_t T_MENU_SEGMENTS = 12;
+constexpr int16_t T_MENU_RING_OUTER = T_RING_OUTER;
+constexpr int16_t T_MENU_RING_INNER = 94;
+constexpr int16_t T_MENU_ICON_R = 105;   // the band's mid-line
+constexpr int16_t T_MENU_ICON_BOX = 20;  // every icon is built to fit this box
+// How far inward a segment's touch area reaches, past the band it is drawn in.
+// The drawn ring and the touched ring are deliberately not the same: each entry
+// answers a wedge that runs from T_MENU_RING_OUTER all the way in to here, in
+// line with the segment the owner can see, and the middle begins exactly where
+// those wedges stop.
+//
+// So the touched ring is 44 px deep against the drawn ring's 22 - one band
+// depth of extra reach, which is the error it has to absorb: a finger aiming at
+// a band 3 mm deep can fall 3 mm short of it. An undershoot that used to change
+// a setting now selects the entry the finger was aiming at.
+//
+// This replaced a dead ring in the same place, and is better than one in the
+// way that matters: a near miss does the RIGHT thing rather than nothing. The
+// dead ring only ever protected against acting by accident, and it did that by
+// throwing the tap away. Two errors remain, and the asymmetry between them is
+// the whole design:
+//
+//   short of a segment  -> that segment is selected. Harmless, and usually what
+//                          was meant.
+//   past the middle     -> the selection changes rather than the press landing.
+//                          Also harmless: selecting never acts, and the name in
+//                          the middle changes where the owner is already
+//                          looking.
+//
+// Neither of those can change a setting the owner did not choose, and that is
+// the error the whole arrangement exists to prevent. To reach the middle from a
+// segment now takes a deliberate 3 mm move inwards.
+//
+// The middle keeps 144 px - 19 mm of a 32 mm panel - so "press the middle" has
+// lost nothing by this. What it does cost: the ends of the longest entry names
+// are drawn out at r 89, inside the wedges, so a tap on the last few pixels of
+// "Wi-Fi password" selects a neighbour rather than pressing. The name is a
+// label and not a button, and the middle of it - 136 px of it - still presses.
+constexpr int16_t T_MENU_TOUCH_INNER =
+    T_MENU_RING_INNER - (T_MENU_RING_OUTER - T_MENU_RING_INNER);
+
+// Text inside the ring is bounded by the band, not by the glass, and this is
+// the radius scripts/check_layout.py measures the menu's rows against. Two
+// pixels inside T_MENU_RING_INNER: a row that touches the fills reads as
+// crowding them, and the exit row is the one that would.
+constexpr int16_t T_SAFE_R_MENU = 92;
+
+constexpr float T_MENU_SEGMENT_DEGREES = 360.0f / T_MENU_SEGMENTS;
+// The parting between neighbours: 1.6 degrees is 3.2 px at the outer edge and
+// 2.6 at the inner one, which reads as a deliberate gap at arm's length
+// without eating into the icon's box.
+constexpr float T_MENU_SEGMENT_GAP_DEGREES = 1.6f;
+
+// Where the GFX library puts zero degrees, which the rest of this project's
+// radial arithmetic deliberately does not assume: drawRing() uses fillArc for
+// the full 360 degree track precisely so a partial sweep never depends on it.
+// The menu's segments do depend on it, so it is named once, here. Measured
+// against the library's own scan-fill rather than guessed - fillArc puts zero
+// at three o'clock and counts clockwise, so a mark placed the way every other
+// radial mark on this panel is placed (clockwise from twelve) reaches the same
+// pixels once this offset is added.
+constexpr float T_ARC_ZERO_OFFSET_DEGREES = -90.0f;

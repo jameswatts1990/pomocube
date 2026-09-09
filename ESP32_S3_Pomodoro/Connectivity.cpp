@@ -1,0 +1,5407 @@
+#include "Connectivity.h"
+#include "FirmwareInfo.h"
+#include "Theme.h"
+
+#include <ESPmDNS.h>
+#include <esp_mac.h>
+#include <esp_system.h>
+#include <esp_wifi.h>
+#include <string.h>
+#include <time.h>
+
+namespace {
+constexpr time_t VALID_TIME = 1700000000;
+constexpr uint8_t SETUP_AP_CHANNEL = 1;
+constexpr uint8_t SETUP_AP_CLIENTS = 4;
+// Established empirically on the reference board with a standalone sketch that
+// swept one access-point factor at a time, and it is the reason
+// POMO-CUBE-SETUP was invisible to every client: at the 19.5 dBm ceiling no
+// client can demodulate the beacon, while receive continues to work perfectly.
+// The sweep's 11 dBm profile was visible where an otherwise byte-identical
+// 19.5 dBm profile was not - same channel, same 802.11 b/g/n, same open
+// security, same zeroed configuration struct, differing only in this value.
+//
+// That asymmetry - receive fine, high-power transmit corrupt - is the
+// signature of a 3V3 rail that sags under the power amplifier's transmit
+// bursts. Requesting less power keeps the burst within what the rail can hold.
+// 11 dBm is far more than enough for a setup network a phone is held beside.
+//
+// Units are quarter-dBm, matching esp_wifi_set_max_tx_power(). This is a
+// RADIO-WIDE ceiling, not per-interface, so it applies to station mode too.
+constexpr int8_t MAX_TX_POWER_QUARTER_DBM = 44;  // 11.0 dBm
+constexpr uint32_t AP_RETRY_MS = 5000;
+constexpr uint8_t WIFI_SCAN_RESULT_LIMIT = 12;
+constexpr char MANUAL_SSID_VALUE[] = "__POMO_MANUAL__";
+constexpr char CUSTOM_TIMEZONE_VALUE[] = "__POMO_TZ_CUSTOM__";
+
+// Human-readable time zones over the POSIX TZ strings configTzTime() needs.
+// Labels carry the standard-time offset - the daylight-saving rules in the
+// value move the clock on their own - and name cities rather than the
+// abbreviations, because "UTC+1 · Paris, Berlin" is answerable at setup while
+// "CET-1CEST,M3.5.0,M10.5.0/3" is not. Anything outside the list is still
+// reachable through the custom option, which takes a raw POSIX string.
+struct TimezoneChoice {
+  const char* label;
+  const char* posix;
+};
+const TimezoneChoice TIMEZONE_CHOICES[] = {
+    {"UTC-10 · Honolulu (HST)", "HST10"},
+    {"UTC-9 · Anchorage (AKST/AKDT)", "AKST9AKDT,M3.2.0,M11.1.0"},
+    {"UTC-8 · Los Angeles, Vancouver (PST/PDT)", "PST8PDT,M3.2.0,M11.1.0"},
+    {"UTC-7 · Denver, Calgary (MST/MDT)", "MST7MDT,M3.2.0,M11.1.0"},
+    {"UTC-7 · Phoenix (MST, no daylight saving)", "MST7"},
+    {"UTC-6 · Chicago, Mexico City (CST/CDT)", "CST6CDT,M3.2.0,M11.1.0"},
+    {"UTC-5 · New York, Toronto (EST/EDT)", "EST5EDT,M3.2.0,M11.1.0"},
+    {"UTC-4 · Halifax (AST/ADT)", "AST4ADT,M3.2.0,M11.1.0"},
+    {"UTC-3 · São Paulo, Buenos Aires", "<-03>3"},
+    {"UTC-1 · Cape Verde, Azores", "<-01>1"},
+    {"UTC+0 · London, Dublin, Lisbon (GMT/BST)", "GMT0BST,M3.5.0/1,M10.5.0"},
+    {"UTC+0 · UTC (no daylight saving)", "UTC0"},
+    {"UTC+1 · Paris, Berlin, Madrid, Rome (CET/CEST)",
+     "CET-1CEST,M3.5.0,M10.5.0/3"},
+    {"UTC+2 · Athens, Helsinki, Kyiv (EET/EEST)",
+     "EET-2EEST,M3.5.0/3,M10.5.0/4"},
+    {"UTC+2 · Johannesburg (SAST)", "SAST-2"},
+    {"UTC+3 · Istanbul, Moscow, Nairobi", "<+03>-3"},
+    {"UTC+4 · Dubai, Abu Dhabi", "<+04>-4"},
+    {"UTC+5 · Karachi, Tashkent", "<+05>-5"},
+    {"UTC+5:30 · Delhi, Mumbai, Colombo (IST)", "IST-5:30"},
+    {"UTC+6 · Dhaka, Almaty", "<+06>-6"},
+    {"UTC+7 · Bangkok, Jakarta, Hanoi", "<+07>-7"},
+    {"UTC+8 · Singapore, Hong Kong, Beijing, Perth", "<+08>-8"},
+    {"UTC+9 · Tokyo, Seoul", "<+09>-9"},
+    {"UTC+10 · Brisbane (AEST, no daylight saving)", "AEST-10"},
+    {"UTC+10 · Sydney, Melbourne (AEST/AEDT)",
+     "AEST-10AEDT,M10.1.0,M4.1.0/3"},
+    {"UTC+12 · Auckland (NZST/NZDT)", "NZST-12NZDT,M9.5.0,M4.1.0/3"},
+};
+// WebServer discards every request header it was not told to keep, so a header
+// the firmware means to read has to be named here first. If-None-Match is what
+// lets a browser re-validate the stylesheet in 304 bytes instead of 29 KB.
+// Accept separates a browser navigating from a program fetching - see the note
+// in requireLogin(), which is the only thing that reads it.
+const char* KEPT_HEADERS[] = {"Cookie", "If-None-Match", "Accept"};
+
+// jsonEscape() covers the JSON grammar, which is all handleLive() needs: its
+// body is served as application/json and never parsed as markup. Seeding the
+// same object into a <script> element is a different context - an activity name
+// containing </script> would close the block and run whatever followed it, and
+// activity names are typed by the owner. An escaped u003C is legal JSON that
+// parses back to '<', so it neutralises </script>, <script and <!-- at once
+// without changing the value the browser ends up with.
+String scriptJson(const String& json) {
+  String output;
+  output.reserve(json.length() + 16);
+  // Built from code points because the escape written literally in this file
+  // would be a universal character name, and the compiler would fold it back
+  // into the very '<' this exists to remove.
+  const char ESCAPED_LT[] = {0x5C, 'u', '0', '0', '3', 'C', 0};
+  for (size_t i = 0; i < json.length(); ++i) {
+    if (json[i] == '<') {
+      output += ESCAPED_LT;
+    } else {
+      output += json[i];
+    }
+  }
+  return output;
+}
+
+// The same digits the glass is showing, formatted from CoreLogic rather than
+// from a second copy of the rule - see timerDigitsText().
+String liveDigits(uint32_t seconds) {
+  char output[TIMER_DIGITS_SIZE];
+  timerDigitsText(seconds, output, sizeof(output));
+  return String(output);
+}
+
+}
+
+void Connectivity::begin(ConfigStore& config, HistoryStore& history,
+                         BoardHardware& hardware) {
+  config_ = &config;
+  history_ = &history;
+  hardware_ = &hardware;
+
+  const uint64_t chip = ESP.getEfuseMac();
+  char suffix[7];
+  snprintf(suffix, sizeof(suffix), "%06lX",
+           static_cast<unsigned long>(chip & 0xFFFFFF));
+  // First-time setup should be immediately recognizable in a phone's Wi-Fi
+  // list. The board-specific suffix is logged for diagnostics, but the setup
+  // SSID remains fixed and explicitly visible.
+  setupSsid_ = "POMO-CUBE-SETUP";
+  Serial.printf("[network] board id %s\n", suffix);
+
+  const bool hasStationCredentials = config_->data().wifiSsid[0] != '\0';
+  const bool provisioning = !config_->isSetupComplete() || !hasStationCredentials;
+  // Must precede every other Wi-Fi call: it is only read inside the core's
+  // wifiLowLevelInit(), which runs on the first WiFi.mode(). Left at the
+  // default the core keeps WIFI_STORAGE_FLASH, so every AP configuration is
+  // committed to the nvs partition and reloaded by the next boot.
+  //
+  // Note the limit: this stops new writes, it cannot clean a profile already
+  // stored. esp_wifi_init() loads the stored record before esp_wifi_set_storage()
+  // is reached, and WiFi.mode(WIFI_AP) below starts the AP from it - so for the
+  // ~150 ms until startSetupAccessPoint() applies the real configuration, the
+  // device briefly beacons whatever SSID was last persisted. Harmless, but it
+  // is why an existing bad record needs an explicit erase, not just this call.
+  WiFi.persistent(false);
+  registerWifiEvents();
+
+  // Must precede the first WiFi.mode() that raises STA. WiFiGeneric::mode()
+  // applies the stored hostname to the station netif only on the edge where
+  // STA is newly enabled, so this same call placed later - next to
+  // WiFi.begin(), say - is a silent no-op for the rest of the session.
+  //
+  // This is the DHCP client hostname, a different namespace from the mDNS name
+  // MDNS.begin() claims below. Sharing one string gives a router-published
+  // name reachable over ordinary unicast DNS, which still resolves on the
+  // networks where multicast .local does not: a separate IoT VLAN, a Windows
+  // connection classified Public, or Android Private DNS pinned to DoT.
+  WiFi.setHostname(POMO_MDNS_HOSTNAME);
+
+  WiFi.mode(provisioning ? WIFI_AP : WIFI_STA);
+  applyRadioPowerPolicy();
+  // Transmit power is deliberately not set here. WiFi.setTxPower() returns
+  // false unless STA_STARTED_BIT or AP_STARTED_BIT is already set, and its
+  // warning is compiled out at Core Debug Level = None, so a call this early
+  // is a silent no-op. It is applied, and checked, once the AP is running.
+  delay(150);  // Allow the S3 radio to settle before starting its beacon.
+  if (provisioning) {
+    startSetupAccessPoint();
+  } else {
+    connectStation();
+  }
+
+  // Off, because loop() now calls handleClient() several times per pass and
+  // each idle call would otherwise sleep a millisecond inside the server. The
+  // sketch's own loop already yields; this one is pure cost on a device that is
+  // driving a display between requests.
+  server_.enableDelay(false);
+  server_.collectHeaders(KEPT_HEADERS, sizeof(KEPT_HEADERS) / sizeof(KEPT_HEADERS[0]));
+  configureRoutes();
+  server_.begin();
+}
+
+void Connectivity::registerWifiEvents() {
+  if (wifiEventsRegistered_) return;
+  wifiEventsRegistered_ = true;
+  // Liveness is NOT tracked here. WiFi.AP.started() reads ESP_NETIF_STARTED_BIT,
+  // which the core maintains synchronously in the system event task, so it is
+  // both simpler and more timely than anything this handler could latch from
+  // the user event queue. This handler exists only to count probe requests.
+  WiFi.onEvent(
+      [this](arduino_event_id_t event, arduino_event_info_t info) {
+        (void)info;
+        // Counted only. Never log per event: the user event queue is bounded
+        // and its producer blocks, so printing here would stall the system
+        // event loop under a burst of scanning phones.
+        if (event == ARDUINO_EVENT_WIFI_AP_PROBEREQRECVED) ++probeRequests_;
+      },
+      ARDUINO_EVENT_WIFI_AP_PROBEREQRECVED);
+  // The reason a station attempt failed is only available here, and it is the
+  // whole difference between "that password was not accepted" and "that network
+  // was not found" - which is the difference between a useful setup step and
+  // one that shrugs. Two stores and nothing else, for the same reason as above.
+  WiFi.onEvent(
+      [this](arduino_event_id_t event, arduino_event_info_t info) {
+        (void)event;
+        trialDisconnectReason_ = info.wifi_sta_disconnected.reason;
+        trialDisconnected_ = true;
+      },
+      ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+}
+
+bool Connectivity::startSetupAccessPoint() {
+  lastApAttempt_ = millis();
+
+  auto step = [](const char* call, esp_err_t err) -> bool {
+    if (err != ESP_OK) {
+      Serial.printf("[network] %-30s -> %s (%d)\n", call,
+                    esp_err_to_name(err), static_cast<int>(err));
+    }
+    return err == ESP_OK;
+  };
+
+  // WiFi.softAPdisconnect() is deliberately never called. In this core it is
+  // APClass::clear(), which calls begin() first - starting the very AP it was
+  // asked to stop - and then writes an all-zero wifi_config_t with channel 1,
+  // i.e. a nameless BSS (AP.cpp: clear()).
+  //
+  // Keep the station bit if a station connection is already up, so the
+  // recovery path gets AP+STA rather than dropping the station.
+  const wifi_mode_t currentMode = WiFi.getMode();
+  const wifi_mode_t targetMode =
+      (currentMode & WIFI_MODE_STA) ? WIFI_AP_STA : WIFI_AP;
+  if (currentMode != targetMode && !WiFi.mode(targetMode)) {
+    Serial.println("[network] setup AP failed: could not enter AP mode");
+    apReady_ = false;
+    return false;
+  }
+
+  const IPAddress address(192, 168, 4, 1);
+  const IPAddress subnet(255, 255, 255, 0);
+  const bool configured = WiFi.softAPConfig(address, address, subnet);
+
+  // Built by hand rather than via WiFi.softAP(). The core DOES memset its
+  // wifi_config_t, so that is not the reason. The reason is that softAP()
+  // compares the requested configuration against the current one and skips
+  // esp_wifi_set_config() entirely when they match - and that comparison
+  // examines neither ssid_len nor beacon_interval, so it can decide "no change
+  // needed" while those two fields are in fact wrong. Writing the struct
+  // directly always applies it.
+  wifi_config_t conf;
+  memset(&conf, 0, sizeof(conf));
+  const char* password = config_->data().setupPassword;
+  const size_t ssidLength = strnlen(setupSsid_.c_str(), sizeof(conf.ap.ssid));
+  memcpy(conf.ap.ssid, setupSsid_.c_str(), ssidLength);
+  conf.ap.ssid_len = static_cast<uint8_t>(ssidLength);
+  conf.ap.channel = SETUP_AP_CHANNEL;
+  conf.ap.ssid_hidden = 0;
+  conf.ap.max_connection = SETUP_AP_CLIENTS;
+  conf.ap.beacon_interval = 100;
+  conf.ap.ftm_responder = false;
+  if (password != nullptr && strlen(password) >= 8) {
+    strncpy(reinterpret_cast<char*>(conf.ap.password), password,
+            sizeof(conf.ap.password) - 1);
+    conf.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    conf.ap.pairwise_cipher = WIFI_CIPHER_TYPE_CCMP;
+  } else {
+    conf.ap.authmode = WIFI_AUTH_OPEN;
+    // pairwise_cipher is left at 0. WIFI_CIPHER_TYPE_NONE is not a legal value
+    // here - the driver treats anything below TKIP as invalid and substitutes
+    // its own default - and it is unused for an open network anyway.
+  }
+  // Every remaining field stays zero on purpose. Those are exactly the fields
+  // the core's own APClass::create() leaves zero, and WiFi.softAP() works, so
+  // the driver is substituting its documented defaults. Do not "fix" them.
+  const bool configWritten =
+      step("esp_wifi_set_config(AP)", esp_wifi_set_config(WIFI_IF_AP, &conf));
+
+  // Protocol and bandwidth after the configuration, never before it.
+  step("esp_wifi_set_protocol(AP)",
+       esp_wifi_set_protocol(WIFI_IF_AP, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G |
+                                             WIFI_PROTOCOL_11N));
+  step("esp_wifi_set_bandwidth(AP)",
+       esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20));
+  // Restated through the policy rather than set here, so the AP and the
+  // station cannot end up under two different owners of the same register.
+  applyRadioPowerPolicy();
+  step("esp_wifi_set_max_tx_power",
+       esp_wifi_set_max_tx_power(MAX_TX_POWER_QUARTER_DBM));
+  // Deliver AP_PROBEREQRECVED, which IDF masks by default. A rising probe
+  // count proves clients are finding the channel and we hear them.
+  step("esp_wifi_set_event_mask", esp_wifi_set_event_mask(WIFI_EVENT_MASK_NONE));
+
+  // Readiness is deliberately NOT a conjunction of readback assertions. The
+  // driver is documented to normalise several of these fields - it overwrites
+  // the AP channel outright in AP+STA mode, and treats ssid_len as an optional
+  // input - so asserting them would declare a perfectly good, beaconing AP
+  // "failed", withhold the captive portal, and retry forever. Mismatches are
+  // reported as warnings; only a failed write or a stopped interface is fatal.
+  apReady_ = configured && configWritten && WiFi.AP.started();
+
+  wifi_config_t actual;
+  memset(&actual, 0, sizeof(actual));
+  if (esp_wifi_get_config(WIFI_IF_AP, &actual) == ESP_OK) {
+    if (actual.ap.ssid_hidden != 0) {
+      Serial.println("[network] WARNING: driver reports the AP as hidden");
+    }
+    if (actual.ap.ssid_len != ssidLength ||
+        memcmp(actual.ap.ssid, setupSsid_.c_str(), ssidLength) != 0) {
+      Serial.printf("[network] WARNING: driver SSID readback differs "
+                    "(len %u vs %u)\n",
+                    static_cast<unsigned>(actual.ap.ssid_len),
+                    static_cast<unsigned>(ssidLength));
+    }
+    if (actual.ap.channel != SETUP_AP_CHANNEL) {
+      Serial.printf("[network] note: driver moved the AP to channel %u "
+                    "(expected in AP+STA mode)\n",
+                    static_cast<unsigned>(actual.ap.channel));
+    }
+  }
+
+  uint8_t protocols = 0;
+  if (esp_wifi_get_protocol(WIFI_IF_AP, &protocols) == ESP_OK) {
+    Serial.printf("[network] radio protocol 0x%02X bandwidth HT20 tx %d.%02d "
+                  "dBm\n",
+                  protocols, MAX_TX_POWER_QUARTER_DBM / 4,
+                  (MAX_TX_POWER_QUARTER_DBM % 4) * 25);
+  }
+
+  if (apReady_) {
+    // The portal follows the AP being up, not the readback matching.
+    dns_.stop();
+    dns_.start(53, "*", WiFi.softAPIP());
+    Serial.printf("[network] visible setup AP %s at %s (clients %u)\n",
+                  setupSsid_.c_str(), WiFi.softAPIP().toString().c_str(),
+                  SETUP_AP_CLIENTS);
+  } else {
+    Serial.printf("[network] setup AP failed (ip=%d cfg=%d started=%d); "
+                  "retrying\n",
+                  configured, configWritten, WiFi.AP.started() ? 1 : 0);
+  }
+  return apReady_;
+}
+
+// Whether the radio may doze between beacons, and the one place that decides
+// it. Continuous receive costs the better part of 100 mA - more than every
+// other part of the cube put together - and the whole of that was being spent
+// to shave a beacon interval off the latency of a settings page.
+//
+// Modem sleep is refused in exactly the cases where someone is waiting on the
+// radio and would feel it:
+//
+//   - the setup access point, where a phone is being provisioned and every
+//     pause reads as the cube having failed to come up;
+//   - a scan in flight, which is slower and less reliable when the receiver is
+//     not listening continuously;
+//   - a station that has not associated yet, where sleep would slow the very
+//     handshake being waited on.
+//
+// Everywhere else - which is the steady state, and so nearly all of the cube's
+// life - the cost is up to one DTIM interval of inbound latency, some hundreds
+// of milliseconds against a dashboard that polls every five seconds.
+void Connectivity::applyRadioPowerPolicy() {
+  const wifi_mode_t mode = WiFi.getMode();
+  const bool accessPointUp = (mode & WIFI_MODE_AP) != 0;
+  const bool stationUp = (mode & WIFI_MODE_STA) != 0;
+  const bool scanning = WiFi.scanComplete() == WIFI_SCAN_RUNNING;
+  const bool mayDoze =
+      stationUp && !accessPointUp && !scanning && WiFi.isConnected();
+  const wifi_ps_type_t wanted = mayDoze ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE;
+  if (radioPowerSaveApplied_ && wanted == radioPowerSave_) return;
+
+  // WiFi.setSleep() rather than esp_wifi_set_ps() alone: the core caches the
+  // setting and reapplies it across mode changes, so going behind it would
+  // leave the two disagreeing about what the radio is doing.
+  WiFi.setSleep(wanted);
+  radioPowerSave_ = wanted;
+  radioPowerSaveApplied_ = true;
+  Serial.printf("[network] radio power save -> %s\n",
+                mayDoze ? "modem sleep" : "continuous");
+}
+
+void Connectivity::connectStation() {
+  const DeviceConfig& c = config_->data();
+  if (c.wifiSsid[0] == '\0') return;
+  // Add the station bit; never clear the AP bit. Deriving the mode from
+  // apReady_ used to destroy the recovery access point one statement after
+  // startSetupAccessPoint() had raised it, because that path calls this
+  // function immediately afterwards and apReady_ can still be false.
+  const wifi_mode_t currentMode = WiFi.getMode();
+  const wifi_mode_t requiredMode =
+      static_cast<wifi_mode_t>(currentMode | WIFI_MODE_STA);
+  if (currentMode != requiredMode) {
+    WiFi.mode(requiredMode);
+  }
+  applyRadioPowerPolicy();
+  WiFi.begin(c.wifiSsid, c.wifiPassword);
+  // Reassert the ceiling: it is reset when the radio restarts, and the rail
+  // that cannot sustain a full-power beacon cannot sustain full-power station
+  // traffic either.
+  const esp_err_t powerResult =
+      esp_wifi_set_max_tx_power(MAX_TX_POWER_QUARTER_DBM);
+  if (powerResult != ESP_OK) {
+    Serial.printf("[network] esp_wifi_set_max_tx_power -> %s (%d)\n",
+                  esp_err_to_name(powerResult), static_cast<int>(powerResult));
+  }
+  lastWifiAttempt_ = millis();
+  ntpStarted_ = false;
+  Serial.printf("[network] connecting to %s\n", c.wifiSsid);
+}
+
+void Connectivity::beginWifiScan() {
+  if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
+
+  // Scanning requires the station interface. Add it without clearing AP mode,
+  // otherwise the phone loading setup would be disconnected before results
+  // arrive. The scan itself is asynchronous and uses a shorter per-channel
+  // dwell to minimise pauses in captive-portal traffic.
+  const wifi_mode_t currentMode = WiFi.getMode();
+  if (!(currentMode & WIFI_MODE_STA)) {
+    const wifi_mode_t scanMode =
+        static_cast<wifi_mode_t>(currentMode | WIFI_MODE_STA);
+    if (!WiFi.mode(scanMode)) {
+      Serial.println("[network] Wi-Fi scan could not enable station mode");
+      return;
+    }
+    applyRadioPowerPolicy();
+    esp_wifi_set_max_tx_power(MAX_TX_POWER_QUARTER_DBM);
+  }
+
+  WiFi.scanDelete();
+  const int result = WiFi.scanNetworks(true, true, false, 120);
+  Serial.printf("[network] nearby Wi-Fi scan %s\n",
+                result == WIFI_SCAN_RUNNING ? "started" : "failed to start");
+}
+
+String Connectivity::wifiScanOptions() const {
+  const int count = WiFi.scanComplete();
+  String options;
+  options.reserve(1400);
+  bool currentSeen = false;
+  uint8_t shown = 0;
+
+  for (int i = 0; i < count && shown < WIFI_SCAN_RESULT_LIMIT; ++i) {
+    const String ssid = WiFi.SSID(i);
+    if (ssid.length() == 0) continue;  // Hidden networks use the manual option.
+
+    bool duplicate = false;
+    for (int previous = 0; previous < i; ++previous) {
+      if (WiFi.SSID(previous) == ssid) {
+        duplicate = true;
+        break;
+      }
+    }
+    if (duplicate) continue;
+
+    const bool selected =
+        ssid == String(config_->data().wifiSsid);
+    currentSeen = currentSeen || selected;
+    options += "<option value='" + htmlEscape(ssid) + "'";
+    if (selected) options += " selected";
+    // Name only. Signal strength, channel and encryption told nobody picking
+    // their own home network anything they did not already know, and on a
+    // phone they pushed the name itself off the end of the option.
+    options += ">" + htmlEscape(ssid) + "</option>";
+    ++shown;
+  }
+
+  const String current = config_->data().wifiSsid;
+  if (current.length() && !currentSeen) {
+    options = "<option value='" + htmlEscape(current) +
+              "' selected>" + htmlEscape(current) +
+              " · saved network</option>" + options;
+  }
+  options += "<option value='" + String(MANUAL_SSID_VALUE) + "'>";
+  options += shown ? "Hidden or other network…" : "No networks found — enter manually";
+  options += "</option>";
+  return options;
+}
+
+void Connectivity::loop(uint32_t now) {
+  // Must be set before handleClient() dispatches: request handlers stamp
+  // lastRequestAt_ from this, so that both it and AppController's idle timers
+  // are measured against the same value of now.
+  loopNow_ = now;
+  if (apReady_) dns_.processNextRequest();
+  // handleClient() advances one step of one connection per call - accept, then
+  // parse and answer, then close - and it accepts a single connection at a
+  // time. Called once per pass it spread each request across three turns of a
+  // loop that is also rendering to the glass, and a browser opens several
+  // connections for one page. Four passes recovers most of that latency.
+  //
+  // Budgeted rather than fixed, because handleClient() is not always cheap:
+  // the pass that answers a request runs the whole handler inside it. Two
+  // milliseconds is the ceiling, so a slow client can never hold the display.
+  const uint32_t serviceStart = millis();
+  for (uint8_t pass = 0; pass < 4; ++pass) {
+    server_.handleClient();
+    if (elapsedMs(millis(), serviceStart, 2)) break;
+  }
+  updateWifiTrial(now);
+  updateNetworkLifecycle(now);
+  // Sampled rather than event-driven. Association is the transition that
+  // matters here and it changes no Wi-Fi mode, so none of the call sites above
+  // would ever see it; a once-a-second check costs two cached reads and cannot
+  // miss an edge the way a handler registered on the wrong event would.
+  if (elapsedMs(now, lastRadioPolicyAt_, 1000)) {
+    lastRadioPolicyAt_ = now;
+    applyRadioPowerPolicy();
+  }
+  updateMdns();
+  if (wifiConnected() && !ntpStarted_) syncTimeNow();
+  // The second history pass that used to run here is gone with the age limit.
+  // It existed because a prune needs to know the date, so it could not be done
+  // at boot before NTP had answered; a repair only needs the checksums, and
+  // HistoryStore::begin() has already done it.
+}
+
+void Connectivity::stopSetupAccessPoint() {
+  if (!apReady_ && !WiFi.AP.started()) return;
+  dns_.stop();
+  // Re-mask probe requests: they are wanted only while provisioning.
+  esp_wifi_set_event_mask(WIFI_EVENT_MASK_AP_PROBEREQRECVED);
+  // WiFi.AP.end() stops just the soft-AP interface. Neither
+  // WiFi.softAPdisconnect() (which starts the AP and writes a nameless
+  // channel-1 profile) nor clearing the AP bit from the mode is right: on an
+  // AP-only device the latter computes WIFI_MODE_NULL, which de-initialises
+  // the entire Wi-Fi stack rather than one interface.
+  WiFi.AP.end();
+  apReady_ = false;
+  Serial.println("[network] setup AP stopped");
+}
+
+void Connectivity::scheduleStationTransition(uint32_t delayMs) {
+  stationTransitionAt_ = millis() + delayMs;
+  Serial.printf("[network] station transition scheduled in %lu ms\n",
+                static_cast<unsigned long>(delayMs));
+}
+
+void Connectivity::updateNetworkLifecycle(uint32_t now) {
+  const bool hasCredentials = config_->data().wifiSsid[0] != '\0';
+  const bool provisioning = !config_->isSetupComplete() || !hasCredentials;
+
+  if (stationTransitionAt_ != 0 &&
+      static_cast<int32_t>(now - stationTransitionAt_) >= 0) {
+    stationTransitionAt_ = 0;
+    stopSetupAccessPoint();
+    WiFi.disconnect();
+    if (hasCredentials) {
+      WiFi.mode(WIFI_STA);
+      connectStation();
+    } else {
+      // startSetupAccessPoint() selects and applies the mode itself. A
+      // WiFi.mode() call here risks an extra deinit/init cycle of the radio.
+      startSetupAccessPoint();
+    }
+    return;
+  }
+
+  if (provisioning) {
+    // apReady_ alone is not liveness: it only records that configuration was
+    // accepted. Require the driver's own AP_START, still unrevoked by AP_STOP.
+    if (!accessPointLive() && elapsedMs(now, lastApAttempt_, AP_RETRY_MS)) {
+      startSetupAccessPoint();
+    } else if (accessPointLive() && elapsedMs(now, lastProbeReport_, 15000)) {
+      lastProbeReport_ = now;
+      const uint32_t probes = probeRequests_;
+      if (probes != reportedProbeRequests_) {
+        reportedProbeRequests_ = probes;
+        Serial.printf("[network] setup AP probe requests seen: %lu\n",
+                      static_cast<unsigned long>(probes));
+      }
+    }
+    return;
+  }
+
+  // On-device onboarding can complete without a browser callback. If Wi-Fi
+  // credentials were entered earlier, make the same delayed clean transition.
+  if (apReady_ && lastWifiAttempt_ == 0 && stationTransitionAt_ == 0) {
+    scheduleStationTransition();
+    return;
+  }
+
+  if (wifiConnected()) {
+    if (apReady_) {
+      stopSetupAccessPoint();
+      WiFi.mode(WIFI_STA);
+    }
+    return;
+  }
+
+  if (elapsedMs(now, lastWifiAttempt_, 30000)) {
+    // Recovery only: make the setup AP available while station retries continue.
+    if (!accessPointLive()) {
+      // startSetupAccessPoint() preserves the station bit, giving AP+STA here.
+      startSetupAccessPoint();
+    }
+    connectStation();
+  }
+}
+
+void Connectivity::updateMdns() {
+  if (wifiConnected() && !mdnsStarted_) {
+    mdnsStarted_ = MDNS.begin(POMO_MDNS_HOSTNAME);
+    if (mdnsStarted_) {
+      MDNS.addService("http", "tcp", 80);
+      MDNS.addServiceTxt("http", "tcp", "version", POMO_FIRMWARE_VERSION);
+      Serial.printf("[network] dashboard http://%s.local/\n", POMO_MDNS_HOSTNAME);
+    } else {
+      Serial.println("[network] mDNS start failed; dashboard remains available by IP");
+    }
+  } else if (!wifiConnected() && mdnsStarted_) {
+    MDNS.end();
+    mdnsStarted_ = false;
+  }
+}
+
+bool Connectivity::timeValid() const { return time(nullptr) >= VALID_TIME; }
+
+// Returns whether the request could even be made. It cannot be: the answer
+// arrives from the network some seconds later, so "did the clock change" is not
+// knowable here - but "there is no network to ask" is, and that was the case
+// the button used to swallow in silence.
+bool Connectivity::syncTimeNow() {
+  if (!wifiConnected()) return false;
+  configTzTime(config_->data().timezone, "pool.ntp.org", "time.cloudflare.com");
+  ntpStarted_ = true;
+  Serial.println("[time] NTP synchronisation requested");
+  return true;
+}
+
+String Connectivity::timeText() const {
+  if (!timeValid()) return "--:--";
+  time_t now = time(nullptr);
+  struct tm local{};
+  localtime_r(&now, &local);
+  char output[6];
+  strftime(output, sizeof(output), "%H:%M", &local);
+  return String(output);
+}
+
+// A past moment written out in full, which the two above are not: they describe
+// now, for a glass that has no room for the year. This one dates an export the
+// owner may have taken months ago, so it says which day it was and not just
+// which weekday.
+String Connectivity::stampText(time_t when) const {
+  if (when <= 0) return "an unknown time";
+  struct tm local{};
+  localtime_r(&when, &local);
+  char output[32];
+  strftime(output, sizeof(output), "%d %b %Y at %H:%M", &local);
+  return String(output);
+}
+
+String Connectivity::dateText() const {
+  if (!timeValid()) return "SYNC REQUIRED";
+  time_t now = time(nullptr);
+  struct tm local{};
+  localtime_r(&now, &local);
+  char output[24];
+  strftime(output, sizeof(output), "%a %d %b", &local);
+  return String(output);
+}
+
+String Connectivity::stationIp() const {
+  return wifiConnected() ? WiFi.localIP().toString() : "offline";
+}
+
+String Connectivity::setupPassword() const {
+  return config_ ? String(config_->data().setupPassword) : String();
+}
+
+String Connectivity::randomToken() const {
+  char token[33];
+  for (uint8_t i = 0; i < 4; ++i) {
+    snprintf(token + i * 8, 9, "%08lX", static_cast<unsigned long>(esp_random()));
+  }
+  token[32] = '\0';
+  return String(token);
+}
+
+bool Connectivity::authenticated(bool countsAsActivity) {
+  if (!server_.hasHeader("Cookie")) return false;
+  const String cookie = server_.header("Cookie");
+  // Parse the sid value out rather than substring-matching the whole header:
+  // a bare indexOf("sid=" + token) also matches a cookie named xsid, and any
+  // other cookie whose value happens to contain the token.
+  for (int at = cookie.indexOf("sid="); at >= 0;
+       at = cookie.indexOf("sid=", at + 4)) {
+    if (at > 0) {
+      const char previous = cookie.charAt(at - 1);
+      if (previous != ' ' && previous != ';') continue;
+    }
+    int end = cookie.indexOf(';', at);
+    if (end < 0) end = cookie.length();
+    String value = cookie.substring(at + 4, end);
+    value.trim();
+    if (value.length() == 0) continue;
+    for (uint8_t slot = 0; slot < SESSION_SLOTS; ++slot) {
+      if (sessions_[slot].length() == 0 || sessions_[slot] != value) continue;
+      // Only authenticated traffic defers deep sleep, so an unauthenticated
+      // scanner on the LAN cannot hold the cube awake - and the dashboard's own
+      // background poll opts out, or an open tab would do exactly that.
+      if (countsAsActivity) lastRequestAt_ = loopNow_;
+      return true;
+    }
+  }
+  return false;
+}
+
+void Connectivity::requireLogin(bool invalidPin) {
+  // Latched only when a document was asked for, and latched before the page is
+  // built rather than after it is sent: sendPage() streams, so "the browser is
+  // being asked for the PIN" is true from here on whatever the socket then does
+  // with it. Onboarding waits on this - see the note on browserReachedPin().
+  //
+  // The Accept test is the whole difference between waiting for the owner and
+  // waiting for their phone. The captive DNS answers every name with the cube's
+  // own address, so association is immediately followed by whatever background
+  // traffic the phone had queued - a push poll, a clock sync, an app checking
+  // in - and all of it lands here, on the catch-all, and is answered with the
+  // sign-in page. Latching on that would advance the glass off the password
+  // exactly as association used to, only less predictably. A browser opening a
+  // page asks for text/html; probe and API traffic asks for */* or JSON.
+  if (server_.header("Accept").indexOf("text/html") >= 0) {
+    pinPromptServed_ = true;
+  }
+  String body = "<main class='login'><div class='login-mark' aria-hidden='true'><span></span></div>"
+                "<p class='eyebrow'>Pomo Cube</p><h1>Your focus, in view.</h1>"
+                "<p class='lede'>Enter the six-digit PIN shown on your cube to open your private dashboard.</p>"
+                "<form method='post' action='/login'>";
+  // Above the field and announced. It used to sit below the input, after the
+  // autofocus had already moved past it, so a screen-reader owner heard the
+  // form again with no word of why they were back on it. aria-describedby ties
+  // it to the field, so it is read as part of the field it is about.
+  if (invalidPin) {
+    body += "<p class='error' id='pin-error' role='alert'>That PIN did not match. Try again.</p>";
+  }
+  body += "<label>Device PIN<input name='pin' inputmode='numeric' pattern='[0-9]{6}' "
+          "maxlength='6' autocomplete='off' required autofocus";
+  if (invalidPin) body += " aria-invalid='true' aria-describedby='pin-error'";
+  body += "></label>"
+          "<button>Open dashboard <span aria-hidden='true'>&rarr;</span></button></form>"
+          // The PIN is only ever on the cube, and someone reaching this page
+          // after a regeneration has no way to know that.
+          "<p class='privacy-note'>The PIN is shown on the cube itself: long-press "
+          "the glass and scroll to <b>Device PIN</b>. Your focus data stays on this device.</p></main>";
+  server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  // Captive assistants frequently suppress or retry a 401 response. This is
+  // application-level PIN authentication, so a normal HTML 200 is appropriate.
+  sendPage(200, "Sign in", body);
+}
+
+void Connectivity::handleLogin() {
+  if (server_.arg("pin") != config_->data().devicePin) {
+    requireLogin(true);
+    return;
+  }
+  const String token = randomToken();
+  browserSignedIn_ = true;
+  sessions_[nextSessionSlot_] = token;
+  nextSessionSlot_ = (nextSessionSlot_ + 1) % SESSION_SLOTS;
+  lastRequestAt_ = loopNow_;
+  // Max-Age keeps the session across a browser restart; without it this is a
+  // session cookie and the PIN has to be re-entered every time the browser is
+  // closed, which is the opposite of a dashboard you leave bookmarked.
+  // SameSite=Lax rather than Strict so following a link into the dashboard
+  // from another app still arrives signed in.
+  server_.sendHeader("Set-Cookie",
+                     "sid=" + token + "; Path=/; Max-Age=" +
+                         String(SESSION_MAX_AGE_SECONDS) +
+                         "; HttpOnly; SameSite=Lax");
+  server_.sendHeader("Location", config_->isSetupComplete() ? "/" : "/setup");
+  server_.send(303);
+}
+
+void Connectivity::handleCaptiveProbe() {
+  if (config_->isSetupComplete() && wifiConnected()) {
+    server_.send(204);
+    return;
+  }
+  server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server_.sendHeader("Location", "http://192.168.4.1/", true);
+  server_.send(302, "text/plain", "Open Pomo Cube setup");
+}
+
+String Connectivity::navigation(const String& path) {
+  struct Tab {
+    const char* href;
+    const char* icon;
+    const char* label;
+  };
+  static const Tab TABS[] = {{"/", "&#9675;", "Today"},
+                             {"/history", "&#8599;", "History"},
+                             {"/sides", "&#9635;", "Sides"},
+                             {"/status", "&#9679;", "Device"},
+                             {"/config", "&#9881;", "Settings"},
+                             // Last, and a question mark rather than a shape:
+                             // the other five name a place in the app and this
+                             // one names a question about the cube, so it reads
+                             // as the odd tab out on purpose.
+                             {"/help", "?", "Help"}};
+  String nav = "<header class='topbar'><a class='brand' href='/' aria-label='Pomo Cube home'>"
+               "<span class='brand-mark' aria-hidden='true'></span><span>Pomo</span></a>"
+               "<nav aria-label='Primary'>";
+  for (const Tab& tab : TABS) {
+    // Exact match only. "/" is a prefix of every path, and /config carries a
+    // ?cal= notice, so a startsWith test would light two tabs at once.
+    const bool current = path == tab.href;
+    nav += "<a href='";
+    nav += tab.href;
+    nav += "'";
+    if (current) nav += " aria-current='page'";
+    // The glyphs are ornament beside the word they sit next to. Left exposed a
+    // screen reader read the tab bar as "white circle Today, north east arrow
+    // History, black circle Device, gear Settings".
+    nav += "><span class='nav-icon' aria-hidden='true'>";
+    nav += tab.icon;
+    nav += "</span>";
+    nav += tab.label;
+    nav += "</a>";
+  }
+  return nav + "</nav></header>";
+}
+
+// ---------------------------------------------------------------------------
+// The stylesheet
+// ---------------------------------------------------------------------------
+// Served from /style.css rather than inlined in every page, and that is a
+// memory decision before it is a bandwidth one.
+//
+// Inlined, a page was one String holding the whole ~29 KB sheet plus its own
+// body, and assembling it needed a contiguous block of about 45 KB while the
+// body, a full copy of the body, and the old buffer were all still live. This
+// board reports no PSRAM (README), so that block comes out of internal SRAM
+// with 57,600 B already gone to the canvas. Settings and Help were the two
+// bodies large enough to lose that bet.
+//
+// They lost it silently, which is the part worth remembering. Arduino's String
+// operator+ invalidates the entire accumulated temporary when a reallocation
+// fails, so `body + "<footer>..."` did not truncate - it became empty, taking
+// the body and the first half of the footer with it, and the owner was served a
+// page reading only "Read at 14:32". Nothing was logged. The shell below is
+// assembled with += for that reason: a failure there drops one fragment rather
+// than the document.
+//
+// Out of the page, the sheet is also cacheable, which is the speed half. It was
+// re-sent in full on every request to a server that accepts one connection at a
+// time.
+static const char STYLESHEET[] =
+         // --------------------------------------------------------------
+         // The palette, declared once for both appearances
+         // --------------------------------------------------------------
+         // Light is the base and dark is a token override, so a colour added
+         // here has to be given a value on both grounds or it is visibly
+         // missing on one of them - which is the check the previous single
+         // block could not perform.
+         //
+         // Three groups. The first four - paper, ink, surface, muted - SWAP:
+         // --ink is "text on the current ground" and --paper is that ground,
+         // so anything already written in terms of them inverts for free.
+         // --ink-ground and --veil never move, because the hero card, the live
+         // panel and the dimming veil are dark by structure rather than by
+         // preference (DESIGN.md 2) and a light hero card is not this product.
+         // --on-invert is the text on anything filled with --ink, which is the
+         // one pairing that cannot be expressed by the swap alone.
+         ":root{color-scheme:light;--paper:#f3f1eb;--surface:#fbfaf6;--ink:#141916;--muted:#525952;"
+         "--line:#dedfd8;--lime:#dfff72;--lilac:#d8d0ff;--coral:#ff826d;--mint:#c9efe1;"
+         "--ink-ground:#141916;--veil:#141916;--on-invert:#fff;--brand-disc:#141916;"
+         "--card-bg:rgba(251,250,246,.86);--card-line:rgba(20,25,22,.07);"
+         "--card-lift:rgba(255,255,255,.7);--bloom-1:rgba(216,208,255,.5);"
+         "--bloom-2:rgba(201,239,225,.65);--field-bg:#fff;--field-line:#d5d8d1;"
+         "--hover-bg:#fff;--label:#4f5650;--inset:#f0efe9;--track:#e4e5df;"
+         "--step-track:#dcddd7;--dash:#cdd0c8;--chip-bg:#e7e9e3;--chip-ink:#4e554f;"
+         "--legacy:#f6f4ee;--halo:rgba(20,25,22,.08);--navbar:rgba(20,25,22,.94);"
+         "--shadow:0 18px 48px rgba(26,34,29,.08);--radius:24px}"
+         // The dark ground is T_INK - the same value the cube's timer has
+         // always used - so the two surfaces agree on what "dark" is, and the
+         // blooms and card lifts come right down: at their paper strengths a
+         // pale disc on near-black reads as a light leak rather than as depth.
+         "html[data-theme=dark]{color-scheme:dark;--paper:#141916;--surface:#212821;"
+         "--ink:#f3f1eb;--muted:#aeb6af;--line:#2b322d;--on-invert:#141916;"
+         "--brand-disc:#2b322d;--card-bg:rgba(33,40,33,.66);"
+         "--card-line:rgba(255,255,255,.07);--card-lift:rgba(255,255,255,.03);"
+         "--bloom-1:rgba(216,208,255,.13);--bloom-2:rgba(201,239,225,.11);"
+         "--field-bg:#212821;--field-line:#39413a;--hover-bg:#212821;--label:#aeb6af;"
+         "--inset:#1b211d;--track:#2b322d;--step-track:#2b322d;--dash:#39413a;"
+         "--chip-bg:#262d27;--chip-ink:#aeb6af;--legacy:#1b211d;"
+         "--halo:rgba(243,241,235,.12);--navbar:rgba(33,40,33,.95);"
+         "--shadow:0 18px 48px rgba(0,0,0,.5)}"
+         "*{box-sizing:border-box}html{background:var(--paper);scroll-behavior:smooth}"
+         "body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 ui-rounded,'SF Pro Rounded','Avenir Next',Avenir,system-ui,sans-serif;-webkit-font-smoothing:antialiased}"
+         "body:before{content:'';position:fixed;z-index:-1;inset:-20vh -20vw auto;height:55vh;background:radial-gradient(circle at 80% 20%,var(--bloom-1),transparent 45%),radial-gradient(circle at 15% 10%,var(--bloom-2),transparent 40%)}"
+         "h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2rem,9vw,4rem);line-height:.98;letter-spacing:-.055em;margin-bottom:18px}"
+         "h2{font-size:1.35rem;letter-spacing:-.03em;margin:34px 0 14px}h3{font-size:1rem;margin:24px 0 10px}"
+         "a{color:inherit;text-underline-offset:3px}.lede{font-size:1.05rem;color:var(--muted);max-width:35rem}"
+         ".eyebrow{margin-bottom:10px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}"
+         ".topbar{height:68px;display:flex;align-items:center;justify-content:space-between;max-width:1120px;margin:auto;padding:10px 22px}"
+         ".brand{display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:800;text-decoration:none;letter-spacing:-.03em}"
+         ".brand-mark{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 3px rgba(223,255,114,.5)}"
+         ".brand-mark:after{content:\"\";width:10px;height:10px;border:3px solid var(--lime);border-radius:50%;border-top-color:transparent}"
+         "nav{display:flex;gap:4px}nav a{display:flex;align-items:center;gap:7px;padding:9px 12px;border-radius:999px;color:var(--muted);font-size:.84rem;font-weight:700;text-decoration:none}nav a:hover{background:var(--hover-bg);color:var(--ink)}.nav-icon{font-size:.9em}"
+         // The tab you are on, marked by fill rather than by colour alone so it
+         // survives a greyscale render and a colour-blind reader.
+         "nav a[aria-current=page]{background:var(--ink);color:var(--on-invert)}"
+         "main{width:min(100%,1040px);margin:auto;padding:34px 18px 110px}.page-intro{margin-bottom:28px}.page-intro h1{margin-bottom:10px}"
+         ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
+         "article,section,form{border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift);padding:20px;margin:12px 0}"
+         ".grid article{margin:0;min-width:0}.grid article b,article> b{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}"
+         "strong{display:block;margin-top:8px;font-size:1.45rem;line-height:1.1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
+         // ------------------------------------------------------------------
+         // The bottom of a card is the card's own padding
+         // ------------------------------------------------------------------
+         // Nothing inside a card adds to it. Between siblings a bottom margin
+         // is doing work and collapses to the larger of the pair, so removing
+         // it at the TAIL costs nothing: there is no sibling below to be
+         // separated from, only the padding, which the margin then pushes the
+         // card open past.
+         //
+         // Left alone it is whatever the last element happened to carry, and
+         // that is a different number in every card: the browser's own 1em
+         // under a <p>, `label`'s 7 px, the 12 px on a nested form, 14 px on
+         // .side-grid, 18 px on .cal-step, 6 px on .cal-restart. The cards
+         // that ended that way showed bottoms of 26, 27, 32, 34, 35 and 38 px
+         // against a top of 20 - the side cards' target note and their break
+         // presets, the setup side cards' Pomodoro tick, the life-support
+         // panel and each reminder's interval note, the focus link, the time
+         // zone, the Security section's regenerate form and the sign-out one,
+         // and the calibration panel, which moved between three of those
+         // values as the capture progressed. Measured in a browser, because
+         // which margin survives to the tail is not readable from the sheet.
+         //
+         // Stated once here rather than fixed per card, so a card that ends in
+         // a paragraph tomorrow cannot reintroduce it.
+         "article>:last-child,section>:last-child,form>:last-child,"
+         "details.session-card>summary>:last-child,"
+         ".session-detail>:last-child,"
+         // A page's own <script> is display:none and still the last child, so
+         // the element the owner sees at the bottom of the card is the one
+         // before it. Two cards end that way - the focus link and the time
+         // zone - and both kept their paragraph margin under :last-child
+         // alone. A browser without :has() gets the old, slightly deeper
+         // bottom on those two rather than a broken rule.
+         "article>:has(+script:last-child),section>:has(+script:last-child),"
+         "form>:has(+script:last-child){margin-bottom:0}"
+         // Not a tail that collapses: on a wide screen .preset-row is a
+         // four-column grid, so each label's bottom margin sits inside its own
+         // cell and the row is as tall as all four of them. Zeroing the last
+         // child alone would leave the other three holding the card open.
+         ".preset-row label{margin-bottom:0}"
+         ".hero-card{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:18px;margin:6px 0 16px;padding:26px;background:var(--ink-ground);color:#fff;border:0;box-shadow:var(--shadow)}"
+         ".hero-card:after{content:'';position:absolute;width:180px;height:180px;border-radius:50%;right:-70px;top:-90px;background:var(--lilac);filter:blur(2px);opacity:.9}"
+         ".hero-card .eyebrow{color:#aeb6af}.hero-value{position:relative;z-index:1;font-size:clamp(3.6rem,17vw,6.5rem);letter-spacing:-.08em;margin:6px 0}.hero-value small{font-size:.17em;letter-spacing:0;color:#b6beb8;margin-left:7px}"
+         ".hero-orb{position:relative;z-index:1;width:74px;height:74px;border-radius:50%;background:linear-gradient(145deg,var(--lime),var(--mint));display:grid;place-items:center;box-shadow:0 0 0 8px rgba(255,255,255,.04)}.hero-orb:after{content:'';width:54px;height:54px;border-radius:50%;background:var(--ink-ground)}"
+         // ------------------------------------------------------------------
+         // The live panel
+         // ------------------------------------------------------------------
+         // The site's ink hero card carrying the cube's own timer face, because
+         // a running timer is the one thing on this page that is true only for
+         // as long as you are looking at it. It takes the hero card's structure
+         // - ink ground, words on the left, a circle on the right - at a size
+         // that makes it the page rather than a line above it.
+         //
+         // --face is the diameter, and every measurement inside is a fraction
+         // of it, so the face holds its proportions from 240 px down to a
+         // phone. At 240 it IS the panel: the same circle, at the same size.
+         ".live-panel{--face:clamp(150px,42vw,240px);position:relative;z-index:31;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:24px;margin:6px 0 20px;padding:26px;border:0;border-radius:var(--radius);background:var(--ink-ground);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 0 110px -34px var(--live-accent,var(--lilac)),0 34px 84px rgba(20,25,22,.5)}"
+         // The hero card's lilac bloom, taken in the running side's colour -
+         // one colour per side, everywhere. Blurred far harder than the hero
+         // card blurs its own: at 2 px this disc is two and a half times the
+         // size and reads as a circle clipped by the corner rather than as
+         // light coming off the side that is running.
+         ".live-panel:after{content:'';position:absolute;width:230px;height:230px;border-radius:50%;right:-84px;top:-108px;background:var(--live-accent,var(--lilac));filter:blur(34px);opacity:.55}"
+         ".live-panel .eyebrow{color:#aeb6af}.live-say{position:relative;z-index:1;min-width:0}"
+         ".live-lead{margin:0;font-size:clamp(1.7rem,6vw,2.85rem);line-height:1.03;letter-spacing:-.05em;font-weight:800;overflow-wrap:anywhere}"
+         ".live-figure{margin:14px 0 0;color:var(--live-accent,var(--mint));font-size:clamp(1.02rem,3.2vw,1.3rem);font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}"
+         ".live-hint{margin:18px 0 0;color:#aeb6af;font-size:.84rem;font-weight:700}"
+         // Two stacked discs rather than one masked ring: a browser without
+         // mask-image would otherwise paint a filled circle over the digits.
+         // The outer disc is inset to T_RING_OUTER of the radius and the inner
+         // one to T_RING_INNER, which leaves the ring exactly the 10 px the
+         // panel draws. The solid track is declared before the conic gradient,
+         // so a browser without conic-gradient gets the track and no arc rather
+         // than no ring at all.
+         ".live-face{position:relative;z-index:1;flex:none;width:var(--face);height:var(--face);border-radius:50%;background:var(--ink-ground);display:grid;place-items:center;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 20px 44px rgba(0,0,0,.34)}"
+         ".live-face:before,.live-face:after{content:'';position:absolute;border-radius:50%}"
+         ".live-face:before{inset:1.667%;background:#2b322d;background:conic-gradient(var(--live-accent,var(--mint)) 0 calc(var(--live-sweep,0) * 1deg),#2b322d 0);transform:rotate(calc(var(--live-spin,0) * 1deg))}"
+         ".live-face:after{inset:5.833%;background:var(--ink-ground)}"
+         ".live-face-stack{position:relative;z-index:1;display:grid;justify-items:center;gap:calc(var(--face) * .022);width:76%;text-align:center}"
+         // The face's own eyebrow tracking is the site's .14em, which is what
+         // T_EYEBROW_TRACKING approximates per character on the glass.
+         ".live-name{margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--live-accent,var(--mint));font-size:calc(var(--face) * .062);font-weight:800;letter-spacing:.13em;text-transform:uppercase}"
+         // MM:SS on the glass is 4 digits at 28 px and a colon at 12 px on a
+         // 240 px face - 52% of the diameter. This ratio puts the browser's
+         // rounded numerals at about the same width. Past an hour the string
+         // gains a pair and steps down a face, as it does on the cube.
+         ".live-clock{margin:0;font-size:calc(var(--face) * .21);line-height:1.04;letter-spacing:-.05em;font-weight:800;font-variant-numeric:tabular-nums}"
+         ".live-clock.long{font-size:calc(var(--face) * .155)}"
+         ".live-kind{margin:0;color:#aeb6af;font-size:calc(var(--face) * .054);font-weight:800;letter-spacing:.13em;text-transform:uppercase}"
+         ".live-kind.paused{color:var(--coral)}"
+         // Contact lost. The face is greyed rather than hidden, because the
+         // last figure it held is still worth reading - it just is not now.
+         ".live-panel.stale .live-face{opacity:.42;filter:saturate(.35)}"
+         ".live-panel.stale .live-hint{color:var(--coral)}"
+         // "The screen dims": while a timer is running, one veil is drawn across
+         // the whole window and the panel is lifted through it, so the running
+         // clock is the only thing at full strength and the day's history is
+         // behind glass.
+         //
+         // A veil over the page, rather than opacity on the page. Fading a
+         // section that holds an ink card on a paper ground drags the two
+         // towards each other until the card is a flat grey slab and the page
+         // looks broken; a veil darkens both and leaves the relation between
+         // them intact. It is also much the kinder of the two to contrast -
+         // opacity pulls text towards its own background, while a veil moves
+         // text and ground the same way.
+         //
+         // The veil darkens AND blurs, because darkening alone still leaves the
+         // history legible enough to read past. Behind glass, the figures are
+         // plainly there and plainly not the subject, which is the whole point
+         // of the state.
+         //
+         // The blur is what carries most of it, and that is deliberate: the
+         // darkness has a ceiling this design cannot pass. The panel's ground
+         // is T_INK, the darkest value in the palette, and it is a hero card
+         // only because the page around it is paper (DESIGN.md 2). Take the
+         // page far enough down and it arrives at the panel's own value - both
+         // dark, nothing lifted. At .66 the panel had already stopped winning.
+         // Blur has no such ceiling, because the panel is not blurred at all,
+         // so depth comes from there and .46 is where the darkness stops.
+         //
+         // Hover is deliberately not a way out. It was, and it was wrong: the
+         // pointer sits somewhere on the page almost all of the time, so the
+         // effect this state exists to produce was off almost all of the time,
+         // and moving the mouse across the window flickered the entire page.
+         // What replaces it is intent - scrolling, or tabbing in. Both say the
+         // owner has turned to the history; neither fires by accident.
+         //
+         // So the ways out are: scroll (see the script, which ramps the veil
+         // away as the panel leaves), keyboard focus, and a contrast or
+         // reduced-transparency preference, which clears it before it is ever
+         // drawn. Nothing is ever behind it unreachably - pointer-events keeps
+         // it from swallowing a click on what it covers, so a link under the
+         // veil is still a link.
+         //
+         // --dim-fade is the scroll ramp's one input, and both the darkness and
+         // the blur are scaled by it so they leave together. The magnitudes
+         // stay here rather than in the script: the script says how far the
+         // page has been scrolled, this says what that looks like.
+         //
+         // The topbar is lifted with the panel, because you still have to
+         // navigate, and on a phone the nav is a fixed bar that would otherwise
+         // sit under the veil it is meant to float above.
+         //
+         // 30 and 31, rather than 1 and 2, and the gap is the point. The veil
+         // has to out-rank every layer on the page it is covering, and several
+         // of those layers are z-index:1 - .hero-value and .hero-orb lift the
+         // headline figure over the hero card's own blurred disc, .rhythm-pct
+         // lifts a percentage over its dial. At z-index:1 the veil merely tied
+         // with them, and a tie is settled by document order: the veil is the
+         // first child of main, so it lost to every one of them and the biggest
+         // number on the page stayed lit while everything around it dimmed.
+         //
+         // Numbering the veil above the content rather than renumbering the
+         // content is what stops that returning. Nothing on this page needs to
+         // sit between the history and the veil, so anything a later card
+         // introduces at z-index:1 is under it by construction. The panel and
+         // the topbar are the two deliberate exceptions and say so.
+         // No transition, and that is not an omission.
+         //
+         // Chrome will not update a transitioned property whose value is
+         // computed through var() on an unregistered custom property: declare
+         // `transition:opacity` here and the ramp below moves --dim-fade all
+         // the way from 1 to 0 while the computed opacity stays at .46 for the
+         // whole scroll. Measured, not assumed - and it took the veil with it
+         // in both directions, since adding backdrop-filter to the same
+         // transition froze the blur too. Registering --dim-fade with @property
+         // did not help either.
+         //
+         // Nothing is lost. The ramp is driven by scroll position, which is
+         // direct manipulation: it wants to track the finger, not ease behind
+         // it. The eighths below are what keep it from reading as a switch.
+         ".screen-dim{position:fixed;z-index:30;inset:0;background:var(--veil);opacity:calc(.46 * var(--dim-fade,1));-webkit-backdrop-filter:blur(calc(7px * var(--dim-fade,1))) saturate(.35);backdrop-filter:blur(calc(7px * var(--dim-fade,1))) saturate(.35);pointer-events:none}"
+         "main:focus-within .screen-dim,.topbar:focus-within ~ main .screen-dim{opacity:0;-webkit-backdrop-filter:none;backdrop-filter:none}"
+         "body.live-focus .topbar{position:relative;z-index:31}"
+         "body.live-focus:before{opacity:.4}"
+         // No reduced-motion rule for the veil: there is nothing to suppress.
+         // It has no transition and no animation - it tracks scroll position,
+         // which the owner is moving themselves.
+         "@media(prefers-contrast:more){.screen-dim{display:none}}"
+         "@media(prefers-reduced-transparency:reduce){.screen-dim{display:none}}"
+         ".metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.metric-card{min-height:126px}.metric-card:nth-child(2){background:var(--lilac)}.metric-card:nth-child(3){background:var(--mint)}.metric-card:nth-child(4){background:#ffe0d9}"
+         // An accent fill is a light value on either ground (DESIGN.md 3),
+         // so these three cards do not follow the appearance - and cannot
+         // inherit text from a page that does. Both values are the paper
+         // palette's, restated: identical in light, and the reason lilac
+         // and mint do not end up carrying near-white captions in dark.
+         ".metric-card:nth-child(2),.metric-card:nth-child(3),.metric-card:nth-child(4){color:#141916;--muted:#525952}"
+         ".metric-card .metric-value{font-size:1.8rem}.metric-note{display:block;margin-top:8px;color:var(--muted);font-size:.8rem}"
+         ".target-card{padding:18px}.side-dot{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:var(--side-accent,var(--mint));vertical-align:baseline}.target-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.target-row strong{font-size:1.15rem;text-align:right}.target-card progress{width:100%;height:9px;margin-top:18px;border:0;border-radius:99px;overflow:hidden;background:var(--track)}.target-card progress::-webkit-progress-bar{background:var(--track)}.target-card progress::-webkit-progress-value{background:var(--ink);border-radius:99px}.target-card progress::-moz-progress-bar{background:var(--ink);border-radius:99px}"
+         "label{display:block;margin:16px 0 7px;color:var(--label);font-size:.78rem;font-weight:750;letter-spacing:.02em}"
+         "input,select{appearance:none;width:100%;min-height:50px;margin-top:6px;padding:12px 14px;border:1px solid var(--field-line);border-radius:14px;outline:0;background:var(--field-bg);color:var(--ink);font-family:inherit;font-size:1rem;font-weight:600;line-height:1.2;transition:border-color .18s,box-shadow .18s}"
+         "input:focus,select:focus{border-color:#7769ef;box-shadow:0 0 0 4px rgba(119,105,239,.12)}input[type=color]{width:100%;height:50px;padding:5px;cursor:pointer}input[type=checkbox]{appearance:auto;width:20px;min-height:20px;margin:0 9px 0 0;vertical-align:middle;accent-color:var(--ink)}"
+         "input[type=radio]{appearance:auto;width:20px;min-height:20px;margin:0;vertical-align:middle;accent-color:var(--ink)}"
+         ".choice{margin:18px 0 0;padding:0;border:0}"
+         ".choice legend{padding:0;color:var(--label);font-size:.78rem;font-weight:750;letter-spacing:.02em}"
+         ".choice label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 11px;margin:8px 0 0;padding:13px 15px;border:1px solid var(--field-line);border-radius:14px;background:var(--field-bg);color:var(--ink);font-size:.92rem;font-weight:700;letter-spacing:0;cursor:pointer}"
+         ".choice label input{grid-area:1/1;align-self:center;margin:0}"
+         ".choice label b{grid-area:1/2;font-weight:800}"
+         ".choice label span{grid-area:2/2;color:var(--muted);font-size:.8rem;font-weight:600}"
+         ".choice label:has(:checked){border-color:var(--ink);background:var(--inset)}"
+         "details.advanced{margin:16px 0 0}"
+         "details.advanced>summary{display:flex;align-items:center;gap:7px;padding:8px 0;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;list-style:none}"
+         "details.advanced>summary::-webkit-details-marker{display:none}"
+         "details.advanced>summary:hover{color:var(--ink)}"
+         "details.advanced>summary:after{content:'';width:7px;height:7px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}"
+         "details.advanced[open]>summary:after{margin-top:2px;transform:rotate(-135deg)}"
+         // ------------------------------------------------------------------
+         // The appearance switch
+         // ------------------------------------------------------------------
+         // A real checkbox restyled, rather than a div wearing a role. It keeps
+         // the native semantics a screen reader and a keyboard already
+         // understand, the form posts the same darkMode field it always did,
+         // and it needs no script - which matters on a page the cube serves
+         // itself with nothing to fall back on.
+         //
+         // The row overrides the shared `label` rule deliberately: this is a
+         // control with a name beside it rather than a caption above a field,
+         // so it takes the body ink at reading size instead of the small
+         // uppercase-ish label grey.
+         ".ap-row{display:flex;align-items:center;gap:13px;margin:18px 0 7px;color:var(--ink);font-size:.92rem;font-weight:750;letter-spacing:0;cursor:pointer}"
+         // Kept in the layout at 1 px rather than display:none, which would
+         // take the input out of the tab order and leave the switch reachable
+         // only by pointer.
+         ".ap-row input[type=checkbox]{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;opacity:0}"
+         ".ap-row input[type=checkbox]:focus-visible{outline:0}"
+         ".ap-track{position:relative;flex:none;width:58px;height:32px;border:1px solid var(--field-line);border-radius:999px;background:var(--track)}"
+         // The ring the input can no longer show for itself, moved to the part
+         // that is actually visible.
+         ".ap-row input[type=checkbox]:focus-visible+.ap-track{outline:3px solid #7769ef;outline-offset:2px}"
+         ".ap-knob{position:absolute;top:2px;left:2px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--on-invert)}"
+         // The track keeps one value in both states. The site marks a chosen
+         // thing by FILL - the current tab, a finished setup step - and the
+         // knob already is that fill, so tinting the groove as well would be
+         // the same statement made twice in a second colour.
+         ".ap-row input[type=checkbox]:checked+.ap-track .ap-knob{transform:translateX(26px)}"
+         ".ap-knob{transition:transform .2s ease}"
+         "@media(prefers-reduced-motion:reduce){.ap-knob{transition:none}}"
+         // One mark at a time, and it is the one the cube is in rather than the
+         // one a press would move it to: the knob's position and its mark say
+         // the same thing, so neither has to be read against the other.
+         ".ap-knob .ap-moon,.ap-row input[type=checkbox]:checked+.ap-track .ap-sun{display:none}"
+         ".ap-row input[type=checkbox]:checked+.ap-track .ap-moon{display:block}"
+         "button,.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border:0;border-radius:999px;padding:13px 20px;background:var(--ink);color:var(--on-invert);font-family:inherit;font-size:.92rem;font-weight:800;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 8px 20px rgba(20,25,22,.14)}button:hover,.button:hover{transform:translateY(-1px)}"
+         // input:focus above sets outline:0 and replaces the ring with a
+         // box-shadow, which is invisible in forced-colours mode and was never
+         // extended to buttons, links or the twelve checkboxes - so tabbing
+         // through the configuration form showed nothing at all. One real
+         // outline, on everything focusable, keyboard focus only.
+         "a:focus-visible,button:focus-visible,.button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #7769ef;outline-offset:2px}"
+         "form>button,form>.button{margin-top:8px}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:11px 13px;border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
+         ".setup-progress{display:flex;align-items:center;gap:6px;margin:0 0 34px}.setup-progress span{height:5px;flex:1;border-radius:9px;background:var(--step-track)}.setup-progress .done{background:var(--ink)}.back-link{display:inline-block;margin-bottom:24px;color:var(--muted);font-weight:700;text-decoration:none}"
+         ".activity-card{position:relative;padding-top:54px;overflow:hidden}.activity-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--mint))}.activity-card.side-2:before{background:var(--side-accent,var(--lilac))}.activity-card.side-3:before{background:var(--side-accent,var(--coral))}.activity-card.side-4:before{background:var(--side-accent,var(--lime))}.side-chip{position:absolute;top:18px;right:18px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-invert);font-size:.75rem;font-weight:850}"
+         // The 54 px above is room for the numbered side chip. A life-support
+         // card takes the same accent bar and the same shape but carries no
+         // chip - its heading is the reminder's name - so it closes the gap the
+         // chip was holding open. After .activity-card, not before: the two
+         // selectors have the same specificity, so source order is what
+         // decides, and the earlier of the two would simply be overruled.
+         ".life-card{padding-top:26px}"
+         ".cal-track{display:flex;gap:8px;margin:0 0 18px;padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:.82rem;font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
+         ".cal-step{margin:0 0 18px}.cal-step h3{margin:6px 0 12px;font-size:1.4rem;letter-spacing:-.03em}.cal-live{margin:0 0 14px;padding:11px 13px;border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
+         ".cal-skip{margin:0 0 22px}.cal-skip button{margin-top:0}.cal-mirror{margin:-6px 0 14px;font-size:.82rem}.cal-restart{margin:0 0 6px;color:var(--muted);font-size:.82rem;font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:.82rem;font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
+         ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto 22px}.login form{text-align:left;padding:18px;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 28px;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:18px;color:var(--muted);font-size:.78rem}"
+         ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:.86rem}th,td{text-align:left;padding:13px 14px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
+         ".status-pill{display:inline-flex;padding:4px 8px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:.7rem;font-weight:800;text-transform:capitalize}"
+         ".session-list{display:grid;gap:14px}.session-card{margin:0;padding:20px;overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.session-head h3{margin:0;font-size:1.2rem;letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:4px}.session-total{margin:22px 0 0;font-size:2.55rem}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 14px}.session-split div{padding:12px;border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:.67rem;text-transform:uppercase;letter-spacing:.07em}.session-split strong{font-size:1rem}.session-breakdown{border-top:1px solid var(--line);padding-top:8px}.breakdown-row{display:flex;justify-content:space-between;gap:15px;padding:8px 2px}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:10px 0 0;color:var(--muted);font-size:.8rem}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
+         ".empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:9px}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
+         "footer{max-width:1040px;margin:auto;padding:0 20px 105px;color:var(--muted);font-size:.75rem}"
+         // ------------------------------------------------------------------
+         // Daily rhythm
+         // ------------------------------------------------------------------
+         // The day's targets, told the way the cube tells them. These were
+         // <progress> bars, which is the browser's idiom for the thing and
+         // nobody else's on this product: the glass says progress with a ring,
+         // the live face above borrows that ring, and then the four figures
+         // directly underneath it reverted to bars. One mark, so they are rings
+         // too - and the ring already carries the rule (DESIGN.md 6) that a
+         // filling ring is progress towards a target and a solid one is the
+         // target met, which is exactly what a daily target needs to say.
+         //
+         // Two stacked discs rather than one masked ring, for the same reason
+         // .live-face stacks them: a browser without mask-image would paint a
+         // filled circle straight over the percentage in the middle. The solid
+         // track is declared before the conic gradient so a browser without
+         // conic-gradient still gets a track rather than nothing at all.
+         //
+         // 9 px of ring on a 96 px dial rather than the cube's 10-on-240. Held
+         // to the cube's proportion it would come out at 4 px, which at this
+         // size reads as a hairline rather than as the ring it is quoting; 9 px
+         // is the site's own progress-bar weight, which is where the cube got
+         // its 10 from in the first place (Theme.h, T_RING_INNER).
+         ".rhythm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
+         ".rhythm-card{display:grid;justify-items:center;margin:0;padding:20px 14px;text-align:center;background:var(--surface)}"
+         ".rhythm-dial{--dial:96px;position:relative;isolation:isolate;display:grid;place-items:center;width:var(--dial);height:var(--dial);margin-bottom:14px}"
+         ".rhythm-dial:before,.rhythm-dial:after{content:'';position:absolute;border-radius:50%}"
+         ".rhythm-dial:before{inset:0;background:var(--track);background:conic-gradient(var(--side-accent,var(--mint)) 0 calc(var(--fill,0) * 1deg),var(--track) 0)}"
+         ".rhythm-dial:after{inset:9px;background:var(--surface)}"
+         ".rhythm-pct{position:relative;z-index:1;font-size:1.35rem;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}"
+         ".rhythm-pct small{font-size:.55em;letter-spacing:0;color:var(--muted);margin-left:1px}"
+         ".rhythm-card b{margin-bottom:6px}"
+         ".rhythm-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.02rem;font-weight:800;letter-spacing:-.03em}"
+         ".rhythm-figure{display:block;margin-top:5px;color:var(--muted);font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums}"
+         // ------------------------------------------------------------------
+         // Sessions, and the timers inside them
+         // ------------------------------------------------------------------
+         // The card is a <details>, so the padding moves onto the summary and
+         // the panel below it; a padded details would double it on the closed
+         // card. list-style:none in both dialects removes the native triangle,
+         // which arrives at a different size and side in every browser - the
+         // chevron on .session-more is drawn instead, so it can sit with the
+         // word it belongs to.
+         "details.session-card{padding:0}details.session-card>summary{padding:20px;border-radius:var(--radius);cursor:pointer;list-style:none}"
+         "details.session-card>summary::-webkit-details-marker{display:none}"
+         "details.session-card>summary:hover .session-more{color:var(--ink)}"
+         ".session-shape{margin:16px 0 0;color:var(--muted);font-size:.82rem;font-weight:750}"
+         ".session-more{display:inline-flex;align-items:center;gap:7px;margin-top:16px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}"
+         ".session-more:after{content:'';width:7px;height:7px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}"
+         "details[open]>summary .session-more:after{margin-top:2px;transform:rotate(-135deg)}"
+         ".session-detail{margin:0 20px;padding:0 0 20px;border-top:1px solid var(--line)}"
+         ".session-detail .eyebrow{margin:16px 0 8px}"
+         "details.session-card .session-breakdown{margin:0;padding-top:0;border-top:0}"
+         ".timer-list{margin:0;padding:0;list-style:none}"
+         // Four columns, because the four things a row answers are a fixed set:
+         // when, what, what KIND of timer, and how long. The name is the only
+         // one that flexes, and it is the only one that can be long.
+         ".timer-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:.85rem}"
+         ".timer-when{color:var(--muted);font-weight:750;font-variant-numeric:tabular-nums}"
+         ".timer-what{display:flex;align-items:center;gap:8px;min-width:0;font-weight:750}"
+         ".timer-what,.timer-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+         ".timer-row b{font-variant-numeric:tabular-nums}"
+         // The badge is the row's answer to "what kind of timer was this", and
+         // a duration alone cannot give it: a Pomodoro that ran its course and
+         // one stopped at the same minute are the same number of minutes. Each
+         // register keeps the colour it has everywhere else - mint recovery,
+         // the danger fill for a timer cut short, lilac for an open timer.
+         ".timer-badge{padding:4px 9px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:.66rem;font-weight:800;white-space:nowrap}"
+         ".timer-badge.is-break{background:var(--mint);color:#1f5130}"
+         ".timer-badge.is-open{background:var(--lilac);color:#302a5e}"
+         ".timer-badge.is-cut{background:#ffe3df;color:#8d281e}"
+         ".timer-overflow{margin:12px 0 0;padding:0;font-size:.78rem}"
+         // One colour per side, everywhere (DESIGN.md 4) - including a row in a
+         // list the history store renders without ever seeing the configuration.
+         // page() declares the four as custom properties so the store can name a
+         // side and let the palette resolve it.
+         ".side-dot-1{background:var(--s1)}.side-dot-2{background:var(--s2)}.side-dot-3{background:var(--s3)}.side-dot-4{background:var(--s4)}.side-dot-break{background:var(--mint)}"
+         ".timer-what .side-dot{margin-right:0;flex:none}"
+         // ------------------------------------------------------------------
+         // The history charts
+         // ------------------------------------------------------------------
+         // On ink, and that is a legibility requirement rather than a flourish.
+         // The four side accents sit within a few percent of paper's luminance
+         // (DESIGN.md 3) - lime measures 1.0:1 against it - so a bar of lime on
+         // the paper ground has no edge at all. On ink every accent clears 3:1,
+         // which is the floor a chart mark has to meet to be a mark. It is the
+         // same move the hero card and the live panel already make, for the
+         // same reason: the accent is a light value, so it needs a dark ground.
+         ".chart-card{overflow:hidden;padding:24px;border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
+         ".chart-card .eyebrow{color:#aeb6af;margin-bottom:4px}"
+         ".chart-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px}"
+         ".chart-head h2{margin:0;font-size:1.32rem;letter-spacing:-.035em}"
+         ".chart-sub{margin:6px 0 0;color:#aeb6af;font-size:.82rem;max-width:34rem}"
+         ".chart-svg{display:block;width:100%;height:auto;margin-top:20px}"
+         // A 720-unit drawing scaled into a 290-px phone shrinks its axis type to
+         // about five pixels and its bars to hairlines - the chart is still
+         // there and can no longer be read. So below the breakpoint it holds
+         // its size and scrolls, the way the site's wide tables already do.
+         ".chart-scroll{margin-top:20px}.chart-scroll .chart-svg{margin-top:0}"
+         ".donut-wrap{display:grid;gap:22px;align-items:center;margin-top:18px}"
+         ".donut-wrap .chart-svg{width:100%;max-width:270px;margin:0 auto}"
+         ".donut-wrap .chart-legend{margin:0}"
+         ".chart-legend{display:flex;flex-wrap:wrap;gap:9px 18px;margin:18px 0 0;padding:0;list-style:none}"
+         ".chart-legend li{display:flex;align-items:center;gap:8px;font-size:.8rem;font-weight:750;color:#e7e9e3}"
+         // The swatch is the identity channel; the text beside it never wears
+         // the data colour, because these four as TEXT on ink are a pastel on
+         // near-black at weights the panel cannot hold.
+         ".chart-legend i{flex:none;width:13px;height:13px;border-radius:5px;background:var(--side-accent,var(--mint))}"
+         ".chart-legend b{color:#aeb6af;font-weight:750;font-variant-numeric:tabular-nums}"
+         // Week or month. Links rather than a control, so the choice survives a
+         // reload and can be bookmarked, and so the page needs no script to
+         // change what it is showing.
+         ".seg{display:inline-flex;flex:none;gap:3px;padding:3px;border-radius:999px;background:#2b322d}"
+         ".seg a{padding:8px 15px;border-radius:999px;color:#aeb6af;font-size:.78rem;font-weight:800;text-decoration:none}"
+         ".seg a:hover{color:#fff}.seg a[aria-current=true]{background:#f3f1eb;color:#141916}"
+         // Every figure the chart draws, in a table. Not a courtesy: the accents
+         // are owner-configurable, so two sides CAN be set to colours no reader
+         // can tell apart, and the marks carry a per-bar tooltip that a keyboard
+         // or a printout never sees. The numbers are the channel that always
+         // works, which is why they are one disclosure away rather than absent.
+         ".chart-table{margin-top:18px}.chart-table>summary{cursor:pointer;color:#aeb6af;font-size:.78rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}"
+         ".chart-table table{margin-top:14px;font-size:.8rem}.chart-table th,.chart-table td{padding:9px 10px;border-bottom:1px solid #2b322d}"
+         ".chart-table th{color:#aeb6af}.chart-table td{font-variant-numeric:tabular-nums}"
+         ".chart-empty{margin:22px 0 0;padding:26px;border:1px dashed #39413a;border-radius:18px;color:#aeb6af;text-align:center}"
+         // ------------------------------------------------------------------
+         // The sides page
+         // ------------------------------------------------------------------
+         // Two across, three down. As one column these six cards ran to several
+         // screens of scrolling for what is a set of six comparable things, and
+         // the comparison is the point: the sides are read against each other.
+         ".side-form{margin:0;padding:0;border:0;background:none;box-shadow:none}"
+         ".side-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:14px 0}"
+         ".side-grid>section{margin:0;min-width:0}"
+".side-grid .side-5{grid-column:1/-1}"
+         ".side-note{margin:16px 0 0;color:var(--muted);font-size:.82rem}"
+         // ------------------------------------------------------------------
+         // The help page
+         // ------------------------------------------------------------------
+         // Every figure on it is an ink card, for the reason the charts are
+         // (DESIGN.md 4b) and one more: the glass being drawn IS ink, so a
+         // diagram of it on paper would be a picture of a device the owner does
+         // not own. The screens section is the exception and takes the page's
+         // own cards, because each screen paints its own ground and two of them
+         // follow the appearance setting.
+         //
+         // The art carries no width of its own - the column sizes it - so the
+         // one number that decides how big a gesture reads lives in the grid
+         // template rather than in seven inline attributes.
+         ".sprite{position:absolute;width:0;height:0;overflow:hidden}"
+         ".help-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:14px 0 0}"
+         ".gesture{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;gap:15px;margin:0;padding:15px 18px 15px 11px;border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
+         ".gesture svg{width:104px;height:auto;display:block;font-family:inherit}"
+         ".gesture .eyebrow{margin-bottom:5px;color:var(--lime)}"
+         ".gesture h3{margin:0 0 5px;font-size:1.02rem;letter-spacing:-.035em}"
+         ".gesture p{margin:0;color:#aeb6af;font-size:.83rem;line-height:1.45}"
+         // The condition, not decoration: three of these gestures exist only on
+         // a running timer, and a card that taught one without saying so would
+         // send the owner to press a screen that cannot answer.
+         ".gesture-when{display:inline-block;margin:9px 0 0;padding:4px 10px;border-radius:999px;background:#262d27;color:#c8cec8;font-size:.63rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}"
+         // The cube, in the reference pose the numbering is defined from.
+         ".cube-card{padding:24px;border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
+         ".cube-card .eyebrow{color:#aeb6af;margin-bottom:4px}"
+         ".cube-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:center;margin-top:20px}"
+         ".cube-wrap svg{width:100%;max-width:250px;height:auto;margin:0 auto;display:block;font-family:inherit}"
+         ".cube-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}"
+         ".cube-list li{display:flex;align-items:center;gap:12px;padding:10px 13px;border-radius:15px;background:#1d231f;font-size:.85rem;font-weight:750}"
+         ".cube-list i{flex:none;display:grid;place-items:center;width:25px;height:25px;border-radius:9px;background:var(--side-accent,var(--mint));color:#141916;font-size:.74rem;font-weight:850;font-style:normal}"
+         ".cube-list em{min-width:0;font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+         ".cube-list small{margin-left:auto;min-width:0;color:#aeb6af;font-size:.72rem;font-weight:750;text-align:right}"
+         // The screens, at the panel's own 240 square. A disc rather than a
+         // rounded rectangle, because the corners of that square are the part
+         // the hardware drops without a word (DESIGN.md 6) - drawing them would
+         // promise a picture the cube cannot paint.
+         ".screen-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 0}"
+         ".screen{margin:0;padding:15px 13px 17px;text-align:center}"
+         ".screen svg{width:100%;max-width:158px;height:auto;margin:0 auto 12px;display:block;border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}"
+         ".screen b{display:block;color:var(--ink);font-size:.9rem;font-weight:800;letter-spacing:-.025em;text-transform:none}"
+         ".screen p{margin:5px 0 0;color:var(--muted);font-size:.77rem;line-height:1.4}"
+         // The four reminders, each on its own ground carrying its own icon -
+         // the same pairing the glass shows, so the orange screen that arrives
+         // mid-timer is one the owner has already seen here.
+         ".life-row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:14px 0 0}"
+         ".life-item{display:flex;align-items:center;gap:14px;margin:0;padding:14px 16px}"
+         ".life-item svg{flex:none;width:48px;height:auto}"
+         ".life-item b{display:block;color:var(--ink);font-size:.93rem;font-weight:800;letter-spacing:-.02em;text-transform:none}"
+         ".life-item span{color:var(--muted);font-size:.78rem}"
+         ".help-facts p{margin:7px 0 0;font-size:.82rem;line-height:1.45}"
+         ".help-tabs{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}"
+         ".help-tabs li{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--card-line);border-radius:16px;background:var(--surface);font-size:.85rem}"
+         ".help-tabs i{flex:none;display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:var(--inset);color:var(--muted);font-size:.88rem;font-style:normal}"
+         ".help-tabs b{flex:none;width:76px}"
+         ".help-tabs span{color:var(--muted)}"
+         // Work and break minutes are read only by the countdown. With Pomodoro
+         // off they are inert, and two live-looking fields that nothing consults
+         // are worse than no fields - so they leave rather than being explained
+         // away. Hidden server-side from the stored setting, so the page is
+         // right in its first paint and stays right with no script at all.
+         "[hidden]{display:none!important}"
+         "@media(min-width:720px){main{padding:62px 26px 80px}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card{padding:36px}.hero-orb{width:110px;height:110px}.hero-orb:after{width:80px;height:80px}.live-panel{--face:240px;gap:34px;padding:40px;min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:36px}.donut-wrap .chart-legend{display:grid;gap:13px}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:18px 22px 18px 14px;gap:18px}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:34px}.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.cube-card{padding:30px}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.side-grid .side-5 .preset-row label{margin-top:0}.chart-card{padding:30px}footer{padding-bottom:35px}}"
+         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;padding:24px 20px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(6,1fr);padding:7px;border:1px solid rgba(255,255,255,.12);border-radius:22px;background:var(--navbar);box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:1px;padding:6px 1px;color:#aeb5af;font-size:.6rem;letter-spacing:-.01em}.topbar nav a:hover{background:#29302b;color:#fff}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-orb{align-self:start}.session-card{padding:18px}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:left}.chart-card{padding:18px}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.rhythm-card{padding:18px 10px}details.session-card>summary{padding:18px}.session-detail{margin:0 18px;padding:0 0 18px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}}"
+    ;
+
+// ---------------------------------------------------------------------------
+// The page shell
+// ---------------------------------------------------------------------------
+// Split into a head and a foot so sendPage() can put the body on the wire
+// between them without ever holding the finished document in memory.
+String Connectivity::pageHead(const String& title, const String& bodyClass) {
+  String html;
+  // Without the stylesheet the shell is a little over a kilobyte. Reserved with
+  // room for a long title and the nav, so the assembly below does not realloc.
+  html.reserve(2048);
+  // lang is not decoration: without it a screen reader pronounces this British
+  // English copy with whatever voice the reader defaults to, which turns
+  // "Pomodoro", "minutes" and the activity names into noise.
+  // The appearance is a stored setting, not a browser preference, so the page
+  // arrives already in it: the attribute is on the element and the palette is
+  // resolved before first paint. Nothing flashes and no script is needed.
+  const bool dark = config_ && config_->data().darkMode;
+  html = "<!doctype html><html lang='en'";
+  if (dark) html += " data-theme='dark'";
+  html += "><head><meta charset='utf-8'>"
+          "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+          "<meta name='theme-color' content='";
+  // The browser's own chrome around the page - the address bar on a phone, the
+  // tab strip on a desktop - reads this. Left at paper it framed a dark page in
+  // a light band.
+  html += dark ? "#141916" : "#f3f1eb";
+  html += "'><title>";
+  html += htmlEscape(title);
+  html += " · Pomo</title>";
+  // The version is in the URL, so a firmware whose sheet has changed asks for a
+  // different file and no browser can pair a new page with an old stylesheet.
+  // Nothing else has to expire it, which is what lets the response be immutable
+  // rather than revalidated - a revalidation is still a request, and requests
+  // are the scarce thing on a server that accepts one connection at a time.
+  html += "<link rel='stylesheet' href='/style.css?v=";
+  html += POMO_FIRMWARE_VERSION;
+  html += "'>";
+  // One colour per side, everywhere (DESIGN.md 4) - declared here rather than
+  // inlined at each use because HistoryStore renders the session rows and timer
+  // lists without ever seeing the configuration. It names a side; the palette
+  // the page carries resolves what that side is.
+  //
+  // These four stay on the page rather than moving into the sheet with the rest
+  // of the palette: they are the owner's settings, they change without the
+  // firmware changing, and an immutable file is precisely the wrong place for
+  // anything that can move under it.
+  html += "<style>:root{--s1:";
+  html += colourHex(config_->data().activities[0].colour);
+  html += ";--s2:";
+  html += colourHex(config_->data().activities[1].colour);
+  html += ";--s3:";
+  html += colourHex(config_->data().activities[2].colour);
+  html += ";--s4:";
+  html += colourHex(config_->data().activities[3].colour);
+  html += "}</style></head><body";
+  // Declared on the element rather than added by script, so a page that dims
+  // itself is dimmed in its first paint rather than flashing at full strength.
+  if (bodyClass.length()) {
+    html += " class='";
+    html += bodyClass;
+    html += "'";
+  }
+  html += ">";
+  if (authenticated() && config_->isSetupComplete()) html += navigation(server_.uri());
+  return html;
+}
+
+String Connectivity::pageFoot() {
+  String html;
+  html.reserve(192);
+  // These pages are sent once and never revisited: history is only written when
+  // a timer closes, so a tab left open all afternoon reads exactly as it did
+  // when it loaded. A stamp is the cheap half of the fix - it makes a stale tab
+  // self-evident without polling the cube from every open browser.
+  html = "<footer>Pomo Cube &nbsp;·&nbsp; v";
+  html += POMO_FIRMWARE_VERSION;
+  html += " &nbsp;·&nbsp; Your data stays local";
+  if (timeValid()) {
+    html += " &nbsp;·&nbsp; Read at ";
+    html += timeText();
+  }
+  html += "</footer></body></html>";
+  return html;
+}
+
+// Head, body and foot go out as three writes with the length declared up front,
+// so the largest allocation a page makes is whatever its body already was. The
+// export handlers have streamed this way from the start; this is the same
+// method applied to the pages, which needed it more.
+void Connectivity::sendPage(int code, const String& title, const String& body,
+                            const String& bodyClass) {
+  const String head = pageHead(title, bodyClass);
+  const String foot = pageFoot();
+  server_.setContentLength(head.length() + body.length() + foot.length());
+  server_.send(code, "text/html", "");
+  server_.sendContent(head);
+  server_.sendContent(body);
+  server_.sendContent(foot);
+}
+
+void Connectivity::sendSplitPage(int code, const String& title,
+                                 const String& headBody,
+                                 const String& tailBody) {
+  const String head = pageHead(title);
+  const String foot = pageFoot();
+  server_.setContentLength(head.length() + headBody.length() +
+                           tailBody.length() + foot.length());
+  server_.send(code, "text/html", "");
+  server_.sendContent(head);
+  server_.sendContent(headBody);
+  server_.sendContent(tailBody);
+  server_.sendContent(foot);
+}
+
+void Connectivity::handleStylesheet() {
+  // Deliberately unauthenticated. It carries no owner data - the side colours
+  // are on the page, not in here - and the sign-in screen needs it before there
+  // is a session to check.
+  const String tag = String("\"") + POMO_FIRMWARE_VERSION + "\"";
+  if (server_.header("If-None-Match") == tag) {
+    server_.send(304, "text/css", "");
+    return;
+  }
+  server_.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+  server_.sendHeader("ETag", tag);
+  server_.setContentLength(sizeof(STYLESHEET) - 1);
+  server_.send(200, "text/css", "");
+  // By pointer, out of flash. sendContent(const String&) would copy the whole
+  // sheet onto the heap in order to send it, which is the allocation this
+  // change exists to remove.
+  server_.sendContent(STYLESHEET, sizeof(STYLESHEET) - 1);
+}
+
+// The stored RGB565 as the 24-bit hex CSS and <input type=color> both expect.
+// CoreLogic owns the conversion so the cube and the browser cannot disagree
+// about what a colour is, and so the round trip is covered by the host tests.
+String Connectivity::colourHex(uint16_t colour) {
+  char output[8];
+  snprintf(output, sizeof(output), "#%06lX",
+           static_cast<unsigned long>(rgb565ToHex24(colour)));
+  return String(output);
+}
+
+String Connectivity::htmlEscape(const String& text) {
+  String output;
+  output.reserve(text.length() + 8);
+  for (size_t i = 0; i < text.length(); ++i) {
+    switch (text[i]) {
+      case '&': output += "&amp;"; break;
+      case '<': output += "&lt;"; break;
+      case '>': output += "&gt;"; break;
+      case '"': output += "&quot;"; break;
+      case '\'': output += "&#39;"; break;
+      default: output += text[i];
+    }
+  }
+  return output;
+}
+
+String Connectivity::timezoneField(const String& label, const char* current) {
+  const String saved = current ? current : "";
+  bool matched = false;
+  String options;
+  options.reserve(2200);
+  for (const TimezoneChoice& choice : TIMEZONE_CHOICES) {
+    const bool selected = saved == choice.posix;
+    matched = matched || selected;
+    options += "<option value='" + htmlEscape(choice.posix) + "'";
+    if (selected) options += " selected";
+    options += ">" + htmlEscape(choice.label) + "</option>";
+  }
+  options += "<option value='" + String(CUSTOM_TIMEZONE_VALUE) + "'";
+  if (!matched) options += " selected";
+  options += ">Custom POSIX time zone…</option>";
+
+  // The custom input keeps whatever is stored, so a hand-written rule survives
+  // a round trip through the form untouched.
+  String field = "<label>" + htmlEscape(label) +
+                 "<select id='timezone-choice' name='timezone'>" + options +
+                 "</select></label>"
+                 "<div id='timezone-custom'" + String(matched ? " hidden" : "") +
+                 "><label>POSIX time zone string<input id='timezone-posix' "
+                 "maxlength='64' name='customTimezone' autocomplete='off' "
+                 "value='" + htmlEscape(saved) + "'></label></div>"
+                 "<p class='muted'>Daylight saving is handled for you—the clock "
+                 "moves itself in spring and autumn.</p>"
+                 "<script>(function(){const list=document.getElementById('timezone-choice');"
+                 "const wrap=document.getElementById('timezone-custom');"
+                 "const posix=document.getElementById('timezone-posix');"
+                 "function sync(){const isCustom=list.value==='" +
+                 String(CUSTOM_TIMEZONE_VALUE) +
+                 "';wrap.hidden=!isCustom;posix.required=isCustom;}"
+                 "list.addEventListener('change',sync);sync();})();</script>";
+  return field;
+}
+
+String Connectivity::timezoneFromForm(WebServer& server) {
+  String timezone = server.arg("timezone");
+  if (timezone == CUSTOM_TIMEZONE_VALUE) timezone = server.arg("customTimezone");
+  timezone.trim();
+  return timezone;
+}
+
+long Connectivity::boundedArg(WebServer& server, const String& name,
+                              long fallback, long minimum, long maximum) {
+  if (!server.hasArg(name)) return fallback;
+  const String value = server.arg(name);
+  if (value.length() == 0) return fallback;
+  char* end = nullptr;
+  const long parsed = strtol(value.c_str(), &end, 10);
+  if (!end || *end != '\0') return fallback;
+  return constrain(parsed, minimum, maximum);
+}
+
+void Connectivity::handleDashboard() {
+  if (!authenticated()) return requireLogin();
+  if (!config_->isSetupComplete()) {
+    server_.sendHeader("Location", "/setup");
+    server_.send(302);
+    return;
+  }
+  const time_t now = timeValid() ? time(nullptr) : 0;
+  // Computed once and shared: the "Today" tile used to derive its own day
+  // boundary from UTC (now - now % 86400) while the target bars below used
+  // local midnight, so the two figures on the same page disagreed by the UTC
+  // offset - an hour apart all summer under the default Europe/London zone.
+  time_t localMidnight = 0;
+  if (now > 0) {
+    struct tm local{};
+    localtime_r(&now, &local);
+    local.tm_hour = local.tm_min = local.tm_sec = 0;
+    // Let mktime resolve DST for midnight itself rather than inheriting the
+    // flag for the current time, which is wrong on the two transition days.
+    local.tm_isdst = -1;
+    localMidnight = mktime(&local);
+  }
+  // The one live element on the page. Everything else is a snapshot of history,
+  // which only changes when a timer closes - so this is what tells the owner
+  // the tab is still true, and the script below reloads the page when it stops
+  // being so.
+  //
+  // It takes two forms. A timer with digits on it gets the full panel: the
+  // cube's own face at the top of the page, with the rest of the page dimmed
+  // behind it, because for as long as a timer is running that is the only thing
+  // here that is not yesterday's news. An idle cube keeps the one-line strip -
+  // there is nothing to enlarge, and a page that dimmed itself around "The cube
+  // is idle." would be shouting about nothing.
+  const bool liveFace = liveFaceReady();
+  String body = "<main>";
+  if (liveFace) {
+    body += "<div class='screen-dim' aria-hidden='true'></div>";
+    body += livePanel();
+  }
+  body += "<div class='page-intro'><p class='eyebrow'>Your focus</p>"
+          "<h1>Today, at a glance.</h1><p class='lede'>See where your attention went and what is worth protecting next.</p></div>";
+  if (!liveFace) {
+    body += "<p class='cal-live' id='live-strip' role='status' aria-live='polite'>" +
+            liveStrip() + "</p>";
+  }
+  // Above the tiles, not below them: the tiles are what the page is for, and a
+  // warning printed under them is read after the reader has decided they are
+  // done. Below the intro, though - the banner is not the page's subject.
+  body += storageBanner();
+  body += history_->dashboardHtml(now, localMidnight);
+  if (now > 0) {
+    // Disabled sides are skipped rather than drawn at nought. A side the owner
+    // switched off can never accrue a minute, so its bar was a target that
+    // could not move and read as a day gone wrong.
+    uint8_t shown = 0;
+    String cards;
+    // One scan of the store for all four rings, taken before the loop rather
+    // than inside it. Asking per side read the whole history four times over to
+    // draw one row.
+    uint32_t sideSeconds[4] = {0, 0, 0, 0};
+    history_->secondsForSidesSince(localMidnight, sideSeconds);
+    for (uint8_t side = 1; side <= 4; ++side) {
+      const ActivityConfig& activity = config_->data().activities[side - 1];
+      if (!activity.enabled) continue;
+      ++shown;
+      const uint32_t minutes = sideSeconds[side - 1] / 60;
+      const uint32_t percent = min(100UL, minutes * 100UL / activity.dailyTargetMinutes);
+      // The ring is the product's mark for progress towards a target, on the
+      // glass and on the live face above - so the day's targets use it too
+      // rather than the browser's own bar. 3.6 degrees a percent, held as
+      // integers because a fractional degree is invisible and the arithmetic
+      // is cheaper.
+      const uint32_t sweep = percent * 36 / 10;
+      cards += "<article class='rhythm-card' style='--side-accent:" +
+               colourHex(activity.colour) + "'><div class='rhythm-dial' style='--fill:" +
+               String(sweep) +
+               // Four rings sharing one label read identically to a screen
+               // reader. The name is what tells them apart, and valuetext is
+               // what stops the percentage being read without its minutes.
+               "' role='progressbar' aria-valuemin='0' aria-valuemax='100' aria-valuenow='" +
+               String(percent) + "' aria-valuetext='" + String(minutes) + " of " +
+               String(activity.dailyTargetMinutes) + " minutes' aria-label='" +
+               htmlEscape(activity.name) + ", today against a daily target of " +
+               String(activity.dailyTargetMinutes) + " minutes'><span class='rhythm-pct'>" +
+               String(percent) + "<small>%</small></span></div>"
+               "<b><span class='side-dot' aria-hidden='true'></span>Side " + String(side) +
+               "</b><span class='rhythm-name'>" + htmlEscape(activity.name) +
+               "</span><span class='rhythm-figure'>" + String(minutes) + " / " +
+               String(activity.dailyTargetMinutes) + "m</span></article>";
+    }
+    body += "<h2>Daily rhythm</h2>";
+    if (shown) {
+      body += "<div class='rhythm'>" + cards + "</div>";
+    } else {
+      body += "<div class='empty'>Every side is switched off, so nothing is being "
+              "tracked. Turn one back on in Settings.</div>";
+    }
+  } else {
+    // Previously the whole section simply vanished, alongside a hero reading
+    // nought - a clock that has never been set looked exactly like a day with
+    // no work in it.
+    body += "<h2>Daily rhythm</h2><div class='empty'>The cube's clock has not been "
+            "set yet, so it cannot tell which minutes belong to today. Connect it "
+            "to Wi-Fi, or use <b>Sync time now</b> on the Device page.</div>";
+  }
+  // Today's, rather than the last eight whenever they happened. The page is
+  // "Today, at a glance" from its heading down, and a list that quietly reached
+  // back into last week was the one thing on it that was not about today.
+  //
+  // Each card opens onto the timers inside it. A session is the unit an owner
+  // recognises - "this morning" - and which timers made it up is the question
+  // they ask second, so it is answered one disclosure away rather than spent on
+  // the page by default. The newest is what they came to read, so it is open.
+  body += "<h2>Today's sessions</h2>";
+  if (now > 0) {
+    body += history_->sessionsHtml(localMidnight, 8, true);
+  } else {
+    body += "<div class='empty'>The cube's clock has not been set yet, so it cannot "
+            "tell which sessions belong to today.</div>";
+  }
+  body += "<p class='actions'><a class='button' href='/history'>View all history &rarr;</a></p>";
+  // /live touches no storage - see handleLive() - so the poll is cheap, and the
+  // PAGE is reloaded only when a timer starts or stops, because that is the
+  // only moment the figures inside the shade change. Reloading on a schedule
+  // instead would scan the history file on a timer for as long as any tab
+  // stayed open.
+  //
+  // Two cadences. The digits are stepped locally once a second, the way the
+  // glass steps its own, so the panel is a clock rather than a figure that
+  // lurches every poll. The poll itself only has to catch drift and state
+  // changes: five seconds while a timer runs, because a panel this large still
+  // counting after the timer has ended is the one failure worth spending a
+  // request on, and the original twenty when there is nothing counting.
+  body += "<script>(function(){"
+          "const panel=document.getElementById('live-panel');"
+          "const strip=document.getElementById('live-strip');"
+          "if(!panel&&!strip)return;"
+          "const el=function(id){return document.getElementById(id);};"
+          "const lead=el('live-lead'),figEl=el('live-figure'),hint=el('live-hint'),"
+          "nameEl=el('live-name'),clockEl=el('live-clock'),kindEl=el('live-kind');"
+          // Seeded with the object the panel above was built from, so the clock
+          // is already ticking rather than holding its first value until the
+          // first poll lands.
+          "let state=" + scriptJson(liveJson()) + ",last=null,stale=false;"
+          "const ORBIT=" + String(static_cast<uint32_t>(T_ORBIT_PIP_DEGREES)) + ";"
+          "function pad(n){return (n<10?'0':'')+n;}"
+          // timerDigitsText(), in the browser. The one place that rule is
+          // written twice, and unavoidably: nothing else can format the local
+          // ticks between polls.
+          "function digits(s){const h=Math.floor(s/3600);"
+          "return (h?pad(h)+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60);}"
+          "function figure(s){const m=Math.floor(s.seconds/60);let f;"
+          "if(s.seconds<60){f=s.seconds+(s.seconds===1?' second':' seconds');}"
+          "else if(m<60){f=m+(m===1?' minute':' minutes');}"
+          "else{f=Math.floor(m/60)+' h '+(m%60)+' min';}"
+          "return f+(s.countdown?' left':' so far');}"
+          "function sentence(s){if(!s.session)return 'The cube is idle.';"
+          "if(s.timing){const what=s['break']?'On a break':('Working on '+s.name);"
+          "return what+' '+String.fromCharCode(183)+' '+figure(s);}"
+          "if(s.paused&&s.offer)return 'Timer paused, waiting on whether to start '+s.offer+'.';"
+          "if(s.paused)return 'Session running, timer paused.';"
+          "return 'Session running, no timer.';}"
+          // Written only when it actually changes, so the live region announces
+          // at the granularity of the words - about once a minute - rather than
+          // once for every second the digits step.
+          "function set(node,text){if(node&&node.textContent!==text)node.textContent=text;}"
+          "function paint(){if(!state)return;const s=state;"
+          "if(strip){set(strip,sentence(s));"
+          "strip.className='cal-live'+(s.timing?' ready':'');return;}"
+          "const d=digits(s.seconds);set(clockEl,d);"
+          "clockEl.className='live-clock'+(d.length>5?' long':'');"
+          "set(nameEl,s.name);set(kindEl,s.paused?'Paused':s.kind);"
+          "kindEl.className='live-kind'+(s.paused?' paused':'');"
+          "panel.style.setProperty('--live-accent',s.colour);"
+          "if(s.target>0){"
+          "const done=Math.min(1,Math.max(0,(s.target-s.seconds)/s.target));"
+          "panel.style.setProperty('--live-sweep',Math.round(done*360));"
+          "panel.style.setProperty('--live-spin',0);}"
+          // Six degrees a second is one turn a minute, which is ORBIT_PERIOD_MS
+          // - so the browser's pip sits where the glass's pip sits.
+          "else{panel.style.setProperty('--live-sweep',ORBIT);"
+          "panel.style.setProperty('--live-spin',(s.seconds%60)*6);}"
+          "set(lead,s['break']?'On a break.':('Working on '+s.name+'.'));"
+          "set(figEl,(s.paused?'Paused '+String.fromCharCode(183)+' ':'')+figure(s));"
+          "set(hint,s.paused&&s.offer"
+          "?('The cube is asking whether to start '+s.offer+'. Answer it there.')"
+          ":(s.paused?'Tap Resume on the cube, or end the timer there.'"
+          ":'Tap the cube to pause, or hold it for the menu.'));}"
+          // A clock that keeps counting after the cube stops answering is
+          // exactly the lie the live element exists to prevent, so lost contact
+          // stops the tick and says so on the panel itself.
+          "function halt(text){stale=true;"
+          "if(strip){strip.textContent=text;strip.className='cal-live';return;}"
+          "panel.classList.add('stale');set(hint,text);}"
+          "function advance(){if(stale||!state||!state.timing)return;"
+          "state.seconds=state.target>0?Math.max(0,state.seconds-1):state.seconds+1;"
+          "paint();}"
+          "async function poll(){try{const r=await fetch('/live',{cache:'no-store'});"
+          // A lapsed session must not be reported as an idle cube.
+          "if(r.status===401){halt('Signed out. Reload to sign in again.');return;}"
+          "if(!r.ok)throw 0;const s=await r.json();"
+          // face is in the key because the two forms of this element are chosen
+          // server-side: the panel appearing or leaving is a different page.
+          "const key=s.session+'|'+s.timing+'|'+s.face+'|'+s.name;"
+          "if(last!==null&&last!==key){location.reload();return;}"
+          "last=key;state=s;stale=false;"
+          "if(panel)panel.classList.remove('stale');paint();"
+          "}catch(e){halt('Lost contact with the cube. Reload to try again.');}"
+          "setTimeout(poll,state&&state.timing?5000:20000);}"
+          // Scrolling is the way out of the dim, and now the main one: hover is
+          // not, deliberately, so this is what has to carry it. Turning to the
+          // history means scrolling to it, and by the time the panel has left
+          // the top of the window the veil is only in the way of the figures
+          // the owner scrolled down to read. It ramps rather than switches, so
+          // the lights come up as the panel leaves, and it is a position rather
+          // than a one-way trip - scrolling back to the panel dims again.
+          //
+          // Quantised for the same reason the completion breath is quantised:
+          // the veil is blurring the whole viewport behind it, and re-rasterising
+          // that on every scroll frame is the one thing on this page that could
+          // actually stutter. Eighths across the ramp is a step roughly every
+          // 32 px of scroll - under a pixel of blur at a time, which is below
+          // what the eye separates - for a fraction of the repaints.
+          //
+          // Only the ramp lives here. What a ramp of 1 or 0 looks like is in
+          // the CSS, which scales both the darkness and the blur by it.
+          "const dim=document.querySelector('.screen-dim');let faded=-1;"
+          "function shade(){if(!dim)return;"
+          "const ramp=Math.max(0,1-window.scrollY/260);"
+          "const step=Math.round(ramp*8)/8;"
+          "if(step!==faded){faded=step;dim.style.setProperty('--dim-fade',step);}}"
+          "addEventListener('scroll',shade,{passive:true});shade();"
+          "setInterval(advance,1000);paint();"
+          "setTimeout(poll,panel?5000:20000);})();</script></main>";
+  sendPage(200, "Dashboard", body,
+                                      liveFace ? String("live-focus") : String());
+}
+
+// One row of a named-choice group. Kept as a plain pair so the three groups -
+// which store different things and live in different structs - render through
+// one piece of markup rather than three that can drift apart.
+struct ChoiceOption {
+  const char* name;
+  const char* effect;
+};
+
+// A named-choice group: the question, the rows, and the hidden field carrying
+// the preset the page resolved.
+//
+// That hidden field is the whole mechanism. A collapsed <details> still submits
+// the inputs inside it, so the advanced numbers always arrive - and a form where
+// only this row moved would otherwise be overruled by the very values it was
+// meant to replace. handleSaveConfig() compares the two and knows which control
+// the owner actually touched. No script, and right with script blocked.
+static String choiceGroup(const char* legend, const char* field, uint8_t chosen,
+                          const ChoiceOption* options, uint8_t count,
+                          const char* note) {
+  String out = "<fieldset class='choice'><legend>";
+  out += legend;
+  out += "</legend><input type='hidden' name='";
+  out += field;
+  out += "Was' value='";
+  out += String(chosen);
+  out += "'>";
+  for (uint8_t index = 0; index < count; ++index) {
+    out += "<label><input type='radio' name='";
+    out += field;
+    out += "' value='";
+    out += String(index);
+    out += "'";
+    if (chosen == index) out += " checked";
+    out += "><b>";
+    out += options[index].name;
+    out += "</b><span>";
+    out += options[index].effect;
+    out += "</span></label>";
+  }
+  // Custom is reported, never offered. It is the state an owner reaches by
+  // moving a number under Advanced, and DESIGN.md 14 keeps readouts out of the
+  // things you can press - a row that did nothing when chosen would be exactly
+  // the control that rule exists to refuse. With no row checked, picking any of
+  // the above differs from the hidden field and takes effect.
+  if (chosen == PRESET_CUSTOM) {
+    out += "<p class='muted'><b>Custom.</b> Your own values, set under Advanced. "
+           "Choosing one of the above replaces them.</p>";
+  }
+  out += "<p class='muted'>";
+  out += note;
+  out += "</p></fieldset>";
+  return out;
+}
+
+// A duration offered as the answers people actually give. The stored value is
+// carried as its own option whenever it is not one of them, so a number set by
+// hand, or by a firmware that offered a different list, is shown and kept
+// rather than quietly rounded to the nearest thing on offer.
+static String durationSelect(const char* label, const char* field,
+                             uint16_t value, const uint16_t* values,
+                             const char* const* names, uint8_t count,
+                             const char* unit) {
+  String out = "<label>";
+  out += label;
+  out += "<select name='";
+  out += field;
+  out += "'>";
+  bool listed = false;
+  for (uint8_t index = 0; index < count; ++index) {
+    if (values[index] == value) listed = true;
+  }
+  if (!listed) {
+    out += "<option value='" + String(value) + "' selected>" + String(value) +
+           " " + unit + "</option>";
+  }
+  for (uint8_t index = 0; index < count; ++index) {
+    out += "<option value='" + String(values[index]) + "'";
+    if (values[index] == value) out += " selected";
+    out += ">";
+    out += names[index];
+    out += "</option>";
+  }
+  out += "</select></label>";
+  return out;
+}
+
+void Connectivity::handleSetup() {
+  if (!authenticated()) return requireLogin();
+  if (config_->isSetupComplete()) {
+    server_.sendHeader("Location", "/");
+    server_.send(302);
+    return;
+  }
+
+  const uint8_t step = boundedArg(server_, "step", 1, 1, 6);
+  // The checking and result screens replace the form, and a channel-hopping
+  // scan while the radio is mid-association would only slow the verdict down.
+  const bool checkingCredentials =
+      step == 2 && server_.arg("checking") == "1" &&
+      (trial_ == WifiTrial::Running || trial_ == WifiTrial::Passed);
+  const bool shouldStartWifiScan = step == 2 && !checkingCredentials;
+  const DeviceConfig& c = config_->data();
+  String body = "<main><p class='eyebrow'>First-time setup &nbsp;·&nbsp; Step " +
+                String(step) + " of 6</p><div class='setup-progress' aria-label='Setup progress'>";
+  for (uint8_t marker = 1; marker <= 6; ++marker) {
+    body += marker <= step ? "<span class='done'></span>" : "<span></span>";
+  }
+  body += "</div>";
+  if (step > 1) {
+    body += "<a class='back-link' href='/setup?step=" + String(step - 1) + "'>&larr; Back</a>";
+  }
+  if (step == 1) {
+    body += "<div class='page-intro'><h1>Make focus feel tangible.</h1>"
+            "<p class='lede'>Connect the clock, shape your work sides, and teach the cube how you use it. Keep the cube beside you—we’ll take this one calm step at a time.</p></div>"
+            "<a class='button' href='/setup?step=2'>Begin setup &rarr;</a>";
+  } else if (checkingCredentials && trial_ == WifiTrial::Passed) {
+    body += "<div class='page-intro'><p class='eyebrow'>Network confirmed</p>"
+            "<h1>The cube joined your Wi-Fi.</h1><p class='lede'>It has stepped "
+            "back onto its own setup network so you can finish here. It will "
+            "rejoin <b>" + htmlEscape(c.wifiSsid) +
+            "</b> for good once setup is complete.</p></div>"
+            "<a class='button' href='/setup?step=3'>Continue &rarr;</a>";
+  } else if (checkingCredentials) {
+    body += "<div class='page-intro'><p class='eyebrow'>Checking</p>"
+            "<h1>Trying your Wi-Fi.</h1><p class='lede'>The cube is joining <b>" +
+            htmlEscape(c.wifiSsid) +
+            "</b> to make sure the password works, rather than finding out after "
+            "you have put it down.</p></div>"
+            "<p class='cal-live' id='trial-live' role='status' aria-live='polite'>"
+            "Connecting…</p>"
+            // The soft-AP may follow the router's channel while this runs and
+            // drop the phone watching it - see beginWifiTrial(). The verdict is
+            // stored, so saying how to come back to it is enough.
+            "<p class='muted'>This takes a few seconds. If <b>" + htmlEscape(setupSsid_) +
+            "</b> drops while it happens, rejoin it and open this page again — "
+            "the answer will be waiting.</p>"
+            "<p class='actions'><a class='button' href='/setup?step=2'>Enter different details</a></p>"
+            "<script>(function(){const live=document.getElementById('trial-live');"
+            "async function tick(){try{"
+            "const r=await fetch('/setup/network-check',{cache:'no-store'});"
+            "if(!r.ok)throw 0;const state=(await r.text()).trim();"
+            "if(state==='ok'){location.href='/setup?step=3';return;}"
+            "if(state==='failed'||state==='idle'){location.href='/setup?step=2';return;}"
+            "}catch(e){live.textContent='Lost contact with the cube. Rejoin the setup network and reload this page.';return;}"
+            "setTimeout(tick,1500);}setTimeout(tick,1500);})();</script>";
+  } else if (step == 2) {
+    body += "<div class='page-intro'><h1>Bring your cube online.</h1><p class='lede'>Wi-Fi keeps the clock accurate and makes your private dashboard available at home.</p></div>";
+    // Rendering the form is what consumes a failed trial: the reason is shown
+    // once, above the field it is about, and a later reload is a clean form
+    // rather than a stale complaint.
+    const String trialNotice = wifiTrialNotice(trial_);
+    if (trialNotice.length()) {
+      body += "<p class='error' role='alert'>" + trialNotice + "</p>";
+      trial_ = WifiTrial::Idle;
+    }
+    body += "<form method='post' action='/setup/network'><label>Nearby Wi-Fi"
+            "<select id='wifi-network' name='ssid' required>";
+    if (c.wifiSsid[0] != '\0') {
+      body += "<option value='" + htmlEscape(c.wifiSsid) + "' selected>" +
+              htmlEscape(c.wifiSsid) + " · saved network</option>";
+    } else {
+      body += "<option value='' disabled selected>Detecting nearby networks…</option>";
+    }
+    body += "<option value='" + String(MANUAL_SSID_VALUE) +
+            "'>Hidden or other network…</option></select></label>"
+            "<div id='manual-network' hidden><label>Hidden network name<input id='manual-ssid' maxlength='32' name='manualSsid' autocomplete='off'></label></div>"
+            "<label>Wi-Fi password<input type='password' maxlength='64' name='password'></label>";
+    body += timezoneField("Time zone", c.timezone);
+    body += "<p class='muted'>The setup network returns automatically whenever home Wi-Fi is unavailable.</p>"
+            "<button>Save and continue &rarr;</button></form>"
+            "<script>(function(){const list=document.getElementById('wifi-network');"
+            "const wrap=document.getElementById('manual-network');const manual=document.getElementById('manual-ssid');"
+            "function sync(){const isManual=list.value==='" + String(MANUAL_SSID_VALUE) +
+            "';wrap.hidden=!isManual;manual.required=isManual;}"
+            // The scan lands two to four seconds after the page does, and it
+            // used to replace every option in one assignment. Someone who did
+            // not wait - picked "Hidden or other network" and started typing
+            // their SSID - had the selection destroyed under them, sync() hid
+            // the half-typed field, and the form then posted whichever
+            // neighbour's network the browser had auto-selected. A control the
+            // owner has already touched is left alone; otherwise the previous
+            // selection is restored across the swap.
+            "let touched=false;"
+            "list.addEventListener('change',function(){touched=true;sync();});sync();"
+            "async function poll(){try{const response=await fetch('/wifi-scan',{cache:'no-store'});"
+            "if(response.status===200){"
+            "if(!touched){const keep=list.value;list.innerHTML=await response.text();"
+            "if(keep){const match=Array.from(list.options).find(function(o){return o.value===keep;});"
+            "if(match)list.value=keep;}sync();}"
+            "return;}}catch(error){}"
+            "setTimeout(poll,1200);}poll();})();</script>";
+  } else if (step == 3) {
+    body += "<div class='page-intro'><h1>Give each side a purpose.</h1><p class='lede'>Start with the work that matters most. You can refine colours, goals, and timing later.</p></div><form method='post' action='/setup/activities'>";
+    for (uint8_t i = 0; i < 4; ++i) {
+      const ActivityConfig& a = c.activities[i];
+      const String n = String(i + 1);
+      body += "<section class='activity-card side-" + n + "' style='--side-accent:" +
+            colourHex(a.colour) + "'><span class='side-chip'>" + n +
+            "</span><h2>Side " + n + "</h2><div class='muted'>" + sideDescription(i + 1) +
+            "</div><label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(a.name) + "'></label>"
+              "<label>Work minutes<input type='number' min='1' max='240' name='work" + n + "' value='" + String(a.workMinutes) + "'></label>"
+              "<label>Break minutes<input type='number' min='1' max='120' name='break" + n + "' value='" + String(a.breakMinutes) + "'></label>"
+              "<label><input type='checkbox' name='pomo" + n + "'" + (a.pomodoro ? " checked" : "") + "> Countdown as Pomodoro</label></section>";
+    }
+    body += "<button>Save and continue &rarr;</button></form>";
+  } else if (step == 4) {
+    // The named choices, met once here rather than found later on a settings
+    // page nobody visits until something is wrong. They are the same markup the
+    // settings page uses, so an owner who goes looking afterwards finds the
+    // control they have already answered rather than a different one. They sit
+    // on their own step because they are the cube's habits rather than a fifth
+    // side, and reading them under four activity cards made them look like a
+    // footnote to side 4.
+    body += "<div class='page-intro'><h1>Set the screen and the reminders.</h1>"
+            "<p class='lede'>How bright the glass sits, and how often the cube "
+            "asks you to move. Both set several things together, so there is "
+            "nothing here to balance by hand, and both can change at any time "
+            "under Settings.</p></div>"
+            "<form method='post' action='/setup/preferences'>";
+    const uint8_t setupPower = matchPowerPreset(powerSettingsOf(c));
+    ChoiceOption setupPowerOptions[POWER_PRESET_COUNT];
+    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+      setupPowerOptions[index] = {POWER_PRESETS[index].name,
+                                  POWER_PRESETS[index].effect};
+    }
+    body += choiceGroup("Screen and battery", "power", setupPower,
+                        setupPowerOptions, POWER_PRESET_COUNT,
+                        "How bright the glass sits, and how soon it gives up "
+                        "the light when nobody is there.");
+    const uint8_t setupCadence = matchReminderCadenceOf(c);
+    ChoiceOption setupCadenceOptions[REMINDER_CADENCE_COUNT];
+    for (uint8_t index = 0; index < REMINDER_CADENCE_COUNT; ++index) {
+      setupCadenceOptions[index] = {REMINDER_CADENCES[index].name,
+                                    REMINDER_CADENCES[index].effect};
+    }
+    body += choiceGroup("How often to be reminded to move", "cadence",
+                        setupCadence, setupCadenceOptions,
+                        REMINDER_CADENCE_COUNT,
+                        "Stretch, water and screen breaks. They arrive over a "
+                        "running timer for a couple of seconds and never pause "
+                        "it - and they stay switched off until you turn them on "
+                        "under Settings.");
+    body += "<button>Save and continue &rarr;</button></form>";
+  } else if (step == 5) {
+    body += "<div class='page-intro'><h1>Teach the cube its sides.</h1><p class='lede'>Five captures, one numeral at a time. Keep the cube to hand and follow the prompt.</p></div>";
+    noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
+    const bool allCaptured = (config_->calibrationMask() & 0x1F) == 0x1F;
+    // The way out sits above the captures, not after them: someone who cannot
+    // teach the cube now - no desk, no time, an enclosure that already matches
+    // the reference mounting - should find that out before reading five steps
+    // rather than after. It carries the palette's danger fill because the
+    // factory map is an assumption: every side may read wrong until they come
+    // back and capture them, which is not what a quiet secondary link implies.
+    if (!allCaptured) {
+      body += "<form class='cal-skip' method='post' action='/calibrate'>"
+              "<input type='hidden' name='setup' value='1'>"
+              "<input type='hidden' name='defaults' value='1'>"
+              "<button class='danger'>Skip and use factory orientation</button></form>";
+    }
+    body += calibrationPanel(true, calibrationNotice(server_.arg("cal")));
+    if (allCaptured) {
+      body += "<a class='button' href='/setup?step=6'>Continue &rarr;</a>";
+    } else {
+      body += "<p class='muted'>Continue appears once all five are captured.</p>";
+    }
+  } else {
+    body += "<div class='page-intro'><p class='eyebrow'>Setup complete</p><h1>Your focus space is ready.</h1><p class='lede'>Your cube will now open on the clock. Keep these details somewhere safe.</p></div>"
+            "<div class='grid'><article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>"
+            "<article><b>Device PIN</b><strong>" + String(c.devicePin) + "</strong></article></div>"
+            "<form method='post' action='/setup/complete'><button>Finish setup &rarr;</button></form>";
+  }
+  body += "</main>";
+  sendPage(200, "First-time setup", body);
+  // Start after send(): initiating the channel-hopping scan before the HTTP
+  // response is written makes the first setup page feel unnecessarily slow.
+  if (shouldStartWifiScan) beginWifiScan();
+}
+
+void Connectivity::handleWifiScan() {
+  if (!authenticated()) return requireLogin();
+  const int result = WiFi.scanComplete();
+  if (result == WIFI_SCAN_RUNNING) {
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(202, "text/plain", "Scanning");
+    return;
+  }
+  if (result == WIFI_SCAN_FAILED) {
+    beginWifiScan();
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(202, "text/plain", "Scanning");
+    return;
+  }
+
+  const String options = wifiScanOptions();
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.send(200, "text/html", options);
+  Serial.printf("[network] Wi-Fi scan returned %d result(s)\n", result);
+  WiFi.scanDelete();
+}
+
+// A refusal inside first-time setup used to be answered with a bare text/plain
+// body: no styling, no navigation, and no way back into a sequence the owner
+// was halfway through. Every one of them now comes back as the page they were
+// on, with the reason above the step and the step still reachable.
+String Connectivity::setupFailurePage(const String& heading, const String& detail,
+                                      const String& backHref,
+                                      const String& backLabel) {
+  return "<main><div class='page-intro'><p class='eyebrow'>First-time setup</p><h1>" +
+         htmlEscape(heading) + "</h1></div><p class='error' role='alert'>" +
+         htmlEscape(detail) + "</p><p class='actions'><a class='button' href='" +
+         backHref + "'>" + htmlEscape(backLabel) + "</a></p></main>";
+}
+
+// ---------------------------------------------------------------------------
+// Trying the credentials before believing them
+// ---------------------------------------------------------------------------
+// Setup used to write the network and password to NVS, walk the owner through
+// three more steps, and then assert on the final page that the cube "will
+// connect" - having never once attempted it. A mistyped password surfaced
+// minutes later as a cube that simply never appeared on the network, with the
+// phone already moved back to home Wi-Fi and nothing to correct it from.
+//
+// HARDWARE NOTE, and it is why this tears the station down again the moment it
+// has a verdict: an ESP32 soft-AP cannot hold a channel independently of a
+// connected station, so raising STA can move the setup AP onto the router's
+// channel and drop the phone that is watching this page. The verdict is
+// therefore STORED rather than only streamed - reloading the checking page
+// after a reconnect shows the answer - and the station is dropped as soon as it
+// has been read, so steps 3 to 5 run on the access point exactly as before.
+// This needs confirming on a physical board.
+void Connectivity::beginWifiTrial() {
+  if (config_->data().wifiSsid[0] == '\0') return;
+  trial_ = WifiTrial::Running;
+  trialStartedAt_ = loopNow_;
+  trialDisconnected_ = false;
+  trialDisconnectReason_ = 0;
+  Serial.printf("[network] trialling credentials for %s\n",
+                config_->data().wifiSsid);
+  connectStation();
+}
+
+void Connectivity::finishWifiTrial(WifiTrial result) {
+  trial_ = result;
+  // Stop the attempt and take the station bit away again. The core retries a
+  // failed association on its own, so without this a wrong password would keep
+  // the radio cycling underneath the rest of setup.
+  WiFi.disconnect();
+  if (!config_->isSetupComplete()) {
+    WiFi.mode(WIFI_AP);
+  }
+  applyRadioPowerPolicy();
+  // Put the lifecycle back exactly where it was before the trial, so the
+  // "onboarding finished without a browser callback" path in
+  // updateNetworkLifecycle() still recognises that no attempt has been made.
+  lastWifiAttempt_ = 0;
+  Serial.printf("[network] credential trial -> %d\n", static_cast<int>(result));
+}
+
+void Connectivity::updateWifiTrial(uint32_t now) {
+  if (trial_ != WifiTrial::Running) return;
+  if (wifiConnected()) {
+    finishWifiTrial(WifiTrial::Passed);
+    return;
+  }
+  if (trialDisconnected_) {
+    trialDisconnected_ = false;
+    switch (trialDisconnectReason_) {
+      case WIFI_REASON_NO_AP_FOUND:
+        finishWifiTrial(WifiTrial::NotFound);
+        return;
+      // A network that answered and then refused. 4-way handshake timeout is
+      // what a wrong WPA2 passphrase actually produces; AUTH_FAIL and
+      // AUTH_EXPIRE cover the rest of the refusals.
+      case WIFI_REASON_AUTH_FAIL:
+      case WIFI_REASON_AUTH_EXPIRE:
+      case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+      case WIFI_REASON_HANDSHAKE_TIMEOUT:
+        finishWifiTrial(WifiTrial::AuthFailed);
+        return;
+      default:
+        // Everything else is transient enough to be worth the timeout rather
+        // than a verdict - the core retries these itself.
+        break;
+    }
+  }
+  if (elapsedMs(now, trialStartedAt_, WIFI_TRIAL_TIMEOUT_MS)) {
+    finishWifiTrial(WifiTrial::Failed);
+  }
+}
+
+String Connectivity::wifiTrialNotice(WifiTrial trial) {
+  switch (trial) {
+    case WifiTrial::NotFound:
+      return "The cube could not find that network. Check the name, and note "
+             "that it can only join 2.4 GHz networks - if your router publishes "
+             "one name for both bands, it may need a separate 2.4 GHz name.";
+    case WifiTrial::AuthFailed:
+      return "That password was not accepted. Check it and try again - the "
+             "network itself answered, so the name is right.";
+    case WifiTrial::Failed:
+      return "The cube could not join that network in time. Check the password, "
+             "and that the network is 2.4 GHz and within reach of the cube.";
+    default:
+      return String();
+  }
+}
+
+void Connectivity::handleNetworkCheck() {
+  if (!authenticated(false)) {
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(401, "text/plain", "signedout");
+    return;
+  }
+  server_.sendHeader("Cache-Control", "no-store");
+  switch (trial_) {
+    case WifiTrial::Running: server_.send(200, "text/plain", "checking"); break;
+    case WifiTrial::Passed: server_.send(200, "text/plain", "ok"); break;
+    case WifiTrial::Idle: server_.send(200, "text/plain", "idle"); break;
+    default: server_.send(200, "text/plain", "failed"); break;
+  }
+}
+
+void Connectivity::handleSetupNetwork() {
+  if (!authenticated()) return requireLogin();
+  DeviceConfig& c = config_->data();
+  String ssid = server_.arg("ssid");
+  if (ssid == MANUAL_SSID_VALUE) ssid = server_.arg("manualSsid");
+  ssid.trim();
+  if (ssid.length() <= 32) strlcpy(c.wifiSsid, ssid.c_str(), sizeof(c.wifiSsid));
+  String password = server_.arg("password");
+  if (password.length() > 0 && password.length() <= 64) {
+    strlcpy(c.wifiPassword, password.c_str(), sizeof(c.wifiPassword));
+  }
+  const String timezone = timezoneFromForm(server_);
+  if (timezone.length() > 0 && timezone.length() < sizeof(c.timezone)) {
+    strlcpy(c.timezone, timezone.c_str(), sizeof(c.timezone));
+  }
+  if (!config_->save()) {
+    sendPage(500, "Setup", setupFailurePage(
+                          "Those network details did not save.",
+                          "The cube could not store the network and time zone you "
+                          "entered. Nothing was lost - go back and save them again.",
+                          "/setup?step=2", "Back to step 2"));
+    return;
+  }
+  // An empty name is the "skip Wi-Fi for now" answer, and there is nothing to
+  // try; everything else is tried before the owner is walked any further.
+  if (c.wifiSsid[0] == '\0') {
+    server_.sendHeader("Location", "/setup?step=3");
+    server_.send(303);
+    return;
+  }
+  beginWifiTrial();
+  server_.sendHeader("Location", "/setup?step=2&checking=1");
+  server_.send(303);
+}
+
+void Connectivity::handleSetupActivities() {
+  if (!authenticated()) return requireLogin();
+  DeviceConfig& c = config_->data();
+  for (uint8_t i = 0; i < 4; ++i) {
+    const String n = String(i + 1);
+    String name = server_.arg("name" + n);
+    name.trim();
+    if (name.length()) strlcpy(c.activities[i].name, name.c_str(), sizeof(c.activities[i].name));
+    c.activities[i].pomodoro = server_.hasArg("pomo" + n);
+    c.activities[i].workMinutes = boundedArg(server_, "work" + n, c.activities[i].workMinutes, 1, 240);
+    c.activities[i].breakMinutes = boundedArg(server_, "break" + n, c.activities[i].breakMinutes, 1, 120);
+  }
+  if (!config_->save()) {
+    sendPage(500, "Setup", setupFailurePage(
+                          "Those sides did not save.",
+                          "The cube could not store the activities you set up. "
+                          "Nothing was lost - go back and save them again.",
+                          "/setup?step=3", "Back to step 3"));
+    return;
+  }
+  server_.sendHeader("Location", "/setup?step=4");
+  server_.send(303);
+}
+
+void Connectivity::handleSetupPreferences() {
+  if (!authenticated()) return requireLogin();
+  DeviceConfig& c = config_->data();
+  // The same rule the settings form uses, for the same reason - see
+  // presetChosen(). There is no Advanced block on this step, so a row left
+  // alone simply leaves the shipped values in place.
+  const long power = boundedArg(server_, "power", PRESET_CUSTOM, 0, 255);
+  const long powerWas = boundedArg(server_, "powerWas", PRESET_CUSTOM, 0, 255);
+  if (presetChosen(power, powerWas, POWER_PRESET_COUNT)) {
+    applyPowerPreset(c, POWER_PRESETS[power]);
+  }
+  const long cadence = boundedArg(server_, "cadence", PRESET_CUSTOM, 0, 255);
+  const long cadenceWas =
+      boundedArg(server_, "cadenceWas", PRESET_CUSTOM, 0, 255);
+  if (presetChosen(cadence, cadenceWas, REMINDER_CADENCE_COUNT)) {
+    applyReminderCadence(c, REMINDER_CADENCES[cadence]);
+  }
+  if (!config_->save()) {
+    sendPage(500, "Setup", setupFailurePage(
+                          "Those choices did not save.",
+                          "The cube could not store the screen and reminder "
+                          "choices you made. Nothing was lost - go back and save "
+                          "them again.",
+                          "/setup?step=4", "Back to step 4"));
+    return;
+  }
+  server_.sendHeader("Location", "/setup?step=5");
+  server_.send(303);
+}
+
+void Connectivity::handleSetupComplete() {
+  if (!authenticated()) return requireLogin();
+  if (!config_->markSetupComplete()) {
+    sendPage(409, "Setup", setupFailurePage(
+                          "Five sides still need capturing.",
+                          "Setup finishes once the cube knows all five of its "
+                          "resting positions. Go back to the orientation step to "
+                          "capture the ones still outstanding, or accept the "
+                          "factory positions there.",
+                          "/setup?step=5", "Back to orientation"));
+    return;
+  }
+  if (config_->data().wifiSsid[0] != '\0') {
+    String body = "<main class='login'><h1>Setup saved</h1>"
+                  "<p>The cube will leave its setup network in a moment and connect to <b>" +
+                  htmlEscape(config_->data().wifiSsid) +
+                  "</b>.</p><p>Reconnect this phone to your normal Wi-Fi, then open "
+                  "<b>http://" + String(POMO_MDNS_HOSTNAME) + ".local/</b>.</p>"
+                  "<p>If that name does not resolve, long-press the cube and choose "
+                  "<b>Wi-Fi status</b> to read its IP address, and open that instead.</p></main>";
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.sendHeader("Connection", "close");
+    sendPage(200, "Setup saved", body);
+    scheduleStationTransition(2500);
+  } else {
+    server_.sendHeader("Location", "/");
+    server_.send(303);
+  }
+}
+
+void Connectivity::handleStatus() {
+  if (!authenticated()) return requireLogin();
+  String body = "<main><div class='page-intro'><p class='eyebrow'>Device health</p>"
+                "<h1>Cube status.</h1><p class='lede'>Connectivity, sensors, power, and time, "
+                "and the network, PIN and links that belong to the cube itself.</p></div>";
+  // The button used to redirect to an unchanged page. On an unsynced or offline
+  // cube nothing on the page moves, so it read as dead.
+  const String sync = server_.arg("sync");
+  if (sync == "offline") {
+    body += "<p class='error' role='alert'>The cube is not on a network, so it "
+            "could not ask for the time. Connect it to Wi-Fi and try again.</p>";
+  } else if (sync == "sent") {
+    body += "<p class='cal-live ready' role='status'>Time requested. The clock "
+            "usually settles within a few seconds — reload to see it.</p>";
+  }
+  // A cube that has never reached a time server shows "--:--" everywhere and
+  // records sessions with no timestamp. That is worth stating plainly rather
+  // than leaving as a pair of dashes.
+  if (!timeValid()) {
+    body += "<p class='cal-live'>The clock has not been set yet. Until it is, the "
+            "cube shows no time and sessions are stored without a date.</p>";
+  }
+  body += "<div class='grid'>";
+  body += "<article><b>State</b><strong>" + htmlEscape(deviceState_) + "</strong></article>";
+  body += "<article><b>Normal Wi-Fi</b><strong>" + htmlEscape(stationIp()) + "</strong></article>";
+  // Conditional on the responder, not hardcoded: asserting the .local address
+  // while mDNS is down sends the user to a name that cannot resolve, with no
+  // hint that the IP above is the working route.
+  body += "<article><b>Local address</b><strong>";
+  body += mdnsActive() ? "http://" + String(POMO_MDNS_HOSTNAME) + ".local/"
+                       : String("mDNS unavailable - use the IP above");
+  body += "</strong></article>";
+  // Read from efuse rather than WiFi.macAddress(): the station netif does not
+  // exist until the STA-enable edge, and the core's accessor formats a zeroed
+  // buffer before then. That window includes the whole setup portal, which is
+  // exactly when someone wants this to pin a DHCP reservation.
+  uint8_t mac[6] = {0};
+  char macText[18] = "unavailable";
+  if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK) {
+    snprintf(macText, sizeof(macText), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0],
+             mac[1], mac[2], mac[3], mac[4], mac[5]);
+  }
+  body += "<article><b>Router name</b><strong>" + String(POMO_MDNS_HOSTNAME) +
+          " (" + String(macText) + ")</strong></article>";
+  body += "<article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>";
+  body += "<article><b>Firmware</b><strong>v" + String(POMO_FIRMWARE_VERSION) + " / schema " +
+          String(POMO_CONFIG_SCHEMA_VERSION) + "</strong></article>";
+  // Named on the device page whether or not it is a problem yet. The banner on
+  // the dashboard only appears once the store is filling, so without this there
+  // is nowhere an owner can go to ask the question before then.
+  const HistoryStore::StorageUsage storage = history_->usage();
+  body += "<article><b>History storage</b><strong>";
+  if (!storage.valid) {
+    body += "Cannot be read";
+  } else {
+    body += String(storage.percent) + "% used";
+  }
+  body += "</strong><span class='metric-note'>";
+  if (!storage.valid) {
+    body += "The cube could not measure its own storage partition.";
+  } else {
+    body += String(storage.historyBytes / 1024) + " KB of records in " +
+            String(storage.totalBytes / 1024) + " KB. ";
+    body += storage.trimmed
+                ? "Full — the oldest sessions are being deleted to make room."
+                : "Nothing is deleted until it fills.";
+    if (storage.dropping) {
+      body += " " + String(storage.droppedRecords) + " not saved since boot.";
+    }
+  }
+  body += "</span></article>";
+  body += "<article><b>Time</b><strong>";
+  body += timeValid() ? timeText() + " <span class='muted'>" + dateText() + "</span>"
+                      : String("Not set yet");
+  body += "</strong></article>";
+  // Volts alone answer nothing for an owner, so the charge estimate leads and
+  // the raw reading stays underneath it. One held reading serves the whole card
+  // - the percentage and the voltage used to be two separate ADC bursts taken
+  // milliseconds apart, so the figure and the number said to justify it could
+  // and did disagree.
+  const BatteryReading& cell = hardware_->battery();
+  body += "<article><b>Battery</b><strong>";
+  if (!cell.valid) {
+    body += "Reading";
+  } else {
+    body += String(cell.percent) + "%";
+  }
+  body += "</strong><span class='metric-note'>";
+  if (!cell.valid) {
+    body += "The first sample lands a second after boot.";
+  } else {
+    char remaining[BATTERY_TEXT_SIZE];
+    batteryRemainingText(cell.minutesRemaining, cell.charging, remaining,
+                         sizeof(remaining));
+    body += String(remaining);
+    // Said plainly rather than left to be inferred from the word above it. The
+    // cube has no charge-status line to read - the cell reaches it through a
+    // divider and nothing else - so "charging" is a reading of the voltage's
+    // behaviour, and an owner comparing it against a lit charger LED deserves
+    // to know which of the two is guessing.
+    if (cell.charging) body += " (inferred from the voltage rising)";
+    body += ". " + String(cell.millivolts / 1000.0f, 2) + " V at the cell.";
+  }
+  body += "</span></article>";
+  body += "<article><b>Touch / motion sensor</b><strong>";
+  body += hardware_->touchAvailable() ? "Working" : "Not responding";
+  body += " / ";
+  body += hardware_->imuAvailable() ? "Working" : "Not responding";
+  body += "</strong></article>";
+  // The largest block, not just the total, and that is the whole reason this
+  // card exists. When the stylesheet was inline, the two biggest pages failed
+  // to render on a heap that still had well over a hundred kilobytes free -
+  // free, but in pieces, and none of them big enough for the page. A total on
+  // its own would have said everything was fine while the owner was looking at
+  // a blank Settings page, so the figure that actually predicts the failure is
+  // the one printed large.
+  const uint32_t freeHeap = ESP.getFreeHeap();
+  const uint32_t largestBlock = ESP.getMaxAllocHeap();
+  body += "<article><b>Memory</b><strong>" + String(largestBlock / 1024) +
+          " KB block</strong><span class='metric-note'>" +
+          String(freeHeap / 1024) + " KB free in total";
+  if (ESP.getPsramSize() == 0) body += ", no PSRAM detected";
+  body += ". The largest single block is what a page has to fit into.";
+  body += "</span></article>";
+  body += "</div><form method='post' action='/sync'><button>Sync time now</button></form>";
+  // Wi-Fi, the focus link, the PIN and the way out of a signed-in browser.
+  // These were the bottom half of the configuration form, which put the
+  // credentials an owner touches once beneath the settings they return to,
+  // and made Settings the largest body on the device - the page that had
+  // already been served as a bare footer timestamp when the heap could not
+  // meet it. They are housekeeping about the device itself, which is what
+  // this page is, so they sit under the readouts they belong with.
+  const DeviceConfig& c = config_->data();
+  const String saved = server_.arg("saved");
+  body += "<form method='post' action='/wifi'><h2>Wi-Fi</h2><label>SSID<input maxlength='32' name='ssid' value='" + htmlEscape(c.wifiSsid) + "'></label>"
+          "<label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password'></label><button>Save and reconnect</button></form>";
+  // The read-only focus link. Its own section rather than a line under Security:
+  // it is a feature an owner reaches for, not a danger to confirm past, even
+  // though the token it carries is a credential and is regenerated with the rest.
+  const String focusToken = htmlEscape(c.focusToken);
+  const String focusMdnsUrl = "http://" + String(POMO_MDNS_HOSTNAME) +
+                              ".local/focus.json?token=" + focusToken;
+  body += "<section id='focus-link'><h2>Focus link</h2>"
+          "<p class='muted'>A read-only address that reports only whether the cube is "
+          "working right now, and on what. Point a browser add-on or a phone shortcut at "
+          "it and they can mute distractions while a timer runs, then let them back in when "
+          "it ends. The link carries a token: anyone who has it can read your focus state, "
+          "so keep it as you would the PIN. It exposes nothing else - no history, settings, "
+          "or Wi-Fi.</p>"
+          "<label>Link<input id='focus-url' readonly value='" + focusMdnsUrl +
+          "'></label>"
+          "<button type='button' id='focus-copy'>Copy</button>";
+  if (wifiConnected()) {
+    // Offered because pomocube.local does not resolve on every phone - Android in
+    // particular - and the numeric address is the route that always works. It
+    // moves with the router's lease, so it is shown as today's value, not promised.
+    body += "<p class='muted'>If <b>" + String(POMO_MDNS_HOSTNAME) +
+            ".local</b> will not resolve on a device (some phones will not), use the cube's "
+            "current address instead: <b>http://" + htmlEscape(stationIp()) +
+            "/focus.json?token=" + focusToken + "</b>. It can change if the router "
+            "reassigns it.</p>";
+  }
+  body += "<p class='muted'>Regenerating the PIN below also replaces this link, so anything "
+          "reading it will need the new one.</p>"
+          "<script>(function(){"
+          "var btn=document.getElementById('focus-copy');"
+          "var url=document.getElementById('focus-url');"
+          "if(!btn||!url)return;"
+          "url.addEventListener('focus',function(){url.select();});"
+          "btn.addEventListener('click',function(){"
+          "url.focus();url.select();var ok=false;"
+          "try{ok=document.execCommand('copy');}catch(e){ok=false;}"
+          "if(navigator.clipboard&&navigator.clipboard.writeText){"
+          "navigator.clipboard.writeText(url.value).then(function(){},function(){});}"
+          "btn.textContent=ok?'Copied':'Press Ctrl+C';"
+          "setTimeout(function(){btn.textContent='Copy';},2000);});"
+          "})();</script></section>";
+  body += "<section id='security'><h2>Security</h2>";
+  if (saved == "nochange") {
+    body += "<p class='error' role='alert'>" + saveNotice(saved) + "</p>";
+  }
+  body += "<p>PIN: <b>" + String(c.devicePin) + "</b>. Setup credentials are also shown on the device.</p>"
+          // One unconfirmed press used to change the PIN, change the setup
+          // network's password, and sign every browser out - including this
+          // one, landing on a bare sign-in page with no account of what had
+          // happened. It is now gated the way deleting history is, and says
+          // what it will do before it does it.
+          "<form method='post' action='/security/regenerate'><h3>Regenerate PIN and setup password</h3>"
+          "<p class='muted'>This gives the cube a new six-digit PIN and a new password for "
+          "<b>" + htmlEscape(setupSsid_) + "</b>, and signs out every browser including this one. "
+          "It also replaces the focus link above, so any add-on or shortcut reading it will need "
+          // Named entries rather than "under its menu". This page is now the
+          // only place the swap happens - the cube's own Regenerate entry is
+          // gone - and the press signs this browser out, so the sentence has
+          // to leave the reader able to find the new credentials on the glass
+          // with no browser to help them.
+          "the new one. Long-press the cube and read the new pair from <b>Device PIN</b> and "
+          "<b>Wi-Fi password</b> in its menu.</p>"
+          "<label>Type REGENERATE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='REGENERATE' title='Type REGENERATE in capitals'></label>"
+          "<button class='danger'>Regenerate PIN and AP password</button></form></section>";
+  // The only way out of a signed-in browser. The four-column mobile tab bar has
+  // no room for a fifth entry, so it lives on the page that already holds the
+  // rest of the device's own housekeeping.
+  body += "<section><h2>This browser</h2><p class='muted'>Signing out clears this browser's "
+          "session. The cube keeps running, and the PIN above lets you back in.</p>"
+          "<form method='post' action='/logout'><button>Sign out</button></form></section></main>";
+  sendPage(200, "Status", body);
+}
+
+// The five sides of the cube, and the calibration that tells it which is which.
+//
+// These were the top half of the configuration form. That put the settings an
+// owner returns to - a renamed activity, a target that turned out to be wrong -
+// under the same Save button as the ones they set once and never touch, and it
+// pushed orientation calibration below a screenful of brightness and sleep
+// delays. Six cards, two across: the sides are read against each other, so they
+// are laid out to be compared rather than scrolled through.
+void Connectivity::handleSides() {
+  if (!authenticated()) return requireLogin();
+  const DeviceConfig& c = config_->data();
+  String body = "<main><div class='page-intro'><p class='eyebrow'>Your cube</p>"
+                "<h1>Six sides, six jobs.</h1><p class='lede'>Name each face, give it a "
+                "colour and a daily target, and tell the cube which way up it is.</p></div>";
+  const String saved = server_.arg("saved");
+  if (saved == "fail") {
+    body += "<p class='error' role='alert'>" + saveNotice(saved) + "</p>";
+  } else if (saved == "1") {
+    body += "<p class='cal-live ready' role='status'>Sides saved to the cube.</p>";
+  }
+
+  body += "<form class='side-form' method='post' action='/sides/save'><div class='side-grid'>";
+  for (uint8_t i = 0; i < 4; ++i) {
+    const ActivityConfig& a = c.activities[i];
+    const String n = String(i + 1);
+    // Every control on this page exists four times over. Without a per-side
+    // accessible name a screen reader's forms list reads "Name, Colour, Work
+    // minutes" four times with nothing to tell the sides apart. The visible
+    // word is kept inside the spoken name so the two still match.
+    const String aria = " aria-label='Side " + n + " ";
+    body += "<section class='activity-card side-" + n + "' role='group' aria-labelledby='side" + n +
+            "-title' style='--side-accent:" +
+            colourHex(a.colour) + "'><span class='side-chip' aria-hidden='true'>" + n +
+            "</span><h2 id='side" + n + "-title'>Side " + n + "</h2><div class='muted'>" + sideDescription(i + 1) +
+            "</div><label>Name<input maxlength='24' name='name" + n + "'" + aria + "name' value='" + htmlEscape(a.name) + "'></label>";
+    // A colour well rather than four hex digits. The value posts back as
+    // #rrggbb and is narrowed to RGB565 on save, which is lossy by definition -
+    // the panel has 5/6/5 bits - so the next page load shows the colour the
+    // cube will actually paint rather than the one that was picked.
+    body += "<label>Colour<input type='color' name='colour" + n + "'" + aria + "colour' value='" +
+            colourHex(a.colour) + "'></label>"
+            "<p class='muted'>The cube's screen mixes colour in 16 bits, so the "
+            "swatch may settle on the nearest shade it can paint.</p>";
+    body += "<label><input type='checkbox' name='enabled" + n + "'" + (a.enabled ? " checked" : "") + aria + "enabled'> Enabled</label>";
+    // The checkbox owns the two fields below it, so it carries the wiring that
+    // shows and hides them. aria-controls names what it governs for a reader
+    // who cannot see the fields appear.
+    body += "<label><input type='checkbox' class='pomo-toggle' data-side='" + n +
+            "' aria-controls='pomo-fields-" + n + "' name='pomo" + n + "'" +
+            (a.pomodoro ? " checked" : "") + aria + "Pomodoro countdown'> Pomodoro countdown</label>";
+    // Work and break minutes are read only by the countdown and by the break it
+    // offers when the countdown finishes. With Pomodoro off this side runs an
+    // open-ended timer that never completes, so neither is ever consulted - and
+    // two live-looking fields that nothing reads are worse than no fields, so
+    // they leave rather than being explained away in a paragraph underneath.
+    //
+    // Hidden from the STORED setting, server-side, so the page is right in its
+    // first paint and stays right with no script at all; the script below only
+    // makes it answer the checkbox before the form is saved.
+    body += "<div class='pomo-fields' id='pomo-fields-" + n + "'" +
+            (a.pomodoro ? "" : " hidden") + ">";
+    body += "<label>Work minutes<input type='number' min='1' max='240' step='1' name='work" + n + "'" + aria + "work minutes' value='" + String(a.workMinutes) + "'></label>";
+    body += "<label>Break minutes<input type='number' min='1' max='120' step='1' name='break" + n + "'" + aria + "break minutes' value='" + String(a.breakMinutes) + "'></label></div>";
+    body += "<label>Daily target minutes<input type='number' min='1' max='1440' step='1' name='target" + n + "'" + aria + "daily target minutes' value='" + String(a.dailyTargetMinutes) + "'></label>"
+            "<p class='muted'>1 to 1440. Sets the ring this side fills on your dashboard.</p></section>";
+  }
+
+  // The fifth card. Side 5 has no activity of its own - it is the break base -
+  // so it carries the four durations the break menu offers instead.
+  body += "<section class='activity-card side-5' role='group' aria-labelledby='side5-title'"
+          " style='--side-accent:" + colourHex(T_ACCENT_BREAK) +
+          "'><span class='side-chip' aria-hidden='true'>5</span>"
+          "<h2 id='side5-title'>Side 5</h2><div class='muted'>" + String(sideDescription(5)) +
+          "</div><p class='side-note'>Side 5 is the base behind the glass, so the screen "
+          "faces the ceiling during a break. Each preset is 1 to 240 minutes.</p>"
+          "<div class='preset-row'>";
+  for (uint8_t i = 0; i < 4; ++i) {
+    body += "<label>Preset " + String(i + 1) + " (minutes)<input name='preset" +
+            String(i + 1) + "' type='number' min='1' max='240' step='1' aria-label='Break preset " +
+            String(i + 1) + " minutes' value='" + String(c.breakPresets[i]) + "'></label>";
+  }
+  body += "</div></section></div><button>Save sides</button></form>";
+
+  // The sixth card, and it belongs here rather than three screens down a
+  // settings page: calibration is the one thing on this page that decides what
+  // "side 3" even means.
+  noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
+  // Anchored so a capture returns to the panel rather than to the top of the
+  // page: every capture used to scroll the owner away from the step they were
+  // on, taking the outcome message with it.
+  body += "<section id='calibration'><h2>Orientation calibration</h2>" +
+          calibrationPanel(false, calibrationNotice(server_.arg("cal"))) + "</section>";
+
+  // Progressive, and deliberately so: the fields are already in the right state
+  // when the page arrives, and this only keeps them right while the owner is
+  // still deciding. With no script the two fields stay as they were stored and
+  // settle on the next save, which is a slower version of the same behaviour
+  // rather than a broken one.
+  body += "<script>(function(){"
+          "var boxes=document.querySelectorAll('.pomo-toggle');"
+          "for(var i=0;i<boxes.length;i++){(function(box){"
+          "var fields=document.getElementById('pomo-fields-'+box.dataset.side);"
+          "if(!fields)return;"
+          "box.addEventListener('change',function(){fields.hidden=!box.checked;});"
+          "})(boxes[i]);}})();</script></main>";
+  sendPage(200, "Sides", body);
+}
+
+void Connectivity::handleSaveSides() {
+  if (!authenticated()) return requireLogin();
+  DeviceConfig& c = config_->data();
+  for (uint8_t i = 0; i < 4; ++i) {
+    const String n = String(i + 1);
+    String name = server_.arg("name" + n);
+    name.trim();
+    if (name.length()) strlcpy(c.activities[i].name, name.c_str(), sizeof(c.activities[i].name));
+    if (server_.hasArg("colour" + n)) {
+      String value = server_.arg("colour" + n);
+      value.trim();
+      // <input type=color> posts #rrggbb. A bare four-digit value is still
+      // accepted so a bookmarked form, or a script written against the previous
+      // field, keeps working.
+      const bool css = value.startsWith("#") && value.length() == 7;
+      if (css) value.remove(0, 1);
+      char* end = nullptr;
+      const unsigned long parsed = strtoul(value.c_str(), &end, 16);
+      if (end && *end == 0) {
+        if (css) {
+          c.activities[i].colour = hex24ToRgb565(static_cast<uint32_t>(parsed));
+        } else if (parsed <= 0xFFFF) {
+          c.activities[i].colour = static_cast<uint16_t>(parsed);
+        }
+      }
+    }
+    c.activities[i].enabled = server_.hasArg("enabled" + n);
+    c.activities[i].pomodoro = server_.hasArg("pomo" + n);
+    // Kept even while the fields are hidden. A hidden input is still submitted,
+    // so the stored durations survive a trip through the form with Pomodoro
+    // switched off - and are there unchanged when it is switched back on.
+    c.activities[i].workMinutes = boundedArg(server_, "work" + n, c.activities[i].workMinutes, 1, 240);
+    c.activities[i].breakMinutes = boundedArg(server_, "break" + n, c.activities[i].breakMinutes, 1, 120);
+    c.activities[i].dailyTargetMinutes = boundedArg(server_, "target" + n, c.activities[i].dailyTargetMinutes, 1, 1440);
+  }
+  for (uint8_t i = 0; i < 4; ++i) {
+    c.breakPresets[i] = boundedArg(server_, "preset" + String(i + 1),
+                                   c.breakPresets[i], 1, 240);
+  }
+  // The result was previously discarded on the combined form, so a save that
+  // reached RAM but never reached NVS redirected to a page rendering the
+  // in-RAM struct - showing the owner exactly what they typed, and losing all
+  // of it on the next boot.
+  const bool stored = config_->save();
+  server_.sendHeader("Location", stored ? "/sides?saved=1" : "/sides?saved=fail");
+  server_.send(303);
+}
+
+void Connectivity::handleConfig() {
+  if (!authenticated()) return requireLogin();
+  const DeviceConfig& c = config_->data();
+  String body = "<main><div class='page-intro'><p class='eyebrow'>Settings</p>"
+                "<h1>How the cube behaves.</h1><p class='lede'>Your focus rhythm, the reminders it raises, and how the glass looks between sessions.</p></div>";
+  // Saving used to redirect here with nothing to show for it, so a form that
+  // reached the cube and a form that did not looked identical.
+  const String saved = server_.arg("saved");
+  if (saved == "fail") {
+    body += "<p class='error' role='alert'>" + saveNotice(saved) + "</p>";
+  } else if (saved == "1") {
+    body += "<p class='cal-live ready' role='status'>Settings saved to the cube.</p>";
+  } else if (saved == "nointerval") {
+    // Saved, with one thing that will not do what the form appeared to promise.
+    // The success register rather than the danger one: nothing was refused.
+    body += "<p class='cal-live ready' role='status'>" + saveNotice(saved) +
+            "</p>";
+  }
+  body += "<p class='muted'>Naming the sides, their colours, targets and break presets, and orientation calibration all live on the <a href='/sides'>Sides</a> page. Wi-Fi, the PIN and the focus link are on the <a href='/status'>Device</a> page.</p>";
+  body += "<form method='post' action='/save'>";
+
+  // -------------------------------------------------------------------------
+  // Focus rhythm
+  // -------------------------------------------------------------------------
+  body += "<section><h2>Focus rhythm</h2>"
+          "<p class='muted'>What the cube does around a timer rather than during one.</p>";
+  static const uint16_t RESUME_VALUES[] = {60, 120, 300, 600, 1800};
+  static const char* const RESUME_NAMES[] = {"1 minute", "2 minutes",
+                                             "5 minutes", "10 minutes",
+                                             "30 minutes"};
+  body += durationSelect("Pick a paused timer back up within", "resume",
+                         c.resumeWindowSeconds, RESUME_VALUES, RESUME_NAMES, 5,
+                         "seconds");
+  body += "<p class='muted'>Set the cube down on the same side inside this window and the paused timer carries on; past it the cube asks whether to close it and start fresh. Turning it to a different side always asks, whatever this is set to.</p>";
+  static const uint16_t IDLE_VALUES[] = {15, 30, 60, 120, 480};
+  static const char* const IDLE_NAMES[] = {"15 minutes", "30 minutes", "1 hour",
+                                           "2 hours", "8 hours"};
+  body += durationSelect("End an inactive session after", "sessionTimeout",
+                         c.sessionInactivityMinutes, IDLE_VALUES, IDLE_NAMES, 5,
+                         "minutes");
+  body += "<p class='muted'>This clock runs only while no timer is active, such as after pausing or completing one. Active work and break timers never auto-end.</p>";
+
+  // The two obscurest controls the page ever carried - one of them labelled in
+  // milliseconds - are a named pair now, and only the name is at this level.
+  // Anyone who wants the numbers can still have them.
+  const uint8_t desk = matchDeskPreset(deskSettingsOf(c));
+  ChoiceOption deskOptions[DESK_PRESET_COUNT];
+  for (uint8_t index = 0; index < DESK_PRESET_COUNT; ++index) {
+    deskOptions[index] = {DESK_PRESETS[index].name, DESK_PRESETS[index].effect};
+  }
+  body += choiceGroup("How the cube reads the desk", "desk", desk, deskOptions,
+                      DESK_PRESET_COUNT,
+                      "How long the cube waits after it lands, and how still it "
+                      "has to be, before a side counts as chosen.");
+  body += desk == PRESET_CUSTOM
+              ? "<details class='advanced' open><summary>Advanced</summary>"
+              : "<details class='advanced'><summary>Advanced</summary>";
+  body += "<label>Wait before a new side starts timing (seconds)<input name='provisional' type='number' min='2' max='60' step='1' value='" + String(c.provisionalSeconds) + "'></label>";
+  body += "<p class='muted'>2 to 60. The grace period after the cube lands, so turning it past a face on the way to another does not start that face's timer.</p>";
+  body += "<label>Hold still this long before a side counts as chosen (ms)<input name='stable' type='number' min='300' max='5000' step='50' value='" + String(c.stableOrientationMs) + "'></label>";
+  body += "<p class='muted'>300 to 5000. Raise it if a knock to the desk changes sides; lower it if the cube feels slow to notice a turn.</p>";
+  body += "</details></section>";
+
+  // -------------------------------------------------------------------------
+  // Reminders
+  // -------------------------------------------------------------------------
+  body += lifeSupportPanel();
+
+  // The second half. See sendSplitPage(): this page is one of the two the heap
+  // once could not find a single block for, and two halves never need one.
+  String tail;
+  // -------------------------------------------------------------------------
+  // Screen and power
+  // -------------------------------------------------------------------------
+  tail += "<section><h2>Screen and power</h2>";
+  const uint8_t power = matchPowerPreset(powerSettingsOf(c));
+  ChoiceOption powerOptions[POWER_PRESET_COUNT];
+  for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+    powerOptions[index] = {POWER_PRESETS[index].name,
+                           POWER_PRESETS[index].effect};
+  }
+  // No runtime figure anywhere in this group, and that is not modesty. The
+  // backlight is a small share of a budget the radio dominates (README), and
+  // the cube's own estimate is a measured slope that takes twenty minutes to
+  // notice a change - so an hours figure printed beside a choice would be
+  // quoting the load it had just replaced.
+  tail += choiceGroup("Screen and battery", "power", power, powerOptions,
+                      POWER_PRESET_COUNT,
+                      "Sets the three brightness levels and the two dim delays "
+                      "together, because they are spent together: a brighter "
+                      "glass held for longer costs twice over.");
+  tail += "<label><input type='checkbox' name='deepSleep'" + String(c.deepSleepEnabled ? " checked" : "") +
+          "> Enable experimental touch-wake deep sleep</label>"
+          "<p class='muted'>Left out of the choices above on purpose: it is the only "
+          "one that takes the cube off the network. While asleep this dashboard, "
+          "http://" + String(POMO_MDNS_HOSTNAME) + ".local/ and its IP all stop responding "
+          "until someone taps the screen. Reading the dashboard counts as activity and "
+          "defers sleep.</p>";
+  tail += power == PRESET_CUSTOM
+              ? "<details class='advanced' open><summary>Advanced</summary>"
+              : "<details class='advanced'><summary>Advanced</summary>";
+  tail += "<label>Active brightness (10-255)<input name='activeBrightness' type='number' min='10' max='255' step='1' value='" + String(c.activeBrightness) + "'></label>";
+  tail += "<p class='muted'>The level whenever anyone is looking at the glass. The two below dim from it, and neither may exceed it.</p>";
+  tail += "<label>Standby brightness (1-50)<input name='standbyBrightness' type='number' min='1' max='50' step='1' value='" + String(c.standbyBrightness) + "'></label>";
+  tail += "<p class='muted'>The clock-only screen, once the cube has been left alone for the dim delay below.</p>";
+  tail += "<label>Timer brightness (1-50)<input name='timerBrightness' type='number' min='1' max='50' step='1' value='" + String(c.timerBrightness) + "'></label>";
+  tail += "<p class='muted'>A running timer, once it has been untouched. Set by what can be read across a desk rather than by what draws least: on this panel a darker picture costs the same to draw, so the saving is in the backlight alone.</p>";
+  tail += "<label>Dim the timer after (seconds)<input name='timerDimAfter' type='number' min='15' max='900' step='1' value='" + String(c.timerDimAfterSeconds) + "'></label>";
+  tail += "<p class='muted'>15 to 900. A timer that dimmed the instant it started would look like a cube that had crashed on being set going.</p>";
+  tail += "<label>Dim after (seconds)<input name='dimAfter' type='number' min='60' max='86400' step='1' value='" + String(c.dimAfterSeconds) + "'></label>";
+  tail += "<p class='muted'>60 to 86400 - one minute to a day.</p>";
+  tail += "<label>Deep sleep after (seconds)<input name='sleepAfter' type='number' min='" + String(c.dimAfterSeconds) + "' max='604800' step='1' value='" + String(c.deepSleepAfterSeconds) + "'></label>";
+  // The server floor for this field is whatever "Dim after" was in the SAME
+  // submission, so a lowered value silently became the dim delay. Stating the
+  // rule, and pinning min to the stored dim delay, makes the clamp visible.
+  tail += "<p class='muted'>The cube dims before it sleeps, so this is raised to match "
+          "<b>Dim after</b> whenever it is set below it. Maximum 604800 - seven days.</p>";
+  tail += "</details></section>";
+
+  // -------------------------------------------------------------------------
+  // Appearance
+  // -------------------------------------------------------------------------
+  // Appearance and the clock together: both answer how the glass reads in the
+  // room it is standing in, which is the reason the device menu puts Appearance
+  // next to Brightness.
+  tail += "<section><h2>Appearance</h2>";
+  // The two marks the whole convention rests on, drawn rather than set: the
+  // page loads no icon font and no CDN, and an emoji sun renders as a different
+  // picture on every platform - including, on some, a colour one that ignores
+  // the ink it is meant to be drawn in. currentColor makes both inherit the
+  // knob's own text colour, so they invert with the knob and need no second
+  // copy for the dark palette.
+  // The eight rays run 6.6 to 9.8 of the 24-unit box, and the core is r=3.5.
+  // The first draft had a fat r=4.1 core with 2-unit rays and read as a fuzzy
+  // disc rather than as a sun: at this size the rays ARE the sun, so they get
+  // the room and the core gives it up. A round linecap adds half the stroke
+  // beyond each end, which is what keeps the outer reach at 11 of the 12 the
+  // box allows rather than clipping.
+  const String sunMark =
+      "<svg class='ap-sun' viewBox='0 0 24 24' width='17' height='17' "
+      "fill='none' stroke='currentColor' stroke-width='2.4' "
+      "stroke-linecap='round'><circle cx='12' cy='12' r='3.5' "
+      "fill='currentColor' stroke='none'/>"
+      "<path d='M12 5.4L12 2.2M12 18.6L12 21.8M5.4 12L2.2 12M18.6 12L21.8 12"
+      "M16.67 7.33L18.93 5.07M7.33 7.33L5.07 5.07"
+      "M16.67 16.67L18.93 18.93M7.33 16.67L5.07 18.93'/></svg>";
+  // A disc with a disc taken out of its upper right, which is the same crescent
+  // the cube draws on the glass - see drawMoonMark() in AppController.cpp.
+  const String moonMark =
+      "<svg class='ap-moon' viewBox='0 0 24 24' width='16' height='16' "
+      "fill='currentColor'><path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z'/>"
+      "</svg>";
+  // The track is decoration and says so. The switch's accessible name is the
+  // words beside it, which is the same sentence the checkbox has always been
+  // labelled with - a sun and a moon are a convention, not a label, and a
+  // control announced as "sun, moon" would be worse than one announced plainly.
+  tail += "<label class='ap-row'><input type='checkbox' name='darkMode'" +
+          String(c.darkMode ? " checked" : "") + ">"
+          "<span class='ap-track' aria-hidden='true'><span class='ap-knob'>" +
+          sunMark + moonMark +
+          "</span></span><span>Dark appearance</span></label>"
+          "<p class='muted'>Paints the cube's calm screens and this dashboard on a "
+          "dark ground with light text. A running timer is already dark and does not "
+          "change, and the four side colours keep their own values on both grounds.</p>";
+  tail += timezoneField("Time zone", c.timezone) + "</section>";
+
+  tail += "<button>Save configuration</button></form>";
+  tail += "</main>";
+  sendSplitPage(200, "Settings", body, tail);
+}
+
+// The reminders, as four cards in the same shape the sides page uses - the
+// accent bar carrying each one's colour, which is the colour the glass pulses
+// in. Three of the four are the product's own and read back as swatches rather
+// than pickers; only the manual one has a name and a colour to choose.
+String Connectivity::lifeSupportPanel() const {
+  const DeviceConfig& c = config_->data();
+  // What each reminder is for, and what the cube will actually show - so the
+  // owner recognises the face when it arrives rather than wondering what the
+  // orange screen was.
+  static const char* WHAT[LIFE_SUPPORT_KINDS] = {
+      "Stand up and open out. The cube shows a figure with its arms up, on "
+      "orange.",
+      "Drink some water. A drop, on blue.",
+      "Look away from the screen - twenty seconds at something twenty feet "
+      "off. A monitor, on jade.",
+      "Whatever you want to be reminded of, in your own words and your own "
+      "colour. A bell, on the colour you pick."};
+
+  String out =
+      "<section><h2>Life support breaks</h2>"
+      "<p class='muted'>Short reminders the cube raises over a running timer: "
+      "one pulse of colour with an icon and a name, about two and a half "
+      "seconds, and then the timer's own face again. They never pause the "
+      "timer, never end one, and are not recorded - the count carries on "
+      "behind them and nothing reaches your history.</p>"
+      "<label><input type='checkbox' name='lifeSupport'";
+  out += c.lifeSupportEnabled ? " checked" : "";
+  out +=
+      "> Enable life support breaks</label>"
+      "<p class='muted'>The master switch, and the only part of this the cube "
+      "itself can change - long-press the glass and choose <b>Life "
+      "support</b>. With it off none of the four below run, and the intervals "
+      "you set here are still here when you switch it back on.</p>"
+      "<p class='muted'>Every interval counts <b>tracked work</b>, not the "
+      "clock on the wall: a paused timer, a break, and time spent at a prompt "
+      "move none of them. Reminders start with a session and stop with it.</p>";
+
+  // The three product reminders as one rhythm. Their intervals were three
+  // spinners an owner had to set against each other to get a day that made
+  // sense; the manual one is not here because it is theirs, and a cadence that
+  // wrote over the interval they chose for it would be taking something away.
+  const uint8_t cadence = matchReminderCadenceOf(c);
+  ChoiceOption cadenceOptions[REMINDER_CADENCE_COUNT];
+  for (uint8_t index = 0; index < REMINDER_CADENCE_COUNT; ++index) {
+    cadenceOptions[index] = {REMINDER_CADENCES[index].name,
+                             REMINDER_CADENCES[index].effect};
+  }
+  out += choiceGroup("How often the three below arrive", "cadence", cadence,
+                     cadenceOptions, REMINDER_CADENCE_COUNT,
+                     "Sets the stretch, water and screen intervals together. "
+                     "Each still has its own switch, and your own reminder "
+                     "keeps whatever interval you gave it.");
+  out += "<div class='side-grid'>";
+
+  for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
+    const LifeSupportKind kind = static_cast<LifeSupportKind>(i);
+    const bool manual = kind == LifeSupportKind::Manual;
+    const String n = String(i);
+    const String title = manual ? String(c.manualLifeSupportName)
+                                : String(lifeSupportName(kind));
+    // Every control here exists four times over, so each carries the reminder
+    // in its accessible name - the same reason the side cards do (DESIGN.md
+    // 17). The visible word stays inside the spoken name so the two match.
+    const String aria = " aria-label='" + htmlEscape(title) + " ";
+    out += "<section class='activity-card life-card' role='group' "
+           "aria-labelledby='life" +
+           n + "-title' style='--side-accent:" +
+           colourHex(lifeSupportColour(kind, c.manualLifeSupportColour)) +
+           "'><h3 id='life" + n + "-title'>" + htmlEscape(title) +
+           "</h3><p class='muted'>" + WHAT[i] + "</p>";
+    out += "<label><input type='checkbox' name='life" + n + "'" +
+           (c.lifeSupport[i].enabled ? " checked" : "") + aria +
+           "enabled'> Enabled</label>";
+    // The three product intervals are what the cadence above sets, so they sit
+    // one disclosure down. The manual one is not in a cadence and ships at zero
+    // - the single number on this panel that must be set by hand - so it stays
+    // where it can be seen.
+    if (!manual) {
+      out += cadence == PRESET_CUSTOM
+                 ? "<details class='advanced' open><summary>Advanced</summary>"
+                 : "<details class='advanced'><summary>Advanced</summary>";
+    }
+    out += "<label>Every (minutes of tracked work)<input type='number' min='" +
+           String(manual ? 0 : 1) + "' max='" +
+           String(LIFE_SUPPORT_MAX_MINUTES) + "' step='1' name='lifeMin" + n +
+           "'" + aria + "interval in minutes' value='" +
+           String(c.lifeSupport[i].intervalMinutes) + "'></label>";
+    if (manual) {
+      out += "<p class='muted'>0 to " + String(LIFE_SUPPORT_MAX_MINUTES) +
+             ". This one ships with no interval, because only you know what it "
+             "is for - and at 0 it stays quiet however it is ticked.</p>";
+      out += "<details class='advanced'><summary>Advanced</summary>";
+      out += "<label>Name<input maxlength='" +
+             String(LIFE_SUPPORT_NAME_SIZE - 1) + "' name='manualName'" + aria +
+             "name' value='" + htmlEscape(c.manualLifeSupportName) +
+             "'></label>"
+             "<p class='muted'>Up to " +
+             String(LIFE_SUPPORT_NAME_SIZE - 1) +
+             " characters, since the name is the whole of the message and has "
+             "one row of a circle to sit on.</p>";
+      out += "<label>Colour<input type='color' name='manualColour'" + aria +
+             "colour' value='" + colourHex(c.manualLifeSupportColour) +
+             "'></label>"
+             "<p class='muted'>The icon and the name are drawn in paper over "
+             "this, so a pale colour is darkened until they can be read on it - "
+             "and the swatch above shows the colour the cube will actually "
+             "pulse in, not the one that was picked.</p>";
+      out += "</details>";
+    } else {
+      out += "<p class='muted'>1 to " + String(LIFE_SUPPORT_MAX_MINUTES) +
+             ". The colour and the mark are the product's, so every cube shows "
+             "this reminder the same way.</p>";
+      out += "</details>";
+    }
+    out += "</section>";
+  }
+  out += "</div></section>";
+  return out;
+}
+
+void Connectivity::handleSaveConfig() {
+  if (!authenticated()) return requireLogin();
+  DeviceConfig& c = config_->data();
+
+  // Which control did the owner actually move?
+  //
+  // A collapsed <details> still submits the fields inside it, so the advanced
+  // numbers always arrive whether or not anyone looked at them. Expanding a
+  // preset and then reading those fields would mean a form where ONLY the
+  // choice row changed was overruled by the values the row was meant to
+  // replace - the choice would appear to do nothing.
+  //
+  // So the page renders the preset it resolved into a hidden <field>Was. A
+  // posted value that differs from it is the owner moving the row, and the row
+  // wins; when the two agree the row was not touched and the numbers underneath
+  // are the intent. Deterministic, and right with script blocked - which the
+  // disabled-when-closed alternative is not, since nothing would re-enable the
+  // fields for someone who opened the block with no script to help them.
+  const long powerWas = boundedArg(server_, "powerWas", PRESET_CUSTOM, 0, 255);
+  const long power = boundedArg(server_, "power", PRESET_CUSTOM, 0, 255);
+  const bool powerChosen = presetChosen(power, powerWas, POWER_PRESET_COUNT);
+  if (powerChosen) applyPowerPreset(c, POWER_PRESETS[power]);
+
+  const long deskWas = boundedArg(server_, "deskWas", PRESET_CUSTOM, 0, 255);
+  const long desk = boundedArg(server_, "desk", PRESET_CUSTOM, 0, 255);
+  const bool deskChosen = presetChosen(desk, deskWas, DESK_PRESET_COUNT);
+  if (deskChosen) applyDeskPreset(c, DESK_PRESETS[desk]);
+
+  const long cadenceWas =
+      boundedArg(server_, "cadenceWas", PRESET_CUSTOM, 0, 255);
+  const long cadence = boundedArg(server_, "cadence", PRESET_CUSTOM, 0, 255);
+  const bool cadenceChosen =
+      presetChosen(cadence, cadenceWas, REMINDER_CADENCE_COUNT);
+  if (cadenceChosen) applyReminderCadence(c, REMINDER_CADENCES[cadence]);
+
+  if (!deskChosen) {
+    c.provisionalSeconds = boundedArg(server_, "provisional", c.provisionalSeconds, 2, 60);
+    c.stableOrientationMs = boundedArg(server_, "stable", c.stableOrientationMs, 300, 5000);
+  }
+  c.resumeWindowSeconds = boundedArg(server_, "resume", c.resumeWindowSeconds, 30, 1800);
+  c.sessionInactivityMinutes = boundedArg(
+      server_, "sessionTimeout", c.sessionInactivityMinutes, 5, 1440);
+  if (!powerChosen) {
+    c.activeBrightness = boundedArg(server_, "activeBrightness", c.activeBrightness, 10, 255);
+    c.standbyBrightness = boundedArg(server_, "standbyBrightness", c.standbyBrightness, 1, 50);
+    c.timerBrightness = boundedArg(server_, "timerBrightness", c.timerBrightness, 1, 50);
+    c.timerDimAfterSeconds = boundedArg(server_, "timerDimAfter", c.timerDimAfterSeconds, 15, 900);
+    c.dimAfterSeconds = boundedArg(server_, "dimAfter", c.dimAfterSeconds, 60, 86400);
+    c.deepSleepAfterSeconds = boundedArg(server_, "sleepAfter", c.deepSleepAfterSeconds, c.dimAfterSeconds, 604800);
+  }
+  c.deepSleepEnabled = server_.hasArg("deepSleep");
+  // An unchecked box posts nothing at all, so absence is the false value here -
+  // the same reading the other checkboxes on this form get.
+  c.darkMode = server_.hasArg("darkMode");
+  c.lifeSupportEnabled = server_.hasArg("lifeSupport");
+  for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
+    const String n = String(i);
+    c.lifeSupport[i].enabled = server_.hasArg("life" + n);
+    // The manual reminder's floor is zero, which is its "no interval yet"; the
+    // three fixed ones cannot be unset that way, because their own checkbox is
+    // how they are switched off and two ways to say it would be one too many.
+    const long floor = static_cast<LifeSupportKind>(i) ==
+                               LifeSupportKind::Manual
+                           ? 0
+                           : 1;
+    // A chosen cadence has just written the three product intervals, so their
+    // advanced fields are the stale ones this time. The manual reminder is
+    // never in a cadence and is always read from its own field.
+    const bool ownedByCadence =
+        cadenceChosen && i < LIFE_SUPPORT_FIXED_KINDS;
+    if (!ownedByCadence) {
+      c.lifeSupport[i].intervalMinutes =
+          boundedArg(server_, "lifeMin" + n, c.lifeSupport[i].intervalMinutes,
+                     floor, LIFE_SUPPORT_MAX_MINUTES);
+    }
+  }
+  String manualName = server_.arg("manualName");
+  manualName.trim();
+  if (manualName.length()) {
+    strlcpy(c.manualLifeSupportName, manualName.c_str(),
+            sizeof(c.manualLifeSupportName));
+  }
+  if (server_.hasArg("manualColour")) {
+    // <input type=color> posts #rrggbb, read the same way the side colours are.
+    // What is stored is then narrowed twice over - once to RGB565, once by
+    // validate() darkening it until the icon and name can be read on it - and
+    // the form shows back the result rather than the request.
+    String value = server_.arg("manualColour");
+    value.trim();
+    const bool css = value.startsWith("#") && value.length() == 7;
+    if (css) value.remove(0, 1);
+    char* end = nullptr;
+    const unsigned long parsed = strtoul(value.c_str(), &end, 16);
+    if (end && *end == 0) {
+      if (css) {
+        c.manualLifeSupportColour =
+            hex24ToRgb565(static_cast<uint32_t>(parsed));
+      } else if (parsed <= 0xFFFF) {
+        c.manualLifeSupportColour = static_cast<uint16_t>(parsed);
+      }
+    }
+  }
+  // A reminder ticked with no interval never fires, and a form that accepted
+  // that in silence would look exactly like one that had switched it on
+  // (DESIGN.md 16). Reported after the save rather than instead of it: the rest
+  // of the form is valid and the tick itself is kept, so what is owed is an
+  // account, not a refusal.
+  const bool manualUnset =
+      c.lifeSupport[lifeSupportIndex(LifeSupportKind::Manual)].enabled &&
+      c.lifeSupport[lifeSupportIndex(LifeSupportKind::Manual)]
+              .intervalMinutes == 0;
+  const String timezone = timezoneFromForm(server_);
+  if (timezone.length() > 0 && timezone.length() < sizeof(c.timezone)) strlcpy(c.timezone, timezone.c_str(), sizeof(c.timezone));
+  // The result was previously discarded, so a form that reached RAM but never
+  // reached NVS redirected to a page rendering the in-RAM struct - showing the
+  // owner exactly what they typed, and losing all of it on the next boot. The
+  // form is long enough that silently losing it is expensive.
+  const bool stored = config_->save();
+  hardware_->setBrightness(c.activeBrightness);
+  ntpStarted_ = false;
+  // A failed write outranks the note about the manual reminder: one of them
+  // says the settings are not on the cube at all.
+  const char* outcome = !stored ? "/config?saved=fail"
+                        : manualUnset ? "/config?saved=nointerval"
+                                      : "/config?saved=1";
+  server_.sendHeader("Location", outcome);
+  server_.send(303);
+}
+
+void Connectivity::handleSaveWifi() {
+  if (!authenticated()) return requireLogin();
+  DeviceConfig& c = config_->data();
+  String ssid = server_.arg("ssid");
+  ssid.trim();
+  String password = server_.arg("password");
+  // "Leave blank to keep current" is only safe while the network is the same
+  // one. Moving to a different SSID on the old network's password produces a
+  // cube that cannot associate, after a page that promised it would - so the
+  // one combination that cannot work is refused instead of saved.
+  const bool changingNetwork = ssid.length() && ssid != String(c.wifiSsid);
+  if (changingNetwork && password.length() == 0) {
+    String body =
+        "<main><div class='page-intro'><h1>That network needs its password.</h1>"
+        "<p class='lede'>Leaving the password blank keeps the one already "
+        "stored, which belongs to <b>" + htmlEscape(c.wifiSsid) +
+        "</b>. Enter the password for <b>" + htmlEscape(ssid) +
+        "</b> and save again.</p></div>"
+        "<p class='actions'><a class='button' href='/status'>Back to device</a></p></main>";
+    server_.sendHeader("Cache-Control", "no-store");
+    sendPage(200, "Wi-Fi not saved", body);
+    return;
+  }
+  if (ssid.length() <= 32) strlcpy(c.wifiSsid, ssid.c_str(), sizeof(c.wifiSsid));
+  if (password.length() > 0 && password.length() <= 64) strlcpy(c.wifiPassword, password.c_str(), sizeof(c.wifiPassword));
+  if (ssid.length() == 0) c.wifiPassword[0] = '\0';
+  // "Wi-Fi saved" used to be asserted without ever checking. The credentials
+  // still work for this session when the write fails - the lifecycle reads the
+  // in-RAM copy - but they are gone at the next power cycle, so the page must
+  // say that rather than promise a permanence it cannot deliver.
+  if (!config_->save()) {
+    String failure =
+        "<main class='login'><h1>Wi-Fi not saved</h1>"
+        "<p class='error'>The cube could not store these credentials, so it has "
+        "stayed on its current network rather than moving to one it would "
+        "forget at the next restart.</p>"
+        "<p>Try saving again. If it keeps failing, restart the cube from its "
+        "menu and set the network up once more.</p>"
+        "<p class='actions'><a class='button' href='/status'>Back to device</a></p></main>";
+    server_.sendHeader("Cache-Control", "no-store");
+    sendPage(200, "Wi-Fi not saved", failure);
+    return;
+  }
+  String body = "<main class='login'><h1>Wi-Fi saved</h1>";
+  if (ssid.length()) {
+    body += "<p>The cube will reconnect to <b>" + htmlEscape(ssid) +
+            "</b>. Rejoin that network and open <b>http://" +
+            String(POMO_MDNS_HOSTNAME) + ".local/</b>.</p>"
+            "<p>If that name does not resolve, long-press the cube and choose "
+            "<b>Wi-Fi status</b> to read its IP address, and open that instead.</p>";
+  } else {
+    // The setup AP is WPA2-PSK, so "rejoin POMO-CUBE-SETUP" without its
+    // password was a dead end: the only other place that password appears is
+    // the cube's own menu, which this page never mentioned. The reader is
+    // already signed in, so printing it here costs nothing they do not have.
+    body += "<p>Normal Wi-Fi was cleared. Rejoin <b>" + htmlEscape(setupSsid_) +
+            "</b> using the password <b>" + htmlEscape(setupPassword()) +
+            "</b>, then open <b>http://192.168.4.1/</b>.</p>"
+            "<p class='muted'>The cube shows the same password under "
+            "<b>Wi-Fi password</b> in its own menu — long-press the glass.</p>";
+  }
+  body += "</main>";
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.sendHeader("Connection", "close");
+  sendPage(200, "Wi-Fi saved", body);
+  scheduleStationTransition(2500);
+}
+
+// A side's colour as the browser will paint it. Side 5 is the break base and
+// carries no activity colour of its own, so a break takes mint - the recovery
+// register the whole product uses for one (DESIGN.md 3).
+String Connectivity::sideAccent(uint8_t side) const {
+  if (side >= 1 && side <= 4) return colourHex(config_->data().activities[side - 1].colour);
+  return colourHex(T_ACCENT_BREAK);
+}
+
+namespace {
+
+// Seconds as an axis tick: hours once the step is an hour or more, minutes
+// below that. The axis carries the values no bar is directly labelled with, so
+// the unit has to be legible at 12 px rather than exact.
+String tickLabel(uint32_t seconds) {
+  if (seconds == 0) return "0";
+  if (seconds >= 3600) {
+    const uint32_t hours = seconds / 3600;
+    const uint32_t remainder = (seconds % 3600) / 60;
+    if (remainder == 0) return String(hours) + "h";
+    return String(hours) + "h" + String(remainder);
+  }
+  return String(seconds / 60) + "m";
+}
+
+// The donut's hole is 138 units across and the figure inside it is set at 27,
+// so the centre gets a SHORT form: "52 h 30 min" is eleven characters and ran
+// out over the ring it was meant to sit inside. One decimal of an hour says the
+// same thing about a window this long in six.
+String compactLabel(uint32_t seconds) {
+  if (seconds < 60) return "0 min";
+  if (seconds < 3600) return String(seconds / 60) + " min";
+  return String(seconds / 3600.0f, 1) + " h";
+}
+
+// The same figure in the register the rest of the site reads in.
+String spanLabel(uint32_t seconds) {
+  if (seconds == 0) return "0 min";
+  if (seconds < 60) return "<1 min";
+  const uint32_t minutes = seconds / 60;
+  if (minutes < 60) return String(minutes) + " min";
+  const uint32_t remainder = minutes % 60;
+  String text = String(minutes / 60) + " h";
+  if (remainder) text += " " + String(remainder) + " min";
+  return text;
+}
+
+// A round number at or above the tallest bar, from a fixed ladder rather than
+// from arithmetic on the maximum. An axis that tops out at "2h37" is an axis
+// nobody reads a bar against; every rung here divides into four clean ticks.
+uint32_t niceCeiling(uint32_t seconds) {
+  static const uint32_t LADDER[] = {1200,  2400,  3600,  7200,   10800,  14400,
+                                    21600, 28800, 43200, 57600,  86400,  144000,
+                                    216000, 288000, 432000, 604800};
+  for (uint32_t rung : LADDER) {
+    if (seconds <= rung) return rung;
+  }
+  return seconds;
+}
+
+// A bar with a rounded data end and a square baseline, as one path. The radius
+// collapses on a bar shorter than it is round, so a two-minute bar is a sliver
+// rather than a circle.
+String barPath(float x, float y, float width, float height) {
+  float radius = 4.0f;
+  if (radius > width / 2.0f) radius = width / 2.0f;
+  if (radius > height) radius = height;
+  const float bottom = y + height;
+  String path = "M" + String(x, 1) + " " + String(bottom, 1);
+  path += "V" + String(y + radius, 1);
+  path += "Q" + String(x, 1) + " " + String(y, 1) + " " + String(x + radius, 1) + " " + String(y, 1);
+  path += "H" + String(x + width - radius, 1);
+  path += "Q" + String(x + width, 1) + " " + String(y, 1) + " " + String(x + width, 1) + " " +
+          String(y + radius, 1);
+  path += "V" + String(bottom, 1) + "Z";
+  return path;
+}
+
+}  // namespace
+
+// Tracked work per side, per calendar week or month.
+//
+// Grouped columns, in side order, one group per bucket. Server-rendered SVG
+// because the site may load no script from anywhere (DESIGN.md 18) and the
+// device is the only thing that can read the file being described - which also
+// makes the chart free of the one failure a client-side chart has, where the
+// page arrives and the data does not.
+String Connectivity::focusBarChart(const HistoryStore::FocusBuckets& buckets,
+                                   bool monthly) const {
+  uint32_t tallest = 0;
+  for (uint8_t b = 0; b < buckets.count; ++b) {
+    for (uint8_t i = 0; i < 4; ++i) {
+      if (buckets.sideSeconds[b][i] > tallest) tallest = buckets.sideSeconds[b][i];
+    }
+  }
+  if (tallest == 0) {
+    return "<p class='chart-empty'>No tracked work in this window yet. Rest a "
+           "numbered side on the desk and the first bar appears here.</p>";
+  }
+
+  const uint32_t ceiling = niceCeiling(tallest);
+  // The plot box. A fixed viewBox scaled by CSS rather than a measured width:
+  // the page has no script to measure with, and letting the browser scale the
+  // whole drawing keeps the type and the marks in proportion at every width.
+  const float VIEW_W = 720.0f, VIEW_H = 288.0f;
+  const float PAD_L = 48.0f, PAD_R = 8.0f, PAD_T = 16.0f, PAD_B = 36.0f;
+  const float plotW = VIEW_W - PAD_L - PAD_R;
+  const float plotH = VIEW_H - PAD_T - PAD_B;
+  const float baseline = PAD_T + plotH;
+  const float bandW = plotW / buckets.count;
+
+  String svg;
+  svg.reserve(3400);
+  svg = "<svg class='chart-svg' viewBox='0 0 720 288' role='img' aria-label='Tracked "
+        "work per side, by ";
+  svg += monthly ? "month" : "week";
+  svg += ". The figures are in the table below the chart.'>";
+
+  // Gridlines first, so every mark is drawn over them. Hairline, one step off
+  // the ground, and solid - a gridline is scaffolding, not data.
+  for (uint8_t t = 0; t <= 4; ++t) {
+    const float y = baseline - (plotH * t) / 4.0f;
+    const uint32_t value = (ceiling / 4) * t;
+    svg += "<line x1='" + String(PAD_L, 1) + "' y1='" + String(y, 1) + "' x2='" +
+           String(VIEW_W - PAD_R, 1) + "' y2='" + String(y, 1) +
+           "' stroke='#2b322d' stroke-width='1'/>";
+    svg += "<text x='" + String(PAD_L - 10.0f, 1) + "' y='" + String(y + 4.0f, 1) +
+           "' text-anchor='end' font-size='12' font-weight='700' fill='#aeb6af'>" +
+           tickLabel(value) + "</text>";
+  }
+
+  for (uint8_t b = 0; b < buckets.count; ++b) {
+    // Four bars, 2 px apart. The gap is what separates them: the accents are
+    // owner-configurable and two sides can legitimately be set to neighbouring
+    // colours, so touching fills would merge into one bar. A stroke around each
+    // would add ink that is not data - the gap does the same work with none.
+    const float GAP = 2.0f;
+    float barW = (bandW - 20.0f - 3.0f * GAP) / 4.0f;
+    if (barW > 24.0f) barW = 24.0f;  // Never fill the slot; the leftover is air.
+    if (barW < 3.0f) barW = 3.0f;
+    const float groupW = barW * 4.0f + GAP * 3.0f;
+    const float x0 = PAD_L + bandW * b + (bandW - groupW) / 2.0f;
+
+    for (uint8_t i = 0; i < 4; ++i) {
+      const uint32_t value = buckets.sideSeconds[b][i];
+      if (value == 0) continue;  // No mark for no data.
+      const float height = (plotH * value) / static_cast<float>(ceiling);
+      const float x = x0 + i * (barW + GAP);
+      svg += "<path d='" + barPath(x, baseline - height, barW, height) + "' fill='" +
+             sideAccent(i + 1) + "'>";
+      // The hover layer, and it costs nothing: a native SVG tooltip needs no
+      // script, no library and no CDN, which is the only kind this site can
+      // have. It is also the only place a single bar's exact figure is named -
+      // 32 printed values would bury the shape the chart exists to show.
+      svg += "<title>" + htmlEscape(config_->data().activities[i].name) + " · " +
+             String(buckets.labels[b]) + " · " + spanLabel(value) + "</title></path>";
+    }
+
+    svg += "<text x='" + String(PAD_L + bandW * b + bandW / 2.0f, 1) + "' y='" +
+           String(baseline + 22.0f, 1) +
+           "' text-anchor='middle' font-size='12' font-weight='700' fill='#aeb6af'>" +
+           String(buckets.labels[b]) + "</text>";
+  }
+  return "<div class='chart-scroll'>" + svg + "</svg></div>";
+}
+
+// Where the tracked time went, as a share of the whole.
+//
+// A donut rather than a flat pie: the hole is where the total goes, and a ring
+// carrying a figure is the mark this product already makes on the glass and on
+// the live panel. Five segments is inside what a part-to-whole reads at a
+// glance; past that it would owe the reader a bar chart instead.
+String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) const {
+  uint32_t total = buckets.windowBreakSeconds;
+  for (uint8_t i = 0; i < 4; ++i) total += buckets.windowSideSeconds[i];
+  if (total == 0) {
+    return "<p class='chart-empty'>Nothing tracked in this window yet, so there is "
+           "no split to show.</p>";
+  }
+
+  const float RADIUS = 84.0f, WIDTH = 30.0f, CENTRE = 120.0f;
+  const float circumference = 2.0f * 3.14159265f * RADIUS;
+  // 3 units of arc between segments, in the card's own ground. Same rule as the
+  // bars: the separation is a gap, never a stroke.
+  const float GAP = 3.0f;
+
+  String svg;
+  svg.reserve(2600);
+  svg = "<svg class='chart-svg' viewBox='0 0 240 240' role='img' aria-label='Share of "
+        "tracked time by side, with breaks counted together. The figures are in the "
+        "list beside the chart.'>";
+  // Side 1 ships mint and a break IS mint, so on a default cube two of these
+  // five segments are the same colour by definition. The hatch is what tells
+  // them apart, and it keeps working in greyscale, on paper, and for a reader
+  // who cannot separate the two hues at all.
+  svg += "<defs><pattern id='breakhatch' width='7' height='7' patternUnits='userSpaceOnUse' "
+         "patternTransform='rotate(45)'><rect width='7' height='7' fill='" +
+         colourHex(T_ACCENT_BREAK) + "'/><line x1='0' y1='0' x2='0' y2='7' stroke='#141916' "
+         "stroke-width='2.6'/></pattern></defs>";
+  // -90 so the first segment starts at twelve o'clock, where a reader starts.
+  svg += "<g transform='rotate(-90 120 120)' fill='none' stroke-width='" + String(WIDTH, 0) + "'>";
+
+  float offset = 0.0f;
+  for (uint8_t i = 0; i <= 4; ++i) {
+    const bool isBreak = i == 4;
+    const uint32_t value = isBreak ? buckets.windowBreakSeconds : buckets.windowSideSeconds[i];
+    if (value == 0) continue;
+    const float share = static_cast<float>(value) / static_cast<float>(total);
+    float length = share * circumference - GAP;
+    // A segment thinner than the gap would render as nothing at all, which
+    // reads as "this side did not run" rather than "this side barely ran".
+    if (length < 1.5f) length = 1.5f;
+    svg += "<circle cx='120' cy='120' r='" + String(RADIUS, 0) + "' stroke='" +
+           (isBreak ? String("url(#breakhatch)") : sideAccent(i + 1)) +
+           "' stroke-dasharray='" + String(length, 2) + " " +
+           String(circumference - length, 2) + "' stroke-dashoffset='" +
+           String(-offset, 2) + "'><title>" +
+           (isBreak ? String("Breaks") : htmlEscape(config_->data().activities[i].name)) +
+           " · " + spanLabel(value) + " · " +
+           String(static_cast<uint32_t>(share * 100.0f + 0.5f)) + "%</title></circle>";
+    offset += share * circumference;
+  }
+  svg += "</g>";
+  // The hole carries the total, which is the one figure the segments cannot
+  // show: a share of an unstated whole is not a quantity.
+  svg += "<text x='120' y='114' text-anchor='middle' font-size='27' font-weight='800' "
+         "letter-spacing='-1' fill='#ffffff'>" + compactLabel(total) + "</text>";
+  svg += "<text x='120' y='136' text-anchor='middle' font-size='11' font-weight='800' "
+         "letter-spacing='1.4' fill='#aeb6af'>TRACKED</text>";
+  svg += "</svg>";
+
+  // The legend, which is the dependable half of the identity. Every segment is
+  // named, with its figure and its share, so nothing on this chart is carried
+  // by colour alone.
+  String legend = "<ul class='chart-legend'>";
+  for (uint8_t i = 0; i <= 4; ++i) {
+    const bool isBreak = i == 4;
+    const uint32_t value = isBreak ? buckets.windowBreakSeconds : buckets.windowSideSeconds[i];
+    if (value == 0) continue;
+    const uint32_t percent = static_cast<uint32_t>(
+        (static_cast<float>(value) / static_cast<float>(total)) * 100.0f + 0.5f);
+    legend += "<li><i aria-hidden='true'";
+    if (isBreak) {
+      legend += " style='background:repeating-linear-gradient(45deg," +
+                colourHex(T_ACCENT_BREAK) + " 0 4px,#141916 4px 6px)'";
+    } else {
+      legend += " style='--side-accent:" + sideAccent(i + 1) + "'";
+    }
+    legend += "></i><span>" +
+              (isBreak ? String("Breaks")
+                       : htmlEscape(config_->data().activities[i].name)) +
+              "</span><b>" + spanLabel(value) + " · " + String(percent) + "%</b></li>";
+  }
+  return "<div class='donut-wrap'>" + svg + legend + "</ul></div>";
+}
+
+void Connectivity::handleHistory() {
+  if (!authenticated()) return requireLogin();
+  const String del = server_.arg("del");
+  // Week or month as a link rather than a control: the choice survives a
+  // reload, it can be bookmarked, and the page needs no script to change what
+  // it is showing.
+  const bool monthly = server_.arg("span") == "month";
+  const time_t now = timeValid() ? time(nullptr) : 0;
+  String body = "<main><div class='page-intro'><p class='eyebrow'>Your record</p>"
+                "<h1>Focus history.</h1><p class='lede'>A local timeline of the work, pauses, and completed timers that shaped your days.</p></div>";
+  String notice = historyNotice(del);
+  if (notice.length() == 0) {
+    notice = importNotice(server_.arg("imp"),
+                          server_.arg("n").toInt() < 0
+                              ? 0
+                              : static_cast<uint32_t>(server_.arg("n").toInt()),
+                          server_.arg("bad").toInt() < 0
+                              ? 0
+                              : static_cast<uint32_t>(
+                                    server_.arg("bad").toInt()));
+  }
+  // role=alert rather than a bare paragraph: the outcome arrives on a fresh
+  // page load, so a screen reader that is not told about it never reads it.
+  if (notice.length()) body += "<p class='error' role='alert'>" + notice + "</p>";
+  if (del == "done") {
+    body += "<p class='cal-live ready' role='status'>Every stored session has been "
+            "deleted from the cube.</p>";
+  }
+  // After the outcome of whatever the owner just did, which is the one thing on
+  // this page more urgent than how full the store is.
+  body += storageBanner();
+
+  const HistoryStore::FocusBuckets buckets = history_->focusBuckets(now, monthly);
+
+  body += "<section class='chart-card'><div class='chart-head'><div>"
+          "<p class='eyebrow'>Where the hours went</p><h2>Focus by side</h2>"
+          "<p class='chart-sub'>Tracked work only — pauses, movement and idle time "
+          "never reach a side. Bars run in side order within each ";
+  body += monthly ? "month" : "week";
+  body += ".</p></div><div class='seg'><a href='/history?span=week'";
+  if (!monthly) body += " aria-current='true'";
+  body += ">Weekly</a><a href='/history?span=month'";
+  if (monthly) body += " aria-current='true'";
+  body += ">Monthly</a></div></div>";
+
+  if (!buckets.valid) {
+    // A clock that has never synchronised is reported as unset, never as a
+    // history with no work in it.
+    body += "<p class='chart-empty'>The cube's clock has not been set, so it cannot "
+            "sort your work into weeks yet. Connect it to Wi-Fi, or use <b>Sync time "
+            "now</b> on the Device page.</p>";
+  } else {
+    body += focusBarChart(buckets, monthly);
+    // The legend names every side whether or not it drew a bar this window: a
+    // side missing from the legend reads as a side that does not exist, rather
+    // than as one that recorded nothing.
+    body += "<ul class='chart-legend'>";
+    for (uint8_t i = 0; i < 4; ++i) {
+      body += "<li><i aria-hidden='true' style='--side-accent:" + sideAccent(i + 1) +
+              "'></i><span>" + htmlEscape(config_->data().activities[i].name) +
+              "</span><b>" + String(buckets.windowSideSeconds[i] / 60) + " min</b></li>";
+    }
+    body += "</ul>";
+
+    // Every figure the chart draws, as numbers. The accents are owner-set, so
+    // two sides can be given colours no reader can separate, and the per-bar
+    // tooltips are invisible to a keyboard and to a printout. This is the
+    // channel that always works.
+    body += "<details class='chart-table'><summary>Show the numbers</summary>"
+            "<div style='overflow-x:auto'><table><thead><tr><th>";
+    body += monthly ? "Month" : "Week of";
+    body += "</th>";
+    for (uint8_t i = 0; i < 4; ++i) {
+      body += "<th>" + htmlEscape(config_->data().activities[i].name) + "</th>";
+    }
+    body += "<th>Breaks</th></tr></thead><tbody>";
+    for (uint8_t b = 0; b < buckets.count; ++b) {
+      body += "<tr><td>" + String(buckets.labels[b]) + "</td>";
+      for (uint8_t i = 0; i < 4; ++i) {
+        body += "<td>" + String(buckets.sideSeconds[b][i] / 60) + " min</td>";
+      }
+      body += "<td>" + String(buckets.breakSeconds[b] / 60) + " min</td></tr>";
+    }
+    body += "</tbody></table></div></details></section>";
+
+    body += "<section class='chart-card'><div class='chart-head'><div>"
+            "<p class='eyebrow'>The balance</p><h2>Work and recovery</h2>"
+            "<p class='chart-sub'>The same ";
+    body += monthly ? "six months" : "eight weeks";
+    body += ", as a share of everything the cube timed. Every break counts as a "
+            "break, including the one a Pomodoro offers when it finishes.</p></div></div>";
+    body += focusDonutChart(buckets);
+    body += "</section>";
+  }
+
+  body += "<h2>Recent sessions</h2>" + history_->sessionsHtml(0, 20, false) +
+          // "View all history" led here from the dashboard, so the page owed the
+          // reader the fact that it is also a window rather than the whole file.
+          "<p class='muted'>The twenty most recent sessions. Open one to see the "
+          "timers inside it, or export below for the full record the cube is holding.</p>"
+          "<h2>Take your data with you</h2><p class='muted'>Nothing here expires by date, but the cube's storage is finite: once it fills, the oldest sessions are deleted to make room for new ones, and this page says so well before that starts. An export is the only copy that neither expires nor outgrows the cube.</p>"
+          "<p class='actions'><a class='button' href='/export.csv'>Export CSV</a><a class='button' href='/export.json'>Export JSON</a></p>"
+          "<h2>Move your history to a new cube</h2>";
+  if (history_->isEmpty()) {
+    body += "<p class='muted'>Upload a <b>JSON</b> export to restore it here. "
+            "Every record carries a checksum, so the cube verifies each one and "
+            "refuses any that were altered on the way — which also means the CSV "
+            "cannot be imported, as it has no checksum to check.</p>"
+            "<form method='post' action='/import' enctype='multipart/form-data'>"
+            // accept is a hint to the file picker, not a check. The cube
+            // decides what it will take from the contents, not the extension.
+            "<label>History file<input type='file' name='history' accept='.json,application/json' required></label>"
+            "<button>Import history</button></form>";
+  } else {
+    // Said before it can be attempted rather than after: the button would
+    // otherwise be a control whose only outcome is a refusal.
+    body += "<p class='muted'>An import has to be the oldest history on the cube, "
+            "so it can only go onto an empty one. This cube already holds "
+            "sessions — export them first if you want to keep them, then use "
+            "<b>Delete history</b> below, and the import form will appear here.</p>";
+  }
+  body += "<form method='post' action='/history/delete'><h2>Delete history</h2>";
+  // What is about to be lost, in the one place it can still be prevented.
+  // "Export first if you want to keep it" said the same thing to an owner who
+  // exported an hour ago and to one who never has; this says which they are.
+  {
+    const time_t exported = history_->exportedThrough();
+    const uint32_t unexported = history_->recordsAfter(exported);
+    if (history_->isEmpty()) {
+      body += "<p class='muted'>There is nothing stored to delete.</p>";
+    } else if (exported <= 0) {
+      body += "<p class='error'>This cube has not been exported. Deleting now "
+              "loses every session on it permanently — take an export above "
+              "first.</p>";
+    } else if (unexported == 0) {
+      body += "<p class='muted'>Everything on this cube was included in your "
+              "last export, taken " +
+              stampText(exported) +
+              ". Deleting now frees the space without losing anything you do "
+              "not already have in a file.</p>";
+    } else {
+      body += "<p class='error'>" + String(unexported) +
+              (unexported == 1 ? " record has" : " records have") +
+              " been added since your last export, taken " +
+              stampText(exported) +
+              ". Deleting now loses them permanently. Export again above "
+              "first.</p>";
+    }
+  }
+  body +=
+          "<p class='muted'>This permanently removes every stored session from the cube, including every sealed segment.</p>"
+          // required and pattern stop the wrong word at the browser rather than
+          // spending a round trip to say nothing happened.
+          "<label>Type DELETE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='DELETE' title='Type DELETE in capitals'></label>"
+          "<button class='danger'>Delete all history</button></form></main>";
+  sendPage(200, "History", body);
+}
+
+// ---------------------------------------------------------------------------
+// The help page
+// ---------------------------------------------------------------------------
+// What the cube does, drawn rather than written down. Prose about a gesture
+// drifts from the firmware silently - nothing fails, the page simply starts
+// describing a device that no longer exists - so every figure here is built
+// from the constants the cube itself draws with: the swipe bands from
+// SWIPE_BAND_ROWS, the face from the FACE_* geometry, the screens from the pill
+// rectangles and text rows the render functions pass. Inline SVG for the reason
+// the history charts are: the site may load nothing from anywhere
+// (DESIGN.md 18), and nothing but this device can describe this device.
+
+namespace {
+
+// The gesture frame is 260 x 320 rather than the panel's own 240 square,
+// because the hand has to come from somewhere. The room below the glass is
+// where the owner's hand actually arrives from, and a finger cropped at the rim
+// of the screen it is touching reads as a sticker rather than a hand.
+constexpr int G_CX = 130;
+constexpr int G_CY = 118;
+constexpr int G_R = 112;  // standing for the panel's 120
+constexpr int G_TOP = G_CY - G_R;
+constexpr int G_LEFT = G_CX - G_R;
+// A quarter of the drawn glass, because SWIPE_BAND_ROWS is a quarter of the
+// real one. Derived rather than typed: a figure claiming a band the firmware
+// does not watch would be teaching a gesture that does not work.
+constexpr int G_BAND = 2 * G_R * SWIPE_BAND_ROWS / 240;
+// The mark's own lime, which every gesture is drawn in. Not a side accent here
+// - a gesture belongs to no activity - and the one colour on this page that has
+// to read against both the ink glass and the ink card behind it.
+constexpr const char* G_LIME = "#dfff72";
+constexpr const char* G_TRACK = "#232a24";  // a shade down from T_TRACK_INK
+
+String n(int value) { return String(value); }
+
+// The glass: a bezel, and the panel inside it drawn darker than the card it
+// sits on, so the screen reads as a screen rather than as a hole in the page.
+String gGlass() {
+  return "<circle cx='130' cy='118' r='120' fill='#2b322d'/>"
+         "<circle cx='130' cy='118' r='112' fill='#0b0f0d'/>";
+}
+
+// One dashed rule where a band ends. Never at the rim: a band's outer edge is
+// the edge of the glass, and a dashed line drawn along it would read as part of
+// the bezel rather than as the threshold this figure is about.
+String gRule(int y) {
+  return "<line x1='" + n(G_LEFT) + "' y1='" + n(y) + "' x2='" +
+         n(G_LEFT + 2 * G_R) + "' y2='" + n(y) + "' stroke='" + G_LIME +
+         "' stroke-width='2' stroke-dasharray='5 7' opacity='.45'/>";
+}
+
+// A band the firmware is genuinely watching, clipped to the glass. Depths come
+// from G_BAND above - the two rim bands are one deep and the middle is what
+// they leave over, exactly as CoreLogic defines them - so these are drawings of
+// the thresholds rather than pictures that resemble them.
+String gBand(int top, int depth, bool ruleTop, bool ruleBottom) {
+  String out = "<g clip-path='url(#ph-clip)'>"
+               "<rect x='" + n(G_LEFT) + "' y='" + n(top) + "' width='" +
+               n(2 * G_R) + "' height='" + n(depth) + "' fill='" + G_LIME +
+               "' opacity='.12'/>";
+  if (ruleTop) out += gRule(top);
+  if (ruleBottom) out += gRule(top + depth);
+  return out + "</g>";
+}
+
+// The activity ring, at the radius the panel's own ring lands on once its 120
+// is drawn as 112. Three of the seven gestures are offered from a running timer
+// and from nowhere else, so the ring is how those cards say which screen they
+// are talking about without spending a line of copy on it.
+String gRing(const String& accent) {
+  return "<circle cx='130' cy='118' r='104' fill='none' stroke='" +
+         String(G_TRACK) + "' stroke-width='9'/>"
+         "<circle cx='130' cy='118' r='104' fill='none' stroke='" + accent +
+         "' stroke-width='9' stroke-linecap='round' stroke-dasharray='404 250'"
+         " transform='rotate(-90 130 118)'/>";
+}
+
+// The hand, placed by its fingertip: one translate to the contact point and one
+// rotation about it. That is how a finger meets a screen, and it means a
+// gesture is positioned by the only coordinate it has - where the press lands.
+// 18 degrees off vertical throughout, which is the lean a hand reaching a cube
+// on a desk makes and is enough that the fist clears the trail.
+String gHand(int x, int y) {
+  return "<use href='#ph-hand' transform='translate(" + n(x) + "," + n(y) +
+         ") rotate(18) scale(1.12)'/>";
+}
+
+// The travel, drawn UNDER the hand so the finger sits on the line it follows
+// rather than beside it. The arrowhead is the whole gesture: the two rim bands
+// are mirror images, and a pull that starts at the bottom and continues
+// downwards is a finger sliding off the rim, not a request (CoreLogic.h).
+String gTrail(int x, int fromY, int toY) {
+  const int dir = toY > fromY ? 1 : -1;
+  const int base = toY - dir * 21;
+  return "<line x1='" + n(x) + "' y1='" + n(fromY) + "' x2='" + n(x) +
+         "' y2='" + n(base) + "' stroke='" + G_LIME +
+         "' stroke-width='7' stroke-linecap='round'/>"
+         "<path d='M" + n(x - 17) + " " + n(base) + " L" + n(x) + " " + n(toY) +
+         " L" + n(x + 17) + " " + n(base) + " Z' fill='" + G_LIME + "'/>";
+}
+
+// Two heads on one line, because both directions are the gesture: there are two
+// views and no third, so a side is not a destination and a rule about which way
+// round they sit is one the screen cannot show.
+String gSweep(int y, int left, int right) {
+  return "<line x1='" + n(left + 21) + "' y1='" + n(y) + "' x2='" +
+         n(right - 21) + "' y2='" + n(y) + "' stroke='" + G_LIME +
+         "' stroke-width='7' stroke-linecap='round'/>"
+         "<path d='M" + n(left + 21) + " " + n(y - 17) + " L" + n(left) + " " +
+         n(y) + " L" + n(left + 21) + " " + n(y + 17) + " Z' fill='" + G_LIME +
+         "'/><path d='M" + n(right - 21) + " " + n(y - 17) + " L" + n(right) +
+         " " + n(y) + " L" + n(right - 21) + " " + n(y + 17) + " Z' fill='" +
+         G_LIME + "'/>";
+}
+
+// Contact, as rings leaving the point rather than as a star: the mark has to
+// survive being drawn under a finger that covers most of it.
+//
+// Placed, because not every tap this page teaches lands in the middle any more:
+// standby answers its Start session button rather than the whole glass, and a
+// ripple drawn at the centre would be a picture of the gesture the firmware
+// stopped offering. Rings that then run past the rim are cut by the glass, the
+// way gBand's are - the alternative, shrinking them to fit, would make the same
+// gesture a different weight of mark on different cards.
+String gRipple(int cx = G_CX, int cy = G_CY) {
+  const String centre = "' cx='" + n(cx) + "' cy='" + n(cy);
+  return "<g clip-path='url(#ph-clip)'><circle r='28" + centre +
+         "' fill='none' stroke='" + String(G_LIME) + "' stroke-width='7'"
+         " opacity='.95'/><circle r='48" + centre + "' fill='none' stroke='" +
+         String(G_LIME) + "' stroke-width='5' opacity='.5'/><circle r='68" +
+         centre + "' fill='none' stroke='" + String(G_LIME) +
+         "' stroke-width='3.5' opacity='.24'/></g>";
+}
+
+// The hold, as an arc closing around the contact. The one gesture whose subject
+// is time rather than travel, and a filling ring is the mark this device
+// already uses for time passing - so it needs no explaining here.
+String gHold() {
+  return "<circle cx='130' cy='118' r='86' fill='none' stroke='" +
+         String(G_TRACK) + "' stroke-width='8'/>"
+         "<circle cx='130' cy='118' r='86' fill='none' stroke='" +
+         String(G_LIME) + "' stroke-width='8' stroke-linecap='round'"
+         " stroke-dasharray='400 141' transform='rotate(-90 130 118)'/>";
+}
+
+// Enough of the standby face to be recognised under a finger: the hairline rim,
+// the date, and the Start session button.
+//
+// The button is drawn at renderClock()'s own rectangle - 60,174 by 120x28 -
+// carried into this frame's 112-for-120 glass, because it is the target one of
+// the cards below asks the owner to hit. A figure that put it anywhere else
+// would be teaching the wrong place to press.
+String gStandby() {
+  return "<circle cx='130' cy='118' r='109' fill='none' stroke='" +
+         String(G_TRACK) + "' stroke-width='2'/>"
+         // The date row and the button, and deliberately not the clock between
+         // them: the hold lands in the middle of the glass, so the arc and the
+         // finger would be drawn straight through the one thing on this face
+         // worth reading. The rim and these two marks say which screen it is;
+         // the sentence beside the figure says the rest.
+         "<rect x='106' y='50' width='48' height='9' rx='4.5' fill='#2b322d'/>"
+         "<rect x='74' y='168' width='112' height='26' rx='13' fill='#2b322d'/>";
+}
+
+// The one gesture with no glass in it, because the one gesture that is not a
+// touch. The cube is drawn in the reference pose the numbering is defined from,
+// with the owner's own four colours on its walls - so the card that teaches the
+// turn is also the card that says what turning it to each side will start.
+String gTurn(const String& c1, const String& c2, const String& c3,
+             const String& c4) {
+  return "<path d='M44 74 Q130 0 216 74' fill='none' stroke='" + String(G_LIME) +
+         "' stroke-width='8' stroke-linecap='round'/>"
+         "<path d='M230 86 L200 80 L220 58 Z' fill='" + String(G_LIME) + "'/>"
+         "<g stroke='#0b0f0d' stroke-width='3' stroke-linejoin='round'>"
+         "<path d='M34 96 L34 286 L72 249 L72 133 Z' fill='" + c1 + "'/>"
+         "<path d='M34 96 L226 96 L188 133 L72 133 Z' fill='" + c2 + "'/>"
+         "<path d='M226 96 L226 286 L188 249 L188 133 Z' fill='" + c3 + "'/>"
+         "<path d='M34 286 L226 286 L188 249 L72 249 Z' fill='" + c4 + "'/>"
+         "<rect x='72' y='133' width='116' height='116' rx='12' fill='#161c18'/>"
+         "</g><circle cx='130' cy='191' r='46' fill='#0b0f0d'/>";
+}
+
+}  // namespace
+
+String Connectivity::helpSprite() {
+  return
+      "<svg class='sprite' aria-hidden='true' focusable='false'><defs>"
+      // The pointing hand: an index finger, a fist, three folded knuckles and a
+      // thumb, with the fingertip at the origin pointing up the -y axis. Built
+      // from primitives rather than traced as a path for the reason the
+      // life-support icons are (AppController.cpp): each shape is legible on
+      // its own, and the silhouette can be judged at the size it is drawn at.
+      //
+      // WHICH finger it is comes from where the fist sits under it, not from
+      // the finger: one rising out of the middle of a fist, with knuckles
+      // banked either side of it, is a different gesture entirely and an
+      // offensive one in much of the world. So the fist is offset to the right
+      // of the tip, the thumb sits below the finger on the SAME side, and the
+      // three folded fingers fall away from both - the arrangement a real hand
+      // makes when it points, and the one that cannot be read the other way.
+      //
+      // The tip stays at the origin through all of it. Every gesture places
+      // this hand by its fingertip and rotates about that point, so moving the
+      // origin would move all seven contact points with it.
+      "<g id='ph-hand-shape'>"
+      "<rect x='-9' y='0' width='18' height='50' rx='9'/>"
+      "<rect x='-12' y='34' width='46' height='54' rx='18'/>"
+      // Descending, the way folded fingers actually sit: the middle knuckle
+      // stands proudest and the little one barely clears the fist.
+      "<circle cx='14' cy='37' r='9.5'/>"
+      "<circle cx='26' cy='41' r='8.5'/>"
+      "<circle cx='34' cy='49' r='7'/>"
+      "<rect x='-28' y='50' width='27' height='18' rx='9'"
+      " transform='rotate(-28 -15 59)'/>"
+      "</g>"
+      // Drawn twice: a fattened ink pass for the silhouette, then the paper
+      // fill on top of it. Stroking the shapes themselves would draw every
+      // internal seam - the finger against the fist, the thumb against both -
+      // and turn a hand into an exploded diagram of one.
+      "<g id='ph-hand'>"
+      "<use href='#ph-hand-shape' fill='#141916' stroke='#141916'"
+      " stroke-width='9' stroke-linejoin='round'/>"
+      "<use href='#ph-hand-shape' fill='#f3f1eb'/></g>"
+      // The bands are rectangles and the glass is not, so every band is drawn
+      // through this. Without it a highlight of the top quarter squares off the
+      // shoulders of a circle the hardware would have cut (DESIGN.md 6).
+      "<clipPath id='ph-clip'><circle cx='130' cy='118' r='112'/></clipPath>"
+      "</defs></svg>";
+}
+
+String Connectivity::helpGesture(const char* eyebrow, const char* title,
+                                 const String& body, const char* when,
+                                 const String& art) {
+  // The label carries the eyebrow and the title rather than a description of
+  // the drawing: a reader who cannot see the figure is owed what it means, and
+  // the sentence beside it already says the rest.
+  String out = "<article class='gesture'><svg viewBox='0 0 260 320' role='img'"
+               " aria-label='";
+  out += htmlEscape(String(eyebrow) + ": " + String(title));
+  out += "'>" + art + "</svg><div><p class='eyebrow'>" + String(eyebrow) +
+         "</p><h3>" + String(title) + "</h3><p>" + body + "</p>";
+  if (when && *when) {
+    out += "<p class='gesture-when'>" + String(when) + "</p>";
+  }
+  return out + "</div></article>";
+}
+
+String Connectivity::helpScreen(const char* title, const String& body,
+                                const String& art) {
+  // Accumulated with += rather than returned as one operator+ chain: a failed
+  // reallocation inside operator+ empties the whole temporary instead of
+  // truncating it, and seven of these make up the screens section.
+  String out = "<article class='screen'><svg viewBox='0 0 240 240' role='img'"
+               " aria-label='";
+  out += htmlEscape(String(title));
+  out += "'>";
+  out += art;
+  out += "</svg><b>";
+  out += title;
+  out += "</b><p>";
+  out += body;
+  out += "</p></article>";
+  return out;
+}
+
+namespace {
+
+// The screens section draws at the panel's OWN 240 square, so every coordinate
+// below is the one AppController hands the display and the two cannot drift.
+// Type is the exception and has to be translated: the device sets five
+// generated GFXfont faces at 141 DPI, and what carries across to a browser is
+// the cap height rather than the point size. 9 pt is a 17 px em there, 12 pt a
+// 23, 18 pt a 35, 24 pt a 47 - measured off the yAdvance in each header, not
+// guessed, and the reason a row given as y sits at y plus its cap height here:
+// centred() takes y as the TOP of the ink and SVG takes it as the baseline.
+constexpr int S_META = 17;   // 9 pt, and the eyebrow face too
+constexpr int S_BODY = 23;   // 12 pt
+constexpr int S_TITLE = 35;  // 18 pt
+constexpr int S_HERO = 47;   // 24 pt, digits only
+
+String sText(const String& text, int y, int size, int cap, const String& fill,
+             const char* weight = "800", const char* tracking = "0") {
+  return "<text x='120' y='" + n(y + cap) + "' text-anchor='middle' fill='" + fill +
+         "' font-size='" + n(size) + "' font-weight='" + String(weight) +
+         "' letter-spacing='" + String(tracking) + "'>" + text + "</text>";
+}
+
+// The eyebrow: uppercase, tracked .14em. The device applies that per character
+// because GFXfont rendering has no tracking control; the browser has one, so it
+// gets the same figure as a letter-spacing rather than the same workaround.
+String sEyebrow(String text, int y, const String& fill) {
+  text.toUpperCase();
+  return sText(text, y, S_META, 13, fill, "800", "2.4");
+}
+
+String sMeta(const String& text, int y, const String& fill) {
+  return sText(text, y, S_META, 13, fill, "400", "0");
+}
+
+// A pill, at the rectangle drawPill() paints and with the label centred in it
+// the way drawPill() centres one. The corner radius is half the height there,
+// so it is half the height here.
+String sPill(int x, int y, int w, int h, const String& label, const String& fill,
+             const String& ink, const String& border) {
+  String out = "<rect x='" + n(x) + "' y='" + n(y) + "' width='" + n(w) +
+               "' height='" + n(h) + "' rx='" + n(h / 2) + "' fill='" + fill + "'";
+  if (border.length()) out += " stroke='" + border + "' stroke-width='1.5'";
+  out += "/><text x='" + n(x + w / 2) + "' y='" + n(y + h / 2 + 6) +
+         "' text-anchor='middle' fill='" + ink +
+         "' font-size='17' font-weight='800'>" + label + "</text>";
+  return out;
+}
+
+// The ring, at T_RING_OUTER and T_RING_INNER: a 10 px band centred on 111.
+// progress of 1 is the solid ring the completion screen draws, and 0 is the
+// bare track the break selector shows.
+//
+// The track is handed in already resolved rather than chosen here, because the
+// rule that chooses it needs colourHex() and the palette - see helpScreens().
+String sRing(float progress, const String& accent, const String& track) {
+  const float circumference = 2.0f * 3.14159265f * 111.0f;
+  const float lit = circumference * progress;
+  String out = "<circle cx='120' cy='120' r='111' fill='none' stroke='" + track +
+               "' stroke-width='10'/>";
+  if (progress > 0.0f) {
+    out += "<circle cx='120' cy='120' r='111' fill='none' stroke='" + accent +
+           "' stroke-width='10' stroke-linecap='round' stroke-dasharray='" +
+           String(lit, 0) + " " + String(circumference - lit, 0) +
+           "' transform='rotate(-90 120 120)'/>";
+  }
+  return out;
+}
+
+}  // namespace
+
+String Connectivity::helpCube() const {
+  const DeviceConfig& c = config_->data();
+  // The four walls as the flared trapezoids a box shows when it is looked at
+  // square on. That projection rather than an isometric one because the
+  // numbering is DEFINED from this pose - glass forward, interface upright
+  // (README, side numbering) - and an isometric cube hides two of the four
+  // faces the figure exists to name.
+  static const char* WALL[4] = {
+      "M14 14 L14 246 L68 192 L68 68 Z",      // 1, the wall on your left
+      "M14 14 L246 14 L192 68 L68 68 Z",      // 2, above the glass
+      "M246 14 L246 246 L192 192 L192 68 Z",  // 3, on your right
+      "M14 246 L246 246 L192 192 L68 192 Z"}; // 4, below it
+  // Where each numeral sits: the middle of its own wall.
+  static const int NX[4] = {41, 130, 219, 130};
+  static const int NY[4] = {139, 50, 139, 228};
+
+  String svg = "<svg viewBox='0 0 260 260' role='img' aria-label='The cube seen "
+               "from the front, with side 1 on the left wall, 2 above the glass, "
+               "3 on the right, 4 below, and the glass in the middle. The sides "
+               "are named in the list beside it.'>";
+  svg += "<g stroke='#0b0f0d' stroke-width='3' stroke-linejoin='round'>";
+  for (uint8_t i = 0; i < 4; ++i) {
+    svg += "<path d='" + String(WALL[i]) + "' fill='" + sideAccent(i + 1) + "'/>";
+  }
+  svg += "</g>";
+  // An accent carries ink text and never paper (DESIGN.md 3), which is what
+  // lets the numeral sit directly on the owner's own colour whatever they chose
+  // - readableGroundRgb565 keeps every storable side colour light enough for it.
+  for (uint8_t i = 0; i < 4; ++i) {
+    svg += "<text x='" + n(NX[i]) + "' y='" + n(NY[i] + 9) +
+           "' text-anchor='middle' fill='#141916' font-size='26'"
+           " font-weight='850'>" + String(i + 1) + "</text>";
+  }
+  svg += "<rect x='68' y='68' width='124' height='124' rx='16' fill='#161c18'/>"
+         "<circle cx='130' cy='130' r='54' fill='#0b0f0d'/>"
+         // Side 6 is named on the figure rather than left out. The glass is a
+         // face like the others and the one an owner will eventually rest the
+         // cube on by accident; a diagram that skipped it would leave that
+         // pause looking like a fault.
+         "<text x='130' y='172' text-anchor='middle' fill='#4a524b'"
+         " font-size='15' font-weight='800'>6</text></svg>";
+
+  String list = "<ul class='cube-list'>";
+  for (uint8_t i = 0; i < 4; ++i) {
+    const ActivityConfig& a = c.activities[i];
+    list += "<li><i style='--side-accent:" + sideAccent(i + 1) + "'>" +
+            String(i + 1) + "</i><em>" +
+            (a.enabled ? htmlEscape(String(a.name)) : String("Switched off")) +
+            "</em><small>" + String(sideDescription(i + 1)) + "</small></li>";
+  }
+  // The break side and the glass complete the six. Neither is configurable, and
+  // both are the answer to a question the four cards above cannot settle: what
+  // the other two faces do.
+  list += "<li><i style='--side-accent:" + colourHex(T_ACCENT_BREAK) +
+          "'>5</i><em>Break</em><small>" + String(sideDescription(POMO_BREAK_SIDE)) +
+          "</small></li>"
+          "<li><i style='--side-accent:#39413a;color:#f3f1eb'>6</i><em>Not a side"
+          "</em><small>face down pauses tracking</small></li></ul>";
+
+  return "<section class='cube-card'><p class='eyebrow'>The cube</p>"
+         "<h2>Six faces. Rest one on the desk.</h2>"
+         "<p style='margin:0;color:#aeb6af;font-size:.86rem;max-width:62ch'>"
+         "Hold the cube with the glass facing you and the interface upright: "
+         "that pose fixes every number below, and the printed inserts follow "
+         "it. Whichever numbered face is on the desk is the one being timed."
+         "</p><div class='cube-wrap'>" + svg + list + "</div></section>";
+}
+
+String Connectivity::helpScreens() const {
+  // The two grounds every screen is painted on. groundCalm follows the
+  // appearance setting, so standby, the break selector and the menu are drawn
+  // in the appearance the owner is actually in; the timer faces are ink by
+  // structure in both (DESIGN.md 2b) and take T_INK whatever the setting says.
+  const String calm = colourHex(theme().groundCalm);
+  const String calmText = colourHex(theme().text);
+  const String calmMuted = colourHex(theme().muted);
+  const String calmHair = colourHex(theme().hairline);
+  const String calmSurface = colourHex(theme().surface);
+  const String calmLabel = colourHex(theme().label);
+  const String ink = colourHex(T_INK);
+  const String paper = colourHex(T_PAPER);
+  const String onInk = colourHex(T_TEXT_ON_INK);
+  const String mutedInk = colourHex(T_MUTED_ON_INK);
+  const String mint = colourHex(T_MINT);
+  // drawPill() decides its hairline treatment from the GROUND it is painting
+  // on, not from the appearance setting - and in dark the calm ground IS T_INK,
+  // so the same pill takes the ink treatment there and the paper one in light.
+  // Asked the way drawPill() asks it, rather than inferred from darkMode, which
+  // would be a second rule to keep in step with the first.
+  const bool calmIsInk = theme().groundCalm == T_INK;
+  // drawRing() chooses its track from the ROLE a screen cleared to rather than
+  // the tone it is painted in: the completion screen breathes towards the
+  // activity colour and still counts as ink. So there are two tracks and not
+  // one per screen, and getting it wrong puts an ink track on paper - a black
+  // ring around a light screen.
+  const String trackInk = colourHex(T_TRACK_INK);
+  const String trackCalm = colourHex(calmIsInk ? T_TRACK_INK : T_TRACK);
+  const String hairFill = calmIsInk ? calm : calmSurface;
+  const String hairInk = calmIsInk ? paper : ink;
+  const String hairLine = calmIsInk ? mutedInk : calmHair;
+  // The same question asked of the primary style, which inverts against the
+  // ground rather than carrying a fill of its own: standby's Start session
+  // button is ink on paper in light and paper on ink in dark.
+  const String primFill = calmIsInk ? paper : ink;
+  const String primInk = calmIsInk ? ink : paper;
+  // Side 1's colour, whatever the owner set it to, so the timer screens below
+  // are drawn in a colour they will actually see (DESIGN.md 4).
+  const String accent = sideAccent(1);
+  const String name = String(config_->data().activities[0].name);
+  const String disc = "<circle cx='120' cy='120' r='120' fill='";
+
+  String out = "<div class='screen-grid'>";
+
+  // Clock standby. The rows are renderClock()'s: the hairline at 117, the
+  // status dot at 26, the date at 40, the day's figures at 70 and 150, the
+  // clock at 101 and the start button at 174.
+  out += helpScreen(
+      "Clock standby",
+      "The time, the date, a connection dot, the day's work, and one button.",
+      disc + calm + "'/><circle cx='120' cy='120' r='117' fill='none' stroke='" +
+          calmHair + "' stroke-width='1.5'/>"
+          "<circle cx='120' cy='26' r='4' fill='" + mint + "'/>" +
+          sEyebrow("Wed 3 Sep", 40, calmMuted) +
+          sMeta("2h 15m focused today", 70, calmMuted) +
+          sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5") +
+          sMeta("3 day streak", 150, calmMuted) +
+          sPill(60, 174, 120, 28, "Start session", primFill, primInk, ""));
+
+  // A running Pomodoro: renderTimer()'s ring, the name at 58 in the activity
+  // colour, the digits at 88, and the two instruction rows at 172 and 188.
+  out += helpScreen(
+      "A running timer", "The ring fills towards the target. Tap to pause.",
+      disc + ink + "'/>" + sRing(0.62f, accent, trackInk) +
+          sEyebrow(name, 58, accent) +
+          sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5") +
+          sMeta("Tap to pause", 172, mutedInk) +
+          sMeta("hold for menu", 188, mutedInk));
+
+  // The face. FACE_EYE_* and FACE_MOUTH_* verbatim, in the working posture -
+  // 46 by 44 eyes over a 30 px mouth with 2 px of bow. The two halo passes the
+  // renderer draws as grown repeats are one dim wide stroke here, which is the
+  // same idea at a size that has no pixels to grow into.
+  const int eyeX = T_CENTRE - FACE_EYE_GAP / 2 - 23;
+  const int eyeY = FACE_EYE_CY - 22;
+  String face = disc + ink + "'/>" + sRing(0.62f, accent, trackInk) + sEyebrow(name, 58, accent);
+  face += "<g opacity='.22' fill='" + accent + "'>"
+          "<rect x='" + n(eyeX - 7) + "' y='" + n(eyeY - 7) + "' width='60' height='58' rx='29'/>"
+          "<rect x='" + n(eyeX + FACE_EYE_GAP - 7) + "' y='" + n(eyeY - 7) +
+          "' width='60' height='58' rx='29'/></g>"
+          "<g fill='" + accent + "'>"
+          "<rect x='" + n(eyeX) + "' y='" + n(eyeY) + "' width='46' height='44' rx='22'/>"
+          "<rect x='" + n(eyeX + FACE_EYE_GAP) + "' y='" + n(eyeY) +
+          "' width='46' height='44' rx='22'/></g>"
+          "<path d='M105 " + n(FACE_MOUTH_CY) + " Q120 " + n(FACE_MOUTH_CY + 4) +
+          " 135 " + n(FACE_MOUTH_CY) + "' fill='none' stroke='" + accent +
+          "' stroke-width='" + n(FACE_MOUTH_THICK) + "' stroke-linecap='round'/>";
+  out += helpScreen("The face", "The same timer, showing the time put in. It blinks.", face);
+
+  // The hand-over question: the paused timer's own ring and digits, the offer
+  // at 134, and the two pills renderTimer() draws under it.
+  out += helpScreen(
+      "Handed over", "Turned to another side. The old timer waits, paused.",
+      disc + ink + "'/>" + sRing(0.34f, accent, trackInk) + sEyebrow(name, 58, accent) +
+          sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5") +
+          sMeta("Start Reading?", 134, mutedInk) +
+          sPill(42, 158, 60, 36, "Start", paper, ink, "") +
+          sPill(110, 158, 88, 36, "End timer", colourHex(T_DANGER_FILL),
+                colourHex(T_DANGER_INK), ""));
+
+  // Pomodoro complete: the ring solid, and the ground part-way through the
+  // breath towards the activity colour rather than at rest on ink - a still
+  // picture of a breathing screen has to be taken somewhere, and the top of the
+  // pulse is the frame that tells the two states apart.
+  const String breath = colourHex(mixRgb565(T_INK, config_->data().activities[0].colour, 0.16f));
+  out += helpScreen(
+      "Pomodoro complete", "It waits. Take the break, or add five more minutes.",
+      disc + breath + "'/>" + sRing(1.0f, accent, trackInk) + sEyebrow("Pomodoro", 52, accent) +
+          sText("Complete", 78, S_TITLE, 25, onInk, "800", "-1") +
+          sPill(64, 118, 112, 36, "Start break", paper, ink, "") +
+          sPill(64, 162, 112, 36, "+5 minutes", breath, paper, mutedInk));
+
+  // The break selector, at renderBreakSelection()'s four preset rectangles and
+  // the custom pill under them, carrying the owner's own preset minutes.
+  const DeviceConfig& c = config_->data();
+  String breaks = disc + calm + "'/>" + sRing(0.0f, mint, trackCalm) +
+                  sEyebrow("How long?", 52, calmMuted);
+  static const int PX[4] = {38, 124, 38, 124};
+  static const int PY[4] = {70, 70, 114, 114};
+  for (uint8_t i = 0; i < 4; ++i) {
+    breaks += sPill(PX[i], PY[i], 78, 38, String(c.breakPresets[i]) + " min", mint,
+                    ink, "");
+  }
+  breaks += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
+  out += helpScreen("Break selector", "Rest the cube on its base. Four presets, or your own.", breaks);
+
+  // The menu: the ring drawMenuRing() paints, from the same constants it
+  // paints it with, so a band that moves or a segment count that changes takes
+  // this drawing with it. One stroked circle on the band's mid-line carries all
+  // fourteen segments as a dash pattern - a dash per entry, a gap per parting -
+  // and a second one over it draws the selected segment alone.
+  //
+  // Brightness is the entry shown, as it was before the ring, and it is drawn
+  // where Brightness actually sits rather than rotated up to twelve: the dial
+  // does not turn, the fill moves round it. That is what dashoffset says here.
+  const float menuMid = static_cast<float>(T_MENU_ICON_R);
+  const float menuArc = 2.0f * 3.14159265f * menuMid;
+  const float menuSeg = menuArc / static_cast<float>(T_MENU_SEGMENTS);
+  const float menuGap = menuArc * (2.0f * T_MENU_SEGMENT_GAP_DEGREES) / 360.0f;
+  const float menuDash = menuSeg - menuGap;
+  const int menuBand = T_MENU_RING_OUTER - T_MENU_RING_INNER;
+  // Twelve, less half a segment: entry zero is CENTRED on twelve, which is the
+  // same -101.26 degrees the firmware's first fillArc starts at.
+  const String menuRotate =
+      String(T_ARC_ZERO_OFFSET_DEGREES - T_MENU_SEGMENT_DEGREES / 2.0f +
+                 T_MENU_SEGMENT_GAP_DEGREES, 2) + " 120 120";
+  const String menuRingSvg =
+      "<circle cx='120' cy='120' r='" + n(static_cast<int>(menuMid)) +
+      "' fill='none' stroke='" + trackCalm + "' stroke-width='" + n(menuBand) +
+      "' stroke-dasharray='" + String(menuDash, 1) + " " +
+      String(menuGap, 1) + "' transform='rotate(" + menuRotate + ")'/>"
+      "<circle cx='120' cy='120' r='" + n(static_cast<int>(menuMid)) +
+      "' fill='none' stroke='" + calmText + "' stroke-width='" + n(menuBand) +
+      "' stroke-dasharray='" + String(menuDash, 1) + " " +
+      String(menuArc, 1) + "' stroke-dashoffset='" + String(-menuSeg, 1) +
+      "' transform='rotate(" + menuRotate + ")'/>";
+  // The brightness mark, at the centre of its own segment: a disc with one half
+  // filled, which is what drawMenuIcon() paints there. The ground shows through
+  // the filled half because the segment under it is filled, so the mark is set
+  // in the calm ground rather than in ink - the one icon on this page that has
+  // to know what it is standing on.
+  const int brightX =
+      120 + static_cast<int>(menuMid * sinf(T_MENU_SEGMENT_DEGREES * DEG_TO_RAD));
+  const int brightY =
+      120 - static_cast<int>(menuMid * cosf(T_MENU_SEGMENT_DEGREES * DEG_TO_RAD));
+  out += helpScreen(
+      "The device menu",
+      // The count comes from the constant the ring is drawn from, so an entry
+      // that arrives or leaves cannot leave this sentence behind.
+      String(T_MENU_SEGMENTS) +
+          " entries around the rim. Tap to select, press the middle to act; "
+          "only the ones that act take a press.",
+      disc + calm + "'/>" + menuRingSvg +
+          "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
+          "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
+          "<path d='M" + n(brightX) + " " + n(brightY - 7) + " A7 7 0 0 1 " +
+          n(brightX) + " " + n(brightY + 7) + " Z' fill='" + calm + "'/>" +
+          sText("Brightness", 96, S_BODY, 17, calmText) +
+          sMeta("Active 80%", 124, calmLabel) +
+          sMeta("Hold to exit", 184, calmMuted));
+
+  return out + "</div>";
+}
+
+String Connectivity::helpLifeSupport() const {
+  const DeviceConfig& c = config_->data();
+  // The icons AppController draws, at the coordinates it draws them, on the
+  // ground it draws them on. A 56 px box centred on (28,31) in a 56 by 62
+  // viewBox - the extra six rows are the stretch figure's, which reaches from
+  // cy-22 to cy+27 and is the only one of the four that is not square.
+  //
+  // One colour each and it is always paper, because on the glass the GROUND is
+  // what moves: an icon that took the reminder's colour would vanish at the top
+  // of every pulse.
+  static const char* ART[LIFE_SUPPORT_KINDS] = {
+      // Stretch: head, torso, arms raised, legs.
+      "<circle cx='28' cy='9' r='8'/>"
+      "<g stroke='#f3f1eb' stroke-linecap='round' fill='none'>"
+      "<path d='M28 20 L28 43' stroke-width='12'/>"
+      "<path d='M28 25 L7 11 M28 25 L49 11' stroke-width='10'/>"
+      "<path d='M26 43 L17 58 M30 43 L39 58' stroke-width='10'/></g>",
+      // Hydration: a circle with a point pulled out of the top, the two meeting
+      // at one width so the join reads as a single silhouette.
+      "<path d='M28 5 L13 35 L43 35 Z'/><circle cx='28' cy='37' r='15'/>",
+      // Screen: a bezel, the glass showing the ground through it, a neck and a
+      // base.
+      "<rect x='2' y='9' width='52' height='38' rx='5'/>"
+      "<rect x='24' y='47' width='8' height='7'/>"
+      "<rect x='13' y='54' width='30' height='5' rx='2'/>",
+      // Manual: a bell, deliberately generic. Its subject is whatever the owner
+      // named it, so the mark says "you asked to be reminded" and nothing more.
+      "<rect x='26' y='7' width='4' height='7'/>"
+      "<path d='M9 44 L47 44 L28 19 Z'/><circle cx='28' cy='27' r='13'/>"
+      "<rect x='7' y='42' width='42' height='5' rx='2'/>"
+      "<circle cx='28' cy='52' r='5'/>"};
+  static const char* WHAT[LIFE_SUPPORT_KINDS] = {
+      "Stand up and open out.", "Drink some water.",
+      "Look away - twenty seconds at something twenty feet off.",
+      "Whatever you asked to be reminded of."};
+
+  String out = "<div class='life-row'>";
+  for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
+    const LifeSupportKind kind = static_cast<LifeSupportKind>(i);
+    const bool manual = kind == LifeSupportKind::Manual;
+    const String ground = colourHex(lifeSupportColour(kind, c.manualLifeSupportColour));
+    const String title = manual ? String(c.manualLifeSupportName)
+                                : String(lifeSupportName(kind));
+    out += "<article class='life-item'><svg viewBox='0 0 56 62' aria-hidden='true'>"
+           "<rect width='56' height='62' rx='15' fill='" + ground + "'/>"
+           "<g fill='#f3f1eb'>" + String(ART[i]) + "</g>";
+    // The monitor's glass is the pulse showing through the bezel, so it is
+    // painted in the ground rather than left as a hole - the same reading
+    // drawMonitorIcon() takes.
+    if (kind == LifeSupportKind::Screen) {
+      out += "<rect x='7' y='14' width='42' height='28' rx='3' fill='" + ground + "'/>";
+    }
+    out += "</svg><div><b>" + htmlEscape(title) + "</b><span>" +
+           String(WHAT[i]) + "</span></div></article>";
+  }
+  return out + "</div>";
+}
+
+void Connectivity::handleHelp() {
+  if (!authenticated()) return requireLogin();
+  const DeviceConfig& c = config_->data();
+  const String accent = sideAccent(1);
+  // Two turns of the cube, named rather than defaulted: both are configurable,
+  // and a page that printed the shipped figure would be teaching a threshold
+  // this cube may no longer have (PRODUCT_GUIDELINES, orientation rules).
+  const String settle = String(c.provisionalSeconds) + "s";
+  const String resume = String(c.resumeWindowSeconds / 60) + " min";
+
+  String body;
+  // Measured against the finished page rather than guessed. The figures are
+  // most of it, and String growth on a device with a few hundred kilobytes of
+  // heap is not free - the same reason page() reserves for the stylesheet.
+  body.reserve(26624);
+  body = "<main><div class='page-intro'><p class='eyebrow'>How it works</p>"
+         "<h1>The cube, end to end.</h1><p class='lede'>Every face, every "
+         "gesture, and every screen it can put in front of you.</p></div>";
+  body += helpSprite();
+  body += helpCube();
+
+  // ----------------------------------------------------------------- gestures
+  body += "<h2>Gestures</h2><p class='muted' style='margin:0 0 2px'>The two "
+          "swipes up and down the glass are offered from a running work timer, "
+          "a running open-ended timer and a running break, and from nowhere "
+          "else - those are the only faces that draw no control for a gesture "
+          "to fight. The drag across adds standby, whose one control is a "
+          "button rather than the whole glass. None of them is advertised on "
+          "the glass, which is why they are here.</p>";
+  body += "<div class='help-grid'>";
+
+  body += helpGesture(
+      "Tap", "Start a session",
+      "The one button on the clock face, below the time. It asks "
+      "<b>Ready to start?</b> Confirm, and whichever numbered face is on the "
+      "desk begins timing. A tap anywhere else on standby does nothing, so the "
+      "hold below is never a press by accident.",
+      "Clock standby",
+      gGlass() + gStandby() + gRipple(130, 181) + gHand(130, 181));
+
+  body += helpGesture(
+      "Tap", "Pause the timer",
+      "A tap holds it. The paused screen keeps the activity name, the figure "
+      "frozen where it stopped, and the ring at the point it reached.",
+      "Any running timer",
+      gGlass() + gRing(accent) + gRipple() + gHand(G_CX, G_CY));
+
+  body += helpGesture(
+      "Hold", "Open the menu",
+      "A long press, anywhere, on any screen. End session, brightness, "
+      "appearance, life support, status, sleep, PIN. Hold again to close.",
+      "",
+      gGlass() + gStandby() + gHold() +
+          "<circle cx='130' cy='118' r='28' fill='none' stroke='#dfff72'"
+          " stroke-width='7' opacity='.95'/>" +
+          gHand(G_CX, G_CY));
+
+  body += helpGesture(
+      "Swipe down", "Look at the clock",
+      "From the top quarter. Standby appears with a chip carrying the timer's "
+      "digits. Nothing stops and nothing is re-timed; tap to go back.",
+      "Running timers only",
+      gGlass() + gRing(accent) + gBand(G_TOP, G_BAND, false, true) +
+          gTrail(178, 46, 198) + gHand(104, 42));
+
+  body += helpGesture(
+      "Swipe up", "End the session",
+      "From the bottom quarter. It asks rather than ends, and says what ending "
+      "would write to history. The timer runs on behind the question.",
+      "Running timers only",
+      gGlass() + gRing(accent) +
+          gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
+          gTrail(178, 190, 44) + gHand(118, 196));
+
+  body += helpGesture(
+      "Drag across", "Turn to the face",
+      "Either direction, anywhere across the middle. The ring and the name hold "
+      "still; the countdown becomes two eyes, a mouth, and the time put in. "
+      "Standby has the face too, uncoloured and with nothing being timed - and "
+      "since it draws no button, a tap there hands the clock back.",
+      "Running timers and standby",
+      gGlass() + gRing(accent) +
+          gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +
+          gSweep(G_CY, 38, 222) + gHand(104, G_CY));
+
+  body += helpGesture(
+      "Turn it over", "Choose an activity",
+      "Rest a numbered face on the desk and leave it still for " + settle +
+          ". Lift the cube and the timer pauses - time in the air is never "
+          "counted - and put it back within " + resume + " to carry on.",
+      "Any time in a session",
+      gTurn(sideAccent(1), sideAccent(2), sideAccent(3), sideAccent(4)));
+
+  body += "</div>";
+
+  // ------------------------------------------------------------------ screens
+  body += "<h2>The screens</h2><p class='muted' style='margin:0 0 2px'>Drawn "
+          "here as the cube draws them, in the appearance it is set to and with "
+          "your own side colours on them.</p>";
+  body += helpScreens();
+
+  // ------------------------------------------------------------- worth knowing
+  // The rules that are neither a gesture nor a screen, and so have nowhere else
+  // on this page to be. Each is a fact an owner discovers late and is annoyed to
+  // have discovered late - including, now, the two menu entries that are not on
+  // the cube's rim and the gap inside it that answers nothing.
+  // The second half, for the same reason /config has one - this was the other
+  // page that arrived as a bare footer timestamp. See sendSplitPage().
+  String tail;
+  tail += "<h2>Worth knowing</h2><div class='grid help-facts'>"
+          "<article><b>Sessions</b><strong>One session, many timers</strong>"
+          "<p class='muted'>Start once. Work timers, Pomodoros and breaks all "
+          "sit inside it until you end it.</p></article>"
+          "<article><b>What counts</b><strong>Only tracked time</strong>"
+          "<p class='muted'>Movement, pauses and time spent at a prompt accrue "
+          "to nothing. A session's wall time may carry them; your totals never "
+          "do.</p></article>"
+          "<article><b>Two kinds of timer</b><strong>Down, or up</strong>"
+          "<p class='muted'>A Pomodoro counts down and fills its ring. An "
+          "open-ended timer has no target, so its ring orbits a pip once a "
+          "minute instead of filling.</p></article>"
+          "<article><b>Power</b><strong>The glass dims, the timer does "
+          "not</strong>"
+          "<p class='muted'>Your screen and battery choice is <b>" +
+          (matchPowerPreset(powerSettingsOf(c)) == PRESET_CUSTOM
+               ? String("Custom")
+               : String(POWER_PRESETS[matchPowerPreset(powerSettingsOf(c))].name)) +
+          "</b>, which is these numbers. Left alone for " +
+          String(c.timerDimAfterSeconds) +
+          " seconds, a running timer fades to " +
+          String((c.timerBrightness * 100 + 127) / 255) +
+          "% - still readable across a desk, and a touch brings it "
+          "straight back. After " + String(c.dimAfterSeconds / 60) +
+          " minutes with no timer at all the glass drops to the clock at " +
+          String((c.standbyBrightness * 100 + 127) / 255) +
+          "%. Sleep is the one thing a running timer holds off "
+          "entirely.</p></article>"
+          // The menu's two absences. An owner who knew the old cube will look
+          // for these on the rim, and the ring gives them no clue that the
+          // answer is a page away - which is exactly the kind of thing this
+          // section exists to say.
+          "<article><b>The menu</b><strong>Two settings live here "
+          "instead</strong>"
+          "<p class='muted'>Regenerating the PIN and setup password is on the "
+          "<a href='/status#security'>Device</a> page, behind the word "
+          "REGENERATE typed in full - two presses on a screen anyone holding "
+          "the cube can open was never the right confirmation for signing "
+          "every browser out. Syncing the clock is on <a href='/status'>Device"
+          "</a>, since it only ever worked with Wi-Fi up, which is exactly "
+          "when this page is reachable. What the ring got back for them is "
+          "width: twelve wider segments instead of fourteen narrow "
+          "ones.</p></article>"
+          "<article><b>The menu</b><strong>Each entry is wider to touch than "
+          "it looks</strong>"
+          "<p class='muted'>An entry's touch area carries on inward past the "
+          "segment you can see, in line with it and a whole ring's depth "
+          "further - so a tap that falls short of the rim still selects the "
+          "entry you were aiming at, instead of landing in the middle and "
+          "pressing the one already chosen. Missing inwards costs you nothing; "
+          "pressing by accident could have stepped the brightness. Reaching "
+          "the middle on purpose takes about 3 mm of deliberate "
+          "travel.</p></article></div>";
+
+  // ------------------------------------------------------------ life support
+  tail += "<h2>Life support breaks</h2><p class='muted' style='margin:0 0 2px'>"
+          "Four reminders the cube can raise over a running timer: one pulse of "
+          "colour, then the timer's own face again. They never pause it, never "
+          "end it, and are never recorded. Every one ships switched off - turn "
+          "them on under <a href='/config'>Settings</a>.</p>";
+  tail += helpLifeSupport();
+
+  // --------------------------------------------------------------- focus link
+  // A web feature rather than a glass gesture, but it belongs here for the same
+  // reason the swipes do: nothing on the cube advertises it, so the owner learns
+  // it here or not at all. The copyable link and its token live on Settings;
+  // this teaches what the link is and what reads it, not the secret itself.
+  tail += "<h2>Focus link</h2><p class='muted' style='margin:0 0 2px'>The cube "
+          "can tell other things when you are focusing, so they can get out of "
+          "the way. It publishes a small read-only signal - only whether a work "
+          "timer is running, and on what - which something on your computer or "
+          "phone reads to mute distractions until the timer ends. The cube blocks "
+          "nothing itself, so whatever reads it stays easy to switch off. Copy the "
+          "link from <a href='/config'>Settings</a>.</p>";
+  tail += "<div class='grid help-facts'>"
+          "<article><b>On a computer</b><strong>A browser add-on</strong>"
+          "<p class='muted'>Load the <b>web/focus-extension</b> folder unpacked "
+          "in Chrome or Edge, paste the link, and list the sites to set aside. "
+          "While a work timer runs they step aside to a calm page; when it ends "
+          "they return. It governs that one browser, and only there.</p></article>"
+          "<article><b>On an iPhone</b><strong>A Shortcut</strong>"
+          "<p class='muted'>A Shortcut that fetches the link, reads its "
+          "<b>focus</b> value, and turns a Focus mode on or off to match. Tap the "
+          "phone to an NFC tag on the cube to sync it - iOS will not check the "
+          "link on its own in the background.</p></article>"
+          "<article><b>The link itself</b><strong>Treat it like the PIN</strong>"
+          "<p class='muted'>It carries a token and exposes only your focus state, "
+          "never history or settings. Anyone with it can read that state, so keep "
+          "it to yourself; regenerating the PIN replaces it.</p></article></div>";
+
+  // ------------------------------------------------------------------ the app
+  // The settings page teaches itself through these three rows, so the page
+  // that teaches the cube has to name them - an owner who wants a number and
+  // finds only a word has been given less, not more, unless something says
+  // where the number went. Two articles rather than four: this page was one of
+  // the two whose body the heap could not always meet, and it is not the place
+  // to restate a form the owner can simply open.
+  const uint8_t helpPower = matchPowerPreset(powerSettingsOf(c));
+  const uint8_t helpDesk = matchDeskPreset(deskSettingsOf(c));
+  const uint8_t helpCadence = matchReminderCadenceOf(c);
+  tail += "<h2>Settings</h2><div class='grid help-facts'>"
+          "<article><b>Three named choices</b><strong>" +
+          (helpPower == PRESET_CUSTOM
+               ? String("Custom")
+               : String(POWER_PRESETS[helpPower].name)) +
+          "</strong><p class='muted'><b>Screen and battery</b> sets the three "
+          "brightness levels and the two dim delays together; deep sleep is "
+          "left out of it, because that one takes the cube off the network. "
+          "<b>How the cube reads the desk</b> (" +
+          (helpDesk == PRESET_CUSTOM
+               ? String("Custom")
+               : String(DESK_PRESETS[helpDesk].name)) +
+          ") is how long it waits after landing, and how still it has to be, "
+          "before a side counts as chosen. <b>Reminder rhythm</b> (" +
+          (helpCadence == PRESET_CUSTOM
+               ? String("Custom")
+               : String(REMINDER_CADENCES[helpCadence].name)) +
+          ") sets the stretch, water and screen intervals; your own reminder "
+          "keeps whatever you gave it.</p></article>"
+          "<article><b>The exact numbers</b><strong>Under Advanced</strong>"
+          "<p class='muted'>Every value is still there, one disclosure below "
+          "the choice that sets it. Move one and the choice reads Custom - a "
+          "readout, not something to press. Picking a named choice again "
+          "replaces what you set.</p></article></div>";
+
+  tail += "<h2>This app</h2><ul class='help-tabs'>"
+          "<li><i>&#9675;</i><b>Today</b><span>the live timer, the day's "
+          "focus, and your targets</span></li>"
+          "<li><i>&#8599;</i><b>History</b><span>past sessions, the "
+          "charts, and JSON or CSV export</span></li>"
+          "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
+          "targets, and orientation calibration</span></li>"
+          "<li><i>&#9679;</i><b>Device</b><span>network, sensors, power, "
+          "time, memory, Wi-Fi, the PIN and the focus link</span></li>"
+          "<li><i>&#9881;</i><b>Settings</b><span>focus rhythm, reminders, "
+          "screen and battery, appearance, time zone</span></li>"
+          "<li><i>?</i><b>Help</b><span>this page</span></li></ul>";
+
+  tail += "</main>";
+  sendSplitPage(200, "Help", body, tail);
+}
+
+// Three registers, and the middle one is the point of the feature: history is
+// no longer dropped at ninety days, so the store has an end, and the whole
+// value of naming it at 80% is that the owner acts while acting is still free.
+//
+// The figure is the partition rather than the record file: settings and the
+// repair copy share the space, and a warning that quoted only the records would
+// under-report the room actually left.
+String Connectivity::storageBanner() const {
+  const HistoryStore::StorageUsage usage = history_->usage();
+  if (!usage.valid) {
+    // A store that cannot be measured is a fault, not a store with room.
+    return "<p class='error'>The cube cannot read its storage, so it cannot say "
+           "how much history it is holding or whether new sessions are being "
+           "saved. Export what you can and restart the cube.</p>";
+  }
+  if (usage.dropping) {
+    // A refused write, which trimming is meant to prevent - so unlike the two
+    // messages below this is a fault, and it asks for the deletion rather than
+    // only the backup: an export alone leaves the cube unable to record
+    // tomorrow.
+    return "<p class='error'>Storage is full and the cube could not free any, so " +
+           String(usage.droppedRecords) +
+           (usage.droppedRecords == 1 ? " session has" : " sessions have") +
+           " not been saved since it started. Export your history below, then "
+           "delete it from the cube to start recording again.</p>";
+  }
+  if (usage.trimmed) {
+    // Not a threshold but something that has already happened, and it will keep
+    // happening - so the message is in the present tense and stays for the life
+    // of the store. It does not ask for a deletion: the cube is making its own
+    // room and is recording normally.
+    return "<p class='error'>Storage is full, so the cube is deleting your "
+           "oldest sessions to keep recording. Recent history is safe and "
+           "nothing has stopped working, but the earliest weeks are going. "
+           "Export below to keep a copy that does not expire.</p>";
+  }
+  if (usage.nearFull) {
+    return "<p class='error'>Storage is " + String(usage.percent) +
+           "% full. Nothing has been lost yet, but when it fills the cube will "
+           "start deleting your oldest sessions to keep recording. Export now "
+           "if you want to keep them.</p>";
+  }
+  return "";
+}
+
+void Connectivity::handleJsonExport() {
+  if (!authenticated()) return requireLogin();
+  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server_.sendHeader("Content-Disposition", "attachment; filename=pomocube-history.json");
+  server_.send(200, "application/json", "");
+  server_.sendContent("[");
+  bool first = true;
+  // Across every segment, oldest first, and CRC-checked on the way past. The
+  // old loop admitted any line beginning with a brace, which would have written
+  // a torn record into the one copy of this history that outlives the cube.
+  history_->forEachLine([&](const String& line) {
+    if (!first) server_.sendContent(",");
+    server_.sendContent(line);
+    first = false;
+    return true;
+  });
+  server_.sendContent("]");
+  // Marked after the last record is on the wire, not before: a stream that
+  // failed part way through has not exported anything the delete form should
+  // reassure anyone about.
+  history_->markExported();
+}
+
+// A record is about 235 bytes at its widest. The cap is generous enough that no
+// genuine record approaches it and tight enough that a file of anything else
+// cannot grow a String until the heap gives out.
+static constexpr size_t IMPORT_MAX_RECORD = 1024;
+
+void Connectivity::importResetParser() {
+  importBuffer_ = "";
+  importFramer_.reset();
+}
+
+void Connectivity::importFeed(const uint8_t* data, size_t length) {
+  for (size_t i = 0; i < length; ++i) {
+    const char c = static_cast<char>(data[i]);
+    switch (importFramer_.feed(c)) {
+      case FrameStep::Skip:
+        // The array's brackets, the commas and any whitespace between records.
+        break;
+      case FrameStep::Begin:
+        importBuffer_ = c;
+        break;
+      case FrameStep::Inside:
+        importBuffer_ += c;
+        // Bounded here rather than in the framer, which holds no buffer of its
+        // own. A run of bytes that never closes is the one way a hostile file
+        // could grow a String until the heap gives out.
+        if (importBuffer_.length() > IMPORT_MAX_RECORD) {
+          ++importMalformed_;
+          importResetParser();
+        }
+        break;
+      case FrameStep::End:
+        importBuffer_ += c;
+        history_->importObject(importBuffer_);
+        importBuffer_ = "";
+        break;
+    }
+  }
+}
+
+void Connectivity::handleImportUpload() {
+  HTTPUpload& upload = server_.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    // countsAsActivity is false: this is a file arriving, not someone reading a
+    // page, and deferring sleep for it would be deferring it for a machine.
+    importAuthorised_ = authenticated(false);
+    importOpen_ = importAuthorised_ && history_->importBegin();
+    importMalformed_ = 0;
+    importResetParser();
+    return;
+  }
+  if (!importOpen_) return;  // Refused: the bytes are read and dropped.
+  if (upload.status == UPLOAD_FILE_WRITE) {
+    importFeed(upload.buf, upload.currentSize);
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    // Whatever landed is kept and the store is closed properly. An abandoned
+    // upload leaves a shorter history, not a broken one - every record that
+    // arrived was checksummed and sealed before the next was read.
+    history_->importFinish();
+    importOpen_ = false;
+  }
+}
+
+void Connectivity::handleImportDone() {
+  if (!authenticated()) return requireLogin();
+  String code;
+  if (!importOpen_) {
+    // importBegin() refuses a store that is not empty, which is the one outcome
+    // worth its own message: the owner has to be told what to do about it
+    // rather than shown a count of nothing.
+    code = history_->isEmpty() ? "importfailed" : "notempty";
+  } else {
+    const HistoryStore::ImportResult result = history_->importFinish();
+    importOpen_ = false;
+    if (result.full) {
+      code = "importfull";
+    } else if (result.accepted == 0) {
+      code = "importnone";
+    } else if (result.rejected || importMalformed_) {
+      code = "importsome";
+    } else {
+      code = "importdone";
+    }
+    // The counts belong in the message, and the message is rebuilt on the next
+    // page load - so they travel in the redirect rather than in a member that
+    // would go stale behind a refresh.
+    code += "&n=" + String(result.accepted);
+    code += "&bad=" + String(result.rejected + importMalformed_);
+  }
+  server_.sendHeader("Location", "/history?imp=" + code);
+  server_.send(302);
+}
+
+void Connectivity::handleCsvExport() {
+  if (!authenticated()) return requireLogin();
+  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server_.sendHeader("Content-Disposition", "attachment; filename=pomocube-history.csv");
+  server_.send(200, "text/csv", "");
+  server_.sendContent(HistoryStore::csvHeader());
+  history_->forEachLine([&](const String& line) {
+    const String csv = HistoryStore::jsonLineToCsv(line);
+    if (csv.length()) server_.sendContent(csv);
+    return true;
+  });
+  // The CSV cannot be imported, but it is still a copy the owner now holds, so
+  // it moves the watermark exactly as the JSON does. Refusing to count it would
+  // be the cube telling someone who has their data that they do not.
+  history_->markExported();
+}
+
+// Every outcome is named. This used to redirect to an unchanged page whether
+// the word was wrong, the word was right and the erase failed, or the erase
+// succeeded on an already-empty store - three very different things that all
+// looked like a broken button.
+void Connectivity::handleDeleteHistory() {
+  if (!authenticated()) return requireLogin();
+  String code;
+  if (server_.arg("confirm") != "DELETE") {
+    code = "mismatch";
+  } else {
+    code = history_->clear() ? "done" : "failed";
+  }
+  server_.sendHeader("Location", "/history?del=" + code);
+  server_.send(303);
+}
+
+String Connectivity::historyNotice(const String& code) {
+  if (code == "mismatch") {
+    return "Nothing was deleted. The confirmation has to be the word DELETE in "
+           "capitals, on its own.";
+  }
+  if (code == "failed") {
+    return "The cube could not erase its history file. Nothing was removed. "
+           "Try again, and restart the cube from its menu if it keeps failing.";
+  }
+  return String();
+}
+
+// Every outcome names what is now on the cube, because an import is the one
+// action here whose result the owner cannot see by looking at the page it
+// returns to - a restored history looks exactly like a recorded one.
+String Connectivity::importNotice(const String& code, uint32_t accepted,
+                                  uint32_t bad) {
+  if (code == "notempty") {
+    return "Nothing was imported. An import has to be the oldest history on the "
+           "cube, so it can only go onto an empty one — export what is here if "
+           "you have not already, then use Delete history below and import "
+           "again.";
+  }
+  if (code == "importfailed") {
+    return "The cube could not open its history store to import into. Nothing "
+           "was changed. Restart the cube from its menu and try again.";
+  }
+  if (code == "importnone") {
+    return bad ? "Nothing was imported: all " + String(bad) +
+                     " records in that file failed their checksum. Export files "
+                     "carry a checksum per record, so this usually means the "
+                     "file was edited or is not a cube export."
+               : String("Nothing was imported. That file contained no records "
+                        "the cube recognised — it needs the JSON export, not "
+                        "the CSV.");
+  }
+  if (code == "importfull") {
+    return "The cube filled up part way through, so " + String(accepted) +
+           " records were imported and the rest of the file was not. What "
+           "landed is the oldest part of the history, and it is intact.";
+  }
+  if (code == "importsome") {
+    return String(accepted) + " records imported. " + String(bad) +
+           " were refused because they failed their checksum — those are "
+           "skipped rather than guessed at, so what is on the cube is only what "
+           "it could verify.";
+  }
+  if (code == "importdone") {
+    return String(accepted) +
+           " records imported and every one verified. Your history is on this "
+           "cube.";
+  }
+  return String();
+}
+
+String Connectivity::saveNotice(const String& code) {
+  if (code == "nointerval") {
+    // The save worked; what did not happen is the thing the tick appeared to
+    // ask for. Both halves are said, in that order.
+    return "Settings saved to the cube. The manual reminder is switched on but "
+           "has no interval, so it will not run until you give it one.";
+  }
+  if (code == "nochange") {
+    return "Nothing was changed. The confirmation has to be the word REGENERATE "
+           "in capitals, on its own.";
+  }
+  if (code == "fail") {
+    return "Those settings could not be stored on the cube. They are in use now "
+           "but will be lost at the next restart, so try saving again.";
+  }
+  return String();
+}
+
+String Connectivity::calibrationNotice(const String& code) {
+  if (code == "wall") {
+    return "That is the base or the glass on the desk, not one of the four "
+           "walls. Turn the cube so the numeral asked for is face down.";
+  }
+  if (code == "base") {
+    return "That is a wall on the desk. Side 5 is the base behind the glass, "
+           "so the screen should end up facing the ceiling.";
+  }
+  if (code == "inuse") {
+    return "An earlier side was already captured in this position. Check the "
+           "numeral facing the desk, or start the sequence again.";
+  }
+  if (code == "steady") {
+    return "The cube was still moving. Set it down, let it settle for two "
+           "seconds, then capture again.";
+  }
+  if (code == "save") {
+    return "The position was measured but could not be stored. Capture that "
+           "side again.";
+  }
+  return String();
+}
+
+// One side at a time, in a fixed order, naming only the numeral the owner has
+// to put on the desk. The cube is in their hands with the numerals printed on
+// it, so the page does not re-explain which wall is which: it asks for a
+// numeral, says whether the cube is steady enough to read, and moves on. The
+// full map only appears at the end, where there is something to check it
+// against.
+String Connectivity::calibrationPanel(bool duringSetup, const String& notice) const {
+  const DeviceConfig& c = config_->data();
+  const int8_t base = config_->baseAxis();
+  const int8_t live = hardware_->currentDominantAxis();
+  const uint8_t mask = config_->calibrationMask();
+  const uint8_t captured = calibrationCaptured(mask);
+  const uint8_t next = nextCalibrationSide(mask);
+  String body;
+  if (notice.length()) body += "<p class='error'>" + notice + "</p>";
+
+  // The track is the whole explanation of where the owner is: numerals in the
+  // order they will be asked for, the current one ringed.
+  body += "<ol class='cal-track'>";
+  for (uint8_t position = 0; position < POMO_SIDES; ++position) {
+    const uint8_t side = calibrationOrder(position);
+    // The track carries its state in colour alone. The numeral is meaningless
+    // to a screen reader without it, and to anyone who cannot separate the
+    // filled disc from the ringed one.
+    const bool done = config_->sideCalibrated(side);
+    body += "<li class='";
+    body += done ? "done" : (side == next ? "now" : "todo");
+    body += "' aria-label='Side " + String(side) + ", ";
+    body += done ? "captured" : (side == next ? "capturing now" : "not captured yet");
+    body += "'>" + String(side) + "</li>";
+  }
+  body += "</ol>";
+
+  if (next != 0) {
+    body += "<div class='cal-step'><p class='eyebrow'>Capture " +
+            String(captured + 1) + " of " + String(POMO_SIDES) + "</p><h3>";
+    if (captured == 0) {
+      body += "Place side 4 on the desk, so the screen faces you.";
+    } else if (next == POMO_BREAK_SIDE) {
+      body += "Now place side 5 on the desk. The screen ends up facing the ceiling.";
+    } else {
+      body += "Now place side " + String(next) + " on the desk.";
+    }
+    body += "</h3>";
+    // Rendered from the reading taken as the page was built, then kept current
+    // by the script below. Without a live line the owner has to guess when the
+    // cube has settled, and those guesses are what the refusals are made of.
+    // The script rewrites this line about once a second. Without a live region
+    // the one piece of feedback that says whether the cube is readable is
+    // silent to a screen reader; polite so it waits for a pause rather than
+    // interrupting every 900 ms.
+    body += "<p id='cal-live' role='status' aria-live='polite' class='cal-live";
+    body += hardware_->currentAxisStable()
+                ? " ready'>Steady - the cube reads <b>" +
+                      String(restingFaceText(live, base)) + "</b> against the desk."
+                : String(" muted'>Set the cube down and let it settle.");
+    body += "</p><p class='muted cal-mirror'>The cube's own screen names the same "
+            "side and confirms when it is still enough to read.</p>"
+            "<form method='post' action='/calibrate'>";
+    if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
+    body += "<input type='hidden' name='side' value='" + String(next) +
+            "'><button>Capture side " + String(next) + "</button></form></div>";
+    // Only the kind of face is checked here, wall against base: which numeral
+    // sits where is exactly what calibration is measuring, so the page must not
+    // pretend to know it in advance. The server re-checks everything anyway.
+    body += "<script>(function(){const live=document.getElementById('cal-live');"
+            "if(!live)return;const walls=['above','below','left','right'];"
+            "const wantsWall=" + String(next <= POMO_ACTIVITY_SIDES ? "true" : "false") +
+            ";const side='" + String(next) + "';"
+            "function show(text,ready){live.textContent=text;live.className='cal-live '+(ready?'ready':'muted');}"
+            "async function tick(){let reading=null;"
+            "try{const response=await fetch('/orientation?side='+side,{cache:'no-store'});"
+            "if(response.ok)reading=await response.text();}catch(error){}"
+            "if(reading===null){setTimeout(tick,1500);return;}"
+            "const parts=reading.split(' ');"
+            // A reply that is not a reading means the session went away: leave
+            // the last message standing rather than polling a login page.
+            "if(parts[0]!=='steady'&&parts[0]!=='moving')return;"
+            "const face=parts[1]||'--';const isWall=walls.includes(face);"
+            "if(parts[0]!=='steady'){show('Set the cube down and let it settle.',false);}"
+            "else if(wantsWall&&!isWall){show('The base or the glass is on the desk - turn side '+side+' face down.',false);}"
+            "else if(!wantsWall&&isWall){show('A wall is on the desk - side 5 is the base, so the screen faces the ceiling.',false);}"
+            "else{show('Steady - ready to capture side '+side+'.',true);}"
+            "setTimeout(tick,900);}tick();})();</script>";
+    if (captured > 0) {
+      body += "<form class='cal-restart' method='post' action='/calibrate'>";
+      if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
+      body += "<input type='hidden' name='reset' value='1'>Put the wrong numeral "
+              "down? <button class='link-button'>Start again</button></form>";
+    }
+  } else {
+    // Nothing to check against until the set is complete, so the map and the
+    // one rule the numerals cannot show - that the glass is not a side - waits
+    // until here rather than crowding every step.
+    body += "<p class='cal-live ready'>All five sides are captured. Side 6 is the "
+            "glass and never an activity: resting the cube screen-down matches no "
+            "side and pauses tracking.</p><div class='grid'>";
+    for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+      const int8_t axis = c.sideAxis[side - 1];
+      body += "<article><b>Side " + String(side) + "</b><div class='muted'>" +
+              sideDescription(side) + "</div><strong>Rests " +
+              String(restingFaceText(axis, base)) + "</strong>";
+      if (!axisMatchesNumbering(side, axis)) {
+        body += "<div class='muted'>Not the position this numeral implies</div>";
+      }
+      body += "</article>";
+    }
+    body += "</div><form method='post' action='/calibrate'>";
+    if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
+    body += "<input type='hidden' name='reset' value='1'>"
+            "<button class='danger'>Capture the sides again</button></form>";
+  }
+  return body;
+}
+
+void Connectivity::handleCalibration() {
+  if (!authenticated()) return requireLogin();
+  const bool duringSetup = server_.arg("setup") == "1";
+  // Every outcome returns to the panel the owner was working in, carrying any
+  // refusal as a code the panel renders above the step it failed on. A bare
+  // error page would drop them out of a sequence they are halfway through.
+  const String panel = duringSetup ? String("/setup?step=5") : String("/sides");
+  const String noticeParam = duringSetup ? String("&cal=") : String("?cal=");
+  // The sides page carries six cards above the panel, so returning to its top
+  // loses the panel and the refusal message with it. The setup step is a page
+  // of its own and needs no anchor.
+  const String anchor = duringSetup ? String() : String("#calibration");
+  if (server_.arg("defaults") == "1") {
+    if (!config_->useDefaultCalibration()) {
+      sendPage(500, "Orientation", setupFailurePage(
+                            "The factory positions did not save.",
+                            "The cube could not store its default orientation map. "
+                            "Nothing was changed - try again.",
+                            duringSetup ? "/setup?step=5" : "/sides#calibration",
+                            duringSetup ? "Back to orientation" : "Back to sides"));
+      return;
+    }
+    server_.sendHeader("Location", duringSetup ? "/setup?step=6" : "/sides");
+    server_.send(303);
+    return;
+  }
+  if (server_.arg("reset") == "1") {
+    config_->clearCalibration();
+    server_.sendHeader("Location", panel + anchor);
+    server_.send(303);
+    return;
+  }
+  const uint8_t side = boundedArg(server_, "side", 0, 1, POMO_SIDES);
+  const int8_t axis = hardware_->currentDominantAxis();
+  if (side == 0 || !hardware_->currentAxisStable()) {
+    server_.sendHeader("Location", panel + noticeParam + "steady" + anchor);
+    server_.send(303);
+    return;
+  }
+  // Each refusal names the part of the numbering it contradicts, because "that
+  // did not work" is useless when the whole point is agreeing on which face is
+  // which.
+  const char* refusal = nullptr;
+  switch (config_->captureSideCalibration(side, axis)) {
+    case SideCapture::Saved: break;
+    case SideCapture::WantsWall: refusal = "wall"; break;
+    case SideCapture::WantsBase: refusal = "base"; break;
+    case SideCapture::AxisInUse: refusal = "inuse"; break;
+    default: refusal = "save"; break;
+  }
+  // The cube is in the owner's hands and the browser is on the desk, so the
+  // outcome is announced on the glass too. Held briefly: the redirected page
+  // reload republishes the prompt, and the next side takes the screen back.
+  calibrationResultSide_ = side;
+  calibrationResultSaved_ = refusal == nullptr;
+  calibrationResultAt_ = loopNow_;
+  server_.sendHeader("Location",
+                     refusal ? panel + noticeParam + refusal + anchor
+                             : panel + anchor);
+  server_.send(303);
+}
+
+// Side 0 clears the prompt rather than refreshing it, which is what a finished
+// sequence or a page that has moved on sends: the screen leaves calibration on
+// the same pass instead of waiting out the timeout.
+void Connectivity::noteCalibrationPrompt(uint8_t side) {
+  calibrationSide_ = side;
+  calibrationSeenAt_ = loopNow_;
+}
+
+CalibrationPrompt Connectivity::calibrationPrompt(uint32_t now) const {
+  CalibrationPrompt prompt;
+  if (calibrationSide_ != 0 &&
+      !elapsedMs(now, calibrationSeenAt_, CALIBRATION_PROMPT_MS)) {
+    prompt.side = calibrationSide_;
+  }
+  if (calibrationResultSide_ != 0 &&
+      !elapsedMs(now, calibrationResultAt_, CALIBRATION_RESULT_MS)) {
+    prompt.resultSide = calibrationResultSide_;
+    prompt.resultSaved = calibrationResultSaved_;
+  }
+  return prompt;
+}
+
+// The guided panel polls this so its status line tracks the cube in the hand
+// rather than the reading taken when the page was built. Deliberately plain
+// text: "steady|moving" plus the same resting-face word the panel prints, so
+// the page and the firmware cannot describe a face differently.
+void Connectivity::handleOrientation() {
+  if (!authenticated()) return requireLogin();
+  // The side rides along on the poll so the screen keeps naming the face the
+  // page is asking for, without a second timer to keep the two in step.
+  noteCalibrationPrompt(boundedArg(server_, "side", 0, 1, POMO_SIDES));
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.send(200, "text/plain",
+               String(hardware_->currentAxisStable() ? "steady " : "moving ") +
+                   restingFaceText(hardware_->currentDominantAxis(), config_->baseAxis()));
+}
+
+void Connectivity::handleRegenerateSecurity() {
+  if (!authenticated()) return requireLogin();
+  // Checked on the device as well as in the browser: the pattern attribute is
+  // the convenience, this is the guard.
+  if (server_.arg("confirm") != "REGENERATE") {
+    server_.sendHeader("Location", "/status?saved=nochange#security");
+    server_.send(303);
+    return;
+  }
+  const String pin = String(config_->data().devicePin);
+  regenerateSecurity();
+  server_.sendHeader("Set-Cookie", "sid=; Max-Age=0; Path=/");
+  server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  // Redirecting to "/" dropped the owner on an unexplained sign-in page holding
+  // a PIN that had just stopped working. The new one is only on the cube, so
+  // the page that signs them out is the page that has to say where to find it.
+  const String body =
+      "<main class='login'><h1>New PIN issued.</h1>"
+      "<p class='lede'>Every browser has been signed out, and the setup network's "
+      "password has changed too.</p>"
+      "<p>Your new six-digit PIN is on the cube: long-press the glass and scroll to "
+      "<b>Device PIN</b>. The old PIN " + htmlEscape(pin) + " no longer works.</p>"
+      "<p class='actions'><a class='button' href='/login'>Sign in again &rarr;</a></p></main>";
+  sendPage(200, "New PIN issued", body);
+}
+
+// Minimal, and only ever fed strings this device generated or an activity name
+// that ConfigStore has already length-bounded. Control characters are dropped
+// rather than escaped: none can legitimately appear in a 24-character name.
+String Connectivity::jsonEscape(const String& text) {
+  String output;
+  output.reserve(text.length() + 8);
+  for (size_t i = 0; i < text.length(); ++i) {
+    const char c = text[i];
+    if (c == '"' || c == '\\') {
+      output += '\\';
+      output += c;
+    } else if (static_cast<uint8_t>(c) >= 0x20) {
+      output += c;
+    }
+  }
+  return output;
+}
+
+// Whether the figure counts down to a target or up from nothing is the
+// difference between "12 minutes left" and "12 minutes so far", and a strip
+// that got that backwards would be worse than no strip at all.
+String Connectivity::liveTimerText(const LiveTimer& live) {
+  const uint32_t minutes = live.seconds / 60;
+  String figure;
+  if (live.seconds < 60) {
+    figure = String(live.seconds) + (live.seconds == 1 ? " second" : " seconds");
+  } else if (minutes < 60) {
+    figure = String(minutes) + (minutes == 1 ? " minute" : " minutes");
+  } else {
+    figure = String(minutes / 60) + " h " + String(minutes % 60) + " min";
+  }
+  return figure + (live.countdown ? " left" : " so far");
+}
+
+// Deliberately hand-rolled and tiny: this is polled every twenty seconds by
+// every open dashboard, and it must not touch LittleFS. Everything in it was
+// pushed from AppController on the loop that changed it.
+String Connectivity::liveJson() const {
+  String json = "{\"session\":";
+  json += live_.sessionActive ? "true" : "false";
+  json += ",\"timing\":";
+  json += live_.timing ? "true" : "false";
+  json += ",\"paused\":";
+  json += live_.paused ? "true" : "false";
+  json += ",\"break\":";
+  json += live_.onBreak ? "true" : "false";
+  json += ",\"countdown\":";
+  json += live_.countdown ? "true" : "false";
+  json += ",\"pomodoro\":";
+  json += live_.pomodoro ? "true" : "false";
+  json += ",\"seconds\":" + String(live_.seconds);
+  // The ring's target and colour, so the browser draws the arc from the same
+  // two numbers the panel does rather than guessing a scale from the figure.
+  json += ",\"target\":" + String(live_.targetSeconds);
+  json += ",\"colour\":\"" + colourHex(live_.colour) + "\"";
+  json += ",\"kind\":\"" + jsonEscape(liveKindLabel()) + "\"";
+  json += ",\"face\":";
+  json += liveFaceReady() ? "true" : "false";
+  json += ",\"name\":\"" + jsonEscape(live_.activity) + "\"";
+  // Empty unless the glass is asking. The poll's reload key does not include it,
+  // so the script repaints the sentence and the hint from this rather than
+  // waiting for a page reload that a standing question never triggers.
+  json += ",\"offer\":\"" + jsonEscape(live_.offer) + "\"";
+  json += ",\"clock\":\"" + jsonEscape(timeValid() ? timeText() : String()) + "\"}";
+  return json;
+}
+
+// The machine-facing cousin of liveJson(): the smallest set of facts a focus
+// enforcer needs, and nothing it does not. "focus" is the single boolean most
+// consumers act on - derived by focusEnforcementActive() so the cube and every
+// add-on read it the same way - and the raw flags are alongside it so a consumer
+// with its own policy (block through breaks, say) can decide for itself. Built
+// entirely from the pushed snapshot: no LittleFS, no history scan, cheap to
+// serve on every poll.
+String Connectivity::focusJson() const {
+  const bool focus =
+      focusEnforcementActive(live_.timing, live_.paused, live_.onBreak);
+  // Defined for countdowns only - an open-ended timer has no end to name, and
+  // reporting 0 there is read as "no deadline" rather than "already over".
+  const uint32_t endsInSec = live_.countdown ? live_.seconds : 0;
+  const char* kind =
+      live_.onBreak ? "break" : (live_.pomodoro ? "pomodoro" : "open");
+  String json = "{\"focus\":";
+  json += focus ? "true" : "false";
+  json += ",\"active\":";
+  json += live_.sessionActive ? "true" : "false";
+  json += ",\"timing\":";
+  json += live_.timing ? "true" : "false";
+  json += ",\"paused\":";
+  json += live_.paused ? "true" : "false";
+  json += ",\"break\":";
+  json += live_.onBreak ? "true" : "false";
+  json += ",\"kind\":\"" + String(kind) + "\"";
+  json += ",\"endsInSec\":" + String(endsInSec);
+  json += ",\"activity\":\"" + jsonEscape(live_.activity) + "\"}";
+  return json;
+}
+
+// The same sentence the script keeps current, rendered server-side so the strip
+// is right on first paint rather than blank until the first poll lands.
+String Connectivity::liveStrip() const {
+  if (!live_.sessionActive) return "The cube is idle.";
+  if (live_.timing) {
+    const String what = live_.onBreak ? String("On a break")
+                                      : String("Working on ") + htmlEscape(live_.activity);
+    return what + " &#183; " + liveTimerText(live_);
+  }
+  if (live_.paused && live_.offer.length()) {
+    return String("Timer paused, waiting on whether to start ") +
+           htmlEscape(live_.offer) + ".";
+  }
+  if (live_.paused) return "Session running, timer paused.";
+  return "Session running, no timer.";
+}
+
+// The kind line under the digits, worded exactly as renderTimer() words it. The
+// cube and the browser must not disagree about what sort of timer this is.
+String Connectivity::liveKindLabel() const {
+  if (live_.onBreak) return "Break";
+  return live_.pomodoro ? "Pomodoro" : "Open timer";
+}
+
+// A face is only worth enlarging when there are digits on it. An idle cube, or
+// a session whose timer has not started, keeps the one-line strip - the panel
+// would be a large empty circle asserting a timer that does not exist.
+bool Connectivity::liveFaceReady() const {
+  return live_.sessionActive && (live_.timing || live_.paused);
+}
+
+// The cube's timer face, rebuilt in the browser.
+//
+// Geometry is Theme.h read as fractions of the diameter rather than restated:
+// the ring's outer radius is T_RING_OUTER of T_CENTRE and its inner radius is
+// T_RING_INNER, so the annulus lands on the same fractions of the same circle
+// the panel draws. The ring is a conic gradient, which starts at twelve and
+// runs clockwise - the convention drawRing() spells out in trigonometry.
+//
+// An open-ended timer orbits the same short arc for the same reason: a filling
+// ring on a timer with no target reads as one approaching full. The arc is
+// T_ORBIT_PIP_DEGREES wide and its rotation is stepped once a second by the
+// script below, which is the cadence the glass repaints at, so the two marks
+// sit at the same angle when the cube and the browser are side by side.
+String Connectivity::livePanel() const {
+  const bool open = live_.targetSeconds == 0;
+  // The pip's phase, from the figure rather than from trackedMs: an open timer
+  // counts up, so its display seconds ARE its tracked seconds, and orbitPhase()
+  // turns once a minute.
+  const uint32_t sweep =
+      open ? static_cast<uint32_t>(T_ORBIT_PIP_DEGREES)
+           : (live_.seconds >= live_.targetSeconds
+                  ? 360UL
+                  : (live_.targetSeconds - live_.seconds) * 360UL /
+                        live_.targetSeconds);
+  const uint32_t spin = open ? (live_.seconds % 60UL) * 6UL : 0UL;
+  const String lead = live_.onBreak
+                          ? String("On a break.")
+                          : String("Working on ") + htmlEscape(live_.activity) + ".";
+  const String figure = live_.paused ? String("Paused &#183; ") + liveTimerText(live_)
+                                     : liveTimerText(live_);
+  // The ways out of a running timer, and out of a paused one, are the ones the
+  // glass is offering at this moment - see renderTimer(). A paused timer over a
+  // face the cube has been turned to offers Start and End timer rather than
+  // Resume, so the offer is named here too: the panel is a second display, and
+  // it may not describe a control the glass has stopped drawing.
+  String hint = live_.paused
+                    ? String("Tap Resume on the cube, or end the timer there.")
+                    : String("Tap the cube to pause, or hold it for the menu.");
+  if (live_.paused && live_.offer.length()) {
+    hint = String("The cube is asking whether to start ") +
+           htmlEscape(live_.offer) + ". Answer it there.";
+  }
+
+  // All three custom properties are declared on the panel, not on the face they
+  // drive. They inherit, and the script updates them here - an inline style on
+  // the face itself would outrank what it inherits and freeze the ring at the
+  // angle the page was served with.
+  String panel = "<section class='live-panel' id='live-panel' style='--live-accent:" +
+                 colourHex(live_.colour) + ";--live-sweep:" + String(sweep) +
+                 ";--live-spin:" + String(spin) +
+                 "' aria-label='What the cube is doing now'>"
+                 "<div class='live-say' id='live-say' role='status' aria-live='polite'>"
+                 "<p class='eyebrow'>Live on the cube</p>"
+                 "<p class='live-lead' id='live-lead'>" + lead + "</p>"
+                 "<p class='live-figure' id='live-figure'>" + figure + "</p>"
+                 "<p class='live-hint' id='live-hint'>" + hint + "</p></div>";
+  // aria-hidden because every word on it is already in .live-say, and a face
+  // that announced itself would read the activity name and the figure twice.
+  panel += "<div class='live-face' id='live-face' aria-hidden='true'>"
+           "<div class='live-face-stack'>"
+           "<p class='live-name' id='live-name'>" + htmlEscape(live_.activity) + "</p>";
+  const String digits = liveDigits(live_.seconds);
+  panel += "<p class='live-clock" + String(digits.length() > 5 ? " long" : "") +
+           "' id='live-clock'>" + digits + "</p>";
+  panel += "<p class='live-kind" + String(live_.paused ? " paused" : "") +
+           "' id='live-kind'>" + (live_.paused ? String("Paused") : liveKindLabel()) +
+           "</p></div></div></section>";
+  return panel;
+}
+
+void Connectivity::handleLive() {
+  // The one authenticated route that does not defer deep sleep - see
+  // authenticated(). A dashboard left open must not outrank the sleep setting.
+  if (!authenticated(false)) {
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(401, "application/json", "{\"signedOut\":true}");
+    return;
+  }
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.send(200, "application/json", liveJson());
+}
+
+// The read-only focus flag a browser add-on or a phone shortcut polls to lock
+// itself down while the cube is working. Gated on the focus token rather than
+// the dashboard cookie - a machine consumer has no browser session - and, like
+// /live, it never defers deep sleep: a script polling every few seconds must
+// not outrank the sleep setting, and authenticated() is not touched here at all.
+//
+// The token check is the whole of the access control. It exposes only focus
+// state and the activity name, never history, settings or Wi-Fi, so the cost of
+// a leaked token is that someone on the LAN learns the owner is heads-down on
+// "Deep Work" - which is the opposite of what the endpoint is trying to help
+// them hide from, and no worse than the strip a signed-in dashboard already shows.
+void Connectivity::handleFocusJson() {
+  server_.sendHeader("Cache-Control", "no-store");
+  if (!focusTokenEquals(server_.arg("token").c_str(),
+                        config_->data().focusToken)) {
+    server_.send(401, "application/json", "{\"error\":\"bad token\"}");
+    return;
+  }
+  server_.send(200, "application/json", focusJson());
+}
+
+void Connectivity::handleLogout() {
+  // Deliberately not gated on authenticated(): signing out an already-lapsed
+  // browser should clear its stale cookie, not answer with a sign-in form that
+  // leaves the cookie in place.
+  if (server_.hasHeader("Cookie")) {
+    const String cookie = server_.header("Cookie");
+    for (uint8_t slot = 0; slot < SESSION_SLOTS; ++slot) {
+      if (sessions_[slot].length() && cookie.indexOf(sessions_[slot]) >= 0) {
+        sessions_[slot] = String();
+      }
+    }
+  }
+  server_.sendHeader("Set-Cookie", "sid=; Max-Age=0; Path=/");
+  server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server_.sendHeader("Location", "/login");
+  server_.send(303);
+}
+
+void Connectivity::regenerateSecurity() {
+  config_->regenerateSecurity();
+  config_->save();
+  for (uint8_t slot = 0; slot < SESSION_SLOTS; ++slot) sessions_[slot] = String();
+  nextSessionSlot_ = 0;
+  browserSignedIn_ = false;
+
+  // Only rebuild the setup AP if one is supposed to be running. Doing it
+  // unconditionally raised a setup AP on a fully provisioned, station-connected
+  // device, and the next updateNetworkLifecycle() pass would immediately tear
+  // it down again. The radio is left alone here for a second reason: this runs
+  // inside a live HTTP handler, and re-initialising the interface before the
+  // response is written drops the reply the browser is waiting for.
+  const bool provisioning =
+      !config_->isSetupComplete() || config_->data().wifiSsid[0] == '\0';
+  if (!provisioning) {
+    Serial.println("[network] security regenerated; setup AP not restarted "
+                   "(device is provisioned)");
+    return;
+  }
+  // Defer the restart to the next lifecycle pass, after the response is sent.
+  apReady_ = false;
+  lastApAttempt_ = 0;
+}
+
+void Connectivity::handleNotFound() {
+  if (!authenticated()) {
+    requireLogin();
+  } else {
+    server_.sendHeader("Location", "/");
+    server_.send(302);
+  }
+}
+
+void Connectivity::configureRoutes() {
+  server_.on("/", HTTP_GET, [this]() { handleDashboard(); });
+  server_.on("/login", HTTP_GET, [this]() { requireLogin(); });
+  server_.on("/login", HTTP_POST, [this]() { handleLogin(); });
+  // Common captive-portal probes. Redirecting these to a normal HTTP 200 login
+  // page makes Android, iOS/macOS, and Windows open their setup assistant.
+  server_.on("/generate_204", HTTP_GET, [this]() { handleCaptiveProbe(); });
+  server_.on("/gen_204", HTTP_GET, [this]() { handleCaptiveProbe(); });
+  server_.on("/hotspot-detect.html", HTTP_GET, [this]() { handleCaptiveProbe(); });
+  server_.on("/library/test/success.html", HTTP_GET, [this]() { handleCaptiveProbe(); });
+  server_.on("/connecttest.txt", HTTP_GET, [this]() { handleCaptiveProbe(); });
+  server_.on("/ncsi.txt", HTTP_GET, [this]() { handleCaptiveProbe(); });
+  server_.on("/redirect", HTTP_GET, [this]() { handleCaptiveProbe(); });
+  server_.on("/favicon.ico", HTTP_GET, [this]() { server_.send(204); });
+  server_.on("/style.css", HTTP_GET, [this]() { handleStylesheet(); });
+  server_.on("/setup", HTTP_GET, [this]() { handleSetup(); });
+  server_.on("/wifi-scan", HTTP_GET, [this]() { handleWifiScan(); });
+  server_.on("/setup/network", HTTP_POST, [this]() { handleSetupNetwork(); });
+  server_.on("/setup/activities", HTTP_POST, [this]() { handleSetupActivities(); });
+  server_.on("/setup/preferences", HTTP_POST, [this]() { handleSetupPreferences(); });
+  server_.on("/setup/complete", HTTP_POST, [this]() { handleSetupComplete(); });
+  server_.on("/status", HTTP_GET, [this]() { handleStatus(); });
+  server_.on("/config", HTTP_GET, [this]() { handleConfig(); });
+  server_.on("/save", HTTP_POST, [this]() { handleSaveConfig(); });
+  server_.on("/sides", HTTP_GET, [this]() { handleSides(); });
+  server_.on("/sides/save", HTTP_POST, [this]() { handleSaveSides(); });
+  server_.on("/wifi", HTTP_POST, [this]() { handleSaveWifi(); });
+  server_.on("/history", HTTP_GET, [this]() { handleHistory(); });
+  server_.on("/help", HTTP_GET, [this]() { handleHelp(); });
+  server_.on("/export.json", HTTP_GET, [this]() { handleJsonExport(); });
+  server_.on("/export.csv", HTTP_GET, [this]() { handleCsvExport(); });
+  server_.on("/history/delete", HTTP_POST, [this]() { handleDeleteHistory(); });
+  // Four arguments: the completion handler and the upload handler. The upload
+  // handler is called for every chunk and runs first, which is why the
+  // authentication check lives there as well as here.
+  server_.on(
+      "/import", HTTP_POST, [this]() { handleImportDone(); },
+      [this]() { handleImportUpload(); });
+  server_.on("/calibrate", HTTP_POST, [this]() { handleCalibration(); });
+  server_.on("/orientation", HTTP_GET, [this]() { handleOrientation(); });
+  server_.on("/security/regenerate", HTTP_POST, [this]() { handleRegenerateSecurity(); });
+  server_.on("/logout", HTTP_POST, [this]() { handleLogout(); });
+  server_.on("/live", HTTP_GET, [this]() { handleLive(); });
+  server_.on("/focus.json", HTTP_GET, [this]() { handleFocusJson(); });
+  server_.on("/setup/network-check", HTTP_GET, [this]() { handleNetworkCheck(); });
+  server_.on("/sync", HTTP_POST, [this]() {
+    if (!authenticated()) return requireLogin();
+    const bool requested = syncTimeNow();
+    server_.sendHeader("Location",
+                       requested ? "/status?sync=sent" : "/status?sync=offline");
+    server_.send(303);
+  });
+  server_.onNotFound([this]() { handleNotFound(); });
+}
