@@ -25,6 +25,11 @@ class AppController {
     uint32_t targetMs = 0;
     uint32_t trackedMs = 0;
     time_t startTimestamp = 0;
+    // A Pomodoro started from a side, rather than a +5 extension or a break:
+    // only these count towards the long break.
+    bool countsToCycle = false;
+    // The hyperfocus nudge is offered once per timer, not once per interval.
+    bool hyperfocusNudged = false;
   } session_;
 
   ConfigStore* config_ = nullptr;
@@ -89,6 +94,19 @@ class AppController {
   // Latched while the battery reads critical, so the graceful close runs once
   // rather than on every pass of a cube that is still running on it.
   bool batteryCriticalHandled_ = false;
+  // Turn-to-start: the side standby first settled on. Turning the cube from
+  // it to another enabled side starts a session; zero until standby has seen
+  // a stable reading, so the face the cube was already resting on when the
+  // last session ended never starts the next one by itself.
+  uint8_t standbyRestSide_ = 0;
+  // Pomodoros completed since the last long break, within this session.
+  uint8_t pomodorosSinceLong_ = 0;
+  // The last time the cube was seen moving. With lastInteractionAt_ it is the
+  // idle guard's evidence that someone is still there.
+  uint32_t activityAt_ = 0;
+  uint32_t idleGuardRaisedAt_ = 0;
+  uint32_t idleGuardTrackedMs_ = 0;
+  DeviceState idleGuardReturnState_ = DeviceState::ActiveOpenEndedTimer;
   bool wasMoving_ = true;
   bool pausedHadSession_ = false;
   bool decisionRequired_ = false;
@@ -286,6 +304,12 @@ class AppController {
   void writeCheckpoint(uint32_t now);
   void updateCheckpoint(uint32_t now);
   void updateBatteryGuard(uint32_t now);
+  void updateTurnToStart(uint32_t now);
+  void applyRemoteCommand(uint32_t now);
+  void updateIdleGuard(uint32_t now);
+  void closeIdleTimer(uint32_t now);
+  void updateHyperfocus(uint32_t now);
+  bool longBreakOwed() const;
   bool batteryLowNow() const;
   const char* livePhase() const;
   void beginFocusSession(uint32_t now);
@@ -500,6 +524,7 @@ class AppController {
   // colour or a name edited in the browser cannot change the notice halfway
   // through its own pulse.
   void renderLifeSupport(uint32_t now);
+  void renderIdleGuard();
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy,
                            uint16_t colour);
   void renderMenu();

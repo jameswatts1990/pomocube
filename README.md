@@ -588,6 +588,55 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   by default. Configure this from 5 minutes to 24 hours in the web app. Active
   work and break timers never expire through this rule.
 
+### Habits around a timer
+
+All of these are under Focus rhythm on Settings, and `/help` names each one's
+current setting.
+
+- **Turn to start** (on by default). From the standby clock, turning the cube
+  onto an enabled activity side starts a session with no press. The side the
+  cube was resting on when standby began is the baseline and does not count,
+  and the break side starts nothing. A side turned past is discarded by the
+  usual provisional window.
+- **Long breaks** (every 4 Pomodoros, 15 minutes, by default). Dots on the
+  finished-Pomodoro face count the cycle; on the last one the primary button
+  reads *Long break*. Only Pomodoros started from a side count - a +5 extension
+  does not. The count belongs to the session.
+- **Idle guard** (90 minutes by default). An open-ended timer that has seen no
+  touch and no movement for this long asks *Still on* its activity. *Yes*
+  carries on. *End*, or ten minutes without an answer, saves the timer as it
+  stood when the question appeared and closes the session.
+- **Step away?** (off by default). One notice per open-ended timer that has run
+  this long without a pause, worn as the stretch reminder. It is independent of
+  the reminders' master switch.
+- **Keep the timer bright** (off by default) disables the running-timer dim.
+- A finished Pomodoro or break breathes for two minutes, then lifts the
+  backlight to full for two seconds once a minute until it is answered.
+
+### Offline mode, a second network, and automation
+
+- **Offline mode.** The Wi-Fi entry in the device menu is now an action: a tap
+  switches the radio off, and another brings it back. Timers and history are
+  unaffected; the web app is unreachable while the radio is off, which is why
+  the switch is on the cube. Provisioning always wins - a cube with no saved
+  network still raises its setup network.
+- **Second network.** The Wi-Fi form on Device takes an optional second SSID.
+  Station retries, about every 30 seconds, alternate between the two, always
+  starting from the first.
+- **Webhook.** An optional `http://` address on Device receives a JSON POST on
+  each change of phase (`idle`, `starting`, `running`, `paused`, `complete`,
+  `breakOver`, `waiting`), with the activity name, seconds and target. The
+  request runs on its own FreeRTOS task with three-second timeouts, so a dead
+  endpoint never holds up the loop; a change that arrives while one is still in
+  flight is dropped and logged. HTTPS is not offered - it would need a
+  certificate store this device has no way to keep current.
+- **`POST /control`** with `action=pause|resume|end` and the control token (as
+  `token=` or an `X-Pomo-Token` header) drives the timer from a phone shortcut
+  or script. It answers 202 and the cube acts on its next loop pass, exactly as
+  the glass would: a pause with no running timer, or a resume with nothing
+  paused, is ignored. The control token is separate from the read-only focus
+  token, is shown on Device, and is replaced when the PIN is regenerated.
+
 ## Life support breaks
 
 Four reminders for the things a focused hour costs. They are notices rather than
@@ -971,6 +1020,15 @@ may not turn on a screen its owner never asked for. Unknown or structurally
 incompatible schemas intentionally return to factory defaults and first-time
 setup rather than interpreting unsafe bytes.
 
+Schema 14 appends the habit settings (turn to start, long breaks, idle guard,
+step away, keep bright, offline mode), a second Wi-Fi network, the webhook
+address and the `/control` token. A schema-13 payload is read through a frozen
+`DeviceConfigV13`; the migration fills each new field with its documented
+default and generates the control token, and touches nothing that was already
+stored. Turn to start and the idle guard arrive on, because both make a
+session do what it already looked like it should; nothing visible changes until
+the cube is turned or left alone.
+
 When changing the release version, also update `web/flash/manifest.json` and
 `web/flash/index.html`. `python tests/release_metadata_test.py` rejects version
 drift.
@@ -1254,6 +1312,14 @@ logged, on the device or in the browser.
   log says `[battery] charge ended at ... mV` when it does. Do the same with
   the cube left on the charger past full, and see how often the charger tops
   it up.
+- **Turn to start.** From standby, turn the cube to each wall and confirm one
+  session starts per deliberate turn, and that a knock on the desk does not
+  start one. If it does, raise *Hold still this long* under the desk settings.
+- **Second network and offline mode.** Switch the primary access point off and
+  confirm the cube joins the second within a minute or two; toggle offline mode
+  from the menu and confirm the radio drops and comes back.
+- **Webhook.** Point it at a listener and confirm one POST per phase change,
+  and that an unreachable address costs the glass nothing.
 - **Leave the cube associated for a day** with modem sleep on. Some access
   points are aggressive about timing out a sleeping station; the reconnect path
   should recover it, but this is the change most likely to behave differently on

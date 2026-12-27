@@ -13,6 +13,11 @@
 // What the glass is doing right now, pushed from AppController so the dashboard
 // can show it without reading LittleFS on every poll. Cheap to keep current and
 // cheap to serve: no file access, no history scan.
+// What a phone shortcut or script asked for through /control. Held here and
+// taken by AppController on its next pass, so the web server never reaches into
+// the state machine from inside a request.
+enum class RemoteCommand : uint8_t { None, Pause, Resume, End };
+
 struct LiveTimer {
   bool sessionActive = false;
   bool timing = false;     // a timer is counting at this moment
@@ -92,7 +97,15 @@ class Connectivity {
   bool browserSignedIn() const { return browserSignedIn_; }
   void regenerateSecurity();
   void setDeviceState(const String& state) { deviceState_ = state; }
-  void setLiveTimer(const LiveTimer& live) { live_ = live; }
+  // Also where a phase change is noticed and handed to the webhook.
+  void setLiveTimer(const LiveTimer& live);
+  RemoteCommand takeRemoteCommand() {
+    const RemoteCommand command = remoteCommand_;
+    remoteCommand_ = RemoteCommand::None;
+    return command;
+  }
+  // Offline mode: the owner has switched the radio off from the cube's menu.
+  bool radioOff() const { return radioOff_; }
   WifiTrial wifiTrial() const { return trial_; }
   bool mdnsActive() const { return mdnsStarted_; }
   // What the open calibration panel is asking for, in the sketch loop's clock
@@ -108,6 +121,7 @@ class Connectivity {
   // a station not yet associated - rather than dozing between beacons. See
   // applyRadioPowerPolicy(); it is the one place that decides.
   bool radioListening() const {
+    if (radioOff_) return false;
     return !radioPowerSaveApplied_ || radioPowerSave_ == WIFI_PS_NONE;
   }
 
@@ -182,6 +196,12 @@ class Connectivity {
   uint32_t importMalformed_ = 0;
   bool mdnsStarted_ = false;
   bool ntpStarted_ = false;
+  // Alternates the 30-second station retries between the two saved networks.
+  bool trySecondary_ = false;
+  bool radioOff_ = false;
+  RemoteCommand remoteCommand_ = RemoteCommand::None;
+  // The last phase the webhook was told about, so it hears changes only.
+  const char* webhookPhase_ = "idle";
   uint8_t calibrationSide_ = 0;
   uint32_t calibrationSeenAt_ = 0;
   uint8_t calibrationResultSide_ = 0;
@@ -305,6 +325,9 @@ class Connectivity {
   void handleStylesheet();
   void handleIcon();
   void handleClock();
+  void handleControl();
+  void handleSaveAutomation();
+  void postWebhook(const LiveTimer& live);
   void handleWebManifest();
   // Takes the request path rather than reading it back off the server:
   // pageHead() already has it, WebServer::uri() is not const, and passing it

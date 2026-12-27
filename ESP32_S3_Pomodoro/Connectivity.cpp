@@ -3,6 +3,8 @@
 #include "Theme.h"
 
 #include <ESPmDNS.h>
+#include <HTTPClient.h>
+#include <atomic>
 #include <esp_mac.h>
 #include <esp_system.h>
 #include <esp_wifi.h>
@@ -81,7 +83,7 @@ const TimezoneChoice TIMEZONE_CHOICES[] = {
 // lets a browser re-validate the stylesheet in 304 bytes instead of 29 KB.
 // Accept separates a browser navigating from a program fetching - see the note
 // in requireLogin(), which is the only thing that reads it.
-const char* KEPT_HEADERS[] = {"Cookie", "If-None-Match", "Accept"};
+const char* KEPT_HEADERS[] = {"Cookie", "If-None-Match", "Accept", "X-Pomo-Token"};
 
 // jsonEscape() covers the JSON grammar, which is all handleLive() needs: its
 // body is served as application/json and never parsed as markup. Seeding the
@@ -364,6 +366,8 @@ bool Connectivity::startSetupAccessPoint() {
 // life - the cost is up to one DTIM interval of inbound latency, some hundreds
 // of milliseconds against a dashboard that polls every five seconds.
 void Connectivity::applyRadioPowerPolicy() {
+  // Nothing to apply to a radio offline mode has switched off.
+  if (radioOff_) return;
   const wifi_mode_t mode = WiFi.getMode();
   const bool accessPointUp = (mode & WIFI_MODE_AP) != 0;
   const bool stationUp = (mode & WIFI_MODE_STA) != 0;
@@ -386,6 +390,11 @@ void Connectivity::applyRadioPowerPolicy() {
 void Connectivity::connectStation() {
   const DeviceConfig& c = config_->data();
   if (c.wifiSsid[0] == '\0') return;
+  // The second network is tried on alternate retries, never first: the primary
+  // is the one the owner set the cube up on, and the one it should prefer.
+  const bool secondary = trySecondary_ && c.wifiSsid2[0] != '\0';
+  const char* ssid = secondary ? c.wifiSsid2 : c.wifiSsid;
+  const char* password = secondary ? c.wifiPassword2 : c.wifiPassword;
   // Add the station bit; never clear the AP bit. Deriving the mode from
   // apReady_ used to destroy the recovery access point one statement after
   // startSetupAccessPoint() had raised it, because that path calls this
@@ -397,7 +406,7 @@ void Connectivity::connectStation() {
     WiFi.mode(requiredMode);
   }
   applyRadioPowerPolicy();
-  WiFi.begin(c.wifiSsid, c.wifiPassword);
+  WiFi.begin(ssid, password);
   // Reassert the ceiling: it is reset when the radio restarts, and the rail
   // that cannot sustain a full-power beacon cannot sustain full-power station
   // traffic either.
@@ -409,7 +418,7 @@ void Connectivity::connectStation() {
   }
   lastWifiAttempt_ = millis();
   ntpStarted_ = false;
-  Serial.printf("[network] connecting to %s\n", c.wifiSsid);
+  Serial.printf("[network] connecting to %s\n", ssid);
 }
 
 void Connectivity::beginWifiScan() {
@@ -560,6 +569,31 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     return;
   }
 
+  // Offline mode comes after provisioning, which it can never interrupt: a cube
+  // with nowhere to connect still needs its setup network.
+  if (!provisioning && config_->data().offlineMode) {
+    if (!radioOff_) {
+      stopSetupAccessPoint();
+      WiFi.disconnect(true);
+      WiFi.mode(WIFI_OFF);
+      radioOff_ = true;
+      ntpStarted_ = false;
+      Serial.println("[network] offline mode: radio off");
+    }
+    return;
+  }
+  if (radioOff_) {
+    radioOff_ = false;
+    trySecondary_ = false;
+    // The driver restarts with its own power-save default, so the cached
+    // policy no longer describes it.
+    radioPowerSaveApplied_ = false;
+    WiFi.mode(WIFI_STA);
+    connectStation();
+    Serial.println("[network] offline mode off: reconnecting");
+    return;
+  }
+
   if (provisioning) {
     // apReady_ alone is not liveness: it only records that configuration was
     // accepted. Require the driver's own AP_START, still unrevoked by AP_STOP.
@@ -598,6 +632,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
       // startSetupAccessPoint() preserves the station bit, giving AP+STA here.
       startSetupAccessPoint();
     }
+    if (config_->data().wifiSsid2[0] != '\0') trySecondary_ = !trySecondary_;
     connectStation();
   }
 }
@@ -2563,8 +2598,49 @@ void Connectivity::handleStatus() {
   // this page is, so they sit under the readouts they belong with.
   const DeviceConfig& c = config_->data();
   const String saved = server_.arg("saved");
-  body += "<form method='post' action='/wifi'><h2>Wi-Fi</h2><label>SSID<input maxlength='32' name='ssid' value='" + htmlEscape(c.wifiSsid) + "'></label>"
-          "<label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password'></label><button>Save and reconnect</button></form>";
+  body += "<form method='post' action='/wifi'><h2>Wi-Fi</h2><label>SSID<input maxlength='32' name='ssid' value='";
+  body += htmlEscape(c.wifiSsid);
+  body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password'></label>"
+          "<h3>Second network</h3><p class='muted'>Optional. If the first network cannot "
+          "be reached, the cube tries this one on alternate attempts, about every 30 "
+          "seconds - a phone hotspot, or a second office.</p>"
+          "<label>SSID<input maxlength='32' name='ssid2' value='";
+  body += htmlEscape(c.wifiSsid2);
+  body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password2'></label>"
+          "<button>Save and reconnect</button></form>";
+  if (c.offlineMode) {
+    body += "<p class='muted'>Offline mode is on: the radio is off and this page will "
+            "stop answering. Switch it back on from the Wi-Fi entry in the cube's menu.</p>";
+  }
+  // Automation: the webhook out and the control token in.
+  body += "<section id='automation'><h2>Automation</h2>";
+  const String automation = server_.arg("automation");
+  if (automation == "saved") {
+    body += "<p class='muted' role='status'>Webhook saved.</p>";
+  } else if (automation == "bad") {
+    body += "<p class='error' role='alert'>Not saved: the address must start with http:// and be "
+            "under 128 characters.</p>";
+  } else if (automation == "failed") {
+    body += "<p class='error' role='alert'>The cube could not store the webhook. Try again.</p>";
+  }
+  body += "<form method='post' action='/automation'>"
+          "<label>Webhook address<input name='webhook' maxlength='128' placeholder='http://192.168.1.20:8123/api/webhook/pomo' value='";
+  body += htmlEscape(c.webhookUrl);
+  body += "'></label><p class='muted'>Optional. On every change of phase - running, "
+          "paused, complete, break over, idle - the cube sends a short JSON POST here: "
+          "<code>{\"phase\":\"complete\",\"activity\":\"Writing\",\"seconds\":1500,\"target\":1500}</code>. "
+          "Plain http only, on your own network: a Home Assistant webhook, a lamp, a "
+          "status light. Leave blank for none.</p><button>Save webhook</button></form>"
+          "<p class='muted'>To pause, resume or end from a phone shortcut or a script, "
+          "POST to <b>http://";
+  body += POMO_MDNS_HOSTNAME;
+  body += ".local/control</b> with <code>action=pause</code>, <code>resume</code> or "
+          "<code>end</code> and this token, as <code>token=</code> or an "
+          "<code>X-Pomo-Token</code> header. Unlike the focus link it can change what "
+          "the cube is doing, so keep it as you would the PIN. Regenerating the PIN "
+          "replaces it.</p><label>Control token<input readonly value='";
+  body += htmlEscape(c.controlToken);
+  body += "'></label></section>";
   // The read-only focus link. Its own section rather than a line under Security:
   // it is a feature an owner reaches for, not a danger to confirm past, even
   // though the token it carries is a credential and is regenerated with the rest.
@@ -2836,6 +2912,40 @@ void Connectivity::handleConfig() {
                          "minutes");
   body += "<p class='muted'>This clock runs only while no timer is active, such as after pausing or completing one. Active work and break timers never auto-end.</p>";
 
+  body += "<label><input type='checkbox' name='turnStarts'";
+  if (c.turnStartsSession) body += " checked";
+  body += "> Turning the cube starts a session</label>"
+          "<p class='muted'>From the standby clock, turn the cube onto an activity side "
+          "and the session starts by itself, without pressing Start. A side turned "
+          "past on the way to another is discarded in the usual few seconds.</p>";
+  static const uint16_t CYCLE_VALUES[] = {0, 2, 3, 4, 5, 6};
+  static const char* const CYCLE_NAMES[] = {"Never", "Every 2 Pomodoros",
+                                            "Every 3 Pomodoros", "Every 4 Pomodoros",
+                                            "Every 5 Pomodoros", "Every 6 Pomodoros"};
+  body += durationSelect("Offer a long break", "longEvery", c.longBreakEvery,
+                         CYCLE_VALUES, CYCLE_NAMES, 6, "Pomodoros");
+  body += "<label>Long break length (minutes)<input name='longMinutes' type='number' min='5' max='60' step='1' value='";
+  body += String(c.longBreakMinutes);
+  body += "'></label>"
+          "<p class='muted'>On the Nth Pomodoro of a session the completion face offers "
+          "<b>Long break</b> in place of the usual one. The dots above it count the cycle.</p>";
+  static const uint16_t GUARD_VALUES[] = {0, 30, 60, 90, 120, 240};
+  static const char* const GUARD_NAMES[] = {"Never", "30 minutes", "1 hour",
+                                            "90 minutes", "2 hours", "4 hours"};
+  body += durationSelect("Ask whether an open timer is still in use after", "idleGuard",
+                         c.idleGuardMinutes, GUARD_VALUES, GUARD_NAMES, 6, "minutes");
+  body += "<p class='muted'>For timers with no end. If nobody has touched or moved the "
+          "cube for this long, it asks <b>Still on</b> the activity. Left unanswered for "
+          "ten minutes, the timer is saved as it stood when the question appeared and "
+          "the session closes, so an evening away is not counted as work.</p>";
+  static const uint16_t HYPER_VALUES[] = {0, 60, 90, 120, 180};
+  static const char* const HYPER_NAMES[] = {"Never", "1 hour", "90 minutes",
+                                            "2 hours", "3 hours"};
+  body += durationSelect("Suggest stepping away after one unbroken timer of", "hyperfocus",
+                         c.hyperfocusMinutes, HYPER_VALUES, HYPER_NAMES, 5, "minutes");
+  body += "<p class='muted'>Once per timer, a <b>Step away?</b> notice over an open timer "
+          "that has run this long without a pause. It works even with reminders off.</p>";
+
   // The two obscurest controls the page ever carried - one of them labelled in
   // milliseconds - are a named pair now, and only the name is at this level.
   // Anyone who wants the numbers can still have them.
@@ -2892,6 +3002,11 @@ void Connectivity::handleConfig() {
           "http://" + String(POMO_MDNS_HOSTNAME) + ".local/ and its IP all stop responding "
           "until someone taps the screen. Reading the dashboard counts as activity and "
           "defers sleep.</p>";
+  tail += "<label><input type='checkbox' name='keepBright'";
+  if (c.keepTimerBright) tail += " checked";
+  tail += "> Keep a running timer at full brightness</label>"
+          "<p class='muted'>For a cube read from across a room. It costs battery, "
+          "since the timer then never dims.</p>";
   tail += power == PRESET_CUSTOM
               ? "<details class='advanced' open><summary>Advanced</summary>"
               : "<details class='advanced'><summary>Advanced</summary>";
@@ -3136,6 +3251,14 @@ void Connectivity::handleSaveConfig() {
     c.deepSleepAfterSeconds = boundedArg(server_, "sleepAfter", c.deepSleepAfterSeconds, c.dimAfterSeconds, 604800);
   }
   c.deepSleepEnabled = server_.hasArg("deepSleep");
+  c.turnStartsSession = server_.hasArg("turnStarts");
+  c.keepTimerBright = server_.hasArg("keepBright");
+  // ConfigStore::validate() has the final word on all four; these bounds only
+  // keep an out-of-range post from reaching it.
+  c.longBreakEvery = boundedArg(server_, "longEvery", c.longBreakEvery, 0, 8);
+  c.longBreakMinutes = boundedArg(server_, "longMinutes", c.longBreakMinutes, 5, 60);
+  c.idleGuardMinutes = boundedArg(server_, "idleGuard", c.idleGuardMinutes, 0, 480);
+  c.hyperfocusMinutes = boundedArg(server_, "hyperfocus", c.hyperfocusMinutes, 0, 480);
   // An unchecked box posts nothing at all, so absence is the false value here -
   // the same reading the other checkboxes on this form get.
   c.darkMode = server_.hasArg("darkMode");
@@ -3240,6 +3363,21 @@ void Connectivity::handleSaveWifi() {
   if (ssid.length() <= 32) strlcpy(c.wifiSsid, ssid.c_str(), sizeof(c.wifiSsid));
   if (password.length() > 0 && password.length() <= 64) strlcpy(c.wifiPassword, password.c_str(), sizeof(c.wifiPassword));
   if (ssid.length() == 0) c.wifiPassword[0] = '\0';
+  // The second network, read the same way. A different SSID on the old
+  // password cannot work, so in that one case the stored password is cleared
+  // rather than carried over.
+  if (server_.hasArg("ssid2")) {
+    String ssid2 = server_.arg("ssid2");
+    ssid2.trim();
+    const String password2 = server_.arg("password2");
+    const bool changing2 = ssid2 != String(c.wifiSsid2);
+    if (ssid2.length() <= 32) strlcpy(c.wifiSsid2, ssid2.c_str(), sizeof(c.wifiSsid2));
+    if (password2.length() > 0 && password2.length() <= 64) {
+      strlcpy(c.wifiPassword2, password2.c_str(), sizeof(c.wifiPassword2));
+    } else if (changing2 || ssid2.length() == 0) {
+      c.wifiPassword2[0] = '\0';
+    }
+  }
   // "Wi-Fi saved" used to be asserted without ever checking. The credentials
   // still work for this session when the write fails - the lifecycle reads the
   // in-RAM copy - but they are gone at the next power cycle, so the page must
@@ -4547,6 +4685,71 @@ void Connectivity::handleHelp() {
           "even on the cube's own setup network, gives it your device's clock "
           "until the internet can.</p></article></div>";
 
+  // ------------------------------------------------------------ habits
+  // The behaviours that change how a session runs rather than what is on the
+  // glass. Each names its current setting, so an owner can tell from here
+  // whether it is on.
+  tail += "<h2>Around a timer</h2><div class='grid help-facts'>";
+  tail += "<article><b>Turn to start</b><strong>";
+  tail += c.turnStartsSession ? "On" : "Off";
+  tail += "</strong><p class='muted'>From the standby clock, turning the cube "
+          "onto an activity side starts a session by itself. The side it was "
+          "resting on when standby began does not count, and the break side "
+          "starts nothing.</p></article>";
+  tail += "<article><b>Long breaks</b><strong>";
+  if (c.longBreakEvery == 0) {
+    tail += "Off";
+  } else {
+    tail += "Every ";
+    tail += String(c.longBreakEvery);
+    tail += " Pomodoros";
+  }
+  tail += "</strong><p class='muted'>Dots on the finished-Pomodoro face count "
+          "the cycle. On the last one the break button reads <b>Long break</b> "
+          "and runs ";
+  tail += String(c.longBreakMinutes);
+  tail += " minutes. Ending the session starts the count again.</p></article>";
+  tail += "<article><b>Still on it?</b><strong>";
+  if (c.idleGuardMinutes == 0) {
+    tail += "Off";
+  } else {
+    tail += "After ";
+    tail += String(c.idleGuardMinutes);
+    tail += " quiet minutes";
+  }
+  tail += "</strong><p class='muted'>A timer with no end asks <b>Still on</b> "
+          "its activity when nobody has touched or moved the cube for a while. "
+          "<b>Yes</b> carries on. <b>End</b>, or ten minutes without an answer, "
+          "saves the timer as it stood when the question appeared and closes "
+          "the session.</p></article>";
+  tail += "<article><b>Step away?</b><strong>";
+  if (c.hyperfocusMinutes == 0) {
+    tail += "Off";
+  } else {
+    tail += "After ";
+    tail += String(c.hyperfocusMinutes);
+    tail += " minutes";
+  }
+  tail += "</strong><p class='muted'>One notice, once per timer, over a timer "
+          "with no end that has run this long without a pause. It works even "
+          "with the reminders below switched off.</p></article>";
+  tail += "<article><b>A finish nobody saw</b><strong>It gets brighter"
+          "</strong><p class='muted'>A finished Pomodoro or break breathes "
+          "quietly for two minutes. After that, once a minute, the glass lifts "
+          "to full brightness for two seconds until someone answers it.</p>"
+          "</article>";
+  tail += "<article><b>Offline</b><strong>Radio off from the menu</strong>"
+          "<p class='muted'>Tap the Wi-Fi entry in the cube's menu to switch "
+          "the radio off, and again to bring it back. Timers and history work "
+          "as normal; this app cannot be reached until it is back on. A second "
+          "network, for a hotspot or another office, can be saved on "
+          "<a href='/status'>Device</a>.</p></article>";
+  tail += "<article><b>Automation</b><strong>A webhook and a control token"
+          "</strong><p class='muted'>The cube can POST each change of phase to "
+          "an address on your network, and accepts pause, resume and end from "
+          "a phone shortcut or script that holds its control token. Both are on "
+          "<a href='/status#automation'>Device</a>.</p></article></div>";
+
   // ------------------------------------------------------------ life support
   tail += "<h2>Life support breaks</h2><p class='muted' style='margin:0 0 2px'>"
           "Four reminders the cube can raise over a running timer: one pulse of "
@@ -5433,6 +5636,114 @@ void Connectivity::handleClock() {
   server_.send(204);
 }
 
+// Pause, resume or end from a phone shortcut, a script or a smart button. It is
+// the one write the cube accepts without a browser session, so it has its own
+// token rather than the read-only focus token: a blocklist extension that can
+// read the timer has no business ending it.
+void Connectivity::handleSaveAutomation() {
+  if (!authenticated()) return requireLogin();
+  DeviceConfig& c = config_->data();
+  String url = server_.arg("webhook");
+  url.trim();
+  // validate() refuses anything but http:// as well; checking here lets the
+  // page say so instead of silently saving a blank.
+  if (url.length() && (!url.startsWith("http://") || url.length() >= sizeof(c.webhookUrl))) {
+    server_.sendHeader("Location", "/status?automation=bad#automation");
+    server_.send(303);
+    return;
+  }
+  strlcpy(c.webhookUrl, url.c_str(), sizeof(c.webhookUrl));
+  const bool saved = config_->save();
+  server_.sendHeader("Location", saved ? "/status?automation=saved#automation"
+                                       : "/status?automation=failed#automation");
+  server_.send(303);
+}
+
+void Connectivity::handleControl() {
+  server_.sendHeader("Cache-Control", "no-store");
+  String provided = server_.arg("token");
+  if (!provided.length() && server_.hasHeader("X-Pomo-Token")) {
+    provided = server_.header("X-Pomo-Token");
+  }
+  if (!focusTokenEquals(provided.c_str(), config_->data().controlToken)) {
+    server_.send(401, "application/json", "{\"error\":\"bad token\"}");
+    return;
+  }
+  const String action = server_.arg("action");
+  RemoteCommand command = RemoteCommand::None;
+  if (action == "pause") command = RemoteCommand::Pause;
+  else if (action == "resume") command = RemoteCommand::Resume;
+  else if (action == "end") command = RemoteCommand::End;
+  if (command == RemoteCommand::None) {
+    server_.send(400, "application/json",
+                 "{\"error\":\"action must be pause, resume or end\"}");
+    return;
+  }
+  remoteCommand_ = command;
+  String body;
+  body.reserve(40);
+  body += "{\"accepted\":\"";
+  body += action;
+  body += "\"}";
+  server_.send(202, "application/json", body);
+}
+
+namespace {
+// One request in flight at a time, on its own task, so a slow or dead endpoint
+// costs the main loop nothing. A phase change that arrives while one is still
+// going is dropped and logged: the next change carries the current state anyway.
+std::atomic<bool> webhookBusy{false};
+struct WebhookJob {
+  char url[129];
+  char body[200];
+};
+WebhookJob webhookJob;
+
+void webhookTask(void*) {
+  HTTPClient http;
+  http.setConnectTimeout(3000);
+  http.setTimeout(3000);
+  if (http.begin(webhookJob.url)) {
+    http.addHeader("Content-Type", "application/json");
+    const int status = http.POST(reinterpret_cast<uint8_t*>(webhookJob.body),
+                                 strlen(webhookJob.body));
+    Serial.printf("[webhook] %s -> %d\n", webhookJob.body, status);
+    http.end();
+  }
+  webhookBusy.store(false);
+  vTaskDelete(nullptr);
+}
+}  // namespace
+
+void Connectivity::setLiveTimer(const LiveTimer& live) {
+  live_ = live;
+  if (live.phase == nullptr || strcmp(live.phase, webhookPhase_) == 0) return;
+  webhookPhase_ = live.phase;
+  postWebhook(live);
+}
+
+void Connectivity::postWebhook(const LiveTimer& live) {
+  const DeviceConfig& c = config_->data();
+  if (c.webhookUrl[0] == '\0' || !wifiConnected()) return;
+  bool expected = false;
+  if (!webhookBusy.compare_exchange_strong(expected, true)) {
+    Serial.println("[webhook] previous request still running; change dropped");
+    return;
+  }
+  strlcpy(webhookJob.url, c.webhookUrl, sizeof(webhookJob.url));
+  // The activity name is the owner's own text: escaped, and fitted to the
+  // buffer by snprintf rather than trusted to fit.
+  String name = jsonEscape(live.activity);
+  snprintf(webhookJob.body, sizeof(webhookJob.body),
+           "{\"phase\":\"%s\",\"activity\":\"%s\",\"seconds\":%lu,\"target\":%lu}",
+           live.phase, name.c_str(), static_cast<unsigned long>(live.seconds),
+           static_cast<unsigned long>(live.targetSeconds));
+  if (xTaskCreate(webhookTask, "webhook", 6144, nullptr, 1, nullptr) != pdPASS) {
+    webhookBusy.store(false);
+    Serial.println("[webhook] could not start the request task");
+  }
+}
+
 void Connectivity::handleFocusJson() {
   server_.sendHeader("Cache-Control", "no-store");
   if (!focusTokenEquals(server_.arg("token").c_str(),
@@ -5545,6 +5856,8 @@ void Connectivity::configureRoutes() {
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });
   server_.on("/focus.json", HTTP_GET, [this]() { handleFocusJson(); });
   server_.on("/clock", HTTP_POST, [this]() { handleClock(); });
+  server_.on("/control", HTTP_POST, [this]() { handleControl(); });
+  server_.on("/automation", HTTP_POST, [this]() { handleSaveAutomation(); });
   server_.on("/setup/network-check", HTTP_GET, [this]() { handleNetworkCheck(); });
   server_.on("/sync", HTTP_POST, [this]() {
     if (!authenticated()) return requireLogin();

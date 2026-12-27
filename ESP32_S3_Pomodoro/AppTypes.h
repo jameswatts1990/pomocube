@@ -65,6 +65,12 @@ enum class DeviceState : uint8_t {
   // glass for one pulse and hands it back, so it resolves through
   // effectiveState() like the other three and the count never notices it.
   LifeSupportReminder,
+  // "Still on Writing?", raised over an open-ended timer that has seen no touch
+  // and no movement for the owner's idle-guard interval. A fifth face over the
+  // timer, resolved through effectiveState() like the others; the timer runs on
+  // behind it, and an unanswered question closes the timer at the moment it was
+  // asked, so the wait is never counted.
+  IdleGuardPrompt,
   DeviceMenu,
   DimStandby,
   DeepSleep
@@ -182,6 +188,40 @@ struct DeviceConfig {
   // size of the old one - and size is how ConfigStore::begin() tells stored
   // layouts apart, so it would have read a schema-13 blob back as a schema-12.
   uint32_t timerDimAfterSeconds;
+  // ---- Schema 14: how the cube fits a working day. Appended, as above.
+  //
+  // Turning the cube onto an activity from standby starts a session and that
+  // activity's timer together, instead of waiting for Start session. Nothing is
+  // written until a timer has run its provisional ten seconds, so a knock costs
+  // nothing; the button is still there for anyone who switches this off.
+  bool turnStartsSession;
+  // The running timer keeps its active brightness rather than fading to
+  // timerBrightness. For owners who use the ring as a visual timer across the
+  // room, where 5% reads as off.
+  bool keepTimerBright;
+  // The radio stays off: timers, history and the clock carry on, and the web
+  // app is unreachable until it is switched back. Toggled from the menu.
+  bool offlineMode;
+  // Every Nth completed Pomodoro in a session offers a long break as its
+  // primary pill. Zero switches it off.
+  uint8_t longBreakEvery;
+  uint16_t longBreakMinutes;
+  // An open-ended timer left untouched and unmoved this long asks whether it is
+  // still being worked; unanswered, it closes at the moment it asked. Zero off.
+  uint16_t idleGuardMinutes;
+  // A notice, in the life-support manner, after this long on one open-ended
+  // timer. Zero off - the shipped state, since it takes the glass.
+  uint16_t hyperfocusMinutes;
+  // A second network, tried when the first is not in range: home and office.
+  char wifiSsid2[33];
+  char wifiPassword2[65];
+  // A local URL the cube POSTs a small JSON body to whenever its phase changes.
+  // Empty is off. http only - the cube carries no certificate store.
+  char webhookUrl[129];
+  // Bearer token for /control, which can pause, resume and end from a script
+  // or the browser add-on. Separate from the read-only focus token, so that
+  // the link pasted into a blocker cannot also stop a session.
+  char controlToken[17];
 };
 
 // The bridge between the stored record and the named groups in CoreLogic.h.

@@ -563,7 +563,7 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
   return current == 3 ? 4 : current == 4 ? 5 : current == 5 ? 6
        : current == 6 ? 7 : current == 7 ? 8 : current == 8 ? 9
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
-       : current == 12 ? 13 : 0;
+       : current == 12 ? 13 : current == 13 ? 14 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -1509,7 +1509,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(9) == 10 &&
                   nextConfigSchemaVersion(10) == 11 &&
                   nextConfigSchemaVersion(11) == 12 &&
-                  nextConfigSchemaVersion(12) == 13,
+                  nextConfigSchemaVersion(12) == 13 &&
+                  nextConfigSchemaVersion(13) == 14,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one - which is
@@ -1967,6 +1968,41 @@ constexpr int64_t BROWSER_CLOCK_LATEST = 4102444800;    // 2100-01-01T00:00:00Z
 
 constexpr bool browserClockAcceptable(int64_t epochSeconds) {
   return epochSeconds >= BROWSER_CLOCK_EARLIEST && epochSeconds < BROWSER_CLOCK_LATEST;
+}
+
+// A long break is owed once `every` Pomodoros have been completed since the
+// last one. Zero switches long breaks off, which is how an owner who plans
+// their own breaks keeps the completion face exactly as it was.
+constexpr bool longBreakDue(uint8_t completedSinceLong, uint8_t every) {
+  return every > 0 && completedSinceLong >= every;
+}
+
+// The idle guard watches an open-ended timer, which has no target to end it,
+// for the evening it was left running on an empty desk. Zero minutes is off.
+// The question then stands for IDLE_GUARD_ANSWER_MS; unanswered, the timer is
+// closed at the moment the question was raised, not at the moment the cube
+// gave up waiting, because the wait is exactly the time nobody worked.
+constexpr uint32_t IDLE_GUARD_ANSWER_MS = 10UL * 60000UL;
+
+constexpr bool idleGuardDue(uint32_t sinceActivityMs, uint16_t minutes) {
+  return minutes > 0 && sinceActivityMs >= static_cast<uint32_t>(minutes) * 60000UL;
+}
+
+// The completion face breathes quietly for its first two minutes, which is
+// enough for an owner at the desk. After that it is owed to someone who has
+// looked away, so once a minute it lifts to full brightness for two seconds.
+constexpr uint32_t COMPLETION_CALM_MS = 120000UL;
+constexpr uint32_t COMPLETION_FLASH_PERIOD_MS = 60000UL;
+constexpr uint32_t COMPLETION_FLASH_MS = 2000UL;
+
+constexpr bool completionFlashing(uint32_t shownForMs) {
+  return shownForMs >= COMPLETION_CALM_MS &&
+         (shownForMs - COMPLETION_CALM_MS) % COMPLETION_FLASH_PERIOD_MS < COMPLETION_FLASH_MS;
+}
+
+// Hyperfocus: one unbroken run of work on a single activity. Zero is off.
+constexpr bool hyperfocusDue(uint32_t continuousWorkMs, uint16_t minutes) {
+  return minutes > 0 && continuousWorkMs >= static_cast<uint32_t>(minutes) * 60000UL;
 }
 
 constexpr uint16_t BATTERY_READING_FLOOR_MV = 2500;

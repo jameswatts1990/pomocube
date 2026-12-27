@@ -172,9 +172,10 @@ int main() {
   assert(nextConfigSchemaVersion(10) == 11);
   assert(nextConfigSchemaVersion(11) == 12);
   assert(nextConfigSchemaVersion(12) == 13);
+  assert(nextConfigSchemaVersion(13) == 14);
   // The head of the chain, which is what makes an unknown schema a refusal
   // rather than an endless migration loop.
-  assert(nextConfigSchemaVersion(13) == 0);
+  assert(nextConfigSchemaVersion(14) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -1624,6 +1625,23 @@ int main() {
   }
 
   {
+    // Long breaks: owed on the Nth Pomodoro, never when switched off.
+    assert(!longBreakDue(3, 4));
+    assert(longBreakDue(4, 4));
+    assert(longBreakDue(5, 4));
+    assert(!longBreakDue(9, 0));
+    // The idle guard and the hyperfocus nudge: zero minutes is off.
+    assert(!idleGuardDue(UINT32_MAX, 0));
+    assert(!idleGuardDue(90UL * 60000UL - 1UL, 90));
+    assert(idleGuardDue(90UL * 60000UL, 90));
+    assert(!hyperfocusDue(UINT32_MAX, 0));
+    assert(hyperfocusDue(120UL * 60000UL, 120));
+    // The completion face is calm for two minutes, then flashes once a minute.
+    assert(!completionFlashing(0));
+    assert(!completionFlashing(COMPLETION_CALM_MS - 1UL));
+    assert(completionFlashing(COMPLETION_CALM_MS));
+    assert(!completionFlashing(COMPLETION_CALM_MS + COMPLETION_FLASH_MS));
+    assert(completionFlashing(COMPLETION_CALM_MS + COMPLETION_FLASH_PERIOD_MS + 1UL));
     // A browser's clock is taken only inside a sane window.
     assert(browserClockAcceptable(1798000000LL));
     assert(!browserClockAcceptable(0));

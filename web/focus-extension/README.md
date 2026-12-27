@@ -115,6 +115,20 @@ iPhone version is started by you rather than by the cube:
 4. Add it to the home screen, or to the action button, and run it as you turn the
    cube. The Focus lifts itself when the Pomodoro is due to end.
 
+### Pause, resume or end from the phone
+
+The focus link only reads. To act on the timer, POST to the cube's `/control`
+route with the separate control token from the Device page:
+
+```
+curl -X POST "http://pomocube.local/control" -d action=pause -d token=YOURTOKEN
+```
+
+`action` is `pause`, `resume` or `end`. On iPhone, *Get Contents of URL* with
+method POST and those two form fields does the same from a home-screen button;
+on Android, a Tasker *HTTP Request* does. Keep the control token to yourself:
+unlike the focus link, it can change what the cube is doing.
+
 ## Surfaces in step
 
 The pause and options pages reuse the palette from `ESP32_S3_Pomodoro/Theme.h`

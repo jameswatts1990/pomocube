@@ -380,6 +380,7 @@ const char* AppController::stateName() const {
     case DeviceState::TimerGlance: return "timer glance";
     case DeviceState::EndSessionConfirmation: return "end-session confirmation";
     case DeviceState::LifeSupportReminder: return "life-support reminder";
+    case DeviceState::IdleGuardPrompt: return "idle guard";
     case DeviceState::DeviceMenu: return "device menu";
     case DeviceState::DimStandby: return "dim standby";
     case DeviceState::DeepSleep: return "deep sleep";
@@ -403,6 +404,15 @@ void AppController::changeState(DeviceState state) {
       state != DeviceState::LifeSupportReminder) {
     lifeSupportShowing_ = LIFE_SUPPORT_NONE;
     lifeSupportLastAt_ = lastLoopAt_;
+  }
+  // Standby entered from anywhere but standby starts turn-to-start afresh, so
+  // the side the cube was resting on when the session ended is the baseline.
+  {
+    const bool wasStandby = state_ == DeviceState::ClockStandby ||
+                            state_ == DeviceState::DimStandby;
+    const bool toStandby = state == DeviceState::ClockStandby ||
+                           state == DeviceState::DimStandby;
+    if (toStandby && !wasStandby) standbyRestSide_ = 0;
   }
   state_ = state;
   lastStateChangeAt_ = lastLoopAt_;
@@ -503,6 +513,7 @@ DeviceState AppController::effectiveState() const {
   if (state_ == DeviceState::LifeSupportReminder) {
     return lifeSupportReturnState_;
   }
+  if (state_ == DeviceState::IdleGuardPrompt) return idleGuardReturnState_;
   return state_;
 }
 
@@ -510,7 +521,8 @@ bool AppController::standingOverTimer() const {
   return state_ == DeviceState::DeviceMenu ||
          state_ == DeviceState::TimerGlance ||
          state_ == DeviceState::EndSessionConfirmation ||
-         state_ == DeviceState::LifeSupportReminder;
+         state_ == DeviceState::LifeSupportReminder ||
+         state_ == DeviceState::IdleGuardPrompt;
 }
 
 // What ending now would write to history: the time the timer has actually
@@ -670,7 +682,9 @@ void AppController::startProvisional(uint8_t side, uint32_t now) {
                           ? static_cast<uint32_t>(activity->workMinutes) * 60000UL
                           : 0;
   session_.startTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
+  session_.countsToCycle = activity->pomodoro;
   lastActivitySide_ = side;
+  activityAt_ = now;
   changeState(DeviceState::ProvisionalActivity);
 }
 
@@ -779,6 +793,7 @@ void AppController::beginFocusSession(uint32_t now) {
   focusSessionStartTimestamp_ = connectivity_->timeValid() ? time(nullptr) : 0;
   focusSessionIdle_ = false;
   focusSessionActive_ = true;
+  pomodorosSinceLong_ = 0;
   // The reminders belong to the session, so they start with it: an interval is
   // "this much work since you sat down", not since the cube was last powered on.
   resetLifeSupport(now);
@@ -807,6 +822,7 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   focusSessionActive_ = false;
   focusSessionIdle_ = false;
   focusSessionId_ = 0;
+  pomodorosSinceLong_ = 0;
   pausedHadSession_ = false;
   decisionRequired_ = false;
   pendingSide_ = 0;
@@ -894,6 +910,123 @@ void AppController::updateBatteryGuard(uint32_t now) {
   endFocusSession(now, true);
 }
 
+// Turning the cube from the side standby settled on to another enabled side
+// starts a session, which is what the cube looks like it should do. The break
+// side and disabled sides only move the baseline: neither has a timer to start.
+// A bump that lands on another side starts a provisional timer, which the
+// provisional window discards if the cube is moved straight back.
+void AppController::updateTurnToStart(uint32_t now) {
+  if (!config_->data().turnStartsSession || !config_->isSetupComplete()) return;
+  if (!orientation_.sensorAvailable || !orientation_.stable ||
+      orientation_.side == 0) {
+    return;
+  }
+  const uint8_t side = orientation_.side;
+  if (standbyRestSide_ == 0 || side == standbyRestSide_) {
+    standbyRestSide_ = side;
+    return;
+  }
+  standbyRestSide_ = side;
+  const ActivityConfig* activity = activityForSide(side);
+  if (side == 5 || !activity || !activity->enabled) return;
+  Serial.printf("[session] turned to side %u from standby\n",
+                static_cast<unsigned>(side));
+  lastInteractionAt_ = now;
+  beginFocusSession(now);
+  beginCurrentSide(now);
+}
+
+// /control's three verbs, answered exactly as the glass would answer them: a
+// pause collapses any face standing over the timer first, the way picking the
+// cube up does, and a command with nothing to act on is ignored rather than
+// queued for a timer that does not exist yet.
+void AppController::applyRemoteCommand(uint32_t now) {
+  const RemoteCommand command = connectivity_->takeRemoteCommand();
+  switch (command) {
+    case RemoteCommand::None:
+      return;
+    case RemoteCommand::Pause:
+      if (state_ == DeviceState::DeviceMenu) return;
+      if (standingOverTimer()) state_ = effectiveState();
+      if (state_ == DeviceState::ActivePomodoro ||
+          state_ == DeviceState::ActiveOpenEndedTimer ||
+          state_ == DeviceState::ActiveBreak) {
+        pauseSession();
+      }
+      break;
+    case RemoteCommand::Resume:
+      if (state_ == DeviceState::ManualPaused) resumeSession();
+      break;
+    case RemoteCommand::End:
+      if (focusSessionActive_) endFocusSession(now);
+      break;
+  }
+  lastInteractionAt_ = now;
+  redraw_ = true;
+}
+
+bool AppController::longBreakOwed() const {
+  return longBreakDue(pomodorosSinceLong_, config_->data().longBreakEvery);
+}
+
+// Open-ended timers only: a Pomodoro ends itself at its target, and a break is
+// the time the owner is meant to be away.
+void AppController::updateIdleGuard(uint32_t now) {
+  if (state_ == DeviceState::IdleGuardPrompt) {
+    if (elapsedMs(now, idleGuardRaisedAt_, IDLE_GUARD_ANSWER_MS)) {
+      Serial.println("[session] idle guard unanswered: closing at the question");
+      closeIdleTimer(now);
+    }
+    return;
+  }
+  if (state_ != DeviceState::ActiveOpenEndedTimer || !session_.valid ||
+      !session_.established || session_.kind != SessionKind::Work) {
+    return;
+  }
+  const uint32_t sinceTouch = now - lastInteractionAt_;
+  const uint32_t sinceMove = now - activityAt_;
+  const uint32_t since = sinceTouch < sinceMove ? sinceTouch : sinceMove;
+  if (!idleGuardDue(since, config_->data().idleGuardMinutes)) return;
+  idleGuardRaisedAt_ = now;
+  idleGuardTrackedMs_ = session_.trackedMs;
+  idleGuardReturnState_ = state_;
+  changeState(DeviceState::IdleGuardPrompt);
+}
+
+// The timer is written as it stood when the question was raised, and the
+// session closes with it: an owner who has walked away is not coming back to
+// this session, and one who pressed End has said so.
+void AppController::closeIdleTimer(uint32_t now) {
+  if (session_.valid) session_.trackedMs = idleGuardTrackedMs_;
+  state_ = idleGuardReturnState_;
+  endFocusSession(now, true);
+}
+
+// One unbroken open-ended run past the owner's limit gets one notice, worn as a
+// stretch reminder because that is what it is asking for. It is independent of
+// the reminders' master switch: an owner who wants no reminders but asked for
+// this has asked for exactly this.
+void AppController::updateHyperfocus(uint32_t now) {
+  if (state_ != DeviceState::ActiveOpenEndedTimer || !session_.valid ||
+      !session_.established || session_.kind != SessionKind::Work ||
+      session_.hyperfocusNudged) {
+    return;
+  }
+  const DeviceConfig& c = config_->data();
+  if (!hyperfocusDue(session_.trackedMs, c.hyperfocusMinutes)) return;
+  session_.hyperfocusNudged = true;
+  const uint8_t index = lifeSupportIndex(LifeSupportKind::Stretch);
+  lifeSupportShowing_ = index;
+  lifeSupportShownAt_ = now;
+  lifeSupportGround_ = lifeSupportColour(LifeSupportKind::Stretch,
+                                         c.manualLifeSupportColour);
+  strlcpy(lifeSupportName_, "Step away?", sizeof(lifeSupportName_));
+  lifeSupportReturnState_ = state_;
+  changeState(DeviceState::LifeSupportReminder);
+  Serial.printf("[life] hyperfocus after %u min on one timer\n",
+                static_cast<unsigned>(c.hyperfocusMinutes));
+}
+
 void AppController::updateFocusSession(uint32_t now) {
   if (!focusSessionActive_) return;
   if (effectiveTimingState()) {
@@ -972,6 +1105,7 @@ void AppController::resumeSession() {
   if (!session_.valid) return;
   pausedHadSession_ = false;
   decisionRequired_ = false;
+  activityAt_ = lastLoopAt_;
   // Movement is detected on its leading edge, and a tap can resume while the
   // cube is still in the air. Clearing the previous sample re-arms that edge so
   // the next moving reading parks the session in MovingPaused instead of
@@ -1039,10 +1173,15 @@ void AppController::updateOrientation(uint32_t now) {
     // side itself.
     const bool standby = state_ == DeviceState::ClockStandby ||
                          state_ == DeviceState::DimStandby;
-    if (standby) followGravityRotation();
+    if (standby) {
+      followGravityRotation();
+      updateTurnToStart(now);
+    }
     wasMoving_ = effectivelyMoving;
     return;
   }
+
+  if (orientation_.sensorAvailable && orientation_.moving) activityAt_ = now;
 
   const DeviceState effective = effectiveState();
   const bool timing = effective == DeviceState::ProvisionalActivity ||
@@ -1279,6 +1418,10 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
     // Read before finishSession() clears the session.
     const SessionKind kind = session_.kind;
     const uint16_t colour = session_.colour;
+    if (kind == SessionKind::Work && session_.countsToCycle &&
+        pomodorosSinceLong_ < UINT8_MAX) {
+      ++pomodorosSinceLong_;
+    }
     // The record is written here, at the moment the target is met, and not
     // deferred until the owner answers the prompt. The prompt can stand for as
     // long as they like - and a brown-out, a watchdog or the menu's Restart
@@ -1530,6 +1673,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     if (menuReturnState_ == DeviceState::LifeSupportReminder) {
       menuReturnState_ = lifeSupportReturnState_;
     }
+    // A long press is someone at the cube, which answers the idle guard.
+    if (menuReturnState_ == DeviceState::IdleGuardPrompt) {
+      menuReturnState_ = idleGuardReturnState_;
+    }
     menuItem_ = focusSessionActive_ ? 1 : 0;
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
@@ -1658,6 +1805,15 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     case DeviceState::LifeSupportReminder:
       changeState(lifeSupportReturnState_);
       break;
+    // Two answers, safe one first. Only End writes anything, and what it writes
+    // is the timer as it stood when the question was raised.
+    case DeviceState::IdleGuardPrompt:
+      if (pressed == HIT_CANCEL) {
+        changeState(idleGuardReturnState_);
+      } else if (pressed == HIT_CONFIRM) {
+        closeIdleTimer(now);
+      }
+      break;
     case DeviceState::StartSessionConfirmation:
       if (pressed == HIT_CANCEL) {
         changeState(DeviceState::ClockStandby);
@@ -1742,7 +1898,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       beginCurrentSide(now);
       break;
     case DeviceState::PomodoroComplete:
-      if (pressed == HIT_START_BREAK) {
+      if (pressed == HIT_START_BREAK && longBreakOwed()) {
+        pomodorosSinceLong_ = 0;
+        startBreak(config_->data().longBreakMinutes, now);
+      } else if (pressed == HIT_START_BREAK) {
         const ActivityConfig* activity = activityForSide(lastActivitySide_);
         startBreak(activity ? activity->breakMinutes : 5, now);
       } else if (pressed == HIT_ADD_FIVE) {
@@ -1834,8 +1993,9 @@ String AppController::menuDetail(uint8_t item) const {
              (armed == 1 ? " reminder" : " reminders");
     }
     case 4:
+      if (config_->data().offlineMode) return String("Radio off");
       return connectivity_->wifiConnected() ? connectivity_->stationIp()
-                                            : String("Offline");
+                                            : String("Not connected");
     case 5: {
       // Percentage first, matching the Device page in the browser, and then the
       // figure the owner actually came here for. Volts have gone from this row
@@ -1961,6 +2121,14 @@ void AppController::activateMenuItem(uint32_t now) {
       // the same session starts the intervals again rather than delivering an
       // hour-old reminder the moment it is allowed to.
       break;
+    case 4:
+      // Offline mode. One press each way and no confirmation: it destroys
+      // nothing, and the radio comes back on the press that asks for it. The
+      // web app is unreachable while it is off, which is why the switch lives
+      // here on the cube rather than only in the browser.
+      c.offlineMode = !c.offlineMode;
+      if (!config_->save()) menuMessage_ = "Not saved";
+      break;
     case 7:
       if (!c.deepSleepEnabled) {
         // Without this the default-off setting is no safeguard at all: the
@@ -2001,6 +2169,7 @@ void AppController::activateMenuItem(uint32_t now) {
 bool AppController::screenDemandsAttention() const {
   switch (state_) {
     case DeviceState::LifeSupportReminder:
+    case DeviceState::IdleGuardPrompt:
     case DeviceState::TimerEnded:
     case DeviceState::PomodoroComplete:
     case DeviceState::BreakComplete:
@@ -2023,11 +2192,19 @@ void AppController::updatePower(uint32_t now) {
   // transition happened to know about it. setBrightness() only moves the fade
   // target, so a level that has not changed costs nothing, and a level that has
   // needs no one to remember to clear a flag. See intendedBrightness().
-  hardware_->setBrightness(intendedBrightness(
+  uint8_t level = intendedBrightness(
       screenDemandsAttention(), state_ == DeviceState::DimStandby,
       effectiveTimingState(), now - lastInteractionAt_,
-      c.timerDimAfterSeconds * 1000UL, c.activeBrightness, c.timerBrightness,
-      c.standbyBrightness));
+      c.keepTimerBright ? UINT32_MAX : c.timerDimAfterSeconds * 1000UL,
+      c.activeBrightness, c.timerBrightness, c.standbyBrightness);
+  // A finished timer nobody has answered in two minutes is owed to someone who
+  // has looked away, and the breath alone is too quiet to catch an eye.
+  if ((state_ == DeviceState::PomodoroComplete ||
+       state_ == DeviceState::BreakComplete) &&
+      completionFlashing(now - lastStateChangeAt_)) {
+    level = 255;
+  }
+  hardware_->setBrightness(level);
   hardware_->setCpuMhz(intendedCpuMhz(
       connectivity_->radioListening(), hardware_->busy(),
       now - lastInteractionAt_, now - connectivity_->lastRequestAt()));
@@ -3354,8 +3531,28 @@ void AppController::renderCompletion(uint32_t now) {
   // in the primary style, with the extension underneath it as the quieter
   // choice. Both rows pass T_SAFE_R_RING so they are bounded by the ring they
   // sit inside rather than by the glass.
-  drawPill(61, 118, 118, 36, "Start break", Pill::Primary, HIT_START_BREAK,
-           T_MINT, T_SAFE_R_RING);
+  // The long break replaces the ordinary one on the Nth Pomodoro, in the same
+  // pill, so the face keeps its shape. The dots above it count the cycle.
+  if (longBreakOwed()) {
+    drawPill(61, 118, 118, 36, "Long break", Pill::Primary, HIT_START_BREAK,
+             T_MINT, T_SAFE_R_RING);
+  } else {
+    drawPill(61, 118, 118, 36, "Start break", Pill::Primary, HIT_START_BREAK,
+             T_MINT, T_SAFE_R_RING);
+  }
+  const uint8_t every = config_->data().longBreakEvery;
+  if (every > 0) {
+    Arduino_GFX* d = hardware_->display();
+    const uint8_t filled = pomodorosSinceLong_ < every ? pomodorosSinceLong_ : every;
+    const int16_t x0 = 120 - (every - 1) * 6;
+    for (uint8_t i = 0; i < every; ++i) {
+      if (i < filled) {
+        d->fillCircle(x0 + i * 12, 107, 3, colour);
+      } else {
+        d->drawCircle(x0 + i * 12, 107, 3, colour);
+      }
+    }
+  }
   drawPill(61, 162, 118, 36, "+5 minutes", Pill::Hairline, HIT_ADD_FIVE,
            T_MINT, T_SAFE_R_RING);
 }
@@ -3431,6 +3628,19 @@ void AppController::renderLifeSupport(uint32_t now) {
   // reminder's is the owner's own words, fitted rather than trusted.
   centred(fitted(lifeSupportName_, 184, Text::Title), 152, Text::Title,
           T_TEXT_ON_INK);
+}
+
+// The start and end faces' layout, so the answer is where the hand expects it.
+void AppController::renderIdleGuard() {
+  clear(theme().groundCalm);
+  centredEyebrow("Still on", 52, theme().muted);
+  centred(fitted(session_.valid ? String(session_.name) : String("this"), 184,
+                 Text::Title),
+          84, Text::Title, theme().text);
+  const String idleGuardDigits = durationText(idleGuardTrackedMs_ / 1000UL);
+  centred(idleGuardDigits + " so far", 124, Text::Meta, theme().muted);
+  drawPill(36, 152, 80, 36, "Yes", Pill::Hairline, HIT_CANCEL);
+  drawPill(124, 152, 80, 36, "End", Pill::Danger, HIT_CONFIRM);
 }
 
 void AppController::drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy,
@@ -3561,8 +3771,8 @@ void AppController::renderMenu() {
     const bool armed = menuArmedItem_ == menuItem_;
     const bool action =
         (menuItem_ == 0 && focusSessionActive_) || menuItem_ == 1 ||
-        menuItem_ == MENU_APPEARANCE || menuItem_ == 3 || menuItem_ == 7 ||
-        menuItem_ == 11;
+        menuItem_ == MENU_APPEARANCE || menuItem_ == 3 || menuItem_ == 4 ||
+        menuItem_ == 7 || menuItem_ == 11;
     if (action) {
       const String menuHint =
           menuItem_ == 0    ? (armed ? "Tap again to end" : "Tap twice to end")
@@ -3718,6 +3928,7 @@ void AppController::render(uint32_t now) {
       break;
     case DeviceState::PomodoroComplete: renderCompletion(now); break;
     case DeviceState::LifeSupportReminder: renderLifeSupport(now); break;
+    case DeviceState::IdleGuardPrompt: renderIdleGuard(); break;
     case DeviceState::BreakDurationSelection: renderBreakSelection(); break;
     case DeviceState::BreakComplete: renderBreakComplete(); break;
     case DeviceState::Calibrating: renderCalibration(); break;
@@ -3754,6 +3965,9 @@ void AppController::loop(uint32_t now) {
   // due in the same moment a Pomodoro finishes waits for the timer to come
   // back rather than covering the prompt.
   updateLifeSupport(now);
+  updateHyperfocus(now);
+  updateIdleGuard(now);
+  applyRemoteCommand(now);
   updateFocusSession(now);
   updateBatteryGuard(now);
   updateCheckpoint(now);
