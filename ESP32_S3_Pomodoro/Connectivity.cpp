@@ -573,6 +573,9 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
   // with nowhere to connect still needs its setup network.
   if (!provisioning && config_->data().offlineMode) {
     if (!radioOff_) {
+      backoff_ = false;
+      backoffRadioIdle_ = false;
+      recoveryStarted_ = false;
       stopSetupAccessPoint();
       WiFi.disconnect(true);
       WiFi.mode(WIFI_OFF);
@@ -623,6 +626,43 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
       stopSetupAccessPoint();
       WiFi.mode(WIFI_STA);
     }
+    if (recoveryStarted_) Serial.println("[network] home network back");
+    recoveryStarted_ = false;
+    backoff_ = false;
+    backoffRadioIdle_ = false;
+    return;
+  }
+
+  if (!recoveryStarted_) {
+    recoveryStarted_ = true;
+    recoveryWindowAt_ = now;
+  }
+
+  if (backoff_) {
+    if (backoffRadioIdle_) {
+      if (recoveryRetryDue(now - backoffAttemptAt_)) {
+        backoffRadioIdle_ = false;
+        backoffAttemptAt_ = now;
+        radioPowerSaveApplied_ = false;
+        WiFi.mode(WIFI_STA);
+        if (config_->data().wifiSsid2[0] != '\0') trySecondary_ = !trySecondary_;
+        connectStation();
+        Serial.println("[network] back-off retry");
+      }
+    } else if (!recoveryAttemptRunning(now - backoffAttemptAt_)) {
+      enterBackoffIdle();
+    }
+    return;
+  }
+
+  // A phone on the setup network renews the window: someone is mid-repair.
+  if (setupClientJoined()) recoveryWindowAt_ = now;
+  if (recoveryWindowOver(now - recoveryWindowAt_, setupClientJoined())) {
+    backoff_ = true;
+    backoffAttemptAt_ = now;
+    stopSetupAccessPoint();
+    enterBackoffIdle();
+    Serial.println("[network] recovery window over: radio off, retrying every 15 min");
     return;
   }
 
@@ -635,6 +675,30 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     if (config_->data().wifiSsid2[0] != '\0') trySecondary_ = !trySecondary_;
     connectStation();
   }
+}
+
+void Connectivity::enterBackoffIdle() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  backoffRadioIdle_ = true;
+  ntpStarted_ = false;
+}
+
+void Connectivity::retryNetworkNow() {
+  if (radioOff_) return;
+  const bool wasIdle = backoffRadioIdle_;
+  backoff_ = false;
+  backoffRadioIdle_ = false;
+  recoveryStarted_ = true;
+  recoveryWindowAt_ = millis();
+  if (wasIdle) {
+    radioPowerSaveApplied_ = false;
+    WiFi.mode(WIFI_STA);
+  }
+  // startSetupAccessPoint() preserves the station bit, giving AP+STA here.
+  if (!accessPointLive()) startSetupAccessPoint();
+  connectStation();
+  Serial.println("[network] recovery window restarted from the menu");
 }
 
 void Connectivity::updateMdns() {
@@ -782,7 +846,7 @@ void Connectivity::requireLogin(bool invalidPin) {
           // The PIN is only ever on the cube, and someone reaching this page
           // after a regeneration has no way to know that.
           "<p class='privacy-note'>The PIN is shown on the cube itself: long-press "
-          "the glass and scroll to <b>Device PIN</b>. Your focus data stays on this device.</p></main>";
+          "the glass, turn to <b>Device PIN</b> and tap the middle to show it. Your focus data stays on this device.</p></main>";
   server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   // Captive assistants frequently suppress or retry a 401 response. This is
   // application-level PIN authentication, so a normal HTML 200 is appropriate.
@@ -2702,7 +2766,7 @@ void Connectivity::handleStatus() {
           // to leave the reader able to find the new credentials on the glass
           // with no browser to help them.
           "the new one. Long-press the cube and read the new pair from <b>Device PIN</b> and "
-          "<b>Wi-Fi password</b> in its menu.</p>"
+          "<b>Wi-Fi password</b> in its menu - tap each to show it.</p>"
           "<label>Type REGENERATE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='REGENERATE' title='Type REGENERATE in capitals'></label>"
           "<button class='danger'>Regenerate PIN and AP password</button></form></section>";
   // The only way out of a signed-in browser. The four-column mobile tab bar has
@@ -4416,7 +4480,8 @@ String Connectivity::helpScreens() const {
       // that arrives or leaves cannot leave this sentence behind.
       String(T_MENU_SEGMENTS) +
           " entries around the rim. Tap to select, press the middle to act; "
-          "an entry that acts says so under its value.",
+          "an entry that acts says so under its value. The PIN and the setup "
+          "password read Hidden until you press the middle.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
@@ -4744,6 +4809,13 @@ void Connectivity::handleHelp() {
           "as normal; this app cannot be reached until it is back on. A second "
           "network, for a hotspot or another office, can be saved on "
           "<a href='/status'>Device</a>.</p></article>";
+  tail += "<article><b>When the network goes</b><strong>Ten minutes, then "
+          "quiet</strong><p class='muted'>If your Wi-Fi disappears, the "
+          "cube's setup network comes up for ten minutes - longer while a "
+          "phone is joined to it - so you can fix things from a phone. After "
+          "that the radio rests and the cube tries your network every fifteen "
+          "minutes; the Wi-Fi entry reads <b>Retrying every 15m</b>, and a tap "
+          "there tries now and brings the setup network back.</p></article>";
   tail += "<article><b>Automation</b><strong>A webhook and a control token"
           "</strong><p class='muted'>The cube can POST each change of phase to "
           "an address on your network, and accepts pause, resume and end from "
@@ -5364,8 +5436,8 @@ void Connectivity::handleRegenerateSecurity() {
       "<main class='login'><h1>New PIN issued.</h1>"
       "<p class='lede'>Every browser has been signed out, and the setup network's "
       "password has changed too.</p>"
-      "<p>Your new six-digit PIN is on the cube: long-press the glass and scroll to "
-      "<b>Device PIN</b>. The old PIN " + htmlEscape(pin) + " no longer works.</p>"
+      "<p>Your new six-digit PIN is on the cube: long-press the glass, turn to "
+      "<b>Device PIN</b> and tap to show it. The old PIN " + htmlEscape(pin) + " no longer works.</p>"
       "<p class='actions'><a class='button' href='/login'>Sign in again &rarr;</a></p></main>";
   sendPage(200, "New PIN issued", body);
 }

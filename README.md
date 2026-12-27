@@ -267,7 +267,13 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
 6. After setup, the captive AP stops and the cube uses station-only mode. Rejoin
    normal Wi-Fi and open `http://pomocube.local/` or the IP shown under
    device-menu **Wi-Fi status**. If normal Wi-Fi cannot connect for 30 seconds,
-   `POMO-CUBE-SETUP` returns automatically as a recovery path.
+   `POMO-CUBE-SETUP` returns automatically as a recovery path. It stays up for
+   ten minutes, renewed while a phone is joined to it; after that the radio is
+   switched off and the station is tried for 45 seconds every fifteen minutes,
+   so a cube left on through a router outage or a holiday is not listening
+   continuously or advertising an unused setup network. The menu's Wi-Fi entry
+   then reads *Retrying every 15m*, and a tap on it tries at once and raises
+   the setup network for another ten minutes.
 7. Open **?** in the web app's navigation. That page draws the cube's six faces,
    every gesture, and every screen it can put in front of you, using your own
    side names and colours. It is the only place the swipes and the face view are
@@ -445,9 +451,11 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   the same attribution the dashboard uses. The dashboard's *Focused today* hero
   is the same figure by the same rule, so the glass and the browser agree; the
   session wall time that carries pauses inside it sits underneath, labelled. A
-  day joins the streak once it holds a minute of work, and a streak holds until a
-  whole day passes without any, so it still reads *3 day streak* first thing in
-  the morning. Neither figure is drawn before the clock has been set - they
+  day counts once it holds a minute of work. A run of three days or more reads as
+  a streak (*3 day streak*), and it holds until a whole day passes without any,
+  so it still reads that first thing in the morning. Below three days, or after
+  a gap, the row reports the week instead - *5 of last 7 days* - so one missed
+  day does not turn a good fortnight into "no streak". Neither figure is drawn before the clock has been set - they
   appear once NTP answers.
 - Clock standby and both paused screens follow the resting face like the timers
   do, so the cube can be left on — or held on — any of its four walls and still
@@ -554,7 +562,9 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   solid ring that means "finished".
 - Long-press the display for **End session**, brightness, **Appearance**,
   **Life support**, network/battery status, sleep, the **Wi-Fi password** and
-  **Device PIN** on separate entries, About, and Restart. Restart closes a
+  **Device PIN** on separate entries, About, and Restart. The two credentials
+  read *Hidden* until the middle is tapped, so turning the ring past them does
+  not put a password on the glass; leaving the entry hides them again. Restart closes a
   running session properly before it restarts. **Appearance** sits beside brightness
   because it answers the same question - how the glass should look in the room
   it is in - and a press toggles it, taking effect on that repaint. Its line

@@ -106,6 +106,11 @@ class Connectivity {
   }
   // Offline mode: the owner has switched the radio off from the cube's menu.
   bool radioOff() const { return radioOff_; }
+  // The home network has been gone for longer than the recovery window, and
+  // the radio is off between fifteen-minute retries. See RECOVERY_WINDOW_MS.
+  bool networkBackingOff() const { return backoff_; }
+  // Start a fresh recovery window now: setup network up, station retried.
+  void retryNetworkNow();
   WifiTrial wifiTrial() const { return trial_; }
   bool mdnsActive() const { return mdnsStarted_; }
   // What the open calibration panel is asking for, in the sketch loop's clock
@@ -121,7 +126,7 @@ class Connectivity {
   // a station not yet associated - rather than dozing between beacons. See
   // applyRadioPowerPolicy(); it is the one place that decides.
   bool radioListening() const {
-    if (radioOff_) return false;
+    if (radioOff_ || backoffRadioIdle_) return false;
     return !radioPowerSaveApplied_ || radioPowerSave_ == WIFI_PS_NONE;
   }
 
@@ -199,6 +204,13 @@ class Connectivity {
   // Alternates the 30-second station retries between the two saved networks.
   bool trySecondary_ = false;
   bool radioOff_ = false;
+  // Recovery bookkeeping, all in the sketch loop's millis() domain.
+  bool recoveryStarted_ = false;
+  uint32_t recoveryWindowAt_ = 0;
+  bool backoff_ = false;
+  bool backoffRadioIdle_ = false;
+  uint32_t backoffAttemptAt_ = 0;
+  void enterBackoffIdle();
   RemoteCommand remoteCommand_ = RemoteCommand::None;
   // The last phase the webhook was told about, so it hears changes only.
   const char* webhookPhase_ = "idle";

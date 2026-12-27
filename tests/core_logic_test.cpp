@@ -377,6 +377,25 @@ int main() {
     assert(streakLength(nothing, 1) == 0);
     assert(streakLength(nothing, 0) == 0);
     assert(streakLength(nullptr, 4) == 0);
+
+    // Recovery: the window holds while someone is joined, and back-off keeps
+    // the radio on only long enough to try.
+    assert(!recoveryWindowOver(RECOVERY_WINDOW_MS - 1, false));
+    assert(recoveryWindowOver(RECOVERY_WINDOW_MS, false));
+    assert(!recoveryWindowOver(RECOVERY_WINDOW_MS * 3, true));
+    assert(recoveryAttemptRunning(0));
+    assert(!recoveryAttemptRunning(RECOVERY_ATTEMPT_MS));
+    assert(!recoveryRetryDue(RECOVERY_BACKOFF_MS - 1));
+    assert(recoveryRetryDue(RECOVERY_BACKOFF_MS));
+    static_assert(RECOVERY_ATTEMPT_MS < RECOVERY_BACKOFF_MS,
+                  "an attempt must end before the next one is due");
+
+    // The week count ignores order and looks only seven days back.
+    const uint32_t gappy[] = {600, 0, 600, 600, 30, 600, 600, 600, 600};
+    assert(daysWithFocus(gappy, 9) == 5);
+    assert(daysWithFocus(gappy, 3) == 2);
+    assert(daysWithFocus(nullptr, 9) == 0);
+    assert(daysWithFocus(full, STREAK_WINDOW_DAYS) == STREAK_WEEK_DAYS);
   }
 
   {
@@ -433,17 +452,23 @@ int main() {
     focusTodayText(24 * 3600 + 59 * 60, text, sizeof(text));
     assert(strcmp(text, "24h 59m focused today") == 0);
 
-    focusStreakText(0, text, sizeof(text));
-    assert(strcmp(text, "No streak yet") == 0);
-    focusStreakText(1, text, sizeof(text));
-    assert(strcmp(text, "1 day streak") == 0);
-    focusStreakText(3, text, sizeof(text));
+    focusStreakText(0, 0, text, sizeof(text));
+    assert(strcmp(text, "No focus this week") == 0);
+    // Too short to name: the week speaks instead.
+    focusStreakText(1, 1, text, sizeof(text));
+    assert(strcmp(text, "1 of last 7 days") == 0);
+    focusStreakText(2, 2, text, sizeof(text));
+    assert(strcmp(text, "2 of last 7 days") == 0);
+    // A gap yesterday: no streak, but the week was good, and the row says so.
+    focusStreakText(0, 6, text, sizeof(text));
+    assert(strcmp(text, "6 of last 7 days") == 0);
+    focusStreakText(3, 3, text, sizeof(text));
     assert(strcmp(text, "3 day streak") == 0);
     // The longest streak the window can name. Asserted against the constant
     // rather than a pinned string: the window is no longer a retention period
     // in disguise, so it can move, and the wording must survive three digits
     // in the buffer it shares with the storage warning.
-    focusStreakText(STREAK_WINDOW_DAYS, text, sizeof(text));
+    focusStreakText(STREAK_WINDOW_DAYS, 7, text, sizeof(text));
     char widest[STAT_TEXT_SIZE] = {};
     snprintf(widest, sizeof(widest), "%u day streak",
              static_cast<unsigned>(STREAK_WINDOW_DAYS));

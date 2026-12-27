@@ -56,11 +56,12 @@ SAMPLES = {
     "connectivity_->setupPassword()": "q" * 10,
     "config_->data().devicePin": "000000",
     # The standby figures, at the widest wording CoreLogic.h can produce: a
-    # full day of tracked work, and a streak as long as the 400-day window can
-    # name. The storage warning is not measured here - it is a drawn mark rather
+    # full day of tracked work, and the widest streak wording. The storage warning is not measured here - it is a drawn mark rather
     # than a line of text, precisely so that it costs the face no row.
     "standbyFocusText_": "24h 59m focused today",
-    "standbyStreakText_": "400 day streak",
+    # "No focus this week" is the widest of the three wordings the row can
+    # carry; "400 day streak" and "7 of last 7 days" both measure narrower.
+    "standbyStreakText_": "No focus this week",
     # The widest of the twelve labels. It became "Wi-Fi password" (171 px) when
     # "Regenerate PIN" left the glass for the browser, and at y=96 inside the
     # ring's r=92 there are 176 px - so this row is the tightest on the screen

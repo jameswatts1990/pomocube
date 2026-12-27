@@ -475,7 +475,7 @@ void AppController::refreshStandbyStats() {
   standbyStatsValid_ = summary.valid;
   focusTodayText(summary.todaySeconds, standbyFocusText_,
                  sizeof(standbyFocusText_));
-  focusStreakText(summary.streakDays, standbyStreakText_,
+  focusStreakText(summary.streakDays, summary.weekDays, standbyStreakText_,
                   sizeof(standbyStreakText_));
 
   // Whether the glass carries the storage mark. A symbol rather than a line of
@@ -1680,6 +1680,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     menuItem_ = focusSessionActive_ ? 1 : 0;
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
+    menuRevealedItem_ = 0xFF;
     changeState(DeviceState::DeviceMenu);
     return;
   }
@@ -1943,6 +1944,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
           // not stand under a different entry's name.
           menuMessage_ = "";
           menuArmedItem_ = 0xFF;
+          menuRevealedItem_ = 0xFF;
         }
       } else if (pressed == HIT_MENU_SELECT) {
         activateMenuItem(now);
@@ -1994,6 +1996,7 @@ String AppController::menuDetail(uint8_t item) const {
     }
     case 4:
       if (config_->data().offlineMode) return String("Radio off");
+      if (connectivity_->networkBackingOff()) return String("Retrying every 15m");
       return connectivity_->wifiConnected() ? connectivity_->stationIp()
                                             : String("Not connected");
     case 5: {
@@ -2033,11 +2036,13 @@ String AppController::menuDetail(uint8_t item) const {
       // Named "Wi-Fi password" beside "Wi-Fi status", which is the home
       // network - two different networks under one word. The value says which
       // one it belongs to, since the label has no room to.
+      if (menuRevealedItem_ != 8) return String("Hidden");
       return connectivity_->setupPassword() + " (setup)";
     case 9:
-      // Still a readout, and now the only route to the PIN on the glass: the
-      // entry that REPLACED it went to the browser, and this is what an owner
-      // needs to sign in there and do it.
+      // Still the only route to the PIN on the glass: the entry that REPLACED
+      // it went to the browser, and this is what an owner needs to sign in
+      // there and do it. Behind a tap, so passing it on the ring is not enough.
+      if (menuRevealedItem_ != 9) return String("Hidden");
       return String(config_->data().devicePin);
     case 10:
       return String("v") + POMO_FIRMWARE_VERSION;
@@ -2126,6 +2131,15 @@ void AppController::activateMenuItem(uint32_t now) {
       // nothing, and the radio comes back on the press that asks for it. The
       // web app is unreachable while it is off, which is why the switch lives
       // here on the cube rather than only in the browser.
+      //
+      // Except while the cube is backing off from a lost network: then the
+      // useful press is "try now", which also brings the setup network back
+      // for another ten minutes. The press after that toggles as usual.
+      if (!c.offlineMode && connectivity_->networkBackingOff()) {
+        connectivity_->retryNetworkNow();
+        menuMessage_ = "Trying now";
+        break;
+      }
       c.offlineMode = !c.offlineMode;
       if (!config_->save()) menuMessage_ = "Not saved";
       break;
@@ -2146,8 +2160,14 @@ void AppController::activateMenuItem(uint32_t now) {
         }
       }
       break;
-    // 4, 5, 6, 8, 9 and 10 are readouts. menuDetail() is already showing them,
-    // so a press has nothing left to do.
+    case 8:
+    case 9:
+      // A press shows the credential and a second press hides it again.
+      // Leaving the entry or the menu hides it as well.
+      menuRevealedItem_ = menuRevealedItem_ == menuItem_ ? 0xFF : menuItem_;
+      break;
+    // 5, 6 and 10 are readouts. menuDetail() is already showing them, so a
+    // press has nothing left to do.
     case 11:
       // Closed properly rather than left to the checkpoint, which could only
       // vouch for the last whole minute of the timer.
@@ -3772,14 +3792,20 @@ void AppController::renderMenu() {
     const bool action =
         (menuItem_ == 0 && focusSessionActive_) || menuItem_ == 1 ||
         menuItem_ == MENU_APPEARANCE || menuItem_ == 3 || menuItem_ == 4 ||
-        menuItem_ == 7 || menuItem_ == 11;
+        menuItem_ == 7 || menuItem_ == 8 || menuItem_ == 9 || menuItem_ == 11;
     if (action) {
+      const bool revealed = menuRevealedItem_ == menuItem_;
       const String menuHint =
           menuItem_ == 0    ? (armed ? "Tap again to end" : "Tap twice to end")
           : menuItem_ == 11 ? (armed ? "Tap again: restart"
                                      : "Tap twice: restart")
           : menuItem_ == 7  ? "Tap to sleep"
-                            : "Tap to change";
+          : (menuItem_ == 4 && !config_->data().offlineMode &&
+             connectivity_->networkBackingOff())
+              ? "Tap to try now"
+          : (menuItem_ == 8 || menuItem_ == 9)
+              ? (revealed ? "Tap to hide" : "Tap to show")
+              : "Tap to change";
       centred(menuHint, 162, Text::Meta, theme().muted, T_SAFE_R_MENU);
     }
   }

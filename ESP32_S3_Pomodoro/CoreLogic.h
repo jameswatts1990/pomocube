@@ -1373,12 +1373,67 @@ inline void awayWindowText(uint16_t seconds, char* out, size_t size) {
   }
 }
 
-inline void focusStreakText(uint16_t days, char* out, size_t size) {
+// Recovery when the home network goes away. The setup access point used to come
+// up on the first missed retry and stay up, with the station retrying every 30
+// seconds beside it, for as long as the router was gone - a week's holiday with
+// the cube left on the desk was a week of continuous listening and an open
+// setup network nobody was using. Now the access point gets a window, renewed
+// while a phone is joined to it; once the window passes with nobody there, the
+// radio goes off and the station is tried once every fifteen minutes, for long
+// enough to associate. The cube's menu can start a fresh window at any time.
+constexpr uint32_t RECOVERY_WINDOW_MS = 10UL * 60UL * 1000UL;
+constexpr uint32_t RECOVERY_BACKOFF_MS = 15UL * 60UL * 1000UL;
+// A cold radio has to start, scan and associate. 45 s covers a slow router
+// and the core's own first retry with room to spare.
+constexpr uint32_t RECOVERY_ATTEMPT_MS = 45000UL;
+
+constexpr bool recoveryWindowOver(uint32_t sinceWindowStart, bool clientJoined) {
+  return !clientJoined && sinceWindowStart >= RECOVERY_WINDOW_MS;
+}
+
+// During back-off: whether the radio should be on now, given how long ago the
+// last attempt began. The retry itself is due when this has been false for the
+// rest of the back-off period.
+constexpr bool recoveryAttemptRunning(uint32_t sinceAttempt) {
+  return sinceAttempt < RECOVERY_ATTEMPT_MS;
+}
+constexpr bool recoveryRetryDue(uint32_t sinceAttempt) {
+  return sinceAttempt >= RECOVERY_BACKOFF_MS;
+}
+
+// How many of the last `window` days, today included, cleared the floor. The
+// gentler half of the streak row: a streak is all or nothing, so one missed
+// Saturday used to turn "9 day streak" into "No streak yet" on Monday morning -
+// a line that scolds the owner who just had their best fortnight.
+constexpr uint8_t STREAK_WEEK_DAYS = 7;
+
+constexpr uint8_t daysWithFocus(const uint32_t* daySeconds, uint16_t count,
+                                uint8_t window = STREAK_WEEK_DAYS,
+                                uint32_t minimum = STREAK_MIN_SECONDS) {
+  if (daySeconds == nullptr) return 0;
+  uint8_t days = 0;
+  for (uint16_t index = 0; index < count && index < window; ++index) {
+    if (daySeconds[index] >= minimum) ++days;
+  }
+  return days;
+}
+
+// A streak is only named once it is long enough to be worth protecting. Below
+// that the row reports the week instead, which says the same thing for a new
+// owner ("2 of last 7 days") and something kinder after a gap ("6 of last 7
+// days" rather than "No streak yet").
+constexpr uint16_t STREAK_NAMED_FROM = 3;
+
+inline void focusStreakText(uint16_t streak, uint8_t week, char* out,
+                            size_t size) {
   if (out == nullptr || size == 0) return;
-  if (days == 0) {
-    snprintf(out, size, "No streak yet");
+  if (streak >= STREAK_NAMED_FROM) {
+    snprintf(out, size, "%u day streak", static_cast<unsigned>(streak));
+  } else if (week > 0) {
+    snprintf(out, size, "%u of last %u days", static_cast<unsigned>(week),
+             static_cast<unsigned>(STREAK_WEEK_DAYS));
   } else {
-    snprintf(out, size, "%u day streak", static_cast<unsigned>(days));
+    snprintf(out, size, "No focus this week");
   }
 }
 

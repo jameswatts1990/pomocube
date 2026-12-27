@@ -1064,6 +1064,7 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now) const {
 
   summary.todaySeconds = daySeconds[0];
   summary.streakDays = streakLength(daySeconds, STREAK_WINDOW_DAYS);
+  summary.weekDays = daysWithFocus(daySeconds, STREAK_WINDOW_DAYS);
   summary.valid = true;
   return summary;
 }

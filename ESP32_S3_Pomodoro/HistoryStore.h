@@ -11,6 +11,7 @@ class HistoryStore {
   struct FocusSummary {
     uint32_t todaySeconds = 0;
     uint16_t streakDays = 0;
+    uint8_t weekDays = 0;  // Days of the last seven, today included, with focus.
     // False until the clock has been set. Without a date there is no "today" to
     // count towards, and a figure guessed from an unsynced clock would be worse
     // than no figure at all.
