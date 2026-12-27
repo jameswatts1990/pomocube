@@ -20,9 +20,14 @@ const DEFAULTS = {
   blockDuringBreaks: false, // by default a break is time the cube hands back
   intervalSec: 30, // floored to 30 s by chrome.alarms regardless
   failOpen: true, // an unreachable cube must not wall the whole browser
+  notify: true, // say so on the desktop when a Pomodoro or a break is over
 };
 
 const ALARM = 'pomo-focus-poll';
+// A one-shot alarm at the moment a countdown is due to end, so the notice lands
+// with the cube rather than up to a whole poll interval after it.
+const END_ALARM = 'pomo-focus-end';
+const NOTICE_ID = 'pomo-phase';
 const FETCH_TIMEOUT_MS = 4000;
 
 // The last verdict, surfaced to the options/popup page and the toolbar badge so
@@ -77,6 +82,8 @@ async function pollOnce() {
     const shouldBlock = settings.blockDuringBreaks
       ? Boolean(data.timing && !data.paused)
       : Boolean(data.focus);
+    await announcePhase(data, settings);
+    await scheduleEndAlarm(data);
     status = {
       state: shouldBlock ? 'blocking' : 'watching',
       blocking: shouldBlock,
@@ -118,6 +125,47 @@ async function applyBlocking(shouldBlock, settings) {
   await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
 }
 
+// The glass is the only thing on the cube that can say a Pomodoro has finished,
+// and it is easy to miss from a monitor away. The phase the cube reports is
+// remembered across worker restarts (storage.session), so a notice is raised
+// once per change rather than once per poll, and never for the state the
+// browser happened to find the cube in when it started.
+async function announcePhase(data, settings) {
+  const phase = typeof data.phase === 'string' ? data.phase : '';
+  const { lastPhase } = await chrome.storage.session.get({ lastPhase: null });
+  await chrome.storage.session.set({ lastPhase: phase });
+  if (!settings.notify || lastPhase === null || lastPhase === phase) return;
+  let title = '';
+  let message = '';
+  if (phase === 'complete') {
+    title = 'Pomodoro complete';
+    message = (data.activity ? data.activity + ' is done. ' : '') +
+      'Take your break, or add five minutes, on the cube.';
+  } else if (phase === 'breakOver') {
+    title = 'Break over';
+    message = 'Turn the cube to what you are working on next.';
+  } else {
+    // Any other change retires a notice that is no longer true.
+    chrome.notifications.clear(NOTICE_ID);
+    return;
+  }
+  chrome.notifications.create(NOTICE_ID, {
+    type: 'basic',
+    iconUrl: 'icon128.png',
+    title,
+    message,
+    priority: 1,
+  });
+}
+
+async function scheduleEndAlarm(data) {
+  await chrome.alarms.clear(END_ALARM);
+  const ends = Number(data.endsInSec) || 0;
+  if (data.timing && !data.paused && ends > 0) {
+    chrome.alarms.create(END_ALARM, { when: Date.now() + ends * 1000 + 1500 });
+  }
+}
+
 function updateBadge() {
   const map = {
     blocking: { text: 'ON', colour: '#8d281e' },
@@ -128,7 +176,13 @@ function updateBadge() {
     idle: { text: '', colour: '#525952' },
   };
   const badge = map[status.state] || map.idle;
-  chrome.action.setBadgeText({ text: badge.text });
+  // While blocking a countdown, the badge carries the minutes left instead of
+  // ON: the same fact, plus the one the owner actually wants to know.
+  let text = badge.text;
+  if (status.state === 'blocking' && status.endsInSec > 0) {
+    text = Math.ceil(status.endsInSec / 60) + 'm';
+  }
+  chrome.action.setBadgeText({ text });
   chrome.action.setBadgeBackgroundColor({ color: badge.colour });
 }
 
@@ -149,7 +203,7 @@ async function init() {
 chrome.runtime.onInstalled.addListener(init);
 chrome.runtime.onStartup.addListener(init);
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARM) pollOnce();
+  if (alarm.name === ALARM || alarm.name === END_ALARM) pollOnce();
 });
 
 // The options page changes settings and wants the effect immediately, not on the

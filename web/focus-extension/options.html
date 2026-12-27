@@ -74,7 +74,7 @@
 
   <section>
     <h2>Focus link</h2>
-    <label>Paste the link from the cube's dashboard (its <code>Focus link</code> card)
+    <label>Paste the link from the cube's <b>Device</b> page (its <code>Focus link</code> card)
       <input type="text" id="link" placeholder="http://pomocube.local/focus.json?token=…" spellcheck="false" autocomplete="off">
     </label>
     <p class="muted">If <code>pomocube.local</code> will not resolve here, paste the
@@ -105,6 +105,12 @@
     </div>
     <p class="muted">Recommended. With this off, a cube that is asleep or off the
       network keeps the last block in place until it answers again.</p>
+    <div class="row">
+      <input type="checkbox" id="notify">
+      <label for="notify">Tell me when a Pomodoro or a break is over</label>
+    </div>
+    <p class="muted">A desktop notice at the moment the cube finishes, for when the
+      glass is out of your eyeline.</p>
   </section>
 
   <div class="actions">

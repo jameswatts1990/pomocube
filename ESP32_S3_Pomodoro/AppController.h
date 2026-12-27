@@ -82,6 +82,13 @@ class AppController {
   uint32_t focusSessionStartedAt_ = 0;
   uint32_t focusSessionIdleStartedAt_ = 0;
   time_t focusSessionStartTimestamp_ = 0;
+  // The running-timer checkpoint (see TimerCheckpoint). Held is whether one is
+  // in NVS for the session now open, so ending the session knows to clear it.
+  bool checkpointHeld_ = false;
+  uint32_t lastCheckpointAt_ = 0;
+  // Latched while the battery reads critical, so the graceful close runs once
+  // rather than on every pass of a cube that is still running on it.
+  bool batteryCriticalHandled_ = false;
   bool wasMoving_ = true;
   bool pausedHadSession_ = false;
   bool decisionRequired_ = false;
@@ -275,7 +282,12 @@ class AppController {
   void endPausedTimer();
   void startOfferedSide(uint32_t now);
   void discardProvisional();
-  void finishSession(bool completed);
+  void finishSession(bool completed, bool switched = false);
+  void writeCheckpoint(uint32_t now);
+  void updateCheckpoint(uint32_t now);
+  void updateBatteryGuard(uint32_t now);
+  bool batteryLowNow() const;
+  const char* livePhase() const;
   void beginFocusSession(uint32_t now);
   void endFocusSession(uint32_t now, bool automatic = false);
   // The running timer's tracked seconds - what finishSession() would write to
@@ -440,6 +452,7 @@ class AppController {
   // face drawn in the danger register. Says that the store is at its limit and
   // the oldest sessions are going; the menu says it in words.
   void drawStorageMark(int16_t cx, int16_t cy);
+  void drawBatteryMark(int16_t cx, int16_t cy);
   // safeRadius is the radius the pill must stay inside. It defaults to the
   // glass, but a screen that fills the progress ring has to pass the ring's
   // inner bound instead, or a control is drawn over the ring - which neither

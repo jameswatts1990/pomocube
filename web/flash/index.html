@@ -150,7 +150,7 @@
 <body>
   <header class="topbar">
     <span class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Pomo</span></span>
-    <span class="chip">Firmware v0.9.0</span>
+    <span class="chip">Firmware v0.10.0</span>
   </header>
 
   <main>
@@ -173,8 +173,9 @@
           device: <b>COM3</b> and up on Windows, <b>/dev/cu.usbmodem&hellip;</b> on a Mac.</li>
         <li><span class="said">On a first installation, tick Erase device.</span>
           Then <b>Next</b>, and wait for <b>Installation complete!</b> Erasing clears
-          settings and history, so leave it unticked when you are updating a cube
-          that is already set up.</li>
+          settings and history. Leave it unticked to update a cube that is already
+          set up: the installer then writes only the firmware, and your sides,
+          Wi-Fi, PIN and history stay where they are.</li>
       </ol>
 
       <esp-web-install-button manifest="manifest.json">
@@ -186,8 +187,10 @@
           this page over <b>https://</b> rather than from a file on disk.</p>
       </esp-web-install-button>
       <p class="stalled-note refusal">The installer did not load. Reload the page, and
-        allow <b>unpkg.com</b> if something here is blocking it. Failing that, flash
-        <b>PomoCube-esp32s3.bin</b> from the release with esptool.</p>
+        allow <b>unpkg.com</b> if something here is blocking it. Failing that, use
+        esptool with the release files: <b>PomoCube-esp32s3-full.bin</b> at 0x0 for
+        a first installation (it replaces everything), or
+        <b>PomoCube-esp32s3-app.bin</b> at 0x10000 to update and keep your data.</p>
       <noscript><p class="refusal">The installer needs JavaScript.</p></noscript>
 
       <p class="note">The cube is flashed by this tab, over the cable. Nothing about
@@ -235,7 +238,7 @@
     </details>
   </main>
 
-  <footer>Pomo Cube &nbsp;&middot;&nbsp; v0.9.0 &nbsp;&middot;&nbsp; Waveshare ESP32-S3-Touch-LCD-1.28</footer>
+  <footer>Pomo Cube &nbsp;&middot;&nbsp; v0.10.0 &nbsp;&middot;&nbsp; Waveshare ESP32-S3-Touch-LCD-1.28</footer>
 
   <script>
     // The button is a custom element fetched from a CDN. If that request never

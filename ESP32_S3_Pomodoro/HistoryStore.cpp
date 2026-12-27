@@ -1,5 +1,7 @@
 #include "HistoryStore.h"
 
+#include <Preferences.h>
+
 namespace {
 constexpr const char* HISTORY_PATH = "/history.jsonl";
 constexpr const char* TEMP_PATH = "/history.tmp";
@@ -182,19 +184,27 @@ uint32_t HistoryStore::crc32(const String& text) {
 bool HistoryStore::append(const SessionRecord& record) {
   String payload;
   payload.reserve(280);
-  payload = "{\"v\":2,\"record\":\"activity\",\"sessionId\":" +
-            String(record.focusSessionId) + ",\"activityId\":" + String(record.id);
-  payload += ",\"name\":\"" + escapeJson(record.activityName) + "\"";
-  payload += ",\"side\":" + String(record.side);
-  payload += ",\"start\":" + int64Text(record.startTimestamp);
-  payload += ",\"end\":" + int64Text(record.endTimestamp);
-  payload += ",\"duration\":" + String(record.durationSeconds);
+  payload = "{\"v\":2,\"record\":\"activity\",\"sessionId\":";
+  payload += String(record.focusSessionId);
+  payload += ",\"activityId\":";
+  payload += String(record.id);
+  payload += ",\"name\":\"";
+  payload += escapeJson(record.activityName);
+  payload += "\",\"side\":";
+  payload += String(record.side);
+  payload += ",\"start\":";
+  payload += int64Text(record.startTimestamp);
+  payload += ",\"end\":";
+  payload += int64Text(record.endTimestamp);
+  payload += ",\"duration\":";
+  payload += String(record.durationSeconds);
   payload += ",\"kind\":\"";
   payload += record.kind == SessionKind::Work ? "work" : "break";
   payload += "\",\"mode\":\"";
   payload += record.pomodoro ? "pomodoro" : "open";
   payload += "\",\"status\":\"";
-  payload += record.completed ? "completed" : "interrupted";
+  payload += record.completed ? "completed"
+                              : (record.switched ? "switched" : "interrupted");
   payload += "\"}";
   return appendPayload(payload);
 }
@@ -1059,33 +1069,152 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now) const {
 }
 
 String HistoryStore::csvEscape(const String& text) {
-  String output = text;
-  output.replace("\"", "\"\"");
-  return "\"" + output + "\"";
+  String output;
+  output.reserve(text.length() + 4);
+  output = "\"";
+  // A name a spreadsheet would run as a formula is defused with a leading
+  // apostrophe: activity names are owner text, and an export is opened in Excel.
+  if (text.length() && (text[0] == '=' || text[0] == '+' || text[0] == '-' ||
+                        text[0] == '@')) {
+    output += '\'';
+  }
+  for (size_t i = 0; i < text.length(); ++i) {
+    if (text[i] == '"') output += '"';
+    output += text[i];
+  }
+  output += '"';
+  return output;
 }
 
+// The three trailing columns are for people rather than programs: local wall
+// time a spreadsheet reads as a date, and hours as a decimal an invoice can
+// multiply. The epoch columns stay first and unchanged for anything already
+// parsing them. An unset clock (timestamp 0) leaves the local columns empty
+// rather than printing 1970.
 String HistoryStore::csvHeader() {
-  return "record_type,session_id,activity_id,activity_name,side,start_timestamp,end_timestamp,duration_seconds,kind,mode,status\r\n";
+  return "record_type,session_id,activity_id,activity_name,side,start_timestamp,"
+         "end_timestamp,duration_seconds,kind,mode,status,start_local,end_local,"
+         "duration_hours\r\n";
 }
+
+namespace {
+void appendLocalTime(String& out, int64_t timestamp) {
+  if (timestamp <= 0) return;
+  const time_t t = static_cast<time_t>(timestamp);
+  struct tm local {};
+  localtime_r(&t, &local);
+  char text[24];
+  strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local);
+  out += text;
+}
+}  // namespace
 
 String HistoryStore::jsonLineToCsv(const String& line) {
   if (!validLine(line)) return "";
   String type = jsonStringField(line, "record");
   if (type.length() == 0) type = "activity";
-  String csv = type + "," + String(jsonIntField(line, "sessionId")) + ",";
+  String csv;
+  csv.reserve(200);
+  csv = type;
+  csv += ',';
+  csv += String(jsonIntField(line, "sessionId"));
+  csv += ',';
   if (type == "activity") {
     const int64_t legacyId = jsonIntField(line, "id");
     csv += String(jsonIntField(line, "activityId", legacyId));
   }
-  csv += ",";
-  csv += csvEscape(jsonStringField(line, "name")) + ",";
+  csv += ',';
+  csv += csvEscape(jsonStringField(line, "name"));
+  csv += ',';
   if (type == "activity") csv += String(jsonIntField(line, "side"));
-  csv += ",";
-  csv += int64Text(jsonIntField(line, "start")) + ",";
-  csv += int64Text(jsonIntField(line, "end")) + ",";
-  csv += int64Text(jsonIntField(line, "duration")) + ",";
-  csv += jsonStringField(line, "kind") + ",";
-  csv += jsonStringField(line, "mode") + ",";
-  csv += jsonStringField(line, "status") + "\r\n";
+  csv += ',';
+  const int64_t start = jsonIntField(line, "start");
+  const int64_t end = jsonIntField(line, "end");
+  const int64_t duration = jsonIntField(line, "duration");
+  csv += int64Text(start);
+  csv += ',';
+  csv += int64Text(end);
+  csv += ',';
+  csv += int64Text(duration);
+  csv += ',';
+  csv += jsonStringField(line, "kind");
+  csv += ',';
+  csv += jsonStringField(line, "mode");
+  csv += ',';
+  csv += jsonStringField(line, "status");
+  csv += ',';
+  appendLocalTime(csv, start);
+  csv += ',';
+  appendLocalTime(csv, end);
+  csv += ',';
+  csv += String(static_cast<double>(duration) / 3600.0, 2);
+  csv += "\r\n";
   return csv;
+}
+
+namespace {
+const char* const CHECKPOINT_NAMESPACE = "pomockpt";
+const char* const CHECKPOINT_KEY = "open";
+}  // namespace
+
+bool HistoryStore::saveCheckpoint(const TimerCheckpoint& checkpoint) {
+  Preferences prefs;
+  if (!prefs.begin(CHECKPOINT_NAMESPACE, false)) return false;
+  const size_t written = prefs.putBytes(CHECKPOINT_KEY, &checkpoint, sizeof(checkpoint));
+  prefs.end();
+  return written == sizeof(checkpoint);
+}
+
+bool HistoryStore::loadCheckpoint(TimerCheckpoint& checkpoint) {
+  Preferences prefs;
+  if (!prefs.begin(CHECKPOINT_NAMESPACE, true)) return false;
+  const bool found = prefs.getBytesLength(CHECKPOINT_KEY) == sizeof(checkpoint) &&
+                     prefs.getBytes(CHECKPOINT_KEY, &checkpoint, sizeof(checkpoint)) ==
+                         sizeof(checkpoint);
+  prefs.end();
+  return found && checkpoint.magic == TIMER_CHECKPOINT_MAGIC &&
+         checkpoint.focusSessionId != 0;
+}
+
+void HistoryStore::clearCheckpoint() {
+  Preferences prefs;
+  if (!prefs.begin(CHECKPOINT_NAMESPACE, false)) return;
+  if (prefs.isKey(CHECKPOINT_KEY)) prefs.remove(CHECKPOINT_KEY);
+  prefs.end();
+}
+
+bool HistoryStore::recoverCheckpoint() {
+  TimerCheckpoint checkpoint{};
+  if (!loadCheckpoint(checkpoint)) return false;
+  checkpoint.activityName[sizeof(checkpoint.activityName) - 1] = '\0';
+  if (checkpoint.timerValid && checkpoint.trackedMs >= 1000UL) {
+    SessionRecord record{};
+    record.focusSessionId = checkpoint.focusSessionId;
+    record.id = checkpoint.side;
+    strlcpy(record.activityName, checkpoint.activityName, sizeof(record.activityName));
+    record.side = checkpoint.side;
+    record.startTimestamp = checkpoint.timerStartTimestamp;
+    record.endTimestamp = checkpoint.savedAt;
+    record.durationSeconds = checkpoint.trackedMs / 1000UL;
+    record.kind = checkpoint.kind;
+    record.pomodoro = checkpoint.pomodoro;
+    record.completed = false;
+    if (!append(record)) Serial.println("[history] could not write the recovered timer");
+  }
+  FocusSessionRecord session{};
+  session.id = checkpoint.focusSessionId;
+  session.startTimestamp = checkpoint.focusStartTimestamp;
+  session.endTimestamp = checkpoint.savedAt;
+  session.durationSeconds = checkpoint.focusElapsedSeconds;
+  session.automatic = true;
+  if (!appendFocusSession(session)) {
+    Serial.println("[history] could not write the recovered session");
+  }
+  clearCheckpoint();
+  Serial.printf("[history] recovered an open session id=%lu tracked=%lu s\n",
+                static_cast<unsigned long>(checkpoint.focusSessionId),
+                static_cast<unsigned long>(checkpoint.timerValid
+                                               ? checkpoint.trackedMs / 1000UL
+                                               : 0UL));
+  return true;
 }

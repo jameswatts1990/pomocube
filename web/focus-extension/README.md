@@ -1,7 +1,8 @@
 # Pomo Cube focus lock
 
-A small browser extension that watches your cube and blocks distracting sites
-while a work timer is running. The cube stays the single source of truth for
+A small browser extension that watches your cube, blocks distracting sites
+while a work timer is running, and tells you on the desktop when a Pomodoro or a
+break is over. The cube stays the single source of truth for
 "am I focusing"; this is one consumer of that truth. When the timer ends,
 pauses, or the session closes, the sites come back on their own.
 
@@ -14,13 +15,21 @@ The cube's firmware serves a small read-only endpoint:
 ```
 GET http://pomocube.local/focus.json?token=…
 { "focus": true, "active": true, "timing": true, "paused": false,
-  "break": false, "kind": "pomodoro", "endsInSec": 1200, "activity": "Deep work" }
+  "break": false, "kind": "pomodoro", "phase": "running", "endsInSec": 1200,
+  "activity": "Deep work" }
 ```
 
 `focus` is `true` only while a work timer is genuinely running — not paused, not
 on a break. The extension polls this every interval and, while `focus` is true,
 installs `declarativeNetRequest` rules that redirect your blocklist to a calm
 pause page. When it goes false, the rules come off.
+
+`phase` says what the cube is waiting on: `idle`, `starting`, `running`,
+`paused`, `complete` (a Pomodoro has finished and the glass is asking what
+next), `breakOver`, or `waiting`. The extension raises a desktop notice when it
+changes to `complete` or `breakOver`, and sets a one-shot alarm for the moment
+a running countdown is due to end, so the notice lands with the cube rather than
+a poll later.
 
 Polling, not pushing, because the cube's HTTP server can't hold a live push open
 to every watcher. A Manifest V3 service worker sleeps after ~30 s, so the
@@ -30,7 +39,7 @@ route, and fine for keeping you off Reddit.
 
 ## Install
 
-1. In the cube dashboard, open **Config → Focus link** and press **Copy**.
+1. In the cube's web app, open **Device**, find the **Focus link** card and press **Copy**.
 2. In Chrome or Edge, go to `chrome://extensions`, turn on **Developer mode**,
    choose **Load unpacked**, and select this `focus-extension` folder.
 3. Open the extension's options (the toolbar icon, or the Extensions menu).
@@ -48,6 +57,8 @@ can't), paste the numeric-address version of the link shown on the same card.
 - **Keep blocking during breaks** — off by default; a break is time the cube
   hands back.
 - **Check every N seconds** — floored at ~30 s by the browser.
+- **Tell me when a Pomodoro or a break is over** — on by default. A desktop
+  notice, once per change, never for the state the browser found the cube in.
 - **If the cube can't be reached, leave sites open** — on by default. With it
   off, an asleep or off-network cube keeps the last block in place until it
   answers again. A cube that answers but *refuses the token* never blocks, either
@@ -57,16 +68,52 @@ can't), paste the numeric-address version of the link shown on the same card.
 
 - `declarativeNetRequest` — to redirect blocked sites without reading page content.
 - `storage`, `alarms` — settings and the poll schedule.
+- `notifications` — the Pomodoro-complete and break-over notices.
 - Host access is **optional** and requested at Save for exactly the cube's
   address and the sites you list, nothing more. Redirecting a site to the pause
   page requires host access to that site; that is the only reason it is asked.
 
 ## Limits
 
-- Governs **this browser only** — not other apps, other browsers, or your phone
-  (for the phone, see the Shortcuts/Tasker recipes in the project docs).
-- Up to ~30–60 s of latency after a timer starts or ends, per the alarm floor.
+- Governs **this browser only** — not other apps, other browsers, or your phone.
+  For the phone, see **Phone recipes** below.
+- Up to ~30–60 s of latency after a timer starts, per the alarm floor. The end
+  of a countdown is caught on time by its own alarm.
+- Managed work laptops often refuse extensions loaded with **Load unpacked**.
+  Until the extension is published to a store, ask IT to allow it by its ID, or
+  use it on a personal machine.
 - Two clicks disable it. That is intended.
+
+## Phone recipes
+
+The phone is the distraction most people actually need held off, and no
+extension reaches it. Both recipes read the same `/focus.json` link. They need
+the phone on the same network as the cube, and the numeric-address form of the
+link if your phone cannot resolve `pomocube.local` (most Android phones cannot).
+
+### Android (Tasker)
+
+1. **Profile → Time**: from 00:00 to 23:59, repeat every 2 minutes.
+2. **Task**: *Net → HTTP Request*, method GET, URL your focus link, timeout 5 s.
+3. *If* `%http_data` matches `*"focus":true*`: *Audio → Do Not Disturb*, mode
+   *Priority* (or *Alarms only*).
+4. *Else*: *Do Not Disturb*, mode *Allow all*.
+
+Two minutes is a reasonable trade: each request is a few hundred bytes, and the
+cube's endpoint never wakes it from sleep or touches its storage.
+
+### iPhone (Shortcuts)
+
+iOS does not let a shortcut poll a local address in the background, so the
+iPhone version is started by you rather than by the cube:
+
+1. New shortcut, *Get Contents of URL*: your focus link.
+2. *Get Dictionary Value* `focus`, and *Get Dictionary Value* `endsInSec`.
+3. *If* `focus` is true: *Set Focus*, Do Not Disturb, **On until** *Adjust
+   Date* (current date plus `endsInSec` seconds). *Otherwise*: *Show Alert* "The
+   cube is not timing anything".
+4. Add it to the home screen, or to the action button, and run it as you turn the
+   cube. The Focus lifts itself when the Pomodoro is due to end.
 
 ## Surfaces in step
 

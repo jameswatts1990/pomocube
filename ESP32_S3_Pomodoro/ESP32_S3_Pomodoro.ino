@@ -30,6 +30,10 @@ void setup() {
 
   if (!historyStore.begin()) {
     Serial.println("[boot] history storage unavailable");
+  } else {
+    // A session left open by a flat battery, a crash or Restart is closed now,
+    // before anything can start another one.
+    historyStore.recoverCheckpoint();
   }
 
   connectivity.begin(configStore, historyStore, boardHardware);

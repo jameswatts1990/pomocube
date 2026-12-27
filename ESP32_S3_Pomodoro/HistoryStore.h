@@ -75,6 +75,16 @@ class HistoryStore {
   bool begin();
   bool append(const SessionRecord& record);
   bool appendFocusSession(const FocusSessionRecord& record);
+  // The running timer's checkpoint. Kept in NVS rather than in the history
+  // files: it is rewritten once a minute, which NVS wear-levels across its
+  // pages, and it must never be read as a record by any history view.
+  bool saveCheckpoint(const TimerCheckpoint& checkpoint);
+  bool loadCheckpoint(TimerCheckpoint& checkpoint);
+  void clearCheckpoint();
+  // Closes a checkpoint left by a previous boot: the timer as interrupted and
+  // the session as ended automatically, both at the moment it was saved.
+  // Returns whether anything was recovered.
+  bool recoverCheckpoint();
   // Drops lines that fail their CRC, and nothing else. There is no age limit:
   // records are kept until the owner deletes them or the partition fills, which
   // is why this no longer needs the clock.

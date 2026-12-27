@@ -737,7 +737,7 @@ void AppController::discardProvisional() {
   pendingSide_ = 0;
 }
 
-void AppController::finishSession(bool completed) {
+void AppController::finishSession(bool completed, bool switched) {
   if (!session_.valid) return;
   if (!session_.established &&
       session_.trackedMs < config_->data().provisionalSeconds * 1000UL) {
@@ -756,8 +756,12 @@ void AppController::finishSession(bool completed) {
   record.kind = session_.kind;
   record.pomodoro = session_.pomodoro;
   record.completed = completed;
+  record.switched = switched && !completed;
   if (!history_->append(record)) Serial.println("[history] failed to append timer");
   session_ = RuntimeSession{};
+  // The record is on flash, so the checkpoint may no longer carry the timer: a
+  // reset in the next minute would otherwise write it a second time.
+  if (checkpointHeld_) writeCheckpoint(lastLoopAt_);
 }
 
 // Takes the loop's now rather than reading millis(): this runs from inside
@@ -794,6 +798,8 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   if (!history_->appendFocusSession(record)) {
     Serial.println("[history] failed to append focus session");
   }
+  history_->clearCheckpoint();
+  checkpointHeld_ = false;
   Serial.printf("[session] %s id=%lu duration=%lu sec\n",
                 automatic ? "auto-ended" : "ended",
                 static_cast<unsigned long>(focusSessionId_),
@@ -809,6 +815,83 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   resetLifeSupport(now);
   lastInteractionAt_ = now;
   changeState(DeviceState::ClockStandby);
+}
+
+// Saves the open session and its established timer. A provisional timer is not
+// included: it has not earned a place in history, and recovery may not grant it
+// one that a cube left alone would have refused.
+void AppController::writeCheckpoint(uint32_t now) {
+  TimerCheckpoint checkpoint{};
+  checkpoint.magic = TIMER_CHECKPOINT_MAGIC;
+  checkpoint.focusSessionId = focusSessionId_;
+  checkpoint.focusStartTimestamp = focusSessionStartTimestamp_;
+  checkpoint.focusElapsedSeconds = (now - focusSessionStartedAt_) / 1000UL;
+  checkpoint.savedAt = connectivity_->timeValid() ? time(nullptr) : 0;
+  checkpoint.timerValid = session_.valid && session_.established;
+  if (checkpoint.timerValid) {
+    checkpoint.kind = session_.kind;
+    checkpoint.pomodoro = session_.pomodoro;
+    checkpoint.side = session_.side;
+    strlcpy(checkpoint.activityName, session_.name, sizeof(checkpoint.activityName));
+    checkpoint.timerStartTimestamp = session_.startTimestamp;
+    checkpoint.trackedMs = session_.trackedMs;
+  }
+  if (history_->saveCheckpoint(checkpoint)) {
+    checkpointHeld_ = true;
+  } else {
+    Serial.println("[history] checkpoint not saved");
+  }
+  lastCheckpointAt_ = now;
+}
+
+// Once a minute while a session is open. A minute is the most a reset can cost,
+// and at that rate NVS wear-levelling puts the partition's endurance far beyond
+// the life of the cell.
+void AppController::updateCheckpoint(uint32_t now) {
+  if (!focusSessionActive_) return;
+  if (!checkpointHeld_ || elapsedMs(now, lastCheckpointAt_, CHECKPOINT_INTERVAL_MS)) {
+    writeCheckpoint(now);
+  }
+}
+
+// The word /live and /focus.json carry for what the cube is waiting on. Read
+// from the state behind any overlay - the glance, the end question, a reminder -
+// because those stand in front of a timer without changing what it is doing.
+const char* AppController::livePhase() const {
+  if (!focusSessionActive_) return "idle";
+  switch (effectiveState()) {
+    case DeviceState::ProvisionalActivity: return "starting";
+    case DeviceState::ActivePomodoro:
+    case DeviceState::ActiveOpenEndedTimer:
+    case DeviceState::ActiveBreak: return "running";
+    case DeviceState::ManualPaused:
+    case DeviceState::MovingPaused: return "paused";
+    case DeviceState::PomodoroComplete: return "complete";
+    case DeviceState::BreakComplete: return "breakOver";
+    default: return "waiting";
+  }
+}
+
+bool AppController::batteryLowNow() const {
+  const BatteryReading& battery = hardware_->battery();
+  return batteryLow(battery.millivolts, battery.percent, battery.charging);
+}
+
+// A cell about to brown out takes the running timer with it. Closing the session
+// while there is still charge to write it is better than leaving it to the
+// checkpoint, which can only vouch for the last whole minute.
+void AppController::updateBatteryGuard(uint32_t now) {
+  const BatteryReading& battery = hardware_->battery();
+  const bool critical = batteryCritical(battery.millivolts, battery.charging);
+  if (!critical) {
+    batteryCriticalHandled_ = false;
+    return;
+  }
+  if (batteryCriticalHandled_ || !focusSessionActive_) return;
+  batteryCriticalHandled_ = true;
+  Serial.printf("[battery] %u mV: closing the session before the cell gives out\n",
+                battery.millivolts);
+  endFocusSession(now, true);
 }
 
 void AppController::updateFocusSession(uint32_t now) {
@@ -930,9 +1013,10 @@ void AppController::endPausedTimer() {
 void AppController::startOfferedSide(uint32_t now) {
   const uint8_t side = startOfferSide();
   if (side == 0) return;
-  // Interrupted, not completed: a countdown stopped short of its target never
-  // reached it. The same reading endPausedTimer() takes, for the same reason.
-  finishSession(false);
+  // Not completed: a countdown stopped short of its target never reached it.
+  // Recorded as switched rather than interrupted, because a change of activity
+  // is the owner moving on, not giving up.
+  finishSession(false, true);
   pausedHadSession_ = false;
   decisionRequired_ = false;
   // The re-arm resumeSession() and startExtension() both document. Movement is
@@ -1897,6 +1981,9 @@ void AppController::activateMenuItem(uint32_t now) {
     // 4, 5, 6, 8, 9 and 10 are readouts. menuDetail() is already showing them,
     // so a press has nothing left to do.
     case 11:
+      // Closed properly rather than left to the checkpoint, which could only
+      // vouch for the last whole minute of the timer.
+      endFocusSession(now, false);
       ESP.restart();
       break;
     default:
@@ -2345,6 +2432,19 @@ void AppController::drawStorageMark(int16_t cx, int16_t cy) {
   d->fillRect(cx - 1, cy + 6, 3, 2, ground);
 }
 
+// A flat battery: an outline with a nub and one short bar of charge, in the
+// danger register the storage mark uses. A symbol rather than a sentence for the
+// reason the storage mark is one - it is a state the face carries until the
+// cube is plugged in, and a line of text that stays that long is a nag.
+void AppController::drawBatteryMark(int16_t cx, int16_t cy) {
+  Arduino_GFX* d = hardware_->display();
+  const uint16_t ink = theme().dangerText;
+  d->drawRoundRect(cx - 11, cy - 6, 20, 12, 2, ink);
+  d->drawRoundRect(cx - 10, cy - 5, 18, 10, 2, ink);
+  d->fillRect(cx + 9, cy - 3, 3, 6, ink);
+  d->fillRect(cx - 8, cy - 3, 4, 6, ink);
+}
+
 // The sun: eight rays off a small core. Theme.h carries the note on why these
 // numbers rather than proportional ones.
 void AppController::drawSunMark(int16_t cx, int16_t cy, uint16_t colour) {
@@ -2756,7 +2856,14 @@ void AppController::renderClock(bool dimmed) {
   // mark - a warning silently clipped by the one screen that raises it. At 212
   // it is 92 px below the centre against the status dot's 94 above, so the pair
   // it is meant to answer is nearer true than it was.
-  if (standbyStorageWarning_ && !dimmed) drawStorageMark(T_CENTRE, 212);
+  // The battery mark shares the storage mark's row, and the pair sit either side
+  // of the centre when both are up. Unlike the storage mark it stays on the dim
+  // face: a cube left overnight on 1% is the one most likely to be flat by the
+  // morning, and the dim face is the one it is showing.
+  const bool batteryMark = batteryLowNow();
+  const bool storageMark = standbyStorageWarning_ && !dimmed;
+  if (storageMark) drawStorageMark(batteryMark ? T_CENTRE - 16 : T_CENTRE, 212);
+  if (batteryMark) drawBatteryMark(storageMark ? T_CENTRE + 18 : T_CENTRE, 212);
 
   // No PIN here. DESIGN.md 13 lists what this face carries - time, date, the
   // status dot, Start Session and the day's two figures - and a credential
@@ -2994,10 +3101,17 @@ void AppController::renderTimer(uint32_t now) {
   // A timer moved within its first ten seconds is discarded rather than saved,
   // so until it has earned its place it says so: the eyebrow reads Starting
   // where it will read Pomodoro, Break or Open timer.
-  centredEyebrow(!session_.established ? "Starting" :
-                     (session_.kind == SessionKind::Break ? "Break" :
-                     (session_.pomodoro ? "Pomodoro" : "Open timer")),
-                 148, T_MUTED_ON_INK, T_SAFE_R_RING);
+  // A low cell takes the eyebrow row, the one line on this face that only
+  // labels what is already visible. A timer face is the one the owner leaves
+  // running for half an hour at a time, so it is where the warning has to be.
+  if (batteryLowNow() && session_.established) {
+    centredEyebrow("Battery low", 148, T_CORAL, T_SAFE_R_RING);
+  } else {
+    centredEyebrow(!session_.established ? "Starting" :
+                       (session_.kind == SessionKind::Break ? "Break" :
+                       (session_.pomodoro ? "Pomodoro" : "Open timer")),
+                   148, T_MUTED_ON_INK, T_SAFE_R_RING);
+  }
   // Until this boot's owner has used both rim gestures, the first row takes
   // turns teaching them, four seconds each, and then goes back to saying only
   // what a tap does. The running face is the one place the gestures work, so it
@@ -3641,6 +3755,8 @@ void AppController::loop(uint32_t now) {
   // back rather than covering the prompt.
   updateLifeSupport(now);
   updateFocusSession(now);
+  updateBatteryGuard(now);
+  updateCheckpoint(now);
   updateCalibrationLink(now);
 
   if (state_ == DeviceState::BootSetup && config_->isSetupComplete() &&
@@ -3701,6 +3817,7 @@ void AppController::loop(uint32_t now) {
     live.paused = state_ == DeviceState::ManualPaused ||
                   state_ == DeviceState::MovingPaused;
     live.onBreak = session_.valid && session_.kind == SessionKind::Break;
+    live.phase = livePhase();
     live.countdown = session_.valid && session_.targetMs > 0;
     live.pomodoro = session_.valid && session_.pomodoro;
     // Sent whether or not the timer is moving. This used to zero unless timing

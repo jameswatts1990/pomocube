@@ -33,6 +33,12 @@ struct LiveTimer {
   // panel is a second display, and it may not describe controls the glass has
   // stopped drawing.
   String offer;
+  // What the cube is waiting on, in one word a consumer can switch on: idle,
+  // starting, running, paused, complete, breakOver or waiting. The flags above
+  // cannot say "a Pomodoro has just finished" - the timer is no longer timing
+  // and nothing is paused - and that is the one moment the owner most needs to
+  // hear about away from the glass.
+  const char* phase = "idle";
 };
 
 // The outcome of actually trying the credentials the owner typed, rather than
@@ -297,6 +303,9 @@ class Connectivity {
   // The stylesheet, out of the page and cached for the life of the firmware
   // version. Unauthenticated by design - see the definition.
   void handleStylesheet();
+  void handleIcon();
+  void handleClock();
+  void handleWebManifest();
   // Takes the request path rather than reading it back off the server:
   // pageHead() already has it, WebServer::uri() is not const, and passing it
   // keeps the "which tab am I on" decision in one place.

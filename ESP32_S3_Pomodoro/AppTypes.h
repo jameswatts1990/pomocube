@@ -318,7 +318,34 @@ struct SessionRecord {
   SessionKind kind;
   bool pomodoro;
   bool completed;
+  // Closed because the owner turned to another activity, rather than stopped.
+  // Still not completed - a countdown switched away from never reached its
+  // target - but a timesheet should not read a change of client as a failure.
+  bool switched;
 };
+
+// The open focus session and the timer inside it, as they stood at the last
+// checkpoint. A timer is otherwise written only when it closes, so a flat
+// battery, a brown-out, a watchdog reset or Restart lost the whole of a running
+// timer and its session with no record at all. Boot closes whatever this holds
+// as interrupted, at the moment it was last saved: what the cube cannot vouch
+// for after that moment is not counted.
+struct TimerCheckpoint {
+  uint32_t magic;
+  uint32_t focusSessionId;
+  time_t focusStartTimestamp;
+  uint32_t focusElapsedSeconds;
+  time_t savedAt;
+  bool timerValid;
+  SessionKind kind;
+  bool pomodoro;
+  uint8_t side;
+  char activityName[25];
+  time_t timerStartTimestamp;
+  uint32_t trackedMs;
+};
+
+constexpr uint32_t TIMER_CHECKPOINT_MAGIC = 0x504B4331;  // "PKC1"
 
 struct FocusSessionRecord {
   uint32_t id;

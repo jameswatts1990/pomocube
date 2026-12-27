@@ -1949,6 +1949,41 @@ inline bool batteryChargeStep(BatteryChargeState& state,
   return state.charging;
 }
 
+// When the glass warns, and when the cube closes a session on its own. Both read
+// nothing below 2500 mV as a reading at all: a cube on USB with no cell, or one
+// whose gauge has not sampled yet, reports a figure that means "unknown", and a
+// warning on every such cube would be noise the owner learns to ignore.
+//
+// 3450 mV is where the discharge curve has under five per cent left and the cell
+// starts to fall away under the radio's transmit peaks; closing the session
+// there leaves charge to write it, which a brown-out a few minutes later would
+// not.
+// A clock offered by a browser, accepted only while the cube has no time of its
+// own (see Connectivity::handleClock). Bounded so that a page with a wildly
+// wrong clock - or a hostile one - cannot stamp history with a year nobody
+// lived: anything before this firmware existed or past 2100 is refused.
+constexpr int64_t BROWSER_CLOCK_EARLIEST = 1767225600;  // 2026-01-01T00:00:00Z
+constexpr int64_t BROWSER_CLOCK_LATEST = 4102444800;    // 2100-01-01T00:00:00Z
+
+constexpr bool browserClockAcceptable(int64_t epochSeconds) {
+  return epochSeconds >= BROWSER_CLOCK_EARLIEST && epochSeconds < BROWSER_CLOCK_LATEST;
+}
+
+constexpr uint16_t BATTERY_READING_FLOOR_MV = 2500;
+constexpr uint8_t BATTERY_LOW_PERCENT = 20;
+constexpr uint16_t BATTERY_CRITICAL_MV = 3450;
+constexpr uint32_t CHECKPOINT_INTERVAL_MS = 60000UL;
+
+constexpr bool batteryLow(uint16_t millivolts, uint8_t percent, bool charging) {
+  return !charging && millivolts >= BATTERY_READING_FLOOR_MV &&
+         percent <= BATTERY_LOW_PERCENT;
+}
+
+constexpr bool batteryCritical(uint16_t millivolts, bool charging) {
+  return !charging && millivolts >= BATTERY_READING_FLOOR_MV &&
+         millivolts <= BATTERY_CRITICAL_MV;
+}
+
 // The figure the owner sees. Charge does not come back on its own, so while the
 // cube is discharging the number is held non-increasing: the filter can still
 // wander a point either way, and a gauge that ticks back up is one nobody

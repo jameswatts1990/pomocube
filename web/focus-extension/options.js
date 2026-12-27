@@ -7,6 +7,7 @@ const DEFAULTS = {
   blockDuringBreaks: false,
   intervalSec: 30,
   failOpen: true,
+  notify: true,
 };
 
 const el = (id) => document.getElementById(id);
@@ -30,6 +31,7 @@ function load() {
     el('blockDuringBreaks').checked = Boolean(s.blockDuringBreaks);
     el('intervalSec').value = s.intervalSec || 30;
     el('failOpen').checked = s.failOpen !== false;
+    el('notify').checked = s.notify !== false;
   });
   refreshStatus();
 }
@@ -92,6 +94,7 @@ function save() {
     blockDuringBreaks: el('blockDuringBreaks').checked,
     intervalSec: Math.max(15, Math.min(600, Number(el('intervalSec').value) || 30)),
     failOpen: el('failOpen').checked,
+    notify: el('notify').checked,
   };
 
   let parsed;

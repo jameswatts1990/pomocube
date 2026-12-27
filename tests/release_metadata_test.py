@@ -1,4 +1,5 @@
 import json
+import sys
 import pathlib
 import re
 
@@ -29,17 +30,66 @@ assert manifest.get("new_install_prompt_erase") is True, "First installs must pr
 # Web Tools skip the wait entirely.
 assert manifest.get("new_install_improv_wait_time") == 0, "The cube has no Improv Serial to wait for"
 assert manifest["builds"][0]["chipFamily"] == "ESP32-S3"
-assert manifest["builds"][0]["parts"][0]["offset"] == 0
+
+# The parts the browser writes, at the offsets it writes them. These used to be
+# one merged image at 0x0, and the merged image is padded to the full 16 MB:
+# flashing it wrote 0xFF over NVS and the history partition on every update,
+# whatever the owner ticked. So no part may reach a data partition, and the
+# partition table they are checked against is the one the sketch builds with.
+parts = manifest["builds"][0]["parts"]
+offsets = {part["path"]: part["offset"] for part in parts}
+assert offsets == {
+    "firmware/bootloader.bin": 0x0,
+    "firmware/partitions.bin": 0x8000,
+    "firmware/boot_app0.bin": 0xE000,
+    "firmware/PomoCube-esp32s3.bin": 0x10000,
+}, f"Unexpected installer parts: {offsets}"
+
+table = {}
+for line in (ROOT / "ESP32_S3_Pomodoro" / "partitions.csv").read_text(encoding="utf-8").splitlines():
+    line = line.split("#", 1)[0].strip()
+    if not line:
+        continue
+    name, kind, subtype, offset, size = [field.strip() for field in line.split(",")[:5]]
+    table[name] = (kind, subtype, int(offset, 0), int(size, 0))
+assert table["nvs"][2] == 0x9000, "NVS must stay at 0x9000 or every stored configuration is lost on update"
+assert table["app0"][2] == 0x10000, "The installer writes the app at 0x10000"
+assert table["app1"][1] == "ota_1", "The second app slot keeps future over-the-air updates possible"
+end = 0
+for name, (_, _, offset, size) in sorted(table.items(), key=lambda item: item[1][2]):
+    assert offset >= end, f"Partition {name} overlaps the one before it"
+    end = offset + size
+assert end <= 16 * 1024 * 1024, "The partition table runs past the 16 MB flash"
+data = [(offset, offset + size) for kind, _, offset, size in table.values() if kind == "data"
+        and offset > 0xE000 + 0x2000 - 1]
+for path, offset in offsets.items():
+    if path.endswith("PomoCube-esp32s3.bin"):
+        limit = table["app0"][2] + table["app0"][3]
+        for start, stop in data:
+            assert not (offset < stop and limit > start), f"{path} could reach a data partition"
+nvs_start, nvs_stop = table["nvs"][2], table["nvs"][2] + table["nvs"][3]
+assert offsets["firmware/partitions.bin"] + 0x1000 <= nvs_start, "The partition table part overlaps NVS"
+assert offsets["firmware/boot_app0.bin"] >= nvs_stop, "boot_app0 overlaps NVS"
 
 # The image's name lives in two places that never see each other: the manifest
 # the browser reads, and the workflow step that copies the build output into the
 # published site. Renaming one leaves a page that installs a 404 - and a 404 is
 # served as HTML, so the failure surfaces as an unintelligible flashing error
 # rather than as a missing file.
-binary = manifest["builds"][0]["parts"][0]["path"]
-assert binary == "firmware/PomoCube-esp32s3.bin", "Unexpected firmware path in the browser manifest"
 flasher = (ROOT / ".github" / "workflows" / "web-flasher.yml").read_text(encoding="utf-8")
-assert f"site/{binary}" in flasher, "The flasher workflow does not publish the image the manifest asks for"
+for path in offsets:
+    assert f"site/{path}" in flasher, f"The flasher workflow does not publish {path}"
+assert "merged.bin" not in flasher, "The installer must not publish the padded merged image"
+
+# With --site, the assembled site is checked too: an app image that outgrew its
+# slot would be written straight over the second slot and the history after it.
+if "--site" in sys.argv:
+    site = pathlib.Path(sys.argv[sys.argv.index("--site") + 1])
+    for path in offsets:
+        assert (site / path).is_file(), f"{path} is missing from the assembled site"
+    app_size = (site / "firmware/PomoCube-esp32s3.bin").stat().st_size
+    assert app_size <= table["app0"][3], "The app image is larger than its slot"
+    assert (site / "firmware/partitions.bin").stat().st_size <= 0x1000
 
 # Same failure, one file along: the workflow copies a fixed list of files into
 # the site, so a page that grew a stylesheet or an image would deploy without it.

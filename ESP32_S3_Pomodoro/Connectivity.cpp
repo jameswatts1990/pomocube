@@ -7,6 +7,7 @@
 #include <esp_system.h>
 #include <esp_wifi.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
 
 namespace {
@@ -1418,6 +1419,10 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   html += "<link rel='stylesheet' href='/style.css?v=";
   html += POMO_FIRMWARE_VERSION;
   html += "'>";
+  // The mark, and the manifest that lets a phone keep the dashboard on its home
+  // screen as an app rather than a blank tile. Both are fixed and in flash.
+  html += "<link rel='icon' href='/icon.svg' type='image/svg+xml'>"
+          "<link rel='manifest' href='/app.webmanifest'>";
   // One colour per side, everywhere (DESIGN.md 4) - declared here rather than
   // inlined at each use because HistoryStore renders the session rows and timer
   // lists without ever seeing the configuration. It names a side; the palette
@@ -1427,6 +1432,16 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   // of the palette: they are the owner's settings, they change without the
   // firmware changing, and an immutable file is precisely the wrong place for
   // anything that can move under it.
+  // A cube that has never reached NTP - no home Wi-Fi yet, a campus network it
+  // cannot join, a phone hotspot that was off - has no date, so it hides the
+  // day's figures and stamps history with zero. Any browser that opens a page
+  // has a clock, so it offers it once; the cube accepts only while it has none
+  // of its own, and the page reloads into the figures it can now show.
+  if (!timeValid()) {
+    html += "<script>fetch('/clock',{method:'POST',body:new URLSearchParams("
+            "{t:Math.floor(Date.now()/1000)})}).then(function(r){"
+            "if(r.status===204)location.reload();}).catch(function(){});</script>";
+  }
   html += "<style>:root{--s1:";
   html += colourHex(config_->data().activities[0].colour);
   html += ";--s2:";
@@ -1493,6 +1508,33 @@ void Connectivity::sendSplitPage(int code, const String& title,
   server_.sendContent(headBody);
   server_.sendContent(tailBody);
   server_.sendContent(foot);
+}
+
+// The one mark (DESIGN.md: an ink disc carrying a lime ring open at the top,
+// haloed in translucent lime), drawn rather than loaded.
+static const char ICON_SVG[] PROGMEM =
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
+    "<circle cx='32' cy='32' r='31' fill='#dfff72' fill-opacity='.35'/>"
+    "<circle cx='32' cy='32' r='27' fill='#141916'/>"
+    "<path d='M24.5 14.6A19 19 0 1 0 39.5 14.6' fill='none' stroke='#dfff72' "
+    "stroke-width='6' stroke-linecap='round'/></svg>";
+
+static const char WEB_MANIFEST[] PROGMEM =
+    "{\"name\":\"Pomo Cube\",\"short_name\":\"Pomo\",\"start_url\":\"/\","
+    "\"display\":\"standalone\",\"background_color\":\"#f3f1eb\","
+    "\"theme_color\":\"#141916\",\"icons\":[{\"src\":\"/icon.svg\","
+    "\"sizes\":\"any\",\"type\":\"image/svg+xml\",\"purpose\":\"any\"}]}";
+
+// Both unauthenticated for the stylesheet's reason: they carry no owner data,
+// and the sign-in page asks for them before there is a session.
+void Connectivity::handleIcon() {
+  server_.sendHeader("Cache-Control", "public, max-age=604800");
+  server_.send_P(200, "image/svg+xml", ICON_SVG);
+}
+
+void Connectivity::handleWebManifest() {
+  server_.sendHeader("Cache-Control", "public, max-age=604800");
+  server_.send_P(200, "application/manifest+json", WEB_MANIFEST);
 }
 
 void Connectivity::handleStylesheet() {
@@ -1761,7 +1803,18 @@ void Connectivity::handleDashboard() {
           // at the granularity of the words - about once a minute - rather than
           // once for every second the digits step.
           "function set(node,text){if(node&&node.textContent!==text)node.textContent=text;}"
-          "function paint(){if(!state)return;const s=state;"
+          // The tab carries the timer too, so a dashboard left in a background
+          // tab still says how long is left - and says Done when a Pomodoro
+          // finishes, which is the moment the glass is easiest to miss. A page
+          // served over plain http is not a secure context, so the browser
+          // offers it no notifications; the title is what it has.
+          "const base=document.title;"
+          "function title(s){let t=base;"
+          "if(s.phase==='complete')t='Done \\u00b7 '+s.name;"
+          "else if(s.phase==='breakOver')t='Break over \\u00b7 Pomo';"
+          "else if(s.timing)t=digits(s.seconds)+' \\u00b7 '+(s['break']?'Break':s.name);"
+          "if(document.title!==t)document.title=t;}"
+          "function paint(){if(!state)return;const s=state;title(s);"
           "if(strip){set(strip,sentence(s));"
           "strip.className='cal-live'+(s.timing?' ready':'');return;}"
           "const d=digits(s.seconds);set(clockEl,d);"
@@ -1803,7 +1856,9 @@ void Connectivity::handleDashboard() {
           "last=key;state=s;stale=false;"
           "if(panel)panel.classList.remove('stale');paint();"
           "}catch(e){halt('Lost contact with the cube. Reload to try again.');}"
-          "setTimeout(poll,state&&state.timing?5000:20000);}"
+          // Every second through a countdown's last minute, so the tab says Done
+          // when the glass does rather than up to five seconds after it.
+          "setTimeout(poll,state&&state.timing?(state.countdown&&state.seconds<=60?1000:5000):20000);}"
           // Scrolling is the way out of the dim, and now the main one: hover is
           // not, deliberately, so this is what has to carry it. Turning to the
           // history means scrolling to it, and by the time the panel has left
@@ -4472,7 +4527,25 @@ void Connectivity::handleHelp() {
           "pressing the one already chosen. Missing inwards costs you nothing; "
           "pressing by accident could have stepped the brightness. Reaching "
           "the middle on purpose takes about 3 mm of deliberate "
-          "travel.</p></article></div>";
+          "travel.</p></article>"
+          // Three things the cube does on its own that an owner would otherwise
+          // read as faults: a mark that appears, a session that ends itself, and
+          // a timer found in history after a restart.
+          "<article><b>Battery</b><strong>A small battery means plug in"
+          "</strong><p class='muted'>Below 20% a battery mark appears at the foot of "
+          "the standby face, and a running timer's label "
+          "reads <b>Battery low</b>. Close to empty, the cube ends the session "
+          "itself while it still has the charge to save it.</p></article>"
+          "<article><b>Restarts</b><strong>A running timer is not lost</strong>"
+          "<p class='muted'>The cube notes the timer it is running once a "
+          "minute. If the battery runs out or the cube restarts, the timer is "
+          "saved as stopped early at its last note, so at most a minute goes "
+          "missing.</p></article>"
+          "<article><b>No Wi-Fi yet</b><strong>Any browser sets the clock"
+          "</strong><p class='muted'>Without a network the cube has no date, so "
+          "it cannot count today or your streak. Opening any page of this app, "
+          "even on the cube's own setup network, gives it your device's clock "
+          "until the internet can.</p></article></div>";
 
   // ------------------------------------------------------------ life support
   tail += "<h2>Life support breaks</h2><p class='muted' style='margin:0 0 2px'>"
@@ -4493,13 +4566,15 @@ void Connectivity::handleHelp() {
           "timer is running, and on what - which something on your computer or "
           "phone reads to mute distractions until the timer ends. The cube blocks "
           "nothing itself, so whatever reads it stays easy to switch off. Copy the "
-          "link from <a href='/config'>Settings</a>.</p>";
+          "link from <a href='/status'>Device</a>.</p>";
   tail += "<div class='grid help-facts'>"
           "<article><b>On a computer</b><strong>A browser add-on</strong>"
           "<p class='muted'>Load the <b>web/focus-extension</b> folder unpacked "
           "in Chrome or Edge, paste the link, and list the sites to set aside. "
           "While a work timer runs they step aside to a calm page; when it ends "
-          "they return. It governs that one browser, and only there.</p></article>"
+          "they return. It also puts up a desktop notice when a Pomodoro or a "
+          "break is over, for when the glass is out of your eyeline. It governs "
+          "that one browser, and only there.</p></article>"
           "<article><b>On an iPhone</b><strong>A Shortcut</strong>"
           "<p class='muted'>A Shortcut that fetches the link, reads its "
           "<b>focus</b> value, and turns a Focus mode on or off to match. Tap the "
@@ -5130,7 +5205,9 @@ String Connectivity::liveTimerText(const LiveTimer& live) {
 // every open dashboard, and it must not touch LittleFS. Everything in it was
 // pushed from AppController on the loop that changed it.
 String Connectivity::liveJson() const {
-  String json = "{\"session\":";
+  String json;
+  json.reserve(320);
+  json = "{\"session\":";
   json += live_.sessionActive ? "true" : "false";
   json += ",\"timing\":";
   json += live_.timing ? "true" : "false";
@@ -5142,20 +5219,30 @@ String Connectivity::liveJson() const {
   json += live_.countdown ? "true" : "false";
   json += ",\"pomodoro\":";
   json += live_.pomodoro ? "true" : "false";
-  json += ",\"seconds\":" + String(live_.seconds);
+  json += ",\"phase\":\"";
+  json += live_.phase;
+  json += "\",\"seconds\":";
+  json += String(live_.seconds);
   // The ring's target and colour, so the browser draws the arc from the same
   // two numbers the panel does rather than guessing a scale from the figure.
-  json += ",\"target\":" + String(live_.targetSeconds);
-  json += ",\"colour\":\"" + colourHex(live_.colour) + "\"";
-  json += ",\"kind\":\"" + jsonEscape(liveKindLabel()) + "\"";
-  json += ",\"face\":";
+  json += ",\"target\":";
+  json += String(live_.targetSeconds);
+  json += ",\"colour\":\"";
+  json += colourHex(live_.colour);
+  json += "\",\"kind\":\"";
+  json += jsonEscape(liveKindLabel());
+  json += "\",\"face\":";
   json += liveFaceReady() ? "true" : "false";
-  json += ",\"name\":\"" + jsonEscape(live_.activity) + "\"";
+  json += ",\"name\":\"";
+  json += jsonEscape(live_.activity);
   // Empty unless the glass is asking. The poll's reload key does not include it,
   // so the script repaints the sentence and the hint from this rather than
   // waiting for a page reload that a standing question never triggers.
-  json += ",\"offer\":\"" + jsonEscape(live_.offer) + "\"";
-  json += ",\"clock\":\"" + jsonEscape(timeValid() ? timeText() : String()) + "\"}";
+  json += "\",\"offer\":\"";
+  json += jsonEscape(live_.offer);
+  json += "\",\"clock\":\"";
+  json += jsonEscape(timeValid() ? timeText() : String());
+  json += "\"}";
   return json;
 }
 
@@ -5184,9 +5271,15 @@ String Connectivity::focusJson() const {
   json += live_.paused ? "true" : "false";
   json += ",\"break\":";
   json += live_.onBreak ? "true" : "false";
-  json += ",\"kind\":\"" + String(kind) + "\"";
-  json += ",\"endsInSec\":" + String(endsInSec);
-  json += ",\"activity\":\"" + jsonEscape(live_.activity) + "\"}";
+  json += ",\"kind\":\"";
+  json += kind;
+  json += "\",\"phase\":\"";
+  json += live_.phase;
+  json += "\",\"endsInSec\":";
+  json += String(endsInSec);
+  json += ",\"activity\":\"";
+  json += jsonEscape(live_.activity);
+  json += "\"}";
   return json;
 }
 
@@ -5314,6 +5407,32 @@ void Connectivity::handleLive() {
 // a leaked token is that someone on the LAN learns the owner is heads-down on
 // "Deep Work" - which is the opposite of what the endpoint is trying to help
 // them hide from, and no worse than the strip a signed-in dashboard already shows.
+// Unauthenticated, because the sign-in page and the setup pages are exactly
+// where a cube without a clock is first opened. It can only ever set a clock
+// that is not set: once time is valid - from NTP or from an earlier browser -
+// this refuses, so it cannot be used to move a working clock.
+void Connectivity::handleClock() {
+  server_.sendHeader("Cache-Control", "no-store");
+  if (timeValid()) {
+    server_.send(409, "text/plain", "The clock is already set.");
+    return;
+  }
+  const int64_t offered = atoll(server_.arg("t").c_str());
+  if (!browserClockAcceptable(offered)) {
+    server_.send(400, "text/plain", "That is not a plausible time.");
+    return;
+  }
+  struct timeval tv {};
+  tv.tv_sec = static_cast<time_t>(offered);
+  settimeofday(&tv, nullptr);
+  // configTzTime() is what normally installs the zone, and it has not run on a
+  // cube that never reached NTP - without this the clock would read UTC.
+  setenv("TZ", config_->data().timezone, 1);
+  tzset();
+  Serial.println("[time] clock set from a browser; NTP will correct it when reachable");
+  server_.send(204);
+}
+
 void Connectivity::handleFocusJson() {
   server_.sendHeader("Cache-Control", "no-store");
   if (!focusTokenEquals(server_.arg("token").c_str(),
@@ -5389,7 +5508,12 @@ void Connectivity::configureRoutes() {
   server_.on("/connecttest.txt", HTTP_GET, [this]() { handleCaptiveProbe(); });
   server_.on("/ncsi.txt", HTTP_GET, [this]() { handleCaptiveProbe(); });
   server_.on("/redirect", HTTP_GET, [this]() { handleCaptiveProbe(); });
-  server_.on("/favicon.ico", HTTP_GET, [this]() { server_.send(204); });
+  server_.on("/favicon.ico", HTTP_GET, [this]() {
+    server_.sendHeader("Location", "/icon.svg");
+    server_.send(301);
+  });
+  server_.on("/icon.svg", HTTP_GET, [this]() { handleIcon(); });
+  server_.on("/app.webmanifest", HTTP_GET, [this]() { handleWebManifest(); });
   server_.on("/style.css", HTTP_GET, [this]() { handleStylesheet(); });
   server_.on("/setup", HTTP_GET, [this]() { handleSetup(); });
   server_.on("/wifi-scan", HTTP_GET, [this]() { handleWifiScan(); });
@@ -5420,6 +5544,7 @@ void Connectivity::configureRoutes() {
   server_.on("/logout", HTTP_POST, [this]() { handleLogout(); });
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });
   server_.on("/focus.json", HTTP_GET, [this]() { handleFocusJson(); });
+  server_.on("/clock", HTTP_POST, [this]() { handleClock(); });
   server_.on("/setup/network-check", HTTP_GET, [this]() { handleNetworkCheck(); });
   server_.on("/sync", HTTP_POST, [this]() {
     if (!authenticated()) return requireLogin();

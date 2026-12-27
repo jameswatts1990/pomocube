@@ -1,0 +1,20 @@
+# Pomo Cube partition table. A partitions.csv in the sketch folder takes
+# precedence over the IDE's Partition Scheme menu, so this is the layout every
+# build uses, from Arduino IDE and from CI alike.
+#
+# Why it is not huge_app: changing the partition table later is itself a wipe of
+# whatever it moves, so the layout has to be right before the first unit ships.
+# Two 3 MB app slots keep over-the-air updates possible without another
+# migration; NVS stays at 0x9000 with its old size, so settings, Wi-Fi, PIN and
+# calibration survive the change. huge_app used only 4 MB of the 16 MB flash, so
+# the history partition grows as well, to 2 MB. It is not larger because every
+# history view reads the store, and a page that takes seconds to read is worse
+# than a window that reaches back a few months less.
+#
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x5000
+otadata,  data, ota,      0xe000,   0x2000
+app0,     app,  ota_0,    0x10000,  0x300000
+app1,     app,  ota_1,    0x310000, 0x300000
+spiffs,   data, spiffs,   0x610000, 0x200000
+coredump, data, coredump, 0x810000, 0x10000

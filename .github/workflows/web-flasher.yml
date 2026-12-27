@@ -34,7 +34,7 @@ jobs:
           arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli lib install "GFX Library for Arduino@1.6.7"
           arduino-cli lib install "Adafruit GFX Library@1.12.6"
-      - name: Compile merged installation image
+      - name: Compile firmware
         run: >-
           arduino-cli compile
           --fqbn esp32:esp32:esp32s3:UploadSpeed=115200,USBMode=hwcdc,CDCOnBoot=default,CPUFreq=160,FlashMode=qio,FlashSize=16M,PartitionScheme=huge_app,PSRAM=enabled,DebugLevel=none
@@ -44,7 +44,15 @@ jobs:
         run: |
           mkdir -p site/firmware
           cp web/flash/index.html web/flash/manifest.json site/
-          cp build/ESP32_S3_Pomodoro.ino.merged.bin site/firmware/PomoCube-esp32s3.bin
+          # Four parts at their own offsets rather than the merged image: the
+          # merged image is padded to the whole 16 MB, so flashing it at 0x0
+          # overwrote NVS and the history partition on every update, whether or
+          # not the owner ticked Erase device.
+          cp build/ESP32_S3_Pomodoro.ino.bootloader.bin site/firmware/bootloader.bin
+          cp build/ESP32_S3_Pomodoro.ino.partitions.bin site/firmware/partitions.bin
+          cp "$(arduino-cli config get directories.data)/packages/esp32/hardware/esp32/3.3.11/tools/partitions/boot_app0.bin" site/firmware/boot_app0.bin
+          cp build/ESP32_S3_Pomodoro.ino.bin site/firmware/PomoCube-esp32s3.bin
+          python tests/release_metadata_test.py --site site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -1624,6 +1624,25 @@ int main() {
   }
 
   {
+    // A browser's clock is taken only inside a sane window.
+    assert(browserClockAcceptable(1798000000LL));
+    assert(!browserClockAcceptable(0));
+    assert(!browserClockAcceptable(BROWSER_CLOCK_EARLIEST - 1));
+    assert(!browserClockAcceptable(BROWSER_CLOCK_LATEST));
+    // The low-battery mark and the graceful close. No reading is not a low one,
+    // and a charging cell is never low however it reads.
+    assert(batteryLow(3700, 15, false));
+    assert(!batteryLow(3700, 15, true));
+    assert(!batteryLow(0, 0, false));
+    assert(!batteryLow(3900, 21, false));
+    assert(batteryCritical(3440, false));
+    assert(batteryCritical(BATTERY_CRITICAL_MV, false));
+    assert(!batteryCritical(BATTERY_CRITICAL_MV + 1, false));
+    assert(!batteryCritical(3440, true));
+    assert(!batteryCritical(0, false));
+  }
+
+  {
     // Charging is inferred two ways. A sustained rise off the running minimum:
     assert(batteryChargingInferred(3920, 3890, BATTERY_CHARGE_RISE_MS));
     // ...but not one that has not been held long enough,

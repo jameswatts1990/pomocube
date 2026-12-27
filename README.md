@@ -21,7 +21,9 @@ LittleFS. PlatformIO is not used.
   completion prompt with **Start break** and **+5 minutes**, custom break entry,
   a swipe-down clock glance over a running timer, a swipe-up end-session
   confirmation, and long-press device menu
-- Append-only CRC-protected session history with boot repair and 90-day pruning
+- Append-only CRC-protected session history with boot repair, no age limit
+  (the oldest records go only when the store is full), and a once-a-minute
+  checkpoint of the running timer so a flat battery or a restart cannot lose it
 - Local dashboard with a live strip showing what the cube is doing right now,
   the day's sessions opening onto the timers inside them, daily targets as
   filling rings, weekly and monthly focus charts, configuration, CSV/JSON
@@ -84,7 +86,7 @@ Boards Manager URLs** if necessary:
 | CPU Frequency | 160MHz (WiFi) |
 | Flash Mode | QIO 80MHz |
 | Flash Size | 16MB (128Mb) |
-| Partition Scheme | Huge APP (3MB No OTA/1MB SPIFFS) |
+| Partition Scheme | Huge APP (3MB No OTA/1MB SPIFFS) - see the note below |
 | PSRAM | QSPI PSRAM (see note below) |
 | Upload Speed | 115200 |
 
@@ -112,13 +114,27 @@ If Serial Monitor at 115200 baud shows nothing, this setting is the first thing
 to change. Confirm the console works before drawing any conclusion from a
 board that appears silent — a dead console and a dead board look identical.
 
-The SPIFFS-labelled data partition is used by LittleFS, and avoids relying on a
-FATFS-only partition. Under the `huge_app` scheme this partition is 896 KB
-(0xE0000), which at roughly 215 bytes per record holds on the order of six
-months of daily use before the oldest sessions start being deleted — see
-**History and storage** below for the arithmetic and what the cube shows. The browser installer flashes a complete USB
-installation image; it does not expose an unauthenticated over-the-air update
-endpoint on the device.
+**The partition table comes from the sketch, not the menu.** `ESP32_S3_Pomodoro/partitions.csv`
+takes precedence over the IDE's Partition Scheme setting; Huge APP is still the
+entry to pick because it sets the 3 MB app size limit the table uses. The table
+keeps NVS where it always was (0x9000), so settings survive, and adds a second
+3 MB app slot so over-the-air updates remain possible later without another
+change of layout - changing a partition table is itself a wipe of whatever it
+moves, so it had to be settled before the first unit shipped. The SPIFFS-labelled
+data partition, used by LittleFS, is 2 MB at 0x610000. That holds well over a
+year of typical use before the oldest sessions start being deleted - see
+**History and storage** below for the arithmetic and what the cube shows.
+
+**Moving to this layout erases history once.** A cube on firmware 0.9.0 or
+earlier keeps its settings, Wi-Fi, PIN and calibration, but its history lived at
+the old partition's address and is not carried across. Export it as JSON from
+**History** first and import it afterwards.
+
+The browser installer writes the bootloader, the partition table, `boot_app0`
+and the app at their own offsets. It used to write one merged image padded to the
+whole 16 MB, which overwrote settings and history on every update whether or not
+**Erase device** was ticked. It does not expose an unauthenticated over-the-air
+update endpoint on the device.
 
 ## Upload
 
@@ -537,9 +553,9 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   a full circle every hour - at 59 minutes it was indistinguishable from the
   solid ring that means "finished".
 - Long-press the display for **End session**, brightness, **Appearance**,
-  **Life support**, network/battery status, time sync, sleep, the
-  **Wi-Fi password** and **Device PIN** on separate entries, security
-  regeneration, About, and Restart. **Appearance** sits beside brightness
+  **Life support**, network/battery status, sleep, the **Wi-Fi password** and
+  **Device PIN** on separate entries, About, and Restart. Restart closes a
+  running session properly before it restarts. **Appearance** sits beside brightness
   because it answers the same question - how the glass should look in the room
   it is in - and a press toggles it, taking effect on that repaint. Its line
   prints a sun and **Light** or a moon and **Dark**, the marks this setting
@@ -803,7 +819,7 @@ laptop can be signed in at once and the fifth login evicts the oldest; the
 cookie carries `Max-Age=2592000` (30 days) and `SameSite=Lax` so a bookmarked
 dashboard survives a browser restart. Tokens are not persisted, so a reboot
 signs every browser out, and regenerating clears all four slots immediately.
-Regeneration happens in the browser only, on the Security page, and is confirmed
+Regeneration happens in the browser only, on the Device page, and is confirmed
 by typing **REGENERATE** in full: replacing two credentials and signing out
 every browser is not something two presses on a screen anyone holding the cube
 can open should be able to do. The page then says where to read the new pair —
@@ -829,14 +845,14 @@ new ones — so the history is a rolling window whose length depends on how much
 you use it, not on a number of days.
 
 A completed timer costs about 215 bytes and a focus-session summary about 145,
-CRC and line ending included. The store is kept below 85% of the 896 KB
+CRC and line ending included. The store is kept below 85% of the 2 MB
 partition, which works out roughly as:
 
 | Daily use | Per day | Window before the oldest go |
 | --- | --- | --- |
-| 4 timers, 4 breaks, 1 session | ~1.8 KB | ~13 months |
-| 8 timers, 8 breaks, 2 sessions | ~3.7 KB | ~6 months |
-| 14 timers, 13 breaks, 3 sessions | ~6.2 KB | ~4 months |
+| 4 timers, 4 breaks, 1 session | ~1.8 KB | ~2.5 years |
+| 8 timers, 8 breaks, 2 sessions | ~3.7 KB | ~15 months |
+| 14 timers, 13 breaks, 3 sessions | ~6.2 KB | ~9 months |
 
 Treat those as approximate: the partition also carries the active file's
 headroom and LittleFS's own overhead.
@@ -905,7 +921,7 @@ something generic. A CSV export moves it too: it cannot be imported, but it is
 still a copy you hold.
 
 **This does not extend how far back the cube can show you.** The store is still
-896 KB. What the cycle buys is control over *which* window lives on the device;
+2 MB. What the cycle buys is control over *which* window lives on the device;
 reading further back than that means reading the export files, not the cube.
 
 ## Versions and configuration migration
@@ -985,9 +1001,12 @@ python .\tests\release_metadata_test.py
 ```
 
 The GitHub Actions workflows under `.github/workflows` run these tests, compile
-the Arduino sketch with pinned ESP32/library releases, build a complete merged
-ESP32-S3 image, publish the static browser flasher from `web/flash`, and attach
-versioned images to `v*` tags. GitHub Pages must be configured to use **GitHub
+the Arduino sketch with pinned ESP32/library releases, publish the static
+browser flasher from `web/flash` with the four parts it writes, and attach two
+images to `v*` tags: `-full.bin`, the merged image for a first installation with
+esptool at 0x0 (it replaces everything), and `-app.bin`, for an update at
+0x10000 that keeps settings and history. `release_metadata_test.py` fails if any
+installer part could reach a data partition. GitHub Pages must be configured to use **GitHub
 Actions** before the installer is published.
 
 `web-flasher.yml` publishes on a push to `main` or to `master`, so a repository
@@ -1013,8 +1032,8 @@ For a local release build, use the Arduino CLI bundled with Arduino IDE:
 .\scripts\build-release.ps1 -ArduinoCli "C:\path\to\arduino-cli.exe"
 ```
 
-The generated `web/flash/firmware/PomoCube-esp32s3.bin` is a complete first-
-install image for ESP Web Tools. The `.ino` sketch and Arduino IDE remain the
+It drops the four installer parts into `web/flash/firmware/` for a local test of
+the installer page. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.
 
 ## Power, and what the gauge can honestly say
