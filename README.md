@@ -18,7 +18,8 @@ LittleFS. PlatformIO is not used.
 - Side 1-4 Pomodoro or open-ended activities; side 5 break selection, with a
   fixed numbering shared by the printed inserts, the prompts, and the code
 - Circular timer UI, progress ring, four display rotations, a breathing
-  completion prompt with **Start break** and **+5 minutes**, custom break entry,
+  completion prompt with **Start break** and **+5 minutes** (or **Keep** for
+  overtime after the bell), custom break entry,
   a swipe-down clock glance over a running timer, a swipe-up end-session
   confirmation, and long-press device menu
 - Append-only CRC-protected session history with boot repair, no age limit
@@ -32,7 +33,8 @@ LittleFS. PlatformIO is not used.
   reminder, drawn from the firmware's own geometry and carrying the owner's own
   side names, colours and thresholds
 - WPA2 captive setup AP with automatic home-Wi-Fi failure recovery
-- Six-digit PIN login and up to four concurrent 30-day browser sessions
+- Six-digit PIN login and up to four concurrent 30-day browser sessions, kept
+  across restarts
 - `pomocube.local` mDNS address, plus `pomocube` as the DHCP client hostname so
   the router can publish a name that works where multicast does not
 - Wi-Fi/NTP with POSIX time zones and daylight-saving rules
@@ -542,7 +544,12 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   for as long as you leave it — offering **Start break** and **+5 minutes**.
   **+5 minutes** runs five more minutes on the same activity instead of taking
   the break and comes back to the same prompt, as often as you like. Time spent
-  looking at the prompt is not tracked against anything. Work never restarts
+  looking at the prompt is not tracked against anything unless you ask: after a
+  minute the lower pill becomes **Keep +Nm**, counting up from the bell, and a
+  press files that time as its own work record - started at the bell, not
+  counted as a Pomodoro or towards the long-break cycle. The count then starts
+  again from the press. Taking the break or turning to another side leaves the
+  overtime unrecorded, and it is capped at 99 minutes. Work never restarts
   automatically after a break.
 - The finished timer is written to history the moment it reaches its target,
   before the prompt appears, so nothing is lost if the cube is reset while it is
@@ -873,11 +880,16 @@ in a tab cannot silently override the sleep setting the way every other page
 does.
 
 The local site uses PIN authentication, HttpOnly session cookies, and escaped
-activity names. Sessions are held in a four-slot RAM ring, so a phone and a
+activity names. Sessions are held in a four-slot ring, so a phone and a
 laptop can be signed in at once and the fifth login evicts the oldest; the
 cookie carries `Max-Age=2592000` (30 days) and `SameSite=Lax` so a bookmarked
-dashboard survives a browser restart. Tokens are not persisted, so a reboot
-signs every browser out, and regenerating clears all four slots immediately.
+dashboard survives a browser restart. The ring is kept in NVS (its own
+`pomosess` namespace, outside the settings schema), so a restart, a flat
+battery or a firmware update no longer signs every browser out. Only a SHA-256
+of each token is stored, salted with the device PIN, so the flash holds nothing
+a browser could present; a session signed in while the clock was set is also
+refused on the device once it is older than 30 days. A new PIN retires every
+stored session, and regenerating clears all four slots immediately.
 Regeneration happens in the browser only, on the Device page, and is confirmed
 by typing **REGENERATE** in full: replacing two credentials and signing out
 every browser is not something two presses on a screen anyone holding the cube

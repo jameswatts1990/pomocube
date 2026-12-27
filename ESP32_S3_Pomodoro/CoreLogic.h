@@ -2055,6 +2055,31 @@ constexpr bool completionFlashing(uint32_t shownForMs) {
          (shownForMs - COMPLETION_CALM_MS) % COMPLETION_FLASH_PERIOD_MS < COMPLETION_FLASH_MS;
 }
 
+// Overtime on a finished Pomodoro. The bell is not always where the work stops:
+// an owner deep in something keeps going, and the completion face sat there
+// for twenty minutes recording none of it. It is still not counted on its own -
+// nobody may be at the desk at all, and time that was not tracked is not
+// counted - so after a minute the quieter pill offers to keep it, and a press
+// is what writes it. Starting the break or turning to another side leaves it
+// behind. Capped, so the pill always fits and a cube left at the prompt
+// overnight cannot be asked to file ten hours.
+constexpr uint32_t OVERTIME_OFFER_MS = 60000UL;
+constexpr uint32_t OVERTIME_MAX_MS = 99UL * 60000UL;
+
+constexpr bool overtimeOffered(uint32_t sinceBell) {
+  return sinceBell >= OVERTIME_OFFER_MS;
+}
+
+constexpr uint32_t overtimeKeptSeconds(uint32_t sinceBell) {
+  return (sinceBell < OVERTIME_MAX_MS ? sinceBell : OVERTIME_MAX_MS) / 1000UL;
+}
+
+inline void overtimeKeepText(uint32_t sinceBell, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  snprintf(out, size, "Keep +%lum",
+           static_cast<unsigned long>(overtimeKeptSeconds(sinceBell) / 60UL));
+}
+
 // Hyperfocus: one unbroken run of work on a single activity. Zero is off.
 constexpr bool hyperfocusDue(uint32_t continuousWorkMs, uint16_t minutes) {
   return minutes > 0 && continuousWorkMs >= static_cast<uint32_t>(minutes) * 60000UL;

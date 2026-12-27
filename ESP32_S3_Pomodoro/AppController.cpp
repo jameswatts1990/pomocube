@@ -116,6 +116,7 @@ constexpr uint8_t HIT_START_SESSION = 24;
 constexpr uint8_t HIT_KEEP_TIMER = 25;
 // The custom break stepper's way back to the presets.
 constexpr uint8_t HIT_CUSTOM_BACK = 26;
+constexpr uint8_t HIT_KEEP_OVERTIME = 27;
 // The menu's twelve segments, as one contiguous run the way the break
 // presets are - HIT_MENU_SEGMENT + the index of the segment, counting
 // clockwise from twelve. Based at 32 rather than 25 so the single-target ids
@@ -749,6 +750,35 @@ void AppController::startBreak(uint16_t minutes, uint32_t now) {
 void AppController::discardProvisional() {
   session_ = RuntimeSession{};
   pendingSide_ = 0;
+}
+
+// Files the time since the bell as its own work record: started at the bell,
+// not a Pomodoro and not completed, so it adds to the day's focus without
+// passing for another finished Pomodoro or touching the long-break count. The
+// face stays where it is with the count started again, because what usually
+// follows is still the break.
+void AppController::keepOvertime(uint32_t now) {
+  const uint32_t seconds = overtimeKeptSeconds(now - overtimeSince_);
+  if (seconds == 0) return;
+  SessionRecord record{};
+  record.focusSessionId = focusSessionId_;
+  record.id = overtimeSide_;
+  strlcpy(record.activityName, overtimeName_, sizeof(record.activityName));
+  record.side = overtimeSide_;
+  record.startTimestamp = overtimeStartTimestamp_;
+  record.endTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
+  record.durationSeconds = seconds;
+  record.kind = SessionKind::Work;
+  record.pomodoro = false;
+  record.completed = false;
+  record.switched = false;
+  if (!history_->append(record)) Serial.println("[history] failed to append overtime");
+  overtimeSince_ = now;
+  overtimeStartTimestamp_ = record.endTimestamp;
+  // Someone pressed the glass, so the unanswered-finish flash has its answer:
+  // the calm two minutes start again rather than lifting the backlight at the
+  // person who just touched it.
+  lastStateChangeAt_ = now;
 }
 
 void AppController::finishSession(bool completed, bool switched) {
@@ -1418,6 +1448,8 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
     // Read before finishSession() clears the session.
     const SessionKind kind = session_.kind;
     const uint16_t colour = session_.colour;
+    overtimeSide_ = session_.side;
+    strlcpy(overtimeName_, session_.name, sizeof(overtimeName_));
     if (kind == SessionKind::Work && session_.countsToCycle &&
         pomodorosSinceLong_ < UINT8_MAX) {
       ++pomodorosSinceLong_;
@@ -1436,6 +1468,8 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
       // millisecond ahead would make the first frame's elapsed time underflow.
       completionShownAt_ = now;
       completionColour_ = colour;
+      overtimeSince_ = now;
+      overtimeStartTimestamp_ = connectivity_->timeValid() ? time(nullptr) : 0;
       changeState(DeviceState::PomodoroComplete);
     }
   }
@@ -1907,6 +1941,9 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         startBreak(activity ? activity->breakMinutes : 5, now);
       } else if (pressed == HIT_ADD_FIVE) {
         startExtension(now);
+      } else if (pressed == HIT_KEEP_OVERTIME) {
+        keepOvertime(now);
+        redraw_ = true;
       }
       break;
     case DeviceState::BreakDurationSelection:
@@ -3573,8 +3610,18 @@ void AppController::renderCompletion(uint32_t now) {
       }
     }
   }
-  drawPill(61, 162, 118, 36, "+5 minutes", Pill::Hairline, HIT_ADD_FIVE,
-           T_MINT, T_SAFE_R_RING);
+  // The quieter pill changes job after a minute: someone who wanted five more
+  // minutes asks at once, and someone still at the prompt a minute later has
+  // either kept working or walked away - Keep is for the first of those.
+  if (overtimeOffered(now - overtimeSince_)) {
+    char keep[16] = {};
+    overtimeKeepText(now - overtimeSince_, keep, sizeof(keep));
+    drawPill(61, 162, 118, 36, keep, Pill::Hairline, HIT_KEEP_OVERTIME,
+             T_MINT, T_SAFE_R_RING);
+  } else {
+    drawPill(61, 162, 118, 36, "+5 minutes", Pill::Hairline, HIT_ADD_FIVE,
+             T_MINT, T_SAFE_R_RING);
+  }
 }
 
 void AppController::renderBreakSelection() {

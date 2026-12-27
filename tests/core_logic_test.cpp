@@ -390,6 +390,19 @@ int main() {
     static_assert(RECOVERY_ATTEMPT_MS < RECOVERY_BACKOFF_MS,
                   "an attempt must end before the next one is due");
 
+    // Overtime is offered after a minute, kept to the second, and capped.
+    assert(!overtimeOffered(OVERTIME_OFFER_MS - 1));
+    assert(overtimeOffered(OVERTIME_OFFER_MS));
+    assert(overtimeKeptSeconds(125000) == 125);
+    assert(overtimeKeptSeconds(OVERTIME_MAX_MS * 4) == OVERTIME_MAX_MS / 1000UL);
+    {
+      char keep[16] = {};
+      overtimeKeepText(12UL * 60000UL + 59000UL, keep, sizeof(keep));
+      assert(strcmp(keep, "Keep +12m") == 0);
+      overtimeKeepText(OVERTIME_MAX_MS * 4, keep, sizeof(keep));
+      assert(strcmp(keep, "Keep +99m") == 0);
+    }
+
     // The week count ignores order and looks only seven days back.
     const uint32_t gappy[] = {600, 0, 600, 600, 30, 600, 600, 600, 600};
     assert(daysWithFocus(gappy, 9) == 5);

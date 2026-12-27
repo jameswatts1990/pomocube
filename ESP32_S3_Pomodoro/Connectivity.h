@@ -138,19 +138,43 @@ class Connectivity {
   BoardHardware* hardware_ = nullptr;
   // A ring of sessions rather than one token, written oldest-first: a phone
   // and a laptop can be signed in at once, and a bookmarked dashboard tab is
-  // no longer evicted by the next login from another device. RAM only, so a
-  // reboot still signs everyone out.
+  // no longer evicted by the next login from another device.
+  //
+  // Kept in NVS, so a restart or a battery swap no longer signs every browser
+  // out - which made the bookmarked dashboard ask for the PIN after every
+  // firmware update. Only a SHA-256 of each token is stored, salted with the
+  // device PIN: whoever reads the flash cannot replay a cookie from it, and a
+  // new PIN (regeneration, a reset to defaults) retires every stored session
+  // without anything having to remember to clear them.
   static constexpr uint8_t SESSION_SLOTS = 4;
   static constexpr uint32_t SESSION_MAX_AGE_SECONDS = 2592000UL;  // 30 days.
+  struct StoredSession {
+    uint8_t hash[32];
+    // Epoch seconds at sign-in, or 0 if the clock was not yet set. A session
+    // with a known age is refused once it outlives the cookie's own Max-Age.
+    uint32_t issued;
+    uint8_t used;
+    uint8_t reserved[3];
+  };
+  struct SessionTable {
+    uint8_t version;
+    uint8_t next;
+    uint8_t reserved[2];
+    StoredSession slots[SESSION_SLOTS];
+  };
 
   String setupSsid_;
-  String sessions_[SESSION_SLOTS];
+  SessionTable sessions_{};
+  void loadSessions();
+  void saveSessions();
+  void hashSession(const String& token, uint8_t out[32]) const;
+  // The slot holding any sid= value in the request's cookie, or -1.
+  int8_t matchSession(const String& cookie) const;
   bool browserSignedIn_ = false;
   // Latched by requireLogin(), which is the one funnel every unauthenticated
   // route passes through, so it records the PIN form reaching a browser rather
   // than any one page's guess at where the owner is.
   bool pinPromptServed_ = false;
-  uint8_t nextSessionSlot_ = 0;
   // Both are in the sketch loop's clock domain, not raw millis(). HTTP
   // handlers run inside Connectivity::loop(now), so millis() read from a
   // handler is strictly AHEAD of the now that AppController::updatePower is

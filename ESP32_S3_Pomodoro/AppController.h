@@ -167,6 +167,14 @@ class AppController {
   // let a colour edited in the browser change the breath halfway through a
   // cycle, on a screen that is describing work already written to history.
   uint16_t completionColour_ = T_MINT;
+  // What the overtime on the completion face belongs to, snapshotted at the
+  // bell for the same reason as the colour. overtimeSince_ is the loop clock at
+  // the bell, or at the last press of Keep.
+  uint32_t overtimeSince_ = 0;
+  time_t overtimeStartTimestamp_ = 0;
+  uint8_t overtimeSide_ = 0;
+  char overtimeName_[25]{};
+  void keepOvertime(uint32_t now);
   // ---------------------------------------------------------------------
   // The life-support reminders
   // ---------------------------------------------------------------------

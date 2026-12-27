@@ -4,6 +4,8 @@
 
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
+#include <Preferences.h>
+#include <mbedtls/sha256.h>
 #include <atomic>
 #include <esp_mac.h>
 #include <esp_system.h>
@@ -124,6 +126,7 @@ void Connectivity::begin(ConfigStore& config, HistoryStore& history,
   config_ = &config;
   history_ = &history;
   hardware_ = &hardware;
+  loadSessions();
 
   const uint64_t chip = ESP.getEfuseMac();
   char suffix[7];
@@ -781,9 +784,62 @@ String Connectivity::randomToken() const {
   return String(token);
 }
 
-bool Connectivity::authenticated(bool countsAsActivity) {
-  if (!server_.hasHeader("Cookie")) return false;
-  const String cookie = server_.header("Cookie");
+namespace {
+constexpr char SESSION_NAMESPACE[] = "pomosess";
+constexpr char SESSION_KEY[] = "table";
+constexpr uint8_t SESSION_TABLE_VERSION = 1;
+}  // namespace
+
+void Connectivity::loadSessions() {
+  sessions_ = SessionTable{};
+  Preferences prefs;
+  if (!prefs.begin(SESSION_NAMESPACE, true)) return;
+  SessionTable stored{};
+  const size_t read = prefs.getBytes(SESSION_KEY, &stored, sizeof(stored));
+  prefs.end();
+  // Anything that is not exactly this table is discarded rather than
+  // migrated: the cost of losing it is one PIN entry per browser.
+  if (read != sizeof(stored) || stored.version != SESSION_TABLE_VERSION) return;
+  stored.next %= SESSION_SLOTS;
+  sessions_ = stored;
+  for (const StoredSession& slot : sessions_.slots) {
+    if (slot.used) {
+      // Someone signed in before the restart; onboarding should not wait for
+      // a PIN prompt that a remembered browser will never be shown.
+      browserSignedIn_ = true;
+      break;
+    }
+  }
+}
+
+void Connectivity::saveSessions() {
+  sessions_.version = SESSION_TABLE_VERSION;
+  Preferences prefs;
+  if (!prefs.begin(SESSION_NAMESPACE, false)) return;
+  if (prefs.putBytes(SESSION_KEY, &sessions_, sizeof(sessions_)) !=
+      sizeof(sessions_)) {
+    Serial.println("[security] browser sessions not saved");
+  }
+  prefs.end();
+}
+
+void Connectivity::hashSession(const String& token, uint8_t out[32]) const {
+  mbedtls_sha256_context context;
+  mbedtls_sha256_init(&context);
+  mbedtls_sha256_starts(&context, 0);
+  mbedtls_sha256_update(&context,
+                        reinterpret_cast<const unsigned char*>(token.c_str()),
+                        token.length());
+  const char* pin = config_ ? config_->data().devicePin : "";
+  mbedtls_sha256_update(&context, reinterpret_cast<const unsigned char*>(":"), 1);
+  mbedtls_sha256_update(&context, reinterpret_cast<const unsigned char*>(pin),
+                        strlen(pin));
+  mbedtls_sha256_finish(&context, out);
+  mbedtls_sha256_free(&context);
+}
+
+int8_t Connectivity::matchSession(const String& cookie) const {
+  const time_t now = timeValid() ? time(nullptr) : 0;
   // Parse the sid value out rather than substring-matching the whole header:
   // a bare indexOf("sid=" + token) also matches a cookie named xsid, and any
   // other cookie whose value happens to contain the token.
@@ -797,17 +853,37 @@ bool Connectivity::authenticated(bool countsAsActivity) {
     if (end < 0) end = cookie.length();
     String value = cookie.substring(at + 4, end);
     value.trim();
-    if (value.length() == 0) continue;
+    if (value.length() == 0 || value.length() > 64) continue;
+    uint8_t hash[32];
+    hashSession(value, hash);
     for (uint8_t slot = 0; slot < SESSION_SLOTS; ++slot) {
-      if (sessions_[slot].length() == 0 || sessions_[slot] != value) continue;
-      // Only authenticated traffic defers deep sleep, so an unauthenticated
-      // scanner on the LAN cannot hold the cube awake - and the dashboard's own
-      // background poll opts out, or an open tab would do exactly that.
-      if (countsAsActivity) lastRequestAt_ = loopNow_;
-      return true;
+      const StoredSession& stored = sessions_.slots[slot];
+      if (!stored.used) continue;
+      // Every byte compared, whatever the first difference: the time taken
+      // says nothing about how close a guess came.
+      uint8_t difference = 0;
+      for (uint8_t i = 0; i < sizeof(hash); ++i) {
+        difference |= hash[i] ^ stored.hash[i];
+      }
+      if (difference != 0) continue;
+      if (stored.issued != 0 && now > 0 &&
+          static_cast<uint32_t>(now) - stored.issued > SESSION_MAX_AGE_SECONDS) {
+        continue;
+      }
+      return static_cast<int8_t>(slot);
     }
   }
-  return false;
+  return -1;
+}
+
+bool Connectivity::authenticated(bool countsAsActivity) {
+  if (!server_.hasHeader("Cookie")) return false;
+  if (matchSession(server_.header("Cookie")) < 0) return false;
+  // Only authenticated traffic defers deep sleep, so an unauthenticated
+  // scanner on the LAN cannot hold the cube awake - and the dashboard's own
+  // background poll opts out, or an open tab would do exactly that.
+  if (countsAsActivity) lastRequestAt_ = loopNow_;
+  return true;
 }
 
 void Connectivity::requireLogin(bool invalidPin) {
@@ -860,8 +936,12 @@ void Connectivity::handleLogin() {
   }
   const String token = randomToken();
   browserSignedIn_ = true;
-  sessions_[nextSessionSlot_] = token;
-  nextSessionSlot_ = (nextSessionSlot_ + 1) % SESSION_SLOTS;
+  StoredSession& slot = sessions_.slots[sessions_.next % SESSION_SLOTS];
+  hashSession(token, slot.hash);
+  slot.issued = timeValid() ? static_cast<uint32_t>(time(nullptr)) : 0;
+  slot.used = 1;
+  sessions_.next = (sessions_.next + 1) % SESSION_SLOTS;
+  saveSessions();
   lastRequestAt_ = loopNow_;
   // Max-Age keeps the session across a browser restart; without it this is a
   // session cookie and the PIN has to be re-entered every time the browser is
@@ -4415,7 +4495,10 @@ String Connectivity::helpScreens() const {
   // pulse is the frame that tells the two states apart.
   const String breath = colourHex(mixRgb565(T_INK, config_->data().activities[0].colour, 0.16f));
   out += helpScreen(
-      "Pomodoro complete", "It waits. Take the break, or add five more minutes.",
+      "Pomodoro complete",
+      "It waits. Take the break, or add five more minutes. Still working a "
+      "minute later? The lower pill becomes Keep +1m, and a press files the "
+      "time since the bell.",
       disc + breath + "'/>" + sRing(1.0f, accent, trackInk) + sEyebrow("Pomodoro", 52, accent) +
           sText("Complete", 78, S_TITLE, 25, onInk, "800", "-1") +
           sPill(61, 118, 118, 36, "Start break", paper, ink, "") +
@@ -5831,11 +5914,10 @@ void Connectivity::handleLogout() {
   // browser should clear its stale cookie, not answer with a sign-in form that
   // leaves the cookie in place.
   if (server_.hasHeader("Cookie")) {
-    const String cookie = server_.header("Cookie");
-    for (uint8_t slot = 0; slot < SESSION_SLOTS; ++slot) {
-      if (sessions_[slot].length() && cookie.indexOf(sessions_[slot]) >= 0) {
-        sessions_[slot] = String();
-      }
+    const int8_t slot = matchSession(server_.header("Cookie"));
+    if (slot >= 0) {
+      sessions_.slots[slot] = StoredSession{};
+      saveSessions();
     }
   }
   server_.sendHeader("Set-Cookie", "sid=; Max-Age=0; Path=/");
@@ -5847,8 +5929,10 @@ void Connectivity::handleLogout() {
 void Connectivity::regenerateSecurity() {
   config_->regenerateSecurity();
   config_->save();
-  for (uint8_t slot = 0; slot < SESSION_SLOTS; ++slot) sessions_[slot] = String();
-  nextSessionSlot_ = 0;
+  // The new PIN already retires every stored hash; clearing the table as well
+  // keeps NVS from holding four dead entries until they are overwritten.
+  sessions_ = SessionTable{};
+  saveSessions();
   browserSignedIn_ = false;
 
   // Only rebuild the setup AP if one is supposed to be running. Doing it
