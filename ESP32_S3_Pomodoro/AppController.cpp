@@ -78,6 +78,15 @@ constexpr uint8_t MENU_APPEARANCE = 2;
 // is a readout rather than a control say so at the call site: the glance's chip
 // is drawn as a pill because on paper an accent may fill one, but the whole face
 // answers a touch, so there is nothing for a rectangle to claim.
+// A press that lands this soon after the screen changed is not answered: it
+// was meant for the screen before, most often as the second half of a double
+// tap on the control that replaced it.
+constexpr uint32_t TAP_SETTLE_MS = 250;
+// The custom break stepper's hold: a pause before it repeats, so a tap stays
+// one step, then a step every interval.
+constexpr uint32_t REPEAT_DELAY_MS = 400;
+constexpr uint32_t REPEAT_INTERVAL_MS = 150;
+
 constexpr uint8_t HIT_NONE = 0;
 constexpr uint8_t HIT_CANCEL = 1;
 constexpr uint8_t HIT_CONFIRM = 2;
@@ -100,14 +109,14 @@ constexpr uint8_t HIT_BOOT_BACK = 20;
 constexpr uint8_t HIT_HOLD_TIMER = 21;
 constexpr uint8_t HIT_END_SESSION = 22;
 constexpr uint8_t HIT_START_SIDE = 23;
-// Standby's one control. The face used to answer a tap anywhere, which put
-// it in the way of the long press that opens the menu: the driver reports the
-// tap on the first contact and the hold on a later report of the same finger,
-// so every hold on the calm face raised the start question on its way to the
-// menu and left it to the pre-tap pairing below to take back. A named target
-// means a hold anywhere but the button now changes nothing at all.
+// Standby's one control. The face used to answer a tap anywhere, which raised
+// the start question on every hold on its way to the menu.
 constexpr uint8_t HIT_START_SESSION = 24;
-// The menu's fourteen segments, as one contiguous run the way the break
+// The movement-paused offer's way of declining the switch it is counting down.
+constexpr uint8_t HIT_KEEP_TIMER = 25;
+// The custom break stepper's way back to the presets.
+constexpr uint8_t HIT_CUSTOM_BACK = 26;
+// The menu's twelve segments, as one contiguous run the way the break
 // presets are - HIT_MENU_SEGMENT + the index of the segment, counting
 // clockwise from twelve. Based at 32 rather than 25 so the single-target ids
 // above keep room to grow without the range having to move with them.
@@ -204,7 +213,7 @@ void drawBellIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour) {
 // ---------------------------------------------------------------------------
 // One per entry in MENU_LABELS, each built to fit T_MENU_ICON_BOX centred on
 // the point it is given - the contract the four reminders above keep, and what
-// lets fourteen marks be judged against each other rather than each against its
+// lets twelve marks be judged against each other rather than each against its
 // own bounding box. Drawn from primitives for the same reason those are: the
 // generated faces carry latin and digits, and a character borrowed from one to
 // stand for a key reads as punctuation at 20 px.
@@ -215,7 +224,7 @@ void drawBellIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour) {
 // same face, so it has only to be told apart from the other thirteen and then
 // recognised once the name has been read. That is what allows the storage
 // platters and the PIN pad to be as plain as they are - and it is also the
-// standard they must actually meet, since fourteen marks in one band is
+// standard they must actually meet, since twelve marks in one band is
 // thirteen chances to look like a neighbour.
 //
 // One stroke weight throughout, from fillThickLine at half = 1: mixing weights
@@ -396,6 +405,7 @@ void AppController::changeState(DeviceState state) {
     lifeSupportLastAt_ = lastLoopAt_;
   }
   state_ = state;
+  lastStateChangeAt_ = lastLoopAt_;
   // The face belongs to the timer that was running, not to the cube. Every way
   // out of a running timer - a pause, a completion, the menu, the end of the
   // session - arrives here, so clearing it once here is what guarantees a face
@@ -524,35 +534,27 @@ bool AppController::effectiveTimingState() const {
 }
 
 // state_, deliberately not effectiveState(): inside the menu the effective state
-// resolves to the running timer underneath, but the menu's own targets are the
-// ring's fourteen segments, which occupy both rim bands completely - four of
-// them sit inside the top band and four inside the bottom. Arming there would
-// withhold the menu's taps until the lift, and on a ring that is worse than it
-// was on the two chevrons this replaced: the withheld taps would be the ones
-// selecting an entry, not the ones scrolling towards it.
+// resolves to the timer underneath, but the menu has gestures of its own.
 //
-// ProvisionalActivity is excluded because it is three seconds from being
-// discarded or promoted and its indicator would count towards nothing, and
-// ManualPaused because it is a screen waiting to be answered whose digits do not
-// move - a chip drawn from them would be a stopped reading dressed as a live one.
+// Every screen that holds a timer at rest offers both rim gestures: the three
+// running faces and the tap-paused one. They used to be offered on the running
+// faces alone, because a press in an armed band had its tap withheld and the
+// paused face's pills reach into the bottom band. Every tap now waits for the
+// lift on every screen, so a band costs a control nothing - and without it the
+// same pull up that asks to end the session from a running timer resumed a
+// paused one, since a tap on empty space there means resume.
 //
-// The end-session push inherits the same list, and the paused faces are the
-// reason it is not widened to them: their Resume, Hold and End timer pills sit
-// at y=158 and run to y=194, well into the bottom band, so arming there would
-// hold back a press on the very controls the screen is asking for. The three
-// running faces draw no control in either band at all - only the eyebrow and the
-// two instruction lines - which is what makes both gestures free there. They
-// also already carry the terminal action behind their own buttons and behind the
-// menu, so nothing is out of reach for want of this.
+// ProvisionalActivity is excluded because it is seconds from being discarded or
+// promoted. A movement pause is excluded because the cube is in the hand, where
+// the glass is following gravity and a pull is as likely to be a grip.
 //
-// A life-support notice is excluded by the same test, and gets the right
-// behaviour from it for nothing: the driver is told once a pass, so a pull
-// already being watched when a notice appears is abandoned rather than landing
-// on a face that was not there when the finger went down.
+// A life-support notice is excluded by the same test: the driver is told once a
+// pass, so a pull being watched when a notice appears is abandoned.
 bool AppController::swipeGesturesAvailable() const {
   return state_ == DeviceState::ActivePomodoro ||
          state_ == DeviceState::ActiveOpenEndedTimer ||
-         state_ == DeviceState::ActiveBreak;
+         state_ == DeviceState::ActiveBreak ||
+         state_ == DeviceState::ManualPaused;
 }
 
 // The sideways drag reaches a second view, and standby has one too: a clock
@@ -562,7 +564,10 @@ bool AppController::swipeGesturesAvailable() const {
 // very face over a running timer, so offering it here would reveal standby over
 // standby.
 bool AppController::faceViewAvailable() const {
-  return swipeGesturesAvailable() || state_ == DeviceState::ClockStandby;
+  return state_ == DeviceState::ActivePomodoro ||
+         state_ == DeviceState::ActiveOpenEndedTimer ||
+         state_ == DeviceState::ActiveBreak ||
+         state_ == DeviceState::ClockStandby;
 }
 
 bool AppController::activeTimer() const {
@@ -611,6 +616,16 @@ String AppController::startOfferText(uint8_t side) const {
   if (!activity) return "Start this side?";
   const int16_t fixed = advanceWidth("Start ?", Text::Meta);
   return String("Start ") + fitted(activity->name, 180 - fixed, Text::Meta) + "?";
+}
+
+// "Writing in 3" - the switch counting itself down, named the same way.
+String AppController::offerCountdownText(uint8_t side, uint8_t seconds) const {
+  const String tail = String(" in ") + String(seconds);
+  if (side == POMO_BREAK_SIDE) return String("A break") + tail;
+  const ActivityConfig* activity = activityForSide(side);
+  if (!activity) return String("Next side") + tail;
+  const int16_t fixed = advanceWidth(tail, Text::Meta);
+  return fitted(activity->name, 180 - fixed, Text::Meta) + tail;
 }
 
 DeviceState AppController::activeStateForSession() const {
@@ -994,7 +1009,7 @@ void AppController::updateOrientation(uint32_t now) {
       // on all along, silently rewriting a standing "Start Writing?" into
       // "Close and start" five minutes after the cube was set down and left.
       if (orientation_.side != session_.side) {
-        // Nothing to do: the offer is on the glass, waiting to be answered.
+        // The offer is on the glass, and counts itself down below.
       } else if (elapsedMs(now, movementStartedAt_,
                            config_->data().resumeWindowSeconds * 1000UL)) {
         // Latch the flag on the transition only. This arm is re-evaluated on
@@ -1036,6 +1051,13 @@ void AppController::updateOrientation(uint32_t now) {
       orientation_.side != 0 && orientation_.side != endedTimerSide_) {
     beginCurrentSide(now);
   }
+  // A finished break waits on the break side, and turning to an activity is the
+  // answer to it - the same answer the Saved and Pomodoro complete screens take.
+  // It used to ask for the turn AND a tap, the one finished screen that did.
+  if (state_ == DeviceState::BreakComplete && orientation_.stable &&
+      orientation_.side != 0 && orientation_.side != POMO_BREAK_SIDE) {
+    beginCurrentSide(now);
+  }
 
   // A completed Pomodoro's pending break is abandoned if the cube is placed
   // on another activity. Leaving the break side also returns to activity flow.
@@ -1059,6 +1081,26 @@ void AppController::updateOrientation(uint32_t now) {
   // decisionRequired_ latch above documents, where an arm re-evaluated on every
   // pass repainted the panel at the loop rate for as long as the cube sat still.
   if (startOfferSide() != shownOfferSide_) redraw_ = true;
+
+  // A timer paused by being picked up, and set down on another face, switches
+  // to that face once the cube has rested there for the provisional threshold -
+  // the same wait any other timer gets before it starts. Picking the cube up
+  // again clears the offer and with it the countdown, which is what still
+  // protects a cube moved out of the way; Keep turns the pause into a held one,
+  // whose offer then waits for a press for as long as it takes. A timer paused
+  // by a tap is never switched by itself: the owner stopped it on purpose.
+  {
+    const uint8_t offer =
+        state_ == DeviceState::MovingPaused ? startOfferSide() : 0;
+    if (offer != offerSide_) {
+      offerSide_ = offer;
+      offerSince_ = now;
+    }
+    if (offerSide_ != 0 && offerCountdown(now) == 0) {
+      offerSide_ = 0;
+      startOfferedSide(now);
+    }
+  }
 
   wasMoving_ = effectivelyMoving;
 }
@@ -1324,18 +1366,50 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       focusSessionIdleStartedAt_ = now;
     }
     if (state_ == DeviceState::DimStandby) {
+      // The wake takes the whole finger: its tap arrives on the lift with a
+      // press that predates the screen it woke to, and is dropped below.
       changeState(focusSessionActive_ ? dimReturnState_
                                       : DeviceState::ClockStandby);
       return;
     }
   }
 
-  // A press whose tap the driver withheld has changed nothing, so the long-press
-  // pairing below has nothing to undo - and must not reach back to an EARLIER
-  // finger's tap and undo that instead. Reachable in two seconds: tap to pause,
-  // tap to resume, then press and hold at the top of the glass.
-  if (touch.pressed && touch.gesture == TouchGesture::None) {
-    preTapState_ = DeviceState::DeviceMenu;
+  // The finger arrived. Nothing acts yet - every tap is delivered on the lift -
+  // but the pill under it shows that it was felt, and the custom break stepper
+  // starts its hold.
+  if (touch.pressed) {
+    showPressed(touch.x, touch.y);
+    return;
+  }
+  // The contact ended without a tap: put back whatever the press drew.
+  if (touch.cancelled) {
+    if (pressedHit_ != HIT_NONE) redraw_ = true;
+    pressedHit_ = HIT_NONE;
+    repeatHit_ = HIT_NONE;
+    repeatFired_ = false;
+    return;
+  }
+  if (touch.gesture == TouchGesture::None) return;
+  // A tap's own handler repaints whatever it changes, and asking for a repaint
+  // here would trip the stale-frame guard below and drop the tap. Any other
+  // gesture takes the pressed look off itself.
+  const bool highlighted = pressedHit_ != HIT_NONE;
+  if (highlighted && touch.gesture != TouchGesture::Tap) redraw_ = true;
+  pressedHit_ = HIT_NONE;
+
+  // A held stepper owns its finger: the hold that would otherwise open the menu
+  // is the repeat, and the lift that ends it has already been counted.
+  if (repeatHit_ != HIT_NONE) {
+    // The repeat carries on for as long as the finger stays; updateRepeat()
+    // notices when it goes.
+    if (touch.gesture == TouchGesture::LongPress) return;
+    const bool fired = repeatFired_;
+    repeatHit_ = HIT_NONE;
+    repeatFired_ = false;
+    if (fired) {
+      redraw_ = true;
+      return;
+    }
   }
 
   if (touch.gesture == TouchGesture::LongPress &&
@@ -1348,31 +1422,9 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       state_ != DeviceState::BootSetup &&
       state_ != DeviceState::Calibrating &&
       state_ != DeviceState::DeviceMenu) {
-    // The driver reports the tap on the first contact of a finger and the long
-    // press on a later report of the SAME finger, so a hold always fires the
-    // screen's tap action first. "Tap to pause / hold for menu" therefore both
-    // paused the timer and opened the menu, and closing the menu returned the
-    // owner to a paused timer they never asked to pause. The pre-tap state is
-    // what the menu returns to, which undoes the pause: pauseSession() and the
-    // standby confirmation are pure state changes, so restoring the state
-    // restores everything they did.
-    //
-    // Standby is the reason this is a general rule and not a running-timer one,
-    // and it is no longer the worst case: the calm face answered a tap anywhere,
-    // so every hold on it raised the start question first. It now answers only
-    // its own button, which leaves this to catch the hold that happens to begin
-    // on that button - a narrow case, and still one the owner never asked for.
-    if (preTapState_ != DeviceState::DeviceMenu &&
-        !elapsedMs(now, preTapStateAt_, LONG_PRESS_TAP_WINDOW_MS)) {
-      menuReturnState_ = preTapState_;
-    } else {
-      menuReturnState_ = state_;
-    }
-    // Opening on "End session" put the most destructive entry in the menu under
-    // the same centre target the timer screen had just spent a whole session
-    // teaching the owner was safe to tap. While a session is running the menu
-    // opens one item further down instead, so ending one is a deliberate scroll
-    // back rather than a second press in the same place.
+    // Taps are delivered on the lift and a hold never produces one, so the
+    // screen the menu opens over is exactly the screen the owner was looking at.
+    menuReturnState_ = state_;
     // A glance is a face, not a screen to come back to: collapse it to the timer
     // it was covering. This is also what keeps effectiveState() one hop deep -
     // menuReturnState_ can then never hold a face and need resolving twice.
@@ -1407,6 +1459,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // The driver only offers this while swipeGesturesAvailable() armed it, and
   // the test is repeated rather than assumed so the branch stands on its own.
   if (touch.gesture == TouchGesture::SwipeDown && swipeGesturesAvailable()) {
+    learnedGlance_ = true;
     glanceReturnState_ = state_;
     changeState(DeviceState::TimerGlance);
     return;
@@ -1425,6 +1478,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // swipeGesturesAvailable() armed it, and the test is repeated rather than
   // assumed so the branch stands on its own.
   if (touch.gesture == TouchGesture::SwipeUp && swipeGesturesAvailable()) {
+    learnedEndSwipe_ = true;
     endConfirmReturnState_ = state_;
     changeState(DeviceState::EndSessionConfirmation);
     return;
@@ -1436,8 +1490,12 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // screen cannot show. Placed with the other two gestures and ahead of the
   // stale-frame guard for the same reason - it reads no hit rectangles, so there
   // is no drawn control it could be dispatched against.
+  // A double tap does the same, and is the more dependable of the two: a drag
+  // across a 32 mm glass has little room to be recognised in, and a double tap
+  // is the gesture every watch owner tries first.
   if ((touch.gesture == TouchGesture::SwipeLeft ||
-       touch.gesture == TouchGesture::SwipeRight) &&
+       touch.gesture == TouchGesture::SwipeRight ||
+       touch.gesture == TouchGesture::DoubleTap) &&
       faceViewAvailable()) {
     faceView_ = !faceView_;
     if (faceView_) faceOpenedAt_ = now;
@@ -1445,28 +1503,24 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     return;
   }
 
-  // pollTouch() reports one tap per finger-down, on the press rather than on
-  // the lift, so every screen - onboarding included - acts once and acts
-  // immediately. The one exception is a press ANYWHERE on a running timer, whose
-  // tap the driver holds back until the drag is ruled out; it arrives here on the
-  // lift instead, carrying the point it landed on. That is the whole glass rather
-  // than the two rim strips now, because the sideways gesture starts in the
-  // middle - so on those three screens tap-to-pause fires on the lift. Nothing
-  // else moves: no running timer draws a control in any band.
+  // A double tap anywhere else is two taps' worth of nothing; only the face
+  // view gives it a meaning, and only there is it armed.
   if (touch.gesture != TouchGesture::Tap) return;
 
-  // The hit rectangles describe the frame currently on the glass, and loop()
-  // samples touch before it renders. A repaint still outstanding - a turn just
-  // applied, a state just entered - means the picture the owner aimed at is not
-  // the one those rectangles came from, so the tap is dropped rather than
-  // guessed at. It costs the single pass the repaint takes to land, and the
-  // wake and the menu above read no coordinates and are unaffected.
-  if (redraw_) return;
+  // The finger went down on a screen that has since been replaced - by a
+  // completion, by the cube being turned - or so soon after this one arrived
+  // that it was the second press of a nervous double tap on the control that
+  // brought it. Either way it was aimed at a screen that is not on the glass.
+  if (static_cast<int32_t>(touch.pressedAt - lastStateChangeAt_) <
+      static_cast<int32_t>(TAP_SETTLE_MS)) {
+    if (highlighted) redraw_ = true;
+    return;
+  }
 
-  // Recorded before the tap acts, so the long press that may follow this same
-  // finger can hand the menu the screen the owner was actually looking at.
-  preTapState_ = state_;
-  preTapStateAt_ = now;
+  // The hit rectangles describe the frame currently on the glass, and loop()
+  // samples touch before it renders. A repaint still outstanding means the
+  // picture the owner aimed at is not the one those rectangles came from.
+  if (redraw_) return;
 
   // Which control was pressed, according to the frame currently on the glass.
   // Zero means empty space, and most screens treat that as "no action" rather
@@ -1575,7 +1629,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         }
       } else if (pressed == HIT_END_SESSION) {
         endFocusSession(now, false);
-      } else if (pressed == HIT_HOLD_TIMER) {
+      } else if (pressed == HIT_HOLD_TIMER || pressed == HIT_KEEP_TIMER) {
         // A held timer survives the landing: without this the next stable
         // reading would resume it, which is the opposite of what was asked for.
         pauseSession();
@@ -1613,10 +1667,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       break;
     case DeviceState::BreakDurationSelection:
       if (customBreakMode_) {
-        if (pressed == HIT_CUSTOM_DOWN) {
-          customBreakMinutes_ = max(5, customBreakMinutes_ - 5);
-        } else if (pressed == HIT_CUSTOM_UP) {
-          customBreakMinutes_ = min(240, customBreakMinutes_ + 5);
+        if (pressed == HIT_CUSTOM_DOWN || pressed == HIT_CUSTOM_UP) {
+          stepCustomBreak(pressed, 5);
+        } else if (pressed == HIT_CUSTOM_BACK) {
+          customBreakMode_ = false;
         } else if (pressed == HIT_CUSTOM_START) {
           startBreak(customBreakMinutes_, now);
         }
@@ -1655,6 +1709,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     default:
       break;
   }
+  // A pressed pill whose tap changed nothing still has to lose its pressed look.
+  if (highlighted) redraw_ = true;
 }
 
 // The value under each item is shown as you scroll onto it, not revealed by a
@@ -1742,8 +1798,7 @@ String AppController::menuDetail(uint8_t item) const {
     case 10:
       return String("v") + POMO_FIRMWARE_VERSION;
     case 11:
-      return menuArmedItem_ == 11 ? String("Press again to confirm")
-                                  : String("Restarts the cube");
+      return String("Restarts the cube");
     default:
       return String();
   }
@@ -1898,7 +1953,13 @@ void AppController::updatePower(uint32_t now) {
       state_ == DeviceState::Calibrating) return;
   if (state_ != DeviceState::DimStandby &&
       elapsedMs(now, lastInteractionAt_, c.dimAfterSeconds * 1000UL)) {
-    dimReturnState_ = state_;
+    // A face raised over a paused timer - the glance or the end question, now
+    // that both are offered there - is not a screen to wake back up to. The
+    // timer it was standing in front of is.
+    dimReturnState_ = state_ == DeviceState::TimerGlance ? glanceReturnState_
+                      : state_ == DeviceState::EndSessionConfirmation
+                          ? endConfirmReturnState_
+                          : state_;
     changeState(DeviceState::DimStandby);
   }
   // Web traffic counts as activity alongside touch. Both stamps go through
@@ -1950,7 +2011,15 @@ void AppController::resetHits() {
 void AppController::addHit(int16_t x, int16_t y, int16_t width, int16_t height,
                            uint8_t id) {
   if (id == 0 || hitCount_ >= MAX_HITS) return;
-  hits_[hitCount_++] = Hit{x, y, width, height, id};
+  Hit& hit = hits_[hitCount_++];
+  hit.x = x;
+  hit.y = y;
+  hit.width = width;
+  hit.height = height;
+  hit.id = id;
+  hit.label = "";
+  hit.style = 0;
+  hit.accent = 0;
 }
 
 void AppController::addRingHit(int16_t inner, int16_t outer, uint8_t segments,
@@ -1987,15 +2056,24 @@ uint8_t AppController::hitAt(uint16_t x, uint16_t y) const {
         break;
     }
   }
+  // The rectangles answer a little beyond what they draw - HIT_SLOP_PX on
+  // every side - and the nearest one wins, so a press that falls between two
+  // neighbouring pills goes to the one it was closer to rather than to nothing
+  // or to whichever happened to be listed first.
+  uint8_t best = 0;
+  int32_t bestDistance =
+      static_cast<int32_t>(HIT_SLOP_PX) * HIT_SLOP_PX + 1;
   for (uint8_t i = 0; i < hitCount_; ++i) {
     const Hit& hit = hits_[i];
-    if (static_cast<int16_t>(x) >= hit.x &&
-        static_cast<int16_t>(x) < hit.x + hit.width &&
-        static_cast<int16_t>(y) >= hit.y &&
-        static_cast<int16_t>(y) < hit.y + hit.height) {
-      return hit.id;
+    const int32_t distance =
+        rectDistanceSq(static_cast<int16_t>(x), static_cast<int16_t>(y),
+                       hit.x, hit.y, hit.width, hit.height);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = hit.id;
     }
   }
+  if (best != 0) return best;
   return 0;
 }
 
@@ -2313,8 +2391,8 @@ void AppController::drawMoonMark(int16_t cx, int16_t cy, uint16_t colour) {
 //
 // fillArc, which drawRing() uses only for a full circle - see the note there
 // and T_ARC_ZERO_OFFSET_DEGREES in Theme.h. The alternative was this screen's
-// own radial line sweep, and at 0.5 degree steps fourteen segments cost about
-// 720 drawLine calls where fourteen scan-filled wedges cost fourteen. That the
+// own radial line sweep, and at 0.5 degree steps twelve segments cost about
+// 720 drawLine calls where twelve scan-filled wedges cost twelve. That the
 // menu repaints on a change rather than four times a second is what makes
 // either affordable; that the sweep leaves a sixth of the annulus stippled at
 // this radius is why it is not used.
@@ -2346,7 +2424,7 @@ void AppController::drawMenuRing(uint8_t selected) {
                fill);
 
     // Upright, never rotated with the segment: a mark turned to follow the
-    // band is upside down at six o'clock, and the ring is read as fourteen
+    // band is upside down at six o'clock, and the ring is read as twelve
     // things rather than as one dial.
     const float angle = (centre + T_ARC_ZERO_OFFSET_DEGREES) * DEG_TO_RAD;
     drawMenuIcon(d, i,
@@ -2359,7 +2437,7 @@ void AppController::drawMenuRing(uint8_t selected) {
   // No rim closes the band's inner edge. One was drawn there first, on the
   // assumption that T_TRACK against T_PAPER is too faint to read as a band -
   // it is not, on either appearance, and a hairline at r 93 was invisible in
-  // both. The fourteen fills carry the ring on their own.
+  // both. The twelve fills carry the ring on their own.
   // T_MENU_TOUCH_INNER, not the T_MENU_RING_INNER this function just drew with:
   // each entry answers a wedge that carries on inward past the fill, in line
   // with it, and the middle begins where those wedges stop. The one place the
@@ -2546,7 +2624,92 @@ void AppController::drawPill(int16_t x, int16_t y, int16_t width,
                y + (height - static_cast<int16_t>(textHeight)) / 2 - y1);
   d->print(text);
 
+  const uint8_t before = hitCount_;
   addHit(x, y, width, height, id);
+  if (hitCount_ != before) {
+    Hit& hit = hits_[hitCount_ - 1];
+    hit.label = text;
+    hit.style = static_cast<uint8_t>(style);
+    hit.accent = accent;
+  }
+}
+
+// The pressed look is the pill's opposite register: a filled pill goes to a
+// hairline, and a hairline or an accent fills with ink. Drawn over the frame on
+// the glass and blitted at once, so it answers the finger before the lift.
+void AppController::showPressed(uint16_t x, uint16_t y) {
+  if (redraw_) return;
+  const uint8_t id = hitAt(x, y);
+  if (id == HIT_NONE) return;
+  for (uint8_t i = 0; i < hitCount_; ++i) {
+    const Hit& hit = hits_[i];
+    if (hit.id != id || hit.label.length() == 0) continue;
+    const Pill style = static_cast<Pill>(hit.style);
+    const Pill pressed =
+        style == Pill::Primary || style == Pill::Danger ? Pill::Hairline
+                                                        : Pill::Primary;
+    // HIT_NONE, so the rectangle the frame recorded stays the only one.
+    drawPill(hit.x, hit.y, hit.width, hit.height, hit.label, pressed, HIT_NONE,
+             hit.accent);
+    hardware_->flushDisplay();
+    pressedHit_ = id;
+    if (state_ == DeviceState::BreakDurationSelection && customBreakMode_ &&
+        (id == HIT_CUSTOM_UP || id == HIT_CUSTOM_DOWN)) {
+      repeatHit_ = id;
+      repeatFired_ = false;
+      repeatCount_ = 0;
+      repeatNextAt_ = lastLoopAt_ + REPEAT_DELAY_MS;
+    }
+    return;
+  }
+}
+
+// Five minutes a press is the right step for a break, and the wrong one for
+// getting from ten to ninety. Held, the stepper repeats, and after a few steps
+// it moves in quarters of an hour.
+void AppController::stepCustomBreak(uint8_t hit, uint8_t step) {
+  if (hit == HIT_CUSTOM_UP) {
+    customBreakMinutes_ = customBreakMinutes_ < 5
+                              ? customBreakMinutes_ + 1
+                              : min<uint16_t>(240, customBreakMinutes_ + step);
+  } else if (hit == HIT_CUSTOM_DOWN) {
+    customBreakMinutes_ =
+        customBreakMinutes_ <= 5
+            ? max<uint16_t>(1, customBreakMinutes_ - 1)
+            : max<uint16_t>(5, customBreakMinutes_ - step);
+  }
+}
+
+void AppController::updateRepeat(uint32_t now) {
+  if (repeatHit_ == HIT_NONE) return;
+  if (state_ != DeviceState::BreakDurationSelection || !customBreakMode_ ||
+      !hardware_->touchHeld()) {
+    // The finger went. A repeat that fired has done its counting, and the
+    // pressed look has to come off.
+    if (repeatFired_) redraw_ = true;
+    if (!hardware_->touchHeld()) {
+      repeatHit_ = HIT_NONE;
+      repeatFired_ = false;
+    }
+    return;
+  }
+  if (static_cast<int32_t>(now - repeatNextAt_) < 0) return;
+  repeatFired_ = true;
+  ++repeatCount_;
+  stepCustomBreak(repeatHit_, repeatCount_ > 6 ? 15 : 5);
+  repeatNextAt_ = now + REPEAT_INTERVAL_MS;
+  redraw_ = true;
+}
+
+// The seconds left before the offer switches by itself, counting the time the
+// cube has rested on the offered face against the provisional threshold that
+// starts any other timer. Zero while nothing is counting down.
+uint8_t AppController::offerCountdown(uint32_t now) const {
+  if (state_ != DeviceState::MovingPaused || offerSide_ == 0) return 0;
+  const uint32_t total = config_->data().provisionalSeconds * 1000UL;
+  const uint32_t rested = now - offerSince_;
+  if (rested >= total) return 0;
+  return static_cast<uint8_t>((total - rested + 999UL) / 1000UL);
 }
 
 // Standby is a paper page: the quiet, hours-long face of the device, matching
@@ -2648,10 +2811,12 @@ void AppController::renderClock(bool dimmed) {
     // reaching the storage mark - so the mark moved instead, and reads truer
     // against the status dot for it.
     //
-    // 120 px wide for a 107 px label. The chord here would allow 154, but a
-    // button that wide on a three-row face starts reading as a bar across the
+    // 126 px wide for a 107 px label, which is the label plus a third of the
+    // pill's height each side - the clearance every pill now keeps, so no label
+    // runs into the curve of its end caps. The chord here would allow 154, but
+    // a button that wide on a three-row face starts reading as a bar across the
     // bottom of the glass rather than as the one thing on it to press.
-    drawPill(60, 174, 120, 28, "Start session", Pill::Primary,
+    drawPill(57, 174, 126, 28, "Start session", Pill::Primary,
              HIT_START_SESSION);
   }
 }
@@ -2661,8 +2826,8 @@ void AppController::renderConfirmation() {
   centredEyebrow("Focus session", 52, theme().muted);
   centred("Ready to", 76, Text::Title, theme().text);
   centred("start?", 108, Text::Title, theme().text);
-  drawPill(34, 152, 80, 40, "Not now", Pill::Hairline, HIT_CANCEL);
-  drawPill(126, 152, 80, 40, "Start", Pill::Primary, HIT_CONFIRM);
+  drawPill(36, 152, 80, 36, "Cancel", Pill::Hairline, HIT_CANCEL);
+  drawPill(124, 152, 80, 36, "Start", Pill::Primary, HIT_CONFIRM);
 }
 
 // The same face as the one above, down to both pill rectangles: starting a
@@ -2700,8 +2865,8 @@ void AppController::renderEndConfirmation() {
   // register DESIGN.md 1 reserves for a button whose consequence has to be read
   // before it is pressed, and the only other thing on the glass that wears it is
   // End timer.
-  drawPill(34, 152, 80, 40, "Not now", Pill::Hairline, HIT_CANCEL);
-  drawPill(126, 152, 80, 40, "End", Pill::Danger, HIT_CONFIRM);
+  drawPill(36, 152, 80, 36, "Cancel", Pill::Hairline, HIT_CANCEL);
+  drawPill(124, 152, 80, 36, "End", Pill::Danger, HIT_CONFIRM);
 }
 
 // The running timer is the ink hero card: the site gives the number that matters
@@ -2723,14 +2888,16 @@ void AppController::renderTimer(uint32_t now) {
     drawRing(provisional, colour);
     centredEyebrow(pendingSide_ == 5 ? "Break side" : String(session_.name), 62,
                    colour, T_SAFE_R_RING);
-    centred("Settling", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+    // "Starting" rather than the "Settling" this used to say, which read as a
+    // calibration or a fault to anyone who had not designed it.
+    centred("Starting", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
     uint32_t elapsedSeconds = (now - provisionalStartedAt_) / 1000UL;
     if (elapsedSeconds > config_->data().provisionalSeconds) {
       elapsedSeconds = config_->data().provisionalSeconds;
     }
     const uint32_t remaining = config_->data().provisionalSeconds - elapsedSeconds;
-    centred(String(remaining) + "s", 138, Text::Body, T_MUTED_ON_INK,
-            T_SAFE_R_RING);
+    centred(String("in ") + String(remaining), 138, Text::Body,
+            T_MUTED_ON_INK, T_SAFE_R_RING);
     return;
   }
 
@@ -2759,66 +2926,90 @@ void AppController::renderTimer(uint32_t now) {
   // to the next landing. It now stands until it is answered, so it has to carry
   // what it is about: the same ink hero card, the same ring, the same digits,
   // held still.
+  //
+  // The rows below the digits are 128 for a line and 148 for a pair of 32 px
+  // pills, which is the lowest a pair can sit and still keep a third of its
+  // height clear each side of every label inside the ring.
   if (state_ == DeviceState::ManualPaused ||
       state_ == DeviceState::MovingPaused) {
     const uint8_t offer = startOfferSide();
+    const uint8_t countdown = offerCountdown(now);
+    if (offer != 0 && state_ == DeviceState::MovingPaused && countdown != 0) {
+      // Set down on another face after being picked up: the switch counts
+      // itself down from the provisional threshold, and Keep is the way to
+      // stay. Start skips the wait.
+      centred(fitted(offerCountdownText(offer, countdown), 180, Text::Meta),
+              128, Text::Meta, T_TEXT_ON_INK, T_SAFE_R_RING);
+      drawPill(52, 148, 64, 32, "Keep", Pill::Hairline, HIT_KEEP_TIMER);
+      drawPill(124, 148, 64, 32, "Start", Pill::Primary, HIT_START_SIDE);
+      return;
+    }
     if (offer != 0) {
       // The question is Meta rather than Body because an activity name is the
-      // owner's own words and up to 24 characters of them: at Body, "Start Deep
-      // work?" is already trimmed. The Start pill carries the emphasis instead,
-      // which is the pairing the away prompt has always used.
-      centred(fitted(startOfferText(offer), 180, Text::Meta), 134, Text::Meta,
+      // owner's own words and up to 24 characters of them. The Start pill
+      // carries the emphasis instead.
+      centred(fitted(startOfferText(offer), 180, Text::Meta), 128, Text::Meta,
               T_TEXT_ON_INK, T_SAFE_R_RING);
-      drawPill(42, 158, 60, 36, "Start", Pill::Primary, HIT_START_SIDE);
-      drawPill(110, 158, 88, 36, "End timer", Pill::Danger, HIT_END_TIMER);
+      drawPill(56, 148, 64, 32, "Start", Pill::Primary, HIT_START_SIDE);
+      drawPill(128, 148, 56, 32, "End", Pill::Danger, HIT_END_TIMER);
       return;
     }
     if (decisionRequired_) {
-      // The five-minute prompt, which now only ever stands on the face the
-      // timer belongs to: the different-side arm in updateOrientation() is
-      // tested ahead of the window, so a face the cube was turned to is asked
-      // about by name rather than by elapsed time. The window it reports is
-      // configurable from 30 seconds to 30 minutes, so the sentence is built
-      // from the configured value rather than asserting the default.
+      // The away prompt, which only ever stands on the face the timer belongs
+      // to. The window it reports is configurable from 30 seconds to 30
+      // minutes, so the sentence is built from the configured value.
       char window[STAT_TEXT_SIZE];
       awayWindowText(config_->data().resumeWindowSeconds, window,
                      sizeof(window));
-      centred(String("Away over ") + window, 134, Text::Meta, T_MUTED_ON_INK,
+      centred(String("Away over ") + window, 128, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
-      drawPill(52, 158, 136, 36, "Close and start", Pill::Primary,
-               HIT_CLOSE_START);
+      drawPill(66, 148, 108, 32, "New timer", Pill::Primary, HIT_CLOSE_START);
       return;
     }
     // Resting on a face that cannot be started - one switched off in the
-    // browser - is the case that owes a reason rather than a button. DESIGN.md 7:
-    // a pill drawn on a weaker test than its handler applies is painted and
-    // inert, which reads exactly like broken hardware.
+    // browser - owes a reason rather than a button (DESIGN.md 7).
     if (orientation_.stable && orientation_.side != session_.side) {
-      centred("That side is off", 134, Text::Meta, T_MUTED_ON_INK,
+      centred("That side is off", 128, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
     } else {
-      centredEyebrow("Paused", 134, T_CORAL, T_SAFE_R_RING);
+      centredEyebrow("Paused", 128, T_CORAL, T_SAFE_R_RING);
     }
-    // Sized to their labels rather than to a shared grid, the way the site
-    // lets a button take the width its text needs.
+    // "End" rather than "End timer": inside the ring a pair of pills has 156 px,
+    // and End timer could only fit by running its label into its own ends.
     if (state_ == DeviceState::ManualPaused) {
-      drawPill(36, 158, 72, 36, "Resume", Pill::Primary, HIT_RESUME);
-      drawPill(116, 158, 88, 36, "End timer", Pill::Danger, HIT_END_TIMER);
+      drawPill(44, 148, 88, 32, "Resume", Pill::Primary, HIT_RESUME);
+      drawPill(140, 148, 56, 32, "End", Pill::Danger, HIT_END_TIMER);
     } else {
-      // "Hold" rather than the old "Pause": the screen now says outright that
-      // the timer is paused, and what this actually asks for is that the pause
-      // survive the landing - without it the next stable reading on the timer's
-      // own face resumes it. Resume has no counterpart here, because a cube in
-      // the air would be re-paused by the movement edge on the next pass.
-      drawPill(46, 158, 52, 36, "Hold", Pill::Primary, HIT_HOLD_TIMER);
-      drawPill(106, 158, 88, 36, "End timer", Pill::Danger, HIT_END_TIMER);
+      // "Keep" rather than the old "Hold", which the running face also uses for
+      // the menu. What it asks for is that the pause survive the landing:
+      // without it the next stable reading on the timer's own face resumes it.
+      drawPill(56, 148, 64, 32, "Keep", Pill::Primary, HIT_HOLD_TIMER);
+      drawPill(128, 148, 56, 32, "End", Pill::Danger, HIT_END_TIMER);
     }
     return;
   }
-  centredEyebrow(session_.kind == SessionKind::Break ? "Break" :
-                     (session_.pomodoro ? "Pomodoro" : "Open timer"),
+  // A timer moved within its first ten seconds is discarded rather than saved,
+  // so until it has earned its place it says so: the eyebrow reads Starting
+  // where it will read Pomodoro, Break or Open timer.
+  centredEyebrow(!session_.established ? "Starting" :
+                     (session_.kind == SessionKind::Break ? "Break" :
+                     (session_.pomodoro ? "Pomodoro" : "Open timer")),
                  148, T_MUTED_ON_INK, T_SAFE_R_RING);
-  centred("Tap to pause", 172, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+  // Until this boot's owner has used both rim gestures, the first row takes
+  // turns teaching them, four seconds each, and then goes back to saying only
+  // what a tap does. The running face is the one place the gestures work, so it
+  // is the one place they can be learned without a browser.
+  const uint8_t hint = (learnedGlance_ && learnedEndSwipe_)
+                           ? 0
+                           : static_cast<uint8_t>((now / 4000UL) % 3);
+  if (hint == 1 && !learnedGlance_) {
+    centred("Pull down for clock", 172, Text::Meta, T_MUTED_ON_INK,
+            T_SAFE_R_RING);
+  } else if (hint == 2 && !learnedEndSwipe_) {
+    centred("Push up to end", 172, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+  } else {
+    centred("Tap to pause", 172, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+  }
   centred("hold for menu", 188, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
 }
 
@@ -2837,7 +3028,7 @@ void AppController::renderMoving() {
     centred("This side is off", 88, Text::Body, theme().text);
     centred("Turn to another side", 130, Text::Meta, theme().muted);
     if (focusSessionActive_) {
-      drawPill(64, 156, 112, 38, "End session", Pill::Danger, HIT_END_SESSION);
+      drawPill(59, 156, 122, 38, "End session", Pill::Danger, HIT_END_SESSION);
     }
     return;
   }
@@ -2845,15 +3036,17 @@ void AppController::renderMoving() {
   // that is holding a timer is drawn by renderTimer() instead - see render() -
   // so this face no longer has to speak for a paused session as well as for an
   // empty one, and the copy is free to address only the pose it is actually in.
-  centredEyebrow(orientation_.stable ? "On the desk" : "In the air", 62,
-                 theme().muted);
-  centred("Place on a side", 88, Text::Body, theme().text);
-  if (focusSessionActive_) {
-    drawPill(64, 156, 112, 38, "End session", Pill::Danger, HIT_END_SESSION);
+  // At rest the cube IS on a side, so telling it to be placed on one read as a
+  // fault; it is only still being read.
+  if (orientation_.stable) {
+    centredEyebrow("On the desk", 62, theme().muted);
+    centred("Detecting side", 88, Text::Body, theme().text);
+  } else {
+    centredEyebrow("In the air", 62, theme().muted);
+    centred("Place on a side", 88, Text::Body, theme().text);
   }
-  // The settling note only has room once the control above is absent.
-  if (orientation_.stable && !focusSessionActive_) {
-    centred("Detecting side", 140, Text::Meta, theme().muted);
+  if (focusSessionActive_) {
+    drawPill(59, 156, 122, 38, "End session", Pill::Danger, HIT_END_SESSION);
   }
 }
 
@@ -3005,9 +3198,11 @@ void AppController::renderTimerEnded() {
   centred(saved, saved.length() > 5 ? 118 : 112,
           saved.length() > 5 ? Text::Title : Text::Hero, theme().text,
           T_SAFE_R_RING);
-  centred("Tap for another timer", 158, Text::Meta, theme().muted,
+  // The same pair of sentences Break over uses: turning is the answer to a
+  // finished screen, and a tap is the way to do the same thing again.
+  centred("Turn to another side", 158, Text::Meta, theme().muted,
           T_SAFE_R_RING);
-  centred("or turn the cube", 174, Text::Meta, theme().muted,
+  centred("or tap to go again", 174, Text::Meta, theme().muted,
           T_SAFE_R_RING);
 }
 
@@ -3042,9 +3237,9 @@ void AppController::renderCompletion(uint32_t now) {
   // in the primary style, with the extension underneath it as the quieter
   // choice. Both rows pass T_SAFE_R_RING so they are bounded by the ring they
   // sit inside rather than by the glass.
-  drawPill(64, 118, 112, 36, "Start break", Pill::Primary, HIT_START_BREAK,
+  drawPill(61, 118, 118, 36, "Start break", Pill::Primary, HIT_START_BREAK,
            T_MINT, T_SAFE_R_RING);
-  drawPill(64, 162, 112, 36, "+5 minutes", Pill::Hairline, HIT_ADD_FIVE,
+  drawPill(61, 162, 118, 36, "+5 minutes", Pill::Hairline, HIT_ADD_FIVE,
            T_MINT, T_SAFE_R_RING);
 }
 
@@ -3052,9 +3247,13 @@ void AppController::renderBreakSelection() {
   clear(theme().groundCalm);
   drawRing(0, T_MINT);
   if (customBreakMode_) {
-    centredEyebrow("Custom", 56, theme().muted, T_SAFE_R_RING);
-    drawPill(34, 96, 52, 44, "-5", Pill::Hairline, HIT_CUSTOM_DOWN);
-    drawPill(154, 96, 52, 44, "+5", Pill::Hairline, HIT_CUSTOM_UP);
+    // Back to the presets, in the row the eyebrow used to hold. There was no
+    // way back at all: the only exit was turning the cube off the break side.
+    drawPill(88, 44, 64, 28, "Back", Pill::Hairline, HIT_CUSTOM_BACK);
+    // "-" and "+" rather than "-5" and "+5": below five minutes a step is one
+    // minute, and held, the stepper moves fifteen at a time.
+    drawPill(34, 96, 52, 44, "-", Pill::Hairline, HIT_CUSTOM_DOWN);
+    drawPill(154, 96, 52, 44, "+", Pill::Hairline, HIT_CUSTOM_UP);
     centred(String(customBreakMinutes_), 102, Text::Title, theme().text,
             T_SAFE_R_RING);
     centred("min", 132, Text::Meta, theme().muted, T_SAFE_R_RING);
@@ -3062,14 +3261,16 @@ void AppController::renderBreakSelection() {
     return;
   }
   const DeviceConfig& c = config_->data();
-  centredEyebrow("How long?", 52, theme().muted, T_SAFE_R_RING);
-  drawPill(38, 70, 78, 38, String(c.breakPresets[0]) + " min", Pill::Accent,
+  // The unit once, in the eyebrow, rather than " min" in every pill: at 240 the
+  // label left the pill 6 px each side and ran into its end caps.
+  centredEyebrow("Minutes", 52, theme().muted, T_SAFE_R_RING);
+  drawPill(38, 70, 78, 38, String(c.breakPresets[0]), Pill::Accent,
            HIT_PRESET_1, T_MINT);
-  drawPill(124, 70, 78, 38, String(c.breakPresets[1]) + " min", Pill::Accent,
+  drawPill(124, 70, 78, 38, String(c.breakPresets[1]), Pill::Accent,
            HIT_PRESET_2, T_MINT);
-  drawPill(38, 114, 78, 38, String(c.breakPresets[2]) + " min", Pill::Accent,
+  drawPill(38, 114, 78, 38, String(c.breakPresets[2]), Pill::Accent,
            HIT_PRESET_3, T_MINT);
-  drawPill(124, 114, 78, 38, String(c.breakPresets[3]) + " min", Pill::Accent,
+  drawPill(124, 114, 78, 38, String(c.breakPresets[3]), Pill::Accent,
            HIT_PRESET_4, T_MINT);
   drawPill(76, 160, 88, 38, "Custom", Pill::Hairline, HIT_CUSTOM);
 }
@@ -3079,9 +3280,11 @@ void AppController::renderBreakComplete() {
   drawRing(1, T_MINT);
   centredEyebrow("Break", 68, theme().muted, T_SAFE_R_RING);
   centred("Break over", 92, Text::Title, theme().text, T_SAFE_R_RING);
-  centred("Place on an activity", 140, Text::Meta, theme().muted,
+  // Turning to an activity starts it, as it does from every other finished
+  // screen; this one used to ask for the turn and then a tap as well.
+  centred("Turn to an activity", 140, Text::Meta, theme().muted,
           T_SAFE_R_RING);
-  centred("then tap to resume", 156, Text::Meta, theme().muted,
+  centred("or tap to rest again", 156, Text::Meta, theme().muted,
           T_SAFE_R_RING);
 }
 
@@ -3216,7 +3419,7 @@ void AppController::renderMenu() {
   if (menuItem_ == MENU_APPEARANCE && !menuMessage_.length()) {
     // A named local, in the manner of glanceDigits on the standby face: the
     // widest string THIS line can hold is "Light", while the shared `detail`
-    // name carries the widest across all fourteen entries - a value the branch
+    // name carries the widest across all twelve entries - a value the branch
     // above cannot reach. scripts/check_layout.py keys its stand-in on the
     // name, so the name is how the real bound gets stated.
     const String appearanceValue = detail;
@@ -3233,6 +3436,26 @@ void AppController::renderMenu() {
   // line needs 90, then to 184 when the ring took the rows below it, and now up
   // another four for the air underneath - at 184 the descenders sat close
   // enough to the band to read as crowding it.
+  // What the middle does, for the entries that do something. Nothing on the
+  // glass said the middle was a button; a readout carries no line here, which
+  // is how the two kinds of entry are told apart. Named locals, so
+  // check_layout.py measures the widest of them.
+  if (!menuMessage_.length()) {
+    const bool armed = menuArmedItem_ == menuItem_;
+    const bool action =
+        (menuItem_ == 0 && focusSessionActive_) || menuItem_ == 1 ||
+        menuItem_ == MENU_APPEARANCE || menuItem_ == 3 || menuItem_ == 7 ||
+        menuItem_ == 11;
+    if (action) {
+      const String menuHint =
+          menuItem_ == 0    ? (armed ? "Tap again to end" : "Tap twice to end")
+          : menuItem_ == 11 ? (armed ? "Tap again: restart"
+                                     : "Tap twice: restart")
+          : menuItem_ == 7  ? "Tap to sleep"
+                            : "Tap to change";
+      centred(menuHint, 162, Text::Meta, theme().muted, T_SAFE_R_MENU);
+    }
+  }
   centred("Hold to exit", 180, Text::Meta, theme().muted, T_SAFE_R_MENU);
 }
 
@@ -3249,7 +3472,7 @@ void AppController::renderBoot() {
     centred("Pomo Cube", 104, Text::Title, theme().text);
     if (hardware_->touchReady()) {
       centred("Make focus feel tangible", 140, Text::Meta, theme().muted);
-      drawPill(74, 168, 92, 36, "Continue", Pill::Primary, HIT_BOOT_NEXT);
+      drawPill(72, 168, 96, 36, "Continue", Pill::Primary, HIT_BOOT_NEXT);
     } else {
       centredEyebrow("Touch starting", 140, T_CORAL);
       centred("Retrying automatically", 168, Text::Meta, theme().muted);
@@ -3397,20 +3620,17 @@ void AppController::loop(uint32_t now) {
 
   updateOrientation(now);
   // Told after updateOrientation(), which can park a running timer in
-  // MovingPaused, and before pollTouch(), which is what acts on it - so the
-  // driver is never withholding a tap for a gesture the current screen has
-  // stopped offering. A disarm reaching it mid-contact abandons the gesture on
-  // the same pass.
-  // No longer one answer for all three. The rims stay with the running timers;
-  // the middle band is armed anywhere the face can be reached, which now
-  // includes standby. Arming the middle is also what stops a sideways drag
-  // falling through to a tap - on a timer that tap pauses it, and on standby a
-  // drag that begins on the Start session button would press it, so on both
-  // screens the wrong thing is easy to do without this.
+  // MovingPaused, and before pollTouch(). The rims are armed on every screen
+  // that holds a timer at rest - the running ones and a tap-paused one - and the
+  // middle wherever the face view can be reached, which a double tap reaches as
+  // well. A band that is not armed still recognises a drag; it produces nothing,
+  // because a swipe is never a tap.
   const bool rims = swipeGesturesAvailable();
   hardware_->setSwipeArmed(rims, rims, faceViewAvailable());
+  hardware_->setDoubleTapArmed(faceViewAvailable());
   TouchEvent touch = hardware_->pollTouch(now);
   handleTouch(touch, now);
+  updateRepeat(now);
   updateSession(now, delta);
   // After updateSession(), which is what advances the four clocks and what can
   // move the glass to a completion screen on this pass - so a reminder falling
@@ -3450,6 +3670,15 @@ void AppController::loop(uint32_t now) {
   // periodic tick of their own. Held as the appearance the frame on the glass
   // was drawn in, in the manner of shownOfferSide_, so the comparison that
   // asks for a repaint and the frame that answers it cannot disagree.
+  // The offer's countdown moves a second at a time on a face whose digits are
+  // frozen, so it asks for its own repaint.
+  {
+    const uint8_t countdown = offerCountdown(now);
+    if (countdown != shownOfferCountdown_) {
+      shownOfferCountdown_ = countdown;
+      redraw_ = true;
+    }
+  }
   if (themeIsDark() != shownDarkMode_) {
     shownDarkMode_ = themeIsDark();
     redraw_ = true;

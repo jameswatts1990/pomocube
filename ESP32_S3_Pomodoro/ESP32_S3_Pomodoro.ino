@@ -38,8 +38,12 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
+  // Touch is sampled on both sides of the web server's turn, which can take a
+  // page's worth of time, so a flick made during one is seen while it travels.
+  boardHardware.sampleTouch(now);
   connectivity.loop(now);
-  app.loop(now);
+  boardHardware.sampleTouch(millis());
+  app.loop(millis());
   boardHardware.updateBrightness(now);
   boardHardware.updateBattery(now);
   delay(2);

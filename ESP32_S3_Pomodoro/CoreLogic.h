@@ -789,14 +789,13 @@ constexpr int16_t SWIPE_MIN_TRAVEL_PX = FINGERTIP_PX;
 // keep in step.
 constexpr int16_t SWIPE_MAX_DRIFT_PX = 40;
 // Three to eight times a real pull, which covers 60 px at anything from a
-// deliberate 60 mm/s to a brisk 150 mm/s. It also caps how long a press in the
-// band can have its tap withheld, and it must close while the driver still
-// believes the finger is down - see the assertion beside TOUCH_CONTACT_IDLE_MS.
+// deliberate 60 mm/s to a brisk 150 mm/s. Measured from the first movement past
+// TOUCH_SLOP_PX rather than from contact, so a finger that rests before it pulls
+// is not timed out for resting.
 constexpr uint32_t SWIPE_MAX_MS = 400;
 
-// Three answers, not a boolean: the driver has to tell "not yet" from "never",
-// because a press in the band has its tap withheld for exactly as long as the
-// gesture is still open, and Abandoned is what releases it.
+// Three answers, not a boolean: the driver has to tell "not yet" from "never".
+// Abandoned produces nothing at all - a contact that has moved is never a tap.
 enum class SwipeState : uint8_t { Watching, Recognised, Abandoned };
 
 // Where the finger started, and so which way it has to travel to mean
@@ -903,6 +902,116 @@ constexpr SwipeState classifySwipe(SwipeEdge edge, int16_t originX,
 constexpr bool swipeWentRight(int16_t originX, int16_t x) {
   return x >= originX;
 }
+
+// ---------------------------------------------------------------------------
+// One touch model for every screen
+// ---------------------------------------------------------------------------
+// A tap is delivered when the finger LIFTS, on every screen, and only if the
+// finger neither moved nor stayed down long enough to be a hold. That one rule
+// replaced three: taps on contact on most screens, taps on lift on the running
+// timers, and a pre-tap undo that reached back after a long press to reverse
+// whatever the hold's first contact had already done. The undo could not reach
+// the menu - holding the words "Hold to exit" pressed the entry in the middle
+// of the glass first - and a rule with an exception the size of the menu was
+// not one rule.
+//
+// Further than this from where it landed and the finger is a drag, never a tap.
+// A third of a fingertip, which is the roll the reported centroid shows between
+// press and lift with no intent to move (see SWIPE_MIN_TRAVEL_PX).
+constexpr int16_t TOUCH_SLOP_PX = FINGERTIP_PX / 3;
+// A finger held still this long is a long press, recognised here rather than
+// left to the controller's own unconfigured default. 700 ms is past any tap and
+// short enough that a hold which is also the only way out of the menu does not
+// feel like waiting.
+constexpr uint32_t LONG_PRESS_MS = 700;
+// A second tap landing within this long of the first lift, and within this far
+// of the first tap, makes the pair a double tap. Armed only on the screens that
+// give a double tap a meaning, since it delays a single tap there by the window.
+constexpr uint32_t DOUBLE_TAP_MS = 260;
+constexpr int16_t DOUBLE_TAP_RADIUS_PX = FINGERTIP_PX;
+// A lift followed by a press this soon is the same finger bouncing, not a new
+// touch. Replaces a 220 ms debounce that swallowed every second tap of a pair
+// and every fast press of +5.
+constexpr uint32_t TOUCH_CHATTER_MS = 60;
+
+static_assert(TOUCH_SLOP_PX < SWIPE_MIN_TRAVEL_PX / 2,
+              "a drag must be recognised as a drag well before it is a swipe");
+static_assert(DOUBLE_TAP_MS < LONG_PRESS_MS,
+              "a double tap must resolve before a hold could");
+
+constexpr bool beyondSlop(int16_t originX, int16_t originY, int16_t x,
+                          int16_t y) {
+  return (x - originX > TOUCH_SLOP_PX || originX - x > TOUCH_SLOP_PX ||
+          y - originY > TOUCH_SLOP_PX || originY - y > TOUCH_SLOP_PX);
+}
+
+// The same question classifySwipe() answers, asked at the lift with the last
+// point the driver saw. The touch interrupt is one flag and the loop reads one
+// report per pass, so a brisk flick can be over between two reads: the lift
+// arrives carrying no coordinate, and the last point seen may be only part of
+// the way along. That used to be abandoned - and an abandoned contact became a
+// tap, which on a running timer is a pause. Half the travel in the right
+// direction, inside the drift cap, is therefore a swipe; anything else is not,
+// and the caller drops it rather than turning it into a tap.
+constexpr SwipeState classifySwipeAtLift(SwipeEdge edge, int16_t originX,
+                                         int16_t originY, int16_t x,
+                                         int16_t y) {
+  return classifySwipe(edge, originX, originY,
+                       swipeIsHorizontal(edge)
+                           ? static_cast<int16_t>(
+                                 originX + 2 * (x - originX))
+                           : x,
+                       swipeIsHorizontal(edge)
+                           ? y
+                           : static_cast<int16_t>(originY + 2 * (y - originY)),
+                       0) == SwipeState::Recognised
+             ? SwipeState::Recognised
+             : SwipeState::Abandoned;
+}
+
+// The distance outside a drawn rectangle that still selects it. A fingertip is
+// 60 px and the shallowest pill is 28, so a target exactly the size it is drawn
+// asks for an aim this glass cannot give; 12 px each side lifts every pill to
+// at least 52. Neighbouring pills sit 8 px apart, so the nearest rectangle wins
+// rather than the first one listed.
+constexpr int16_t HIT_SLOP_PX = 12;
+
+// Squared distance from a point to a rectangle, 0 inside it.
+constexpr int32_t rectDistanceSq(int16_t px, int16_t py, int16_t x, int16_t y,
+                                 int16_t width, int16_t height) {
+  return (px < x ? int32_t(x - px) * (x - px)
+                 : px >= x + width ? int32_t(px - (x + width - 1)) *
+                                         (px - (x + width - 1))
+                                   : 0) +
+         (py < y ? int32_t(y - py) * (y - py)
+                 : py >= y + height ? int32_t(py - (y + height - 1)) *
+                                          (py - (y + height - 1))
+                                    : 0);
+}
+
+static_assert(rectDistanceSq(10, 10, 0, 0, 20, 20) == 0,
+              "a point inside a rectangle is at distance zero");
+static_assert(rectDistanceSq(-3, 10, 0, 0, 20, 20) == 9 &&
+                  rectDistanceSq(10, 23, 0, 0, 20, 20) == 16,
+              "outside, it is the gap to the nearest edge, x and y alike");
+static_assert(classifySwipeAtLift(SwipeEdge::Top, 120, 20, 120,
+                                  20 + SWIPE_MIN_TRAVEL_PX / 2) ==
+                  SwipeState::Recognised,
+              "half the travel seen before the lift is still the swipe");
+static_assert(classifySwipeAtLift(SwipeEdge::Top, 120, 20, 120,
+                                  20 - SWIPE_MIN_TRAVEL_PX / 2) ==
+                  SwipeState::Abandoned,
+              "but not half the travel the wrong way");
+static_assert(classifySwipeAtLift(SwipeEdge::Middle, 120, 120,
+                                  120 - SWIPE_MIN_TRAVEL_PX / 2, 125) ==
+                  SwipeState::Recognised,
+              "and the middle band reads x, either way, at the lift too");
+static_assert(classifySwipeAtLift(SwipeEdge::Bottom, 120, 220, 120, 215) ==
+                  SwipeState::Abandoned,
+              "a few pixels of roll is never a swipe");
+static_assert(!beyondSlop(100, 100, 100 + TOUCH_SLOP_PX, 100) &&
+                  beyondSlop(100, 100, 100, 100 - TOUCH_SLOP_PX - 1),
+              "the slop is inclusive, and measured on either axis");
 
 // ---------------------------------------------------------------------------
 // The face

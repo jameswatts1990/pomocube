@@ -33,17 +33,33 @@ class AppController {
   Connectivity* connectivity_ = nullptr;
   DeviceState state_ = DeviceState::BootSetup;
   DeviceState menuReturnState_ = DeviceState::ClockStandby;
-  // The screen as it was immediately before the tap that the current finger
-  // already fired. A long press arrives on a later report of that same finger,
-  // so this is what the menu must return to if it is not to leave the owner in
-  // the state their hold incidentally triggered. DeviceMenu is the "nothing
-  // recorded" value, since a tap is never dispatched from inside the menu into
-  // this field before it is read.
-  DeviceState preTapState_ = DeviceState::DeviceMenu;
-  uint32_t preTapStateAt_ = 0;
-  // Comfortably past the controller's long-press threshold, so the pairing only
-  // ever spans one finger.
-  static constexpr uint32_t LONG_PRESS_TAP_WINDOW_MS = 2000;
+  // When the screen on the glass last changed. Taps are delivered on the lift,
+  // so one whose finger went down before this was aimed at a screen that has
+  // since gone - the second press of a nervous double tap on Start, which used
+  // to land on the timer it had just started and pause it.
+  uint32_t lastStateChangeAt_ = 0;
+  // The pill drawn in its pressed look, so the frame can be put back if the
+  // contact ends without a tap. HIT_NONE when nothing is pressed.
+  uint8_t pressedHit_ = 0;
+  // The stepper being held on the custom break screen, and when the next step
+  // of its repeat is due. While one is held the press it began with is spent:
+  // its lift steps nothing and its long press opens no menu.
+  uint8_t repeatHit_ = 0;
+  uint32_t repeatNextAt_ = 0;
+  uint8_t repeatCount_ = 0;
+  bool repeatFired_ = false;
+  // Whether this boot's owner has used each rim gesture yet. Until both have
+  // been, the running face's last row takes turns teaching them.
+  bool learnedGlance_ = false;
+  bool learnedEndSwipe_ = false;
+  // The face a movement-paused timer is being offered against, and since when
+  // it has been resting there. The offer switches by itself once the cube has
+  // rested on that face for the provisional threshold; Keep stops it.
+  uint8_t offerSide_ = 0;
+  uint32_t offerSince_ = 0;
+  // The whole seconds left on that switch, as last drawn, so the countdown
+  // costs one repaint per second and not one per pass.
+  uint8_t shownOfferCountdown_ = 0;
   DeviceState dimReturnState_ = DeviceState::ClockStandby;
   // The timer the revealed clock is standing in front of, so a tap can hand the
   // glass back to the screen the owner pulled it down over. Held rather than
@@ -317,6 +333,7 @@ class AppController {
   // so the panel repaints when the answer changes rather than once per loop pass.
   uint8_t startOfferSide() const;
   String startOfferText(uint8_t side) const;
+  String offerCountdownText(uint8_t side, uint8_t seconds) const;
   DeviceState activeStateForSession() const;
   const ActivityConfig* activityForSide(uint8_t side) const;
   uint32_t displaySeconds() const;
@@ -341,15 +358,19 @@ class AppController {
   struct Hit {
     int16_t x = 0, y = 0, width = 0, height = 0;
     uint8_t id = 0;
+    // What was drawn there, so the pressed look can redraw the same pill.
+    String label;
+    uint8_t style = 0;
+    uint16_t accent = 0;
   };
   static constexpr uint8_t MAX_HITS = 6;
   Hit hits_[MAX_HITS];
   uint8_t hitCount_ = 0;
   // The menu's ring, recorded the same way and for the same reason: the band a
   // frame actually drew is the band a tap can land in. A wedge is not a
-  // rectangle, and fourteen boxes approximating fourteen arcs would put the
+  // rectangle, and twelve boxes approximating twelve arcs would put the
   // corners of each box over its neighbour - so this is one target that
-  // answers with an index rather than fourteen that answer with a name.
+  // answers with an index rather than twelve that answer with a name.
   //
   // segments == 0 means the frame drew no ring, which is every screen but the
   // menu; resetHits() puts it back to that before each frame.
@@ -429,6 +450,16 @@ class AppController {
                 int16_t safeRadius = T_SAFE_R_PLAIN);
   void resetHits();
   void addHit(int16_t x, int16_t y, int16_t width, int16_t height, uint8_t id);
+  // The pill under a press, redrawn in its pressed look and pushed to the glass
+  // at once: the cube has no sound and no vibration, so this is the whole of
+  // its answer to a finger until the lift.
+  void showPressed(uint16_t x, uint16_t y);
+  // Starts, or advances, a press-and-hold repeat on the custom break stepper.
+  void updateRepeat(uint32_t now);
+  void stepCustomBreak(uint8_t hit, uint8_t step);
+  // Seconds left before a movement-paused offer switches by itself, or 0 when
+  // no switch is counting down.
+  uint8_t offerCountdown(uint32_t now) const;
   // Records the band drawn by drawMenuRing(). A touch inside it answers
   // baseId + the index of the segment it landed in, counting clockwise from
   // twelve, so the ids stay contiguous the way the break presets' do.

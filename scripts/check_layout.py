@@ -81,6 +81,8 @@ SAMPLES = {
     # against the other would fail a line that fits on a screen that never
     # draws it. "Light" is the wider of the pair at 38 px against 34.
     "appearanceValue": "Light",
+    # The menu's action hint, at its widest wording.
+    "menuHint": "Tap twice: restart",
     "status": "100%  Setup AP",
     "elapsed": "00:00",
     # The face view shows time PUT IN rather than time left, so unlike the
@@ -287,9 +289,15 @@ def main():
                 continue
             checked += 1
             width, _height, _adv = measure(text, PILL_FONT)
-            if width > w - 8:
+            # A third of the pill's height clear on each side of the label. A
+            # fully rounded pill's end caps curve in from there, so a label held
+            # only 4 px from the ends - the old rule - sat on the curve and read
+            # as overflowing even though every pixel of it was inside.
+            clearance = 2 * (h // 3)
+            if width > w - clearance:
                 problems.append(
-                    "pill %r needs %d px of label inside a %d px pill" % (text, width, w)
+                    "pill %r needs %d px of label plus %d px of clearance "
+                    "inside a %d px pill" % (text, width, clearance, w)
                 )
             # drawPill's optional 9th argument is the radius it must stay
             # inside. A screen that fills the progress ring passes the ring's

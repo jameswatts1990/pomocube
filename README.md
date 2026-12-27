@@ -420,7 +420,7 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   dot and a **Start session** button below it. Above and below the clock sit the
   day's two figures - *2h 15m focused today* and *3 day streak*. Pressing the
   button asks **Ready to start?** under a *Focus session* eyebrow; confirm with
-  **Start** or dismiss with **Not now**. A tap anywhere else on standby does
+  **Start** or dismiss with **Cancel**. A tap anywhere else on standby does
   nothing: the face used to answer a tap anywhere, which meant every long press
   on it raised the start question on its way to the menu. A focus session can
   contain as many work timers, Pomodoros, and breaks as needed.
@@ -441,10 +441,17 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
 - Keep the cube stable for the provisional threshold. Moving earlier discards
   the provisional session; after it is established, all time from initial
   placement is retained.
+- **How touch works.** A tap acts when your finger lifts, on every screen, so a
+  hold or a swipe never presses anything on its way. A drag that a screen gives
+  no meaning does nothing - it is never taken for a tap. A long press is about
+  0.7 s. Buttons answer a little outside their edges, and change colour the
+  moment your finger lands so you can see the press was felt. A press in the
+  first quarter second of a new screen is ignored, so a double tap on **Start**
+  cannot pause the timer it just started.
 - Tap a running timer to pause it. The paused screen offers **Resume** and
-  **End Timer**. Ending appends the actual tracked duration to history and
+  **End**. Ending appends the actual tracked duration to history and
   shows a saved confirmation without silently starting another timer on the
-  same face; tap to start that side again or turn to another activity. A
+  same face; turn to another activity, or tap to go again on the same one. A
   tap-paused timer stays on screen and never sleeps. Provisional timers ignore
   the tap, because they are still settling.
 - Everything below is drawn, with your own sides on it, under **?** in the web
@@ -454,51 +461,58 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   the day's two figures — with a small chip in the activity colour showing the
   same digits the timer was showing. The timer keeps running and keeps counting
   the time; tap anywhere to go back to it. The swipe is offered from running
-  work, open-ended and break timers: not from a provisional timer, which is
-  still settling, and not from a paused one, which is a screen waiting for an
-  answer. The cube still refuses to dim or sleep while the clock is up, because
-  a timer is running.
+  work, open-ended and break timers and from a tap-paused timer: not from a
+  provisional timer, which is still settling, and not from a timer paused by
+  being picked up. Until you have used each swipe once, a running timer takes
+  turns showing *Pull down for clock* and *Push up to end* in place of *Tap to
+  pause*.
 - Swipe up from the bottom of the glass while a timer runs to end the whole
   focus session. The swipe asks rather than ends: it raises *End this session?*
-  with **Not now** and **End**, and states the tracked time that ending would
+  with **Cancel** and **End**, and states the tracked time that ending would
   write to history, so you can see what you are about to save. The timer carries
   on running behind the question, so declining costs nothing and no worked second
   is lost to thinking about it. Confirming is the same ending as **End session**
   in the device menu — the running timer is closed and recorded, then the cube
   returns to standby. Only the two buttons answer; a press on empty space does
-  nothing. The gesture is offered from the same three screens as the clock
-  glance, and neither face advertises it — the figure in the middle is what those
-  rows are for.
-- Because a swipe and a tap start the same way, a press that begins in the top
-  or bottom quarter of a running timer's screen pauses on the lift rather than on
-  the press, so that a pull past either rim does not pause the timer on its way.
-  A press anywhere else on the glass, and every press on every other screen,
-  still acts the moment it lands. Neither swipe is a wake gesture: the first
-  press after the cube wakes is consumed as the wake.
+  nothing. The gesture is offered from the same screens as the clock glance.
+- Drag across the middle, or double tap, on a running timer or on standby to
+  turn to the face view and back. On those screens a single tap waits a quarter
+  of a second after you lift, in case a second one follows. No gesture is a wake
+  gesture: the first press after the cube wakes is consumed as the wake.
 - Picking up the cube pauses tracking, and the paused screen keeps the timer in
   front of you: the activity name, the figure frozen where it stopped, and the
   ring at the point it reached. Return it to the same side within five minutes
   and it carries on.
-- **Turning the cube to a different side no longer starts that side by itself.**
-  The old timer stays paused and the screen asks — *Start Writing?* — with
-  **Start** and **End timer** beneath it. Only **Start** closes the old timer, as
-  interrupted, and begins the new one. Nothing is on a clock: leave the question
-  standing as long as you like, turn the cube back to the timer's own side to
-  carry on with it instead, or end it. This applies to a tap-paused timer too.
+- **Turning the cube to a different side switches to it after the provisional
+  threshold.** The screen counts it down — *Writing in 3* — with **Keep** and
+  **Start**. **Start** switches at once; **Keep** holds the old timer paused
+  instead; picking the cube up again cancels the count. The old timer is closed
+  as interrupted and written to history either way.
+- A **tap-paused** timer is never switched by itself, because you stopped it on
+  purpose. Turned to another side it asks — *Start Writing?* — with **Start** and
+  **End**, and waits as long as you like.
 - Resting on the base asks *Start a break?* and **Start** opens the break
   selector. Resting on a side you have switched off offers no button and says
   the side is off, leaving the held timer untouched.
 - After five minutes away, returning to the timer's **own** side asks instead of
-  resuming: tap **CLOSE + START**. Placed on a face, it closes the old timer and
+  resuming: tap **New timer**. Placed on a face, it closes the old timer and
   starts that face's activity; tapped while the cube is still in your hand, it
   closes the old timer and waits for you to put the cube down, since time in the
   air is never counted. A different side is always asked about by name, however
   long you were away.
-- Neither question runs a clock of its own, but the focus session's inactivity
+- The tap-paused question and the away prompt run no clock of their own, but the
+  focus session's inactivity
   timeout still does. A question left standing past that timeout — 30 minutes by
   default — ends the session and writes the held timer as interrupted, the same
   as any other stretch without a running timer.
-- Side 5 opens the break selector after its own provisional threshold.
+- Side 5 opens the break selector after its own provisional threshold. The four
+  presets show their minutes; **Custom** opens − and +, which step five minutes
+  (one below five) and repeat when held, moving fifteen at a time after a few
+  steps. **Back** returns to the presets.
+- Every finished screen is answered by turning the cube: after a saved timer,
+  after a completed Pomodoro, and after a break, turning to an activity starts
+  it. A tap does the same thing again - another timer on that side, or another
+  break.
 - A completed Pomodoro never rolls into the break by itself. The screen fills
   the ring in the activity colour and breathes gently towards it, and waits —
   for as long as you leave it — offering **Start break** and **+5 minutes**.

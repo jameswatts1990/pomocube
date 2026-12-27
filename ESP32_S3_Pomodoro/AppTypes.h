@@ -250,7 +250,8 @@ enum class TouchGesture : uint8_t {
   SwipeDown,
   SwipeUp,
   SwipeLeft,
-  SwipeRight
+  SwipeRight,
+  DoubleTap
 };
 
 struct TouchEvent {
@@ -260,11 +261,19 @@ struct TouchEvent {
   // dim standby, the idle clocks and the long-press pairing all key off it
   // rather than off what the press eventually turns out to mean.
   bool pressed = false;
+  // A contact that was reported as pressed ended without producing a tap: it
+  // moved, or became a long press, or lifted after too long. Whatever was drawn
+  // to acknowledge the press has to be taken back.
+  bool cancelled = false;
   TouchGesture gesture = TouchGesture::None;
   // The point this report is about: where the finger landed for a tap, and the
   // point that qualified the gesture for a swipe.
   uint16_t x = 0;
   uint16_t y = 0;
+  // When the finger that produced this event went down. A tap is delivered on
+  // the lift, so the screen may have changed underneath it in between; a tap
+  // whose press predates the screen on the glass was aimed at another one.
+  uint32_t pressedAt = 0;
 };
 
 struct OrientationSample {

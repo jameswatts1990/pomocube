@@ -14,23 +14,30 @@ constexpr uint8_t QMI_AX_L = 0x35;
 constexpr uint8_t QMI_RESET = 0x60;
 constexpr uint8_t QMI_ID = 0x05;
 constexpr uint32_t IMU_INTERVAL_MS = 40;
-constexpr uint32_t TOUCH_EVENT_DEBOUNCE_MS = 220;
 constexpr uint32_t TOUCH_RETRY_MS = 2000;
-// The CST816S keeps re-reporting a held finger for as long as it stays down,
-// so a touch is only over once its event stream says so or goes quiet. The
-// idle fallback covers a lift interrupt that never arrived: without it a
-// dropped lift would latch the contact and swallow every later tap.
-constexpr uint32_t TOUCH_CONTACT_IDLE_MS = 500;
-// A press in the swipe band has its tap withheld until the gesture it might
-// become is settled, so the window must close while the driver still believes
-// the finger is down. If it did not, the idle fallback above would tear the
-// contact down first and the tap the owner made would never be delivered.
-static_assert(SWIPE_MAX_MS < TOUCH_CONTACT_IDLE_MS,
-              "the swipe window must close before the contact is torn down");
+// How long a finger on the glass may go without a report before the driver
+// asks the controller directly whether it is still there. Short enough that a
+// long press recognised from stillness lands on time, long enough that a held
+// finger costs a few I2C reads a second rather than one per pass.
+constexpr uint32_t TOUCH_PROBE_MS = 80;
 constexpr uint8_t CST816_GESTURE_LONG_PRESS = 0x0C;
 // Bits 7:6 of register 0x03 carry the event type alongside the X high nibble.
 constexpr uint8_t CST816_EVENT_UP = 0x01;
 constexpr float ACCEL_ALPHA = 0.25f;
+
+// The band the finger started in names the gesture: down from the top, up from
+// the bottom, and either way across the middle - which is the one band whose
+// direction has to be read, from the origin the classifier approved.
+TouchGesture swipeGestureFor(SwipeEdge edge, uint16_t originX, uint16_t x) {
+  if (edge == SwipeEdge::Middle) {
+    return swipeWentRight(static_cast<int16_t>(originX),
+                          static_cast<int16_t>(x))
+               ? TouchGesture::SwipeRight
+               : TouchGesture::SwipeLeft;
+  }
+  return edge == SwipeEdge::Bottom ? TouchGesture::SwipeUp
+                                   : TouchGesture::SwipeDown;
+}
 
 // Time to cross the full 0-255 PWM range. Fading down happens on a timeout the
 // user did not ask for, so it is slow enough to sit at the edge of attention;
@@ -138,6 +145,7 @@ bool BoardHardware::beginTouch() {
   // The controller has just been reset, so whatever finger the driver thought
   // was on the glass is gone along with any gesture it was part way through.
   contact_ = Contact::None;
+  secondContact_ = false;
   touchInputArmed_ = true;
   attachInterruptArg(PIN_TOUCH_INT, touchInterruptThunk, this, RISING);
   Serial.printf("[touch] ready chip=0x%02X project=0x%02X fw=0x%02X\n",
@@ -288,7 +296,109 @@ void BoardHardware::transformTouch(uint16_t rawX, uint16_t rawY,
 }
 
 TouchEvent BoardHardware::pollTouch(uint32_t now) {
+  sampleTouch(now);
   TouchEvent event;
+  if (touchQueueCount_ == 0) return event;
+  event = touchQueue_[touchQueueHead_];
+  touchQueueHead_ = (touchQueueHead_ + 1) % TOUCH_QUEUE_SIZE;
+  --touchQueueCount_;
+  return event;
+}
+
+void BoardHardware::queueTouch(const TouchEvent& event) {
+  // A full queue keeps what it has: the oldest events are the ones the owner
+  // made first, and a press dropped is better than a press answered out of order.
+  if (touchQueueCount_ >= TOUCH_QUEUE_SIZE) return;
+  touchQueue_[(touchQueueHead_ + touchQueueCount_) % TOUCH_QUEUE_SIZE] = event;
+  ++touchQueueCount_;
+}
+
+void BoardHardware::queueGesture(TouchGesture gesture, uint16_t x, uint16_t y,
+                                 uint32_t pressedAt) {
+  TouchEvent event;
+  event.gesture = gesture;
+  event.x = x;
+  event.y = y;
+  event.pressedAt = pressedAt;
+  queueTouch(event);
+}
+
+// The held first tap, delivered as a plain tap: the window passed, or the next
+// press landed too far away, or became something other than a second tap.
+void BoardHardware::flushHeldTap() {
+  if (!heldTap_) return;
+  heldTap_ = false;
+  queueGesture(TouchGesture::Tap, heldTapX_, heldTapY_, heldTapPressedAt_);
+}
+
+// The contact produced nothing, and whatever acknowledged its press must go.
+void BoardHardware::cancelContact() {
+  contact_ = Contact::Spent;
+  // A second contact that turned into a drag or a hold was never the second
+  // half of a double tap, so the first tap stands on its own.
+  if (secondContact_) {
+    secondContact_ = false;
+    flushHeldTap();
+  }
+  TouchEvent event;
+  event.cancelled = true;
+  event.pressedAt = contactStartedAt_;
+  queueTouch(event);
+}
+
+// A Pending finger has lifted. The only place a tap is ever made.
+void BoardHardware::finishContact(uint32_t now) {
+  const bool wasSecond = secondContact_;
+  secondContact_ = false;
+  if (contactMoved_) {
+    // Moved past the slop: a swipe if its band is armed and the last point seen
+    // carries it far enough, and otherwise nothing at all. A swipe is never a
+    // tap - that is what used to pause the timer on a brisk flick.
+    if (swipeEdgeArmed(contactEdge_) && rotation_ == contactRotation_ &&
+        classifySwipeAtLift(contactEdge_,
+                            static_cast<int16_t>(contactOriginX_),
+                            static_cast<int16_t>(contactOriginY_),
+                            static_cast<int16_t>(contactLastX_),
+                            static_cast<int16_t>(contactLastY_)) ==
+            SwipeState::Recognised) {
+      if (wasSecond) flushHeldTap();
+      queueGesture(swipeGestureFor(contactEdge_, contactOriginX_,
+                                   contactLastX_),
+                   contactLastX_, contactLastY_, contactStartedAt_);
+      return;
+    }
+    secondContact_ = wasSecond;
+    cancelContact();
+    return;
+  }
+  // Down long enough to have been a hold whose long press never arrived - a
+  // probe that missed the moment, say. A hold is never a tap.
+  if (elapsedMs(now, contactStartedAt_, LONG_PRESS_MS)) {
+    secondContact_ = wasSecond;
+    cancelContact();
+    return;
+  }
+  if (wasSecond && heldTap_) {
+    heldTap_ = false;
+    queueGesture(TouchGesture::DoubleTap, heldTapX_, heldTapY_,
+                 heldTapPressedAt_);
+    return;
+  }
+  if (doubleTapArmed_) {
+    heldTap_ = true;
+    heldTapX_ = contactOriginX_;
+    heldTapY_ = contactOriginY_;
+    heldTapAt_ = now;
+    heldTapPressedAt_ = contactStartedAt_;
+    return;
+  }
+  // The origin, not the last point: where the finger landed is what the owner
+  // aimed at.
+  queueGesture(TouchGesture::Tap, contactOriginX_, contactOriginY_,
+               contactStartedAt_);
+}
+
+void BoardHardware::sampleTouch(uint32_t now) {
   if (!touchAvailable_) {
     if (elapsedMs(now, lastTouchRetry_, TOUCH_RETRY_MS)) {
       lastTouchRetry_ = now;
@@ -299,7 +409,13 @@ TouchEvent BoardHardware::pollTouch(uint32_t now) {
         Serial.println("[touch] controller retry failed");
       }
     }
-    return event;
+    return;
+  }
+
+  // The first tap of a possible double, once nothing has followed it.
+  if (heldTap_ && contact_ == Contact::None &&
+      elapsedMs(now, heldTapAt_, DOUBLE_TAP_MS)) {
+    flushHeldTap();
   }
 
   bool pending = false;
@@ -307,29 +423,41 @@ TouchEvent BoardHardware::pollTouch(uint32_t now) {
   pending = touchInterruptPending_;
   touchInterruptPending_ = false;
   interrupts();
+
+  uint8_t raw[6];
   if (!pending) {
-    // A withheld tap has to be released even when no further report arrives -
-    // a finger held perfectly still may stop generating them, and a lost lift
-    // interrupt certainly does. Without this the one press the owner made
-    // would be swallowed by the teardown below. This is the only path that
-    // returns an event without an I2C read, so the coordinates it carries are
-    // the stored origin rather than a fresh reading.
-    if (contact_ == Contact::Deferred &&
-        elapsedMs(now, contactStartedAt_, SWIPE_MAX_MS)) {
-      releaseDeferredTap(event);
+    if (contact_ == Contact::None) return;
+    // A finger on the glass with no new report: ask the controller directly
+    // rather than inferring a lift from silence. A finger held perfectly still
+    // may stop generating interrupts, and a long press is recognised here from
+    // that stillness; and a lift interrupt can be lost, which used to latch the
+    // contact for the idle timeout.
+    if (!elapsedMs(now, lastTouchEventAt_, TOUCH_PROBE_MS)) {
+      if (contact_ == Contact::Pending && !contactMoved_ &&
+          elapsedMs(now, contactStartedAt_, LONG_PRESS_MS)) {
+        contact_ = Contact::Spent;
+        if (secondContact_) {
+          secondContact_ = false;
+          flushHeldTap();
+        }
+        queueGesture(TouchGesture::LongPress, contactOriginX_,
+                     contactOriginY_, contactStartedAt_);
+      }
+      return;
     }
-    // No further reports means the finger is off the glass even if the lift
-    // itself was never delivered.
-    if (contact_ != Contact::None &&
-        elapsedMs(now, lastTouchEventAt_, TOUCH_CONTACT_IDLE_MS)) {
-      contact_ = Contact::None;
+    if (!i2cRead(CST816S_ADDRESS, 0x01, raw, sizeof(raw))) {
+      // The CST816S stops answering on I2C once nothing is touching it, so a
+      // refused probe is read as the finger having gone - and deliberately not
+      // counted towards the failures that reset the controller.
+      raw[1] = 0;
+      raw[2] = 0;
     }
-    return event;
+    processTouchReport(raw, now);
+    return;
   }
 
   // Register 0x01 returns gesture, point count, event/X high, X low,
   // Y high, and Y low, matching Waveshare's official CST816S driver.
-  uint8_t raw[6];
   if (!i2cRead(CST816S_ADDRESS, 0x01, raw, sizeof(raw))) {
     if (++touchReadFailures_ >= 3) {
       detachInterrupt(PIN_TOUCH_INT);
@@ -338,9 +466,13 @@ TouchEvent BoardHardware::pollTouch(uint32_t now) {
       lastTouchRetry_ = now;
       Serial.println("[touch] repeated read failure; resetting controller");
     }
-    return event;
+    return;
   }
   touchReadFailures_ = 0;
+  processTouchReport(raw, now);
+}
+
+void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
   const uint8_t gesture = raw[0];
   const uint8_t pointCount = raw[1] & 0x0F;
   const uint8_t eventType = raw[2] >> 6;
@@ -348,136 +480,120 @@ TouchEvent BoardHardware::pollTouch(uint32_t now) {
   const uint16_t rawY = ((raw[4] & 0x0F) << 8) | raw[5];
   lastTouchEventAt_ = now;
 
-  // One gesture per touch: report it on the report that qualifies and then stay
-  // silent until the finger lifts, so holding still cannot repeat the gesture or
-  // turn the eventual lift into a tap. A lift is also an UP event carrying a
-  // point count, which the old long-press latch did not accept - so it held for
-  // the full idle timeout after such a lift and swallowed the next quick tap.
-  if (contact_ == Contact::Spent) {
-    if (pointCount == 0 || eventType == CST816_EVENT_UP) {
-      contact_ = Contact::None;
-    }
-    return event;
-  }
-
-  // The controller interrupts on the lift as well as on the press, and the
-  // lift report carries no usable coordinate. Treating it as a second tap
-  // fired two UI actions from one finger: the press opened the start-session
-  // confirmation and the lift answered it on the spot, so the confirmation
-  // vanished before it could be read and no session could ever be started.
-  // The lift is not an input; it just re-arms the next press - with one
-  // exception, because a lift is precisely the proof that a withheld press was
-  // a tap after all and never became a swipe.
+  // The lift. It carries no usable coordinate, and is never itself an input:
+  // it is what resolves a Pending finger, and re-arms the next press.
   if (pointCount == 0 || eventType == CST816_EVENT_UP) {
-    if (contact_ == Contact::Deferred) releaseDeferredTap(event);
+    if (contact_ == Contact::Pending) finishContact(now);
+    if (contact_ != Contact::None) lastLiftAt_ = now;
     contact_ = Contact::None;
-    return event;
+    return;
   }
-  if (pointCount > 1 || rawX >= 240 || rawY >= 240) return event;
+  if (contact_ == Contact::Spent) return;
+  if (pointCount > 1 || rawX >= 240 || rawY >= 240) return;
 
-  transformTouch(rawX, rawY, event.x, event.y);
-  if (gesture == CST816_GESTURE_LONG_PRESS) {
-    // A finger that dawdles in the band without covering the travel becomes a
-    // long press instead, and the menu's gesture wins: the swipe dies with it,
-    // and so does the tap it was holding back, because a hold was never a tap.
-    contact_ = Contact::Spent;
-    event.gesture = TouchGesture::LongPress;
-    return event;
-  }
+  uint16_t x = 0, y = 0;
+  transformTouch(rawX, rawY, x, y);
 
-  // Contact reports repeat for as long as the finger rests on the glass, so the
-  // tap belongs to the first report of a touch and the rest are the same press
-  // still in progress - which also makes them the only reports that can carry
-  // any travel.
-  if (contact_ != Contact::None) {
-    if (contact_ != Contact::Deferred) return event;
-    // Abandon the finger rather than measure across two frames. The origin was
-    // captured under one panel turn and this point read under another, so dy is
-    // 90 degrees out and reads as dx - the rotation inverse bug's shape, one
-    // call site earlier. It is reachable: a firm swipe can nudge the cube enough
-    // to park the timer in MovingPaused, which follows gravity on every pass.
-    // A disarm mid-contact goes the same way, and the withheld tap is dropped
-    // rather than released, because the screen it would be dispatched against is
-    // no longer the one the finger landed on.
-    if (rotation_ != contactRotation_ || !swipeEdgeArmed(contactEdge_)) {
+  if (contact_ == Contact::None) {
+    // The same finger bouncing straight back onto the glass.
+    if (!elapsedMs(now, lastLiftAt_, TOUCH_CHATTER_MS)) {
       contact_ = Contact::Spent;
-      return event;
+      return;
     }
-    switch (classifySwipe(contactEdge_, static_cast<int16_t>(contactOriginX_),
-                          static_cast<int16_t>(contactOriginY_),
-                          static_cast<int16_t>(event.x),
-                          static_cast<int16_t>(event.y),
-                          now - contactStartedAt_)) {
-      case SwipeState::Recognised:
-        contact_ = Contact::Spent;
-        // The band the finger started in names the gesture: down from the top,
-        // up from the bottom, and either way across the middle. classifySwipe()
-        // has already refused the opposite travel for the two rims, so they have
-        // no direction left to read; the middle has both, and reads it from the
-        // origin the classifier just approved rather than from a later point.
-        event.gesture =
-            contactEdge_ == SwipeEdge::Middle
-                ? (swipeWentRight(static_cast<int16_t>(contactOriginX_),
-                                  static_cast<int16_t>(event.x))
-                       ? TouchGesture::SwipeRight
-                       : TouchGesture::SwipeLeft)
-            : contactEdge_ == SwipeEdge::Bottom ? TouchGesture::SwipeUp
-                                                : TouchGesture::SwipeDown;
-        break;
-      case SwipeState::Abandoned:
-        releaseDeferredTap(event);
-        break;
-      case SwipeState::Watching:
-        break;
+    contact_ = Contact::Pending;
+    contactOriginX_ = contactLastX_ = x;
+    contactOriginY_ = contactLastY_ = y;
+    contactStartedAt_ = now;
+    contactMoved_ = false;
+    contactRotation_ = rotation_;
+    contactEdge_ = armedEdgeAt(static_cast<int16_t>(y));
+    if (heldTap_) {
+      const int16_t dx = static_cast<int16_t>(x) - heldTapX_;
+      const int16_t dy = static_cast<int16_t>(y) - heldTapY_;
+      if (int32_t(dx) * dx + int32_t(dy) * dy <=
+          int32_t(DOUBLE_TAP_RADIUS_PX) * DOUBLE_TAP_RADIUS_PX) {
+        secondContact_ = true;
+      } else {
+        flushHeldTap();
+      }
     }
-    return event;
+    // The contact itself is reported whether or not it ever carries an action:
+    // waking from dim standby, the idle clocks and the pressed look of a pill
+    // are about a finger arriving, not about what it turns out to mean.
+    TouchEvent event;
+    event.pressed = true;
+    event.x = x;
+    event.y = y;
+    event.pressedAt = now;
+    queueTouch(event);
+    return;
   }
 
-  contactOriginX_ = event.x;
-  contactOriginY_ = event.y;
-  contactStartedAt_ = now;
-  contactRotation_ = rotation_;
-
-  // The contact itself is reported whether or not it carries an action: waking
-  // from dim standby and the idle clocks are about a finger arriving, not about
-  // what it eventually turns out to mean.
-  event.pressed = true;
-
-  // The debounce decision stays here, on the first contact, so a withheld tap
-  // has exactly the semantics a delivered one would have had and only its
-  // delivery moves.
-  if (!elapsedMs(now, lastTapAt_, TOUCH_EVENT_DEBOUNCE_MS)) {
-    contact_ = Contact::Tapped;
-    return event;
+  // A later report of the Pending finger.
+  //
+  // Abandon the finger rather than measure across two frames: the origin was
+  // captured under one panel turn and this point read under another, so dy is
+  // ninety degrees out and reads as dx.
+  if (rotation_ != contactRotation_) {
+    cancelContact();
+    return;
   }
-  lastTapAt_ = now;
-
-  // A press that lands in an armed swipe band has its tap WITHHELD rather than
-  // delivered and then undone. Undoing it was the obvious alternative - the long
-  // press already reaches back through preTapState_ - but a tap on a running
-  // timer pauses it, and a pause is not free to take back. It puts the coral
-  // paused face on the glass for the 40-200 ms until the travel is covered,
-  // which is a frame of the wrong screen; and updateSession() credits nothing
-  // while the state is not a timing one, so time already worked would be lost
-  // rather than deferred and every glance would quietly shave a fraction of a
-  // second off an honest count. Withholding costs the tap up to SWIPE_MAX_MS of
-  // latency in the two bands of the three running-timer screens and changes
-  // nothing anywhere else - those screens draw no control in either band, so
-  // there is nothing under a withheld press but the tap-to-pause the delay
-  // applies to.
-  contactEdge_ = armedEdgeAt(static_cast<int16_t>(event.y));
-  if (contactEdge_ != SwipeEdge::None) {
-    contact_ = Contact::Deferred;
-    return event;
+  contactLastX_ = x;
+  contactLastY_ = y;
+  if (!contactMoved_ &&
+      beyondSlop(static_cast<int16_t>(contactOriginX_),
+                 static_cast<int16_t>(contactOriginY_),
+                 static_cast<int16_t>(x), static_cast<int16_t>(y))) {
+    contactMoved_ = true;
+    contactMovedAt_ = now;
   }
-  contact_ = Contact::Tapped;
-  event.gesture = TouchGesture::Tap;
-  return event;
+
+  if (!contactMoved_) {
+    // Stillness becomes a long press - our own threshold, or the controller's
+    // if it reports one first.
+    if (gesture == CST816_GESTURE_LONG_PRESS ||
+        elapsedMs(now, contactStartedAt_, LONG_PRESS_MS)) {
+      contact_ = Contact::Spent;
+      if (secondContact_) {
+        secondContact_ = false;
+        flushHeldTap();
+      }
+      queueGesture(TouchGesture::LongPress, contactOriginX_, contactOriginY_,
+                   contactStartedAt_);
+    }
+    return;
+  }
+
+  // Moving. With no armed band under it, a drag is simply not a tap, and is
+  // ruled out at once rather than left to land as one at the lift.
+  if (!swipeEdgeArmed(contactEdge_)) {
+    cancelContact();
+    return;
+  }
+  // The swipe window runs from the first movement, not from the first contact,
+  // so "press, then pull" is the gesture as surely as one smooth flick.
+  switch (classifySwipe(contactEdge_, static_cast<int16_t>(contactOriginX_),
+                        static_cast<int16_t>(contactOriginY_),
+                        static_cast<int16_t>(x), static_cast<int16_t>(y),
+                        now - contactMovedAt_)) {
+    case SwipeState::Recognised:
+      contact_ = Contact::Spent;
+      if (secondContact_) {
+        secondContact_ = false;
+        flushHeldTap();
+      }
+      queueGesture(swipeGestureFor(contactEdge_, contactOriginX_, x), x, y,
+                   contactStartedAt_);
+      break;
+    case SwipeState::Abandoned:
+      cancelContact();
+      break;
+    case SwipeState::Watching:
+      break;
+  }
 }
 
-// The band a press landed in, but only if that band's gesture is on offer. An
-// unarmed band is not a band: its presses are ordinary taps, delivered on
-// contact like every other press on every other screen.
+// The band a press landed in, but only if that band's gesture is on offer.
 SwipeEdge BoardHardware::armedEdgeAt(int16_t y) const {
   const SwipeEdge edge = swipeEdgeAt(y);
   return swipeEdgeArmed(edge) ? edge : SwipeEdge::None;
@@ -488,17 +604,6 @@ bool BoardHardware::swipeEdgeArmed(SwipeEdge edge) const {
          : edge == SwipeEdge::Bottom ? swipeBottomArmed_
          : edge == SwipeEdge::Middle ? swipeSideArmed_
                                      : false;
-}
-
-// The withheld tap, delivered at the moment the swipe it might have become is
-// ruled out. The coordinates are the ORIGIN rather than the point that ruled it
-// out: where the finger landed is what the owner aimed at, and by now it may
-// have wandered most of a fingertip away from it.
-void BoardHardware::releaseDeferredTap(TouchEvent& event) {
-  event.gesture = TouchGesture::Tap;
-  event.x = contactOriginX_;
-  event.y = contactOriginY_;
-  contact_ = Contact::Tapped;
 }
 
 void BoardHardware::setRotation(uint8_t rotation) {

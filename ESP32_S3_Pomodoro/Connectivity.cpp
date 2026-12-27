@@ -4083,7 +4083,7 @@ String Connectivity::helpScreens() const {
   // Side 1's colour, whatever the owner set it to, so the timer screens below
   // are drawn in a colour they will actually see (DESIGN.md 4).
   const String accent = sideAccent(1);
-  const String name = String(config_->data().activities[0].name);
+  const String name = htmlEscape(String(config_->data().activities[0].name));
   const String disc = "<circle cx='120' cy='120' r='120' fill='";
 
   String out = "<div class='screen-grid'>";
@@ -4101,7 +4101,7 @@ String Connectivity::helpScreens() const {
           sMeta("2h 15m focused today", 70, calmMuted) +
           sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5") +
           sMeta("3 day streak", 150, calmMuted) +
-          sPill(60, 174, 120, 28, "Start session", primFill, primInk, ""));
+          sPill(57, 174, 126, 28, "Start session", primFill, primInk, ""));
 
   // A running Pomodoro: renderTimer()'s ring, the name at 58 in the activity
   // colour, the digits at 88, and the two instruction rows at 172 and 188.
@@ -4133,16 +4133,24 @@ String Connectivity::helpScreens() const {
           "' stroke-width='" + n(FACE_MOUTH_THICK) + "' stroke-linecap='round'/>";
   out += helpScreen("The face", "The same timer, showing the time put in. It blinks.", face);
 
-  // The hand-over question: the paused timer's own ring and digits, the offer
-  // at 134, and the two pills renderTimer() draws under it.
+  // The hand-over: the paused timer's own ring and digits, the countdown at
+  // 128, and the two pills renderTimer() draws under it at 148.
+  // The owner's own words, so escaped - and so is the first side's name above,
+  // which went into the page raw.
+  const String switchName =
+      config_->data().activities[1].name[0]
+          ? htmlEscape(String(config_->data().activities[1].name))
+          : String("Reading");
   out += helpScreen(
-      "Handed over", "Turned to another side. The old timer waits, paused.",
+      "Handed over",
+      "Set down on another side, it switches there after " +
+          String(config_->data().provisionalSeconds) +
+          "s. Keep holds the old timer instead.",
       disc + ink + "'/>" + sRing(0.34f, accent, trackInk) + sEyebrow(name, 58, accent) +
           sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5") +
-          sMeta("Start Reading?", 134, mutedInk) +
-          sPill(42, 158, 60, 36, "Start", paper, ink, "") +
-          sPill(110, 158, 88, 36, "End timer", colourHex(T_DANGER_FILL),
-                colourHex(T_DANGER_INK), ""));
+          sMeta(switchName + " in 3", 128, mutedInk) +
+          sPill(52, 148, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK)) +
+          sPill(124, 148, 64, 32, "Start", paper, ink, ""));
 
   // Pomodoro complete: the ring solid, and the ground part-way through the
   // breath towards the activity colour rather than at rest on ink - a still
@@ -4153,18 +4161,18 @@ String Connectivity::helpScreens() const {
       "Pomodoro complete", "It waits. Take the break, or add five more minutes.",
       disc + breath + "'/>" + sRing(1.0f, accent, trackInk) + sEyebrow("Pomodoro", 52, accent) +
           sText("Complete", 78, S_TITLE, 25, onInk, "800", "-1") +
-          sPill(64, 118, 112, 36, "Start break", paper, ink, "") +
-          sPill(64, 162, 112, 36, "+5 minutes", breath, paper, mutedInk));
+          sPill(61, 118, 118, 36, "Start break", paper, ink, "") +
+          sPill(61, 162, 118, 36, "+5 minutes", breath, paper, mutedInk));
 
   // The break selector, at renderBreakSelection()'s four preset rectangles and
   // the custom pill under them, carrying the owner's own preset minutes.
   const DeviceConfig& c = config_->data();
   String breaks = disc + calm + "'/>" + sRing(0.0f, mint, trackCalm) +
-                  sEyebrow("How long?", 52, calmMuted);
+                  sEyebrow("Minutes", 52, calmMuted);
   static const int PX[4] = {38, 124, 38, 124};
   static const int PY[4] = {70, 70, 114, 114};
   for (uint8_t i = 0; i < 4; ++i) {
-    breaks += sPill(PX[i], PY[i], 78, 38, String(c.breakPresets[i]) + " min", mint,
+    breaks += sPill(PX[i], PY[i], 78, 38, String(c.breakPresets[i]), mint,
                     ink, "");
   }
   breaks += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
@@ -4215,7 +4223,7 @@ String Connectivity::helpScreens() const {
       // that arrives or leaves cannot leave this sentence behind.
       String(T_MENU_SEGMENTS) +
           " entries around the rim. Tap to select, press the middle to act; "
-          "only the ones that act take a press.",
+          "an entry that acts says so under its value.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
@@ -4223,7 +4231,8 @@ String Connectivity::helpScreens() const {
           n(brightX) + " " + n(brightY + 7) + " Z' fill='" + calm + "'/>" +
           sText("Brightness", 96, S_BODY, 17, calmText) +
           sMeta("Active 80%", 124, calmLabel) +
-          sMeta("Hold to exit", 184, calmMuted));
+          sMeta("Tap to change", 162, calmMuted) +
+          sMeta("Hold to exit", 180, calmMuted));
 
   return out + "</div>";
 }
@@ -4308,13 +4317,14 @@ void Connectivity::handleHelp() {
   body += helpCube();
 
   // ----------------------------------------------------------------- gestures
-  body += "<h2>Gestures</h2><p class='muted' style='margin:0 0 2px'>The two "
-          "swipes up and down the glass are offered from a running work timer, "
-          "a running open-ended timer and a running break, and from nowhere "
-          "else - those are the only faces that draw no control for a gesture "
-          "to fight. The drag across adds standby, whose one control is a "
-          "button rather than the whole glass. None of them is advertised on "
-          "the glass, which is why they are here.</p>";
+  body += "<h2>Gestures</h2><p class='muted' style='margin:0 0 2px'>A tap "
+          "acts when your finger lifts, everywhere, so a hold or a swipe never "
+          "presses anything on its way. The two swipes up and down the glass "
+          "are offered wherever a timer is running or paused; the drag across "
+          "and the double tap wherever the face can be shown. A swipe that "
+          "means nothing on a screen does nothing there - it is never taken "
+          "for a tap. A running timer takes turns teaching the two swipes "
+          "until you have used them once.</p>";
   body += "<div class='help-grid'>";
 
   body += helpGesture(
@@ -4329,14 +4339,16 @@ void Connectivity::handleHelp() {
   body += helpGesture(
       "Tap", "Pause the timer",
       "A tap holds it. The paused screen keeps the activity name, the figure "
-      "frozen where it stopped, and the ring at the point it reached.",
+      "frozen where it stopped, and the ring at the point it reached. A tap "
+      "anywhere off its buttons resumes.",
       "Any running timer",
       gGlass() + gRing(accent) + gRipple() + gHand(G_CX, G_CY));
 
   body += helpGesture(
       "Hold", "Open the menu",
-      "A long press, anywhere, on any screen. End session, brightness, "
-      "appearance, life support, status, sleep, PIN. Hold again to close.",
+      "A long press, anywhere, on any screen - about two thirds of a second. "
+      "End session, brightness, appearance, life support, status, sleep, PIN. "
+      "Hold again to close; holding never presses the entry in the middle.",
       "",
       gGlass() + gStandby() + gHold() +
           "<circle cx='130' cy='118' r='28' fill='none' stroke='#dfff72'"
@@ -4347,7 +4359,7 @@ void Connectivity::handleHelp() {
       "Swipe down", "Look at the clock",
       "From the top quarter. Standby appears with a chip carrying the timer's "
       "digits. Nothing stops and nothing is re-timed; tap to go back.",
-      "Running timers only",
+      "Running and paused timers",
       gGlass() + gRing(accent) + gBand(G_TOP, G_BAND, false, true) +
           gTrail(178, 46, 198) + gHand(104, 42));
 
@@ -4355,15 +4367,17 @@ void Connectivity::handleHelp() {
       "Swipe up", "End the session",
       "From the bottom quarter. It asks rather than ends, and says what ending "
       "would write to history. The timer runs on behind the question.",
-      "Running timers only",
+      "Running and paused timers",
       gGlass() + gRing(accent) +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
           gTrail(178, 190, 44) + gHand(118, 196));
 
   body += helpGesture(
       "Drag across", "Turn to the face",
-      "Either direction, anywhere across the middle. The ring and the name hold "
-      "still; the countdown becomes two eyes, a mouth, and the time put in. "
+      "Either direction, anywhere across the middle - or double tap. The ring "
+      "and the name hold still; the countdown becomes two eyes, a mouth, and "
+      "the time put in. On these screens a single tap waits a quarter of a "
+      "second in case a second one follows. "
       "Standby has the face too, uncoloured and with nothing being timed - and "
       "since it draws no button, a tap there hands the clock back.",
       "Running timers and standby",
@@ -4375,7 +4389,10 @@ void Connectivity::handleHelp() {
       "Turn it over", "Choose an activity",
       "Rest a numbered face on the desk and leave it still for " + settle +
           ". Lift the cube and the timer pauses - time in the air is never "
-          "counted - and put it back within " + resume + " to carry on.",
+          "counted - and put it back within " + resume + " to carry on. Set "
+          "it on a different face and it switches after " + settle +
+          ", unless you press Keep. A finished timer or break simply starts "
+          "the face you turn to.",
       "Any time in a session",
       gTurn(sideAccent(1), sideAccent(2), sideAccent(3), sideAccent(4)));
 
@@ -4438,6 +4455,14 @@ void Connectivity::handleHelp() {
           "when this page is reachable. What the ring got back for them is "
           "width: twelve wider segments instead of fourteen narrow "
           "ones.</p></article>"
+          "<article><b>Touch</b><strong>Buttons are bigger than they "
+          "look</strong>"
+          "<p class='muted'>Every button answers a little outside its edge, "
+          "and a press between two goes to the nearer one. A button darkens "
+          "or lightens the moment your finger lands, so you can see the press "
+          "was felt; it acts when you lift. A press in the first quarter "
+          "second of a new screen is ignored, so a nervous double tap cannot "
+          "land on the screen that came next.</p></article>"
           "<article><b>The menu</b><strong>Each entry is wider to touch than "
           "it looks</strong>"
           "<p class='muted'>An entry's touch area carries on inward past the "
