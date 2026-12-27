@@ -94,6 +94,13 @@ bool BoardHardware::begin(const DeviceConfig& config) {
   // to sit inside the ADC's range; the core happens to default to it today, but
   // a default that moved would silently clip the top of the gauge.
   analogSetPinAttenuation(PIN_BATTERY_ADC, ADC_11db);
+  // Seed the gauge now, before Connectivity raises the radio. This is the
+  // quietest the cube will be for the rest of the session - no transmit, no
+  // association - so the seed sits nearer the cell's resting voltage than any
+  // sample loop() could take, and the first figure the owner sees is close
+  // rather than a sag the filter has to climb out of.
+  updateBattery(millis());
+  cpuMhz_ = getCpuFrequencyMhz();
 
   Serial.printf("[hardware] touch=%s imu=%s imuAddress=0x%02X\n",
                 touchAvailable_ ? "ok" : "missing",
@@ -756,24 +763,23 @@ void BoardHardware::updateBattery(uint32_t now) {
     // recovery, and a sixty-fourth-at-a-time nudge would spend minutes closing
     // a gap that is already known.
     batteryScaled_ = batteryScaled(sample);
-    batteryChargeReferenceMv_ = sample;
-    batteryChargeReferenceAt_ = now;
+    batteryChargeSeed(batteryCharge_, sample, now);
+    batterySeededAt_ = now;
     resetBatteryEstimate(now);
   } else {
     batteryScaled_ = batteryFilterStep(batteryScaled_, sample);
   }
 
   const uint16_t filtered = batteryFilteredMillivolts(batteryScaled_);
-  if (filtered <= batteryChargeReferenceMv_) {
-    batteryChargeReferenceMv_ = filtered;
-    batteryChargeReferenceAt_ = now;
+  const bool charging = batteryChargeStep(batteryCharge_, filtered, now);
+  if (battery_.valid && battery_.charging && !charging) {
+    Serial.printf("[battery] charge ended at %u mV\n", filtered);
   }
-  const bool charging = batteryChargingInferred(
-      filtered, batteryChargeReferenceMv_, now - batteryChargeReferenceAt_);
 
   const uint8_t measured = batteryPercentFor(filtered);
+  const bool settling = !elapsedMs(now, batterySeededAt_, BATTERY_SETTLE_MS);
   battery_.percent = batteryDisplayPercent(battery_.percent, measured, charging,
-                                           battery_.valid);
+                                           battery_.valid, settling);
   battery_.millivolts = filtered;
   // A slope measured across a charge describes nothing about the discharge that
   // follows it, and vice versa. Either edge throws the window away.
@@ -793,6 +799,22 @@ void BoardHardware::updateBattery(uint32_t now) {
   // come out negative and the sentence can never lengthen while the cube sits
   // there discharging.
   battery_.minutesRemaining = charging ? 0 : estimateBatteryMinutes(now);
+}
+
+void BoardHardware::setCpuMhz(uint32_t mhz) {
+  if (mhz == cpuMhz_) return;
+  // setCpuFrequencyMhz() refuses anything the crystal cannot divide to and
+  // leaves the clock where it was. The cache holds the request rather than the
+  // result, so a refusal is tried once per change of mind instead of on every
+  // pass; the log line says what the chip actually ended up at.
+  setCpuFrequencyMhz(mhz);
+  const uint32_t actual = getCpuFrequencyMhz();
+  if (actual != cpuMhz_) {
+    Serial.printf("[power] cpu %lu -> %lu MHz\n",
+                  static_cast<unsigned long>(cpuMhz_),
+                  static_cast<unsigned long>(actual));
+  }
+  cpuMhz_ = mhz;
 }
 
 bool BoardHardware::enterDeepSleep() {

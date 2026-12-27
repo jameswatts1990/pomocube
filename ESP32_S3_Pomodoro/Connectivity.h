@@ -98,6 +98,12 @@ class Connectivity {
   // this into the deep-sleep idle timer, so reading the dashboard counts as
   // activity - without it the cube can drop off the network mid-page.
   uint32_t lastRequestAt() const { return lastRequestAt_; }
+  // Whether the radio is listening continuously - the access point, a scan, or
+  // a station not yet associated - rather than dozing between beacons. See
+  // applyRadioPowerPolicy(); it is the one place that decides.
+  bool radioListening() const {
+    return !radioPowerSaveApplied_ || radioPowerSave_ == WIFI_PS_NONE;
+  }
 
  private:
   WebServer server_{80};

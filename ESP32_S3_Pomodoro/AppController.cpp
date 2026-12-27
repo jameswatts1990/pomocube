@@ -1941,6 +1941,9 @@ void AppController::updatePower(uint32_t now) {
       effectiveTimingState(), now - lastInteractionAt_,
       c.timerDimAfterSeconds * 1000UL, c.activeBrightness, c.timerBrightness,
       c.standbyBrightness));
+  hardware_->setCpuMhz(intendedCpuMhz(
+      connectivity_->radioListening(), hardware_->busy(),
+      now - lastInteractionAt_, now - connectivity_->lastRequestAt()));
 
   // Everything below is about leaving the current screen, which a running timer
   // and the three screens an owner is actively working through never do. The

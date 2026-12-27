@@ -52,6 +52,16 @@ class BoardHardware {
   int8_t currentDominantAxis() const { return orientation_.dominantAxis; }
   bool currentAxisStable() const { return axisStable_; }
   bool enterDeepSleep();
+  // Moves the CPU between the two clocks intendedCpuMhz() chooses from. Cheap
+  // to call every pass: an unchanged request does nothing.
+  void setCpuMhz(uint32_t mhz);
+  // Something the driver is tracking needs the loop turning quickly: a finger
+  // on the glass, a first tap waiting to learn whether it is a double, a report
+  // not yet read, or a backlight fade under way. See loopDelayMs().
+  bool busy() const {
+    return contact_ != Contact::None || heldTap_ || touchInterruptPending_ ||
+           brightness_ != brightnessTarget_;
+  }
 
  private:
   Arduino_DataBus* bus_ = nullptr;
@@ -64,6 +74,7 @@ class BoardHardware {
   uint8_t rotation_ = 0;
   uint8_t brightness_ = 0;
   uint8_t brightnessTarget_ = 0;
+  uint32_t cpuMhz_ = 0;
   uint32_t lastBrightnessStepAt_ = 0;
 
   bool touchInputArmed_ = false;
@@ -152,12 +163,11 @@ class BoardHardware {
   // "how long has something been refusing to update the filter", which is what
   // decides whether a rejection is still believable. See BATTERY_STUCK_MS.
   uint32_t lastBatteryAcceptedAt_ = 0;
-  // The lowest the cell has been seen at, and when. The charge test measures a
-  // rise off this rather than off an arbitrary earlier reading, because a
-  // discharging cell keeps pushing it down and so can never satisfy the test by
-  // drifting.
-  uint16_t batteryChargeReferenceMv_ = 0;
-  uint32_t batteryChargeReferenceAt_ = 0;
+  // Both edges of a charge - see batteryChargeStep().
+  BatteryChargeState batteryCharge_{};
+  // When the filter was last seeded outright, which starts the settle window
+  // in which the displayed figure may still rise. See BATTERY_SETTLE_MS.
+  uint32_t batterySeededAt_ = 0;
   BatteryHistoryEntry batteryHistory_[BATTERY_HISTORY_SLOTS]{};
   uint8_t batteryHistoryHead_ = 0;
   uint32_t lastBatteryHistoryAt_ = 0;

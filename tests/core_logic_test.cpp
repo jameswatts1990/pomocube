@@ -1646,6 +1646,98 @@ int main() {
     // And the very first reading is taken as-is rather than clamped against
     // the zero the field was initialised to.
     assert(batteryDisplayPercent(0, 64, false, false) == 64);
+    // While the filter settles from its seed it may rise: a seed pulled low by
+    // the radio associating is not a figure to defend.
+    assert(batteryDisplayPercent(60, 63, false, true, true) == 63);
+    assert(batteryDisplayPercent(60, 63, false, true, false) == 60);
+    // Three time constants of the filter, so it has closed 95% of the gap.
+    assert(BATTERY_SETTLE_MS ==
+           3UL * BATTERY_FILTER_DIVISOR * BATTERY_SAMPLE_INTERVAL_MS);
+  }
+
+  {
+    // Both edges of a charge, walked through the tracker the way updateBattery()
+    // drives it. A discharging cell first: never charging, the reference
+    // following it down.
+    BatteryChargeState s;
+    batteryChargeSeed(s, 3800, 0);
+    uint32_t t = 0;
+    for (uint16_t mv = 3800; mv >= 3760; mv -= 5) {
+      t += 60000;
+      assert(!batteryChargeStep(s, mv, t));
+    }
+    assert(s.referenceMv == 3760);
+
+    // A charger: a sustained rise off that low is charging.
+    const uint32_t lowAt = t;
+    assert(!batteryChargeStep(s, 3790, lowAt + BATTERY_CHARGE_RISE_MS - 1));
+    assert(batteryChargeStep(s, 3790, lowAt + BATTERY_CHARGE_RISE_MS));
+    t = lowAt + BATTERY_CHARGE_RISE_MS;
+    // It climbs to full and holds there at constant voltage.
+    for (uint16_t mv = 3800; mv <= 4200; mv += 20) {
+      t += 60000;
+      assert(batteryChargeStep(s, mv, t));
+    }
+    // Wander well inside the end threshold is still a charge.
+    assert(batteryChargeStep(s, 4200 - BATTERY_CHARGE_END_DROP_MV + 1, t += 1000));
+
+    // The cable comes out. This is the regression: the old test measured the
+    // rise off the pre-charge low of 3760 mV and so said "charging" until the
+    // cell got all the way back down there, hours later.
+    assert(!batteryChargeStep(s, 4200 - BATTERY_CHARGE_END_DROP_MV, t += 1000));
+    // ...and a cell that came off charge full, still sitting above float, is
+    // not put straight back on charge by the float rule.
+    for (uint16_t mv = 4165; mv >= 3700; mv -= 5) {
+      t += 60000;
+      assert(!batteryChargeStep(s, mv, t));
+    }
+
+    // Plugged in again later: the rise is measured from the new low.
+    const uint32_t secondLow = t;
+    assert(batteryChargeStep(s, 3700 + BATTERY_CHARGE_RISE_MV,
+                             secondLow + BATTERY_CHARGE_RISE_MS));
+  }
+
+  {
+    // A cube that boots already on a charger at full has no rise left to show,
+    // which is what the float rule is for - until a charge has been seen to end.
+    BatteryChargeState s;
+    batteryChargeSeed(s, 4190, 0);
+    assert(batteryChargeStep(s, 4190, 1000));
+    // A stuck-filter reseed starts the tracker over, float rule included.
+    assert(!batteryChargeStep(s, 4150, 2000));
+    batteryChargeSeed(s, 4180, 3000);
+    assert(batteryChargeStep(s, 4180, 4000));
+    // Below float with no rise is never charging on its own.
+    batteryChargeSeed(s, 4100, 0);
+    assert(!batteryChargeStep(s, 4100, BATTERY_CHARGE_RISE_MS * 4));
+  }
+
+  {
+    // The CPU clock. Raised for a finger, the setup radio, or a browser, and
+    // held across the gaps inside a gesture and between dashboard polls.
+    const uint32_t idle = 60000;
+    assert(intendedCpuMhz(false, false, idle, idle) == CPU_MHZ_THRIFTY);
+    assert(intendedCpuMhz(true, false, idle, idle) == CPU_MHZ_FAST);
+    assert(intendedCpuMhz(false, true, idle, idle) == CPU_MHZ_FAST);
+    assert(intendedCpuMhz(false, false, CPU_TOUCH_HOLD_MS - 1, idle) ==
+           CPU_MHZ_FAST);
+    assert(intendedCpuMhz(false, false, CPU_TOUCH_HOLD_MS, idle) ==
+           CPU_MHZ_THRIFTY);
+    assert(intendedCpuMhz(false, false, idle, CPU_REQUEST_HOLD_MS - 1) ==
+           CPU_MHZ_FAST);
+    assert(intendedCpuMhz(false, false, idle, CPU_REQUEST_HOLD_MS) ==
+           CPU_MHZ_THRIFTY);
+    // The dashboard polls every five seconds; an open tab must hold the clock.
+    static_assert(CPU_REQUEST_HOLD_MS > 5000, "dashboard poll must hold it");
+    // Never below the 80 MHz that Wi-Fi and a steady APB need.
+    static_assert(CPU_MHZ_THRIFTY >= 80, "Wi-Fi and APB need 80 MHz");
+
+    // Loop pace: fast only while something is in motion, and the idle pace
+    // still samples several times inside each 40 ms IMU interval.
+    assert(loopDelayMs(true) == LOOP_BUSY_DELAY_MS);
+    assert(loopDelayMs(false) == LOOP_IDLE_DELAY_MS);
+    static_assert(LOOP_IDLE_DELAY_MS * 4 <= 40, "idle pace vs IMU interval");
   }
 
   {

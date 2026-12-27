@@ -1875,13 +1875,100 @@ constexpr bool batteryChargingInferred(uint16_t filteredMillivolts,
          filteredMillivolts >= referenceMillivolts + BATTERY_CHARGE_RISE_MV;
 }
 
+// The other edge, which the test above has no way to see. Its reference is the
+// lowest the cell reached BEFORE the charge, and a charging cell never revisits
+// that - so on its own the test went on answering "charging" after the cable
+// came out, for the whole of the discharge that followed, until the cell fell
+// back to within 20 mV of where it had been when the charger went in. For all
+// of that time the glass said Charging, no estimate was made, and batteryLow()
+// and batteryCritical() - which both stand down for a charging cell - stayed
+// silent however empty it got.
+//
+// A charging cell does not fall: constant current pushes it up and constant
+// voltage holds it flat. One that has dropped this far below the highest it
+// reached on charge is discharging again, whatever is plugged in. 30 mV is
+// well clear of the filtered reading's wander and of the step a change of load
+// puts in it, and well inside the drop an unplugged cell shows within a minute
+// - the charge current's own IR drop plus the surface charge leaving.
+constexpr uint16_t BATTERY_CHARGE_END_DROP_MV = 30;
+
+struct BatteryChargeState {
+  bool charging = false;
+  // The lowest the cell has been seen at while discharging, and when. A rise is
+  // measured off this rather than off an arbitrary earlier reading, because a
+  // discharging cell keeps pushing it down and so can never satisfy the test by
+  // drifting.
+  uint16_t referenceMv = 0;
+  uint32_t referenceAt = 0;
+  // The highest it has reached on the current charge.
+  uint16_t peakMv = 0;
+  // Whether the float rule may still speak. It exists for a cube that boots
+  // already sitting on a charger at full, where there is no rise left to see.
+  // After a charge has been seen to end, a cell that came off charge full sits
+  // above the float threshold for a while on battery alone, and the rule would
+  // put it straight back on charge - so from then on only a measured rise does.
+  bool floatArmed = true;
+};
+
+inline void batteryChargeSeed(BatteryChargeState& state, uint16_t millivolts,
+                              uint32_t now) {
+  state = BatteryChargeState{};
+  state.referenceMv = millivolts;
+  state.referenceAt = now;
+  state.peakMv = millivolts;
+}
+
+inline bool batteryChargeStep(BatteryChargeState& state,
+                              uint16_t filteredMillivolts, uint32_t now) {
+  if (state.charging) {
+    if (filteredMillivolts > state.peakMv) state.peakMv = filteredMillivolts;
+    if (static_cast<uint32_t>(filteredMillivolts) + BATTERY_CHARGE_END_DROP_MV <=
+        state.peakMv) {
+      state.charging = false;
+      state.floatArmed = false;
+      // The new low starts here, so the next charge is measured from where
+      // this one left off rather than from before it began.
+      state.referenceMv = filteredMillivolts;
+      state.referenceAt = now;
+    }
+    return state.charging;
+  }
+  if (filteredMillivolts <= state.referenceMv) {
+    state.referenceMv = filteredMillivolts;
+    state.referenceAt = now;
+  }
+  const bool rose = now - state.referenceAt >= BATTERY_CHARGE_RISE_MS &&
+                    filteredMillivolts >=
+                        state.referenceMv + BATTERY_CHARGE_RISE_MV;
+  const bool atFloat =
+      state.floatArmed && filteredMillivolts >= BATTERY_CHARGE_FLOAT_MV;
+  if (rose || atFloat) {
+    state.charging = true;
+    state.peakMv = filteredMillivolts;
+  }
+  return state.charging;
+}
+
 // The figure the owner sees. Charge does not come back on its own, so while the
 // cube is discharging the number is held non-increasing: the filter can still
 // wander a point either way, and a gauge that ticks back up is one nobody
 // believes afterwards. A rise is allowed only once charging is detected.
+//
+// Nor is the clamp applied while the filter is still settling. It used to start
+// from the very first sample, which is taken with the radio associating and the
+// panel just lit - the heaviest load the cube ever draws - so a reading pulled
+// low by sag was then defended against every honest sample above it, and the
+// figure sat a few points short until the cell had genuinely discharged down to
+// meet it. In the flat middle of the curve a few points is the better part of
+// an hour. Three of the filter's time constants is where it has closed 95% of
+// any gap it was seeded across.
+constexpr uint32_t BATTERY_SETTLE_MS =
+    3UL * BATTERY_FILTER_DIVISOR * BATTERY_SAMPLE_INTERVAL_MS;
+
 constexpr uint8_t batteryDisplayPercent(uint8_t held, uint8_t measured,
-                                        bool charging, bool seeded) {
-  if (!seeded || charging) return measured;
+                                        bool charging, bool seeded,
+                                        bool settling = false) {
+  if (!seeded || charging || settling) return measured;
   return measured < held ? measured : held;
 }
 
@@ -2051,6 +2138,57 @@ constexpr uint8_t intendedBrightness(bool demandsAttention, bool dimStandby,
     return timerLevel < active ? timerLevel : active;
   }
   return active;
+}
+
+// ---------------------------------------------------------------------------
+// CPU clock and loop pace
+// ---------------------------------------------------------------------------
+// With the radio in modem sleep, what is left of the SoC's draw is mostly the
+// CPU clock itself: both cores spend nearly all their time waiting for an
+// interrupt, and a core waiting at 160 MHz costs measurably more than one
+// waiting at 80 (Espressif's modem-sleep table for the S3). Nothing the cube
+// does unattended - one repaint a second, an IMU read every 40 ms, a battery
+// sample - needs more than 80. A finger on the glass or a browser on the
+// dashboard does, so those raise it, and the hold keeps it raised across the
+// pauses inside a gesture or between two dashboard polls.
+//
+// 80 is the floor rather than 40 because two things are fixed to it. Wi-Fi will
+// not run below 80 MHz, and at 80 and above the APB bus stays at 80 MHz - so
+// LEDC's backlight PWM, the panel's SPI clock and I2C keep exactly the timing
+// they were set up with. Below 80 every one of them would move.
+//
+// Derived from the raw inputs on every pass, in the manner of
+// intendedBrightness(), so there is no "boosted" flag to forget to clear.
+constexpr uint32_t CPU_MHZ_FAST = 160;  // the FQBN's CPUFreq, so boot is unchanged
+constexpr uint32_t CPU_MHZ_THRIFTY = 80;
+constexpr uint32_t CPU_TOUCH_HOLD_MS = 8000;
+// Longer than the dashboard's five-second poll, so an open tab holds it.
+constexpr uint32_t CPU_REQUEST_HOLD_MS = 12000;
+
+constexpr uint32_t intendedCpuMhz(bool radioListening, bool fingerDown,
+                                  uint32_t sinceInteractionMs,
+                                  uint32_t sinceRequestMs) {
+  // The access point, a scan and an association are all the radio listening
+  // continuously; the setup portal is the one interactive case among them and
+  // none of them last long enough to be worth economising.
+  if (radioListening || fingerDown) return CPU_MHZ_FAST;
+  if (sinceInteractionMs < CPU_TOUCH_HOLD_MS) return CPU_MHZ_FAST;
+  if (sinceRequestMs < CPU_REQUEST_HOLD_MS) return CPU_MHZ_FAST;
+  return CPU_MHZ_THRIFTY;
+}
+
+// How long loop() yields between passes. Each delay() is time both cores spend
+// in WAITI, and the old fixed 2 ms ran the whole loop - web server poll, touch
+// check, state machine - some four hundred times a second for a screen that
+// changes once a second. Fast only while something is actually in motion: a
+// finger on the glass, whose swipe is tracked report by report, or a backlight
+// fade. 10 ms otherwise is still four reads inside every IMU interval and adds
+// at most 10 ms to answering a press, which arrives by interrupt regardless.
+constexpr uint32_t LOOP_BUSY_DELAY_MS = 2;
+constexpr uint32_t LOOP_IDLE_DELAY_MS = 10;
+
+constexpr uint32_t loopDelayMs(bool busy) {
+  return busy ? LOOP_BUSY_DELAY_MS : LOOP_IDLE_DELAY_MS;
 }
 
 // ---------------------------------------------------------------------------

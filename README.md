@@ -1039,6 +1039,20 @@ Dropping the CPU from 240 to 160 MHz is expected to take another 10-15 mA off,
 for something in the region of 25 hours - but that figure is the least certain
 in the table and is the one most worth putting a meter on.
 
+**The cube now idles at 80 MHz.** Once the radio is dozing, most of what the SoC
+still draws is the CPU clock with both cores waiting for an interrupt, and
+Espressif's modem-sleep figures for the S3 fall again from 160 to 80 MHz.
+Nothing the cube does unattended - one repaint a second, an IMU read every
+40 ms, a battery sample - needs more, so it runs at 80 MHz and goes back to
+160 MHz while a finger is on the glass and for 8 seconds after, for 12 seconds
+after any web request (longer than the dashboard's five-second poll, so an open
+tab holds it), and whenever the radio is listening continuously: the setup
+access point, a scan, or an association. The main loop also yields 10 ms
+between passes instead of 2 ms unless a finger is down or the backlight is
+fading, which cuts the passes from about four hundred a second to under a
+hundred. How much the two save together has not been measured; it belongs on
+the meter alongside everything else in the table.
+
 Three things worth knowing about this table. **The radio is nearly all of it**:
 every other measure in this firmware together is worth less than putting the
 Wi-Fi into modem sleep. **The rows marked estimated are estimates** - they come
@@ -1055,12 +1069,16 @@ this project**, and it is worth writing down so nobody spends an evening
 rediscovering it. `esp_pm_configure()` returns `ESP_ERR_NOT_SUPPORTED` unless
 `CONFIG_PM_ENABLE` is set in `sdkconfig`, and the stock arduino-esp32 core ships
 with it off; turning it on means rebuilding the core with the ESP-IDF Library
-Builder, which is exactly the toolchain this project exists without. So 160 MHz
-is a fixed choice rather than a floor the cube scales down to.
+Builder, which is exactly the toolchain this project exists without. What the
+cube does instead is move between two fixed clocks itself with
+`setCpuFrequencyMhz()`, chosen by `intendedCpuMhz()` in `CoreLogic.h`.
 
-If that ever changes, the backlight is the thing to check first: LEDC derives
-its clock from APB by default, so the PWM frequency would move with the CPU
-unless the timer is bound to `LEDC_USE_XTAL_CLK`.
+80 MHz is the floor, not 40, for two reasons. Wi-Fi will not run below 80 MHz.
+And at 80 MHz and above the APB bus stays at 80 MHz, so the backlight's LEDC
+PWM, the panel's SPI clock and I2C keep exactly the timing they were set up
+with. If anything ever takes the CPU lower, the backlight is the thing to check
+first: LEDC derives its clock from APB by default, so the PWM frequency would
+move with it unless the timer is bound to `LEDC_USE_XTAL_CLK`.
 
 ### The battery gauge
 
@@ -1098,6 +1116,15 @@ formula is the problem, and the firmware no longer uses it.
   would ever say so.
 - **The figure never climbs while discharging.** Charge does not come back on
   its own, and a gauge that ticks up is one nobody believes afterwards.
+- **...but only once the filter has settled.** The first sample used to come
+  from loop(), with the radio associating and the panel just lit, which is the
+  heaviest load the cube ever draws. The clamp then defended that low reading
+  against every honest sample above it, and the figure sat a few points short
+  until the cell had actually discharged down to meet it. In the flat middle of
+  the curve, a few points is most of an hour. The gauge is now seeded in
+  `BoardHardware::begin()`, before the radio comes up, and the clamp holds off
+  for the first 192 seconds after any seed (three of the filter's time
+  constants).
 
 **Time remaining is measured, not modelled** - and measured as a median across
 several short intervals, not as one slope from the oldest reading in hand to
@@ -1114,12 +1141,26 @@ hour. It says *estimating* for the first twenty minutes rather than guessing,
 and the estimate re-tunes itself: nothing had to be re-derived when modem
 sleep and the timer dim changed the load out from under it.
 
-**Charging is inferred, and can be wrong for a few minutes.** The board exposes
-no charge-status line, so the firmware reads it from the voltage alone: a rise of
-20 mV held for three minutes, or a cell sitting above 4.15 V. The known failure
-is unplugging from a full charge - the cell sits above the float threshold for a
-little while and the Device page keeps saying *charging* until it falls below.
-The card says the reading is inferred, for exactly this reason.
+**Charging is inferred, and can be wrong for a minute or so.** The board
+exposes no charge-status line, so the firmware reads it from the voltage alone.
+A charge starts with a rise of 20 mV held for three minutes, or, on a cube that
+boots already sitting on a charger, a cell above 4.15 V. A charge ends when the
+cell falls 30 mV below the highest it reached on that charge, because a charging
+cell never falls: constant current pushes it up and constant voltage holds it
+flat.
+
+That second edge used to be missing. The rise was measured from the lowest
+point *before* the charge, which the cell never revisits, so after unplugging
+the cube went on saying *charging* until the cell had discharged back down to
+where it started. That could be most of a day. All that time there was no
+time-remaining estimate, and the low-battery warning and the automatic close
+at 3.45 V, which both stand down for a charging cell, could not fire. The card
+says the reading is inferred, for exactly this reason.
+
+One consequence to be aware of: a cube left on its charger after the charger
+has finished runs from the cell until the charger tops it up again, and it says
+so. The figure drifts down a few points and *charging* comes back when the
+top-up starts. That is what the cell is really doing.
 
 ## Deep-sleep limitation
 
@@ -1190,14 +1231,20 @@ logged, on the device or in the browser.
   raw reading is genuinely unstable, which points at the connector or the cell
   rather than at the firmware.
 - **Plug in at several states of charge** and confirm the inferred charging
-  reading appears, and clears again a few minutes after unplugging.
+  reading appears, and clears within a minute or two of unplugging; the serial
+  log says `[battery] charge ended at ... mV` when it does. Do the same with
+  the cube left on the charger past full, and see how often the charger tops
+  it up.
 - **Leave the cube associated for a day** with modem sleep on. Some access
   points are aggressive about timing out a sleeping station; the reconnect path
   should recover it, but this is the change most likely to behave differently on
   a particular router.
-- **Confirm 160 MHz costs nothing visible.** Time a render, and load Settings and
-  Help on both a phone and a desktop browser - those two pages are the largest
-  and historically the two that failed.
+- **Confirm 80 MHz costs nothing visible.** Leave the cube untouched until the
+  serial log says `[power] cpu 160 -> 80 MHz`. Then check that the timer still
+  ticks once a second and the backlight PWM does not flicker, and that the
+  first tap after a long idle feels no slower. Load Settings and Help on a phone
+  and on a desktop browser too: those two pages are the largest, historically
+  the two that failed, and the first request after an idle is served at 80 MHz.
 - **Look at the timer dim in the room the cube lives in.** 12/255 is a judgement
   about what is readable across a desk, not a measurement; raise it under
   Settings if it is not.

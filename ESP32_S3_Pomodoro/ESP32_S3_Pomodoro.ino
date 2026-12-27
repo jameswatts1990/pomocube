@@ -46,5 +46,7 @@ void loop() {
   app.loop(millis());
   boardHardware.updateBrightness(now);
   boardHardware.updateBattery(now);
-  delay(2);
+  // Idle time is time both cores spend waiting for an interrupt, which is
+  // most of what modem sleep leaves the cube drawing. See loopDelayMs().
+  delay(loopDelayMs(boardHardware.busy()));
 }
