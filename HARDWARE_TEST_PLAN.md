@@ -1,7 +1,7 @@
-# Pomo Cube hardware test plan (firmware 0.12.0)
+# Pomo Cube hardware test plan (firmware 0.13.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 0.12.0. It gathers what batches A to E of
+through after flashing 0.13.0. It gathers what batches A to J of
 `USER_JOURNEY_REVIEW_2.md` left for a board, the review's "Needs a physical
 board" section, and the README's "Hardware-dependent checks still required",
 with the duplicates merged. Nothing in it has been run on a board yet.
@@ -74,7 +74,7 @@ the plan relies on them:
    oldest date shown. From Device: the browsers you are signed in on and
    whether the focus link (extension) works. You compare against these after
    the update.
-4. **Get 0.12.0.** Built from `main` (see `RELEASE_NOTES.md`), with the FQBN
+4. **Get 0.13.0.** Built from `main` (see `RELEASE_NOTES.md`), with the FQBN
    and flags in
    `.github/workflows/verify.yml`, or its release files.
 5. **Useful to have:** a phone and a laptop on the same network as the cube; a
@@ -89,15 +89,16 @@ the plan relies on them:
 
 ### 1.1 The update keeps settings and history
 
-*Do.* Flash 0.12.0 over the existing firmware with **Erase device unticked**
+*Do.* Flash 0.13.0 over the existing firmware with **Erase device unticked**
 in the browser installer, or with esptool writing only the app image
 (`PomoCube-esp32s3-app.bin` at 0x10000). Watch the serial log through the
 first boot.
 
 *Expect.* The installer page promises that "your sides, Wi-Fi, PIN and history
-stay where they are". The log shows `[boot] Pomo Cube v0.12.0 (config schema
+stay where they are". The log shows `[boot] Pomo Cube v0.13.0 (config schema
 17)` and `[config] migrated schema 14 -> 17` on a cube that was on 0.10.0, or
-`15 -> 17` on one that was on 0.11.0.
+`15 -> 17` on one that was on 0.11.0. A cube already on 0.12.0 is on schema
+17 and shows no migration line.
 No `[config] unsupported schema … starting first-time setup`, no `[history]
 LittleFS mount failed`, no `[boot] history storage unavailable`. The cube
 comes up on its own Wi-Fi without the setup network. History, the dashboard
@@ -106,7 +107,9 @@ start". A browser that was signed in is still signed in (the session table
 moves from layout 1 to layout 2 and is carried over because setup is
 complete). Settings shows a timer level of full if "keep bright" had been on
 (migration 15 carries it over that way). Side 1 is apricot if it was still
-mint, and any other colour is unchanged (migration 17).
+mint, and any other colour is unchanged (migration 17). Sessions recorded
+before the update still appear in History and the exports: 0.13.0 writes
+history records in format 4 and reads formats 1 to 3 as before.
 
 *If not.* Stop. Do not erase. Note the boot log in full, which of the above
 is missing, and the installer you used and whether Erase was ticked. Keep the
@@ -652,7 +655,7 @@ for each step, with a line of detail for anything not a pass.
 
 ```text
 Pomo Cube hardware test results
-Firmware: 0.12.0 (built from: ...)   Previous firmware: ...
+Firmware: 0.13.0 (built from: ...)   Previous firmware: ...
 Date: ...   Board: Waveshare ESP32-S3-Touch-LCD-1.28   Cell: ... mAh, age ...
 Serial port shown as: ...   Browsers/phones used: ...
 

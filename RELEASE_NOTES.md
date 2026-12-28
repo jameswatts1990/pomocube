@@ -1,5 +1,52 @@
 # Release notes
 
+## 0.13.0
+
+This release adds batches I and J to 0.12.0: clock changes shown in the
+exports, one summary row per day, three more time zones, and what Waveshare's
+schematic says about the board. It compiles with ESP32 core 3.3.11 and passes
+the host tests and the script checks, but it has not yet been run on a board.
+`HARDWARE_TEST_PLAN.md` is the checklist.
+
+Settings stay on schema 17. History records move to format 4; older records
+are still read, and nothing is rewritten.
+
+### Before you flash
+
+- The web address is still `http://pomocube.local/` on every cube.
+- A file of history exported from 0.13.0 can be imported by 0.12.0, which
+  ignores the new end-of-session offset.
+- If you read the CSVs with a script, note the new last column below.
+
+### Clock changes in the exports
+
+A session that runs across a change of the clocks now records the offset it
+ended in. The full and work CSVs gain an `end_utc_offset` column, added last
+so no existing column moves, and `end_local` is given in that offset. An
+ordinary session's record is unchanged in size.
+
+### One row per day in the summary
+
+`/export-summary.csv` used to repeat a day when its sessions were far apart in
+the store, such as a timer recovered after a power cut. Each local day, side
+and name now has one row. The export holds a few kilobytes while it runs; if
+the cube cannot spare them, it says so instead of sending a partial file.
+
+### Cairo, Jerusalem and Santiago
+
+The time zone list gains Cairo, Jerusalem and Santiago, whose clocks change
+at midnight or later. They were checked against the C library's source, not
+yet on a cube: `HARDWARE_TEST_PLAN.md` 3.1a.
+
+### What the board has and has not
+
+The README now gives what the schematic settles: USB-C reaches the chip only
+through the CH343P serial bridge, so the USB Mode setting has no effect; there
+is no 32 kHz crystal, no power switch, and no buzzer or motor fitted; the
+charger (ETA6098) charges at 1 A, has no status line to the chip, and there is
+no protection circuit on the board, so the cell's own protection is the only
+one. With USB plugged in the cube runs from USB, not the cell.
+
 ## 0.12.0
 
 This release puts everything since 0.10.0 on `main` together: the five batches
