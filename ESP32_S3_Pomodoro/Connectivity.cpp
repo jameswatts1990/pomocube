@@ -813,13 +813,53 @@ bool Connectivity::syncTimeNow() {
   return true;
 }
 
+TimeLocale Connectivity::timeLocale() const {
+  return config_ ? timeLocaleOf(config_->data().s19) : TimeLocale{};
+}
+
+// The time now in the owner's clock format, split for the glass: the digits
+// go to the 24 pt face and the suffix to the 9 pt face beside them.
+ClockText Connectivity::clockNow() const {
+  if (!timeValid()) {
+    ClockText none;
+    memset(&none, 0, sizeof(none));
+    memcpy(none.digits, "--:--", 6);
+    return none;
+  }
+  const time_t now = time(nullptr);
+  return clockAt(now);
+}
+
+ClockText Connectivity::clockAt(time_t when) const {
+  struct tm local{};
+  localtime_r(&when, &local);
+  return clockText(static_cast<uint8_t>(local.tm_hour),
+                   static_cast<uint8_t>(local.tm_min), timeLocale().clockFormat);
+}
+
 String Connectivity::timeText() const {
   if (!timeValid()) return "--:--";
-  time_t now = time(nullptr);
+  return clockTextAt(time(nullptr));
+}
+
+String Connectivity::clockTextAt(time_t when) const {
   struct tm local{};
-  localtime_r(&now, &local);
-  char output[6];
-  strftime(output, sizeof(output), "%H:%M", &local);
+  localtime_r(&when, &local);
+  char output[12];
+  formatClock(static_cast<uint8_t>(local.tm_hour),
+              static_cast<uint8_t>(local.tm_min), timeLocale().clockFormat,
+              output, sizeof(output));
+  return String(output);
+}
+
+String Connectivity::dateTextAt(time_t when, DateStyle style) const {
+  struct tm local{};
+  localtime_r(&when, &local);
+  char output[24];
+  formatDate(local.tm_year + 1900, static_cast<uint8_t>(local.tm_mon + 1),
+             static_cast<uint8_t>(local.tm_mday),
+             static_cast<uint8_t>(local.tm_wday), timeLocale().dateOrder, style,
+             output, sizeof(output));
   return String(output);
 }
 
@@ -829,21 +869,15 @@ String Connectivity::timeText() const {
 // which weekday.
 String Connectivity::stampText(time_t when) const {
   if (when <= 0) return "an unknown time";
-  struct tm local{};
-  localtime_r(&when, &local);
-  char output[32];
-  strftime(output, sizeof(output), "%d %b %Y at %H:%M", &local);
-  return String(output);
+  String output = dateTextAt(when, DateStyle::Long);
+  output += " at ";
+  output += clockTextAt(when);
+  return output;
 }
 
 String Connectivity::dateText() const {
   if (!timeValid()) return "SYNC REQUIRED";
-  time_t now = time(nullptr);
-  struct tm local{};
-  localtime_r(&now, &local);
-  char output[24];
-  strftime(output, sizeof(output), "%a %d %b", &local);
-  return String(output);
+  return dateTextAt(time(nullptr), DateStyle::Weekday);
 }
 
 String Connectivity::stationIp() const {
@@ -2267,6 +2301,7 @@ void Connectivity::handleDashboard() {
   // local midnight, so the two figures on the same page disagreed by the UTC
   // offset - an hour apart all summer under the default Europe/London zone.
   time_t localMidnight = 0;
+  time_t weekMidnight = 0;
   if (now > 0) {
     struct tm local{};
     localtime_r(&now, &local);
@@ -2274,7 +2309,14 @@ void Connectivity::handleDashboard() {
     // Let mktime resolve DST for midnight itself rather than inheriting the
     // flag for the current time, which is wrong on the two transition days.
     local.tm_isdst = -1;
+    struct tm week = local;
     localMidnight = mktime(&local);
+    // The week's first midnight, stepped on the field for the same reason
+    // focusBuckets() steps its weeks that way: across a clock change, seven
+    // times 86400 seconds back is an hour off a midnight.
+    week.tm_mday -= daysIntoWeek(static_cast<uint8_t>(week.tm_wday),
+                                 timeLocale().weekStart);
+    weekMidnight = mktime(&week);
   }
   // The one live element on the page. Everything else is a snapshot of history,
   // which only changes when a timer closes - so this is what tells the owner
@@ -2310,7 +2352,7 @@ void Connectivity::handleDashboard() {
   // warning printed under them is read after the reader has decided they are
   // done. Below the intro, though - the banner is not the page's subject.
   body += storageBanner();
-  body += history_->dashboardHtml(now, localMidnight);
+  body += history_->dashboardHtml(now, localMidnight, weekMidnight);
   // Offered until something has read the focus link once, then gone for good.
   // The feature is worth having and nothing on the cube points to it, so the
   // one page every owner opens carries the way in.
@@ -2385,7 +2427,7 @@ void Connectivity::handleDashboard() {
   // the page by default. The newest is what they came to read, so it is open.
   body += "<h2>Today's sessions</h2>";
   if (now > 0) {
-    body += history_->sessionsHtml(localMidnight, 8, true);
+    body += history_->sessionsHtml(localMidnight, 8, true, timeLocale());
   } else {
     body += "<div class='empty'>The cube's clock has not been set yet, so it cannot "
             "tell which sessions belong to today.</div>";
@@ -2662,6 +2704,27 @@ static String durationSelect(const char* label, const char* field,
     out += "</option>";
   }
   out += "</select></label>";
+  return out;
+}
+
+// A two-way choice stored as 0 or 1. Each option names itself by example -
+// "1:05 pm", "Dec 28" - because the example is what the owner is choosing
+// between; the words alone leave them to work out which one they write.
+static String pairSelect(const char* label, const char* field, uint8_t value,
+                         const char* first, const char* second) {
+  String out = "<label>";
+  out += label;
+  out += "<select name='";
+  out += field;
+  out += "'><option value='0'";
+  if (value == 0) out += " selected";
+  out += ">";
+  out += first;
+  out += "</option><option value='1'";
+  if (value == 1) out += " selected";
+  out += ">";
+  out += second;
+  out += "</option></select></label>";
   return out;
 }
 
@@ -4109,7 +4172,19 @@ void Connectivity::handleConfig() {
           "</span></span><span>Dark appearance</span></label>"
           "<p class='muted'>For the cube's calm screens and this app. A running timer "
           "is always dark.</p>";
-  tail += timezoneField("Time zone", c.timezone) + "</section>";
+  tail += timezoneField("Time zone", c.timezone);
+  // How a time and a date are written, here and on the glass (A39), and which
+  // day a week starts on (A40). Beside the time zone because all four answer
+  // the same question: what the cube's clock should look like where it lives.
+  tail += pairSelect("Clock", "clockFormat", c.s19.clockFormat,
+                     "24-hour (13:05)", "12-hour (1:05 pm)");
+  tail += pairSelect("Dates", "dateOrder", c.s19.dateOrder,
+                     "Day first (28 Dec)", "Month first (Dec 28)");
+  tail += pairSelect("Weeks start on", "weekStart", c.s19.weekStart, "Monday",
+                     "Sunday");
+  tail += "<p class='muted'>For the clock, the history, the dashboard and the "
+          "CSV's local times. Week start sets the weekly chart, this week's "
+          "figure and the week column of the daily summary.</p></section>";
 
   tail += "<button>Save settings</button></form>";
   tail += "</main>";
@@ -4308,6 +4383,17 @@ void Connectivity::handleSaveConfig() {
   // An unchecked box posts nothing at all, so absence is the false value here -
   // the same reading the other checkboxes on this form get.
   c.darkMode = server_.hasArg("darkMode");
+  // Absent keeps the stored choice: an older page posting without these
+  // fields does not reset them. ConfigStore's validation is the final word.
+  c.s19.clockFormat = static_cast<uint8_t>(
+      boundedArg(server_, "clockFormat", c.s19.clockFormat, CLOCK_FORMAT_24H,
+                 CLOCK_FORMAT_12H));
+  c.s19.dateOrder = static_cast<uint8_t>(
+      boundedArg(server_, "dateOrder", c.s19.dateOrder, DATE_ORDER_DAY_MONTH,
+                 DATE_ORDER_MONTH_DAY));
+  c.s19.weekStart = static_cast<uint8_t>(
+      boundedArg(server_, "weekStart", c.s19.weekStart, WEEK_START_MONDAY,
+                 WEEK_START_SUNDAY));
   c.lifeSupportEnabled = server_.hasArg("lifeSupport");
   c.lifeSupportShowSeconds =
       boundedArg(server_, "lifeShow", c.lifeSupportShowSeconds,
@@ -4864,7 +4950,7 @@ void Connectivity::handleHistory() {
   const bool importOpen = server_.hasArg("imp");
   const bool deleteOpen = del.length() > 0 && del != "done";
 
-  const HistoryStore::FocusBuckets buckets = history_->focusBuckets(now, monthly);
+  const HistoryStore::FocusBuckets buckets = history_->focusBuckets(now, monthly, timeLocale());
 
   body += "<section class='chart-card'><div class='chart-head'><div>"
           "<p class='eyebrow'>Where the hours went</p><h2>Focus by activity</h2>"
@@ -4952,7 +5038,7 @@ void Connectivity::handleHistory() {
     body += "</section>";
   }
 
-  body += "<h2>Recent sessions</h2>" + history_->sessionsHtml(0, 20, false) +
+  body += "<h2>Recent sessions</h2>" + history_->sessionsHtml(0, 20, false, timeLocale()) +
           // "View all history" led here from the dashboard, so the page owed the
           // reader the fact that it is also a window rather than the whole file.
           "<p class='muted'>The twenty most recent sessions. Open one to see the "
@@ -5335,6 +5421,40 @@ String sMeta(const String& text, int y, const String& fill) {
   return sText(text, y, S_META, 13, fill, "400", "0");
 }
 
+// The standby clock in the owner's own format (A39), drawn as centredClock()
+// draws it: the digits in the hero face and, on a 12-hour clock, "am" or "pm"
+// in the 9 pt face T_CLOCK_SUFFIX_GAP after them, the pair centred together.
+String sClock(uint8_t hour, uint8_t minute, int y, const String& fill,
+              uint8_t clockFormat) {
+  const ClockText clock = clockText(hour, minute, clockFormat);
+  String out = "<text x='120' y='";
+  out += n(y + 34);
+  out += "' text-anchor='middle' fill='";
+  out += fill;
+  out += "' font-size='";
+  out += n(S_HERO);
+  out += "' font-weight='800' letter-spacing='-1.5'>";
+  out += clock.digits;
+  if (clock.suffix[0]) {
+    out += "<tspan font-size='";
+    out += n(S_META);
+    out += "' letter-spacing='0' dx='";
+    out += n(T_CLOCK_SUFFIX_GAP);
+    out += "'>";
+    out += clock.suffix;
+    out += "</tspan>";
+  }
+  out += "</text>";
+  return out;
+}
+
+// The figures' date - a Wednesday, 3 September - in the owner's date order.
+String sDateText(uint8_t dateOrder) {
+  char text[20];
+  formatDate(2025, 9, 3, 3, dateOrder, DateStyle::Weekday, text, sizeof(text));
+  return String(text);
+}
+
 // A pill, at the rectangle drawPill() paints and with the label centred in it
 // the way drawPill() centres one. The corner radius is half the height there,
 // so it is half the height here.
@@ -5495,6 +5615,10 @@ String Connectivity::helpScreens() const {
   const String accent = sideAccent(1);
   const String name = htmlEscape(String(config_->data().activities[0].name));
   const String disc = "<circle cx='120' cy='120' r='120' fill='";
+  // The clock and the date on these faces follow the owner's settings, as the
+  // glass does, so the figure is the screen they will actually see.
+  const TimeLocale locale = timeLocale();
+  const String figureDate = sDateText(locale.dateOrder);
 
   String out = "<div class='screen-grid'>";
 
@@ -5510,9 +5634,9 @@ String Connectivity::helpScreens() const {
       disc + calm + "'/><circle cx='120' cy='120' r='117' fill='none' stroke='" +
           calmHair + "' stroke-width='1.5'/>"
           "<circle cx='120' cy='26' r='4' fill='" + calmText + "'/>" +
-          sEyebrow("Wed 3 Sep", 40, calmMuted) +
+          sEyebrow(figureDate, 40, calmMuted) +
           sMeta("2h 15m focused today", 70, calmMuted) +
-          sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5") +
+          sClock(9, 24, 101, calmText, locale.clockFormat) +
           sMeta("3 day streak", 150, calmMuted) +
           sPill(57, 174, 126, 28, "Start session", primFill, primInk, ""));
 
@@ -5564,8 +5688,8 @@ String Connectivity::helpScreens() const {
   flat += "' stroke-width='2'/><line x1='116' y1='30' x2='124' y2='22' stroke='";
   flat += danger;
   flat += "' stroke-width='2'/>";
-  flat += sEyebrow("Wed 3 Sep", 40, calmMuted);
-  flat += sText("21:07", 101, S_HERO, 34, calmText, "800", "-1.5");
+  flat += sEyebrow(figureDate, 40, calmMuted);
+  flat += sClock(21, 7, 101, calmText, locale.clockFormat);
   flat += sMeta("Session closed: battery", 150, danger);
   flat += sMeta("Charge to start", 180, danger);
   out += helpScreen(
@@ -5679,7 +5803,13 @@ String Connectivity::helpScreens() const {
   stillOn += "'/>";
   stillOn += sEyebrow("Still on", 52, calmMuted);
   stillOn += sText(name, 84, S_TITLE, 25, calmText, "800", "-1");
-  stillOn += sMeta("Last seen 12:04", 124, calmMuted);
+  {
+    char seen[12];
+    formatClock(12, 4, locale.clockFormat, seen, sizeof(seen));
+    String line = "Last seen ";
+    line += seen;
+    stillOn += sMeta(line, 124, calmMuted);
+  }
   stillOn += sPill(36, 152, 80, 36, "Yes", hairFill, hairInk, hairLine);
   stillOn += sPill(124, 152, 80, 36, "End", colourHex(T_DANGER_FILL),
                    colourHex(T_DANGER_INK), "");
@@ -6419,6 +6549,17 @@ void Connectivity::handleHelp() {
           "server answers. The time zone comes from your browser at setup and is "
           "kept offline; change it in <a href='/config'>Settings</a>.";
   faqEnd();
+  // The clock format, date order and week start (A39, A40). The standby and
+  // battery pictures above already draw the owner's own choice; this says
+  // where it is changed and what else it reaches.
+  faq("clock", "Can it show a 12-hour clock, or the month first?");
+  tail += "Yes. <a href='/config'>Settings</a>, under Appearance, has the clock "
+          "(24-hour or 12-hour), the date order (28 Dec or Dec 28) and the day "
+          "a week starts. The cube, these pages and the CSV's local times all "
+          "follow them; on the glass, am or pm sits small beside the digits. "
+          "Week start sets the weekly chart, This week on the dashboard and the "
+          "week column of the daily summary.";
+  faqEnd();
   faq("", "Can other things react to the cube?");
   tail += "Yes. A webhook hears each change of phase, and a control token lets a "
           "shortcut pause, resume or end. Both are on <a "
@@ -6683,8 +6824,9 @@ void Connectivity::beginCsv(const char* filename, const String& header) {
 void Connectivity::handleCsvExport() {
   if (!authenticated()) return requireLogin();
   beginCsv("pomocube-history.csv", HistoryStore::csvHeader());
+  const TimeLocale locale = timeLocale();
   history_->forEachLine([&](const String& line) {
-    const String csv = HistoryStore::jsonLineToCsv(line);
+    const String csv = HistoryStore::jsonLineToCsv(line, false, locale);
     if (csv.length()) server_.sendContent(csv);
     return server_.client().connected();
   });
@@ -6700,8 +6842,9 @@ void Connectivity::handleCsvExport() {
 void Connectivity::handleWorkCsvExport() {
   if (!authenticated()) return requireLogin();
   beginCsv("pomocube-work.csv", HistoryStore::csvHeader());
+  const TimeLocale locale = timeLocale();
   history_->forEachLine([&](const String& line) {
-    const String csv = HistoryStore::jsonLineToCsv(line, true);
+    const String csv = HistoryStore::jsonLineToCsv(line, true, locale);
     if (csv.length()) server_.sendContent(csv);
     return server_.client().connected();
   });
@@ -6714,6 +6857,7 @@ void Connectivity::handleWorkCsvExport() {
 void Connectivity::handleSummaryCsvExport() {
   if (!authenticated()) return requireLogin();
   const bool sent = history_->daySummaryCsv(
+      timeLocale(),
       [&]() { beginCsv("pomocube-daily-summary.csv", HistoryStore::summaryCsvHeader()); },
       [&](const String& row) { server_.sendContent(row); });
   if (!sent) {
@@ -7206,8 +7350,19 @@ String Connectivity::liveJson() const {
   // waiting for a page reload that a standing question never triggers.
   json += "\",\"offer\":\"";
   json += jsonEscape(live_.offer);
+  // A fixed 24-hour HH:MM whatever the owner's clock format: this is JSON, read
+  // by scripts, and a field that changed shape with a setting would break them.
   json += "\",\"clock\":\"";
-  json += jsonEscape(timeValid() ? timeText() : String());
+  if (timeValid()) {
+    const time_t now = time(nullptr);
+    struct tm local{};
+    localtime_r(&now, &local);
+    char hhmm[12];
+    formatClock(static_cast<uint8_t>(local.tm_hour),
+                static_cast<uint8_t>(local.tm_min), CLOCK_FORMAT_24H, hhmm,
+                sizeof(hhmm));
+    json += hhmm;
+  }
   json += "\"}";
   return json;
 }

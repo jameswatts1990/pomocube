@@ -784,6 +784,152 @@ inline void validateSchema19(Schema19Settings& s) {
 }
 
 // ---------------------------------------------------------------------------
+// Clock and date wording (A39, A40)
+// ---------------------------------------------------------------------------
+// One formatter for a time of day and one for a date, and every surface - the
+// glass, the pages, the CSV - goes through them. Before this each surface
+// carried its own strftime pattern, and a setting honoured by four of them
+// and forgotten by the fifth is the bug this section exists to make
+// impossible.
+//
+// Months and weekdays are spelled here rather than taken from strftime's %b
+// and %a: the cube has one language, and a host test that compared against the
+// C library's locale would be testing the machine it ran on.
+struct TimeLocale {
+  uint8_t clockFormat = CLOCK_FORMAT_24H;
+  uint8_t dateOrder = DATE_ORDER_DAY_MONTH;
+  uint8_t weekStart = WEEK_START_MONDAY;
+};
+
+inline TimeLocale timeLocaleOf(const Schema19Settings& s) {
+  TimeLocale locale;
+  locale.clockFormat = s.clockFormat == CLOCK_FORMAT_12H ? CLOCK_FORMAT_12H
+                                                         : CLOCK_FORMAT_24H;
+  locale.dateOrder = s.dateOrder == DATE_ORDER_MONTH_DAY ? DATE_ORDER_MONTH_DAY
+                                                         : DATE_ORDER_DAY_MONTH;
+  locale.weekStart =
+      s.weekStart == WEEK_START_SUNDAY ? WEEK_START_SUNDAY : WEEK_START_MONDAY;
+  return locale;
+}
+
+// A time of day in two parts, because the glass draws them in two faces: the
+// 24 pt face carries the digits and the colon and nothing else (DESIGN.md 8),
+// so "pm" is set beside it in the 9 pt face. suffix is empty on a 24-hour
+// clock. The hour is not padded on a 12-hour clock - "9:05 am", as it is
+// written - and always is on a 24-hour one, where "09:05" is the convention.
+struct ClockText {
+  char digits[9];  // "13:05", "1:05", or with seconds "1:05:09"
+  char suffix[3];  // "am", "pm" or ""
+};
+
+inline ClockText clockText(uint8_t hour, uint8_t minute, uint8_t clockFormat,
+                           int8_t second = -1) {
+  ClockText out;
+  memset(&out, 0, sizeof(out));
+  hour = static_cast<uint8_t>(hour % 24);
+  minute = static_cast<uint8_t>(minute % 60);
+  unsigned shown = hour;
+  if (clockFormat == CLOCK_FORMAT_12H) {
+    // 00:xx is 12:xx am and 12:xx is 12:xx pm: there is no hour zero on a
+    // 12-hour clock, which is the case a modulo alone gets wrong.
+    shown = hour % 12 == 0 ? 12u : hour % 12u;
+    memcpy(out.suffix, hour < 12 ? "am" : "pm", 3);
+  }
+  const char* pattern = clockFormat == CLOCK_FORMAT_12H ? "%u:%02u" : "%02u:%02u";
+  int used = snprintf(out.digits, sizeof(out.digits), pattern, shown,
+                      static_cast<unsigned>(minute));
+  if (second >= 0 && used > 0 && static_cast<size_t>(used) < sizeof(out.digits)) {
+    snprintf(out.digits + used, sizeof(out.digits) - static_cast<size_t>(used),
+             ":%02u", static_cast<unsigned>(second % 60));
+  }
+  return out;
+}
+
+// The same time as one line, for anywhere both parts share a face: "13:05" or
+// "1:05 pm".
+inline void formatClock(uint8_t hour, uint8_t minute, uint8_t clockFormat,
+                        char* out, size_t size, int8_t second = -1) {
+  if (out == nullptr || size == 0) return;
+  const ClockText parts = clockText(hour, minute, clockFormat, second);
+  if (parts.suffix[0]) {
+    snprintf(out, size, "%s %s", parts.digits, parts.suffix);
+  } else {
+    snprintf(out, size, "%s", parts.digits);
+  }
+}
+
+inline const char* monthAbbrev(uint8_t month) {  // 1..12
+  static const char* const NAMES[12] = {"Jan", "Feb", "Mar", "Apr",
+                                        "May", "Jun", "Jul", "Aug",
+                                        "Sep", "Oct", "Nov", "Dec"};
+  return month >= 1 && month <= 12 ? NAMES[month - 1] : "";
+}
+
+inline const char* weekdayAbbrev(uint8_t weekday) {  // 0 = Sunday, as tm_wday
+  static const char* const NAMES[7] = {"Sun", "Mon", "Tue", "Wed",
+                                       "Thu", "Fri", "Sat"};
+  return weekday < 7 ? NAMES[weekday] : "";
+}
+
+// How a date is written. The day is never padded in words - "3 Mar", not
+// "03 Mar" - and always is in figures, where a column of them should line up.
+enum class DateStyle : uint8_t {
+  Short,    // "3 Mar"        / "Mar 3"
+  Weekday,  // "Tue 3 Mar"    / "Tue Mar 3"
+  Long,     // "3 Mar 2026"   / "Mar 3, 2026"
+  Numeric,  // "03/03/2026"   / "03/03/2026", day or month first
+};
+
+inline void formatDate(int32_t year, uint8_t month, uint8_t day,
+                       uint8_t weekday, uint8_t dateOrder, DateStyle style,
+                       char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const bool monthFirst = dateOrder == DATE_ORDER_MONTH_DAY;
+  const char* mon = monthAbbrev(month);
+  const unsigned d = day;
+  switch (style) {
+    case DateStyle::Short:
+      if (monthFirst) snprintf(out, size, "%s %u", mon, d);
+      else snprintf(out, size, "%u %s", d, mon);
+      return;
+    case DateStyle::Weekday:
+      if (monthFirst) snprintf(out, size, "%s %s %u", weekdayAbbrev(weekday), mon, d);
+      else snprintf(out, size, "%s %u %s", weekdayAbbrev(weekday), d, mon);
+      return;
+    case DateStyle::Long:
+      if (monthFirst) snprintf(out, size, "%s %u, %ld", mon, d, static_cast<long>(year));
+      else snprintf(out, size, "%u %s %ld", d, mon, static_cast<long>(year));
+      return;
+    case DateStyle::Numeric:
+      snprintf(out, size, "%02u/%02u/%04ld", monthFirst ? month : d,
+               monthFirst ? d : month, static_cast<long>(year));
+      return;
+  }
+  out[0] = '\0';
+}
+
+// Days since the start of the week the given weekday falls in. tm_wday counts
+// from Sunday, so on a Monday-start week a Sunday is six days in - the last day
+// of the week that began on Monday, not the first of the one starting tomorrow.
+constexpr uint8_t daysIntoWeek(uint8_t weekday, uint8_t weekStart) {
+  return static_cast<uint8_t>(weekStart == WEEK_START_SUNDAY
+                                  ? weekday % 7
+                                  : (weekday % 7 + 6) % 7);
+}
+static_assert(daysIntoWeek(0, WEEK_START_MONDAY) == 6 &&
+                  daysIntoWeek(1, WEEK_START_MONDAY) == 0 &&
+                  daysIntoWeek(0, WEEK_START_SUNDAY) == 0 &&
+                  daysIntoWeek(6, WEEK_START_SUNDAY) == 6,
+              "a Sunday ends a Monday week and starts a Sunday one");
+
+// The weekday of a civil day number (days since 1 January 1970, a Thursday),
+// tm_wday's convention. For the summary CSV, whose rows carry a day number and
+// no struct tm.
+constexpr uint8_t weekdayOfCivilDay(int32_t day) {
+  return static_cast<uint8_t>(((day % 7) + 7 + 4) % 7);
+}
+
+// ---------------------------------------------------------------------------
 // Focus-signal endpoint (/focus.json)
 // ---------------------------------------------------------------------------
 // The one fact a browser add-on or a phone shortcut needs to lock itself down:

@@ -658,6 +658,25 @@ mint, on the glass and in the browser alike.
 
 *If not.* Note the step and what was wrong.
 
+### 4.3c The 12-hour clock and month-first dates (A39, A40)
+
+*Do.* In **Settings → Appearance** choose **12-hour**, **Month first** and
+**Sunday**, and save. Look at the standby clock between 12:00 and 12:59 in the
+afternoon if you can (the widest time), and again after one o'clock; drag the
+standby face sideways to the face view; leave a timer with no end untouched
+until "Still on?" asks; on a cube whose storage has trimmed, open the menu's
+storage entry. Then open the dashboard, History (weekly) and Help.
+
+*Expect.* The digits stay the large clock face and *pm* sits small beside them
+on the same baseline, the pair centred, nothing near the rim. The date reads
+*WED SEP 30* order. "Last seen" says *1:05 pm* style; the menu says *from
+Sep 30*. The weekly chart's labels are month first and its weeks start on a
+Sunday; the dashboard's tile reads *This week*. Help's standby and battery
+pictures show the 12-hour clock. Switch back to 24-hour and the glass changes
+within a second.
+
+*If not.* Note the screen, the time shown and what was clipped or out of order.
+
 ### 4.4 Readable across a desk
 
 *Do.* At arm's length and across the desk, in office light and in daylight,
@@ -1251,6 +1270,7 @@ Part 4. The glass
 4.3 New rows and pills:           ...
 4.3a Touch targets:               ...  (mis-taps: ...)
 4.3b Setup and side colours:      ...
+4.3c 12-hour and month first:     ...
 4.4 Readable across a desk:       ...
 4.5 Swipes:                       ...  (down ... of ..., up ... of ..., moved timer: yes/no)
 4.6 Dashboard in place:           ...

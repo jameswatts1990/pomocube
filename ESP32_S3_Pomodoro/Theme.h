@@ -283,6 +283,12 @@ constexpr int16_t T_SPACE_7 = 48;
 // rendering has no tracking control, so it is applied per character.
 constexpr int16_t T_EYEBROW_TRACKING = 2;
 
+// The gap between a 12-hour clock's digits and its "am" or "pm". The marker is
+// set in the 9 pt bold face on the digits' baseline (DESIGN.md 8), and the pair
+// is centred as one group, so this is part of the width check_layout.py
+// measures against the chord.
+constexpr int16_t T_CLOCK_SUFFIX_GAP = 4;
+
 // ---------------------------------------------------------------------------
 // The appearance marks
 // ---------------------------------------------------------------------------
