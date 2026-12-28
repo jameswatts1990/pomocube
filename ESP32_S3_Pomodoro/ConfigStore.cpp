@@ -652,6 +652,15 @@ bool ConfigStore::begin() {
     }
     migrated = true;
   }
+  // A cube that took "Skip and use the standard layout" on earlier firmware
+  // stored the old factory map, which named the walls for a USB-C edge on side
+  // 4 and read the glass as the base. No real board can capture that map, so
+  // matching it means "skipped", never "measured", and the corrected map takes
+  // its place. A calibrated cube stored what its sensor read and is left alone.
+  if (isRetiredDefaultSideMap(config_.sideAxis)) {
+    applyDefaultOrientation(config_);
+    migrated = true;
+  }
   validate(config_);
 
   // Older or interrupted NVS writes can leave the AP password or login PIN

@@ -339,9 +339,10 @@ placing the cube screen-down matches nothing and pauses tracking.
 
 ## Mounting the board
 
-The board sits behind the glass with its **USB-C edge towards side 4**, the
-wall below the glass, so the opposite edge faces side 2. That is the reference
-mounting the standard layout assumes.
+The board sits behind the glass with its **USB-C edge towards side 3**, the
+wall on your right when the glass faces you and the text is upright, so the
+opposite edge faces side 1. That is the reference mounting the standard layout
+assumes, confirmed on a built cube.
 
 Calibration exists because of this step. The motion sensor is soldered to the
 board, so the cube can only tell which way the board is lying, not which
@@ -349,8 +350,8 @@ numeral is printed on the face underneath it. Turn the board a quarter turn in
 the body and every wall moves along by one, so each side would start its neighbour's
 activity. Any mounting works once calibrated, because a capture stores what the
 sensor actually measured; only **Skip and use the standard layout** depends on
-the reference mounting, and even that map has not yet been confirmed on a
-board, so calibrate rather than skip if you can. The screen turns itself
+the reference mounting. Calibrating is still the surer choice: it takes a
+minute and checks your own build rather than assuming it. The screen turns itself
 upright from gravity whatever the mounting, so upright text does not prove the
 sides are right.
 

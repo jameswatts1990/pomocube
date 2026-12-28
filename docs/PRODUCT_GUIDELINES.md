@@ -29,6 +29,9 @@ Do not use PlatformIO. The project must remain a conventional Arduino IDE sketch
   glass itself. Side 6 is never an activity; resting the cube screen-down
   matches no side and pauses tracking.
 - The enclosure has replaceable 3D-printed inserts labelled 1–5.
+- The board is mounted with its USB-C edge towards side 3. The standard layout
+  (setup's skip) assumes that mounting; calibration does not, because it stores
+  what the sensor measured.
 - Inserts carry the numbering above, and a side is selected by resting its
   numbered face on the desk. Which activity each side runs is configured
   manually; which face each numeral denotes is not.

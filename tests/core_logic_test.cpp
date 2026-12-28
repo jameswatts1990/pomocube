@@ -83,13 +83,52 @@ int main() {
 
   // Side numbering. With the glass facing you and the interface upright:
   // 1 left wall, 2 above the glass, 3 right wall, 4 below the glass, 5 the
-  // base behind it, 6 the glass itself.
-  assert(defaultSideAxis(1) == 2);
-  assert(defaultSideAxis(2) == 1);
-  assert(defaultSideAxis(3) == -2);
-  assert(defaultSideAxis(4) == -1);
-  assert(defaultSideAxis(POMO_BREAK_SIDE) == 3);
+  // base behind it, 6 the glass itself. The reference mounting puts the
+  // board's USB-C edge on side 3.
+  assert(POMO_USB_EDGE_SIDE == 3);
+  assert(defaultSideAxis(1) == 1);
+  assert(defaultSideAxis(2) == 2);
+  assert(defaultSideAxis(3) == -1);
+  assert(defaultSideAxis(4) == -2);
+  assert(defaultSideAxis(POMO_BREAK_SIDE) == -3);
   assert(defaultSideAxis(POMO_GLASS_SIDE) == 0);
+
+  // The map, the screen rotation and the numbering composed from the geometry
+  // alone, so none of the three can be right only by agreeing with another.
+  // This is the test that would have caught the old map: it named the walls
+  // for a USB-C edge on side 4 and had Y the wrong way round, so on the real
+  // board it read the glass as the base.
+  //
+  // Angles are clockwise from "above", looking at the glass. The board's
+  // native edges (the edge the panel's rotation 0 has at its top, right,
+  // bottom and left) carry the IMU axes the silkscreen prints: +X at the USB-C
+  // edge, which is the native bottom, and +Y at the native left. Z leaves the
+  // back of the board, towards the base.
+  {
+    const int wallAngle[POMO_ACTIVITY_SIDES + 1] = {0, 270, 0, 90, 180};
+    // Native edge at 0 / 90 / 180 / 270 degrees -> the axis pointing out of it.
+    const int8_t axisOutOfNativeEdge[4] = {-1, -2, 1, 2};
+    // Native bottom (180) turned to face the USB-C wall.
+    const int boardTurn = (wallAngle[POMO_USB_EDGE_SIDE] - 180 + 360) % 360;
+    for (uint8_t side = 1; side <= POMO_ACTIVITY_SIDES; ++side) {
+      // The native edge now facing this wall points down when it rests there;
+      // the accelerometer reads +1 g along the opposite axis.
+      const int nativeEdge = (wallAngle[side] - boardTurn + 720) % 360;
+      const int8_t up = static_cast<int8_t>(-axisOutOfNativeEdge[nativeEdge / 90]);
+      assert(defaultSideAxis(side) == up);
+      // Rolling the cube to rest on this wall turns it (180 - angle) clockwise
+      // as seen from the front; the board was already turned boardTurn. The
+      // drawing has to turn back by the total.
+      const int panelTurn = (boardTurn + 180 - wallAngle[side] + 720) % 360;
+      const uint8_t upright = static_cast<uint8_t>(((360 - panelTurn) % 360) / 90);
+      assert(rotationForAxis(defaultSideAxis(side)) == upright);
+      assert(screenRotationForAxis(up, 0) == upright);
+    }
+    // Resting on the base puts the back of the board, and so +Z, down.
+    assert(defaultSideAxis(POMO_BREAK_SIDE) == -3);
+    // And a cube shown screen-down must not be taken for the break side.
+    assert(defaultSideAxis(POMO_BREAK_SIDE) != 3);
+  }
 
   // The five default axes must be distinct, or two numerals would select the
   // same physical orientation.
@@ -112,13 +151,28 @@ int main() {
   assert(!sideAxisPlausible(POMO_BREAK_SIDE, 1));
   assert(!sideAxisPlausible(POMO_GLASS_SIDE, -3));
 
-  // Rotation 0 is the reference pose, resting on side 4, and each quarter turn
-  // round the walls steps the compensation by one.
-  assert(rotationForAxis(defaultSideAxis(4)) == 0);
-  assert(rotationForAxis(defaultSideAxis(3)) == 1);
-  assert(rotationForAxis(defaultSideAxis(2)) == 2);
-  assert(rotationForAxis(defaultSideAxis(1)) == 3);
+  // Resting on the USB-C edge is the panel's native rotation, and each quarter
+  // turn round the walls from there steps the compensation by one.
+  assert(rotationForAxis(defaultSideAxis(3)) == 0);
+  assert(rotationForAxis(defaultSideAxis(4)) == 1);
+  assert(rotationForAxis(defaultSideAxis(1)) == 2);
+  assert(rotationForAxis(defaultSideAxis(2)) == 3);
   assert(rotationForAxis(defaultSideAxis(POMO_BREAK_SIDE)) == 0);
+
+  // A cube that skipped calibration on earlier firmware stored the retired
+  // map; it is recognised so ConfigStore can move it, and a calibrated map -
+  // including the corrected default - is not mistaken for it.
+  {
+    int8_t retired[POMO_SIDES] = {2, 1, -2, -1, 3};
+    assert(isRetiredDefaultSideMap(retired));
+    int8_t current[POMO_SIDES];
+    for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+      current[side - 1] = defaultSideAxis(side);
+    }
+    assert(!isRetiredDefaultSideMap(current));
+    retired[POMO_BREAK_SIDE - 1] = -3;  // a capture would read the base as -Z
+    assert(!isRetiredDefaultSideMap(retired));
+  }
 
   // The numbering is checkable by eye: the position reported back for a
   // measured axis is the position the numeral claims.
@@ -126,12 +180,12 @@ int main() {
   assert(strcmp(restingFaceText(defaultSideAxis(2)), "above") == 0);
   assert(strcmp(restingFaceText(defaultSideAxis(3)), "right") == 0);
   assert(strcmp(restingFaceText(defaultSideAxis(4)), "below") == 0);
-  assert(strcmp(restingFaceText(3), "base") == 0);
-  assert(strcmp(restingFaceText(-3), "glass") == 0);
+  assert(strcmp(restingFaceText(-3), "base") == 0);
+  assert(strcmp(restingFaceText(3), "glass") == 0);
   // Side 5 names the two glass directions from what it measured, so a board
-  // that reads the base as -Z still calls the base the base.
-  assert(strcmp(restingFaceText(-3, -3), "base") == 0);
-  assert(strcmp(restingFaceText(3, -3), "glass") == 0);
+  // mounted glass-out the other way still calls the base the base.
+  assert(strcmp(restingFaceText(3, 3), "base") == 0);
+  assert(strcmp(restingFaceText(-3, 3), "glass") == 0);
   assert(strcmp(restingFaceText(0), "--") == 0);
 
   for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
@@ -150,7 +204,9 @@ int main() {
 
   // Schema 6 relabels rather than remeasures: schemas up to 5 numbered the two
   // horizontal walls the other way round, so swapping the stored entries for
-  // sides 2 and 4 is exactly what turns that map into this one.
+  // sides 2 and 4 is exactly what turned that map into the schema-6 factory
+  // map - which is the retired one, so a pre-6 cube that never calibrated is
+  // then recognised and moved onto the corrected map with the rest.
   const int8_t legacyDefaults[5] = {2, -1, -2, 1, 3};
   int8_t relabelled[5];
   for (uint8_t i = 0; i < 5; ++i) relabelled[i] = legacyDefaults[i];
@@ -158,8 +214,9 @@ int main() {
   relabelled[3] = relabelled[1];
   relabelled[1] = above;
   for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
-    assert(relabelled[side - 1] == defaultSideAxis(side));
+    assert(relabelled[side - 1] == retiredDefaultSideAxis(side));
   }
+  assert(isRetiredDefaultSideMap(relabelled));
 
   assert(nextConfigSchemaVersion(3) == 4);
   assert(nextConfigSchemaVersion(4) == 5);

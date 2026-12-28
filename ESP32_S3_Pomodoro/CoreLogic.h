@@ -580,13 +580,44 @@ constexpr bool sideAxisPlausible(uint8_t side, int8_t axis) {
              : (side == POMO_BREAK_SIDE ? glassNormalAxis(axis) : false);
 }
 
-// Factory map for the numbering above, used until calibration measures the
-// real one. Only sides 2 and 4 are certain here: the panel's native rotation
-// is the reference pose, which pins -X up to the wall below the glass and +X
-// up to the wall above it. Whether +Y up is the left or the right wall depends
-// on the IMU's handedness relative to the glass, so if calibration reports
-// side 1 as "right", swap the Y entries here and in restingFaceText together.
+// How the board sits in the reference enclosure: its USB-C edge faces side 3,
+// the wall on the right. This is the mounting "Skip and use the standard
+// layout" assumes, confirmed on a built cube; any other mounting
+// needs calibrating.
+constexpr uint8_t POMO_USB_EDGE_SIDE = 3;
+
+// Factory map for the numbering above in that mounting, used until calibration
+// measures the real one. Derived from two facts, not guessed:
+//
+// - Waveshare's silkscreen beside the QMI8658 prints +X towards the USB-C edge,
+//   +Y towards the battery connector and Z out of the back of the board, the
+//   side facing the base. (The schematic says nothing about placement; the
+//   board photo on the wiki does.)
+// - rotationForAxis() is confirmed upright on all four walls of a real cube,
+//   which pins the panel's native bottom to +X and its native left to +Y. The
+//   silkscreen and the rotation agree, and a right-handed sensor then puts +Z
+//   towards the base.
+//
+// So with the USB-C edge on side 3, +X points at side 3 and +Y at side 4, and
+// the axis pointing up is the one leaving the opposite wall. The base reads -Z
+// up. The map before this one assumed the USB-C edge on side 4 and also had
+// the two Y walls the wrong way round, so its side 5 was the glass:
+// tests/core_logic_test.cpp builds the map from the geometry to keep it honest.
 constexpr int8_t defaultSideAxis(uint8_t side) {
+  return side == 1 ? 1
+       : side == 2 ? 2
+       : side == 3 ? -1
+       : side == 4 ? -2
+       : side == POMO_BREAK_SIDE ? -3
+       : 0;
+}
+
+// The factory map earlier firmware shipped (USB-C edge assumed on side 4,
+// with Y reversed and the base read as +Z). A real board cannot capture it -
+// its side 5 is the glass - so a stored map equal to it is a cube that took
+// "Skip and use the standard layout" on the old firmware, and ConfigStore
+// moves it onto the corrected map.
+constexpr int8_t retiredDefaultSideAxis(uint8_t side) {
   return side == 1 ? 2
        : side == 2 ? 1
        : side == 3 ? -2
@@ -595,20 +626,29 @@ constexpr int8_t defaultSideAxis(uint8_t side) {
        : 0;
 }
 
+inline bool isRetiredDefaultSideMap(const int8_t* sideAxis) {
+  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+    if (sideAxis[side - 1] != retiredDefaultSideAxis(side)) return false;
+  }
+  return true;
+}
+
 // Where the resting face sits in the reference pose, given the axis measured
 // while the cube rests on it. This is what makes a capture checkable by eye:
 // ask for side 2 and the cube should answer "above". Any other answer means
-// the numeral on the desk is not the one the screen asked for.
+// the numeral on the desk is not the one the screen asked for - or the board
+// is not in the reference mounting. Read off defaultSideAxis() rather than
+// written out again, so the two cannot disagree.
 //
 // baseAxis is the calibrated side 5 axis, so the two Z directions are named
 // from what the cube actually measured rather than from an assumed sign.
 constexpr const char* restingFaceText(
     int8_t axis, int8_t baseAxis = defaultSideAxis(POMO_BREAK_SIDE)) {
   return axis == 0 ? "--"
-       : axis == 1 ? "above"
-       : axis == -1 ? "below"
-       : axis == 2 ? "left"
-       : axis == -2 ? "right"
+       : axis == defaultSideAxis(1) ? "left"
+       : axis == defaultSideAxis(2) ? "above"
+       : axis == defaultSideAxis(3) ? "right"
+       : axis == defaultSideAxis(4) ? "below"
        : axis == baseAxis ? "base"
        : "glass";
 }
@@ -628,13 +668,12 @@ constexpr const char* sideDescription(uint8_t side) {
 
 // True when a measured axis agrees with the factory map for that side, which
 // lets calibration tell the owner whether the face on the desk is the one the
-// numbering expects. Side 5 accepts either glass normal direction because only
-// the board mounting decides its sign.
+// numbering expects. Side 5 accepts either glass normal direction so that a
+// board mounted glass-out the other way still finishes calibrating.
 //
-// If sides 2 and 4 agree but 1 and 3 both disagree, this board reads Y the
-// other way round: swap the Y entries in defaultSideAxis() and restingFaceText()
-// together. Captures stay correct either way, because they store the measured
-// axis rather than the expected one.
+// If every wall disagrees by the same quarter or half turn, the board is not
+// in the reference mounting (POMO_USB_EDGE_SIDE). Captures stay correct either
+// way, because they store the measured axis rather than the expected one.
 constexpr bool axisMatchesNumbering(uint8_t side, int8_t axis) {
   return side == POMO_BREAK_SIDE ? glassNormalAxis(axis)
                                  : axis == defaultSideAxis(side);
@@ -704,9 +743,12 @@ constexpr bool offersSideStart(bool holdingTimer, bool stable,
 
 // Arduino_GFX rotation n turns what is drawn n * 90 degrees clockwise on the
 // glass, so the map below runs anticlockwise through the four upright axes to
-// cancel that out. Rotation 0 is the reference pose above, resting on side 4.
-// Side 5 (the base, screen facing up) has no gravity-defined "up", so it keeps
-// rotation 0, and so does side 6 with the screen face down.
+// cancel that out. Rotation 0 is the panel's native up: +X down, which is the
+// board's USB-C edge on the desk. This is a fact about the board, not the
+// enclosure - confirmed upright on all four walls of a real cube - so it holds
+// in any mounting. In the reference mounting that edge faces side 3, so side 4
+// is rotation 1. Side 5 (the base, screen facing up) has no gravity-defined
+// "up", so it keeps rotation 0, and so does side 6 with the screen face down.
 constexpr uint8_t rotationForAxis(int8_t axis) {
   return axis == 2 ? 3 : axis == -1 ? 0 : axis == -2 ? 1 : axis == 1 ? 2 : 0;
 }
@@ -2392,10 +2434,12 @@ static_assert(screenRotationForAxis(2, 1) == 3 && screenRotationForAxis(-1, 2) =
 static_assert(screenRotationForAxis(3, 2) == 2 && screenRotationForAxis(-3, 1) == 1 &&
                   screenRotationForAxis(0, 3) == 3,
               "flat and unreadable poses keep the turn they already had");
-static_assert(rotationForAxis(defaultSideAxis(4)) == 0,
-              "the reference pose rests on side 4 in the panel's native rotation");
-static_assert(rotationForAxis(defaultSideAxis(2)) == 2,
-              "side 2 is the wall opposite side 4, so it is a half turn away");
+static_assert(rotationForAxis(defaultSideAxis(POMO_USB_EDGE_SIDE)) == 0,
+              "resting on the USB-C edge is the panel's native rotation");
+static_assert(rotationForAxis(defaultSideAxis(4)) == 1 &&
+                  rotationForAxis(defaultSideAxis(1)) == 2 &&
+                  rotationForAxis(defaultSideAxis(2)) == 3,
+              "each wall round from side 3 is one more quarter turn");
 static_assert(sideAxisPlausible(1, defaultSideAxis(1)) &&
                   sideAxisPlausible(2, defaultSideAxis(2)) &&
                   sideAxisPlausible(3, defaultSideAxis(3)) &&
