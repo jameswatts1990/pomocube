@@ -213,9 +213,27 @@ class HistoryStore {
   void importObject(const String& object);
   ImportResult importFinish();
   bool importing() const { return importing_; }
+  // What is still open on the cube, added to the dashboard's figures so they
+  // count the timer and the session in progress rather than standing still
+  // until each closes. The store only ever sees closed records, so this comes
+  // from the caller, already cut to what the figures should add.
+  struct LiveFigures {
+    uint32_t workToday = 0;   // the running work timer, today's share
+    uint32_t breakToday = 0;  // the running break, today's share
+    uint32_t wall = 0;        // the open session's wall time so far
+    bool sessionOpen = false;
+    // Sessions are filed under the day they started, closed or open, so a
+    // session begun before midnight adds to the week but not to today.
+    bool sessionToday = false;
+  };
   // dayStart is local midnight, supplied by the caller so the "Today" tile
   // and the daily-target bars on the same page share one day boundary.
-  String dashboardHtml(time_t now, time_t dayStart) const;
+  //
+  // Every live figure is a span carrying data-live (what it counts), data-base
+  // (the closed records alone, in seconds) and data-unit, so the dashboard
+  // script can add the open timer to the base once a second without asking
+  // the store again - see the figures() step in handleDashboard().
+  String dashboardHtml(time_t now, time_t dayStart, const LiveFigures& live) const;
   // The same session cards, each opening onto the individual timers that made
   // it up. Sessions are the unit an owner recognises - "this morning" - and the
   // timers inside one are the detail they go looking for afterwards, so the

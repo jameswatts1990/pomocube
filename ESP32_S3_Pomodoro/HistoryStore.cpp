@@ -79,6 +79,34 @@ String durationLabel(uint64_t seconds) {
   return text;
 }
 
+// One figure the dashboard script keeps current: shown is what the page
+// opens on, base the closed records alone. "today" marks a figure bounded to
+// the day, whose live part the script stops adding at midnight. Minutes are
+// floored and hours given to one place, the same as the script formats them.
+String liveFigure(const char* what, bool today, const char* unit, uint64_t base,
+                  uint64_t shown) {
+  // Nothing open counts towards it: a plain figure the script leaves alone.
+  if (what[0] == '\0') return String(static_cast<unsigned long>(shown / 60));
+  String html = "<span data-live='";
+  html += what;
+  html += "' data-unit='";
+  html += unit;
+  html += "' data-base='";
+  html += String(static_cast<unsigned long>(base));
+  html += today ? "' data-day='1'>" : "'>";
+  if (unit[0] == 'h') html += String(shown / 3600.0f, 1);
+  else html += String(static_cast<unsigned long>(shown / 60));
+  html += "</span>";
+  return html;
+}
+
+String sessionCountNote(uint32_t ended, uint32_t open) {
+  String note = String(ended + open);
+  note += ended + open == 1 ? " session" : " sessions";
+  note += open ? ", this one included, with pauses" : ", including pauses";
+  return note;
+}
+
 String localTimeLabel(time_t timestamp) {
   if (timestamp <= 0) return "Time not synced";
   struct tm local{};
@@ -1097,7 +1125,8 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
   return buckets;
 }
 
-String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
+String HistoryStore::dashboardHtml(time_t now, time_t dayStart,
+                                   const LiveFigures& live) const {
   uint64_t today = 0, week = 0, month = 0, work = 0, breaks = 0;
   uint32_t todaySessions = 0, weekSessions = 0, monthSessions = 0;
   uint32_t completed = 0, interrupted = 0;
@@ -1153,33 +1182,59 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
   // morning read "0 min" at the top of the page while the target bars below
   // correctly showed those hours. Session wall time keeps its place underneath,
   // where "including pauses" can be said about it.
+  //
+  // Each figure is the closed records plus what is still open (live). The
+  // timer under way used to be missing from all of them until it closed, so a
+  // Pomodoro twenty minutes in left every tile reading as though nothing had
+  // started - and the week tiles, which count sessions, missed the whole of a
+  // morning's session until it ended.
+  const uint64_t wallToday = live.sessionToday ? live.wall : 0;
+  const uint64_t wallOpen = live.sessionOpen ? live.wall : 0;
+  const uint32_t openToday = live.sessionOpen && live.sessionToday ? 1 : 0;
+  const uint32_t openAny = live.sessionOpen ? 1 : 0;
   String html = "<section class='hero-card'><div><p class='eyebrow'>Focused today</p>"
-                "<strong class='hero-value'>" +
-                String(static_cast<unsigned long>(work / 60)) +
-                "<small>min</small></strong><span class='metric-note'>";
-  if (todaySessions) {
-    html += String(static_cast<unsigned long>(today / 60)) + " min across " +
-            String(todaySessions) +
-            (todaySessions == 1 ? " ended session, including pauses"
-                                : " ended sessions, including pauses");
+                "<strong class='hero-value'>";
+  html += liveFigure("work", true, "m", work, work + live.workToday);
+  html += "<small>min</small></strong><span class='metric-note'>";
+  const uint32_t sessionsToday = todaySessions + openToday;
+  if (sessionsToday) {
+    html += liveFigure(openToday ? "wall" : "", false, "m", today, today + wallToday);
+    if (!todaySessions) {
+      html += " min in the session under way, including pauses";
+    } else {
+      html += " min across ";
+      html += String(todaySessions);
+      html += todaySessions == 1 ? " ended session" : " ended sessions";
+      if (openToday) html += " and the one under way";
+      html += ", including pauses";
+    }
   } else {
     html += "No session closed yet today";
   }
   html += "</span></div><div class='hero-orb' aria-hidden='true'></div></section>";
   html += "<div class='metrics'>";
-  html += "<article class='metric-card'><b>Past 7 days</b><strong class='metric-value'>" +
-          String(week / 3600.0f, 1) + " h</strong><span class='metric-note'>" +
-          String(weekSessions) + " sessions, including pauses</span></article>";
-  html += "<article class='metric-card'><b>Past 30 days</b><strong class='metric-value'>" +
-          String(month / 3600.0f, 1) + " h</strong><span class='metric-note'>" +
-          String(monthSessions) + " sessions, including pauses</span></article>";
-  html += "<article class='metric-card'><b>Work / recovery</b><strong class='metric-value'>" +
-          String(static_cast<unsigned long>(work / 60)) + " / " +
-          String(static_cast<unsigned long>(breaks / 60)) +
-          " m</strong><span class='metric-note'>Today, focused minutes vs breaks</span></article>";
-  html += "<article class='metric-card'><b>Pomodoros</b><strong class='metric-value'>" +
-          String(completed) + " / " + String(interrupted) +
-          "</strong><span class='metric-note'>Today, completed vs stopped early</span></article></div>";
+  html += "<article class='metric-card'><b>Past 7 days</b><strong class='metric-value'>";
+  html += liveFigure("wall", false, "h", week, week + wallOpen);
+  html += " h</strong><span class='metric-note'>";
+  html += sessionCountNote(weekSessions, openAny);
+  html += "</span></article>";
+  html += "<article class='metric-card'><b>Past 30 days</b><strong class='metric-value'>";
+  html += liveFigure("wall", false, "h", month, month + wallOpen);
+  html += " h</strong><span class='metric-note'>";
+  html += sessionCountNote(monthSessions, openAny);
+  html += "</span></article>";
+  html += "<article class='metric-card'><b>Work / recovery</b><strong class='metric-value'>";
+  html += liveFigure("work", true, "m", work, work + live.workToday);
+  html += " / ";
+  html += liveFigure("break", true, "m", breaks, breaks + live.breakToday);
+  html += " m</strong><span class='metric-note'>Today, focused minutes vs breaks</span></article>";
+  // Not live: a Pomodoro under way is neither completed nor stopped early yet,
+  // and the page is refreshed the moment it becomes one or the other.
+  html += "<article class='metric-card'><b>Pomodoros</b><strong class='metric-value'>";
+  html += String(completed);
+  html += " / ";
+  html += String(interrupted);
+  html += "</strong><span class='metric-note'>Today, completed vs stopped early</span></article></div>";
   return html;
 }
 

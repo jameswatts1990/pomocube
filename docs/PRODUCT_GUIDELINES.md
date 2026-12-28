@@ -1154,9 +1154,12 @@ also available as a table on the same page.
   While a timer has digits on it, this is the page's subject rather than a note
   above it: the dashboard leads with the cube's own timer face — the same ring,
   the same activity colour, the same countdown — and dims the day's history
-  behind it. Everything below the face is a snapshot that cannot change until a
-  timer closes; the face is the only thing on the page that is true only while
-  you are looking at it, and it is sized to say so.
+  behind it. The face is the subject and is sized to say so; the day's figures
+  below it count the timer and session still open alongside the closed ones,
+  so focused minutes, work and recovery, the week and month tiles and the
+  running side's target ring move with the clock rather than jumping when the
+  timer ends. A timer still inside its provisional window adds nothing until
+  it is kept, and the Pomodoro tally changes only when one completes or stops.
 
   Three rules hold it to that claim:
 
