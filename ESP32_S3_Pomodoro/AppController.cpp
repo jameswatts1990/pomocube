@@ -5391,6 +5391,15 @@ void AppController::loop(uint32_t now) {
     // resolved carries the break colour rather than black-on-black.
     live.colour = session_.valid ? session_.colour : T_MINT;
     if (session_.valid) live.activity = session_.name;
+    // The same test finishSession() uses to keep or discard the timer, so the
+    // dashboard never counts minutes the store is about to throw away.
+    if (session_.valid &&
+        (session_.established ||
+         session_.trackedMs >= config_->data().provisionalSeconds * 1000UL)) {
+      live.trackedSeconds = session_.trackedMs / 1000UL;
+      live.side = session_.side;
+    }
+    live.sessionStart = focusSessionActive_ ? focusSessionStartTimestamp_ : 0;
     // The name of the face being offered rather than its number, because that is
     // what the glass is showing and what the owner would read back to you.
     const uint8_t offer = startOfferSide();

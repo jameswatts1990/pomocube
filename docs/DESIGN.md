@@ -198,9 +198,20 @@ Most of the depth comes from the blur, and it has to. The darkness has a
 ceiling this palette cannot pass: the panel's ground is `T_INK`, and it is a
 hero card only because the page around it is paper (§2). Take the page far
 enough down and it arrives at the panel's own value, both dark, nothing lifted
-— at 66% the panel had already stopped winning. The blur has no such ceiling,
-because the panel is never blurred. So the veil sits at 46% ink over a 7 px
-blur, and the history is plainly there and plainly not the subject.
+— at 66% on its own the panel had already stopped winning. The blur has no
+such ceiling, because the panel is never blurred. So the veil sits at 60% ink
+over a 12 px blur — 46% over 7 px left the history close enough to read past —
+and the panel holds its place so near the ceiling by its edge rather than its
+ground: while the page is dimmed it carries a brighter hairline and a wider
+glow in the running side's colour, so it reads as lit from within rather than
+as one more dark shape. The history is plainly there and plainly not the
+subject.
+
+**The figures behind the veil still count.** Each tile and ring under the
+panel is its closed records plus the timer and session still open, stepped
+once a second in the browser, so nothing on the page waits for a timer to end
+before it moves. The Pomodoro tally is the one exception: a Pomodoro under way
+is neither completed nor stopped early yet.
 
 **Hover is not a way out of it.** It was, once, and it was wrong: a pointer
 rests somewhere on the page nearly all the time, so the state existed and then

@@ -1589,9 +1589,17 @@ static const char STYLESHEET[] =
          // is T_INK, the darkest value in the palette, and it is a hero card
          // only because the page around it is paper (DESIGN.md 2). Take the
          // page far enough down and it arrives at the panel's own value - both
-         // dark, nothing lifted. At .66 the panel had already stopped winning.
-         // Blur has no such ceiling, because the panel is not blurred at all,
-         // so depth comes from there and .46 is where the darkness stops.
+         // dark, nothing lifted. At .66 on its own the panel had already
+         // stopped winning. Blur has no such ceiling, because the panel is not
+         // blurred at all, so depth comes from there.
+         //
+         // .46 over 7 px still left the history close enough to read past -
+         // owners asked for the page to go further down. It now sits at .6
+         // over 12 px, and what keeps the panel winning so near the ceiling is
+         // its edge rather than its ground: while the page is dimmed the panel
+         // carries a brighter hairline and a wider glow in the running side's
+         // colour (body.live-focus .live-panel below), so it reads as lit from
+         // within rather than as one more dark shape on a dark page.
          //
          // Hover is deliberately not a way out. It was, and it was wrong: the
          // pointer sits somewhere on the page almost all of the time, so the
@@ -1644,10 +1652,11 @@ static const char STYLESHEET[] =
          // Nothing is lost. The ramp is driven by scroll position, which is
          // direct manipulation: it wants to track the finger, not ease behind
          // it. The eighths below are what keep it from reading as a switch.
-         ".screen-dim{position:fixed;z-index:30;inset:0;background:var(--veil);opacity:calc(.46 * var(--dim-fade,1));-webkit-backdrop-filter:blur(calc(7px * var(--dim-fade,1))) saturate(.35);backdrop-filter:blur(calc(7px * var(--dim-fade,1))) saturate(.35);pointer-events:none}"
+         ".screen-dim{position:fixed;z-index:30;inset:0;background:var(--veil);opacity:calc(.6 * var(--dim-fade,1));-webkit-backdrop-filter:blur(calc(12px * var(--dim-fade,1))) saturate(.25);backdrop-filter:blur(calc(12px * var(--dim-fade,1))) saturate(.25);pointer-events:none}"
          "main:focus-within .screen-dim,.topbar:focus-within ~ main .screen-dim{opacity:0;-webkit-backdrop-filter:none;backdrop-filter:none}"
          "body.live-focus .topbar{position:relative;z-index:31}"
          "body.live-focus:before{opacity:.4}"
+         "body.live-focus .live-panel{box-shadow:0 0 0 1px rgba(255,255,255,.14),0 0 150px -28px var(--live-accent,var(--lilac)),0 34px 84px rgba(0,0,0,.55)}"
          // No reduced-motion rule for the veil: there is nothing to suppress.
          // It has no transition and no animation - it tracks scroll position,
          // which the owner is moving themselves.
@@ -2496,10 +2505,10 @@ void Connectivity::handleDashboard() {
                                  timeLocale().weekStart);
     weekMidnight = mktime(&week);
   }
-  // The one live element on the page. Everything else is a snapshot of history,
-  // which only changes when a timer closes - so this is what tells the owner
-  // the tab is still true, and the script below reloads the page when it stops
-  // being so.
+  // The one live element on the page. Everything else is history - closed
+  // records, with the timer still open stepped onto them by the script - so
+  // this is what tells the owner the tab is still true, and the script below
+  // refreshes the page when it stops being so.
   //
   // It takes two forms. A timer with digits on it gets the full panel: the
   // cube's own face at the top of the page, with the rest of the page dimmed
@@ -2534,7 +2543,21 @@ void Connectivity::handleDashboard() {
   for (const ActivityConfig& activity : config_->data().activities) {
     if (activity.enabled) targetMinutes += activity.dailyTargetMinutes;
   }
-  body += history_->dashboardHtml(now, localMidnight, weekMidnight, targetMinutes);
+  // The timer and session still open, cut to what each figure adds. A timer
+  // is not stamped with when today's part of it began, so its share of today
+  // is its tracked time up to the seconds since midnight - exact unless it
+  // was paused across midnight, which is minutes on one night at most.
+  HistoryStore::LiveFigures open;
+  const uint32_t sinceMidnight =
+      localMidnight > 0 && now > localMidnight ? static_cast<uint32_t>(now - localMidnight) : 0;
+  const uint32_t timerToday = min(live_.trackedSeconds, sinceMidnight);
+  if (live_.onBreak) open.breakToday = timerToday;
+  else open.workToday = timerToday;
+  open.sessionOpen = live_.sessionActive;
+  open.wall = liveWallSeconds();
+  open.sessionToday = live_.sessionStart > 0 && live_.sessionStart >= localMidnight;
+  open.sessionThisWeek = live_.sessionStart > 0 && live_.sessionStart >= weekMidnight;
+  body += history_->dashboardHtml(now, localMidnight, weekMidnight, targetMinutes, open);
   // Offered until something has read the focus link once, then gone for good.
   // The feature is worth having and nothing on the cube points to it, so the
   // one page every owner opens carries the way in.
@@ -2559,7 +2582,11 @@ void Connectivity::handleDashboard() {
       const ActivityConfig& activity = config_->data().activities[side - 1];
       if (!activity.enabled) continue;
       ++shown;
-      const uint32_t minutes = sideSeconds[side - 1] / 60;
+      // The running timer's side counts it now, the same as the tiles above.
+      const uint32_t closedSeconds = sideSeconds[side - 1];
+      const uint32_t liveSeconds =
+          !live_.onBreak && live_.side == side ? open.workToday : 0;
+      const uint32_t minutes = (closedSeconds + liveSeconds) / 60;
       const uint32_t percent = min(100UL, minutes * 100UL / activity.dailyTargetMinutes);
       // The ring is the product's mark for progress towards a target, on the
       // glass and on the live face above - so the day's targets use it too
@@ -2567,7 +2594,11 @@ void Connectivity::handleDashboard() {
       // integers because a fractional degree is invisible and the arithmetic
       // is cheaper.
       const uint32_t sweep = percent * 36 / 10;
-      cards += "<article class='rhythm-card' style='--side-accent:" +
+      // data-side, data-target and data-base let the script step the ring,
+      // its percentage and its figure as the running timer counts.
+      cards += "<article class='rhythm-card' data-ring='side' data-side='" + String(side) +
+               "' data-target='" + String(activity.dailyTargetMinutes) +
+               "' data-base='" + String(closedSeconds) + "' style='--side-accent:" +
                colourHex(activity.colour) + "'><div class='rhythm-dial' style='--fill:" +
                String(sweep) +
                // Four rings sharing one label read identically to a screen
@@ -2621,7 +2652,8 @@ void Connectivity::handleDashboard() {
           "<a class='button secondary' href='/focus'>Set up focus &rarr;</a></p></div>";
   // /live touches no storage - see handleLive() - so the poll is cheap, and the
   // PAGE is reloaded only when a timer starts or stops, because that is the
-  // only moment the figures inside the shade change. Not reloaded, in fact:
+  // only moment the closed records under the figures change - the open timer
+  // is added to them in the browser (figures()). Not reloaded, in fact:
   // the page is fetched and its three regions swapped in place, so the
   // reader's scroll position, an open session card and the keyboard focus
   // outside them survive a pause or a finished Pomodoro (A9). Only a failed
@@ -2691,7 +2723,31 @@ void Connectivity::handleDashboard() {
           "else if(s.phase==='asking')t='Still on? \\u00b7 Pomo';"
           "else if(s.timing)t=digits(s.seconds)+' \\u00b7 '+(s['break']?'Break':s.name);"
           "if(document.title!==t)document.title=t;}"
-          "function paint(){if(!state)return;const s=state;title(s);"
+          // The day's figures under the panel: each span's closed records
+          // (data-base) plus what is still open, so they count with the clock
+          // rather than holding still until the timer closes. A today-bound
+          // figure adds no more of the timer than has passed since midnight,
+          // the same cut the server made when it rendered the span.
+          "function since(){const m=new Date();m.setHours(0,0,0,0);"
+          "return Math.max(0,Math.floor((Date.now()-m.getTime())/1000));}"
+          "function figures(s){const brk=!!s['break'],tr=s.tracked||0,wall=s.session?(s.wall||0):0,"
+          "day=Math.min(tr,since());"
+          "document.querySelectorAll('[data-live]').forEach(function(n){const k=n.dataset.live;"
+          "const t=n.dataset.day?day:tr;"
+          "const v=(+n.dataset.base||0)+(k==='wall'?wall:(k==='break')===brk?t:0);"
+          "set(n,n.dataset.unit==='h'?(v/3600).toFixed(1):String(Math.floor(v/60)));});"
+          // A ring is a side's (data-side) or the day's, which any work fills.
+          "document.querySelectorAll('[data-ring]').forEach(function(c){"
+          "const mine=!brk&&(c.dataset.ring==='work'||s.side===+c.dataset.side);"
+          "const tg=+c.dataset.target||1,v=(+c.dataset.base||0)+(mine?day:0);"
+          "const m=Math.floor(v/60),p=Math.min(100,Math.floor(m*100/tg));"
+          "const d=c.classList.contains('rhythm-dial')?c:c.querySelector('.rhythm-dial'),pc=c.querySelector('.rhythm-pct');"
+          "if(d){d.style.setProperty('--fill',Math.floor(p*36/10));"
+          "if(d.getAttribute('aria-valuenow')!==String(p))d.setAttribute('aria-valuenow',p);"
+          "const vt=m+' of '+tg+' minutes';if(d.getAttribute('aria-valuetext')!==vt)d.setAttribute('aria-valuetext',vt);}"
+          "if(pc&&pc.firstChild)set(pc.firstChild,String(p));"
+          "set(c.querySelector('.rhythm-figure'),m+' / '+tg+'m');});}"
+          "function paint(){if(!state)return;const s=state;title(s);figures(s);"
           "if(strip){set(strip,sentence(s));"
           "strip.className='cal-live'+(s.timing?' ready':'');return;}"
           "const d=digits(s.seconds);set(clockEl,d);"
@@ -2733,7 +2789,14 @@ void Connectivity::handleDashboard() {
           "if(face){document.body.classList.toggle('live-focus',!!el('live-panel'));"
           "bind();faded=-1;shade();}"
           "}catch(e){location.reload();}}"
-          "function advance(){if(stale||!state||!state.timing)return;"
+          // Session wall time runs through pauses, tracked time only while the
+          // timer counts - the same split the store records them under. A
+          // timer still inside its provisional window reports nothing tracked
+          // and is left at nothing until a poll says it has been kept.
+          "function advance(){if(stale||!state)return;"
+          "if(state.session&&state.wall>0)state.wall++;"
+          "if(!state.timing){figures(state);return;}"
+          "if(state.tracked>0)state.tracked++;"
           "state.seconds=state.target>0?Math.max(0,state.seconds-1):state.seconds+1;"
           "paint();}"
           "function hidden(){return document.visibilityState==='hidden';}"
@@ -8565,7 +8628,7 @@ String Connectivity::liveTimerText(const LiveTimer& live) {
 // pushed from AppController on the loop that changed it.
 String Connectivity::liveJson() const {
   String json;
-  json.reserve(320);
+  json.reserve(384);
   json = "{\"session\":";
   json += live_.sessionActive ? "true" : "false";
   json += ",\"timing\":";
@@ -8586,6 +8649,14 @@ String Connectivity::liveJson() const {
   // two numbers the panel does rather than guessing a scale from the figure.
   json += ",\"target\":";
   json += String(live_.targetSeconds);
+  // What the day's figures under the panel add for the timer and session
+  // still open - see liveFigures(). Stepped in the browser between polls.
+  json += ",\"tracked\":";
+  json += String(live_.trackedSeconds);
+  json += ",\"side\":";
+  json += String(live_.side);
+  json += ",\"wall\":";
+  json += String(liveWallSeconds());
   json += ",\"colour\":\"";
   json += colourHex(live_.colour);
   json += "\",\"kind\":\"";
@@ -8614,6 +8685,12 @@ String Connectivity::liveJson() const {
   }
   json += "\"}";
   return json;
+}
+
+uint32_t Connectivity::liveWallSeconds() const {
+  if (!live_.sessionActive || live_.sessionStart <= 0 || !timeValid()) return 0;
+  const time_t now = time(nullptr);
+  return now > live_.sessionStart ? static_cast<uint32_t>(now - live_.sessionStart) : 0;
 }
 
 // The machine-facing cousin of liveJson(): the smallest set of facts a focus

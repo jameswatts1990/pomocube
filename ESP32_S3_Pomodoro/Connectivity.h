@@ -46,6 +46,15 @@ struct LiveTimer {
   // and nothing is paused - and that is the one moment the owner most needs to
   // hear about away from the glass.
   const char* phase = "idle";
+  // What the running timer will add to history when it closes, so the day's
+  // figures under the panel count it now rather than jumping by its whole
+  // length when it ends. Zero for a timer still inside its provisional window,
+  // which may yet be thrown away, and once the timer has been written.
+  uint32_t trackedSeconds = 0;
+  uint8_t side = 0;  // 1-4 for a side's work; anything else counts on no ring
+  // When the open session began, for the wall-time tiles. Zero with no session
+  // or an unset clock.
+  time_t sessionStart = 0;
 };
 
 // The outcome of actually trying the credentials the owner typed, rather than
@@ -641,6 +650,8 @@ class Connectivity {
                          long minimum, long maximum);
   String randomToken() const;
   String liveJson() const;
+  // The open session's wall time so far, or zero without a session or a clock.
+  uint32_t liveWallSeconds() const;
   String focusJson() const;
   String liveStrip() const;
   // A timer with digits on it, whether or not those digits are moving. This is

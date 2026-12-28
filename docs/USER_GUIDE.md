@@ -1329,8 +1329,14 @@ custom partition/security provisioning flow beyond this MVP.
 
 The dashboard polls `/live` for what the cube is doing now — every five seconds
 while a timer runs (every second in a countdown's last minute), every twenty
-otherwise — and refreshes its figures only when a timer starts or stops — the one moment
-they change. It no longer reloads to do it: it fetches the page and swaps the
+otherwise — and refreshes its figures from history only when a timer starts or
+stops, the one moment the recorded sessions change. In between, the timer and
+session still open are counted on top of them in the browser, once a second:
+*Focused today* and its ring, work and recovery, *This week*, *Past 30 days*
+and the running side's target ring all move while you work, rather than
+jumping when the timer ends. A timer still inside its first few seconds on a
+new side is left out until the cube keeps it, and the Pomodoro tally changes
+only when one completes or stops. It no longer reloads to refresh: it fetches the page and swaps the
 live panel and the figures in place, so the scroll position, an open session
 card and the keyboard focus survive a pause or a finished Pomodoro. A failed
 fetch falls back to a reload. That endpoint reads no storage and is the single
