@@ -109,8 +109,17 @@ inset. The phone's 20 px is the one value off the spacing steps, and it is a
 token for that reason: 16 left a card's text tight against its edge at 390 px,
 and 24 cost a sixth of the line.
 
-Both web surfaces declare the whole scale. A literal in a margin, padding, gap,
-font size or radius that is not a step is a value someone has to justify.
+Both web surfaces declare the whole scale, and every margin, padding, gap and
+font size in them is written as a step: `var(--space-*)` and `var(--text-*)`
+rather than the pixels they stand for. Moving the sheets onto it took each value
+to the nearest step, rounding a tie up, because the one complaint the old values
+earned was that they were tight. Three kinds of value stay outside it on
+purpose: clamp() display type, which is fluid with the window; sizes in `em`,
+which follow a parent that is on the scale; and fractions of the live face,
+which are part of a drawing (§2a). A chevron's nudge is a transform, not a
+margin, since it is optical alignment, not space between things. Radii and the
+sizes of drawn things are geometry and are not yet held to the scale.
+`scripts/check_tokens.py` enforces this in CI.
 
 ### 2. Grounds follow the website's structure, never invert it
 

@@ -1408,17 +1408,17 @@ static const char STYLESHEET[] =
          // insets are zero everywhere else.
          "body{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 ui-rounded,'SF Pro Rounded','Avenir Next',Avenir,system-ui,sans-serif;-webkit-font-smoothing:antialiased}"
          "body:before{content:'';position:fixed;z-index:-1;inset:-20vh -20vw auto;height:55vh;background:radial-gradient(circle at 80% 20%,var(--bloom-1),transparent 45%),radial-gradient(circle at 15% 10%,var(--bloom-2),transparent 40%)}"
-         "h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2rem,9vw,4rem);line-height:.98;letter-spacing:-.055em;margin-bottom:18px}"
-         "h2{font-size:1.35rem;letter-spacing:-.03em;margin:34px 0 14px}h3{font-size:1rem;margin:24px 0 10px}"
-         "a{color:inherit;text-underline-offset:3px}.lede{font-size:1.05rem;color:var(--muted);max-width:35rem}"
+         "h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2rem,9vw,4rem);line-height:.98;letter-spacing:-.055em;margin-bottom:var(--space-4)}"
+         "h2{font-size:var(--text-xl);letter-spacing:-.03em;margin:var(--space-6) 0 var(--space-4)}h3{font-size:var(--text-lg);margin:var(--space-5) 0 var(--space-3)}"
+         "a{color:inherit;text-underline-offset:3px}.lede{font-size:var(--text-lg);color:var(--muted);max-width:35rem}"
          // The small tracked labels - eyebrows, table heads, pills, the split
          // labels and the tab names - sit on the type scale's floor rather
          // than at 10-11 px, where uppercase loses the word shapes it is read
          // by. Tracking comes down from .14em to .08em as they grow, so the
          // line is no wider than it was and the letters read as a word.
-         ".eyebrow{margin-bottom:10px;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
-         ".topbar{height:76px;display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1320px;margin:auto;padding:12px 26px}"
-         ".brand{display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:800;text-decoration:none;letter-spacing:-.03em}"
+         ".eyebrow{margin-bottom:var(--space-3);color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
+         ".topbar{height:76px;display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);max-width:1320px;margin:auto;padding:var(--space-3) var(--space-5)}"
+         ".brand{display:flex;align-items:center;gap:var(--space-3);font-size:var(--text-lg);font-weight:800;text-decoration:none;letter-spacing:-.03em}"
          ".brand-mark{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 3px rgba(223,255,114,.5)}"
          ".brand-mark:after{content:\"\";width:10px;height:10px;border:3px solid var(--lime);border-radius:50%;border-top-color:transparent}"
          // One bar on every width: the phone's floating tab bar, carried up to
@@ -1428,10 +1428,10 @@ static const char STYLESHEET[] =
          // the dark bar in the light theme and vanished.
          //
          // Concentric corners: a tab's radius is the bar's less its padding
-         // and border (20 - 5 - 1), so the selected tab is a rounded
+         // and border (20 - 4 - 1), so the selected tab is a rounded
          // rectangle nested in the bar rather than a circle that meets its edge.
-         "nav{display:flex;gap:2px;padding:5px;border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
-         "nav a{display:flex;align-items:center;gap:7px;padding:8px 13px;border-radius:14px;color:#aeb5af;font-size:var(--text-xs);font-weight:700;text-decoration:none}nav a:hover{background:#29302b;color:#fff}"
+         "nav{display:flex;gap:var(--space-1);padding:var(--space-1);border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
+         "nav a{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:15px;color:#aeb5af;font-size:var(--text-xs);font-weight:700;text-decoration:none}nav a:hover{background:#29302b;color:#fff}"
          ".nav-icon{display:inline-grid;place-items:center;width:1.15em;height:1.15em;font-size:.9em;line-height:1}.nav-icon svg{width:100%;height:100%}"
          // The tab you are on, marked by fill rather than by colour alone so it
          // survives a greyscale render and a colour-blind reader.
@@ -1443,7 +1443,7 @@ static const char STYLESHEET[] =
          // prose inside a card fills the card. Held to 75ch there, a note under
          // a full-width field stopped halfway across and left the right half of
          // every wide card empty.
-         "main{width:min(100%,1320px);margin:auto;padding:28px 16px 28px}main>p:not(.actions):not(.chart-empty),.page-intro p{max-width:75ch}main.setup{width:min(100%,860px)}.page-intro{margin-bottom:var(--space-5)}.page-intro h1{margin-bottom:10px}"
+         "main{width:min(100%,1320px);margin:auto;padding:var(--space-6) var(--space-4) var(--space-6)}main>p:not(.actions):not(.chart-empty),.page-intro p{max-width:75ch}main.setup{width:min(100%,860px)}.page-intro{margin-bottom:var(--space-5)}.page-intro h1{margin-bottom:var(--space-3)}"
          // When the live panel leads the dashboard it is the page's subject, so
          // it sits up under the nav rather than below the 62 px every other
          // page opens with, and the title keeps --space-6 from it. The largest
@@ -1451,10 +1451,10 @@ static const char STYLESHEET[] =
          // it and the title, which said the title belonged to the panel. The
          // rule: the space above a heading is at least twice the space below.
          ".live-focus main{padding-top:var(--space-4)}"
-         ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
-         "article,section,form{border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift);padding:var(--card-pad);margin:12px 0}"
+         ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}"
+         "article,section,form{border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift);padding:var(--card-pad);margin:var(--space-3) 0}"
          ".grid article{margin:0;min-width:0}.grid article>b,article>b{display:block;color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}"
-         "strong{display:block;margin-top:8px;font-size:1.45rem;line-height:1.1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
+         "strong{display:block;margin-top:var(--space-2);font-size:var(--text-2xl);line-height:1.1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
          // ------------------------------------------------------------------
          // The bottom of a card is the card's own padding
          // ------------------------------------------------------------------
@@ -1505,9 +1505,9 @@ static const char STYLESHEET[] =
          // at 2.5:1, which is how the line under "Focused today" went faint in
          // the light theme only. Dark already resolved to this value.
          ".hero-card,.live-panel,.chart-card,.gesture,.cube-card{--muted:var(--muted-ink)}"
-         ".hero-card{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:18px;margin:6px 0 16px;padding:var(--card-pad);background:var(--ink-ground);color:#fff;border:0;box-shadow:var(--shadow)}"
+         ".hero-card{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:var(--space-4);margin:var(--space-2) 0 var(--space-4);padding:var(--card-pad);background:var(--ink-ground);color:#fff;border:0;box-shadow:var(--shadow)}"
          ".hero-card:after{content:'';position:absolute;width:180px;height:180px;border-radius:50%;right:-70px;top:-90px;background:var(--lilac);filter:blur(2px);opacity:.9}"
-         ".hero-card .eyebrow{color:#aeb6af}.hero-value{position:relative;z-index:1;font-size:clamp(3.6rem,17vw,6.5rem);letter-spacing:-.08em;margin:6px 0}.hero-value small{font-size:.17em;letter-spacing:0;color:#b6beb8;margin-left:7px}"
+         ".hero-card .eyebrow{color:#aeb6af}.hero-value{position:relative;z-index:1;font-size:clamp(3.6rem,17vw,6.5rem);letter-spacing:-.08em;margin:var(--space-2) 0}.hero-value small{font-size:.17em;letter-spacing:0;color:#b6beb8;margin-left:var(--space-2)}"
          // The hero's ring is a rhythm dial on ink: the live face's track and
          // the card's own ground inside it, so it is the same mark as the four
          // below rather than a cut-out of the paper page.
@@ -1526,7 +1526,7 @@ static const char STYLESHEET[] =
          // --face is the diameter, and every measurement inside is a fraction
          // of it, so the face holds its proportions from 240 px down to a
          // phone. At 240 it IS the panel: the same circle, at the same size.
-         ".live-panel{--face:clamp(150px,42vw,240px);position:relative;z-index:31;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:24px;margin:0 0 var(--space-6);padding:var(--card-pad);border:0;border-radius:var(--radius);background:var(--ink-ground);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 0 110px -34px var(--live-accent,var(--lilac)),0 34px 84px rgba(20,25,22,.5)}"
+         ".live-panel{--face:clamp(150px,42vw,240px);position:relative;z-index:31;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:var(--space-5);margin:0 0 var(--space-6);padding:var(--card-pad);border:0;border-radius:var(--radius);background:var(--ink-ground);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 0 110px -34px var(--live-accent,var(--lilac)),0 34px 84px rgba(20,25,22,.5)}"
          // The hero card's lilac bloom, taken in the running side's colour -
          // one colour per side, everywhere. Blurred far harder than the hero
          // card blurs its own: at 2 px this disc is two and a half times the
@@ -1535,8 +1535,8 @@ static const char STYLESHEET[] =
          ".live-panel:after{content:'';position:absolute;width:230px;height:230px;border-radius:50%;right:-84px;top:-108px;background:var(--live-accent,var(--lilac));filter:blur(34px);opacity:.55}"
          ".live-panel .eyebrow{color:#aeb6af}.live-say{position:relative;z-index:1;min-width:0}"
          ".live-lead{margin:0;font-size:clamp(1.7rem,6vw,2.85rem);line-height:1.03;letter-spacing:-.05em;font-weight:800;overflow-wrap:anywhere}"
-         ".live-figure{margin:14px 0 0;color:var(--live-accent,var(--mint));font-size:clamp(1.02rem,3.2vw,1.3rem);font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}"
-         ".live-hint{margin:18px 0 0;color:#aeb6af;font-size:.84rem;font-weight:700}"
+         ".live-figure{margin:var(--space-4) 0 0;color:var(--live-accent,var(--mint));font-size:clamp(1.02rem,3.2vw,1.3rem);font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}"
+         ".live-hint{margin:var(--space-4) 0 0;color:#aeb6af;font-size:var(--text-xs);font-weight:700}"
          // Two stacked discs rather than one masked ring: a browser without
          // mask-image would otherwise paint a filled circle over the digits.
          // The outer disc is inset to T_RING_OUTER of the radius and the inner
@@ -1653,43 +1653,43 @@ static const char STYLESHEET[] =
          // which the owner is moving themselves.
          "@media(prefers-contrast:more){.screen-dim{display:none}}"
          "@media(prefers-reduced-transparency:reduce){.screen-dim{display:none}}"
-         ".metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.metric-card{min-height:126px}.metric-card:nth-child(2){background:var(--lilac)}.metric-card:nth-child(3){background:var(--mint)}.metric-card:nth-child(4){background:#ffe0d9}"
+         ".metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}.metric-card{min-height:126px}.metric-card:nth-child(2){background:var(--lilac)}.metric-card:nth-child(3){background:var(--mint)}.metric-card:nth-child(4){background:#ffe0d9}"
          // An accent fill is a light value on either ground (DESIGN.md 3),
          // so these three cards do not follow the appearance - and cannot
          // inherit text from a page that does. Both values are the paper
          // palette's, restated: identical in light, and the reason lilac
          // and mint do not end up carrying near-white captions in dark.
          ".metric-card:nth-child(2),.metric-card:nth-child(3),.metric-card:nth-child(4){color:#141916;--muted:#525952}"
-         ".metric-card .metric-value{font-size:1.8rem}.metric-note{display:block;margin-top:8px;color:var(--muted);font-size:.8rem}"
-         ".target-card{padding:var(--card-pad)}.side-dot{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:var(--side-accent,var(--mint));vertical-align:baseline}.target-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.target-row strong{font-size:1.15rem;text-align:right}.target-card progress{width:100%;height:9px;margin-top:18px;border:0;border-radius:99px;overflow:hidden;background:var(--track)}.target-card progress::-webkit-progress-bar{background:var(--track)}.target-card progress::-webkit-progress-value{background:var(--ink);border-radius:99px}.target-card progress::-moz-progress-bar{background:var(--ink);border-radius:99px}"
-         "label{display:block;margin:16px 0 7px;color:var(--label);font-size:.78rem;font-weight:750;letter-spacing:.02em}"
-         "input,select{appearance:none;width:100%;min-height:50px;margin-top:6px;padding:12px 14px;border:1px solid var(--field-line);border-radius:14px;outline:0;background:var(--field-bg);color:var(--ink);font-family:inherit;font-size:1rem;font-weight:600;line-height:1.2;transition:border-color .18s,box-shadow .18s}"
-         "input:focus,select:focus{border-color:#7769ef;box-shadow:0 0 0 4px rgba(119,105,239,.12)}input[type=color]{width:100%;height:50px;padding:5px;cursor:pointer}input[type=checkbox]{appearance:auto;width:20px;min-height:20px;margin:0 9px 0 0;vertical-align:middle;accent-color:var(--ink)}"
+         ".metric-card .metric-value{font-size:var(--text-2xl)}.metric-note{display:block;margin-top:var(--space-2);color:var(--muted);font-size:var(--text-xs)}"
+         ".target-card{padding:var(--card-pad)}.side-dot{display:inline-block;width:10px;height:10px;margin-right:var(--space-2);border-radius:50%;background:var(--side-accent,var(--mint));vertical-align:baseline}.target-row{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-3)}.target-row strong{font-size:var(--text-lg);text-align:right}.target-card progress{width:100%;height:9px;margin-top:var(--space-4);border:0;border-radius:99px;overflow:hidden;background:var(--track)}.target-card progress::-webkit-progress-bar{background:var(--track)}.target-card progress::-webkit-progress-value{background:var(--ink);border-radius:99px}.target-card progress::-moz-progress-bar{background:var(--ink);border-radius:99px}"
+         "label{display:block;margin:var(--space-4) 0 var(--space-2);color:var(--label);font-size:var(--text-xs);font-weight:750;letter-spacing:.02em}"
+         "input,select{appearance:none;width:100%;min-height:50px;margin-top:var(--space-2);padding:var(--space-3) var(--space-4);border:1px solid var(--field-line);border-radius:14px;outline:0;background:var(--field-bg);color:var(--ink);font-family:inherit;font-size:var(--text-lg);font-weight:600;line-height:1.2;transition:border-color .18s,box-shadow .18s}"
+         "input:focus,select:focus{border-color:#7769ef;box-shadow:0 0 0 4px rgba(119,105,239,.12)}input[type=color]{width:100%;height:50px;padding:var(--space-1);cursor:pointer}input[type=checkbox]{appearance:auto;width:20px;min-height:20px;margin:0 var(--space-2) 0 0;vertical-align:middle;accent-color:var(--ink)}"
          "input[type=radio]{appearance:auto;width:20px;min-height:20px;margin:0;vertical-align:middle;accent-color:var(--ink)}"
-         ".choice{margin:18px 0 0;padding:0;border:0}"
+         ".choice{margin:var(--space-4) 0 0;padding:0;border:0}"
          ".choice legend{padding:0;color:var(--label);font-size:var(--text-xs);font-weight:750;letter-spacing:.02em}"
-         ".choice label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 11px;margin:8px 0 0;padding:13px 15px;border:1px solid var(--field-line);border-radius:14px;background:var(--field-bg);color:var(--ink);font-size:.92rem;font-weight:700;letter-spacing:0;cursor:pointer}"
+         ".choice label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-1) var(--space-3);margin:var(--space-2) 0 0;padding:var(--space-3) var(--space-4);border:1px solid var(--field-line);border-radius:14px;background:var(--field-bg);color:var(--ink);font-size:var(--text-base);font-weight:700;letter-spacing:0;cursor:pointer}"
          ".choice label input{grid-area:1/1;align-self:center;margin:0}"
          ".choice label b{grid-area:1/2;font-weight:800}"
-         ".choice label span{grid-area:2/2;color:var(--muted);font-size:.8rem;font-weight:600}"
+         ".choice label span{grid-area:2/2;color:var(--muted);font-size:var(--text-xs);font-weight:600}"
          ".choice label:has(:checked){border-color:var(--ink);background:var(--inset)}"
          // A folded card: History's export, import and delete. The summary is
          // the card's heading, so a closed fold is one row with a chevron and
          // an open one is the card it always was. A form inside it drops its
          // own frame - a card inside a card reads as a mistake.
-         "details.fold{margin:0 0 10px;border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift)}"
-         "details.fold>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:var(--card-pad);font-size:1.05rem;font-weight:800;cursor:pointer;list-style:none}"
+         "details.fold{margin:0 0 var(--space-3);border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift)}"
+         "details.fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding:var(--card-pad);font-size:var(--text-lg);font-weight:800;cursor:pointer;list-style:none}"
          "details.fold>summary::-webkit-details-marker{display:none}"
-         "details.fold>summary:after{content:'';flex:none;width:8px;height:8px;margin-top:-4px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}"
-         "details.fold[open]>summary:after{margin-top:3px;transform:rotate(-135deg)}"
-         ".fold-body{padding:0 var(--card-pad) var(--card-pad)}.fold-body h3{margin:18px 0 6px}"
+         "details.fold>summary:after{content:'';flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-2px) rotate(45deg)}"
+         "details.fold[open]>summary:after{transform:translateY(2px) rotate(-135deg)}"
+         ".fold-body{padding:0 var(--card-pad) var(--card-pad)}.fold-body h3{margin:var(--space-4) 0 var(--space-2)}"
          ".fold-body form{margin:0;padding:0;border:0;background:none;box-shadow:none}"
-         "details.advanced{margin:16px 0 0}"
-         "details.advanced>summary{display:flex;align-items:center;gap:7px;padding:8px 0;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;list-style:none}"
+         "details.advanced{margin:var(--space-4) 0 0}"
+         "details.advanced>summary{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) 0;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;list-style:none}"
          "details.advanced>summary::-webkit-details-marker{display:none}"
          "details.advanced>summary:hover{color:var(--ink)}"
-         "details.advanced>summary:after{content:'';width:7px;height:7px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}"
-         "details.advanced[open]>summary:after{margin-top:2px;transform:rotate(-135deg)}"
+         "details.advanced>summary:after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}"
+         "details.advanced[open]>summary:after{transform:translateY(1px) rotate(-135deg)}"
          // ------------------------------------------------------------------
          // The appearance switch
          // ------------------------------------------------------------------
@@ -1703,7 +1703,7 @@ static const char STYLESHEET[] =
          // control with a name beside it rather than a caption above a field,
          // so it takes the body ink at reading size instead of the small
          // uppercase-ish label grey.
-         ".ap-row{display:flex;align-items:center;gap:13px;margin:18px 0 7px;color:var(--ink);font-size:.92rem;font-weight:750;letter-spacing:0;cursor:pointer}"
+         ".ap-row{display:flex;align-items:center;gap:var(--space-3);margin:var(--space-4) 0 var(--space-2);color:var(--ink);font-size:var(--text-base);font-weight:750;letter-spacing:0;cursor:pointer}"
          // Kept in the layout at 1 px rather than display:none, which would
          // take the input out of the tab order and leave the switch reachable
          // only by pointer.
@@ -1732,7 +1732,7 @@ static const char STYLESHEET[] =
          // the same thing, so neither has to be read against the other.
          ".ap-knob .ap-moon,.ap-row input[type=checkbox]:checked+.ap-track .ap-sun{display:none}"
          ".ap-row input[type=checkbox]:checked+.ap-track .ap-moon{display:block}"
-         "button,.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border:0;border-radius:999px;padding:13px 20px;background:var(--ink);color:var(--on-invert);font-family:inherit;font-size:.92rem;font-weight:800;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 8px 20px rgba(20,25,22,.14)}button:hover,.button:hover{transform:translateY(-1px)}"
+         "button,.button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:50px;border:0;border-radius:999px;padding:var(--space-3) var(--space-5);background:var(--ink);color:var(--on-invert);font-family:inherit;font-size:var(--text-base);font-weight:800;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 8px 20px rgba(20,25,22,.14)}button:hover,.button:hover{transform:translateY(-1px)}"
          // The lift is for a button standing on its own. In a row of actions,
          // a table or a fold, a button that rises nudges against its
          // neighbours and the row looks loose under the pointer.
@@ -1743,7 +1743,7 @@ static const char STYLESHEET[] =
          // through the configuration form showed nothing at all. One real
          // outline, on everything focusable, keyboard focus only.
          "a:focus-visible,button:focus-visible,.button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #7769ef;outline-offset:2px}"
-         "form>button,form>.button{margin-top:8px}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:11px 13px;border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
+         "form>button,form>.button{margin-top:var(--space-2)}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:var(--space-3) var(--space-3);border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
          // Setup's head, on the scale. The back link is a fixed 24 px row, and
          // step 1 - which has none - pads its title down by the row and its gap,
          // so all six steps start their title on the same line and the page does
@@ -1752,28 +1752,28 @@ static const char STYLESHEET[] =
          ".setup-progress{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-4)}.setup-progress span{height:5px;flex:1;border-radius:var(--radius-pill);background:var(--step-track)}.setup-progress .done{background:var(--ink)}"
          ".back-link{display:block;width:fit-content;margin-bottom:var(--space-5);color:var(--muted);font-weight:700;line-height:var(--space-5);text-decoration:none}"
          ".setup-progress+.page-intro{padding-top:var(--space-7)}"
-         ".activity-card{position:relative;padding-top:var(--space-6);overflow:hidden}.activity-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--apricot))}.activity-card.side-2:before{background:var(--side-accent,var(--lilac))}.activity-card.side-3:before{background:var(--side-accent,var(--coral))}.activity-card.side-4:before{background:var(--side-accent,var(--lime))}.side-chip{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-invert);font-size:.75rem;font-weight:850}"
+         ".activity-card{position:relative;padding-top:var(--space-6);overflow:hidden}.activity-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--apricot))}.activity-card.side-2:before{background:var(--side-accent,var(--lilac))}.activity-card.side-3:before{background:var(--side-accent,var(--coral))}.activity-card.side-4:before{background:var(--side-accent,var(--lime))}.side-chip{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-invert);font-size:var(--text-xs);font-weight:850}"
          // The chip used to float in the top corner over 54 px of padding held
          // open for it, which left every side card starting with an empty band
          // the height of a heading. It now leads the card's header row, the
          // number, the name and where the face sits read as one line, and the
          // card starts with what it is about.
          ".cal-redo{margin:0;padding:0;border:0;background:none;box-shadow:none}"
-         ".cal-track{display:flex;gap:8px;margin:0 0 18px;padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:.82rem;font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
-         ".cal-step{margin:0 0 18px}.cal-step h3{margin:6px 0 12px;font-size:1.4rem;letter-spacing:-.03em}.cal-live{margin:0 0 14px;padding:11px 13px;border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
-         ".cal-skip{margin:0 0 22px}.cal-skip button{margin-top:0}.cal-mirror{margin:-6px 0 14px;font-size:.82rem}.cal-restart{margin:0 0 6px;color:var(--muted);font-size:.82rem;font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:.82rem;font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
-         ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto 22px}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 28px;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:18px;color:var(--muted);font-size:.78rem}"
-         ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:.86rem}th,td{text-align:left;padding:13px 14px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
-         ".status-pill{display:inline-flex;padding:4px 8px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-xs);font-weight:800;text-transform:capitalize}"
-         ".session-list{display:grid;gap:14px}.session-card{margin:0;padding:var(--card-pad);overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.session-head h3{margin:0;font-size:1.2rem;letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:4px}.session-total{margin:22px 0 0;font-size:2.55rem}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 14px}.session-split div{padding:12px;border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.08em}.session-split strong{font-size:1rem}.session-breakdown{border-top:1px solid var(--line);padding-top:8px}.breakdown-row{display:flex;justify-content:space-between;gap:15px;padding:8px 2px}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:10px 0 0;color:var(--muted);font-size:.8rem}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
-         ".empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:9px}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
+         ".cal-track{display:flex;gap:var(--space-2);margin:0 0 var(--space-4);padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:var(--text-xs);font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
+         ".cal-step{margin:0 0 var(--space-4)}.cal-step h3{margin:var(--space-2) 0 var(--space-3);font-size:var(--text-2xl);letter-spacing:-.03em}.cal-live{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-3);border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
+         ".cal-skip{margin:0 0 var(--space-5)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
+         ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto var(--space-5)}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto var(--space-6);border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs)}"
+         ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
+         ".status-pill{display:inline-flex;padding:var(--space-1) var(--space-2);border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-xs);font-weight:800;text-transform:capitalize}"
+         ".session-list{display:grid;gap:var(--space-4)}.session-card{margin:0;padding:var(--card-pad);overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head h3{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:var(--space-1)}.session-total{margin:var(--space-5) 0 0;font-size:var(--text-3xl)}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2);margin:var(--space-5) 0 var(--space-4)}.session-split div{padding:var(--space-3);border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.08em}.session-split strong{font-size:var(--text-lg)}.session-breakdown{border-top:1px solid var(--line);padding-top:var(--space-2)}.breakdown-row{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) var(--space-1)}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
+         ".empty{padding:var(--space-6);text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The footer alone clears the phone's fixed nav. Main used to as well, so
          // a phone page ended in two nav-heights of nothing. The clearance is
          // the bar (68 px with its 13 px labels) and its 10 px offset, then
          // --space-4 of air, plus the home indicator's inset - the bar sits
          // above that inset too, so without it the last line of the page was
          // under the bar on exactly the phones that have one.
-         "footer{max-width:1320px;margin:auto;padding:0 var(--space-4) calc(var(--space-7) + var(--space-6) + var(--space-4) + env(safe-area-inset-bottom));color:var(--muted);font-size:.75rem}"
+         "footer{max-width:1320px;margin:auto;padding:0 var(--space-4) calc(var(--space-7) + var(--space-6) + var(--space-4) + env(safe-area-inset-bottom));color:var(--muted);font-size:var(--text-xs)}"
          // ------------------------------------------------------------------
          // One gap below every box
          // ------------------------------------------------------------------
@@ -1791,7 +1791,7 @@ static const char STYLESHEET[] =
          // Help's questions: grouped cards of rows, each a native disclosure. Two
          // columns once there is room, aligned to the top so a group that is
          // opened does not stretch its neighbour.
-         ".faq-groups{display:grid;gap:12px;margin-bottom:var(--stack)}"
+         ".faq-groups{display:grid;gap:var(--space-3);margin-bottom:var(--stack)}"
          // The group's top is the card inset like any card's; its bottom is
          // shorter by the last row's own padding, which already stands there.
          ".faq-group{margin:0;padding:var(--card-pad) var(--card-pad) var(--space-3)}.faq-group>h3:first-child{margin-top:0}"
@@ -1800,22 +1800,22 @@ static const char STYLESHEET[] =
          // long one with a gap the height of the difference under it.
          // break-inside keeps a group whole; the margin stands in for the gap
          // a column layout does not have between items.
-         ".faq-group h3{margin:14px 0 4px;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
+         ".faq-group h3{margin:var(--space-4) 0 var(--space-1);color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          ".faq{border-top:1px solid var(--line)}.faq-group h3+.faq{border-top:0}"
-         ".faq>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;font-weight:750;cursor:pointer;list-style:none}.faq>summary::-webkit-details-marker{display:none}"
+         ".faq>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding:var(--space-3) 0;font-weight:750;cursor:pointer;list-style:none}.faq>summary::-webkit-details-marker{display:none}"
          ".faq>summary:after{content:'+';flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--inset);color:var(--muted);font-weight:800;line-height:1}.faq[open]>summary:after{content:'\\2212'}"
-         ".faq>p{margin:0 0 14px;color:var(--muted);font-size:.9rem;line-height:1.55}"
-         "@media(min-width:960px){.faq-groups{display:block;columns:2;column-gap:12px}.faq-groups>.faq-group{break-inside:avoid;margin:0 0 12px}}"
+         ".faq>p{margin:0 0 var(--space-4);color:var(--muted);font-size:var(--text-sm);line-height:1.55}"
+         "@media(min-width:960px){.faq-groups{display:block;columns:2;column-gap:var(--space-3)}.faq-groups>.faq-group{break-inside:avoid;margin:0 0 var(--space-3)}}"
          ".help-tabs i svg{width:1em;height:1em}"
-         ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 4px;font-size:1.05rem}.tip-card p{margin:0}"
+         ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}"
          ".secondary{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The focus guides: steps beside their figure, the figure dropping
          // under the steps on a phone. A phone figure is held to phone width
          // and the browser one allowed wider, so neither is a thumbnail.
-         ".focus-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 var(--stack)}.focus-nav a{padding:9px 16px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:.86rem;font-weight:700;text-decoration:none}.focus-nav a:hover{color:var(--ink)}"
-         ".focus-guides section{scroll-margin-top:16px}.focus-guides section>h2,.focus-guides .guide h2{margin-top:0}.guide{display:grid;gap:20px;align-items:start}.guide+.guide{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}"
-         ".guide ol{margin:0 0 12px;padding-left:22px}.guide li{margin:0 0 8px}.guide figure{margin:0;text-align:center}.guide img{display:block;width:100%;max-width:240px;height:auto;margin:auto}.guide figure.wide img{max-width:420px}.guide figcaption{margin-top:6px;color:var(--muted);font-size:.8rem}"
-         ".prompt{margin:10px 0;padding:14px 16px;border-radius:14px;background:var(--inset);font-size:.9rem;overflow-wrap:anywhere}"
+         ".focus-nav{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0 0 var(--stack)}.focus-nav a{padding:var(--space-2) var(--space-4);border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-sm);font-weight:700;text-decoration:none}.focus-nav a:hover{color:var(--ink)}"
+         ".focus-guides section{scroll-margin-top:16px}.focus-guides section>h2,.focus-guides .guide h2{margin-top:0}.guide{display:grid;gap:var(--space-5);align-items:start}.guide+.guide{margin-top:var(--space-5);padding-top:var(--space-5);border-top:1px solid var(--line)}"
+         ".guide ol{margin:0 0 var(--space-3);padding-left:var(--space-5)}.guide li{margin:0 0 var(--space-2)}.guide figure{margin:0;text-align:center}.guide img{display:block;width:100%;max-width:240px;height:auto;margin:auto}.guide figure.wide img{max-width:420px}.guide figcaption{margin-top:var(--space-2);color:var(--muted);font-size:var(--text-xs)}"
+         ".prompt{margin:var(--space-3) 0;padding:var(--space-4) var(--space-4);border-radius:14px;background:var(--inset);font-size:var(--text-sm);overflow-wrap:anywhere}"
          "@media(min-width:720px){.guide{grid-template-columns:minmax(0,1fr) 240px}.guide:has(figure.wide){grid-template-columns:minmax(0,1fr) 380px}}"
          ".empty,.table-wrap,.session-list,.grid,.side-grid,.help-grid,.reminders,.chart-scroll{margin-bottom:var(--stack)}"
          ".actions{margin-top:var(--stack)}.actions:first-child{margin-top:0}"
@@ -1842,17 +1842,17 @@ static const char STYLESHEET[] =
          // size reads as a hairline rather than as the ring it is quoting; 9 px
          // is the site's own progress-bar weight, which is where the cube got
          // its 10 from in the first place (Theme.h, T_RING_INNER).
-         ".rhythm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
+         ".rhythm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}"
          ".rhythm-card{display:grid;justify-items:center;margin:0;padding:var(--card-pad);text-align:center;background:var(--surface)}"
-         ".rhythm-dial{--dial:96px;position:relative;isolation:isolate;display:grid;place-items:center;width:var(--dial);height:var(--dial);margin-bottom:14px}"
+         ".rhythm-dial{--dial:96px;position:relative;isolation:isolate;display:grid;place-items:center;width:var(--dial);height:var(--dial);margin-bottom:var(--space-4)}"
          ".rhythm-dial:before,.rhythm-dial:after{content:'';position:absolute;border-radius:50%}"
          ".rhythm-dial:before{inset:0;background:var(--track);background:conic-gradient(var(--side-accent,var(--mint)) 0 calc(var(--fill,0) * 1deg),var(--track) 0)}"
          ".rhythm-dial:after{inset:9px;background:var(--surface)}"
-         ".rhythm-pct{position:relative;z-index:1;font-size:1.35rem;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}"
-         ".rhythm-pct small{font-size:.55em;letter-spacing:0;color:var(--muted);margin-left:1px}"
-         ".rhythm-card b{margin-bottom:6px}"
-         ".rhythm-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.02rem;font-weight:800;letter-spacing:-.03em}"
-         ".rhythm-figure{display:block;margin-top:5px;color:var(--muted);font-size:.8rem;font-weight:700;font-variant-numeric:tabular-nums}"
+         ".rhythm-pct{position:relative;z-index:1;font-size:var(--text-xl);font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}"
+         ".rhythm-pct small{font-size:.55em;letter-spacing:0;color:var(--muted);margin-left:0}"
+         ".rhythm-card b{margin-bottom:var(--space-2)}"
+         ".rhythm-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-lg);font-weight:800;letter-spacing:-.03em}"
+         ".rhythm-figure{display:block;margin-top:var(--space-1);color:var(--muted);font-size:var(--text-xs);font-weight:700;font-variant-numeric:tabular-nums}"
          // ------------------------------------------------------------------
          // Sessions, and the timers inside them
          // ------------------------------------------------------------------
@@ -1865,20 +1865,22 @@ static const char STYLESHEET[] =
          "details.session-card{padding:0}details.session-card>summary{padding:var(--card-pad);border-radius:var(--radius);cursor:pointer;list-style:none}"
          "details.session-card>summary::-webkit-details-marker{display:none}"
          "details.session-card>summary:hover .session-more{color:var(--ink)}"
-         ".session-shape{margin:16px 0 0;color:var(--muted);font-size:.82rem;font-weight:750}"
-         ".session-more{display:inline-flex;align-items:center;gap:7px;margin-top:16px;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
-         ".session-more:after{content:'';width:7px;height:7px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}"
-         "details[open]>summary .session-more:after{margin-top:2px;transform:rotate(-135deg)}"
+         ".session-shape{margin:var(--space-4) 0 0;color:var(--muted);font-size:var(--text-xs);font-weight:750}"
+         ".session-more{display:inline-flex;align-items:center;gap:var(--space-2);margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
+         // A chevron's nudge is a transform, not a margin: it is optical alignment of
+         // a rotated square against a line of capitals, not space between things.
+         ".session-more:after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}"
+         "details[open]>summary .session-more:after{transform:translateY(1px) rotate(-135deg)}"
          ".session-detail{margin:0 var(--card-pad);padding:0 0 var(--card-pad);border-top:1px solid var(--line)}"
-         ".session-detail .eyebrow{margin:16px 0 8px}"
+         ".session-detail .eyebrow{margin:var(--space-4) 0 var(--space-2)}"
          "details.session-card .session-breakdown{margin:0;padding-top:0;border-top:0}"
          ".timer-list{margin:0;padding:0;list-style:none}"
          // Four columns, because the four things a row answers are a fixed set:
          // when, what, what KIND of timer, and how long. The name is the only
          // one that flexes, and it is the only one that can be long.
-         ".timer-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:.85rem}"
+         ".timer-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:var(--space-3);padding:var(--space-3) 0;border-top:1px solid var(--line);font-size:var(--text-sm)}"
          ".timer-when{color:var(--muted);font-weight:750;font-variant-numeric:tabular-nums}"
-         ".timer-what{display:flex;align-items:center;gap:8px;min-width:0;font-weight:750}"
+         ".timer-what{display:flex;align-items:center;gap:var(--space-2);min-width:0;font-weight:750}"
          ".timer-what,.timer-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
          ".timer-row b{font-variant-numeric:tabular-nums}"
          // The badge is the row's answer to "what kind of timer was this", and
@@ -1886,11 +1888,11 @@ static const char STYLESHEET[] =
          // one stopped at the same minute are the same number of minutes. Each
          // register keeps the colour it has everywhere else - mint recovery,
          // the danger fill for a timer cut short, lilac for an open timer.
-         ".timer-badge{padding:4px 9px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-xs);font-weight:800;white-space:nowrap}"
+         ".timer-badge{padding:var(--space-1) var(--space-2);border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-xs);font-weight:800;white-space:nowrap}"
          ".timer-badge.is-break{background:var(--mint);color:#1f5130}"
          ".timer-badge.is-open{background:var(--lilac);color:#302a5e}"
          ".timer-badge.is-cut{background:#ffe3df;color:#8d281e}"
-         ".timer-overflow{margin:12px 0 0;padding:0;font-size:.78rem}"
+         ".timer-overflow{margin:var(--space-3) 0 0;padding:0;font-size:var(--text-xs)}"
          // One colour per side, everywhere (DESIGN.md 4) - including a row in a
          // list the history store renders without ever seeing the configuration.
          // page() declares the four as custom properties so the store can name a
@@ -1908,21 +1910,21 @@ static const char STYLESHEET[] =
          // same move the hero card and the live panel already make, for the
          // same reason: the accent is a light value, so it needs a dark ground.
          ".chart-card{overflow:hidden;padding:var(--card-pad);border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
-         ".chart-card .eyebrow{color:#aeb6af;margin-bottom:4px}"
-         ".chart-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px}"
-         ".chart-head h2{margin:0;font-size:1.32rem;letter-spacing:-.035em}"
-         ".chart-sub{margin:6px 0 0;color:#aeb6af;font-size:.82rem;max-width:34rem}"
-         ".chart-svg{display:block;width:100%;height:auto;margin-top:20px}"
+         ".chart-card .eyebrow{color:#aeb6af;margin-bottom:var(--space-1)}"
+         ".chart-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}"
+         ".chart-head h2{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}"
+         ".chart-sub{margin:var(--space-2) 0 0;color:#aeb6af;font-size:var(--text-xs);max-width:34rem}"
+         ".chart-svg{display:block;width:100%;height:auto;margin-top:var(--space-5)}"
          // A 720-unit drawing scaled into a 290-px phone shrinks its axis type to
          // about five pixels and its bars to hairlines - the chart is still
          // there and can no longer be read. So below the breakpoint it holds
          // its size and scrolls, the way the site's wide tables already do.
-         ".chart-scroll{margin-top:20px}.chart-scroll .chart-svg{margin-top:0}"
-         ".donut-wrap{display:grid;gap:22px;align-items:center;margin-top:18px}"
+         ".chart-scroll{margin-top:var(--space-5)}.chart-scroll .chart-svg{margin-top:0}"
+         ".donut-wrap{display:grid;gap:var(--space-5);align-items:center;margin-top:var(--space-4)}"
          ".donut-wrap .chart-svg{width:100%;max-width:270px;margin:0 auto}"
          ".donut-wrap .chart-legend{margin:0}"
-         ".chart-legend{display:flex;flex-wrap:wrap;gap:9px 18px;margin:18px 0 0;padding:0;list-style:none}"
-         ".chart-legend li{display:flex;align-items:center;gap:8px;font-size:.8rem;font-weight:750;color:#e7e9e3}"
+         ".chart-legend{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);margin:var(--space-4) 0 0;padding:0;list-style:none}"
+         ".chart-legend li{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);font-weight:750;color:#e7e9e3}"
          // The swatch is the identity channel; the text beside it never wears
          // the data colour, because these four as TEXT on ink are a pastel on
          // near-black at weights the panel cannot hold.
@@ -1931,18 +1933,18 @@ static const char STYLESHEET[] =
          // Week or month. Links rather than a control, so the choice survives a
          // reload and can be bookmarked, and so the page needs no script to
          // change what it is showing.
-         ".seg{display:inline-flex;flex:none;gap:3px;padding:3px;border-radius:999px;background:#2b322d}"
-         ".seg a{padding:8px 15px;border-radius:999px;color:#aeb6af;font-size:.78rem;font-weight:800;text-decoration:none}"
+         ".seg{display:inline-flex;flex:none;gap:var(--space-1);padding:var(--space-1);border-radius:999px;background:#2b322d}"
+         ".seg a{padding:var(--space-2) var(--space-4);border-radius:999px;color:#aeb6af;font-size:var(--text-xs);font-weight:800;text-decoration:none}"
          ".seg a:hover{color:#fff}.seg a[aria-current=true]{background:#f3f1eb;color:#141916}"
          // Every figure the chart draws, in a table. Not a courtesy: the accents
          // are owner-configurable, so two sides CAN be set to colours no reader
          // can tell apart, and the marks carry a per-bar tooltip that a keyboard
          // or a printout never sees. The numbers are the channel that always
          // works, which is why they are one disclosure away rather than absent.
-         ".chart-table{margin-top:18px}.chart-table>summary{cursor:pointer;color:#aeb6af;font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
-         ".chart-table table{margin-top:14px;font-size:.8rem}.chart-table th,.chart-table td{padding:9px 10px;border-bottom:1px solid #2b322d}"
+         ".chart-table{margin-top:var(--space-4)}.chart-table>summary{cursor:pointer;color:#aeb6af;font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
+         ".chart-table table{margin-top:var(--space-4);font-size:var(--text-xs)}.chart-table th,.chart-table td{padding:var(--space-2) var(--space-3);border-bottom:1px solid #2b322d}"
          ".chart-table th{color:#aeb6af}.chart-table td{font-variant-numeric:tabular-nums}"
-         ".chart-empty{margin:22px 0 0;padding:26px;border:1px dashed #39413a;border-radius:18px;color:#aeb6af;text-align:center}"
+         ".chart-empty{margin:var(--space-5) 0 0;padding:var(--space-5);border:1px dashed #39413a;border-radius:18px;color:#aeb6af;text-align:center}"
          // ------------------------------------------------------------------
          // The sides page
          // ------------------------------------------------------------------
@@ -1952,10 +1954,10 @@ static const char STYLESHEET[] =
          // Sides' and Settings' forms: each wraps a page of cards, so neither
          // draws a frame of its own.
          ".side-form{margin:0;padding:0;border:0;background:none;box-shadow:none}"
-         ".side-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:14px 0}"
+         ".side-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);margin:var(--space-4) 0}"
          ".side-grid>section{margin:0;min-width:0}"
 ".side-grid .side-5{grid-column:1/-1}"
-         ".side-note{margin:16px 0 0;color:var(--muted);font-size:.82rem}"
+         ".side-note{margin:var(--space-4) 0 0;color:var(--muted);font-size:var(--text-xs)}"
          // ------------------------------------------------------------------
          // The help page
          // ------------------------------------------------------------------
@@ -1970,28 +1972,28 @@ static const char STYLESHEET[] =
          // one number that decides how big a gesture reads lives in the grid
          // template rather than in seven inline attributes.
          ".sprite{position:absolute;width:0;height:0;overflow:hidden}"
-         ".help-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:14px 0 0}"
-         ".gesture{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;gap:15px;margin:0;padding:15px 18px 15px 11px;border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
+         ".help-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3);margin:var(--space-4) 0 0}"
+         ".gesture{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;gap:var(--space-4);margin:0;padding:var(--space-4) var(--space-4) var(--space-4) var(--space-3);border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
          ".gesture svg{width:104px;height:auto;display:block;font-family:inherit}"
-         ".gesture .eyebrow{margin-bottom:5px;color:var(--lime)}"
-         ".gesture h3{margin:0 0 5px;font-size:1.02rem;letter-spacing:-.035em}"
-         ".gesture p{margin:0;color:#aeb6af;font-size:.83rem;line-height:1.45}"
+         ".gesture .eyebrow{margin-bottom:var(--space-1);color:var(--lime)}"
+         ".gesture h3{margin:0 0 var(--space-1);font-size:var(--text-lg);letter-spacing:-.035em}"
+         ".gesture p{margin:0;color:#aeb6af;font-size:var(--text-xs);line-height:1.45}"
          // The condition, not decoration: three of these gestures exist only on
          // a running timer, and a card that taught one without saying so would
          // send the owner to press a screen that cannot answer.
-         ".gesture-when{display:inline-block;margin:9px 0 0;padding:4px 10px;border-radius:999px;background:#262d27;color:#c8cec8;font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
+         ".gesture-when{display:inline-block;margin:var(--space-2) 0 0;padding:var(--space-1) var(--space-3);border-radius:999px;background:#262d27;color:#c8cec8;font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          // The cube, in the reference pose the numbering is defined from.
          ".cube-card{padding:var(--card-pad);border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
-         ".cube-card .eyebrow{color:#aeb6af;margin-bottom:4px}"
-         ".cube-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:center;margin-top:20px}"
+         ".cube-card .eyebrow{color:#aeb6af;margin-bottom:var(--space-1)}"
+         ".cube-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-5);align-items:center;margin-top:var(--space-5)}"
          ".cube-wrap svg{width:100%;max-width:250px;height:auto;margin:0 auto;display:block;font-family:inherit}"
-         ".cube-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}"
-         ".cube-list li{display:flex;align-items:center;gap:12px;padding:10px 13px;border-radius:15px;background:#1d231f;font-size:.85rem;font-weight:750}"
-         ".cube-list i{flex:none;display:grid;place-items:center;width:25px;height:25px;border-radius:9px;background:var(--side-accent,var(--mint));color:#141916;font-size:.74rem;font-weight:850;font-style:normal}"
+         ".cube-list{display:grid;gap:var(--space-2);margin:0;padding:0;list-style:none}"
+         ".cube-list li{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-3);border-radius:15px;background:#1d231f;font-size:var(--text-sm);font-weight:750}"
+         ".cube-list i{flex:none;display:grid;place-items:center;width:25px;height:25px;border-radius:9px;background:var(--side-accent,var(--mint));color:#141916;font-size:var(--text-xs);font-weight:850;font-style:normal}"
          ".cube-list em{min-width:0;font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-         ".cube-list small{margin-left:auto;min-width:0;color:#aeb6af;font-size:.72rem;font-weight:750;text-align:right}"
+         ".cube-list small{margin-left:auto;min-width:0;color:#aeb6af;font-size:var(--text-xs);font-weight:750;text-align:right}"
          // The Device page's signed-in browsers, one card each.
-         ".browsers{display:grid;gap:10px;margin:0 0 14px;padding:0;list-style:none}.browsers li{padding:12px 14px;border:1px solid var(--line);border-radius:14px}.browsers span{display:block;font-size:.85rem}"
+         ".browsers{display:grid;gap:var(--space-3);margin:0 0 var(--space-4);padding:0;list-style:none}.browsers li{padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:14px}.browsers span{display:block;font-size:var(--text-sm)}"
          // The screens, at the panel's own 240 square. A disc rather than a
          // rounded rectangle, because the corners of that square are the part
          // the hardware drops without a word (DESIGN.md 6) - drawing them would
@@ -2010,49 +2012,49 @@ static const char STYLESHEET[] =
          ".screen p{align-self:start;margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.4;text-align:left}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
-         ".kinds-intro{margin:0}.screen-grid.kinds{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:480px;margin:10px 0 22px}.kinds .screen{padding:12px 10px 14px}"
+         ".kinds-intro{margin:0}.screen-grid.kinds{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);max-width:480px;margin:var(--space-3) 0 var(--space-5)}.kinds .screen{padding:var(--space-3) var(--space-3) var(--space-4)}"
          // Setup's forms carry no card of their own. Their contents already
          // have one - side cards, choice rows, fields - and on a phone the
          // extra frame cost 40 px of every row, or boxed a lone button.
          // Scoped to setup: Settings keeps its cards and the corner chip.
          ".setup form{padding:0;border:0;background:none;box-shadow:none}.setup-sides .activity-card{padding:var(--space-6) var(--card-pad) var(--card-pad)}"
-         ".side-head{display:flex;align-items:center;gap:12px;margin-bottom:4px}"
-         ".side-title{flex:1;min-width:0}.side-title h2{margin:0;font-size:1.15rem}.side-title span{display:block;font-size:.8rem;line-height:1.3}"
-         ".side-switch{flex:none;margin:0;gap:10px;font-size:.85rem}"
-         ".minutes-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
+         ".side-head{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-1)}"
+         ".side-title{flex:1;min-width:0}.side-title h2{margin:0;font-size:var(--text-lg)}.side-title span{display:block;font-size:var(--text-xs);line-height:1.3}"
+         ".side-switch{flex:none;margin:0;gap:var(--space-3);font-size:var(--text-sm)}"
+         ".minutes-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}"
          // A timer has no minutes to set, so they give way to a line saying so.
-         ".pomo-off{display:none;margin:14px 0 0;font-size:.85rem}.activity-card:has(input[name^=pomo]:not(:checked)) .pomo-only{display:none}.activity-card:has(input[name^=pomo]:not(:checked)) .pomo-off{display:block}"
+         ".pomo-off{display:none;margin:var(--space-4) 0 0;font-size:var(--text-sm)}.activity-card:has(input[name^=pomo]:not(:checked)) .pomo-only{display:none}.activity-card:has(input[name^=pomo]:not(:checked)) .pomo-off{display:block}"
          // Setup's spacing, set once. Notes under a field or a group, the gap
          // above the step's button, and the boxes the steps stack, so no line
          // of text sits hard against the edge of the box above it.
-         ".setup form p.muted,.setup .choice p.muted{margin:12px 0 0}.setup form>button{margin-top:28px}.setup form>button.link-button,.setup .cal-skip button{margin-top:0}.setup .error{margin:0 0 18px}"
-         ".setup .grid{margin:18px 0}.setup .actions{margin:22px 0 0}.setup .cal-live{margin:0 0 12px}.setup .cal-mirror{margin:10px 0 18px}"
-         ".setup-h2{margin:30px 0 4px;font-size:1.15rem}.setup .choice{margin:30px 0 0}.setup .choice legend{margin-bottom:2px;color:var(--ink);font-size:1.15rem;font-weight:800;letter-spacing:-.03em}"
+         ".setup form p.muted,.setup .choice p.muted{margin:var(--space-3) 0 0}.setup form>button{margin-top:var(--space-6)}.setup form>button.link-button,.setup .cal-skip button{margin-top:0}.setup .error{margin:0 0 var(--space-4)}"
+         ".setup .grid{margin:var(--space-4) 0}.setup .actions{margin:var(--space-5) 0 0}.setup .cal-live{margin:0 0 var(--space-3)}.setup .cal-mirror{margin:var(--space-3) 0 var(--space-4)}"
+         ".setup-h2{margin:var(--space-6) 0 var(--space-1);font-size:var(--text-lg)}.setup .choice{margin:var(--space-6) 0 0}.setup .choice legend{margin-bottom:var(--space-1);color:var(--ink);font-size:var(--text-lg);font-weight:800;letter-spacing:-.03em}"
          // Step 4's reminders. The figure and its caption share one card; the
          // reminders are the side cards' kin - a colour stripe, the switch top
          // right - standing upright, three across from 720 px. Switched off,
          // a card greys its icon and quietens its interval.
-         ".rem-intro{display:grid;grid-template-columns:112px minmax(0,1fr);gap:18px;align-items:center;margin:12px 0;padding:var(--card-pad)}"
-         ".rem-intro svg{display:block;width:100%;height:auto;border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}.rem-intro p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.45}"
-         ".reminders{display:grid;gap:12px}.reminder-card{position:relative;margin:0;padding:var(--space-6) var(--card-pad) var(--card-pad);overflow:hidden}"
+         ".rem-intro{display:grid;grid-template-columns:112px minmax(0,1fr);gap:var(--space-4);align-items:center;margin:var(--space-3) 0;padding:var(--card-pad)}"
+         ".rem-intro svg{display:block;width:100%;height:auto;border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}.rem-intro p{margin:0;color:var(--muted);font-size:var(--text-sm);line-height:1.45}"
+         ".reminders{display:grid;gap:var(--space-3)}.reminder-card{position:relative;margin:0;padding:var(--space-6) var(--card-pad) var(--card-pad);overflow:hidden}"
          ".reminder-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--mint))}"
          ".rem-icon{flex:none;width:38px;height:auto;transition:filter .2s,opacity .2s}"
          // A phone gets the side card's row - icon, name, switch - with the
          // interval under it; .rem-top dissolves into the grid to allow it.
-         ".reminder-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;column-gap:12px;align-items:center}.rem-top{display:contents}"
+         ".reminder-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;column-gap:var(--space-3);align-items:center}.rem-top{display:contents}"
          ".rem-icon{grid-column:1;grid-row:1/3}.reminder-card .side-switch{grid-column:3;grid-row:1/3}"
-         ".reminder-card h2{grid-column:2;grid-row:1;align-self:end;margin:0 0 2px;font-size:1.05rem}"
-         ".setup form .reminder-card>p.muted{grid-column:2;grid-row:2;align-self:start;margin:0;font-size:.8rem;line-height:1.35}"
-         ".every{grid-column:1/-1;grid-row:3;display:flex;align-items:center;gap:8px;margin:0;padding-top:14px;color:var(--muted);font-size:.85rem;font-weight:700;letter-spacing:0}.every input{flex:none;width:68px;min-height:42px;padding:8px;text-align:center;font-weight:800}"
+         ".reminder-card h2{grid-column:2;grid-row:1;align-self:end;margin:0 0 var(--space-1);font-size:var(--text-lg)}"
+         ".setup form .reminder-card>p.muted{grid-column:2;grid-row:2;align-self:start;margin:0;font-size:var(--text-xs);line-height:1.35}"
+         ".every{grid-column:1/-1;grid-row:3;display:flex;align-items:center;gap:var(--space-2);margin:0;padding-top:var(--space-4);color:var(--muted);font-size:var(--text-sm);font-weight:700;letter-spacing:0}.every input{flex:none;width:68px;min-height:42px;padding:var(--space-2);text-align:center;font-weight:800}"
          ".reminder-card:has(input[role=switch]:not(:checked)) .rem-icon{filter:grayscale(1);opacity:.45}.reminder-card:has(input[role=switch]:not(:checked)) .every{opacity:.55}"
          "@media(min-width:720px){.reminders{grid-template-columns:repeat(3,minmax(0,1fr))}.rem-intro{max-width:520px}"
          ".reminder-card{display:flex;flex-direction:column;align-items:stretch}.rem-top{display:flex;align-items:center;justify-content:space-between}"
-         ".reminder-card h2{margin:14px 0 3px}.reminder-card h2,.setup form .reminder-card>p.muted{align-self:auto}.every{margin-top:auto;padding-top:16px}}"
-         "@media(prefers-reduced-motion:reduce){.rem-icon{transition:none}}.setup .cal-restart{margin:14px 0 8px}"
+         ".reminder-card h2{margin:var(--space-4) 0 var(--space-1)}.reminder-card h2,.setup form .reminder-card>p.muted{align-self:auto}.every{margin-top:auto;padding-top:var(--space-4)}}"
+         "@media(prefers-reduced-motion:reduce){.rem-icon{transition:none}}.setup .cal-restart{margin:var(--space-4) 0 var(--space-2)}"
          // Step 1's cube: each wall lit in turn for two of eight seconds, the
          // glass naming its activity while it is. Negative delays start the
          // later walls mid-cycle, so the first frame already has one lit.
-         ".welcome{max-width:230px;margin:4px auto 30px}.welcome svg{display:block;width:100%;height:auto;font-family:inherit}"
+         ".welcome{max-width:230px;margin:var(--space-1) auto var(--space-6)}.welcome svg{display:block;width:100%;height:auto;font-family:inherit}"
          "@keyframes wl{0%,22%{opacity:1}28%,94%{opacity:.25}100%{opacity:1}}@keyframes wg{0%,22%{opacity:1}26%,96%{opacity:0}100%{opacity:1}}"
          ".wl{animation:wl 8s ease-in-out infinite both}.wg{opacity:0;animation:wg 8s ease-in-out infinite both}"
          ".wl1,.wg1{animation-delay:-6s}.wl2,.wg2{animation-delay:-4s}.wl3,.wg3{animation-delay:-2s}"
@@ -2063,14 +2065,14 @@ static const char STYLESHEET[] =
          // The four reminders, each on its own ground carrying its own icon -
          // the same pairing the glass shows, so the orange screen that arrives
          // mid-timer is one the owner has already seen here.
-         ".life-row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:14px 0 0}"
-         ".life-item{display:flex;align-items:center;gap:14px;margin:0;padding:14px 16px}"
+         ".life-row{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3);margin:var(--space-4) 0 0}"
+         ".life-item{display:flex;align-items:center;gap:var(--space-4);margin:0;padding:var(--space-4) var(--space-4)}"
          ".life-item svg{flex:none;width:48px;height:auto}"
-         ".life-item b{display:block;color:var(--ink);font-size:.93rem;font-weight:800;letter-spacing:-.02em;text-transform:none}"
-         ".life-item span{color:var(--muted);font-size:.78rem}"
-         ".help-tabs{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}"
-         ".help-tabs li{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--card-line);border-radius:16px;background:var(--surface);font-size:.85rem}"
-         ".help-tabs i{flex:none;display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:var(--inset);color:var(--muted);font-size:.88rem;font-style:normal}"
+         ".life-item b{display:block;color:var(--ink);font-size:var(--text-base);font-weight:800;letter-spacing:-.02em;text-transform:none}"
+         ".life-item span{color:var(--muted);font-size:var(--text-xs)}"
+         ".help-tabs{display:grid;gap:var(--space-2);margin:var(--space-4) 0 0;padding:0;list-style:none}"
+         ".help-tabs li{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-4);border:1px solid var(--card-line);border-radius:16px;background:var(--surface);font-size:var(--text-sm)}"
+         ".help-tabs i{flex:none;display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:var(--inset);color:var(--muted);font-size:var(--text-sm);font-style:normal}"
          ".help-tabs b{flex:none;width:76px}"
          ".help-tabs span{color:var(--muted)}"
          // Work and break minutes are read only by the countdown. With Pomodoro
@@ -2087,7 +2089,7 @@ static const char STYLESHEET[] =
          ".screen-grid:not(.kinds) .screen{grid-row:auto;grid-template-rows:auto auto;grid-template-columns:96px minmax(0,1fr);column-gap:var(--space-4);align-items:center;text-align:left}"
          ".screen-grid:not(.kinds) .screen svg{grid-row:1/3;margin:0}"
          ".screen-grid:not(.kinds) .screen b{align-self:end}}"
-         "@media(min-width:720px){main{padding:62px 26px 80px}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:34px;min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:36px}.donut-wrap .chart-legend{display:grid;gap:13px}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:18px 22px 18px 14px;gap:18px}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:34px}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 26px 35px}}"
+         "@media(min-width:720px){main{padding:var(--space-7) var(--space-5) var(--space-7)}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:var(--space-6);min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:var(--space-6)}.donut-wrap .chart-legend{display:grid;gap:var(--space-3)}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:var(--space-4) var(--space-5) var(--space-4) var(--space-4);gap:var(--space-4)}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:var(--space-6)}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4)}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 var(--space-5) var(--space-6)}}"
          // The side grid stays two across however wide the window. Four cards
          // in three columns left side 4 alone on a row of its own with side 5
          // spanning beneath it, so the four sides read as three plus a stray.
@@ -2096,8 +2098,8 @@ static const char STYLESHEET[] =
          "@media(min-width:1100px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
-         "@media(min-width:720px) and (max-width:900px){nav a{padding:8px 9px;gap:5px}}"
-         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:6px;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:2px;padding:7px 1px;border-radius:15px;letter-spacing:-.01em}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:28px 0 12px}}"
+         "@media(min-width:720px) and (max-width:900px){nav a{padding:var(--space-2) var(--space-2);gap:var(--space-1)}}"
+         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:var(--space-1);padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em}.nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.session-split{gap:var(--space-2)}.session-split div{padding:var(--space-3) var(--space-2)}.session-split strong{font-size:var(--text-sm)}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
     ;
 
 // ---------------------------------------------------------------------------
