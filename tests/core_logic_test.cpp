@@ -489,6 +489,15 @@ int main() {
     // scripts/check_layout.py measures against the chord at that row.
     focusTodayText(24 * 3600 + 59 * 60, text, sizeof(text));
     assert(strcmp(text, "24h 59m focused today") == 0);
+    // Larger text's shorter wording, on the same boundaries.
+    focusTodayShortText(45, text, sizeof(text));
+    assert(strcmp(text, "None yet today") == 0);
+    focusTodayShortText(45 * 60, text, sizeof(text));
+    assert(strcmp(text, "45m today") == 0);
+    focusTodayShortText(2 * 3600, text, sizeof(text));
+    assert(strcmp(text, "2h today") == 0);
+    focusTodayShortText(24 * 3600 + 59 * 60, text, sizeof(text));
+    assert(strcmp(text, "24h 59m today") == 0);
 
     focusStreakText(0, 0, text, sizeof(text));
     assert(strcmp(text, "No focus this week") == 0);
@@ -1753,6 +1762,12 @@ int main() {
     assert(!batteryLow(3700, 15, true));
     assert(!batteryLow(0, 0, false));
     assert(!batteryLow(3900, 21, false));
+    // The standby mark waits until the cell is strictly below the line.
+    assert(batteryLow(3700, 20, false));
+    assert(!batteryMarkDue(3700, 20, false));
+    assert(batteryMarkDue(3700, 19, false));
+    assert(!batteryMarkDue(3700, 19, true));
+    assert(!batteryMarkDue(0, 0, false));
     assert(batteryCritical(3440, false));
     assert(batteryCritical(BATTERY_CRITICAL_MV, false));
     assert(!batteryCritical(BATTERY_CRITICAL_MV + 1, false));
@@ -2028,6 +2043,22 @@ int main() {
     assert(strlen(text) < BATTERY_TEXT_SIZE);
     // A null destination is ignored rather than dereferenced.
     batteryRemainingText(45, false, nullptr, sizeof(text));
+
+    // The menu entry (A50): time left leads once there is an estimate, and
+    // the percentage leads when there is none to lead with.
+    char line[BATTERY_MENU_TEXT_SIZE];
+    batteryMenuText(64, 200, false, line, sizeof(line));
+    assert(strcmp(line, "About 3 hours / 64%") == 0);
+    batteryMenuText(8, 6, false, line, sizeof(line));
+    assert(strcmp(line, "Under 10 minutes / 8%") == 0);
+    batteryMenuText(64, 0, false, line, sizeof(line));
+    assert(strcmp(line, "64% / Estimating") == 0);
+    batteryMenuText(64, 200, true, line, sizeof(line));
+    assert(strcmp(line, "64% / Charging") == 0);
+    // The widest it can be, which scripts/check_layout.py samples as
+    // "About 89 minutes / 100%" and the buffer has to hold whole.
+    batteryMenuText(100, 89, false, line, sizeof(line));
+    assert(strcmp(line, "About 89 minutes / 100%") == 0);
   }
 
   // -------------------------------------------------------------------------

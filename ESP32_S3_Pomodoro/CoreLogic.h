@@ -1755,6 +1755,24 @@ inline void focusTodayText(uint32_t seconds, char* out, size_t size) {
   }
 }
 
+// The same figure in the shorter wording larger text uses. "focused today" at
+// 12 pt is wider than any row of the circle can give (256 px for the widest
+// day), so the larger face says "today" and leaves the rest to the eye: the
+// row it sits in is still the figure under the clock.
+inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const unsigned long minutes = seconds / 60UL;
+  if (minutes == 0) {
+    snprintf(out, size, "None yet today");
+  } else if (minutes < 60) {
+    snprintf(out, size, "%lum today", minutes);
+  } else if (minutes % 60 == 0) {
+    snprintf(out, size, "%luh today", minutes / 60);
+  } else {
+    snprintf(out, size, "%luh %lum today", minutes / 60, minutes % 60);
+  }
+}
+
 // The hand-over prompt names the window it is reporting. That window is the
 // configurable resumeWindowSeconds (30 s to 30 min), and the screen used to
 // assert "five minutes" regardless - so every cube whose owner had changed it
@@ -2593,6 +2611,16 @@ constexpr bool batteryLow(uint16_t millivolts, uint8_t percent, bool charging) {
          percent <= BATTERY_LOW_PERCENT;
 }
 
+// The standby face's battery mark (A50). Strictly below the low line rather
+// than at it: standby shows only what is worth seeing from across the desk
+// (DESIGN.md 13), and a mark that came up at exactly 20% would arrive with the
+// first reading under a fresh charge's long plateau, hours before it mattered.
+constexpr bool batteryMarkDue(uint16_t millivolts, uint8_t percent,
+                              bool charging) {
+  return batteryLow(millivolts, percent, charging) &&
+         percent < BATTERY_LOW_PERCENT;
+}
+
 constexpr bool batteryCritical(uint16_t millivolts, bool charging) {
   return !charging && millivolts >= BATTERY_READING_FLOOR_MV &&
          millivolts <= BATTERY_CRITICAL_MV;
@@ -2747,6 +2775,25 @@ inline void batteryRemainingText(uint16_t minutes, bool charging, char* out,
     snprintf(out, size, "About %u minutes", static_cast<unsigned>(minutes));
   } else {
     snprintf(out, size, "About %u hours", static_cast<unsigned>((minutes + 30U) / 60U));
+  }
+}
+
+// The Battery entry in the device menu (A50). Time left leads once there is an
+// estimate, because that is the figure the owner turned the ring to read; the
+// percentage follows for comparison with the browser's Device page. Without an
+// estimate - on charge, or still measuring the slope - the percentage is the
+// only figure there is, so it leads and the state follows it. Sized for the
+// widest remaining text plus " / 100%", so the format cannot truncate.
+constexpr size_t BATTERY_MENU_TEXT_SIZE = BATTERY_TEXT_SIZE + 8;
+inline void batteryMenuText(uint8_t percent, uint16_t minutes, bool charging,
+                            char* out, size_t size) {
+  if (!out || size == 0) return;
+  char remaining[BATTERY_TEXT_SIZE];
+  batteryRemainingText(minutes, charging, remaining, sizeof(remaining));
+  if (!charging && minutes > 0) {
+    snprintf(out, size, "%s / %u%%", remaining, static_cast<unsigned>(percent));
+  } else {
+    snprintf(out, size, "%u%% / %s", static_cast<unsigned>(percent), remaining);
   }
 }
 

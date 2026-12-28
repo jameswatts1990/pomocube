@@ -317,6 +317,12 @@ class AppController {
   // without anything on this side being told, so the repaint is driven by the
   // difference rather than by whoever changed it.
   bool shownDarkMode_ = false;
+  // The text size and the standby battery mark the frame on the glass was
+  // drawn with. Both change from outside the state machine - the browser saves
+  // the one, the cell crosses a line for the other - and neither moves the
+  // standby face's minute tick, so each asks for its own repaint.
+  bool shownLargerText_ = false;
+  bool shownBatteryMark_ = false;
   bool calibrationResultSaved_ = false;
   bool calibrationSteady_ = false;
   bool calibrationRightKind_ = false;
@@ -335,6 +341,8 @@ class AppController {
   // over - see refreshStandbyStats().
   char standbyFocusText_[STAT_TEXT_SIZE]{};
   char standbyStreakText_[STAT_TEXT_SIZE]{};
+  // The day's figure in larger text's shorter wording; see focusTodayShortText().
+  char standbyFocusShortText_[STAT_TEXT_SIZE]{};
   // The storage mark on the standby face, and the two figures the menu turns it
   // back into words with. Sampled in refreshStandbyStats() rather than read on
   // the render path - see the note there.
@@ -422,6 +430,7 @@ class AppController {
   void updateHyperfocus(uint32_t now);
   bool longBreakOwed() const;
   bool batteryLowNow() const;
+  bool batteryMarkNow() const;
   const char* livePhase() const;
   void beginFocusSession(uint32_t now);
   void endFocusSession(uint32_t now, bool automatic = false);
@@ -490,7 +499,11 @@ class AppController {
   // screen asks for an eyebrow and cannot accidentally set one in 18 pt.
   enum class Text : uint8_t {
     Eyebrow,  // 9 pt bold, tracked, uppercase, muted - the site's .eyebrow
-    Meta,     // 9 pt regular, muted - footnotes and status
+    Meta,     // 9 pt regular, muted - footnotes and status; 12 pt bold under
+              // larger text
+    // Metadata that stays 9 pt regular under larger text: a credential the
+    // owner has to copy exactly, on a row the circle has no 12 pt width for.
+    MetaStandard,
     Body,     // 12 pt bold - activity headings and primary actions
     Title,    // 18 pt bold - state titles
     Hero      // 24 pt bold - the clock and timer, digits only
@@ -549,6 +562,30 @@ class AppController {
   void clear(uint16_t colour = theme().groundCalm);
   void clear(uint16_t colour, uint16_t tone);
   const GFXfont* fontFor(Text role) const;
+  // Larger text (A52, DESIGN.md 8). Metadata and pill labels take the 12 pt
+  // face; a layout that cannot hold it at its standard geometry says so with
+  // sized(standard, larger) at the call site, so scripts/check_layout.py can
+  // read both layouts out of the same line rather than guess at a branch.
+  bool largerText() const;
+  int16_t sized(int16_t standard, int16_t larger) const {
+    return largerText() ? larger : standard;
+  }
+  const char* sized(const char* standard, const char* larger) const {
+    return largerText() ? larger : standard;
+  }
+  // The pill label's face: the 12 pt one under larger text when the pill holds
+  // it with a third of its height clear each side, the 9 pt one otherwise.
+  const GFXfont* pillFont(const String& text, int16_t width,
+                          int16_t height) const;
+  // A layout's secondary row: drawn at the standard size and given up under
+  // larger text, so the rows that remain can grow rather than everything
+  // shrinking to fit (A52). centredLarger() is the counterpart, a row drawn
+  // only under larger text - a shorter wording where the standard one is too
+  // wide for the 12 pt face. Text::Eyebrow routes to centredEyebrow().
+  void centredSecondary(const String& text, int16_t y, Text role,
+                        uint16_t colour, int16_t safeRadius = T_SAFE_R_PLAIN);
+  void centredLarger(const String& text, int16_t y, Text role, uint16_t colour,
+                     int16_t safeRadius = T_SAFE_R_PLAIN);
   int16_t advanceWidth(const String& text, Text role) const;
   void warnIfClipped(const String& text, int16_t y, int16_t height,
                      int16_t width, int16_t safeRadius);

@@ -4195,10 +4195,16 @@ void Connectivity::handleConfig() {
   tail += durationSelect("A running timer, once untouched", "timerLevel",
                          c.timerLevel, LEVEL_VALUES, LEVEL_NAMES, 4, "");
   tail += "<p class='muted'>Of the active brightness. Brighter costs battery.</p>";
-  tail += "<label><input type='checkbox' name='largeNames'";
-  if (c.largeNames) tail += " checked";
-  tail += "> Large activity names on the running timer</label>"
-          "<p class='muted'>In the larger face rather than small capitals.</p>";
+  // Larger text (A52), which Large names folded into. One switch for every
+  // screen rather than one per screen: an owner who needs the larger face on
+  // the timer needs it on the menu and the questions too.
+  tail += "<label><input type='checkbox' name='largerText'";
+  if (c.s19.largerText) tail += " checked";
+  tail += "> Larger text on the glass</label>"
+          "<p class='muted'>Notes and buttons in the larger face, and the "
+          "activity name above the time rather than in small capitals. Where "
+          "a screen has no room for a second line, it leaves it out; Help "
+          "shows which.</p>";
   tail += power == PRESET_CUSTOM
               ? "<details class='advanced' open><summary>Advanced</summary>"
               : "<details class='advanced'><summary>Advanced</summary>";
@@ -4489,7 +4495,9 @@ void Connectivity::handleSaveConfig() {
   // in step with it.
   c.timerLevel = boundedArg(server_, "timerLevel", c.timerLevel, TIMER_LEVEL_DIM,
                             TIMER_LEVEL_FULL);
-  c.largeNames = server_.hasArg("largeNames");
+  c.s19.largerText = server_.hasArg("largerText");
+  // Kept in step for a downgrade: firmware before schema 19 reads only this.
+  c.largeNames = c.s19.largerText;
   c.switchWaitSeconds = boundedArg(server_, "switchWait", c.switchWaitSeconds, 0,
                                    SWITCH_WAIT_NEVER);
   // ConfigStore::validate() has the final word on all four; these bounds only
@@ -5820,23 +5828,72 @@ String Connectivity::helpScreens() const {
   }
 
   // A running Pomodoro: renderTimer()'s ring, the name at 58 in the activity
-  // colour, the digits at 88, and the two instruction rows at 172 and 188.
+  // colour, the digits at 88, the kind at 136 and the two instruction rows at
+  // 156 and 172 - a row higher than they were, to keep 12 px from the ring.
   out += helpScreen(
       "A running timer", "The ring fills towards the target. Tap to pause.",
       disc + ink + "'/>" + sRing(0.62f, accent, trackInk) +
           sEyebrow(name, 58, accent) +
           sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5") +
-          sMeta("Tap to pause", 172, mutedInk) +
-          sMeta("hold for menu", 188, mutedInk));
+          sEyebrow("Pomodoro", 136, mutedInk) +
+          sMeta("Tap to pause", 156, mutedInk) +
+          sMeta("hold for menu", 172, mutedInk));
 
-  // The large-name option: the same face with the name in the body face at
-  // 50, fitted to 130 px, where renderTimer() sets it.
-  if (config_->data().largeNames) {
+  // Larger text: the same face as renderTimer() draws it with the setting on -
+  // the name in the body face at 54, fitted to 130 px, "Tap to pause" in the
+  // 12 pt face at 156, and "hold for menu" given up. Drawn whatever the
+  // setting, since this page is where an owner who needs it finds it.
+  {
+    String larger = disc;
+    larger += ink;
+    larger += "'/>";
+    larger += sRing(0.62f, accent, trackInk);
+    larger += sText(name, 54, S_BODY, 17, accent);
+    larger += sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5");
+    larger += sEyebrow("Pomodoro", 136, mutedInk);
+    larger += sText("Tap to pause", 156, S_BODY, 17, mutedInk);
     out += helpScreen(
-        "Large names", "Your setting: the name in a larger face, above the time.",
-        disc + ink + "'/>" + sRing(0.62f, accent, trackInk) +
-            sText(name, 50, S_BODY, 17, accent) +
-            sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5"));
+        "Larger text",
+        config_->data().s19.largerText
+            ? "Your setting. Notes and buttons on the glass use the larger "
+              "face, the name sits above the time, and where a screen has no "
+              "room for a second line it leaves it out. A hold still opens "
+              "the menu."
+            : "Turn on Larger text in Settings to set notes and buttons in "
+              "the larger face, with the name above the time. Where a screen "
+              "has no room for a second line it leaves it out.",
+        larger);
+  }
+
+  // Standby with the cell below 20%: drawBatteryMark() beside the status mark
+  // in the row at 26, the pair centred together - the dot steps to 110 and the
+  // battery sits at 131 - in the danger text both marks use. The outline is
+  // the two 1 px rectangles the device draws, as one 2 px stroke.
+  {
+    const String low = colourHex(theme().dangerText);
+    String battery = disc;
+    battery += calm;
+    battery += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
+    battery += calmHair;
+    battery += "' stroke-width='1.5'/><circle cx='110' cy='26' r='4' fill='";
+    battery += calmText;
+    battery += "'/><rect x='124' y='22' width='12' height='8' fill='none' stroke='";
+    battery += low;
+    battery += "' stroke-width='2'/><rect x='137' y='24' width='2' height='4' fill='";
+    battery += low;
+    battery += "'/><rect x='126' y='24' width='2' height='4' fill='";
+    battery += low;
+    battery += "'/>";
+    battery += sEyebrow("Wed 3 Sep", 40, calmMuted);
+    battery += sMeta("2h 15m focused today", 70, calmMuted);
+    battery += sText("16:40", 101, S_HERO, 34, calmText, "800", "-1.5");
+    battery += sMeta("3 day streak", 150, calmMuted);
+    battery += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+    out += helpScreen(
+        "Battery low",
+        "Below 20%, a small battery joins the connection mark at the top. The "
+        "menu's Battery entry says how long is left.",
+        battery);
   }
 
   // Standby after the battery closed a session: the reason in the streak's
@@ -5884,7 +5941,8 @@ String Connectivity::helpScreens() const {
   out += helpScreen("The face", "The same timer, showing the time put in. It blinks.", face);
 
   // The hand-over: the paused timer's own ring and digits, the countdown at
-  // 128, and the two pills renderTimer() draws under it at 148.
+  // 134 - 12 px under the digits - and the two pills renderTimer() draws
+  // under it at 152.
   // The owner's own words, so escaped - and so is the first side's name above,
   // which went into the page raw.
   const String switchName =
@@ -5896,9 +5954,9 @@ String Connectivity::helpScreens() const {
       handedOverText(),
       disc + ink + "'/>" + sRing(0.34f, accent, trackInk) + sEyebrow(name, 58, accent) +
           sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5") +
-          sMeta(switchName + " in 3", 128, mutedInk) +
-          sPill(52, 148, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK)) +
-          sPill(124, 148, 64, 32, "Start", paper, ink, ""));
+          sMeta(switchName + " in 3", 134, mutedInk) +
+          sPill(52, 152, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK)) +
+          sPill(124, 152, 64, 32, "Start", paper, ink, ""));
 
   // Pomodoro complete: the ring solid on a still ink ground, and the cycle
   // dots in the eyebrow's row at renderCompletion()'s own geometry - two of
@@ -5931,7 +5989,7 @@ String Connectivity::helpScreens() const {
         }
       }
     } else {
-      complete += sEyebrow("Pomodoro", 46, accent);
+      complete += sEyebrow("Pomodoro", 50, accent);
     }
   }
   complete += sText("Complete", 68, S_TITLE, 25, onInk, "800", "-1");
@@ -5988,7 +6046,7 @@ String Connectivity::helpScreens() const {
   // the custom pill under them, carrying the owner's own preset minutes.
   const DeviceConfig& c = config_->data();
   String breaks = disc + calm + "'/>" + sRing(0.0f, mint, trackCalm) +
-                  sEyebrow("Minutes", 52, calmMuted);
+                  sEyebrow("Minutes", 54, calmMuted);
   static const int PX[4] = {38, 124, 38, 124};
   static const int PY[4] = {70, 70, 114, 114};
   for (uint8_t i = 0; i < 4; ++i) {
@@ -6005,7 +6063,7 @@ String Connectivity::helpScreens() const {
     uint16_t owed[4];
     breakChoices(c.breakPresets, true, c.longBreakMinutes, owed);
     String longBreaks = disc + calm + "'/>" + sRing(0.0f, mint, trackCalm) +
-                        sEyebrow("Long break", 52, calmMuted);
+                        sEyebrow("Long break", 54, calmMuted);
     longBreaks += sPill(PX[0], PY[0], 78, 38, String(owed[0]), primFill, primInk, "");
     for (uint8_t i = 1; i < 4; ++i) {
       longBreaks += sPill(PX[i], PY[i], 78, 38, String(owed[i]), mint, ink, "");
@@ -6655,9 +6713,12 @@ void Connectivity::handleHelp() {
     faqEnd();
   }
   faq("", "What does the battery mark mean?");
-  tail += "Below 20% a mark appears on the standby face and a running timer reads "
-          "<b>Battery low</b>. Near empty, the cube saves and ends the session "
-          "itself, and will not start another until it is charging.";
+  tail += "Below 20% a small battery appears beside the connection mark at the "
+          "top of the standby face, and a running timer reads <b>Battery "
+          "low</b>. The menu's <b>Battery</b> entry leads with the time left "
+          "once the cube has an estimate. Near empty, the cube saves and ends "
+          "the session itself, and will not start another until it is "
+          "charging.";
   faqEnd();
   faq("", "What happens to a timer if the cube restarts?");
   tail += "It is saved as stopped early at its last note. The cube notes a running "

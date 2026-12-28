@@ -130,7 +130,11 @@ differs by what can honestly be pressed:
 
 Inside the ring a pair of pills has 156 px, which is why the danger answer is
 **End** rather than **End timer**: the longer label fitted only by running into
-its own end caps. The row sits at 128 and the pills at 148, 32 px tall.
+its own end caps. The row sits at 134, 12 px under the digits (§6), and the
+pills at 152, 32 px tall. Under larger text (§8) the pills drop to 158 and
+28 px and each is as wide as its 12 pt label needs; **Resume** keeps its 9 pt
+label there, because beside **End** the row has 152 px and the pair would need
+166.
 
 `renderMoving()` keeps the paper ground and is now only the empty face — the
 cube with nothing to lose, waiting to be told what to track. A screen with a
@@ -442,6 +446,25 @@ whatever falls outside it without warning. So:
 - No rectangular layouts reaching into the corners.
 - `python scripts/check_layout.py` after moving anything on screen.
 
+Fitting is the floor, not the rule. A line that fits with a pixel to spare
+still reads as clipped when it runs against the ring, and a caption pressed
+against the digits reads as part of them. So `check_layout.py` holds two
+minimum gaps as well, both `T_SPACE_3` (12 px):
+
+| gap | measured from | to |
+|---|---|---|
+| text to ring | the farthest corner of the line's ink | `T_RING_INNER` (106) |
+| anything to the digits | the edge of any line or pill | the timer or clock digits on the same screen |
+
+The running face's rows moved to meet them: the kind eyebrow, *Tap to pause*
+and *hold for menu* went from 148, 172 and 188 to 136, 156 and 172 - at the
+old rows the gesture hint came within 7 px of the ring - and the paused face's
+line, which carries the hand-over count (*Writing in 3*), went from 128 to 134,
+6 px under the digits to 12. The timer-ended face, the face view's figure and
+two eyebrows moved for the same rule. The gap to the digits is checked within
+one render function, which is one screen; the script reads both of a
+ternary's rows, so the countdown's step-down to the title face is measured too.
+
 A filling ring means progress towards a target, and a solid one means the target
 was reached — so a timer with no target may not draw one. This is why the
 dashboard's daily targets are rings rather than bars: the rule already exists,
@@ -478,6 +501,10 @@ A press is acknowledged at once: the pill under it is redrawn in its opposite
 register (filled to hairline, hairline or accent to filled) and blitted before
 the lift. The cube has no sound and no vibration, so without it a press looked
 exactly like a press that missed.
+
+Larger text (§8) moves pills, and the targets move with them: the rectangle a
+press is tested against is the one `drawPill()` painted, in whichever size, so
+no threshold has to be kept in step with the setting.
 
 Every pill keeps a third of its height clear on each side of its label.
 `check_layout.py` fails a pill that does not. The old rule allowed 4 px, which
@@ -522,7 +549,36 @@ on every row a clock is drawn. A date in either order uses the same
 characters, so *Wed 30 Sep* and *Wed Sep 30* fit the same rows.
 
 Headers are generated with `scripts/fontconvert.py` and checked with
-`scripts/verify_gfxfont.py`; a generated header is never hand-edited. The eyebrow's
+`scripts/verify_gfxfont.py`; a generated header is never hand-edited.
+
+**Larger text** (Settings, off by default) moves metadata and pill labels from
+the 9 pt faces to the 12 pt one, and sets the running timer's name in the body
+face at 54, fitted to 130 px, above the digits - the setting *Large names* was
+on its own, and it folds into this one. Eyebrows keep their face: they trim
+themselves to the row and only label what is already visible. There is no
+12 pt regular, so metadata takes the bold face; a fifth face for one setting
+would cost flash for a difference the panel barely shows at that size.
+
+Nothing shrinks to make room. A screen that cannot hold its rows at 12 pt gives
+up its secondary row - *hold for menu*, *or tap to go again*, the day's figure
+above the clock - and a primary line too wide for the circle at 12 pt takes a
+shorter wording: *Turn to a side* for *Turn to another side*, *Pull for clock*
+for *Pull down for clock*, *Unknown network* for *No known network here*,
+*00:00:00 saved* for *will be saved*. One line does not grow at all: the setup
+network's name under the menu's **Wi-Fi status**, which needs 228 px at 12 pt
+where the ring leaves 166, and which can be neither given up nor reworded
+because it is typed into a phone (`Text::MetaStandard`). Pills are
+re-sized where the circle has room; a label whose pill still cannot hold the
+12 pt face with a third of its height clear each side keeps the 9 pt one
+(`pillFont()`), and `check_layout.py` lists every such label - today only
+**Resume** beside **End** on the paused face and **Keep +Nm** beside **+5** on
+the completion face.
+
+In code a layout says how it differs between the sizes at the call site:
+`sized(standard, larger)` for a row, a rectangle or a wording, and
+`centredSecondary()` / `centredLarger()` for a row drawn in only one of them.
+`check_layout.py` reads both layouts out of the same lines and checks every
+screen in both sizes. The eyebrow's
 `letter-spacing:.14em` is applied per character, since GFXfont rendering has no
 tracking control.
 
@@ -644,6 +700,12 @@ reports a tap on first contact and a hold on a later report of the same finger,
 so a long press reaching for the menu raised the start question on the way and
 the menu had to withdraw it. A named target and inert space around it is how a
 screen carries both a tap and a hold without either standing in for the other.
+Under larger text the face keeps one figure. *24h 59m focused today* needs
+256 px at 12 pt, wider than any row of the circle, so the figure above the
+clock is the row given up; the day's work moves below the clock in a shorter
+wording, *2h 15m today*, in place of the streak. **Start session** becomes
+**Start**, in the glance chip's larger 120 px rectangle.
+
 The rows the two figures keep are unchanged; the caution mark below moved from
 204 to 212 to clear a control 28 px deep, which also brings it nearer to a true
 mirror of the status dot - 92 px below the centre against the dot's 94 above -
@@ -657,8 +719,20 @@ the same date, the same clock, the same two figures in the same rows. The face
 still reads as standby from across the desk, and the count is a footnote to it
 rather than a second hero.
 
-One mark may join them, and it is the only thing on this face drawn in the
-danger register: a 22 px caution triangle below the button, opposite the
+A battery mark joins the status mark once the cell is below 20% (A50). It is
+drawn the way the status mark is - a small shape in the danger register, 2 px
+of stroke and 10 px tall, its meaning carried by its outline - and it sits
+beside the status mark in the row at 26, the pair centred together, so the
+face gains no row. Strictly below 20 rather than at it: a mark that appeared at
+exactly 20% would arrive with the first reading under a fresh charge's long
+plateau, hours before it mattered. It stays on the dim face, because a cube
+left overnight on 1% is the one most likely to be flat by morning, and the
+words are in the menu, whose **Battery** entry leads with the time left once
+there is an estimate (*About 3 hours / 64%*) and with the percentage when there
+is none (*64% / Charging*).
+
+One mark may join them below, and it is the only other thing on this face
+drawn in the danger register: a 22 px caution triangle below the button, opposite the
 status dot at the top. It appears once the store has reached its limit, where
 the oldest sessions start being deleted to make room for new ones, and it stays
 - because that state is permanent once reached. That is exactly why it is a
@@ -813,17 +887,27 @@ their own.
 The three rows inside are the layout the menu has always had — the name at 96,
 its value at 124 — with one change forced by the band: *Hold to exit* moves from
 196 to 184, because inside r 92 the old row is 52 px wide and the line needs 90.
-Wrapped values drop from a 200 px budget to 170, which is what the second line
-at y 142 can hold. *Hold to exit* has since become a **Close** pill, 64 by 28
+Wrapped values drop from a 200 px budget to 168, which is what the second line
+at y 142 can hold with a descender. *Hold to exit* has since become a **Close** pill, 64 by 28
 at (88, 176), hairline: a press for anyone who cannot hold.
 
 The completion face moved up (the cycle dots in the eyebrow's row at
-`CYCLE_DOT_Y` 58, or the eyebrow at 46 with long breaks off, *Complete* 68,
+`CYCLE_DOT_Y` 58, or the eyebrow at 50 with long breaks off, *Complete* 68,
 primary 106 at 32 px, lower row 144 at 30 px) so the lower row, ending 54 px
 below the centre, holds **+5** (44 px) and **Keep +Nm** (114 px) side by side
 once Keep is offered. Gentle start's face leads with **+10 minutes** (126 px)
-and puts the break in the lower row. The large-name option sets the running
-name in the body face at 50, fitted to 130 px.
+and puts the break in the lower row. Larger text (§8) sets the running name in
+the body face at 54, fitted to 130 px.
+
+Under larger text the menu keeps its three rows but changes what the lower two
+carry. The value takes the 12 pt face and wraps to a second line at 146, 158 px
+wide, which is what the ring leaves there; the hint row at 162 is given up,
+because no hint fits it at 12 pt. The one hint that cannot go unsaid is the
+armed state of a double-tap entry - the first tap otherwise changes nothing
+visible - so under larger text *Tap again to end*, *Tap again: restart* and
+*Tap again: offline* take the value row while the entry is armed. **Close**
+widens to 78 px for its 12 pt label. No entry is added for the gestures: they
+are taught on `/help` and the printed card, not in the ring.
 
 ### 15. Never interrupt a running timer
 
