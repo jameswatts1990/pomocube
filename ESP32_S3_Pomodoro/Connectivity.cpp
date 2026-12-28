@@ -8917,7 +8917,11 @@ void Connectivity::handleControl() {
     body += ",\"side\":";
     body += side;
   }
-  body += '}';
+  // The sentence as well, so a phone shortcut that shows "message" has
+  // something to show for a yes as it does for a no.
+  body += ",\"message\":\"";
+  body += remoteVerdictText(RemoteVerdict::Accept);
+  body += "\"}";
   server_.send(202, "application/json", body);
 }
 

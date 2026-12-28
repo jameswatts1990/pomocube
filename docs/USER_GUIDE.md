@@ -792,6 +792,159 @@ as for anyone who finds starting hard every day.
   shown on Device, and is replaced by **Regenerate PIN and setup password**
   but not by **New PIN only**.
 
+### Recipes
+
+Worked examples for each thing the cube answers. In each one, put in your own
+values:
+
+- **The address.** `pomocube.local` works on most computers. A phone, Home
+  Assistant or a router that does not resolve `.local` names needs the numeric
+  address shown on **Device** (for example `192.168.1.50`). Give the cube a
+  fixed address in your router if you rely on it.
+- **The control token**, under **Automation** on Device. It can start and stop
+  timers, so keep it as you would the PIN.
+- **The focus token**, the part after `token=` in the link on **Set up focus**.
+  It can only read.
+
+**Each control command, with curl.**
+
+```bash
+curl -X POST -H "X-Pomo-Token: CONTROL_TOKEN" -d action=start -d side=1 http://pomocube.local/control
+```
+
+```bash
+curl -X POST -H "X-Pomo-Token: CONTROL_TOKEN" -d action=pause http://pomocube.local/control
+```
+
+```bash
+curl -X POST -H "X-Pomo-Token: CONTROL_TOKEN" -d action=resume http://pomocube.local/control
+```
+
+```bash
+curl -X POST -H "X-Pomo-Token: CONTROL_TOKEN" -d action=end http://pomocube.local/control
+```
+
+A command the cube will carry out answers `202` with
+`{"accepted":"start","side":1,"message":"Done."}` (or
+`{"accepted":"pause","message":"Done."}` and so on), and the glass acts within
+a moment. One
+it will not carry out answers `409` and says why, for example
+`{"refused":"start","reason":"other-face","message":"The cube is resting on
+another side. Turn it, or start that side.","resting":3}`. A wrong token
+answers `401`. Nothing refused is kept for later, so a script that gets a 409
+should tell you rather than retry in a loop.
+
+**Reading the cube, with curl.**
+
+```bash
+curl "http://pomocube.local/focus.json?token=FOCUS_TOKEN"
+```
+
+```bash
+curl "http://pomocube.local/summary.json?token=FOCUS_TOKEN"
+```
+
+`focus.json` is what is happening now - the phase, the activity, whether a
+work timer is running - and costs the cube almost nothing to answer.
+`summary.json` is the day's and the week's totals. Each answer reads the whole
+history, as the standby face does, so ask for it every few minutes, not every
+few seconds.
+
+**Home Assistant: sensors.** In `configuration.yaml`, with the cube's numeric
+address:
+
+```yaml
+rest:
+  - resource: "http://192.168.1.50/summary.json?token=FOCUS_TOKEN"
+    scan_interval: 300
+    sensor:
+      - name: "Focused today"
+        value_template: "{{ value_json.todayMinutes }}"
+        unit_of_measurement: "min"
+      - name: "Focused this week"
+        value_template: "{{ value_json.weekMinutes }}"
+        unit_of_measurement: "min"
+      - name: "Focus streak"
+        value_template: "{{ value_json.streakDays }}"
+        unit_of_measurement: "days"
+  - resource: "http://192.168.1.50/focus.json?token=FOCUS_TOKEN"
+    scan_interval: 30
+    sensor:
+      - name: "Pomocube phase"
+        value_template: "{{ value_json.phase }}"
+      - name: "Pomocube activity"
+        value_template: "{{ value_json.activity }}"
+```
+
+For a sensor per side, read `value_json.sides[0].todaySeconds` (side 1) to
+`value_json.sides[3]` (side 4).
+
+**Home Assistant: buttons.** A `rest_command` per command, with the token in
+`secrets.yaml` as `pomocube_control: "your control token"`:
+
+```yaml
+rest_command:
+  pomocube_start_side_1:
+    url: "http://192.168.1.50/control"
+    method: POST
+    headers:
+      X-Pomo-Token: !secret pomocube_control
+    content_type: "application/x-www-form-urlencoded"
+    payload: "action=start&side=1"
+  pomocube_end:
+    url: "http://192.168.1.50/control"
+    method: POST
+    headers:
+      X-Pomo-Token: !secret pomocube_control
+    content_type: "application/x-www-form-urlencoded"
+    payload: "action=end"
+```
+
+Call `rest_command.pomocube_end` from a dashboard button, an automation or a
+voice assistant; `pause` and `resume` follow the same pattern.
+
+**Home Assistant: react to every change.** Rather than polling `focus.json`,
+let the cube tell Home Assistant. Put
+`http://192.168.1.20:8123/api/webhook/pomocube-phase` (Home Assistant's own
+address) in the webhook field on Device, and:
+
+```yaml
+automation:
+  - alias: "Desk lamp follows the cube"
+    triggers:
+      - trigger: webhook
+        webhook_id: pomocube-phase
+        allowed_methods: [POST]
+        local_only: true
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.desk
+        data:
+          color_name: "{{ 'red' if trigger.json.phase == 'running' else 'green' }}"
+```
+
+If your Home Assistant answers only on `https://`, run the relay above and put
+the relay's address in the webhook field instead.
+
+**A phone shortcut that ends the session.** On an iPhone, in Shortcuts, make a
+new shortcut with these actions:
+
+1. **Get Contents of URL**, with the URL `http://192.168.1.50/control`. Open
+   **Show More** and set **Method** to **POST**. Add a header named
+   `X-Pomo-Token` whose value is the control token. Set **Request Body** to
+   **Form**, with one field: `action`, value `end`.
+2. **Get Dictionary Value**: get the value for `message` in the contents of
+   the URL.
+3. **Show Notification** with the dictionary value.
+
+The notification is the cube's own sentence: "Done." when it worked, or the
+reason when it did not, such as "No session is open."
+For a start shortcut, use two form fields, `action` = `start` and `side` = the
+side's number. Add the shortcut to the Home Screen, or say its name to Siri. On
+Android, an app that sends HTTP requests from a home-screen shortcut (HTTP
+Shortcuts, Tasker) takes the same method, header and form fields.
+
 ### Carrying the cube
 
 The cube has no travel mode to remember: it notices it is being carried.
