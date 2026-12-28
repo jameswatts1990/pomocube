@@ -28,6 +28,9 @@ class AppController {
     uint32_t targetMs = 0;
     uint32_t trackedMs = 0;
     time_t startTimestamp = 0;
+    // millis() at the start, so a start stamped before the clock was known
+    // can be worked out once it is. See updateClockWatch().
+    uint32_t startedAtMs = 0;
     // A Pomodoro started from a side, rather than a +5 extension or a break:
     // only these count towards the long break.
     bool countsToCycle = false;
@@ -120,6 +123,13 @@ class AppController {
   // timer.
   uint32_t idleGuardSinceMs_ = 0;
   time_t idleGuardSeenWall_ = 0;
+  // The wall clock as last seen on the loop, for updateClockWatch().
+  int64_t clockSeenEpoch_ = 0;
+  uint32_t clockSeenAt_ = 0;
+  void updateClockWatch(uint32_t now);
+  // How long the first onboarding page waits for touch before showing the
+  // setup password without a press.
+  static constexpr uint32_t BOOT_TOUCH_GRACE_MS = 8000;
   // Seconds finishSession() takes off the record's end stamp, once. Set only
   // by an idle close, so the record ends when the owner was last seen and its
   // start plus duration agrees with its end.

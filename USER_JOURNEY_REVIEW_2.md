@@ -499,17 +499,17 @@ yet compiled or run on a board),
 | 2 | **Honest idle time.** "Still on?" shows when the owner was last seen; End, and an unanswered question, close the timer at the last touch or movement rather than at the question. The record's end time is the last-seen time, so start plus duration agrees with it. Corrects the misleading comment in `applyHabitDefaults`. Fixes I1, I3. The unconfirmed mark on an unanswered close was built with item 4 in batch B. | feature | 2 | 0 | 3 | 2 | 1 | S | M | A | done |
 | 3 | **Overtime outlives the timeout.** On the completion face the session inactivity timeout does not fire before the overtime cap; Keep resets the inactivity clock; Keep files whole minutes, so the pill and the record agree, and the remainder carries into the next count; a press in the first second after "+5 minutes" turns into Keep is ignored. Fixes O1, O2, O3. Not done: "+5 minutes" stays hidden once Keep is offered (it returns for a minute after each Keep). | feature | 1 | 1 | 2 | 3 | 1 | M | M | A | partial |
 | 4 | **Accountant-ready export.** Exact minutes plus four-place hours. A work-only CSV, and a per-day per-activity summary. An offset column and a BOM. Extensions not counted as Pomodoros. Statuses `kept` and `ended` instead of `interrupted` for owner choices. An `unconfirmed` mark for idle-closed timers (item 2). Charts keyed by name and side. Fixes D1 to D4, D8, D10. | feature | 2 | 1 | 3 | 1 | 1 | M | L | B | done |
-| 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | todo |
+| 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | done |
 | 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | todo |
-| 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | todo |
+| 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | partial |
 | 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | todo |
 | 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | todo |
-| 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | todo |
+| 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | done |
 | 11 | **Gentle start.** A side setting that starts at 10 minutes and offers +10 instead of a break. | feature | 0 | 1 | 0 | 3 | 0 | M | L | D | todo |
 | 12 | **Storage honesty.** The storage mark offers "export now" and the date of the last export. After a trim, the menu says how far back history goes. Fixes D12, D13. | fix | 1 | 1 | 2 | 1 | 1 | S | L | B | done |
 | 13 | **Battery honesty.** Say why a session closed. Refuse a new session at critical. Make the sag reseed load-aware. Fixes B1 and the ageing-cell risk. | fix | 1 | 1 | 1 | 1 | 1 | S | M | D | todo |
 | 14 | **History off the render path.** A small daily summary index, so standby and the dashboard do not scan the whole store. Measure first. | feature | 1 | 1 | 1 | 1 | 1 | M | M | B | partial |
-| 15 | **Unique cube names.** `POMO-CUBE-XXXX` and `pomocube-xxxx.local`, keeping the old name as an alias for one release. Fixes N5. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | todo |
+| 15 | **Unique cube names.** `POMO-CUBE-XXXX` and `pomocube-xxxx.local`, keeping the old name as an alias for one release. Fixes N5. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | done |
 | 16 | **HTTPS webhook with a shared secret**, so Slack, Teams and cloud automations work without a relay. | feature | 2 | 0 | 0 | 0 | 2 | L | M | E | todo |
 | 17 | **Night-owl days.** Split a timer's minutes across midnight for today and the streak. Keep past days where they fell when the owner changes time zone, by storing the offset with each record. Fixes D11 and the re-bucketing gap. | feature | 0 | 2 | 1 | 1 | 0 | M | M | B | done |
 | 18 | **A cube for a desk, not a person.** Per-person profiles on one cube for households and hot desks. Fixes P4. | direction | 0 | 1 | 0 | 0 | 2 | L | H | — | todo |
@@ -555,7 +555,7 @@ Every batch ends with the `CLAUDE.md` verification suite; Arduino CLI was not
 installed on the machine used for this pass, so nothing here has been
 compiled. Batch A has not been compiled or run on a board either.
 
-**Batch A, as built (uncommitted at the end of this pass).**
+**Batch A, as built (on `main`).**
 - *Item 1.* `AppController::livePhase()` returns `asking` while "Still on?"
   stands (opening the menu answers the question, so the menu never stands
   over it). The webhook now remembers the phase it last *delivered* (a 2xx),
@@ -604,7 +604,7 @@ compiled. Batch A has not been compiled or run on a board either.
   the new "Still on?" line at 13 px; that the one-second guard does not
   swallow a deliberate Keep.
 
-**Batch B, as built (committed on its own branch, not pushed).** Record
+**Batch B, as built (on `main`).** Record
 format version 3 (`HISTORY_RECORD_VERSION` in `CoreLogic.h`); every reader
 still takes versions 1 and 2, and the CRC covers the new fields as before.
 - *Item 4.* Activity lines gain `tz` (minutes east of UTC), mode `extension`
@@ -680,9 +680,91 @@ still takes versions 1 and 2, and the CRC covers the new fields as before.
   count unchanged; the checkpoint retry under a failing NVS write is hard to
   provoke and is covered by the boot check.
 
-**Next, in order.** Batch B (item 4 leads it) and batch C (item 5 leads it)
-touch different functions and can run as two sessions in parallel. Batch D
-waits for A to be committed, because both edit `AppController.cpp`.
+**Batch C, as built (on `main`).**
+Not compiled (no Arduino CLI on this machine) and not run on a board.
+- *Item 5.* The zone table moved to `CoreLogic.h` (`TIMEZONE_CHOICES`, now
+  with browser zone names) and is host-tested through `posixZoneOffsets()`:
+  the Mexico City and Azores assertions failed against the old table and pass
+  now. Mexico City is `CST6`, the Azores `<-01>1<+00>,M3.5.0/0,M10.5.0/1`, and
+  fourteen zones were added (half- and quarter-hour ones, Bogotá, Caracas,
+  Lagos, Pago Pago, Tonga, Adelaide, Darwin). Almaty moved to UTC+5 (Kazakhstan,
+  2024). Cairo and Jerusalem are left out: tzdata's rules need hours past 24,
+  which newlib is not documented to parse. `Connectivity::installTimezone()`
+  runs at boot and whenever the zone is saved (D5). Setup step 2 preselects the
+  browser's zone by IANA name, then by January/July offsets, while the factory
+  zone (`FACTORY_TIMEZONE`) is still saved (U6). `/clock` decides through
+  `browserClockVerdict()` (host-tested): a browser may correct a browser-set
+  clock by two minutes or more, never an NTP one; an SNTP sync callback records
+  the source, and a clock carried in the RTC over a soft restart counts as
+  browser-set (D6). Every page offers the browser clock until NTP answers.
+  `AppController::updateClockWatch()` back-fills open starts (timer, session,
+  overtime, the idle guard's last-seen) from millis when the clock arrives and
+  shifts them when it steps, through `clockStepSeconds()`/`backfilledStart()`
+  (host-tested) (D7). Each attempt tries both networks,
+  `stationCandidate()` (N3); back-off retries at once when the cube is set down
+  after moving, at most once a minute, `settledRetryDue()`, fed by
+  `Connectivity::noteMotion()`. Network changes on Device are tried before they
+  replace anything (`beginChangeTrial()`, a page that polls
+  `/setup/network-check`), with the old network rejoined on failure and the
+  reason shown above the form (N4). Device and the menu show why the cube is
+  offline, `disconnectCause()` (N6). Offline mode applies whenever setup is
+  complete (N1). Setup copy and the second-network copy are corrected (N7).
+  Setup saved names the `.local` name, the trial's IP and the PIN, and warns of
+  the second sign-in (U5).
+- *Item 7.* README gains the installer section and a card for the box, but the
+  installer address is a placeholder: this checkout has no GitHub remote, so
+  the Pages URL cannot be known here. Fill it in (U1, still open). The installer
+  and README now say the port is a CH343 serial port, per Waveshare's wiki
+  ("uses the CH343P chip to convert USB to UART", GPIO43/44). The OS device
+  names given for it are the CH343's usual ones and are not on Waveshare's
+  pages (U2). The glass shows the setup password without a press if touch is
+  not ready after eight seconds, and the copy says "tap Continue" (U3). Wi-Fi
+  status takes two presses to turn offline mode on (U4). U5 is under item 5.
+- *Item 10.* `/help` has a "Wi-Fi and time" section with a campus card carrying
+  this cube's MAC; README has "University and office networks". The MAC is its
+  own card on Device and sits under the reason on the glass's Wi-Fi status,
+  without colons (the colon form is too wide for the row).
+- *Item 15.* `POMO-CUBE-XXXX` and `pomocube-xxxx` from the last two MAC bytes
+  (`cubeNameSuffix()` and friends, host-tested), used for the AP, DHCP and
+  mDNS; every page uses `Connectivity::hostname()`. `pomocube.local` is added
+  as an mDNS alias through ESP-IDF's `mdns_delegate_hostname_add()`, the API
+  this change is least sure compiles; Device notes the alias. Remove it in the
+  release after the one that ships this (`FirmwareInfo.h` says so).
+- *Left over.* (a) The installer URL (U1). (b) The focus extension's options
+  page and README still show `pomocube.local`; they work through the alias, but
+  should change in batch E before the alias goes. (c) The firmware version was
+  not bumped; the alias's "one release" starts with whichever release ships
+  this. (d) `PRODUCT_GUIDELINES.md` and `DESIGN.md` were edited in place in the
+  main checkout (local-only files).
+- *Needs a board.* That `sntp_set_time_sync_notification_cb()` still fires
+  after Arduino's `configTzTime()` (if it does not, browsers keep offering the
+  clock - harmless); the alias resolving; a change trial on a live connection,
+  including the page surviving the cube stepping away; the settled retry; the
+  help page's heap with the new section.
+- *Verification.* Host tests, `release_metadata_test.py`, `check_layout.py`,
+  `check_theme.py`, `check_web_shell.py`, `check_partitions.py` and
+  `verify_gfxfont.py` pass.
+
+**Merged.** Batches A, B and C are on `main`. B and C met only in
+`CoreLogic.h`, `tests/core_logic_test.cpp` and this file, where each added
+its own block at the same place; both blocks were kept. The host tests and
+the script suite pass on the merge. None of it has been compiled.
+
+**Next, in order.**
+1. Compile `main` with the FQBN and flags in `.github/workflows/verify.yml`,
+   then run the three batches' "needs a board" lists. Of everything merged,
+   the mDNS alias call from batch C is the line most likely not to compile.
+2. Batch D (items 6, 8, 11 and 13) and batch E (items 9, 16 and 20) can run
+   in parallel. They share only `AppController.cpp`, and in different
+   functions: D takes turn-to-start, the break selector, render functions,
+   the battery guard and the menu's look; E takes `applyRemoteCommand` and the
+   menu timeout. Whichever lands second merges carefully around `updatePower`
+   and the menu.
+3. Left over from A to C: "+5 minutes" alongside Keep (item 3); the daily
+   index (item 14, after the scan has been timed on a board); the installer
+   URL placeholder (item 7, needs the GitHub Pages address); the extension
+   copy that still names `pomocube.local` (do it in batch E); and a version
+   bump for the release that ships all of this.
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,

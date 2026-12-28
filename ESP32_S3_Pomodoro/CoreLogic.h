@@ -2917,3 +2917,406 @@ inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
   }
   storageMenuText(percent, trimmed, out, size);
 }
+
+// ---------------------------------------------------------------------------
+// Time zones
+// ---------------------------------------------------------------------------
+// Human-readable zones over the POSIX TZ strings configTzTime() and tzset()
+// need. Labels carry the standard-time offset - the daylight-saving rules in
+// the value move the clock on their own - and name cities rather than the
+// abbreviations, because "UTC+1 · Paris, Berlin" is answerable at setup while
+// "CET-1CEST,M3.5.0,M10.5.0/3" is not. Anything outside the list is still
+// reachable through the custom option, which takes a raw POSIX string.
+//
+// Here rather than in Connectivity.cpp so the host tests can hold the table to
+// the rules it claims: Mexico City was once listed under US daylight saving,
+// which it abolished in 2022, and the Azores were given none at all.
+//
+// `iana` lists the browser zone names (Intl's timeZone) each entry stands for,
+// space-separated, so first-time setup can preselect the owner's zone. Only
+// zones whose rules newlib can express are listed: tzdata's strings for Cairo
+// and Jerusalem use transition hours past 24, which newlib's tzset() is not
+// documented to accept, so those zones go through the custom option.
+struct TimezoneChoice {
+  const char* label;
+  const char* posix;
+  const char* iana;
+};
+constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
+    {"UTC-11 · Pago Pago, Niue (SST)", "SST11",
+     "Pacific/Pago_Pago Pacific/Midway Pacific/Niue"},
+    {"UTC-10 · Honolulu (HST)", "HST10", "Pacific/Honolulu"},
+    {"UTC-9 · Anchorage (AKST/AKDT)", "AKST9AKDT,M3.2.0,M11.1.0",
+     "America/Anchorage America/Juneau America/Sitka America/Nome"},
+    {"UTC-8 · Los Angeles, Vancouver (PST/PDT)", "PST8PDT,M3.2.0,M11.1.0",
+     "America/Los_Angeles America/Vancouver America/Tijuana"},
+    {"UTC-7 · Denver, Calgary (MST/MDT)", "MST7MDT,M3.2.0,M11.1.0",
+     "America/Denver America/Edmonton America/Boise"},
+    {"UTC-7 · Phoenix (MST, no daylight saving)", "MST7",
+     "America/Phoenix America/Hermosillo"},
+    {"UTC-6 · Chicago, Winnipeg (CST/CDT)", "CST6CDT,M3.2.0,M11.1.0",
+     "America/Chicago America/Winnipeg"},
+    {"UTC-6 · Mexico City, Guatemala (CST, no daylight saving)", "CST6",
+     "America/Mexico_City America/Monterrey America/Guatemala "
+     "America/Costa_Rica America/El_Salvador America/Regina"},
+    {"UTC-5 · New York, Toronto (EST/EDT)", "EST5EDT,M3.2.0,M11.1.0",
+     "America/New_York America/Toronto America/Detroit"},
+    {"UTC-5 · Bogotá, Lima, Panama (no daylight saving)", "<-05>5",
+     "America/Bogota America/Lima America/Guayaquil America/Panama "
+     "America/Cancun America/Jamaica"},
+    {"UTC-4 · Halifax (AST/ADT)", "AST4ADT,M3.2.0,M11.1.0",
+     "America/Halifax Atlantic/Bermuda"},
+    {"UTC-4 · Caracas, La Paz, Puerto Rico", "<-04>4",
+     "America/Caracas America/La_Paz America/Puerto_Rico "
+     "America/Santo_Domingo America/Manaus"},
+    {"UTC-3:30 · St John's (NST/NDT)", "NST3:30NDT,M3.2.0,M11.1.0",
+     "America/St_Johns"},
+    {"UTC-3 · São Paulo, Buenos Aires", "<-03>3",
+     "America/Sao_Paulo America/Argentina/Buenos_Aires America/Montevideo"},
+    {"UTC-1 · Cape Verde (no daylight saving)", "<-01>1",
+     "Atlantic/Cape_Verde"},
+    {"UTC-1 · Azores", "<-01>1<+00>,M3.5.0/0,M10.5.0/1", "Atlantic/Azores"},
+    {"UTC+0 · London, Dublin, Lisbon (GMT/BST)", "GMT0BST,M3.5.0/1,M10.5.0",
+     "Europe/London Europe/Dublin Europe/Lisbon Atlantic/Madeira "
+     "Atlantic/Canary Atlantic/Faroe Europe/Jersey Europe/Guernsey "
+     "Europe/Isle_of_Man"},
+    {"UTC+0 · UTC (no daylight saving)", "UTC0",
+     "UTC Etc/UTC Africa/Abidjan Africa/Accra Atlantic/Reykjavik"},
+    {"UTC+1 · Paris, Berlin, Madrid, Rome (CET/CEST)",
+     "CET-1CEST,M3.5.0,M10.5.0/3",
+     "Europe/Paris Europe/Berlin Europe/Madrid Europe/Rome Europe/Amsterdam "
+     "Europe/Brussels Europe/Vienna Europe/Zurich Europe/Stockholm "
+     "Europe/Oslo Europe/Copenhagen Europe/Warsaw Europe/Prague "
+     "Europe/Budapest"},
+    {"UTC+1 · Lagos, Algiers, Tunis (no daylight saving)", "WAT-1",
+     "Africa/Lagos Africa/Algiers Africa/Tunis Africa/Kinshasa"},
+    {"UTC+2 · Athens, Helsinki, Kyiv (EET/EEST)",
+     "EET-2EEST,M3.5.0/3,M10.5.0/4",
+     "Europe/Athens Europe/Helsinki Europe/Kyiv Europe/Kiev Europe/Bucharest "
+     "Europe/Sofia Europe/Riga Europe/Tallinn Europe/Vilnius"},
+    {"UTC+2 · Johannesburg (SAST)", "SAST-2",
+     "Africa/Johannesburg Africa/Harare Africa/Maputo"},
+    {"UTC+3 · Istanbul, Moscow, Nairobi", "<+03>-3",
+     "Europe/Istanbul Europe/Moscow Africa/Nairobi Asia/Riyadh Asia/Baghdad "
+     "Asia/Qatar Europe/Minsk"},
+    {"UTC+3:30 · Tehran", "<+0330>-3:30", "Asia/Tehran"},
+    {"UTC+4 · Dubai, Abu Dhabi", "<+04>-4",
+     "Asia/Dubai Asia/Muscat Asia/Baku Asia/Tbilisi Asia/Yerevan"},
+    {"UTC+4:30 · Kabul", "<+0430>-4:30", "Asia/Kabul"},
+    {"UTC+5 · Karachi, Tashkent, Almaty", "<+05>-5",
+     "Asia/Karachi Asia/Tashkent Indian/Maldives Asia/Almaty"},
+    {"UTC+5:30 · Delhi, Mumbai, Colombo (IST)", "IST-5:30",
+     "Asia/Kolkata Asia/Calcutta Asia/Colombo"},
+    {"UTC+5:45 · Kathmandu", "<+0545>-5:45", "Asia/Kathmandu Asia/Katmandu"},
+    {"UTC+6 · Dhaka, Bishkek", "<+06>-6", "Asia/Dhaka Asia/Bishkek"},
+    {"UTC+6:30 · Yangon", "<+0630>-6:30", "Asia/Yangon Asia/Rangoon"},
+    {"UTC+7 · Bangkok, Jakarta, Hanoi", "<+07>-7",
+     "Asia/Bangkok Asia/Jakarta Asia/Ho_Chi_Minh Asia/Saigon"},
+    {"UTC+8 · Singapore, Hong Kong, Beijing, Perth", "<+08>-8",
+     "Asia/Singapore Asia/Hong_Kong Asia/Shanghai Asia/Taipei Asia/Manila "
+     "Asia/Kuala_Lumpur Australia/Perth"},
+    {"UTC+9 · Tokyo, Seoul", "<+09>-9", "Asia/Tokyo Asia/Seoul"},
+    {"UTC+9:30 · Darwin (ACST, no daylight saving)", "ACST-9:30",
+     "Australia/Darwin"},
+    {"UTC+9:30 · Adelaide (ACST/ACDT)", "ACST-9:30ACDT,M10.1.0,M4.1.0/3",
+     "Australia/Adelaide Australia/Broken_Hill"},
+    {"UTC+10 · Brisbane (AEST, no daylight saving)", "AEST-10",
+     "Australia/Brisbane Pacific/Guam Pacific/Port_Moresby"},
+    {"UTC+10 · Sydney, Melbourne (AEST/AEDT)", "AEST-10AEDT,M10.1.0,M4.1.0/3",
+     "Australia/Sydney Australia/Melbourne Australia/Canberra "
+     "Australia/Hobart"},
+    {"UTC+12 · Auckland (NZST/NZDT)", "NZST-12NZDT,M9.5.0,M4.1.0/3",
+     "Pacific/Auckland"},
+    {"UTC+13 · Tonga, Samoa (no daylight saving)", "<+13>-13",
+     "Pacific/Tongatapu Pacific/Apia Pacific/Fakaofo"},
+};
+// The zone a new cube starts in. First-time setup offers the browser's own
+// zone in its place while this is still what is saved.
+constexpr char FACTORY_TIMEZONE[] = "GMT0BST,M3.5.0/1,M10.5.0";
+constexpr size_t TIMEZONE_CHOICE_COUNT =
+    sizeof(TIMEZONE_CHOICES) / sizeof(TIMEZONE_CHOICES[0]);
+
+// What a POSIX TZ string says about the offsets, in minutes EAST of UTC - the
+// sign people say aloud. POSIX writes it the other way round (west positive),
+// which is why "CET-1" is an hour ahead. A string with a daylight name but no
+// explicit daylight offset is one hour ahead of standard, as POSIX specifies.
+struct ZoneOffsets {
+  bool valid = false;
+  bool daylight = false;
+  int16_t standardEast = 0;
+  int16_t daylightEast = 0;
+};
+
+namespace zone_detail {
+// Skips a zone abbreviation: three or more letters, or anything in <...>.
+inline const char* skipZoneName(const char* text) {
+  if (*text == '<') {
+    const char* close = strchr(text, '>');
+    return close ? close + 1 : nullptr;
+  }
+  const char* start = text;
+  while ((*text >= 'A' && *text <= 'Z') || (*text >= 'a' && *text <= 'z')) ++text;
+  return text - start >= 3 ? text : nullptr;
+}
+// [+-]hh[:mm[:ss]], as minutes west. Returns the end, or nullptr.
+inline const char* parseOffset(const char* text, int32_t& minutesWest) {
+  int32_t sign = 1;
+  if (*text == '+' || *text == '-') {
+    if (*text == '-') sign = -1;
+    ++text;
+  }
+  if (*text < '0' || *text > '9') return nullptr;
+  int32_t hours = 0;
+  while (*text >= '0' && *text <= '9') hours = hours * 10 + (*text++ - '0');
+  int32_t minutes = 0;
+  if (*text == ':') {
+    ++text;
+    while (*text >= '0' && *text <= '9') minutes = minutes * 10 + (*text++ - '0');
+    if (*text == ':') {
+      ++text;
+      while (*text >= '0' && *text <= '9') ++text;
+    }
+  }
+  if (hours > 24 || minutes > 59) return nullptr;
+  minutesWest = sign * (hours * 60 + minutes);
+  return text;
+}
+}  // namespace zone_detail
+
+inline ZoneOffsets posixZoneOffsets(const char* tz) {
+  ZoneOffsets result;
+  if (tz == nullptr) return result;
+  const char* cursor = zone_detail::skipZoneName(tz);
+  if (cursor == nullptr) return result;
+  int32_t standardWest = 0;
+  cursor = zone_detail::parseOffset(cursor, standardWest);
+  if (cursor == nullptr) return result;
+  result.valid = true;
+  result.standardEast = static_cast<int16_t>(-standardWest);
+  result.daylightEast = result.standardEast;
+  if (*cursor == '\0' || *cursor == ',') return result;
+  const char* afterName = zone_detail::skipZoneName(cursor);
+  if (afterName == nullptr) {
+    result.valid = false;
+    return result;
+  }
+  result.daylight = true;
+  result.daylightEast = static_cast<int16_t>(result.standardEast + 60);
+  int32_t daylightWest = 0;
+  const char* afterOffset = zone_detail::parseOffset(afterName, daylightWest);
+  if (afterOffset != nullptr) {
+    result.daylightEast = static_cast<int16_t>(-daylightWest);
+  }
+  return result;
+}
+
+// Whether a space-separated IANA list names `zone` exactly.
+inline bool ianaListContains(const char* list, const char* zone) {
+  if (list == nullptr || zone == nullptr || *zone == '\0') return false;
+  const size_t length = strlen(zone);
+  const char* cursor = list;
+  while (*cursor) {
+    while (*cursor == ' ') ++cursor;
+    const char* end = cursor;
+    while (*end && *end != ' ') ++end;
+    if (static_cast<size_t>(end - cursor) == length &&
+        strncmp(cursor, zone, length) == 0) {
+      return true;
+    }
+    cursor = end;
+  }
+  return false;
+}
+
+// The table entry a browser zone maps to, or -1. The setup page runs the same
+// rule in script (it has the browser's zone; the cube does not), and this is
+// the reference for it.
+inline int timezoneChoiceForIana(const char* zone) {
+  for (size_t index = 0; index < TIMEZONE_CHOICE_COUNT; ++index) {
+    if (ianaListContains(TIMEZONE_CHOICES[index].iana, zone)) {
+      return static_cast<int>(index);
+    }
+  }
+  return -1;
+}
+
+// ---------------------------------------------------------------------------
+// The clock, and who set it
+// ---------------------------------------------------------------------------
+// A clock a browser offered can be wrong in a way NTP's cannot: the first page
+// opened after an offline restart wins, and its computer may be minutes out.
+// So a browser may correct a clock that only browsers have ever set, but never
+// one a time server has answered for. Small differences are left alone, so two
+// healthy browsers a second apart do not take turns stepping the clock.
+enum class ClockSource : uint8_t { None, Browser, Network };
+enum class BrowserClockVerdict : uint8_t { Accept, Unchanged, Refused, Implausible };
+constexpr int64_t BROWSER_CLOCK_CORRECTION_SECONDS = 120;
+
+constexpr BrowserClockVerdict browserClockVerdict(ClockSource source,
+                                                  int64_t current,
+                                                  int64_t offered) {
+  return !browserClockAcceptable(offered) ? BrowserClockVerdict::Implausible
+         : source == ClockSource::Network ? BrowserClockVerdict::Refused
+         : source == ClockSource::None    ? BrowserClockVerdict::Accept
+         : (offered - current >= BROWSER_CLOCK_CORRECTION_SECONDS ||
+            current - offered >= BROWSER_CLOCK_CORRECTION_SECONDS)
+             ? BrowserClockVerdict::Accept
+             : BrowserClockVerdict::Unchanged;
+}
+
+// How far the wall clock jumped between two samples of it taken on the loop,
+// or zero when it only moved as far as the millisecond clock did. Either sample
+// being unset (zero) is not a jump: the clock arriving is handled by
+// backfilledStart() rather than read as a forty-year step.
+constexpr int64_t CLOCK_STEP_TOLERANCE_SECONDS = 2;
+
+constexpr int64_t clockStepSeconds(int64_t lastEpoch, uint32_t lastMs,
+                                   int64_t nowEpoch, uint32_t nowMs) {
+  return (lastEpoch <= 0 || nowEpoch <= 0)
+             ? 0
+             : ((nowEpoch - (lastEpoch + static_cast<int64_t>((nowMs - lastMs) / 1000U)) >
+                     CLOCK_STEP_TOLERANCE_SECONDS ||
+                 nowEpoch - (lastEpoch + static_cast<int64_t>((nowMs - lastMs) / 1000U)) <
+                     -CLOCK_STEP_TOLERANCE_SECONDS)
+                    ? nowEpoch - (lastEpoch + static_cast<int64_t>((nowMs - lastMs) / 1000U))
+                    : 0);
+}
+
+// The wall-clock start of something still open - a timer, a session, an
+// overtime count - once the clock is known. A start stamped while the clock was
+// unset is zero, and is worked out from how long ago in millis() it began; one
+// stamped on a clock that has since been stepped moves with the step, because
+// it was read off the clock that was wrong. Anything else stands.
+constexpr int64_t backfilledStart(int64_t stored, int64_t nowEpoch, uint32_t nowMs,
+                                  uint32_t startedMs, int64_t step) {
+  return nowEpoch <= 0 ? stored
+         : stored <= 0 ? nowEpoch - static_cast<int64_t>((nowMs - startedMs) / 1000U)
+                       : stored + step;
+}
+
+// ---------------------------------------------------------------------------
+// Which network an attempt is on
+// ---------------------------------------------------------------------------
+// Every attempt tries the first network and then the second, rather than one
+// per attempt: alternating meant a hybrid worker arriving at the office waited
+// for the attempt that happened to be the office's turn - thirty minutes in
+// back-off. The first network gets the first stage, or less if it has already
+// given a verdict (not found, password refused).
+constexpr uint32_t STATION_STAGE_MS = 15000UL;
+
+// 1 for the first network, 2 for the second.
+constexpr uint8_t stationCandidate(uint32_t sinceAttempt, bool hasSecond,
+                                   bool firstRefused) {
+  return (hasSecond && (firstRefused || sinceAttempt >= STATION_STAGE_MS)) ? 2 : 1;
+}
+
+// A cube carried in from elsewhere during back-off should not wait out the
+// rest of fifteen minutes before looking for the network it has just arrived
+// at. Movement followed by rest - set down on a new desk - starts an attempt at
+// once, but no more often than this, so a cube fidgeted with on one desk does
+// not keep its radio cycling.
+constexpr uint32_t SETTLED_RETRY_GAP_MS = 60000UL;
+
+constexpr bool settledRetryDue(bool backoffRadioIdle, bool carried, bool settled,
+                               uint32_t sinceAttempt) {
+  return backoffRadioIdle && carried && settled && sinceAttempt >= SETTLED_RETRY_GAP_MS;
+}
+
+// Why the station last lost or failed to reach its network, from the reason
+// codes ESP-IDF reports with WIFI_EVENT_STA_DISCONNECTED (wifi_err_reason_t).
+// The numbers are IDF's; written out so this header needs no IDF include.
+enum class DisconnectCause : uint8_t { None, NotFound, Refused, Lost, Left, Other };
+
+constexpr DisconnectCause disconnectCause(uint8_t reason) {
+  return reason == 0 ? DisconnectCause::None
+         // NO_AP_FOUND and its IDF 5 variants (security, authmode, RSSI).
+         : (reason == 201 || reason == 210 || reason == 211 || reason == 212)
+             ? DisconnectCause::NotFound
+         // AUTH_EXPIRE, 4-way and group-key timeouts, AUTH_FAIL,
+         // HANDSHAKE_TIMEOUT: the network answered and would not let it in.
+         : (reason == 2 || reason == 15 || reason == 16 || reason == 202 ||
+            reason == 204)
+             ? DisconnectCause::Refused
+         // BEACON_TIMEOUT and inactivity: out of range, or the router went.
+         : (reason == 200 || reason == 4 || reason == 23) ? DisconnectCause::Lost
+         // The cube itself left (a network change, offline mode).
+         : (reason == 3 || reason == 8) ? DisconnectCause::Left
+                                        : DisconnectCause::Other;
+}
+
+// One sentence for the Device page.
+constexpr const char* disconnectCauseText(DisconnectCause cause) {
+  return cause == DisconnectCause::NotFound
+             ? "The network was not found. It may be out of range, renamed, or "
+               "5 GHz only - the cube joins 2.4 GHz networks."
+         : cause == DisconnectCause::Refused
+             ? "The network refused the password. A campus or office network "
+               "that signs people in with a username will not accept the cube "
+               "this way - see Help."
+         : cause == DisconnectCause::Lost
+             ? "The network stopped answering: out of range, or the router went "
+               "away."
+         : cause == DisconnectCause::Left ? "The cube left the network itself."
+         : cause == DisconnectCause::Other ? "The network dropped the connection."
+                                           : "";
+}
+
+// A few words for the glass, which has one line.
+constexpr const char* disconnectCauseShort(DisconnectCause cause) {
+  return cause == DisconnectCause::NotFound  ? "Network not found"
+         : cause == DisconnectCause::Refused ? "Password refused"
+         : cause == DisconnectCause::Lost    ? "Network lost"
+                                             : "Not connected";
+}
+
+// ---------------------------------------------------------------------------
+// The cube's own name
+// ---------------------------------------------------------------------------
+// Every cube used to call itself POMO-CUBE-SETUP and pomocube.local, so two in
+// one office answered to the same name and whichever won the mDNS race took
+// the other's dashboard. The suffix is the last two bytes of the station MAC:
+// fixed for the board, printed on the Device page beside the MAC itself, and
+// short enough to read off the glass.
+constexpr size_t CUBE_SUFFIX_SIZE = 5;       // "A1B2" and the terminator
+constexpr size_t CUBE_SETUP_SSID_SIZE = 15;  // "POMO-CUBE-A1B2"
+constexpr size_t CUBE_HOSTNAME_SIZE = 14;    // "pomocube-a1b2"
+
+inline void cubeNameSuffix(const uint8_t* mac, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (mac == nullptr) {
+    out[0] = '\0';
+    return;
+  }
+  snprintf(out, size, "%02X%02X", static_cast<unsigned>(mac[4]),
+           static_cast<unsigned>(mac[5]));
+}
+
+inline void cubeSetupSsid(const char* suffix, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  snprintf(out, size, "POMO-CUBE-%s", suffix ? suffix : "");
+}
+
+// Lower case: a hostname is case-insensitive, and the lower-case form is the
+// one people type into an address bar.
+inline void cubeHostname(const char* prefix, const char* suffix, char* out,
+                         size_t size) {
+  if (out == nullptr || size == 0) return;
+  snprintf(out, size, "%s-%s", prefix ? prefix : "", suffix ? suffix : "");
+  for (char* cursor = out; *cursor; ++cursor) {
+    if (*cursor >= 'A' && *cursor <= 'Z') *cursor = static_cast<char>(*cursor - 'A' + 'a');
+  }
+}
+
+constexpr size_t MAC_TEXT_SIZE = 18;
+
+inline void macText(const uint8_t* mac, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (mac == nullptr) {
+    out[0] = '\0';
+    return;
+  }
+  snprintf(out, size, "%02X:%02X:%02X:%02X:%02X:%02X",
+           static_cast<unsigned>(mac[0]), static_cast<unsigned>(mac[1]),
+           static_cast<unsigned>(mac[2]), static_cast<unsigned>(mac[3]),
+           static_cast<unsigned>(mac[4]), static_cast<unsigned>(mac[5]));
+}

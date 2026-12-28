@@ -73,6 +73,24 @@ class Connectivity {
   String stampText(time_t when) const;
   String stationIp() const;
   String setupSsid() const { return setupSsid_; }
+  // This cube's own name on a network, pomocube-xxxx, unique to the board. See
+  // cubeHostname() in CoreLogic.h; the shared "pomocube" answers as an alias
+  // for one release.
+  String hostname() const { return hostname_; }
+  // The station MAC, AA:BB:CC:DD:EE:FF, read from efuse so it is right before
+  // the station interface exists - which is when a campus registration form
+  // asks for it.
+  String macAddress() const { return macText_; }
+  // Why the station last lost or failed to reach a network.
+  DisconnectCause disconnectCause() const {
+    return ::disconnectCause(lastDisconnectReason_);
+  }
+  // Who last set the clock. A browser may correct a clock only browsers have
+  // set; see browserClockVerdict().
+  ClockSource clockSource() const { return clockSource_; }
+  // Told every loop pass by AppController, which owns the motion reading. A
+  // cube carried and set down during back-off looks for a network at once.
+  void noteMotion(bool moving, uint32_t now);
   String setupPassword() const;
   bool accessPointReady() const { return apReady_; }
   // apReady_ records that configuration succeeded; WiFi.AP.started() reads
@@ -164,6 +182,15 @@ class Connectivity {
   };
 
   String setupSsid_;
+  String hostname_;
+  String macText_;
+  ClockSource clockSource_ = ClockSource::None;
+  // Installs the saved zone for localtime(). configTzTime() does this when
+  // NTP is asked, but a cube restarted offline never asks, and ran on UTC.
+  void installTimezone();
+  // The shared name, answered as well as hostname_ for one release so an
+  // owner's bookmark survives the move to per-cube names.
+  bool mdnsAliasAdded_ = false;
   SessionTable sessions_{};
   void loadSessions();
   void saveSessions();
@@ -191,6 +218,29 @@ class Connectivity {
   // user event queue is bounded and its producer blocks.
   volatile uint8_t trialDisconnectReason_ = 0;
   volatile bool trialDisconnected_ = false;
+  // The same reason, kept for the Device page and the menu rather than
+  // consumed by a trial. Zero once a network is joined.
+  volatile uint8_t lastDisconnectReason_ = 0;
+  // A trial of a network changed from the Device page, rather than at setup:
+  // the old network stays saved until the new one has actually been joined.
+  // slot is 1 for the first network, 2 for the second. A second network saved
+  // in the same form waits in queued* until the first has its verdict.
+  struct NetworkCandidate {
+    uint8_t slot = 0;
+    char ssid[33] = "";
+    char password[65] = "";
+  };
+  NetworkCandidate changeTrial_;
+  // When the scheduled change trial starts, in the loop's clock; 0 for none.
+  uint32_t changeTrialStartAt_ = 0;
+  NetworkCandidate queuedTrial_;
+  void beginChangeTrial(const NetworkCandidate& candidate);
+  // The last change's outcome, for the Device page.
+  NetworkCandidate lastChange_;
+  WifiTrial lastChangeResult_ = WifiTrial::Idle;
+  // The address the station was given when a trial passed: the setup-saved
+  // page can name it, since the browser is about to lose the cube.
+  String trialIp_;
   // Long enough for a slow router and the core's own first-connect retry, short
   // enough that someone holding a phone does not conclude it has hung.
   static constexpr uint32_t WIFI_TRIAL_TIMEOUT_MS = 20000;
@@ -225,8 +275,17 @@ class Connectivity {
   uint32_t importMalformed_ = 0;
   bool mdnsStarted_ = false;
   bool ntpStarted_ = false;
-  // Alternates the 30-second station retries between the two saved networks.
-  bool trySecondary_ = false;
+  // The station attempt under way: when it began and which network it is on.
+  // Each attempt tries the first network and then the second - see
+  // stationCandidate().
+  uint32_t attemptStartedAt_ = 0;
+  uint8_t attemptNetwork_ = 1;
+  volatile bool attemptRefused_ = false;
+  void beginStationAttempt(uint32_t now);
+  void stepStationAttempt(uint32_t now);
+  // Back-off's settled retry: movement seen since the last attempt.
+  bool carriedSinceAttempt_ = false;
+  bool settled_ = true;
   bool radioOff_ = false;
   // Recovery bookkeeping, all in the sketch loop's millis() domain.
   bool recoveryStarted_ = false;
@@ -338,6 +397,7 @@ class Connectivity {
   void updateWifiTrial(uint32_t now);
   void finishWifiTrial(WifiTrial result);
   static String wifiTrialNotice(WifiTrial trial);
+  String wifiChangeNotice(const String& code) const;
   void handleLogout();
   void handleNotFound();
   void registerWifiEvents();
@@ -346,7 +406,9 @@ class Connectivity {
   void scheduleStationTransition(uint32_t delayMs = 1800);
   void updateNetworkLifecycle(uint32_t now);
   void updateMdns();
-  void connectStation();
+  // 1 for the first saved network, 2 for the second.
+  void connectStation(uint8_t network = 1);
+  void connectStationTo(const char* ssid, const char* password);
   // The one owner of the radio's power-save register. See the definition for
   // which states refuse modem sleep and why.
   void applyRadioPowerPolicy();
@@ -451,7 +513,11 @@ class Connectivity {
   // the configuration page offer an identical picker: the labelled <select>
   // plus its custom POSIX escape hatch, and the reverse mapping back out of
   // whichever of the two fields the browser filled in.
-  static String timezoneField(const String& label, const char* current);
+  // suggest asks the browser for its own zone and preselects the matching
+  // entry, for first-time setup only: an owner who has already chosen keeps
+  // their choice.
+  static String timezoneField(const String& label, const char* current,
+                              bool suggest = false);
   static String timezoneFromForm(WebServer& server);
   static long boundedArg(WebServer& server, const String& name, long fallback,
                          long minimum, long maximum);

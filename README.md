@@ -5,6 +5,44 @@ ESP32-S3-Touch-LCD-1.28. The sketch uses the integrated round GC9A01A display,
 CST816S touchscreen, QMI8658 IMU, battery ADC, Wi-Fi, NTP, Preferences/NVS, and
 LittleFS. PlatformIO is not used.
 
+## Install without a toolchain
+
+The browser installer is published by `.github/workflows/web-flasher.yml` to
+this repository's GitHub Pages site:
+
+**`https://<github-owner>.github.io/<repository>/`**
+
+*Not yet filled in:* this checkout has no GitHub remote, so the address cannot
+be known from here. Once Pages is set to **GitHub Actions** and the workflow
+has run, put the real address on the line above and on the card below. The
+workflow's run page shows it as the `github-pages` environment URL.
+
+Open it in desktop Chrome or Edge, connect the cube with a USB-C cable that
+carries data, and press **Install Pomo Cube**. The board reaches the computer
+through a CH343 USB-to-serial chip (Waveshare's wiki for the board:
+"uses the CH343P chip to convert USB to UART"), so the port is offered as a
+serial device - see [Reaching the serial console](#reaching-the-serial-console).
+
+### A card for the box
+
+Printed on a card in the box, because the first thing a new owner needs is an
+address and nothing on the cube can give it to them before it has firmware:
+
+> **Pomo Cube - start here**
+> 1. On a computer, open `https://<github-owner>.github.io/<repository>/` in
+>    Chrome or Edge, connect the cube with the USB-C cable, and press
+>    **Install Pomo Cube**.
+> 2. Tap **Continue** on the glass. Join the Wi-Fi network it names
+>    (`POMO-CUBE-` and four characters) with the password it shows.
+> 3. Open `http://192.168.4.1/` if the setup page does not appear, and enter
+>    the PIN from the glass.
+> 4. At the end, rejoin your own Wi-Fi and open the address the last page
+>    gives you. Your browser asks for the PIN once more there.
+>
+> University or office Wi-Fi with a username? Register the cube's MAC address
+> (shown on the glass under **Wi-Fi status**) on the IT service's device
+> network instead.
+
 ## Implemented MVP
 
 - Explicit device state machine covering boot, calibration, standby,
@@ -35,9 +73,13 @@ LittleFS. PlatformIO is not used.
 - WPA2 captive setup AP with automatic home-Wi-Fi failure recovery
 - Six-digit PIN login and up to four concurrent 30-day browser sessions, kept
   across restarts
-- `pomocube.local` mDNS address, plus `pomocube` as the DHCP client hostname so
-  the router can publish a name that works where multicast does not
-- Wi-Fi/NTP with POSIX time zones and daylight-saving rules
+- A name of its own: `pomocube-xxxx.local` over mDNS and `POMO-CUBE-XXXX` as
+  the setup network, where `xxxx` is the last four hex digits of the board's
+  MAC; the same `pomocube-xxxx` is the DHCP client hostname, so the router can
+  publish a name that works where multicast does not. `pomocube.local` still
+  answers as an alias for this release.
+- Wi-Fi/NTP with POSIX time zones and daylight-saving rules, the zone installed
+  at boot and preselected from the browser at setup
 - Explicit firmware/schema versions and non-destructive v3-to-v13 migration
 - Calibrated, filtered battery gauge over Waveshare's GPIO1 divider, mapped
   through a lithium discharge curve and reporting time remaining from the rate
@@ -104,13 +146,19 @@ table matches it.
 `USB CDC On Boot` decides where `Serial` output goes, and the right value
 depends on how this particular board is wired:
 
-- **Disabled** routes `Serial` to UART0 on GPIO43/44. This is only readable if
-  the board provides a USB-to-UART bridge. A board that does will appear as a
-  bridge chip in Device Manager, for example `USB-Enhanced-SERIAL CH343`.
-- **Enabled** routes `Serial` to the ESP32-S3's native USB peripheral, which is
-  what the USB-C connector is wired to on boards with no bridge chip. The port
-  identity changes when this setting changes, so the board may appear on a
-  different COM port after the first upload.
+- **Disabled** routes `Serial` to UART0 on GPIO43/44. This is the right value
+  for this board: Waveshare's wiki says its Type-C port "uses the CH343P chip
+  to convert USB to UART", wired to UART_TXD (GPIO43) and UART_RXD (GPIO44).
+  It is what `.github/workflows/verify.yml` builds with (`CDCOnBoot=default`).
+- **Enabled** routes `Serial` to the ESP32-S3's native USB peripheral, which on
+  this board is not what the Type-C connector reaches, so the console goes
+  quiet. Other ESP32-S3 boards wire the connector to native USB and need it.
+
+On Windows the bridge is listed as `USB-Enhanced-SERIAL CH343` with WCH's
+driver, or `USB Serial Device` with the one built in; on a Mac as
+`/dev/cu.usbmodem...` or, with WCH's driver, `/dev/cu.wchusbserial...`. *These
+names come from the CH343's usual behaviour and have not been checked on this
+board; Waveshare's pages say only "Select COM Port".*
 
 If Serial Monitor at 115200 baud shows nothing, this setting is the first thing
 to change. Confirm the console works before drawing any conclusion from a
@@ -214,8 +262,12 @@ and interrupt-driven event format. **CONTINUE** is shown as soon as the
 controller responds; failures show **TOUCH STARTING** and retry every two
 seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
 
-1. Join the visible 2.4 GHz network `POMO-CUBE-SETUP` using the password shown
-   on the display. The password stays on the glass while you do this. Once a
+1. Tap **Continue** on the glass, then join the visible 2.4 GHz network it
+   names - `POMO-CUBE-` and four hex digits from the board's MAC - using the
+   password shown on the display. If touch does not come up within eight
+   seconds the glass moves to the password by itself, so a touch fault cannot
+   hide the one credential nothing else shows. The password stays on the glass
+   while you do this. Once a
    device is on the network the heading above it changes from **JOIN WI-FI** to
    **JOINED** and the page adds the setup address; the cube moves to its PIN
    page only when a browser has actually reached the sign-in prompt, so a
@@ -231,8 +283,10 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
 3. Open the browser wizard and enter the six-digit PIN. It runs as six steps:
    a welcome, the network and time zone, the four work sides, the screen and
    reminder choices, orientation calibration, and the finish. Choose normal
-   Wi-Fi from the detected networks (or use the hidden-network fallback), set
-   the POSIX time zone, and rename sides 1-4. The step after the sides asks the
+   Wi-Fi from the detected networks (or use the hidden-network fallback), check
+   the time zone - preselected from the browser's own zone, by name or failing
+   that by its January and July offsets, and said so under the field - and
+   rename sides 1-4. The step after the sides asks the
    two named choices - screen and battery, and how often to be reminded to
    move - each of which sets several numbers together; both live under
    **Settings** afterwards, and the reminders themselves stay switched off until
@@ -253,7 +307,7 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
 
    *Hardware-dependent, and untested on a board at the time of writing:* an
    ESP32 soft-AP cannot hold its own channel independently of a connected
-   station, so raising station mode may move `POMO-CUBE-SETUP` onto the router's
+   station, so raising station mode may move the setup network onto the router's
    channel and drop the phone watching the checking screen. The verdict is
    stored rather than only streamed, so rejoining the setup network and
    reopening the page shows the answer. This needs confirming on hardware.
@@ -276,16 +330,24 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
 5. Finish setup in the browser. The cube leaves its waiting screen
    automatically; there is no separate calibration or Finish action on the
    device.
-6. After setup, the captive AP stops and the cube uses station-only mode. Rejoin
-   normal Wi-Fi and open `http://pomocube.local/` or the IP shown under
-   device-menu **Wi-Fi status**. If normal Wi-Fi cannot connect for 30 seconds,
-   `POMO-CUBE-SETUP` returns automatically as a recovery path. It stays up for
-   ten minutes, renewed while a phone is joined to it; after that the radio is
-   switched off and the station is tried for 45 seconds every fifteen minutes,
-   so a cube left on through a router outage or a holiday is not listening
-   continuously or advertising an unused setup network. The menu's Wi-Fi entry
-   then reads *Retrying every 15m*, and a tap on it tries at once and raises
-   the setup network for another ten minutes.
+6. After setup, the captive AP stops and the cube uses station-only mode. The
+   *Setup saved* page names the cube's `http://pomocube-xxxx.local/` address,
+   the IP the router gave it when the password was tried (usually the one it
+   gets again), and the PIN, and warns that the browser will ask for the PIN
+   once more: the new address is a different site to it. Rejoin normal Wi-Fi
+   and open either address, or read the IP from device-menu **Wi-Fi status**
+   without pressing it - two presses there turn offline mode on.
+
+   If normal Wi-Fi cannot connect for 30 seconds, the setup network returns
+   as a recovery path. It stays up for ten minutes, renewed while a phone is
+   joined to it; after that the radio is switched off and the station is tried
+   for 45 seconds every fifteen minutes, so a cube left on through a router
+   outage or a holiday is not listening continuously or advertising an unused
+   setup network. A cube that is moved and then set down while it waits tries
+   at once (no more than once a minute), so a cube carried to the office joins
+   there within a minute rather than a quarter of an hour. The menu's Wi-Fi
+   entry then reads *Retrying every 15m*, and a tap on it tries at once and
+   raises the setup network for another ten minutes.
 7. Open **?** in the web app's navigation. That page draws the cube's six faces,
    every gesture, and every screen it can put in front of you, using your own
    side names and colours. It is the only place the swipes and the face view are
@@ -305,6 +367,46 @@ The default UK time-zone string is
 a valid time, the device displays **SYNC REQUIRED** and stores timestamp `0`
 rather than inventing a wall-clock time. The ESP32 RTC retains synchronised time
 through deep sleep, but not through complete battery/power loss.
+
+### University and office networks
+
+Networks that sign people in with a username and password - eduroam, and most
+university and company Wi-Fi - use WPA2-Enterprise, which the cube does not
+support. Most such organisations run a separate network for devices that
+cannot sign in (games consoles, smart speakers, printers), reached by
+registering the device's MAC address on a self-service page. Look on the IT
+service's pages for "device registration", "IoT" or "games consoles".
+
+The cube's MAC is on **Device** as *Wi-Fi MAC address* (`AA:BB:CC:DD:EE:FF`) and,
+whenever it is offline, under **Wi-Fi status** on the glass as twelve hex digits
+with the colons left out so the line fits the circle. It is read from efuse, so
+it is right during first-time setup, before the cube has joined anything.
+Register it, then give the cube that network's name and password. The **?**
+page has the same advice, with this cube's MAC in it.
+
+Two cautions. The device network must be 2.4 GHz. And many of them isolate
+devices from each other, so a laptop on the main network may not reach the
+cube's pages. The cube still keeps time and records sessions there; a phone
+hotspot saved as the second network brings the pages back when they are
+needed.
+
+### Time and time zones
+
+The saved zone is installed at boot, so a cube restarted with no network keeps
+local time once it has a clock, rather than running on UTC until NTP answers.
+Without NTP any browser that opens a page offers its clock. A later browser
+corrects a clock that only browsers have set if it differs by two minutes or
+more; once a time server has answered, browsers are no longer asked. A timer,
+session or overtime count started before the clock was known has its start
+worked out from the uptime counter when the clock arrives, and one read off a
+clock that is later corrected moves with the correction, so neither drops out
+of today, the streak or the charts. Records already written are not changed.
+
+The zone list covers UTC-11 to UTC+13, including half- and quarter-hour zones.
+Mexico City keeps standard time all year (it ended daylight saving in 2022),
+and the Azores keep EU summer time an hour behind Lisbon. Cairo and Jerusalem
+are not listed: their rules need transition hours past 24, which newlib's
+`tzset()` is not documented to accept. Use the custom POSIX option for them.
 
 ## Side numbering
 
@@ -653,14 +755,25 @@ current setting.
 
 ### Offline mode, a second network, and automation
 
-- **Offline mode.** The Wi-Fi entry in the device menu is now an action: a tap
-  switches the radio off, and another brings it back. Timers and history are
-  unaffected; the web app is unreachable while the radio is off, which is why
-  the switch is on the cube. Provisioning always wins - a cube with no saved
-  network still raises its setup network.
+- **Offline mode.** The Wi-Fi entry in the device menu is an action: two taps
+  switch the radio off (the first arms it, as Restart does, because this is the
+  entry people open to read the cube's address), and one tap brings it back.
+  Timers and history are unaffected; the web app is unreachable while the
+  radio is off, which is why the switch is on the cube. It applies whenever
+  setup is finished, including on a cube set up without Wi-Fi, whose setup
+  network used to keep beaconing under a menu that said *Radio off*.
+- **Why it is offline.** Offline, the Wi-Fi entry reads *Network not found*,
+  *Password refused* or *Network lost*, with the MAC address (without colons,
+  to fit the glass) on the line beneath; Device says the same at more length.
 - **Second network.** The Wi-Fi form on Device takes an optional second SSID.
-  Station retries, about every 30 seconds, alternate between the two, always
-  starting from the first.
+  Every attempt tries the first network for up to fifteen seconds - less if it
+  answers "not found" or "wrong password" - and then the second, so neither
+  waits for its turn on alternate attempts.
+- **Changing a network is tried first.** A new first or second network saved
+  on Device is joined before it is saved. While it is tried the old one stays
+  saved; if the new one will not connect the cube goes back to the old one and
+  Device says why. A page that loses the cube while it tries keeps polling and
+  picks up the answer when it returns.
 - **Webhook.** An optional `http://` address on Device receives a JSON POST on
   each change of phase (`idle`, `starting`, `running`, `paused`, `asking`,
   `complete`, `breakOver`, `waiting`), with the activity name, seconds and
@@ -1431,8 +1544,21 @@ logged, on the device or in the browser.
   session starts per deliberate turn, and that a knock on the desk does not
   start one. If it does, raise *Hold still this long* under the desk settings.
 - **Second network and offline mode.** Switch the primary access point off and
-  confirm the cube joins the second within a minute or two; toggle offline mode
-  from the menu and confirm the radio drops and comes back.
+  confirm the cube joins the second within thirty seconds; toggle offline mode
+  from the menu (two taps) and confirm the radio drops and comes back.
+- **Network changes from Device.** Save a wrong password for a new network and
+  confirm the cube returns to the old one and Device names the refusal; save a
+  right one and confirm it stays. Confirm the "Trying" page survives the cube
+  stepping away.
+- **Settled retry.** In back-off, pick the cube up, carry it, set it down, and
+  confirm `[network] set down after moving: retrying now` in the log.
+- **The name and its alias.** Confirm `pomocube-xxxx.local` and the old
+  `pomocube.local` both resolve, and that the setup network shows as
+  `POMO-CUBE-XXXX`. The alias uses ESP-IDF's `mdns_delegate_hostname_add()`
+  directly, which has not been compiled or run here.
+- **Clock and zone offline.** Restart the cube with no network and confirm the
+  standby clock shows local time once a browser has set it, and that a second
+  browser with a clock five minutes out corrects it.
 - **Webhook.** Point it at a listener and confirm one POST per phase change,
   and that an unreachable address costs the glass nothing. Stop the listener,
   change phase, start it again, and confirm the current phase arrives within

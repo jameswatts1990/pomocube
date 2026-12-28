@@ -2417,5 +2417,158 @@ int main() {
     assert(strcmp(text, "84% full") == 0);
   }
 
+  // Time zones (D14, U6). The table is held to the rules its labels claim.
+  {
+    const ZoneOffsets london = posixZoneOffsets("GMT0BST,M3.5.0/1,M10.5.0");
+    assert(london.valid && london.daylight);
+    assert(london.standardEast == 0 && london.daylightEast == 60);
+    const ZoneOffsets paris = posixZoneOffsets("CET-1CEST,M3.5.0,M10.5.0/3");
+    assert(paris.standardEast == 60 && paris.daylightEast == 120);
+    const ZoneOffsets india = posixZoneOffsets("IST-5:30");
+    assert(india.valid && !india.daylight && india.standardEast == 330);
+    const ZoneOffsets bracketed = posixZoneOffsets("<+0545>-5:45");
+    assert(bracketed.valid && bracketed.standardEast == 345);
+    const ZoneOffsets newYork = posixZoneOffsets("EST5EDT,M3.2.0,M11.1.0");
+    assert(newYork.standardEast == -300 && newYork.daylightEast == -240);
+    const ZoneOffsets explicitDaylight = posixZoneOffsets("<-01>1<+00>,M3.5.0/0,M10.5.0/1");
+    assert(explicitDaylight.valid && explicitDaylight.daylight);
+    assert(explicitDaylight.standardEast == -60 && explicitDaylight.daylightEast == 0);
+    assert(!posixZoneOffsets("").valid);
+    assert(!posixZoneOffsets("X1").valid);
+    assert(!posixZoneOffsets("CET").valid);
+
+    // Every entry parses, and every browser zone it claims maps back to it.
+    for (size_t index = 0; index < TIMEZONE_CHOICE_COUNT; ++index) {
+      assert(posixZoneOffsets(TIMEZONE_CHOICES[index].posix).valid);
+    }
+    assert(ianaListContains("Europe/London Europe/Dublin", "Europe/Dublin"));
+    assert(!ianaListContains("Europe/London Europe/Dublin", "Europe/Dubl"));
+    assert(!ianaListContains("Europe/London", ""));
+    assert(timezoneChoiceForIana("Mars/Olympus_Mons") == -1);
+    // The factory zone is one the picker offers, so setup shows it as chosen.
+    bool factoryListed = false;
+    for (size_t index = 0; index < TIMEZONE_CHOICE_COUNT; ++index) {
+      if (strcmp(TIMEZONE_CHOICES[index].posix, FACTORY_TIMEZONE) == 0) factoryListed = true;
+    }
+    assert(factoryListed);
+
+    // Mexico City has kept standard time all year since 2022.
+    const int mexico = timezoneChoiceForIana("America/Mexico_City");
+    assert(mexico >= 0);
+    const ZoneOffsets mexicoOffsets = posixZoneOffsets(TIMEZONE_CHOICES[mexico].posix);
+    assert(mexicoOffsets.standardEast == -360 && !mexicoOffsets.daylight);
+    // Chicago still changes its clocks.
+    const int chicago = timezoneChoiceForIana("America/Chicago");
+    assert(chicago >= 0 && posixZoneOffsets(TIMEZONE_CHOICES[chicago].posix).daylight);
+    // The Azores keep summer time, an hour ahead; Cape Verde does not.
+    const int azores = timezoneChoiceForIana("Atlantic/Azores");
+    assert(azores >= 0);
+    const ZoneOffsets azoresOffsets = posixZoneOffsets(TIMEZONE_CHOICES[azores].posix);
+    assert(azoresOffsets.daylight && azoresOffsets.standardEast == -60 &&
+           azoresOffsets.daylightEast == 0);
+    const int capeVerde = timezoneChoiceForIana("Atlantic/Cape_Verde");
+    assert(capeVerde >= 0 && !posixZoneOffsets(TIMEZONE_CHOICES[capeVerde].posix).daylight);
+    // No browser zone is claimed by two entries.
+    for (size_t a = 0; a < TIMEZONE_CHOICE_COUNT; ++a) {
+      const char* cursor = TIMEZONE_CHOICES[a].iana;
+      while (*cursor) {
+        while (*cursor == ' ') ++cursor;
+        const char* end = cursor;
+        while (*end && *end != ' ') ++end;
+        const std::string zone(cursor, end);
+        assert(timezoneChoiceForIana(zone.c_str()) == static_cast<int>(a));
+        cursor = end;
+      }
+    }
+  }
+
+  // Who may set the clock (D6).
+  {
+    const int64_t t = 1800000000;
+    assert(browserClockVerdict(ClockSource::None, 0, t) == BrowserClockVerdict::Accept);
+    assert(browserClockVerdict(ClockSource::None, 0, 5) == BrowserClockVerdict::Implausible);
+    assert(browserClockVerdict(ClockSource::Network, t, t + 600) == BrowserClockVerdict::Refused);
+    // A browser-set clock is corrected by a later browser that disagrees by two
+    // minutes or more, either way, and left alone for anything smaller.
+    assert(browserClockVerdict(ClockSource::Browser, t, t + 600) == BrowserClockVerdict::Accept);
+    assert(browserClockVerdict(ClockSource::Browser, t, t - 120) == BrowserClockVerdict::Accept);
+    assert(browserClockVerdict(ClockSource::Browser, t, t + 119) == BrowserClockVerdict::Unchanged);
+    assert(browserClockVerdict(ClockSource::Browser, t, t - 3) == BrowserClockVerdict::Unchanged);
+  }
+
+  // Steps in the wall clock, and starts worked out once it is known (D7).
+  {
+    const int64_t t = 1800000000;
+    // Moving with millis() is not a step, rollover included.
+    assert(clockStepSeconds(t, 1000, t + 10, 11000) == 0);
+    assert(clockStepSeconds(t, UINT32_MAX - 999U, t + 5, 4000) == 0);
+    assert(clockStepSeconds(t, 1000, t + 12, 11000) == 0);
+    assert(clockStepSeconds(t, 1000, t + 310, 11000) == 300);
+    assert(clockStepSeconds(t, 1000, t - 290, 11000) == -300);
+    // The clock arriving is not a step.
+    assert(clockStepSeconds(0, 1000, t, 11000) == 0);
+    assert(clockStepSeconds(t, 1000, 0, 11000) == 0);
+
+    // A timer started 25 minutes before the clock arrived.
+    assert(backfilledStart(0, t, 1500000, 0, 0) == t - 1500);
+    assert(backfilledStart(0, t, 500, UINT32_MAX - 999U, 0) == t - 1);
+    // Still no clock: nothing to fill.
+    assert(backfilledStart(0, 0, 1500000, 0, 0) == 0);
+    // A start read off a clock that was then corrected moves with it.
+    assert(backfilledStart(t - 600, t, 1500000, 0, 300) == t - 300);
+    assert(backfilledStart(t - 600, t, 1500000, 0, 0) == t - 600);
+  }
+
+  // Both networks on every attempt (N3).
+  {
+    assert(stationCandidate(0, true, false) == 1);
+    assert(stationCandidate(STATION_STAGE_MS - 1, true, false) == 1);
+    assert(stationCandidate(STATION_STAGE_MS, true, false) == 2);
+    assert(stationCandidate(2000, true, true) == 2);
+    assert(stationCandidate(40000, false, true) == 1);
+    // The second network's stage ends inside the back-off attempt.
+    assert(STATION_STAGE_MS * 2 <= RECOVERY_ATTEMPT_MS);
+
+    assert(settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS));
+    assert(!settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS - 1));
+    assert(!settledRetryDue(true, true, false, SETTLED_RETRY_GAP_MS));
+    assert(!settledRetryDue(true, false, true, SETTLED_RETRY_GAP_MS));
+    assert(!settledRetryDue(false, true, true, SETTLED_RETRY_GAP_MS));
+  }
+
+  // Why it is offline (N6).
+  {
+    assert(disconnectCause(0) == DisconnectCause::None);
+    assert(disconnectCause(201) == DisconnectCause::NotFound);
+    assert(disconnectCause(211) == DisconnectCause::NotFound);
+    assert(disconnectCause(15) == DisconnectCause::Refused);
+    assert(disconnectCause(202) == DisconnectCause::Refused);
+    assert(disconnectCause(200) == DisconnectCause::Lost);
+    assert(disconnectCause(8) == DisconnectCause::Left);
+    assert(disconnectCause(99) == DisconnectCause::Other);
+    assert(strlen(disconnectCauseText(DisconnectCause::None)) == 0);
+    assert(strlen(disconnectCauseText(DisconnectCause::Refused)) > 0);
+    assert(strcmp(disconnectCauseShort(DisconnectCause::NotFound), "Network not found") == 0);
+  }
+
+  // A name of its own (N5).
+  {
+    const uint8_t mac[6] = {0x24, 0x58, 0x7C, 0xA1, 0x0B, 0xE2};
+    char suffix[CUBE_SUFFIX_SIZE];
+    cubeNameSuffix(mac, suffix, sizeof(suffix));
+    assert(strcmp(suffix, "0BE2") == 0);
+    char ssid[CUBE_SETUP_SSID_SIZE];
+    cubeSetupSsid(suffix, ssid, sizeof(ssid));
+    assert(strcmp(ssid, "POMO-CUBE-0BE2") == 0);
+    char host[CUBE_HOSTNAME_SIZE];
+    cubeHostname("pomocube", suffix, host, sizeof(host));
+    assert(strcmp(host, "pomocube-0be2") == 0);
+    char text[MAC_TEXT_SIZE];
+    macText(mac, text, sizeof(text));
+    assert(strcmp(text, "24:58:7C:A1:0B:E2") == 0);
+    cubeNameSuffix(nullptr, suffix, sizeof(suffix));
+    assert(suffix[0] == '\0');
+  }
+
   return 0;
 }

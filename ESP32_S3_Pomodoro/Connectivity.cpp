@@ -8,6 +8,8 @@
 #include <mbedtls/sha256.h>
 #include <atomic>
 #include <esp_mac.h>
+#include <esp_sntp.h>
+#include <mdns.h>
 #include <esp_system.h>
 #include <esp_wifi.h>
 #include <string.h>
@@ -39,47 +41,14 @@ constexpr uint8_t WIFI_SCAN_RESULT_LIMIT = 12;
 constexpr char MANUAL_SSID_VALUE[] = "__POMO_MANUAL__";
 constexpr char CUSTOM_TIMEZONE_VALUE[] = "__POMO_TZ_CUSTOM__";
 
-// Human-readable time zones over the POSIX TZ strings configTzTime() needs.
-// Labels carry the standard-time offset - the daylight-saving rules in the
-// value move the clock on their own - and name cities rather than the
-// abbreviations, because "UTC+1 · Paris, Berlin" is answerable at setup while
-// "CET-1CEST,M3.5.0,M10.5.0/3" is not. Anything outside the list is still
-// reachable through the custom option, which takes a raw POSIX string.
-struct TimezoneChoice {
-  const char* label;
-  const char* posix;
-};
-const TimezoneChoice TIMEZONE_CHOICES[] = {
-    {"UTC-10 · Honolulu (HST)", "HST10"},
-    {"UTC-9 · Anchorage (AKST/AKDT)", "AKST9AKDT,M3.2.0,M11.1.0"},
-    {"UTC-8 · Los Angeles, Vancouver (PST/PDT)", "PST8PDT,M3.2.0,M11.1.0"},
-    {"UTC-7 · Denver, Calgary (MST/MDT)", "MST7MDT,M3.2.0,M11.1.0"},
-    {"UTC-7 · Phoenix (MST, no daylight saving)", "MST7"},
-    {"UTC-6 · Chicago, Mexico City (CST/CDT)", "CST6CDT,M3.2.0,M11.1.0"},
-    {"UTC-5 · New York, Toronto (EST/EDT)", "EST5EDT,M3.2.0,M11.1.0"},
-    {"UTC-4 · Halifax (AST/ADT)", "AST4ADT,M3.2.0,M11.1.0"},
-    {"UTC-3 · São Paulo, Buenos Aires", "<-03>3"},
-    {"UTC-1 · Cape Verde, Azores", "<-01>1"},
-    {"UTC+0 · London, Dublin, Lisbon (GMT/BST)", "GMT0BST,M3.5.0/1,M10.5.0"},
-    {"UTC+0 · UTC (no daylight saving)", "UTC0"},
-    {"UTC+1 · Paris, Berlin, Madrid, Rome (CET/CEST)",
-     "CET-1CEST,M3.5.0,M10.5.0/3"},
-    {"UTC+2 · Athens, Helsinki, Kyiv (EET/EEST)",
-     "EET-2EEST,M3.5.0/3,M10.5.0/4"},
-    {"UTC+2 · Johannesburg (SAST)", "SAST-2"},
-    {"UTC+3 · Istanbul, Moscow, Nairobi", "<+03>-3"},
-    {"UTC+4 · Dubai, Abu Dhabi", "<+04>-4"},
-    {"UTC+5 · Karachi, Tashkent", "<+05>-5"},
-    {"UTC+5:30 · Delhi, Mumbai, Colombo (IST)", "IST-5:30"},
-    {"UTC+6 · Dhaka, Almaty", "<+06>-6"},
-    {"UTC+7 · Bangkok, Jakarta, Hanoi", "<+07>-7"},
-    {"UTC+8 · Singapore, Hong Kong, Beijing, Perth", "<+08>-8"},
-    {"UTC+9 · Tokyo, Seoul", "<+09>-9"},
-    {"UTC+10 · Brisbane (AEST, no daylight saving)", "AEST-10"},
-    {"UTC+10 · Sydney, Melbourne (AEST/AEDT)",
-     "AEST-10AEDT,M10.1.0,M4.1.0/3"},
-    {"UTC+12 · Auckland (NZST/NZDT)", "NZST-12NZDT,M9.5.0,M4.1.0/3"},
-};
+// The time zone table lives in CoreLogic.h (TIMEZONE_CHOICES), where the host
+// tests hold it to the daylight-saving rules its labels claim.
+
+// Set from the SNTP task when a time server has answered, and read on the loop.
+// The callback may do nothing more than this store: it runs on lwIP's thread.
+std::atomic<bool> ntpAnswered{false};
+void noteNtpAnswer(struct timeval*) { ntpAnswered.store(true); }
+
 // WebServer discards every request header it was not told to keep, so a header
 // the firmware means to read has to be named here first. If-None-Match is what
 // lets a browser re-validate the stylesheet in 304 bytes instead of 29 KB.
@@ -128,15 +97,31 @@ void Connectivity::begin(ConfigStore& config, HistoryStore& history,
   hardware_ = &hardware;
   loadSessions();
 
-  const uint64_t chip = ESP.getEfuseMac();
-  char suffix[7];
-  snprintf(suffix, sizeof(suffix), "%06lX",
-           static_cast<unsigned long>(chip & 0xFFFFFF));
-  // First-time setup should be immediately recognizable in a phone's Wi-Fi
-  // list. The board-specific suffix is logged for diagnostics, but the setup
-  // SSID remains fixed and explicitly visible.
-  setupSsid_ = "POMO-CUBE-SETUP";
-  Serial.printf("[network] board id %s\n", suffix);
+  // Every cube used to be POMO-CUBE-SETUP and pomocube.local, so two in one
+  // office answered to one name. The suffix is the last two bytes of the
+  // station MAC, read from efuse because the station interface does not exist
+  // yet - see cubeNameSuffix() in CoreLogic.h.
+  uint8_t mac[6] = {0};
+  const bool macRead = esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK;
+  char suffix[CUBE_SUFFIX_SIZE];
+  cubeNameSuffix(macRead ? mac : nullptr, suffix, sizeof(suffix));
+  char name[CUBE_SETUP_SSID_SIZE];
+  cubeSetupSsid(suffix, name, sizeof(name));
+  setupSsid_ = macRead ? String(name) : String("POMO-CUBE-SETUP");
+  char host[CUBE_HOSTNAME_SIZE];
+  cubeHostname(POMO_MDNS_HOSTNAME, suffix, host, sizeof(host));
+  hostname_ = macRead ? String(host) : String(POMO_MDNS_HOSTNAME);
+  char macBuffer[MAC_TEXT_SIZE] = "unavailable";
+  if (macRead) macText(mac, macBuffer, sizeof(macBuffer));
+  macText_ = macBuffer;
+  Serial.printf("[network] this cube is %s / %s.local (MAC %s)\n",
+                setupSsid_.c_str(), hostname_.c_str(), macText_.c_str());
+
+  // The zone goes in before anything reads the clock. It used to be installed
+  // only by NTP or by a browser offering the time, so a cube restarted offline
+  // stamped and bucketed everything in UTC.
+  installTimezone();
+  sntp_set_time_sync_notification_cb(noteNtpAnswer);
 
   const bool hasStationCredentials = config_->data().wifiSsid[0] != '\0';
   const bool provisioning = !config_->isSetupComplete() || !hasStationCredentials;
@@ -164,7 +149,7 @@ void Connectivity::begin(ConfigStore& config, HistoryStore& history,
   // name reachable over ordinary unicast DNS, which still resolves on the
   // networks where multicast .local does not: a separate IoT VLAN, a Windows
   // connection classified Public, or Android Private DNS pinned to DoT.
-  WiFi.setHostname(POMO_MDNS_HOSTNAME);
+  WiFi.setHostname(hostname_.c_str());
 
   WiFi.mode(provisioning ? WIFI_AP : WIFI_STA);
   applyRadioPowerPolicy();
@@ -176,7 +161,7 @@ void Connectivity::begin(ConfigStore& config, HistoryStore& history,
   if (provisioning) {
     startSetupAccessPoint();
   } else {
-    connectStation();
+    beginStationAttempt(millis());
   }
 
   // Off, because loop() now calls handleClient() several times per pass and
@@ -212,8 +197,14 @@ void Connectivity::registerWifiEvents() {
   WiFi.onEvent(
       [this](arduino_event_id_t event, arduino_event_info_t info) {
         (void)event;
-        trialDisconnectReason_ = info.wifi_sta_disconnected.reason;
+        const uint8_t reason = info.wifi_sta_disconnected.reason;
+        trialDisconnectReason_ = reason;
         trialDisconnected_ = true;
+        lastDisconnectReason_ = reason;
+        const DisconnectCause cause = ::disconnectCause(reason);
+        if (cause == DisconnectCause::NotFound || cause == DisconnectCause::Refused) {
+          attemptRefused_ = true;
+        }
       },
       ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 }
@@ -390,14 +381,19 @@ void Connectivity::applyRadioPowerPolicy() {
                 mayDoze ? "modem sleep" : "continuous");
 }
 
-void Connectivity::connectStation() {
+void Connectivity::connectStation(uint8_t network) {
   const DeviceConfig& c = config_->data();
   if (c.wifiSsid[0] == '\0') return;
-  // The second network is tried on alternate retries, never first: the primary
-  // is the one the owner set the cube up on, and the one it should prefer.
-  const bool secondary = trySecondary_ && c.wifiSsid2[0] != '\0';
-  const char* ssid = secondary ? c.wifiSsid2 : c.wifiSsid;
-  const char* password = secondary ? c.wifiPassword2 : c.wifiPassword;
+  // The first network is always tried first: it is the one the owner set the
+  // cube up on, and the one it should prefer. stepStationAttempt() moves an
+  // attempt on to the second.
+  const bool secondary = network == 2 && c.wifiSsid2[0] != '\0';
+  attemptNetwork_ = secondary ? 2 : 1;
+  connectStationTo(secondary ? c.wifiSsid2 : c.wifiSsid,
+                   secondary ? c.wifiPassword2 : c.wifiPassword);
+}
+
+void Connectivity::connectStationTo(const char* ssid, const char* password) {
   // Add the station bit; never clear the AP bit. Deriving the mode from
   // apReady_ used to destroy the recovery access point one statement after
   // startSetupAccessPoint() had raised it, because that path calls this
@@ -525,6 +521,12 @@ void Connectivity::loop(uint32_t now) {
   }
   updateMdns();
   if (wifiConnected() && !ntpStarted_) syncTimeNow();
+  if (ntpAnswered.exchange(false)) {
+    if (clockSource_ != ClockSource::Network) {
+      Serial.println("[time] clock set by a time server");
+    }
+    clockSource_ = ClockSource::Network;
+  }
   updateWebhook(now);
   // The second history pass that used to run here is gone with the age limit.
   // It existed because a prune needs to know the date, so it could not be done
@@ -564,7 +566,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     WiFi.disconnect();
     if (hasCredentials) {
       WiFi.mode(WIFI_STA);
-      connectStation();
+      beginStationAttempt(now);
     } else {
       // startSetupAccessPoint() selects and applies the mode itself. A
       // WiFi.mode() call here risks an extra deinit/init cycle of the radio.
@@ -573,9 +575,15 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     return;
   }
 
-  // Offline mode comes after provisioning, which it can never interrupt: a cube
-  // with nowhere to connect still needs its setup network.
-  if (!provisioning && config_->data().offlineMode) {
+  // A network being tried owns the radio until it has a verdict.
+  if (trial_ == WifiTrial::Running || changeTrialStartAt_ != 0) return;
+
+  // Offline mode applies whenever setup is finished, with or without a saved
+  // network. It used to wait for one, so a cube set up without Wi-Fi kept its
+  // setup network beaconing while the menu said "Radio off". First-time setup
+  // itself is never interrupted - the menu that sets this is not reachable
+  // until setup is done.
+  if (config_->isSetupComplete() && config_->data().offlineMode) {
     if (!radioOff_) {
       backoff_ = false;
       backoffRadioIdle_ = false;
@@ -591,13 +599,18 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
   }
   if (radioOff_) {
     radioOff_ = false;
-    trySecondary_ = false;
     // The driver restarts with its own power-save default, so the cached
     // policy no longer describes it.
     radioPowerSaveApplied_ = false;
-    WiFi.mode(WIFI_STA);
-    connectStation();
-    Serial.println("[network] offline mode off: reconnecting");
+    if (provisioning) {
+      // Nowhere to connect: the setup network comes back instead.
+      startSetupAccessPoint();
+      Serial.println("[network] offline mode off: setup network back");
+    } else {
+      WiFi.mode(WIFI_STA);
+      beginStationAttempt(now);
+      Serial.println("[network] offline mode off: reconnecting");
+    }
     return;
   }
 
@@ -630,6 +643,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
       stopSetupAccessPoint();
       WiFi.mode(WIFI_STA);
     }
+    lastDisconnectReason_ = 0;
     if (recoveryStarted_) Serial.println("[network] home network back");
     recoveryStarted_ = false;
     backoff_ = false;
@@ -644,17 +658,22 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
 
   if (backoff_) {
     if (backoffRadioIdle_) {
-      if (recoveryRetryDue(now - backoffAttemptAt_)) {
+      const bool settledRetry =
+          settledRetryDue(true, carriedSinceAttempt_, settled_, now - backoffAttemptAt_);
+      if (recoveryRetryDue(now - backoffAttemptAt_) || settledRetry) {
         backoffRadioIdle_ = false;
         backoffAttemptAt_ = now;
+        carriedSinceAttempt_ = false;
         radioPowerSaveApplied_ = false;
         WiFi.mode(WIFI_STA);
-        if (config_->data().wifiSsid2[0] != '\0') trySecondary_ = !trySecondary_;
-        connectStation();
-        Serial.println("[network] back-off retry");
+        beginStationAttempt(now);
+        Serial.println(settledRetry ? "[network] set down after moving: retrying now"
+                                    : "[network] back-off retry");
       }
     } else if (!recoveryAttemptRunning(now - backoffAttemptAt_)) {
       enterBackoffIdle();
+    } else {
+      stepStationAttempt(now);
     }
     return;
   }
@@ -670,15 +689,40 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     return;
   }
 
-  if (elapsedMs(now, lastWifiAttempt_, 30000)) {
+  // Thirty seconds an attempt: the first network's stage, then the second's.
+  if (elapsedMs(now, attemptStartedAt_, 2 * STATION_STAGE_MS)) {
     // Recovery only: make the setup AP available while station retries continue.
     if (!accessPointLive()) {
       // startSetupAccessPoint() preserves the station bit, giving AP+STA here.
       startSetupAccessPoint();
     }
-    if (config_->data().wifiSsid2[0] != '\0') trySecondary_ = !trySecondary_;
-    connectStation();
+    beginStationAttempt(now);
+  } else {
+    stepStationAttempt(now);
   }
+}
+
+void Connectivity::beginStationAttempt(uint32_t now) {
+  attemptStartedAt_ = now;
+  attemptRefused_ = false;
+  connectStation(1);
+}
+
+// Moves an attempt on to the second network once the first has had its stage
+// or refused outright. Nothing to do once connected, or on the second already.
+void Connectivity::stepStationAttempt(uint32_t now) {
+  if (wifiConnected() || attemptNetwork_ != 1) return;
+  const bool hasSecond = config_->data().wifiSsid2[0] != '\0';
+  if (stationCandidate(now - attemptStartedAt_, hasSecond, attemptRefused_) == 2) {
+    WiFi.disconnect();
+    connectStation(2);
+  }
+}
+
+void Connectivity::noteMotion(bool moving, uint32_t now) {
+  (void)now;
+  if (moving && backoffRadioIdle_) carriedSinceAttempt_ = true;
+  settled_ = !moving;
 }
 
 void Connectivity::enterBackoffIdle() {
@@ -701,27 +745,50 @@ void Connectivity::retryNetworkNow() {
   }
   // startSetupAccessPoint() preserves the station bit, giving AP+STA here.
   if (!accessPointLive()) startSetupAccessPoint();
-  connectStation();
+  beginStationAttempt(loopNow_);
   Serial.println("[network] recovery window restarted from the menu");
 }
 
 void Connectivity::updateMdns() {
   if (wifiConnected() && !mdnsStarted_) {
-    mdnsStarted_ = MDNS.begin(POMO_MDNS_HOSTNAME);
+    mdnsStarted_ = MDNS.begin(hostname_.c_str());
     if (mdnsStarted_) {
       MDNS.addService("http", "tcp", 80);
       MDNS.addServiceTxt("http", "tcp", "version", POMO_FIRMWARE_VERSION);
-      Serial.printf("[network] dashboard http://%s.local/\n", POMO_MDNS_HOSTNAME);
+      Serial.printf("[network] dashboard http://%s.local/\n", hostname_.c_str());
+      // The shared name every cube used to claim, answered as well for one
+      // release so bookmarks and the focus extension's default keep working
+      // while owners move to the cube's own name. ESPmDNS has no second
+      // hostname, so this goes to ESP-IDF's delegated-host API directly. Two
+      // cubes on one network will both try for it, as before; mDNS probing
+      // decides which answers. Remove in the release after next.
+      if (strcmp(hostname_.c_str(), POMO_MDNS_HOSTNAME) != 0) {
+        mdns_ip_addr_t alias{};
+        alias.addr.type = ESP_IPADDR_TYPE_V4;
+        alias.addr.u_addr.ip4.addr = static_cast<uint32_t>(WiFi.localIP());
+        alias.next = nullptr;
+        mdnsAliasAdded_ =
+            mdns_delegate_hostname_add(POMO_MDNS_HOSTNAME, &alias) == ESP_OK;
+        Serial.printf("[network] alias http://%s.local/ %s\n", POMO_MDNS_HOSTNAME,
+                      mdnsAliasAdded_ ? "answered too" : "not available");
+      }
     } else {
       Serial.println("[network] mDNS start failed; dashboard remains available by IP");
     }
   } else if (!wifiConnected() && mdnsStarted_) {
+    // MDNS.end() frees the whole responder, the delegated alias with it.
     MDNS.end();
     mdnsStarted_ = false;
+    mdnsAliasAdded_ = false;
   }
 }
 
 bool Connectivity::timeValid() const { return time(nullptr) >= VALID_TIME; }
+
+void Connectivity::installTimezone() {
+  setenv("TZ", config_->data().timezone, 1);
+  tzset();
+}
 
 // Returns whether the request could even be made. It cannot be: the answer
 // arrives from the network some seconds later, so "did the clock change" is not
@@ -1617,7 +1684,11 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   // day's figures and stamps history with zero. Any browser that opens a page
   // has a clock, so it offers it once; the cube accepts only while it has none
   // of its own, and the page reloads into the figures it can now show.
-  if (!timeValid()) {
+  //
+  // Offered again on every page while only browsers have set the clock, so a
+  // later browser can correct the first one; the cube ignores a difference
+  // under two minutes, and stops asking once a time server has answered.
+  if (clockSource_ != ClockSource::Network) {
     html += "<script>fetch('/clock',{method:'POST',body:new URLSearchParams("
             "{t:Math.floor(Date.now()/1000)})}).then(function(r){"
             "if(r.status===204)location.reload();}).catch(function(){});</script>";
@@ -1762,40 +1833,86 @@ String Connectivity::htmlEscape(const String& text) {
   return output;
 }
 
-String Connectivity::timezoneField(const String& label, const char* current) {
+String Connectivity::timezoneField(const String& label, const char* current,
+                                   bool suggest) {
   const String saved = current ? current : "";
   bool matched = false;
   String options;
-  options.reserve(2200);
+  options.reserve(suggest ? 5200 : 2800);
   for (const TimezoneChoice& choice : TIMEZONE_CHOICES) {
     const bool selected = saved == choice.posix;
     matched = matched || selected;
-    options += "<option value='" + htmlEscape(choice.posix) + "'";
+    options += "<option value='";
+    options += htmlEscape(choice.posix);
+    options += "'";
     if (selected) options += " selected";
-    options += ">" + htmlEscape(choice.label) + "</option>";
+    // What the setup script matches the browser against: its zone name, and
+    // failing that its January and July offsets against this entry's two.
+    if (suggest) {
+      const ZoneOffsets offsets = posixZoneOffsets(choice.posix);
+      options += " data-iana='";
+      options += choice.iana;
+      options += "' data-o='";
+      options += String(offsets.standardEast);
+      options += ",";
+      options += String(offsets.daylightEast);
+      options += "'";
+    }
+    options += ">";
+    options += htmlEscape(choice.label);
+    options += "</option>";
   }
-  options += "<option value='" + String(CUSTOM_TIMEZONE_VALUE) + "'";
+  options += "<option value='";
+  options += CUSTOM_TIMEZONE_VALUE;
+  options += "'";
   if (!matched) options += " selected";
   options += ">Custom POSIX time zone…</option>";
 
   // The custom input keeps whatever is stored, so a hand-written rule survives
   // a round trip through the form untouched.
-  String field = "<label>" + htmlEscape(label) +
-                 "<select id='timezone-choice' name='timezone'>" + options +
-                 "</select></label>"
-                 "<div id='timezone-custom'" + String(matched ? " hidden" : "") +
-                 "><label>POSIX time zone string<input id='timezone-posix' "
-                 "maxlength='64' name='customTimezone' autocomplete='off' "
-                 "value='" + htmlEscape(saved) + "'></label></div>"
-                 "<p class='muted'>Daylight saving is handled for you—the clock "
-                 "moves itself in spring and autumn.</p>"
-                 "<script>(function(){const list=document.getElementById('timezone-choice');"
-                 "const wrap=document.getElementById('timezone-custom');"
-                 "const posix=document.getElementById('timezone-posix');"
-                 "function sync(){const isCustom=list.value==='" +
-                 String(CUSTOM_TIMEZONE_VALUE) +
-                 "';wrap.hidden=!isCustom;posix.required=isCustom;}"
-                 "list.addEventListener('change',sync);sync();})();</script>";
+  String field = "<label>";
+  field += htmlEscape(label);
+  field += "<select id='timezone-choice' name='timezone'>";
+  field += options;
+  field += "</select></label>";
+  if (suggest) field += "<p class='muted' id='timezone-hint' hidden></p>";
+  field += "<div id='timezone-custom'";
+  if (matched) field += " hidden";
+  field += "><label>POSIX time zone string<input id='timezone-posix' "
+           "maxlength='64' name='customTimezone' autocomplete='off' value='";
+  field += htmlEscape(saved);
+  field += "'></label></div>"
+           "<p class='muted'>Daylight saving is handled for you—the clock "
+           "moves itself in spring and autumn.</p>"
+           "<script>(function(){const list=document.getElementById('timezone-choice');"
+           "const wrap=document.getElementById('timezone-custom');"
+           "const posix=document.getElementById('timezone-posix');"
+           "function sync(){const isCustom=list.value==='";
+  field += CUSTOM_TIMEZONE_VALUE;
+  field += "';wrap.hidden=!isCustom;posix.required=isCustom;}"
+           "list.addEventListener('change',sync);";
+  if (suggest) {
+    // The cube cannot know where it is; the browser beside it usually can.
+    // Its zone name first, then its offsets in January and July, since a zone
+    // the table does not name may still keep the same clock as one it does.
+    // Silent if neither matches: the factory choice stands and the hint says
+    // nothing it cannot back up.
+    field += "try{const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'';"
+             "const y=new Date().getFullYear();"
+             "const a=-new Date(y,0,1).getTimezoneOffset(),b=-new Date(y,6,1).getTimezoneOffset();"
+             "const lo=Math.min(a,b),hi=Math.max(a,b);"
+             "const opts=Array.from(list.options);"
+             "let pick=opts.find(function(o){return o.dataset.iana&&o.dataset.iana.split(' ').indexOf(zone)>=0;});"
+             "let how='this browser\u2019s time zone ('+zone+')';"
+             "if(!pick){pick=opts.find(function(o){if(!o.dataset.o)return false;"
+             "const p=o.dataset.o.split(',').map(Number);"
+             "return Math.min(p[0],p[1])===lo&&Math.max(p[0],p[1])===hi;});"
+             "how='this browser\u2019s clock';}"
+             "if(pick){list.value=pick.value;const hint=document.getElementById('timezone-hint');"
+             "hint.textContent='Chosen from '+how+'. Change it if the cube lives somewhere else.';"
+             "hint.hidden=false;}}catch(e){}";
+  }
+  field += "sync();})();</script>";
   return field;
 }
 
@@ -2238,8 +2355,22 @@ void Connectivity::handleSetup() {
             "'>Hidden or other network…</option></select></label>"
             "<div id='manual-network' hidden><label>Hidden network name<input id='manual-ssid' maxlength='32' name='manualSsid' autocomplete='off'></label></div>"
             "<label>Wi-Fi password<input type='password' maxlength='64' name='password'></label>";
-    body += timezoneField("Time zone", c.timezone);
-    body += "<p class='muted'>The setup network returns automatically whenever home Wi-Fi is unavailable.</p>"
+    // Suggested from the browser only while setup has not finished: someone
+    // returning to this step after choosing keeps their choice. The factory
+    // zone is London, which was right for few owners and silently wrong for
+    // the rest.
+    body += timezoneField("Time zone", c.timezone,
+                          strcmp(c.timezone, FACTORY_TIMEZONE) == 0);
+    // Said as it is. "Returns whenever home Wi-Fi is unavailable" stopped being
+    // true when recovery gained its ten-minute window and fifteen-minute
+    // back-off, and an owner who believed it waited for a network that had
+    // already gone quiet.
+    body += "<p class='muted'>If home Wi-Fi goes away later, this setup network "
+            "comes back for ten minutes so you can fix it from a phone. After that "
+            "the cube switches its radio off and tries home Wi-Fi every fifteen "
+            "minutes, and at once when it is moved and set down. While it waits, "
+            "a tap on <b>Wi-Fi status</b> in its menu tries again straight away "
+            "and brings the setup network back for another ten minutes.</p>"
             "<button>Save and continue &rarr;</button></form>"
             "<script>(function(){const list=document.getElementById('wifi-network');"
             "const wrap=document.getElementById('manual-network');const manual=document.getElementById('manual-ssid');"
@@ -2412,8 +2543,71 @@ void Connectivity::beginWifiTrial() {
   connectStation();
 }
 
+// A network changed from the Device page, tried before it is believed. The old
+// network stays saved - and is rejoined - unless the new one is actually
+// joined, so a mistyped password no longer strands a cube that was working.
+void Connectivity::beginChangeTrial(const NetworkCandidate& candidate) {
+  changeTrial_ = candidate;
+  trial_ = WifiTrial::Running;
+  trialStartedAt_ = loopNow_;
+  trialDisconnected_ = false;
+  trialDisconnectReason_ = 0;
+  Serial.printf("[network] trying %s as network %u before saving it\n",
+                candidate.ssid, static_cast<unsigned>(candidate.slot));
+  WiFi.disconnect();
+  const wifi_mode_t currentMode = WiFi.getMode();
+  const wifi_mode_t requiredMode =
+      static_cast<wifi_mode_t>(currentMode | WIFI_MODE_STA);
+  if (currentMode != requiredMode) WiFi.mode(requiredMode);
+  connectStationTo(candidate.ssid, candidate.password);
+}
+
 void Connectivity::finishWifiTrial(WifiTrial result) {
   trial_ = result;
+  if (result == WifiTrial::Passed) trialIp_ = WiFi.localIP().toString();
+  if (changeTrial_.slot != 0) {
+    const NetworkCandidate tried = changeTrial_;
+    changeTrial_ = NetworkCandidate{};
+    lastChange_ = tried;
+    lastChange_.password[0] = '\0';
+    lastChangeResult_ = result;
+    bool stayOnIt = false;
+    if (result == WifiTrial::Passed) {
+      DeviceConfig& c = config_->data();
+      if (tried.slot == 1) {
+        strlcpy(c.wifiSsid, tried.ssid, sizeof(c.wifiSsid));
+        strlcpy(c.wifiPassword, tried.password, sizeof(c.wifiPassword));
+        stayOnIt = true;
+      } else {
+        strlcpy(c.wifiSsid2, tried.ssid, sizeof(c.wifiSsid2));
+        strlcpy(c.wifiPassword2, tried.password, sizeof(c.wifiPassword2));
+      }
+      if (!config_->save()) {
+        // Joined, but not stored: it works until the next restart. Said on
+        // the Device page rather than hidden behind "saved".
+        lastChangeResult_ = WifiTrial::Failed;
+        Serial.println("[network] new network joined but could not be stored");
+      }
+    }
+    Serial.printf("[network] change trial of %s -> %d\n", tried.ssid,
+                  static_cast<int>(result));
+    // The trial owned the radio; the lifecycle takes it back from here.
+    trial_ = WifiTrial::Idle;
+    if (queuedTrial_.slot != 0) {
+      const NetworkCandidate next = queuedTrial_;
+      queuedTrial_ = NetworkCandidate{};
+      beginChangeTrial(next);
+      return;
+    }
+    if (!stayOnIt) {
+      WiFi.disconnect();
+      beginStationAttempt(loopNow_);
+    } else {
+      attemptStartedAt_ = loopNow_;
+      attemptNetwork_ = 1;
+    }
+    return;
+  }
   // Stop the attempt and take the station bit away again. The core retries a
   // failed association on its own, so without this a wrong password would keep
   // the radio cycling underneath the rest of setup.
@@ -2430,8 +2624,18 @@ void Connectivity::finishWifiTrial(WifiTrial result) {
 }
 
 void Connectivity::updateWifiTrial(uint32_t now) {
+  if (changeTrialStartAt_ != 0 &&
+      static_cast<int32_t>(now - changeTrialStartAt_) >= 0) {
+    changeTrialStartAt_ = 0;
+    beginChangeTrial(changeTrial_);
+    return;
+  }
   if (trial_ != WifiTrial::Running) return;
-  if (wifiConnected()) {
+  // Joined to the network being tried, not still holding the one it left: the
+  // driver can report the old association for a pass after the disconnect.
+  const char* expected =
+      changeTrial_.slot != 0 ? changeTrial_.ssid : config_->data().wifiSsid;
+  if (wifiConnected() && WiFi.SSID() == expected) {
     finishWifiTrial(WifiTrial::Passed);
     return;
   }
@@ -2461,6 +2665,41 @@ void Connectivity::updateWifiTrial(uint32_t now) {
   }
 }
 
+// The outcome of a change made from the Device page, above the form it came
+// from. The code travels in the query string; the details come from the last
+// change the cube actually tried.
+String Connectivity::wifiChangeNotice(const String& code) const {
+  if (code.length() == 0) return String();
+  String out;
+  if (code == "ok") {
+    out = "<p class='cal-live ready' role='status'>Joined <b>";
+    out += htmlEscape(lastChange_.ssid);
+    out += lastChange_.slot == 2 ? "</b> and saved it as the second network."
+                                 : "</b> and saved it.";
+    out += "</p>";
+  } else if (code == "failed") {
+    out = "<p class='error' role='alert'><b>";
+    out += htmlEscape(lastChange_.ssid);
+    out += "</b> was not saved. ";
+    const String reason = wifiTrialNotice(lastChangeResult_);
+    out += reason.length() ? reason : String("The cube could not store it.");
+    out += " The networks saved before are unchanged.</p>";
+  } else if (code == "same" || code == "idle") {
+    out = "<p class='muted' role='status'>Nothing changed: those are the details already saved.</p>";
+  } else if (code == "cleared2") {
+    out = "<p class='muted' role='status'>Second network removed.</p>";
+  } else if (code == "busy") {
+    out = "<p class='error' role='alert'>A network is already being tried. Wait a "
+          "few seconds for its answer, then save again.</p>";
+  } else if (code == "long") {
+    out = "<p class='error' role='alert'>Not saved: a network name is at most 32 "
+          "characters and a password at most 64.</p>";
+  } else if (code == "notsaved") {
+    out = "<p class='error' role='alert'>The cube could not store that change. Try again.</p>";
+  }
+  return out;
+}
+
 String Connectivity::wifiTrialNotice(WifiTrial trial) {
   switch (trial) {
     case WifiTrial::NotFound:
@@ -2485,6 +2724,19 @@ void Connectivity::handleNetworkCheck() {
     return;
   }
   server_.sendHeader("Cache-Control", "no-store");
+  // After setup the question is about a network changed from the Device page.
+  if (config_->isSetupComplete()) {
+    if (changeTrial_.slot != 0 || queuedTrial_.slot != 0) {
+      server_.send(200, "text/plain", "checking");
+    } else if (lastChangeResult_ == WifiTrial::Passed) {
+      server_.send(200, "text/plain", "ok");
+    } else if (lastChangeResult_ == WifiTrial::Idle) {
+      server_.send(200, "text/plain", "idle");
+    } else {
+      server_.send(200, "text/plain", "failed");
+    }
+    return;
+  }
   switch (trial_) {
     case WifiTrial::Running: server_.send(200, "text/plain", "checking"); break;
     case WifiTrial::Passed: server_.send(200, "text/plain", "ok"); break;
@@ -2507,6 +2759,7 @@ void Connectivity::handleSetupNetwork() {
   const String timezone = timezoneFromForm(server_);
   if (timezone.length() > 0 && timezone.length() < sizeof(c.timezone)) {
     strlcpy(c.timezone, timezone.c_str(), sizeof(c.timezone));
+    installTimezone();
   }
   if (!config_->save()) {
     sendPage(500, "Setup", setupFailurePage(
@@ -2596,13 +2849,31 @@ void Connectivity::handleSetupComplete() {
     return;
   }
   if (config_->data().wifiSsid[0] != '\0') {
+    // Everything the owner needs once this page is gone, because the phone is
+    // about to lose the cube: its own name, the address it was given when the
+    // password was tried, the PIN, and fair warning that the browser will ask
+    // for it again - the new address is a different site to the browser, so
+    // the sign-in on this one does not carry over.
     String body = "<main class='login'><h1>Setup saved</h1>"
-                  "<p>The cube will leave its setup network in a moment and connect to <b>" +
-                  htmlEscape(config_->data().wifiSsid) +
-                  "</b>.</p><p>Reconnect this phone to your normal Wi-Fi, then open "
-                  "<b>http://" + String(POMO_MDNS_HOSTNAME) + ".local/</b>.</p>"
-                  "<p>If that name does not resolve, long-press the cube and choose "
-                  "<b>Wi-Fi status</b> to read its IP address, and open that instead.</p></main>";
+                  "<p>The cube will leave its setup network in a moment and connect to <b>";
+    body += htmlEscape(config_->data().wifiSsid);
+    body += "</b>.</p><p>Reconnect this phone to your normal Wi-Fi, then open "
+            "<b>http://";
+    body += hostname_;
+    body += ".local/</b>";
+    if (trialIp_.length() && trialIp_ != "0.0.0.0") {
+      body += ", or <b>http://";
+      body += htmlEscape(trialIp_);
+      body += "/</b> - the address your router gave it a minute ago, which is "
+              "usually the one it gets again";
+    }
+    body += ".</p><p>You will be asked for the PIN once more there: <b>";
+    body += String(config_->data().devicePin);
+    body += "</b>. Your browser treats the new address as a different site.</p>"
+            "<p class='muted'>If neither address opens, long-press the glass to "
+            "open the cube's menu: <b>Wi-Fi status</b> shows its address. Read it "
+            "without pressing - a press there switches the radio off after a "
+            "second tap.</p></main>";
     server_.sendHeader("Cache-Control", "no-store");
     server_.sendHeader("Connection", "close");
     sendPage(200, "Setup saved", body);
@@ -2637,26 +2908,58 @@ void Connectivity::handleStatus() {
   }
   body += "<div class='grid'>";
   body += "<article><b>State</b><strong>" + htmlEscape(deviceState_) + "</strong></article>";
-  body += "<article><b>Normal Wi-Fi</b><strong>" + htmlEscape(stationIp()) + "</strong></article>";
+  // The address when joined; otherwise why not, which used to be shown only
+  // inside first-time setup and left an offline cube saying "offline" and
+  // nothing else.
+  body += "<article><b>Normal Wi-Fi</b><strong>";
+  if (wifiConnected()) {
+    body += htmlEscape(stationIp());
+    body += "</strong><span class='metric-note'>On ";
+    body += htmlEscape(WiFi.SSID());
+    body += ".</span></article>";
+  } else {
+    body += radioOff_ ? "Radio off" : "Not connected";
+    body += "</strong><span class='metric-note'>";
+    if (radioOff_) {
+      body += "Offline mode is on.";
+    } else {
+      const char* why = disconnectCauseText(disconnectCause());
+      body += why[0] ? why : "No attempt has finished yet.";
+      if (backoff_) body += " Trying again every 15 minutes, or when the cube is moved and set down.";
+    }
+    body += "</span></article>";
+  }
   // Conditional on the responder, not hardcoded: asserting the .local address
   // while mDNS is down sends the user to a name that cannot resolve, with no
   // hint that the IP above is the working route.
   body += "<article><b>Local address</b><strong>";
-  body += mdnsActive() ? "http://" + String(POMO_MDNS_HOSTNAME) + ".local/"
-                       : String("mDNS unavailable - use the IP above");
-  body += "</strong></article>";
-  // Read from efuse rather than WiFi.macAddress(): the station netif does not
-  // exist until the STA-enable edge, and the core's accessor formats a zeroed
-  // buffer before then. That window includes the whole setup portal, which is
-  // exactly when someone wants this to pin a DHCP reservation.
-  uint8_t mac[6] = {0};
-  char macText[18] = "unavailable";
-  if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK) {
-    snprintf(macText, sizeof(macText), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0],
-             mac[1], mac[2], mac[3], mac[4], mac[5]);
+  if (mdnsActive()) {
+    body += "http://";
+    body += hostname_;
+    body += ".local/";
+  } else {
+    body += "mDNS unavailable - use the IP above";
   }
-  body += "<article><b>Router name</b><strong>" + String(POMO_MDNS_HOSTNAME) +
-          " (" + String(macText) + ")</strong></article>";
+  body += "</strong>";
+  if (mdnsActive() && mdnsAliasAdded_) {
+    body += "<span class='metric-note'>http://";
+    body += POMO_MDNS_HOSTNAME;
+    body += ".local/ still answers too, until the next release. Update bookmarks "
+            "and the focus extension to the name above.</span>";
+  }
+  body += "</article>";
+  // Read from efuse at boot rather than WiFi.macAddress(): the station netif
+  // does not exist until the STA-enable edge, and the core's accessor formats a
+  // zeroed buffer before then. That window includes the whole setup portal,
+  // which is exactly when someone wants this to pin a DHCP reservation - or to
+  // register the cube on a campus or office device network (see Help).
+  body += "<article><b>Router name</b><strong>";
+  body += hostname_;
+  body += "</strong></article>";
+  body += "<article><b>Wi-Fi MAC address</b><strong>";
+  body += macText_;
+  body += "</strong><span class='metric-note'>What a device-registration page "
+          "asks for. Also under Wi-Fi status in the cube's menu.</span></article>";
   body += "<article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>";
   body += "<article><b>Firmware</b><strong>v" + String(POMO_FIRMWARE_VERSION) + " / schema " +
           String(POMO_CONFIG_SCHEMA_VERSION) + "</strong></article>";
@@ -2747,12 +3050,15 @@ void Connectivity::handleStatus() {
   // this page is, so they sit under the readouts they belong with.
   const DeviceConfig& c = config_->data();
   const String saved = server_.arg("saved");
-  body += "<form method='post' action='/wifi'><h2>Wi-Fi</h2><label>SSID<input maxlength='32' name='ssid' value='";
+  body += "<form method='post' action='/wifi' id='wifi'><h2>Wi-Fi</h2>";
+  body += wifiChangeNotice(server_.arg("wifi"));
+  body += "<label>SSID<input maxlength='32' name='ssid' value='";
   body += htmlEscape(c.wifiSsid);
   body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password'></label>"
-          "<h3>Second network</h3><p class='muted'>Optional. If the first network cannot "
-          "be reached, the cube tries this one on alternate attempts, about every 30 "
-          "seconds - a phone hotspot, or a second office.</p>"
+          "<h3>Second network</h3><p class='muted'>Optional - a phone hotspot, or a "
+          "second office. Every attempt to connect tries the first network, then "
+          "this one. A new network is joined before it is saved: if it will not "
+          "connect, the old one stays.</p>"
           "<label>SSID<input maxlength='32' name='ssid2' value='";
   body += htmlEscape(c.wifiSsid2);
   body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password2'></label>"
@@ -2823,7 +3129,7 @@ void Connectivity::handleStatus() {
   body += ""
           "<p class='muted'>To pause, resume or end from a phone shortcut or a script, "
           "POST to <b>http://";
-  body += POMO_MDNS_HOSTNAME;
+  body += hostname_;
   body += ".local/control</b> with <code>action=pause</code>, <code>resume</code> or "
           "<code>end</code> and this token, as <code>token=</code> or an "
           "<code>X-Pomo-Token</code> header. Unlike the focus link it can change what "
@@ -2835,7 +3141,7 @@ void Connectivity::handleStatus() {
   // it is a feature an owner reaches for, not a danger to confirm past, even
   // though the token it carries is a credential and is regenerated with the rest.
   const String focusToken = htmlEscape(c.focusToken);
-  const String focusMdnsUrl = "http://" + String(POMO_MDNS_HOSTNAME) +
+  const String focusMdnsUrl = "http://" + hostname_ +
                               ".local/focus.json?token=" + focusToken;
   body += "<section id='focus-link'><h2>Focus link</h2>"
           "<p class='muted'>A read-only address that reports only whether the cube is "
@@ -2848,10 +3154,10 @@ void Connectivity::handleStatus() {
           "'></label>"
           "<button type='button' id='focus-copy'>Copy</button>";
   if (wifiConnected()) {
-    // Offered because pomocube.local does not resolve on every phone - Android in
+    // Offered because a .local name does not resolve on every phone - Android in
     // particular - and the numeric address is the route that always works. It
     // moves with the router's lease, so it is shown as today's value, not promised.
-    body += "<p class='muted'>If <b>" + String(POMO_MDNS_HOSTNAME) +
+    body += "<p class='muted'>If <b>" + hostname_ +
             ".local</b> will not resolve on a device (some phones will not), use the cube's "
             "current address instead: <b>http://" + htmlEscape(stationIp()) +
             "/focus.json?token=" + focusToken + "</b>. It can change if the router "
@@ -3191,7 +3497,7 @@ void Connectivity::handleConfig() {
           "> Enable experimental touch-wake deep sleep</label>"
           "<p class='muted'>Left out of the choices above on purpose: it is the only "
           "one that takes the cube off the network. While asleep this dashboard, "
-          "http://" + String(POMO_MDNS_HOSTNAME) + ".local/ and its IP all stop responding "
+          "http://" + hostname_ + ".local/ and its IP all stop responding "
           "until someone taps the screen. Reading the dashboard counts as activity and "
           "defers sleep.</p>";
   tail += "<label><input type='checkbox' name='keepBright'";
@@ -3512,7 +3818,12 @@ void Connectivity::handleSaveConfig() {
       c.lifeSupport[lifeSupportIndex(LifeSupportKind::Manual)]
               .intervalMinutes == 0;
   const String timezone = timezoneFromForm(server_);
-  if (timezone.length() > 0 && timezone.length() < sizeof(c.timezone)) strlcpy(c.timezone, timezone.c_str(), sizeof(c.timezone));
+  if (timezone.length() > 0 && timezone.length() < sizeof(c.timezone)) {
+    strlcpy(c.timezone, timezone.c_str(), sizeof(c.timezone));
+    // Installed now rather than at the next NTP answer, which an offline cube
+    // may never get.
+    installTimezone();
+  }
   // The result was previously discarded, so a form that reached RAM but never
   // reached NVS redirected to a page rendering the in-RAM struct - showing the
   // owner exactly what they typed, and losing all of it on the next boot. The
@@ -3532,6 +3843,11 @@ void Connectivity::handleSaveConfig() {
 void Connectivity::handleSaveWifi() {
   if (!authenticated()) return requireLogin();
   DeviceConfig& c = config_->data();
+  if (trial_ == WifiTrial::Running || changeTrialStartAt_ != 0) {
+    server_.sendHeader("Location", "/status?wifi=busy#wifi");
+    server_.send(303);
+    return;
+  }
   String ssid = server_.arg("ssid");
   ssid.trim();
   String password = server_.arg("password");
@@ -3552,64 +3868,125 @@ void Connectivity::handleSaveWifi() {
     sendPage(200, "Wi-Fi not saved", body);
     return;
   }
-  if (ssid.length() <= 32) strlcpy(c.wifiSsid, ssid.c_str(), sizeof(c.wifiSsid));
-  if (password.length() > 0 && password.length() <= 64) strlcpy(c.wifiPassword, password.c_str(), sizeof(c.wifiPassword));
-  if (ssid.length() == 0) c.wifiPassword[0] = '\0';
-  // The second network, read the same way. A different SSID on the old
-  // password cannot work, so in that one case the stored password is cleared
-  // rather than carried over.
+  if (ssid.length() > 32 || password.length() > 64) {
+    server_.sendHeader("Location", "/status?wifi=long#wifi");
+    server_.send(303);
+    return;
+  }
+
+  // Clearing the first network is the one change with nothing to try: the
+  // cube goes back to its setup network, as it always has.
+  if (ssid.length() == 0) {
+    c.wifiSsid[0] = '\0';
+    c.wifiPassword[0] = '\0';
+    if (!config_->save()) {
+      server_.sendHeader("Location", "/status?wifi=notsaved#wifi");
+      server_.send(303);
+      return;
+    }
+    // The setup AP is WPA2-PSK, so "rejoin the setup network" without its
+    // password was a dead end: the only other place that password appears is
+    // the cube's own menu, which this page never mentioned. The reader is
+    // already signed in, so printing it here costs nothing they do not have.
+    String body = "<main class='login'><h1>Wi-Fi cleared</h1>"
+                  "<p>Normal Wi-Fi was cleared. Rejoin <b>" + htmlEscape(setupSsid_) +
+                  "</b> using the password <b>" + htmlEscape(setupPassword()) +
+                  "</b>, then open <b>http://192.168.4.1/</b>.</p>"
+                  "<p class='muted'>The cube shows the same password under "
+                  "<b>Wi-Fi password</b> in its own menu — long-press the glass.</p></main>";
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.sendHeader("Connection", "close");
+    sendPage(200, "Wi-Fi cleared", body);
+    scheduleStationTransition(2500);
+    return;
+  }
+
+  // What needs trying. A network whose name and password are both unchanged
+  // needs nothing; anything new is joined before it replaces what is saved.
+  NetworkCandidate first;
+  if (changingNetwork || password.length() > 0) {
+    first.slot = 1;
+    strlcpy(first.ssid, ssid.c_str(), sizeof(first.ssid));
+    strlcpy(first.password, password.length() ? password.c_str() : c.wifiPassword,
+            sizeof(first.password));
+  }
+  NetworkCandidate second;
+  bool secondCleared = false;
   if (server_.hasArg("ssid2")) {
     String ssid2 = server_.arg("ssid2");
     ssid2.trim();
     const String password2 = server_.arg("password2");
     const bool changing2 = ssid2 != String(c.wifiSsid2);
-    if (ssid2.length() <= 32) strlcpy(c.wifiSsid2, ssid2.c_str(), sizeof(c.wifiSsid2));
-    if (password2.length() > 0 && password2.length() <= 64) {
-      strlcpy(c.wifiPassword2, password2.c_str(), sizeof(c.wifiPassword2));
-    } else if (changing2 || ssid2.length() == 0) {
+    if (ssid2.length() == 0) {
+      // Removing the second network needs no trial.
+      secondCleared = c.wifiSsid2[0] != '\0';
+      c.wifiSsid2[0] = '\0';
       c.wifiPassword2[0] = '\0';
+    } else if (ssid2.length() <= 32 && password2.length() <= 64 &&
+               (changing2 || password2.length() > 0)) {
+      second.slot = 2;
+      strlcpy(second.ssid, ssid2.c_str(), sizeof(second.ssid));
+      // A different SSID on the old password cannot work, so a changed name
+      // with no password is tried as an open network rather than on the
+      // stored one.
+      strlcpy(second.password,
+              password2.length() ? password2.c_str() : (changing2 ? "" : c.wifiPassword2),
+              sizeof(second.password));
     }
   }
-  // "Wi-Fi saved" used to be asserted without ever checking. The credentials
-  // still work for this session when the write fails - the lifecycle reads the
-  // in-RAM copy - but they are gone at the next power cycle, so the page must
-  // say that rather than promise a permanence it cannot deliver.
-  if (!config_->save()) {
-    String failure =
-        "<main class='login'><h1>Wi-Fi not saved</h1>"
-        "<p class='error'>The cube could not store these credentials, so it has "
-        "stayed on its current network rather than moving to one it would "
-        "forget at the next restart.</p>"
-        "<p>Try saving again. If it keeps failing, restart the cube from its "
-        "menu and set the network up once more.</p>"
-        "<p class='actions'><a class='button' href='/status'>Back to device</a></p></main>";
-    server_.sendHeader("Cache-Control", "no-store");
-    sendPage(200, "Wi-Fi not saved", failure);
+  if (secondCleared && !config_->save()) {
+    server_.sendHeader("Location", "/status?wifi=notsaved#wifi");
+    server_.send(303);
     return;
   }
-  String body = "<main class='login'><h1>Wi-Fi saved</h1>";
-  if (ssid.length()) {
-    body += "<p>The cube will reconnect to <b>" + htmlEscape(ssid) +
-            "</b>. Rejoin that network and open <b>http://" +
-            String(POMO_MDNS_HOSTNAME) + ".local/</b>.</p>"
-            "<p>If that name does not resolve, long-press the cube and choose "
-            "<b>Wi-Fi status</b> to read its IP address, and open that instead.</p>";
-  } else {
-    // The setup AP is WPA2-PSK, so "rejoin POMO-CUBE-SETUP" without its
-    // password was a dead end: the only other place that password appears is
-    // the cube's own menu, which this page never mentioned. The reader is
-    // already signed in, so printing it here costs nothing they do not have.
-    body += "<p>Normal Wi-Fi was cleared. Rejoin <b>" + htmlEscape(setupSsid_) +
-            "</b> using the password <b>" + htmlEscape(setupPassword()) +
-            "</b>, then open <b>http://192.168.4.1/</b>.</p>"
-            "<p class='muted'>The cube shows the same password under "
-            "<b>Wi-Fi password</b> in its own menu — long-press the glass.</p>";
+  if (first.slot == 0 && second.slot == 0) {
+    server_.sendHeader("Location", secondCleared ? "/status?wifi=cleared2#wifi"
+                                                 : "/status?wifi=same#wifi");
+    server_.send(303);
+    return;
   }
-  body += "</main>";
+
+  const NetworkCandidate& lead = first.slot ? first : second;
+  if (first.slot && second.slot) queuedTrial_ = second;
+  lastChangeResult_ = WifiTrial::Idle;
+  // The page goes out before the radio moves: the trial drops the network this
+  // browser is on, and nothing could be sent after it.
+  String body = "<main><div class='page-intro'><p class='eyebrow'>Checking</p>"
+                "<h1>Trying <b>";
+  body += htmlEscape(lead.ssid);
+  body += "</b>.</h1><p class='lede'>The cube is joining it to make sure the "
+          "password works. ";
+  if (c.wifiSsid[0] != '\0') {
+    body += "Until it does, <b>";
+    body += htmlEscape(c.wifiSsid);
+    body += "</b> stays saved, and the cube goes back to it if this one "
+            "will not have it.";
+  }
+  body += "</p></div><p class='cal-live' id='trial-live' role='status' "
+          "aria-live='polite'>Connecting…</p><p class='muted'>This page may "
+          "lose the cube for up to half a minute while it tries. If the new "
+          "network is a different one from this browser's, the cube stays on "
+          "it once joined: move this device there and open <b>http://";
+  body += hostname_;
+  body += ".local/</b>, or the address under <b>Wi-Fi status</b> in the cube's "
+          "menu.</p><p class='actions'><a class='button' href='/status#wifi'>"
+          "Back to device</a></p>"
+          "<script>(function(){const live=document.getElementById('trial-live');"
+          "let misses=0;async function tick(){try{"
+          "const r=await fetch('/setup/network-check',{cache:'no-store'});"
+          "if(!r.ok)throw 0;misses=0;const state=(await r.text()).trim();"
+          "if(state==='ok'||state==='failed'||state==='idle'){location.href='/status?wifi='+state+'#wifi';return;}"
+          "}catch(e){misses++;live.textContent=misses>20?"
+          "'Lost contact with the cube. If it joined the new network, find it there; otherwise reload this page in a moment.'"
+          ":'The cube is away trying the network. Waiting for it to come back…';}"
+          "setTimeout(tick,1500);}setTimeout(tick,1500);})();</script></main>";
   server_.sendHeader("Cache-Control", "no-store");
   server_.sendHeader("Connection", "close");
-  sendPage(200, "Wi-Fi saved", body);
-  scheduleStationTransition(2500);
+  sendPage(200, "Trying Wi-Fi", body);
+  // Started from the loop a moment later rather than here: dropping the
+  // station inside the handler can cut the page off mid-send.
+  changeTrial_ = lead;
+  changeTrialStartAt_ = (loopNow_ + 1500) | 1;
 }
 
 // A side's colour as the browser will paint it. Side 5 is the break base and
@@ -4964,7 +5341,69 @@ void Connectivity::handleHelp() {
           "</strong><p class='muted'>Without a network the cube has no date, so "
           "it cannot count today or your streak. Opening any page of this app, "
           "even on the cube's own setup network, gives it your device's clock "
-          "until the internet can.</p></article></div>";
+          "until the internet can. A later browser corrects it if the first "
+          "was two minutes or more out; once a time server has answered, "
+          "browsers are no longer asked. A timer started before the clock "
+          "was known is given its real start when the clock arrives.</p>"
+          "</article></div>";
+
+  // ------------------------------------------------------------ network
+  // What the cube does with Wi-Fi on its own, which an owner would otherwise
+  // read as faults: a name that is not pomocube.local, a setup network that
+  // comes and goes, a radio that is off when they look.
+  tail += "<h2>Wi-Fi and time</h2><div class='grid help-facts'>";
+  tail += "<article><b>Its name</b><strong>";
+  tail += hostname_;
+  tail += ".local</strong><p class='muted'>Each cube has a name of its own, "
+          "from the last four characters of its MAC address, so two cubes in "
+          "one office no longer answer to the same one. Its setup network is <b>";
+  tail += htmlEscape(setupSsid_);
+  tail += "</b>. Until the next release <b>";
+  tail += POMO_MDNS_HOSTNAME;
+  tail += ".local</b> answers as well, so old bookmarks still open - move "
+          "them, and the focus extension, to the new name.</p></article>";
+  tail += "<article><b>Two networks</b><strong>First, then second</strong>"
+          "<p class='muted'>Each attempt to connect tries the first network "
+          "and then the second, so a cube arriving at the office finds the "
+          "office network on the first try. A network you change on the "
+          "<a href='/status#wifi'>Device</a> page is joined before it is "
+          "saved; if it will not connect, the old one stays and the page says "
+          "why.</p></article>";
+  tail += "<article><b>When Wi-Fi goes</b><strong>Ten minutes, then every "
+          "fifteen</strong><p class='muted'>The setup network comes back for "
+          "ten minutes so a phone can fix things. After that the radio rests "
+          "and the cube tries every fifteen minutes - and at once when it has "
+          "been carried and set down, so it joins a new desk's network within "
+          "a minute. A tap on <b>Wi-Fi status</b> while it waits tries "
+          "straight away.</p></article>";
+  tail += "<article><b>Wi-Fi status</b><strong>The address, or why "
+          "not</strong><p class='muted'>The menu entry shows the cube's "
+          "address. Offline, it shows why - <b>Network not found</b>, "
+          "<b>Password refused</b> - with the MAC address underneath. Two taps "
+          "switch the radio off (offline mode); one tap brings it back. The "
+          "<a href='/status'>Device</a> page says the same at more length.</p>"
+          "</article>";
+  // N8. The evidence is that students meet this in their first week, and
+  // that every university sends them to a device-registration page rather
+  // than to WPA2-Enterprise, which the cube does not speak.
+  tail += "<article id='campus'><b>Campus and office Wi-Fi</b><strong>Register "
+          "the MAC address</strong><p class='muted'>Networks that sign you in "
+          "with a username and password - eduroam and most university or "
+          "company Wi-Fi - will not take the cube. Most of them run a second "
+          "network for devices such as games consoles and smart speakers: "
+          "look on your IT service's pages for device or IoT registration, "
+          "register this MAC address, <b>";
+  tail += macText_;
+  tail += "</b>, and give the cube that network's name and password. It "
+          "must be a 2.4 GHz network. Some device networks keep devices from "
+          "seeing each other, so your laptop may not reach this page there; "
+          "the cube still keeps time and records, and a phone hotspot as the "
+          "second network gives you the page when you need it.</p></article>";
+  tail += "<article><b>Time zone</b><strong>Kept offline</strong><p "
+          "class='muted'>First-time setup takes the zone from your browser. "
+          "The cube keeps it through a restart with no network, so times and "
+          "today's totals stay local. Change it under <a href='/config'>"
+          "Settings</a>.</p></article></div>";
 
   // ------------------------------------------------------------ habits
   // The behaviours that change how a session runs rather than what is on the
@@ -5963,28 +6402,44 @@ void Connectivity::handleLive() {
 // "Deep Work" - which is the opposite of what the endpoint is trying to help
 // them hide from, and no worse than the strip a signed-in dashboard already shows.
 // Unauthenticated, because the sign-in page and the setup pages are exactly
-// where a cube without a clock is first opened. It can only ever set a clock
-// that is not set: once time is valid - from NTP or from an earlier browser -
-// this refuses, so it cannot be used to move a working clock.
+// where a cube without a clock is first opened. It can never move a clock a
+// time server has set, and moves a browser-set clock only when it is two
+// minutes or more out, so an unauthenticated caller can at worst replace one
+// browser's guess with another's - bounded to 2026-2100, and corrected the
+// moment NTP answers.
 void Connectivity::handleClock() {
   server_.sendHeader("Cache-Control", "no-store");
-  if (timeValid()) {
-    server_.send(409, "text/plain", "The clock is already set.");
-    return;
-  }
   const int64_t offered = atoll(server_.arg("t").c_str());
-  if (!browserClockAcceptable(offered)) {
-    server_.send(400, "text/plain", "That is not a plausible time.");
-    return;
+  const int64_t current = timeValid() ? static_cast<int64_t>(time(nullptr)) : 0;
+  // A clock with no source can be set; one only browsers have set can be
+  // corrected by a browser that disagrees by two minutes or more; one a time
+  // server has answered for is left alone. See browserClockVerdict().
+  // A clock that is already valid with no recorded source survived a software
+  // restart in the RTC - it may well be NTP's - so it is only corrected, never
+  // simply replaced.
+  const ClockSource source = (clockSource_ == ClockSource::None && current > 0)
+                                 ? ClockSource::Browser
+                                 : clockSource_;
+  switch (browserClockVerdict(source, current, offered)) {
+    case BrowserClockVerdict::Implausible:
+      server_.send(400, "text/plain", "That is not a plausible time.");
+      return;
+    case BrowserClockVerdict::Refused:
+      server_.send(409, "text/plain", "The clock is set by a time server.");
+      return;
+    case BrowserClockVerdict::Unchanged:
+      server_.send(200, "text/plain", "The clock already agrees.");
+      return;
+    case BrowserClockVerdict::Accept:
+      break;
   }
   struct timeval tv {};
   tv.tv_sec = static_cast<time_t>(offered);
   settimeofday(&tv, nullptr);
-  // configTzTime() is what normally installs the zone, and it has not run on a
-  // cube that never reached NTP - without this the clock would read UTC.
-  setenv("TZ", config_->data().timezone, 1);
-  tzset();
-  Serial.println("[time] clock set from a browser; NTP will correct it when reachable");
+  installTimezone();
+  Serial.printf("[time] clock %s from a browser; NTP will correct it when reachable\n",
+                clockSource_ == ClockSource::None ? "set" : "corrected");
+  clockSource_ = ClockSource::Browser;
   server_.send(204);
 }
 
