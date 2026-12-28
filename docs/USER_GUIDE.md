@@ -823,8 +823,9 @@ do not enable NVS encryption by default, so credentials are not protected
 against an attacker with physical flash access. Encrypted NVS would require a
 custom partition/security provisioning flow beyond this MVP.
 
-The dashboard polls `/live` every twenty seconds for what the cube is doing now,
-and refreshes its figures only when a timer starts or stops — the one moment
+The dashboard polls `/live` for what the cube is doing now — every five seconds
+while a timer runs (every second in a countdown's last minute), every twenty
+otherwise — and refreshes its figures only when a timer starts or stops — the one moment
 they change. It no longer reloads to do it: it fetches the page and swaps the
 live panel and the figures in place, so the scroll position, an open session
 card and the keyboard focus survive a pause or a finished Pomodoro. A failed
@@ -832,6 +833,12 @@ fetch falls back to a reload. That endpoint reads no storage and is the single
 authenticated route that does **not** defer deep sleep, so a dashboard left open
 in a tab cannot silently override the sleep setting the way every other page
 does.
+
+While the tab is hidden — another tab in front of it, or the window minimised —
+the dashboard stops asking altogether, so a tab left pinned all day does not
+keep the cube awake at its faster clock. When you come back to it, the timer
+face dims and says "Catching up with the cube." until the cube answers, which
+is usually at once.
 
 The local site uses PIN authentication, HttpOnly session cookies, and escaped
 activity names. Sessions are held in a four-slot ring, so a phone and a
