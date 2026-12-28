@@ -238,6 +238,27 @@ constexpr int16_t T_RING_INNER = 106;  // 10 px, echoing the site's 9 px bar
 constexpr int16_t T_SAFE_R_PLAIN = 112;  // 4 px inside the glass edge
 constexpr int16_t T_SAFE_R_RING = 100;   // 6 px inside the ring
 
+// The life-support notice (renderLifeSupport()). Rows are the top of the text
+// box, as centred() takes them; 25 px is the 18 pt face's cap-to-baseline box.
+// One row under the icon where the name fits, two rows with the icon lifted
+// 12 px where it does not. The budgets are the chord at the row furthest from
+// the centre, so a name that passes them is inside the glass by construction.
+constexpr int16_t LIFE_ICON_Y = 88;
+constexpr int16_t LIFE_NAME_Y = 152;
+constexpr int16_t LIFE_ICON_Y_TWO_ROWS = 76;
+constexpr int16_t LIFE_ROW_1_Y = 128;
+constexpr int16_t LIFE_ROW_2_Y = 158;
+constexpr int16_t LIFE_TITLE_BOX = 25;
+constexpr int16_t LIFE_ONE_ROW_BUDGET =
+    safeWidthForRows(LIFE_NAME_Y, LIFE_TITLE_BOX, T_SAFE_R_PLAIN);
+constexpr int16_t LIFE_TWO_ROW_BUDGET =
+    safeWidthForRows(LIFE_ROW_2_Y, LIFE_TITLE_BOX, T_SAFE_R_PLAIN);
+static_assert(LIFE_ICON_Y_TWO_ROWS + 32 < LIFE_ROW_1_Y,
+              "the lifted icon (32 px below its centre at most) must clear "
+              "the first row of a two-row name");
+static_assert(LIFE_ROW_1_Y + LIFE_TITLE_BOX < LIFE_ROW_2_Y,
+              "the two rows of a wrapped name must not touch");
+
 // The arc an open-ended timer orbits instead of filling. Short enough that it
 // can never be mistaken for a ring approaching full, long enough to read as a
 // deliberate mark rather than a stray pixel at arm's length.

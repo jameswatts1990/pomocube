@@ -1604,10 +1604,16 @@ void AppController::updateOrientation(uint32_t now) {
 
   if (effectivelyMoving && !wasMoving_ && timing) {
     movementStartedAt_ = now;
+    const bool liftCloses =
+        !(session_.valid && session_.established) &&
+        turnStartedSessionAbandoned(sessionFromTurn_, sessionEstablishedAny_);
+    const bool keepMenu =
+        motionKeepsMenu(state_ == DeviceState::DeviceMenu, liftCloses);
     // Collapse whichever face was standing over the timer, so the pause lands on
     // the timer rather than on the picture in front of it. Picking the cube up is
-    // an answer to the timer, not to the menu or the clock.
-    if (standingOverTimer()) {
+    // an answer to the timer, not to the clock or a question. The menu is the
+    // exception (motionKeepsMenu): it stays, and the pause goes in behind it.
+    if (standingOverTimer() && !keepMenu) {
       state_ = effective;
     }
     if (session_.valid && session_.established) {
@@ -1621,7 +1627,16 @@ void AppController::updateOrientation(uint32_t now) {
       discardProvisional();
       pausedHadSession_ = false;
     }
-    changeState(DeviceState::MovingPaused);
+    if (keepMenu) {
+      // Behind the menu rather than in front of it. effectiveState() now
+      // resolves to the pause, so the timer stops counting this pass, and
+      // closing the menu lands on the paused face, where setting the cube
+      // down resumes it exactly as it would have without the menu.
+      menuReturnState_ = DeviceState::MovingPaused;
+      redraw_ = true;
+    } else {
+      changeState(DeviceState::MovingPaused);
+    }
   }
 
   // The two paused faces are the ones the owner reads with the cube actually in
@@ -1929,11 +1944,12 @@ void AppController::advanceLifeSupport(uint32_t delta) {
 }
 
 void AppController::updateLifeSupport(uint32_t now) {
-  // Retire the notice that is up. One pulse and out: it opened on the ink end
-  // and lifePulseStep() brings it back there, so this lands on a frame that
-  // already matches the timer's own ground.
+  // Retire the notice that is up, after the owner's length in whole pulses: it
+  // opened on the ink end and every pulse returns there, so this lands on a
+  // frame that already matches the timer's own ground.
   if (state_ == DeviceState::LifeSupportReminder) {
-    if (elapsedMs(now, lifeSupportShownAt_, LIFE_PULSE_MS)) {
+    if (elapsedMs(now, lifeSupportShownAt_,
+                  lifeSupportShowMs(config_->data().lifeSupportShowSeconds))) {
       // changeState() clears the notice and stamps the gap on the way out.
       changeState(lifeSupportReturnState_);
     }
@@ -4352,11 +4368,50 @@ void AppController::renderBreakComplete() {
 void AppController::renderLifeSupport(uint32_t now) {
   const uint8_t step = lifePulseStep(now - lifeSupportShownAt_);
   clear(T_GROUND_FOCUS, lifePulseTone(T_INK, lifeSupportGround_, step));
-  drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, 88, T_TEXT_ON_INK);
-  // The name is the whole message, so it takes the title face - and the manual
-  // reminder's is the owner's own words, fitted rather than trusted.
-  centred(fitted(lifeSupportName_, 184, Text::Title), 152, Text::Title,
-          T_TEXT_ON_INK);
+  // The name is the whole message, so it takes the title face, and it is
+  // never cut while a larger layout can still hold it. It used to be fitted to
+  // a flat 184 px on one row, and every built-in name is wider than that in
+  // 18 pt - the glass read "Screen..", "Stretch.." and "Hydration..". Now:
+  // one title row if the chord at that row holds it; else two title rows,
+  // broken at a space, with the icon lifted to make room; else one body row;
+  // else two body rows, trimmed only as the very last resort. The rows and
+  // budgets are LIFE_* below, and check_layout.py measures every built-in
+  // name against them.
+  const String& name = lifeSupportName_;
+  // The break a two-row layout would take: the last space whose head fits,
+  // and only if the tail fits too. -1 when no such break exists.
+  auto splitAt = [this, &name](Text role, int16_t budget) -> int {
+    int split = -1;
+    for (int i = 0; i < static_cast<int>(name.length()); ++i) {
+      if (name[i] == ' ' && advanceWidth(name.substring(0, i), role) <= budget) {
+        split = i;
+      }
+    }
+    if (split >= 0 && advanceWidth(name.substring(split + 1), role) > budget) {
+      return -1;
+    }
+    return split;
+  };
+  if (advanceWidth(name, Text::Title) <= LIFE_ONE_ROW_BUDGET) {
+    drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y,
+                        T_TEXT_ON_INK);
+    centred(name, LIFE_NAME_Y, Text::Title, T_TEXT_ON_INK);
+    return;
+  }
+  drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y_TWO_ROWS,
+                      T_TEXT_ON_INK);
+  const int titleSplit = splitAt(Text::Title, LIFE_TWO_ROW_BUDGET);
+  if (titleSplit >= 0) {
+    centred(name.substring(0, titleSplit), LIFE_ROW_1_Y, Text::Title,
+            T_TEXT_ON_INK);
+    centred(name.substring(titleSplit + 1), LIFE_ROW_2_Y, Text::Title,
+            T_TEXT_ON_INK);
+  } else if (advanceWidth(name, Text::Body) <= LIFE_TWO_ROW_BUDGET) {
+    centred(name, LIFE_ROW_1_Y + 10, Text::Body, T_TEXT_ON_INK);
+  } else {
+    centredWrapped(name, LIFE_ROW_1_Y, Text::Body, T_TEXT_ON_INK,
+                   LIFE_TWO_ROW_BUDGET, LIFE_ROW_2_Y - LIFE_ROW_1_Y);
+  }
 }
 
 // The start and end faces' layout, so the answer is where the hand expects it.

@@ -264,12 +264,16 @@ constexpr uint8_t firstDueLifeSupport(const bool* due) {
 // ---------------------------------------------------------------------------
 // The pulse
 // ---------------------------------------------------------------------------
-// The notice's ground goes from ink to the reminder's colour and back, once,
-// over the whole time it is on the glass - so it opens and closes on the ground
-// the timer behind it uses and there is no cut from a lit screen back to a dark
-// one. Four steps on a 300 ms slot: the slot has to stay longer than the 250 ms animation cadence in loop()
-// or a sample steps over one, and eight slots of it is the 2.4 seconds this
-// notice is meant to last.
+// The notice's ground goes from ink to the reminder's colour and back, and
+// repeats for as long as the notice stands - so it opens and closes on the
+// ground the timer behind it uses and there is no cut from a lit screen back to
+// a dark one. Four steps on a 300 ms slot: the slot has to stay longer than the
+// 250 ms animation cadence in loop() or a sample steps over one, and eight
+// slots of it is one 2.4-second pulse.
+//
+// One pulse used to be the whole notice, and 2.4 seconds was too short: on a
+// glass that had already dimmed, an owner who glanced up caught the end of it
+// or nothing. How long it stands is now the owner's (lifeSupportShowMs()).
 //
 // Four steps also bounds what it costs. Arduino_Canvas_Indexed gives every
 // distinct RGB565 value a palette slot it never reclaims, so the four
@@ -289,6 +293,22 @@ constexpr uint8_t lifePulseStep(uint32_t sinceMs) {
   return static_cast<uint8_t>(slot < LIFE_PULSE_STEPS
                                   ? slot
                                   : LIFE_PULSE_SLOTS - 1 - slot);
+}
+
+// How long a reminder stands on the glass, as the owner set it in seconds,
+// rounded to the nearest whole pulse so it still ends on the ink frame it
+// opened on. Ten seconds is four pulses, 9.6 s. Out-of-range values are held
+// to the range rather than trusted, and never less than one pulse.
+constexpr uint16_t LIFE_SHOW_DEFAULT_SECONDS = 10;
+constexpr uint16_t LIFE_SHOW_MIN_SECONDS = 3;
+constexpr uint16_t LIFE_SHOW_MAX_SECONDS = 60;
+
+constexpr uint32_t lifeSupportShowMs(uint32_t seconds) {
+  const uint32_t held = seconds < LIFE_SHOW_MIN_SECONDS   ? LIFE_SHOW_MIN_SECONDS
+                        : seconds > LIFE_SHOW_MAX_SECONDS ? LIFE_SHOW_MAX_SECONDS
+                                                          : seconds;
+  const uint32_t pulses = (held * 1000UL + LIFE_PULSE_MS / 2) / LIFE_PULSE_MS;
+  return (pulses < 1 ? 1 : pulses) * LIFE_PULSE_MS;
 }
 
 // The ground that step paints: ink at step 0, the colour itself at the top.
@@ -592,7 +612,7 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
        : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
        : current == 15 ? 16
-       : current == 16 ? 17 : 0;
+       : current == 16 ? 17 : current == 17 ? 18 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -1639,7 +1659,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(13) == 14 &&
                   nextConfigSchemaVersion(14) == 15 &&
                   nextConfigSchemaVersion(15) == 16 &&
-                  nextConfigSchemaVersion(16) == 17,
+                  nextConfigSchemaVersion(16) == 17 &&
+                  nextConfigSchemaVersion(17) == 18,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
@@ -4248,4 +4269,18 @@ inline MenuTimeout menuTimeoutAction(uint32_t sinceTouchMs, bool credentialShown
     return MenuTimeout::HideCredential;
   }
   return MenuTimeout::None;
+}
+
+// Whether a face standing over a running timer survives the cube being moved.
+// Every other face is an answer the timer is owed, and picking the cube up is
+// the answer, so they collapse and the pause lands on the timer. The menu is
+// not about the timer at all: an owner reading the address or stepping the
+// brightness with the cube in their hand lost the menu to the first nudge. It
+// stays, and the timer pauses behind it - movement still counts nothing.
+//
+// The one exception is a session the lift itself closes (a turn-started
+// session that never established): there is no timer left to pause behind the
+// menu, so it collapses as before and the close goes ahead.
+constexpr bool motionKeepsMenu(bool menuOpen, bool liftClosesSession) {
+  return menuOpen && !liftClosesSession;
 }

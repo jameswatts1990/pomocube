@@ -178,7 +178,8 @@ int main() {
   assert(nextConfigSchemaVersion(14) == 15);
   assert(nextConfigSchemaVersion(15) == 16);
   assert(nextConfigSchemaVersion(16) == 17);
-  assert(nextConfigSchemaVersion(17) == 0);
+  assert(nextConfigSchemaVersion(17) == 18);
+  assert(nextConfigSchemaVersion(18) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -3204,6 +3205,32 @@ int main() {
     // Past both, a credential is still hidden on the way out.
     assert(menuTimeoutAction(MENU_CLOSE_MS, true) == MenuTimeout::Close);
     assert(MENU_REVEAL_HIDE_MS < MENU_CLOSE_MS);
+  }
+
+  // A reminder stands for the owner's seconds, in whole pulses.
+  {
+    assert(lifeSupportShowMs(LIFE_SHOW_DEFAULT_SECONDS) == 4 * LIFE_PULSE_MS);
+    assert(lifeSupportShowMs(LIFE_SHOW_DEFAULT_SECONDS) >= 9000UL);
+    // Every value ends on a pulse boundary, so on the ink frame.
+    for (uint32_t s = 0; s <= 120; ++s) {
+      const uint32_t ms = lifeSupportShowMs(s);
+      assert(ms % LIFE_PULSE_MS == 0);
+      assert(ms >= LIFE_PULSE_MS);
+      assert(lifePulseStep(ms) == 0);
+    }
+    // Held to the range rather than trusted.
+    assert(lifeSupportShowMs(0) == lifeSupportShowMs(LIFE_SHOW_MIN_SECONDS));
+    assert(lifeSupportShowMs(9999) == lifeSupportShowMs(LIFE_SHOW_MAX_SECONDS));
+    assert(lifeSupportShowMs(LIFE_SHOW_MAX_SECONDS) <= 61000UL);
+  }
+
+  // Moving the cube pauses the timer behind the menu rather than closing it.
+  {
+    assert(motionKeepsMenu(true, false));
+    assert(!motionKeepsMenu(false, false));
+    // A lift that closes the session leaves no timer to pause behind it.
+    assert(!motionKeepsMenu(true, true));
+    assert(!motionKeepsMenu(false, true));
   }
 
   return 0;

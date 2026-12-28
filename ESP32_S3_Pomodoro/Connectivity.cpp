@@ -1150,11 +1150,21 @@ String Connectivity::navigation(const String& path) {
     const char* icon;
     const char* label;
   };
+  // The gear is drawn rather than typed. U+2699 has an emoji presentation, and
+  // phones took it: a shaded, coloured cog among five flat glyphs. An outline
+  // in currentColor cannot be promoted, and takes the tab's ink like the rest.
+  // The teeth are one dashed stroke, eight dashes round a 34.6-unit circle.
+  static const char GEAR[] =
+      "<svg viewBox='0 0 16 16' fill='none' stroke='currentColor'>"
+      "<circle cx='8' cy='8' r='5.5' stroke-width='3' stroke-dasharray='2.16 2.16'/>"
+      "<circle cx='8' cy='8' r='4.2' stroke-width='1.5'/>"
+      "<circle cx='8' cy='8' r='1.6' stroke-width='1.5'/></svg>";
+  // The arrow carries VS15 for the same reason: U+2197 is emoji-capable too.
   static const Tab TABS[] = {{"/", "&#9675;", "Today"},
-                             {"/history", "&#8599;", "History"},
+                             {"/history", "&#8599;&#xFE0E;", "History"},
                              {"/sides", "&#9635;", "Sides"},
                              {"/status", "&#9679;", "Device"},
-                             {"/config", "&#9881;", "Settings"},
+                             {"/config", GEAR, "Settings"},
                              // Last, and a question mark rather than a shape:
                              // the other five name a place in the app and this
                              // one names a question about the cube, so it reads
@@ -1233,7 +1243,7 @@ static const char STYLESHEET[] =
          "--hover-bg:#fff;--label:#4f5650;--inset:#f0efe9;--track:#e4e5df;"
          "--step-track:#dcddd7;--dash:#cdd0c8;--chip-bg:#e7e9e3;--chip-ink:#4e554f;"
          "--legacy:#f6f4ee;--halo:rgba(20,25,22,.08);--navbar:rgba(20,25,22,.94);"
-         "--shadow:0 18px 48px rgba(26,34,29,.08);--radius:24px}"
+         "--shadow:0 18px 48px rgba(26,34,29,.08);--radius:24px;--stack:16px}"
          // The dark ground is T_INK - the same value the cube's timer has
          // always used - so the two surfaces agree on what "dark" is, and the
          // blooms and card lifts come right down: at their paper strengths a
@@ -1255,15 +1265,30 @@ static const char STYLESHEET[] =
          "h2{font-size:1.35rem;letter-spacing:-.03em;margin:34px 0 14px}h3{font-size:1rem;margin:24px 0 10px}"
          "a{color:inherit;text-underline-offset:3px}.lede{font-size:1.05rem;color:var(--muted);max-width:35rem}"
          ".eyebrow{margin-bottom:10px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}"
-         ".topbar{height:68px;display:flex;align-items:center;justify-content:space-between;max-width:1120px;margin:auto;padding:10px 22px}"
+         ".topbar{height:76px;display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1320px;margin:auto;padding:12px 26px}"
          ".brand{display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:800;text-decoration:none;letter-spacing:-.03em}"
          ".brand-mark{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 3px rgba(223,255,114,.5)}"
          ".brand-mark:after{content:\"\";width:10px;height:10px;border:3px solid var(--lime);border-radius:50%;border-top-color:transparent}"
-         "nav{display:flex;gap:4px}nav a{display:flex;align-items:center;gap:7px;padding:9px 12px;border-radius:999px;color:var(--muted);font-size:.84rem;font-weight:700;text-decoration:none}nav a:hover{background:var(--hover-bg);color:var(--ink)}.nav-icon{font-size:.9em}"
+         // One bar on every width: the phone's floating tab bar, carried up to
+         // the desktop topbar rather than a row of loose pills beside it. The
+         // bar is always ink, in both themes, so its colours are fixed values
+         // rather than theme variables - a themed current tab drew dark ink on
+         // the dark bar in the light theme and vanished.
+         //
+         // Concentric corners: a tab's radius is the bar's less its padding
+         // and border (20 - 5 - 1), so the selected tab is a rounded
+         // rectangle nested in the bar rather than a circle that meets its edge.
+         "nav{display:flex;gap:2px;padding:5px;border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
+         "nav a{display:flex;align-items:center;gap:7px;padding:8px 13px;border-radius:14px;color:#aeb5af;font-size:.84rem;font-weight:700;text-decoration:none}nav a:hover{background:#29302b;color:#fff}"
+         ".nav-icon{display:inline-grid;place-items:center;width:1.15em;height:1.15em;font-size:.9em;line-height:1}.nav-icon svg{width:100%;height:100%}"
          // The tab you are on, marked by fill rather than by colour alone so it
          // survives a greyscale render and a colour-blind reader.
-         "nav a[aria-current=page]{background:var(--ink);color:var(--on-invert)}"
-         "main{width:min(100%,1040px);margin:auto;padding:34px 18px 110px}.page-intro{margin-bottom:28px}.page-intro h1{margin-bottom:10px}"
+         "nav a[aria-current=page]{background:#f3f1eb;color:#141916}"
+         // 1320 rather than the 1040 it was: at 1040 a desktop browser showed the
+         // app as a column down the middle half of the window. Width goes to
+         // the grids, which reflow to more columns; prose keeps its own measure
+         // below, so a wide window never means a long line.
+         "main{width:min(100%,1320px);margin:auto;padding:34px 18px 110px}main p:not(.actions):not(.chart-empty){max-width:75ch}main.setup{width:min(100%,860px)}.page-intro{margin-bottom:28px}.page-intro h1{margin-bottom:10px}"
          ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
          "article,section,form{border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift);padding:20px;margin:12px 0}"
          ".grid article{margin:0;min-width:0}.grid article b,article> b{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}"
@@ -1504,6 +1529,12 @@ static const char STYLESHEET[] =
          // knob already is that fill, so tinting the groove as well would be
          // the same statement made twice in a second colour.
          ".ap-row input[type=checkbox]:checked+.ap-track .ap-knob{transform:translateX(26px)}"
+         // The exception: the Pomodoro switch on setup's side cards. There the
+         // choice is the brand's own idea - a side that is a Pomodoro - so on
+         // it takes the lime fill. Lime as a FILL with ink on it, never as
+         // text on paper (DESIGN.md 3), so it holds in both themes.
+         ".setup-sides .side-switch input:checked+.ap-track{border-color:var(--lime);background:var(--lime)}"
+         ".setup-sides .side-switch input:checked+.ap-track .ap-knob{background:#141916}"
          ".ap-knob{transition:transform .2s ease}"
          "@media(prefers-reduced-motion:reduce){.ap-knob{transition:none}}"
          // One mark at a time, and it is the one the cube is in rather than the
@@ -1536,7 +1567,19 @@ static const char STYLESHEET[] =
          ".status-pill{display:inline-flex;padding:4px 8px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:.7rem;font-weight:800;text-transform:capitalize}"
          ".session-list{display:grid;gap:14px}.session-card{margin:0;padding:20px;overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.session-head h3{margin:0;font-size:1.2rem;letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:4px}.session-total{margin:22px 0 0;font-size:2.55rem}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 14px}.session-split div{padding:12px;border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:.67rem;text-transform:uppercase;letter-spacing:.07em}.session-split strong{font-size:1rem}.session-breakdown{border-top:1px solid var(--line);padding-top:8px}.breakdown-row{display:flex;justify-content:space-between;gap:15px;padding:8px 2px}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:10px 0 0;color:var(--muted);font-size:.8rem}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
          ".empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:9px}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
-         "footer{max-width:1040px;margin:auto;padding:0 20px 105px;color:var(--muted);font-size:.75rem}"
+         "footer{max-width:1320px;margin:auto;padding:0 18px 105px;color:var(--muted);font-size:.75rem}"
+         // ------------------------------------------------------------------
+         // One gap below every box
+         // ------------------------------------------------------------------
+         // Cards carry their own margin; the boxes that are not cards - an
+         // empty state, a table, a list of sessions, a grid of tiles - carried
+         // none, so whatever came next sat flush against them. "View all
+         // history" touched the empty Today box above it. Rather than a margin
+         // on each button that happened to follow one, every such box keeps
+         // the same --stack under it, and an action row keeps it above, so a
+         // button is spaced from anything it follows.
+         ".empty,.table-wrap,.session-list,.grid,.side-grid,.help-grid,.reminders,.chart-scroll{margin-bottom:var(--stack)}"
+         ".actions{margin-top:var(--stack)}.actions:first-child{margin-top:0}"
          // ------------------------------------------------------------------
          // Daily rhythm
          // ------------------------------------------------------------------
@@ -1789,8 +1832,12 @@ static const char STYLESHEET[] =
          // away. Hidden server-side from the stored setting, so the page is
          // right in its first paint and stays right with no script at all.
          "[hidden]{display:none!important}"
-         "@media(min-width:720px){main{padding:62px 26px 80px}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card{padding:36px}.hero-orb{width:110px;height:110px}.hero-orb:after{width:80px;height:80px}.live-panel{--face:240px;gap:34px;padding:40px;min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:36px}.donut-wrap .chart-legend{display:grid;gap:13px}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:18px 22px 18px 14px;gap:18px}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:34px}.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.cube-card{padding:30px}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.side-grid .side-5 .preset-row label{margin-top:0}.chart-card{padding:30px}footer{padding-bottom:35px}}"
-         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;padding:24px 20px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(6,1fr);padding:7px;border:1px solid rgba(255,255,255,.12);border-radius:22px;background:var(--navbar);box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:1px;padding:6px 1px;color:#aeb5af;font-size:.6rem;letter-spacing:-.01em}.topbar nav a:hover{background:#29302b;color:#fff}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-orb{align-self:start}.session-card{padding:18px}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:left}.chart-card{padding:18px}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.rhythm-card{padding:18px 10px}details.session-card>summary{padding:18px}.session-detail{margin:0 18px;padding:0 0 18px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}}"
+         "@media(min-width:720px){main{padding:62px 26px 80px}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card{padding:36px}.hero-orb{width:110px;height:110px}.hero-orb:after{width:80px;height:80px}.live-panel{--face:240px;gap:34px;padding:40px;min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:36px}.donut-wrap .chart-legend{display:grid;gap:13px}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:18px 22px 18px 14px;gap:18px}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:34px}.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.cube-card{padding:30px}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.side-grid .side-5 .preset-row label{margin-top:0}.chart-card{padding:30px}footer{padding:0 26px 35px}}"
+         "@media(min-width:1100px){.side-grid,.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
+         // Between the phone bar and a window wide enough for six labelled
+         // tabs beside the brand, the tabs tighten rather than wrap.
+         "@media(min-width:720px) and (max-width:900px){nav a{padding:8px 9px;gap:5px;font-size:.8rem}}"
+         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;padding:24px 20px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:6px;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:2px;padding:7px 1px;border-radius:15px;font-size:.6rem;letter-spacing:-.01em}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-orb{align-self:start}.session-card{padding:18px}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:left}.chart-card{padding:18px}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.rhythm-card{padding:18px 10px}details.session-card>summary{padding:18px}.session-detail{margin:0 18px;padding:0 0 18px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}}"
     ;
 
 // ---------------------------------------------------------------------------
@@ -1880,18 +1927,14 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
 
 String Connectivity::pageFoot() {
   String html;
-  html.reserve(192);
-  // These pages are sent once and never revisited: history is only written when
-  // a timer closes, so a tab left open all afternoon reads exactly as it did
-  // when it loaded. A stamp is the cheap half of the fix - it makes a stale tab
-  // self-evident without polling the cube from every open browser.
+  html.reserve(96);
+  // The name and the version, and nothing else. It used to carry a privacy
+  // line and a "read at" stamp; the first said on every page what setup
+  // already says once, and the second was a timestamp in a footer nobody
+  // reads - the live panel and the history's own dates are where staleness
+  // shows.
   html = "<footer>Pomo Cube &nbsp;·&nbsp; v";
   html += POMO_FIRMWARE_VERSION;
-  html += " &nbsp;·&nbsp; Your data stays local";
-  if (timeValid()) {
-    html += " &nbsp;·&nbsp; Read at ";
-    html += timeText();
-  }
   html += "</footer></body></html>";
   return html;
 }
@@ -3938,22 +3981,27 @@ String Connectivity::lifeSupportPanel() const {
 
   String out =
       "<section><h2>Life support breaks</h2>"
-      "<p class='muted'>Short reminders the cube raises over a running timer: "
-      "one pulse of colour with an icon and a name, about two and a half "
-      "seconds, and then the timer's own face again. They never pause the "
-      "timer, never end one, and are not recorded - the count carries on "
-      "behind them and nothing reaches your history.</p>"
+      "<p class='muted'>A pulse of colour with an icon and a name, shown over "
+      "a running timer. They never pause or end it and are not recorded. "
+      "Intervals count tracked work, not the wall clock.</p>"
       "<label><input type='checkbox' name='lifeSupport'";
   out += c.lifeSupportEnabled ? " checked" : "";
   out +=
       "> Enable life support breaks</label>"
-      "<p class='muted'>The master switch, and the only part of this the cube "
-      "itself can change - long-press the glass and choose <b>Life "
-      "support</b>. With it off none of the four below run, and the intervals "
-      "you set here are still here when you switch it back on.</p>"
-      "<p class='muted'>Every interval counts <b>tracked work</b>, not the "
-      "clock on the wall: a paused timer, a break, and time spent at a prompt "
-      "move none of them. Reminders start with a session and stop with it.</p>";
+      "<p class='muted'>Also on the cube: hold the glass, then <b>Life "
+      "support</b>. Off keeps your intervals for next time.</p>"
+      "<label>Show each reminder for (seconds)<input name='lifeShow' "
+      "type='number' min='";
+  out += String(LIFE_SHOW_MIN_SECONDS);
+  out += "' max='";
+  out += String(LIFE_SHOW_MAX_SECONDS);
+  out += "' step='1' value='";
+  out += String(c.lifeSupportShowSeconds);
+  out += "'></label><p class='muted'>";
+  out += String(LIFE_SHOW_MIN_SECONDS);
+  out += " to ";
+  out += String(LIFE_SHOW_MAX_SECONDS);
+  out += ". A touch clears one early.</p>";
 
   // The three product reminders as one rhythm. Their intervals were three
   // spinners an owner had to set against each other to get a day that made
@@ -4117,6 +4165,9 @@ void Connectivity::handleSaveConfig() {
   // the same reading the other checkboxes on this form get.
   c.darkMode = server_.hasArg("darkMode");
   c.lifeSupportEnabled = server_.hasArg("lifeSupport");
+  c.lifeSupportShowSeconds =
+      boundedArg(server_, "lifeShow", c.lifeSupportShowSeconds,
+                 LIFE_SHOW_MIN_SECONDS, LIFE_SHOW_MAX_SECONDS);
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     const String n = String(i);
     c.lifeSupport[i].enabled = server_.hasArg("life" + n);
