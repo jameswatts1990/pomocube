@@ -45,16 +45,30 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    credentials are regenerated at boot.
 2. Open `http://192.168.4.1/` if the captive page does not appear.
 3. Open the browser wizard and enter the six-digit PIN. It runs as six steps:
-   a welcome, the network and time zone, the four work sides, the screen and
-   reminder choices, orientation calibration, and the finish. Choose normal
-   Wi-Fi from the detected networks (or use the hidden-network fallback), check
-   the time zone - preselected from the browser's own zone, by name or failing
-   that by its January and July offsets, and said so under the field - and
-   rename sides 1-4. The step after the sides asks the
-   two named choices - screen and battery, and how often to be reminded to
-   move - each of which sets several numbers together; both live under
-   **Settings** afterwards, and the reminders themselves stay switched off until
-   they are turned on there.
+   a welcome; the network, time zone and clock; the cube's habits; the four
+   work sides; orientation calibration; and the finish. Choose normal
+   Wi-Fi from the detected networks (or use the hidden-network fallback), and
+   check the time zone - preselected from the browser's own zone, by name or
+   failing that by its January and July offsets, and said so under the field.
+   The clock (12- or 24-hour), the date order and the week start beneath it are
+   preselected from the browser's language in the same way.
+
+   The habits step asks three questions and then the reminders:
+   - **Count down in Pomodoros, or count up until you stop?** Your answer is
+     set on all four sides; *Some of each* leaves the choice to each side's
+     own switch on the next step. Either way, the **Pomodoro** switch on a
+     side's card changes that side alone, then or later on **Sides**.
+   - **Keep the timer readable across the room?** *Yes* keeps a running timer
+     at full brightness; *No* lets it dim once untouched. Afterwards this is
+     **A running timer, once untouched** under **Settings**, which also has
+     half and a quarter.
+   - **Screen and battery**, as three of the four named choices on
+     **Settings**, each described by how the timer and the idle clock look
+     before what it costs in battery.
+   - **Reminders**, each with its own switch and interval. They arrive as set
+     here, and live under **Settings** afterwards.
+
+   Then name sides 1-4. Each card already shows the timing you chose.
 
    Saving the network step **tries the credentials** rather than taking them on
    trust: the cube adds station mode, attempts the join, and holds a checking
@@ -631,6 +645,11 @@ as for anyone who finds starting hard every day.
   minutes instead of the full length, and the finished face offers
   **+10 minutes** before a break until you reach it. Switch it on per side,
   under the Pomodoro fields on **Sides**.
+- **Setup asks the two that matter most.** Its habits step asks *Count down
+  in Pomodoros, or count up until you stop?* - answer *count up* and no side
+  asks for a length - and *Keep the timer readable across the room?* - answer
+  *yes* and the timer never fades while it runs. Both can be changed later, as
+  below.
 - **A timer you can read without reaching for it.** Under **Settings → Screen
   and battery**, *A running timer, once untouched* can be set to *Stays at full
   brightness*, and **Larger text on the glass** under Screen and battery sets

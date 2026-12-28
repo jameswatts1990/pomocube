@@ -2030,7 +2030,7 @@ static const char STYLESHEET[] =
          ".setup form p.muted,.setup .choice p.muted{margin:var(--space-3) 0 0}.setup form>button{margin-top:var(--space-6)}.setup form>button.link-button,.setup .cal-skip button{margin-top:0}.setup .error{margin:0 0 var(--space-4)}"
          ".setup .grid{margin:var(--space-4) 0}.setup .actions{margin:var(--space-5) 0 0}.setup .cal-live{margin:0 0 var(--space-3)}.setup .cal-mirror{margin:var(--space-3) 0 var(--space-4)}"
          ".setup-h2{margin:var(--space-6) 0 var(--space-1);font-size:var(--text-lg)}.setup .choice{margin:var(--space-6) 0 0}.setup .choice legend{margin-bottom:var(--space-1);color:var(--ink);font-size:var(--text-lg);font-weight:800;letter-spacing:-.03em}"
-         // Step 4's reminders. The figure and its caption share one card; the
+         // Step 3's reminders. The figure and its caption share one card; the
          // reminders are the side cards' kin - a colour stripe, the switch top
          // right - standing upright, three across from 720 px. Switched off,
          // a card greys its icon and quietens its interval.
@@ -2899,6 +2899,50 @@ static String pairSelect(const char* label, const char* field, uint8_t value,
   return out;
 }
 
+// Setup's clock, date and week controls: Settings' own, with the browser's
+// locale suggested over them as the time zone is. Suggested only while all
+// three are still the factory's, so someone returning to step 2 after
+// choosing keeps their choice. Silent where the browser cannot say: Firefox
+// has no week information, so a short list of the regions whose calendars
+// start on Sunday stands in for it, and a region outside both keeps Monday.
+static String setupLocaleFields(const DeviceConfig& c) {
+  String out;
+  out.reserve(1500);
+  out += pairSelect("Clock", "clockFormat", c.s19.clockFormat,
+                    "24-hour (13:05)", "12-hour (1:05 pm)");
+  out += pairSelect("Dates", "dateOrder", c.s19.dateOrder,
+                    "Day first (28 Dec)", "Month first (Dec 28)");
+  out += pairSelect("Weeks start on", "weekStart", c.s19.weekStart, "Monday",
+                    "Sunday");
+  const bool factory = c.s19.clockFormat == CLOCK_FORMAT_24H &&
+                       c.s19.dateOrder == DATE_ORDER_DAY_MONTH &&
+                       c.s19.weekStart == WEEK_START_MONDAY;
+  if (!factory) return out;
+  out += "<p class='muted' id='locale-hint' hidden></p>"
+         "<script>(function(){try{"
+         "const f=function(n){return document.querySelector('select[name='+n+']');};"
+         "const lang=navigator.language||'en-GB';"
+         "const cycle=new Intl.DateTimeFormat(lang,{hour:'numeric'}).resolvedOptions().hourCycle;"
+         "const h12=cycle?(cycle==='h11'||cycle==='h12'):"
+         "/[ap]m/i.test(new Date(2025,0,1,13).toLocaleTimeString(lang));"
+         "const parts=new Intl.DateTimeFormat(lang,{month:'numeric',day:'numeric'}).formatToParts(new Date(2025,8,3));"
+         "const types=parts.map(function(p){return p.type;});"
+         "const monthFirst=types.indexOf('month')<types.indexOf('day');"
+         "let first=0;try{const l=new Intl.Locale(lang);"
+         "const w=l.getWeekInfo?l.getWeekInfo():l.weekInfo;if(w)first=w.firstDay;"
+         "if(!first){const r=(l.maximize().region||'');"
+         "first=' AG AS BD BR BS BT BZ CA CO DM DO ET GT GU HK HN ID IL IN JM JP KE KH KR LA MH MM MO MX MZ NI NP PA PE PH PK PR PT PY SA SG SV TH TT TW UM US VE VI WS YE ZA ZW '"
+         ".indexOf(' '+r+' ')>=0?7:1;}}catch(e){}"
+         "f('clockFormat').value=h12?'1':'0';"
+         "f('dateOrder').value=monthFirst?'1':'0';"
+         "if(first===7)f('weekStart').value='1';"
+         "const hint=document.getElementById('locale-hint');"
+         "hint.textContent='Clock, dates and week chosen from this browser\\u2019s "
+         "language ('+lang+'). Change them if you write them another way.';"
+         "hint.hidden=false;}catch(e){}})();</script>";
+  return out;
+}
+
 void Connectivity::handleSetup() {
   if (!authenticated()) return requireLogin();
   if (config_->isSetupComplete()) {
@@ -2985,6 +3029,7 @@ void Connectivity::handleSetup() {
     // the rest.
     body += timezoneField("Time zone", c.timezone,
                           strcmp(c.timezone, FACTORY_TIMEZONE) == 0);
+    body += setupLocaleFields(c);
     // Said as it is. "Returns whenever home Wi-Fi is unavailable" stopped being
     // true when recovery gained its ten-minute window and fifteen-minute
     // back-off, and an owner who believed it waited for a network that had
@@ -3018,9 +3063,96 @@ void Connectivity::handleSetup() {
             "return;}}catch(error){}"
             "setTimeout(poll,1200);}poll();})();</script>";
   } else if (step == 3) {
-    body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later in Settings.</p></div>"
-            "<p class='muted kinds-intro'>Each side is a Pomodoro or a timer. Choose with the switch on its card.</p>";
+    // The cube's habits, met once here rather than found later on a settings
+    // page nobody visits until something is wrong. Before the sides, because
+    // the first answer is what the four side cards then show: an owner who
+    // bills by the hour should meet the word Pomodoro only if they choose it.
+    //
+    // One step asking four things, against the rule that a step asks one. The
+    // four are a single question - how should the cube behave while I work -
+    // and each is answered with a glance at a row that is already right for
+    // most people. Split across four pages, the wizard would be nine steps on a
+    // phone that may drop off the setup network between any two of them.
+    // PRODUCT_GUIDELINES "Local Configuration Website" records this.
+    body += "<div class='page-intro'><h1>How the cube keeps time.</h1>"
+            "<p class='lede'>Three questions about its habits, then the breaks "
+            "you want. Each can be changed later.</p></div>"
+            "<form method='post' action='/setup/preferences'>";
+    // A11. Applied to all four sides on save, and each side's switch on the
+    // next step can still change one. A mix - the factory sides are one - is
+    // left unanswered rather than guessed, so the question is actually asked;
+    // its third row keeps whatever the sides already say.
+    uint8_t pomodoroSides = 0;
+    for (uint8_t i = 0; i < 4; ++i) pomodoroSides += c.activities[i].pomodoro ? 1 : 0;
+    const int8_t timing = pomodoroSides == 4 ? 0 : pomodoroSides == 0 ? 1 : -1;
+    static const char* const TIMING_NAME[3] = {
+        "Count down in Pomodoros", "Count up until I stop", "Some of each"};
+    static const char* const TIMING_EFFECT[3] = {
+        "A set length of work, then a break. The left figure.",
+        "No target and no break: the time a side is down is the time it "
+        "gets. Suits hours you bill or log. The right figure.",
+        "Choose with the switch on each side, on the next step."};
+    body += "<fieldset class='choice'><legend>Count down in Pomodoros, or count "
+            "up until you stop?</legend>";
     body += setupTimerKinds();
+    for (uint8_t index = 0; index < 3; ++index) {
+      body += "<label><input type='radio' name='timing' value='";
+      body += String(index);
+      body += "' required";
+      if (timing == static_cast<int8_t>(index)) body += " checked";
+      body += "><b>";
+      body += TIMING_NAME[index];
+      body += "</b><span>";
+      body += TIMING_EFFECT[index];
+      body += "</span></label>";
+    }
+    body += "<p class='muted'>For all four sides. Each one can be changed on its "
+            "own, on the next step or later on Sides.</p></fieldset>";
+    // A20. The running-timer level, as a question rather than a select under
+    // Settings: the owners who need it are the ones a dimmed timer reads as
+    // off to, and they would not have gone looking. Yes is the full level;
+    // the quarter and half levels stay a Settings refinement, and a cube
+    // already on one of them is told so rather than shown a wrong answer.
+    body += "<fieldset class='choice'><legend>Keep the timer readable across the "
+            "room?</legend>"
+            "<label><input type='radio' name='readable' value='1'";
+    if (c.timerLevel == TIMER_LEVEL_FULL) body += " checked";
+    body += "><b>Yes, keep it bright</b><span>A running timer stays at the "
+            "screen&rsquo;s full brightness instead of dimming, so a glance "
+            "from across the room finds it. Costs battery while it runs.</span>"
+            "</label><label><input type='radio' name='readable' value='0'";
+    if (c.timerLevel == TIMER_LEVEL_DIM) body += " checked";
+    body += "><b>No, let it dim</b><span>Once untouched, the timer dims to the "
+            "glow the screen choice below describes. Read it close up, or "
+            "touch the cube to brighten it.</span></label>";
+    if (c.timerLevel != TIMER_LEVEL_FULL && c.timerLevel != TIMER_LEVEL_DIM) {
+      body += "<p class='muted'><b>Now:</b> dims to ";
+      body += c.timerLevel == TIMER_LEVEL_HALF ? "half" : "a quarter";
+      body += ", as set in Settings. Choosing either replaces it.</p>";
+    }
+    body += "</fieldset>";
+    // A53. Three of the four power presets: setup asks for a direction, and
+    // the step between Balanced and Brightest is a refinement Settings still
+    // has. Each row says what the glass looks like before what it costs; the
+    // sentences are POWER_PRESETS', so Settings reads the same.
+    static const uint8_t SETUP_POWER[] = {0, 1, 3};
+    const uint8_t setupPower = matchPowerPreset(powerSettingsOf(c));
+    ChoiceOption setupPowerOptions[3];
+    for (uint8_t index = 0; index < 3; ++index) {
+      setupPowerOptions[index] = {POWER_PRESETS[SETUP_POWER[index]].name,
+                                  POWER_PRESETS[SETUP_POWER[index]].effect};
+    }
+    body += choiceGroup("Screen and battery", "power", setupPower,
+                        setupPowerOptions, 3,
+                        "A timer kept readable above stays bright whichever "
+                        "you choose; the rest still applies.",
+                        SETUP_POWER);
+    body += "<h2 class='setup-h2'>Reminders</h2>";
+    body += setupReminders();
+    body += "<button>Save and continue &rarr;</button></form>";
+  } else if (step == 4) {
+    body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later in Settings.</p></div>"
+            "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own.</p>";
     body += "<form class='setup-sides' method='post' action='/setup/activities'>";
     for (uint8_t i = 0; i < 4; ++i) {
       const ActivityConfig& a = c.activities[i];
@@ -3043,32 +3175,6 @@ void Connectivity::handleSetup() {
               "<label>Break minutes<input type='number' inputmode='numeric' min='1' max='120' name='break" + n + "' value='" + String(a.breakMinutes) + "'></label></div>"
               "<p class='muted pomo-off'>Counts up, with no target or break.</p></section>";
     }
-    body += "<button>Save and continue &rarr;</button></form>";
-  } else if (step == 4) {
-    // The named choices, met once here rather than found later on a settings
-    // page nobody visits until something is wrong. They are the same markup the
-    // settings page uses, so an owner who goes looking afterwards finds the
-    // control they have already answered rather than a different one. They sit
-    // on their own step because they are the cube's habits rather than a fifth
-    // side, and reading them under four activity cards made them look like a
-    // footnote to side 4.
-    body += "<div class='page-intro'><h1>Reminders and screen.</h1>"
-            "<p class='lede'>Choose the breaks you want and how often. You can "
-            "change these later in Settings.</p></div>"
-            "<form method='post' action='/setup/preferences'>"
-            "<h2 class='setup-h2'>Reminders</h2>";
-    body += setupReminders();
-    // Three of the four power presets: setup asks for a direction, and the
-    // step between Balanced and Brightest is a refinement Settings still has.
-    static const uint8_t SETUP_POWER[] = {0, 1, 3};
-    const uint8_t setupPower = matchPowerPreset(powerSettingsOf(c));
-    ChoiceOption setupPowerOptions[3];
-    for (uint8_t index = 0; index < 3; ++index) {
-      setupPowerOptions[index] = {POWER_PRESETS[SETUP_POWER[index]].name,
-                                  POWER_PRESETS[SETUP_POWER[index]].effect};
-    }
-    body += choiceGroup("Screen and battery", "power", setupPower,
-                        setupPowerOptions, 3, "", SETUP_POWER);
     body += "<button>Save and continue &rarr;</button></form>";
   } else if (step == 5) {
     body += "<div class='page-intro'><h1>Show the cube which side is which.</h1><p class='lede'>Put each numbered side on the desk when asked. There are five.</p></div>";
@@ -3403,11 +3509,22 @@ void Connectivity::handleSetupNetwork() {
     strlcpy(c.timezone, timezone.c_str(), sizeof(c.timezone));
     installTimezone();
   }
+  // Absent keeps the stored choice, as on Settings; ConfigStore's validation
+  // is the final word.
+  c.s19.clockFormat = static_cast<uint8_t>(
+      boundedArg(server_, "clockFormat", c.s19.clockFormat, CLOCK_FORMAT_24H,
+                 CLOCK_FORMAT_12H));
+  c.s19.dateOrder = static_cast<uint8_t>(
+      boundedArg(server_, "dateOrder", c.s19.dateOrder, DATE_ORDER_DAY_MONTH,
+                 DATE_ORDER_MONTH_DAY));
+  c.s19.weekStart = static_cast<uint8_t>(
+      boundedArg(server_, "weekStart", c.s19.weekStart, WEEK_START_MONDAY,
+                 WEEK_START_SUNDAY));
   if (!config_->save()) {
     sendPage(500, "Setup", setupFailurePage(
                           "Those network details did not save.",
-                          "The cube could not store the network and time zone you "
-                          "entered. Nothing was lost - go back and save them again.",
+                          "The cube could not store the network, time zone and "
+                          "clock you entered. Nothing was lost - go back and save them again.",
                           "/setup?step=2", "Back to step 2"));
     return;
   }
@@ -3441,10 +3558,10 @@ void Connectivity::handleSetupActivities() {
                           "Those sides did not save.",
                           "The cube could not store the activities you set up. "
                           "Nothing was lost - go back and save them again.",
-                          "/setup?step=3", "Back to step 3"));
+                          "/setup?step=4", "Back to step 4"));
     return;
   }
-  server_.sendHeader("Location", "/setup?step=4");
+  server_.sendHeader("Location", "/setup?step=5");
   server_.send(303);
 }
 
@@ -3458,6 +3575,19 @@ void Connectivity::handleSetupPreferences() {
   const long powerWas = boundedArg(server_, "powerWas", PRESET_CUSTOM, 0, 255);
   if (presetChosen(power, powerWas, POWER_PRESET_COUNT)) {
     applyPowerPreset(c, POWER_PRESETS[power]);
+  }
+  // A11: one answer for all four sides. "Some of each", and a form posted
+  // without the field, leave the sides as they are; their minutes are kept
+  // either way, so a side made a Pomodoro again has the length it had.
+  const long timing = boundedArg(server_, "timing", 2, 0, 2);
+  if (timing != 2) {
+    for (uint8_t i = 0; i < 4; ++i) c.activities[i].pomodoro = timing == 0;
+  }
+  // A20: yes is the full level, no is the dim level. Neither posted leaves a
+  // quarter or half chosen in Settings alone.
+  if (server_.hasArg("readable")) {
+    c.timerLevel = server_.arg("readable") == "1" ? TIMER_LEVEL_FULL
+                                                  : TIMER_LEVEL_DIM;
   }
   // The three product reminders, each with its own switch and interval. The
   // master switch follows them: on if any reminder is, so a reminder switched
@@ -3476,13 +3606,13 @@ void Connectivity::handleSetupPreferences() {
   if (!config_->save()) {
     sendPage(500, "Setup", setupFailurePage(
                           "Those choices did not save.",
-                          "The cube could not store the screen and reminder "
-                          "choices you made. Nothing was lost - go back and save "
-                          "them again.",
-                          "/setup?step=4", "Back to step 4"));
+                          "The cube could not store the timing, screen and "
+                          "reminder choices you made. Nothing was lost - go back "
+                          "and save them again.",
+                          "/setup?step=3", "Back to step 3"));
     return;
   }
-  server_.sendHeader("Location", "/setup?step=5");
+  server_.sendHeader("Location", "/setup?step=4");
   server_.send(303);
 }
 
@@ -6799,8 +6929,9 @@ void Connectivity::handleHelp() {
   // The second half, for the same reason /config has one - this was the other
   // page that arrived as a bare footer timestamp. See sendSplitPage().
   String tail;
-  // Grown by the finish figure and the reminder lines beside it (B8).
-  tail.reserve(14000);
+  // Grown by the finish figure and the reminder lines beside it (B8), and
+  // the readable-timer answer (B12).
+  tail.reserve(14600);
   // A question per row, the answer one tap down. These were eleven, then six,
   // then nine cards of equal height in three grids, and the longest answer set
   // the height of its whole row: the page was mostly gaps, and an owner looking
@@ -6837,7 +6968,9 @@ void Connectivity::handleHelp() {
   faq("", "What is the difference between a Pomodoro and a timer?");
   tail += "A Pomodoro counts down its work minutes, fills its ring and offers a "
           "break. A timer counts up with no target and no break; a dot circles the "
-          "rim once a minute.";
+          "rim once a minute. Setup asked which you wanted for all four sides; "
+          "the <b>Pomodoro</b> switch on each side's card on "
+          "<a href='/sides'>Sides</a> changes one.";
   faqEnd();
   faq("", "Why is a break always mint?");
   tail += "So a break never looks like work. No side ships in mint, and if you "
@@ -6982,6 +7115,20 @@ void Connectivity::handleHelp() {
             "waking touch does nothing else.";
     faqEnd();
   }
+  // Setup's second question (A20), answered again here with the owner's
+  // current level, since this is where someone squinting at a dimmed timer
+  // comes looking.
+  {
+    String q = "Can the timer stay readable across the room?";
+    q += onOff(c.timerLevel == TIMER_LEVEL_FULL);
+    faq("", q);
+  }
+  tail += "Setup asked. To change the answer, set <b>A running timer, once "
+          "untouched</b> in <a href='/config'>Settings</a> to <b>Stays at full "
+          "brightness</b>, or to half or a quarter for something between. "
+          "Brighter costs battery while a timer runs; the clock on standby "
+          "dims as before.";
+  faqEnd();
   // Travel quiet (A49): the thresholds are TRAVEL_AFTER_MS and TRAVEL_REST_MS,
   // both a minute, and the answer names the owner's current choice.
   faq("", "What does the cube do in a bag?");

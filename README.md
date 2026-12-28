@@ -99,11 +99,15 @@ normally.
 The wizard takes a few minutes:
 
 1. **Network and time zone.** Choose your Wi-Fi. The cube tests the password
-   before moving on and tells you if it fails.
-2. **Your four sides.** Name them, for example *Writing*, *Email*, *Reading*
-   and *Admin*.
-3. **Screen and reminders.** Pick a brightness and battery balance. Reminders
-   stay off until you turn them on in **Settings**.
+   before moving on and tells you if it fails. The time zone, 12- or 24-hour
+   clock, date order and first day of the week are filled in from your
+   browser; check them.
+2. **How the cube keeps time.** Whether your sides count down in Pomodoros or
+   count up until you stop, whether a running timer stays readable across the
+   room, how bright the screen is against battery, and which reminders you
+   want.
+3. **Your four sides.** Name them, for example *Writing*, *Email*, *Reading*
+   and *Admin*. Each can still be a Pomodoro or a timer on its own.
 4. **Calibration.** The page asks for each numbered face in turn. Rest it on
    the desk, wait until the page says the cube is steady, and press
    **Capture**. The display follows along.

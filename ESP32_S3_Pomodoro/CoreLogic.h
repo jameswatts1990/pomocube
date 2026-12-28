@@ -3177,7 +3177,11 @@ struct PowerPreset {
   // 8 mA of a ~115 mA budget (docs/HARDWARE_NOTES.md, "Where the current goes"), and the cube's
   // own time-remaining figure is a measured slope that takes twenty minutes to
   // notice a change - so a preset quoting hours would be quoting the load it
-  // had just replaced.
+  // had just replaced. So each says what the glass looks like first - how a
+  // running timer dims and when the idle clock goes dark, the figures below -
+  // and only the direction of the battery cost after it (A53). Setup and
+  // Settings both print it. The distances are the ones docs/HARDWARE_TEST_PLAN.md
+  // 5.8 measures; revisit the wording when its results are in.
   const char* effect;
   PowerSettings values;
 };
@@ -3196,13 +3200,21 @@ constexpr uint8_t POWER_PRESET_COUNT = 4;
 // switches the glass off a few minutes after that; the cube itself stays awake,
 // on the network and listening for a touch or a lift.
 constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
-    {"Longest battery", "Dimmest, and gives the screen up soonest.",
+    {"Longest battery",
+     "The timer fades to a faint glow after 20 seconds, and the idle clock "
+     "goes dark after five minutes. Lasts longest on battery.",
      {30, 1, 6, 20, 60UL, 300UL, 900UL}},
-    {"Balanced", "Readable at arm's length, and dark when nobody is there.",
+    {"Balanced",
+     "The timer dims after a minute to a glow readable at arm's length, and "
+     "the idle clock goes dark after ten. A middle path for battery.",
      {60, 3, 12, 60, 120UL, 600UL, 3600UL}},
-    {"Brighter screen", "Easier to read across a room, and slower to dim.",
+    {"Brighter screen",
+     "The timer stays bright for three minutes, then dims to a level easier "
+     "to read across a room. Uses more battery.",
      {120, 6, 20, 180, 300UL, 1800UL, 7200UL}},
-    {"Brightest", "As bright as the glass goes, and slowest to give it up.",
+    {"Brightest",
+     "As bright as the glass goes: the timer stays bright for five minutes and "
+     "the idle clock for an hour. Uses the most battery.",
      {200, 10, 30, 300, 900UL, 3600UL, 14400UL}},
 };
 
