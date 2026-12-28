@@ -85,6 +85,10 @@ class AppController {
   uint8_t darkSide_ = 0;
   uint32_t motionStartedAt_ = 0;
   bool motionSeen_ = false;
+  // Travel quiet (A49): travelStep() in CoreLogic.h, stepped once a pass from
+  // updateOrientation() and consulted by motion wake, turn-to-start and the
+  // network's settled retry. A condition on those rules, not a state.
+  TravelState travel_ = TRAVEL_IDLE;
   // The timer the revealed clock is standing in front of, so a tap can hand the
   // glass back to the screen the owner pulled it down over. Held rather than
   // recomputed from the session, because a face has to know what it is covering
@@ -385,6 +389,7 @@ class AppController {
   bool wakeScreen(uint32_t now);
   // A lift or a turn while the glass is dim or dark, outside a session.
   void updateMotionWake(uint32_t now);
+  void updateTravel(uint32_t now);
   // changeState()'s body. changeState() keeps a dark glass dark through the
   // transitions nobody is there to see - a held session closing by itself -
   // and wakeScreen() is the one caller that must get past that.

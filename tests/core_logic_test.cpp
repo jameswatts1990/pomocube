@@ -2962,11 +2962,99 @@ int main() {
     assert(!noKnownNetworkHere(1, 2));
     assert(!noKnownNetworkHere(0, 0));
 
-    assert(settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS));
-    assert(!settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS - 1));
-    assert(!settledRetryDue(true, true, false, SETTLED_RETRY_GAP_MS));
-    assert(!settledRetryDue(true, false, true, SETTLED_RETRY_GAP_MS));
-    assert(!settledRetryDue(false, true, true, SETTLED_RETRY_GAP_MS));
+    assert(settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS, false));
+    assert(!settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS - 1, false));
+    assert(!settledRetryDue(true, true, false, SETTLED_RETRY_GAP_MS, false));
+    assert(!settledRetryDue(true, false, true, SETTLED_RETRY_GAP_MS, false));
+    assert(!settledRetryDue(false, true, true, SETTLED_RETRY_GAP_MS, false));
+    // Still, but still travelling: a bus stop is not a new desk.
+    assert(!settledRetryDue(true, true, true, UINT32_MAX, true));
+  }
+
+  // Travel quiet (A49). Driven at the IMU's 40 ms poll, as the loop drives it.
+  {
+    struct Run {
+      TravelState state;
+      uint32_t now;
+      bool everTravelled;
+    };
+    auto drive = [](Run r, uint32_t forMs, bool moving, bool enabled = true,
+                    bool sensor = true, bool session = false) {
+      for (uint32_t t = 0; t < forMs; t += 40) {
+        r.state = travelStep(r.state, enabled, sensor, session, moving, r.now);
+        r.everTravelled = r.everTravelled || r.state.travelling;
+        r.now += 40;
+      }
+      return r;
+    };
+    const Run fresh{TRAVEL_IDLE, 1000, false};
+
+    // A knock: a 40 ms spike, then the desk.
+    Run knock = drive(drive(fresh, 40, true), 120000, false);
+    assert(!knock.everTravelled && !knock.state.inRun);
+
+    // A desk move: picked up, carried a few seconds, set down. Not travel, and
+    // the run it began is forgotten once the gap has passed.
+    Run desk = drive(drive(fresh, 4000, true), 120000, false);
+    assert(!desk.everTravelled && !desk.state.inRun);
+
+    // Fidgeting on one desk: five seconds in the hand every twenty, for ten
+    // minutes. Each rest is a full gap, so no run reaches a minute.
+    Run fidget = fresh;
+    for (int i = 0; i < 30; ++i) {
+      fidget = drive(drive(fidget, 5000, true), 15000, false);
+    }
+    assert(!fidget.everTravelled);
+
+    // Exactly a minute of movement is not yet more than a minute; past it is.
+    Run edge = drive(fresh, TRAVEL_AFTER_MS, true);
+    assert(!edge.state.travelling);
+    edge = drive(edge, 80, true);
+    assert(edge.state.travelling);
+
+    // A commute. A walk to the stop with the gyro's short dead points in it...
+    Run commute = fresh;
+    for (int i = 0; i < 20; ++i) {
+      commute = drive(drive(commute, 8000, true), 2000, false);
+    }
+    assert(commute.state.travelling);
+    // ...a bus that stops for forty seconds at a time...
+    for (int i = 0; i < 20; ++i) {
+      commute = drive(drive(commute, 20000, true), 40000, false);
+      assert(commute.state.travelling);
+    }
+    // ...a walk from the last stop, and arrival. Fifty-nine seconds on the
+    // desk is still the journey; a minute ends it, and with it the hold on the
+    // glass and the radio.
+    commute = drive(commute, 30000, true);
+    commute = drive(commute, 59000, false);
+    assert(commute.state.travelling);
+    assert(!settledRetryDue(true, true, true, UINT32_MAX,
+                            commute.state.travelling));
+    commute = drive(commute, 1040, false);
+    assert(!commute.state.travelling && !commute.state.inRun);
+    assert(settledRetryDue(true, true, true, UINT32_MAX,
+                           commute.state.travelling));
+
+    // A session opened mid-journey ends the travel at once; its own movement
+    // rules apply from there, and the run does not resume when it closes.
+    Run session = drive(fresh, 70000, true);
+    assert(session.state.travelling);
+    session = drive(session, 40, true, true, true, true);
+    assert(!session.state.travelling && !session.state.inRun);
+    session = drive(session, 30000, true);
+    assert(!session.state.travelling);
+
+    // Off, or no IMU (moving reads true for ever there): never travelling.
+    assert(!drive(fresh, 300000, true, false).everTravelled);
+    assert(!drive(fresh, 300000, true, true, false).everTravelled);
+
+    // Across the millis() rollover.
+    Run wrap{TRAVEL_IDLE, UINT32_MAX - 30000, false};
+    wrap = drive(wrap, 70000, true);
+    assert(wrap.state.travelling && wrap.now < 60000);
+    wrap = drive(wrap, TRAVEL_REST_MS + 40, false);
+    assert(!wrap.state.travelling);
   }
 
   // Why it is offline (N6).

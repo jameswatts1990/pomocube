@@ -97,7 +97,7 @@ class Connectivity {
   ClockSource clockSource() const { return clockSource_; }
   // Told every loop pass by AppController, which owns the motion reading. A
   // cube carried and set down during back-off looks for a network at once.
-  void noteMotion(bool moving, uint32_t now);
+  void noteMotion(bool moving, bool travelling, uint32_t now);
   String setupPassword() const;
   bool accessPointReady() const { return apReady_; }
   // apReady_ records that configuration succeeded; WiFi.AP.started() reads
@@ -352,6 +352,7 @@ class Connectivity {
   // Back-off's settled retry: movement seen since the last attempt.
   bool carriedSinceAttempt_ = false;
   bool settled_ = true;
+  bool travelling_ = false;
   bool radioOff_ = false;
   // Recovery bookkeeping, all in the sketch loop's millis() domain.
   bool recoveryStarted_ = false;

@@ -690,7 +690,8 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
   if (backoff_) {
     if (backoffRadioIdle_) {
       const bool settledRetry =
-          settledRetryDue(true, carriedSinceAttempt_, settled_, now - backoffAttemptAt_);
+          settledRetryDue(true, carriedSinceAttempt_, settled_,
+                          now - backoffAttemptAt_, travelling_);
       if (recoveryRetryDue(now - backoffAttemptAt_) || settledRetry) {
         backoffRadioIdle_ = false;
         backoffAttemptAt_ = now;
@@ -822,10 +823,11 @@ void Connectivity::noteJoined() {
   Serial.printf("[network] joined network %u\n", static_cast<unsigned>(slot));
 }
 
-void Connectivity::noteMotion(bool moving, uint32_t now) {
+void Connectivity::noteMotion(bool moving, bool travelling, uint32_t now) {
   (void)now;
   if (moving && backoffRadioIdle_) carriedSinceAttempt_ = true;
   settled_ = !moving;
+  travelling_ = travelling;
 }
 
 void Connectivity::enterBackoffIdle() {
@@ -4187,6 +4189,14 @@ void Connectivity::handleConfig() {
   tail += "> Enable experimental touch-wake deep sleep</label>"
           "<p class='muted'>Takes the cube off the network: this app stops "
           "answering until someone taps the glass.</p>";
+  // On by default, and only ever darkens a screen nobody is reading; the box
+  // exists for the owner whose cube rides on a moving desk or a lap.
+  tail += "<label><input type='checkbox' name='travelQuiet'";
+  if (c.s19.travelQuiet) tail += " checked";
+  tail += "> Stay dark while carried</label>"
+          "<p class='muted'>After a minute of movement with no session open, "
+          "the glass stays off and the cube stops looking for its network "
+          "until it has rested a minute. A touch still wakes it.</p>";
   static const uint16_t LEVEL_VALUES[] = {TIMER_LEVEL_DIM, TIMER_LEVEL_QUARTER,
                                           TIMER_LEVEL_HALF, TIMER_LEVEL_FULL};
   static const char* const LEVEL_NAMES[] = {"Dims to the timer level below",
@@ -4484,6 +4494,7 @@ void Connectivity::handleSaveConfig() {
         max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800);
   }
   c.deepSleepEnabled = server_.hasArg("deepSleep");
+  c.s19.travelQuiet = server_.hasArg("travelQuiet");
   c.turnStartsSession = server_.hasArg("turnStarts");
   // The level replaces the old keep-bright box; validate() keeps that field
   // in step with it.
@@ -6654,6 +6665,24 @@ void Connectivity::handleHelp() {
             "else.";
     faqEnd();
   }
+  // Travel quiet (A49): the thresholds are TRAVEL_AFTER_MS and TRAVEL_REST_MS,
+  // both a minute, and the answer names the owner's current choice.
+  faq("", "What does the cube do in a bag?");
+  if (c.s19.travelQuiet) {
+    tail += "After a minute of movement with no session open it counts as "
+            "carried: the glass goes dark and stays dark, turning it starts "
+            "nothing, and it stops looking for its network. All three come back "
+            "once it has rested a minute. A touch still wakes the glass. Switch "
+            "it off under <b>Stay dark while carried</b> in "
+            "<a href='/config'>Settings</a>.";
+  } else {
+    tail += "<b>Stay dark while carried</b> is off in "
+            "<a href='/config'>Settings</a>, so every lift lights the glass and "
+            "every set-down can start a turn or a network retry, as on a desk.";
+  }
+  tail += " For a day on the move, tap <b>Wi-Fi status</b> in the menu twice to "
+          "switch the radio off.";
+  faqEnd();
   faq("", "What does the battery mark mean?");
   tail += "Below 20% a mark appears on the standby face and a running timer reads "
           "<b>Battery low</b>. Near empty, the cube saves and ends the session "
@@ -6678,7 +6707,8 @@ void Connectivity::handleHelp() {
   faq("", "What happens when Wi-Fi drops?");
   tail += "The setup network comes up for ten minutes so a phone can fix things. "
           "Then the radio rests and the cube retries every fifteen minutes, and "
-          "at once after it has been moved. Tap <b>Wi-Fi status</b> in the menu "
+          "at once when it is moved and set down - after a journey, once it "
+          "has rested a minute. Tap <b>Wi-Fi status</b> in the menu "
           "to try now.";
   faqEnd();
   faq("", "Can I save more than one network?");

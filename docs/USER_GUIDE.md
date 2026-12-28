@@ -263,8 +263,12 @@ moves to the new version of that choice, which dims an idle clock in minutes
 rather than a quarter of an hour. Figures you typed yourself are kept, and the
 screen switches off after four times your dim delay.
 
-Two things are deliberately outside the choices. **Deep sleep** is its own
+Three things are deliberately outside the choices. **Deep sleep** is its own
 switch, because it is the only setting that takes the cube off the network.
+**Stay dark while carried** (on) holds the glass dark in a bag; see
+[Carrying the cube](#carrying-the-cube).
+**Time zone** and **Dark appearance** sit together under Appearance, since both
+answer how the glass reads in the room it is standing in.
 **Time zone**, **Dark appearance**, the clock format, the date order and the
 day a week starts sit together under Appearance, since all of them answer how
 the glass reads in the room it is standing in.
@@ -673,6 +677,36 @@ as for anyone who finds starting hard every day.
   dropped. The control token is separate from the read-only focus token, is
   shown on Device, and is replaced by **Regenerate PIN and setup password**
   but not by **New PIN only**.
+
+### Carrying the cube
+
+The cube has no travel mode to remember: it notices it is being carried.
+
+- **In a bag.** After a minute of movement with no session open, the cube
+  counts as carried. A lit clock goes dark, and from then on movement does not
+  light it, a face it lands on starts nothing, and it stops looking for its
+  network. Short pauses on the way, a bus stop or a bench, do not count as
+  arriving. Once it has rested for a minute it is back to normal. The face it
+  is resting on then is where you left it, so turn it to start, as you would
+  from the clock. A touch wakes the glass at any point.
+- **Moving it across the office.** A minute is longer than a walk to another
+  desk, so the cube behaves as it always has: set down, it looks for its
+  network at once, and lifting or turning it wakes the glass.
+- **With a session open.** Carrying does not apply. A running timer pauses when
+  the cube is picked up, as usual. End the session before you pack the cube,
+  or it stays open until its inactivity timeout closes it.
+- **What a commute costs.** Not yet measured on a board. Nearly all the
+  cube's power goes on Wi-Fi, which carries on in a bag. So for a day on the
+  move, switch the radio off from the cube's menu (two taps on **Wi-Fi
+  status**) and switch it back on at your desk. Timers and history carry on
+  either way.
+- **Switching it off.** The board has no power switch. Deep sleep is
+  experimental and off by default, because waking it by touch has not yet been
+  tested on a board. Until it has, the screen going dark is the cube's off,
+  and unplugging the cell is the only true off.
+- **If you would rather it lit up.** Untick **Stay dark while carried** in
+  Settings. Then every lift lights the glass and every set-down can start a
+  turn or a network retry, as on a desk.
 
 ## Life support breaks
 

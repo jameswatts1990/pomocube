@@ -807,6 +807,21 @@ a cube walked away from does not keep a credential on the glass.
   browser opens calibration. The touch that wakes the glass does nothing else.
   A turn from a dark standby clock onto an activity starts it, exactly as from
   the lit clock.
+- **Travel quiet.** A cube carried in a bag is handled for the length of a
+  journey, and every rule that reads movement as a hand would read the bag as
+  one over and over. So once the cube has moved for more than a minute with no
+  session open - pauses under fifteen seconds do not break the minute, which is
+  the difference between a walk and fidgeting at one desk - it is travelling:
+  a lit idle clock goes dark at once, movement and a settled side do not wake
+  it, a turn starts nothing, and the move-and-set-down network retry waits.
+  Only a minute of rest ends it, so a stop on the way is still the journey.
+  Afterwards the side it rests on is the turn-to-start baseline, as on entering
+  standby, and does not wake the glass. A touch is still a person and wakes it
+  throughout. It is a condition on those rules (`travelStep()` in
+  `CoreLogic.h`, under host test), not a state, and is on by default - it only
+  darkens a screen nobody is reading - with **Stay dark while carried** in
+  Settings to switch it off. Opening a session ends it; with a session open the
+  session's own movement rules apply.
 - A paused timer and a finish dim where they stand rather than falling to dim
   standby, which draws the clock: the face owed an answer stays the face on the
   glass. Handling a paused cube keeps it lit.
@@ -944,7 +959,9 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   joined to it. Once the window passes with nobody joined, the radio goes off
   and the station is tried for 45 seconds every fifteen minutes - and at once,
   no more than once a minute, when the cube is moved and then set down, so a
-  cube carried to another desk looks for its network there. The menu's Wi-Fi
+  cube carried to another desk looks for its network there. A cube that has
+  been travelling (Power Behaviour, travel quiet) is not set down until it has
+  rested a minute, so a commute does not cycle the radio at every stop. The menu's Wi-Fi
   entry can start a fresh window at any time. The window and back-off
   timings live in `CoreLogic.h` under host test.
 - Offline mode, switched from the device menu: the radio is off and the web app
