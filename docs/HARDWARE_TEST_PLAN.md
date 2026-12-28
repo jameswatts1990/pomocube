@@ -484,6 +484,27 @@ a day it is still reachable, or it reconnects on its own.
 *If not.* Note what you saw and, for the day, when it dropped and whether it
 came back.
 
+### 3.10a A hidden dashboard tab (measurement M6)
+
+*Do.* Power the cube from the cell with a multimeter in series (or from a USB
+power meter with the cell removed, so nothing is charging). Start a long
+Pomodoro, wait for `[power] cpu 160 -> 80 MHz`, and read the average current
+over two minutes with **no** browser tab open on the cube. Then open the
+dashboard in a desktop browser, switch to another tab in the same window, wait
+for the `[power]` line again, and read two minutes more. Repeat with the
+dashboard tab visible, for comparison. Last, switch back to the hidden tab.
+
+*Expect.* With the tab hidden the log falls back to 80 MHz within about twelve
+seconds of switching away and stays there, and the current matches the no-tab
+reading to within the meter's noise. With the tab visible it stays at 160 MHz
+and draws more. On switching back, the face is dimmed and says "Catching up
+with the cube." for no more than a moment, then shows the cube's own figure -
+not the one it held when it was hidden.
+
+*If not.* Note the three currents, whether the `[power]` line came back while
+hidden, and the browser and version: a browser that reports a background tab
+as visible keeps polling, which is a browser finding, not a firmware one.
+
 ### 3.11 The battery critical line and the 60 s hold (measurement M5)
 
 The figures here rest on generic cell behaviour, not on Waveshare's
@@ -674,6 +695,7 @@ could read it (item 19).
 | M3 | Largest block just after `/help` is served, and whether `/help` arrived whole | Device, Memory card after loading `/help` (3.9) | `/help` headroom, item 16 |
 | M4 | The 5 px gap between the cycle dots and "Complete" as seen | Completion face (4.2) | The eyebrow-row layout |
 | M5 | Cell voltage at the battery close, and time from 3450 mV to the close | Multimeter and the `[battery] … closing the session` line (3.11) | The 3.45 V line and the 60 s hold |
+| M6 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 
 ---
 
@@ -717,6 +739,7 @@ Part 3. Timing, power and network
 3.8 Still on? / Keep:             ...
 3.9 Pages complete:               ...
 3.10 80 MHz / a day associated:   ...
+3.10a Hidden tab current:         ...  (none ... mA, hidden ... mA, visible ... mA)
 3.11 Battery close:               ...  (browned out first: yes/no)
 
 Part 4. The glass

@@ -1167,6 +1167,12 @@ also available as a table on the same page.
     figure the cube did not send.
   - If the cube stops answering, the count stops with it and the face says so.
     A clock still running on a lost connection is a worse failure than no clock.
+  - A hidden tab does not poll. Every request holds the cube at its high clock
+    for a while after, so a tab pinned out of sight must not cost the battery
+    all day. Hiding the tab stops the polls and the count and returns the tab's
+    title to the page's own; showing it polls at once, and the face is marked
+    stale until that poll answers, so it never shows a figure older than it
+    looks.
 
   Dimming the rest of the page is presentational and always reversible, but it
   is reversed by intent rather than by accident. Hovering must not lift it — a
