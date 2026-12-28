@@ -6576,10 +6576,18 @@ void Connectivity::handleWorkCsvExport() {
 
 // One row per local day, side and name. Already the pivot an accountant would
 // build, and keyed by name so a renamed side keeps its clients apart (D10).
+// The summary holds its rows on the heap; if there is no room for them the
+// owner is told so plainly, before any of the file has been sent.
 void Connectivity::handleSummaryCsvExport() {
   if (!authenticated()) return requireLogin();
-  beginCsv("pomocube-daily-summary.csv", HistoryStore::summaryCsvHeader());
-  history_->daySummaryCsv([&](const String& row) { server_.sendContent(row); });
+  const bool sent = history_->daySummaryCsv(
+      [&]() { beginCsv("pomocube-daily-summary.csv", HistoryStore::summaryCsvHeader()); },
+      [&](const String& row) { server_.sendContent(row); });
+  if (!sent) {
+    server_.send(503, "text/plain; charset=utf-8",
+                 "The cube is short of memory for the daily summary just now. "
+                 "Try again in a minute.");
+  }
 }
 
 // Every outcome is named. This used to redirect to an unchanged page whether

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <LittleFS.h>
+#include <new>
 #include "AppTypes.h"
 
 class HistoryStore {
@@ -270,45 +271,53 @@ class HistoryStore {
   static String jsonLineToCsv(const String& line, bool workOnly = false);
 
   // The per-day, per-activity summary (item 4): one row per local day, side
-  // and name, with exact minutes and four-place hours. Streams the store once,
-  // holding a couple of days of rows; sink is handed each finished CSV line.
+  // and name, with exact minutes and four-place hours. buildDaySummary() in
+  // CoreLogic.h reads the store two or three times so that a record arriving
+  // days late still joins its day's row, holding a few days of rows at most.
+  // Those rows live on the heap for the length of the export: begin() is
+  // called only once they are allocated, so a refusal can still be an error
+  // page, and false means nothing was sent. sink is handed each CSV line.
   static String summaryCsvHeader();
-  template <typename Sink>
-  void daySummaryCsv(Sink&& sink) const {
-    DaySummaryTable<24> table;
-    int32_t newestDay = INT32_MIN;
-    auto emit = [&](const DaySummaryRow& row) { sink(summaryRowCsv(row)); };
-    forEachLine([&](const String& line) {
-      if (jsonStringField(line, "record") == "session") return true;
-      if (jsonStringField(line, "kind") != "work") return true;
-      const int64_t start = jsonIntField(line, "start");
-      if (start <= 0) return true;  // No date to file it under.
-      const int64_t duration = jsonIntField(line, "duration");
-      if (duration <= 0) return true;
-      const int64_t side = jsonIntField(line, "side");
-      const String name = jsonStringField(line, "name");
-      const String mode = jsonStringField(line, "mode");
-      const String status = jsonStringField(line, "status");
-      const bool pomodoroDone =
-          countsAsPomodoro("work", mode.c_str()) && status == "completed";
-      const bool extension = mode == "extension";
-      const bool unconfirmed = line.indexOf("\"unconfirmed\":true") >= 0;
-      bool first = true;
-      forEachLocalDayShare(
-          localStartOf(line, start), static_cast<uint32_t>(duration),
-          [&](int32_t day, uint32_t seconds) {
-            // The counts go to the day the timer started; only the minutes
-            // are shared across midnight.
-            table.add(day, static_cast<uint8_t>(side), name.c_str(), seconds,
-                      first && pomodoroDone, first && extension,
-                      first && unconfirmed, emit);
-            first = false;
-            if (day > newestDay) newestDay = day;
-          });
-      if (newestDay != INT32_MIN) table.flushBefore(newestDay - 1, emit);
-      return true;
-    });
-    table.flushAll(emit);
+  using DaySummaryScratch = DaySummaryWork<24, 24>;
+  template <typename Begin, typename Sink>
+  bool daySummaryCsv(Begin&& begin, Sink&& sink) const {
+    DaySummaryScratch* work = new (std::nothrow) DaySummaryScratch();
+    if (work == nullptr) return false;
+    begin();
+    auto replay = [&](auto&& onShare) {
+      forEachLine([&](const String& line) {
+        if (jsonStringField(line, "record") == "session") return true;
+        if (jsonStringField(line, "kind") != "work") return true;
+        const int64_t start = jsonIntField(line, "start");
+        if (start <= 0) return true;  // No date to file it under.
+        const int64_t duration = jsonIntField(line, "duration");
+        if (duration <= 0) return true;
+        const int64_t side = jsonIntField(line, "side");
+        const String name = jsonStringField(line, "name");
+        const String mode = jsonStringField(line, "mode");
+        const String status = jsonStringField(line, "status");
+        const bool pomodoroDone =
+            countsAsPomodoro("work", mode.c_str()) && status == "completed";
+        const bool extension = mode == "extension";
+        const bool unconfirmed = line.indexOf("\"unconfirmed\":true") >= 0;
+        bool first = true;
+        forEachLocalDayShare(
+            localStartOf(line, start), static_cast<uint32_t>(duration),
+            [&](int32_t day, uint32_t seconds) {
+              // The counts go to the day the timer started; only the minutes
+              // are shared across midnight.
+              onShare(DaySummaryShare{day, static_cast<uint8_t>(side),
+                                      name.c_str(), seconds, first && pomodoroDone,
+                                      first && extension, first && unconfirmed});
+              first = false;
+            });
+        return true;
+      });
+    };
+    buildDaySummary(*work, replay,
+                    [&](const DaySummaryRow& row) { sink(summaryRowCsv(row)); });
+    delete work;
+    return true;
   }
   static String summaryRowCsv(const DaySummaryRow& row);
   static String jsonStringField(const String& line, const char* field);

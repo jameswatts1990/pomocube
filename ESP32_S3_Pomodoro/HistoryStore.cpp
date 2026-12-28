@@ -185,13 +185,35 @@ uint32_t HistoryStore::crc32(const String& text) {
 // of its own rather than folded into the timestamps, so every reader of the
 // epoch columns is unchanged and a line without it still means "the zone
 // installed now".
+//
+// The end's zone ("tzEnd", version 4) follows the start's only when they
+// differ, which is a timer across a clock change. It is worked out from the
+// zone installed now, and only trusted when that zone agrees with the start's
+// offset: a recovered timer carries a zone of its own, and if the owner has
+// changed zone since, nothing here knows that zone's clock changes.
 namespace {
-void appendOffset(String& payload, time_t start, bool known, int16_t given,
-                  bool omit) {
-  if (omit || start <= 0) return;
+bool appendOffset(String& payload, time_t start, bool known, int16_t given,
+                  bool omit, int16_t& written) {
+  if (omit || start <= 0) return false;
   int16_t minutes = given;
-  if (!known && !HistoryStore::localOffsetMinutes(start, minutes)) return;
+  if (!known && !HistoryStore::localOffsetMinutes(start, minutes)) return false;
   payload += ",\"tz\":";
+  payload += String(static_cast<int>(minutes));
+  written = minutes;
+  return true;
+}
+
+void appendEndOffset(String& payload, bool startZoned, time_t start,
+                     int16_t startMinutes, time_t end) {
+  if (!startZoned || end <= 0) return;
+  int16_t atStart = 0, atEnd = 0;
+  if (!HistoryStore::localOffsetMinutes(start, atStart) ||
+      !HistoryStore::localOffsetMinutes(end, atEnd)) {
+    return;
+  }
+  const int32_t minutes = endOffsetMinutes(startMinutes, atStart, atEnd);
+  if (minutes == startMinutes) return;
+  payload += ",\"tzEnd\":";
   payload += String(static_cast<int>(minutes));
 }
 }  // namespace
@@ -211,10 +233,14 @@ bool HistoryStore::append(const SessionRecord& record) {
   payload += String(record.side);
   payload += ",\"start\":";
   payload += int64Text(record.startTimestamp);
-  appendOffset(payload, record.startTimestamp, record.offsetKnown,
-               record.utcOffsetMinutes, record.offsetOmit);
+  int16_t startMinutes = 0;
+  const bool zoned = appendOffset(payload, record.startTimestamp, record.offsetKnown,
+                                  record.utcOffsetMinutes, record.offsetOmit,
+                                  startMinutes);
   payload += ",\"end\":";
   payload += int64Text(record.endTimestamp);
+  appendEndOffset(payload, zoned, record.startTimestamp, startMinutes,
+                  record.endTimestamp);
   payload += ",\"duration\":";
   payload += String(record.durationSeconds);
   payload += ",\"kind\":\"";
@@ -239,8 +265,13 @@ bool HistoryStore::appendFocusSession(const FocusSessionRecord& record) {
   payload += String(record.id);
   payload += ",\"start\":";
   payload += int64Text(record.startTimestamp);
-  appendOffset(payload, record.startTimestamp, false, 0, record.offsetOmit);
-  payload += ",\"end\":" + int64Text(record.endTimestamp);
+  int16_t startMinutes = 0;
+  const bool zoned = appendOffset(payload, record.startTimestamp, false, 0,
+                                  record.offsetOmit, startMinutes);
+  payload += ",\"end\":";
+  payload += int64Text(record.endTimestamp);
+  appendEndOffset(payload, zoned, record.startTimestamp, startMinutes,
+                  record.endTimestamp);
   payload += ",\"duration\":" + String(record.durationSeconds);
   payload += ",\"status\":\"";
   payload += record.automatic ? "auto-ended" : "ended";
@@ -1260,6 +1291,9 @@ String HistoryStore::csvEscape(const String& text) {
 // - The zone each row's local times are written in, as an ISO offset (D8). A
 //   record from version 3 carries the zone it was written under; an older one
 //   is shown in the zone installed now, and its offset column says which.
+//   utc_offset is the start's; end_utc_offset, last so that no column a
+//   spreadsheet already reads moves, is the end's. They differ only for a
+//   timer across a clock change, whose end used to be shown an hour out.
 // - No activity_id. It was the side number, so a pivot on it merged a renamed
 //   side's old client into the new one (D10); name and side are the key.
 // - status says how the timer closed: "completed" for a countdown that met its
@@ -1273,21 +1307,17 @@ String HistoryStore::csvEscape(const String& text) {
 String HistoryStore::csvHeader() {
   return "record_type,session_id,activity_name,side,start_timestamp,end_timestamp,"
          "utc_offset,start_local,end_local,duration_seconds,duration_minutes,"
-         "duration_hours,session_wall_seconds,kind,mode,status,unconfirmed\r\n";
+         "duration_hours,session_wall_seconds,kind,mode,status,unconfirmed,"
+         "end_utc_offset\r\n";
 }
 
 namespace {
-// Local wall time for an epoch, in the record's own zone where it has one.
-void appendWallTime(String& out, int64_t timestamp, bool zoned, int32_t minutes) {
+// Local wall time for an epoch at a given offset.
+void appendWallTime(String& out, int64_t timestamp, int32_t minutes) {
   if (timestamp <= 0) return;
   struct tm when {};
-  if (zoned) {
-    const time_t shifted = static_cast<time_t>(timestamp + static_cast<int64_t>(minutes) * 60);
-    gmtime_r(&shifted, &when);
-  } else {
-    const time_t t = static_cast<time_t>(timestamp);
-    localtime_r(&t, &when);
-  }
+  const time_t shifted = static_cast<time_t>(timestamp + static_cast<int64_t>(minutes) * 60);
+  gmtime_r(&shifted, &when);
   char text[24];
   strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &when);
   out += text;
@@ -1341,9 +1371,19 @@ String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
     csv += offset;
   }
   csv += ',';
-  appendWallTime(csv, start, zoned, minutes);
+  if (offsetKnown) appendWallTime(csv, start, minutes);
   csv += ',';
-  appendWallTime(csv, end, zoned, minutes);
+  // The end's zone: its own on a version 4 line that crossed a clock change,
+  // else worked out by recordEndOffset().
+  const int64_t tzEnd = jsonIntField(line, "tzEnd", NO_ZONE);
+  int16_t installedAtStart = 0, installedAtEnd = 0;
+  if (start > 0) localOffsetMinutes(static_cast<time_t>(start), installedAtStart);
+  const bool endKnown =
+      end > 0 && localOffsetMinutes(static_cast<time_t>(end), installedAtEnd);
+  const int32_t endMinutes =
+      recordEndOffset(version, zoned, minutes, tzEnd != NO_ZONE,
+                      static_cast<int32_t>(tzEnd), installedAtStart, installedAtEnd);
+  if (endKnown) appendWallTime(csv, end, endMinutes);
   csv += ',';
 
   const uint64_t seconds = duration > 0 ? static_cast<uint64_t>(duration) : 0;
@@ -1367,6 +1407,12 @@ String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
   csv += session ? status : String(recordStatusName(version, mode.c_str(), status.c_str()));
   csv += ',';
   if (line.indexOf("\"unconfirmed\":true") >= 0) csv += "yes";
+  csv += ',';
+  if (endKnown) {
+    char offset[12];
+    utcOffsetText(endMinutes, offset, sizeof(offset));
+    csv += offset;
+  }
   csv += "\r\n";
   return csv;
 }
