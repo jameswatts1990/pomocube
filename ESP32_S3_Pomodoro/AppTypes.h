@@ -262,7 +262,7 @@ struct DeviceConfig {
   // ---- Schema 19: every setting this release adds, as one appended block
   // (Schema19Settings in CoreLogic.h, where its defaults and range checks are
   // host-tested). ConfigStore reads a schema-18 blob back as this layout's
-  // prefix. Stored only: nothing reads these until the batch that owns each.
+  // prefix.
   Schema19Settings s19;
 };
 

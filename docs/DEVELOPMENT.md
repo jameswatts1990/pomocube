@@ -85,25 +85,35 @@ device - see [Reaching the serial console](#reaching-the-serial-console).
 
 Printed on a card in the box, because the first thing a new owner needs is an
 address and nothing on the cube can give it to them before it has firmware.
-`web/flash/card.html` is the same text as a self-contained A6 page, published
-beside the installer at `https://jameswatts1990.github.io/pomocube/card.html`;
-print it at 100% with margins set to none. Change the words here, in the
-README and in the card together:
+`web/flash/card.html` is the same text as a self-contained page of two A6
+faces, published beside the installer at
+`https://jameswatts1990.github.io/pomocube/card.html`; print it at 100% with
+margins set to none, double-sided on the long edge. Nothing on it is below
+14 pt. Change the words here, in the README and in the card together, and the
+back's gestures with `/help`:
 
-> **Pomocube - start here**
-> 1. On a computer, open `https://jameswatts1990.github.io/pomocube/` in
->    Chrome or Edge, connect the cube with the USB-C cable, and press
+> **Start here** (front)
+> 1. In Chrome or Edge on a computer, open
+>    `jameswatts1990.github.io/pomocube`. Plug in the cube by USB-C and press
 >    **Install Pomocube**.
-> 2. Tap **Continue** on the glass. Join the Wi-Fi network it names
->    (`POMO-CUBE-` and four characters) with the password it shows.
-> 3. Open `http://192.168.4.1/` if the setup page does not appear, and enter
->    the PIN from the glass.
-> 4. At the end, rejoin your own Wi-Fi and open the address the last page
->    gives you. Your browser asks for the PIN once more there.
+> 2. Tap **Continue** on the glass. Join the `POMO-CUBE-` Wi-Fi it names, with
+>    the password it shows.
+> 3. Enter the PIN from the glass. No page? Open `192.168.4.1`
+> 4. Rejoin your own Wi-Fi and open `pomocube.local`
 >
-> University or office Wi-Fi with a username? Register the cube's MAC address
-> (shown on the glass under **Wi-Fi status**) on the IT service's device
-> network instead.
+> Office Wi-Fi with a username? See **Wi-Fi status** on the cube's menu for
+> its MAC address.
+>
+> **Every day** (back)
+>
+> Rest a side on the desk: **1 to 4** your activities; **5, base** a break;
+> **Lift it** pauses the timer; **Glass down** pauses tracking.
+>
+> Touch the glass: **Tap** start, pause, resume; **Hold** the menu;
+> **Swipe down** the clock; **Swipe up** end the session; **Swipe across**
+> the face.
+>
+> PIN: hold, then **Device PIN**. More at `pomocube.local/help`
 
 ## Arduino IDE requirements
 
