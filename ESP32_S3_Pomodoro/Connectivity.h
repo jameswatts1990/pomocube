@@ -547,7 +547,7 @@ class Connectivity {
   // Counts travel in the query string rather than in a member, so the outcome
   // survives a refresh instead of quietly becoming a different sentence.
   static String importNotice(const String& code, uint32_t accepted,
-                             uint32_t bad);
+                             uint32_t bad, uint32_t unmatched = 0);
   // Extracts whole {...} objects from the upload stream. The export is one long
   // line rather than one record per line, and a chunk boundary falls wherever
   // the browser puts it, so records are framed by counting braces rather than

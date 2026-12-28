@@ -198,6 +198,34 @@ record still held, and the line fits the row.
 
 *If not.* Note what it says and the oldest date History shows.
 
+### 1.7 The history keeps its places through an export and import (record version 5)
+
+History is amendable from this firmware on: an exclusion, trim or note is a
+line that names its record by place, so a restore has to put every line back
+at the offset it had. The host tests prove the rule on an in-memory store; this
+is the same round trip on LittleFS, where the importer closes and reopens the
+segment it is writing to read a target back. There is no page that makes an
+amendment until the history editing batch, so this checks the places
+themselves.
+
+*Do.* On a cube with a few weeks of history, so the store has sealed at least
+one segment (the export below shows it: more than one marker), note the dashboard's
+figures, the History charts' table and the standby total. Export the JSON, and
+check the file: between some records it has small objects such as
+`{"seg":3,"offset":0}`, one at the start of each segment. Delete the history,
+import the file, and restart the cube once.
+
+*Expect.* The import outcome says every record imported and verified, with
+nothing refused. The dashboard, the History table and the standby total read
+exactly as before. A second export of the restored cube is identical to the
+first apart from the segment numbers in the markers, which now start at 1.
+1.5's scan time is no more than a few per cent above the figure before this
+firmware: every figure now reads through the amendments, which costs a little
+parsing per line and one extra pass the first time after a restart.
+
+*If not.* Keep both exports and note the outcome message, and which figure
+differs.
+
 ---
 
 ## Part 2. Lock-out risks

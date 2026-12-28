@@ -2533,13 +2533,13 @@ int main() {
                      r.extensions, r.unconfirmed});
     };
     DaySummaryTable<4> table;
-    table.add(10, 2, "Client A", 1500, true, false, false, emit);
-    table.add(10, 1, "Admin", 600, false, false, false, emit);
-    table.add(10, 2, "Client A", 300, false, true, false, emit);
-    table.add(10, 2, "Client B", 900, false, false, true, emit);
+    table.add(10, 2, "Client A", 1500, true, false, false, 0, emit);
+    table.add(10, 1, "Admin", 600, false, false, false, 0, emit);
+    table.add(10, 2, "Client A", 300, false, true, false, 0, emit);
+    table.add(10, 2, "Client B", 900, false, false, true, 0, emit);
     table.flushBefore(10, emit);
     assert(out.empty());
-    table.add(11, 2, "Client B", 60, false, false, false, emit);
+    table.add(11, 2, "Client B", 60, false, false, false, 0, emit);
     table.flushBefore(11, emit);
     // Day 10, side order, then the order the names were seen.
     assert(out.size() == 3);
@@ -2548,10 +2548,10 @@ int main() {
            out[1].pomodoros == 1 && out[1].extensions == 1);
     assert(out[2].name == "Client B" && out[2].unconfirmed == 1);
     // A full table makes room by emitting its oldest day rather than dropping.
-    table.add(12, 1, "x", 1, false, false, false, emit);
-    table.add(12, 3, "y", 1, false, false, false, emit);
-    table.add(12, 4, "z", 1, false, false, false, emit);
-    table.add(13, 1, "x", 1, false, false, false, emit);
+    table.add(12, 1, "x", 1, false, false, false, 0, emit);
+    table.add(12, 3, "y", 1, false, false, false, 0, emit);
+    table.add(12, 4, "z", 1, false, false, false, 0, emit);
+    table.add(13, 1, "x", 1, false, false, false, 0, emit);
     assert(out.size() == 4 && out[3].day == 11);
     table.flushAll(emit);
     assert(out.size() == 8 && out[7].day == 13);
@@ -2573,7 +2573,7 @@ int main() {
         ++replays;
         for (const Share& s : shares) {
           onShare(DaySummaryShare{s.day, s.side, s.name, s.seconds, s.pomodoro,
-                                  false, s.unconfirmed});
+                                  false, s.unconfirmed, 0});
         }
       };
       buildDaySummary(work, replay, [&](const DaySummaryRow& r) {
@@ -2673,7 +2673,7 @@ int main() {
   // read through the zone installed now, but only if that zone agrees with
   // the line about the start - otherwise the start's offset is all there is.
   {
-    static_assert(HISTORY_RECORD_VERSION == 4, "tzEnd is version 4");
+    static_assert(HISTORY_RECORD_VERSION >= 4, "tzEnd is version 4");
     // London, a timer across the October change: started in BST, ended in GMT.
     static_assert(endOffsetMinutes(60, 60, 0) == 0, "follows the installed zone");
     // Written in Tokyo, read in London: the installed zone says nothing.

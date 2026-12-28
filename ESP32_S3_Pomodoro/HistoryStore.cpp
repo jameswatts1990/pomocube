@@ -25,7 +25,8 @@ constexpr uint8_t TRIM_TARGET_PERCENT = 85;
 
 // The highest segment number the store can hold - and it is the INDEX TYPE that
 // decides it, not the five-digit name. The index is a uint16_t everywhere it
-// travels: SegmentList::index[], segmentPath()'s parameter, and importIndex_.
+// travels: SegmentList::index[], segmentPath()'s parameter, and the import's
+// ImportPlacement::index.
 // So 65535 is the real ceiling and 99999 is a promise those three cannot keep.
 //
 // 99999 sat here for a while and, not fitting a uint16_t, silently became 34463.
@@ -38,7 +39,7 @@ constexpr uint8_t TRIM_TARGET_PERCENT = 85;
 //   * segments() narrows the parsed index into list.index[], so the same file
 //     would be mis-sorted and then trimmed by the wrong name.
 //   * importObject() compares a uint16_t against the limit, so the guard could
-//     never fire: ++importIndex_ would wrap 65535 to 0 and the import would
+//     never fire: the import index would wrap 65535 to 0 and the import would
 //     begin overwriting the segments it had just written.
 //
 // Written wide and narrowed under an assertion, so a value that does not fit is
@@ -46,7 +47,7 @@ constexpr uint8_t TRIM_TARGET_PERCENT = 85;
 constexpr uint32_t SEGMENT_INDEX_LIMIT = 65535;
 static_assert(SEGMENT_INDEX_LIMIT <= UINT16_MAX,
               "the segment index is a uint16_t in SegmentList, segmentPath() "
-              "and importIndex_; a limit above 65535 cannot be represented and "
+              "and ImportPlacement::index; a limit above 65535 cannot be represented and "
               "would wrap onto an existing segment's name");
 // A segment is about 230 records, so this is still some centuries of daily use -
 // and reaching it means having written 65535 * 48 KB, past the flash's own life.
@@ -170,15 +171,10 @@ String HistoryStore::escapeJson(const char* text) {
   return output;
 }
 
+// One implementation, in CoreLogic.h, so the host tests seal lines the cube
+// accepts and check them the way the cube does.
 uint32_t HistoryStore::crc32(const String& text) {
-  uint32_t crc = 0xFFFFFFFF;
-  for (size_t i = 0; i < text.length(); ++i) {
-    crc ^= static_cast<uint8_t>(text[i]);
-    for (uint8_t bit = 0; bit < 8; ++bit) {
-      crc = (crc >> 1) ^ (0xEDB88320UL & (0U - (crc & 1U)));
-    }
-  }
-  return ~crc;
+  return historyCrc32(text.c_str(), text.length());
 }
 
 // The zone goes on the line beside the start it describes. Written as a field
@@ -284,10 +280,28 @@ bool HistoryStore::appendPayload(String payload) {
   payload.remove(payload.length() - 1);
   char hex[9];
   snprintf(hex, sizeof(hex), "%08lX", static_cast<unsigned long>(checksum));
-  payload += ",\"crc\":\"" + String(hex) + "\"}";
+  payload += ",\"crc\":\"";
+  payload += hex;
+  payload += "\"}";
+
+  // A line torn by a power cut has no line ending. repair() drops it at boot,
+  // but a repair that found no room to rewrite leaves it in place - and this
+  // line would then be welded onto the end of it and fail its checksum with
+  // it, losing a record that was written in full. Starting on a fresh line
+  // costs two bytes on a file that is already damaged and nothing otherwise.
+  bool freshLine = true;
+  {
+    File tail = LittleFS.open(HISTORY_PATH, FILE_READ);
+    if (tail) {
+      const size_t size = tail.size();
+      if (size > 0 && tail.seek(size - 1)) freshLine = tail.read() == '\n';
+      tail.close();
+    }
+  }
 
   File file = LittleFS.open(HISTORY_PATH, FILE_APPEND);
   if (!file) return false;
+  if (!freshLine) file.print("\r\n");
   // && , not ||: fs::File never calls setWriteError(), so getWriteError() is
   // always 0 and an || made this whole expression true whenever the file
   // merely opened - which made the caller's failure warning unreachable.
@@ -344,16 +358,13 @@ void HistoryStore::rotateAndTrim() {
                   static_cast<unsigned>(oldest));
     ++at;
   }
+  // Amendments whose targets just went name nothing now. Their own lines stay
+  // until their own segment goes; the index lets go of them at once.
+  if (at > 0 && amendmentsReady_) amendments_.dropBefore(list.index[at]);
 }
 
 bool HistoryStore::validLine(const String& line) {
-  const int marker = line.lastIndexOf(",\"crc\":\"");
-  if (!line.startsWith("{") || !line.endsWith("}") || marker < 0) return false;
-  const int valueStart = marker + 8;
-  if (valueStart + 8 > static_cast<int>(line.length())) return false;
-  const uint32_t expected = strtoul(line.substring(valueStart, valueStart + 8).c_str(), nullptr, 16);
-  String original = line.substring(0, marker) + "}";
-  return crc32(original) == expected;
+  return historyLineValid(line.c_str(), line.length());
 }
 
 int64_t HistoryStore::jsonIntField(const String& line, const char* field,
@@ -433,15 +444,32 @@ void HistoryStore::repair() {
   // the original and rename the truncated copy over it, discarding every record
   // that had not been copied yet. Failing here keeps the original intact and
   // leaves the damaged lines to be skipped on read, which they already are.
+  //
+  // Every good line keeps its offset (version 5). An amendment names its
+  // target by place, so closing the gap a damaged line leaves would move every
+  // line after it out from under the amendments that name them. The damage is
+  // overwritten with blank filler of the same length instead - except at the
+  // very end, a torn last append, which is dropped because nothing follows it.
   bool ok = true;
-  while (input.available()) {
+  RepairPadding padding;
+  while (input.available() && ok) {
+    const uint32_t from = static_cast<uint32_t>(input.position());
     String line = input.readStringUntil('\n');
+    const uint32_t raw = static_cast<uint32_t>(input.position()) - from;
     line.trim();
-    if (!validLine(line)) continue;
-    if (output.println(line) != line.length() + 2) {
-      ok = false;
-      break;
+    if (!validLine(line)) {
+      padding.damaged(raw);
+      continue;
     }
+    const uint32_t pad = padding.beforeGoodLine();
+    char chunk[32];
+    for (uint32_t done = 0; done < pad && ok;) {
+      const uint32_t n = pad - done < sizeof(chunk) ? pad - done : sizeof(chunk);
+      for (uint32_t i = 0; i < n; ++i) chunk[i] = historyFillerChar(pad, done + i);
+      ok = output.write(reinterpret_cast<const uint8_t*>(chunk), n) == n;
+      done += n;
+    }
+    if (ok && output.println(line) != line.length() + 2) ok = false;
   }
   output.flush();
   ok = ok && output.getWriteError() == 0;
@@ -592,62 +620,91 @@ bool HistoryStore::isEmpty() const {
 bool HistoryStore::importBegin() {
   if (importing_) return false;
   if (!isEmpty()) return false;
-  importResult_ = ImportResult{};
-  importIndex_ = 1;
-  importSegmentBytes_ = 0;
-  importFile_ = LittleFS.open(segmentPath(importIndex_), FILE_WRITE);
+  importPlace_ = ImportPlacement{};
+  importCounts_ = ImportCounts{};
+  importFile_ = LittleFS.open(segmentPath(importPlace_.index), FILE_WRITE);
   if (!importFile_) return false;
   importing_ = true;
   return true;
 }
 
-void HistoryStore::importObject(const String& object) {
-  if (!importing_) return;
-  // The exported CRC is the only thing standing between the store and whatever
-  // the owner's spreadsheet did to the numbers on the way round, so it is
-  // checked before anything reaches the filesystem.
-  if (!validLine(object)) {
-    ++importResult_.rejected;
-    return;
-  }
-  if (importResult_.full) return;
+namespace {
+// The importer's file operations on LittleFS. The decisions - where each line
+// goes, what is refused, which places are held - are importHistoryObject()'s in
+// CoreLogic.h, shared with the host tests.
+struct LittleFsImport {
+  File& file;
+  ImportPlacement& place;
 
-  // Sealed at the same size the cube's own rotation uses, so an imported store
-  // trims in the same steps a recorded one does.
-  if (importSegmentBytes_ >= SEGMENT_BYTES) {
-    importFile_.flush();
-    importFile_.close();
-    if (importIndex_ >= SEGMENT_INDEX_MAX) {
-      importResult_.full = true;
-      return;
-    }
-    ++importIndex_;
-    importSegmentBytes_ = 0;
-    importFile_ = LittleFS.open(segmentPath(importIndex_), FILE_WRITE);
-    if (!importFile_) {
-      importResult_.full = true;
-      return;
-    }
+  bool seal(uint16_t index) {
+    file.flush();
+    file.close();
+    file = LittleFS.open(HistoryStore::segmentPath(index), FILE_WRITE);
+    return static_cast<bool>(file);
   }
-
+  bool pad(uint32_t bytes) {
+    char chunk[32];
+    for (uint32_t done = 0; done < bytes;) {
+      const uint32_t n = bytes - done < sizeof(chunk) ? bytes - done : sizeof(chunk);
+      for (uint32_t i = 0; i < n; ++i) chunk[i] = historyFillerChar(bytes, done + i);
+      if (file.write(reinterpret_cast<const uint8_t*>(chunk), n) != n) return false;
+      done += n;
+    }
+    return true;
+  }
   // Measured against the same budget the trim keeps, and refused rather than
   // trimmed. Trimming here would delete the beginning of the very history the
   // owner is in the middle of restoring.
-  const size_t total = LittleFS.totalBytes();
-  if (total == 0 ||
-      static_cast<uint64_t>(LittleFS.usedBytes()) * 100ULL /
-              static_cast<uint64_t>(total) > TRIM_TARGET_PERCENT) {
-    importResult_.full = true;
-    return;
+  bool room() {
+    const size_t total = LittleFS.totalBytes();
+    return total != 0 && static_cast<uint64_t>(LittleFS.usedBytes()) * 100ULL /
+                                 static_cast<uint64_t>(total) <=
+                             TRIM_TARGET_PERCENT;
   }
+  bool write(const char* text, size_t length) {
+    return file.write(reinterpret_cast<const uint8_t*>(text), length) == length &&
+           file.print("\r\n") == 2;
+  }
+  // The segment being written is closed and reopened to read it: a second
+  // handle is not promised to see what the first has not yet committed.
+  // Amendments are a handful in a long file, so the cost is a handful of
+  // reopenings.
+  bool readAt(uint16_t index, uint32_t offset, char* out, size_t size, size_t& length) {
+    const bool current = index == place.index;
+    if (current) {
+      file.flush();
+      file.close();
+    }
+    String line;
+    File input = LittleFS.open(HistoryStore::segmentPath(index), FILE_READ);
+    bool found = false;
+    if (input) {
+      if (offset < input.size() && input.seek(offset)) {
+        line = input.readStringUntil('\n');
+        line.trim();
+        found = line.length() + 1 <= size;
+      }
+      input.close();
+    }
+    if (current) {
+      file = LittleFS.open(HistoryStore::segmentPath(index), FILE_APPEND);
+      if (!file) return false;
+    }
+    if (!found) return false;
+    memcpy(out, line.c_str(), line.length() + 1);
+    length = line.length();
+    return true;
+  }
+};
+}  // namespace
 
-  const size_t written = importFile_.println(object);
-  if (written != object.length() + 2) {
-    importResult_.full = true;
-    return;
-  }
-  importSegmentBytes_ += written;
-  ++importResult_.accepted;
+void HistoryStore::importObject(const String& object) {
+  if (!importing_) return;
+  LittleFsImport ops{importFile_, importPlace_};
+  // SegmentList::MAX is as far as a marker may jump: a source with a gap
+  // wider than the list can hold is not one this firmware wrote.
+  importHistoryObject(importPlace_, importCounts_, object.c_str(), object.length(),
+                      SEGMENT_BYTES, SEGMENT_INDEX_MAX, SegmentList::MAX, ops);
 }
 
 HistoryStore::ImportResult HistoryStore::importFinish() {
@@ -658,8 +715,8 @@ HistoryStore::ImportResult HistoryStore::importFinish() {
   }
   // A segment that took nothing is removed rather than left as an empty file
   // the segment list would still report and every read path would still open.
-  if (importSegmentBytes_ == 0 && importIndex_ >= 1) {
-    LittleFS.remove(segmentPath(importIndex_));
+  if (importPlace_.bytes == 0 && importPlace_.index >= 1) {
+    LittleFS.remove(segmentPath(importPlace_.index));
   }
   // The active file is what new work is appended to, and begin() guarantees it
   // exists. An import writes only segments, so it is recreated here rather than
@@ -669,12 +726,25 @@ HistoryStore::ImportResult HistoryStore::importFinish() {
     if (active) active.close();
   }
   importing_ = false;
-  importResult_.ok = importResult_.accepted > 0;
-  Serial.printf("[history] imported %lu record(s), %lu refused%s\n",
-                static_cast<unsigned long>(importResult_.accepted),
-                static_cast<unsigned long>(importResult_.rejected),
-                importResult_.full ? ", store full" : "");
-  return importResult_;
+  // What was imported may carry amendments: read afresh on the next figure.
+  amendmentsReady_ = false;
+  ImportResult result;
+  result.accepted = importCounts_.accepted;
+  result.rejected = importCounts_.rejected;
+  result.unmatched = importCounts_.unmatched;
+  result.full = importCounts_.full;
+  result.ok = result.accepted > 0;
+  Serial.printf("[history] imported %lu record(s), %lu refused, %lu amendment(s) "
+                "without a target%s\n",
+                static_cast<unsigned long>(result.accepted),
+                static_cast<unsigned long>(result.rejected),
+                static_cast<unsigned long>(result.unmatched),
+                result.full ? ", store full" : "");
+  if (importPlace_.lost) {
+    Serial.printf("[history] %lu place marker(s) in the file could not be followed\n",
+                  static_cast<unsigned long>(importPlace_.lost));
+  }
+  return result;
 }
 
 bool HistoryStore::clear() {
@@ -684,7 +754,8 @@ bool HistoryStore::clear() {
   if (importing_) {
     if (importFile_) importFile_.close();
     importing_ = false;
-    importResult_ = ImportResult{};
+    importPlace_ = ImportPlacement{};
+    importCounts_ = ImportCounts{};
   }
   // Every segment, not only the active file. Numbering restarts at 1 afterwards,
   // which also resets "has been trimmed" - correct, because the owner deleted
@@ -706,7 +777,118 @@ bool HistoryStore::clear() {
   // records. Deliberately after the open succeeds: a clear that did not happen
   // must not clear the reason the owner was told to act.
   droppedRecords_ = 0;
+  // Nothing left to amend.
+  amendments_.clear();
+  amendmentsReady_ = true;
   return true;
+}
+
+// ---- Amendments ---------------------------------------------------------------
+
+const AmendmentIndex& HistoryStore::amendments() const {
+  if (!amendmentsReady_) {
+    buildAmendmentIndex([&](auto&& visit) { walkLines(visit); }, amendments_);
+    amendmentsReady_ = true;
+    if (amendments_.incomplete()) {
+      // Not a fault in the history, which is intact on flash, but every figure
+      // is now partly as recorded rather than as amended - so it is said, and
+      // the build is tried again after the next amendment or import.
+      Serial.println("[history] not enough memory to hold every amendment");
+    }
+  }
+  return amendments_;
+}
+
+bool HistoryStore::lineAt(uint16_t index, uint32_t offset, String& out) {
+  out = "";
+  const SegmentList list = segments();
+  const String path = index == activeIndex(list) ? activePath() : segmentPath(index);
+  File file = LittleFS.open(path, FILE_READ);
+  if (!file) return false;
+  bool found = false;
+  if (offset < file.size() && file.seek(offset)) {
+    out = file.readStringUntil('\n');
+    out.trim();
+    found = out.length() > 0;
+  }
+  file.close();
+  return found;
+}
+
+HistoryStore::AmendResult HistoryStore::amend(HistoryAmendment amendment,
+                                              const Place& place, const char* note) {
+  if (importing_ || place.segment == 0) return AmendResult::NotFound;
+  String target;
+  if (!lineAt(place.segment, place.offset, target) || !validLine(target)) {
+    return AmendResult::NotFound;
+  }
+  uint32_t crc = 0;
+  if (!historyLineCrc(target.c_str(), target.length(), crc) || crc != place.crc) {
+    return AmendResult::NotFound;
+  }
+  amendment.offset = place.offset;
+  amendment.target = place.crc;
+  // On the heap: a note's line can approach a kilobyte, and this runs inside a
+  // web handler on the loop task's stack.
+  const size_t size = HISTORY_NOTE_MAX_ENCODED + 200;
+  char* payload = new (std::nothrow) char[size];
+  if (payload == nullptr) return AmendResult::Failed;
+  const size_t length = prepareHistoryAmendment(
+      amendment, note, target.c_str(), target.length(), activeIndex(segments()),
+      place.segment, payload, size);
+  if (length == 0) {
+    delete[] payload;
+    return AmendResult::Refused;
+  }
+  String line;
+  const bool reserved = line.reserve(length + 20);
+  if (reserved) line = payload;
+  delete[] payload;
+  if (!reserved || line.length() != length) return AmendResult::Failed;
+  const bool ok = appendPayload(line);
+  // Read afresh on the next figure: one pass over the store, and amendments
+  // are written by hand, a few at a time.
+  amendmentsReady_ = false;
+  return ok ? AmendResult::Done : AmendResult::Failed;
+}
+
+HistoryStore::AmendResult HistoryStore::exclude(const Place& timer) {
+  HistoryAmendment a;
+  a.kind = HistoryRecordKind::Exclude;
+  return amend(a, timer, nullptr);
+}
+
+HistoryStore::AmendResult HistoryStore::restore(const Place& timer) {
+  HistoryAmendment a;
+  a.kind = HistoryRecordKind::Restore;
+  return amend(a, timer, nullptr);
+}
+
+HistoryStore::AmendResult HistoryStore::trim(const Place& timer, time_t until) {
+  HistoryAmendment a;
+  a.kind = HistoryRecordKind::Trim;
+  a.until = static_cast<int64_t>(until);
+  return amend(a, timer, nullptr);
+}
+
+HistoryStore::AmendResult HistoryStore::note(const Place& session, const char* text) {
+  String target;
+  if (!lineAt(session.segment, session.offset, target)) return AmendResult::NotFound;
+  HistoryAmendment a;
+  a.kind = HistoryRecordKind::Note;
+  a.sessionId = static_cast<uint32_t>(jsonIntField(target, "sessionId"));
+  return amend(a, session, text ? text : "");
+}
+
+String HistoryStore::noteFor(uint32_t sessionId) const {
+  if (sessionId == 0) return String();
+  const SessionNoteRef* ref = amendments().notes.find(sessionId);
+  if (ref == nullptr) return String();
+  String line;
+  if (!lineAt(ref->segment, ref->offset, line) || !validLine(line)) return String();
+  char text[HISTORY_NOTE_MAX_BYTES + 1];
+  historyNoteText(line.c_str(), text, sizeof(text));
+  return String(text);
 }
 
 String HistoryStore::escapeHtml(const String& text) {
@@ -786,12 +968,14 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
     }
   };
 
-  forEachLine([&](const String& line) {
-    String recordType = jsonStringField(line, "record");
-    if (recordType.length() == 0) recordType = "activity";
+  // Amended: an excluded timer is neither a row nor a minute in its card, and
+  // a trimmed one shows what was kept. The amendment lines never reach here.
+  forEachRecord([&](const String& line, const FoldedRecord& record) {
+    const String recordType =
+        record.kind == HistoryRecordKind::Session ? "session" : "activity";
     const uint32_t sessionId = static_cast<uint32_t>(jsonIntField(line, "sessionId"));
-    const uint64_t duration = static_cast<uint64_t>(jsonIntField(line, "duration"));
-    const time_t start = static_cast<time_t>(jsonIntField(line, "start"));
+    const uint64_t duration = record.duration;
+    const time_t start = static_cast<time_t>(record.start);
 
     if (recordType == "activity" && sessionId != 0) {
       if (currentSessionId != sessionId) resetSession(sessionId);
@@ -1040,12 +1224,12 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
 
   // Unreadable is not empty, so valid stays false if the store will not open.
   if (!LittleFS.exists(activePath())) return buckets;
-  forEachLine([&](const String& line) {
+  forEachRecord([&](const String& line, const FoldedRecord& record) {
     // Parent sessions carry wall time with pauses and idle inside it. Counting
     // them here would put minutes on the chart that were never tracked against
     // an activity, and would double every minute that was.
-    if (jsonStringField(line, "record") == "session") return true;
-    const int64_t rawStart = jsonIntField(line, "start");
+    if (record.kind == HistoryRecordKind::Session) return true;
+    const int64_t rawStart = record.start;
     if (rawStart <= 0) return true;
     const int64_t start = localStartOf(line, rawStart);
     if (start < starts[0]) return true;
@@ -1057,7 +1241,7 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
       }
     }
     if (index < 0) return true;
-    const uint32_t duration = static_cast<uint32_t>(jsonIntField(line, "duration"));
+    const uint32_t duration = record.duration;
     if (jsonStringField(line, "kind") == "work") {
       const int side = static_cast<int>(jsonIntField(line, "side"));
       if (side < 1 || side > 4) return true;
@@ -1101,12 +1285,11 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
   uint64_t today = 0, week = 0, month = 0, work = 0, breaks = 0;
   uint32_t todaySessions = 0, weekSessions = 0, monthSessions = 0;
   uint32_t completed = 0, interrupted = 0;
-  forEachLine([&](const String& line) {
-    const time_t start = static_cast<time_t>(jsonIntField(line, "start"));
-    const uint32_t duration = jsonIntField(line, "duration");
-    const String recordType = jsonStringField(line, "record");
-    const bool parentSession = recordType == "session";
-    const bool legacyActivity = recordType.length() == 0;
+  forEachRecord([&](const String& line, const FoldedRecord& record) {
+    const time_t start = static_cast<time_t>(record.start);
+    const uint32_t duration = record.duration;
+    const bool parentSession = record.kind == HistoryRecordKind::Session;
+    const bool legacyActivity = !parentSession && jsonStringField(line, "record").length() == 0;
     if (parentSession || legacyActivity) {
       if (dayStart && start >= dayStart) {
         today += duration;
@@ -1186,15 +1369,15 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
 void HistoryStore::secondsForSidesSince(time_t since, uint32_t out[4]) const {
   if (out == nullptr) return;
   uint64_t totals[4] = {0, 0, 0, 0};
-  forEachLine([&](const String& line) {
+  forEachRecord([&](const String& line, const FoldedRecord& record) {
+    if (record.kind != HistoryRecordKind::Activity) return true;
     const int64_t side = jsonIntField(line, "side");
     if (side < 1 || side > 4) return true;
-    const int64_t duration = jsonIntField(line, "duration");
-    if (duration <= 0) return true;
+    const uint32_t duration = record.duration;
+    if (duration == 0) return true;
     // The part at or after since, so a timer across midnight gives today only
     // the minutes that fell today (D11).
-    totals[side - 1] += since > 0 ? secondsAtOrAfter(jsonIntField(line, "start"),
-                                                     static_cast<uint32_t>(duration),
+    totals[side - 1] += since > 0 ? secondsAtOrAfter(record.start, duration,
                                                      static_cast<int64_t>(since))
                                   : static_cast<uint64_t>(duration);
     return true;
@@ -1236,14 +1419,16 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now) const {
   static uint32_t daySeconds[STREAK_WINDOW_DAYS];
   memset(daySeconds, 0, sizeof(daySeconds));
 
-  forEachLine([&](const String& line) {
-    if (jsonStringField(line, "record") == "session") return true;
+  // Amended, like every figure the browser shows, so the glass and the
+  // dashboard agree about a timer the owner excluded or trimmed.
+  forEachRecord([&](const String& line, const FoldedRecord& record) {
+    if (record.kind != HistoryRecordKind::Activity) return true;
     if (jsonStringField(line, "kind") != "work") return true;
-    const int64_t start = jsonIntField(line, "start");
+    const int64_t start = record.start;
     if (start <= 0) return true;
-    const int64_t duration = jsonIntField(line, "duration");
-    if (duration <= 0) return true;
-    forEachLocalDayShare(localStartOf(line, start), static_cast<uint32_t>(duration),
+    const uint32_t duration = record.duration;
+    if (duration == 0) return true;
+    forEachLocalDayShare(localStartOf(line, start), duration,
                          [&](int32_t day, uint32_t seconds) {
                            const int32_t back = today - day;
                            if (back < 0 ||
@@ -1301,6 +1486,12 @@ String HistoryStore::csvEscape(const String& text) {
 //   "interrupted" only for what the cube decided (D4). mode "extension" is a
 //   +5, not a Pomodoro (D3). unconfirmed is "yes" for a timer the idle guard
 //   closed with nobody there to answer.
+// - Amended (version 5). A timer the owner excluded has no row; one they
+//   trimmed has its new end and duration, and "trimmed" in amended, so the file
+//   says which figures are not the ones recorded. notes is the note on the
+//   session the row belongs to, on the session's row and every timer row in it.
+//   Both are last, after end_utc_offset, so no column a spreadsheet already
+//   reads moves.
 //
 // An unset clock (timestamp 0) leaves the local and offset columns empty rather
 // than printing 1970.
@@ -1308,7 +1499,7 @@ String HistoryStore::csvHeader() {
   return "record_type,session_id,activity_name,side,start_timestamp,end_timestamp,"
          "utc_offset,start_local,end_local,duration_seconds,duration_minutes,"
          "duration_hours,session_wall_seconds,kind,mode,status,unconfirmed,"
-         "end_utc_offset\r\n";
+         "end_utc_offset,amended,notes\r\n";
 }
 
 namespace {
@@ -1330,10 +1521,9 @@ void appendFixed4(String& out, uint64_t seconds, uint32_t unit) {
 }
 }  // namespace
 
-String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
-  if (!validLine(line)) return "";
-  String type = jsonStringField(line, "record");
-  if (type.length() == 0) type = "activity";
+String HistoryStore::recordToCsv(const String& line, const FoldedRecord& record,
+                                 const String& note, bool workOnly) {
+  const String type = record.kind == HistoryRecordKind::Session ? "session" : "activity";
   const String kind = jsonStringField(line, "kind");
   if (workOnly && (type != "activity" || kind != "work")) return "";
   const bool session = type == "session";
@@ -1350,9 +1540,9 @@ String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
   csv += ',';
   if (!session) csv += String(jsonIntField(line, "side"));
   csv += ',';
-  const int64_t start = jsonIntField(line, "start");
-  const int64_t end = jsonIntField(line, "end");
-  const int64_t duration = jsonIntField(line, "duration");
+  const int64_t start = record.start;
+  const int64_t end = record.end;
+  const int64_t duration = record.duration;
   csv += int64Text(start);
   csv += ',';
   csv += int64Text(end);
@@ -1413,16 +1603,24 @@ String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
     utcOffsetText(endMinutes, offset, sizeof(offset));
     csv += offset;
   }
+  csv += ',';
+  if (record.trimmed) csv += "trimmed";
+  csv += ',';
+  if (note.length()) csv += csvEscape(note);
   csv += "\r\n";
   return csv;
 }
 
+// notes (version 5) is last: the notes of the sessions that gave the row its
+// minutes, newest wording, joined with " | ". A session across two activities
+// has its note on both rows; a row with more noted sessions than it can hold
+// says so rather than dropping the rest.
 String HistoryStore::summaryCsvHeader() {
   return "date,activity_name,side,work_seconds,work_minutes,work_hours,timers,"
-         "pomodoros_completed,extensions,unconfirmed_timers\r\n";
+         "pomodoros_completed,extensions,unconfirmed_timers,notes\r\n";
 }
 
-String HistoryStore::summaryRowCsv(const DaySummaryRow& row) {
+String HistoryStore::summaryRowCsv(const DaySummaryRow& row) const {
   String csv;
   csv.reserve(120);
   const time_t midnight = static_cast<time_t>(static_cast<int64_t>(row.day) * 86400);
@@ -1449,6 +1647,19 @@ String HistoryStore::summaryRowCsv(const DaySummaryRow& row) {
   csv += String(row.extensions);
   csv += ',';
   csv += String(row.unconfirmed);
+  csv += ',';
+  String notes;
+  for (uint8_t i = 0; i < row.noteCount; ++i) {
+    const String text = noteFor(row.noteSessions[i]);
+    if (text.length() == 0) continue;
+    if (notes.length()) notes += " | ";
+    notes += text;
+  }
+  if (row.moreNotes) {
+    if (notes.length()) notes += " | ";
+    notes += "more notes in the full export";
+  }
+  if (notes.length()) csv += csvEscape(notes);
   csv += "\r\n";
   return csv;
 }
@@ -1534,9 +1745,13 @@ bool HistoryStore::recoverCheckpoint() {
   // flash already hold what this checkpoint describes, and writing it again
   // would put the same work in the history twice.
   NewestRecords newest;
+  // Timers and sessions only. An amendment written from the browser while
+  // the timer ran is not the newest timer, and comparing against it would
+  // write the recovered one a second time.
   auto take = [&](const String& line) {
-    if (jsonStringField(line, "record") == "session") newest.session = line;
-    else newest.activity = line;
+    const HistoryRecordKind kind = historyRecordKind(line.c_str());
+    if (kind == HistoryRecordKind::Session) newest.session = line;
+    else if (kind == HistoryRecordKind::Activity) newest.activity = line;
     return true;
   };
   readLines(activePath(), take);
