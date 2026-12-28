@@ -1,5 +1,59 @@
 # Release notes
 
+## 1.0.1
+
+A polish release: the menu ring merged after 1.0.0, a fix for the finished
+screens, and simpler Settings and Device pages. It passes the host tests and
+the script checks, and compiles with the pinned core. It has not been run on a
+board: the finished-screen fix rests on a threshold that only a board can
+confirm, and `docs/HARDWARE_TEST_PLAN.md` 3.7b is the step for it.
+
+Settings stay on schema 19 and history on record version 5, so the upgrade
+moves nothing. One thing reads differently: Screen and battery now has three
+choices, and a cube left on 1.0.0's **Brighter screen** keeps its figures and
+reads *Custom* until one of the three is picked.
+
+### On the glass
+
+- **Picking the cube up to answer a finished screen no longer starts another
+  side.** Held up to be read, the cube looked as if it rested on whichever face
+  pointed at the floor - glass-up, the break side - so Pomodoro complete gave
+  way to another side's countdown in the hand. On Saved, Pomodoro complete,
+  the break selector and Break over, a turn now counts only once the cube is
+  set down square on the new face; until then the screen stays and its
+  buttons answer it.
+- **The menu ring** (pull request #31): Sleep now sits at twelve o'clock, the
+  two WiFi entries sit together, and the rows clear the Close pill. The menu
+  opens on Sleep now, or on Screen while a session is running.
+- **Hold to sleep**: keep holding after the menu opens and the ring fills
+  from twelve over three seconds; let go once it is full to end any session
+  and sleep, or let go early to keep the menu. `/help` draws it. A finger
+  held that long on the touch controller is still to be confirmed on a board
+  (`docs/HARDWARE_TEST_PLAN.md` 2.7a).
+- **Screen** in the menu cycles three brightness choices, as Settings does.
+
+### In the web app
+
+- **Settings** is five folded groups - Appearance first, then Screen and
+  battery, Timers, Pausing and walking away, and Life support breaks - each
+  saying how it is set before it is opened. Larger text moved to Appearance,
+  the notes under each control are shorter, and the rarely changed reminder
+  options sit under **More options**.
+- **Screen and battery** offers three choices - Longest battery, Balanced and
+  Brightest - the same three setup offers.
+- **Device**: Wi-Fi, Automation, Security and Signed-in browsers are folds
+  like History's **Your data**, and the one you have just used opens again
+  with its result. The focus link sits above them. The cube's name on the network, its MAC
+  address and its setup network moved into the Wi-Fi fold, and networks 2 to
+  4 fold away until one is saved.
+- The webhook's JSON example and the control address stand in their own
+  blocks and wrap on a phone, rather than running off the card.
+- **Help** explains an unanswered finish in one answer instead of a section
+  with a minute-by-minute figure, and its Settings links open the right group.
+- **Today**'s button reads **View history**; with every side switched off it
+  points to Sides rather than Settings.
+- **Sides** names the base **Side 5 (Breaks)**.
+
 ## 1.0.0
 
 The first full release, from a review of the cube by ten kinds of owner. It

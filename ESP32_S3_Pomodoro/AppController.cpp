@@ -697,6 +697,14 @@ bool AppController::activeTimer() const {
          (effective == DeviceState::MovingPaused && holdingTimer());
 }
 
+// The calibrated side the cube rests on, and square enough on it to have been
+// put down rather than held up to be read (setDownSquare() says why).
+bool AppController::setDownOnSide() const {
+  return orientation_.stable && orientation_.side != 0 &&
+         setDownSquare(orientation_.ax, orientation_.ay, orientation_.az,
+                       orientation_.dominantAxis);
+}
+
 uint8_t AppController::startOfferSide() const {
   if (state_ != DeviceState::MovingPaused &&
       state_ != DeviceState::ManualPaused) return 0;
@@ -1784,17 +1792,23 @@ void AppController::updateOrientation(uint32_t now) {
   // later, from the button that says "keep this".
   //
   // Ending is an intentional stop, so keeping the cube on the same face must
-  // not immediately create another session. A different stable face is a new
-  // physical choice and may start its activity normally.
-  if (state_ == DeviceState::TimerEnded && orientation_.stable &&
-      orientation_.side != 0 && orientation_.side != endedTimerSide_) {
+  // not immediately create another session. A different face the cube is set
+  // down on is a new physical choice and may start its activity normally.
+  //
+  // Set down, on this screen and the three below, rather than merely stable.
+  // Each is a screen the owner lifts the cube to read or press, and a cube held
+  // up to the eye reads as resting on whichever face points at the floor -
+  // glass-up, the break side. setDownOnSide() keeps the screen in the hand.
+  const bool setDown = setDownOnSide();
+  if (state_ == DeviceState::TimerEnded && setDown &&
+      orientation_.side != endedTimerSide_) {
     beginCurrentSide(now);
   }
   // A finished break waits on the break side, and turning to an activity is the
   // answer to it - the same answer the Saved and Pomodoro complete screens take.
   // It used to ask for the turn AND a tap, the one finished screen that did.
-  if (state_ == DeviceState::BreakComplete && orientation_.stable &&
-      orientation_.side != 0 && orientation_.side != POMO_BREAK_SIDE) {
+  if (state_ == DeviceState::BreakComplete && setDown &&
+      orientation_.side != POMO_BREAK_SIDE) {
     leaveOwedPrompt(OwedPrompt::BreakComplete);
     beginCurrentSide(now);
   }
@@ -1806,16 +1820,16 @@ void AppController::updateOrientation(uint32_t now) {
   // next timer ran at the angle of the face the cube left, and nothing corrected
   // it until the cube was picked up again.
   //
-  // "Set down on" is what the cube hopes, not what it knows: these arms also
-  // fire on a cube held still in the hand. So the prompt is remembered on the
-  // way out, abandoned only once the next timer establishes, and put back if
-  // the cube lands where it started.
-  if (orientation_.stable && state_ == DeviceState::PomodoroComplete &&
+  // "Set down on" is still what the cube judges, not what it knows: a cube
+  // laid flat in an open palm looks the same as one on a desk. So the prompt is
+  // also remembered on the way out, abandoned only once the next timer
+  // establishes, and put back if the cube lands where it started.
+  if (setDown && state_ == DeviceState::PomodoroComplete &&
       orientation_.side != lastActivitySide_) {
     leaveOwedPrompt(OwedPrompt::PomodoroComplete);
     applySideRotation(orientation_.side);
     startProvisional(orientation_.side, now);
-  } else if (orientation_.stable && state_ == DeviceState::BreakDurationSelection &&
+  } else if (setDown && state_ == DeviceState::BreakDurationSelection &&
              orientation_.side != 5) {
     if (landsOnOwedPrompt(owedPrompt_, owedSide_, orientation_.side)) {
       returnToOwedPrompt();
@@ -2748,12 +2762,12 @@ void AppController::activateMenuItem(uint32_t now) {
       else menuMessage_ = "No session to end";
       break;
     case MENU_SCREEN: {
-      // The four named points the browser offers, not a step of thirty counts.
+      // The three named points the browser offers, not a step of thirty counts.
       // The old cycle moved active brightness alone and by an amount no preset
       // uses, so one press left the settings page reading Custom - and it could
       // reach neither 255 nor anything under 40 once it had been pressed. This
       // entry answers the same question the browser's choice row does, so it
-      // gives the same four answers. Wrapping from the last is what makes it a
+      // gives the same three answers. Wrapping from the last is what makes it a
       // cycle; an unmatched configuration starts the cycle at its beginning.
       const uint8_t current = matchPowerPreset(powerSettingsOf(c));
       const uint8_t next = current == PRESET_CUSTOM

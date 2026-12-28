@@ -251,10 +251,19 @@ no target to fill towards, and a filling ring reads as one nearing completion.
   activity starts it, exactly as from the Saved and Pomodoro complete screens,
   and a tap on the break side offers another break. Every finished screen is
   answered the same way: turn to start.
+- **A turn on a finished screen means set down.** Saved, Pomodoro complete,
+  the break selector and Break over are the screens an owner lifts the cube to
+  read or press, and a cube held still in the hand reads as resting on
+  whichever face points at the floor - glass-up, the break side. On these four
+  a turn counts only when the cube is also square on the new face: within
+  about 20 degrees of level (`setDownSquare()` in CoreLogic.h), which a desk
+  gives and a hand at reading angle does not. Until then the screen stays on
+  the glass and its buttons still answer it. Every other turn rule is
+  unchanged.
 - Turning to another activity abandons the pending break and starts that
   activity; the finished timer is already recorded. The break is abandoned only
-  once that activity's timer is established: a cube held still in the hand
-  reads as resting on a side, so lifting the cube from the prompt and setting
+  once that activity's timer is established: a cube laid flat in an open palm
+  still looks set down, so lifting the cube from the prompt and setting
   it back on the side that finished returns to the prompt, with its overtime
   and long-break count as they were, rather than starting that activity again.
   A finished break lifted and set back on the break side likewise returns to
@@ -284,7 +293,7 @@ no target to fill towards, and a filling ring reads as one nearing completion.
 - **Pulse, dim or rest.** Two settings bend that curve, and one pure function,
   `finishCue()` in CoreLogic.h, decides for every minute of waiting whether the
   finish rings, rests in its calm breath, or holds dim. *Insistent finish*
-  (off) rings from the first minute rather than after two calm ones, for an
+  (off; *Flash every minute from the start* on Settings) rings from the first minute rather than after two calm ones, for an
   owner who looks away and stays away. *Quiet hours* (off; 22:00 to 07:00)
   replace the breath and the once-a-minute bell with the timer's dim level for
   as long as the window lasts, because a cube that pulses all night in a shared
@@ -297,8 +306,8 @@ no target to fill towards, and a filling ring reads as one nearing completion.
 
 ## Habits Around a Timer
 
-Each is a setting on the Settings page, under the focus rhythm, with the
-defaults given here.
+Each is a setting on the Settings page, under **Timers** or **Pausing and
+walking away**, with the defaults given here.
 
 - **Turn to start** (on). Turning the cube from the standby clock onto an
   enabled activity side starts a focus session with that activity, as if Start
@@ -761,8 +770,8 @@ against the same error by throwing the tap away — the wedges absorb it and do
 the right thing with it instead. Nothing on the glass marks where a wedge ends
 and the middle begins, and nothing needs to: both answers are harmless.
 
-**Screen** cycles the four named screen-and-battery choices — *Longest
-battery*, *Balanced*, *Brighter screen*, *Brightest* — and its line prints the
+**Screen** cycles the three named screen-and-battery choices — *Longest
+battery*, *Balanced*, *Brightest* — and its line prints the
 name the browser uses for the same group, with the active level beside it. It
 sets all three brightness levels, both dim delays and the off delay, because those are the
 values that only make sense set together, and stepping one of them alone by an
@@ -954,7 +963,7 @@ cancel* in the middle.
   timer dims, time before dimming, time before the screen switches off and time
   before deep sleep configurable — but do not ask for all seven as numbers.
   They are spent together, and an owner given seven ranges has been given a
-  puzzle rather than a setting. Offer them as four named choices, and keep
+  puzzle rather than a setting. Offer them as three named choices, and keep
   every number reachable one disclosure below (DESIGN.md 14b). Zero switches
   the screen-off delay off.
 - No dim may be brighter than the level it dims from. Someone who has set the
@@ -1182,15 +1191,20 @@ Provide pages for:
   orientation calibration, laid out as a grid of the cube's own faces rather
   than as a column. These are the settings an owner returns to; they do not
   share a Save button with the ones set once at setup.
-- Settings — how the cube behaves: the focus rhythm, the life-support
-  reminders, screen and battery, appearance and time zone. The three groups an
-  owner cannot reason about one value at a time — screen and battery, how the
-  cube reads the desk, and the reminder rhythm — are offered as named choices
-  with the exact numbers one disclosure below, and nothing about that choice is
+- Settings — how the cube behaves, as five folded groups in the order owners
+  come looking: Appearance (with the time zone and clock), Screen and battery,
+  Timers, Pausing and walking away, and Life support breaks. Each fold's
+  summary says how the group is set, so a page of closed folds still answers
+  the question, and one Save keeps them all. The three things an owner cannot
+  reason about one value at a time — brightness and dimming, how the cube
+  reads the desk, and the reminder rhythm — are offered as named choices with
+  the exact numbers one disclosure below, and nothing about that choice is
   stored (DESIGN.md 14b).
 - Device — what the cube *is* rather than how it behaves: network, sensors,
-  power, time and memory, and with them the Wi-Fi credentials, PIN
-  regeneration, automation and signing this browser out. These were once the
+  power, time and memory, and below them the way to the focus link and four
+  folds - Wi-Fi, Automation, Security and Signed-in browsers - each opening by
+  itself when it carries the outcome of what the owner just did or a link
+  names it. These were once the
   bottom half of the Settings form, which put credentials touched once beneath
   the settings an owner returns to, and made Settings the largest page the
   device served — the page whose body the heap had already failed to find room

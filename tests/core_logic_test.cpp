@@ -2326,7 +2326,7 @@ int main() {
     assert(migratedScreenOffSeconds(86400UL) == 86400UL);
     // Schema 15's own presets are recognised so they can be moved by name, and
     // its shipped default is the Balanced one.
-    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+    for (uint8_t index = 0; index < LEGACY_POWER_PRESET_COUNT; ++index) {
       assert(matchPowerPresetV15(POWER_PRESETS_V15[index]) == index);
     }
     const PowerSettingsV15 shippedV15 = {60, 3, 12, 60, 900UL, 3600UL};
@@ -2360,7 +2360,7 @@ int main() {
     assert(matchPowerPreset(shippedPower) == 1);
     // Balanced's timer level is the one the owner's bench read at a glance
     // across a desk (HARDWARE_TEST_PLAN.md 5.8), and the levels rise down the
-    // list, so Brighter screen is never dimmer than Balanced.
+    // list, so Brightest is never dimmer than Balanced.
     assert(POWER_PRESETS[1].values.timerBrightness == 30);
     for (uint8_t index = 1; index < POWER_PRESET_COUNT; ++index) {
       assert(POWER_PRESETS[index].values.timerBrightness >
@@ -2370,13 +2370,22 @@ int main() {
     // move them, and differ from today's in the timer level alone - so moving
     // one changes nothing else the owner chose. The old Balanced is the 12
     // every cube up to this release shipped with.
-    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+    for (uint8_t index = 0; index < LEGACY_POWER_PRESET_COUNT; ++index) {
       assert(matchPowerPresetV18(POWER_PRESETS_V18[index]) == index);
       assert(matchPowerPreset(POWER_PRESETS_V18[index]) == PRESET_CUSTOM);
       PowerSettings moved = POWER_PRESETS_V18[index];
-      moved.timerBrightness = POWER_PRESETS[index].values.timerBrightness;
-      assert(powerSettingsEqual(moved, POWER_PRESETS[index].values));
+      moved.timerBrightness = legacyPowerPresetValues(index).timerBrightness;
+      assert(powerSettingsEqual(moved, legacyPowerPresetValues(index)));
     }
+    // Three names now. The four old ones land on the same name, and the
+    // retired Brighter screen on the figures 1.0.0 gave it - which read as
+    // Custom, as any hand-set screen does, rather than as its neighbour.
+    assert(powerSettingsEqual(legacyPowerPresetValues(0), POWER_PRESETS[0].values));
+    assert(powerSettingsEqual(legacyPowerPresetValues(1), POWER_PRESETS[1].values));
+    assert(powerSettingsEqual(legacyPowerPresetValues(2), POWER_BRIGHTER_SCREEN_1_0));
+    assert(matchPowerPreset(POWER_BRIGHTER_SCREEN_1_0) == PRESET_CUSTOM);
+    assert(powerSettingsEqual(legacyPowerPresetValues(3), POWER_PRESETS[2].values));
+    assert(strcmp(POWER_PRESETS[2].name, "Brightest") == 0);
     const PowerSettings oldBalanced = {60, 3, 12, 60, 120UL, 600UL, 3600UL};
     assert(matchPowerPresetV18(oldBalanced) == 1);
     // An owner who chose 12 with anything else of their own is left alone.
@@ -2464,7 +2473,9 @@ int main() {
     // chosen to replace. This is the case that used to make a preset appear to
     // do nothing at all.
     assert(presetChosen(0, 1, POWER_PRESET_COUNT));
-    assert(presetChosen(3, 1, POWER_PRESET_COUNT));
+    assert(presetChosen(2, 1, POWER_PRESET_COUNT));
+    // An old page's Brightest, the fourth row, is not a row any more.
+    assert(!presetChosen(3, 1, POWER_PRESET_COUNT));
 
     // Leaving it alone does not: the numbers underneath are then the intent,
     // which is how an edit under Advanced survives a save.
@@ -3515,6 +3526,32 @@ int main() {
     assert(!landsOnOwedPrompt(OwedPrompt::None, 0, 0));
     assert(!landsOnOwedPrompt(OwedPrompt::None, 2, 2));
     assert(!landsOnOwedPrompt(OwedPrompt::PomodoroComplete, 0, 0));
+  }
+
+  // A finished screen takes a turn only from a cube that looks set down: the
+  // face within about 20 degrees of level, not merely leading the other two.
+  {
+    // Square on a desk, on a wall and on the base, either sign.
+    assert(setDownSquare(0.0f, 0.0f, 1.0f, 3));
+    assert(setDownSquare(0.0f, 0.0f, -0.98f, -3));
+    assert(setDownSquare(0.99f, 0.05f, 0.02f, 1));
+    assert(setDownSquare(0.0f, -1.02f, 0.0f, -2));
+    // The scale does not matter, only the direction: a board reading 0.9 g.
+    assert(setDownSquare(0.0f, 0.1f, 0.9f, 3));
+    // A desk a few degrees off level, and a board a little off square in its
+    // insert: 15 degrees is still set down.
+    assert(setDownSquare(0.0f, 0.2588f, 0.9659f, 3));
+    // Held glass-up at reading angle. 45 degrees passes the 0.68 cone that
+    // makes the base "stable", and is not set down.
+    assert(dominantAxis(0.0f, 0.70f, 0.714f, 0.68f) == 3);
+    assert(!setDownSquare(0.0f, 0.70f, 0.714f, 3));
+    // A wrist turned 30 degrees towards a wall, still nearest that wall.
+    assert(!setDownSquare(0.866f, 0.5f, 0.0f, 1));
+    // 25 degrees is past the line.
+    assert(!setDownSquare(0.0f, 0.4226f, 0.9063f, 3));
+    // No axis, or no reading, is never set down.
+    assert(!setDownSquare(0.0f, 0.0f, 1.0f, 0));
+    assert(!setDownSquare(0.0f, 0.0f, 0.0f, 3));
   }
 
   // Batch D, item 11: gentle start.

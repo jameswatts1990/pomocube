@@ -1,7 +1,8 @@
-# Pomocube hardware test plan (firmware 1.0.0)
+# Pomocube hardware test plan (firmware 1.0.1)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.0.0. It began as everything the second user-journey
+through after flashing 1.0.1. 1.0.1 adds one step, 3.7b, for the finished
+screens' set-down rule; the rest is as 1.0.0 left it. It began as everything the second user-journey
 review (batches A to J, firmware 0.13.0) left for a board and the old README's
 "Hardware-dependent checks still required", with the duplicates merged, and
 the 1.0.0 release batches added their steps to it. On the owner's board, touch
@@ -663,6 +664,33 @@ and setting it down starts nothing.
 
 *If not.* Note which movement started what. If knocks start sessions, raise
 *Hold still this long* under the desk settings and note the value that works.
+
+### 3.7b A finished screen in the hand (1.0.1)
+
+The rule is geometry, host-tested on synthetic readings: on Saved, Pomodoro
+complete, the break selector and Break over, a turn counts only with the face
+within about 20 degrees of level (`SET_DOWN_MIN_ALIGNMENT`, 0.94, in
+`CoreLogic.h`). Whether a hand at reading angle stays outside that, and
+whether every face of a built cube on a desk stays inside it, is not known.
+
+*Do.* Let a short Pomodoro finish. Pick the cube up and hold it to read,
+glass tilted up towards you, for ten seconds; then tip it further until it is
+nearly flat in your palm and hold that for ten seconds; then press **Start
+break** in the hand. Repeat the finish and, holding the cube, turn your wrist
+so another wall points at the floor, and hold that for ten seconds. Then set
+the cube down square on another wall. Do the same from Break over, lifted off
+the base.
+
+*Expect.* In the hand at reading angle, and with a twisted wrist, the finished
+screen stays on the glass, no `[session]` line starts another side, and Start
+break starts the break. Set down square on another wall, that side's
+countdown starts as before. Flat in the palm may count as set down; if it
+does, setting it back on the side that finished returns to the finished screen
+(`[state] returned to the finished screen`).
+
+*If not.* Note which pose started a side, and if a face of the cube set down
+on a desk does not start its side from a finished screen, which face. Those
+decide whether 0.94 moves.
 
 ### 3.7a Travel quiet: a real commute (A49)
 
@@ -1541,7 +1569,7 @@ Timer brightness                    60 cm   1.2 m   2.5 m   Running visible at 2
 12 (the old Balanced)               .       .       .       .
 20 (Longest battery)                .       .       .       .
 30 (Balanced)                       .       .       .       .
-40 (Brighter screen)                .       .       .       .
+40 (old Brighter screen)            .       .       .       .
 60 (full, on Balanced)              .       .       .       .
 Lowest level read at a glance from your seat: ...
 Notes (glare, angle of the glass, side colour): ...
@@ -1664,6 +1692,7 @@ Part 3. Timing, power and network
 3.6 Extension notice:             ...
 3.7 Turn to start / knocks:       ...  (hold-still value if changed: ...)
 3.7a Travel quiet:                ...  (travelling after ... s; retry after rest: yes/no; fidget: ...)
+3.7b Finished screen in hand:     ...  (reading angle / twisted / flat in palm started a side: yes/no each)
 3.8 Still on? / Keep:             ...
 3.9 Pages complete:               ...
 3.10 80 MHz / a day associated:   ...

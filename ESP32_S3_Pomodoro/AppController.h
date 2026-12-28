@@ -503,6 +503,9 @@ class AppController {
   // would answer "no face" the day one did.
   bool standingOverTimer() const;
   bool activeTimer() const;
+  // Resting square on a side, rather than only held still near one: what a
+  // finished screen asks of a turn before it takes it as an answer.
+  bool setDownOnSide() const;
   // Whether a pull from either rim currently means anything. The driver is told
   // once a pass, because whether the gestures exist is a property of the state
   // machine rather than of the glass.

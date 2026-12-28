@@ -377,9 +377,17 @@ keeps its step counter, which is information, and sign-in keeps the name.
 
 A side card's header is one row: the numbered chip, *Side N*, and where the
 face sits. The chip used to float in the top corner over 54 px of padding held
-open for it. Rare errands - History's export, import and delete - are folded
-cards (`details.fold`) that open on their own when the owner has just used one
-or the storage banner is asking for an export. Help's question groups pack in
+open for it. Rare errands - History's export, import and delete, and Device's
+Wi-Fi, automation, security and signed-in browsers - are folded cards
+(`details.fold`) that open on their own when the owner has just used one, a
+link names one by its id, or the storage banner is asking for an export.
+Settings is folds throughout, Appearance first: each summary carries a second,
+muted line saying how the group is set now (`foldStart()`), so a page of closed
+folds still answers the question it is opened to ask. Inside a fold nothing is
+a card: forms drop their frame, and Settings' reminders are rows ruled apart
+with a dot of their colour rather than four accent-barred cards. A code sample
+- a JSON body, an address - stands in its own `.prompt` block and may break
+anywhere, because it is one unbroken token and ran off a phone's width inline. Help's question groups pack in
 two CSS columns rather than a grid, so a short group does not leave a gap
 beside a long one. Setup stays at 860 px, because a form read top to bottom does
 not get easier for being wide.
@@ -848,8 +856,11 @@ Six of the settings the cube stores cannot be reasoned about one at a time. A
 brighter glass with the same dim delay spends the cost twice; a settling time
 means nothing without the hold that qualifies it; a reminder interval is a
 rhythm rather than a figure. The browser offers each such group as a short list
-of named points — *Longest battery*, *Balanced*, *Brighter screen*,
-*Brightest* — with the numbers themselves one `<details>` below.
+of named points — *Longest battery*, *Balanced*, *Brightest* — with the numbers
+themselves one `<details>` below. Three points, in every such list: the middle
+is the shipped default, and one either side is a direction. A fourth between
+two of them (1.0.0 had *Brighter screen*) reads as one more thing to decide
+rather than as a choice.
 
 Each point is described by what the owner will see before what it costs:
 *the timer fades to a faint glow after 20 seconds … Lasts longest on battery*,
@@ -877,7 +888,7 @@ existing fields already describe, matched on the way out and expanded on the way
 in — so there is no schema field, no migration, and an owner's hand-set value is
 not a state the configuration has to remember. It simply stops matching.
 
-The cube names them too. Its **Screen** menu entry cycles the same four points
+The cube names them too. Its **Screen** menu entry cycles the same three points
 and reads back the same word, because it answers the same question the browser's
 row does — the reason Appearance already sits beside it (§14a). An entry that
 stepped one value by an amount no named point used would leave the browser

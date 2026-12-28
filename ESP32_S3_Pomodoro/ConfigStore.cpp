@@ -819,7 +819,7 @@ bool ConfigStore::migrate(DeviceConfig& config) {
           config.dimAfterSeconds, config.deepSleepAfterSeconds};
       const uint8_t preset = matchPowerPresetV15(old);
       if (preset != PRESET_CUSTOM) {
-        applyPowerPreset(config, POWER_PRESETS[preset]);
+        applyPowerSettings(config, legacyPowerPresetValues(preset));
       } else {
         config.screenOffAfterSeconds =
             migratedScreenOffSeconds(config.dimAfterSeconds);
@@ -856,7 +856,7 @@ bool ConfigStore::migrate(DeviceConfig& config) {
       // timer level differs between the two lists.
       const uint8_t preset = matchPowerPresetV18(powerSettingsOf(config));
       if (preset != PRESET_CUSTOM) {
-        applyPowerPreset(config, POWER_PRESETS[preset]);
+        applyPowerSettings(config, legacyPowerPresetValues(preset));
       }
     }
     config.version = next;

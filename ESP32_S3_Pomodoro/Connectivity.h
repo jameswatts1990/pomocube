@@ -492,9 +492,6 @@ class Connectivity {
   // product reminders with their switches and intervals.
   String setupReminders() const;
   String helpLifeSupport() const;
-  // An unanswered finish minute by minute - usual, insistent, quiet hours -
-  // sampled from finishCue() so the figure moves when the curve does.
-  String helpFinishCurve() const;
   void handleCalibration();
   void handleOrientation();
   void noteCalibrationPrompt(uint8_t side);
@@ -583,15 +580,17 @@ class Connectivity {
   // notice is rendered inside the panel: a rejected capture has to come back
   // to the step it failed on, not strand the owner on a bare error page.
   String calibrationPanel(bool duringSetup, const String& notice) const;
-  // The four reminder cards on the settings page. A panel of its own for the
-  // reason calibrationPanel() is one: it is four repeats of the same group, and
-  // inlining it would bury the rest of the form under it.
+  // The reminders' fold on the settings page, appended to the page's second
+  // half. A function of its own for the reason calibrationPanel() is one: it
+  // is four repeats of the same group, and inlining it would bury the rest of
+  // the form under it. Appended rather than returned, so the half it joins is
+  // never held twice.
   //
   // The reminder colours are inlined from Theme.h through lifeSupportColour()
   // rather than mirrored as CSS custom properties, which is what the side
   // colours already do and is the reason a life-support colour cannot drift
   // between the surfaces: there is no second copy of it to drift from.
-  String lifeSupportPanel() const;
+  void appendLifeSupportFold(String& out, bool open) const;
   // The two history charts, drawn as inline SVG. Server-side because the site
   // may load no script from anywhere (DESIGN.md 18) and the device is the only
   // thing that can read the file the charts describe.

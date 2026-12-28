@@ -323,14 +323,18 @@ inline PowerSettings powerSettingsOf(const DeviceConfig& c) {
 // deepSleepEnabled is not written here, and that is deliberate: see the note on
 // POWER_PRESETS. Picking the battery end of a list may not take the cube off
 // the network, nor picking the bright end put it back on.
+inline void applyPowerSettings(DeviceConfig& c, const PowerSettings& values) {
+  c.activeBrightness = values.activeBrightness;
+  c.standbyBrightness = values.standbyBrightness;
+  c.timerBrightness = values.timerBrightness;
+  c.timerDimAfterSeconds = values.timerDimAfterSeconds;
+  c.dimAfterSeconds = values.dimAfterSeconds;
+  c.screenOffAfterSeconds = values.screenOffAfterSeconds;
+  c.deepSleepAfterSeconds = values.deepSleepAfterSeconds;
+}
+
 inline void applyPowerPreset(DeviceConfig& c, const PowerPreset& preset) {
-  c.activeBrightness = preset.values.activeBrightness;
-  c.standbyBrightness = preset.values.standbyBrightness;
-  c.timerBrightness = preset.values.timerBrightness;
-  c.timerDimAfterSeconds = preset.values.timerDimAfterSeconds;
-  c.dimAfterSeconds = preset.values.dimAfterSeconds;
-  c.screenOffAfterSeconds = preset.values.screenOffAfterSeconds;
-  c.deepSleepAfterSeconds = preset.values.deepSleepAfterSeconds;
+  applyPowerSettings(c, preset.values);
 }
 
 inline DeskSettings deskSettingsOf(const DeviceConfig& c) {
