@@ -309,15 +309,38 @@ calibration result should answer `left`; the summary appears once all five are
 captured and flags any side whose measured position is not the one its numeral
 implies.
 
-Two directions are certain because they follow from the panel's native rotation:
-resting on side 4 is rotation 0 and resting on side 2 is a half turn from it.
-Whether +Y up is the left wall or the right wall depends on the IMU's handedness
-relative to the glass, which cannot be derived from source. So:
+The standard layout is built from two facts about the board, neither of which
+depends on the enclosure:
 
-- **Sides 2 and 4 agree, 1 and 3 both disagree**: this board reads Y the other
-  way round. Swap the two Y entries in `defaultSideAxis()` and `restingFaceText()`
-  in `CoreLogic.h` together. Captures themselves stay correct either way, because
-  they store the axis that was measured, not the one that was expected.
+- Waveshare's silkscreen beside the QMI8658 (on the back of the board, in the
+  interface photo on the wiki) prints **+X towards the USB-C edge**, **+Y
+  towards the battery connector** and **Z out of the back**.
+- `rotationForAxis()` turns the text upright on all four walls of a built
+  cube, which puts the panel's native bottom at +X and its native left at +Y.
+  That agrees with the silkscreen, and a right-handed sensor then has +Z
+  pointing at the base, so resting on the base reads **-Z** up.
+
+The enclosure decides the rest: the reference mounting puts the USB-C edge on
+side 3 (`POMO_USB_EDGE_SIDE`), so +X points at side 3 and +Y at side 4, giving
+`1: +X, 2: +Y, 3: -X, 4: -Y, 5: -Z` as the axis pointing up. Resting on side 3
+is the panel's native rotation; side 4 is a quarter turn from it.
+`tests/core_logic_test.cpp` rebuilds that map and each wall's screen turn from
+the geometry alone and checks both against `defaultSideAxis()` and
+`rotationForAxis()`.
+
+The map shipped before this was `1: +Y, 2: +X, 3: -Y, 4: -X, 5: +Z`. It assumed
+the USB-C edge on side 4 and also had Y the wrong way round, which no board can
+produce: on a real cube it swapped sides 1 and 2 and sides 3 and 4, and took
+screen-down for the base. A stored map equal to it can therefore only come from
+**Skip and use the standard layout**, and `ConfigStore::begin()` replaces it
+with the corrected one (`isRetiredDefaultSideMap()`). Calibrated cubes are not
+touched, because a capture stores what the sensor measured.
+
+Reading the summary:
+
+- **Every wall is out by the same quarter or half turn**: the board is not in
+  the reference mounting. Captures are still correct; only the standard layout
+  would be wrong for that build.
 - **A single side disagrees**: the wrong numeral was on the desk. Recapture it.
 
 Captures always record the measured axis, so an amber row is a labelling

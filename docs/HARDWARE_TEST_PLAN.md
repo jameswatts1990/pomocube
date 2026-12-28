@@ -825,12 +825,17 @@ window and the 4100 mV floor in `CoreLogic.h` are what to tune.
 
 ### 4.1 Calibration, colour and rotation
 
-*Do.* Mount the board with its USB-C edge towards side 4, as
+*Do.* Mount the board with its USB-C edge towards side 3, as
 `USER_GUIDE.md` (Mounting the board) tells owners to. Run the face calibration
 in the web app and check the result; look at the glass on all four walls;
-check colours against the web app.
+check colours against the web app. Then choose **Skip and use the standard
+layout** from **Sides** and rest the cube on each numeral in turn, and once
+screen-down.
 
-*Expect.* The summary reads `1 left`, `2 above`, `3 right`, `4 below`,
+*Expect.* Each numeral starts its own activity on the standard layout, side 5
+opens the break selector, and screen-down pauses rather than opening it. (The
+standard layout before this release was a quarter turn and a mirror out: it
+swapped 1 with 2 and 3 with 4, and took screen-down for the base.) The summary reads `1 left`, `2 above`, `3 right`, `4 below`,
 `5 base` against the printed inserts. The mirrored calibration screen shows
 the same numeral as the browser, turns green when the page says steady, and
 nothing is clipped by the bezel. Text is upright on every wall. Colours match
@@ -838,10 +843,10 @@ nothing is clipped by the bezel. Text is upright on every wall. Colours match
 near the rim.
 
 *If not.* Note the side, the screen, and a photo if you can. If the summary
-disagrees with the printed inserts in that mounting, either the USB-C edge is
-not the panel's bottom or the IMU's Y axis runs the other way (see
-`defaultSideAxis()` in `CoreLogic.h`); record which, so the mounting note and
-the standard layout can be corrected together.
+disagrees with the printed inserts in that mounting, check first that the
+USB-C edge really faces side 3; if it does, record which sides disagree and
+how (see `defaultSideAxis()` in `CoreLogic.h`), so the mounting note and the
+standard layout can be corrected together.
 
 ### 4.2 The completion face: cycle dots and "Complete" (measurement M4)
 
