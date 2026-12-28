@@ -6584,3 +6584,66 @@ inline uint32_t fnv1a32(const char* data, size_t length) {
 constexpr bool motionKeepsMenu(bool menuOpen, bool liftClosesSession) {
   return menuOpen && !liftClosesSession;
 }
+
+// ---------------------------------------------------------------------------
+// The panel's own sleep: SLPIN, SLPOUT, and the frame owed after it
+// ---------------------------------------------------------------------------
+// The GC9A01 asks for 120 ms after SLPOUT before SLPIN may follow, and the
+// same after SLPIN before SLPOUT (datasheet 6.2.3 and 6.2.4).
+constexpr uint32_t PANEL_SLEEP_SETTLE_MS = 120;
+
+// A frame that reached GRAM while the panel was in Sleep In is not trusted
+// once it wakes. The touch that wakes a dark cube repaints on the same loop
+// pass, before SLPOUT has gone, and on the bench that frame came up with its
+// near-black ground tinted red-purple until the next repaint replaced it - on
+// the cell, from fully dark only, never from dim (which sends no SLPIN). A
+// repaint carries only an address window and pixels, never VCOM, gamma or
+// VREG, so the panel's analogue registers survived the sleep; what was wrong
+// was the frame. So the frame is sent again once SLPOUT has settled, and the
+// backlight waits for that rather than lighting whatever the wake left. See
+// docs/HARDWARE_NOTES.md, "Waking the panel".
+enum class PanelAction : uint8_t { None, SleepIn, SleepOut, ResendFrame };
+
+struct PanelSleep {
+  bool asleep = false;
+  bool frameOwed = false;
+  uint32_t changedAt = 0;
+};
+
+struct PanelStep {
+  PanelSleep next;
+  PanelAction action;
+  bool backlightAllowed;
+};
+
+// One pass of the sequence. wanted is whether the panel should be awake;
+// backlightDark is whether the fade has reached zero, without which SLPIN
+// shows as a flash of the panel's blank output on the way out. Unsigned
+// differences throughout, so a wake across the millis() rollover still waits.
+inline PanelStep panelSleepStep(PanelSleep s, bool wanted, bool backlightDark,
+                                uint32_t now) {
+  const bool settled = now - s.changedAt >= PANEL_SLEEP_SETTLE_MS;
+  PanelAction action = PanelAction::None;
+  if (!wanted && !s.asleep && backlightDark && settled) {
+    s.asleep = true;
+    s.frameOwed = false;
+    s.changedAt = now;
+    action = PanelAction::SleepIn;
+  } else if (wanted && s.asleep && settled) {
+    s.asleep = false;
+    s.frameOwed = true;
+    s.changedAt = now;
+    action = PanelAction::SleepOut;
+  } else if (wanted && !s.asleep && s.frameOwed && settled) {
+    // Settled covers the datasheet's 5 ms after SLPOUT in which no command
+    // may follow, as well as the 120 ms before the panel is scanning cleanly.
+    s.frameOwed = false;
+    action = PanelAction::ResendFrame;
+  }
+  // The pass that re-sends the frame keeps the glass dark too: the backlight
+  // rises on the next, behind a frame that was written to a waking panel.
+  const bool allowed =
+      !s.asleep && action != PanelAction::ResendFrame &&
+      (!wanted || (!s.frameOwed && now - s.changedAt >= PANEL_SLEEP_SETTLE_MS));
+  return PanelStep{s, action, allowed};
+}

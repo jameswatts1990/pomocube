@@ -4098,5 +4098,63 @@ int main() {
     assert(timeLocaleOf(s).clockFormat == CLOCK_FORMAT_24H);
   }
 
+  // The panel's sleep: SLPIN only under a dark backlight, SLPOUT only after
+  // the settle, and the frame sent again before the backlight may rise.
+  {
+    PanelSleep s;
+    s.changedAt = 0;
+    // Awake and settled: lit, nothing to send.
+    PanelStep p = panelSleepStep(s, true, false, 1000);
+    assert(p.action == PanelAction::None && p.backlightAllowed);
+    // Asked to sleep while the fade is still lit: wait for the dark.
+    p = panelSleepStep(s, false, false, 1000);
+    assert(p.action == PanelAction::None && !p.next.asleep);
+    p = panelSleepStep(s, false, true, 1000);
+    assert(p.action == PanelAction::SleepIn && p.next.asleep);
+    assert(!p.backlightAllowed);
+    s = p.next;
+    // Woken inside the 120 ms after SLPIN: SLPOUT has to wait.
+    p = panelSleepStep(s, true, true, 1000 + PANEL_SLEEP_SETTLE_MS - 1);
+    assert(p.action == PanelAction::None && !p.backlightAllowed);
+    p = panelSleepStep(s, true, true, 1000 + PANEL_SLEEP_SETTLE_MS);
+    assert(p.action == PanelAction::SleepOut && p.next.frameOwed);
+    assert(!p.backlightAllowed);
+    s = p.next;
+    const uint32_t out = s.changedAt;
+    // The frame written around the wake is not lit: nothing until settled,
+    p = panelSleepStep(s, true, true, out + PANEL_SLEEP_SETTLE_MS - 1);
+    assert(p.action == PanelAction::None && !p.backlightAllowed);
+    // then the frame is sent again, still dark,
+    p = panelSleepStep(s, true, true, out + PANEL_SLEEP_SETTLE_MS);
+    assert(p.action == PanelAction::ResendFrame && !p.backlightAllowed);
+    assert(!p.next.frameOwed);
+    s = p.next;
+    // and only after that may the backlight rise - and the frame goes once.
+    p = panelSleepStep(s, true, true, out + PANEL_SLEEP_SETTLE_MS + 5);
+    assert(p.action == PanelAction::None && p.backlightAllowed);
+
+    // Sent back to sleep before the owed frame went: SLPIN clears the debt,
+    // and the next wake owes a fresh one.
+    PanelSleep w;
+    w.frameOwed = true;
+    w.changedAt = 0;
+    p = panelSleepStep(w, false, true, PANEL_SLEEP_SETTLE_MS);
+    assert(p.action == PanelAction::SleepIn && !p.next.frameOwed);
+
+    // A dim never sleeps the panel, so it never owes a frame either.
+    PanelSleep d;
+    p = panelSleepStep(d, true, false, 50000);
+    assert(p.action == PanelAction::None && p.backlightAllowed);
+
+    // Across the millis() rollover the settle still holds.
+    PanelSleep r;
+    r.asleep = true;
+    r.changedAt = UINT32_MAX - 10U;
+    p = panelSleepStep(r, true, true, 50U);
+    assert(p.action == PanelAction::None);
+    p = panelSleepStep(r, true, true, PANEL_SLEEP_SETTLE_MS - 11U);
+    assert(p.action == PanelAction::SleepOut);
+  }
+
   return 0;
 }
