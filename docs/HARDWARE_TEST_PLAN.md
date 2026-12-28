@@ -593,6 +593,31 @@ Keep after that is not swallowed.
 *If not.* Note the times on the glass and in History, and whether a deliberate
 Keep was lost.
 
+### 3.8a Quiet hours, insistent finish and reminders outside a session
+
+*Do.* With the clock set, turn on **Quiet hours** from a minute ago to an hour
+from now, let a short Pomodoro finish, and watch the glass for three minutes
+without touching it. Turn quiet hours off and **Flash an unanswered finish every
+minute from the first** on, and repeat. Then restart the cube with Wi-Fi off and no
+browser open, so it has no valid clock, with quiet hours on over the current
+hour, and repeat once more. Finally, end the
+session, turn on **Remind me outside sessions too** with working hours around
+now and only the screen break on at a 1-minute interval and a 20-second
+**Show for**, and leave the cube on the standby clock until the glass goes dark.
+
+*Expect.* In quiet hours: three flashes at the finish, then the glass holds the
+dim level with no breathing and no flash at two or three minutes. Insistent:
+the first once-a-minute flash comes at about one minute, not two. With no clock,
+quiet hours change nothing: the finish breathes and flashes as usual. Outside a
+session: the screen break arrives about three and a half minutes after the
+session ended (one minute plus its stagger, then each minute), lights a dim or
+dark glass at full brightness for about 20 seconds, and the clock then dims or
+goes dark again by itself. A turn onto an activity while it stands starts a
+session. The serial log says `[life] Screen break after 1 min of working hours`.
+
+*If not.* Note the clock time, the setting, and what the backlight did minute
+by minute.
+
 ### 3.9 Heap with Wi-Fi up, and while serving `/help` (measurements M2, M3)
 
 *Do.* Open Device and read the **Memory** card ("N KB block", "N KB free in
@@ -828,7 +853,7 @@ reminder.
 
 *Expect.* The menu stays while the cube moves, the timer reads paused behind
 it, and closing the menu on the same side resumes it. Each reminder stands
-about ten seconds, and *Screen break* and *Hydration break* draw on two rows,
+about ten seconds (the screen break for its own **Show for**), and *Screen break* and *Hydration break* draw on two rows,
 uncut, clear of the icon.
 
 *If not.* Note whether the menu closed, whether the timer resumed, and which

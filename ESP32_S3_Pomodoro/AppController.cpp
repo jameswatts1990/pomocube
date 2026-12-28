@@ -453,11 +453,15 @@ void AppController::enterState(DeviceState state) {
   // Standby entered from anywhere but standby starts turn-to-start afresh, so
   // the side the cube was resting on when the session ended is the baseline.
   {
+    // A reminder raised over the clock outside a session hands it back
+    // without having left standby, so the side it rested on still counts.
     const bool wasStandby =
         state_ == DeviceState::ClockStandby ||
         state_ == DeviceState::DimStandby ||
         (state_ == DeviceState::ScreenOff &&
-         screenOffReturnState_ == DeviceState::ClockStandby);
+         screenOffReturnState_ == DeviceState::ClockStandby) ||
+        (state_ == DeviceState::LifeSupportReminder &&
+         lifeSupportReturnState_ == DeviceState::ClockStandby);
     const bool toStandby = state == DeviceState::ClockStandby ||
                            state == DeviceState::DimStandby;
     if (toStandby && !wasStandby) standbyRestSide_ = 0;
@@ -1604,10 +1608,14 @@ void AppController::updateOrientation(uint32_t now) {
     // A dark glass over standby follows too, so the turn that wakes it lands
     // the right way up, and turn-to-start reads the side as it would from the
     // lit clock - the turn that wakes the glass is also the one that starts.
+    // So does a reminder standing over the clock outside a session: a turn
+    // made under it starts the session exactly as from the clock.
     const bool standby = state_ == DeviceState::ClockStandby ||
                          state_ == DeviceState::DimStandby ||
                          (state_ == DeviceState::ScreenOff &&
-                          screenOffReturnState_ == DeviceState::ClockStandby);
+                          screenOffReturnState_ == DeviceState::ClockStandby) ||
+                         (state_ == DeviceState::LifeSupportReminder &&
+                          lifeSupportReturnState_ == DeviceState::ClockStandby);
     if (standby) {
       followGravityRotation();
       updateTurnToStart(now);
@@ -1952,7 +1960,10 @@ void AppController::advanceLifeSupport(uint32_t delta) {
       continue;
     }
     if (lifeSupportDue_[i]) continue;  // Already waiting for the glass.
-    lifeSupportElapsedMs_[i] += delta;
+    // The stagger first: until it is paid off this clock does not move.
+    const uint32_t counted = lifeSupportPastLag(lifeSupportLagMs_[i], delta);
+    lifeSupportLagMs_[i] -= delta - counted;
+    lifeSupportElapsedMs_[i] += counted;
     if (lifeSupportDue(lifeSupportElapsedMs_[i],
                        c.lifeSupport[i].intervalMinutes)) {
       // The clock restarts at the moment the reminder came DUE rather than when
@@ -1970,8 +1981,11 @@ void AppController::updateLifeSupport(uint32_t now) {
   // opened on the ink end and every pulse returns there, so this lands on a
   // frame that already matches the timer's own ground.
   if (state_ == DeviceState::LifeSupportReminder) {
+    const DeviceConfig& shown = config_->data();
     if (elapsedMs(now, lifeSupportShownAt_,
-                  lifeSupportShowMs(config_->data().lifeSupportShowSeconds))) {
+                  lifeSupportShowMs(lifeSupportShowSecondsFor(
+                      lifeSupportShowing_, shown.lifeSupportShowSeconds,
+                      shown.s19.screenBreakShowSeconds)))) {
       // changeState() clears the notice and stamps the gap on the way out.
       changeState(lifeSupportReturnState_);
     }
@@ -1990,10 +2004,29 @@ void AppController::updateLifeSupport(uint32_t now) {
         !lifeSupportArmed(c.lifeSupport[i].enabled,
                           c.lifeSupport[i].intervalMinutes)) {
       lifeSupportElapsedMs_[i] = 0;
+      lifeSupportLagMs_[i] = lifeSupportStaggerMs(i);
       lifeSupportDue_[i] = false;
     }
   }
-  if (!focusSessionActive_ || !c.lifeSupportEnabled) return;
+  if (!c.lifeSupportEnabled) return;
+  // Outside a session the clocks count only on the standby clock inside the
+  // owner's working hours. Anywhere else with no session - a dark night, the
+  // menu, setup, a cube that has lost its time - they rest at zero, so the
+  // first reminder of the morning comes a full interval after the hours open
+  // rather than a few minutes in on what yesterday evening left behind.
+  if (!focusSessionActive_) {
+    if (!remindersCountingOutside()) {
+      // A face pulled over the clock for a moment - the menu, the start
+      // question - holds the count rather than throwing it away.
+      const bool overStandby =
+          state_ == DeviceState::LifeSupportReminder ||
+          state_ == DeviceState::StartSessionConfirmation ||
+          (state_ == DeviceState::DeviceMenu &&
+           menuReturnState_ == DeviceState::ClockStandby);
+      if (!overStandby) resetLifeSupport(now);
+      return;
+    }
+  }
   const uint8_t next = firstDueLifeSupport(lifeSupportDue_);
   if (next == LIFE_SUPPORT_NONE) return;
   // Only over a timer that is actually running, which is the same set of
@@ -2003,15 +2036,23 @@ void AppController::updateLifeSupport(uint32_t now) {
   // is one the owner went to on purpose, and a notice that covered one of those
   // would either steal a press or lose an answer. So it waits: the reminder is
   // not urgent, and the thing it would interrupt is.
-  if (state_ != DeviceState::ActivePomodoro &&
-      state_ != DeviceState::ActiveOpenEndedTimer &&
-      state_ != DeviceState::ActiveBreak) {
-    return;
-  }
-  // A beat of the timer between two notices. With the shipped intervals this is
-  // routine rather than defensive: the stretch, the drink and the screen break
-  // all fall due together every hour of tracked work, and without the gap they
-  // would read as one flash that changed its mind about what it wanted.
+  //
+  // Outside a session the standby clock is the running face: it is the one
+  // screen there that is neither owed an answer nor reached on purpose. A dim
+  // or dark clock counts too, because that is how standby spends most of a
+  // working day, and an opt-in reminder that waited for someone to touch the
+  // glass first would never arrive. It lights the glass for its display time
+  // and hands back the clock, which then dims and darkens on its own delays.
+  const bool running = focusSessionActive_
+                           ? (state_ == DeviceState::ActivePomodoro ||
+                              state_ == DeviceState::ActiveOpenEndedTimer ||
+                              state_ == DeviceState::ActiveBreak)
+                           : onStandbyClock();
+  if (!running) return;
+  // A beat of the timer between two notices. The named rhythms are staggered
+  // so they never meet, but intervals the owner typed and the manual reminder
+  // can, and without the gap two would read as one flash that changed its mind
+  // about what it wanted.
   if (lifeSupportLastAt_ != 0 &&
       !elapsedMs(now, lifeSupportLastAt_, LIFE_SUPPORT_GAP_MS)) {
     return;
@@ -2032,15 +2073,20 @@ void AppController::raiseLifeSupport(uint8_t index, uint32_t now) {
                                          c.manualLifeSupportColour);
   strlcpy(lifeSupportName_, lifeSupportLabel(index).c_str(),
           sizeof(lifeSupportName_));
-  lifeSupportReturnState_ = state_;
+  // A dim or dark clock hands back the lit one; power then puts it wherever
+  // its own delays say, without anyone having touched it.
+  lifeSupportReturnState_ =
+      focusSessionActive_ ? state_ : DeviceState::ClockStandby;
   changeState(DeviceState::LifeSupportReminder);
-  Serial.printf("[life] %s after %u min of tracked work\n", lifeSupportName_,
-                static_cast<unsigned>(c.lifeSupport[index].intervalMinutes));
+  Serial.printf("[life] %s after %u min of %s\n", lifeSupportName_,
+                static_cast<unsigned>(c.lifeSupport[index].intervalMinutes),
+                focusSessionActive_ ? "tracked work" : "working hours");
 }
 
 void AppController::resetLifeSupport(uint32_t now) {
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     lifeSupportElapsedMs_[i] = 0;
+    lifeSupportLagMs_[i] = lifeSupportStaggerMs(i);
     lifeSupportDue_[i] = false;
   }
   lifeSupportShowing_ = LIFE_SUPPORT_NONE;
@@ -2048,6 +2094,37 @@ void AppController::resetLifeSupport(uint32_t now) {
   // this session. Nothing can be due for at least a minute anyway - the
   // shortest interval the browser accepts - so it delays nothing.
   lifeSupportLastAt_ = now;
+}
+
+// The standby clock lit, dimmed or dark, with no session behind it.
+bool AppController::onStandbyClock() const {
+  return !focusSessionActive_ &&
+         (state_ == DeviceState::ClockStandby ||
+          state_ == DeviceState::DimStandby ||
+          (state_ == DeviceState::ScreenOff &&
+           screenOffReturnState_ == DeviceState::ClockStandby));
+}
+
+bool AppController::remindersCountingOutside() const {
+  const DeviceConfig& c = config_->data();
+  return c.lifeSupportEnabled &&
+         remindersCountOutside(c.s19.remindOutsideSessions, focusSessionActive_,
+                               onStandbyClock(), c.s19.workdayStartMinute,
+                               c.s19.workdayEndMinute, localMinuteOfDay());
+}
+
+int16_t AppController::localMinuteOfDay() const {
+  if (!connectivity_->timeValid()) return MINUTE_OF_DAY_UNKNOWN;
+  const time_t wall = time(nullptr);
+  if (minuteCache_ != MINUTE_OF_DAY_UNKNOWN &&
+      wall / 60 == minuteCacheWall_ / 60) {
+    return minuteCache_;
+  }
+  struct tm local;
+  localtime_r(&wall, &local);
+  minuteCacheWall_ = wall;
+  minuteCache_ = static_cast<int16_t>(local.tm_hour * 60 + local.tm_min);
+  return minuteCache_;
 }
 
 String AppController::lifeSupportLabel(uint8_t index) const {
@@ -2854,12 +2931,25 @@ void AppController::updatePower(uint32_t now) {
   // lastStateChangeAt_ is the calm clock because Keep restamps it. Once the
   // finish has been waiting long enough to dim, the once-a-minute bell rings
   // up from the dim level rather than holding the glass at full between rings.
+  //
+  // Insistent finish and quiet hours bend that curve; finishCue() decides
+  // which minute rings, rests or holds dim, and needs the clock only while
+  // quiet hours are on.
   if ((state_ == DeviceState::PomodoroComplete ||
        state_ == DeviceState::BreakComplete) &&
       phase != ScreenPhase::Off) {
-    level = completionBacklight(now - completionShownAt_,
-                                now - lastStateChangeAt_, c.activeBrightness,
-                                level);
+    const uint32_t sinceAnswered = now - lastStateChangeAt_;
+    const FinishCue cue = finishCue(
+        sinceAnswered, c.s19.insistentFinish, c.s19.quietHoursEnabled,
+        c.s19.quietStartMinute, c.s19.quietEndMinute,
+        c.s19.quietHoursEnabled ? localMinuteOfDay() : MINUTE_OF_DAY_UNKNOWN);
+    level = finishBacklight(
+        now - completionShownAt_, sinceAnswered, cue, c.s19.insistentFinish,
+        c.activeBrightness, level,
+        phaseBrightness(context, ScreenPhase::Dim, c.activeBrightness,
+                        timerDimTarget(c.timerLevel, c.activeBrightness,
+                                       c.timerBrightness),
+                        c.standbyBrightness));
   }
   hardware_->setBrightness(level);
   hardware_->setPanelAwake(!dark);
@@ -4917,6 +5007,10 @@ void AppController::loop(uint32_t now) {
   handleTouch(touch, now);
   updateRepeat(now);
   updateSession(now, delta);
+  // Outside a session the same clocks run on the loop's own time, on the
+  // standby clock in working hours, when the owner asked for it (A63).
+  // updateSession() never advances them then: there is no work timer.
+  if (remindersCountingOutside()) advanceLifeSupport(delta);
   // After updateSession(), which is what advances the four clocks and what can
   // move the glass to a completion screen on this pass - so a reminder falling
   // due in the same moment a Pomodoro finishes waits for the timer to come

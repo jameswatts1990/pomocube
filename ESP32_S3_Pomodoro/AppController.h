@@ -273,6 +273,10 @@ class AppController {
   // kind, so a reminder that came due four times behind a long prompt arrives
   // once rather than four times over.
   bool lifeSupportDue_[LIFE_SUPPORT_KINDS]{};
+  // What each clock still owes before it starts counting: its stagger
+  // (lifeSupportStaggerMs()), set at every reset and paid off by the first
+  // minutes of tracked work, so the named rhythms never fall due together.
+  uint32_t lifeSupportLagMs_[LIFE_SUPPORT_KINDS]{};
   // The notice on the glass, as an index into the arrays above.
   // LIFE_SUPPORT_NONE when none is up.
   uint8_t lifeSupportShowing_ = LIFE_SUPPORT_NONE;
@@ -290,9 +294,10 @@ class AppController {
   // When the last notice came down, so two reminders that fell due together are
   // separated by a beat of the timer rather than reading as one long flash.
   uint32_t lifeSupportLastAt_ = 0;
-  // The screen the notice is standing in front of. Only ever one of the three
-  // running-timer states, since those are the only ones it is raised over -
-  // which is what keeps effectiveState() one hop deep.
+  // The screen the notice is standing in front of. One of the three
+  // running-timer states, or - for a reminder outside a session - the standby
+  // clock, never a face that itself stands over something, which is what keeps
+  // effectiveState() one hop deep.
   DeviceState lifeSupportReturnState_ = DeviceState::ActivePomodoro;
   // Long enough to see the timer again between two notices, short enough that
   // the second still belongs to the moment the first did.
@@ -362,6 +367,17 @@ class AppController {
   // from updateSession() rather than from loop() so there is one place that
   // decides what counts as tracked work, and one delta that reaches both.
   void advanceLifeSupport(uint32_t delta);
+  // A63: the same clocks on wall time, from the standby clock in working
+  // hours with no session open. Only the trigger is new; the notice, its
+  // order, its wait and its retirement are the ones above.
+  bool onStandbyClock() const;
+  bool remindersCountingOutside() const;
+  // Minutes since local midnight, or MINUTE_OF_DAY_UNKNOWN with no clock.
+  int16_t localMinuteOfDay() const;
+  // localtime_r() once per wall minute rather than on every 10 ms pass; a
+  // time-zone change reaches it within the minute.
+  mutable time_t minuteCacheWall_ = 0;
+  mutable int16_t minuteCache_ = MINUTE_OF_DAY_UNKNOWN;
   // Raises a waiting notice when the glass is free to carry one, and retires
   // the one that is up when its pulse is finished.
   void updateLifeSupport(uint32_t now);
