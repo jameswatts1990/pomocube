@@ -2,10 +2,12 @@ name: Build and publish browser flasher
 
 on:
   push:
-    # Both names, because a repository created locally starts on master and a
-    # repository created on GitHub starts on main. Publishing the installer is
-    # not worth a silent no-op on whichever one this clone happens to use.
-    branches: [main, master]
+    # Release tags only. Batches for a release merge to main over weeks, and a
+    # build published from main between them is half a release under the old
+    # version number - one that can move a cube's settings schema forward with
+    # no way back. Owners get the installer that matches a tagged release; a
+    # manual run publishes main on purpose when that is wanted.
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
