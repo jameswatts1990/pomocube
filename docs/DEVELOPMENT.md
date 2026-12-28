@@ -53,9 +53,9 @@ and copy in [DESIGN.md](DESIGN.md), power and battery research in
 - Wi-Fi modem sleep whenever the cube is simply associated, full attention while
   a phone is being provisioned
 - Configurable active/timer/standby brightness, dim and sleep delays; the glass
-  dims during a running timer and wakes on a touch. Experimental touch-only
-  deep-sleep wake (off by default - while asleep the cube leaves the network
-  entirely)
+  dims during a running timer and wakes on a touch. Touch-only deep-sleep
+  wake (on for a new cube, kept as stored on an upgrade - while asleep the
+  cube leaves the network entirely)
 - A light or dark appearance, set on the cube or in the browser and applied to
   both, with the usual sun and moon marks on the glass and on a switch in the
   browser (light by default; the running timer is dark either way)
@@ -604,6 +604,21 @@ back on its default rather than the nearest legal one, since a quiet-hours
 start of 25:00 says nothing about which hour was meant. The idle guard's range
 (zero for off, otherwise 15-480 minutes) moved into `heldIdleGuardMinutes()`
 unchanged; it already admits 15, 30 and 45.
+
+The 18 -> 19 step also moves the screen-and-battery presets' timer levels.
+They rose in this release (Longest battery 6 -> 20, Balanced 12 -> 30,
+Brighter screen 20 -> 40, Brightest 30 -> 50), with 30 the level the owner's
+bench read at a glance across a desk. A named choice is not stored, so a cube
+still exactly on one of schema 18's four presets (`POWER_PRESETS_V18`,
+`matchPowerPresetV18()`) is moved to the same name; a cube with any figure of
+its own, a timer level of 12 included, keeps every figure. Only the timer
+level differs between the two lists. `applyTimerDimDefaults()`, which only the
+12 -> 13 step calls, still fills 12: the 15 -> 16 step recognises schema 15's
+Balanced by that figure, and moves it straight to today's preset.
+
+Deep sleep is on for a new cube (`factoryDefaults()`), now that touch wake has
+passed on the owner's board. No migration touches `deepSleepEnabled`: an
+upgrading cube keeps what it had stored, which for nearly all is off.
 
 Separately, a new cube's hydration reminder is pre-filled at 30 minutes
 (`HYDRATION_FIRST_BOOT_MINUTES`) instead of 60. No migration applies it, and

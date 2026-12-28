@@ -979,13 +979,17 @@ automatically after a break — it asks. The product's job is to hold the count,
 not to push.
 
 It does *dim* while a timer runs, and that is not an interruption. A minute
-untouched takes the glass to 12/255 — about a twentieth — where the digits are
-still legible across a desk and the ring still turns. Any touch brings it back
+untouched takes the glass to 30/255 — about an eighth — where the digits still
+read at a glance across a desk and the ring still turns. Any touch brings it back
 in 250 ms, and so does anything the cube raises to be seen. The count is never
 what fades; only the light behind it is.
 
 Two things to hold on to about that number. It is set by legibility, not by
-what draws least, so it is measured on the desk it lives on rather than derived.
+what draws least, so it is measured on the desk it lives on rather than derived:
+12/255 was derived, and on the owner's bench 30 was the level that read at a
+glance (`HARDWARE_TEST_PLAN.md` 5.8). The other presets step either side of
+it, at 20 on Longest battery (whose whole glass is 30), then 40 and 50, so the
+list still rises from one end to the other.
 And **on this panel the backlight costs its PWM duty and nothing else** — a
 darker screen is not a cheaper one. Every gram of power the dim saves comes from
 the duty cycle, so painting the timer face in a darker register would cost the

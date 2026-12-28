@@ -2356,8 +2356,37 @@ int main() {
     // never been configured reads as Balanced rather than as Custom. These are
     // ConfigStore::factoryDefaults(); if that file moves a default, this fails
     // rather than the owner quietly losing the name for their settings.
-    const PowerSettings shippedPower = {60, 3, 12, 60, 120UL, 600UL, 3600UL};
+    const PowerSettings shippedPower = {60, 3, 30, 60, 120UL, 600UL, 3600UL};
     assert(matchPowerPreset(shippedPower) == 1);
+    // Balanced's timer level is the one the owner's bench read at a glance
+    // across a desk (HARDWARE_TEST_PLAN.md 5.8), and the levels rise down the
+    // list, so Brighter screen is never dimmer than Balanced.
+    assert(POWER_PRESETS[1].values.timerBrightness == 30);
+    for (uint8_t index = 1; index < POWER_PRESET_COUNT; ++index) {
+      assert(POWER_PRESETS[index].values.timerBrightness >
+             POWER_PRESETS[index - 1].values.timerBrightness);
+    }
+    // Schema 18's presets are recognised by name so the schema-19 step can
+    // move them, and differ from today's in the timer level alone - so moving
+    // one changes nothing else the owner chose. The old Balanced is the 12
+    // every cube up to this release shipped with.
+    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+      assert(matchPowerPresetV18(POWER_PRESETS_V18[index]) == index);
+      assert(matchPowerPreset(POWER_PRESETS_V18[index]) == PRESET_CUSTOM);
+      PowerSettings moved = POWER_PRESETS_V18[index];
+      moved.timerBrightness = POWER_PRESETS[index].values.timerBrightness;
+      assert(powerSettingsEqual(moved, POWER_PRESETS[index].values));
+    }
+    const PowerSettings oldBalanced = {60, 3, 12, 60, 120UL, 600UL, 3600UL};
+    assert(matchPowerPresetV18(oldBalanced) == 1);
+    // An owner who chose 12 with anything else of their own is left alone.
+    const PowerSettings ownTwelve = {60, 3, 12, 90, 120UL, 600UL, 3600UL};
+    assert(matchPowerPresetV18(ownTwelve) == PRESET_CUSTOM);
+    // Today's presets are not mistaken for schema 18's, so the step cannot
+    // fire twice on a cube the schema-16 step has already moved.
+    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+      assert(matchPowerPresetV18(POWER_PRESETS[index].values) == PRESET_CUSTOM);
+    }
     const DeskSettings shippedDesk = {3, 800};
     assert(matchDeskPreset(shippedDesk) == 1);
     // The reminder intervals a migration fills are Regular. A new cube's

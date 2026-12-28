@@ -263,10 +263,11 @@ is why upgrading needs no migration for it.
 
 **Screen and battery** decides when the glass dims and when it switches off.
 On **Balanced**, with nothing running, the clock dims after 2 minutes and the
-screen switches off after 10. A running timer dims after a minute and never
-switches off. A paused timer dims on its own face and switches off with the
-clock. A finished Pomodoro stays bright for 5 minutes and lit for at least
-half an hour. A touch, picking the cube up or turning it to another side brings
+screen switches off after 10. A running timer dims after a minute, to 30 of
+255 - a level that still reads at a glance across a desk - and never switches
+off. A paused timer dims on its own face and switches off with the clock. A
+finished Pomodoro stays bright for 5 minutes and lit for at least half an
+hour. A touch, picking the cube up or turning it to another side brings
 the screen back, and the touch that wakes it does nothing else. With the
 screen off the cube is still awake and on the network; only the backlight and
 the panel are resting. Set **Switch the screen off after** to 0 under
@@ -275,10 +276,17 @@ the panel are resting. Set **Switch the screen off after** to 0 under
 Upgrading from earlier firmware: a cube still on one of the four named choices
 moves to the new version of that choice, which dims an idle clock in minutes
 rather than a quarter of an hour. Figures you typed yourself are kept, and the
-screen switches off after four times your dim delay.
+screen switches off after four times your dim delay. Upgrading to 1.0.0, a cube
+still on a named choice also takes its brighter timer level (Balanced from 12
+to 30 of 255); a level you set yourself is kept.
 
-Three things are deliberately outside the choices. **Deep sleep** is its own
-switch, because it is the only setting that takes the cube off the network.
+Three things are deliberately outside the choices. **Deep sleep when idle**
+is its own switch, because it is the only setting that takes the cube off the
+network. It is on for a new cube: after **Deep sleep after** (an hour on
+Balanced) with no session open, the cube sleeps, drawing almost nothing, and a
+tap on the glass restarts it to the standby clock. It never sleeps while a
+timer runs. A cube upgraded from earlier firmware keeps the setting it had.
+If a tap ever fails to wake it, press RESET on the board.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
 **Time zone** and **Dark appearance** sit together under Appearance, since both
@@ -968,10 +976,11 @@ The cube has no travel mode to remember: it notices it is being carried.
   move, switch the radio off from the cube's menu (two taps on **Wi-Fi
   status**) and switch it back on at your desk. Timers and history carry on
   either way.
-- **Switching it off.** The board has no power switch. Deep sleep is
-  experimental and off by default, because waking it by touch has not yet been
-  tested on a board. Until it has, the screen going dark is the cube's off,
-  and unplugging the cell is the only true off.
+- **Switching it off.** The board has no power switch. **Sleep now** on the
+  cube's menu (with no session open, and **Deep sleep when idle** ticked) is
+  the nearest thing: the cube leaves the network and draws almost nothing
+  until a tap on the glass wakes it. RESET on the board is the fallback if a
+  tap ever does not, and unplugging the cell is the only true off.
 - **If you would rather it lit up.** Untick **Stay dark while carried** in
   Settings. Then every lift lights the glass and every set-down can start a
   turn or a network retry, as on a desk.
