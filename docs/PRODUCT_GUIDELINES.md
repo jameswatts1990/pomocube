@@ -354,7 +354,8 @@ straight back.
 
 - **Stretch break**, every 60 minutes by default. A figure with its arms up, on
   orange.
-- **Hydration break**, every 10 minutes by default. A water drop, on blue.
+- **Hydration break**, pre-filled at every 30 minutes on a new cube. A cube set
+  up on earlier firmware keeps the interval it already holds. A water drop, on blue.
 - **Screen break**, every 20 minutes by default. A monitor, on jade.
 - **Manual break**, with no default interval. The owner's own name, colour and
   cadence, on a bell — it is whatever they decided to be reminded of, so the

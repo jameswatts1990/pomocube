@@ -534,6 +534,34 @@ side colour), read straight in through a frozen `DeviceConfigV16`; the
 migration sets every cube to the new 10-second default, since the old
 2.4-second notice was too short to catch. `validate()` holds it to 3-60.
 
+Schema 19 appends every setting this release adds, as one block:
+`Schema19Settings` in `CoreLogic.h`, stored as `DeviceConfig::s19`. It holds
+networks 3 and 4 and the join order (with the slot last joined), the clock
+format and date order, the week start, quiet hours, insistent finish, larger
+text, travel quiet, reminders outside a session with their working hours, and
+the screen break's own display time. It is one schema rather than one per
+feature, because `ConfigStore` migrates a step at a time and every step is a
+chance to strand a cube between two of them. If a later batch in this release
+needs a field, it is added to this block before that batch merges, never as
+schema 20. A schema-18 payload (712 bytes, frozen as `DeviceConfigV18`) is the
+new layout's prefix and is read straight in. The 18 -> 19 step replaces the
+whole block with `schema19FromSchema18()`: every field as the cube already
+behaved, except that *Large names* carries over as larger text and the screen
+break keeps the length every reminder had (`lifeSupportShowSeconds`). Nothing
+reads the block yet; the batches that build each behaviour wire it up.
+`validateSchema19()` runs on every load and save and puts an out-of-range value
+back on its default rather than the nearest legal one, since a quiet-hours
+start of 25:00 says nothing about which hour was meant. The idle guard's range
+(zero for off, otherwise 15-480 minutes) moved into `heldIdleGuardMinutes()`
+unchanged; it already admits 15, 30 and 45.
+
+Separately, a new cube's hydration reminder is pre-filled at 30 minutes
+(`HYDRATION_FIRST_BOOT_MINUTES`) instead of 60. No migration applies it, and
+`LIFE_SUPPORT_DEFAULT_MINUTES` keeps 60 because the schema-11 step fills from
+it. Until the named reminder rhythms are re-staggered, a fresh cube's reminders
+read as Custom rather than Regular in Settings. The defaults, the migration and
+the range checks are host-tested in `tests/core_logic_test.cpp`.
+
 Schema 15 appends the glass settings (the running timer's level, the switch
 wait, large names and the gentle-start sides). A schema-14 payload is the new
 layout's prefix and is read straight in through a frozen `DeviceConfigV14`;
