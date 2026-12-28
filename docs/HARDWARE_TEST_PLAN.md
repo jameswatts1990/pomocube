@@ -828,6 +828,41 @@ mint, on the glass and in the browser alike.
 
 *If not.* Note the step and what was wrong.
 
+### 4.3b2 The whole wizard on a phone (B12)
+
+*Set up.* A cube installed with **Erase device** ticked, and a phone whose
+language writes the clock differently from the cube's factory (24-hour, day
+first, Monday): an English (United States) phone is the clearest, since it
+should change all three. A second run with a phone in English (United Kingdom)
+or German, which should change none, is worth the ten minutes.
+
+*Do.* Join the setup network from the phone and go through all six steps
+without a laptop. On step 2, read the time zone, **Clock**, **Dates** and
+**Weeks start on** before touching them, then save with your Wi-Fi. On step 3,
+answer **Count up until I stop**, **Yes, keep it bright** and **Longest
+battery**, and switch one reminder on. On step 4, check every side card, then
+switch side 1 back to **Pomodoro**. Press **Back** from step 4 to step 3 and
+look at the first question, then go forward again. Finish, rejoin home Wi-Fi
+and open the cube's address. Afterwards rest side 2 and leave it untouched for
+a minute; open **Settings** and **Sides**.
+
+*Expect.* Step 2 shows *12-hour*, *Month first* and *Sunday* on the US phone,
+with a line saying they came from the browser's language; nothing changes on
+the UK or German phone. On step 3 the Pomodoro question has no answer chosen
+on a fresh cube, and **Save and continue** will not go on until it has one.
+On step 4 every card's Pomodoro switch is off and its minutes hidden. Back on
+step 3, the first question is unanswered again, since the sides now mix;
+answering **Some of each** and going forward keeps side 1 a Pomodoro and the
+rest counting up. The standby clock and the dashboard use the 12-hour clock and
+month-first dates from the first minute. Side 2's timer counts up and, after
+20 seconds untouched, stays at full brightness rather than fading. Settings
+shows **Longest battery**, *Stays at full brightness* and the reminder as set;
+the Screen and battery rows say what the timer looks like before what it costs.
+No step's page drops the phone off the setup network except, at most, the
+Wi-Fi check on step 2, which says how to come back.
+
+*If not.* Note the step, the phone and its language, and what was wrong.
+
 ### 4.3c The 12-hour clock and month-first dates (A39, A40)
 
 *Do.* In **Settings → Appearance** choose **12-hour**, **Month first** and

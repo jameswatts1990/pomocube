@@ -971,11 +971,30 @@ a cube walked away from does not keep a credential on the glass.
 The ESP32 should host a responsive, entirely local webpage with no CDN dependencies.
 
 - First setup creates a Wi-Fi access point and captive configuration page.
-- First-time setup runs as six steps: a welcome, the network and time zone, the
-  four work sides, the screen and reminder choices, orientation calibration, and
-  the finish. The two named choices get a step of their own rather than a
-  section beneath the sides - they are the cube's habits rather than a fifth
-  activity, and each step asks one thing.
+- First-time setup runs as six steps: a welcome; the network, time zone and
+  how the clock is written; the cube's habits; the four work sides; orientation
+  calibration; and the finish. Each step asks one thing.
+- Step 2 preselects the time zone, the 12- or 24-hour clock, the date order and
+  the week start from the browser, and says so under the fields. It suggests
+  only while they are still the factory's, so an owner who comes back to the
+  step keeps what they chose.
+- Step 3, the habits, asks in this order: *Count down in Pomodoros, or count up
+  until you stop?* (applied to all four sides, each still switchable on its
+  own); *Keep the timer readable across the room?* (the running-timer level:
+  yes is full brightness, no lets it dim); *Screen and battery*, each choice
+  described by what the glass looks like before what it costs; and the
+  reminders. The first is unanswered on the factory sides, which mix the two
+  kinds, so it is asked rather than defaulted; a third answer, *Some of each*,
+  leaves the sides to their own switches. It comes before the sides so the side
+  cards already show the answer, and an owner who bills by the hour meets the
+  word Pomodoro only if they choose it.
+- Step 3 stays one step although it asks four things. They are one question -
+  how the cube should behave while you work - each answered with a glance at a
+  row that is right for most people, and none depends on the sides. Split up,
+  setup would be nine steps, on a phone that can drop off the setup network
+  between any two of them and has to rejoin to carry on. The sides keep a step
+  of their own because they are the owner's activities rather than the cube's
+  habits.
 - Keep first-time orientation calibration exclusively in the web setup flow;
   the round display should only show connection details and wait for browser
   setup to complete.

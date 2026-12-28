@@ -721,6 +721,14 @@ rhythm rather than a figure. The browser offers each such group as a short list
 of named points — *Longest battery*, *Balanced*, *Brighter screen*,
 *Brightest* — with the numbers themselves one `<details>` below.
 
+Each point is described by what the owner will see before what it costs:
+*the timer fades to a faint glow after 20 seconds … Lasts longest on battery*,
+not *dimmest* or a number of hours. The battery half gives a direction only,
+since the cube's own estimate is a slope that takes twenty minutes to notice a
+change. Setup and Settings print the same sentence, from `POWER_PRESETS` in
+`CoreLogic.h`, so a choice made in setup is recognisable when the owner finds
+it again.
+
 Three rules hold this together.
 
 **The choice is a control; Custom is a readout.** A group whose stored values
