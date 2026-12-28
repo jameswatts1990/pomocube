@@ -1106,6 +1106,16 @@ The page carries the owner's own cube — their side names and colours, their
 break presets, their reminder names, their thresholds. A help page showing the
 shipped defaults is describing somebody else's device.
 
+A screen card's caption is three lines at most: it says what the screen is, not
+everything it does. The rest goes into the question it answers under *Worth
+knowing*. Captions used to run to eleven centred lines ("Pomodoro complete"),
+and centred text past two lines makes the reader hunt for the start of every
+line. The figure and title stay centred and the caption is left-aligned. Each
+card takes three rows of the grid as a subgrid, so the titles in a row share a
+line, and so do the captions. Cards sit four across from 1100 px, two between
+720 and 1100 px, and on a phone each card is a row, with the figure beside the
+words, because two across left a caption 130 px wide.
+
 ### 21a. The focus guides draw other people's screens
 
 `/focus` teaches set-up on a browser and an iPhone, which the firmware owns no

@@ -1979,11 +1979,18 @@ static const char STYLESHEET[] =
          // rounded rectangle, because the corners of that square are the part
          // the hardware drops without a word (DESIGN.md 6) - drawing them would
          // promise a picture the cube cannot paint.
-         ".screen-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 0}"
-         ".screen{margin:0;padding:15px 13px 17px;text-align:center}"
-         ".screen svg{width:100%;max-width:158px;height:auto;margin:0 auto 12px;display:block;border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}"
-         ".screen b{display:block;color:var(--ink);font-size:.9rem;font-weight:800;letter-spacing:-.025em;text-transform:none}"
-         ".screen p{margin:5px 0 0;color:var(--muted);font-size:.77rem;line-height:1.4}"
+         // Each card is three rows of the grid's - figure, title, caption - as
+         // a subgrid, so in any row of cards the titles share a line and so do
+         // the captions, however many lines the title above one takes. The
+         // caption is left-aligned body text under a centred figure and title,
+         // and held to three lines in the copy: the longer explanations are the
+         // FAQ's (DESIGN.md 21). A browser without subgrid gets each card on
+         // its own rows, which is how they were before.
+         ".screen-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);margin:var(--space-3) 0 0}"
+         ".screen{display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:0;align-content:start;margin:0;padding:var(--space-4) var(--space-3);text-align:center}"
+         ".screen svg{width:100%;max-width:158px;height:auto;margin:0 auto var(--space-3);display:block;border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}"
+         ".screen b{display:block;align-self:start;color:var(--ink);font-size:var(--text-base);font-weight:800;letter-spacing:-.025em;text-transform:none}"
+         ".screen p{align-self:start;margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.4;text-align:left}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
          ".kinds-intro{margin:0}.screen-grid.kinds{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:480px;margin:10px 0 22px}.kinds .screen{padding:12px 10px 14px}"
@@ -2055,11 +2062,21 @@ static const char STYLESHEET[] =
          // away. Hidden server-side from the stored setting, so the page is
          // right in its first paint and stays right with no script at all.
          "[hidden]{display:none!important}"
-         "@media(min-width:720px){main{padding:62px 26px 80px}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:34px;min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:36px}.donut-wrap .chart-legend{display:grid;gap:13px}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:18px 22px 18px 14px;gap:18px}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:34px}.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 26px 35px}}"
+         // On a phone two screens across left 130 px for a caption, which no
+         // three-line sentence fits. Each card becomes a row instead - the
+         // figure beside its title and caption, as a gesture card is laid out.
+         // Setup's pair of kinds keeps its side-by-side comparison.
+         "@media(max-width:719px){.screen-grid:not(.kinds){grid-template-columns:minmax(0,1fr)}"
+         ".screen-grid:not(.kinds) .screen{grid-row:auto;grid-template-rows:auto auto;grid-template-columns:96px minmax(0,1fr);column-gap:var(--space-4);align-items:center;text-align:left}"
+         ".screen-grid:not(.kinds) .screen svg{grid-row:1/3;margin:0}"
+         ".screen-grid:not(.kinds) .screen b{align-self:end}}"
+         "@media(min-width:720px){main{padding:62px 26px 80px}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:34px;min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:36px}.donut-wrap .chart-legend{display:grid;gap:13px}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:18px 22px 18px 14px;gap:18px}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:34px}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 26px 35px}}"
          // The side grid stays two across however wide the window. Four cards
          // in three columns left side 4 alone on a row of its own with side 5
          // spanning beneath it, so the four sides read as three plus a stray.
-         "@media(min-width:1100px){.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
+         // Four screens across only once a card is wide enough to hold its
+         // caption in three lines; between 720 and 1100 they are two across.
+         "@media(min-width:1100px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
          "@media(min-width:720px) and (max-width:900px){nav a{padding:8px 9px;gap:5px}}"
@@ -5830,14 +5847,14 @@ String Connectivity::helpCube() const {
 
 String Connectivity::handedOverText() const {
   const DeviceConfig& c = config_->data();
-  String out = "Set down on another side, it ";
+  String out = "On another side, it ";
   if (c.switchWaitSeconds == SWITCH_WAIT_NEVER) {
-    out += "asks rather than switching: Start switches, End saves the old timer.";
+    out += "asks: Start switches, End saves the old timer.";
     return out;
   }
-  out += "switches there after ";
+  out += "switches after ";
   out += String(offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds) / 1000UL);
-  out += "s. Keep holds the old timer instead.";
+  out += "s. Keep holds the old timer.";
   return out;
 }
 
@@ -5897,8 +5914,7 @@ String Connectivity::helpScreens() const {
   // the network, an open ring with a stroke in the danger text off it (A1).
   out += helpScreen(
       "Clock standby",
-      "The time, the date, a connection mark - a dot when online, an open ring "
-      "with a stroke through it when not - the day's work, and one button.",
+      "The time, the date, the day's work, a connection mark and one button.",
       disc + calm + "'/><circle cx='120' cy='120' r='117' fill='none' stroke='" +
           calmHair + "' stroke-width='1.5'/>"
           "<circle cx='120' cy='26' r='4' fill='" + calmText + "'/>" +
@@ -5941,10 +5957,8 @@ String Connectivity::helpScreens() const {
     dark += "#000000'/>";
     out += helpScreen(
         "Screen off",
-        "Left alone, the glass dims and then switches off. The cube is still "
-        "awake and on the network: a touch, picking it up or turning it to "
-        "another side brings back the screen it was showing, and the touch "
-        "that wakes it does nothing else. A running timer never switches off.",
+        "Left alone, the glass dims and then switches off. A touch brings it "
+        "back. A running timer never switches off.",
         dark);
   }
 
@@ -5988,8 +6002,8 @@ String Connectivity::helpScreens() const {
   flat += sMeta("Charge to start", 180, danger);
   out += helpScreen(
       "Closed by the battery",
-      "The cell reached its cut-off, so the session was saved and closed. Put "
-      "it on charge to start another.",
+      "The cell ran down, so the session was saved and closed. Charge it to "
+      "start another.",
       flat);
 
   // The face. FACE_EYE_* and FACE_MOUTH_* verbatim, in the working posture -
@@ -6073,20 +6087,16 @@ String Connectivity::helpScreens() const {
   gentle += sPill(61, 144, 118, 30, "Start break", ink, paper, mutedInk);
   out += helpScreen(
       "Pomodoro complete",
-      "It waits, and the glass pulses brighter and dimmer to say so. The dots "
-      "count the Pomodoros towards a long break. Take the break, or add five "
-      "more minutes. Still working a minute later? Keep +1m joins +5 beside "
-      "it, and a press files the whole minutes since the bell. The session "
-      "waits up to 99 minutes for it. Pick the cube up to read it and set it "
-      "back on the same side, and it is still waiting.",
+      "It waits, pulsing. The dots count towards a long break. Take the "
+      "break, or add five more minutes.",
       complete);
 
   // Gentle start's finished face: +10 minutes leads, the break steps down to
   // the quieter row, at the rectangles renderCompletion() gives them.
   out += helpScreen(
       "Gentle start",
-      "A side set to start gently runs its first Pomodoro for ten minutes, then "
-      "offers ten more until you reach its full length.",
+      "The first Pomodoro runs ten minutes, then offers ten more up to its "
+      "full length.",
       gentle);
 
   // Still on?: renderIdleGuard()'s rows - eyebrow at 52, the name at 84, the
@@ -6109,8 +6119,8 @@ String Connectivity::helpScreens() const {
                    colourHex(T_DANGER_INK), "");
   out += helpScreen(
       "Still on?",
-      "A timer with no end, untouched for a while. Yes keeps it all; End keeps "
-      "it up to when you were last seen.",
+      "A timer with no end, left untouched. Yes keeps it all; End keeps it to "
+      "when you were last seen.",
       stillOn);
 
   // The break selector, at renderBreakSelection()'s four preset rectangles and
@@ -6142,7 +6152,7 @@ String Connectivity::helpScreens() const {
     longBreaks += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
     out += helpScreen("Long break due",
                       "After the Pomodoros that earn one, the long break comes "
-                      "first. Any break that long starts the count again.",
+                      "first.",
                       longBreaks);
   }
 
@@ -6190,10 +6200,7 @@ String Connectivity::helpScreens() const {
       // The count comes from the constant the ring is drawn from, so an entry
       // that arrives or leaves cannot leave this sentence behind.
       String(T_MENU_SEGMENTS) +
-          " entries around the rim. Tap to select, press the middle to act; "
-          "an entry that acts says so under its value. The PIN and the setup "
-          "password show as you reach them. Close, or a hold, leaves, and a "
-          "minute untouched closes the menu.",
+          " entries around the rim. Tap to select, press the middle to act.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
@@ -6761,6 +6768,19 @@ void Connectivity::handleHelp() {
   tail += ". If nobody answers, it rests and flashes once a minute. See <a "
           "href='#finish'>An unanswered finish</a> below.";
   faqEnd();
+  // The longer explanations from the screen cards live here, where there is
+  // room: a caption there is held to three lines (DESIGN.md 21).
+  faq("", "What can I do when a Pomodoro finishes?");
+  tail += "Take the break, or add five more minutes. Still working a minute later? "
+          "<b>Keep +1m</b> joins <b>+5</b> beside it, and a press files the whole "
+          "minutes since the bell. The session waits up to 99 minutes for an "
+          "answer. Pick the cube up to read it and set it back on the same side, "
+          "and it is still waiting.";
+  faqEnd();
+  faq("", "What does a gentle start do?");
+  tail += "A side set to start gently runs its first Pomodoro for ten minutes, "
+          "then offers ten more until you reach its full length.";
+  faqEnd();
   {
     String q = "Turn to start";
     q += onOff(c.turnStartsSession);
@@ -6783,7 +6803,8 @@ void Connectivity::handleHelp() {
     tail += "Dots on the finished-Pomodoro face count the cycle. On the last one "
             "the break button reads <b>Long break</b> and runs ";
     tail += String(c.longBreakMinutes);
-    tail += " minutes. Ending the session resets the count.";
+    tail += " minutes. Any break that long starts the count again, and so does "
+            "ending the session.";
     faqEnd();
   }
   {
@@ -6821,6 +6842,12 @@ void Connectivity::handleHelp() {
 
   // ------------------------------------------------------------ the cube
   tail += "<section class='faq-group'><h3>The menu and touch</h3>";
+  faq("", "How does the device menu work?");
+  tail += "Tap an entry on the rim to select it and press the middle to act; an "
+          "entry that acts says so under its value. The PIN and the setup "
+          "password show as you reach them. <b>Close</b>, or a hold, leaves, and "
+          "a minute untouched closes the menu.";
+  faqEnd();
   faq("", "Does moving the cube close the menu?");
   tail += "No. The menu stays on the glass. If a timer is running it pauses "
           "behind the menu, and resumes when you set the cube back down.";
@@ -6868,8 +6895,9 @@ void Connectivity::handleHelp() {
       tail += minutesPhrase(c.screenOffAfterSeconds);
       tail += ".";
     }
-    tail += " A touch, a lift or a turn wakes it; the waking touch does nothing "
-            "else.";
+    tail += " While the glass is off the cube is still awake and on the network. "
+            "A touch, a lift or a turn brings back the screen it was showing; the "
+            "waking touch does nothing else.";
     faqEnd();
   }
   // Travel quiet (A49): the thresholds are TRAVEL_AFTER_MS and TRAVEL_REST_MS,
@@ -6910,6 +6938,10 @@ void Connectivity::handleHelp() {
   tail += htmlEscape(setupSsid_);
   tail += "</b>. With two cubes on one network, reach the second by the IP on "
           "<a href='/status'>Device</a>.";
+  faqEnd();
+  faq("", "What does the mark at the top of the clock mean?");
+  tail += "A dot means the cube is on the network. An open ring with a stroke "
+          "through it means it is not.";
   faqEnd();
   faq("", "What happens when Wi-Fi drops?");
   tail += "The setup network comes up for ten minutes so a phone can fix things. "
