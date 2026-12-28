@@ -312,7 +312,8 @@ def theme_value(name):
 
 
 FUNCTION = re.compile(r"\b\w[\w:<>\*& ]*?AppController::(\w+)\([^;{]*?\)\s*(?:const\s*)?\{")
-TERNARY = re.compile(r"(.+?)\?(.+?):(.+)")
+# Split on the spaced colon: "Text::Title" carries two of its own.
+TERNARY = re.compile(r"(.+?)\?(.+?) : (.+)")
 
 
 def split_functions(flat):

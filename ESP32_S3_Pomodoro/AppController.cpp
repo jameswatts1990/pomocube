@@ -4004,6 +4004,29 @@ void AppController::renderEndConfirmation() {
            "End", Pill::Danger, HIT_CONFIRM);
 }
 
+// The ten seconds before a timer counts: the ring filling towards the
+// provisional threshold, the side, and the seconds left. Its own function
+// rather than an early return inside renderTimer() because it draws none of
+// that face's digits, and check_layout.py measures the gap to the digits one
+// function - one screen - at a time.
+void AppController::renderProvisional(uint32_t now, uint16_t colour) {
+  const float provisional = constrain((now - provisionalStartedAt_) /
+      (config_->data().provisionalSeconds * 1000.0f), 0.0f, 1.0f);
+  drawRing(provisional, colour);
+  centredEyebrow(pendingSide_ == 5 ? "Break side" : String(session_.name), 62,
+                 colour, T_SAFE_R_RING);
+  // "Starting" rather than the "Settling" this used to say, which read as a
+  // calibration or a fault to anyone who had not designed it.
+  centred("Starting", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+  uint32_t elapsedSeconds = (now - provisionalStartedAt_) / 1000UL;
+  if (elapsedSeconds > config_->data().provisionalSeconds) {
+    elapsedSeconds = config_->data().provisionalSeconds;
+  }
+  const uint32_t remaining = config_->data().provisionalSeconds - elapsedSeconds;
+  centred(String("in ") + String(remaining), 138, Text::Body,
+          T_MUTED_ON_INK, T_SAFE_R_RING);
+}
+
 // The running timer is the ink hero card: the site gives the number that matters
 // most a dark surface on a paper page, and on the cube that number is this one.
 void AppController::renderTimer(uint32_t now) {
@@ -4018,21 +4041,7 @@ void AppController::renderTimer(uint32_t now) {
   const uint16_t colour = session_.valid ? session_.colour : T_MINT;
 
   if (state_ == DeviceState::ProvisionalActivity) {
-    const float provisional = constrain((now - provisionalStartedAt_) /
-        (config_->data().provisionalSeconds * 1000.0f), 0.0f, 1.0f);
-    drawRing(provisional, colour);
-    centredEyebrow(pendingSide_ == 5 ? "Break side" : String(session_.name), 62,
-                   colour, T_SAFE_R_RING);
-    // "Starting" rather than the "Settling" this used to say, which read as a
-    // calibration or a fault to anyone who had not designed it.
-    centred("Starting", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
-    uint32_t elapsedSeconds = (now - provisionalStartedAt_) / 1000UL;
-    if (elapsedSeconds > config_->data().provisionalSeconds) {
-      elapsedSeconds = config_->data().provisionalSeconds;
-    }
-    const uint32_t remaining = config_->data().provisionalSeconds - elapsedSeconds;
-    centred(String("in ") + String(remaining), 138, Text::Body,
-            T_MUTED_ON_INK, T_SAFE_R_RING);
+    renderProvisional(now, colour);
     return;
   }
 
@@ -4387,9 +4396,10 @@ void AppController::renderTimerEnded() {
   drawRing(1.0f, T_MINT);
   // The whole stack sits eight rows higher than it did (A38), so the second
   // instruction keeps 12 px from the ring and the first keeps 12 from the
-  // digits; the name's budget drops to 160 for the same 12 px at its row.
+  // digits; the name, at 70, keeps 12 from the digits too, and its budget
+  // drops to 156 for 12 px from the ring at that row.
   centredEyebrow("Saved", 52, theme().muted, T_SAFE_R_RING);
-  centred(fitted(endedTimerName_, 160, Text::Body), 74, Text::Body,
+  centred(fitted(endedTimerName_, 156, Text::Body), 70, Text::Body,
           theme().text, T_SAFE_R_RING);
   const String saved = durationText(endedTimerSeconds_);
   centred(saved, saved.length() > 5 ? 110 : 104,

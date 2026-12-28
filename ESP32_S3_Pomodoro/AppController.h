@@ -668,6 +668,7 @@ class AppController {
   void renderConfirmation();
   void renderEndConfirmation();
   void renderTimer(uint32_t now);
+  void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);
   void drawMouthArc(const FaceExpression& face, int16_t grow, uint16_t colour);
   void renderMoving();
