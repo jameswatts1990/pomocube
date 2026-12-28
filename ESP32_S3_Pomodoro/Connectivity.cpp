@@ -3916,7 +3916,8 @@ void Connectivity::handleStatus() {
           "paused, asking, complete, break over, idle - the cube sends a short JSON POST here: "
           "<code>{\"phase\":\"complete\",\"activity\":\"Writing\",\"seconds\":1500,\"target\":1500}</code>. "
           "Plain http only, on your own network: a Home Assistant webhook, a lamp, a "
-          "status light. Leave blank for none. A post that fails is tried again every "
+          "status light. For an https:// service, run the small relay in the user "
+          "guide and put its address here. Leave blank for none. A post that fails is tried again every "
           "30 seconds until one is answered, and the cube sends its phase once Wi-Fi "
           "returns or after a restart.</p><button>Save webhook</button></form>";
   // The last delivery, so a lamp that is wrong can be told from one that was

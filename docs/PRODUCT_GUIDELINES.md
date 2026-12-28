@@ -1085,7 +1085,11 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   2xx answer) and posts the current phase until it is: at once when it
   changes, every 30 seconds while it fails, after Wi-Fi returns and after a
   restart. The Device page shows the last attempt and its result, with a Send
-  now button. `POST /control` accepts start, pause, resume and end from a
+  now button. The address stays `http://`: a TLS connection needs two
+  contiguous blocks of about 16.7 KB of internal heap while pages may be
+  streaming, and until a board measurement shows that fits, an `https://`
+  service is reached through the local relay in the user guide (A04; the
+  figures are in DEVELOPMENT.md). `POST /control` accepts start, pause, resume and end from a
   script or phone shortcut holding the control token - a credential separate
   from the read-only focus link, compared in constant time, and replaced when
   security is regenerated (not by a new PIN alone). It answers 202 only for a

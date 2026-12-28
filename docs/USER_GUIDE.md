@@ -698,10 +698,49 @@ as for anyone who finds starting hard every day.
   so a dead endpoint never holds up the loop. The cube keeps posting the
   current phase until one post is answered 2xx - every 30 seconds while it
   fails, and again once Wi-Fi returns or after a restart - and Device shows the
-  last attempt with a Send now button. HTTPS is not offered yet. When it is,
-  certificates will come from the Mozilla root bundle compiled into each
-  firmware release (kept current by updating the firmware), never from
-  skipping verification, and it waits until that can be tested on a board.
+  last attempt with a Send now button. The address must be `http://`: a
+  secure connection needs about 40 KB of the cube's memory at once, more than
+  can be spared beside the larger pages, so for an `https://` service use the
+  relay below.
+- **Sending to an `https://` address.** Run this relay on any computer that
+  stays on, on the same network as the cube - a Raspberry Pi, a NAS, the
+  machine running Home Assistant. It takes the cube's post and passes it on
+  over HTTPS, with the certificate checked as usual. It needs only Python 3:
+
+  ```python
+  #!/usr/bin/env python3
+  # pomo-relay.py: pass the cube's http:// webhook on to an https:// address.
+  import sys, urllib.error, urllib.request
+  from http.server import BaseHTTPRequestHandler, HTTPServer
+
+  TARGET = sys.argv[1]
+
+  class Relay(BaseHTTPRequestHandler):
+      def do_POST(self):
+          body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+          request = urllib.request.Request(
+              TARGET, data=body, headers={"Content-Type": "application/json"})
+          try:
+              with urllib.request.urlopen(request, timeout=2.5) as answer:
+                  status = answer.status
+          except urllib.error.HTTPError as refused:
+              status = refused.code
+          except Exception:
+              status = 502
+          self.send_response(status)
+          self.end_headers()
+
+  HTTPServer(("", 8787), Relay).serve_forever()
+  ```
+
+  Start it with `python3 pomo-relay.py https://your.service/hook`, and put
+  `http://` followed by that computer's address and `:8787/` in the webhook
+  field on Device - for example `http://192.168.1.20:8787/`. The relay gives
+  the cube the service's own answer, so the cube's last-attempt line on
+  Device, and its retry every 30 seconds until a post is delivered, describe
+  the real service. The relay waits 2.5 seconds for the service, inside the
+  cube's own three. To keep it running after a restart, start it from cron
+  (`@reboot`) or a systemd unit.
 - **Desktop notices from the focus lock.** The cube makes no sound, so the
   browser focus lock (set up from **Set up focus** on Today) is its second
   channel. When the cube's phase changes to *Pomodoro complete* or *Break
