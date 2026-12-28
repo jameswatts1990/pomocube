@@ -264,8 +264,8 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    orientation, a wall offered for side 5, the base offered for sides 1-4, or a
    cube still moving - come back to the same step with the reason above it.
    **Start again** clears the captures and returns to the first prompt. Use
-   **Back** to revisit an earlier stage, or **Skip and use factory
-   orientation** - offered above the captures, in the warning colour - when the
+   **Back** to revisit an earlier stage, or **Skip and use the
+   standard layout** - offered above the captures, in the warning colour - when the
    enclosure matches the reference mounting and manual calibration is
    unavailable. Skipping leaves the sides on an assumed map, so it is worth
    coming back to the orientation panel in settings.
@@ -676,15 +676,17 @@ half seconds — a colour, an icon and a name — and hands the glass straight b
 
 | Reminder | Default interval | On the glass |
 | --- | --- | --- |
-| Stretch break | every 60 minutes | a figure with its arms up, on orange |
-| Hydration break | every 10 minutes | a water drop, on blue |
-| Screen break | every 20 minutes | a monitor, on jade |
+| Stretch break | every 30 minutes | a figure reaching up, on orange |
+| Hydration break | every 60 minutes | a water drop, on blue |
+| Screen break | every 20 minutes | an eye, on jade |
 | Manual break | none — you set it | a bell, in your colour, under your name |
 
 **They are all off until you switch them on.** That is true of a new cube and of
 one upgrading to this firmware: a reminder takes the glass from whatever is on
-it, so it is yours to ask for. The intervals above are already in the fields, so
-switching one on is a single checkbox.
+it, so it is yours to ask for. First-time setup shows the three with the
+intervals above, each behind its own switch; Settings has them too. The
+intervals follow common workplace advice - move every half hour, the 20-20-20
+rule for eyes, a drink each hour - rather than any fixed standard.
 
 - **Settings → Life support breaks** in the browser has the master switch, a
   **reminder rhythm** setting the stretch, water and screen intervals together
@@ -718,8 +720,8 @@ own face is back, the notice arrives.
   spell at a prompt costs that notice its punctuality, never the rhythm of the
   ones after it.
 - Two reminders that fall due together are shown one after the other with a beat
-  of the timer between them. At the default intervals this is routine: hydration
-  and the screen break coincide every twenty minutes of tracked work.
+  of the timer between them. At the default intervals this is routine: all three
+  fall due together every hour of tracked work.
 - Touching the glass retires a notice early. That touch is deliberately **not** a
   pause, even though a tap on the timer's own face is one.
 - The cube neither dims nor sleeps while a notice is up, exactly as it does not

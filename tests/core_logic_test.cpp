@@ -1243,12 +1243,12 @@ int main() {
     assert(lifeSupportDue(10UL * 60000UL, 10));
     assert(!lifeSupportDue(10UL * 60000UL - 1UL, 10));
 
-    // The shipped intervals are the ones the product promises: an hour, ten
-    // minutes, twenty minutes, and nothing at all for the owner's own.
+    // The shipped intervals are the ones the product promises: half an hour,
+    // an hour, twenty minutes, and nothing at all for the owner's own.
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
-               LifeSupportKind::Stretch)] == 60);
+               LifeSupportKind::Stretch)] == 30);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
-               LifeSupportKind::Hydration)] == 10);
+               LifeSupportKind::Hydration)] == 60);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
                LifeSupportKind::Screen)] == 20);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(

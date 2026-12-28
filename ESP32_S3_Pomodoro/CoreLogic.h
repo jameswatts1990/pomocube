@@ -164,8 +164,8 @@ constexpr uint32_t extensionTargetMs() {
 // The declaration order below is the order everything uses - the stored array,
 // the browser's form, and the order two reminders falling due on the same pass
 // are shown in. With the default intervals that collision is routine rather
-// than exotic: hydration at ten minutes and a screen break at twenty coincide
-// every twenty minutes of tracked work.
+// than exotic: a stretch at thirty minutes and a screen break at twenty coincide
+// every hour of tracked work, and the hourly drink falls due with them.
 enum class LifeSupportKind : uint8_t { Stretch, Hydration, Screen, Manual };
 constexpr uint8_t LIFE_SUPPORT_KINDS = 4;
 // No kind is due. Kept as a value rather than a separate flag so the "which one
@@ -181,7 +181,11 @@ constexpr uint8_t lifeSupportIndex(LifeSupportKind kind) {
 // what "not set yet" means everywhere below, so a manual reminder switched on
 // before it has been given one stays quiet rather than firing at some invented
 // cadence.
-constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {60, 10,
+//
+// The three are the common workplace advice rather than a standard - the UK's
+// display screen rules ask for short, frequent breaks without fixing a number:
+// move every half hour, the 20-20-20 rule for eyes, a drink each hour.
+constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {30, 60,
                                                                       20, 0};
 constexpr uint16_t LIFE_SUPPORT_MAX_MINUTES = 240;
 // The manual reminder's name, bounded to what the 18 pt face can hold on a row
@@ -2444,13 +2448,13 @@ constexpr uint8_t POWER_PRESET_COUNT = 4;
 // opt-in the owner makes knowingly rather than one inherited from picking the
 // battery end of a list.
 constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
-    {"Longest battery", "Dimmest, and gives the screen up soonest.",
+    {"Longest battery", "Dimmer, and the screen sleeps soonest.",
      {30, 1, 6, 20, 120UL, 900UL}},
-    {"Balanced", "Readable at arm's length, and dark when nobody is there.",
+    {"Balanced", "Easy to read at arm's length. Sleeps when you leave.",
      {60, 3, 12, 60, 900UL, 3600UL}},
-    {"Brighter screen", "Easier to read across a room, and slower to dim.",
+    {"Brighter screen", "Readable across a room, and slower to dim.",
      {120, 6, 20, 180, 1800UL, 7200UL}},
-    {"Brightest", "As bright as the glass goes, and slowest to give it up.",
+    {"Brightest", "Full brightness, and the slowest to sleep.",
      {200, 10, 30, 300, 3600UL, 14400UL}},
 };
 
@@ -2526,9 +2530,9 @@ struct ReminderCadence {
 constexpr uint8_t REMINDER_CADENCE_COUNT = 3;
 
 constexpr ReminderCadence REMINDER_CADENCES[REMINDER_CADENCE_COUNT] = {
-    {"Occasional", "A light touch, for a day of long sittings.", {90, 20, 40}},
-    {"Regular", "The shipped rhythm.", {60, 10, 20}},
-    {"Frequent", "Close attention, for a day at the desk.", {30, 5, 10}},
+    {"Occasional", "Fewer interruptions.", {60, 90, 30}},
+    {"Regular", "Move every 30 minutes, eyes every 20, a drink each hour.", {30, 60, 20}},
+    {"Frequent", "More often, for long desk days.", {20, 30, 15}},
 };
 
 constexpr uint8_t matchReminderCadence(const uint16_t* intervalMinutes) {
