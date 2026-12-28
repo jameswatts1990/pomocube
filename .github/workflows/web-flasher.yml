@@ -21,7 +21,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Before anything is published, not after: the page states a firmware
       # version and asks for an image by name, and both are only true if they
       # still agree with FirmwareInfo.h and with the copy step below.
@@ -53,7 +53,7 @@ jobs:
           cp "$(arduino-cli config get directories.data)/packages/esp32/hardware/esp32/3.3.11/tools/partitions/boot_app0.bin" site/firmware/boot_app0.bin
           cp build/ESP32_S3_Pomodoro.ino.bin site/firmware/PomoCube-esp32s3.bin
           python tests/release_metadata_test.py --site site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
   deploy:
@@ -64,5 +64,5 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
