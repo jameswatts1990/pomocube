@@ -829,10 +829,11 @@ a cube walked away from does not keep a credential on the glass.
   session's visibility altogether, and a cube that goes dark mid-Pomodoro has
   stopped doing the one thing it was set going to do.
 - **Dim** while a timer is active, though. After 60 seconds untouched, fall to
-  approximately 5% — enough to read the digits across a desk, and no more. A
-  25-minute Pomodoro is 24 minutes of a screen nobody is looking at, and on a
-  1000 mAh cell the backlight held at reading brightness for all of it is real
-  hours of runtime spent on nothing.
+  the timer level: 30/255 on Balanced, about 12%, which the owner's bench read
+  at a glance across a desk (`HARDWARE_TEST_PLAN.md` 5.8). It is set by
+  legibility, not by what draws least. A 25-minute Pomodoro is 24 minutes of a
+  screen nobody is looking at, and on a 1000 mAh cell the backlight held at
+  reading brightness for all of it is runtime spent on nothing.
 - At or below 3.45 V, not charging, for a full minute, the cube ends the open
   session (as `interrupted`) and the standby clock says *Session closed:
   battery* until it goes on charge. At that reading **Start session** is
@@ -849,7 +850,7 @@ a cube walked away from does not keep a credential on the glass.
   | Screen | Full | Dim | Off |
   | --- | --- | --- | --- |
   | Clock standby, no timer | 2 minutes | the standby level (~1%) | after 10 minutes |
-  | Running timer | 60 seconds | the timer level (~5%) | never |
+  | Running timer | 60 seconds | the timer level (~12%) | never |
   | Paused timer, by tap or lift | 2 minutes | the timer level, on its own face | after 10 minutes |
   | Unanswered finish, timer ended, break selector | 5 minutes | the timer level | after 30 minutes |
   | Glance or end question over a paused timer | until off | — | after 10 minutes |
@@ -857,12 +858,12 @@ a cube walked away from does not keep a credential on the glass.
 
   The idle clock is the one that matters most: it used to hold full brightness
   for fifteen minutes and then sit at the standby level for as long as the
-  battery lasted, because deep sleep — the only dark there was — is opt-in.
+  battery lasted, because deep sleep — the only dark there was — was opt-in.
 - **Screen off** is the backlight at zero and the panel in its own sleep, with
   the cube awake: on the network, its web app reachable, and listening. It
   stands in front of the screen that went dark, and a wake brings that screen
-  back. It is the off that deep sleep cannot safely be by default, because it
-  never leaves the loop and rests on no untested wake path.
+  back. It is the short off, before deep sleep's long one: it never leaves the
+  loop, so the web app stays reachable and a wake costs no restart.
 - Wake from dim standby or screen off on a touch, on the cube being picked up
   (movement that lasts a quarter of a second, so a knock on the desk does not
   count), on a settled turn to another side, on a remote command, or when the
@@ -929,10 +930,16 @@ a cube walked away from does not keep a credential on the glass.
   side colours, the break presets and any button in the warning register — an
   owner must not have to re-learn the screen they look at most, or re-learn
   which colour their side is, to change the ground the rest sits on.
+- **Deep sleep is on by default for a new cube**, after the Balanced hour
+  idle with no session open. Touch wake through CST816S INT on GPIO5, with the
+  touch controller left powered, has passed on the owner's board
+  (`HARDWARE_TEST_PLAN.md` 5.7, owner-reported, 28 December 2026). Only the
+  first-boot default changed: an upgrading cube keeps its stored setting.
 - Allow automatic deep sleep to be disabled.
 - Wake from deep sleep only through a touchscreen event.
-- Validate whether CST816S interrupt GPIO5 can wake this ESP32-S3 board while the touch controller remains powered.
-- If touch wake is not technically reliable, document the limitation clearly and implement the safest fallback.
+- Keep the fallback documented. If INT is already low or the wake source is
+  refused, stay at screen off rather than sleep; and the owner guide names
+  RESET as the way back from a cube a tap does not wake.
 - Read and display battery voltage using the board's battery ADC circuit and official conversion formula. Lead with the charge estimate wherever it is shown, and quote the same estimate on the glass and in the browser.
 - Report charging only while the cell is actually being charged: detect both the start of a charge and its end, so unplugging is noticed within a minute or two and the low-battery warning and automatic close are never held off by a charge that has finished.
 - Never let the displayed percentage rise while discharging, except while the gauge is still settling after boot, so a first reading taken under load is not defended.

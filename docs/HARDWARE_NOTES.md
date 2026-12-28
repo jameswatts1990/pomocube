@@ -8,24 +8,40 @@ follow the [official Waveshare board documentation](https://docs.waveshare.com/E
 
 ### Where the current goes
 
+**Every figure in this section is modelled, not measured.** No voltage,
+current or runtime has yet been recorded on a board; Part 5 of
+[HARDWARE_TEST_PLAN.md](HARDWARE_TEST_PLAN.md) is how they will be.
+
 The model assumes a 1000 mAh cell. *Waveshare names no capacity: the board
 takes any single 3.7 V lithium cell on its MX1.25 connector, so the runtime
 figures below scale with whichever cell is fitted.* Modelled with a timer
-running, a station associated and the backlight at the shipped 60/255:
+running, a station associated and the backlight at the shipped 60/255, dimming
+to Balanced's timer level of 30/255:
 
-| | before | now | figure from |
+| Modelled | before | now | figure from |
 | --- | --- | --- | --- |
 | SoC, Wi-Fi | ~100 mA | ~39 mA | Espressif: RX listening, then modem sleep without DFS |
-| Backlight | ~8 mA | ~2 mA once dimmed | estimated - needs a meter |
+| Backlight | ~8 mA | ~4 mA once dimmed | estimated - needs a meter |
 | Panel and SPI | ~3 mA | ~3 mA | estimated |
 | IMU, 6DOF at 125 Hz | ~0.8 mA | ~0.8 mA | QMI8658 datasheet |
 | Touch controller | ~1 mA | ~1 mA | estimated |
 | Rails, charger quiescent, divider | ~2.5 mA | ~2.5 mA | estimated |
-| **Total** | **~115 mA** | **~48 mA** | |
-| **Runtime** at 90% usable | **~7.8 h** | **~19 h** | |
+| **Total** | **~115 mA** | **~50 mA** | |
+| **Runtime** at 90% usable, estimated | **~7.8 h** | **~18 h** | |
+
+**How the timer row was re-derived.** The table used to dim to 12/255, for
+~2 mA. The backlight's cost is its PWM duty and nothing else (DESIGN.md 15), so
+the row is taken as linear in the level from the ~8 mA estimate at 60/255:
+8 × 30 / 60 = 4 mA at the new 30/255, where 8 × 12 / 60 = 1.6 mA rounded to the
+old 2. That adds ~2 mA to the total, ~48 to ~50 mA, and 900 mAh (90% of
+1000 mAh) / 50 mA ≈ 18 hours, against ~19 before. The other presets follow
+the same line: Longest battery's 20/255 models at ~2.7 mA and Brighter
+screen's 40/255 at ~5.3 mA, each about half an hour either side of Balanced on
+this cell - smaller than the model's own uncertainty. The README's "roughly 18
+hours" is this figure, and is an estimate.
 
 Dropping the CPU from 240 to 160 MHz is expected to take another 10-15 mA off,
-for something in the region of 25 hours - but that figure is the least certain
+for something in the region of 24 hours - but that figure is the least certain
 in the table and is the one most worth putting a meter on.
 
 **The cube now idles at 80 MHz.** Once the radio is dozing, most of what the SoC
@@ -50,11 +66,11 @@ numbers inherit that uncertainty. The protocols that will replace them - four
 runtime runs, the current in each state, and what an open dashboard tab costs -
 are Part 5 of [HARDWARE_TEST_PLAN.md](HARDWARE_TEST_PLAN.md). And **the largest win is not here at all**:
 deep sleep is 6.9 uA against the 13 uA the battery divider itself draws, which
-is months of idle standby rather than a day of it. It stays off by default only
-because the touch-wake test below has never been run on a physical unit.
-Until then **screen off** is the default dark: the backlight at zero and the
-GC9A01 sent SLPIN, which removes the backlight row from the table and some of
-the panel row, with the radio and CPU unchanged. How much of the panel row it
+is months of idle standby rather than a day of it. It is on by default for a
+new cube now that touch wake has passed on the owner's board (below). Before
+it, **screen off** is the first dark: the backlight at zero and the GC9A01
+sent SLPIN, which removes the backlight row from the table and some of the
+panel row, with the radio and CPU unchanged. How much of the panel row it
 saves has not been measured.
 
 ### What is not available
@@ -210,9 +226,17 @@ pin. The firmware leaves CST816S automatic standby enabled and configures GPIO5
 as an EXT0 active-low wake source. It deliberately does not issue the CST816S
 deep-sleep command, because that controller mode requires reset to wake.
 
-Touch interrupt pulse behavior during ESP32 deep sleep still needs validation
-on the physical board and enclosure: fifty cycles in the body and one night,
-as `HARDWARE_TEST_PLAN.md` 5.7 sets out. Therefore automatic deep sleep defaults to
-**disabled**. When enabled, firmware refuses to sleep if INT is already low or
-the ESP sleep API rejects the wake source; it stays at screen off instead.
-Keep access to the physical RESET button until touch wake has been tested.
+**Touch wake has passed on the owner's board** (`HARDWARE_TEST_PLAN.md` 5.7,
+owner-reported on 28 December 2026). The owner reports that a touch woke the
+cube from deep sleep reliably; the cycles were not counted, so this is a
+reported pass rather than the plan's counted fifty. On that basis automatic
+deep sleep is **on by default for a new cube**. An upgrading cube keeps its
+stored setting, which for almost every cube is off. It never sleeps while a
+timer runs.
+
+The fallback stays. When enabled, firmware refuses to sleep if INT is already
+low or the ESP sleep API rejects the wake source; it stays at screen off
+instead, and **Sleep now** says *Touch wake unavailable*. A board or enclosure
+other than the owner's has not been tested: if a touch ever fails to wake a
+cube, press RESET (or unplug USB and the cell), then untick **Deep sleep when
+idle** in Settings. Keep RESET reachable in any enclosure.

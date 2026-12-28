@@ -43,7 +43,7 @@ goes to the cloud.
 | --- | --- |
 | Board | [Waveshare ESP32-S3-Touch-LCD-1.28](https://link.amazon/B0dndIC5O)\*: round 240×240 touch display with a built-in motion sensor ([Waveshare's documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28)) |
 | Enclosure | A 3D-printed cube with faces labelled 1 to 5, from the Pomocube model on MakerWorld. The board goes in with its USB-C edge towards side 4 (see [Which side is which](#which-side-is-which) and [Mounting the board](docs/USER_GUIDE.md#mounting-the-board)) |
-| Battery (optional) | A single 3.7 V LiPo cell **with a protection circuit** (the board has none) and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug. A PH 2.0 plug is too big for the board's socket. **1000 mAh is the one to get**, such as an 803040 cell (40 × 30 × 8 mm): the board charges at 1 A, so a smaller cell is charged harder than it should be. The largest that fits is a 103450 (50 × 34 × 10 mm), such as this [2000 mAh cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK. The cube runs from USB without one. Battery life depends on the cell; it has not yet been measured on a board |
+| Battery (optional) | A single 3.7 V LiPo cell **with a protection circuit** (the board has none) and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug. A PH 2.0 plug is too big for the board's socket. **1000 mAh is the one to get**, such as an 803040 cell (40 × 30 × 8 mm): the board charges at 1 A, so a smaller cell is charged harder than it should be. The largest that fits is a 103450 (50 × 34 × 10 mm), such as this [2000 mAh cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK. The cube runs from USB without one. Battery life depends on the cell: roughly 18 hours with a timer running on a 1000 mAh cell (an estimate from the [power model](docs/HARDWARE_NOTES.md#where-the-current-goes), not yet measured) |
 | Cable | A USB-C cable that carries data, not a charge-only one |
 | Computer | Desktop **Chrome** or **Edge**, for the one-off install. Safari, Firefox and iOS browsers cannot install it, but use the web app normally afterwards (see [No Chrome?](#no-chrome)) |
 | Wi-Fi | A **2.4 GHz** WPA2 network with a password. Networks that ask for a username (eduroam, most office Wi-Fi) need the cube registered on their device network instead (see [Troubleshooting](#troubleshooting)) |
@@ -285,8 +285,10 @@ reads the desk**, choose **Ignores knocks**.
 **The battery runs down quickly.** Most of the power goes on Wi-Fi. Choose
 **Longest battery** under **Settings → Screen and battery**, or switch the
 radio off from the cube's menu (two taps on **Wi-Fi**) when you don't need the
-web app. Deep sleep is experimental and off by default; leave it off unless
-you can reach the RESET button. See [hardware notes](docs/HARDWARE_NOTES.md).
+web app. A new cube goes into deep sleep after an hour idle with no session
+open, which saves the most; tap the glass to wake it. If a tap ever fails to
+wake it, press RESET on the board, so keep RESET reachable. See
+[hardware notes](docs/HARDWARE_NOTES.md).
 
 **A page in the web app comes back blank.** Reload it. If it keeps happening,
 check the memory figure on **Device** and restart the cube from its menu.

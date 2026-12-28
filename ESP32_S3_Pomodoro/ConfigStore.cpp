@@ -399,12 +399,14 @@ void applyLifeSupportDefaults(DeviceConfig& config) {
            sizeof(config.manualLifeSupportName), "Reminder");
 }
 
-// Twelve of 255 is roughly a twentieth of the backlight, and the figure is set
-// by what can still be read across a desk rather than by what draws least - a
-// timer nobody can see from their chair has stopped being a timer. A minute of
+// What schema 13 shipped, and only the schema-13 migration step calls it. It
+// stays 12 even though Balanced now dims to 30: the schema-16 step recognises
+// schema 15's Balanced by these exact figures and moves it to today's preset,
+// so filling the new level here would turn every such cube into Custom on the
+// way up. A new cube takes its level from POWER_PRESETS instead. A minute of
 // stillness before it falls: long enough that setting a session going and
 // watching the first digits change is never interrupted, short enough that the
-// twenty-four minutes nobody is looking at are spent dark.
+// twenty-four minutes nobody is looking at are spent dim.
 void applyTimerDimDefaults(DeviceConfig& config) {
   config.timerBrightness = 12;
   config.timerDimAfterSeconds = 60;
@@ -837,6 +839,16 @@ bool ConfigStore::migrate(DeviceConfig& config) {
       // the owner's and is not touched; only a new cube's pre-fill moved.
       config.s19 = schema19FromSchema18(config.largeNames,
                                         config.lifeSupportShowSeconds);
+      // The presets' timer levels rose with this release (Balanced from 12 to
+      // 30, the level the owner's bench read at a glance across a desk). A
+      // named choice is not stored, so an owner still on one of schema 18's
+      // presets exactly would otherwise read Custom; they are moved to the
+      // same name. Figures anyone typed are not touched, and nothing but the
+      // timer level differs between the two lists.
+      const uint8_t preset = matchPowerPresetV18(powerSettingsOf(config));
+      if (preset != PRESET_CUSTOM) {
+        applyPowerPreset(config, POWER_PRESETS[preset]);
+      }
     }
     config.version = next;
   }
@@ -876,7 +888,10 @@ void ConfigStore::factoryDefaults() {
   // Balanced, exactly: the middle of POWER_PRESETS is the shipped default, so
   // a cube that has never been configured reads as a name and not as Custom.
   applyPowerPreset(config_, POWER_PRESETS[1]);
-  config_.deepSleepEnabled = false;  // Opt in after touch-wake hardware test.
+  // On for a new cube now that touch wake has passed on the owner's board
+  // (HARDWARE_TEST_PLAN.md 5.7). Only here: an upgrading cube keeps whatever it
+  // had stored, and nothing sleeps while a timer runs.
+  config_.deepSleepEnabled = true;
   config_.darkMode = false;          // The paper ground is the product's default.
   copyText(config_.timezone, sizeof(config_.timezone), FACTORY_TIMEZONE);
 
