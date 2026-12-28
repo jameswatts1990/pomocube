@@ -20,6 +20,11 @@ So this checks the shape of the fix rather than the symptom:
      fragmented heap in the first place, and nothing noticed for months.
   4. The stylesheet URL carries the firmware version, so an immutable cache
      entry can never outlive the sheet it holds.
+  5. Every page offers the browser's clock, the sign-in page included, and
+     /clock answers without a session. That is what lets a phone on the setup
+     network set a cube that lost its clock with its battery (A15): the only
+     page such a phone can open there before the PIN is the sign-in page, and
+     nothing on hardware says when the offer has quietly gone missing.
 """
 
 import re
@@ -143,6 +148,32 @@ def main():
                 "the stylesheet link carries no version; an immutable cache "
                 "entry would outlive the sheet it holds")
 
+    # ------------------------------------------------------- the browser clock
+    if head is not None and "fetch('/clock'" not in literal_text(head):
+        failures.append(
+            "pageHead() no longer offers the browser's clock; a cube on its "
+            "setup network after a flat battery has no other way to the time")
+    login = function_body(lines, "void Connectivity::requireLogin(")
+    if login is None or "sendPage(" not in "\n".join(login):
+        failures.append(
+            "the sign-in page is not sent through sendPage(), so it does not "
+            "carry the clock offer the setup network depends on")
+    clock = function_body(lines, "void Connectivity::handleClock(")
+    if clock is None:
+        failures.append("handleClock() not found")
+    else:
+        clock_text = "\n".join(clock)
+        if "authenticated(" in clock_text:
+            failures.append(
+                "/clock asks for a session; the setup network's sign-in page "
+                "could no longer set the time")
+        if "browserClockVerdict(" not in clock_text:
+            failures.append(
+                "/clock no longer goes through browserClockVerdict(), the rule "
+                "that a time server's clock is never moved by a browser")
+    if 'server_.on("/clock", HTTP_POST' not in source:
+        failures.append("/clock is not routed")
+
     # ------------------------------------------------------------- the route
     if 'server_.on("/style.css"' not in source:
         failures.append("/style.css is not routed")
@@ -159,6 +190,7 @@ def main():
           % (len(sheet), sheet.count("{")))
     print("page shell %d bytes including the nav, streamed around the body"
           % len(shell))
+    print("every page offers the browser's clock, the setup network's sign-in page included")
     print("the web shell holds together")
     return 0
 

@@ -548,8 +548,17 @@ schema 20. A schema-18 payload (712 bytes, frozen as `DeviceConfigV18`) is the
 new layout's prefix and is read straight in. The 18 -> 19 step replaces the
 whole block with `schema19FromSchema18()`: every field as the cube already
 behaved, except that *Large names* carries over as larger text and the screen
-break keeps the length every reminder had (`lifeSupportShowSeconds`). Nothing
-reads the block yet; the batches that build each behaviour wire it up.
+break keeps the length every reminder had (`lifeSupportShowSeconds`). The
+batches that build each behaviour wire the block up. The networks batch (B9)
+reads networks 3 and 4, the join order and the slot last joined, and moved the
+join order's default - first boot, migration and the fallback for a corrupt
+value alike - from by-slot to last-joined-first, since that order is the
+behaviour the field was stored for. A cube that joins nothing new keeps by-slot
+behaviour in effect: with no slot recorded yet, the order is by slot.
+`lastJoinedNetwork` is written only when it changes, so a cube that lives on one
+network writes it once. The join loop itself is `networkJoinOrder()`,
+`stationStageOver()`, `stationAttemptMs()` and `recoveryAttemptMs()` in
+`CoreLogic.h`, with host tests.
 `validateSchema19()` runs on every load and save and puts an out-of-range value
 back on its default rather than the nearest legal one, since a quiet-hours
 start of 25:00 says nothing about which hour was meant. The idle guard's range

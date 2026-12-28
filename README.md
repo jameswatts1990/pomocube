@@ -167,7 +167,7 @@ the cube's menu) on any device on the same network.
 - **Sides**: names, colours, timer lengths, targets and calibration.
 - **Settings**: screen and battery, how the cube reads the desk, focus habits
   and reminders.
-- **Device**: Wi-Fi, a second network, battery, memory, signed-in browsers,
+- **Device**: Wi-Fi and up to three more networks, battery, memory, signed-in browsers,
   PIN, and the links for the focus extension and automation.
 - **Help**: the illustrated guide and answers to common questions.
 
@@ -234,15 +234,18 @@ refused" or "timed out" separately.
   or IoT network. Look for "device registration" or "games consoles" on their
   pages. The cube's MAC address is on **Device**, and under **Wi-Fi status** on
   the display. Such networks often keep devices apart, so a laptop may not reach
-  the cube there. Saving a phone hotspot as a second network gets around that.
+  the cube there. Saving a phone hotspot as another network gets around that;
+  the line *Can't open? See Help* under **Wi-Fi status** points to the same
+  answer in the web app's Help.
 
 **`pomocube.local` doesn't open.** Some networks and devices do not
 support `.local` names. Use the IP address from **Wi-Fi status** in the cube's
 menu instead. Two cubes on one network share the name, so reach the second by
 its IP.
 
-**My Wi-Fi went down.** After 30 seconds without your network, the cube brings
-back its setup network for ten minutes so you can reach it. After that it
+**My Wi-Fi went down.** After 30 seconds without any of its saved networks (up
+to a minute with four saved), the cube brings back its setup network for ten
+minutes so you can reach it. After that it
 retries every fifteen minutes, or straight away if you move the cube or tap
 **Wi-Fi** in the menu. Timers and history carry on regardless.
 
@@ -253,6 +256,20 @@ it. A new PIN can be made on the **Device** page.
 **The clock reads SYNC REQUIRED.** The cube has not set its clock yet. It gets
 the time from the internet once on Wi-Fi, or from any browser that opens its
 pages. Check the time zone under **Settings → Appearance**.
+
+**SYNC REQUIRED, and no known network nearby.** After a flat battery somewhere
+the cube has no saved network, give it your phone's clock. If its setup
+network is not showing, open **Wi-Fi status** in its menu and tap once when it
+reads *Tap to try now*. Join `POMO-CUBE-XXXX` from the phone
+with the password under **Wi-Fi password**, and open `http://192.168.4.1/`. The
+sign-in page is enough; no PIN is needed for the clock. A clock set by a time
+server is never changed this way.
+
+**The cube says "No known network here".** None of its saved networks answered,
+so its setup network is up for ten minutes. Join it from a phone as above, sign
+in, and add this network on **Device**; the cube holds up to four. Otherwise
+leave it: timers and history carry on, and it looks again every fifteen minutes
+and whenever it is moved.
 
 **A side starts the wrong activity, or the text is upside down.** Calibrate
 again from **Sides → Orientation calibration**. If one side's result is

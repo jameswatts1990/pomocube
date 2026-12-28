@@ -79,13 +79,24 @@ String durationLabel(uint64_t seconds) {
   return text;
 }
 
-String localTimeLabel(time_t timestamp) {
+// "Tue 3 Mar, 13:05", in the owner's date order and clock format.
+String localTimeLabel(time_t timestamp, const TimeLocale& locale) {
   if (timestamp <= 0) return "Time not synced";
   struct tm local{};
   localtime_r(&timestamp, &local);
-  char buffer[24];
-  strftime(buffer, sizeof(buffer), "%a %d %b, %H:%M", &local);
-  return String(buffer);
+  char date[20];
+  formatDate(local.tm_year + 1900, static_cast<uint8_t>(local.tm_mon + 1),
+             static_cast<uint8_t>(local.tm_mday),
+             static_cast<uint8_t>(local.tm_wday), locale.dateOrder,
+             DateStyle::Weekday, date, sizeof(date));
+  char clock[12];
+  formatClock(static_cast<uint8_t>(local.tm_hour),
+              static_cast<uint8_t>(local.tm_min), locale.clockFormat, clock,
+              sizeof(clock));
+  String label = date;
+  label += ", ";
+  label += clock;
+  return label;
 }
 }
 
@@ -731,7 +742,8 @@ String HistoryStore::escapeHtml(const String& text) {
 // activity records are all written before the session record that closes them,
 // so the rows are accumulated as they stream past and are spent the moment
 // their parent arrives. Nothing is held but the session being assembled.
-String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) const {
+String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
+                                  const TimeLocale& locale) const {
   // A store that will not open is not an empty store. Reporting the fault as
   // "your first session will appear here" told an owner whose history was
   // unreadable that they had simply never recorded anything. The active file is
@@ -861,8 +873,10 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
         if (start > 0) {
           struct tm local{};
           localtime_r(&start, &local);
-          char buffer[8];
-          strftime(buffer, sizeof(buffer), "%H:%M", &local);
+          char buffer[12];
+          formatClock(static_cast<uint8_t>(local.tm_hour),
+                      static_cast<uint8_t>(local.tm_min), locale.clockFormat,
+                      buffer, sizeof(buffer));
           when = buffer;
         }
         rows += "<li class='timer-row'><span class='timer-when'>" + when +
@@ -900,7 +914,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
       // and the browser's own find-in-page can open it to reveal a match.
       card = "<details class='session-card'><summary><div class='session-head'><div>"
              "<p class='eyebrow'>" +
-             escapeHtml(localTimeLabel(start)) +
+             escapeHtml(localTimeLabel(start, locale)) +
              "</p><h3>Focus session</h3></div><span class='status-pill'>" +
              (status == "auto-ended" ? String("Auto-ended") : String("Ended")) +
              "</span></div><strong class='session-total'>" + durationLabel(duration) +
@@ -962,7 +976,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
       // Schema-1 activity records predate parent sessions. Preserve them as
       // compact cards so upgrading never makes existing history disappear.
       card = "<article class='session-card legacy-session'><div class='session-head'><div><p class='eyebrow'>" +
-             escapeHtml(localTimeLabel(start)) +
+             escapeHtml(localTimeLabel(start, locale)) +
              "</p><h3>" + escapeHtml(jsonStringField(line, "name")) +
              "</h3></div><span class='status-pill'>Legacy</span></div><strong class='session-total'>" +
              durationLabel(duration) + "</strong><span class='metric-note'>Recorded before session grouping</span></article>";
@@ -998,7 +1012,8 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
 // week keeps its place and its label. Deriving them from the records instead
 // would drop the quiet weeks and slide the remaining bars together, which reads
 // as unbroken work rather than as the gap it was.
-HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) const {
+HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly,
+                                                     const TimeLocale& locale) const {
   FocusBuckets buckets;
   if (now <= 0) return buckets;
 
@@ -1014,10 +1029,11 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
   if (monthly) {
     cursor.tm_mday = 1;
   } else {
-    // Monday-start weeks. tm_wday counts from Sunday, so a Sunday belongs to
-    // the week that began six days ago rather than to the one starting
-    // tomorrow - which is what subtracting tm_wday alone would say.
-    cursor.tm_mday -= (cursor.tm_wday + 6) % 7;
+    // Back to the first day of this week, Monday or Sunday as the owner
+    // chose (A40). daysIntoWeek() is where a Sunday on a Monday week is
+    // counted as the last day rather than the first.
+    cursor.tm_mday -= daysIntoWeek(static_cast<uint8_t>(cursor.tm_wday),
+                                   locale.weekStart);
   }
   buckets.count = wanted;
   for (int i = wanted - 1; i >= 0; --i) {
@@ -1032,8 +1048,15 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
     starts[i] = static_cast<int64_t>(civilDayNumber(bucket.tm_year + 1900,
                                                     bucket.tm_mon + 1,
                                                     bucket.tm_mday)) * 86400;
-    strftime(buckets.labels[i], sizeof(buckets.labels[i]), monthly ? "%b" : "%d %b",
-             &bucket);
+    if (monthly) {
+      snprintf(buckets.labels[i], sizeof(buckets.labels[i]), "%s",
+               monthAbbrev(static_cast<uint8_t>(bucket.tm_mon + 1)));
+    } else {
+      formatDate(bucket.tm_year + 1900, static_cast<uint8_t>(bucket.tm_mon + 1),
+                 static_cast<uint8_t>(bucket.tm_mday),
+                 static_cast<uint8_t>(bucket.tm_wday), locale.dateOrder,
+                 DateStyle::Short, buckets.labels[i], sizeof(buckets.labels[i]));
+    }
     if (monthly) cursor.tm_mon -= 1;
     else cursor.tm_mday -= 7;
   }
@@ -1097,7 +1120,8 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
   return buckets;
 }
 
-String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
+String HistoryStore::dashboardHtml(time_t now, time_t dayStart,
+                                   time_t weekStart) const {
   uint64_t today = 0, week = 0, month = 0, work = 0, breaks = 0;
   uint32_t todaySessions = 0, weekSessions = 0, monthSessions = 0;
   uint32_t completed = 0, interrupted = 0;
@@ -1112,7 +1136,7 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
         today += duration;
         if (parentSession) ++todaySessions;
       }
-      if (now && start >= now - 7 * 86400) {
+      if (weekStart && start >= weekStart) {
         week += duration;
         if (parentSession) ++weekSessions;
       }
@@ -1133,7 +1157,7 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
     }
     // Windowed to today like every other figure on this page. These four were
     // unbounded sums over the whole file, sitting in the same row as tiles
-    // labelled "Past 7 days" and under a heading that reads "Today, at a
+    // labelled "This week" and under a heading that reads "Today, at a
     // glance", so they were read as today's and were not. The store has no age
     // limit any more, so that sum would now be every session it still holds -
     // the same bug, growing.
@@ -1167,7 +1191,10 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
   }
   html += "</span></div><div class='hero-orb' aria-hidden='true'></div></section>";
   html += "<div class='metrics'>";
-  html += "<article class='metric-card'><b>Past 7 days</b><strong class='metric-value'>" +
+  // This week from its first midnight, Monday or Sunday as the owner chose
+  // (A40), rather than the last seven days: the guidelines name the view
+  // "This week", and an owner reads that against a calendar.
+  html += "<article class='metric-card'><b>This week</b><strong class='metric-value'>" +
           String(week / 3600.0f, 1) + " h</strong><span class='metric-note'>" +
           String(weekSessions) + " sessions, including pauses</span></article>";
   html += "<article class='metric-card'><b>Past 30 days</b><strong class='metric-value'>" +
@@ -1312,15 +1339,27 @@ String HistoryStore::csvHeader() {
 }
 
 namespace {
-// Local wall time for an epoch at a given offset.
-void appendWallTime(String& out, int64_t timestamp, int32_t minutes) {
+// Local wall time for an epoch at a given offset, as the owner writes it:
+// "28/12/2026 13:05:09" or "12/28/2026 1:05:09 pm" (A39). These two columns
+// are for reading; start_timestamp, end_timestamp and the offsets beside them
+// are the machine columns, and do not change with the setting.
+void appendWallTime(String& out, int64_t timestamp, int32_t minutes,
+                    const TimeLocale& locale) {
   if (timestamp <= 0) return;
   struct tm when {};
   const time_t shifted = static_cast<time_t>(timestamp + static_cast<int64_t>(minutes) * 60);
   gmtime_r(&shifted, &when);
-  char text[24];
-  strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &when);
-  out += text;
+  char date[24];  // 10 for a four-digit year; the rest is what %ld may need
+  formatDate(when.tm_year + 1900, static_cast<uint8_t>(when.tm_mon + 1),
+             static_cast<uint8_t>(when.tm_mday), static_cast<uint8_t>(when.tm_wday),
+             locale.dateOrder, DateStyle::Numeric, date, sizeof(date));
+  char clock[16];
+  formatClock(static_cast<uint8_t>(when.tm_hour), static_cast<uint8_t>(when.tm_min),
+              locale.clockFormat, clock, sizeof(clock),
+              static_cast<int8_t>(when.tm_sec));
+  out += date;
+  out += ' ';
+  out += clock;
 }
 
 void appendFixed4(String& out, uint64_t seconds, uint32_t unit) {
@@ -1330,7 +1369,8 @@ void appendFixed4(String& out, uint64_t seconds, uint32_t unit) {
 }
 }  // namespace
 
-String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
+String HistoryStore::jsonLineToCsv(const String& line, bool workOnly,
+                                   const TimeLocale& locale) {
   if (!validLine(line)) return "";
   String type = jsonStringField(line, "record");
   if (type.length() == 0) type = "activity";
@@ -1371,7 +1411,7 @@ String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
     csv += offset;
   }
   csv += ',';
-  if (offsetKnown) appendWallTime(csv, start, minutes);
+  if (offsetKnown) appendWallTime(csv, start, minutes, locale);
   csv += ',';
   // The end's zone: its own on a version 4 line that crossed a clock change,
   // else worked out by recordEndOffset().
@@ -1383,7 +1423,7 @@ String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
   const int32_t endMinutes =
       recordEndOffset(version, zoned, minutes, tzEnd != NO_ZONE,
                       static_cast<int32_t>(tzEnd), installedAtStart, installedAtEnd);
-  if (endKnown) appendWallTime(csv, end, endMinutes);
+  if (endKnown) appendWallTime(csv, end, endMinutes, locale);
   csv += ',';
 
   const uint64_t seconds = duration > 0 ? static_cast<uint64_t>(duration) : 0;
@@ -1419,10 +1459,15 @@ String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
 
 String HistoryStore::summaryCsvHeader() {
   return "date,activity_name,side,work_seconds,work_minutes,work_hours,timers,"
-         "pomodoros_completed,extensions,unconfirmed_timers\r\n";
+         "pomodoros_completed,extensions,unconfirmed_timers,week_start\r\n";
 }
 
-String HistoryStore::summaryRowCsv(const DaySummaryRow& row) {
+// date and week_start are ISO dates, whatever the owner's date order: they are
+// the keys a pivot table groups on, and a key that read 03/04 in one export
+// and 04/03 in the next would split one day into two. week_start is the first
+// day of the row's week, Monday or Sunday as the owner chose (A40), so a
+// weekly total is one pivot on it; it is last so no existing column moves.
+String HistoryStore::summaryRowCsv(const DaySummaryRow& row, const TimeLocale& locale) {
   String csv;
   csv.reserve(120);
   const time_t midnight = static_cast<time_t>(static_cast<int64_t>(row.day) * 86400);
@@ -1449,6 +1494,13 @@ String HistoryStore::summaryRowCsv(const DaySummaryRow& row) {
   csv += String(row.extensions);
   csv += ',';
   csv += String(row.unconfirmed);
+  csv += ',';
+  const int32_t weekDay =
+      row.day - daysIntoWeek(weekdayOfCivilDay(row.day), locale.weekStart);
+  const time_t weekMidnight = static_cast<time_t>(static_cast<int64_t>(weekDay) * 86400);
+  gmtime_r(&weekMidnight, &when);
+  strftime(date, sizeof(date), "%Y-%m-%d", &when);
+  csv += date;
   csv += "\r\n";
   return csv;
 }

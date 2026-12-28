@@ -800,6 +800,13 @@ backing off from a lost network it reads *Retrying every 15m* over the MAC, and
 the press becomes *Tap to try now* instead, which retries at once and raises
 the setup network for a fresh ten-minute window.
 
+Under the address, a fixed muted line reads *Can't open? See Help*, pointing to
+Help's answer for networks that keep their devices apart (client isolation).
+It is a fixed line and not a detector, by the owner's decision (D6): the cube
+cannot tell from the inside whether a laptop can reach it, and a guess on the
+glass would be wrong in both directions. It shows only while the entry shows an
+address, which is one row and leaves the row beneath free.
+
 **Wi-Fi password** and **Device PIN** show their values as soon as the ring
 reaches them; there is no tap to reveal them. The menu closes after a minute
 without a touch, back to the screen it opened over (`menuTimeoutAction()`), so
@@ -919,9 +926,24 @@ a cube walked away from does not keep a credential on the glass.
   Install it at boot, so a cube restarted offline keeps local time. First-time
   setup preselects the browser's own zone. The table lives in `CoreLogic.h`
   under host test, which holds each entry to the rules its label claims.
+- Write times and dates the owner's way. A 24-hour or 12-hour clock and a
+  day-month or month-day date order are settings, defaulting to 24-hour and
+  day-month, and every surface follows them: the glass, every page, the Help
+  figures and the CSV's two local-time columns. The JSON export, the CSV's
+  timestamps and offsets, the daily summary's dates and the `/live.json`
+  clock keep one fixed form, because scripts read them. One formatter for a
+  time and one for a date, in `CoreLogic.h`, serve every surface.
+- A week starts on Monday or Sunday, a setting defaulting to Monday. It sets
+  the weekly chart's buckets, the dashboard's "This week" and the daily
+  summary's `week_start` column. The streak row's "of last 7 days" is a window
+  ending today rather than a calendar week, so it has no start to move.
 - Without NTP, any browser that opens a page offers its clock. A later browser
   may correct a clock only browsers have set, when it differs by two minutes or
   more; a clock a time server has answered for is never moved by a browser.
+  This holds on the setup network as on the owner's own: the sign-in page
+  carries the offer and `/clock` asks for no session, so a phone joined to
+  `POMO-CUBE-XXXX` after a flat battery sets the clock without the PIN.
+  `scripts/check_web_shell.py` holds both in CI.
 - Anything still open when the clock arrives - a timer, the session, an
   overtime count, the idle guard's "last seen" - has its start worked out from
   the uptime counter; one read off a clock that is then stepped moves with the
@@ -947,12 +969,23 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   been shown the PIN prompt, and hands over to the PIN page at that moment. A
   station associating is acknowledged on the network page itself, alongside the
   password and with the setup address, rather than by advancing off it.
-- Allow connection to the user's normal Wi-Fi, and an optional second network
-  (a hotspot, another office). Every attempt tries the first for up to fifteen
-  seconds - less once it has refused or is not found - and then the second.
+- Allow connection to the user's normal Wi-Fi and up to three more networks
+  (a hotspot, another office, somewhere worked now and then). Every attempt
+  tries each saved network in turn for up to fifteen seconds - less once it has
+  refused or is not found - so four networks cost a minute at most. The network
+  joined last is tried first, so a cube carried between two places spends its
+  first stage on the one it most likely sits beside; Device offers "Always try
+  network 1 first" instead. The order and the stage timings live in
+  `CoreLogic.h` under host test.
+- When the setup network comes up because every saved network answered "not
+  found" - the cube has been carried somewhere none of them reaches - the glass
+  says *No known network here* in the standby face's streak row, and the menu's
+  Wi-Fi status entry says *No known network* above the setup network's name. A
+  refusal or a silence does not count: the network may be there with a new
+  password. Both lines go when a network is joined or the window closes.
 - A network changed on the Device page is joined before it is saved. The old
   one stays saved, and is rejoined, unless the new one connects; Device says
-  why it did not.
+  why it did not. Several changed in one save are tried one after another.
 - Each cube has its own setup network, `POMO-CUBE-XXXX`, from the last two
   bytes of the station MAC. Every cube answers at `pomocube.local` (mDNS and
   DHCP), by the owner's choice, so two cubes on one network contend for it;
@@ -1164,7 +1197,7 @@ the file with a partial copy.
 ### Dashboard Views
 
 - Today
-- This week
+- This week, from the first midnight of the week by the owner's week start
 - Last 30 days
 
 Today lists the day's sessions, not the most recent sessions whenever they
@@ -1245,6 +1278,9 @@ sitting in a row of windowed tiles is read as the window it sits in.
 Provide both CSV and JSON export. The CSV is for the person who will put it
 on an invoice:
 
+- Local times written the owner's way (`28/12/2026 13:05:09` or
+  `12/28/2026 1:05:09 pm`), with the Unix timestamps and offsets beside them
+  unchanged for anything that parses the file.
 - Exact seconds, with minutes and hours to four places, each rounded once from
   the seconds. Rounding for billing is the reader's choice, not the export's.
 - One column to sum: duration columns hold tracked time only, and a session's

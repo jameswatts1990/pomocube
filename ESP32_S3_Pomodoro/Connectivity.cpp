@@ -230,6 +230,7 @@ void Connectivity::registerWifiEvents() {
         if (cause == DisconnectCause::NotFound || cause == DisconnectCause::Refused) {
           attemptRefused_ = true;
         }
+        if (cause == DisconnectCause::NotFound) stageNotFound_ = true;
       },
       ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 }
@@ -406,16 +407,14 @@ void Connectivity::applyRadioPowerPolicy() {
                 mayDoze ? "modem sleep" : "continuous");
 }
 
-void Connectivity::connectStation(uint8_t network) {
+void Connectivity::connectStation(uint8_t slot) {
   const DeviceConfig& c = config_->data();
   if (c.wifiSsid[0] == '\0') return;
-  // The first network is always tried first: it is the one the owner set the
-  // cube up on, and the one it should prefer. stepStationAttempt() moves an
-  // attempt on to the second.
-  const bool secondary = network == 2 && c.wifiSsid2[0] != '\0';
-  attemptNetwork_ = secondary ? 2 : 1;
-  connectStationTo(secondary ? c.wifiSsid2 : c.wifiSsid,
-                   secondary ? c.wifiPassword2 : c.wifiPassword);
+  // Network 1 stands in for any slot that is empty or out of range: it is the
+  // one the owner set the cube up on, and is never empty once setup is done.
+  if (slot < 1 || slot > NETWORK_SLOTS || networkSsid(c, slot)[0] == '\0') slot = 1;
+  attemptNetwork_ = slot;
+  connectStationTo(networkSsid(c, slot), networkPassword(c, slot));
 }
 
 void Connectivity::connectStationTo(const char* ssid, const char* password) {
@@ -442,6 +441,7 @@ void Connectivity::connectStationTo(const char* ssid, const char* password) {
   }
   lastWifiAttempt_ = millis();
   ntpStarted_ = false;
+  joinNoted_ = false;
   Serial.printf("[network] connecting to %s\n", ssid);
 }
 
@@ -672,6 +672,8 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
       stopSetupAccessPoint();
       WiFi.mode(WIFI_STA);
     }
+    noteJoined();
+    noKnownNetwork_ = false;
     lastDisconnectReason_ = 0;
     if (recoveryStarted_) Serial.println("[network] home network back");
     recoveryStarted_ = false;
@@ -699,7 +701,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
         Serial.println(settledRetry ? "[network] set down after moving: retrying now"
                                     : "[network] back-off retry");
       }
-    } else if (!recoveryAttemptRunning(now - backoffAttemptAt_)) {
+    } else if (!recoveryAttemptRunning(now - backoffAttemptAt_, joinCount_)) {
       enterBackoffIdle();
     } else {
       stepStationAttempt(now);
@@ -718,8 +720,12 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     return;
   }
 
-  // Thirty seconds an attempt: the first network's stage, then the second's.
-  if (elapsedMs(now, attemptStartedAt_, 2 * STATION_STAGE_MS)) {
+  // A stage for each saved network, and at least thirty seconds an attempt.
+  if (elapsedMs(now, attemptStartedAt_, stationAttemptMs(joinCount_))) {
+    // The verdict on the attempt just ended, read before the setup network
+    // comes up so the glass can say why it has.
+    endStage();
+    noKnownNetwork_ = ::noKnownNetworkHere(stagesNotFound_, joinCount_);
     // Recovery only: make the setup AP available while station retries continue.
     if (!accessPointLive()) {
       // startSetupAccessPoint() preserves the station bit, giving AP+STA here.
@@ -731,21 +737,89 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
   }
 }
 
+// The order is worked out afresh for every attempt, so a network saved, cleared
+// or joined since the last one is in its right place without anything having
+// to tell the loop.
 void Connectivity::beginStationAttempt(uint32_t now) {
+  loadJoinOrder();
   attemptStartedAt_ = now;
-  attemptRefused_ = false;
-  connectStation(1);
+  stageIndex_ = 0;
+  stagesNotFound_ = 0;
+  startStage(now);
 }
 
-// Moves an attempt on to the second network once the first has had its stage
-// or refused outright. Nothing to do once connected, or on the second already.
-void Connectivity::stepStationAttempt(uint32_t now) {
-  if (wifiConnected() || attemptNetwork_ != 1) return;
-  const bool hasSecond = config_->data().wifiSsid2[0] != '\0';
-  if (stationCandidate(now - attemptStartedAt_, hasSecond, attemptRefused_) == 2) {
-    WiFi.disconnect();
-    connectStation(2);
+void Connectivity::loadJoinOrder() {
+  const DeviceConfig& c = config_->data();
+  bool saved[NETWORK_SLOTS];
+  for (uint8_t slot = 1; slot <= NETWORK_SLOTS; ++slot) {
+    saved[slot - 1] = networkSsid(c, slot)[0] != '\0';
   }
+  joinCount_ = networkJoinOrder(saved, c.s19.networkJoinOrder,
+                                c.s19.lastJoinedNetwork, joinOrder_);
+  if (joinCount_ == 0) {
+    joinOrder_[0] = 1;
+    joinCount_ = 1;
+  }
+}
+
+void Connectivity::startStage(uint32_t now) {
+  stageStartedAt_ = now;
+  attemptRefused_ = false;
+  stageNotFound_ = false;
+  connectStation(joinOrder_[stageIndex_]);
+}
+
+void Connectivity::endStage() {
+  if (stageNotFound_) ++stagesNotFound_;
+  stageNotFound_ = false;
+}
+
+// Moves an attempt on to the next network once this one has had its stage or
+// given a verdict. Nothing to do once connected, or on the last network: it
+// keeps the radio until the attempt ends.
+void Connectivity::stepStationAttempt(uint32_t now) {
+  if (wifiConnected()) return;
+  const uint32_t sinceStage = now - stageStartedAt_;
+  // A verdict this early belongs to the network let go a moment ago - on the
+  // last stage too, where it would otherwise count towards "No known network".
+  if (!stationVerdictCounts(sinceStage)) {
+    attemptRefused_ = false;
+    stageNotFound_ = false;
+    return;
+  }
+  if (stageIndex_ + 1 >= joinCount_) return;
+  if (stationStageOver(sinceStage, attemptRefused_)) {
+    endStage();
+    ++stageIndex_;
+    WiFi.disconnect();
+    startStage(now);
+  }
+}
+
+// Remembers which network answered, so the next attempt asks it first. Written
+// only when it changes: a cube that lives on one network writes it once.
+void Connectivity::noteJoined() {
+  if (joinNoted_) return;
+  joinNoted_ = true;
+  DeviceConfig& c = config_->data();
+  const String joined = WiFi.SSID();
+  uint8_t slot = 0;
+  if (attemptNetwork_ >= 1 && attemptNetwork_ <= NETWORK_SLOTS &&
+      joined == networkSsid(c, attemptNetwork_)) {
+    slot = attemptNetwork_;
+  } else {
+    for (uint8_t candidate = 1; candidate <= NETWORK_SLOTS && slot == 0; ++candidate) {
+      if (networkSsid(c, candidate)[0] != '\0' && joined == networkSsid(c, candidate)) {
+        slot = candidate;
+      }
+    }
+  }
+  if (slot == 0 || slot == c.s19.lastJoinedNetwork) return;
+  c.s19.lastJoinedNetwork = slot;
+  if (!config_->save()) {
+    Serial.println("[network] could not store the network last joined");
+  }
+  Serial.printf("[network] joined network %u\n", static_cast<unsigned>(slot));
 }
 
 void Connectivity::noteMotion(bool moving, uint32_t now) {
@@ -768,6 +842,8 @@ void Connectivity::retryNetworkNow() {
   backoffRadioIdle_ = false;
   recoveryStarted_ = true;
   recoveryWindowAt_ = millis();
+  // Last window's verdict; this attempt gives its own.
+  noKnownNetwork_ = false;
   if (wasIdle) {
     radioPowerSaveApplied_ = false;
     WiFi.mode(WIFI_STA);
@@ -813,13 +889,53 @@ bool Connectivity::syncTimeNow() {
   return true;
 }
 
+TimeLocale Connectivity::timeLocale() const {
+  return config_ ? timeLocaleOf(config_->data().s19) : TimeLocale{};
+}
+
+// The time now in the owner's clock format, split for the glass: the digits
+// go to the 24 pt face and the suffix to the 9 pt face beside them.
+ClockText Connectivity::clockNow() const {
+  if (!timeValid()) {
+    ClockText none;
+    memset(&none, 0, sizeof(none));
+    memcpy(none.digits, "--:--", 6);
+    return none;
+  }
+  const time_t now = time(nullptr);
+  return clockAt(now);
+}
+
+ClockText Connectivity::clockAt(time_t when) const {
+  struct tm local{};
+  localtime_r(&when, &local);
+  return clockText(static_cast<uint8_t>(local.tm_hour),
+                   static_cast<uint8_t>(local.tm_min), timeLocale().clockFormat);
+}
+
 String Connectivity::timeText() const {
   if (!timeValid()) return "--:--";
-  time_t now = time(nullptr);
+  return clockTextAt(time(nullptr));
+}
+
+String Connectivity::clockTextAt(time_t when) const {
   struct tm local{};
-  localtime_r(&now, &local);
-  char output[6];
-  strftime(output, sizeof(output), "%H:%M", &local);
+  localtime_r(&when, &local);
+  char output[12];
+  formatClock(static_cast<uint8_t>(local.tm_hour),
+              static_cast<uint8_t>(local.tm_min), timeLocale().clockFormat,
+              output, sizeof(output));
+  return String(output);
+}
+
+String Connectivity::dateTextAt(time_t when, DateStyle style) const {
+  struct tm local{};
+  localtime_r(&when, &local);
+  char output[24];
+  formatDate(local.tm_year + 1900, static_cast<uint8_t>(local.tm_mon + 1),
+             static_cast<uint8_t>(local.tm_mday),
+             static_cast<uint8_t>(local.tm_wday), timeLocale().dateOrder, style,
+             output, sizeof(output));
   return String(output);
 }
 
@@ -829,21 +945,15 @@ String Connectivity::timeText() const {
 // which weekday.
 String Connectivity::stampText(time_t when) const {
   if (when <= 0) return "an unknown time";
-  struct tm local{};
-  localtime_r(&when, &local);
-  char output[32];
-  strftime(output, sizeof(output), "%d %b %Y at %H:%M", &local);
-  return String(output);
+  String output = dateTextAt(when, DateStyle::Long);
+  output += " at ";
+  output += clockTextAt(when);
+  return output;
 }
 
 String Connectivity::dateText() const {
   if (!timeValid()) return "SYNC REQUIRED";
-  time_t now = time(nullptr);
-  struct tm local{};
-  localtime_r(&now, &local);
-  char output[24];
-  strftime(output, sizeof(output), "%a %d %b", &local);
-  return String(output);
+  return dateTextAt(time(nullptr), DateStyle::Weekday);
 }
 
 String Connectivity::stationIp() const {
@@ -2267,6 +2377,7 @@ void Connectivity::handleDashboard() {
   // local midnight, so the two figures on the same page disagreed by the UTC
   // offset - an hour apart all summer under the default Europe/London zone.
   time_t localMidnight = 0;
+  time_t weekMidnight = 0;
   if (now > 0) {
     struct tm local{};
     localtime_r(&now, &local);
@@ -2274,7 +2385,14 @@ void Connectivity::handleDashboard() {
     // Let mktime resolve DST for midnight itself rather than inheriting the
     // flag for the current time, which is wrong on the two transition days.
     local.tm_isdst = -1;
+    struct tm week = local;
     localMidnight = mktime(&local);
+    // The week's first midnight, stepped on the field for the same reason
+    // focusBuckets() steps its weeks that way: across a clock change, seven
+    // times 86400 seconds back is an hour off a midnight.
+    week.tm_mday -= daysIntoWeek(static_cast<uint8_t>(week.tm_wday),
+                                 timeLocale().weekStart);
+    weekMidnight = mktime(&week);
   }
   // The one live element on the page. Everything else is a snapshot of history,
   // which only changes when a timer closes - so this is what tells the owner
@@ -2310,7 +2428,7 @@ void Connectivity::handleDashboard() {
   // warning printed under them is read after the reader has decided they are
   // done. Below the intro, though - the banner is not the page's subject.
   body += storageBanner();
-  body += history_->dashboardHtml(now, localMidnight);
+  body += history_->dashboardHtml(now, localMidnight, weekMidnight);
   // Offered until something has read the focus link once, then gone for good.
   // The feature is worth having and nothing on the cube points to it, so the
   // one page every owner opens carries the way in.
@@ -2385,7 +2503,7 @@ void Connectivity::handleDashboard() {
   // the page by default. The newest is what they came to read, so it is open.
   body += "<h2>Today's sessions</h2>";
   if (now > 0) {
-    body += history_->sessionsHtml(localMidnight, 8, true);
+    body += history_->sessionsHtml(localMidnight, 8, true, timeLocale());
   } else {
     body += "<div class='empty'>The cube's clock has not been set yet, so it cannot "
             "tell which sessions belong to today.</div>";
@@ -2679,6 +2797,27 @@ static String timeField(const char* label, const char* field,
   out += "' value='";
   out += hhmm;
   out += "'></label>";
+  return out;
+}
+
+// A two-way choice stored as 0 or 1. Each option names itself by example -
+// "1:05 pm", "Dec 28" - because the example is what the owner is choosing
+// between; the words alone leave them to work out which one they write.
+static String pairSelect(const char* label, const char* field, uint8_t value,
+                         const char* first, const char* second) {
+  String out = "<label>";
+  out += label;
+  out += "<select name='";
+  out += field;
+  out += "'><option value='0'";
+  if (value == 0) out += " selected";
+  out += ">";
+  out += first;
+  out += "</option><option value='1'";
+  if (value == 1) out += " selected";
+  out += ">";
+  out += second;
+  out += "</option></select></label>";
   return out;
 }
 
@@ -2980,16 +3119,16 @@ void Connectivity::finishWifiTrial(WifiTrial result) {
     lastChange_.password[0] = '\0';
     lastChangeResult_ = result;
     bool stayOnIt = false;
-    if (result == WifiTrial::Passed) {
+    if (result == WifiTrial::Passed && tried.slot >= 1 && tried.slot <= NETWORK_SLOTS) {
       DeviceConfig& c = config_->data();
-      if (tried.slot == 1) {
-        strlcpy(c.wifiSsid, tried.ssid, sizeof(c.wifiSsid));
-        strlcpy(c.wifiPassword, tried.password, sizeof(c.wifiPassword));
-        stayOnIt = true;
-      } else {
-        strlcpy(c.wifiSsid2, tried.ssid, sizeof(c.wifiSsid2));
-        strlcpy(c.wifiPassword2, tried.password, sizeof(c.wifiPassword2));
-      }
+      strlcpy(networkSsid(c, tried.slot), tried.ssid, SSID_SIZE);
+      strlcpy(networkPassword(c, tried.slot), tried.password, WIFI_PASSWORD_SIZE);
+      // The cube stays on the network it has just joined when that is the one
+      // its order would ask first anyway: network 1 by slot, or any network
+      // when the last one joined leads. Otherwise it goes back to the top.
+      stayOnIt = tried.slot == 1 ||
+                 c.s19.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS;
+      if (stayOnIt) c.s19.lastJoinedNetwork = tried.slot;
       if (!config_->save()) {
         // Joined, but not stored: it works until the next restart. Said on
         // the Device page rather than hidden behind "saved".
@@ -3001,9 +3140,11 @@ void Connectivity::finishWifiTrial(WifiTrial result) {
                   static_cast<int>(result));
     // The trial owned the radio; the lifecycle takes it back from here.
     trial_ = WifiTrial::Idle;
-    if (queuedTrial_.slot != 0) {
-      const NetworkCandidate next = queuedTrial_;
-      queuedTrial_ = NetworkCandidate{};
+    if (queuedCount_ > 0) {
+      const NetworkCandidate next = queuedTrials_[0];
+      for (uint8_t i = 1; i < queuedCount_; ++i) queuedTrials_[i - 1] = queuedTrials_[i];
+      --queuedCount_;
+      queuedTrials_[queuedCount_] = NetworkCandidate{};
       beginChangeTrial(next);
       return;
     }
@@ -3011,8 +3152,15 @@ void Connectivity::finishWifiTrial(WifiTrial result) {
       WiFi.disconnect();
       beginStationAttempt(loopNow_);
     } else {
+      // Already joined, on the network the order now leads with: the attempt
+      // is recorded as begun here rather than started again, which would drop
+      // the association the trial has just made.
+      loadJoinOrder();
       attemptStartedAt_ = loopNow_;
-      attemptNetwork_ = 1;
+      stageStartedAt_ = loopNow_;
+      stageIndex_ = 0;
+      stagesNotFound_ = 0;
+      attemptNetwork_ = tried.slot;
     }
     return;
   }
@@ -3082,8 +3230,13 @@ String Connectivity::wifiChangeNotice(const String& code) const {
   if (code == "ok") {
     out = "<p class='cal-live ready' role='status'>Joined <b>";
     out += htmlEscape(lastChange_.ssid);
-    out += lastChange_.slot == 2 ? "</b> and saved it as the second network."
-                                 : "</b> and saved it.";
+    if (lastChange_.slot > 1) {
+      out += "</b> and saved it as network ";
+      out += String(lastChange_.slot);
+      out += ".";
+    } else {
+      out += "</b> and saved it.";
+    }
     out += "</p>";
   } else if (code == "failed") {
     out = "<p class='error' role='alert'><b>";
@@ -3094,8 +3247,11 @@ String Connectivity::wifiChangeNotice(const String& code) const {
     out += " The networks saved before are unchanged.</p>";
   } else if (code == "same" || code == "idle") {
     out = "<p class='muted' role='status'>Nothing changed: those are the details already saved.</p>";
-  } else if (code == "cleared2") {
-    out = "<p class='muted' role='status'>Second network removed.</p>";
+  } else if (code == "cleared") {
+    out = "<p class='muted' role='status'>Network removed.</p>";
+  } else if (code == "order") {
+    out = "<p class='muted' role='status'>Saved. The next attempt to connect "
+          "uses the new order.</p>";
   } else if (code == "busy") {
     out = "<p class='error' role='alert'>A network is already being tried. Wait a "
           "few seconds for its answer, then save again.</p>";
@@ -3134,7 +3290,7 @@ void Connectivity::handleNetworkCheck() {
   server_.sendHeader("Cache-Control", "no-store");
   // After setup the question is about a network changed from the Device page.
   if (config_->isSetupComplete()) {
-    if (changeTrial_.slot != 0 || queuedTrial_.slot != 0) {
+    if (changeTrial_.slot != 0 || queuedCount_ > 0) {
       server_.send(200, "text/plain", "checking");
     } else if (lastChangeResult_ == WifiTrial::Passed) {
       server_.send(200, "text/plain", "ok");
@@ -3481,16 +3637,41 @@ void Connectivity::handleStatus() {
   const String saved = server_.arg("saved");
   body += "<form method='post' action='/wifi' id='wifi'><h2>Wi-Fi</h2>";
   body += wifiChangeNotice(server_.arg("wifi"));
-  body += "<label>SSID<input maxlength='32' name='ssid' value='";
+  // Four networks, each a name and a password, and the field names the
+  // handler reads: ssid and password for the first, ssidN and passwordN for
+  // the rest. The first is the one setup saved and cannot be left out.
+  body += "<h3>Network 1";
+  if (joinedNetwork(1)) body += " <span class='muted'>· joined now</span>";
+  body += "</h3><label>SSID<input maxlength='32' name='ssid' value='";
   body += htmlEscape(c.wifiSsid);
   body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password'></label>"
-          "<h3>Second network</h3><p class='muted'>Optional - a phone hotspot, or a "
-          "second office. Every attempt to connect tries the first network, then "
-          "this one. A new network is joined before it is saved: if it will not "
-          "connect, the old one stays.</p>"
-          "<label>SSID<input maxlength='32' name='ssid2' value='";
-  body += htmlEscape(c.wifiSsid2);
-  body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password2'></label>"
+          "<p class='muted'>Networks 2 to 4 are optional - a phone hotspot, a "
+          "second office, somewhere you work now and then. Every attempt to "
+          "connect tries each saved network in turn, for up to fifteen seconds "
+          "each. A new network is joined before it is saved: if it will not "
+          "connect, the old one stays.</p>";
+  for (uint8_t slot = 2; slot <= NETWORK_SLOTS; ++slot) {
+    const String n = String(slot);
+    body += "<h3>Network ";
+    body += n;
+    if (joinedNetwork(slot)) body += " <span class='muted'>· joined now</span>";
+    body += "</h3><label>SSID<input maxlength='32' name='ssid";
+    body += n;
+    body += "' value='";
+    body += htmlEscape(networkSsid(c, slot));
+    body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password";
+    body += n;
+    body += "'></label>";
+  }
+  // Last joined first is the default. Network 1 first is for an owner whose
+  // first network should win whenever it is in range, at the cost of a stage
+  // spent on it at every other desk.
+  body += "<input type='hidden' name='orderset' value='1'>"
+          "<label><input type='checkbox' name='slotorder' value='1'";
+  if (c.s19.networkJoinOrder == NETWORK_ORDER_BY_SLOT) body += " checked";
+  body += "> Always try network 1 first</label><p class='muted'>Otherwise the "
+          "network the cube joined last is tried first, so a cube carried "
+          "between home and work finds the right one sooner.</p>"
           "<button>Save and reconnect</button></form>";
   if (c.offlineMode) {
     body += "<p class='muted'>Offline mode is on: the radio is off and this page will "
@@ -4146,7 +4327,19 @@ void Connectivity::handleConfig() {
           "</span></span><span>Dark appearance</span></label>"
           "<p class='muted'>For the cube's calm screens and this app. A running timer "
           "is always dark.</p>";
-  tail += timezoneField("Time zone", c.timezone) + "</section>";
+  tail += timezoneField("Time zone", c.timezone);
+  // How a time and a date are written, here and on the glass (A39), and which
+  // day a week starts on (A40). Beside the time zone because all four answer
+  // the same question: what the cube's clock should look like where it lives.
+  tail += pairSelect("Clock", "clockFormat", c.s19.clockFormat,
+                     "24-hour (13:05)", "12-hour (1:05 pm)");
+  tail += pairSelect("Dates", "dateOrder", c.s19.dateOrder,
+                     "Day first (28 Dec)", "Month first (Dec 28)");
+  tail += pairSelect("Weeks start on", "weekStart", c.s19.weekStart, "Monday",
+                     "Sunday");
+  tail += "<p class='muted'>For the clock, the history, the dashboard and the "
+          "CSV's local times. Week start sets the weekly chart, this week's "
+          "figure and the week column of the daily summary.</p></section>";
 
   tail += "<button>Save settings</button></form>";
   tail += "</main>";
@@ -4369,6 +4562,17 @@ void Connectivity::handleSaveConfig() {
   // An unchecked box posts nothing at all, so absence is the false value here -
   // the same reading the other checkboxes on this form get.
   c.darkMode = server_.hasArg("darkMode");
+  // Absent keeps the stored choice: an older page posting without these
+  // fields does not reset them. ConfigStore's validation is the final word.
+  c.s19.clockFormat = static_cast<uint8_t>(
+      boundedArg(server_, "clockFormat", c.s19.clockFormat, CLOCK_FORMAT_24H,
+                 CLOCK_FORMAT_12H));
+  c.s19.dateOrder = static_cast<uint8_t>(
+      boundedArg(server_, "dateOrder", c.s19.dateOrder, DATE_ORDER_DAY_MONTH,
+                 DATE_ORDER_MONTH_DAY));
+  c.s19.weekStart = static_cast<uint8_t>(
+      boundedArg(server_, "weekStart", c.s19.weekStart, WEEK_START_MONDAY,
+                 WEEK_START_SUNDAY));
   c.lifeSupportEnabled = server_.hasArg("lifeSupport");
   c.lifeSupportShowSeconds =
       boundedArg(server_, "lifeShow", c.lifeSupportShowSeconds,
@@ -4531,51 +4735,72 @@ void Connectivity::handleSaveWifi() {
 
   // What needs trying. A network whose name and password are both unchanged
   // needs nothing; anything new is joined before it replaces what is saved.
-  NetworkCandidate first;
+  NetworkCandidate tries[NETWORK_SLOTS];
+  uint8_t tryCount = 0;
   if (changingNetwork || password.length() > 0) {
+    NetworkCandidate& first = tries[tryCount++];
     first.slot = 1;
     strlcpy(first.ssid, ssid.c_str(), sizeof(first.ssid));
     strlcpy(first.password, password.length() ? password.c_str() : c.wifiPassword,
             sizeof(first.password));
   }
-  NetworkCandidate second;
-  bool secondCleared = false;
-  if (server_.hasArg("ssid2")) {
-    String ssid2 = server_.arg("ssid2");
-    ssid2.trim();
-    const String password2 = server_.arg("password2");
-    const bool changing2 = ssid2 != String(c.wifiSsid2);
-    if (ssid2.length() == 0) {
-      // Removing the second network needs no trial.
-      secondCleared = c.wifiSsid2[0] != '\0';
-      c.wifiSsid2[0] = '\0';
-      c.wifiPassword2[0] = '\0';
-    } else if (ssid2.length() <= 32 && password2.length() <= 64 &&
-               (changing2 || password2.length() > 0)) {
-      second.slot = 2;
-      strlcpy(second.ssid, ssid2.c_str(), sizeof(second.ssid));
+  bool removed = false;
+  bool tooLong = false;
+  for (uint8_t slot = 2; slot <= NETWORK_SLOTS; ++slot) {
+    const String n = String(slot);
+    if (!server_.hasArg("ssid" + n)) continue;
+    String other = server_.arg("ssid" + n);
+    other.trim();
+    const String otherPassword = server_.arg("password" + n);
+    char* savedSsid = networkSsid(c, slot);
+    char* savedPassword = networkPassword(c, slot);
+    const bool changing = other != String(savedSsid);
+    if (other.length() == 0) {
+      // Removing a network needs no trial.
+      if (savedSsid[0] != '\0') removed = true;
+      savedSsid[0] = '\0';
+      savedPassword[0] = '\0';
+    } else if (other.length() > 32 || otherPassword.length() > 64) {
+      tooLong = true;
+    } else if (changing || otherPassword.length() > 0) {
+      NetworkCandidate& next = tries[tryCount++];
+      next.slot = slot;
+      strlcpy(next.ssid, other.c_str(), sizeof(next.ssid));
       // A different SSID on the old password cannot work, so a changed name
       // with no password is tried as an open network rather than on the
       // stored one.
-      strlcpy(second.password,
-              password2.length() ? password2.c_str() : (changing2 ? "" : c.wifiPassword2),
-              sizeof(second.password));
+      strlcpy(next.password,
+              otherPassword.length() ? otherPassword.c_str()
+                                     : (changing ? "" : savedPassword),
+              sizeof(next.password));
     }
   }
-  if (secondCleared && !config_->save()) {
+  // The order is a preference, not a network: saved at once, nothing to try.
+  bool reordered = false;
+  if (server_.hasArg("orderset")) {
+    const uint8_t order = server_.hasArg("slotorder") ? NETWORK_ORDER_BY_SLOT
+                                                      : NETWORK_ORDER_LAST_SUCCESS;
+    reordered = order != c.s19.networkJoinOrder;
+    c.s19.networkJoinOrder = order;
+  }
+  if ((removed || reordered) && !config_->save()) {
     server_.sendHeader("Location", "/status?wifi=notsaved#wifi");
     server_.send(303);
     return;
   }
-  if (first.slot == 0 && second.slot == 0) {
-    server_.sendHeader("Location", secondCleared ? "/status?wifi=cleared2#wifi"
-                                                 : "/status?wifi=same#wifi");
+  if (tryCount == 0) {
+    const char* code = tooLong     ? "/status?wifi=long#wifi"
+                       : removed   ? "/status?wifi=cleared#wifi"
+                       : reordered ? "/status?wifi=order#wifi"
+                                   : "/status?wifi=same#wifi";
+    server_.sendHeader("Location", code);
     server_.send(303);
     return;
   }
 
-  const NetworkCandidate& lead = first.slot ? first : second;
-  if (first.slot && second.slot) queuedTrial_ = second;
+  const NetworkCandidate& lead = tries[0];
+  queuedCount_ = 0;
+  for (uint8_t i = 1; i < tryCount; ++i) queuedTrials_[queuedCount_++] = tries[i];
   lastChangeResult_ = WifiTrial::Idle;
   // The page goes out before the radio moves: the trial drops the network this
   // browser is on, and nothing could be sent after it.
@@ -4592,7 +4817,7 @@ void Connectivity::handleSaveWifi() {
   }
   body += "</p></div><p class='cal-live' id='trial-live' role='status' "
           "aria-live='polite'>Connecting…</p><p class='muted'>This page may "
-          "lose the cube for up to half a minute while it tries. If the new "
+          "lose the cube for up to half a minute for each network it tries. If the new "
           "network is a different one from this browser's, the cube stays on "
           "it once joined: move this device there and open <b>http://";
   body += hostname_;
@@ -4941,7 +5166,7 @@ void Connectivity::handleHistory() {
   const bool importOpen = server_.hasArg("imp");
   const bool deleteOpen = del.length() > 0 && del != "done";
 
-  const HistoryStore::FocusBuckets buckets = history_->focusBuckets(now, monthly);
+  const HistoryStore::FocusBuckets buckets = history_->focusBuckets(now, monthly, timeLocale());
 
   body += "<section class='chart-card'><div class='chart-head'><div>"
           "<p class='eyebrow'>Where the hours went</p><h2>Focus by activity</h2>"
@@ -5029,7 +5254,7 @@ void Connectivity::handleHistory() {
     body += "</section>";
   }
 
-  body += "<h2>Recent sessions</h2>" + history_->sessionsHtml(0, 20, false) +
+  body += "<h2>Recent sessions</h2>" + history_->sessionsHtml(0, 20, false, timeLocale()) +
           // "View all history" led here from the dashboard, so the page owed the
           // reader the fact that it is also a window rather than the whole file.
           "<p class='muted'>The twenty most recent sessions. Open one to see the "
@@ -5412,6 +5637,40 @@ String sMeta(const String& text, int y, const String& fill) {
   return sText(text, y, S_META, 13, fill, "400", "0");
 }
 
+// The standby clock in the owner's own format (A39), drawn as centredClock()
+// draws it: the digits in the hero face and, on a 12-hour clock, "am" or "pm"
+// in the 9 pt face T_CLOCK_SUFFIX_GAP after them, the pair centred together.
+String sClock(uint8_t hour, uint8_t minute, int y, const String& fill,
+              uint8_t clockFormat) {
+  const ClockText clock = clockText(hour, minute, clockFormat);
+  String out = "<text x='120' y='";
+  out += n(y + 34);
+  out += "' text-anchor='middle' fill='";
+  out += fill;
+  out += "' font-size='";
+  out += n(S_HERO);
+  out += "' font-weight='800' letter-spacing='-1.5'>";
+  out += clock.digits;
+  if (clock.suffix[0]) {
+    out += "<tspan font-size='";
+    out += n(S_META);
+    out += "' letter-spacing='0' dx='";
+    out += n(T_CLOCK_SUFFIX_GAP);
+    out += "'>";
+    out += clock.suffix;
+    out += "</tspan>";
+  }
+  out += "</text>";
+  return out;
+}
+
+// The figures' date - a Wednesday, 3 September - in the owner's date order.
+String sDateText(uint8_t dateOrder) {
+  char text[20];
+  formatDate(2025, 9, 3, 3, dateOrder, DateStyle::Weekday, text, sizeof(text));
+  return String(text);
+}
+
 // A pill, at the rectangle drawPill() paints and with the label centred in it
 // the way drawPill() centres one. The corner radius is half the height there,
 // so it is half the height here.
@@ -5572,6 +5831,10 @@ String Connectivity::helpScreens() const {
   const String accent = sideAccent(1);
   const String name = htmlEscape(String(config_->data().activities[0].name));
   const String disc = "<circle cx='120' cy='120' r='120' fill='";
+  // The clock and the date on these faces follow the owner's settings, as the
+  // glass does, so the figure is the screen they will actually see.
+  const TimeLocale locale = timeLocale();
+  const String figureDate = sDateText(locale.dateOrder);
 
   String out = "<div class='screen-grid'>";
 
@@ -5587,11 +5850,37 @@ String Connectivity::helpScreens() const {
       disc + calm + "'/><circle cx='120' cy='120' r='117' fill='none' stroke='" +
           calmHair + "' stroke-width='1.5'/>"
           "<circle cx='120' cy='26' r='4' fill='" + calmText + "'/>" +
-          sEyebrow("Wed 3 Sep", 40, calmMuted) +
+          sEyebrow(figureDate, 40, calmMuted) +
           sMeta("2h 15m focused today", 70, calmMuted) +
-          sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5") +
+          sClock(9, 24, 101, calmText, locale.clockFormat) +
           sMeta("3 day streak", 150, calmMuted) +
           sPill(57, 174, 126, 28, "Start session", primFill, primInk, ""));
+
+  // Standby somewhere no saved network reaches (A51): the same rows, with the
+  // open status mark in the danger text and renderClock()'s line in the
+  // streak's row at 150. Built with += - see CLAUDE.md on operator+.
+  {
+    const String danger = colourHex(theme().dangerText);
+    String away = disc;
+    away += calm;
+    away += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
+    away += calmHair;
+    away += "' stroke-width='1.5'/><circle cx='120' cy='26' r='5' fill='none' stroke='";
+    away += danger;
+    away += "' stroke-width='2'/><line x1='116' y1='30' x2='124' y2='22' stroke='";
+    away += danger;
+    away += "' stroke-width='2'/>";
+    away += sEyebrow("Wed 3 Sep", 40, calmMuted);
+    away += sMeta("2h 15m focused today", 70, calmMuted);
+    away += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
+    away += sMeta("No known network here", 150, calmMuted);
+    away += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+    out += helpScreen(
+        "No known network here",
+        "None of the saved networks answered, so the setup network is up for "
+        "ten minutes. Wi-Fi status in the menu names it. Timers carry on.",
+        away);
+  }
 
   // The screen off: render() draws nothing for it, so the figure is the dark
   // glass with no rim. Built with += - see CLAUDE.md on operator+.
@@ -5641,8 +5930,8 @@ String Connectivity::helpScreens() const {
   flat += "' stroke-width='2'/><line x1='116' y1='30' x2='124' y2='22' stroke='";
   flat += danger;
   flat += "' stroke-width='2'/>";
-  flat += sEyebrow("Wed 3 Sep", 40, calmMuted);
-  flat += sText("21:07", 101, S_HERO, 34, calmText, "800", "-1.5");
+  flat += sEyebrow(figureDate, 40, calmMuted);
+  flat += sClock(21, 7, 101, calmText, locale.clockFormat);
   flat += sMeta("Session closed: battery", 150, danger);
   flat += sMeta("Charge to start", 180, danger);
   out += helpScreen(
@@ -5756,7 +6045,13 @@ String Connectivity::helpScreens() const {
   stillOn += "'/>";
   stillOn += sEyebrow("Still on", 52, calmMuted);
   stillOn += sText(name, 84, S_TITLE, 25, calmText, "800", "-1");
-  stillOn += sMeta("Last seen 12:04", 124, calmMuted);
+  {
+    char seen[12];
+    formatClock(12, 4, locale.clockFormat, seen, sizeof(seen));
+    String line = "Last seen ";
+    line += seen;
+    stillOn += sMeta(line, 124, calmMuted);
+  }
   stillOn += sPill(36, 152, 80, 36, "Yes", hairFill, hairInk, hairLine);
   stillOn += sPill(124, 152, 80, 36, "End", colourHex(T_DANGER_FILL),
                    colourHex(T_DANGER_INK), "");
@@ -6274,7 +6569,7 @@ void Connectivity::handleHelp() {
   // Measured against the finished page rather than guessed. The figures are
   // most of it, and String growth on a device with a few hundred kilobytes of
   // heap is not free - the same reason page() reserves for the stylesheet.
-  body.reserve(26624);
+  body.reserve(27648);
   body = "<main><div class='page-intro'>"
          "<h1>The cube, end to end.</h1><p class='lede'>Its sides, its gestures "
          "and every screen it shows.</p></div>";
@@ -6552,10 +6847,24 @@ void Connectivity::handleHelp() {
           "at once after it has been moved. Tap <b>Wi-Fi status</b> in the menu "
           "to try now.";
   faqEnd();
-  faq("", "Can I save a second network?");
-  tail += "Yes, on <a href='/status#wifi'>Device</a>. Each attempt tries the first "
-          "network, then the second. A new network is joined before it is saved, "
-          "so a wrong password keeps the old one.";
+  faq("", "Can I save more than one network?");
+  tail += "Up to four, on <a href='/status#wifi'>Device</a>. Each attempt tries "
+          "them in turn, for up to fifteen seconds each and less when one is not "
+          "there, starting with the one the cube joined last. A new network is "
+          "joined before it is saved, so a wrong password keeps the old one.";
+  faqEnd();
+  // A51: the glass says this, so Help says what it means and what to do.
+  faq("elsewhere", "The cube says \u201cNo known network here\u201d");
+  tail += "None of its saved networks answered, so it has put up its own setup "
+          "network, <b>";
+  tail += htmlEscape(setupSsid_);
+  tail += "</b>, for ten minutes. To add the network where it is now, join that "
+          "network from a phone with the password under <b>Wi-Fi password</b> "
+          "in the cube's menu, open <b>http://192.168.4.1/</b>, sign in with "
+          "the PIN, and save the new network on <a href='/status#wifi'>Device</a>. "
+          "Opening that page also gives the cube your phone's clock. Leave it "
+          "alone and the cube carries on offline, trying again every fifteen "
+          "minutes and whenever it is moved.";
   faqEnd();
   faq("", "How do I switch the radio off?");
   tail += "Tap <b>Wi-Fi status</b> in the cube's menu twice. One tap brings it "
@@ -6575,15 +6884,31 @@ void Connectivity::handleHelp() {
   faq("isolation", "The cube is online but my laptop can't reach it");
   tail += "Many office and university networks keep their devices from talking to "
           "each other, so the cube joins and gets an address that nothing else "
-          "can open. Either save a phone hotspot as the second network on <a "
+          "can open. The cube's menu points here, under <b>Wi-Fi status</b>, because "
+          "it cannot tell this from the inside. Either save a phone hotspot as a "
+          "network on <a "
           "href='/status#wifi'>Device</a>, in place of that network if it is "
           "saved, and join your laptop to the same hotspot; or ask IT for their "
           "device network, where devices can usually reach each other.";
   faqEnd();
-  faq("", "How does it know the time without Wi-Fi?");
+  faq("clock", "How does it know the time without Wi-Fi?");
   tail += "Opening any page of this app gives it your device's clock until a time "
-          "server answers. The time zone comes from your browser at setup and is "
-          "kept offline; change it in <a href='/config'>Settings</a>.";
+          "server answers - on your network, or on the cube's own setup network "
+          "after a flat battery, where the sign-in page is enough. A clock a time "
+          "server has set is never moved by a browser. The time zone comes from "
+          "your browser at setup and is kept offline; change it in <a "
+          "href='/config'>Settings</a>.";
+  faqEnd();
+  // The clock format, date order and week start (A39, A40). The standby and
+  // battery pictures above already draw the owner's own choice; this says
+  // where it is changed and what else it reaches.
+  faq("clock", "Can it show a 12-hour clock, or the month first?");
+  tail += "Yes. <a href='/config'>Settings</a>, under Appearance, has the clock "
+          "(24-hour or 12-hour), the date order (28 Dec or Dec 28) and the day "
+          "a week starts. The cube, these pages and the CSV's local times all "
+          "follow them; on the glass, am or pm sits small beside the digits. "
+          "Week start sets the weekly chart, This week on the dashboard and the "
+          "week column of the daily summary.";
   faqEnd();
   faq("", "Can other things react to the cube?");
   tail += "Yes. A webhook hears each change of phase, and a control token lets a "
@@ -6609,10 +6934,14 @@ void Connectivity::handleHelp() {
     tail += " seconds; 20 suits the 20-20-20 rule, looking about six metres "
             "away for twenty seconds. The three are staggered so two never "
             "arrive together.</p>";
-    char from[6];
-    char until[6];
-    formatMinuteOfDay(c.s19.workdayStartMinute, from, sizeof(from));
-    formatMinuteOfDay(c.s19.workdayEndMinute, until, sizeof(until));
+    // In the owner's clock format (B7); the form's own fields stay 24-hour.
+    const uint8_t fmt = timeLocaleOf(c.s19).clockFormat;
+    char from[12];
+    char until[12];
+    formatClock(c.s19.workdayStartMinute / 60, c.s19.workdayStartMinute % 60,
+                fmt, from, sizeof(from));
+    formatClock(c.s19.workdayEndMinute / 60, c.s19.workdayEndMinute % 60, fmt,
+                until, sizeof(until));
     tail += "<p class='muted'><b>Outside sessions";
     tail += onOff(c.s19.remindOutsideSessions);
     tail += ".</b> When on, the same reminders come on the standby clock between ";
@@ -6631,10 +6960,13 @@ void Connectivity::handleHelp() {
           "while you might still be there, then flash once a minute.</p>";
   tail += helpFinishCurve();
   {
-    char from[6];
-    char until[6];
-    formatMinuteOfDay(c.s19.quietStartMinute, from, sizeof(from));
-    formatMinuteOfDay(c.s19.quietEndMinute, until, sizeof(until));
+    const uint8_t fmt = timeLocaleOf(c.s19).clockFormat;
+    char from[12];
+    char until[12];
+    formatClock(c.s19.quietStartMinute / 60, c.s19.quietStartMinute % 60, fmt,
+                from, sizeof(from));
+    formatClock(c.s19.quietEndMinute / 60, c.s19.quietEndMinute % 60, fmt,
+                until, sizeof(until));
     tail += "<p class='muted'><b>Insistent finish";
     tail += onOff(c.s19.insistentFinish);
     tail += ".</b> Flashes from the first minute instead of after two calm "
@@ -6897,8 +7229,9 @@ void Connectivity::beginCsv(const char* filename, const String& header) {
 void Connectivity::handleCsvExport() {
   if (!authenticated()) return requireLogin();
   beginCsv("pomocube-history.csv", HistoryStore::csvHeader());
+  const TimeLocale locale = timeLocale();
   history_->forEachLine([&](const String& line) {
-    const String csv = HistoryStore::jsonLineToCsv(line);
+    const String csv = HistoryStore::jsonLineToCsv(line, false, locale);
     if (csv.length()) server_.sendContent(csv);
     return server_.client().connected();
   });
@@ -6914,8 +7247,9 @@ void Connectivity::handleCsvExport() {
 void Connectivity::handleWorkCsvExport() {
   if (!authenticated()) return requireLogin();
   beginCsv("pomocube-work.csv", HistoryStore::csvHeader());
+  const TimeLocale locale = timeLocale();
   history_->forEachLine([&](const String& line) {
-    const String csv = HistoryStore::jsonLineToCsv(line, true);
+    const String csv = HistoryStore::jsonLineToCsv(line, true, locale);
     if (csv.length()) server_.sendContent(csv);
     return server_.client().connected();
   });
@@ -6928,6 +7262,7 @@ void Connectivity::handleWorkCsvExport() {
 void Connectivity::handleSummaryCsvExport() {
   if (!authenticated()) return requireLogin();
   const bool sent = history_->daySummaryCsv(
+      timeLocale(),
       [&]() { beginCsv("pomocube-daily-summary.csv", HistoryStore::summaryCsvHeader()); },
       [&](const String& row) { server_.sendContent(row); });
   if (!sent) {
@@ -7420,8 +7755,19 @@ String Connectivity::liveJson() const {
   // waiting for a page reload that a standing question never triggers.
   json += "\",\"offer\":\"";
   json += jsonEscape(live_.offer);
+  // A fixed 24-hour HH:MM whatever the owner's clock format: this is JSON, read
+  // by scripts, and a field that changed shape with a setting would break them.
   json += "\",\"clock\":\"";
-  json += jsonEscape(timeValid() ? timeText() : String());
+  if (timeValid()) {
+    const time_t now = time(nullptr);
+    struct tm local{};
+    localtime_r(&now, &local);
+    char hhmm[12];
+    formatClock(static_cast<uint8_t>(local.tm_hour),
+                static_cast<uint8_t>(local.tm_min), CLOCK_FORMAT_24H, hhmm,
+                sizeof(hhmm));
+    json += hhmm;
+  }
   json += "\"}";
   return json;
 }
