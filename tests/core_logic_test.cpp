@@ -179,7 +179,8 @@ int main() {
   assert(nextConfigSchemaVersion(15) == 16);
   assert(nextConfigSchemaVersion(16) == 17);
   assert(nextConfigSchemaVersion(17) == 18);
-  assert(nextConfigSchemaVersion(18) == 0);
+  assert(nextConfigSchemaVersion(18) == 19);
+  assert(nextConfigSchemaVersion(19) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -2175,6 +2176,9 @@ int main() {
     assert(matchPowerPreset(shippedPower) == 1);
     const DeskSettings shippedDesk = {3, 800};
     assert(matchDeskPreset(shippedDesk) == 1);
+    // The reminder intervals a migration fills are Regular. A new cube's
+    // hydration pre-fill (HYDRATION_FIRST_BOOT_MINUTES) departs from them until
+    // the named rhythms are re-staggered around it.
     assert(matchReminderCadence(LIFE_SUPPORT_DEFAULT_MINUTES) == 1);
 
     // One field moved by hand is Custom, not the nearest neighbour. The page
@@ -3273,6 +3277,123 @@ int main() {
     assert(lifeSupportShowMs(0) == lifeSupportShowMs(LIFE_SHOW_MIN_SECONDS));
     assert(lifeSupportShowMs(9999) == lifeSupportShowMs(LIFE_SHOW_MAX_SECONDS));
     assert(lifeSupportShowMs(LIFE_SHOW_MAX_SECONDS) <= 61000UL);
+  }
+
+  // Schema 19: the release's settings, stored before anything reads them.
+  {
+    // First boot: every field exactly as the cube behaved without it.
+    const Schema19Settings fresh = schema19FirstBoot();
+    assert(fresh.wifiSsid3[0] == '\0' && fresh.wifiPassword3[0] == '\0');
+    assert(fresh.wifiSsid4[0] == '\0' && fresh.wifiPassword4[0] == '\0');
+    assert(fresh.networkJoinOrder == NETWORK_ORDER_BY_SLOT);
+    assert(fresh.lastJoinedNetwork == 0);
+    assert(fresh.clockFormat == CLOCK_FORMAT_24H);
+    assert(fresh.dateOrder == DATE_ORDER_DAY_MONTH);
+    assert(fresh.weekStart == WEEK_START_MONDAY);
+    assert(!fresh.quietHoursEnabled);
+    assert(fresh.quietStartMinute == 22 * 60);
+    assert(fresh.quietEndMinute == 7 * 60);
+    assert(!fresh.insistentFinish);
+    assert(!fresh.largerText);
+    assert(fresh.travelQuiet);
+    assert(!fresh.remindOutsideSessions);
+    assert(fresh.workdayStartMinute == 9 * 60);
+    assert(fresh.workdayEndMinute == 17 * 60 + 30);
+    assert(fresh.screenBreakShowSeconds == 10);
+    // The defaults are themselves valid: validating them changes nothing.
+    Schema19Settings checked = fresh;
+    validateSchema19(checked);
+    assert(memcmp(&checked, &fresh, sizeof(fresh)) == 0);
+
+    // A new cube's hydration pre-fill is thirty minutes; the table every
+    // migration fills from is not moved, so an upgrade keeps the owner's.
+    assert(HYDRATION_FIRST_BOOT_MINUTES == 30);
+    assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
+               LifeSupportKind::Hydration)] == 60);
+    assert(HYDRATION_FIRST_BOOT_MINUTES <= LIFE_SUPPORT_MAX_MINUTES);
+
+    // Migrating a schema-18 configuration: everything the first-boot value,
+    // except what the schema-18 record already said.
+    const Schema19Settings plain = schema19FromSchema18(false, 10);
+    assert(memcmp(&plain, &fresh, sizeof(fresh)) == 0);
+    const Schema19Settings large = schema19FromSchema18(true, 10);
+    assert(large.largerText);
+    assert(large.travelQuiet && !large.quietHoursEnabled &&
+           !large.insistentFinish && !large.remindOutsideSessions);
+    // The screen break keeps the length every reminder had, held to its range.
+    assert(schema19FromSchema18(false, 25).screenBreakShowSeconds == 25);
+    assert(schema19FromSchema18(false, 3).screenBreakShowSeconds == 3);
+    assert(schema19FromSchema18(false, 60).screenBreakShowSeconds == 60);
+    assert(schema19FromSchema18(false, 0).screenBreakShowSeconds == 3);
+    assert(schema19FromSchema18(false, 9999).screenBreakShowSeconds == 60);
+    // Whatever the bytes past the schema-18 prefix held, the migration step
+    // replaces them whole, so a stale or erased tail cannot leak through.
+    Schema19Settings stale;
+    memset(&stale, 0xFF, sizeof(stale));
+    stale = schema19FromSchema18(false, 10);
+    assert(memcmp(&stale, &fresh, sizeof(fresh)) == 0);
+
+    // Range checks. A corrupt record - every byte 0xFF, as erased flash reads -
+    // comes back with each field on its default and every string terminated.
+    Schema19Settings corrupt;
+    memset(&corrupt, 0xFF, sizeof(corrupt));
+    validateSchema19(corrupt);
+    assert(strlen(corrupt.wifiSsid3) == sizeof(corrupt.wifiSsid3) - 1);
+    assert(strlen(corrupt.wifiPassword3) == sizeof(corrupt.wifiPassword3) - 1);
+    assert(strlen(corrupt.wifiSsid4) == sizeof(corrupt.wifiSsid4) - 1);
+    assert(strlen(corrupt.wifiPassword4) == sizeof(corrupt.wifiPassword4) - 1);
+    assert(corrupt.networkJoinOrder == NETWORK_ORDER_BY_SLOT);
+    assert(corrupt.lastJoinedNetwork == 0);
+    assert(corrupt.clockFormat == CLOCK_FORMAT_24H);
+    assert(corrupt.dateOrder == DATE_ORDER_DAY_MONTH);
+    assert(corrupt.weekStart == WEEK_START_MONDAY);
+    assert(corrupt.quietStartMinute == 22 * 60);
+    assert(corrupt.quietEndMinute == 7 * 60);
+    assert(corrupt.workdayStartMinute == 9 * 60);
+    assert(corrupt.workdayEndMinute == 17 * 60 + 30);
+    assert(corrupt.screenBreakShowSeconds == 60);
+
+    // Every legal value survives.
+    Schema19Settings chosen = fresh;
+    chosen.networkJoinOrder = NETWORK_ORDER_LAST_SUCCESS;
+    chosen.lastJoinedNetwork = 4;
+    chosen.clockFormat = CLOCK_FORMAT_12H;
+    chosen.dateOrder = DATE_ORDER_MONTH_DAY;
+    chosen.weekStart = WEEK_START_SUNDAY;
+    chosen.quietStartMinute = 0;
+    chosen.quietEndMinute = 23 * 60 + 59;
+    chosen.workdayStartMinute = 23 * 60 + 59;
+    chosen.workdayEndMinute = 0;
+    chosen.screenBreakShowSeconds = 20;
+    strcpy(chosen.wifiSsid4, "Office");
+    strcpy(chosen.wifiPassword4, "correct horse");
+    const Schema19Settings before = chosen;
+    validateSchema19(chosen);
+    assert(memcmp(&chosen, &before, sizeof(chosen)) == 0);
+    // And one past each edge does not.
+    chosen.lastJoinedNetwork = NETWORK_SLOTS + 1;
+    chosen.networkJoinOrder = 2;
+    chosen.quietStartMinute = 24 * 60;
+    chosen.workdayEndMinute = 24 * 60;
+    chosen.screenBreakShowSeconds = 2;
+    validateSchema19(chosen);
+    assert(chosen.lastJoinedNetwork == 0);
+    assert(chosen.networkJoinOrder == NETWORK_ORDER_BY_SLOT);
+    assert(chosen.quietStartMinute == 22 * 60);
+    assert(chosen.workdayEndMinute == 17 * 60 + 30);
+    assert(chosen.screenBreakShowSeconds == 3);
+    assert(validMinuteOfDay(0) && validMinuteOfDay(1439));
+    assert(!validMinuteOfDay(1440));
+
+    // The idle guard keeps off, and the 15, 30 and 45 minute presets.
+    assert(heldIdleGuardMinutes(0) == 0);
+    assert(heldIdleGuardMinutes(15) == 15);
+    assert(heldIdleGuardMinutes(30) == 30);
+    assert(heldIdleGuardMinutes(45) == 45);
+    assert(heldIdleGuardMinutes(90) == 90);
+    assert(heldIdleGuardMinutes(480) == 480);
+    assert(heldIdleGuardMinutes(1) == 15);
+    assert(heldIdleGuardMinutes(481) == 480);
   }
 
   // Moving the cube pauses the timer behind the menu rather than closing it.

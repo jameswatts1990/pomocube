@@ -84,7 +84,8 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    **Start again** clears the captures and returns to the first prompt. Use
    **Back** to revisit an earlier stage, or **Skip and use the
    standard layout** - offered above the captures, in the warning colour - when the
-   enclosure matches the reference mounting and manual calibration is
+   board is in the reference mounting (see [Mounting the board](#mounting-the-board))
+   and manual calibration is
    unavailable. Skipping leaves the sides on an assumed map, so it is worth
    coming back to the orientation panel in settings.
    While that panel is open the cube's own screen follows it: it names the
@@ -260,6 +261,26 @@ selected by resting that face on the desk. Resting on sides 1-4 leaves the
 screen upright and facing you; resting on side 5 leaves it horizontal and facing
 the ceiling, which is break mode. Side 6, the glass, is deliberately not a side:
 placing the cube screen-down matches nothing and pauses tracking.
+
+## Mounting the board
+
+The board sits behind the glass with its **USB-C edge towards side 4**, the
+wall below the glass, so the opposite edge faces side 2. That is the reference
+mounting the standard layout assumes.
+
+Calibration exists because of this step. The motion sensor is soldered to the
+board, so the cube can only tell which way the board is lying, not which
+numeral is printed on the face underneath it. Turn the board a quarter turn in
+the body and every wall moves along by one, so each side would start its neighbour's
+activity. Any mounting works once calibrated, because a capture stores what the
+sensor actually measured; only **Skip and use the standard layout** depends on
+the reference mounting, and even that map has not yet been confirmed on a
+board, so calibrate rather than skip if you can. The screen turns itself
+upright from gravity whatever the mounting, so upright text does not prove the
+sides are right.
+
+Fix the board so it cannot shift. If it moves in the body, or you rebuild the
+cube, calibrate again from **Sides**.
 
 ## Orientation calibration
 
@@ -542,6 +563,15 @@ current setting.
   certificates will come from the Mozilla root bundle compiled into each
   firmware release (kept current by updating the firmware), never from
   skipping verification, and it waits until that can be tested on a board.
+- **Desktop notices from the focus lock.** The cube makes no sound, so the
+  browser focus lock (set up from **Set up focus** on Today) is its second
+  channel. When the cube's phase changes to *Pomodoro complete* or *Break
+  over*, the lock raises one silent desktop notice - "Pomodoro complete:
+  *activity*" or "Break over" - and one for *Still on?*, which has a
+  ten-minute deadline. It is raised once per change, not on every check, and
+  never for the state the browser first finds the cube in. Turn it off with
+  **Tell me when a Pomodoro or a break is over** under More options in the
+  lock's settings; it is on by default.
 - **`POST /control`** with `action=pause|resume|end` and the control token (as
   `token=` or an `X-Pomo-Token` header) drives the timer from a phone shortcut
   or script. It answers **202** only for a command the glass will carry out,
@@ -570,7 +600,7 @@ shortened.
 | Reminder | Default interval | On the glass |
 | --- | --- | --- |
 | Stretch break | every 30 minutes | a figure reaching up, on orange |
-| Hydration break | every 60 minutes | a water drop, on blue |
+| Hydration break | every 30 minutes on a new cube (60 on one set up earlier) | a water drop, on blue |
 | Screen break | every 20 minutes | an eye, on jade |
 | Manual break | none — you set it | a bell, in your colour, under your name |
 
@@ -793,8 +823,9 @@ do not enable NVS encryption by default, so credentials are not protected
 against an attacker with physical flash access. Encrypted NVS would require a
 custom partition/security provisioning flow beyond this MVP.
 
-The dashboard polls `/live` every twenty seconds for what the cube is doing now,
-and refreshes its figures only when a timer starts or stops — the one moment
+The dashboard polls `/live` for what the cube is doing now — every five seconds
+while a timer runs (every second in a countdown's last minute), every twenty
+otherwise — and refreshes its figures only when a timer starts or stops — the one moment
 they change. It no longer reloads to do it: it fetches the page and swaps the
 live panel and the figures in place, so the scroll position, an open session
 card and the keyboard focus survive a pause or a finished Pomodoro. A failed
@@ -802,6 +833,12 @@ fetch falls back to a reload. That endpoint reads no storage and is the single
 authenticated route that does **not** defer deep sleep, so a dashboard left open
 in a tab cannot silently override the sleep setting the way every other page
 does.
+
+While the tab is hidden — another tab in front of it, or the window minimised —
+the dashboard stops asking altogether, so a tab left pinned all day does not
+keep the cube awake at its faster clock. When you come back to it, the timer
+face dims and says "Catching up with the cube." until the cube answers, which
+is usually at once.
 
 The local site uses PIN authentication, HttpOnly session cookies, and escaped
 activity names. Sessions are held in a four-slot ring, so a phone and a

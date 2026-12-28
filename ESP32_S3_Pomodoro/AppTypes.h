@@ -259,6 +259,11 @@ struct DeviceConfig {
   // reads a schema-16/17 blob back as this layout's prefix. uint32_t so the
   // struct grows and the layouts stay apart by size.
   uint32_t lifeSupportShowSeconds;
+  // ---- Schema 19: every setting this release adds, as one appended block
+  // (Schema19Settings in CoreLogic.h, where its defaults and range checks are
+  // host-tested). ConfigStore reads a schema-18 blob back as this layout's
+  // prefix. Stored only: nothing reads these until the batch that owns each.
+  Schema19Settings s19;
 };
 
 // The bridge between the stored record and the named groups in CoreLogic.h.

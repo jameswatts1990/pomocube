@@ -34,8 +34,8 @@ Espressif's modem-sleep figures for the S3 fall again from 160 to 80 MHz.
 Nothing the cube does unattended - one repaint a second, an IMU read every
 40 ms, a battery sample - needs more, so it runs at 80 MHz and goes back to
 160 MHz while a finger is on the glass and for 8 seconds after, for 12 seconds
-after any web request (longer than the dashboard's five-second poll, so an open
-tab holds it), and whenever the radio is listening continuously: the setup
+after any web request (longer than the dashboard's five-second poll, so a
+visible tab holds it; a hidden one stops polling and lets it drop), and whenever the radio is listening continuously: the setup
 access point, a scan, or an association. The main loop also yields 10 ms
 between passes instead of 2 ms unless a finger is down or the backlight is
 fading, which cuts the passes from about four hundred a second to under a

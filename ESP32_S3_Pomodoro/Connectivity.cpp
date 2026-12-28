@@ -2387,6 +2387,15 @@ void Connectivity::handleDashboard() {
   // changes: five seconds while a timer runs, because a panel this large still
   // counting after the timer has ended is the one failure worth spending a
   // request on, and the original twenty when there is nothing counting.
+  //
+  // Neither cadence runs while the tab is hidden. Every request holds the cube
+  // at 160 MHz for twelve seconds (HARDWARE_NOTES), so a pinned tab polling
+  // all day keeps it at its high clock all day for a page nobody is reading.
+  // Hiding the tab stops the schedule and the local count; showing it polls at
+  // once, and until that poll answers the face is marked stale, because the
+  // figure it holds is however old the hiding made it. The tab's title goes
+  // back to the page's own while hidden for the same reason: a countdown in
+  // the title that nothing reconciles would miss a pause or a finish.
   body += "<script>(function(){"
           "const el=function(id){return document.getElementById(id);};"
           // Bound again after a swap, which replaces the nodes they name.
@@ -2398,7 +2407,7 @@ void Connectivity::handleDashboard() {
           // Seeded with the object the panel above was built from, so the clock
           // is already ticking rather than holding its first value until the
           // first poll lands.
-          "let state=" + scriptJson(liveJson()) + ",last=null,stale=false;"
+          "let state=" + scriptJson(liveJson()) + ",last=null,stale=false,timer=0,busy=false;"
           "const ORBIT=" + String(static_cast<uint32_t>(T_ORBIT_PIP_DEGREES)) + ";"
           "function pad(n){return (n<10?'0':'')+n;}"
           // timerDigitsText(), in the browser. The one place that rule is
@@ -2421,11 +2430,12 @@ void Connectivity::handleDashboard() {
           // at the granularity of the words - about once a minute - rather than
           // once for every second the digits step.
           "function set(node,text){if(node&&node.textContent!==text)node.textContent=text;}"
-          // The tab carries the timer too, so a dashboard left in a background
-          // tab still says how long is left - and says Done when a Pomodoro
-          // finishes, which is the moment the glass is easiest to miss. A page
-          // served over plain http is not a secure context, so the browser
-          // offers it no notifications; the title is what it has.
+          // The tab carries the timer too, so a dashboard in a tab beside the
+          // one being read still says how long is left - and says Done when a
+          // Pomodoro finishes, which is the moment the glass is easiest to
+          // miss. A page served over plain http is not a secure context, so the
+          // browser offers it no notifications; the title is what it has. A
+          // hidden tab gives it up, along with the polls that kept it true.
           "const base=document.title;"
           "function title(s){let t=base;"
           "if(s.phase==='complete')t='Done \\u00b7 '+s.name;"
@@ -2478,21 +2488,38 @@ void Connectivity::handleDashboard() {
           "function advance(){if(stale||!state||!state.timing)return;"
           "state.seconds=state.target>0?Math.max(0,state.seconds-1):state.seconds+1;"
           "paint();}"
-          "async function poll(){try{const r=await fetch('/live',{cache:'no-store'});"
+          "function hidden(){return document.visibilityState==='hidden';}"
+          // The only way a poll is scheduled, so a hidden tab schedules none.
+          "function later(ms){clearTimeout(timer);timer=hidden()?0:setTimeout(poll,ms);}"
+          // Stale without the lost-contact complaint: nothing has failed, the
+          // figure is only old. Cleared by the next poll that answers.
+          "function rest(){stale=true;if(document.title!==base)document.title=base;"
+          "if(strip){set(strip,'Catching up with the cube.');strip.className='cal-live';return;}"
+          "panel.classList.add('stale');set(hint,'Catching up with the cube.');}"
+          "async function poll(){busy=true;try{const r=await fetch('/live',{cache:'no-store'});"
           // A lapsed session must not be reported as an idle cube.
-          "if(r.status===401){halt('Signed out. Reload to sign in again.');return;}"
+          "if(r.status===401){busy=false;halt('Signed out. Reload to sign in again.');return;}"
           "if(!r.ok)throw 0;const s=await r.json();"
           // face is in the key because the two forms of this element are chosen
           // server-side: the panel appearing or leaving is a different page.
           "const key=s.session+'|'+s.timing+'|'+s.face+'|'+s.name;"
           "const swap=last!==null&&last!==key,faceSwap=swap&&state&&state.face!==s.face;"
-          "last=key;state=s;stale=false;"
+          "last=key;state=s;"
           "if(swap)await refresh(faceSwap);"
-          "if(panel)panel.classList.remove('stale');paint();"
+          // An answer that lands after the tab was hidden is already old by the
+          // time anyone sees it, so it leaves the face stale for the next one.
+          "if(hidden())rest();"
+          "else{stale=false;if(panel)panel.classList.remove('stale');paint();}"
           "}catch(e){halt('Lost contact with the cube. Reload to try again.');}"
           // Every second through a countdown's last minute, so the tab says Done
           // when the glass does rather than up to five seconds after it.
-          "setTimeout(poll,state&&state.timing?(state.countdown&&state.seconds<=60?1000:5000):20000);}"
+          "busy=false;"
+          "later(state&&state.timing?(state.countdown&&state.seconds<=60?1000:5000):20000);}"
+          // A poll still in flight when the tab returns schedules the next one
+          // itself, so returning starts one only when none is running.
+          "document.addEventListener('visibilitychange',function(){"
+          "if(hidden()){clearTimeout(timer);timer=0;rest();}"
+          "else if(!busy){clearTimeout(timer);poll();}});"
           // Scrolling is the way out of the dim, and now the main one: hover is
           // not, deliberately, so this is what has to carry it. Turning to the
           // history means scrolling to it, and by the time the panel has left
@@ -2517,7 +2544,7 @@ void Connectivity::handleDashboard() {
           "if(step!==faded){faded=step;dim.style.setProperty('--dim-fade',step);}}"
           "addEventListener('scroll',shade,{passive:true});shade();"
           "setInterval(advance,1000);paint();"
-          "setTimeout(poll,panel?5000:20000);})();</script></main>";
+          "if(hidden())rest();else later(panel?5000:20000);})();</script></main>";
   sendPage(200, "Dashboard", body,
                                       liveFace ? String("live-focus") : String());
 }
@@ -7486,7 +7513,9 @@ void Connectivity::handleFocus() {
   body += "<main><div class='page-intro'>"
           "<h1>Quiet the distractions.</h1><p class='lede'>While a work timer "
           "runs, your computer and phone hold back distracting sites and "
-          "notifications. Breaks and pauses let them back.</p></div>";
+          "notifications. Breaks and pauses let them back. On a computer, the "
+          "focus lock also tells you when a Pomodoro is complete or a break "
+          "is over.</p></div>";
   body += "<section class='focus-setup'><h2>1. Copy your link</h2>"
           "<label>Focus link<input id='focus-url' readonly value='http://";
   body += hostname_;

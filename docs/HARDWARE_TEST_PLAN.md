@@ -123,6 +123,31 @@ new cube", on an empty cube).
 design (the partition moved; DEVELOPMENT.md, "Moving to this layout erases
 history once"). That is not a failure; import the JSON export afterwards.
 
+### 1.1a Schema 18 to 19 keeps settings and history
+
+*Do.* Start from a cube on 0.15.0 (config schema 18) that has been in use: at
+least a week of history, a renamed side with its own colour, a second network
+saved, **Large names** on, **Show each reminder for** set to something other
+than 10 seconds, and the idle guard on a value other than 90 minutes. Export
+the JSON history first. Flash this build over it with **Erase device unticked**,
+as in 1.1, and watch the serial log through the first boot. Then restart the
+cube once more.
+
+*Expect.* The first boot logs `(config schema 19)` and `[config] migrated
+schema 18 -> 19`; the second boot logs no migration line. No `unsupported
+schema … starting first-time setup`. The cube joins its saved network without
+the setup network, a signed-in browser stays signed in, and the PIN is
+unchanged. History, the dashboard figures, the sides and their colours, the
+second network, Large names, the reminder length, the reminder intervals
+(hydration included) and the idle guard all read as before. The clock still
+draws 24-hour, and nothing new appears on the glass or in Settings: schema 19
+only stores its fields. A JSON export afterwards matches the one taken before,
+session for session.
+
+*If not.* Stop. Do not erase. Keep the full boot log and the export, and note
+which item changed. A configuration that came back on factory defaults means
+the stored 712-byte layout was not recognised.
+
 ### 1.2 A power cut mid-session is recovered
 
 *Do.* Start a session and let a timer run for at least three minutes. Remove
@@ -483,6 +508,27 @@ a day it is still reachable, or it reconnects on its own.
 *If not.* Note what you saw and, for the day, when it dropped and whether it
 came back.
 
+### 3.10a A hidden dashboard tab (measurement M6)
+
+*Do.* Power the cube from the cell with a multimeter in series (or from a USB
+power meter with the cell removed, so nothing is charging). Start a long
+Pomodoro, wait for `[power] cpu 160 -> 80 MHz`, and read the average current
+over two minutes with **no** browser tab open on the cube. Then open the
+dashboard in a desktop browser, switch to another tab in the same window, wait
+for the `[power]` line again, and read two minutes more. Repeat with the
+dashboard tab visible, for comparison. Last, switch back to the hidden tab.
+
+*Expect.* With the tab hidden the log falls back to 80 MHz within about twelve
+seconds of switching away and stays there, and the current matches the no-tab
+reading to within the meter's noise. With the tab visible it stays at 160 MHz
+and draws more. On switching back, the face is dimmed and says "Catching up
+with the cube." for no more than a moment, then shows the cube's own figure -
+not the one it held when it was hidden.
+
+*If not.* Note the three currents, whether the `[power]` line came back while
+hidden, and the browser and version: a browser that reports a background tab
+as visible keeps polling, which is a browser finding, not a firmware one.
+
 ### 3.11 The battery critical line and the 60 s hold (measurement M5)
 
 The figures here rest on generic cell behaviour, not on Waveshare's
@@ -538,8 +584,10 @@ window and the 4100 mV floor in `CoreLogic.h` are what to tune.
 
 ### 4.1 Calibration, colour and rotation
 
-*Do.* Run the face calibration in the web app and check the result; look at
-the glass on all four walls; check colours against the web app.
+*Do.* Mount the board with its USB-C edge towards side 4, as
+`USER_GUIDE.md` (Mounting the board) tells owners to. Run the face calibration
+in the web app and check the result; look at the glass on all four walls;
+check colours against the web app.
 
 *Expect.* The summary reads `1 left`, `2 above`, `3 right`, `4 below`,
 `5 base` against the printed inserts. The mirrored calibration screen shows
@@ -548,7 +596,11 @@ nothing is clipped by the bezel. Text is upright on every wall. Colours match
 (no red and blue swapped), and touches land where the finger is, including
 near the rim.
 
-*If not.* Note the side, the screen, and a photo if you can.
+*If not.* Note the side, the screen, and a photo if you can. If the summary
+disagrees with the printed inserts in that mounting, either the USB-C edge is
+not the panel's bottom or the IMU's Y axis runs the other way (see
+`defaultSideAxis()` in `CoreLogic.h`); record which, so the mounting note and
+the standard layout can be corrected together.
 
 ### 4.2 The completion face: cycle dots and "Complete" (measurement M4)
 
@@ -1146,6 +1198,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M7 | Average current in each state, and the rows of the power table it gives | A meter (5.6) | HARDWARE_NOTES "Where the current goes", the hidden-tab cost (A03) |
 | M8 | Touch wakes out of fifty, in the body, and the night | The glass and the serial log (5.7) | Whether **Sleep now** can be a real off (A47) |
 | M9 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
+| M6 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 
 ---
 
@@ -1189,6 +1242,7 @@ Part 3. Timing, power and network
 3.8 Still on? / Keep:             ...
 3.9 Pages complete:               ...
 3.10 80 MHz / a day associated:   ...
+3.10a Hidden tab current:         ...  (none ... mA, hidden ... mA, visible ... mA)
 3.11 Battery close:               ...  (browned out first: yes/no)
 
 Part 4. The glass
