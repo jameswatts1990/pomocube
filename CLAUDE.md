@@ -124,11 +124,12 @@ python tests/release_metadata_test.py # version/manifest agreement
 python scripts/check_layout.py        # every drawn string fits the circle
 python scripts/check_theme.py         # light and dark are both complete
 python scripts/check_web_shell.py     # pages stream, the sheet stays cached
+python scripts/check_tokens.py        # spacing and type stay on the scale
 python scripts/check_partitions.py    # app slots match the huge_app limit
 python scripts/verify_gfxfont.py ESP32_S3_Pomodoro/FontNunitoBold24pt.h ""
 ```
 
-`scripts/verify_all.ps1` (or `scripts/verify_all.sh`) runs all seven, checking
+`scripts/verify_all.ps1` (or `scripts/verify_all.sh`) runs all eight, checking
 every generated font header as CI does, and prints one summary.
 
 Then compile with Arduino CLI, ESP32 core 3.3.11, GFX Library for Arduino 1.6.7,

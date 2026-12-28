@@ -43,6 +43,11 @@ jobs:
       # String operator+ chain feeding a send, a shell reserve gone short.
       - name: Check the web shell
         run: python scripts/check_web_shell.py
+      # One scale for space and type (DESIGN.md 1a). A margin or a font size
+      # one step off is invisible in review and only shows when two cards sit
+      # side by side, so it fails here instead.
+      - name: Check the spacing and type scale
+        run: python scripts/check_tokens.py
       # A generated font header whose glyph sizes do not add up to its bitmap
       # array renders as noise from the first mismatched glyph onwards.
       - name: Check the generated font headers

@@ -649,6 +649,10 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   text role on every ground in both appearances (4.5:1 body, 3:1 large), rejects any rule that hardcodes its text
   colour on a ground that moves, and checks the device and browser values for a
   shared token still describe one colour.
+- `python scripts/check_tokens.py` fails any margin, padding, gap or font size
+  in the device stylesheet or the installer that is not a step of the scale in
+  `docs/DESIGN.md` 1a, so a value one step off cannot slip in unnoticed.
+  clamp() display type, `em` sizes and fractions of the live face are exempt.
 - `python scripts/check_partitions.py` checks that `partitions.csv` is well
   formed and that its app slots equal the Huge APP limit builds are checked
   against. After a build, `--bin build/ESP32_S3_Pomodoro.ino.bin` also fails if
