@@ -1013,9 +1013,11 @@ change. Not run on a board.
   from below, and a paused timer's empty space near End.
 
 **Next, in order.**
-1. Flash 0.11.0 to a board and run the five batches' "needs a board" lists.
-   First the alias resolving, the SNTP callback, and the heap with the longer
-   help page.
+1. Flash the release to a board and work through `HARDWARE_TEST_PLAN.md`,
+   which gathers the five batches' "needs a board" lists, the "Needs a
+   physical board" section and the README's hardware checks into one ordered
+   checklist with a results template. First the alias resolving, the SNTP
+   callback, and the heap with the longer help page.
 2. Settle the USB mode flag against the schematic (above).
 3. Left over: the daily index (item 14, after the scan has been timed on a
    board); the installer URL placeholder (item 7, needs the GitHub Pages
