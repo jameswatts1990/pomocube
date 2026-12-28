@@ -1281,7 +1281,7 @@ String HistoryStore::csvEscape(const String& text) {
 }
 
 // Version 3 of the export, built for the person the CSV is actually for: an
-// accountant with a spreadsheet (item 4 of USER_JOURNEY_REVIEW_2.md).
+// accountant with a spreadsheet (item 4 of the second user-journey review).
 //
 // - One column to sum. duration_* hold tracked time only. A session row's wall
 //   time, pauses and idle inside it, has its own column, so SUM(duration_hours)

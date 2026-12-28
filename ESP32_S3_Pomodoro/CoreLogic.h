@@ -2599,7 +2599,7 @@ struct PowerSettings {
 struct PowerPreset {
   const char* name;
   // What it does on the desk, never what it yields. The backlight is around
-  // 8 mA of a ~115 mA budget (README, "Where the current goes"), and the cube's
+  // 8 mA of a ~115 mA budget (docs/HARDWARE_NOTES.md, "Where the current goes"), and the cube's
   // own time-remaining figure is a measured slope that takes twenty minutes to
   // notice a change - so a preset quoting hours would be quoting the load it
   // had just replaced.
@@ -2775,7 +2775,7 @@ constexpr bool presetChosen(long posted, long rendered, uint8_t count) {
 }
 
 // ---------------------------------------------------------------------------
-// History records and the export (batch B of USER_JOURNEY_REVIEW_2.md)
+// History records and the export (batch B of the second user-journey review)
 // ---------------------------------------------------------------------------
 
 // Version 3 of the history line. It adds the record's UTC offset ("tz", in

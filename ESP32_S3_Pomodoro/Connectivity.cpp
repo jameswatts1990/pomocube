@@ -1203,7 +1203,7 @@ String Connectivity::navigation(const String& path) {
 // Inlined, a page was one String holding the whole ~29 KB sheet plus its own
 // body, and assembling it needed a contiguous block of about 45 KB while the
 // body, a full copy of the body, and the old buffer were all still live. This
-// board reports no PSRAM (README), so that block comes out of internal SRAM
+// board reports no PSRAM (docs/DEVELOPMENT.md), so that block comes out of internal SRAM
 // with 57,600 B already gone to the canvas. Settings and Help were the two
 // bodies large enough to lose that bet.
 //
@@ -3808,7 +3808,7 @@ void Connectivity::handleConfig() {
                            POWER_PRESETS[index].effect};
   }
   // No runtime figure anywhere in this group, and that is not modesty. The
-  // backlight is a small share of a budget the radio dominates (README), and
+  // backlight is a small share of a budget the radio dominates (docs/HARDWARE_NOTES.md), and
   // the cube's own estimate is a measured slope that takes twenty minutes to
   // notice a change - so an hours figure printed beside a choice would be
   // quoting the load it had just replaced.
@@ -5175,7 +5175,7 @@ String Connectivity::helpCube() const {
   // The four walls as the flared trapezoids a box shows when it is looked at
   // square on. That projection rather than an isometric one because the
   // numbering is DEFINED from this pose - glass forward, interface upright
-  // (README, side numbering) - and an isometric cube hides two of the four
+  // (docs/USER_GUIDE.md, side numbering) - and an isometric cube hides two of the four
   // faces the figure exists to name.
   static const char* WALL[4] = {
       "M14 14 L14 246 L68 192 L68 68 Z",      // 1, the wall on your left

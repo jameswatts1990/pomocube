@@ -12,8 +12,8 @@ web/flash/firmware/
 # Python
 __pycache__/
 
-# Claude Code's local state: worktrees, session settings. CLAUDE.md, DESIGN.md
-# and PRODUCT_GUIDELINES.md are tracked, so a fresh clone - a cloud session
+# Claude Code's local state: worktrees, session settings. CLAUDE.md and the
+# spec and design rules in docs/ are tracked, so a fresh clone - a cloud session
 # included - has the working guide, the design rules and the product spec.
 .claude/
 tests/*.obj

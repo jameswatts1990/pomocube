@@ -1,9 +1,10 @@
 # CLAUDE.md
 
-Working guide for the Smart Pomodoro Cube firmware. `PRODUCT_GUIDELINES.md` is
-the authority on *what* the product does; this file records *how* work on it is
-done, and `DESIGN.md` records how it should look and read. Where they disagree,
-`PRODUCT_GUIDELINES.md` wins on behaviour and `DESIGN.md` wins on presentation.
+Working guide for the Smart Pomodoro Cube firmware. `docs/PRODUCT_GUIDELINES.md`
+is the authority on *what* the product does; this file records *how* work on it
+is done, and `docs/DESIGN.md` records how it should look and read. Where they
+disagree, `PRODUCT_GUIDELINES.md` wins on behaviour and `DESIGN.md` wins on
+presentation. Wherever a code comment cites "DESIGN.md N", it means `docs/DESIGN.md`.
 
 ## What this is
 
@@ -24,7 +25,10 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
   - `CoreLogic.h` — hardware-independent logic, shared with the host tests
   - `Theme.h` — the palette and geometry, shared with the web surfaces
   - `Font*.h` — generated GFXfont headers, never hand-edited
-- `web/flash/` — the browser installer
+- `web/flash/` — the browser installer and the printable box card
+- `web/focus-extension/` — the optional browser focus lock
+- `docs/` — the product spec, design rules, user guide, developer guide,
+  hardware notes and the bench test plan; `docs/images/` holds README screenshots
 - `scripts/` — font generation and verification, layout, theme and web-shell
   checks, release build
 - `tests/` — host C++ core-logic tests, release-metadata test
@@ -38,7 +42,7 @@ owner can open, edit, and flash it without a toolchain of their own.
 addresses, registers, wake capability, and the battery conversion formula are
 looked up, not guessed. Never invent unsupported hardware behaviour; if
 something cannot be done reliably, document the limitation and implement the
-safest fallback (see the deep-sleep note in the README).
+safest fallback (see the deep-sleep note in `docs/HARDWARE_NOTES.md`).
 
 **Logic that can be tested off-hardware lives in `CoreLogic.h`.** Anything
 pure — elapsed-time arithmetic, progress, rotation mapping, safe-area chords,
@@ -55,7 +59,7 @@ serial log stays clean. Hence `scripts/check_layout.py`,
 `scripts/verify_gfxfont.py` and `scripts/check_web_shell.py` run on every push.
 
 **Explicit states, not scattered booleans.** The device state machine is the one
-in `PRODUCT_GUIDELINES.md`; new behaviour is a state or a transition, not
+in `docs/PRODUCT_GUIDELINES.md`; new behaviour is a state or a transition, not
 another flag consulted from three places.
 
 **Never block the main loop.** No `delay()` in normal operation, no blocking
@@ -103,7 +107,7 @@ adding it there too.
 
 **Keep the three surfaces in step.** A change to the palette, a side colour, or
 a piece of copy is made in `Theme.h` *and* both web surfaces, or it is a
-regression. See `DESIGN.md`.
+regression. See `docs/DESIGN.md`.
 
 **Stage work rather than replacing working code with placeholders.** If a change
 is too large to validate in one pass, land a compile-ready milestone, say which
@@ -134,9 +138,19 @@ claimed.
 
 ## Documentation
 
-- Behaviour change → `PRODUCT_GUIDELINES.md`
-- Look, copy, palette, type, geometry → `DESIGN.md`
-- Setup, calibration, upload, first use, limitations → `README.md`
+The README is for owners, not developers: keep it short and limited to what
+the cube does, what it needs, getting it set up, and troubleshooting. Detail
+goes in `docs/`.
+
+- Behaviour change → `docs/PRODUCT_GUIDELINES.md`
+- Look, copy, palette, type, geometry → `docs/DESIGN.md`
+- Getting started, hardware needed, troubleshooting → `README.md`
+- Everyday use in full - settings, gestures, reminders, history, exports →
+  `docs/USER_GUIDE.md`
+- Building from source, board settings, tests, releases, migrations →
+  `docs/DEVELOPMENT.md`
+- Power, battery, deep sleep and other board research → `docs/HARDWARE_NOTES.md`
+- Anything still needing a physical board → `docs/HARDWARE_TEST_PLAN.md`
 - Anything the owner has to learn to use the cube - a gesture, a screen, a side,
   a reminder → the `/help` page in `Connectivity.cpp`, as well as the file above
 
