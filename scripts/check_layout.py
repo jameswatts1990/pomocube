@@ -88,6 +88,8 @@ SAMPLES = {
     # against the other would fail a line that fits on a screen that never
     # draws it. "Light" is the wider of the pair at 38 px against 34.
     "appearanceValue": "Light",
+    # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
+    "sleepHoldDigits": "3",
     # The menu's action hint, at its widest wording.
     "menuHint": "Tap twice: restart",
     "status": "100%  Setup AP",

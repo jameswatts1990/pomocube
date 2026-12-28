@@ -298,6 +298,20 @@ class AppController {
   // Cleared on every scroll and on every entry to the menu, so an arm cannot
   // outlive the moment it was made.
   uint8_t menuArmedItem_ = 0xFF;
+  // Hold to sleep. When the long press opened the menu, and whether that same
+  // finger may still carry on into the sleep timer: set on the opening, and
+  // cleared for good by its lift, by travel, by a turn, or by a refusal - a
+  // hold that has once stopped counting never starts again.
+  uint32_t menuOpenedAt_ = 0;
+  bool menuHoldLive_ = false;
+  // The finger has left a full ring, and the cube is waiting out
+  // SLEEP_HOLD_SETTLE_MS before asking enterDeepSleep() to arm the wake line.
+  bool sleepHoldLifted_ = false;
+  uint32_t sleepHoldLiftedAt_ = 0;
+  // The step of the sweep the frame on the glass shows, in the manner of
+  // shownOfferSide_: compared rather than timed, so a repaint is asked for
+  // only when the ring has something new to fill.
+  uint8_t shownSleepHoldKey_ = 0xFF;
   uint8_t onboardingPage_ = 0;
   // Set once the network page has handed over to the PIN page on its own, so
   // Back stays usable afterwards. See the note at the test in loop().
@@ -414,6 +428,18 @@ class AppController {
   // P2 and A5: the menu lets go after a minute untouched. See
   // menuTimeoutAction().
   void updateMenuTimeout(uint32_t now);
+  // Hold to sleep: carries the menu's opening hold on into SleepHold, and
+  // answers the lift. See SleepHold in AppTypes.h.
+  void updateSleepHold(uint32_t now);
+  // Sleep from the menu, by its entry or by the hold: one path, so both run
+  // the same refusals and the same fallback when the wake line will not arm.
+  void sleepFromMenu(uint32_t now);
+  // The menu or its sleep timer: the two states that are the device menu as
+  // far as everything outside them is concerned.
+  bool menuOnGlass() const {
+    return state_ == DeviceState::DeviceMenu ||
+           state_ == DeviceState::SleepHold;
+  }
   void updateIdleGuard(uint32_t now);
   // answered: End was pressed. Unanswered, the record is marked unconfirmed.
   void closeIdleTimer(uint32_t now, bool answered);
@@ -641,6 +667,7 @@ class AppController {
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy,
                            uint16_t colour);
   void renderMenu();
+  void renderSleepHold(uint32_t now);
   void renderSleeping();
   void renderCalibration();
   void activateMenuItem(uint32_t now);

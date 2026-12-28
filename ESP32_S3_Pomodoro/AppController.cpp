@@ -401,6 +401,7 @@ const char* AppController::stateName() const {
     case DeviceState::LifeSupportReminder: return "life-support reminder";
     case DeviceState::IdleGuardPrompt: return "idle guard";
     case DeviceState::DeviceMenu: return "device menu";
+    case DeviceState::SleepHold: return "sleep hold";
     case DeviceState::DimStandby: return "dim standby";
     case DeviceState::ScreenOff: return "screen off";
     case DeviceState::DeepSleep: return "deep sleep";
@@ -594,7 +595,7 @@ const ActivityConfig* AppController::activityForSide(uint8_t side) const {
 // the long-press branch in handleTouch() collapses a glance before it opens the
 // menu, precisely so this resolution stays one hop deep.
 DeviceState AppController::effectiveState() const {
-  if (state_ == DeviceState::DeviceMenu) return menuReturnState_;
+  if (menuOnGlass()) return menuReturnState_;
   if (state_ == DeviceState::TimerGlance) return glanceReturnState_;
   if (state_ == DeviceState::EndSessionConfirmation) {
     return endConfirmReturnState_;
@@ -610,7 +611,7 @@ DeviceState AppController::effectiveState() const {
 }
 
 bool AppController::standingOverTimer() const {
-  return state_ == DeviceState::DeviceMenu ||
+  return menuOnGlass() ||
          state_ == DeviceState::TimerGlance ||
          state_ == DeviceState::EndSessionConfirmation ||
          state_ == DeviceState::LifeSupportReminder ||
@@ -1242,7 +1243,7 @@ void AppController::closeEmptyTurnSession(uint32_t now) {
 // verb wakes it the way a touch does.
 RemoteGlass AppController::remoteGlass() const {
   RemoteGlass glass;
-  glass.menuOpen = state_ == DeviceState::DeviceMenu;
+  glass.menuOpen = menuOnGlass();
   glass.asking = state_ == DeviceState::EndSessionConfirmation ||
                  state_ == DeviceState::IdleGuardPrompt;
   glass.sessionActive = focusSessionActive_;
@@ -1619,7 +1620,7 @@ void AppController::updateOrientation(uint32_t now) {
         !(session_.valid && session_.established) &&
         turnStartedSessionAbandoned(sessionFromTurn_, sessionEstablishedAny_);
     const bool keepMenu =
-        motionKeepsMenu(state_ == DeviceState::DeviceMenu, liftCloses);
+        motionKeepsMenu(menuOnGlass(), liftCloses);
     // Collapse whichever face was standing over the timer, so the pause lands on
     // the timer rather than on the picture in front of it. Picking the cube up is
     // an answer to the timer, not to the clock or a question. The menu is the
@@ -2119,6 +2120,11 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     }
   }
 
+  // The sleep timer belongs to the finger that started it, which is still on
+  // the glass: nothing else can be pressed while it runs, and its lift is
+  // answered by updateSleepHold(), not here.
+  if (state_ == DeviceState::SleepHold) return;
+
   if (touch.gesture == TouchGesture::LongPress &&
       state_ == DeviceState::DeviceMenu) {
     changeState(menuReturnState_);
@@ -2160,6 +2166,11 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     menuItem_ = menuOpeningEntry(focusSessionActive_);
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
+    // The same finger may carry on into the sleep timer; updateSleepHold()
+    // watches it from here.
+    menuOpenedAt_ = now;
+    menuHoldLive_ = true;
+    sleepHoldLifted_ = false;
     changeState(DeviceState::DeviceMenu);
     return;
   }
@@ -2659,21 +2670,7 @@ void AppController::activateMenuItem(uint32_t now) {
       if (!config_->save()) menuMessage_ = "Not saved";
       break;
     case MENU_SLEEP:
-      if (!c.deepSleepEnabled) {
-        // Without this the default-off setting is no safeguard at all: the
-        // menu entry took the cube off the network regardless, and only a
-        // physical tap brings it back.
-        menuMessage_ = "Sleep disabled in settings";
-      } else if (activeTimer() || focusSessionActive_) {
-        menuMessage_ = "End session first";
-      } else {
-        changeState(DeviceState::DeepSleep);
-        render(now);
-        if (!hardware_->enterDeepSleep()) {
-          changeState(DeviceState::DeviceMenu);
-          menuMessage_ = "Touch wake unavailable";
-        }
-      }
+      sleepFromMenu(now);
       break;
     // Battery, Storage, WiFi password, Device PIN and About are readouts. menuDetail() is already showing them, so a
     // press has nothing left to do.
@@ -2837,7 +2834,7 @@ void AppController::updatePower(uint32_t now) {
   // power measure that a running timer SHOULD take, and this early return
   // holding it back is why a Pomodoro used to burn twenty-five minutes of
   // backlight at whatever the owner had set for reading it.
-  if (effectiveTimingState() || state_ == DeviceState::DeviceMenu ||
+  if (effectiveTimingState() || menuOnGlass() ||
       state_ == DeviceState::BootSetup ||
       state_ == DeviceState::Calibrating) return;
   // Only the idle clock moves to a state of its own to dim; a held timer and a
@@ -2885,6 +2882,112 @@ void AppController::updateMenuTimeout(uint32_t now) {
       menuMessage_ = "";
       changeState(menuReturnState_);
       return;
+  }
+}
+
+// Hold to sleep. The menu's opening long press is followed from here: past
+// SLEEP_HOLD_GRACE_MS still down, the menu becomes the sleep timer; in the
+// timer, a lift before the ring is full hands the menu back unchanged, travel
+// or a turn does the same at any point, and a lift from a full ring ends any
+// running session and sleeps.
+//
+// The sleep waits for the lift rather than for the ring to fill because
+// enterDeepSleep() refuses while the touch INT line is low, and a finger on
+// the glass holds it there - sleeping at the end of the sweep would answer
+// "Touch wake unavailable" every time.
+void AppController::updateSleepHold(uint32_t now) {
+  if (state_ == DeviceState::DeviceMenu) {
+    if (!menuHoldLive_) return;
+    if (!hardware_->longPressHeld()) {
+      menuHoldLive_ = false;
+      return;
+    }
+    if (sleepHoldPhase(now - menuOpenedAt_) == SleepHoldPhase::Grace) return;
+    menuHoldLive_ = false;
+    // Refused before the timer is shown rather than after it has run: three
+    // seconds of countdown that ends in "no" would be a promise broken. The
+    // owner is put on Sleep now, where the reason is about the right entry.
+    if (!config_->data().deepSleepEnabled) {
+      menuItem_ = MENU_SLEEP;
+      menuArmedItem_ = 0xFF;
+      menuMessage_ = "Sleep disabled in settings";
+      redraw_ = true;
+      return;
+    }
+    shownSleepHoldKey_ = 0xFF;
+    sleepHoldLifted_ = false;
+    changeState(DeviceState::SleepHold);
+    return;
+  }
+  if (state_ != DeviceState::SleepHold) {
+    menuHoldLive_ = false;
+    sleepHoldLifted_ = false;
+    return;
+  }
+
+  const uint32_t since = now - menuOpenedAt_;
+  if (sleepHoldLifted_) {
+    if (!elapsedMs(now, sleepHoldLiftedAt_, SLEEP_HOLD_SETTLE_MS)) return;
+    sleepHoldLifted_ = false;
+    menuItem_ = MENU_SLEEP;
+    menuArmedItem_ = 0xFF;
+    menuMessage_ = "";
+    // The hold is the confirmation End session asks two taps for: a held
+    // second and a half, then three seconds of a timer that said "Ends the
+    // session" the whole way round. Closed as the owner ending it, so the
+    // time already tracked is written exactly as End session would write it.
+    if (focusSessionActive_) {
+      endFocusSession(now);
+      menuReturnState_ = DeviceState::ClockStandby;
+    }
+    sleepFromMenu(now);
+    // A refusal - the wake line would not arm, or the setting was turned off
+    // from the browser mid-hold - lands on the menu with its reason under
+    // Sleep now, over the standby face if the session has just been closed.
+    if (state_ != DeviceState::DeepSleep &&
+        state_ != DeviceState::DeviceMenu) {
+      changeState(DeviceState::DeviceMenu);
+    }
+    return;
+  }
+  if (!hardware_->longPressHeld()) {
+    // A finger still on the glass that no longer counts has travelled or been
+    // turned under: that is a cancel at any point, full ring or not.
+    if (!hardware_->fingerOnGlass() &&
+        sleepHoldPhase(since) == SleepHoldPhase::Full) {
+      sleepHoldLifted_ = true;
+      sleepHoldLiftedAt_ = now;
+      return;
+    }
+    changeState(DeviceState::DeviceMenu);
+    return;
+  }
+  const uint8_t key = sleepHoldSteps(since);
+  if (key != shownSleepHoldKey_) {
+    shownSleepHoldKey_ = key;
+    redraw_ = true;
+  }
+}
+
+// Sleep now's own checks, shared by the entry and the hold.
+void AppController::sleepFromMenu(uint32_t now) {
+  const DeviceConfig& c = config_->data();
+  if (!c.deepSleepEnabled) {
+    // Without this the default-off setting is no safeguard at all: the menu
+    // entry took the cube off the network regardless, and only a physical tap
+    // brings it back.
+    menuMessage_ = "Sleep disabled in settings";
+    return;
+  }
+  if (activeTimer() || focusSessionActive_) {
+    menuMessage_ = "End session first";
+    return;
+  }
+  changeState(DeviceState::DeepSleep);
+  render(now);
+  if (!hardware_->enterDeepSleep()) {
+    changeState(DeviceState::DeviceMenu);
+    menuMessage_ = "Touch wake unavailable";
   }
 }
 
@@ -4705,6 +4808,64 @@ void AppController::renderBoot() {
   centred(config_->data().devicePin, 170, Text::Body, theme().text);
 }
 
+// The ring as a timer. Every segment drops its icon and returns to the track,
+// then fills clockwise from Sleep's at twelve, a third of a segment a step,
+// so the sweep starts where the entry it ends in sits.
+void AppController::renderSleepHold(uint32_t now) {
+  clear(theme().groundCalm);
+  Arduino_GFX* d = hardware_->display();
+  const uint16_t track = ground_ == T_INK ? T_TRACK_INK : T_TRACK;
+  const uint32_t since = sleepHoldLifted_
+                             ? SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS
+                             : now - menuOpenedAt_;
+  const uint8_t steps = sleepHoldSteps(since);
+  const float filled = static_cast<float>(steps) * MENU_ITEMS /
+                       static_cast<float>(SLEEP_HOLD_STEPS);
+  for (uint8_t i = 0; i < MENU_ITEMS; ++i) {
+    const float centre = i * T_MENU_SEGMENT_DEGREES;
+    const float start = centre - T_MENU_SEGMENT_DEGREES / 2.0f +
+                        T_MENU_SEGMENT_GAP_DEGREES + T_ARC_ZERO_OFFSET_DEGREES;
+    const float end = centre + T_MENU_SEGMENT_DEGREES / 2.0f -
+                      T_MENU_SEGMENT_GAP_DEGREES + T_ARC_ZERO_OFFSET_DEGREES;
+    const float part = filled - static_cast<float>(i);
+    if (part >= 1.0f) {
+      d->fillArc(T_CENTRE, T_CENTRE, T_MENU_RING_OUTER, T_MENU_RING_INNER,
+                 start, end, theme().text);
+      continue;
+    }
+    d->fillArc(T_CENTRE, T_CENTRE, T_MENU_RING_OUTER, T_MENU_RING_INNER,
+               start, end, track);
+    if (part > 0.0f) {
+      d->fillArc(T_CENTRE, T_CENTRE, T_MENU_RING_OUTER, T_MENU_RING_INNER,
+                 start, start + (end - start) * part, theme().text);
+    }
+  }
+
+  centred("Sleep now", 52, Text::Body, theme().text, T_SAFE_R_MENU);
+  if (sleepHoldPhase(since) != SleepHoldPhase::Full) {
+    // Named for check_layout.py, which measures the widest it can be.
+    const String sleepHoldDigits = String(sleepHoldSecondsLeft(since));
+    centred(sleepHoldDigits, 76, Text::Hero, theme().text, T_SAFE_R_MENU);
+    centred("Let go to cancel", 128, Text::Meta, theme().muted,
+            T_SAFE_R_MENU);
+    // The cost, stated for as long as the owner can still decline it.
+    if (focusSessionActive_) {
+      centred("Ends the session", 146, Text::Meta, theme().dangerText,
+              T_SAFE_R_MENU);
+    }
+    return;
+  }
+  drawMenuIcon(d, MENU_SLEEP, T_CENTRE, 94, theme().text, theme().groundCalm,
+               false);
+  centred("Let go to sleep", 128, Text::Meta, theme().text, T_SAFE_R_MENU);
+  // On its own line, as it was through the sweep: "Let go to end and sleep"
+  // is 182 px, and the row allows 178.
+  if (focusSessionActive_) {
+    centred("Ends the session", 146, Text::Meta, theme().dangerText,
+            T_SAFE_R_MENU);
+  }
+}
+
 void AppController::renderSleeping() {
   clear(theme().groundCalm);
   centredEyebrow("Resting", 96, theme().muted);
@@ -4762,6 +4923,7 @@ void AppController::render(uint32_t now) {
     case DeviceState::BreakComplete: renderBreakComplete(); break;
     case DeviceState::Calibrating: renderCalibration(); break;
     case DeviceState::DeviceMenu: renderMenu(); break;
+    case DeviceState::SleepHold: renderSleepHold(now); break;
     case DeviceState::DeepSleep: renderSleeping(); break;
   }
   // Every helper above draws into the back buffer, so the frame reaches the
@@ -4792,6 +4954,9 @@ void AppController::loop(uint32_t now) {
   TouchEvent touch = hardware_->pollTouch(now);
   handleTouch(touch, now);
   updateRepeat(now);
+  // After handleTouch(), which is where the long press opens the menu this
+  // carries on from.
+  updateSleepHold(now);
   updateSession(now, delta);
   // After updateSession(), which is what advances the four clocks and what can
   // move the glass to a completion screen on this pass - so a reminder falling

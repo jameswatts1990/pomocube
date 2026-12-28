@@ -308,6 +308,31 @@ standby instead.
 *If not.* Note how many of twenty woke it. If it does not wake, remove power
 to recover, and leave automatic deep sleep off.
 
+### 2.7a Hold to sleep (only after 2.7 has passed)
+
+Depends on touch wake, so only once 2.7 woke the cube every time.
+
+*Do.* With the serial console open and sleep turned on in Settings, hold the
+glass on standby. Keep holding through the menu opening and the ring filling,
+then let go. Wake it. Repeat with a session running, and check the history
+afterwards. Then try each way out early: let go at two seconds; slide the
+finger a centimetre once the ring is filling; with the ring half full, tip the
+cube onto another wall. Finally hold for a full ten seconds before letting go.
+
+*Expect.* The menu opens at about 0.7 s, the ring empties and starts filling at
+about 1.5 s, and is full at about 4.5 s; the cube sleeps a moment after the
+lift, never while the finger is still down. With a session running the face
+reads *Ends the session* throughout, and history shows that session ended at
+the moment of the lift. Each early way out leaves the menu as it was, and the
+session still running. The ten-second hold still sleeps on the lift - the
+controller kept reporting the finger the whole time. No
+`touch INT stuck low` line appears.
+
+*If not.* Note how long the finger was held, whether the ring stalled or
+jumped back to the menu mid-hold (the controller dropping a still finger, or
+resetting itself on its own long-press timer), and any *Touch wake
+unavailable* on the glass. Leave sleep turned off until it is understood.
+
 ---
 
 ## Part 3. Timing, power and the network

@@ -95,6 +95,7 @@ Implement explicit states rather than scattered Boolean flags:
 - Life-support reminder
 - Idle-guard prompt
 - Device menu
+- Sleep hold (the menu's opening hold, carried on into the sleep timer)
 - Dim standby
 - Screen off
 - Deep sleep
@@ -762,11 +763,46 @@ reaches them; there is no tap to reveal them. The menu closes after a minute
 without a touch, back to the screen it opened over (`menuTimeoutAction()`), so
 a cube walked away from does not keep a credential on the glass.
 
+### Hold to sleep
+
+The long press that opens the menu can carry on into sleep. Kept still past
+0.8 s more (`SLEEP_HOLD_GRACE_MS`, 1.5 s from first touch), the menu becomes the
+**sleep hold** state: every segment drops its icon and returns to the track, and
+the ring fills clockwise from Sleep now's segment at twelve over three seconds
+(`SLEEP_HOLD_SWEEP_MS`), with *Sleep now*, the seconds left and *Let go to
+cancel* in the middle.
+
+- **Let go before the ring is full**, slide the finger past the touch slop, or
+  turn the cube so the panel rotates under it, and the glass goes back to the
+  menu exactly as it was. Nothing has changed. A hold that has once stopped
+  counting never starts again; a new hold in the menu closes it as usual.
+- **Let go once it is full** and the cube sleeps. It sleeps on the lift, not when
+  the ring fills, because a finger on the glass holds the touch INT line low and
+  `enterDeepSleep()` refuses to arm the wake source while it is. The cube waits
+  `SLEEP_HOLD_SETTLE_MS` after the lift, without blocking, then takes the same
+  path as **Sleep now**, with the same refusals.
+- **A running session is ended first.** This is a third way to end a session,
+  beside **End session** and the swipe up, and it performs the same action: the
+  timer is closed and written to history as ended by the owner. The face says
+  *Ends the session* in the danger colour for the whole sweep, so the cost is on
+  the glass for as long as it can still be declined; the 1.5 s hold and the
+  three-second timer together are the confirmation **End session** asks two taps
+  for. Letting go early leaves the session running, untouched.
+- **Sleep turned off in Settings** stops it before the timer is shown: past the
+  grace the selection moves to **Sleep now** and its line reads *Sleep disabled
+  in settings*. A countdown that ended in a refusal would be a promise broken.
+- If the wake source will not arm at the last moment the menu comes back on
+  **Sleep now** with *Touch wake unavailable*, over the standby face if a
+  session was just closed.
+
 ## Power Behaviour
 
 - Never sleep while a timer is active. Sleep is the measure that ends the
   session's visibility altogether, and a cube that goes dark mid-Pomodoro has
-  stopped doing the one thing it was set going to do.
+  stopped doing the one thing it was set going to do. The one route from a
+  running timer to sleep is the owner's own hold to sleep, which ends the
+  session first (see *Hold to sleep*); the cube never sleeps with a timer still
+  open.
 - **Dim** while a timer is active, though. After 60 seconds untouched, fall to
   approximately 5% — enough to read the digits across a desk, and no more. A
   25-minute Pomodoro is 24 minutes of a screen nobody is looking at, and on a

@@ -4991,7 +4991,7 @@ String gBand(int top, int depth, bool ruleTop, bool ruleBottom) {
 }
 
 // The activity ring, at the radius the panel's own ring lands on once its 120
-// is drawn as 112. Three of the seven gestures are offered from a running timer
+// is drawn as 112. Three of the eight gestures are offered from a running timer
 // and from nowhere else, so the ring is how those cards say which screen they
 // are talking about without spending a line of copy on it.
 String gRing(const String& accent) {
@@ -5070,6 +5070,56 @@ String gHold() {
          " stroke-dasharray='400 141' transform='rotate(-90 130 118)'/>";
 }
 
+// The menu ring as the sleep timer: twelve segments on the menu band's own
+// radii, scaled from the panel's 120 to this frame's 112, emptied and then
+// filled clockwise from the segment centred on twelve - Sleep now's - to two
+// thirds of the way round. Built from T_MENU_* and SLEEP_HOLD_* so a band, a
+// parting or a reorder that moves on the glass moves here too.
+String gSleepHold() {
+  const float scale = static_cast<float>(G_R) / 120.0f;
+  const float mid =
+      (T_MENU_RING_OUTER + T_MENU_RING_INNER) / 2.0f * scale;
+  const float band = (T_MENU_RING_OUTER - T_MENU_RING_INNER) * scale;
+  const float arc = 2.0f * 3.14159265f * mid;
+  const float seg = arc / static_cast<float>(T_MENU_SEGMENTS);
+  const float gap = arc * (2.0f * T_MENU_SEGMENT_GAP_DEGREES) / 360.0f;
+  const String rotate =
+      String(T_ARC_ZERO_OFFSET_DEGREES - T_MENU_SEGMENT_DEGREES / 2.0f +
+                 T_MENU_SEGMENT_GAP_DEGREES, 2) + " 130 118";
+  // Eight segments filled: the timer two thirds of the way to sleep.
+  String dashes;
+  for (uint8_t i = 0; i < 8; ++i) {
+    dashes += String(seg - gap, 1);
+    dashes += i < 7 ? " " + String(gap, 1) + " " : " ";
+  }
+  dashes += String(arc, 1);
+  String out = "<circle cx='130' cy='118' r='";
+  out += String(mid, 1);
+  out += "' fill='none' stroke='";
+  out += G_TRACK;
+  out += "' stroke-width='";
+  out += String(band, 1);
+  out += "' stroke-dasharray='";
+  out += String(seg - gap, 1);
+  out += " ";
+  out += String(gap, 1);
+  out += "' transform='rotate(";
+  out += rotate;
+  out += ")'/><circle cx='130' cy='118' r='";
+  out += String(mid, 1);
+  out += "' fill='none' stroke='";
+  out += G_LIME;
+  out += "' stroke-width='";
+  out += String(band, 1);
+  out += "' stroke-dasharray='";
+  out += dashes;
+  out += "' transform='rotate(";
+  out += rotate;
+  out += ")'/><text x='130' y='134' text-anchor='middle' font-size='46'"
+         " font-weight='700' fill='#f3f1eb'>1</text>";
+  return out;
+}
+
 // Enough of the standby face to be recognised under a finger: the hairline rim,
 // the date, and the Start session button.
 //
@@ -5128,7 +5178,7 @@ String Connectivity::helpSprite() {
       //
       // The tip stays at the origin through all of it. Every gesture places
       // this hand by its fingertip and rotates about that point, so moving the
-      // origin would move all seven contact points with it.
+      // origin would move every contact point with it.
       "<g id='ph-hand-shape'>"
       "<rect x='-9' y='0' width='18' height='50' rx='9'/>"
       "<rect x='-12' y='34' width='46' height='54' rx='18'/>"
@@ -5657,10 +5707,10 @@ String Connectivity::helpScreens() const {
       // The count comes from the constant the ring is drawn from, so an entry
       // that arrives or leaves cannot leave this sentence behind.
       String(T_MENU_SEGMENTS) +
-          " entries around the rim. Tap to select, press the middle to act; "
-          "an entry that acts says so under its value. The PIN and the setup "
-          "password show as you reach them. Close, or a hold, leaves, and a "
-          "minute untouched closes the menu.",
+          " entries around the rim, Sleep now at the top. Tap to select, "
+          "press the middle to act; an entry that acts says so under its "
+          "value. The PIN and the setup password show as you reach them. "
+          "Close, or a hold, leaves, and a minute untouched closes the menu.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
@@ -6029,14 +6079,31 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Hold", "Open the menu",
-      "About two thirds of a second, anywhere. End session, brightness, "
-      "appearance, life support, status, sleep, PIN. Hold again or tap "
-      "<b>Close</b> to leave. Moving the cube does not close it.",
+      "About two thirds of a second, anywhere. Sleep, End session, Screen, "
+      "Appearance, Life support, WiFi, battery, storage, PIN, About and "
+      "Restart. Hold again or tap <b>Close</b> to leave. Moving the cube does "
+      "not close it.",
       "",
       gGlass() + gStandby() + gHold() +
           "<circle cx='130' cy='118' r='28' fill='none' stroke='#dfff72'"
           " stroke-width='7' opacity='.95'/>" +
           gHand(G_CX, G_CY));
+
+  // The hold carried on. Its figure and its numbers come from the firmware's
+  // own constants, so a grace or a sweep that changes takes this card with it.
+  {
+    String sleepText = "Keep holding once the menu opens. After ";
+    sleepText += String(SLEEP_HOLD_GRACE_MS / 100UL / 10.0f, 1);
+    sleepText += " s the ring empties and fills again from <b>Sleep now</b> at "
+                 "the top, over ";
+    sleepText += String(SLEEP_HOLD_SWEEP_MS / 1000UL);
+    sleepText += " seconds. Let go once it is full and the cube sleeps - a "
+                 "running session is ended and saved first. Let go sooner, or "
+                 "slide your finger off, and the menu stays as it was.";
+    body += helpGesture("Keep holding", "Put the cube to sleep", sleepText,
+                        "Sleep turned on in Settings",
+                        gGlass() + gSleepHold() + gHand(G_CX, G_CY + 40));
+  }
 
   body += helpGesture(
       "Swipe down", "Look at the clock",

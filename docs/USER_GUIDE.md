@@ -420,7 +420,12 @@ wrong activity.
   **End session**, **Screen**, **Appearance**, **Life support**, **WiFi status**,
   **WiFi password**, **Battery status**, **Storage**, **Device PIN**, **About**
   and **Restart**. It opens on **Sleep now**, or on **Screen** while a session
-  is running. The two credentials
+  is running. Keep holding after the menu opens and, after a moment, the ring
+  empties and fills again from **Sleep now** at the top over three seconds; let
+  go once it is full and the cube sleeps. A running session is ended and saved
+  first, and the glass says so in red while the ring fills. Let go sooner, or
+  slide your finger off, and the menu stays as it was. This only works with
+  sleep turned on in Settings. The two credentials
   show as soon as you turn to them. The menu closes after a minute
   without a touch, back to whatever it opened over, so a cube left with its
   menu up on a shared desk does not keep it there. Restart closes a

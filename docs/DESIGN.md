@@ -758,6 +758,17 @@ value and hint stay as they were; the name row at 92 has 174 px, and **WiFi
 password** is its widest label. `check_layout.py` now also fails any menu row
 whose box overlaps a pill drawn on the same screen.
 
+**The sleep timer** is the same ring doing a different job. Every segment drops
+its icon and goes back to the track, then fills with ink clockwise from Sleep
+now's segment at twelve, a third of a segment at a time (36 steps over three
+seconds), so the sweep starts where the entry it ends in sits. Inside: *Sleep
+now* at 52 in the body face, the seconds left at 76 in the hero digits, *Let go
+to cancel* at 128 in muted meta, and - only with a session running - *Ends the
+session* at 146 in the danger text colour, the cost stated for as long as it
+can be declined. Full, the digits give way to the standby mark at icon scale
+and the line reads *Let go to sleep*; *Let go to end and sleep* was 182 px
+against the 178 that row allows, so the cost keeps its own line instead.
+
 The completion face moved up (the cycle dots in the eyebrow's row at
 `CYCLE_DOT_Y` 58, or the eyebrow at 46 with long breaks off, *Complete* 68,
 primary 106 at 32 px, lower row 144 at 30 px) so the lower row, ending 54 px

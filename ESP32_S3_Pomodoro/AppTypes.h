@@ -72,6 +72,14 @@ enum class DeviceState : uint8_t {
   // asked, so the wait is never counted.
   IdleGuardPrompt,
   DeviceMenu,
+  // The menu's long press, still held past SLEEP_HOLD_GRACE_MS: the ring
+  // becomes a three-second timer from Sleep's segment at twelve. It is the
+  // menu in everything but its face and its ways out - effectiveState() looks
+  // through it the same way - and only DeviceMenu enters it. Lift early, move
+  // or turn the cube and it hands the glass back to the menu unchanged; lift
+  // once the ring is full and any running session is ended and the cube
+  // sleeps. See AppController::updateSleepHold().
+  SleepHold,
   DimStandby,
   // The glass dark and the panel asleep, with the cube itself awake: on the
   // network, counting nothing, and listening for a touch, a lift or a turn.
