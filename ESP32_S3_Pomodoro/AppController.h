@@ -298,11 +298,6 @@ class AppController {
   // Cleared on every scroll and on every entry to the menu, so an arm cannot
   // outlive the moment it was made.
   uint8_t menuArmedItem_ = 0xFF;
-  // Which credential entry has been tapped open. The two of them - the setup
-  // network's password and the device PIN - used to read out the moment the
-  // ring landed on them, so anyone turning the dial past them on a desk saw a
-  // credential they had not asked for. Cleared exactly where the arm is.
-  uint8_t menuRevealedItem_ = 0xFF;
   uint8_t onboardingPage_ = 0;
   // Set once the network page has handed over to the PIN page on its own, so
   // Back stays usable afterwards. See the note at the test in loop().
@@ -416,8 +411,8 @@ class AppController {
   uint8_t breakChoiceMinutes(uint16_t out[4]) const;
   void applyRemoteCommand(uint32_t now);
   RemoteGlass remoteGlass() const;
-  // P2 and A5: the menu lets go after a minute untouched, and hides a
-  // revealed credential after thirty seconds. See menuTimeoutAction().
+  // P2 and A5: the menu lets go after a minute untouched. See
+  // menuTimeoutAction().
   void updateMenuTimeout(uint32_t now);
   void updateIdleGuard(uint32_t now);
   // answered: End was pressed. Unanswered, the record is marked unconfirmed.

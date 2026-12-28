@@ -1844,6 +1844,63 @@ int main() {
   }
 
   {
+    // Left on the charger after it finishes: the cell drifts down slowly and
+    // is still on charge. The regression was "not charging" with the cable in.
+    BatteryChargeState s;
+    batteryChargeSeed(s, 4100, 0);
+    uint32_t t = 0;
+    for (uint16_t mv = 4100; mv <= 4200; mv += 10) {
+      t += 60000;
+      batteryChargeStep(s, mv, t);
+    }
+    assert(s.charging);
+    // 1 mV a minute, 60 mV in all: past the old whole-charge drop, never past
+    // the five-minute one.
+    for (uint16_t mv = 4199; mv >= 4140; --mv) {
+      t += 60000;
+      assert(batteryChargeStep(s, mv, t));
+    }
+    // Steady there, then the cable comes out: the filtered reading steps
+    // down inside the window.
+    for (int i = 0; i < 6; ++i) {
+      t += 60000;
+      assert(batteryChargeStep(s, 4140, t));
+    }
+    t += 60000;
+    assert(batteryChargeStep(s, 4125, t));
+    t += 60000;
+    assert(!batteryChargeStep(s, 4140 - BATTERY_CHARGE_END_DROP_MV, t));
+  }
+
+  {
+    // Unplugged too gently to show the step: the floor still ends it.
+    BatteryChargeState s;
+    batteryChargeSeed(s, 4190, 0);
+    assert(batteryChargeStep(s, 4190, 1000));
+    uint32_t t = 1000;
+    for (uint16_t mv = 4189; mv >= BATTERY_CHARGE_HOLD_FLOOR_MV; --mv) {
+      t += 60000;
+      assert(batteryChargeStep(s, mv, t));
+    }
+    assert(!batteryChargeStep(s, BATTERY_CHARGE_HOLD_FLOOR_MV - 1, t + 60000));
+  }
+
+  {
+    // Below full the old rule stands: a charge mid-way ends on 30 mV under its
+    // own peak, however slowly it gets there.
+    BatteryChargeState s;
+    batteryChargeSeed(s, 3800, 0);
+    assert(batteryChargeStep(s, 3800 + BATTERY_CHARGE_RISE_MV, BATTERY_CHARGE_RISE_MS));
+    uint32_t t = BATTERY_CHARGE_RISE_MS;
+    assert(batteryChargeStep(s, 3900, t += 60000));
+    for (uint16_t mv = 3899; mv > 3900 - BATTERY_CHARGE_END_DROP_MV; --mv) {
+      t += 600000;
+      assert(batteryChargeStep(s, mv, t));
+    }
+    assert(!batteryChargeStep(s, 3900 - BATTERY_CHARGE_END_DROP_MV, t + 600000));
+  }
+
+  {
     // The CPU clock. Raised for a finger, the setup radio, or a browser, and
     // held across the gaps inside a gesture and between dashboard polls.
     const uint32_t idle = 60000;
@@ -3194,17 +3251,11 @@ int main() {
     assert(strchr(label, '<') == nullptr);
   }
 
-  // The menu lets go (P2, A5): a revealed credential hides first.
+  // The menu lets go (P2, A5) after a minute untouched.
   {
-    assert(menuTimeoutAction(0, false) == MenuTimeout::None);
-    assert(menuTimeoutAction(MENU_REVEAL_HIDE_MS - 1, true) == MenuTimeout::None);
-    assert(menuTimeoutAction(MENU_REVEAL_HIDE_MS, true) == MenuTimeout::HideCredential);
-    assert(menuTimeoutAction(MENU_REVEAL_HIDE_MS, false) == MenuTimeout::None);
-    assert(menuTimeoutAction(MENU_CLOSE_MS - 1, false) == MenuTimeout::None);
-    assert(menuTimeoutAction(MENU_CLOSE_MS, false) == MenuTimeout::Close);
-    // Past both, a credential is still hidden on the way out.
-    assert(menuTimeoutAction(MENU_CLOSE_MS, true) == MenuTimeout::Close);
-    assert(MENU_REVEAL_HIDE_MS < MENU_CLOSE_MS);
+    assert(menuTimeoutAction(0) == MenuTimeout::None);
+    assert(menuTimeoutAction(MENU_CLOSE_MS - 1) == MenuTimeout::None);
+    assert(menuTimeoutAction(MENU_CLOSE_MS) == MenuTimeout::Close);
   }
 
   // A reminder stands for the owner's seconds, in whole pulses.
@@ -3231,6 +3282,14 @@ int main() {
     // A lift that closes the session leaves no timer to pause behind it.
     assert(!motionKeepsMenu(true, true));
     assert(!motionKeepsMenu(false, true));
+  }
+
+  // The stylesheet key: the published FNV-1a vectors, and one byte moves it.
+  {
+    assert(fnv1a32("", 0) == 0x811C9DC5UL);
+    assert(fnv1a32("a", 1) == 0xE40C292CUL);
+    assert(fnv1a32("foobar", 6) == 0xBF9CF968UL);
+    assert(fnv1a32("a{}", 3) != fnv1a32("b{}", 3));
   }
 
   return 0;

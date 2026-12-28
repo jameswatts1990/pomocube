@@ -189,12 +189,17 @@ critical line, the discharge curve, the 11 dB attenuation and the inferred
 charging all rest on generic single-cell lithium behaviour and the ESP32-S3's
 own documentation, not on the board's.
 
-One consequence to be aware of: a cube left on its charger after the charger
-has finished reports a slowly falling figure until the charger tops the cell
-up again. Going by the schematic the cube itself runs from USB meanwhile, so
-what falls is the idle cell's resting voltage, not a load on it; *charging*
-comes back when the top-up starts. *How large the fall is, and how often the
-charger restarts, needs a board.*
+A cube left on its charger after the charger has finished reports a slowly
+falling figure until the charger tops the cell up again. Going by the schematic
+the cube itself runs from USB meanwhile, so what falls is the idle cell's
+resting voltage, not a load on it. That used to end *charging* after a 30 mV
+fall, so a cube sitting on its cable said it was not charging. Once a charge
+has reached full (4150 mV), the firmware now ends it only on a 30 mV fall
+inside five minutes - the step an unplug puts in the reading - or below
+4100 mV. The native USB pins are not wired (see the CI workflow's note), so
+the ESP32 cannot see a computer on the cable either. *How large the resting
+fall is, how fast an unplugged full cell drops, and how often the charger
+restarts, needs a board* - `HARDWARE_TEST_PLAN.md` 3.12.
 
 ## Deep-sleep limitation
 

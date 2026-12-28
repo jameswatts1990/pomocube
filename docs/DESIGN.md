@@ -1,6 +1,6 @@
 # DESIGN.md
 
-The design principles for the Smart Pomodoro Cube. The cube, the on-device
+The design principles for the Pomocube. The cube, the on-device
 dashboard, and the browser installer are one product; this file is the record of
 what makes them agree, which is exactly what was missing when they drifted apart.
 
@@ -270,8 +270,23 @@ above, so nothing is spaced per element.
 
 Content runs to 1320 px rather than 1040, which on a desktop browser had the
 app filling half the window. The extra width goes to the grids, which reflow
-to three columns above 1100 px; prose keeps a 75-character measure however wide
-the window is. Setup stays at 860 px, because a form read top to bottom does
+to three columns above 1100 px - except the side cards and reminder cards,
+which stay two across, because four cards in three columns left the fourth on
+a row of its own. Prose standing on the page keeps a 75-character measure
+however wide the window is; prose inside a card fills the card, since a note
+held to 75 characters under a full-width field left half the card empty.
+
+A page opens on its title. The small tracked label that used to sit above
+every title restated the tab the reader had just pressed, so it went; setup
+keeps its step counter, which is information, and sign-in keeps the name.
+
+A side card's header is one row: the numbered chip, *Side N*, and where the
+face sits. The chip used to float in the top corner over 54 px of padding held
+open for it. Rare errands - History's export, import and delete - are folded
+cards (`details.fold`) that open on their own when the owner has just used one
+or the storage banner is asking for an export. Help's question groups pack in
+two CSS columns rather than a grid, so a short group does not leave a gap
+beside a long one. Setup stays at 860 px, because a form read top to bottom does
 not get easier for being wide.
 
 On a phone the footer alone clears the fixed nav; main used to as well, and the
@@ -286,9 +301,10 @@ nests inside the bar instead of meeting its edge as a circle. Because the bar is
 always ink, the selected tab is always paper on ink — as a theme variable it
 drew dark ink on the dark bar in the light theme.
 
-The glyphs are text, and two of them have emoji forms: the arrow carries VS15,
-and the gear is an outline SVG in `currentColor`, because phones drew U+2699 as
-a shaded coloured cog among five flat marks.
+Most glyphs are text. History's mark is a small bar chart and Settings' an
+outline gear, both SVG in `currentColor`: the chart says what the page leads
+with, where the arrow it replaced read as "opens elsewhere", and phones drew
+U+2699 as a shaded coloured cog among five flat marks.
 
 ### 3. The accents are fills, not text on paper
 
@@ -615,9 +631,9 @@ off from a lost network, retries now (*Tap to try now*). Offline, its value is
 the reason in a few words - *Network not found*, *Password refused* - over the
 MAC address as twelve hex digits: the colon form is wider than the second row
 allows at the circle's edge, and a MAC cut short by an ellipsis is worse than
-one without separators. **Wi-Fi password** and **Device PIN** read *Hidden* until pressed (*Tap
-to show*, then *Tap to hide*): a credential is something you ask to see, not
-something the ring shows anyone turning past it.
+one without separators. **Wi-Fi password** and **Device PIN** show their values as the ring reaches
+them, with no hint under them: turning to the entry is the asking, and a second
+tap to see it was one step more than the owner wanted.
 
 ### 14b. A named choice, and Custom as its readout
 

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Working guide for the Smart Pomodoro Cube firmware. `docs/PRODUCT_GUIDELINES.md`
+Working guide for the Pomocube firmware. `docs/PRODUCT_GUIDELINES.md`
 is the authority on *what* the product does; this file records *how* work on it
 is done, and `docs/DESIGN.md` records how it should look and read. Where they
 disagree, `PRODUCT_GUIDELINES.md` wins on behaviour and `DESIGN.md` wins on

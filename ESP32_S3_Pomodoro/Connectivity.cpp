@@ -1040,7 +1040,7 @@ void Connectivity::requireLogin(bool invalidPin, uint32_t waitMs) {
     pinPromptServed_ = true;
   }
   String body = "<main class='login'><div class='login-mark' aria-hidden='true'><span></span></div>"
-                "<p class='eyebrow'>Pomo Cube</p><h1>Your focus, in view.</h1>"
+                "<p class='eyebrow'>Pomocube</p><h1>Your focus, in view.</h1>"
                 "<p class='lede'>Enter the six-digit PIN shown on your cube to open your private dashboard.</p>"
                 "<form method='post' action='/login'>";
   // Above the field and announced. It used to sit below the input, after the
@@ -1072,7 +1072,7 @@ void Connectivity::requireLogin(bool invalidPin, uint32_t waitMs) {
           // The PIN is only ever on the cube, and someone reaching this page
           // after a regeneration has no way to know that.
           "<p class='privacy-note'>The PIN is shown on the cube itself: long-press "
-          "the glass, turn to <b>Device PIN</b> and tap the middle to show it. Your focus data stays on this device.</p></main>";
+          "the glass, turn to <b>Device PIN</b> and read it. Your focus data stays on this device.</p></main>";
   server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   // Captive assistants frequently suppress or retry a 401 response. This is
   // application-level PIN authentication, so a normal HTML 200 is appropriate.
@@ -1142,7 +1142,7 @@ void Connectivity::handleCaptiveProbe() {
   }
   server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   server_.sendHeader("Location", "http://192.168.4.1/", true);
-  server_.send(302, "text/plain", "Open Pomo Cube setup");
+  server_.send(302, "text/plain", "Open Pomocube setup");
 }
 
 // The gear is drawn rather than typed. U+2699 has an emoji presentation, and
@@ -1155,15 +1155,23 @@ static const char NAV_GEAR[] =
     "<circle cx='8' cy='8' r='4.2' stroke-width='1.5'/>"
     "<circle cx='8' cy='8' r='1.6' stroke-width='1.5'/></svg>";
 
+// History's mark is a bar chart, because what the page leads with is a chart.
+// The arrow it replaced read as "open elsewhere", which History is not. Drawn
+// in currentColor for the gear's reason: no glyph to be promoted to an emoji.
+static const char NAV_CHART[] =
+    "<svg viewBox='0 0 16 16' fill='currentColor'>"
+    "<rect x='2' y='8' width='3' height='6' rx='1'/>"
+    "<rect x='6.5' y='3' width='3' height='11' rx='1'/>"
+    "<rect x='11' y='6' width='3' height='8' rx='1'/></svg>";
+
 String Connectivity::navigation(const String& path) {
   struct Tab {
     const char* href;
     const char* icon;
     const char* label;
   };
-  // The arrow carries VS15 for the same reason: U+2197 is emoji-capable too.
   static const Tab TABS[] = {{"/", "&#9675;", "Today"},
-                             {"/history", "&#8599;&#xFE0E;", "History"},
+                             {"/history", NAV_CHART, "History"},
                              {"/sides", "&#9635;", "Sides"},
                              {"/status", "&#9679;", "Device"},
                              {"/config", NAV_GEAR, "Settings"},
@@ -1172,8 +1180,8 @@ String Connectivity::navigation(const String& path) {
                              // one names a question about the cube, so it reads
                              // as the odd tab out on purpose.
                              {"/help", "?", "Help"}};
-  String nav = "<header class='topbar'><a class='brand' href='/' aria-label='Pomo Cube home'>"
-               "<span class='brand-mark' aria-hidden='true'></span><span>Pomo</span></a>"
+  String nav = "<header class='topbar'><a class='brand' href='/' aria-label='Pomocube home'>"
+               "<span class='brand-mark' aria-hidden='true'></span><span>Pomocube</span></a>"
                "<nav aria-label='Primary'>";
   for (const Tab& tab : TABS) {
     // Exact match only. "/" is a prefix of every path, and /config carries a
@@ -1288,9 +1296,12 @@ static const char STYLESHEET[] =
          "nav a[aria-current=page]{background:#f3f1eb;color:#141916}"
          // 1320 rather than the 1040 it was: at 1040 a desktop browser showed the
          // app as a column down the middle half of the window. Width goes to
-         // the grids, which reflow to more columns; prose keeps its own measure
-         // below, so a wide window never means a long line.
-         "main{width:min(100%,1320px);margin:auto;padding:28px 16px 28px}main p:not(.actions):not(.chart-empty){max-width:75ch}main.setup{width:min(100%,860px)}.page-intro{margin-bottom:28px}.page-intro h1{margin-bottom:10px}"
+         // the grids, which reflow to more columns. Prose standing on the page
+         // keeps its own measure, so a wide window never means a long line;
+         // prose inside a card fills the card. Held to 75ch there, a note under
+         // a full-width field stopped halfway across and left the right half of
+         // every wide card empty.
+         "main{width:min(100%,1320px);margin:auto;padding:28px 16px 28px}main>p:not(.actions):not(.chart-empty),.page-intro p{max-width:75ch}main.setup{width:min(100%,860px)}.page-intro{margin-bottom:28px}.page-intro h1{margin-bottom:10px}"
          ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
          "article,section,form{border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift);padding:20px;margin:12px 0}"
          ".grid article{margin:0;min-width:0}.grid article>b,article>b{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}"
@@ -1496,6 +1507,17 @@ static const char STYLESHEET[] =
          ".choice label b{grid-area:1/2;font-weight:800}"
          ".choice label span{grid-area:2/2;color:var(--muted);font-size:.8rem;font-weight:600}"
          ".choice label:has(:checked){border-color:var(--ink);background:var(--inset)}"
+         // A folded card: History's export, import and delete. The summary is
+         // the card's heading, so a closed fold is one row with a chevron and
+         // an open one is the card it always was. A form inside it drops its
+         // own frame - a card inside a card reads as a mistake.
+         "details.fold{margin:0 0 10px;border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift)}"
+         "details.fold>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 22px;font-size:1.05rem;font-weight:800;cursor:pointer;list-style:none}"
+         "details.fold>summary::-webkit-details-marker{display:none}"
+         "details.fold>summary:after{content:'';flex:none;width:8px;height:8px;margin-top:-4px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}"
+         "details.fold[open]>summary:after{margin-top:3px;transform:rotate(-135deg)}"
+         ".fold-body{padding:0 22px 20px}.fold-body h3{margin:18px 0 6px}"
+         ".fold-body form{margin:0;padding:0;border:0;background:none;box-shadow:none}"
          "details.advanced{margin:16px 0 0}"
          "details.advanced>summary{display:flex;align-items:center;gap:7px;padding:8px 0;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;list-style:none}"
          "details.advanced>summary::-webkit-details-marker{display:none}"
@@ -1553,14 +1575,13 @@ static const char STYLESHEET[] =
          "a:focus-visible,button:focus-visible,.button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #7769ef;outline-offset:2px}"
          "form>button,form>.button{margin-top:8px}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:11px 13px;border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
          ".setup-progress{display:flex;align-items:center;gap:6px;margin:0 0 34px}.setup-progress span{height:5px;flex:1;border-radius:9px;background:var(--step-track)}.setup-progress .done{background:var(--ink)}.back-link{display:inline-block;margin-bottom:24px;color:var(--muted);font-weight:700;text-decoration:none}"
-         ".activity-card{position:relative;padding-top:54px;overflow:hidden}.activity-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--apricot))}.activity-card.side-2:before{background:var(--side-accent,var(--lilac))}.activity-card.side-3:before{background:var(--side-accent,var(--coral))}.activity-card.side-4:before{background:var(--side-accent,var(--lime))}.side-chip{position:absolute;top:18px;right:18px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-invert);font-size:.75rem;font-weight:850}"
-         // The 54 px above is room for the numbered side chip. A life-support
-         // card takes the same accent bar and the same shape but carries no
-         // chip - its heading is the reminder's name - so it closes the gap the
-         // chip was holding open. After .activity-card, not before: the two
-         // selectors have the same specificity, so source order is what
-         // decides, and the earlier of the two would simply be overruled.
-         ".life-card{padding-top:26px}"
+         ".activity-card{position:relative;padding-top:26px;overflow:hidden}.activity-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--apricot))}.activity-card.side-2:before{background:var(--side-accent,var(--lilac))}.activity-card.side-3:before{background:var(--side-accent,var(--coral))}.activity-card.side-4:before{background:var(--side-accent,var(--lime))}.side-chip{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-invert);font-size:.75rem;font-weight:850}"
+         // The chip used to float in the top corner over 54 px of padding held
+         // open for it, which left every side card starting with an empty band
+         // the height of a heading. It now leads the card's header row, the
+         // number, the name and where the face sits read as one line, and the
+         // card starts with what it is about.
+         ".cal-redo{margin:0;padding:0;border:0;background:none;box-shadow:none}"
          ".cal-track{display:flex;gap:8px;margin:0 0 18px;padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:.82rem;font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
          ".cal-step{margin:0 0 18px}.cal-step h3{margin:6px 0 12px;font-size:1.4rem;letter-spacing:-.03em}.cal-live{margin:0 0 14px;padding:11px 13px;border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
          ".cal-skip{margin:0 0 22px}.cal-skip button{margin-top:0}.cal-mirror{margin:-6px 0 14px;font-size:.82rem}.cal-restart{margin:0 0 6px;color:var(--muted);font-size:.82rem;font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:.82rem;font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
@@ -1590,12 +1611,17 @@ static const char STYLESHEET[] =
          // columns once there is room, aligned to the top so a group that is
          // opened does not stretch its neighbour.
          ".faq-groups{display:grid;gap:12px;margin-bottom:var(--stack)}.faq-group{margin:0;padding:6px 22px 8px}"
+         // Two columns that pack rather than a grid of rows. The groups run from
+         // three questions to nine, and in a grid each short group sat beside a
+         // long one with a gap the height of the difference under it.
+         // break-inside keeps a group whole; the margin stands in for the gap
+         // a column layout does not have between items.
          ".faq-group h3{margin:14px 0 4px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}"
          ".faq{border-top:1px solid var(--line)}.faq-group h3+.faq{border-top:0}"
          ".faq>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;font-weight:750;cursor:pointer;list-style:none}.faq>summary::-webkit-details-marker{display:none}"
          ".faq>summary:after{content:'+';flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--inset);color:var(--muted);font-weight:800;line-height:1}.faq[open]>summary:after{content:'\\2212'}"
          ".faq>p{margin:0 0 14px;color:var(--muted);font-size:.9rem;line-height:1.55}"
-         "@media(min-width:960px){.faq-groups{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}"
+         "@media(min-width:960px){.faq-groups{display:block;columns:2;column-gap:12px}.faq-groups>.faq-group{break-inside:avoid;margin:0 0 12px}}"
          ".help-tabs i svg{width:1em;height:1em}"
          ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 4px;font-size:1.05rem}.tip-card p{margin:0}"
          ".secondary{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
@@ -1797,7 +1823,7 @@ static const char STYLESHEET[] =
          // extra frame cost 40 px of every row, or boxed a lone button.
          // Scoped to setup: Settings keeps its cards and the corner chip.
          ".setup form{padding:0;border:0;background:none;box-shadow:none}.setup-sides .activity-card{padding:24px 18px 18px}"
-         ".side-head{display:flex;align-items:center;gap:12px}.setup-sides .side-chip{position:static;flex:none}"
+         ".side-head{display:flex;align-items:center;gap:12px;margin-bottom:4px}"
          ".side-title{flex:1;min-width:0}.side-title h2{margin:0;font-size:1.15rem}.side-title span{display:block;font-size:.8rem;line-height:1.3}"
          ".side-switch{flex:none;margin:0;gap:10px;font-size:.85rem}"
          ".minutes-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
@@ -1861,7 +1887,10 @@ static const char STYLESHEET[] =
          // right in its first paint and stays right with no script at all.
          "[hidden]{display:none!important}"
          "@media(min-width:720px){main{padding:62px 26px 80px}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card{padding:36px}.hero-orb{width:110px;height:110px}.hero-orb:after{width:80px;height:80px}.live-panel{--face:240px;gap:34px;padding:40px;min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:36px}.donut-wrap .chart-legend{display:grid;gap:13px}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:18px 22px 18px 14px;gap:18px}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:34px}.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.cube-card{padding:30px}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.side-grid .side-5 .preset-row label{margin-top:0}.chart-card{padding:30px}footer{padding:0 26px 35px}}"
-         "@media(min-width:1100px){.side-grid,.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
+         // The side grid stays two across however wide the window. Four cards
+         // in three columns left side 4 alone on a row of its own with side 5
+         // spanning beneath it, so the four sides read as three plus a stray.
+         "@media(min-width:1100px){.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
          "@media(min-width:720px) and (max-width:900px){nav a{padding:8px 9px;gap:5px;font-size:.8rem}}"
@@ -1896,14 +1925,14 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   html += dark ? "#141916" : "#f3f1eb";
   html += "'><title>";
   html += htmlEscape(title);
-  html += " · Pomo</title>";
-  // The version is in the URL, so a firmware whose sheet has changed asks for a
-  // different file and no browser can pair a new page with an old stylesheet.
+  html += " · Pomocube</title>";
+  // The sheet's own hash is in the URL, so a firmware whose sheet has changed
+  // asks for a different file and no browser can pair a new page with an old stylesheet.
   // Nothing else has to expire it, which is what lets the response be immutable
   // rather than revalidated - a revalidation is still a request, and requests
   // are the scarce thing on a server that accepts one connection at a time.
   html += "<link rel='stylesheet' href='/style.css?v=";
-  html += POMO_FIRMWARE_VERSION;
+  html += stylesheetKey();
   html += "'>";
   // The mark, and the manifest that lets a phone keep the dashboard on its home
   // screen as an app rather than a blank tile. Both are fixed and in flash.
@@ -1961,7 +1990,7 @@ String Connectivity::pageFoot() {
   // already says once, and the second was a timestamp in a footer nobody
   // reads - the live panel and the history's own dates are where staleness
   // shows.
-  html = "<footer>Pomo Cube &nbsp;·&nbsp; v";
+  html = "<footer>Pomocube &nbsp;·&nbsp; v";
   html += POMO_FIRMWARE_VERSION;
   html += "</footer></body></html>";
   return html;
@@ -2019,7 +2048,7 @@ static const char ICON_SVG[] PROGMEM =
     "stroke-width='6' stroke-linecap='round'/></svg>";
 
 static const char WEB_MANIFEST[] PROGMEM =
-    "{\"name\":\"Pomo Cube\",\"short_name\":\"Pomo\",\"start_url\":\"/\","
+    "{\"name\":\"Pomocube\",\"short_name\":\"Pomocube\",\"start_url\":\"/\","
     "\"display\":\"standalone\",\"background_color\":\"#f3f1eb\","
     "\"theme_color\":\"#141916\",\"icons\":[{\"src\":\"/icon.svg\","
     "\"sizes\":\"any\",\"type\":\"image/svg+xml\",\"purpose\":\"any\"}]}";
@@ -2043,11 +2072,23 @@ void Connectivity::handleWebManifest() {
   server_.send_P(200, "application/manifest+json", WEB_MANIFEST);
 }
 
+// The sheet's key, from its own bytes rather than the firmware version: see
+// fnv1a32(). Hashed once, on the first page, and kept - the sheet is in flash
+// and cannot change under a running firmware.
+const char* Connectivity::stylesheetKey() {
+  static char key[9] = "";
+  if (key[0] == 0) {
+    snprintf(key, sizeof(key), "%08lx",
+             static_cast<unsigned long>(fnv1a32(STYLESHEET, sizeof(STYLESHEET) - 1)));
+  }
+  return key;
+}
+
 void Connectivity::handleStylesheet() {
   // Deliberately unauthenticated. It carries no owner data - the side colours
   // are on the page, not in here - and the sign-in screen needs it before there
   // is a session to check.
-  const String tag = String("\"") + POMO_FIRMWARE_VERSION + "\"";
+  const String tag = String("\"") + stylesheetKey() + "\"";
   if (server_.header("If-None-Match") == tag) {
     server_.send(304, "text/css", "");
     return;
@@ -2233,7 +2274,7 @@ void Connectivity::handleDashboard() {
     body += livePanel();
   }
   body += "</div>";
-  body += "<div class='page-intro'><p class='eyebrow'>Your focus</p>"
+  body += "<div class='page-intro'>"
           "<h1>Today, at a glance.</h1><p class='lede'>Where your focus went today, side by side with your targets.</p></div>";
   body += "<div id='dash-strip'>";
   if (!liveFace) {
@@ -2325,7 +2366,11 @@ void Connectivity::handleDashboard() {
     body += "<div class='empty'>The cube's clock has not been set yet, so it cannot "
             "tell which sessions belong to today.</div>";
   }
-  body += "<p class='actions'><a class='button' href='/history'>View all history &rarr;</a></p></div>";
+  // The focus link stays reachable from here after the tip above has gone. The
+  // tip retires once the link has been read, but an owner setting up a second
+  // browser, or a phone, still starts from Today - and had nothing to follow.
+  body += "<p class='actions'><a class='button' href='/history'>View all history &rarr;</a>"
+          "<a class='button secondary' href='/focus'>Set up focus &rarr;</a></p></div>";
   // /live touches no storage - see handleLive() - so the poll is cheap, and the
   // PAGE is reloaded only when a timer starts or stops, because that is the
   // only moment the figures inside the shade change. Not reloaded, in fact:
@@ -2600,14 +2645,14 @@ void Connectivity::handleSetup() {
     body += setupWelcome();
     body += "<a class='button' href='/setup?step=2'>Begin setup &rarr;</a>";
   } else if (checkingCredentials && trial_ == WifiTrial::Passed) {
-    body += "<div class='page-intro'><p class='eyebrow'>Network confirmed</p>"
+    body += "<div class='page-intro'>"
             "<h1>The cube joined your Wi-Fi.</h1><p class='lede'>It switches to <b>" +
             htmlEscape(c.wifiSsid) +
             "</b> when setup finishes. Until then it stays on its setup "
             "network so you can carry on here.</p></div>"
             "<a class='button' href='/setup?step=3'>Continue &rarr;</a>";
   } else if (checkingCredentials) {
-    body += "<div class='page-intro'><p class='eyebrow'>Checking</p>"
+    body += "<div class='page-intro'>"
             "<h1>Trying your Wi-Fi.</h1><p class='lede'>The cube is joining <b>" +
             htmlEscape(c.wifiSsid) +
             "</b> to check the password.</p></div>"
@@ -2763,7 +2808,7 @@ void Connectivity::handleSetup() {
       body += "<p class='muted'>Continue appears after all five.</p>";
     }
   } else {
-    body += "<div class='page-intro'><p class='eyebrow'>Setup complete</p><h1>All set.</h1><p class='lede'>Note these down. You&rsquo;ll need them to sign in, or if the cube loses Wi-Fi.</p></div>"
+    body += "<div class='page-intro'><h1>All set.</h1><p class='lede'>Note these down. You&rsquo;ll need them to sign in, or if the cube loses Wi-Fi.</p></div>"
             "<div class='grid setup-keep'><article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>"
             "<article><b>Device PIN</b><strong>" + String(c.devicePin) + "</strong></article></div>"
             "<form method='post' action='/setup/complete'><button>Finish setup &rarr;</button></form>";
@@ -2804,7 +2849,7 @@ void Connectivity::handleWifiScan() {
 String Connectivity::setupFailurePage(const String& heading, const String& detail,
                                       const String& backHref,
                                       const String& backLabel) {
-  return "<main><div class='page-intro'><p class='eyebrow'>First-time setup</p><h1>" +
+  return "<main><div class='page-intro'><h1>" +
          htmlEscape(heading) + "</h1></div><p class='error' role='alert'>" +
          htmlEscape(detail) + "</p><p class='actions'><a class='button' href='" +
          backHref + "'>" + htmlEscape(backLabel) + "</a></p></main>";
@@ -3189,7 +3234,7 @@ void Connectivity::handleSetupComplete() {
 
 void Connectivity::handleStatus() {
   if (!authenticated()) return requireLogin();
-  String body = "<main><div class='page-intro'><p class='eyebrow'>Device health</p>"
+  String body = "<main><div class='page-intro'>"
                 "<h1>Cube status.</h1><p class='lede'>Wi-Fi, sensors, power and time, "
                 "with the PIN and automation.</p></div>";
   // The button used to redirect to an unchanged page. On an unsynced or offline
@@ -3462,7 +3507,7 @@ void Connectivity::handleStatus() {
           // to leave the reader able to find the new credentials on the glass
           // with no browser to help them.
           "the new one. Long-press the cube and read the new pair from <b>Device PIN</b> and "
-          "<b>Wi-Fi password</b> in its menu - tap each to show it.</p>"
+          "<b>Wi-Fi password</b> in its menu.</p>"
           "<label>Type REGENERATE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='REGENERATE' title='Type REGENERATE in capitals'></label>"
           "<button class='danger'>Regenerate PIN and AP password</button></form>"
           // P3. Ahead of the full regeneration in what it costs, so it is the
@@ -3555,7 +3600,7 @@ void Connectivity::handleStatus() {
 void Connectivity::handleSides() {
   if (!authenticated()) return requireLogin();
   const DeviceConfig& c = config_->data();
-  String body = "<main><div class='page-intro'><p class='eyebrow'>Your cube</p>"
+  String body = "<main><div class='page-intro'>"
                 "<h1>Six sides, six jobs.</h1><p class='lede'>Name each face, give it a "
                 "colour and a daily target, and tell the cube which way up it is.</p></div>";
   const String saved = server_.arg("saved");
@@ -3576,9 +3621,9 @@ void Connectivity::handleSides() {
     const String aria = " aria-label='Side " + n + " ";
     body += "<section class='activity-card side-" + n + "' role='group' aria-labelledby='side" + n +
             "-title' style='--side-accent:" +
-            colourHex(a.colour) + "'><span class='side-chip' aria-hidden='true'>" + n +
-            "</span><h2 id='side" + n + "-title'>Side " + n + "</h2><div class='muted'>" + sideDescription(i + 1) +
-            "</div><label>Name<input maxlength='24' name='name" + n + "'" + aria + "name' value='" + htmlEscape(a.name) + "'></label>";
+            colourHex(a.colour) + "'><div class='side-head'><span class='side-chip' aria-hidden='true'>" + n +
+            "</span><div class='side-title'><h2 id='side" + n + "-title'>Side " + n + "</h2><span class='muted'>" +
+            sideDescription(i + 1) + "</span></div></div><label>Name<input maxlength='24' name='name" + n + "'" + aria + "name' value='" + htmlEscape(a.name) + "'></label>";
     // A colour well rather than four hex digits. The value posts back as
     // #rrggbb and is narrowed to RGB565 on save, which is lossy by definition -
     // the panel has 5/6/5 bits - so the next page load shows the colour the
@@ -3623,9 +3668,9 @@ void Connectivity::handleSides() {
   // so it carries the four durations the break menu offers instead.
   body += "<section class='activity-card side-5' role='group' aria-labelledby='side5-title'"
           " style='--side-accent:" + colourHex(T_ACCENT_BREAK) +
-          "'><span class='side-chip' aria-hidden='true'>5</span>"
-          "<h2 id='side5-title'>Side 5</h2><div class='muted'>" + String(sideDescription(5)) +
-          "</div><p class='side-note'>Side 5 is the base behind the glass, so the screen "
+          "'><div class='side-head'><span class='side-chip' aria-hidden='true'>5</span>"
+          "<div class='side-title'><h2 id='side5-title'>Side 5</h2><span class='muted'>" +
+          String(sideDescription(5)) + "</span></div></div><p class='side-note'>Side 5 is the base behind the glass, so the screen "
           "faces the ceiling during a break. Each preset is 1 to 240 minutes.</p>"
           "<div class='preset-row'>";
   for (uint8_t i = 0; i < 4; ++i) {
@@ -3719,7 +3764,7 @@ void Connectivity::handleSaveSides() {
 void Connectivity::handleConfig() {
   if (!authenticated()) return requireLogin();
   const DeviceConfig& c = config_->data();
-  String body = "<main><div class='page-intro'><p class='eyebrow'>Settings</p>"
+  String body = "<main><div class='page-intro'>"
                 "<h1>How the cube behaves.</h1><p class='lede'>Rhythm, reminders, screen and appearance. Sides are on <a href='/sides'>Sides</a>; Wi-Fi and the PIN on <a href='/status'>Device</a>.</p></div>";
   // Saving used to redirect here with nothing to show for it, so a form that
   // reached the cube and a form that did not looked identical.
@@ -4346,7 +4391,7 @@ void Connectivity::handleSaveWifi() {
   lastChangeResult_ = WifiTrial::Idle;
   // The page goes out before the radio moves: the trial drops the network this
   // browser is on, and nothing could be sent after it.
-  String body = "<main><div class='page-intro'><p class='eyebrow'>Checking</p>"
+  String body = "<main><div class='page-intro'>"
                 "<h1>Trying <b>";
   body += htmlEscape(lead.ssid);
   body += "</b>.</h1><p class='lede'>The cube is joining it to make sure the "
@@ -4677,7 +4722,7 @@ void Connectivity::handleHistory() {
   // it is showing.
   const bool monthly = server_.arg("span") == "month";
   const time_t now = timeValid() ? time(nullptr) : 0;
-  String body = "<main><div class='page-intro'><p class='eyebrow'>Your record</p>"
+  String body = "<main><div class='page-intro'>"
                 "<h1>Focus history.</h1><p class='lede'>Every session, by day and by activity, with exports.</p></div>";
   String notice = historyNotice(del);
   if (notice.length() == 0) {
@@ -4699,7 +4744,14 @@ void Connectivity::handleHistory() {
   }
   // After the outcome of whatever the owner just did, which is the one thing on
   // this page more urgent than how full the store is.
-  body += storageBanner();
+  const String banner = storageBanner();
+  body += banner;
+  // Which of the folded errands below arrive open: the one just attempted, so
+  // its outcome and its form stay together, and export whenever the banner is
+  // asking for one.
+  const bool exportOpen = banner.length() > 0;
+  const bool importOpen = server_.hasArg("imp");
+  const bool deleteOpen = del.length() > 0 && del != "done";
 
   const HistoryStore::FocusBuckets buckets = history_->focusBuckets(now, monthly);
 
@@ -4794,14 +4846,22 @@ void Connectivity::handleHistory() {
           // reader the fact that it is also a window rather than the whole file.
           "<p class='muted'>The twenty most recent sessions. Open one to see the "
           "timers inside it, or export below for the full record the cube is holding.</p>"
-          "<h2>Take your data with you</h2><p class='muted'>Nothing here expires by date, but the cube's storage is finite: once it fills, the oldest sessions are deleted to make room for new ones, and this page says so well before that starts. An export is the only copy that neither expires nor outgrows the cube.</p>"
+          // Export, import and delete are each folded away. They are the page's
+          // rarest errands and were its longest stretch: four headings and
+          // three forms under the sessions, more reading than the record above
+          // them. Each opens on its own when the owner has just used it, or
+          // when the storage banner is asking them to.
+          "<h2>Your data</h2><details class='fold'" + String(exportOpen ? " open" : "") +
+          "><summary>Export your history</summary><div class='fold-body'>"
+          "<p class='muted'>Nothing here expires by date, but the cube's storage is finite: once it fills, the oldest sessions are deleted to make room for new ones, and this page says so well before that starts. An export is the only copy that neither expires nor outgrows the cube.</p>"
           "<p class='actions'><a class='button' href='/export.csv'>Export CSV</a><a class='button' href='/export.json'>Export JSON</a></p>"
           // Item 4. The two files built for an invoice rather than for a
           // backup, said as such: neither is a copy of the whole history, so
           // neither counts as an export for the delete form below.
           "<h3>For invoices and timesheets</h3><p class='muted'><b>Work only</b> has one row per stretch of work and nothing else, so the <code>duration_hours</code> column sums to the hours worked. <b>Daily summary</b> has one row per day and activity, keyed by name and side, so a renamed side keeps its clients apart. Both give exact minutes and hours to four places, the time zone of each row, and open cleanly in Excel. Neither is a backup: use the CSV or JSON above for that.</p>"
           "<p class='actions'><a class='button' href='/export-work.csv'>Work only</a><a class='button' href='/export-summary.csv'>Daily summary</a></p>"
-          "<h2>Move your history to a new cube</h2>";
+          "</div></details><details class='fold'" + String(importOpen ? " open" : "") +
+          "><summary>Move your history to a new cube</summary><div class='fold-body'>";
   if (history_->isEmpty()) {
     body += "<p class='muted'>Upload a <b>JSON</b> export to restore it here. "
             "Every record carries a checksum, so the cube verifies each one and "
@@ -4820,7 +4880,9 @@ void Connectivity::handleHistory() {
             "sessions — export them first if you want to keep them, then use "
             "<b>Delete history</b> below, and the import form will appear here.</p>";
   }
-  body += "<form method='post' action='/history/delete'><h2>Delete history</h2>";
+  body += "</div></details><details class='fold'" + String(deleteOpen ? " open" : "") +
+          "><summary>Delete history</summary><div class='fold-body'>"
+          "<form method='post' action='/history/delete'>";
   // What is about to be lost, in the one place it can still be prevented.
   // "Export first if you want to keep it" said the same thing to an owner who
   // exported an hour ago and to one who never has; this says which they are.
@@ -4859,7 +4921,7 @@ void Connectivity::handleHistory() {
           // required and pattern stop the wrong word at the browser rather than
           // spending a round trip to say nothing happened.
           "<label>Type DELETE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='DELETE' title='Type DELETE in capitals'></label>"
-          "<button class='danger'>Delete all history</button></form></main>";
+          "<button class='danger'>Delete all history</button></form></div></details></main>";
   sendPage(200, "History", body);
 }
 
@@ -5595,9 +5657,8 @@ String Connectivity::helpScreens() const {
       String(T_MENU_SEGMENTS) +
           " entries around the rim. Tap to select, press the middle to act; "
           "an entry that acts says so under its value. The PIN and the setup "
-          "password read Hidden until you press the middle, and hide again after "
-          "thirty seconds untouched. Close, or a hold, leaves, and a minute "
-          "untouched closes the menu.",
+          "password show as you reach them. Close, or a hold, leaves, and a "
+          "minute untouched closes the menu.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
@@ -5938,7 +5999,7 @@ void Connectivity::handleHelp() {
   // most of it, and String growth on a device with a few hundred kilobytes of
   // heap is not free - the same reason page() reserves for the stylesheet.
   body.reserve(26624);
-  body = "<main><div class='page-intro'><p class='eyebrow'>How it works</p>"
+  body = "<main><div class='page-intro'>"
          "<h1>The cube, end to end.</h1><p class='lede'>Its sides, its gestures "
          "and every screen it shows.</p></div>";
   body += helpSprite();
@@ -6267,7 +6328,9 @@ void Connectivity::handleHelp() {
   tail += "<h2>This app</h2><ul class='help-tabs'>"
           "<li><i>&#9675;</i><b>Today</b><span>the live timer, today's focus "
           "and your targets</span></li>"
-          "<li><i>&#8599;&#xFE0E;</i><b>History</b><span>past sessions, charts, "
+          "<li><i>";
+  tail += NAV_CHART;
+  tail += "</i><b>History</b><span>past sessions, charts, "
           "and JSON or CSV export</span></li>"
           "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
           "targets and calibration</span></li>"
@@ -6665,21 +6728,24 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
   if (notice.length()) body += "<p class='error'>" + notice + "</p>";
 
   // The track is the whole explanation of where the owner is: numerals in the
-  // order they will be asked for, the current one ringed.
-  body += "<ol class='cal-track'>";
-  for (uint8_t position = 0; position < POMO_SIDES; ++position) {
-    const uint8_t side = calibrationOrder(position);
-    // The track carries its state in colour alone. The numeral is meaningless
-    // to a screen reader without it, and to anyone who cannot separate the
-    // filled disc from the ringed one.
-    const bool done = config_->sideCalibrated(side);
-    body += "<li class='";
-    body += done ? "done" : (side == next ? "now" : "todo");
-    body += "' aria-label='Side " + String(side) + ", ";
-    body += done ? "captured" : (side == next ? "capturing now" : "not captured yet");
-    body += "'>" + String(side) + "</li>";
+  // order they will be asked for, the current one ringed. Only while there is
+  // a next side - five filled discs say nothing the done line does not.
+  if (next != 0) {
+    body += "<ol class='cal-track'>";
+    for (uint8_t position = 0; position < POMO_SIDES; ++position) {
+      const uint8_t side = calibrationOrder(position);
+      // The track carries its state in colour alone. The numeral is meaningless
+      // to a screen reader without it, and to anyone who cannot separate the
+      // filled disc from the ringed one.
+      const bool done = config_->sideCalibrated(side);
+      body += "<li class='";
+      body += done ? "done" : (side == next ? "now" : "todo");
+      body += "' aria-label='Side " + String(side) + ", ";
+      body += done ? "captured" : (side == next ? "capturing now" : "not captured yet");
+      body += "'>" + String(side) + "</li>";
+    }
+    body += "</ol>";
   }
-  body += "</ol>";
 
   if (next != 0) {
     body += "<div class='cal-step'><p class='eyebrow'>Capture " +
@@ -6738,25 +6804,28 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
               "<button class='link-button'>Start again</button></form>";
     }
   } else {
-    // Nothing to check against until the set is complete, so the map and the
-    // one rule the numerals cannot show - that the glass is not a side - waits
-    // until here rather than crowding every step.
-    body += "<p class='cal-live ready'>All five done. Resting the cube "
-            "screen-down pauses tracking.</p><div class='grid'>";
+    // Done is one line and one button. The map of where each side rests was
+    // printed here too, five cards restating what the owner had just done, and
+    // it pushed the only thing anyone comes back for - starting again - below
+    // a screenful. A side resting somewhere other than its numeral implies is
+    // the one fact worth keeping, so it alone survives, as a sentence.
+    String odd;
     for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
-      const int8_t axis = c.sideAxis[side - 1];
-      body += "<article><b>Side " + String(side) + "</b><div class='muted'>" +
-              sideDescription(side) + "</div><strong>Rests " +
-              String(restingFaceText(axis, base)) + "</strong>";
-      if (!axisMatchesNumbering(side, axis)) {
-        body += "<div class='muted'>Not the position this numeral implies</div>";
-      }
-      body += "</article>";
+      if (axisMatchesNumbering(side, c.sideAxis[side - 1])) continue;
+      if (odd.length()) odd += ", ";
+      odd += String(side);
     }
-    body += "</div><form method='post' action='/calibrate'>";
+    body += "<p class='cal-live ready'>All five sides captured. Resting the cube "
+            "screen-down pauses tracking.</p>";
+    if (odd.length()) {
+      body += "<p class='muted'>Side " + odd + (odd.length() > 1 ? " rest" : " rests") +
+              " somewhere other than its numeral implies. That works, but if the "
+              "labels on your cube match the numbers, recalibrate.</p>";
+    }
+    body += "<form class='cal-redo' method='post' action='/calibrate'>";
     if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
     body += "<input type='hidden' name='reset' value='1'>"
-            "<button class='danger'>Capture the sides again</button></form>";
+            "<button class='secondary'>Recalibrate</button></form>";
   }
   return body;
 }
@@ -6881,7 +6950,7 @@ void Connectivity::handleRegenerateSecurity() {
       "<p class='lede'>Every browser has been signed out, and the setup network's "
       "password has changed too.</p>"
       "<p>Your new six-digit PIN is on the cube: long-press the glass, turn to "
-      "<b>Device PIN</b> and tap to show it. The old PIN " + htmlEscape(pin) + " no longer works.</p>"
+      "<b>Device PIN</b>. The old PIN " + htmlEscape(pin) + " no longer works.</p>"
       "<p class='actions'><a class='button' href='/login'>Sign in again &rarr;</a></p></main>";
   sendPage(200, "New PIN issued", body);
 }
@@ -6908,7 +6977,7 @@ void Connectivity::handleRegeneratePin() {
           "<p class='lede'>Every browser has been signed out. The setup network's "
           "password, the focus link and the control token are unchanged.</p>"
           "<p>Your new six-digit PIN is on the cube: long-press the glass, turn to "
-          "<b>Device PIN</b> and tap to show it. The old PIN ";
+          "<b>Device PIN</b>. The old PIN ";
   body += htmlEscape(pin);
   body += " no longer works.</p>"
           "<p class='actions'><a class='button' href='/login'>Sign in again &rarr;</a></p></main>";
@@ -7414,7 +7483,7 @@ void Connectivity::handleFocus() {
   const String token = htmlEscape(c.focusToken);
   String body;
   body.reserve(1900);
-  body += "<main><div class='page-intro'><p class='eyebrow'>Focus link</p>"
+  body += "<main><div class='page-intro'>"
           "<h1>Quiet the distractions.</h1><p class='lede'>While a work timer "
           "runs, your computer and phone hold back distracting sites and "
           "notifications. Breaks and pauses let them back.</p></div>";

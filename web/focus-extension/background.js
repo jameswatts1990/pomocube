@@ -1,4 +1,4 @@
-// Pomo Cube focus lock — background service worker.
+// Pomocube focus lock — background service worker.
 //
 // The cube is the single source of truth for "am I focusing"; this worker is one
 // consumer of that truth. It polls the cube's /focus.json every interval, and
@@ -208,13 +208,13 @@ async function scheduleEndAlarm(data) {
 
 // The toolbar title is the sentence the badge abbreviates, for a hover.
 const TITLES = {
-  blocking: 'Pomo Cube: blocking',
-  watching: 'Pomo Cube: watching, no timer running',
-  unreachable: 'Pomo Cube: cube unreachable, focus lock off',
-  unreachableHeld: 'Pomo Cube: cube unreachable, keeping the last block',
-  badtoken: 'Pomo Cube: the cube refused this link',
-  unconfigured: 'Pomo Cube: no focus link yet',
-  idle: 'Pomo Cube focus lock',
+  blocking: 'Pomocube: blocking',
+  watching: 'Pomocube: watching, no timer running',
+  unreachable: 'Pomocube: cube unreachable, focus lock off',
+  unreachableHeld: 'Pomocube: cube unreachable, keeping the last block',
+  badtoken: 'Pomocube: the cube refused this link',
+  unconfigured: 'Pomocube: no focus link yet',
+  idle: 'Pomocube focus lock',
 };
 
 function updateBadge() {

@@ -1,4 +1,4 @@
-# Pomo Cube
+# Pomocube
 
 A desk cube that tracks your focus time. Rest a numbered face on the desk to
 start that activity; the round display shows the timer, and a small web app
@@ -56,12 +56,12 @@ Open the installer in Chrome or Edge:
 
 **`https://jameswatts1990.github.io/pomocube/`**
 
-Connect the cube, press **Install Pomo Cube** and choose its serial port. On a
+Connect the cube, press **Install Pomocube** and choose its serial port. On a
 first install, tick **Erase device**. To update a cube that is already set up,
 leave it unticked: your settings and history are kept.
 
 <p align="center">
-  <img src="docs/images/installer.png" alt="The browser installer's three steps and its Install Pomo Cube button" width="560">
+  <img src="docs/images/installer.png" alt="The browser installer's three steps and its Install Pomocube button" width="560">
 </p>
 
 ### 2. Connect to the cube
@@ -165,9 +165,10 @@ It works on a phone too, and can be added to the home screen.
 
 The full reference, covering every setting, reminder, export column and
 automation option, is in the [user guide](docs/USER_GUIDE.md). To block
-distracting sites and notifications while you focus, open **Focus link** in
-the web app: it has guides for a computer, an iPhone and an NFC tag. The
-[focus lock's README](web/focus-extension/README.md) covers the details.
+distracting sites and notifications while you focus, press **Set up focus**
+at the foot of the Today page: it has guides for a computer, an iPhone and an
+NFC tag. The [focus lock's README](web/focus-extension/README.md) covers the
+details.
 
 ## Troubleshooting
 

@@ -5,10 +5,8 @@
 Easier focus set-up. It passes the host tests and the script checks; it has
 not been run on a board or on an iPhone. Settings and history are unchanged.
 
-### Why the version moved
-
-The stylesheet gained the guide layout, and browsers keep the sheet for a year
-under the version in its URL.
+It also carries the second polish round merged after 0.14.0: the Pomocube
+name, the folded History data cards and the **Set up focus** button on Today.
 
 ### In the web app
 

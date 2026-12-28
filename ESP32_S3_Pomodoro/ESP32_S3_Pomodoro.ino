@@ -14,7 +14,7 @@ AppController app;
 void setup() {
   Serial.begin(115200);
   delay(100);
-  Serial.printf("\n[boot] Pomo Cube v%s (config schema %lu)\n",
+  Serial.printf("\n[boot] Pomocube v%s (config schema %lu)\n",
                 POMO_FIRMWARE_VERSION,
                 static_cast<unsigned long>(POMO_CONFIG_SCHEMA_VERSION));
 
