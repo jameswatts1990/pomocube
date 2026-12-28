@@ -539,8 +539,10 @@ window and the 4100 mV floor in `CoreLogic.h` are what to tune.
 
 ### 4.1 Calibration, colour and rotation
 
-*Do.* Run the face calibration in the web app and check the result; look at
-the glass on all four walls; check colours against the web app.
+*Do.* Mount the board with its USB-C edge towards side 4, as
+`USER_GUIDE.md` (Mounting the board) tells owners to. Run the face calibration
+in the web app and check the result; look at the glass on all four walls;
+check colours against the web app.
 
 *Expect.* The summary reads `1 left`, `2 above`, `3 right`, `4 below`,
 `5 base` against the printed inserts. The mirrored calibration screen shows
@@ -549,7 +551,11 @@ nothing is clipped by the bezel. Text is upright on every wall. Colours match
 (no red and blue swapped), and touches land where the finger is, including
 near the rim.
 
-*If not.* Note the side, the screen, and a photo if you can.
+*If not.* Note the side, the screen, and a photo if you can. If the summary
+disagrees with the printed inserts in that mounting, either the USB-C edge is
+not the panel's bottom or the IMU's Y axis runs the other way (see
+`defaultSideAxis()` in `CoreLogic.h`); record which, so the mounting note and
+the standard layout can be corrected together.
 
 ### 4.2 The completion face: cycle dots and "Complete" (measurement M4)
 
