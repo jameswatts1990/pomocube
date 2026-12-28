@@ -223,6 +223,14 @@ the digits in the site's rounded stack at the ratio that puts them at the width
 the 24 pt face occupies on the glass: `MM:SS` is four digits at 28 px and a
 colon at 12 px on a 240 px circle, which is 52% of the diameter.
 
+When the panel leads the page it sits up under the navigation, with `main`'s
+top padding cut to `--space-5` (`--space-4` on a phone), and the page title
+keeps `--space-6` below it. It used to be the other way round - about 120 px
+above the panel and 20 px between it and the title - so the largest gap on the
+page sat over its most important element and the title read as the panel's
+caption. Throughout the site, the space above a heading is at least twice the
+space below it.
+
 ### 2b. Dark moves the calm ground and nothing else
 
 The owner may set the cube and the dashboard to a dark appearance. It is one
