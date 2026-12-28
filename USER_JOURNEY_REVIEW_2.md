@@ -1187,8 +1187,8 @@ results template) moved to 0.13.0.
   `node --check` on the extension's three scripts all pass. Nothing has run
   on a board.
 
-**Leftovers closed after 0.13.0.** No version bump: the next release carries
-these.
+**Leftovers closed after 0.13.0 compiled.** No version bump: they are small
+and ship inside the `v0.13.0` tag, which was pushed after them.
 - *Batch A's leftover (c).* A restart while "Still on?" stands no longer
   recovers the idle stretch. `writeCheckpoint()` reads the question: while it
   stands, the timer is saved as `idleGuardKeptMs()` would keep it, and the
