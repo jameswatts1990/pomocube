@@ -10,9 +10,11 @@ Four failures this catches, none of which reports itself anywhere:
   * A token given a light value and no dark one. The same silence, and the
     likelier of the two: light is the base and dark is the override, so every
     colour added from here on has to be given a value twice.
-  * A dark text-on-ground pair under the 4.5:1 the palette holds itself to
-    (DESIGN.md 1). Contrast cannot be eyeballed, and the pair that needs
-    measuring is never the one that looks wrong.
+  * A text role under WCAG 1.4.3 on any ground it is set on, in either
+    appearance: 4.5:1 for body text, 3:1 for large text (DESIGN.md 1).
+    Contrast cannot be eyeballed, and the pair that needs measuring is never
+    the one that looks wrong - the caption under "Focused today" was 2.5:1 in
+    the light theme for as long as the light theme was only measured by eye.
   * A rule that hardcodes its text colour on a ground that moves. The site has
     three panels that are dark by structure rather than by preference - the
     hero card, the live panel, the chart card - and every child of them is
@@ -52,21 +54,69 @@ FIXED_BY_DESIGN = {
     "mint": "a side accent, one colour per side everywhere",
     "apricot": "a side accent, one colour per side everywhere",
     "radius": "geometry, not colour",
+    "muted-ink": "captions on the ink panels, which are ink on both grounds",
 }
 
-# Text-on-ground pairs the dark appearance has to clear: the token holding the
-# text colour, the token holding the ground under it, and what the pair is.
-DARK_CONTRAST = [
-    ("ink", "paper", "body text on the page"),
-    ("muted", "paper", "captions and units on the page"),
-    ("muted", "surface", "captions on a raised card"),
-    ("muted", "inset", "captions in a recessed panel"),
-    ("label", "surface", "form labels on a card"),
-    ("ink", "field-bg", "what you type into a field"),
-    ("chip-ink", "chip-bg", "a status chip"),
-    ("on-invert", "ink", "a filled primary button"),
+# Every text role on every ground it is set on, measured in BOTH appearances.
+# Each entry is (text, ground, what, size). Text and ground are a token name or
+# a literal colour; a translucent ground is laid over that appearance's paper,
+# which is what the reader sees through it. Size is "body" (4.5:1) or "large"
+# (3:1, WCAG's 18.66 px bold and up), and "large" is claimed only where every
+# use of the pair is that big.
+#
+# The ink panels are measured separately, below, because their roles are not
+# the palette's: they are ink on both grounds and restate their own captions.
+CONTRAST = [
+    # On paper and the surfaces raised from it.
+    ("ink", "paper", "body text on the page", "body"),
+    ("muted", "paper", "captions and units on the page", "body"),
+    ("label", "paper", "form labels on the page", "body"),
+    ("ink", "surface", "body text on a raised card", "body"),
+    ("muted", "surface", "captions on a raised card", "body"),
+    ("label", "surface", "form labels on a card", "body"),
+    ("ink", "card-bg", "body text on a translucent card", "body"),
+    ("muted", "card-bg", "captions on a translucent card", "body"),
+    ("muted", "inset", "captions in a recessed panel", "body"),
+    ("ink", "field-bg", "what you type into a field", "body"),
+    ("muted", "field-bg", "placeholder and hint in a field", "body"),
+    ("chip-ink", "chip-bg", "a status chip", "body"),
+    ("on-invert", "ink", "a filled primary button", "body"),
+    # On the accent fills, which carry paper ink in both appearances (§3).
+    ("#141916", "lime", "ink on a lime fill", "body"),
+    ("#141916", "lilac", "ink on a lilac fill", "body"),
+    ("#141916", "coral", "ink on a coral fill", "body"),
+    ("#141916", "mint", "ink on a mint fill", "body"),
+    ("#141916", "apricot", "ink on an apricot fill", "body"),
+    ("#525952", "lilac", "a caption on the lilac metric card", "body"),
+    ("#525952", "mint", "a caption on the mint metric card", "body"),
+    ("#525952", "#ffe0d9", "a caption on the blush metric card", "body"),
+    # The danger register and the confirmations beside it.
+    ("#8d281e", "#ffe3df", "a refusal on the danger fill", "body"),
+    ("#1f5130", "#e2f0e4", "a ready calendar on its fill", "body"),
+    # The bar, which is ink by structure on both grounds.
+    ("#aeb5af", "navbar", "a tab label on the bar", "body"),
+    ("#141916", "#f3f1eb", "the current tab", "body"),
 ]
-FLOOR = 4.5
+BODY_FLOOR = 4.5
+LARGE_FLOOR = 3.0
+FLOOR = BODY_FLOOR  # The hardcoded-colour rule below holds everything to body.
+
+# The panels that are ink by structure (DESIGN.md 2), and the prefix that marks
+# a rule as drawn inside one. Their own text colour, the caption colour as it
+# resolves inside them, and every colour a rule under them sets are measured
+# against --ink-ground, unless that rule paints its own ground.
+INK_PANELS = {
+    ".hero-card": ".hero-",
+    ".live-panel": ".live-",
+    ".chart-card": ".chart-",
+    ".gesture": ".gesture",
+    ".cube-card": ".cube-",
+}
+# Rules inside an ink panel whose class does not carry the panel's prefix.
+INK_DESCENDANTS = {".seg": ".chart-card"}
+# Text on an ink panel that is only ever set large: the live panel's activity
+# name and figure, which are bold and at least 18.66 px at every width.
+LARGE_ON_INK = {".live-name", ".live-figure"}
 
 # The device constants that have to agree with a dark CSS token, since both
 # surfaces are describing the same colour.
@@ -77,7 +127,7 @@ SHARED = [("T_INK_SURFACE", "surface"), ("T_INK", "paper")]
 # one colour on the glass and another in the browser.
 SHARED_LIGHT = [("T_LIME", "lime"), ("T_LILAC", "lilac"),
                 ("T_CORAL", "coral"), ("T_MINT", "mint"),
-                ("T_APRICOT", "apricot")]
+                ("T_APRICOT", "apricot"), ("T_MUTED_INK", "muted-ink")]
 
 
 def css_source(path):
@@ -122,6 +172,49 @@ def channels(value):
         if len(parts) >= 3:
             return tuple(int(float(p)) for p in parts[:3])
     return None
+
+
+def alpha(value):
+    """The alpha of an rgba() colour, 1 for anything opaque."""
+    call = re.fullmatch(r"rgba\(([^)]*)\)", (value or "").strip())
+    if call:
+        parts = [p.strip() for p in call.group(1).split(",")]
+        if len(parts) == 4:
+            return float(parts[3])
+    return 1.0
+
+
+def resolve(value, palette, scope=None, depth=0):
+    """A colour value to RGB, following var() through a scope then a palette.
+
+    `scope` holds custom properties a rule restates for its subtree, which is
+    how the ink panels give --muted its value on their own ground. Translucent
+    colours come back as (rgb, alpha) so the caller can lay them over a ground.
+    """
+    value = (value or "").strip()
+    if depth > 8:
+        return None
+    if value.startswith("#") or value.startswith("rgb"):
+        rgb = channels(value)
+        return None if rgb is None else (rgb, alpha(value))
+    call = re.fullmatch(r"var\(--([\w-]+)\s*(?:,\s*(.+))?\)", value)
+    if call:
+        token, fallback = call.group(1), call.group(2)
+        for source in (scope or {}, palette):
+            if token in source:
+                return resolve(source[token], palette, scope, depth + 1)
+        if fallback:
+            return resolve(fallback, palette, scope, depth + 1)
+        return None
+    if value in palette:
+        return resolve(palette[value], palette, scope, depth + 1)
+    return None
+
+
+def over(colour, ground):
+    """`colour` as (rgb, alpha) composited over an opaque `ground`."""
+    rgb, a = colour
+    return tuple(int(round(a * c + (1 - a) * g)) for c, g in zip(rgb, ground))
 
 
 def luminance(rgb):
@@ -170,7 +263,6 @@ def main():
     light = block(css, ":root")
     dark = block(css, "html[data-theme=dark]")
     problems, measured = [], 0
-    print("dark appearance contrast:")
 
     # 1. Every token the rules reference has to resolve to something. A var()
     #    carrying a fallback already does, whatever the palette says - which is
@@ -198,22 +290,104 @@ def main():
         problems.append(
             "--%s is overridden for dark but not declared in :root" % token)
 
-    # 4. The dark pairs have to be readable.
-    for text, ground, what in DARK_CONTRAST:
-        fore = channels(dark.get(text, light.get(text)))
-        back = channels(dark.get(ground, light.get(ground)))
-        if fore is None or back is None:
-            problems.append(
-                "cannot measure %s (--%s on --%s)" % (what, text, ground))
-            continue
-        measured += 1
-        ratio = contrast(fore, back)
-        # Printed whether it passes or not. A margin that has been quietly
-        # shrinking is worth seeing before it crosses the floor.
-        print("  %5.2f:1  %s (--%s on --%s)" % (ratio, what, text, ground))
-        if ratio < FLOOR:
-            problems.append("%s: --%s on --%s is %.2f:1, under %.1f:1"
-                            % (what, text, ground, ratio, FLOOR))
+    # 4. Every text role has to be readable on every ground, in both
+    #    appearances. Printed whether it passes or not: a margin that has been
+    #    quietly shrinking is worth seeing before it crosses the floor.
+    palettes = (("light", light), ("dark", dict(light, **dark)))
+    print("text contrast, light / dark (floor 4.5:1 body, 3:1 large):")
+
+    def measure(what, size, pairs):
+        nonlocal measured
+        floor = LARGE_FLOOR if size == "large" else BODY_FLOOR
+        cells = []
+        for appearance, fore, back in pairs:
+            if fore is None or back is None:
+                problems.append("cannot measure %s in %s" % (what, appearance))
+                cells.append("  ?   ")
+                continue
+            measured += 1
+            ratio = contrast(fore, back)
+            cells.append("%5.2f" % ratio)
+            if ratio < floor:
+                problems.append("%s is %.2f:1 in %s, under %.1f:1 for %s text"
+                                % (what, ratio, appearance, floor, size))
+        print("  %s / %s  %s%s" % (cells[0], cells[1], what,
+                                   " (large)" if size == "large" else ""))
+
+    for text, ground, what, size in CONTRAST:
+        pairs = []
+        for appearance, palette in palettes:
+            paper = resolve("paper", palette)[0]
+            fore, back = resolve(text, palette), resolve(ground, palette)
+            if back is not None:
+                back = over(back, paper)
+            if fore is not None and back is not None:
+                fore = over(fore, back)
+            pairs.append((appearance, fore, back))
+        measure("%s (%s on %s)" % (what, text, ground), size, pairs)
+
+    # 4a. The ink panels. Each one's own text colour and its caption colour as
+    #     it resolves inside it - which is where a shared class like
+    #     .metric-note lands when it is reused on ink - then every colour a
+    #     rule under it sets.
+    rules = [(m.group(1).strip(), m.group(2))
+             for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css)
+             if not m.group(1).strip().startswith("@")]
+
+    def props(body):
+        out = {}
+        for part in re.split(r";(?![^(]*\))", body):
+            match = re.match(r"\s*([\w-]+)\s*:\s*(.+)$", part, re.S)
+            if match:
+                out[match.group(1)] = match.group(2).strip()
+        return out
+
+    for panel, prefix in INK_PANELS.items():
+        scope, own = {}, None
+        for selector, body in rules:
+            if panel in [part.strip() for part in selector.split(",")]:
+                declared = props(body)
+                scope.update({k[2:]: v for k, v in declared.items()
+                              if k.startswith("--")})
+                own = declared.get("color", own)
+        for role, value in (("text", own), ("captions", "var(--muted)")):
+            pairs = []
+            for appearance, palette in palettes:
+                ground = resolve("ink-ground", palette, scope)[0]
+                fore = resolve(value, palette, scope)
+                pairs.append((appearance,
+                              None if fore is None else over(fore, ground),
+                              ground))
+            measure("%s on %s (%s)" % (role, panel, value), "body", pairs)
+
+        for selector, body in rules:
+            parts = [part.strip() for part in selector.split(",")]
+            inside = [part for part in parts if prefix in part and
+                      part != panel] + \
+                [part for part in parts for cls, host in INK_DESCENDANTS.items()
+                 if host == panel and part.startswith(cls)]
+            declared = props(body)
+            if not inside or "color" not in declared:
+                continue
+            value = declared["color"]
+            if value in ("inherit", "currentColor", "transparent"):
+                continue
+            size = "large" if any(part.split(" ")[-1].split(":")[0] in
+                                  LARGE_ON_INK for part in inside) else "body"
+            pairs = []
+            for appearance, palette in palettes:
+                ground = resolve("ink-ground", palette, scope)[0]
+                painted = declared.get("background",
+                                       declared.get("background-color"))
+                own_ground = resolve(painted, palette, scope) if painted \
+                    else None
+                if own_ground is not None:
+                    ground = over(own_ground, ground)
+                fore = resolve(value, palette, scope)
+                pairs.append((appearance,
+                              None if fore is None else over(fore, ground),
+                              ground))
+            measure("%s on %s (%s)" % (inside[0], panel, value), size, pairs)
 
     # 5. A rule that hardcodes its text colour must not draw that text on a
     #    ground that moves. This is the mistake --ink-ground exists to prevent

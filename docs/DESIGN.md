@@ -27,7 +27,7 @@ the nearest encodable colour and the hex comment beside it names the intent.
 | paper | `#f3f1eb` | ground of the calm screens |
 | surface | `#fbfaf6` | raised card, hairline button |
 | ink | `#141916` | text on paper; ground of the focused screens |
-| muted / muted-on-ink | `#525952` / `#aeb6af` | secondary text |
+| muted / muted-ink | `#525952` / `#aeb6af` | secondary text |
 | hairline / track | `#dedfd8` / `#e4e5df` | borders, unfilled ring |
 | apricot, lilac, coral, lime | `#ffce94` `#d8d0ff` `#ff826d` `#dfff72` | side accents, the defaults for sides 1 to 4 |
 | mint | `#c9efe1` | breaks: the recovery register, and no side's default |
@@ -52,6 +52,54 @@ set in it — so it carries a contrast floor the accents do not: at least 4.5:1
 against paper, against all four accent fills, and against the `#f0efe9` inset.
 The original `#6f756f` cleared none of those (3.86:1 on paper, 4.37:1 on lilac),
 which is why the token is darker than the rest of the palette's vintage.
+
+The two halves of that row are not interchangeable. The ink panels — the hero
+card, the live panel, the chart card, the gesture and cube cards on Help — are
+ink in both appearances, so they restate `--muted` as `--muted-ink` for their
+own subtree. Before they did, a caption class shared with the paper cards
+carried light `--muted` onto ink at 2.5:1, which is how the line under
+*Focused today* went faint in the light theme only. `scripts/check_theme.py`
+now measures every text role on paper, surface, the accent fills and each ink
+panel in both appearances, and fails anything under 4.5:1 for body text or
+3:1 for large text; the table it prints is the record.
+
+### 1a. One scale for space and type
+
+Space, type and corners are chosen from a scale, not typed as values. The sheet
+had drifted to 26 different margins, paddings and gaps, 25 font sizes and nine
+radii, and the drift showed: two cards side by side started their text on
+different lines because one was padded 18 px and the other 20, and nobody had
+decided that. A scale makes the difference between two values a decision.
+
+| Token | Steps |
+| --- | --- |
+| `--space-1` to `--space-7` | 4, 8, 12, 16, 24, 32, 48 px |
+| `--text-xs`, `-sm`, `-base`, `-lg`, `-xl`, `-2xl`, `-3xl`, `-4xl` | 13, 14, 15, 17, 20, 24, 32, 48 px, written in rem |
+| `--radius-sm`, `--radius-field`, `--radius`, `--radius-pill` | 8, 14, 24, 999 px |
+
+Space runs on a 4 px base and stops being linear after 16, because past there a
+4 px difference is not visible and two neighbouring steps would only read as a
+mistake. 16 px is `--stack`, the gap below every box (§2d), which keeps its name
+as an alias of `--space-4`.
+
+Type is in rem so that a reader's browser text size still reaches it; padding
+and radii stay in px, because they are geometry and should not grow with the
+text inside them. 13 px is the floor. The small tracked uppercase labels — table
+headers, eyebrows, status pills — were at 10 px, below every platform's minimum,
+and uppercase at that size loses the word shapes that make it readable. Body
+copy is 15 px, the body's own size, so `--text-base` changes nothing.
+
+The radii are four roles rather than four sizes: a small mark, a field, a card,
+and a pill. 14 px is already what a field and a tab in the bar (§2e) are drawn
+at; the steps in between are the drift the scale removes.
+
+The glass uses the same spacing steps as `T_SPACE_1` to `T_SPACE_7` in
+`Theme.h`, for the gaps between a pill's edge and its label and between rows.
+Its type is the five generated faces of §8 and is not on this scale: the panel's
+sizes are chosen against a 240 px circle, not a reading distance.
+
+Both web surfaces declare the whole scale. A literal in a margin, padding, gap,
+font size or radius that is not a step is a value someone has to justify.
 
 ### 2. Grounds follow the website's structure, never invert it
 
@@ -1078,7 +1126,8 @@ showing a face on purpose, not a character.
 
 ## Where the tokens live
 
-- Device: `ESP32_S3_Pomodoro/Theme.h` (colour, radii, ring geometry, tracking).
+- Device: `ESP32_S3_Pomodoro/Theme.h` (colour, spacing steps, radii, ring
+  geometry, tracking).
   The roles that move between appearances are the `ThemePalette` there, resolved
   through `theme()`; everything else is a constant.
 - On-device site: CSS custom properties in the `STYLESHEET` literal in
@@ -1092,8 +1141,10 @@ showing a face on purpose, not a character.
 - Installer: CSS custom properties in `web/flash/index.html`. It is a
   pre-setup page with no device to ask, so it has no appearance setting and
   stays on the light palette; the tokens it shares are unaffected by §2b. It
-  declares only the tokens it uses, so a value there that has drifted from
-  `Connectivity.cpp` is a difference and not a leftover.
+  declares only the colours it uses, so a value there that has drifted from
+  `Connectivity.cpp` is a difference and not a leftover. The scale of §1a is
+  the exception and is declared whole on both, so either page can reach any
+  step.
 
   Two states are the installer's own. A **refusal** — a browser with no Web
   Serial, a page opened off `https://`, an installer script that never arrived
