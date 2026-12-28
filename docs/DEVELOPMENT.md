@@ -394,8 +394,9 @@ below the row the letters occupy.
 `python scripts/check_theme.py` holds the last of those. A CSS custom property
 with no dark value is dropped by the browser silently, leaving the element on
 whatever it inherited, so the script requires every token to have a value on
-both grounds or an explicit reason not to, measures the dark text pairs against
-4.5:1, and checks that the hex the browser is handed quantises to the RGB565
+both grounds or an explicit reason not to, prints a contrast table for every
+text role on paper, the surfaces, the accent fills and each ink panel in both
+appearances - failing under 4.5:1 for body text and 3:1 for large - and checks that the hex the browser is handed quantises to the RGB565
 constant the panel is given.
 
 The four side accents are also the firmware's default activity colours, and the
@@ -616,8 +617,8 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
 - `python scripts/check_layout.py` measures every string the round display draws
   against the real generated font metrics and the chord available at its row.
 - `python scripts/check_theme.py` requires both appearances to be complete -
-  every CSS token valued on both grounds or explicitly exempt - measures the
-  dark text pairs against 4.5:1, rejects any rule that hardcodes its text
+  every CSS token valued on both grounds or explicitly exempt - measures every
+  text role on every ground in both appearances (4.5:1 body, 3:1 large), rejects any rule that hardcodes its text
   colour on a ground that moves, and checks the device and browser values for a
   shared token still describe one colour.
 - `python scripts/check_partitions.py` checks that `partitions.csv` is well

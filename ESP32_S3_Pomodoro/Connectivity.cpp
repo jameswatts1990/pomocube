@@ -1258,7 +1258,20 @@ static const char STYLESHEET[] =
          "--hover-bg:#fff;--label:#4f5650;--inset:#f0efe9;--track:#e4e5df;"
          "--step-track:#dcddd7;--dash:#cdd0c8;--chip-bg:#e7e9e3;--chip-ink:#4e554f;"
          "--legacy:#f6f4ee;--halo:rgba(20,25,22,.08);--navbar:rgba(20,25,22,.94);"
-         "--shadow:0 18px 48px rgba(26,34,29,.08);--radius:24px;--stack:16px}"
+         "--shadow:0 18px 48px rgba(26,34,29,.08);--muted-ink:#aeb6af}"
+         // One scale for space and type (DESIGN.md 1a). Space steps by 4 px
+         // up to 16 and widens after it, so neighbouring steps stay far
+         // enough apart to read as different on purpose. Type is in rem, so the
+         // reader's browser text size still reaches it; 13 px is the floor,
+         // because the tracked uppercase labels stopped being words below it.
+         // --stack is the one spacing token that predates the scale and keeps
+         // its name as an alias, so nothing that uses it moves.
+         ":root{--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;"
+         "--space-5:24px;--space-6:32px;--space-7:48px;--stack:var(--space-4);"
+         "--text-xs:.8125rem;--text-sm:.875rem;--text-base:.9375rem;"
+         "--text-lg:1.0625rem;--text-xl:1.25rem;--text-2xl:1.5rem;"
+         "--text-3xl:2rem;--text-4xl:3rem;"
+         "--radius-sm:8px;--radius-field:14px;--radius:24px;--radius-pill:999px}"
          // The dark ground is T_INK - the same value the cube's timer has
          // always used - so the two surfaces agree on what "dark" is, and the
          // blooms and card lifts come right down: at their paper strengths a
@@ -1351,6 +1364,12 @@ static const char STYLESHEET[] =
          // cell and the row is as tall as all four of them. Zeroing the last
          // child alone would leave the other three holding the card open.
          ".preset-row label{margin-bottom:0}"
+         // The panels that are ink by structure rather than by appearance
+         // restate the caption colour for their own ground. Without it a shared
+         // class such as .metric-note brought light --muted (#525952) onto ink
+         // at 2.5:1, which is how the line under "Focused today" went faint in
+         // the light theme only. Dark already resolved to this value.
+         ".hero-card,.live-panel,.chart-card,.gesture,.cube-card{--muted:var(--muted-ink)}"
          ".hero-card{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:18px;margin:6px 0 16px;padding:26px;background:var(--ink-ground);color:#fff;border:0;box-shadow:var(--shadow)}"
          ".hero-card:after{content:'';position:absolute;width:180px;height:180px;border-radius:50%;right:-70px;top:-90px;background:var(--lilac);filter:blur(2px);opacity:.9}"
          ".hero-card .eyebrow{color:#aeb6af}.hero-value{position:relative;z-index:1;font-size:clamp(3.6rem,17vw,6.5rem);letter-spacing:-.08em;margin:6px 0}.hero-value small{font-size:.17em;letter-spacing:0;color:#b6beb8;margin-left:7px}"
