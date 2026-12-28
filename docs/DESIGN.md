@@ -76,6 +76,7 @@ decided that. A scale makes the difference between two values a decision.
 | `--space-1` to `--space-7` | 4, 8, 12, 16, 24, 32, 48 px |
 | `--text-xs`, `-sm`, `-base`, `-lg`, `-xl`, `-2xl`, `-3xl`, `-4xl` | 13, 14, 15, 17, 20, 24, 32, 48 px, written in rem |
 | `--radius-sm`, `--radius-field`, `--radius`, `--radius-pill` | 8, 14, 24, 999 px |
+| `--card-pad` | 24 px, and 20 px under 720 px |
 
 Space runs on a 4 px base and stops being linear after 16, because past there a
 4 px difference is not visible and two neighbouring steps would only read as a
@@ -98,8 +99,27 @@ The glass uses the same spacing steps as `T_SPACE_1` to `T_SPACE_7` in
 Its type is the five generated faces of §8 and is not on this scale: the panel's
 sizes are chosen against a 240 px circle, not a reading distance.
 
-Both web surfaces declare the whole scale. A literal in a margin, padding, gap,
-font size or radius that is not a step is a value someone has to justify.
+`--card-pad` is the one inset of every boxed surface: a card, a fold's summary
+and body, the hero card and the live panel, a question group, the sign-in form,
+a rhythm dial, a session, a chart. They used to be padded 18, 20, 22, 26 and
+40 px by kind, so two boxes side by side started their text on different lines
+and nobody had chosen which. A card with a colour stripe across its top takes
+`--space-6` above its text instead, so the text clears the stripe by about the
+inset. The phone's 20 px is the one value off the spacing steps, and it is a
+token for that reason: 16 left a card's text tight against its edge at 390 px,
+and 24 cost a sixth of the line.
+
+Both web surfaces declare the whole scale, and every margin, padding, gap and
+font size in them is written as a step: `var(--space-*)` and `var(--text-*)`
+rather than the pixels they stand for. Moving the sheets onto it took each value
+to the nearest step, rounding a tie up, because the one complaint the old values
+earned was that they were tight. Three kinds of value stay outside it on
+purpose: clamp() display type, which is fluid with the window; sizes in `em`,
+which follow a parent that is on the scale; and fractions of the live face,
+which are part of a drawing (§2a). A chevron's nudge is a transform, not a
+margin, since it is optical alignment, not space between things. Radii and the
+sizes of drawn things are geometry and are not yet held to the scale.
+`scripts/check_tokens.py` enforces this in CI.
 
 ### 2. Grounds follow the website's structure, never invert it
 
@@ -165,7 +185,7 @@ both and leaves the relation between them intact.
 
 **The veil is numbered above the content, not among it.** Several cards lift a
 figure over their own decorative disc with `z-index: 1` — the headline "focused
-today" number, its orb, a rhythm percentage over its dial. A veil at `z-index: 1`
+today" number, its day ring, a rhythm percentage over its dial. A veil at `z-index: 1`
 merely ties with those, and a tie goes to document order, which the veil loses:
 the biggest number on the page stayed lit while everything around it dimmed.
 So the veil sits at 30 and its two exceptions at 31, and a card that lifts
@@ -215,6 +235,14 @@ GFXfont on the device and there is no webfont to load (§18), so the panel sets
 the digits in the site's rounded stack at the ratio that puts them at the width
 the 24 pt face occupies on the glass: `MM:SS` is four digits at 28 px and a
 colon at 12 px on a 240 px circle, which is 52% of the diameter.
+
+When the panel leads the page it sits up under the navigation, with `main`'s
+top padding cut to `--space-5` (`--space-4` on a phone), and the page title
+keeps `--space-6` below it. It used to be the other way round - about 120 px
+above the panel and 20 px between it and the title - so the largest gap on the
+page sat over its most important element and the title read as the panel's
+caption. Throughout the site, the space above a heading is at least twice the
+space below it.
 
 ### 2b. Dark moves the calm ground and nothing else
 
@@ -307,6 +335,10 @@ grid cell does not collapse, so a card whose tail is a grid row has to lose the
 margin on every cell rather than only the last. Both are handled in the sheet
 and commented there.
 
+The top follows the same rule. A card's first child loses its top margin, so a
+section that opens on its heading starts at the padding rather than 32 px
+further down, which is where every Settings card used to begin.
+
 A bare text node at the bottom of a card is the one case a rule cannot reach,
 which is why the card's padding has to be the whole of the space — the empty
 states and the disclosure summaries are read that way and are correct as they
@@ -342,7 +374,11 @@ beside a long one. Setup stays at 860 px, because a form read top to bottom does
 not get easier for being wide.
 
 On a phone the footer alone clears the fixed nav; main used to as well, and the
-page ended in two nav-heights of nothing.
+page ended in two nav-heights of nothing. The clearance is the bar's height and
+offset, `--space-4` of air, and `env(safe-area-inset-bottom)`; the bar itself
+sits above that inset, and the page is drawn with `viewport-fit=cover` so the
+inset is measured at all. Without it, a home-screen app drew the bar over the
+home indicator and the last line of the page under the bar.
 
 ### 2e. One navigation bar, on every width
 
@@ -470,7 +506,10 @@ was reached — so a timer with no target may not draw one. This is why the
 dashboard's daily targets are rings rather than bars: the rule already exists,
 the glass already draws it, and a `<progress>` element directly under the live
 face was the one place the site said progress in the browser's idiom instead of
-the product's. An open-ended timer
+the product's. The hero card's ring is the same dial on ink: today's work
+against the sum of the enabled sides' targets. It replaced a lime-to-mint orb
+that measured nothing, on the page where every other ring is a target filling,
+and goes when there is no clock or no target for it to fill. An open-ended timer
 orbits a short arc instead, one turn a minute. The ring it used to fill swept a
 full circle every hour, which at 59 minutes was indistinguishable from the solid
 ring the completion and ended screens use to say "finished": the same mark for
@@ -1165,6 +1204,16 @@ finger sits on the line it is following.
 The page carries the owner's own cube — their side names and colours, their
 break presets, their reminder names, their thresholds. A help page showing the
 shipped defaults is describing somebody else's device.
+
+A screen card's caption is three lines at most: it says what the screen is, not
+everything it does. The rest goes into the question it answers under *Worth
+knowing*. Captions used to run to eleven centred lines ("Pomodoro complete"),
+and centred text past two lines makes the reader hunt for the start of every
+line. The figure and title stay centred and the caption is left-aligned. Each
+card takes three rows of the grid as a subgrid, so the titles in a row share a
+line, and so do the captions. Cards sit four across from 1100 px, two between
+720 and 1100 px, and on a phone each card is a row, with the figure beside the
+words, because two across left a caption 130 px wide.
 
 ### 21a. The focus guides draw other people's screens
 

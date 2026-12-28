@@ -1,4 +1,4 @@
-# The seven checks in CLAUDE.md's Verification section, in one command.
+# The eight checks in CLAUDE.md's Verification section, in one command.
 #
 # Every check runs even after one fails, so a contributor sees the whole
 # picture in a single pass rather than fixing one failure only to meet the
@@ -45,6 +45,7 @@ Invoke-Check "Release metadata" { & $Python tests/release_metadata_test.py }
 Invoke-Check "Circular layout" { & $Python scripts/check_layout.py }
 Invoke-Check "Both appearances" { & $Python scripts/check_theme.py }
 Invoke-Check "Web shell" { & $Python scripts/check_web_shell.py }
+Invoke-Check "Spacing and type scale" { & $Python scripts/check_tokens.py }
 Invoke-Check "Partition table" { & $Python scripts/check_partitions.py }
 # CLAUDE.md names the 24 pt header; CI checks every generated face, and so
 # does this, because a mis-packed 9 pt header is as silent as a 24 pt one.

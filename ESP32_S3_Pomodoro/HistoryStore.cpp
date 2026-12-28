@@ -1329,7 +1329,8 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly,
 }
 
 String HistoryStore::dashboardHtml(time_t now, time_t dayStart,
-                                   time_t weekStart) const {
+                                   time_t weekStart,
+                                   uint32_t targetMinutes) const {
   uint64_t today = 0, week = 0, month = 0, work = 0, breaks = 0;
   uint32_t todaySessions = 0, weekSessions = 0, monthSessions = 0;
   uint32_t completed = 0, interrupted = 0;
@@ -1396,7 +1397,29 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart,
   } else {
     html += "No session closed yet today";
   }
-  html += "</span></div><div class='hero-orb' aria-hidden='true'></div></section>";
+  html += "</span></div>";
+  // The day's ring: today's work against the sum of today's targets, drawn with
+  // the rhythm dials' mark. It replaced a decorative lime ring that measured
+  // nothing, on the one page where every other ring is a target filling - one
+  // mark, one meaning (DESIGN.md 5). With no clock there is no "today" to fill,
+  // and with every side off there is no target, so neither draws a ring.
+  if (dayStart && targetMinutes) {
+    const uint32_t workMinutes = static_cast<uint32_t>(work / 60);
+    const uint32_t percent =
+        workMinutes >= targetMinutes ? 100 : workMinutes * 100 / targetMinutes;
+    html += "<div class='rhythm-dial' style='--fill:";
+    html += String(percent * 36 / 10);
+    html += "' role='progressbar' aria-valuemin='0' aria-valuemax='100' aria-valuenow='";
+    html += String(percent);
+    html += "' aria-valuetext='";
+    html += String(workMinutes);
+    html += " of ";
+    html += String(targetMinutes);
+    html += " minutes' aria-label='Today against the day&rsquo;s targets'><span class='rhythm-pct'>";
+    html += String(percent);
+    html += "<small>%</small></span></div>";
+  }
+  html += "</section>";
   html += "<div class='metrics'>";
   // This week from its first midnight, Monday or Sunday as the owner chose
   // (A40), rather than the last seven days: the guidelines name the view
