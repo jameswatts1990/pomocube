@@ -87,6 +87,11 @@ if "--site" in sys.argv:
     site = pathlib.Path(sys.argv[sys.argv.index("--site") + 1])
     for path in offsets:
         assert (site / path).is_file(), f"{path} is missing from the assembled site"
+    import zipfile
+    with zipfile.ZipFile(site / "focus-lock.zip") as archive:
+        assert "manifest.json" in archive.namelist(), (
+            "focus-lock.zip must hold manifest.json at its top, or Load unpacked "
+            "refuses the folder it unzips to")
     app_size = (site / "firmware/PomoCube-esp32s3.bin").stat().st_size
     assert app_size <= table["app0"][3], "The app image is larger than its slot"
     assert (site / "firmware/partitions.bin").stat().st_size <= 0x1000
@@ -110,3 +115,11 @@ assert installer.group(1) in card, "The box card does not carry the README's ins
 
 print(f"Release metadata is consistent for firmware v{version}.")
 
+
+# The cube's /focus page sends owners to the zipped focus lock on the installer
+# site. The page is in flash and the zip is built by the workflow; nothing else
+# connects the two, and a stale link is a download that 404s on the device.
+assert "site/focus-lock.zip" in flasher, "The flasher workflow does not publish the focus lock"
+guide = (ROOT / "ESP32_S3_Pomodoro" / "FocusGuide.h").read_text(encoding="utf-8")
+assert "https://%s/focus-lock.zip" % installer.group(1).rstrip("/") in guide, (
+    "The focus guide's download link does not point at the installer site's focus-lock.zip")

@@ -39,7 +39,7 @@
     font: inherit; color: var(--ink); background: var(--field-bg);
     border: 1px solid var(--hairline); border-radius: 9px;
   }
-  textarea { min-height: 6rem; resize: vertical; }
+  textarea { min-height: 9.5rem; resize: vertical; }
   .row { display: flex; align-items: center; gap: .5rem; margin: 0 0 .9rem; }
   .row label { margin: 0; }
   .row input[type=checkbox] { margin: 0; }
@@ -56,6 +56,9 @@
   .dot.warn { background: #b54500; }
   .actions { display: flex; gap: .5rem; margin-top: .5rem; }
   code { background: var(--paper); padding: .05rem .3rem; border-radius: 5px; }
+  details { margin: 0 0 1rem; }
+  summary { cursor: pointer; color: var(--muted); font-size: .85rem; margin: 0 0 .6rem; }
+  .actions { align-items: center; }
 </style>
 </head>
 <body>
@@ -73,18 +76,18 @@
   </section>
 
   <section>
-    <h2>Focus link</h2>
-    <label>Paste the link from the cube's <b>Device</b> page (its <code>Focus link</code> card)
-      <input type="text" id="link" placeholder="http://pomocube.local/focus.json?token=…" spellcheck="false" autocomplete="off">
+    <h2>1. Paste your focus link</h2>
+    <label>Copy it from <b>Focus link</b> in the cube&rsquo;s web app
+      <input type="text" id="link" placeholder="http://pomocube.local/focus.json?token=&hellip;" spellcheck="false" autocomplete="off">
     </label>
-    <p class="muted">Paste it as the Device page gives it. If <code>pomocube.local</code>
-      will not resolve here, paste the cube's numeric address version from the same card.</p>
+    <p class="muted">If the lock cannot reach <code>pomocube.local</code>, paste the
+      numeric version of the link from the same page.</p>
   </section>
 
   <section>
-    <h2>Blocklist</h2>
-    <label>One site per line. A bare domain covers its subdomains too.
-      <textarea id="blocklist" placeholder="reddit.com&#10;news.ycombinator.com&#10;youtube.com" spellcheck="false"></textarea>
+    <h2>2. Choose the sites to block</h2>
+    <label>One per line. <code>reddit.com</code> also covers <code>www.reddit.com</code>.
+      <textarea id="blocklist" spellcheck="false"></textarea>
     </label>
     <div class="row">
       <input type="checkbox" id="blockDuringBreaks">
@@ -92,32 +95,33 @@
     </div>
   </section>
 
-  <section>
-    <h2>Behaviour</h2>
-    <label>Check the cube every (seconds)
-      <input type="number" id="intervalSec" min="15" max="600" step="5">
-    </label>
-    <p class="muted">The browser floors this at about 30 seconds, so blocking can
-      lag the cube by up to that much.</p>
-    <div class="row">
-      <input type="checkbox" id="failOpen">
-      <label for="failOpen">If the cube can't be reached, leave sites open</label>
-    </div>
-    <p class="muted">Recommended. With this off, a cube that is asleep or off the
-      network keeps the last block in place until it answers again.</p>
-    <div class="row">
-      <input type="checkbox" id="notify">
-      <label for="notify">Tell me when a Pomodoro or a break is over, or the cube stops answering</label>
-    </div>
-    <p class="muted">A desktop notice at the moment the cube finishes, for when the
-      glass is out of your eyeline, and one if the cube goes quiet during a session,
-      so you know whether the lock is still on.</p>
-  </section>
+  <details>
+    <summary>More options</summary>
+    <section>
+      <label>Check the cube every (seconds)
+        <input type="number" id="intervalSec" min="15" max="600" step="5">
+      </label>
+      <p class="muted">The browser allows no less than about 30 seconds, so
+        blocking can start up to that long after the cube does.</p>
+      <div class="row">
+        <input type="checkbox" id="failOpen">
+        <label for="failOpen">If the cube can&rsquo;t be reached, leave sites open</label>
+      </div>
+      <p class="muted">Recommended. With this off, a cube that is asleep or off the
+        network keeps the last block in place until it answers again.</p>
+      <div class="row">
+        <input type="checkbox" id="notify">
+        <label for="notify">Tell me when a Pomodoro or a break is over, or the cube stops answering</label>
+      </div>
+    </section>
+  </details>
 
   <div class="actions">
     <button type="button" id="save">Save</button>
-    <span class="muted" id="saveNote"></span>
+    <span class="muted" id="saveNote" role="status" aria-live="polite"></span>
   </div>
+  <p class="muted">When you save, the browser asks to let the lock read the cube
+    and the sites you listed. Select <b>Allow</b>.</p>
 </main>
 <script src="options.js"></script>
 </body>

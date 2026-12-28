@@ -165,8 +165,9 @@ It works on a phone too, and can be added to the home screen.
 
 The full reference, covering every setting, reminder, export column and
 automation option, is in the [user guide](docs/USER_GUIDE.md). To block
-distracting sites while you focus, see the
-[focus extension](web/focus-extension/README.md).
+distracting sites and notifications while you focus, open **Focus link** in
+the web app: it has guides for a computer, an iPhone and an NFC tag. The
+[focus lock's README](web/focus-extension/README.md) covers the details.
 
 ## Troubleshooting
 

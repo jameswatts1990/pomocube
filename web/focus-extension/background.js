@@ -256,7 +256,12 @@ async function init() {
   await pollOnce();
 }
 
-chrome.runtime.onInstalled.addListener(init);
+// A fresh install opens the settings, so the owner lands on the one page that
+// finishes the job rather than hunting for the add-on's icon.
+chrome.runtime.onInstalled.addListener((details) => {
+  init();
+  if (details.reason === 'install') chrome.runtime.openOptionsPage();
+});
 chrome.runtime.onStartup.addListener(init);
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM || alarm.name === END_ALARM) pollOnce();

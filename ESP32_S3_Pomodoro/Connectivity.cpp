@@ -1,5 +1,6 @@
 #include "Connectivity.h"
 #include "FirmwareInfo.h"
+#include "FocusGuide.h"
 #include "Theme.h"
 
 #include <ESPmDNS.h>
@@ -1598,7 +1599,14 @@ static const char STYLESHEET[] =
          ".help-tabs i svg{width:1em;height:1em}"
          ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 4px;font-size:1.05rem}.tip-card p{margin:0}"
          ".secondary{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
-         ".focus-routes ol{margin:10px 0 12px;padding-left:20px}.focus-routes li{margin:0 0 6px}"
+         // The focus guides: steps beside their figure, the figure dropping
+         // under the steps on a phone. A phone figure is held to phone width
+         // and the browser one allowed wider, so neither is a thumbnail.
+         ".focus-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 var(--stack)}.focus-nav a{padding:9px 16px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:.86rem;font-weight:700;text-decoration:none}.focus-nav a:hover{color:var(--ink)}"
+         ".focus-guides section{scroll-margin-top:16px}.focus-guides section>h2,.focus-guides .guide h2{margin-top:0}.guide{display:grid;gap:20px;align-items:start}.guide+.guide{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}"
+         ".guide ol{margin:0 0 12px;padding-left:22px}.guide li{margin:0 0 8px}.guide figure{margin:0;text-align:center}.guide img{display:block;width:100%;max-width:240px;height:auto;margin:auto}.guide figure.wide img{max-width:420px}.guide figcaption{margin-top:6px;color:var(--muted);font-size:.8rem}"
+         ".prompt{margin:10px 0;padding:14px 16px;border-radius:14px;background:var(--inset);font-size:.9rem;overflow-wrap:anywhere}"
+         "@media(min-width:720px){.guide{grid-template-columns:minmax(0,1fr) 240px}.guide:has(figure.wide){grid-template-columns:minmax(0,1fr) 380px}}"
          ".empty,.table-wrap,.session-list,.grid,.side-grid,.help-grid,.reminders,.chart-scroll{margin-bottom:var(--stack)}"
          ".actions{margin-top:var(--stack)}.actions:first-child{margin-top:0}"
          // ------------------------------------------------------------------
@@ -1988,6 +1996,19 @@ void Connectivity::sendSplitPage(int code, const String& title,
   server_.sendContent(foot);
 }
 
+void Connectivity::sendFlashTailPage(int code, const String& title,
+                                     const String& body, PGM_P flashTail) {
+  const String head = pageHead(title);
+  const String foot = pageFoot();
+  server_.setContentLength(head.length() + body.length() + strlen_P(flashTail) +
+                           foot.length());
+  server_.send(code, "text/html", "");
+  server_.sendContent(head);
+  server_.sendContent(body);
+  server_.sendContent_P(flashTail);
+  server_.sendContent(foot);
+}
+
 // The one mark (DESIGN.md: an ink disc carrying a lime ring open at the top,
 // haloed in translucent lime), drawn rather than loaded.
 static const char ICON_SVG[] PROGMEM =
@@ -2008,6 +2029,13 @@ static const char WEB_MANIFEST[] PROGMEM =
 void Connectivity::handleIcon() {
   server_.sendHeader("Cache-Control", "public, max-age=604800");
   server_.send_P(200, "image/svg+xml", ICON_SVG);
+}
+
+// A day rather than the icon's week: a figure redrawn in a new firmware should
+// reach the owner soon, and these URLs carry no version to break the cache.
+void Connectivity::sendFlashSvg(PGM_P svg) {
+  server_.sendHeader("Cache-Control", "public, max-age=86400");
+  server_.send_P(200, "image/svg+xml", svg);
 }
 
 void Connectivity::handleWebManifest() {
@@ -6225,9 +6253,10 @@ void Connectivity::handleHelp() {
   // --------------------------------------------------------------- focus link
   // Nothing on the cube advertises it, so Help names it - and sends the owner
   // to the one page that sets it up rather than explaining it twice.
-  tail += "<h2>Focus link</h2><p class='muted'>While a work timer runs, a browser "
-          "add-on or phone shortcut can set distracting sites aside. <a "
-          "href='/focus'>Set up the focus link</a>.</p>";
+  tail += "<h2>Focus link</h2><p class='muted'>While a work timer runs, your "
+          "computer can block distracting sites and your iPhone can turn on a "
+          "Focus. <a href='/focus'>Set up the focus link</a> has a guide for each, "
+          "and for a one-tap NFC tag.</p>";
 
   // ------------------------------------------------------------------ the app
   // Settings teaches itself through named choices, so this names them and
@@ -7372,25 +7401,29 @@ void Connectivity::handleFocusJson() {
 // The focus link page
 // ---------------------------------------------------------------------------
 // One page that does the whole job: the link to copy, a button that proves it
-// answers, and the steps for each thing that can read it. It replaced a card
-// on Device that explained the idea and stopped there, and a Help section
-// that explained it again and sent the owner back to Device.
+// answers, and a guide for each thing that can read it. It replaced a card on
+// Device that explained the idea and stopped there, and a Help section that
+// explained it again and sent the owner back to Device.
+//
+// Only the card holding the owner's link is built here. The guides, figures and
+// script are fixed, so they stream from flash (FocusGuide.h) - the page grew
+// fourfold without its heap cost growing at all.
 void Connectivity::handleFocus() {
   if (!authenticated()) return requireLogin();
   const DeviceConfig& c = config_->data();
   const String token = htmlEscape(c.focusToken);
   String body;
-  body.reserve(5200);
+  body.reserve(1900);
   body += "<main><div class='page-intro'><p class='eyebrow'>Focus link</p>"
           "<h1>Quiet the distractions.</h1><p class='lede'>While a work timer "
-          "runs, the cube tells your browser or phone to set distracting sites "
-          "and apps aside. Breaks and pauses let them back.</p></div>";
+          "runs, your computer and phone hold back distracting sites and "
+          "notifications. Breaks and pauses let them back.</p></div>";
   body += "<section class='focus-setup'><h2>1. Copy your link</h2>"
           "<label>Focus link<input id='focus-url' readonly value='http://";
   body += hostname_;
   body += ".local/focus.json?token=";
   body += token;
-  body += "'></label><p class='actions'><button type='button' id='focus-copy'>"
+  body += "'></label><p class='actions'><button type='button' data-copy='focus-url'>"
           "Copy link</button><button type='button' id='focus-test' "
           "class='secondary'>Test it</button></p>"
           "<p class='muted' id='focus-result' role='status' aria-live='polite'>";
@@ -7399,57 +7432,23 @@ void Connectivity::handleFocus() {
               : "Nothing has read this link yet.";
   body += "</p>";
   if (wifiConnected()) {
-    // A .local name does not resolve on every phone - Android in particular -
-    // and the numeric address always does. It moves with the router's lease,
-    // so it is offered as today's value rather than promised.
+    // A .local name does not resolve on every device - Android in particular,
+    // and some Windows networks - and the numeric address always does. It
+    // moves with the router's lease, so it is offered as today's value rather
+    // than promised.
     body += "<p class='muted'>If <b>";
     body += hostname_;
     body += ".local</b> does not open on a device, use <b>http://";
     body += htmlEscape(stationIp());
     body += "/focus.json?token=";
     body += token;
-    body += "</b>. It can change if your router reassigns it.</p>";
+    body += "</b> instead. It can change if your router gives the cube a new address.</p>";
   }
   body += "<p class='muted'>The link shows only whether you are working, and "
-          "on what. Keep it as you would the PIN. Regenerating the PIN and setup "
-          "password on <a href='/status#security'>Device</a> replaces it.</p></section>";
-  body += "<h2>2. Point something at it</h2><div class='grid focus-routes'>"
-          "<article><b>Chrome or Edge</b><strong>Browser add-on</strong><ol>"
-          "<li>Get the <b>web/focus-extension</b> folder from the Pomo Cube project.</li>"
-          "<li>Open <b>chrome://extensions</b>, switch on <b>Developer mode</b>, "
-          "choose <b>Load unpacked</b> and pick the folder.</li>"
-          "<li>In the add-on's options, paste the link and list the sites to set aside.</li>"
-          "</ol><p class='muted'>It also gives a desktop notice when a timer ends.</p></article>"
-          "<article><b>iPhone</b><strong>Shortcut</strong><ol>"
-          "<li>Add <b>Get contents of URL</b> with the link.</li>"
-          "<li>Add <b>Get dictionary value</b> for <b>focus</b>.</li>"
-          "<li>If it is true, turn a Focus on; otherwise turn it off.</li>"
-          "<li>Run it from an NFC tag on the cube - iOS will not poll it in the background.</li>"
-          "</ol></article>"
-          "<article><b>Anything else</b><strong>Read the JSON</strong>"
-          "<p class='muted'>The link returns a small JSON object. <b>focus</b> is "
-          "true only while a work timer is running; <b>activity</b> names it and "
-          "<b>endsInSec</b> counts down a Pomodoro.</p></article></div>";
-  // The test asks the same origin the page came from rather than the .local
-  // address in the field, so it works however this page was opened.
-  body += "<script>(function(){"
-          "var url=document.getElementById('focus-url'),copy=document.getElementById('focus-copy'),"
-          "test=document.getElementById('focus-test'),out=document.getElementById('focus-result');"
-          "if(!url)return;url.addEventListener('focus',function(){url.select();});"
-          "copy.addEventListener('click',function(){url.focus();url.select();var ok=false;"
-          "try{ok=document.execCommand('copy');}catch(e){ok=false;}"
-          "if(navigator.clipboard&&navigator.clipboard.writeText){"
-          "navigator.clipboard.writeText(url.value).then(function(){},function(){});ok=true;}"
-          "copy.textContent=ok?'Copied':'Press Ctrl+C';"
-          "setTimeout(function(){copy.textContent='Copy link';},2000);});"
-          "test.addEventListener('click',function(){out.textContent='Asking the cube…';"
-          "fetch('/focus.json'+url.value.slice(url.value.indexOf('?')),{cache:'no-store'})"
-          ".then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(j){"
-          "out.textContent='It works. '+(j.focus?'Focus is on'+(j.activity?' for '+j.activity:'')+'.':"
-          "'Focus is off - no work timer is running.');})"
-          ".catch(function(){out.textContent='The cube did not answer. Reload the page and try again.';});});"
-          "})();</script></main>";
-  sendPage(200, "Focus link", body);
+          "on what. Keep it private. Regenerating the PIN and setup password on "
+          "<a href='/status#security'>Device</a> replaces it.</p></section>";
+  // <main> stays open: the flash half carries on inside it and closes it.
+  sendFlashTailPage(200, "Focus link", body, FOCUS_GUIDE_HTML);
 }
 
 void Connectivity::handleLogout() {
@@ -7568,6 +7567,10 @@ void Connectivity::configureRoutes() {
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });
   server_.on("/focus.json", HTTP_GET, [this]() { handleFocusJson(); });
   server_.on("/focus", HTTP_GET, [this]() { handleFocus(); });
+  server_.on("/focus/browser.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_BROWSER); });
+  server_.on("/focus/ios-prompt.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_IOS_PROMPT); });
+  server_.on("/focus/ios-shortcut.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_IOS_SHORTCUT); });
+  server_.on("/focus/ios-nfc.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_IOS_NFC); });
   server_.on("/clock", HTTP_POST, [this]() { handleClock(); });
   server_.on("/control", HTTP_POST, [this]() { handleControl(); });
   server_.on("/automation", HTTP_POST, [this]() { handleSaveAutomation(); });
