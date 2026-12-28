@@ -87,7 +87,7 @@ constexpr uint16_t T_MUTED_ON_INK = T_MUTED_INK;
 // ---------------------------------------------------------------------------
 // The owner picks one of two appearances (DeviceConfig::darkMode, and the
 // toggle beside it in the browser). The choice moves the CALM ground only: the
-// focused screens - the running timer, a paused timer, the completion breath -
+// focused screens - the running timer, a paused timer, the completion face -
 // are already ink and are left exactly as they are. Dark is therefore not an
 // inversion of the product but the rest of the cube arriving at the ground the
 // timer has always used, which is why the one screen an owner looks at most is

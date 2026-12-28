@@ -71,6 +71,9 @@ class AppController {
   // The whole seconds left on that switch, as last drawn, so the countdown
   // costs one repaint per second and not one per pass.
   uint8_t shownOfferCountdown_ = 0;
+  // The Keep pill's minute, as last drawn: the completion face is otherwise
+  // still, so this is what asks for its repaint. Zero while it reads +5.
+  uint32_t shownKeepKey_ = 0;
   DeviceState dimReturnState_ = DeviceState::ClockStandby;
   // The timer the revealed clock is standing in front of, so a tap can hand the
   // glass back to the screen the owner pulled it down over. Held rather than
@@ -189,14 +192,13 @@ class AppController {
   uint32_t endedTimerSeconds_ = 0;
   uint8_t endedTimerSide_ = 0;
   char endedTimerName_[25]{};
-  // The completion breath is phased from the moment the screen appeared rather
-  // than from millis(), so it always opens at the calm end of the fade and its
-  // phase survives the millis() rollover - see breathStep() in CoreLogic.h.
+  // When the timer behind a finished screen ended, so the bell that opens it is
+  // phased from the end and not from millis() - see completionBacklight().
   uint32_t completionShownAt_ = 0;
   // The activity colour is snapshotted with it. The timer that just finished
   // took its own copy when it started, so reading live configuration here would
-  // let a colour edited in the browser change the breath halfway through a
-  // cycle, on a screen that is describing work already written to history.
+  // let a colour edited in the browser change the ring on a screen that is
+  // describing work already written to history.
   uint16_t completionColour_ = T_MINT;
   // What the overtime on the completion face belongs to, snapshotted at the
   // bell for the same reason as the colour. overtimeSince_ is the loop clock at

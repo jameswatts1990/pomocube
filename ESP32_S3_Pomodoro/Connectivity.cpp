@@ -2167,7 +2167,7 @@ void Connectivity::handleDashboard() {
           // the lights come up as the panel leaves, and it is a position rather
           // than a one-way trip - scrolling back to the panel dims again.
           //
-          // Quantised for the same reason the completion breath is quantised:
+          // Quantised rather than continuous:
           // the veil is blurring the whole viewport behind it, and re-rasterising
           // that on every scroll frame is the one thing on this page that could
           // actually stutter. Eighths across the ramp is a step roughly every
@@ -4894,8 +4894,8 @@ String Connectivity::helpScreens() const {
   // would be a second rule to keep in step with the first.
   const bool calmIsInk = theme().groundCalm == T_INK;
   // drawRing() chooses its track from the ROLE a screen cleared to rather than
-  // the tone it is painted in: the completion screen breathes towards the
-  // activity colour and still counts as ink. So there are two tracks and not
+  // the tone it is painted in: the life-support pulse drifts towards its
+  // colour and still counts as ink. So there are two tracks and not
   // one per screen, and getting it wrong puts an ink track on paper - a black
   // ring around a light screen.
   const String trackInk = colourHex(T_TRACK_INK);
@@ -4980,21 +4980,51 @@ String Connectivity::helpScreens() const {
           sPill(52, 148, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK)) +
           sPill(124, 148, 64, 32, "Start", paper, ink, ""));
 
-  // Pomodoro complete: the ring solid, and the ground part-way through the
-  // breath towards the activity colour rather than at rest on ink - a still
-  // picture of a breathing screen has to be taken somewhere, and the top of the
-  // pulse is the frame that tells the two states apart.
-  const String breath = colourHex(mixRgb565(T_INK, config_->data().activities[0].colour, 0.16f));
+  // Pomodoro complete: the ring solid on a still ink ground, and the cycle
+  // dots in the eyebrow's row at renderCompletion()'s own geometry - two of
+  // the owner's cycle done, so filled and outlined both show. With long breaks
+  // off the device keeps the eyebrow, and so does this.
+  String complete = disc;
+  complete += ink;
+  complete += "'/>";
+  complete += sRing(1.0f, accent, trackInk);
+  {
+    const uint8_t every = config_->data().longBreakEvery;
+    if (every > 0) {
+      const uint8_t count = every < CYCLE_DOTS_MAX ? every : CYCLE_DOTS_MAX;
+      const int x0 = 120 - (count - 1) * CYCLE_DOT_PITCH / 2;
+      for (uint8_t i = 0; i < count; ++i) {
+        complete += "<circle cx='";
+        complete += n(x0 + i * CYCLE_DOT_PITCH);
+        complete += "' cy='";
+        complete += n(CYCLE_DOT_Y);
+        if (i < 2) {
+          complete += "' r='";
+          complete += n(CYCLE_DOT_R);
+          complete += "' fill='";
+          complete += accent;
+          complete += "'/>";
+        } else {
+          complete += "' r='4.5' fill='none' stroke-width='2' stroke='";
+          complete += accent;
+          complete += "'/>";
+        }
+      }
+    } else {
+      complete += sEyebrow("Pomodoro", 52, accent);
+    }
+  }
+  complete += sText("Complete", 78, S_TITLE, 25, onInk, "800", "-1");
+  complete += sPill(61, 118, 118, 36, "Start break", paper, ink, "");
+  complete += sPill(61, 162, 118, 36, "+5 minutes", ink, paper, mutedInk);
   out += helpScreen(
       "Pomodoro complete",
-      "It waits. Take the break, or add five more minutes. Still working a "
-      "minute later? The lower pill becomes Keep +1m, and a press files the "
-      "whole minutes since the bell. The session waits up to 99 minutes for "
-      "it.",
-      disc + breath + "'/>" + sRing(1.0f, accent, trackInk) + sEyebrow("Pomodoro", 52, accent) +
-          sText("Complete", 78, S_TITLE, 25, onInk, "800", "-1") +
-          sPill(61, 118, 118, 36, "Start break", paper, ink, "") +
-          sPill(61, 162, 118, 36, "+5 minutes", breath, paper, mutedInk));
+      "It waits, and the glass pulses brighter and dimmer to say so. The dots "
+      "count the Pomodoros towards a long break. Take the break, or add five "
+      "more minutes. Still working a minute later? The lower pill becomes "
+      "Keep +1m, and a press files the whole minutes since the bell. The "
+      "session waits up to 99 minutes for it.",
+      complete);
 
   // Still on?: renderIdleGuard()'s rows - eyebrow at 52, the name at 84, the
   // last-seen line at 124 - and its two pills at 152, Yes in the hairline
@@ -5457,10 +5487,11 @@ void Connectivity::handleHelp() {
   tail += "</strong><p class='muted'>One notice, once per timer, over a timer "
           "with no end that has run this long without a pause. It works even "
           "with the reminders below switched off.</p></article>";
-  tail += "<article><b>A finish nobody saw</b><strong>It gets brighter"
-          "</strong><p class='muted'>A finished Pomodoro or break breathes "
-          "quietly for two minutes. After that, once a minute, the glass lifts "
-          "to full brightness for two seconds until someone answers it.</p>"
+  tail += "<article><b>A finish</b><strong>The glass pulses</strong>"
+          "<p class='muted'>When a Pomodoro or a break ends, the glass flashes "
+          "to full brightness three times, then breathes slowly between dim "
+          "and your own brightness for two minutes. If nobody has answered by "
+          "then, it rests and flashes three times once a minute.</p>"
           "</article>";
   tail += "<article><b>Offline</b><strong>Radio off from the menu</strong>"
           "<p class='muted'>Tap the Wi-Fi entry in the cube's menu to switch "

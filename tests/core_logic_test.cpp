@@ -565,61 +565,43 @@ int main() {
   }
 
   // -------------------------------------------------------------------------
-  // The completion breath
+  // The finished screens' backlight
   // -------------------------------------------------------------------------
-  // Twelve slots, up and back down, each step held for exactly two of them so
-  // both ends of the fade rest rather than snapping over.
   {
-    const uint8_t expected[BREATH_SLOTS] = {0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0};
-    for (uint8_t slot = 0; slot < BREATH_SLOTS; ++slot) {
-      assert(breathStep(slot * BREATH_SLOT_MS) == expected[slot]);
-      // Mid-slot samples land on the same step: loop() renders every 250 ms
-      // against a 300 ms slot, so a slot must never be stepped over.
-      assert(breathStep(slot * BREATH_SLOT_MS + BREATH_SLOT_MS - 1) ==
-             expected[slot]);
+    const uint8_t active = 160;
+    const uint8_t low = completionLowBacklight(active);
+    assert(low == 40);
+    // The bell: three pulses to full, each falling back to the low level.
+    for (uint8_t p = 0; p < COMPLETION_PULSES; ++p) {
+      const uint32_t at = p * COMPLETION_PULSE_MS;
+      assert(completionBacklight(at, at, active) == 255);
+      assert(completionBacklight(at + COMPLETION_PULSE_HIGH_MS - 1, at, active) == 255);
+      assert(completionBacklight(at + COMPLETION_PULSE_HIGH_MS, at, active) == low);
     }
-    // And it repeats rather than running off the end.
-    assert(breathStep(BREATH_PERIOD_MS) == 0);
-    assert(breathStep(BREATH_PERIOD_MS + BREATH_SLOT_MS) == 1);
-  }
-  // Sampling at the real 250 ms render cadence must visit every one of the six
-  // steps within a cycle. The previous ring breath quantised 1200 ms into six
-  // steps and was sampled at 250 ms, so it silently showed four or five of them
-  // and dropped a different one depending on when the screen appeared.
-  {
-    bool seen[BREATH_STEPS] = {false, false, false, false, false, false};
-    for (uint32_t elapsed = 0; elapsed < BREATH_PERIOD_MS; elapsed += 250) {
-      seen[breathStep(elapsed)] = true;
+    // The breath swings between low and the owner's level, never above it.
+    for (uint32_t t = COMPLETION_BELL_MS; t < COMPLETION_CALM_MS; t += 250) {
+      const uint8_t level = completionBacklight(t, t, active);
+      assert(level == active || level == low);
     }
-    for (uint8_t step = 0; step < BREATH_STEPS; ++step) assert(seen[step]);
-  }
-  assert(breathAmount(0, BREATH_DEPTH) == 0.0f);
-  assert(fabsf(breathAmount(BREATH_STEPS - 1, BREATH_DEPTH) - BREATH_DEPTH) <
-         0.0001f);
-  // Out of range saturates rather than running past the depth.
-  assert(fabsf(breathAmount(200, BREATH_DEPTH) - BREATH_DEPTH) < 0.0001f);
-
-  // The breath has to be visible for a colour the OWNER chose, not merely for
-  // the four shipped accents. Breathing straight at the raw activity colour has
-  // an amplitude of |colour - ground|, so a side configured near-black barely
-  // moves: 46.7% of the 65536 RGB565 values yield fewer than six distinct tones
-  // that way and 704 yield exactly one. Lifting the far anchor towards paper
-  // puts a floor under the amplitude, and this is the assertion that holds it
-  // there - every colour the web form can produce, not a sample of four.
-  {
-    for (uint32_t colour = 0; colour <= 0xFFFF; ++colour) {
-      uint16_t tones[BREATH_STEPS];
-      for (uint8_t step = 0; step < BREATH_STEPS; ++step) {
-        tones[step] =
-            breathTone(T_INK, T_PAPER, static_cast<uint16_t>(colour), step);
-      }
-      for (uint8_t a = 0; a < BREATH_STEPS; ++a) {
-        for (uint8_t b = a + 1; b < BREATH_STEPS; ++b) assert(tones[a] != tones[b]);
-      }
-      // The calm end is the untinted ground, so a still frame of this screen is
-      // the same ink every other focused screen uses.
-      assert(tones[0] == T_INK);
-    }
+    assert(completionBacklight(COMPLETION_BREATH_MS * 2, COMPLETION_BREATH_MS * 2,
+                               active) == active);
+    assert(completionBacklight(COMPLETION_BREATH_MS * 2 + COMPLETION_BREATH_HIGH_MS,
+                               COMPLETION_BREATH_MS * 2 + COMPLETION_BREATH_HIGH_MS,
+                               active) == low);
+    // A press restarts the calm period without ringing the bell again.
+    assert(completionBacklight(90000UL, 0, active) == active);
+    // Unanswered: rests at active and rings once a minute.
+    assert(completionBacklight(COMPLETION_CALM_MS, COMPLETION_CALM_MS, active) == 255);
+    assert(completionBacklight(COMPLETION_CALM_MS + COMPLETION_BELL_MS,
+                               COMPLETION_CALM_MS + COMPLETION_BELL_MS, active) == active);
+    const uint32_t next = COMPLETION_CALM_MS + COMPLETION_FLASH_PERIOD_MS;
+    assert(completionBacklight(next, next, active) == 255);
+    assert(completionBacklight(next + COMPLETION_PULSE_HIGH_MS,
+                               next + COMPLETION_PULSE_HIGH_MS, active) == low);
+    // A dark room's cube is floored, and the floor never brightens it.
+    assert(completionLowBacklight(10) == COMPLETION_LOW_FLOOR);
+    assert(completionLowBacklight(COMPLETION_LOW_FLOOR - 1) == COMPLETION_LOW_FLOOR - 1);
+    assert(completionLowBacklight(255) == 63);
   }
 
   // -------------------------------------------------------------------------
@@ -1296,7 +1278,7 @@ int main() {
     assert(LIFE_PULSE_MS == 2400);
 
     // Every step is visited by a sampler running at the loop's 250 ms
-    // animation cadence. This is the failure the completion breath had: a
+    // animation cadence. This is the failure an earlier ring breath had: a
     // 1200 ms fade quantised into six steps and then sampled every 250 ms
     // showed four or five of them, and a different four depending on when the
     // screen appeared.
@@ -1306,9 +1288,8 @@ int main() {
     }
     for (uint8_t step = 0; step < LIFE_PULSE_STEPS; ++step) assert(seen[step]);
 
-    // The ends are exact: ink itself, and the colour itself. The completion
-    // breath deliberately stops short of its colour; this one does not, which
-    // is the difference between "still here" and "look up".
+    // The ends are exact: ink itself, and the colour itself. It reaches
+    // the colour itself, because it has to be seen from across the desk.
     assert(lifePulseTone(T_INK, T_LIFE_HYDRATION, 0) == T_INK);
     assert(lifePulseTone(T_INK, T_LIFE_HYDRATION, LIFE_PULSE_STEPS - 1) ==
            T_LIFE_HYDRATION);
@@ -1709,12 +1690,6 @@ int main() {
     assert(!webhookPostDue(nullptr, "", "", WEBHOOK_RETRY_MS));
     assert(!hyperfocusDue(UINT32_MAX, 0));
     assert(hyperfocusDue(120UL * 60000UL, 120));
-    // The completion face is calm for two minutes, then flashes once a minute.
-    assert(!completionFlashing(0));
-    assert(!completionFlashing(COMPLETION_CALM_MS - 1UL));
-    assert(completionFlashing(COMPLETION_CALM_MS));
-    assert(!completionFlashing(COMPLETION_CALM_MS + COMPLETION_FLASH_MS));
-    assert(completionFlashing(COMPLETION_CALM_MS + COMPLETION_FLASH_PERIOD_MS + 1UL));
     // A browser's clock is taken only inside a sane window.
     assert(browserClockAcceptable(1798000000LL));
     assert(!browserClockAcceptable(0));

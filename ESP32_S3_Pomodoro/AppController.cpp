@@ -1591,14 +1591,13 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
     // long as they like - and a brown-out, a watchdog or the menu's Restart
     // during it must not be able to destroy work that is already finished.
     finishSession(TimerOutcome::Completed);
+    // Stamped from the loop's now, not from a fresh millis() inside
+    // changeState(): updatePower(now) runs a few statements later, and a stamp
+    // even a millisecond ahead would make the bell's elapsed time underflow.
+    completionShownAt_ = now;
     if (kind == SessionKind::Break) {
       changeState(DeviceState::BreakComplete);
     } else {
-      // Phased and coloured from the loop's now, not from a fresh millis()
-      // inside changeState(): this runs inside loop(now) and render(now) is
-      // handed the same now a few statements later, so a stamp even a
-      // millisecond ahead would make the first frame's elapsed time underflow.
-      completionShownAt_ = now;
       completionColour_ = colour;
       overtimeSince_ = now;
       overtimeStartTimestamp_ = connectivity_->timeValid() ? time(nullptr) : 0;
@@ -1701,8 +1700,7 @@ void AppController::raiseLifeSupport(uint8_t index, uint32_t now) {
   const DeviceConfig& c = config_->data();
   lifeSupportDue_[index] = false;
   lifeSupportShowing_ = index;
-  // Phased and coloured from the loop's now for the reason the completion
-  // breath is: render(now) is handed this same now later in the pass, so a
+  // Phased and coloured from the loop's now, not a fresh millis(): render(now) is handed this same now later in the pass, so a
   // fresh millis() here would be ahead of it and the first frame's elapsed
   // time would underflow.
   lifeSupportShownAt_ = now;
@@ -2410,12 +2408,13 @@ void AppController::updatePower(uint32_t now) {
       effectiveTimingState(), now - lastInteractionAt_,
       c.keepTimerBright ? UINT32_MAX : c.timerDimAfterSeconds * 1000UL,
       c.activeBrightness, c.timerBrightness, c.standbyBrightness);
-  // A finished timer nobody has answered in two minutes is owed to someone who
-  // has looked away, and the breath alone is too quiet to catch an eye.
-  if ((state_ == DeviceState::PomodoroComplete ||
-       state_ == DeviceState::BreakComplete) &&
-      completionFlashing(now - lastStateChangeAt_)) {
-    level = 255;
+  // The finished screens ring, breathe, and ring again once a minute; the
+  // curve and its reasons are with completionBacklight() in CoreLogic.h.
+  // lastStateChangeAt_ is the calm clock because Keep restamps it.
+  if (state_ == DeviceState::PomodoroComplete ||
+      state_ == DeviceState::BreakComplete) {
+    level = completionBacklight(now - completionShownAt_,
+                                now - lastStateChangeAt_, level);
   }
   hardware_->setBrightness(level);
   hardware_->setCpuMhz(intendedCpuMhz(
@@ -2471,7 +2470,7 @@ float AppController::progress() const {
 void AppController::clear(uint16_t colour) { clear(colour, colour); }
 
 // colour is the ground's role, tone is what actually gets painted. They differ
-// only on the breathing completion screen; everywhere else the single-argument
+// only on the life-support pulse; everywhere else the single-argument
 // overload passes the same value twice, so the tone can never be left holding a
 // tint from a previous frame.
 void AppController::clear(uint16_t colour, uint16_t tone) {
@@ -3085,7 +3084,7 @@ void AppController::drawPill(int16_t x, int16_t y, int16_t width,
       break;
     case Pill::Hairline:
       // The one style whose fill IS the ground, so it takes the painted tone
-      // rather than the role. On the breathing completion screen a T_INK fill
+      // rather than the role. On the life-support pulse a T_INK fill
       // would sit still while everything around it moved, reading as a dark
       // rectangle stamped on the frame rather than as a hairline button.
       fill = onInk ? groundTone_ : T_SURFACE;
@@ -3713,28 +3712,40 @@ void AppController::renderTimerEnded() {
           T_SAFE_R_RING);
 }
 
-// Completion stays on ink, since it is the same hero surface the timer used -
-// but it is the one screen where the ground does not hold still.
+// Completion stays on ink, the same hero surface the timer used, and holds
+// still: the ring carries the activity colour, solid and full, and the
+// backlight does the asking - see completionBacklight() in CoreLogic.h. The
+// ground used to breathe towards a pale tint of the colour, which on the glass
+// read as the screen washing out rather than lighting up.
 //
-// The whole face breathes towards the activity colour rather than the ring
-// alone. A finished Pomodoro is the device asking for a decision, and the
-// decision is the owner's to take in their own time: nothing advances on its
-// own, so the screen has to say "still here" without ever raising its voice.
-// The ring is what carries the colour, held solid and full; the ground only
-// leans towards it and back, six quantised steps at a time.
-//
-// Both constants behind the breath, and the reason the far anchor is a lifted
-// tint rather than the colour itself, are documented with breathTone() in
-// CoreLogic.h, where a host test proves the tones stay distinct and the text
-// stays legible for every side colour the web form can produce.
+// When long breaks are on, the cycle dots take the eyebrow's row. They used to
+// sit small in the gap above the break pill, where the outlined ones were lost;
+// the eyebrow was only repeating what the ring and "Complete" already say.
 void AppController::renderCompletion(uint32_t now) {
   const uint16_t colour = completionColour_;
-  const uint8_t step = breathStep(now - completionShownAt_);
-  clear(T_GROUND_FOCUS, breathTone(T_INK, T_PAPER, colour, step));
+  clear(T_GROUND_FOCUS, T_INK);
 
   drawRing(1.0f, colour);
 
-  centredEyebrow("Pomodoro", 52, colour, T_SAFE_R_RING);
+  const uint8_t every = config_->data().longBreakEvery;
+  if (every > 0) {
+    Arduino_GFX* d = hardware_->display();
+    const uint8_t count = every < CYCLE_DOTS_MAX ? every : CYCLE_DOTS_MAX;
+    const uint8_t filled = pomodorosSinceLong_ < count ? pomodorosSinceLong_ : count;
+    const int16_t x0 = 120 - (count - 1) * CYCLE_DOT_PITCH / 2;
+    for (uint8_t i = 0; i < count; ++i) {
+      const int16_t x = x0 + i * CYCLE_DOT_PITCH;
+      if (i < filled) {
+        d->fillCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R, colour);
+      } else {
+        // Two pixels of ring, so an outlined dot holds its shape at a glance.
+        d->drawCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R, colour);
+        d->drawCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R - 1, colour);
+      }
+    }
+  } else {
+    centredEyebrow("Pomodoro", 52, colour, T_SAFE_R_RING);
+  }
   centred("Complete", 78, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
 
   // Stacked rather than side by side, the same answer renderMoving() reaches:
@@ -3745,26 +3756,13 @@ void AppController::renderCompletion(uint32_t now) {
   // choice. Both rows pass T_SAFE_R_RING so they are bounded by the ring they
   // sit inside rather than by the glass.
   // The long break replaces the ordinary one on the Nth Pomodoro, in the same
-  // pill, so the face keeps its shape. The dots above it count the cycle.
+  // pill, so the face keeps its shape.
   if (longBreakOwed()) {
     drawPill(61, 118, 118, 36, "Long break", Pill::Primary, HIT_START_BREAK,
              T_MINT, T_SAFE_R_RING);
   } else {
     drawPill(61, 118, 118, 36, "Start break", Pill::Primary, HIT_START_BREAK,
              T_MINT, T_SAFE_R_RING);
-  }
-  const uint8_t every = config_->data().longBreakEvery;
-  if (every > 0) {
-    Arduino_GFX* d = hardware_->display();
-    const uint8_t filled = pomodorosSinceLong_ < every ? pomodorosSinceLong_ : every;
-    const int16_t x0 = 120 - (every - 1) * 6;
-    for (uint8_t i = 0; i < every; ++i) {
-      if (i < filled) {
-        d->fillCircle(x0 + i * 12, 107, 3, colour);
-      } else {
-        d->drawCircle(x0 + i * 12, 107, 3, colour);
-      }
-    }
   }
   // The quieter pill changes job after a minute: someone who wanted five more
   // minutes asks at once, and someone still at the prompt a minute later has
@@ -3828,16 +3826,14 @@ void AppController::renderBreakComplete() {
 // A life-support notice: the whole ground going from ink to the reminder's
 // colour and back once, with an icon and a name in paper on top of it.
 //
-// It reaches all the way to the colour, where the completion breath leans 18%
-// towards one and stops. The difference is what each screen is for. The
-// completion prompt is waiting to be answered by someone who is already looking
-// at it, so it says "still here" as quietly as it can; this one is trying to
-// reach someone who is looking at their work, and has two seconds to do it in.
-// Both are quantised for the same reason - Arduino_Canvas_Indexed never
+// It reaches all the way to the colour: this one is trying to reach someone who
+// is looking at their work, and has two seconds to do it in. The finished
+// screens ask with the backlight instead, because they hold the glass until
+// answered and a still frame costs nothing to keep up. The tones are
+// quantised because Arduino_Canvas_Indexed never
 // reclaims a palette slot - and this one spends four steps rather than six.
 //
-// Ink is the ground's ROLE on both ends of the pulse, exactly as it is on the
-// breathing completion screen: the tone drifts, the role does not, so the
+// Ink is the ground's ROLE on both ends of the pulse: the tone drifts, the role does not, so the
 // appearance setting reaches this face no more than it reaches the timer behind
 // it. There is no ring, because there is no target and a filled ring means one
 // was reached (DESIGN.md 6); no chip of the timer's digits, because unlike the
@@ -4275,6 +4271,19 @@ void AppController::loop(uint32_t now) {
       redraw_ = true;
     }
   }
+  // The completion face is still now, so the quieter pill asks for its own
+  // repaint: once when it turns into Keep, and once a minute as that counts up.
+  {
+    const uint32_t keepKey =
+        state_ == DeviceState::PomodoroComplete &&
+                overtimeOffered(now - overtimeSince_)
+            ? 1 + overtimeKeptSeconds(now - overtimeSince_) / 60UL
+            : 0;
+    if (keepKey != shownKeepKey_) {
+      shownKeepKey_ = keepKey;
+      redraw_ = true;
+    }
+  }
   if (themeIsDark() != shownDarkMode_) {
     shownDarkMode_ = themeIsDark();
     redraw_ = true;
@@ -4319,8 +4328,7 @@ void AppController::loop(uint32_t now) {
     }
     connectivity_->setLiveTimer(live);
   }
-  const bool animated = state_ == DeviceState::PomodoroComplete ||
-                        state_ == DeviceState::ProvisionalActivity ||
+  const bool animated = state_ == DeviceState::ProvisionalActivity ||
                         state_ == DeviceState::LifeSupportReminder ||
                         (state_ == DeviceState::BootSetup &&
                          (onboardingPage_ == 1 ||

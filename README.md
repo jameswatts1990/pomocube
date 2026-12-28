@@ -55,7 +55,7 @@ address and nothing on the cube can give it to them before it has firmware:
 - Configurable 3-second provisional threshold and five-minute resume window
 - Side 1-4 Pomodoro or open-ended activities; side 5 break selection, with a
   fixed numbering shared by the printed inserts, the prompts, and the code
-- Circular timer UI, progress ring, four display rotations, a breathing
+- Circular timer UI, progress ring, four display rotations, a pulsing
   completion prompt with **Start break** and **+5 minutes** (or **Keep** for
   overtime after the bell), custom break entry,
   a swipe-down clock glance over a running timer, a swipe-up end-session
@@ -655,7 +655,8 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   it. A tap does the same thing again - another timer on that side, or another
   break.
 - A completed Pomodoro never rolls into the break by itself. The screen fills
-  the ring in the activity colour and breathes gently towards it, and waits —
+  the ring in the activity colour, pulses the backlight to catch your eye, and
+  waits —
   for as long as you leave it — offering **Start break** and **+5 minutes**.
   **+5 minutes** runs five more minutes on the same activity instead of taking
   the break and comes back to the same prompt, as often as you like. Time spent
@@ -750,8 +751,9 @@ current setting.
   this long without a pause, worn as the stretch reminder. It is independent of
   the reminders' master switch.
 - **Keep the timer bright** (off by default) disables the running-timer dim.
-- A finished Pomodoro or break breathes for two minutes, then lifts the
-  backlight to full for two seconds once a minute until it is answered.
+- A finished Pomodoro or break flashes the backlight to full three times, swings
+  slowly between dim and your brightness for two minutes, then flashes three
+  times once a minute until it is answered.
 
 ### Offline mode, a second network, and automation
 

@@ -70,72 +70,84 @@ constexpr uint16_t mixRgb565(uint16_t from, uint16_t to, float amount) {
 }
 
 // ---------------------------------------------------------------------------
-// The completion breath
+// The finished screens: the backlight, not the ground
 // ---------------------------------------------------------------------------
-// A finished work timer holds the glass and breathes rather than advancing on
-// its own. Three constraints shape the arithmetic, and none of them are
-// cosmetic:
+// Pomodoro complete and Break over hold the glass until they are answered, and
+// say so with the backlight rather than with paint. The ground used to lean 18%
+// towards a pale tint of the activity colour and back; on the glass that read
+// as the screen going washed-out and then dark again, never as light. A duty
+// change is the one thing the eye takes as brighter, and it is free to draw:
+// the frame stays still, so the canvas is flushed only when a label changes.
 //
-// Quantised, because Arduino_Canvas_Indexed gives every distinct RGB565 value a
-// slot in a 256-entry palette that is never reset for the life of the canvas. A
-// continuously interpolated ground would keep claiming slots until the canvas
-// coarsened every colour on the device. Six steps cost six slots per activity
-// colour, once.
+// Three phases, on two clocks:
 //
-// Slotted on a whole multiple of the 250 ms animation cadence in loop(), and
-// deliberately a little slower than it. The previous ring breath quantised
-// 1200 ms into six steps and was then sampled every 250 ms, so it silently
-// showed four or five of them and dropped a different one depending on when the
-// screen appeared. At 300 ms a slot cannot be stepped over by a 250 ms sample.
+// The bell. For the first three seconds after the timer ends, three pulses to
+// full and back to the low level - the finish itself, and the part meant to be
+// caught from the corner of an eye. Phased from the bell, so a press that
+// restarts the calm period does not ring it again at the person pressing.
 //
-// Fed the time since the screen appeared rather than millis() itself. The
-// unsigned difference wraps exactly, where an absolute now % period does not:
-// 2^32 is not a multiple of the period, so the phase would jump once every
-// 49.7 days. It also starts the breath at the calm end instead of wherever the
-// clock happened to be.
-constexpr uint8_t BREATH_STEPS = 6;
-constexpr uint32_t BREATH_SLOT_MS = 300;
-constexpr uint8_t BREATH_SLOTS = BREATH_STEPS * 2;  // up, then back down
-constexpr uint32_t BREATH_PERIOD_MS = BREATH_SLOT_MS * BREATH_SLOTS;
+// The breath. Until two minutes have passed without an answer, a slow swing
+// between the low level and the owner's own active level. Never above active
+// here: someone at the desk set that level for their room.
+//
+// The reminder. After that it rests at the active level and rings the bell
+// again once a minute, for someone who has looked away.
+//
+// Only targets are returned. BoardHardware fades towards them (250 ms up, 900 ms
+// down from full), so a square wave here arrives on the glass as a quick rise
+// and a slower fall, and the high slots are kept short for that reason.
+constexpr uint32_t COMPLETION_PULSE_MS = 1000UL;
+constexpr uint32_t COMPLETION_PULSE_HIGH_MS = 400UL;
+constexpr uint8_t COMPLETION_PULSES = 3;
+constexpr uint32_t COMPLETION_BELL_MS = COMPLETION_PULSE_MS * COMPLETION_PULSES;
+constexpr uint32_t COMPLETION_BREATH_MS = 3000UL;
+constexpr uint32_t COMPLETION_BREATH_HIGH_MS = 1200UL;
+constexpr uint32_t COMPLETION_CALM_MS = 120000UL;
+constexpr uint32_t COMPLETION_FLASH_PERIOD_MS = 60000UL;
+// A quarter of the active level, so the swing is the same proportion at any
+// setting. Floored so a dark room's cube does not pulse to black, and never
+// above active, where the floor would turn the dim end into a brightening.
+constexpr uint8_t COMPLETION_LOW_FLOOR = 6;
 
-// Which of the six tones is showing, sinceMs after the screen appeared. Each
-// step is visited exactly twice per cycle, so both ends of the fade hold for a
-// moment rather than snapping over.
-constexpr uint8_t breathStep(uint32_t sinceMs) {
-  const uint32_t slot = (sinceMs / BREATH_SLOT_MS) % BREATH_SLOTS;
-  return static_cast<uint8_t>(slot < BREATH_STEPS ? slot
-                                                  : BREATH_SLOTS - 1 - slot);
+constexpr uint8_t completionLowBacklight(uint8_t active) {
+  return active / 4 >= COMPLETION_LOW_FLOOR ? active / 4
+         : COMPLETION_LOW_FLOOR < active    ? COMPLETION_LOW_FLOOR
+                                            : active;
 }
 
-// How far towards the lifted colour that step sits, 0 at the calm end.
-constexpr float breathAmount(uint8_t step, float depth) {
-  return (step >= BREATH_STEPS ? BREATH_STEPS - 1 : step) * depth /
-         (BREATH_STEPS - 1);
+constexpr uint8_t completionBellBacklight(uint32_t sinceRungMs, uint8_t active) {
+  return sinceRungMs % COMPLETION_PULSE_MS < COMPLETION_PULSE_HIGH_MS
+             ? 255
+             : completionLowBacklight(active);
 }
 
-// The ground a breathing screen paints at that step.
-//
-// The far anchor is the activity colour lifted towards paper, not the activity
-// colour itself, and that is what makes the breath work for a colour the owner
-// picked rather than only for the four shipped accents. Breathing straight at
-// the raw colour has an amplitude of |colour - ground|, so a side configured
-// near-black barely moves: measured across all 65536 RGB565 values, 46.7% of
-// them yield fewer than six distinct tones and 704 yield exactly one - a
-// completion screen that does not animate at all. Lifting the anchor puts a
-// floor under the amplitude while keeping the hue, and at these two constants
-// every one of the 65536 possible side colours produces six distinct tones.
-//
-// The depth is then bounded from above by legibility rather than by taste: the
-// text on this screen is paper and muted-ink, and at 0.18 the worst ground any
-// side colour can produce still carries them at 9.6:1 and 5.1:1.
-constexpr float BREATH_LIFT = 0.60f;
-constexpr float BREATH_DEPTH = 0.18f;
-
-constexpr uint16_t breathTone(uint16_t ground, uint16_t paper, uint16_t colour,
-                              uint8_t step) {
-  return mixRgb565(ground, mixRgb565(colour, paper, BREATH_LIFT),
-                   breathAmount(step, BREATH_DEPTH));
+// sinceBellMs runs from the moment the timer ended; sinceAnsweredMs from the
+// later of that and the last press that left the screen standing (Keep).
+// Both are unsigned differences, so the phase survives the millis() rollover.
+constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
+                                      uint32_t sinceAnsweredMs,
+                                      uint8_t active) {
+  if (sinceBellMs < COMPLETION_BELL_MS) {
+    return completionBellBacklight(sinceBellMs, active);
+  }
+  if (sinceAnsweredMs < COMPLETION_CALM_MS) {
+    return sinceAnsweredMs % COMPLETION_BREATH_MS < COMPLETION_BREATH_HIGH_MS
+               ? active
+               : completionLowBacklight(active);
+  }
+  const uint32_t rung =
+      (sinceAnsweredMs - COMPLETION_CALM_MS) % COMPLETION_FLASH_PERIOD_MS;
+  return rung < COMPLETION_BELL_MS ? completionBellBacklight(rung, active)
+                                   : active;
 }
+
+// The cycle dots on Pomodoro complete, in the row the eyebrow would hold. They
+// used to sit at 3 px in the gap above the break pill, on a ground breathing
+// towards their own colour, and the outlined ones vanished into it.
+constexpr int16_t CYCLE_DOT_Y = 58;      // centre
+constexpr int16_t CYCLE_DOT_R = 5;
+constexpr int16_t CYCLE_DOT_PITCH = 16;
+constexpr uint8_t CYCLE_DOTS_MAX = 8;    // ConfigStore caps longBreakEvery at 8
 
 // ---------------------------------------------------------------------------
 // Extending a finished Pomodoro
@@ -240,8 +252,7 @@ constexpr uint8_t firstDueLifeSupport(const bool* due) {
 // The notice's ground goes from ink to the reminder's colour and back, once,
 // over the whole time it is on the glass - so it opens and closes on the ground
 // the timer behind it uses and there is no cut from a lit screen back to a dark
-// one. Four steps rather than the completion breath's six, on the same 300 ms
-// slot: the slot has to stay longer than the 250 ms animation cadence in loop()
+// one. Four steps on a 300 ms slot: the slot has to stay longer than the 250 ms animation cadence in loop()
 // or a sample steps over one, and eight slots of it is the 2.4 seconds this
 // notice is meant to last.
 //
@@ -255,9 +266,9 @@ constexpr uint8_t LIFE_PULSE_SLOTS = LIFE_PULSE_STEPS * 2;  // up, then back dow
 constexpr uint32_t LIFE_PULSE_MS = LIFE_PULSE_SLOT_MS * LIFE_PULSE_SLOTS;
 
 // Which of the four tones is showing, sinceMs after the notice appeared. Fed
-// the time since the screen appeared rather than millis() itself, for the two
-// reasons breathStep() is: the unsigned difference wraps exactly where an
-// absolute now % period does not, and the pulse then opens at the ink end.
+// the time since the screen appeared rather than millis() itself: the
+// unsigned difference wraps exactly where an absolute now % period does not,
+// and the pulse then opens at the ink end.
 constexpr uint8_t lifePulseStep(uint32_t sinceMs) {
   const uint32_t slot = (sinceMs / LIFE_PULSE_SLOT_MS) % LIFE_PULSE_SLOTS;
   return static_cast<uint8_t>(slot < LIFE_PULSE_STEPS
@@ -266,7 +277,7 @@ constexpr uint8_t lifePulseStep(uint32_t sinceMs) {
 }
 
 // The ground that step paints: ink at step 0, the colour itself at the top.
-// Unlike the completion breath this reaches the whole way, because the notice
+// It reaches the whole way to the colour, because the notice
 // has to be seen from across the desk by someone who is not looking at it.
 constexpr uint16_t lifePulseTone(uint16_t ink, uint16_t colour, uint8_t step) {
   const uint8_t held = step >= LIFE_PULSE_STEPS ? LIFE_PULSE_STEPS - 1 : step;
@@ -1569,8 +1580,7 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(13) == 14,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
-// the 250 ms animation cadence in loop() or a sample steps over one - which is
-// the bug the completion breath had before its slot was widened to 300 ms.
+// the 250 ms animation cadence in loop() or a sample steps over one.
 static_assert(LIFE_PULSE_SLOT_MS > 250,
               "a pulse slot shorter than the render cadence is not shown");
 static_assert(lifePulseStep(0) == 0 &&
@@ -1580,6 +1590,18 @@ static_assert(lifePulseStep(0) == 0 &&
                       LIFE_PULSE_STEPS - 1 &&
                   lifePulseStep(LIFE_PULSE_MS - 1) == 0,
               "the pulse must open and close on the ink end");
+// The bell opens on full, the low end is below active at every setting worth
+// dimming, and the dot row fits inside the ring at its widest.
+static_assert(completionBacklight(0, 0, 128) == 255 &&
+                  completionBacklight(COMPLETION_PULSE_HIGH_MS, 0, 128) == 32,
+              "the bell must open on full and fall to the low level");
+static_assert(completionLowBacklight(10) == COMPLETION_LOW_FLOOR &&
+                  completionLowBacklight(4) == 4,
+              "the low end is floored, and never above active");
+static_assert((CYCLE_DOTS_MAX - 1) * CYCLE_DOT_PITCH + 2 * CYCLE_DOT_R + 2 <=
+                  safeWidthForRows(CYCLE_DOT_Y - CYCLE_DOT_R,
+                                   2 * CYCLE_DOT_R + 1, 100),
+              "eight cycle dots must fit the eyebrow row inside the ring");
 // Zero is "not set", not "every moment".
 static_assert(!lifeSupportDue(600000UL, 0) && !lifeSupportArmed(true, 0) &&
                   lifeSupportDue(600000UL, 10) &&
@@ -2069,18 +2091,6 @@ inline bool webhookPostDue(const char* phase, const char* delivered,
   if (phase == nullptr || delivered == nullptr || attempted == nullptr) return false;
   if (strcmp(phase, delivered) == 0) return false;
   return strcmp(phase, attempted) != 0 || sinceAttemptMs >= WEBHOOK_RETRY_MS;
-}
-
-// The completion face breathes quietly for its first two minutes, which is
-// enough for an owner at the desk. After that it is owed to someone who has
-// looked away, so once a minute it lifts to full brightness for two seconds.
-constexpr uint32_t COMPLETION_CALM_MS = 120000UL;
-constexpr uint32_t COMPLETION_FLASH_PERIOD_MS = 60000UL;
-constexpr uint32_t COMPLETION_FLASH_MS = 2000UL;
-
-constexpr bool completionFlashing(uint32_t shownForMs) {
-  return shownForMs >= COMPLETION_CALM_MS &&
-         (shownForMs - COMPLETION_CALM_MS) % COMPLETION_FLASH_PERIOD_MS < COMPLETION_FLASH_MS;
 }
 
 // Overtime on a finished Pomodoro. The bell is not always where the work stops:
