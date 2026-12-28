@@ -48,7 +48,7 @@ address and nothing on the cube can give it to them before it has firmware:
 - Explicit device state machine covering boot, calibration, standby,
   start-session confirmation, provisional activity, Pomodoro/open timers,
   movement pause, tap pause, timer end, completion, break selection/timing,
-  the timer glance, menu, dim standby, and deep sleep
+  the timer glance, menu, dim standby, screen off, and deep sleep
 - Stable side detection from gravity with gyroscope-assisted movement detection
 - Paused screens that carry the held timer, and a **Start *side*?** offer instead
   of an automatic hand-over when the cube is turned to another face
@@ -232,6 +232,22 @@ the choice above reads *Custom*, and the disclosure arrives open so the reason
 is visible. Picking a named choice again replaces what you set. Nothing extra is
 stored for any of this — a choice is read off the fields you already had, which
 is why upgrading needs no migration for it.
+
+**Screen and battery** decides when the glass dims and when it switches off.
+On **Balanced**, with nothing running, the clock dims after 2 minutes and the
+screen switches off after 10. A running timer dims after a minute and never
+switches off. A paused timer dims on its own face and switches off with the
+clock. A finished Pomodoro stays bright for 5 minutes and lit for at least
+half an hour. A touch, picking the cube up or turning it to another side brings
+the screen back, and the touch that wakes it does nothing else. With the
+screen off the cube is still awake and on the network; only the backlight and
+the panel are resting. Set **Switch the screen off after** to 0 under
+**Advanced** to keep the clock lit at the dim level instead.
+
+Upgrading from earlier firmware: a cube still on one of the four named choices
+moves to the new version of that choice, which dims an idle clock in minutes
+rather than a quarter of an hour. Figures you typed yourself are kept, and the
+screen switches off after four times your dim delay.
 
 Two things are deliberately outside the choices. **Deep sleep** is its own
 switch, because it is the only setting that takes the cube off the network.
@@ -1445,6 +1461,10 @@ numbers inherit that uncertainty. And **the largest win is not here at all**:
 deep sleep is 6.9 uA against the 13 uA the battery divider itself draws, which
 is months of idle standby rather than a day of it. It stays off by default only
 because the touch-wake test below has never been run on a physical unit.
+Until then **screen off** is the default dark: the backlight at zero and the
+GC9A01 sent SLPIN, which removes the backlight row from the table and some of
+the panel row, with the radio and CPU unchanged. How much of the panel row it
+saves has not been measured.
 
 ### What is not available
 
@@ -1575,7 +1595,7 @@ deep-sleep command, because that controller mode requires reset to wake.
 Touch interrupt pulse behavior during ESP32 deep sleep still needs validation
 on the physical board and enclosure. Therefore automatic deep sleep defaults to
 **disabled**. When enabled, firmware refuses to sleep if INT is already low or
-the ESP sleep API rejects the wake source; it remains in dim standby instead.
+the ESP sleep API rejects the wake source; it stays at screen off instead.
 Keep access to the physical RESET button until touch wake has been tested.
 
 ## The on-device site and memory
@@ -1682,6 +1702,13 @@ logged, on the device or in the browser.
 - **Look at the timer dim in the room the cube lives in.** 12/255 is a judgement
   about what is readable across a desk, not a measurement; raise it under
   Settings if it is not.
+- **Check screen off on the board.** Leave the cube idle for ten minutes and
+  confirm the backlight fades out and the panel sleeps without a flash. Then
+  confirm that a tap, a lift and a turn each bring the clock back the right way
+  up within about a quarter of a second; that the waking tap does not also press
+  **Start session**; that a turn from the dark clock onto an activity starts it;
+  and that knocking the desk does *not* wake it. Measure the current at screen
+  off against dim standby, since the panel's saving is an estimate.
 - Test GPIO5 touch wake repeatedly before enabling automatic deep sleep. This is
   now the single most valuable test on the list: it is the difference between a
   day of idle standby and a month of it.

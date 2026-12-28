@@ -17,6 +17,23 @@
 
 namespace {
 constexpr time_t VALID_TIME = 1700000000;
+
+// A delay as the help page says it: "2 minutes", "an hour". The settings keep
+// seconds because the form does; the owner reading the page thinks in minutes.
+String minutesPhrase(uint32_t seconds) {
+  if (seconds >= 3600UL && seconds % 3600UL == 0) {
+    const uint32_t hours = seconds / 3600UL;
+    if (hours == 1) return String("an hour");
+    String out(hours);
+    out += " hours";
+    return out;
+  }
+  const uint32_t minutes = (seconds + 30UL) / 60UL;
+  if (minutes <= 1) return String("a minute");
+  String out(minutes);
+  out += " minutes";
+  return out;
+}
 constexpr uint8_t SETUP_AP_CHANNEL = 1;
 constexpr uint8_t SETUP_AP_CLIENTS = 4;
 // Established empirically on the reference board with a standalone sketch that
@@ -3769,14 +3786,23 @@ void Connectivity::handleConfig() {
   // quoting the load it had just replaced.
   tail += choiceGroup("Screen and battery", "power", power, powerOptions,
                       POWER_PRESET_COUNT,
-                      "Sets the three brightness levels and the two dim delays "
-                      "together, because they are spent together: a brighter "
-                      "glass held for longer costs twice over.");
-  tail += "<label><input type='checkbox' name='deepSleep'" + String(c.deepSleepEnabled ? " checked" : "") +
-          "> Enable experimental touch-wake deep sleep</label>"
+                      "Sets the brightness levels, the dim delays and when the "
+                      "screen switches off together, because they are spent "
+                      "together: a brighter glass held for longer costs twice "
+                      "over.");
+  // Built with += throughout: see sendPage() and CLAUDE.md on operator+.
+  tail += "<p class='muted'>With nothing running, the clock dims after a couple of "
+          "minutes and the screen switches off a few minutes after that. A touch, "
+          "picking the cube up or turning it to another side brings it back; the "
+          "cube stays on the network the whole time.</p>";
+  tail += "<label><input type='checkbox' name='deepSleep'";
+  if (c.deepSleepEnabled) tail += " checked";
+  tail += "> Enable experimental touch-wake deep sleep</label>"
           "<p class='muted'>Left out of the choices above on purpose: it is the only "
           "one that takes the cube off the network. While asleep this dashboard, "
-          "http://" + hostname_ + ".local/ and its IP all stop responding "
+          "http://";
+  tail += hostname_;
+  tail += ".local/ and its IP all stop responding "
           "until someone taps the screen. Reading the dashboard counts as activity and "
           "defers sleep.</p>";
   static const uint16_t LEVEL_VALUES[] = {TIMER_LEVEL_DIM, TIMER_LEVEL_QUARTER,
@@ -3797,22 +3823,50 @@ void Connectivity::handleConfig() {
   tail += power == PRESET_CUSTOM
               ? "<details class='advanced' open><summary>Advanced</summary>"
               : "<details class='advanced'><summary>Advanced</summary>";
-  tail += "<label>Active brightness (10-255)<input name='activeBrightness' type='number' min='10' max='255' step='1' value='" + String(c.activeBrightness) + "'></label>";
+  // A labelled number field, one += at a time: see sendPage() and CLAUDE.md.
+  auto numberField = [&tail](const char* label, const char* name, long min,
+                             long max, long value) {
+    tail += "<label>";
+    tail += label;
+    tail += "<input name='";
+    tail += name;
+    tail += "' type='number' min='";
+    tail += String(min);
+    tail += "' max='";
+    tail += String(max);
+    tail += "' step='1' value='";
+    tail += String(value);
+    tail += "'></label>";
+  };
+  numberField("Active brightness (10-255)", "activeBrightness", 10, 255,
+              c.activeBrightness);
   tail += "<p class='muted'>The level whenever anyone is looking at the glass. The two below dim from it, and neither may exceed it.</p>";
-  tail += "<label>Standby brightness (1-50)<input name='standbyBrightness' type='number' min='1' max='50' step='1' value='" + String(c.standbyBrightness) + "'></label>";
+  numberField("Standby brightness (1-50)", "standbyBrightness", 1, 50,
+              c.standbyBrightness);
   tail += "<p class='muted'>The clock-only screen, once the cube has been left alone for the dim delay below.</p>";
-  tail += "<label>Timer brightness (1-50)<input name='timerBrightness' type='number' min='1' max='50' step='1' value='" + String(c.timerBrightness) + "'></label>";
-  tail += "<p class='muted'>A running timer, once it has been untouched. Set by what can be read across a desk rather than by what draws least: on this panel a darker picture costs the same to draw, so the saving is in the backlight alone.</p>";
-  tail += "<label>Dim the timer after (seconds)<input name='timerDimAfter' type='number' min='15' max='900' step='1' value='" + String(c.timerDimAfterSeconds) + "'></label>";
+  numberField("Timer brightness (1-50)", "timerBrightness", 1, 50,
+              c.timerBrightness);
+  tail += "<p class='muted'>A running timer once it has been untouched, and a paused timer or a finished one left waiting. Set by what can be read across a desk rather than by what draws least: on this panel a darker picture costs the same to draw, so the saving is in the backlight alone.</p>";
+  numberField("Dim the timer after (seconds)", "timerDimAfter", 15, 900,
+              c.timerDimAfterSeconds);
   tail += "<p class='muted'>15 to 900. A timer that dimmed the instant it started would look like a cube that had crashed on being set going.</p>";
-  tail += "<label>Dim after (seconds)<input name='dimAfter' type='number' min='60' max='86400' step='1' value='" + String(c.dimAfterSeconds) + "'></label>";
-  tail += "<p class='muted'>60 to 86400 - one minute to a day.</p>";
-  tail += "<label>Deep sleep after (seconds)<input name='sleepAfter' type='number' min='" + String(c.dimAfterSeconds) + "' max='604800' step='1' value='" + String(c.deepSleepAfterSeconds) + "'></label>";
-  // The server floor for this field is whatever "Dim after" was in the SAME
-  // submission, so a lowered value silently became the dim delay. Stating the
-  // rule, and pinning min to the stored dim delay, makes the clamp visible.
-  tail += "<p class='muted'>The cube dims before it sleeps, so this is raised to match "
-          "<b>Dim after</b> whenever it is set below it. Maximum 604800 - seven days.</p>";
+  numberField("Dim after (seconds)", "dimAfter", 60, 86400, c.dimAfterSeconds);
+  tail += "<p class='muted'>The clock and a paused timer, once untouched. 60 to 86400 - one minute to a day.</p>";
+  numberField("Switch the screen off after (seconds)", "screenOffAfter", 0,
+              86400, c.screenOffAfterSeconds);
+  tail += "<p class='muted'>0 keeps the screen on at the dim level. Otherwise no sooner "
+          "than <b>Dim after</b>, and raised to match it when set below. A running "
+          "timer never switches off, and a finished one waits at least half an hour.</p>";
+  numberField("Deep sleep after (seconds)", "sleepAfter",
+              max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800,
+              c.deepSleepAfterSeconds);
+  // The server floor for this field is whatever "Dim after" and the off delay
+  // were in the SAME submission, so a lowered value silently became one of
+  // them. Stating the rule, and pinning min to the stored delays, makes the
+  // clamp visible.
+  tail += "<p class='muted'>The screen switches off before the cube sleeps, so this is "
+          "raised to match the later of <b>Dim after</b> and the off delay whenever it "
+          "is set below them. Maximum 604800 - seven days.</p>";
   tail += "</details></section>";
 
   // -------------------------------------------------------------------------
@@ -4035,7 +4089,17 @@ void Connectivity::handleSaveConfig() {
     c.timerBrightness = boundedArg(server_, "timerBrightness", c.timerBrightness, 1, 50);
     c.timerDimAfterSeconds = boundedArg(server_, "timerDimAfter", c.timerDimAfterSeconds, 15, 900);
     c.dimAfterSeconds = boundedArg(server_, "dimAfter", c.dimAfterSeconds, 60, 86400);
-    c.deepSleepAfterSeconds = boundedArg(server_, "sleepAfter", c.deepSleepAfterSeconds, c.dimAfterSeconds, 604800);
+    // Zero is never; anything else is held to the dim delay just read, as
+    // ConfigStore::validate() would hold it anyway.
+    c.screenOffAfterSeconds = boundedArg(server_, "screenOffAfter",
+                                         c.screenOffAfterSeconds, 0, 86400);
+    if (c.screenOffAfterSeconds != 0 &&
+        c.screenOffAfterSeconds < c.dimAfterSeconds) {
+      c.screenOffAfterSeconds = c.dimAfterSeconds;
+    }
+    c.deepSleepAfterSeconds = boundedArg(
+        server_, "sleepAfter", c.deepSleepAfterSeconds,
+        max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800);
   }
   c.deepSleepEnabled = server_.hasArg("deepSleep");
   c.turnStartsSession = server_.hasArg("turnStarts");
@@ -5243,6 +5307,20 @@ String Connectivity::helpScreens() const {
           sMeta("3 day streak", 150, calmMuted) +
           sPill(57, 174, 126, 28, "Start session", primFill, primInk, ""));
 
+  // The screen off: render() draws nothing for it, so the figure is the dark
+  // glass with no rim. Built with += - see CLAUDE.md on operator+.
+  {
+    String dark = disc;
+    dark += "#000000'/>";
+    out += helpScreen(
+        "Screen off",
+        "Left alone, the glass dims and then switches off. The cube is still "
+        "awake and on the network: a touch, picking it up or turning it to "
+        "another side brings back the screen it was showing, and the touch "
+        "that wakes it does nothing else. A running timer never switches off.",
+        dark);
+  }
+
   // A running Pomodoro: renderTimer()'s ring, the name at 58 in the activity
   // colour, the digits at 88, and the two instruction rows at 172 and 188.
   out += helpScreen(
@@ -5372,7 +5450,8 @@ String Connectivity::helpScreens() const {
       "count the Pomodoros towards a long break. Take the break, or add five "
       "more minutes. Still working a minute later? Keep +1m joins +5 beside "
       "it, and a press files the whole minutes since the bell. The session "
-      "waits up to 99 minutes for it.",
+      "waits up to 99 minutes for it. Pick the cube up to read it and set it "
+      "back on the same side, and it is still waiting.",
       complete);
 
   // Gentle start's finished face: +10 minutes leads, the break steps down to
@@ -5943,24 +6022,43 @@ void Connectivity::handleHelp() {
           "href='/sides'>Sides</a>, on the cube and here alike. No side ships "
           "in mint, so a break never looks like work; if you choose mint for "
           "one, the charts still hatch the break.</p></article>"
-          "<article><b>Power</b><strong>The glass dims, the timer does "
-          "not</strong>"
-          "<p class='muted'>Your screen and battery choice is <b>" +
-          (matchPowerPreset(powerSettingsOf(c)) == PRESET_CUSTOM
-               ? String("Custom")
-               : String(POWER_PRESETS[matchPowerPreset(powerSettingsOf(c))].name)) +
-          "</b>, which is these numbers. Left alone for " +
-          String(c.timerDimAfterSeconds) +
-          " seconds, a running timer fades to " +
-          String((timerDimTarget(c.timerLevel, c.activeBrightness,
-                                 c.timerBrightness) * 100 + 127) / 255) +
-          "% - still readable across a desk, and a touch brings it "
-          "straight back. After " + String(c.dimAfterSeconds / 60) +
-          " minutes with no timer at all the glass drops to the clock at " +
-          String((c.standbyBrightness * 100 + 127) / 255) +
-          "%. Sleep is the one thing a running timer holds off "
-          "entirely.</p></article>"
-          // The menu's two absences. An owner who knew the old cube will look
+          "";
+  // Power, piece by piece with +=: this article is built from the owner's own
+  // numbers, and a chain of String operator+ that fails to allocate empties
+  // the whole temporary rather than truncating it (CLAUDE.md).
+  {
+    const uint8_t preset = matchPowerPreset(powerSettingsOf(c));
+    const uint8_t timerPercent = static_cast<uint8_t>(
+        (timerDimTarget(c.timerLevel, c.activeBrightness, c.timerBrightness) *
+             100U + 127U) / 255U);
+    tail += "<article><b>Power</b><strong>The glass dims, then goes dark"
+            "</strong><p class='muted'>Your screen and battery choice is <b>";
+    tail += preset == PRESET_CUSTOM ? "Custom" : POWER_PRESETS[preset].name;
+    tail += "</b>, which is these numbers. Left alone for ";
+    tail += String(c.timerDimAfterSeconds);
+    tail += " seconds, a running timer fades to ";
+    tail += String(timerPercent);
+    tail += "% - still readable across a desk - and it never goes dark. With "
+            "no timer running, the clock dims to ";
+    tail += String((c.standbyBrightness * 100U + 127U) / 255U);
+    tail += "% after ";
+    tail += minutesPhrase(c.dimAfterSeconds);
+    if (c.screenOffAfterSeconds == 0) {
+      tail += " and stays there.";
+    } else {
+      tail += ", and the screen switches off after ";
+      tail += minutesPhrase(c.screenOffAfterSeconds);
+      tail += ".";
+    }
+    tail += " A paused timer keeps the same rhythm but dims to ";
+    tail += String(timerPercent);
+    tail += "%, and stays on its own face. A finished one holds the glass for "
+            "five minutes and stays lit for at least half an hour. A touch, "
+            "picking the cube up or turning it to another side brings the "
+            "screen back; the touch that wakes it does nothing else.</p>"
+            "</article>";
+  }
+  tail += // The menu's two absences. An owner who knew the old cube will look
           // for these on the rim, and the ring gives them no clue that the
           // answer is a page away - which is exactly the kind of thing this
           // section exists to say.
@@ -6215,7 +6313,8 @@ void Connectivity::handleHelp() {
                ? String("Custom")
                : String(POWER_PRESETS[helpPower].name)) +
           "</strong><p class='muted'><b>Screen and battery</b> sets the three "
-          "brightness levels and the two dim delays together; deep sleep is "
+          "brightness levels, the two dim delays and when the screen switches "
+          "off together; deep sleep is "
           "left out of it, because that one takes the cube off the network. "
           "<b>How the cube reads the desk</b> (" +
           (helpDesk == PRESET_CUSTOM

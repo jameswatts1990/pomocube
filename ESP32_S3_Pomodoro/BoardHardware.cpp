@@ -44,6 +44,10 @@ TouchGesture swipeGestureFor(SwipeEdge edge, uint16_t originX, uint16_t x) {
 // fading up answers a tap and has to feel immediate.
 constexpr uint32_t BRIGHTNESS_FADE_OUT_MS = 900;
 constexpr uint32_t BRIGHTNESS_FADE_IN_MS = 250;
+// The GC9A01 asks for 120 ms after SLPOUT before SLPIN may follow, and the
+// same after SLPIN before SLPOUT; the frame written while it slept is in GRAM
+// by then, so lighting the backlight at the end of it shows a finished face.
+constexpr uint32_t PANEL_SLEEP_SETTLE_MS = 120;
 }
 
 bool BoardHardware::begin(const DeviceConfig& config) {
@@ -638,7 +642,35 @@ void BoardHardware::setBrightnessImmediate(uint8_t brightness) {
   ledcWrite(PIN_LCD_BL, brightness_);
 }
 
+bool BoardHardware::updatePanel(uint32_t now) {
+  if (!bus_) return true;
+  const bool settled = now - panelChangedAt_ >= PANEL_SLEEP_SETTLE_MS;
+  if (!panelWanted_ && !panelAsleep_ && brightness_ == 0 && settled) {
+    // Only once the fade has reached black: SLPIN under a lit backlight shows
+    // as a flash of the panel's blank output on the way out.
+    bus_->sendCommand(GC9A01_SLPIN);
+    panelAsleep_ = true;
+    panelChangedAt_ = now;
+  } else if (panelWanted_ && panelAsleep_ && settled) {
+    bus_->sendCommand(GC9A01_SLPOUT);
+    panelAsleep_ = false;
+    panelChangedAt_ = now;
+  }
+  return !panelAsleep_ &&
+         (!panelWanted_ || now - panelChangedAt_ >= PANEL_SLEEP_SETTLE_MS);
+}
+
 void BoardHardware::updateBrightness(uint32_t now) {
+  if (!updatePanel(now)) {
+    // Asleep or still waking: the backlight stays dark whatever the target,
+    // and the fade starts from black once the panel is ready for it.
+    if (brightness_ != 0) {
+      brightness_ = 0;
+      ledcWrite(PIN_LCD_BL, 0);
+    }
+    lastBrightnessStepAt_ = now;
+    return;
+  }
   if (brightness_ == brightnessTarget_) {
     lastBrightnessStepAt_ = now;
     return;

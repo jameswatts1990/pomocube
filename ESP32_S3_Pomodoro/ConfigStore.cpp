@@ -253,6 +253,69 @@ static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV14),
 static_assert(sizeof(DeviceConfigV14) > sizeof(DeviceConfigV13),
               "every stored layout must have its own size");
 
+// Schema 15, frozen: schema 14 with the four glass settings appended. The
+// schema-16 off delay was appended after gentleStartMask, so a schema-15 blob
+// is this size and its bytes are the new layout's prefix, read straight in.
+struct DeviceConfigV15 {
+  uint32_t version;
+  ActivityConfig activities[4];
+  uint16_t breakPresets[4];
+  uint16_t provisionalSeconds;
+  uint16_t stableOrientationMs;
+  uint16_t resumeWindowSeconds;
+  uint16_t sessionInactivityMinutes;
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  uint32_t dimAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+  bool deepSleepEnabled;
+  char timezone[65];
+  char wifiSsid[33];
+  char wifiPassword[65];
+  char devicePin[7];
+  char setupPassword[17];
+  int8_t sideAxis[5];
+  uint8_t sideRotation[5];
+  bool darkMode;
+  bool lifeSupportEnabled;
+  LifeSupportConfig lifeSupport[LIFE_SUPPORT_KINDS];
+  uint16_t manualLifeSupportColour;
+  char manualLifeSupportName[LIFE_SUPPORT_NAME_SIZE];
+  char focusToken[17];
+  uint8_t timerBrightness;
+  uint32_t timerDimAfterSeconds;
+  bool turnStartsSession;
+  bool keepTimerBright;
+  bool offlineMode;
+  uint8_t longBreakEvery;
+  uint16_t longBreakMinutes;
+  uint16_t idleGuardMinutes;
+  uint16_t hyperfocusMinutes;
+  char wifiSsid2[33];
+  char wifiPassword2[65];
+  char webhookUrl[129];
+  char controlToken[17];
+  uint8_t timerLevel;
+  uint8_t switchWaitSeconds;
+  bool largeNames;
+  uint8_t gentleStartMask;
+};
+static_assert(sizeof(DeviceConfigV15) == 704,
+              "the schema 15 payload is what is stored on existing cubes and "
+              "may not change size");
+static_assert(offsetof(DeviceConfig, timerLevel) ==
+                      offsetof(DeviceConfigV15, timerLevel) &&
+                  offsetof(DeviceConfig, gentleStartMask) ==
+                      offsetof(DeviceConfigV15, gentleStartMask) &&
+                  offsetof(DeviceConfig, screenOffAfterSeconds) >=
+                      sizeof(DeviceConfigV15),
+              "schema 16 must only append, so a schema-15 blob is its prefix");
+static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV15),
+              "the current layout must stay distinguishable by size from the "
+              "one before it, since that is how begin() tells them apart");
+static_assert(sizeof(DeviceConfigV15) > sizeof(DeviceConfigV14),
+              "every stored layout must have its own size");
+
 void copyText(char* destination, size_t size, const char* source) {
   if (size == 0) return;
   strlcpy(destination, source ? source : "", size);
@@ -482,6 +545,11 @@ bool ConfigStore::begin() {
            sizeof(old.manualLifeSupportName));
     memcpy(config_.focusToken, old.focusToken, sizeof(old.focusToken));
   }
+  else if (storedSize == sizeof(DeviceConfigV15)) {
+    // Schema 15 is the current layout's prefix (asserted above), so its bytes
+    // are read straight in; the off delay is the schema-16 migration's.
+    preferences_.getBytes("config", &config_, sizeof(DeviceConfigV15));
+  }
   else if (storedSize == sizeof(DeviceConfigV14)) {
     // Schema 14 is the current layout's prefix (asserted above), so its bytes
     // are read straight in; the schema-15 fields are the migration's.
@@ -677,12 +745,34 @@ bool ConfigStore::migrate(DeviceConfig& config) {
           config.keepTimerBright ? TIMER_LEVEL_FULL : TIMER_LEVEL_DIM;
     }
     if (next == 16) {
-      // Schema 16 gives side 1 a default of its own (A8): it shipped mint,
+      // Schema 16 gives the glass an off. An owner still on one of schema 15's
+      // named presets is moved to the preset of the same name, which dims an
+      // idle clock in minutes rather than a quarter of an hour - that slow dim
+      // and the lack of any dark after it are what this schema exists to fix,
+      // and a name is a promise about behaviour rather than about figures.
+      // Figures the owner typed are left exactly as typed, with an off delay
+      // in their own proportion. Either way it arrives ON: it changes only
+      // what an unwatched screen does, and a touch or a lift undoes it.
+      const PowerSettingsV15 old = {
+          config.activeBrightness, config.standbyBrightness,
+          config.timerBrightness,
+          static_cast<uint16_t>(config.timerDimAfterSeconds),
+          config.dimAfterSeconds, config.deepSleepAfterSeconds};
+      const uint8_t preset = matchPowerPresetV15(old);
+      if (preset != PRESET_CUSTOM) {
+        applyPowerPreset(config, POWER_PRESETS[preset]);
+      } else {
+        config.screenOffAfterSeconds =
+            migratedScreenOffSeconds(config.dimAfterSeconds);
+      }
+    }
+    if (next == 17) {
+      // Schema 17 gives side 1 a default of its own (A8): it shipped mint,
       // the break's colour. The stored layout is unchanged; only a side 1
       // still on mint moves, the same reading schema 8 took of a colour.
       for (uint8_t i = 0; i < 4; ++i) {
         config.activities[i].colour =
-            sideColourForSchema16(i, config.activities[i].colour);
+            sideColourForSchema17(i, config.activities[i].colour);
       }
     }
     config.version = next;
@@ -720,12 +810,10 @@ void ConfigStore::factoryDefaults() {
   config_.stableOrientationMs = 800;
   config_.resumeWindowSeconds = 300;
   config_.sessionInactivityMinutes = 30;
-  config_.activeBrightness = 60;
-  config_.standbyBrightness = 3;
-  config_.dimAfterSeconds = 15UL * 60UL;
-  config_.deepSleepAfterSeconds = 60UL * 60UL;
+  // Balanced, exactly: the middle of POWER_PRESETS is the shipped default, so
+  // a cube that has never been configured reads as a name and not as Custom.
+  applyPowerPreset(config_, POWER_PRESETS[1]);
   config_.deepSleepEnabled = false;  // Opt in after touch-wake hardware test.
-  applyTimerDimDefaults(config_);
   config_.darkMode = false;          // The paper ground is the product's default.
   copyText(config_.timezone, sizeof(config_.timezone), FACTORY_TIMEZONE);
 
@@ -800,7 +888,15 @@ void ConfigStore::validate(DeviceConfig& c) {
   // it started would look like a cube that had crashed on being set going.
   c.timerDimAfterSeconds = constrain(c.timerDimAfterSeconds, 15UL, 900UL);
   c.dimAfterSeconds = constrain(c.dimAfterSeconds, 60UL, 86400UL);
-  c.deepSleepAfterSeconds = constrain(c.deepSleepAfterSeconds, c.dimAfterSeconds, 604800UL);
+  // Zero is never; anything else waits at least as long as the dim, so the
+  // glass always passes through dim on its way to dark.
+  if (c.screenOffAfterSeconds != 0) {
+    c.screenOffAfterSeconds =
+        constrain(c.screenOffAfterSeconds, c.dimAfterSeconds, 86400UL);
+  }
+  c.deepSleepAfterSeconds = constrain(
+      c.deepSleepAfterSeconds,
+      max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800UL);
   c.timezone[sizeof(c.timezone) - 1] = '\0';
   c.wifiSsid[sizeof(c.wifiSsid) - 1] = '\0';
   c.wifiPassword[sizeof(c.wifiPassword) - 1] = '\0';

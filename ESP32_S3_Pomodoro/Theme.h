@@ -149,7 +149,7 @@ constexpr uint16_t T_ACCENT_BREAK = T_MINT;
 // The default activity colours, matching .activity-card.side-N on the web so a
 // side is the same colour on the cube and in the browser. ConfigStore's schema
 // 8 migration moves cubes still holding the old primaries onto these, and its
-// schema 16 migration moves side 1 off mint (sideColourForSchema16()).
+// schema 17 migration moves side 1 off mint (sideColourForSchema17()).
 constexpr uint16_t T_SIDE_DEFAULTS[4] = {T_APRICOT, T_LILAC, T_CORAL, T_LIME};
 static_assert(T_SIDE_DEFAULTS[0] != T_ACCENT_BREAK &&
                   T_SIDE_DEFAULTS[1] != T_ACCENT_BREAK &&
@@ -157,12 +157,12 @@ static_assert(T_SIDE_DEFAULTS[0] != T_ACCENT_BREAK &&
                   T_SIDE_DEFAULTS[3] != T_ACCENT_BREAK,
               "no side ships the break's colour (A8)");
 
-// Schema 16: side 1 still on mint is still on the old default, so it takes the
+// Schema 17: side 1 still on mint is still on the old default, so it takes the
 // new one. Only side 1, and only mint - the colour the old default actually
 // was. An owner who picked mint for side 1 cannot be told apart from one who
 // never looked, and is moved too; an owner who picked it for any other side
 // is not, and nor is any other colour on side 1.
-constexpr uint16_t sideColourForSchema16(uint8_t index, uint16_t colour) {
+constexpr uint16_t sideColourForSchema17(uint8_t index, uint16_t colour) {
   return index == 0 && colour == T_MINT ? T_APRICOT : colour;
 }
 

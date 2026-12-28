@@ -79,8 +79,8 @@ first boot.
 
 *Expect.* The installer page promises that "your sides, Wi-Fi, PIN and history
 stay where they are". The log shows `[boot] Pomo Cube v0.12.0 (config schema
-16)` and `[config] migrated schema 14 -> 16` on a cube that was on 0.10.0, or
-`15 -> 16` on one that was on 0.11.0.
+17)` and `[config] migrated schema 14 -> 17` on a cube that was on 0.10.0, or
+`15 -> 17` on one that was on 0.11.0.
 No `[config] unsupported schema … starting first-time setup`, no `[history]
 LittleFS mount failed`, no `[boot] history storage unavailable`. The cube
 comes up on its own Wi-Fi without the setup network. History, the dashboard
@@ -89,7 +89,7 @@ start". A browser that was signed in is still signed in (the session table
 moves from layout 1 to layout 2 and is carried over because setup is
 complete). Settings shows a timer level of full if "keep bright" had been on
 (migration 15 carries it over that way). Side 1 is apricot if it was still
-mint, and any other colour is unchanged (migration 16).
+mint, and any other colour is unchanged (migration 17).
 
 *If not.* Stop. Do not erase. Note the boot log in full, which of the above
 is missing, and the installer you used and whether Erase was ticked. Keep the

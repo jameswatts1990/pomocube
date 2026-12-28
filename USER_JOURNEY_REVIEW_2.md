@@ -502,7 +502,7 @@ for 0.11.0, but not yet run on a board),
 | 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | done |
 | 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | done |
 | 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | partial |
-| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. The menu timeout came with batch E (item 9). A6 (targets of at least 68 px, 9 mm) and A8 (side 1 ships apricot, schema 16) came last; see the hand-off notes. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | done |
+| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. The menu timeout came with batch E (item 9). A6 (targets of at least 68 px, 9 mm) and A8 (side 1 ships apricot, schema 17) came last; see the hand-off notes. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | done |
 | 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | done |
 | 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | done |
 | 11 | **Gentle start.** A side setting that starts at 10 minutes and offers +10 instead of a break. | feature | 0 | 1 | 0 | 3 | 0 | M | L | D | done |
@@ -989,8 +989,9 @@ change. Not run on a board.
   row is untouched; standby's empty space does nothing either way.
 - *A8, side 1.* Side 1 ships apricot, `T_APRICOT` 0xFE72, `#ffce94`: exactly
   encodable, 12:1 under ink, ΔE76 40 or more from lime, lilac, coral and the
-  break's mint. Settings schema **16** changes no layout; its step moves side 1
-  only while it is still mint (`sideColourForSchema16()`, `Theme.h`,
+  break's mint. Settings schema **17** (renumbered from 16 at the 0.12.0 merge, which
+  the screen-off change on `main` had taken) changes no layout; its step moves side 1
+  only while it is still mint (`sideColourForSchema17()`, `Theme.h`,
   host-tested; failed first). Mint on any other side, or any other colour on
   side 1, stays. Theme.h asserts no default is the break colour.
   `scripts/check_theme.py` now also holds every side accent's CSS value to its
@@ -1028,7 +1029,9 @@ change. Not run on a board.
 
 **Release 0.12.0.** `main` carries batches A to G, item 8's last parts and the
 setup explainer (`claude/setup-timer-explainer`), merged with its time zones
-moved into batch C's tested table in `CoreLogic.h`. Settings schema 16, the
+moved into batch C's tested table in `CoreLogic.h`, and `main`'s screen-off
+change (schema 16), with item 8's side colour step moved to 17. Settings schema
+17, the
 alias dropped, `RELEASE_NOTES.md` and `HARDWARE_TEST_PLAN.md` moved to 0.12.0.
 
 **Still deferred, with notes.**

@@ -406,12 +406,34 @@ const char* AppController::stateName() const {
     case DeviceState::IdleGuardPrompt: return "idle guard";
     case DeviceState::DeviceMenu: return "device menu";
     case DeviceState::DimStandby: return "dim standby";
+    case DeviceState::ScreenOff: return "screen off";
     case DeviceState::DeepSleep: return "deep sleep";
   }
   return "unknown";
 }
 
 void AppController::changeState(DeviceState state) {
+  // A dark glass stays dark through what happens behind it with nobody there:
+  // a held session closing on its inactivity timeout, a movement pause giving
+  // up. Those land on calm screens that would only light the glass to show
+  // nothing new, so they become what a wake will bring back instead. Anything
+  // else - a screen with news on it - lights the glass as it always did.
+  if (state_ == DeviceState::ScreenOff && state != DeviceState::ScreenOff) {
+    const bool calm = state == DeviceState::ClockStandby ||
+                      state == DeviceState::DimStandby ||
+                      state == DeviceState::ManualPaused ||
+                      state == DeviceState::MovingPaused;
+    if (calm) {
+      screenOffReturnState_ = state == DeviceState::DimStandby
+                                  ? DeviceState::ClockStandby
+                                  : state;
+      return;
+    }
+  }
+  enterState(state);
+}
+
+void AppController::enterState(DeviceState state) {
   if (state_ == state && state != DeviceState::BootSetup) return;
   // A life-support notice is retired here rather than at each of the places it
   // can be left, because it can be left by four quite different routes: its own
@@ -431,11 +453,33 @@ void AppController::changeState(DeviceState state) {
   // Standby entered from anywhere but standby starts turn-to-start afresh, so
   // the side the cube was resting on when the session ended is the baseline.
   {
-    const bool wasStandby = state_ == DeviceState::ClockStandby ||
-                            state_ == DeviceState::DimStandby;
+    const bool wasStandby =
+        state_ == DeviceState::ClockStandby ||
+        state_ == DeviceState::DimStandby ||
+        (state_ == DeviceState::ScreenOff &&
+         screenOffReturnState_ == DeviceState::ClockStandby);
     const bool toStandby = state == DeviceState::ClockStandby ||
                            state == DeviceState::DimStandby;
     if (toStandby && !wasStandby) standbyRestSide_ = 0;
+  }
+  // A finished screen left in the hand is owed until one of these: a timer that
+  // runs (a provisional one has established, or a break or more time started), a
+  // fresh finished screen or the old one restored, or the session closing. The
+  // states the cube passes through on the way - provisional, moving, the break
+  // selector, the faces over a timer, a dim screen - keep it.
+  switch (state) {
+    case DeviceState::ActivePomodoro:
+    case DeviceState::ActiveOpenEndedTimer:
+    case DeviceState::ActiveBreak:
+    case DeviceState::PomodoroComplete:
+    case DeviceState::BreakComplete:
+    case DeviceState::TimerEnded:
+    case DeviceState::ClockStandby:
+      owedPrompt_ = OwedPrompt::None;
+      owedSide_ = 0;
+      break;
+    default:
+      break;
   }
   state_ = state;
   lastStateChangeAt_ = lastLoopAt_;
@@ -563,6 +607,9 @@ DeviceState AppController::effectiveState() const {
     return lifeSupportReturnState_;
   }
   if (state_ == DeviceState::IdleGuardPrompt) return idleGuardReturnState_;
+  // A dark glass is still holding whatever went dark: a paused timer behind it
+  // still holds unwritten history, and Sleep now must still refuse it.
+  if (state_ == DeviceState::ScreenOff) return screenOffReturnState_;
   return state_;
 }
 
@@ -1241,6 +1288,7 @@ void AppController::applyRemoteCommand(uint32_t now) {
     if (verdict != RemoteVerdict::Accept) {
       Serial.printf("[control] dropped: %s\n", remoteVerdictCode(verdict));
     } else {
+      wakeScreen(now);
       if (state_ == DeviceState::DimStandby && focusSessionActive_) {
         changeState(dimReturnState_);
       }
@@ -1419,6 +1467,39 @@ void AppController::beginCurrentSide(uint32_t now) {
   startProvisional(orientation_.side, now);
 }
 
+// Called from a finished screen at the moment a turn takes the cube away from
+// it, before the hand-over changes state. The break selector the cube may reach
+// on the way is not a prompt of its own: it carries this one through.
+void AppController::leaveOwedPrompt(OwedPrompt prompt) {
+  owedPrompt_ = prompt;
+  owedSide_ = owedPromptSide(prompt, overtimeSide_);
+  owedGentleRun_ = gentleRun_;
+}
+
+// The cube has come back to rest on the side a finished screen was waiting on,
+// with nothing answered in between, so the screen is put back as it was. The
+// overtime count and the long-break tally never moved: both are kept from the
+// bell, and the waiting was never tracked time.
+void AppController::returnToOwedPrompt() {
+  const OwedPrompt owed = owedPrompt_;
+  const uint8_t side = owedSide_;
+  // A provisional timer on another side in the meantime took these with it.
+  session_ = RuntimeSession{};
+  pendingSide_ = 0;
+  pausedHadSession_ = false;
+  decisionRequired_ = false;
+  customBreakMode_ = false;
+  menuMessage_ = "";
+  if (owed == OwedPrompt::PomodoroComplete) {
+    lastActivitySide_ = side;
+    gentleRun_ = owedGentleRun_;
+  }
+  applySideRotation(side);
+  Serial.printf("[state] returned to the finished screen on side %u\n", side);
+  changeState(owed == OwedPrompt::BreakComplete ? DeviceState::BreakComplete
+                                                : DeviceState::PomodoroComplete);
+}
+
 void AppController::pauseSession() {
   // Only an established session can be held: a provisional one has not earned
   // a place in history yet, and freezing it would strand the settling timer.
@@ -1490,6 +1571,7 @@ void AppController::startOfferedSide(uint32_t now) {
 
 void AppController::updateOrientation(uint32_t now) {
   orientation_ = hardware_->pollOrientation(now, config_->data());
+  updateMotionWake(now);
   const bool effectivelyMoving = !orientation_.sensorAvailable ||
                                  orientation_.moving ||
                                  !orientation_.stable;
@@ -1497,8 +1579,13 @@ void AppController::updateOrientation(uint32_t now) {
     // Standby is the face the cube wears for hours at a time, and no session
     // hand-over runs here to re-apply a rotation, so it follows the resting
     // side itself.
+    // A dark glass over standby follows too, so the turn that wakes it lands
+    // the right way up, and turn-to-start reads the side as it would from the
+    // lit clock - the turn that wakes the glass is also the one that starts.
     const bool standby = state_ == DeviceState::ClockStandby ||
-                         state_ == DeviceState::DimStandby;
+                         state_ == DeviceState::DimStandby ||
+                         (state_ == DeviceState::ScreenOff &&
+                          screenOffReturnState_ == DeviceState::ClockStandby);
     if (standby) {
       followGravityRotation();
       updateTurnToStart(now);
@@ -1583,6 +1670,10 @@ void AppController::updateOrientation(uint32_t now) {
       } else {
         resumeSession();
       }
+    } else if (landsOnOwedPrompt(owedPrompt_, owedSide_, orientation_.side)) {
+      // Lifted from a finished screen - perhaps only to read it - and set back
+      // where it was. Not a choice of that activity: the screen is still owed.
+      returnToOwedPrompt();
     } else if (!decisionRequired_ &&
                !(pendingSide_ == orientation_.side &&
                  menuMessage_ == "This side is disabled")) {
@@ -1610,6 +1701,7 @@ void AppController::updateOrientation(uint32_t now) {
   // It used to ask for the turn AND a tap, the one finished screen that did.
   if (state_ == DeviceState::BreakComplete && orientation_.stable &&
       orientation_.side != 0 && orientation_.side != POMO_BREAK_SIDE) {
+    leaveOwedPrompt(OwedPrompt::BreakComplete);
     beginCurrentSide(now);
   }
 
@@ -1619,14 +1711,24 @@ void AppController::updateOrientation(uint32_t now) {
   // the turn beginCurrentSide() applies on the other routes in; without it the
   // next timer ran at the angle of the face the cube left, and nothing corrected
   // it until the cube was picked up again.
+  //
+  // "Set down on" is what the cube hopes, not what it knows: these arms also
+  // fire on a cube held still in the hand. So the prompt is remembered on the
+  // way out, abandoned only once the next timer establishes, and put back if
+  // the cube lands where it started.
   if (orientation_.stable && state_ == DeviceState::PomodoroComplete &&
       orientation_.side != lastActivitySide_) {
+    leaveOwedPrompt(OwedPrompt::PomodoroComplete);
     applySideRotation(orientation_.side);
     startProvisional(orientation_.side, now);
   } else if (orientation_.stable && state_ == DeviceState::BreakDurationSelection &&
              orientation_.side != 5) {
-    applySideRotation(orientation_.side);
-    startProvisional(orientation_.side, now);
+    if (landsOnOwedPrompt(owedPrompt_, owedSide_, orientation_.side)) {
+      returnToOwedPrompt();
+    } else {
+      applySideRotation(orientation_.side);
+      startProvisional(orientation_.side, now);
+    }
   }
 
   // The offer is derived, so it changes silently with the cube's pose rather
@@ -1671,10 +1773,14 @@ void AppController::updateCalibrationLink(uint32_t now) {
     // running timer owns the glass and unwritten history with it; calibrating
     // from the browser mid-session still works, the screen just does not
     // follow.
-    const bool available = state_ == DeviceState::BootSetup ||
-                           state_ == DeviceState::ClockStandby ||
-                           state_ == DeviceState::DimStandby;
+    const bool available =
+        state_ == DeviceState::BootSetup ||
+        state_ == DeviceState::ClockStandby ||
+        state_ == DeviceState::DimStandby ||
+        (state_ == DeviceState::ScreenOff &&
+         screenOffReturnState_ == DeviceState::ClockStandby);
     if (!live || !available) return;
+    wakeScreen(now);
     changeState(DeviceState::Calibrating);
   } else if (!live) {
     changeState(config_->isSetupComplete() ? DeviceState::ClockStandby
@@ -1943,6 +2049,9 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
                                       : DeviceState::ClockStandby);
       return;
     }
+    // A dark glass the same way, and for a stronger reason: the finger landed
+    // on a screen the owner could not see, so nothing it touched was meant.
+    if (wakeScreen(now)) return;
   }
 
   // The finger arrived. Nothing acts yet - every tap is delivered on the lift -
@@ -2561,30 +2670,98 @@ void AppController::activateMenuItem(uint32_t now) {
   }
 }
 
-// Whether the screen currently on the glass raised itself to be seen. Read from
-// state_ and not effectiveState(), which is the whole point: all four of the
-// faces that stand in front of a running timer resolve back to that timer, so
-// asking the effective state would hand a reminder the dim it exists to
-// interrupt. The completion screens are here for the same reason from the other
-// side - they arrive exactly when a timer stops, which is the moment the owner
-// looks up.
-bool AppController::screenDemandsAttention() const {
+// What the screen on the glass is for. Read from state_ and not
+// effectiveState(), which is the whole point: all four of the faces that stand
+// in front of a running timer resolve back to that timer, so asking the
+// effective state would hand a reminder the dim it exists to interrupt.
+ScreenContext AppController::screenContext() const {
   switch (state_) {
-    case DeviceState::LifeSupportReminder:
-    case DeviceState::IdleGuardPrompt:
+    case DeviceState::ClockStandby:
+    case DeviceState::DimStandby:
+    // The start question goes dark with the clock it was asked from, and a
+    // wake brings back the clock: an unanswered question is a declined one.
+    case DeviceState::StartSessionConfirmation:
+      return ScreenContext::Idle;
+    case DeviceState::ProvisionalActivity:
+    case DeviceState::ActivePomodoro:
+    case DeviceState::ActiveOpenEndedTimer:
+    case DeviceState::ActiveBreak:
+      return ScreenContext::Timing;
+    case DeviceState::ManualPaused:
+    case DeviceState::MovingPaused:
+      return ScreenContext::Paused;
+    // The completion screens arrive exactly when a timer stops, which is the
+    // moment the owner looks up; the other two are asked of them by the cube.
     case DeviceState::TimerEnded:
     case DeviceState::PomodoroComplete:
     case DeviceState::BreakComplete:
-    case DeviceState::EndSessionConfirmation:
-    case DeviceState::TimerGlance:
-    case DeviceState::DeviceMenu:
     case DeviceState::BreakDurationSelection:
-    case DeviceState::StartSessionConfirmation:
-    case DeviceState::BootSetup:
-    case DeviceState::Calibrating:
-      return true;
+      return ScreenContext::Awaiting;
+    // Pulled up by the owner. Over a running timer they hold the glass for as
+    // long as the timer does; over a held one, for as long as it would.
+    case DeviceState::TimerGlance:
+    case DeviceState::EndSessionConfirmation:
+      return effectiveTimingState() ? ScreenContext::Attention
+                                    : ScreenContext::Raised;
+    case DeviceState::LifeSupportReminder:
+    case DeviceState::IdleGuardPrompt:
+      return ScreenContext::Attention;
     default:
-      return false;
+      // Setup, calibration and the menu, which closes itself; and the dark
+      // states, which updatePower() does not ask about.
+      return ScreenContext::Held;
+  }
+}
+
+// Collapses a face pulled over a held timer, so the screen a wake brings back
+// is the timer and not a picture of the clock in front of it.
+void AppController::enterScreenOff() {
+  DeviceState back = state_ == DeviceState::TimerGlance ? glanceReturnState_
+                     : state_ == DeviceState::EndSessionConfirmation
+                         ? endConfirmReturnState_
+                         : state_;
+  if (back == DeviceState::DimStandby ||
+      back == DeviceState::StartSessionConfirmation) {
+    back = DeviceState::ClockStandby;
+  }
+  screenOffReturnState_ = back;
+  darkSide_ = orientation_.side;
+  changeState(DeviceState::ScreenOff);
+}
+
+bool AppController::wakeScreen(uint32_t now) {
+  if (state_ != DeviceState::ScreenOff) return false;
+  lastInteractionAt_ = now;
+  enterState(screenOffReturnState_);
+  return true;
+}
+
+void AppController::updateMotionWake(uint32_t now) {
+  const bool moving = orientation_.sensorAvailable && orientation_.moving;
+  if (moving && !motionSeen_) motionStartedAt_ = now;
+  motionSeen_ = moving;
+  // A held timer in the hand is being attended to, so handling it keeps its
+  // face lit; the dim used to fall on a cube someone was turning over.
+  if (moving && screenContext() == ScreenContext::Paused) {
+    lastInteractionAt_ = now;
+  }
+  if (focusSessionActive_ && state_ != DeviceState::ScreenOff) return;
+  const bool idleDark = state_ == DeviceState::DimStandby ||
+                        state_ == DeviceState::ScreenOff;
+  if (!idleDark && state_ != DeviceState::ClockStandby) return;
+  if (!motionWakes(orientation_.sensorAvailable, moving,
+                   now - motionStartedAt_, orientation_.stable,
+                   orientation_.side, darkSide_)) {
+    return;
+  }
+  // Handling the cube is someone being there, whether or not the glass was
+  // dark: it keeps a lit clock lit as a touch would.
+  lastInteractionAt_ = now;
+  darkSide_ = orientation_.side;
+  if (wakeScreen(now)) return;
+  if (state_ == DeviceState::DimStandby) {
+    changeState(focusSessionActive_ ? dimReturnState_
+                                    : DeviceState::ClockStandby);
   }
 }
 
@@ -2593,24 +2770,41 @@ void AppController::updatePower(uint32_t now) {
   // Computed and handed over on every pass rather than pushed from whichever
   // transition happened to know about it. setBrightness() only moves the fade
   // target, so a level that has not changed costs nothing, and a level that has
-  // needs no one to remember to clear a flag. See intendedBrightness().
-  uint8_t level = intendedBrightness(
-      screenDemandsAttention(), state_ == DeviceState::DimStandby,
-      effectiveTimingState(), now - lastInteractionAt_,
-      c.timerLevel == TIMER_LEVEL_FULL ? UINT32_MAX
-                                       : c.timerDimAfterSeconds * 1000UL,
-      c.activeBrightness,
+  // needs no one to remember to clear a flag. See screenPhase().
+  const bool dark = state_ == DeviceState::ScreenOff ||
+                    state_ == DeviceState::DeepSleep;
+  const ScreenContext context = screenContext();
+  const uint32_t offMs = c.screenOffAfterSeconds * 1000UL;
+  ScreenPhase phase =
+      dark ? ScreenPhase::Off
+           : screenPhase(context, now - lastInteractionAt_,
+                         c.timerLevel == TIMER_LEVEL_FULL
+                             ? UINT32_MAX
+                             : c.timerDimAfterSeconds * 1000UL,
+                         c.dimAfterSeconds * 1000UL, offMs);
+  // Dim standby is a state of its own rather than a phase of the clock, so a
+  // touch on it is spent waking it; it is always at least dim.
+  if (state_ == DeviceState::DimStandby && phase == ScreenPhase::Full) {
+    phase = ScreenPhase::Dim;
+  }
+  uint8_t level = phaseBrightness(
+      context, phase, c.activeBrightness,
       timerDimTarget(c.timerLevel, c.activeBrightness, c.timerBrightness),
       c.standbyBrightness);
   // The finished screens ring, breathe, and ring again once a minute; the
   // curve and its reasons are with completionBacklight() in CoreLogic.h.
-  // lastStateChangeAt_ is the calm clock because Keep restamps it.
-  if (state_ == DeviceState::PomodoroComplete ||
-      state_ == DeviceState::BreakComplete) {
+  // lastStateChangeAt_ is the calm clock because Keep restamps it. Once the
+  // finish has been waiting long enough to dim, the once-a-minute bell rings
+  // up from the dim level rather than holding the glass at full between rings.
+  if ((state_ == DeviceState::PomodoroComplete ||
+       state_ == DeviceState::BreakComplete) &&
+      phase != ScreenPhase::Off) {
     level = completionBacklight(now - completionShownAt_,
-                                now - lastStateChangeAt_, level);
+                                now - lastStateChangeAt_, c.activeBrightness,
+                                level);
   }
   hardware_->setBrightness(level);
+  hardware_->setPanelAwake(!dark);
   hardware_->setCpuMhz(intendedCpuMhz(
       connectivity_->radioListening(), hardware_->busy(),
       now - lastInteractionAt_, now - connectivity_->lastRequestAt()));
@@ -2628,16 +2822,18 @@ void AppController::updatePower(uint32_t now) {
   if (effectiveTimingState() || state_ == DeviceState::DeviceMenu ||
       state_ == DeviceState::BootSetup ||
       state_ == DeviceState::Calibrating) return;
-  if (state_ != DeviceState::DimStandby &&
-      elapsedMs(now, lastInteractionAt_, c.dimAfterSeconds * 1000UL)) {
-    // A face raised over a paused timer - the glance or the end question, now
-    // that both are offered there - is not a screen to wake back up to. The
-    // timer it was standing in front of is.
-    dimReturnState_ = state_ == DeviceState::TimerGlance ? glanceReturnState_
-                      : state_ == DeviceState::EndSessionConfirmation
-                          ? endConfirmReturnState_
-                          : state_;
+  // Only the idle clock moves to a state of its own to dim; a held timer and a
+  // finish dim where they stand, so the face that is owed an answer is the
+  // face on the glass. They used to fall to dim standby, which draws the clock:
+  // a paused timer left for a quarter of an hour turned into the time of day.
+  if (phase == ScreenPhase::Dim && context == ScreenContext::Idle &&
+      state_ != DeviceState::DimStandby) {
+    dimReturnState_ = DeviceState::ClockStandby;
+    darkSide_ = orientation_.side;
     changeState(DeviceState::DimStandby);
+  }
+  if (phase == ScreenPhase::Off && !dark) {
+    enterScreenOff();
   }
   // Web traffic counts as activity alongside touch. Both stamps go through
   // elapsedMs() rather than max(): these are raw millis() values, so comparing
@@ -2646,10 +2842,13 @@ void AppController::updatePower(uint32_t now) {
       elapsedMs(now, lastInteractionAt_, c.deepSleepAfterSeconds * 1000UL) &&
       elapsedMs(now, connectivity_->lastRequestAt(),
                 c.deepSleepAfterSeconds * 1000UL)) {
-    changeState(DeviceState::DeepSleep);
+    enterState(DeviceState::DeepSleep);
     render(now);
     if (!hardware_->enterDeepSleep()) {
-      changeState(DeviceState::DimStandby);
+      // Refused: the touch line was low or the wake source would not arm. The
+      // glass goes back to dark rather than dim, which is where it was.
+      screenOffReturnState_ = DeviceState::ClockStandby;
+      enterState(DeviceState::ScreenOff);
       lastInteractionAt_ = now;
     }
   }
@@ -4489,6 +4688,9 @@ void AppController::render(uint32_t now) {
     // renderer to drift out of step with it.
     case DeviceState::TimerGlance: renderClock(false); break;
     case DeviceState::DimStandby: renderClock(true); break;
+    // Nothing to draw: the panel is asleep, and a wake redraws the screen it
+    // brings back.
+    case DeviceState::ScreenOff: break;
     case DeviceState::StartSessionConfirmation: renderConfirmation(); break;
     case DeviceState::EndSessionConfirmation: renderEndConfirmation(); break;
     case DeviceState::ProvisionalActivity:

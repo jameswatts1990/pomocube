@@ -73,6 +73,13 @@ enum class DeviceState : uint8_t {
   IdleGuardPrompt,
   DeviceMenu,
   DimStandby,
+  // The glass dark and the panel asleep, with the cube itself awake: on the
+  // network, counting nothing, and listening for a touch, a lift or a turn.
+  // It is the off that deep sleep could not safely be by default - deep sleep
+  // rests on a touch-wake path no physical unit has tested, and this one does
+  // not leave the loop at all. It stands in front of whatever screen went dark
+  // (screenOffReturnState_), which is the screen a wake brings back.
+  ScreenOff,
   DeepSleep
 };
 
@@ -239,6 +246,14 @@ struct DeviceConfig {
   // Gentle start, one bit per activity side (sideFlag()). Kept out of
   // ActivityConfig because that struct is embedded in every frozen layout.
   uint8_t gentleStartMask;
+  // ---- Schema 16: a screen that goes dark. Appended, as above; ConfigStore
+  // reads a schema-15 blob back as this layout's prefix.
+  //
+  // How long after the last touch the glass switches off, on every screen that
+  // can (screenPhase() in CoreLogic.h). Zero is never. uint32_t like the other
+  // delays, and for the reason timerDimAfterSeconds gives: it has to grow the
+  // struct, or ConfigStore could not tell the layouts apart by size.
+  uint32_t screenOffAfterSeconds;
 };
 
 // The bridge between the stored record and the named groups in CoreLogic.h.
@@ -248,10 +263,13 @@ struct DeviceConfig {
 // a preset is read off the fields on the way out and written into them on the
 // way in, which is what keeps it out of the schema entirely.
 inline PowerSettings powerSettingsOf(const DeviceConfig& c) {
-  return PowerSettings{c.activeBrightness,    c.standbyBrightness,
-                       // validate() holds timerDimAfterSeconds to 15-900, inside a uint16_t.
-                       c.timerBrightness,     static_cast<uint16_t>(c.timerDimAfterSeconds),
-                       c.dimAfterSeconds,     c.deepSleepAfterSeconds};
+  return PowerSettings{c.activeBrightness,
+                       c.standbyBrightness,
+                       c.timerBrightness,
+                       static_cast<uint16_t>(c.timerDimAfterSeconds),
+                       c.dimAfterSeconds,
+                       c.screenOffAfterSeconds,
+                       c.deepSleepAfterSeconds};
 }
 
 // deepSleepEnabled is not written here, and that is deliberate: see the note on
@@ -263,6 +281,7 @@ inline void applyPowerPreset(DeviceConfig& c, const PowerPreset& preset) {
   c.timerBrightness = preset.values.timerBrightness;
   c.timerDimAfterSeconds = preset.values.timerDimAfterSeconds;
   c.dimAfterSeconds = preset.values.dimAfterSeconds;
+  c.screenOffAfterSeconds = preset.values.screenOffAfterSeconds;
   c.deepSleepAfterSeconds = preset.values.deepSleepAfterSeconds;
 }
 

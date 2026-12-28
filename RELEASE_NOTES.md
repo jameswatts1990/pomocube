@@ -3,18 +3,27 @@
 ## 0.12.0
 
 This release puts everything since 0.10.0 on `main` together: the five batches
-of 0.11.0, the setup explainer, and the last two parts of item 8. It compiles
+of 0.11.0, the screen going dark when nobody is there, the setup explainer, and
+the last two parts of item 8. It compiles
 with ESP32 core 3.3.11 and passes the host tests and the script checks, but it
 has not yet been run on a board. `HARDWARE_TEST_PLAN.md` is the checklist.
 
-Settings move to schema 16. It is carried over on first boot from 0.10.0 or
-0.11.0.
+Settings move to schema 17: 16 gives the glass an off, 17 moves side 1's
+colour. Both are carried over on first boot from 0.10.0 or 0.11.0.
 
 ### Before you flash
 
 - The old shared name, `pomocube.local`, no longer answers. Use the cube's own
   `pomocube-xxxx.local`, shown on Device, in bookmarks and in the focus
   extension.
+
+### The glass dims, then goes dark
+
+With no timer running, the clock now dims within minutes and the screen
+switches off after a while longer, as the power choice says. A running timer
+never goes dark. A touch, a lift or a turn brings the screen back, and the
+touch that wakes it does nothing else. Owners on a named power choice move to
+its new figures; figures you typed are kept.
 
 ### Targets a finger can find
 
