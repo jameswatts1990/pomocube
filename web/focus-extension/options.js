@@ -24,10 +24,15 @@ function normaliseDomain(line) {
   return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : '';
 }
 
+// Offered in the box until the first save, so a new owner edits a list rather
+// than starting from nothing. Never saved on their behalf.
+const STARTER_SITES = ['reddit.com', 'youtube.com', 'x.com', 'facebook.com', 'instagram.com', 'tiktok.com'];
+
 function load() {
   chrome.storage.local.get(DEFAULTS, (s) => {
     el('link').value = s.link || '';
-    el('blocklist').value = (s.blocklist || []).join('\n');
+    const sites = s.link ? s.blocklist || [] : STARTER_SITES;
+    el('blocklist').value = sites.join('\n');
     el('blockDuringBreaks').checked = Boolean(s.blockDuringBreaks);
     el('intervalSec').value = s.intervalSec || 30;
     el('failOpen').checked = s.failOpen !== false;
@@ -48,8 +53,8 @@ function renderStatus(st) {
     // question when the cube goes quiet (N9).
     unreachable: ['warn', "Cube unreachable. Focus lock off: blocked sites are open until it answers."],
     unreachableHeld: ['warn', "Cube unreachable. Keeping the last block until it answers."],
-    badtoken: ['warn', 'The cube refused this link. Copy a fresh one from the dashboard.'],
-    unconfigured: ['', 'No focus link yet.'],
+    badtoken: ['warn', 'The cube refused this link. Copy it again from Focus link in the cube\'s web app.'],
+    unconfigured: ['', 'Not set up yet. Paste your focus link below.'],
     idle: ['', 'Idle.'],
   };
   const key = st.state === 'unreachable' && st.blocking ? 'unreachableHeld' : st.state;
@@ -112,24 +117,24 @@ function save() {
     return;
   }
   if (!parsed.searchParams.get('token')) {
-    el('saveNote').textContent = 'That link has no token — copy the whole line from the dashboard.';
+    el('saveNote').textContent = 'That link has no token. Copy the whole link from the cube.';
     return;
   }
 
   const origins = requiredOrigins(link, settings.blocklist);
   chrome.permissions.request({ origins }, (granted) => {
     if (!granted) {
-      el('saveNote').textContent = 'Permission declined — the lock cannot reach those sites or the cube.';
+      el('saveNote').textContent = 'Not saved. The lock needs Allow to reach the cube and block those sites.';
       return;
     }
     chrome.storage.local.set(settings, () => {
-      el('saveNote').textContent = 'Saved.';
+      el('saveNote').textContent = 'Saved. These sites are blocked whenever a work timer runs.';
       // storage.onChanged reschedules and re-polls in the worker; ask for the
       // fresh verdict so the status card here updates at once.
       chrome.runtime.sendMessage('pollNow', (st) => {
         if (!chrome.runtime.lastError && st) renderStatus(st);
       });
-      setTimeout(() => (el('saveNote').textContent = ''), 2500);
+      setTimeout(() => (el('saveNote').textContent = ''), 6000);
     });
   });
 }

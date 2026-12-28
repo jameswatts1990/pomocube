@@ -24,6 +24,7 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
   - `HistoryStore` — LittleFS session records
   - `CoreLogic.h` — hardware-independent logic, shared with the host tests
   - `Theme.h` — the palette and geometry, shared with the web surfaces
+  - `FocusGuide.h` — the fixed guides and figures on `/focus`, streamed from flash
   - `Font*.h` — generated GFXfont headers, never hand-edited
 - `web/flash/` — the browser installer and the printable box card
 - `web/focus-extension/` — the optional browser focus lock

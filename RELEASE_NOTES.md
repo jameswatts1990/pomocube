@@ -1,5 +1,30 @@
 # Release notes
 
+## 0.15.0
+
+Easier focus set-up. It passes the host tests and the script checks; it has
+not been run on a board or on an iPhone. Settings and history are unchanged.
+
+It also carries the second polish round merged after 0.14.0: the Pomocube
+name, the folded History data cards and the **Set up focus** button on Today.
+
+### In the web app
+
+- **Focus link** now has a step-by-step guide, with a picture, for each way of
+  using it: the browser add-on, an iPhone Shortcut and an NFC tag.
+- On iOS 27 or later, **Copy prompt** gives a ready-made description, with
+  your link already in it, to paste into a new shortcut.
+- The guides and pictures are served from flash, so the larger page costs the
+  cube no more memory than the old one.
+
+### Focus lock 0.4.0
+
+- Download it as `focus-lock.zip` from the installer site rather than copying
+  a folder out of the project.
+- Its settings open as soon as it is installed, as two numbered steps, with a
+  starter list of six sites to edit. Rarely changed options are under
+  **More options**.
+
 ## 0.14.0
 
 This release adds the web polish, the menu that stays put and longer

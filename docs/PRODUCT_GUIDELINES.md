@@ -985,8 +985,12 @@ Provide pages for:
   device served — the page whose body the heap had already failed to find room
   for once.
 - Focus link (`/focus`) — the read-only link to copy, a **Test it** button that
-  fetches it from the cube, and numbered steps for the browser add-on, an iPhone
-  Shortcut and anything else that reads JSON. It sat halfway down Device and
+  fetches it from the cube, and illustrated guides: the browser add-on (a
+  download from the installer site), an iPhone Shortcut (a prompt for iOS 27's
+  Shortcuts, already holding the owner's link, or seven actions built by hand),
+  an NFC tag that runs the Shortcut with one tap, and anything else that reads
+  JSON. The guides and figures are fixed and stream from flash; only the link
+  card is built per request. It sat halfway down Device and
   owners did not find it, so Today carries a card pointing here until something
   has read the link once (`focusUsed`, written once beside `setupDone`), and
   Device and Help link to it.

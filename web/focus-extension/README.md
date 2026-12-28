@@ -44,20 +44,24 @@ route, and fine for keeping you off Reddit.
 
 ## Install
 
-1. In the cube's web app, open **Focus link** (from Today or Device, or `/focus`) and press **Copy link**.
-2. In Chrome or Edge, go to `chrome://extensions`, turn on **Developer mode**,
-   choose **Load unpacked**, and select this `focus-extension` folder.
-3. Open the extension's options (the toolbar icon, or the Extensions menu).
-4. Paste the focus link, list the sites to block (one per line), and **Save**.
-   The browser will ask permission for the cube and those sites — that grant is
-   what lets the lock read the cube and redirect the blocked pages.
+The cube's **Focus link** page (`/focus`) walks through this with pictures.
 
-If the cube's `.local` name will not resolve in this browser (some networks and
-phones can't), paste the numeric-address version of the link shown on the same card.
+1. Download [`focus-lock.zip`](https://jameswatts1990.github.io/pomocube/focus-lock.zip)
+   and unzip it. (From a clone of this repository, use this folder instead.)
+2. In Chrome or Edge, go to `chrome://extensions` (`edge://extensions`) and turn
+   on **Developer mode**.
+3. Select **Load unpacked** and choose the unzipped folder.
+4. The lock's settings open by themselves. Paste the link from the cube's
+   **Focus link** page, check the sites and select **Save**, then **Allow**.
+   That grant lets the lock read the cube and redirect only the sites listed.
+
+The site list starts with six common distractions. Edit it before saving.
+If the cube's `.local` name does not resolve in this browser, paste the
+numeric version of the link from the same page.
 
 ## Settings
 
-- **Focus link** — the whole line copied from the dashboard, token and all.
+- **Focus link** — the whole link copied from the cube's Focus link page, token and all.
 - **Blocklist** — bare domains (`reddit.com` covers `www.` and other subdomains).
 - **Keep blocking during breaks** — off by default; a break is time the cube
   hands back.
@@ -115,16 +119,22 @@ cube's endpoint never wakes it from sleep or touches its storage.
 
 ### iPhone (Shortcuts)
 
-iOS does not let a shortcut poll a local address in the background, so the
-iPhone version is started by you rather than by the cube:
+iOS does not let a shortcut check a local address in the background, so you
+run it as you start. It turns on the Work Focus until the Pomodoro is due to
+end. The cube's **Focus link** page has the full guide with pictures:
 
-1. New shortcut, *Get Contents of URL*: your focus link.
-2. *Get Dictionary Value* `focus`, and *Get Dictionary Value* `endsInSec`.
-3. *If* `focus` is true: *Set Focus*, Do Not Disturb, **On until** *Adjust
-   Date* (current date plus `endsInSec` seconds). *Otherwise*: *Show Alert* "The
-   cube is not timing anything".
-4. Add it to the home screen, or to the action button, and run it as you turn the
-   cube. The Focus lifts itself when the Pomodoro is due to end.
+- **iOS 27 or later:** copy the prompt on that page, which already holds your
+  link, and paste it into a new shortcut.
+- **Any version:** *Get Contents of URL* (your link) → *Get Dictionary Value*
+  `focus` → *If* it is true: *Get Dictionary Value* `endsInSec`, *Adjust Date*
+  (add that many seconds to Current Date), *Set Focus* Work on until the
+  adjusted date. *Otherwise*: *Show Alert*.
+- **One tap:** an NFC sticker on the desk with a *Run Immediately* automation
+  runs it when you tap the phone on the sticker.
+
+An open-ended timer has no end time, so the shortcut only follows Pomodoros.
+A Focus silences notifications and can hide home-screen pages; it does not
+stop an app opening.
 
 ### Pause, resume or end from the phone
 

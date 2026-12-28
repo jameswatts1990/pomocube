@@ -440,6 +440,9 @@ class Connectivity {
   void handleLive();
   void handleFocusJson();
   void handleFocus();
+  // The focus guide's figures. Unauthenticated, like the icon: fixed drawings
+  // with no owner data in them.
+  void sendFlashSvg(PGM_P svg);
   void handleNetworkCheck();
   void beginWifiTrial();
   void updateWifiTrial(uint32_t now);
@@ -488,6 +491,10 @@ class Connectivity {
   // renders at all.
   void sendSplitPage(int code, const String& title, const String& headBody,
                      const String& tailBody);
+  // A page whose second half is fixed and lives in flash: it streams from
+  // there and never touches the heap. /focus is one.
+  void sendFlashTailPage(int code, const String& title, const String& body,
+                         PGM_P flashTail);
   // The stylesheet, out of the page and cached for the life of the firmware
   // version. Unauthenticated by design - see the definition.
   void handleStylesheet();

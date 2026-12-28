@@ -1005,6 +1005,21 @@ The page carries the owner's own cube — their side names and colours, their
 break presets, their reminder names, their thresholds. A help page showing the
 shipped defaults is describing somebody else's device.
 
+### 21a. The focus guides draw other people's screens
+
+`/focus` teaches set-up on a browser and an iPhone, which the firmware owns no
+constants for, so its figures (`FocusGuide.h`) are drawn the other way round:
+as the screen the owner will see, not as this product. They keep the iOS and
+Chrome look in fixed light colours, as a screenshot would, whatever this site's
+appearance. Only the callouts are ours: a lime disc with an ink ring and the
+step number, so a figure and its list share numbering. Change a step and its
+callout changes with it.
+
+The copy follows ISO 24495-1 plain language: one action per step, the control's
+own name in bold, the time it takes in the eyebrow, and nothing the owner does
+not need to finish. A figure is an illustration, so its caption says where the
+real screen may differ.
+
 ## The face
 
 The running timer's second view is a face, and the reason it can be one at all
