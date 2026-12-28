@@ -885,10 +885,11 @@ correctly:
 - **Daily summary** (`/export-summary.csv`) - one row per local day, side and
   activity name: `date, activity_name, side, work_seconds, work_minutes,
   work_hours, timers, pomodoros_completed, extensions, unconfirmed_timers,
-  week_start`. `date` and `week_start` are written `2026-12-28` whatever your
+  week_start, notes`. `date` and `week_start` are written `2026-12-28` whatever your
   date order, so a pivot table groups on them reliably; `week_start` is the
   first day of the row's week, Monday or Sunday as you chose, so a weekly total
-  is one pivot on it. A
+  is one pivot on it. `notes` holds the notes of the sessions that gave the row
+  its minutes, separated by ` | `. A
   timer that runs across midnight gives each day its own minutes. A record that
   arrives days late (a timer recovered after a restart, or a clock set back)
   still joins its day's row: the cube reads the history twice, or three times
@@ -901,7 +902,7 @@ The full and work-only files share one header:
 `record_type, session_id, activity_name, side, start_timestamp, end_timestamp,
 utc_offset, start_local, end_local, duration_seconds, duration_minutes,
 duration_hours, session_wall_seconds, kind, mode, status, unconfirmed,
-end_utc_offset`
+end_utc_offset, amended, notes`
 
 - **Durations.** `duration_seconds` is exact; minutes and hours are each
   rounded once, to four places, from the seconds. Round them however your
@@ -935,6 +936,13 @@ end_utc_offset`
   *Still on*). Older records are read the same way; an open timer you ended,
   which older firmware wrote as `completed`, reads `ended`.
 - **unconfirmed** is `yes` for a timer the idle guard closed with nobody there.
+- **Corrections are applied.** The history is never edited in place: a
+  correction is kept beside the record it corrects. A timer that has been
+  excluded has no row in any CSV. One whose end has been trimmed has its
+  corrected end and duration, and `amended` reads `trimmed`. `notes` is the note
+  on the session the row belongs to, on the session's row and on each of its
+  timers. The JSON export keeps the original records and the corrections side by
+  side, so nothing is lost by making one.
 
 ### Moving your history to a new cube
 
@@ -960,6 +968,13 @@ The outcome names what actually landed: how many records were imported, how many
 failed their checksum, and whether the store filled part way through. An import
 that fills the cube keeps what arrived — the oldest part of the history, intact
 — rather than rolling back.
+
+Corrections travel with the history: an excluded or trimmed timer and a
+session's note arrive on the new cube exactly as they were. Each correction
+names the record it changes, so one whose record is not in the file - usually
+because the old cube had already deleted that record to make room - is left out
+and counted in the outcome, rather than applied to something else. An export
+from older firmware, which has no corrections, imports as it always did.
 
 ### Export, delete, carry on
 

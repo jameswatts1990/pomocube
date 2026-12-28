@@ -593,8 +593,24 @@ stored. Turn to start and the idle guard arrive on, because both make a
 session do what it already looked like it should; nothing visible changes until
 the cube is turned or left alone.
 
-History records are versioned separately from the settings schema. Version 3
-(this release) adds the record's zone (`tz`, minutes east of UTC), the
+History records are versioned separately from the settings schema. Version 5
+makes history amendable without rewriting it: four new line kinds - `exclude`,
+`restore`, `trim` and `note` - each sealed with the store's CRC like any record,
+naming its target by place (`segBack` segments before its own, `offset` bytes
+in) and by the target's own CRC (`target`). Timer and session lines are
+unchanged from version 4. The parsing, the fold every figure reads through
+(`forEachFoldedRecord`), the export's place markers (`{"seg":S,"offset":O}`
+between lines wherever the next place cannot be worked out from the last) and
+the import that follows them all live in `CoreLogic.h`, and
+`tests/history_amendment_test.cpp` drives them against an in-memory segmented
+store. Two consequences for anything that writes the store: a line must never
+move, so `repair()` pads a damaged line with blank space instead of closing
+the gap; and an amendment line must never carry `start`, `end`, `duration`,
+`side` or `kind`, so firmware older than version 5 adds nothing for it on a
+downgrade (its session list does show each one as a legacy card). Only one
+batch per release may bump `HISTORY_RECORD_VERSION`.
+
+Version 3 adds the record's zone (`tz`, minutes east of UTC), the
 `extension` mode, the `ended` and `kept` statuses and the `unconfirmed` mark.
 Every reader still takes versions 1 and 2, and the CRC covers the new fields
 like any other, so an export from this firmware imports cleanly and one from
@@ -643,9 +659,12 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   `""` to render them as ASCII art.
 
 Hardware-independent timer, orientation, calibration, migration, and
-`millis()` rollover logic lives in `ESP32_S3_Pomodoro/CoreLogic.h`. Compile-time
-assertions run with every Arduino build. On a computer with `g++` or `clang++`,
-run:
+`millis()` rollover logic lives in `ESP32_S3_Pomodoro/CoreLogic.h`, and so does
+the history amendment logic (record version 5). Compile-time assertions run
+with every Arduino build. `tests/run-tests.ps1` builds and runs both host suites,
+`tests/core_logic_test.cpp` and `tests/history_amendment_test.cpp`; CI runs the
+second under the address and undefined-behaviour sanitisers. On a computer with
+`g++` or `clang++`, run:
 
 ```powershell
 .\tests\run-tests.ps1

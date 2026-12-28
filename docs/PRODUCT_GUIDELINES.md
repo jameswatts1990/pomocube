@@ -1203,13 +1203,59 @@ The record format carries a version. A change to it bumps the version, and
 every reader keeps reading the older versions: a field a line lacks means what
 that version meant.
 
+**History is append-only and amendable.** No record is ever rewritten, by the
+cube or for the owner. A timer that was left running, or that should not count,
+is corrected by appending an amendment that names it, and the record itself
+stays exactly as it was written:
+
+- *Exclude* takes a timer out of every tracked total, chart, standby figure
+  and export from then on. A session's wall time is not amended: it is what the
+  clock showed, pauses included, and the excluded minutes read there as paused
+  or idle - the same rule that lets wall time hold time that was never tracked.
+- *Trim* moves a timer's end earlier, never later: a later end would count time
+  the cube never tracked. The tracked minutes after the new end are taken off
+  whole. A record holds its total and its two ends, not where its pauses fell,
+  and this is the reading that can never count a paused minute as work; for the
+  timer left running by mistake, which is what trim is for, it is exact.
+- *Restore* returns a timer to exactly what was recorded, undoing an exclusion
+  and a trim alike.
+- *Note* puts a short note on a session: one line, at most 140 characters. The
+  newest note replaces any earlier one, and an empty note removes it. A note is
+  owner text, so it is escaped wherever it is shown or exported.
+
+Amending rather than editing, because an edit is the one write this store
+cannot afford. Rewriting a line means rewriting its file, which needs as much
+free space again at exactly the moment the store is fullest, and a rewrite cut
+short by a power cut can lose the very line it was correcting. An edit would
+also leave nothing to undo it from. An amendment is a line like any other -
+checksummed, skipped if torn, carried by the export and checked again on import
+- so every correction can be undone, and the history keeps what the cube
+recorded beside what the owner later decided about it.
+
+An amendment names its target by its place in the store and carries the
+target's checksum. Places never move: segments are numbered upwards and never
+reused, repair pads a damaged line rather than closing the gap, and an import
+puts every line back at the offset it had. When the store deletes a segment to
+make room, an amendment whose target was in it names nothing from then on, and
+goes when its own segment goes; it is never applied to whatever sits at that
+place instead.
+
+Every figure is read through the amendments: the dashboard, the history charts
+and their tables, the session list, the standby total and streak, and all three
+CSV files, where an excluded timer has no row, a trimmed one says so, and a
+session's note goes in a column of its own. The JSON export carries amendments
+as their own lines with their checksums, and an import reproduces them byte for
+byte; it refuses an amendment whose target is not in the file, and says how
+many it refused. Records written before version 5 read exactly as they did.
+
 Protect records from corruption during resets or power loss. Avoid rewriting the
 complete history file for every timer tick, and do not rewrite it on every boot
 either: with no age limit the file is the largest write the device makes, and a
 rewrite needs as much free space again to hold its copy. Check the store for
 damage without writing, and rewrite only a file that is actually damaged. A
-rewrite that runs out of room leaves the original in place — it never replaces
-the file with a partial copy.
+rewrite keeps every good line at the offset it had, filling a damaged line's
+place with blank space, and a rewrite that runs out of room leaves the original
+in place — it never replaces the file with a partial copy.
 
 ### Dashboard Views
 

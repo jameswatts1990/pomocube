@@ -5157,7 +5157,11 @@ void Connectivity::handleHistory() {
                           server_.arg("bad").toInt() < 0
                               ? 0
                               : static_cast<uint32_t>(
-                                    server_.arg("bad").toInt()));
+                                    server_.arg("bad").toInt()),
+                          server_.arg("orph").toInt() < 0
+                              ? 0
+                              : static_cast<uint32_t>(
+                                    server_.arg("orph").toInt()));
   }
   // role=alert rather than a bare paragraph: the outcome arrives on a fresh
   // page load, so a screen reader that is not told about it never reads it.
@@ -7135,9 +7139,13 @@ void Connectivity::handleJsonExport() {
   // Across every segment, oldest first, and CRC-checked on the way past. The
   // old loop admitted any line beginning with a brace, which would have written
   // a torn record into the one copy of this history that outlives the cube.
-  history_->forEachLine([&](const String& line) {
+  //
+  // Amendments travel as the lines they are, checksums and all, and between
+  // the lines go the place markers that let an import put each one back at
+  // the offset its amendments name (version 5).
+  history_->forEachExportObject([&](const char* object, size_t length) {
     if (!first) server_.sendContent(",");
-    server_.sendContent(line);
+    server_.sendContent(object, length);
     first = false;
     // A browser that has gone is not read the rest of the store for nothing.
     return server_.client().connected();
@@ -7227,7 +7235,7 @@ void Connectivity::handleImportDone() {
       code = "importfull";
     } else if (result.accepted == 0) {
       code = "importnone";
-    } else if (result.rejected || importMalformed_) {
+    } else if (result.rejected || importMalformed_ || result.unmatched) {
       code = "importsome";
     } else {
       code = "importdone";
@@ -7237,6 +7245,8 @@ void Connectivity::handleImportDone() {
     // would go stale behind a refresh.
     code += "&n=" + String(result.accepted);
     code += "&bad=" + String(result.rejected + importMalformed_);
+    code += "&orph=";
+    code += String(result.unmatched);
   }
   server_.sendHeader("Location", "/history?imp=" + code);
   server_.send(302);
@@ -7260,9 +7270,8 @@ void Connectivity::handleCsvExport() {
   if (!authenticated()) return requireLogin();
   beginCsv("pomocube-history.csv", HistoryStore::csvHeader());
   const TimeLocale locale = timeLocale();
-  history_->forEachLine([&](const String& line) {
-    const String csv = HistoryStore::jsonLineToCsv(line, false, locale);
-    if (csv.length()) server_.sendContent(csv);
+  history_->csvRows(false, locale, [&](const String& csv) {
+    server_.sendContent(csv);
     return server_.client().connected();
   });
   // The CSV cannot be imported, but it is still a copy the owner now holds, so
@@ -7278,9 +7287,8 @@ void Connectivity::handleWorkCsvExport() {
   if (!authenticated()) return requireLogin();
   beginCsv("pomocube-work.csv", HistoryStore::csvHeader());
   const TimeLocale locale = timeLocale();
-  history_->forEachLine([&](const String& line) {
-    const String csv = HistoryStore::jsonLineToCsv(line, true, locale);
-    if (csv.length()) server_.sendContent(csv);
+  history_->csvRows(true, locale, [&](const String& csv) {
+    server_.sendContent(csv);
     return server_.client().connected();
   });
 }
@@ -7334,7 +7342,7 @@ String Connectivity::historyNotice(const String& code) {
 // action here whose result the owner cannot see by looking at the page it
 // returns to - a restored history looks exactly like a recorded one.
 String Connectivity::importNotice(const String& code, uint32_t accepted,
-                                  uint32_t bad) {
+                                  uint32_t bad, uint32_t unmatched) {
   if (code == "notempty") {
     return "Nothing was imported. An import has to be the oldest history on the "
            "cube, so it can only go onto an empty one — export what is here if "
@@ -7360,10 +7368,26 @@ String Connectivity::importNotice(const String& code, uint32_t accepted,
            "landed is the oldest part of the history, and it is intact.";
   }
   if (code == "importsome") {
-    return String(accepted) + " records imported. " + String(bad) +
-           " were refused because they failed their checksum — those are "
-           "skipped rather than guessed at, so what is on the cube is only what "
-           "it could verify.";
+    String notice = String(accepted);
+    notice += " records imported.";
+    if (bad) {
+      notice += " ";
+      notice += String(bad);
+      notice += " were refused because they failed their checksum — those are "
+                "skipped rather than guessed at, so what is on the cube is only "
+                "what it could verify.";
+    }
+    // An exclusion, trim or note that names a record the file does not hold -
+    // usually one the old cube had already deleted to make room. Refused
+    // rather than applied to whatever is there instead.
+    if (unmatched) {
+      notice += " ";
+      notice += String(unmatched);
+      notice += unmatched == 1 ? " edit was" : " edits were";
+      notice += " left out because the record it changes is not in the file, "
+                "so nothing else was changed in its place.";
+    }
+    return notice;
   }
   if (code == "importdone") {
     return String(accepted) +

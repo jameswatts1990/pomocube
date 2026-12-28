@@ -3321,7 +3321,12 @@ constexpr bool presetChosen(long posted, long rendered, uint8_t count) {
 // not the start's: a timer across a clock change. Without it the CSV showed
 // such a timer's end an hour out. A version 4 line without "tzEnd" ended in
 // its start's zone; a version 3 line is derived (recordEndOffset below).
-constexpr uint8_t HISTORY_RECORD_VERSION = 4;
+//
+// Version 5 adds the amendment lines - exclude, restore, trim and note - that
+// make history amendable without rewriting it (see "History record version 5"
+// below). Timers and sessions are written exactly as in version 4, so every
+// reader of them is unchanged.
+constexpr uint8_t HISTORY_RECORD_VERSION = 5;
 
 // How a timer closed. Owner choices and the cube's own decisions are kept
 // apart, because a timesheet reads "interrupted" as something going wrong.
@@ -3552,6 +3557,1187 @@ constexpr bool recoveredTimerAlreadyRecorded(
          checkpointStart == recordStart && recordSeconds >= checkpointSeconds;
 }
 
+// ---------------------------------------------------------------------------
+// History record version 5: amendments (B4, decision D1)
+// ---------------------------------------------------------------------------
+//
+// History is append-only and amendable. A timer the owner forgot to stop is
+// not corrected by rewriting its line - the store never rewrites a record, and
+// a rewrite needs exactly the free space a full store does not have - but by
+// appending a second line that says what to make of the first:
+//
+//   exclude  the timer counts towards nothing from here on
+//   restore  the timer counts as it was recorded again, undoing both of these
+//   trim     the timer ended earlier than recorded; never later
+//   note     a short note on a session; the newest replaces any before it
+//
+// Each is a line like any other, sealed with the store's checksum, so a torn or
+// altered amendment is skipped exactly as a torn record is. The original line
+// is never touched: every amendment can be undone, and an export carries the
+// record and what was later decided about it as two separate lines.
+//
+// A target is named by its place in the store, which is fixed for the life of
+// the line: segments are numbered upwards and never reused, and a line never
+// moves within its file (repair() pads a damaged line rather than closing the
+// gap). The segment is written relative to the amendment's own - "segBack"
+// segments earlier, 0 being its own file - so the place survives an import,
+// which renumbers segments from 1 but keeps their spacing and every offset,
+// and an imported amendment is byte for byte the one exported, checksum
+// included. The target's own checksum rides along as "target", so a place
+// that no longer holds that line - a segment trimmed away, a line lost to
+// damage - names nothing rather than naming the wrong timer.
+//
+// None of the amendment lines carries "start", "end", "duration", "side" or
+// "kind". Firmware that predates them reads every figure from those fields, so
+// on a downgrade an amendment adds nothing to any total.
+
+static_assert(HISTORY_RECORD_VERSION == 5, "amendments are record version 5");
+
+inline uint32_t historyCrc32Update(uint32_t crc, const char* text, size_t length) {
+  for (size_t i = 0; i < length; ++i) {
+    crc ^= static_cast<uint8_t>(text[i]);
+    for (uint8_t bit = 0; bit < 8; ++bit) {
+      crc = (crc >> 1) ^ (0xEDB88320UL & (0U - (crc & 1U)));
+    }
+  }
+  return crc;
+}
+
+// The store's checksum: CRC-32 of the line without its crc field, closing
+// brace kept. One implementation, so a line the tests seal is a line the cube
+// accepts.
+inline uint32_t historyCrc32(const char* text, size_t length) {
+  return ~historyCrc32Update(0xFFFFFFFFUL, text, length);
+}
+
+// Where the line's ",\"crc\":\"" field starts. The last one: a field of that
+// shape inside owner text would be escaped, so only the real one is unquoted,
+// and the real one is always last.
+inline long historyCrcMarker(const char* line, size_t length) {
+  static const char MARKER[] = ",\"crc\":\"";
+  const size_t width = sizeof(MARKER) - 1;
+  if (line == nullptr || length < width) return -1;
+  for (size_t i = length - width + 1; i-- > 0;) {
+    if (memcmp(line + i, MARKER, width) == 0) return static_cast<long>(i);
+  }
+  return -1;
+}
+
+inline int8_t hexDigitValue(char c) {
+  if (c >= '0' && c <= '9') return static_cast<int8_t>(c - '0');
+  if (c >= 'A' && c <= 'F') return static_cast<int8_t>(c - 'A' + 10);
+  if (c >= 'a' && c <= 'f') return static_cast<int8_t>(c - 'a' + 10);
+  return -1;
+}
+
+inline bool parseHex8(const char* text, uint32_t& out) {
+  uint32_t value = 0;
+  for (uint8_t i = 0; i < 8; ++i) {
+    const int8_t digit = text ? hexDigitValue(text[i]) : -1;
+    if (digit < 0) return false;
+    value = (value << 4) | static_cast<uint32_t>(digit);
+  }
+  out = value;
+  return true;
+}
+
+// The checksum a line carries, read rather than recomputed. This is the
+// line's identity in an amendment's "target".
+inline bool historyLineCrc(const char* line, size_t length, uint32_t& out) {
+  const long marker = historyCrcMarker(line, length);
+  if (marker < 0) return false;
+  const size_t value = static_cast<size_t>(marker) + 8;
+  if (value + 8 > length) return false;
+  return parseHex8(line + value, out);
+}
+
+inline bool historyLineValid(const char* line, size_t length) {
+  if (line == nullptr || length < 2 || line[0] != '{' || line[length - 1] != '}') {
+    return false;
+  }
+  uint32_t expected = 0;
+  if (!historyLineCrc(line, length, expected)) return false;
+  // Exactly ,"crc":"XXXXXXXX"} to the end, as every writer leaves it. The
+  // reader this replaced checked the eight digits and the final brace but not
+  // the quote between them, so that byte could be anything.
+  const long marker = historyCrcMarker(line, length);
+  if (static_cast<size_t>(marker) + 18 != length || line[length - 2] != '"') return false;
+  uint32_t crc = historyCrc32Update(0xFFFFFFFFUL, line, static_cast<size_t>(marker));
+  crc = historyCrc32Update(crc, "}", 1);
+  return ~crc == expected;
+}
+
+// payload is a whole object with no crc yet. Writes it sealed, the crc field
+// before the closing brace. Returns the sealed length; 0 if it did not fit.
+inline size_t historySeal(const char* payload, size_t length, char* out, size_t size) {
+  if (payload == nullptr || out == nullptr || length < 2 ||
+      payload[length - 1] != '}') {
+    return 0;
+  }
+  const size_t sealed = length - 1 + 17 + 1;  // ,"crc":"XXXXXXXX"}
+  if (sealed + 1 > size) return 0;
+  const uint32_t crc = historyCrc32(payload, length);
+  memmove(out, payload, length - 1);
+  snprintf(out + length - 1, size - (length - 1), ",\"crc\":\"%08lX\"}",
+           static_cast<unsigned long>(crc));
+  return sealed;
+}
+
+// ---- Reading fields ---------------------------------------------------------
+//
+// The first `"key":` on the line that is really a key: the store writes
+// compact JSON, so a key's opening quote always follows '{' or ','. A quote
+// inside owner text is escaped, so `\"start\":` in an activity name cannot pass
+// for the field. Amendment lines go further and keep no quote in a note at
+// all (encodeHistoryNote).
+inline const char* jsonFieldValue(const char* line, const char* key) {
+  if (line == nullptr || key == nullptr) return nullptr;
+  const size_t keyLength = strlen(key);
+  for (const char* p = strchr(line, '"'); p != nullptr; p = strchr(p + 1, '"')) {
+    if (p > line && (p[-1] == '{' || p[-1] == ',') &&
+        strncmp(p + 1, key, keyLength) == 0 && p[1 + keyLength] == '"' &&
+        p[2 + keyLength] == ':') {
+      return p + 3 + keyLength;
+    }
+  }
+  return nullptr;
+}
+
+inline bool jsonFieldIntFound(const char* line, const char* key, int64_t& out) {
+  const char* value = jsonFieldValue(line, key);
+  if (value == nullptr) return false;
+  const char* end = value;
+  while ((*end >= '0' && *end <= '9') || *end == '-') ++end;
+  if (end == value) return false;
+  char digits[24];
+  const size_t length = static_cast<size_t>(end - value);
+  if (length >= sizeof(digits)) return false;
+  memcpy(digits, value, length);
+  digits[length] = '\0';
+  out = static_cast<int64_t>(strtoll(digits, nullptr, 10));
+  return true;
+}
+
+inline int64_t jsonFieldInt(const char* line, const char* key, int64_t fallback = 0) {
+  int64_t value = 0;
+  return jsonFieldIntFound(line, key, value) ? value : fallback;
+}
+
+// A string field's raw text, escapes kept, cut at size - 1. False if absent.
+inline bool jsonFieldText(const char* line, const char* key, char* out, size_t size) {
+  if (out == nullptr || size == 0) return false;
+  out[0] = '\0';
+  const char* value = jsonFieldValue(line, key);
+  if (value == nullptr || *value != '"') return false;
+  ++value;
+  size_t written = 0;
+  bool escaped = false;
+  for (; *value; ++value) {
+    if (!escaped && *value == '"') break;
+    escaped = !escaped && *value == '\\';
+    if (written + 1 < size) out[written++] = *value;
+  }
+  out[written] = '\0';
+  return true;
+}
+
+// ---- Record kinds -----------------------------------------------------------
+
+enum class HistoryRecordKind : uint8_t {
+  Activity,  // A timer. Version 1 lines carry no "record" and are timers.
+  Session,
+  Exclude,
+  Restore,
+  Trim,
+  Note,
+  Unknown,   // A kind from newer firmware: in no figure, and never a guess.
+};
+
+inline HistoryRecordKind historyRecordKind(const char* line) {
+  char value[12];
+  if (!jsonFieldText(line, "record", value, sizeof(value)) || value[0] == '\0' ||
+      strcmp(value, "activity") == 0) {
+    return HistoryRecordKind::Activity;
+  }
+  if (strcmp(value, "session") == 0) return HistoryRecordKind::Session;
+  if (strcmp(value, "exclude") == 0) return HistoryRecordKind::Exclude;
+  if (strcmp(value, "restore") == 0) return HistoryRecordKind::Restore;
+  if (strcmp(value, "trim") == 0) return HistoryRecordKind::Trim;
+  if (strcmp(value, "note") == 0) return HistoryRecordKind::Note;
+  return HistoryRecordKind::Unknown;
+}
+
+constexpr bool historyAmendmentKind(HistoryRecordKind kind) {
+  return kind == HistoryRecordKind::Exclude || kind == HistoryRecordKind::Restore ||
+         kind == HistoryRecordKind::Trim || kind == HistoryRecordKind::Note;
+}
+
+constexpr const char* historyRecordKindName(HistoryRecordKind kind) {
+  return kind == HistoryRecordKind::Activity  ? "activity"
+         : kind == HistoryRecordKind::Session ? "session"
+         : kind == HistoryRecordKind::Exclude ? "exclude"
+         : kind == HistoryRecordKind::Restore ? "restore"
+         : kind == HistoryRecordKind::Trim    ? "trim"
+         : kind == HistoryRecordKind::Note    ? "note"
+                                              : "";
+}
+
+// ---- Trim -------------------------------------------------------------------
+//
+// Earlier only. A later end would count time the cube never tracked, so it is
+// refused rather than clamped, here and again wherever a trim is read. A timer
+// written before the clock was set has no end to move.
+constexpr bool trimAllowed(int64_t start, int64_t end, int64_t until) {
+  return start > 0 && end > start && until >= start && until < end;
+}
+
+// The record holds a total and its two ends, not where its pauses fell, so
+// the seconds after the new end are taken to have all been tracked: the
+// smaller reading, and the one that can never count a paused minute as work.
+// For the timer left running by mistake - the case trim is for - it is exact.
+constexpr uint32_t trimmedSeconds(int64_t end, uint32_t duration, int64_t until) {
+  return end - until >= static_cast<int64_t>(duration)
+             ? 0
+             : static_cast<uint32_t>(duration - static_cast<uint32_t>(end - until));
+}
+
+// ---- Notes ------------------------------------------------------------------
+
+constexpr size_t HISTORY_NOTE_MAX_CHARS = 140;
+constexpr size_t HISTORY_NOTE_MAX_BYTES = HISTORY_NOTE_MAX_CHARS * 4;
+// Every character escaped to six bytes, the worst an encoded note can be.
+constexpr size_t HISTORY_NOTE_MAX_ENCODED = HISTORY_NOTE_MAX_CHARS * 6;
+
+// The length of the well-formed UTF-8 sequence at p, or 0. Overlong forms,
+// surrogates and anything past U+10FFFF are not well formed.
+inline uint8_t utf8SequenceLength(const char* p, size_t left) {
+  if (p == nullptr || left == 0) return 0;
+  const uint8_t lead = static_cast<uint8_t>(p[0]);
+  auto cont = [&](size_t i) {
+    return i < left && (static_cast<uint8_t>(p[i]) & 0xC0) == 0x80;
+  };
+  if (lead < 0x80) return 1;
+  if (lead >= 0xC2 && lead <= 0xDF) return cont(1) ? 2 : 0;
+  if (lead >= 0xE0 && lead <= 0xEF) {
+    if (!cont(1) || !cont(2)) return 0;
+    const uint8_t second = static_cast<uint8_t>(p[1]);
+    if (lead == 0xE0 && second < 0xA0) return 0;
+    if (lead == 0xED && second > 0x9F) return 0;
+    return 3;
+  }
+  if (lead >= 0xF0 && lead <= 0xF4) {
+    if (!cont(1) || !cont(2) || !cont(3)) return 0;
+    const uint8_t second = static_cast<uint8_t>(p[1]);
+    if (lead == 0xF0 && second < 0x90) return 0;
+    if (lead == 0xF4 && second > 0x8F) return 0;
+    return 4;
+  }
+  return 0;
+}
+
+// Owner text made fit to keep: one line (any run of control characters and
+// spaces becomes one space), no ill-formed bytes, no leading or trailing
+// space, and at most HISTORY_NOTE_MAX_CHARS characters, cut between
+// characters. Run on the way in and again on the way out, so a note that
+// arrived in an import is held to the same rule as one typed on this cube.
+inline size_t boundHistoryNote(const char* in, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  if (in == nullptr) {
+    out[0] = '\0';
+    return 0;
+  }
+  const size_t inLength = strlen(in);
+  size_t written = 0, chars = 0;
+  bool space = false;
+  for (size_t i = 0; i < inLength && chars < HISTORY_NOTE_MAX_CHARS;) {
+    const uint8_t c = static_cast<uint8_t>(in[i]);
+    if (c < 0x20 || c == 0x7F || c == ' ') {
+      space = written > 0;
+      ++i;
+      continue;
+    }
+    const uint8_t length = utf8SequenceLength(in + i, inLength - i);
+    if (length == 0) {
+      ++i;
+      continue;
+    }
+    const size_t need = length + (space ? 1u : 0u);
+    if (written + need + 1 > size) break;
+    if (space) {
+      if (chars + 1 >= HISTORY_NOTE_MAX_CHARS) break;
+      out[written++] = ' ';
+      ++chars;
+      space = false;
+    }
+    memmove(out + written, in + i, length);  // In place is allowed: out never passes in.
+    written += length;
+    ++chars;
+    i += length;
+  }
+  out[written] = '\0';
+  return written;
+}
+
+// Into the line. A quote or a backslash would let a note forge a field the
+// readers trust, so neither is ever written as itself; the markup characters
+// go the same way so the stored text is inert wherever it lands. Every page
+// and file still escapes the note for itself.
+inline size_t encodeHistoryNote(const char* text, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  out[0] = '\0';
+  size_t written = 0;
+  for (const char* p = text ? text : ""; *p; ++p) {
+    const char c = *p;
+    const bool escape = c == '"' || c == '\\' || c == '<' || c == '>' ||
+                        c == '&' || c == '\'';
+    const size_t need = escape ? 6 : 1;
+    if (written + need + 1 > size) return 0;
+    if (escape) {
+      snprintf(out + written, size - written, "\\u%04x", static_cast<unsigned>(c));
+    } else {
+      out[written] = c;
+    }
+    written += need;
+  }
+  out[written] = '\0';
+  return written;
+}
+
+// Out of the line: the field's raw text, from its first byte to its closing
+// quote, back to the owner's words and then bounded again. Only ASCII escapes
+// are honoured; anything else came from somewhere other than this firmware and
+// is dropped rather than guessed at. Decoded straight into out, which is then
+// bounded in place - the text only ever gets shorter - so a page reading a
+// note holds no second copy of it on the loop task's stack.
+inline size_t decodeHistoryNote(const char* raw, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  size_t written = 0;
+  for (const char* p = raw ? raw : ""; *p && *p != '"' && written + 1 < size; ++p) {
+    if (*p != '\\') {
+      out[written++] = *p;
+      continue;
+    }
+    ++p;
+    if (*p == '\0') break;
+    if (*p == 'u') {
+      uint32_t code = 0;
+      bool ok = true;
+      for (uint8_t i = 1; i <= 4; ++i) {
+        const int8_t digit = hexDigitValue(p[i]);
+        if (digit < 0) {
+          ok = false;
+          break;
+        }
+        code = (code << 4) | static_cast<uint32_t>(digit);
+      }
+      if (!ok) break;
+      p += 4;
+      if (code >= 0x20 && code < 0x7F) out[written++] = static_cast<char>(code);
+      else if (code < 0x20) out[written++] = ' ';
+    } else if (*p == 'n' || *p == 'r' || *p == 't') {
+      out[written++] = ' ';
+    } else {
+      out[written++] = *p;
+    }
+  }
+  out[written] = '\0';
+  return boundHistoryNote(out, out, size);
+}
+
+// Whether a note has anything left once bounded: an empty one clears.
+inline bool historyNoteHasText(const char* note) {
+  if (note == nullptr) return false;
+  const size_t length = strlen(note);
+  for (size_t i = 0; i < length;) {
+    const uint8_t c = static_cast<uint8_t>(note[i]);
+    if (c <= ' ' || c == 0x7F) {
+      ++i;
+      continue;
+    }
+    if (utf8SequenceLength(note + i, length - i)) return true;
+    ++i;
+  }
+  return false;
+}
+
+// ---- Amendment lines ----------------------------------------------------------
+
+struct HistoryAmendment {
+  HistoryRecordKind kind = HistoryRecordKind::Unknown;
+  uint16_t segBack = 0;   // Segments before the amendment's own; 0 is its own.
+  uint32_t offset = 0;    // The target line's byte offset in its segment.
+  uint32_t target = 0;    // The target line's checksum.
+  int64_t until = 0;      // Trim: the new end.
+  uint32_t sessionId = 0; // Note: the session it is written on.
+  bool hasText = false;   // Note: false clears the session's note.
+};
+
+// The line before it is sealed. The note is the owner's plain text, bounded
+// here whatever the caller did. Returns the payload length; 0 if refused.
+inline size_t formatHistoryAmendment(const HistoryAmendment& a, const char* note,
+                                     char* out, size_t size) {
+  if (out == nullptr || size == 0 || !historyAmendmentKind(a.kind)) return 0;
+  out[0] = '\0';
+  int length = snprintf(out, size,
+                        "{\"v\":%u,\"record\":\"%s\",\"segBack\":%u,\"offset\":%lu,"
+                        "\"target\":\"%08lX\"",
+                        static_cast<unsigned>(HISTORY_RECORD_VERSION),
+                        historyRecordKindName(a.kind), static_cast<unsigned>(a.segBack),
+                        static_cast<unsigned long>(a.offset),
+                        static_cast<unsigned long>(a.target));
+  if (length < 0 || static_cast<size_t>(length) >= size) return 0;
+  size_t used = static_cast<size_t>(length);
+  if (a.kind == HistoryRecordKind::Trim) {
+    if (a.until <= 0 || a.until > static_cast<int64_t>(UINT32_MAX)) return 0;
+    length = snprintf(out + used, size - used, ",\"until\":%lld",
+                      static_cast<long long>(a.until));
+    if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
+    used += static_cast<size_t>(length);
+  } else if (a.kind == HistoryRecordKind::Note) {
+    if (a.sessionId == 0) return 0;
+    length = snprintf(out + used, size - used, ",\"sessionId\":%lu,\"text\":\"",
+                      static_cast<unsigned long>(a.sessionId));
+    if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
+    used += static_cast<size_t>(length);
+    char bounded[HISTORY_NOTE_MAX_BYTES + 1];
+    if (boundHistoryNote(note, bounded, sizeof(bounded)) > 0) {
+      const size_t encoded = encodeHistoryNote(bounded, out + used, size - used);
+      if (encoded == 0) return 0;
+      used += encoded;
+    }
+    if (used + 2 > size) return 0;
+    out[used++] = '"';
+  }
+  if (used + 2 > size) return 0;
+  out[used++] = '}';
+  out[used] = '\0';
+  return used;
+}
+
+// Every field checked, not just found: a line with a valid checksum can still
+// have been written by hand.
+inline bool parseHistoryAmendment(const char* line, HistoryAmendment& out) {
+  out = HistoryAmendment{};
+  const HistoryRecordKind kind = historyRecordKind(line);
+  if (!historyAmendmentKind(kind)) return false;
+  int64_t segBack = 0, offset = 0;
+  if (!jsonFieldIntFound(line, "segBack", segBack) || segBack < 0 || segBack > 65535) {
+    return false;
+  }
+  if (!jsonFieldIntFound(line, "offset", offset) || offset < 0 || offset > 0x7FFFFFFFLL) {
+    return false;
+  }
+  char target[12];
+  if (!jsonFieldText(line, "target", target, sizeof(target)) || strlen(target) != 8 ||
+      !parseHex8(target, out.target)) {
+    return false;
+  }
+  out.kind = kind;
+  out.segBack = static_cast<uint16_t>(segBack);
+  out.offset = static_cast<uint32_t>(offset);
+  if (kind == HistoryRecordKind::Trim) {
+    if (!jsonFieldIntFound(line, "until", out.until) || out.until <= 0 ||
+        out.until > static_cast<int64_t>(UINT32_MAX)) {
+      return false;
+    }
+  } else if (kind == HistoryRecordKind::Note) {
+    int64_t session = 0;
+    if (!jsonFieldIntFound(line, "sessionId", session) || session <= 0 ||
+        session > static_cast<int64_t>(UINT32_MAX)) {
+      return false;
+    }
+    out.sessionId = static_cast<uint32_t>(session);
+    char first[2];
+    if (!jsonFieldText(line, "text", first, sizeof(first))) return false;
+    out.hasText = first[0] != '\0';
+  }
+  return true;
+}
+
+// A note line's text, back to the owner's words.
+inline size_t historyNoteText(const char* line, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  out[0] = '\0';
+  if (historyRecordKind(line) != HistoryRecordKind::Note) return 0;
+  const char* value = jsonFieldValue(line, "text");
+  if (value == nullptr || *value != '"') return 0;
+  return decodeHistoryNote(value + 1, out, size);
+}
+
+// Whether the line at the place an amendment names is the one it was written
+// about: the same checksum, the right kind of record, and for a trim an end
+// that really is earlier. Asked when an amendment is written and when one is
+// imported; a fold asks the checksum again as it passes, which is all a place
+// that has not moved needs.
+inline bool amendmentTargetMatches(const HistoryAmendment& a, const char* line,
+                                   size_t length) {
+  if (!historyLineValid(line, length)) return false;
+  uint32_t crc = 0;
+  if (!historyLineCrc(line, length, crc) || crc != a.target) return false;
+  const HistoryRecordKind kind = historyRecordKind(line);
+  switch (a.kind) {
+    case HistoryRecordKind::Exclude:
+    case HistoryRecordKind::Restore:
+      return kind == HistoryRecordKind::Activity;
+    case HistoryRecordKind::Trim:
+      return kind == HistoryRecordKind::Activity &&
+             trimAllowed(jsonFieldInt(line, "start"), jsonFieldInt(line, "end"), a.until);
+    case HistoryRecordKind::Note:
+      return kind == HistoryRecordKind::Session &&
+             jsonFieldInt(line, "sessionId") == static_cast<int64_t>(a.sessionId);
+    default:
+      return false;
+  }
+}
+
+// ---- What the amendments add up to --------------------------------------------
+//
+// Held in RAM rather than worked out per figure: the amendment comes after its
+// target, so a fold reading forwards has to know about it before it reaches
+// the target. Built in one pass and kept, so a figure still costs one read of
+// the store. Sized by what the owner has amended - nothing at all for a store
+// with no amendments - and grown on the heap, because a sum that quietly
+// ignored the amendment that would not fit is the one failure here that
+// nobody would see.
+
+constexpr uint8_t AMEND_EXCLUDED = 0x01;
+constexpr uint8_t AMEND_TRIMMED = 0x02;
+
+struct AmendmentEffect {
+  uint32_t offset = 0;
+  uint32_t target = 0;
+  uint32_t until = 0;
+  uint16_t segment = 0;
+  uint8_t flags = 0;
+};
+
+template <typename T>
+class HeapRun {
+ public:
+  HeapRun() = default;
+  HeapRun(const HeapRun&) = delete;
+  HeapRun& operator=(const HeapRun&) = delete;
+  ~HeapRun() { free(items_); }
+
+  uint16_t count() const { return count_; }
+  T& operator[](uint16_t i) { return items_[i]; }
+  const T& operator[](uint16_t i) const { return items_[i]; }
+
+  // Releases the memory too: an owner who restores everything gets it back.
+  void release() {
+    free(items_);
+    items_ = nullptr;
+    count_ = capacity_ = 0;
+  }
+
+  bool insertAt(uint16_t at, const T& value, uint16_t limit) {
+    if (count_ >= capacity_) {
+      if (capacity_ >= limit) return false;
+      uint32_t grown = capacity_ ? capacity_ * 2u : 8u;
+      if (grown > limit) grown = limit;
+      T* next = static_cast<T*>(realloc(items_, grown * sizeof(T)));
+      if (next == nullptr) return false;
+      items_ = next;
+      capacity_ = static_cast<uint16_t>(grown);
+    }
+    memmove(items_ + at + 1, items_ + at, (count_ - at) * sizeof(T));
+    items_[at] = value;
+    ++count_;
+    return true;
+  }
+
+  void eraseAt(uint16_t at) {
+    memmove(items_ + at, items_ + at + 1, (count_ - at - 1) * sizeof(T));
+    --count_;
+    if (count_ == 0) release();
+  }
+
+ private:
+  T* items_ = nullptr;
+  uint16_t count_ = 0;
+  uint16_t capacity_ = 0;
+};
+
+// The amended timers, sorted by place. Keyed on the checksum as well as the
+// place, so a line that is not the one an amendment named is never folded by
+// it.
+class AmendmentEffects {
+ public:
+  // Far past anything an owner would correct by hand - one a day for a decade
+  // - and 64 KB at the most.
+  static constexpr uint16_t LIMIT = 4096;
+
+  uint16_t count() const { return items_.count(); }
+  const AmendmentEffect& at(uint16_t i) const { return items_[i]; }
+  bool incomplete() const { return incomplete_; }
+  void clear() {
+    items_.release();
+    incomplete_ = false;
+  }
+
+  const AmendmentEffect* find(uint16_t segment, uint32_t offset, uint32_t target) const {
+    const uint16_t i = lowerBound(segment, offset, target);
+    if (i < items_.count() && same(items_[i], segment, offset, target)) return &items_[i];
+    return nullptr;
+  }
+
+  // In store order, so the newest amendment of a timer is the one that holds.
+  void apply(HistoryRecordKind kind, uint16_t segment, uint32_t offset, uint32_t target,
+             int64_t until) {
+    const uint16_t i = lowerBound(segment, offset, target);
+    const bool found = i < items_.count() && same(items_[i], segment, offset, target);
+    if (kind == HistoryRecordKind::Restore) {
+      if (found) items_.eraseAt(i);
+      return;
+    }
+    AmendmentEffect effect;
+    if (found) effect = items_[i];
+    effect.segment = segment;
+    effect.offset = offset;
+    effect.target = target;
+    if (kind == HistoryRecordKind::Exclude) {
+      effect.flags |= AMEND_EXCLUDED;
+    } else if (kind == HistoryRecordKind::Trim) {
+      effect.flags |= AMEND_TRIMMED;
+      effect.until = static_cast<uint32_t>(until);
+    } else {
+      return;
+    }
+    if (found) {
+      items_[i] = effect;
+    } else if (!items_.insertAt(i, effect, LIMIT)) {
+      incomplete_ = true;
+    }
+  }
+
+  // Targets in segments that are gone. Their amendments stay on disk until
+  // their own segment goes, naming nothing.
+  void dropBefore(uint16_t oldest) {
+    while (items_.count() && items_[0].segment < oldest) items_.eraseAt(0);
+  }
+
+ private:
+  static bool less(const AmendmentEffect& e, uint16_t segment, uint32_t offset,
+                   uint32_t target) {
+    if (e.segment != segment) return e.segment < segment;
+    if (e.offset != offset) return e.offset < offset;
+    return e.target < target;
+  }
+  static bool same(const AmendmentEffect& e, uint16_t segment, uint32_t offset,
+                   uint32_t target) {
+    return e.segment == segment && e.offset == offset && e.target == target;
+  }
+  uint16_t lowerBound(uint16_t segment, uint32_t offset, uint32_t target) const {
+    uint16_t low = 0, high = items_.count();
+    while (low < high) {
+      const uint16_t mid = static_cast<uint16_t>((low + high) / 2);
+      if (less(items_[mid], segment, offset, target)) low = static_cast<uint16_t>(mid + 1);
+      else high = mid;
+    }
+    return low;
+  }
+
+  HeapRun<AmendmentEffect> items_;
+  bool incomplete_ = false;
+};
+
+// Where each session's newest note line sits. The text stays on flash and is
+// read by place when a file asks for it, so a thousand notes cost twelve
+// bytes each here rather than their words.
+struct SessionNoteRef {
+  uint32_t sessionId = 0;
+  uint32_t offset = 0;         // The note line's own place.
+  uint16_t segment = 0;
+  uint16_t targetSegment = 0;  // Where the session record it names sits.
+};
+
+class SessionNotes {
+ public:
+  static constexpr uint16_t LIMIT = 8192;
+
+  uint16_t count() const { return items_.count(); }
+  bool incomplete() const { return incomplete_; }
+  void clear() {
+    items_.release();
+    incomplete_ = false;
+  }
+
+  const SessionNoteRef* find(uint32_t sessionId) const {
+    const uint16_t i = lowerBound(sessionId);
+    if (i < items_.count() && items_[i].sessionId == sessionId) return &items_[i];
+    return nullptr;
+  }
+
+  void set(const SessionNoteRef& note, bool hasText) {
+    const uint16_t i = lowerBound(note.sessionId);
+    const bool found = i < items_.count() && items_[i].sessionId == note.sessionId;
+    if (!hasText) {
+      if (found) items_.eraseAt(i);
+      return;
+    }
+    if (found) items_[i] = note;
+    else if (!items_.insertAt(i, note, LIMIT)) incomplete_ = true;
+  }
+
+  void dropBefore(uint16_t oldest) {
+    for (uint16_t i = 0; i < items_.count();) {
+      if (items_[i].segment < oldest || items_[i].targetSegment < oldest) items_.eraseAt(i);
+      else ++i;
+    }
+  }
+
+ private:
+  uint16_t lowerBound(uint32_t sessionId) const {
+    uint16_t low = 0, high = items_.count();
+    while (low < high) {
+      const uint16_t mid = static_cast<uint16_t>((low + high) / 2);
+      if (items_[mid].sessionId < sessionId) low = static_cast<uint16_t>(mid + 1);
+      else high = mid;
+    }
+    return low;
+  }
+
+  HeapRun<SessionNoteRef> items_;
+  bool incomplete_ = false;
+};
+
+struct AmendmentIndex {
+  AmendmentEffects effects;
+  SessionNotes notes;
+  // Amendments naming a place before the oldest segment the store still has.
+  uint32_t orphaned = 0;
+  void clear() {
+    effects.clear();
+    notes.clear();
+    orphaned = 0;
+  }
+  void dropBefore(uint16_t oldest) {
+    effects.dropBefore(oldest);
+    notes.dropBefore(oldest);
+  }
+  bool incomplete() const { return effects.incomplete() || notes.incomplete(); }
+};
+
+// One line into the index. segment and offset are the amendment line's own
+// place; oldest is the lowest segment the store still holds. Returns true if
+// the line was an amendment that names a place the store still has.
+inline bool applyAmendmentLine(AmendmentIndex& index, const char* line, uint16_t segment,
+                               uint32_t offset, uint16_t oldest) {
+  HistoryAmendment a;
+  if (!parseHistoryAmendment(line, a)) return false;
+  if (a.segBack > segment) {
+    ++index.orphaned;
+    return false;
+  }
+  const uint16_t targetSegment = static_cast<uint16_t>(segment - a.segBack);
+  // A target comes before the amendment written about it, always.
+  if (a.segBack == 0 && a.offset >= offset) return false;
+  if (targetSegment < oldest) {
+    ++index.orphaned;
+    return false;
+  }
+  if (a.kind == HistoryRecordKind::Note) {
+    SessionNoteRef note;
+    note.sessionId = a.sessionId;
+    note.segment = segment;
+    note.offset = offset;
+    note.targetSegment = targetSegment;
+    index.notes.set(note, a.hasText);
+  } else {
+    index.effects.apply(a.kind, targetSegment, a.offset, a.target, a.until);
+  }
+  return true;
+}
+
+// walk(visit) hands visit(line, text, length, segment, offset) every valid
+// line, oldest first; line is whatever the caller reads lines as, passed
+// through untouched.
+template <typename Walk>
+inline void buildAmendmentIndex(Walk&& walk, AmendmentIndex& index) {
+  index.clear();
+  bool first = true;
+  uint16_t oldest = 0;
+  walk([&](const auto&, const char* text, size_t, uint16_t segment, uint32_t offset) {
+    if (first) {
+      oldest = segment;
+      first = false;
+    }
+    applyAmendmentLine(index, text, segment, offset, oldest);
+    return true;
+  });
+}
+
+// A timer or a session as every figure should see it.
+struct FoldedRecord {
+  HistoryRecordKind kind = HistoryRecordKind::Activity;
+  uint16_t segment = 0;
+  uint32_t offset = 0;
+  int64_t start = 0;
+  int64_t end = 0;          // Amended.
+  uint32_t duration = 0;    // Amended: tracked seconds for a timer, wall for a session.
+  bool trimmed = false;
+};
+
+inline uint32_t recordSeconds(int64_t value) {
+  return value <= 0 ? 0u
+         : value > static_cast<int64_t>(UINT32_MAX) ? UINT32_MAX
+                                                    : static_cast<uint32_t>(value);
+}
+
+// The record a figure folds, or false for one that is in no figure: an
+// excluded timer, an amendment, a kind this firmware does not know.
+inline bool foldHistoryLine(const char* text, size_t length, uint16_t segment,
+                            uint32_t offset, const AmendmentIndex& index,
+                            FoldedRecord& out) {
+  out = FoldedRecord{};
+  out.kind = historyRecordKind(text);
+  if (out.kind != HistoryRecordKind::Activity && out.kind != HistoryRecordKind::Session) {
+    return false;
+  }
+  out.segment = segment;
+  out.offset = offset;
+  out.start = jsonFieldInt(text, "start");
+  out.end = jsonFieldInt(text, "end");
+  out.duration = recordSeconds(jsonFieldInt(text, "duration"));
+  if (out.kind != HistoryRecordKind::Activity || index.effects.count() == 0) return true;
+  uint32_t crc = 0;
+  if (!historyLineCrc(text, length, crc)) return true;
+  const AmendmentEffect* effect = index.effects.find(segment, offset, crc);
+  if (effect == nullptr) return true;
+  if (effect->flags & AMEND_EXCLUDED) return false;
+  if ((effect->flags & AMEND_TRIMMED) && trimAllowed(out.start, out.end, effect->until)) {
+    out.duration = trimmedSeconds(out.end, out.duration, effect->until);
+    out.end = effect->until;
+    out.trimmed = true;
+  }
+  return true;
+}
+
+// Every record a figure should see, oldest first, with fn(line, folded). The
+// walk is the same as buildAmendmentIndex's.
+template <typename Walk, typename Fn>
+inline void forEachFoldedRecord(Walk&& walk, const AmendmentIndex& index, Fn&& fn) {
+  walk([&](const auto& line, const char* text, size_t length, uint16_t segment,
+           uint32_t offset) -> bool {
+    FoldedRecord record;
+    if (!foldHistoryLine(text, length, segment, offset, index, record)) return true;
+    return fn(line, record);
+  });
+}
+
+// ---- Export and import keep every place -------------------------------------
+//
+// The JSON export is the store's own lines in order. Between them it says
+// where the next line sat - {"seg":S,"offset":O} - wherever that cannot be
+// worked out from the line before: the first line, the first of each segment,
+// and after a gap where a damaged line was skipped. A marker has no checksum
+// and is not a record; firmware from before version 5 refuses it as it would
+// any line without one, and writes nothing for it.
+//
+// The importer follows the markers: a new source segment starts a new import
+// segment the same distance on, and a gap is filled with a blank line of the
+// same length. Every line lands at the offset it had, so every amendment's
+// place still names its target with nothing rewritten.
+
+struct ExportCursor {
+  bool started = false;
+  uint16_t segment = 0;
+  uint32_t next = 0;
+  bool needsMarker(uint16_t lineSegment, uint32_t lineOffset) const {
+    return !started || lineSegment != segment || lineOffset != next;
+  }
+  // Lines are written with println, so each takes two bytes past its text.
+  void passed(uint16_t lineSegment, uint32_t lineOffset, size_t length) {
+    started = true;
+    segment = lineSegment;
+    next = lineOffset + static_cast<uint32_t>(length) + 2u;
+  }
+};
+
+inline size_t historyMarkerText(uint16_t segment, uint32_t offset, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  const int length = snprintf(out, size, "{\"seg\":%u,\"offset\":%lu}",
+                              static_cast<unsigned>(segment),
+                              static_cast<unsigned long>(offset));
+  return length < 0 || static_cast<size_t>(length) >= size ? 0
+                                                            : static_cast<size_t>(length);
+}
+
+// Exactly the shape historyMarkerText writes, and nothing else.
+inline bool parseHistoryMarker(const char* object, size_t length, uint16_t& segment,
+                               uint32_t& offset) {
+  if (object == nullptr || length < 20 || length > 40) return false;
+  unsigned long s = 0, o = 0;
+  int used = 0;
+  char copy[41];
+  memcpy(copy, object, length);
+  copy[length] = '\0';
+  if (sscanf(copy, "{\"seg\":%lu,\"offset\":%lu}%n", &s, &o, &used) != 2 ||
+      static_cast<size_t>(used) != length || s == 0 || s > 65535UL ||
+      o > 0x7FFFFFFFUL) {
+    return false;
+  }
+  char check[41];
+  if (historyMarkerText(static_cast<uint16_t>(s), static_cast<uint32_t>(o), check,
+                        sizeof(check)) != length ||
+      memcmp(check, copy, length) != 0) {
+    return false;
+  }
+  segment = static_cast<uint16_t>(s);
+  offset = static_cast<uint32_t>(o);
+  return true;
+}
+
+// Where the importer writes. A step is carried out in order: seal the open
+// segment and open sealTo (if not 0), then write pad bytes of filler.
+struct ImportPlacement {
+  struct Step {
+    uint16_t sealTo = 0;
+    uint32_t pad = 0;
+    bool full = false;
+  };
+
+  uint16_t index = 1;        // The import segment open now.
+  uint32_t bytes = 0;        // Bytes already in it.
+  bool positioned = false;   // The file has said where its lines sat.
+  uint16_t source = 0;       // The source segment that index stands for.
+  uint32_t lost = 0;         // Markers that could not be followed.
+
+  // A marker can only move forwards, by a bounded amount. Anything else is a
+  // file that was edited, and is not followed: the amendments after it then
+  // fail their check and are refused, which is the safe way to be wrong.
+  Step atMarker(uint16_t segment, uint32_t offset, uint32_t segmentBytes,
+                uint16_t maxIndex, uint8_t maxJump) {
+    Step step;
+    if (offset > 2u * segmentBytes) {
+      ++lost;
+      return step;
+    }
+    if (!positioned) {
+      positioned = true;
+      if (bytes > 0) {
+        if (index >= maxIndex) {
+          step.full = true;
+          return step;
+        }
+        step.sealTo = static_cast<uint16_t>(index + 1);
+        index = step.sealTo;
+        bytes = 0;
+      }
+      source = segment;
+      step.pad = offset;
+      bytes = offset;
+      return step;
+    }
+    if (segment > source) {
+      const uint32_t jump = static_cast<uint32_t>(segment - source);
+      const uint32_t to = index + (jump <= maxJump ? jump : 1u);
+      if (jump > maxJump) ++lost;
+      if (to > maxIndex) {
+        step.full = true;
+        return step;
+      }
+      step.sealTo = static_cast<uint16_t>(to);
+      index = step.sealTo;
+      source = segment;
+      step.pad = offset;
+      bytes = offset;
+      return step;
+    }
+    if (segment == source && offset >= bytes) {
+      step.pad = offset - bytes;
+      bytes = offset;
+      return step;
+    }
+    ++lost;
+    return step;
+  }
+
+  // Before a line. A file with no markers - every export before version 5 -
+  // is sealed by size exactly as the cube's own rotation seals. A marked file
+  // that runs on far past any real segment is sealed too, and its places
+  // given up.
+  Step beforeLine(uint32_t segmentBytes, uint16_t maxIndex) {
+    Step step;
+    const bool due = positioned ? bytes >= 2u * segmentBytes : bytes >= segmentBytes;
+    if (!due) return step;
+    if (index >= maxIndex) {
+      step.full = true;
+      return step;
+    }
+    if (positioned) {
+      ++lost;
+      ++source;
+    }
+    step.sealTo = static_cast<uint16_t>(index + 1);
+    index = step.sealTo;
+    bytes = 0;
+    return step;
+  }
+
+  void wrote(uint32_t count) { bytes += count; }
+};
+
+// A blank line of exactly `bytes`, for the place a refused or damaged line
+// held. Spaces and a line ending: every reader trims it to nothing and skips
+// it, and repair() does not count it as damage.
+constexpr char historyFillerChar(uint32_t bytes, uint32_t i) {
+  return bytes == 1 ? '\n' : i + 2 < bytes ? ' ' : i + 1 < bytes ? '\r' : '\n';
+}
+
+// repair() keeps every later line where it was. A damaged line is replaced by
+// filler of its own length - but only once a good line turns up after it. A
+// run of damage at the very end, a torn last append, is simply dropped: no
+// line follows it, so nothing moves.
+struct RepairPadding {
+  uint32_t pending = 0;
+  void damaged(uint32_t rawBytes) { pending += rawBytes; }
+  uint32_t beforeGoodLine() {
+    const uint32_t bytes = pending;
+    pending = 0;
+    return bytes;
+  }
+};
+
+// ---- The three things that write or carry amendments ----------------------
+//
+// Templates over the file operations, so the host tests drive the same code
+// the cube runs against an in-memory store rather than a copy of it.
+
+// An amendment ready to append: checked against the line at its target's
+// place, and addressed from the segment it is about to be written into.
+// Returns the payload length, unsealed; 0 if the target is not what the
+// caller thought it was or the change is not allowed (a later end, a session
+// excluded, a timer noted).
+inline size_t prepareHistoryAmendment(HistoryAmendment a, const char* note,
+                                      const char* targetLine, size_t targetLength,
+                                      uint16_t ownSegment, uint16_t targetSegment,
+                                      char* out, size_t size) {
+  if (targetSegment == 0 || targetSegment > ownSegment) return 0;
+  a.segBack = static_cast<uint16_t>(ownSegment - targetSegment);
+  if (a.kind == HistoryRecordKind::Note) a.hasText = historyNoteHasText(note);
+  if (!amendmentTargetMatches(a, targetLine, targetLength)) return 0;
+  return formatHistoryAmendment(a, note, out, size);
+}
+
+// The JSON export's objects in order: emit(text, length, isMarker). walk is as
+// for buildAmendmentIndex. emit returns false to stop.
+template <typename Walk, typename Emit>
+inline void exportHistoryObjects(Walk&& walk, Emit&& emit) {
+  ExportCursor cursor;
+  walk([&](const auto&, const char* text, size_t length, uint16_t segment,
+           uint32_t offset) -> bool {
+    if (cursor.needsMarker(segment, offset)) {
+      char marker[40];
+      const size_t markerLength = historyMarkerText(segment, offset, marker, sizeof(marker));
+      if (markerLength && !emit(marker, markerLength, true)) return false;
+    }
+    cursor.passed(segment, offset, length);
+    return emit(text, length, false);
+  });
+}
+
+struct ImportCounts {
+  uint32_t accepted = 0;
+  // Failed its checksum, or was not a record at all.
+  uint32_t rejected = 0;
+  // An amendment whose target is not in the file, or not where it says.
+  uint32_t unmatched = 0;
+  bool full = false;
+};
+
+// One object of an import. ops provides:
+//   bool seal(uint16_t index)   close the open segment and open this one
+//   bool pad(uint32_t bytes)    write that many bytes of filler
+//   bool room()                 whether the store is inside its budget
+//   bool write(text, length)    println the line
+//   bool readAt(uint16_t index, uint32_t offset, char* out, size_t size,
+//               size_t& length) the trimmed line at a place already written
+// Any false from seal, pad or write ends the import as full.
+template <typename Ops>
+inline void importHistoryObject(ImportPlacement& place, ImportCounts& counts,
+                                const char* object, size_t length,
+                                uint32_t segmentBytes, uint16_t maxIndex,
+                                uint8_t maxJump, Ops& ops) {
+  // Every byte the import writes is measured against the budget, filler
+  // included: a file of markers, or a long run of refused lines, would
+  // otherwise pad the partition to the last block, past the point where the
+  // cube can record or trim at all.
+  auto carryOut = [&](const ImportPlacement::Step& step) {
+    if (step.full || ((step.sealTo || step.pad) && !ops.room())) {
+      counts.full = true;
+      return false;
+    }
+    if (step.sealTo && !ops.seal(step.sealTo)) {
+      counts.full = true;
+      return false;
+    }
+    if (step.pad && !ops.pad(step.pad)) {
+      counts.full = true;
+      return false;
+    }
+    return true;
+  };
+  // A refused line still held a place in the file it came from, and later
+  // lines in its segment are addressed past it.
+  auto holdPlace = [&]() {
+    if (counts.full) return;
+    const uint32_t bytes = static_cast<uint32_t>(length) + 2u;
+    if (!ops.room() || !ops.pad(bytes)) {
+      counts.full = true;
+      return;
+    }
+    place.wrote(bytes);
+  };
+
+  uint16_t markerSegment = 0;
+  uint32_t markerOffset = 0;
+  if (parseHistoryMarker(object, length, markerSegment, markerOffset)) {
+    if (counts.full) return;
+    carryOut(place.atMarker(markerSegment, markerOffset, segmentBytes, maxIndex, maxJump));
+    return;
+  }
+  // The exported checksum is the only thing standing between the store and
+  // whatever a spreadsheet did on the way round, so it is checked before
+  // anything reaches the filesystem.
+  if (!historyLineValid(object, length)) {
+    ++counts.rejected;
+    if (place.positioned) holdPlace();
+    return;
+  }
+  if (counts.full) return;
+  if (!carryOut(place.beforeLine(segmentBytes, maxIndex))) return;
+  // Measured against the store's budget and refused rather than trimmed:
+  // trimming here would delete the beginning of the history being restored.
+  if (!ops.room()) {
+    counts.full = true;
+    return;
+  }
+  if (historyAmendmentKind(historyRecordKind(object))) {
+    HistoryAmendment a;
+    bool matched = parseHistoryAmendment(object, a) && a.segBack < place.index &&
+                   (a.segBack > 0 || a.offset < place.bytes);
+    if (matched) {
+      char target[512];
+      size_t targetLength = 0;
+      matched = ops.readAt(static_cast<uint16_t>(place.index - a.segBack), a.offset,
+                           target, sizeof(target), targetLength) &&
+                amendmentTargetMatches(a, target, targetLength);
+    }
+    if (!matched) {
+      ++counts.unmatched;
+      holdPlace();
+      return;
+    }
+  }
+  if (!ops.write(object, length)) {
+    counts.full = true;
+    return;
+  }
+  place.wrote(static_cast<uint32_t>(length) + 2u);
+  ++counts.accepted;
+}
+
 // One row of the per-day, per-activity summary export: what an accountant
 // pivots on, already pivoted. Keyed by day, side AND name, so renaming side 2
 // from "Client A" to "Client B" leaves A's hours under A (D10).
@@ -3565,6 +4751,22 @@ struct DaySummaryRow {
   uint16_t timers = 0;
   uint16_t unconfirmed = 0;
   uint16_t order = 0;  // First seen, so names on one side keep their order.
+  // The sessions with a note that gave this row work, by id: the text stays on
+  // flash until the row is written. A row with more than NOTES of them says so
+  // rather than dropping the rest silently.
+  static constexpr uint8_t NOTES = 4;
+  uint32_t noteSessions[NOTES] = {};
+  uint8_t noteCount = 0;
+  bool moreNotes = false;
+
+  void addNoteSession(uint32_t sessionId) {
+    if (sessionId == 0) return;
+    for (uint8_t i = 0; i < noteCount; ++i) {
+      if (noteSessions[i] == sessionId) return;
+    }
+    if (noteCount < NOTES) noteSessions[noteCount++] = sessionId;
+    else moreNotes = true;
+  }
 };
 
 // The table holds only a few days of rows. Records arrive nearly in day order
@@ -3613,10 +4815,11 @@ struct DaySummaryTable {
 
   // True when this started a row for a day already written out: the day will
   // appear twice in what was emitted.
+  // noteSession is the timer's session if that session has a note, else 0.
   template <typename Emit>
   bool add(int32_t day, uint8_t side, const char* name, uint32_t seconds,
            bool pomodoroCompleted, bool extension, bool unconfirmed,
-           Emit&& emit) {
+           uint32_t noteSession, Emit&& emit) {
     DaySummaryRow* row = nullptr;
     bool late = false;
     for (uint8_t i = 0; i < count; ++i) {
@@ -3647,6 +4850,7 @@ struct DaySummaryTable {
     if (pomodoroCompleted) ++row->pomodoros;
     if (extension) ++row->extensions;
     if (unconfirmed) ++row->unconfirmed;
+    row->addNoteSession(noteSession);
     ++row->timers;
     return late;
   }
@@ -3689,6 +4893,7 @@ struct DaySummaryShare {
   bool pomodoroCompleted;
   bool extension;
   bool unconfirmed;
+  uint32_t noteSession;  // The timer's session, if it has a note; else 0.
 };
 
 // How many late days one export can hold back. A late day comes from a timer
@@ -3752,7 +4957,7 @@ inline uint8_t buildDaySummary(DaySummaryWork<N, H>& work, Replay&& replay,
   int32_t newestDay = INT32_MIN;
   replay([&](const DaySummaryShare& s) {
     if (work.table.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
-                       s.extension, s.unconfirmed, discard)) {
+                       s.extension, s.unconfirmed, s.noteSession, discard)) {
       work.noteLate(s.day);
     }
     if (s.day > newestDay) newestDay = s.day;
@@ -3769,7 +4974,7 @@ inline uint8_t buildDaySummary(DaySummaryWork<N, H>& work, Replay&& replay,
         return;
       }
       work.held.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
-                    s.extension, s.unconfirmed, discard);
+                    s.extension, s.unconfirmed, s.noteSession, discard);
     });
     ++passes;
   }
@@ -3784,7 +4989,7 @@ inline uint8_t buildDaySummary(DaySummaryWork<N, H>& work, Replay&& replay,
     if (s.day > newestDay) newestDay = s.day;
     if (!work.isLate(s.day)) {
       work.table.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
-                     s.extension, s.unconfirmed, merged);
+                     s.extension, s.unconfirmed, s.noteSession, merged);
     }
     work.table.flushBefore(newestDay - 1, merged);
   });
