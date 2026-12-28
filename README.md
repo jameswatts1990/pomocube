@@ -71,8 +71,9 @@ address and nothing on the cube can give it to them before it has firmware:
   reminder, drawn from the firmware's own geometry and carrying the owner's own
   side names, colours and thresholds
 - WPA2 captive setup AP with automatic home-Wi-Fi failure recovery
-- Six-digit PIN login and up to four concurrent 30-day browser sessions, kept
-  across restarts
+- Six-digit PIN login, slowed after three wrong PINs, and up to four
+  concurrent 30-day browser sessions, kept across restarts, listed on Device
+  with a sign-out for each
 - A name of its own: `pomocube-xxxx.local` over mDNS and `POMO-CUBE-XXXX` as
   the setup network, where `xxxx` is the last four hex digits of the board's
   MAC; the same `pomocube-xxxx` is the DHCP client hostname, so the router can
@@ -693,7 +694,10 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   **Life support**, network/battery status, sleep, the **Wi-Fi password** and
   **Device PIN** on separate entries, About, and Restart. The two credentials
   read *Hidden* until the middle is tapped, so turning the ring past them does
-  not put a password on the glass; leaving the entry hides them again. Restart closes a
+  not put a password on the glass; leaving the entry hides them again, and so
+  do thirty seconds without a touch. The menu itself closes after a minute
+  without a touch, back to whatever it opened over, so a cube left with its
+  menu up on a shared desk does not keep it there. Restart closes a
   running session properly before it restarts. **Appearance** sits beside brightness
   because it answers the same question - how the glass should look in the room
   it is in - and a press toggles it, taking effect on that repaint. Its line
@@ -808,14 +812,25 @@ current setting.
   so a dead endpoint never holds up the loop. The cube keeps posting the
   current phase until one post is answered 2xx - every 30 seconds while it
   fails, and again once Wi-Fi returns or after a restart - and Device shows the
-  last attempt with a Send now button. HTTPS is not offered - it would need a
-  certificate store this device has no way to keep current.
+  last attempt with a Send now button. HTTPS is not offered yet. When it is,
+  certificates will come from the Mozilla root bundle compiled into each
+  firmware release (kept current by updating the firmware), never from
+  skipping verification; see item 16 in `USER_JOURNEY_REVIEW_2.md` for why it
+  waits for a board.
 - **`POST /control`** with `action=pause|resume|end` and the control token (as
   `token=` or an `X-Pomo-Token` header) drives the timer from a phone shortcut
-  or script. It answers 202 and the cube acts on its next loop pass, exactly as
-  the glass would: a pause with no running timer, or a resume with nothing
-  paused, is ignored. The control token is separate from the read-only focus
-  token, is shown on Device, and is replaced when the PIN is regenerated.
+  or script. It answers **202** only for a command the glass will carry out,
+  and the cube acts on its next loop pass. Otherwise it answers **409** with
+  `{"refused":…,"reason":…,"message":…}`: `menu-open` (someone is at the
+  cube), `asking` ("Still on?" or "End this session?" is on the glass and is
+  the owner's to answer), `starting`, `nothing-running`, `already-paused`,
+  `not-paused`, `moving`, `no-session` or `busy`. The clock glance and a
+  reminder do not refuse a command: they are put away, as picking the cube up
+  would. A refused command is never kept for later, and one that the glass
+  stops being able to carry out in the instant before it is applied is
+  dropped. The control token is separate from the read-only focus token, is
+  shown on Device, and is replaced by **Regenerate PIN and setup password**
+  but not by **New PIN only**.
 
 ## Life support breaks
 
@@ -1053,16 +1068,38 @@ dashboard survives a browser restart. The ring is kept in NVS (its own
 `pomosess` namespace, outside the settings schema), so a restart, a flat
 battery or a firmware update no longer signs every browser out. Only a SHA-256
 of each token is stored, salted with the device PIN, so the flash holds nothing
-a browser could present; a session signed in while the clock was set is also
-refused on the device once it is older than 30 days. A new PIN retires every
-stored session, and regenerating clears all four slots immediately.
-Regeneration happens in the browser only, on the Device page, and is confirmed
-by typing **REGENERATE** in full: replacing two credentials and signing out
-every browser is not something two presses on a screen anyone holding the cube
-can open should be able to do. The page then says where to read the new pair —
-**Device PIN** and **Wi-Fi password** in the cube's own menu — since the page
-that issues them is also the page that signs you out. **Sign out** on the Device page clears just the browser you are using. HTTP on the local network is not transport-encrypted; do not
-reuse an important password as the device PIN or setup password.
+a browser could present. A session is refused on the device once it is older
+than 30 days. One signed in before the clock was set is dated when the clock
+arrives, and one dated "later" than a clock that has since stepped backwards is
+re-dated to the present rather than expired or kept for ever. A new sign-in
+takes a free slot before it replaces anyone, and replaces the oldest when all
+four are taken. The table also records which PIN it was written under, so a
+factory reset or a repaired PIN leaves no stale table telling the glass a
+browser is signed in. A new PIN retires every stored session, and regenerating
+clears all four slots immediately.
+
+Three wrong PINs in a row are free; after that the cube waits before it checks
+another - two seconds, then four, doubling to five minutes - and while it waits
+it does not check the PIN at all, right or wrong, and the sign-in page says how
+long is left. A right PIN clears the count, and so does a day without a wrong
+one. The count is kept in memory, so a restart clears it, but a restart needs
+the cube in hand, and the PIN is in its menu anyway.
+
+**Signed-in browsers** on the Device page lists each one by browser and system
+("Chrome on Windows", taken from what the browser says it is), when it signed
+in, and when it was last seen since the cube restarted, with **Sign out** for
+any browser but the one you are using. Regeneration happens in the browser
+only, on the Device page, in two sizes. **New PIN only**, confirmed by typing
+**NEW PIN**, replaces the PIN and signs out every browser but keeps the setup
+password, the focus link and the control token, so the focus lock and phone
+shortcuts carry on. **Regenerate PIN and setup password**, confirmed by typing
+**REGENERATE** in full, replaces all four credentials. Neither is two presses
+on a screen anyone holding the cube can open. Both pages then say where to read
+what changed — **Device PIN** and **Wi-Fi password** in the cube's own menu —
+since the page that issues them is also the page that signs you out. **Sign
+out this browser** on the Device page clears just the browser you are using.
+HTTP on the local network is not transport-encrypted; do not reuse an
+important password as the device PIN or setup password.
 
 Each timer is appended when it closes, and its parent focus-session summary is
 appended when the session ends. Every line is flushed immediately and carries a

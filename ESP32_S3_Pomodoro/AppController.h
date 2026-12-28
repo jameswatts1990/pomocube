@@ -384,6 +384,10 @@ class AppController {
   // returns the index of the long break or BREAK_CHOICE_NONE.
   uint8_t breakChoiceMinutes(uint16_t out[4]) const;
   void applyRemoteCommand(uint32_t now);
+  RemoteGlass remoteGlass() const;
+  // P2 and A5: the menu lets go after a minute untouched, and hides a
+  // revealed credential after thirty seconds. See menuTimeoutAction().
+  void updateMenuTimeout(uint32_t now);
   void updateIdleGuard(uint32_t now);
   // answered: End was pressed. Unanswered, the record is marked unconfirmed.
   void closeIdleTimer(uint32_t now, bool answered);

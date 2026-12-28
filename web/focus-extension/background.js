@@ -28,6 +28,8 @@ const ALARM = 'pomo-focus-poll';
 // with the cube rather than up to a whole poll interval after it.
 const END_ALARM = 'pomo-focus-end';
 const NOTICE_ID = 'pomo-phase';
+// Its own notice, so a phase notice and "unreachable" never replace each other.
+const REACH_ID = 'pomo-reach';
 const FETCH_TIMEOUT_MS = 4000;
 
 // The last verdict, surfaced to the options/popup page and the toolbar badge so
@@ -83,6 +85,7 @@ async function pollOnce() {
       ? Boolean(data.timing && !data.paused)
       : Boolean(data.focus);
     await announcePhase(data, settings);
+    await noteReached(data);
     await scheduleEndAlarm(data);
     status = {
       state: shouldBlock ? 'blocking' : 'watching',
@@ -97,6 +100,7 @@ async function pollOnce() {
     // last rules in place rather than inventing a new verdict from no data.
     status = { state: 'unreachable', blocking: settings.failOpen ? false : status.blocking, at: Date.now(), activity: '', endsInSec: 0 };
     if (settings.failOpen) await applyBlocking(false, settings);
+    await announceUnreachable(settings);
   } finally {
     clearTimeout(timer);
   }
@@ -165,6 +169,35 @@ async function announcePhase(data, settings) {
   });
 }
 
+// N9: a cube that stops answering used to lift the block behind a "!" on the
+// badge, which nobody reads mid-task. The owner is told, once, in words - but
+// only when it costs them something: a session was open when the cube was last
+// heard from. A cube that drops off while idle has usually gone to sleep, and
+// saying so every evening would teach the owner to ignore the notice.
+async function noteReached(data) {
+  await chrome.storage.session.set({ lastReach: 'ok', lastActive: Boolean(data.active) });
+  chrome.notifications.clear(REACH_ID);
+}
+
+async function announceUnreachable(settings) {
+  const { lastReach, lastActive } =
+    await chrome.storage.session.get({ lastReach: null, lastActive: false });
+  await chrome.storage.session.set({ lastReach: 'unreachable' });
+  if (!settings.notify || lastReach !== 'ok' || !lastActive) return;
+  const message = settings.failOpen
+    ? 'Focus lock off: your blocked sites are open until the cube answers again. ' +
+      'Check it is on and on the same network.'
+    : 'Keeping the last block in place until the cube answers again. ' +
+      'Check it is on and on the same network.';
+  chrome.notifications.create(REACH_ID, {
+    type: 'basic',
+    iconUrl: 'icon128.png',
+    title: 'Cube unreachable',
+    message,
+    priority: 1,
+  });
+}
+
 async function scheduleEndAlarm(data) {
   await chrome.alarms.clear(END_ALARM);
   const ends = Number(data.endsInSec) || 0;
@@ -173,16 +206,32 @@ async function scheduleEndAlarm(data) {
   }
 }
 
+// The toolbar title is the sentence the badge abbreviates, for a hover.
+const TITLES = {
+  blocking: 'Pomo Cube: blocking',
+  watching: 'Pomo Cube: watching, no timer running',
+  unreachable: 'Pomo Cube: cube unreachable, focus lock off',
+  unreachableHeld: 'Pomo Cube: cube unreachable, keeping the last block',
+  badtoken: 'Pomo Cube: the cube refused this link',
+  unconfigured: 'Pomo Cube: no focus link yet',
+  idle: 'Pomo Cube focus lock',
+};
+
 function updateBadge() {
   const map = {
     blocking: { text: 'ON', colour: '#8d281e' },
     watching: { text: '', colour: '#525952' },
-    unreachable: { text: '!', colour: '#b54500' },
+    // OFF rather than "!": the badge says what the lock is doing, and an
+    // unreachable cube with fail-open has switched it off.
+    unreachable: { text: 'OFF', colour: '#b54500' },
+    unreachableHeld: { text: 'ON', colour: '#b54500' },
     badtoken: { text: '!', colour: '#b54500' },
     unconfigured: { text: '', colour: '#525952' },
     idle: { text: '', colour: '#525952' },
   };
-  const badge = map[status.state] || map.idle;
+  const key = status.state === 'unreachable' && status.blocking ? 'unreachableHeld' : status.state;
+  const badge = map[key] || map.idle;
+  chrome.action.setTitle({ title: TITLES[key] || TITLES.idle });
   // While blocking a countdown, the badge carries the minutes left instead of
   // ON: the same fact, plus the one the owner actually wants to know.
   let text = badge.text;

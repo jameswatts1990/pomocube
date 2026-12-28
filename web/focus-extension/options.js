@@ -44,18 +44,25 @@ function renderStatus(st) {
   const table = {
     blocking: ['blocking', 'Blocking now.'],
     watching: ['watching', 'Watching — no timer running.'],
-    unreachable: ['warn', "Can't reach the cube."],
+    // Said in full: whether the lock is still doing anything is the whole
+    // question when the cube goes quiet (N9).
+    unreachable: ['warn', "Cube unreachable. Focus lock off: blocked sites are open until it answers."],
+    unreachableHeld: ['warn', "Cube unreachable. Keeping the last block until it answers."],
     badtoken: ['warn', 'The cube refused this link. Copy a fresh one from the dashboard.'],
     unconfigured: ['', 'No focus link yet.'],
     idle: ['', 'Idle.'],
   };
-  const [cls, label] = table[st.state] || table.idle;
+  const key = st.state === 'unreachable' && st.blocking ? 'unreachableHeld' : st.state;
+  const [cls, label] = table[key] || table.idle;
   if (cls) dot.classList.add(cls);
   text.textContent = label;
   let d = '';
   if (st.state === 'blocking' || st.state === 'watching') {
     if (st.activity) d = 'Cube: ' + st.activity;
     if (st.endsInSec > 0) d += (d ? ' · ' : 'Cube: ') + Math.ceil(st.endsInSec / 60) + ' min left';
+  }
+  if (st.state === 'unreachable') {
+    d = 'Check the cube is on and on the same network as this computer. A cube with no session open may simply be asleep.';
   }
   if (st.at) d += (d ? '  ·  ' : '') + 'checked ' + new Date(st.at).toLocaleTimeString();
   detail.textContent = d;

@@ -748,6 +748,16 @@ void ConfigStore::generatePassword(char* output, size_t chars) {
   output[chars] = '\0';
 }
 
+void ConfigStore::regeneratePin() {
+  // Never the PIN it replaces: a new PIN that happened to equal the old one
+  // would leave every browser the owner meant to sign out still signed in.
+  char previous[sizeof(config_.devicePin)];
+  memcpy(previous, config_.devicePin, sizeof(previous));
+  do {
+    generateDigits(config_.devicePin, 6);
+  } while (strcmp(previous, config_.devicePin) == 0);
+}
+
 void ConfigStore::regenerateSecurity() {
   generateDigits(config_.devicePin, 6);
   generatePassword(config_.setupPassword, 12);

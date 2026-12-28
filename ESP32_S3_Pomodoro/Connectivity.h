@@ -8,6 +8,7 @@
 
 #include "BoardHardware.h"
 #include "ConfigStore.h"
+#include "CoreLogic.h"
 #include "HistoryStore.h"
 
 // What the glass is doing right now, pushed from AppController so the dashboard
@@ -16,7 +17,8 @@
 // What a phone shortcut or script asked for through /control. Held here and
 // taken by AppController on its next pass, so the web server never reaches into
 // the state machine from inside a request.
-enum class RemoteCommand : uint8_t { None, Pause, Resume, End };
+// The verbs and the verdict that judges them live in CoreLogic.h, host-tested.
+using RemoteCommand = RemoteVerb;
 
 struct LiveTimer {
   bool sessionActive = false;
@@ -122,6 +124,10 @@ class Connectivity {
     remoteCommand_ = RemoteCommand::None;
     return command;
   }
+  // What the glass could do with a remote verb, as of AppController's last
+  // pass. /control answers 409 from this rather than queueing a command the
+  // glass would then ignore - see remoteVerdict().
+  void setRemoteGlass(const RemoteGlass& glass) { remoteGlass_ = glass; }
   // Offline mode: the owner has switched the radio off from the cube's menu.
   bool radioOff() const { return radioOff_; }
   // The home network has been gone for longer than the recovery window, and
@@ -169,16 +175,31 @@ class Connectivity {
   struct StoredSession {
     uint8_t hash[32];
     // Epoch seconds at sign-in, or 0 if the clock was not yet set. A session
-    // with a known age is refused once it outlives the cookie's own Max-Age.
+    // with a known age is refused once it outlives the cookie's own Max-Age;
+    // an undated one is dated when the clock arrives (sessionRedated()).
     uint32_t issued;
     uint8_t used;
     uint8_t reserved[3];
   };
-  struct SessionTable {
+  // Layout 1, read once to carry an upgrading cube's browsers across.
+  struct SessionTableV1 {
     uint8_t version;
     uint8_t next;
     uint8_t reserved[2];
     StoredSession slots[SESSION_SLOTS];
+  };
+  // Layout 2 adds which browser each slot is, for the Device page's list,
+  // and a tag of the PIN the hashes were made with. A table whose tag does not
+  // match the PIN in force is dead - every hash in it was salted with another
+  // PIN - so it no longer tells onboarding that a browser is signed in. That
+  // is what a factory reset used to leave behind (stress test 5).
+  struct SessionTable {
+    uint8_t version;
+    uint8_t next;
+    uint8_t reserved[2];
+    uint8_t pinTag[8];
+    StoredSession slots[SESSION_SLOTS];
+    char labels[SESSION_SLOTS][BROWSER_LABEL_SIZE];
   };
 
   String setupSsid_;
@@ -195,8 +216,21 @@ class Connectivity {
   void loadSessions();
   void saveSessions();
   void hashSession(const String& token, uint8_t out[32]) const;
+  void computePinTag(uint8_t out[8]) const;
   // The slot holding any sid= value in the request's cookie, or -1.
   int8_t matchSession(const String& cookie) const;
+  // Once the clock is set: dates sessions issued without one, and re-dates
+  // any the clock has since stepped behind. Checked once a second.
+  void dateSessions();
+  uint32_t sessionsDatedAt_ = 0;
+  // Since boot only, in the sketch loop's clock: written on each match, which
+  // is too often for flash. 0 means not seen since the restart.
+  uint32_t sessionSeenAt_[SESSION_SLOTS] = {0};
+  // Failed PINs, for the back-off (pinBackoffMs()). RAM only: a restart needs
+  // the cube in hand, and whoever has that can read the PIN off the menu.
+  uint16_t pinFailures_ = 0;
+  uint32_t pinLastFailureAt_ = 0;
+  RemoteGlass remoteGlass_{};
   bool browserSignedIn_ = false;
   // Latched by requireLogin(), which is the one funnel every unauthenticated
   // route passes through, so it records the PIN form reaching a browser rather
@@ -322,7 +356,8 @@ class Connectivity {
   // a page - but a tab polling every twenty seconds would hold the cube awake
   // for as long as it stayed open, silently disabling the sleep setting.
   bool authenticated(bool countsAsActivity = true);
-  void requireLogin(bool invalidPin = false);
+  // waitMs: the PIN back-off is running, and the form says for how long.
+  void requireLogin(bool invalidPin = false, uint32_t waitMs = 0);
   void handleLogin();
   void handleCaptiveProbe();
   void handleSetup();
@@ -392,6 +427,11 @@ class Connectivity {
   void handleOrientation();
   void noteCalibrationPrompt(uint8_t side);
   void handleRegenerateSecurity();
+  // A new PIN alone: every browser signed out, the setup password and both
+  // tokens kept, so the focus lock and phone shortcuts carry on.
+  void handleRegeneratePin();
+  void handleRevokeSession();
+  void signOutEveryBrowser();
   void handleLive();
   void handleFocusJson();
   void handleNetworkCheck();

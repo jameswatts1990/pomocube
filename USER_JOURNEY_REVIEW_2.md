@@ -502,19 +502,19 @@ yet compiled or run on a board),
 | 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | done |
 | 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | done |
 | 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | partial |
-| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. Not done here: the menu timeout, which is batch E's (item 9); A6 (target size) and A8 (break vs side 1) were not changed. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | partial |
-| 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | todo |
+| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. The menu timeout came with batch E (item 9). Not done: A6 (target size) and A8 (break vs side 1) were not changed. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | partial |
+| 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | done |
 | 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | done |
 | 11 | **Gentle start.** A side setting that starts at 10 minutes and offers +10 instead of a break. | feature | 0 | 1 | 0 | 3 | 0 | M | L | D | done |
 | 12 | **Storage honesty.** The storage mark offers "export now" and the date of the last export. After a trim, the menu says how far back history goes. Fixes D12, D13. | fix | 1 | 1 | 2 | 1 | 1 | S | L | B | done |
 | 13 | **Battery honesty.** Say why a session closed. Refuse a new session at critical. Make the sag reseed load-aware. Fixes B1 and the ageing-cell risk. | fix | 1 | 1 | 1 | 1 | 1 | S | M | D | done |
 | 14 | **History off the render path.** A small daily summary index, so standby and the dashboard do not scan the whole store. Measure first. | feature | 1 | 1 | 1 | 1 | 1 | M | M | B | partial |
 | 15 | **Unique cube names.** `POMO-CUBE-XXXX` and `pomocube-xxxx.local`, keeping the old name as an alias for one release. Fixes N5. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | done |
-| 16 | **HTTPS webhook with a shared secret**, so Slack, Teams and cloud automations work without a relay. | feature | 2 | 0 | 0 | 0 | 2 | L | M | E | todo |
+| 16 | **HTTPS webhook with a shared secret**, so Slack, Teams and cloud automations work without a relay. Certificates decided, build deferred: see the batch E notes. | feature | 2 | 0 | 0 | 0 | 2 | L | M | E | todo |
 | 17 | **Night-owl days.** Split a timer's minutes across midnight for today and the streak. Keep past days where they fell when the owner changes time zone, by storing the offset with each record. Fixes D11 and the re-bucketing gap. | feature | 0 | 2 | 1 | 1 | 0 | M | M | B | done |
 | 18 | **A cube for a desk, not a person.** Per-person profiles on one cube for households and hot desks. Fixes P4. | direction | 0 | 1 | 0 | 0 | 2 | L | H | — | todo |
 | 19 | **Presence as a product.** A "do not disturb" face meant to be read by others: full-field colour, large text, always bright while running, as a busy-light [S22]. Depends on where the glass faces on a desk, which needs a board. | direction | 1 | 0 | 0 | 0 | 3 | M | M | — | todo |
-| 20 | **Automation that tells the truth.** `/control` answers 409 with a reason when the glass cannot act on a command (menu open, reminder, prompt, nothing running) instead of 202, and keeps no stale command queued. The extension says "cube unreachable, focus lock off" in its popup and notification rather than a "!" badge only. Fixes W5, N9. | fix | 2 | 1 | 1 | 1 | 2 | S | L | E | todo |
+| 20 | **Automation that tells the truth.** `/control` answers 409 with a reason when the glass cannot act on a command (menu open, reminder, prompt, nothing running) instead of 202, and keeps no stale command queued. The extension says "cube unreachable, focus lock off" in its popup and notification rather than a "!" badge only. Fixes W5, N9. | fix | 2 | 1 | 1 | 1 | 2 | S | L | E | done |
 | 21 | **Record once.** If the checkpoint write after a finish fails, retry it before the next loop pass, and at boot skip a recovered timer whose start and side match the newest record. Fixes D9. | fix | 1 | 1 | 1 | 1 | 1 | S | M | B | done |
 
 ### Batches, by the files they touch
@@ -824,26 +824,118 @@ board. Settings schema 15.
   `PRODUCT_GUIDELINES.md` and `DESIGN.md` were edited in place in the main
   checkout (local-only).
 
-**Merged.** Batches A, B and C are on `main`. B and C met only in
+**Batch E, as built (branch `claude/nostalgic-hodgkin-f372ef`, from `main`
+at 4efd807).** Not compiled (no Arduino CLI on this machine) and not run on a
+board.
+- *Item 20.* `remoteVerdict()` in `CoreLogic.h` (host-tested) judges a verb
+  against a `RemoteGlass`: the menu open, a question on the glass ("Still on?",
+  "End this session?"), and what the timer underneath is doing (none,
+  starting, running, paused, moving, finished). The glance and a reminder are
+  looked through, as before for pause; a dimmed paused timer counts as that
+  timer and is woken. `AppController::applyRemoteCommand()` publishes the
+  glass to `Connectivity::setRemoteGlass()` at the end of every pass,
+  `handleControl()` answers 409 `{"refused","reason","message"}` from it
+  (or `busy` when a command is already waiting in the slot), and
+  `applyRemoteCommand()` judges again before acting and drops a command that
+  no longer holds - so nothing stays queued. Changes on purpose: End is now
+  refused while the menu is open or a question stands (it used to act), and a
+  pause of a timer not yet established reads `starting` rather than a silent
+  no-op. The extension records whether a session was open when the cube was
+  last heard from (`storage.session`) and, on the first failed poll after that,
+  raises a "Cube unreachable" notice saying whether the lock is off
+  (fail-open) or holding; the popup says the same in words, the badge reads
+  OFF and the toolbar title carries the sentence. An unreachable cube with no
+  session open is not announced: it has usually gone to sleep. Gated by the
+  existing notify setting, whose label now says so. Extension 0.3.0.
+- *Item 9.* `pinBackoffMs()`/`pinWaitRemainingMs()`/`pinFailuresAfterQuiet()`
+  (host-tested): three free tries, then 2 s doubling to 5 min, forgotten after
+  a day; during a wait no PIN is checked, and the form and `Retry-After` say
+  how long. The PIN is compared in constant time (`pinEquals()`). Menu:
+  `menuTimeoutAction()` hides a revealed credential after 30 s untouched and
+  closes the menu after 60 s, back to `menuReturnState_`
+  (`AppController::updateMenuTimeout()`, called from `updatePower()` just
+  before its early return). Sessions: table layout 2 in `pomosess` adds a
+  `browserLabel()` per slot and a tag of the PIN (SHA-256 of `pomosess:` and
+  the PIN, first 8 bytes); a table under another PIN is dropped at load, so a
+  factory reset no longer leaves a "signed-in" browser. A layout-1 table is
+  carried over only if setup is complete. `sessionAge()`/`sessionRedated()`
+  (host-tested): undated sessions and sessions ahead of a stepped-back clock
+  are accepted and re-dated by `Connectivity::dateSessions()` once a second;
+  no wrap. `chooseSessionSlot()` (host-tested): free slot first, then oldest.
+  Device page: **Signed-in browsers** (label, signed in, last seen since the
+  restart, held in RAM) with `POST /sessions/revoke` per other browser, and
+  **New PIN only** (`POST /security/new-pin`, typed NEW PIN,
+  `ConfigStore::regeneratePin()`), which keeps the setup password and both
+  tokens. `User-Agent` is now a collected header. No settings schema change.
+- *Batch C's leftover.* The extension's options page and README use the
+  cube's own `pomocube-xxxx.local` and explain the alias's one release; the
+  README documents the 409 answers.
+- *Item 16, deferred with the certificate question decided.* Certificates:
+  the Mozilla root bundle ESP-IDF compiles into the firmware
+  (`esp_crt_bundle_attach`, CONFIG_MBEDTLS_CERTIFICATE_BUNDLE), kept current by
+  firmware updates; never `setInsecure()`, and no owner-supplied pins (an owner
+  cannot be asked to rotate a leaf certificate). The shared secret: an
+  HMAC-SHA256 of the body in an `X-Pomo-Signature` header with a timestamp,
+  for the plain-`http://` webhook too. Why not built now: (a) whether Arduino
+  core 3.3.11's prebuilt libraries carry the bundle, and which
+  `NetworkClientSecure` call attaches it, has to be settled by compiling, which
+  this machine cannot; (b) a TLS handshake wants roughly 40-50 KB of heap on
+  the webhook task while pages stream, which needs measuring on a board first;
+  (c) Slack's incoming webhooks need a `text` field and Teams' workflows their
+  own shape, so "works with Slack" also means a payload-format choice, which is
+  a product decision; (d) the secret needs a settings field, and batch D took
+  schema 15 - take 16 when building this. Order: compile and measure (a, b),
+  then the signature on `http://`, then HTTPS.
+- *Functions touched in `AppController.cpp`* (for the merge with batch D):
+  `applyRemoteCommand()` rewritten, `remoteGlass()` and `updateMenuTimeout()`
+  added beside it and beside `updatePower()`, and one call added in
+  `updatePower()` just above the "Everything below is about leaving the
+  current screen" comment. Nothing else. `AppController.h` gains the two
+  declarations after `applyRemoteCommand`. `ConfigStore.cpp/.h` gain
+  `regeneratePin()` only.
+- *Connectivity.cpp, for the merge with batch D:* `KEPT_HEADERS`, `loop()`
+  (the dating tick after the radio policy), the session functions near
+  `loadSessions()`, `authenticated()`, `requireLogin()`, `handleLogin()`,
+  `handleControl()`, `handleLogout()`, `regenerateSecurity()`, new handlers
+  after `handleRegenerateSecurity()`, `configureRoutes()`, the stylesheet
+  (`.browsers` after `.cube-list`), `handleStatus()` (control-token and
+  focus-link copy, the security and browsers sections at the end), and three
+  `/help` strings (the menu screen caption, "The menu" article, the focus-link
+  articles). Batch D edited `helpScreens` and `handleHelp` facts too.
+- *Needs a board.* Compile first; the new code is ordinary Arduino and
+  mbedTLS calls already used elsewhere in the file. Then: a 409 from each
+  refusal (menu, "Still on?", moving, dimmed pause then resume); the menu's
+  30 s and 60 s; the back-off with a wrong PIN four times; the browsers list on
+  a phone and a laptop, revoking one; NEW PIN keeping the focus lock working;
+  upgrading a cube with a layout-1 table keeps its browsers; the help page's
+  heap with the longer copy; the extension's notice by unplugging the cube
+  mid-session.
+- *Verification.* The new host tests failed to compile before the code and
+  pass after; `release_metadata_test.py`, `check_layout.py`, `check_theme.py`,
+  `check_web_shell.py`, `check_partitions.py` and `verify_gfxfont.py` pass;
+  `node --check` passes on the extension's scripts. `PRODUCT_GUIDELINES.md`
+  was edited in place in the main checkout (local-only file).
+
+**Merged.** Batches A to E are on `main`. B and C met only in
 `CoreLogic.h`, `tests/core_logic_test.cpp` and this file, where each added
-its own block at the same place; both blocks were kept. The host tests and
-the script suite pass on the merge. None of it has been compiled.
+its own block at the same place; both blocks were kept. E met D in the same
+three files and in `AppController.cpp` (D's `closeEmptyTurnSession()` and E's
+`remoteGlass()` were added at the same place; both kept) and in the `/help`
+menu caption, which now says both that Close or a hold leaves and that a
+minute untouched closes the menu. E's menu timeout sits beside D's Close
+pill, and item 8's row now credits it to E. The host tests and the script
+suite pass on each merge. None of it has been compiled.
 
 **Next, in order.**
 1. Compile `main` with the FQBN and flags in `.github/workflows/verify.yml`,
-   then run the three batches' "needs a board" lists. Of everything merged,
+   then run the five batches' "needs a board" lists. Of everything merged,
    the mDNS alias call from batch C is the line most likely not to compile.
-2. Batch D (items 6, 8, 11 and 13) and batch E (items 9, 16 and 20) can run
-   in parallel. They share only `AppController.cpp`, and in different
-   functions: D takes turn-to-start, the break selector, render functions,
-   the battery guard and the menu's look; E takes `applyRemoteCommand` and the
-   menu timeout. Whichever lands second merges carefully around `updatePower`
-   and the menu.
-3. Left over from A to C: the daily
-   index (item 14, after the scan has been timed on a board); the installer
-   URL placeholder (item 7, needs the GitHub Pages address); the extension
-   copy that still names `pomocube.local` (do it in batch E); and a version
-   bump for the release that ships all of this.
+2. Left over: the daily index (item 14, after the scan has been timed on a
+   board); the installer URL placeholder (item 7, needs the GitHub Pages
+   address); A6 and A8 (item 8); item 16, which waits on a compile and a heap
+   measurement (see the batch E notes); and a version bump for the release
+   that ships all of this, which also starts the `pomocube.local` alias's one
+   release.
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,

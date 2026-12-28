@@ -11,6 +11,8 @@ class ConfigStore {
   bool save();
   void factoryDefaults();
   void regenerateSecurity();
+  // The PIN alone. See Connectivity::handleRegeneratePin().
+  void regeneratePin();
   bool isSetupComplete() const { return setupComplete_; }
   bool markSetupComplete();
   uint8_t calibrationMask() const { return calibrationMask_; }

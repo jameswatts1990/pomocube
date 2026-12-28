@@ -1162,33 +1162,91 @@ void AppController::closeEmptyTurnSession(uint32_t now) {
   standbyRestSide_ = baseline;
 }
 
-// /control's three verbs, answered exactly as the glass would answer them: a
-// pause collapses any face standing over the timer first, the way picking the
-// cube up does, and a command with nothing to act on is ignored rather than
-// queued for a timer that does not exist yet.
-void AppController::applyRemoteCommand(uint32_t now) {
-  const RemoteCommand command = connectivity_->takeRemoteCommand();
-  switch (command) {
-    case RemoteCommand::None:
-      return;
-    case RemoteCommand::Pause:
-      if (state_ == DeviceState::DeviceMenu) return;
-      if (standingOverTimer()) state_ = effectiveState();
-      if (state_ == DeviceState::ActivePomodoro ||
-          state_ == DeviceState::ActiveOpenEndedTimer ||
-          state_ == DeviceState::ActiveBreak) {
-        pauseSession();
-      }
+// What a remote verb would find on the glass, for remoteVerdict(). The glance
+// and a reminder are looked through; the menu and the two questions are not.
+// A dimmed paused timer is still that timer: the dim is brightness, and a
+// verb wakes it the way a touch does.
+RemoteGlass AppController::remoteGlass() const {
+  RemoteGlass glass;
+  glass.menuOpen = state_ == DeviceState::DeviceMenu;
+  glass.asking = state_ == DeviceState::EndSessionConfirmation ||
+                 state_ == DeviceState::IdleGuardPrompt;
+  glass.sessionActive = focusSessionActive_;
+  DeviceState under = effectiveState();
+  if (state_ == DeviceState::DimStandby && focusSessionActive_) {
+    under = dimReturnState_;
+  }
+  switch (under) {
+    case DeviceState::ProvisionalActivity:
+      glass.timer = RemoteTimer::Starting;
       break;
-    case RemoteCommand::Resume:
-      if (state_ == DeviceState::ManualPaused) resumeSession();
+    case DeviceState::ActivePomodoro:
+    case DeviceState::ActiveOpenEndedTimer:
+    case DeviceState::ActiveBreak:
+      // pauseSession() holds only an established timer; until then a pause
+      // would be accepted and do nothing, which is the lie this replaces.
+      glass.timer = session_.valid && session_.established ? RemoteTimer::Running
+                                                           : RemoteTimer::Starting;
       break;
-    case RemoteCommand::End:
-      if (focusSessionActive_) endFocusSession(now);
+    case DeviceState::ManualPaused:
+      glass.timer = RemoteTimer::Paused;
+      break;
+    case DeviceState::MovingPaused:
+      glass.timer = RemoteTimer::Moving;
+      break;
+    case DeviceState::TimerEnded:
+    case DeviceState::PomodoroComplete:
+    case DeviceState::BreakComplete:
+    case DeviceState::BreakDurationSelection:
+      glass.timer = RemoteTimer::Finished;
+      break;
+    default:
+      glass.timer = RemoteTimer::None;
       break;
   }
-  lastInteractionAt_ = now;
-  redraw_ = true;
+  return glass;
+}
+
+// /control's three verbs, answered exactly as the glass would answer them. The
+// request was already judged by remoteVerdict() against the glass as the last
+// pass left it, and answered 409 if the glass could not act; it is judged
+// again here because a touch earlier in this pass may have changed the glass
+// since. A verdict that no longer holds drops the command - nothing waits in
+// the slot for a timer that does not exist yet. Accepted, a pause or resume
+// collapses any face the verb looks through first, the way picking the cube
+// up does.
+void AppController::applyRemoteCommand(uint32_t now) {
+  const RemoteCommand command = connectivity_->takeRemoteCommand();
+  if (command != RemoteCommand::None) {
+    const RemoteVerdict verdict = remoteVerdict(command, remoteGlass());
+    if (verdict != RemoteVerdict::Accept) {
+      Serial.printf("[control] dropped: %s\n", remoteVerdictCode(verdict));
+    } else {
+      if (state_ == DeviceState::DimStandby && focusSessionActive_) {
+        changeState(dimReturnState_);
+      }
+      if (command != RemoteCommand::End && standingOverTimer()) {
+        state_ = effectiveState();
+      }
+      switch (command) {
+        case RemoteCommand::Pause:
+          pauseSession();
+          break;
+        case RemoteCommand::Resume:
+          resumeSession();
+          break;
+        case RemoteCommand::End:
+          endFocusSession(now);
+          break;
+        default:
+          break;
+      }
+      lastInteractionAt_ = now;
+      redraw_ = true;
+    }
+  }
+  // Described after acting, for the next request's answer.
+  connectivity_->setRemoteGlass(remoteGlass());
 }
 
 bool AppController::longBreakOwed() const {
@@ -2539,6 +2597,10 @@ void AppController::updatePower(uint32_t now) {
       connectivity_->radioListening(), hardware_->busy(),
       now - lastInteractionAt_, now - connectivity_->lastRequestAt()));
 
+  // The menu is the exception among those three: it used to stand until a long
+  // press, and a credential revealed from it stood with it (P2).
+  updateMenuTimeout(now);
+
   // Everything below is about leaving the current screen, which a running timer
   // and the three screens an owner is actively working through never do. The
   // brightness above is deliberately outside this guard: dimming is the one
@@ -2572,6 +2634,27 @@ void AppController::updatePower(uint32_t now) {
       changeState(DeviceState::DimStandby);
       lastInteractionAt_ = now;
     }
+  }
+}
+
+// Before updatePower()'s early return, which holds every other screen while
+// the menu is up. A close goes back to the screen the menu opened over, as the
+// long press does; a timer behind it has been running all along.
+void AppController::updateMenuTimeout(uint32_t now) {
+  if (state_ != DeviceState::DeviceMenu) return;
+  switch (menuTimeoutAction(now - lastInteractionAt_, menuRevealedItem_ != 0xFF)) {
+    case MenuTimeout::None:
+      return;
+    case MenuTimeout::HideCredential:
+      menuRevealedItem_ = 0xFF;
+      redraw_ = true;
+      return;
+    case MenuTimeout::Close:
+      menuRevealedItem_ = 0xFF;
+      menuArmedItem_ = 0xFF;
+      menuMessage_ = "";
+      changeState(menuReturnState_);
+      return;
   }
 }
 
