@@ -422,6 +422,15 @@ class Connectivity {
   String helpScreens() const;
   // The hand-over figure's sentence, which quotes the owner's switch wait.
   String handedOverText() const;
+  // The two kinds of side, drawn the way helpScreens() draws a running timer,
+  // for the setup step where each side is told which it is.
+  String setupTimerKinds() const;
+  // Setup's opening figure: the cube with its four sides lighting in turn,
+  // each naming the owner's activity on the glass.
+  String setupWelcome() const;
+  // Setup's reminders: the notice shown over a running timer, then the three
+  // product reminders with their switches and intervals.
+  String setupReminders() const;
   String helpLifeSupport() const;
   void handleCalibration();
   void handleOrientation();

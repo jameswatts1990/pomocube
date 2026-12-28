@@ -1719,6 +1719,58 @@ static const char STYLESHEET[] =
          ".screen svg{width:100%;max-width:158px;height:auto;margin:0 auto 12px;display:block;border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}"
          ".screen b{display:block;color:var(--ink);font-size:.9rem;font-weight:800;letter-spacing:-.025em;text-transform:none}"
          ".screen p{margin:5px 0 0;color:var(--muted);font-size:.77rem;line-height:1.4}"
+         // Setup's two kinds of side. Two columns at every width, so the pair
+         // reads as a comparison rather than as the first two of help's four.
+         ".kinds-intro{margin:0}.screen-grid.kinds{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:480px;margin:10px 0 22px}.kinds .screen{padding:12px 10px 14px}"
+         // Setup's forms carry no card of their own. Their contents already
+         // have one - side cards, choice rows, fields - and on a phone the
+         // extra frame cost 40 px of every row, or boxed a lone button.
+         // Scoped to setup: Settings keeps its cards and the corner chip.
+         ".setup form{padding:0;border:0;background:none;box-shadow:none}.setup-sides .activity-card{padding:24px 18px 18px}"
+         ".side-head{display:flex;align-items:center;gap:12px}.setup-sides .side-chip{position:static;flex:none}"
+         ".side-title{flex:1;min-width:0}.side-title h2{margin:0;font-size:1.15rem}.side-title span{display:block;font-size:.8rem;line-height:1.3}"
+         ".side-switch{flex:none;margin:0;gap:10px;font-size:.85rem}"
+         ".minutes-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
+         // A timer has no minutes to set, so they give way to a line saying so.
+         ".pomo-off{display:none;margin:14px 0 0;font-size:.85rem}.activity-card:has(input[name^=pomo]:not(:checked)) .pomo-only{display:none}.activity-card:has(input[name^=pomo]:not(:checked)) .pomo-off{display:block}"
+         // Setup's spacing, set once. Notes under a field or a group, the gap
+         // above the step's button, and the boxes the steps stack, so no line
+         // of text sits hard against the edge of the box above it.
+         ".setup form p.muted,.setup .choice p.muted{margin:12px 0 0}.setup form>button{margin-top:28px}.setup form>button.link-button,.setup .cal-skip button{margin-top:0}.setup .error{margin:0 0 18px}"
+         ".setup .grid{margin:18px 0}.setup .actions{margin:22px 0 0}.setup .cal-live{margin:0 0 12px}.setup .cal-mirror{margin:10px 0 18px}"
+         ".setup-h2{margin:30px 0 4px;font-size:1.15rem}.setup .choice{margin:30px 0 0}.setup .choice legend{margin-bottom:2px;color:var(--ink);font-size:1.15rem;font-weight:800;letter-spacing:-.03em}"
+         // Step 4's reminders. The figure and its caption share one card; the
+         // reminders are the side cards' kin - a colour stripe, the switch top
+         // right - standing upright, three across from 720 px. Switched off,
+         // a card greys its icon and quietens its interval.
+         ".rem-intro{display:grid;grid-template-columns:112px minmax(0,1fr);gap:18px;align-items:center;margin:12px 0;padding:16px}"
+         ".rem-intro svg{display:block;width:100%;height:auto;border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}.rem-intro p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.45}"
+         ".reminders{display:grid;gap:12px}.reminder-card{position:relative;margin:0;padding:22px 16px 16px;overflow:hidden}"
+         ".reminder-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--mint))}"
+         ".rem-icon{flex:none;width:38px;height:auto;transition:filter .2s,opacity .2s}"
+         // A phone gets the side card's row - icon, name, switch - with the
+         // interval under it; .rem-top dissolves into the grid to allow it.
+         ".reminder-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;column-gap:12px;align-items:center}.rem-top{display:contents}"
+         ".rem-icon{grid-column:1;grid-row:1/3}.reminder-card .side-switch{grid-column:3;grid-row:1/3}"
+         ".reminder-card h2{grid-column:2;grid-row:1;align-self:end;margin:0 0 2px;font-size:1.05rem}"
+         ".setup form .reminder-card>p.muted{grid-column:2;grid-row:2;align-self:start;margin:0;font-size:.8rem;line-height:1.35}"
+         ".every{grid-column:1/-1;grid-row:3;display:flex;align-items:center;gap:8px;margin:0;padding-top:14px;color:var(--muted);font-size:.85rem;font-weight:700;letter-spacing:0}.every input{flex:none;width:68px;min-height:42px;padding:8px;text-align:center;font-weight:800}"
+         ".reminder-card:has(input[role=switch]:not(:checked)) .rem-icon{filter:grayscale(1);opacity:.45}.reminder-card:has(input[role=switch]:not(:checked)) .every{opacity:.55}"
+         "@media(min-width:720px){.reminders{grid-template-columns:repeat(3,minmax(0,1fr))}.rem-intro{max-width:520px}"
+         ".reminder-card{display:flex;flex-direction:column;align-items:stretch;padding-top:24px}.rem-top{display:flex;align-items:center;justify-content:space-between}"
+         ".reminder-card h2{margin:14px 0 3px}.reminder-card h2,.setup form .reminder-card>p.muted{align-self:auto}.every{margin-top:auto;padding-top:16px}}"
+         "@media(prefers-reduced-motion:reduce){.rem-icon{transition:none}}.setup .cal-restart{margin:14px 0 8px}"
+         // Step 1's cube: each wall lit in turn for two of eight seconds, the
+         // glass naming its activity while it is. Negative delays start the
+         // later walls mid-cycle, so the first frame already has one lit.
+         ".welcome{max-width:230px;margin:4px auto 30px}.welcome svg{display:block;width:100%;height:auto;font-family:inherit}"
+         "@keyframes wl{0%,22%{opacity:1}28%,94%{opacity:.25}100%{opacity:1}}@keyframes wg{0%,22%{opacity:1}26%,96%{opacity:0}100%{opacity:1}}"
+         ".wl{animation:wl 8s ease-in-out infinite both}.wg{opacity:0;animation:wg 8s ease-in-out infinite both}"
+         ".wl1,.wg1{animation-delay:-6s}.wl2,.wg2{animation-delay:-4s}.wl3,.wg3{animation-delay:-2s}"
+         "@media(prefers-reduced-motion:reduce){.wl,.wg{animation:none}.wg0{opacity:1}}"
+         // Every setup step ends in one action, and on a phone it is the width
+         // of the thumb's reach rather than of its label.
+         "@media(max-width:719px){.setup form>button:not(.link-button),.setup .button{width:100%}.setup-keep{grid-template-columns:1fr}}"
          // The four reminders, each on its own ground carrying its own icon -
          // the same pairing the glass shows, so the orange screen that arrives
          // mid-timer is one the owner has already seen here.
@@ -1952,7 +2004,7 @@ String Connectivity::timezoneField(const String& label, const char* current,
   const String saved = current ? current : "";
   bool matched = false;
   String options;
-  options.reserve(suggest ? 5200 : 2800);
+  options.reserve(suggest ? 6400 : 3600);
   for (const TimezoneChoice& choice : TIMEZONE_CHOICES) {
     const bool selected = saved == choice.posix;
     matched = matched || selected;
@@ -1996,8 +2048,8 @@ String Connectivity::timezoneField(const String& label, const char* current,
            "maxlength='64' name='customTimezone' autocomplete='off' value='";
   field += htmlEscape(saved);
   field += "'></label></div>"
-           "<p class='muted'>Daylight saving is handled for you—the clock "
-           "moves itself in spring and autumn.</p>"
+           "<p class='muted'>The clock changes for daylight saving on its "
+           "own.</p>"
            "<script>(function(){const list=document.getElementById('timezone-choice');"
            "const wrap=document.getElementById('timezone-custom');"
            "const posix=document.getElementById('timezone-posix');"
@@ -2343,9 +2395,11 @@ struct ChoiceOption {
 // only this row moved would otherwise be overruled by the very values it was
 // meant to replace. handleSaveConfig() compares the two and knows which control
 // the owner actually touched. No script, and right with script blocked.
+// values, when given, is the preset index each row posts - setup offers a
+// subset of a preset list, and the save path indexes the full one.
 static String choiceGroup(const char* legend, const char* field, uint8_t chosen,
                           const ChoiceOption* options, uint8_t count,
-                          const char* note) {
+                          const char* note, const uint8_t* values = nullptr) {
   String out = "<fieldset class='choice'><legend>";
   out += legend;
   out += "</legend><input type='hidden' name='";
@@ -2356,10 +2410,11 @@ static String choiceGroup(const char* legend, const char* field, uint8_t chosen,
   for (uint8_t index = 0; index < count; ++index) {
     out += "<label><input type='radio' name='";
     out += field;
+    const uint8_t value = values ? values[index] : index;
     out += "' value='";
-    out += String(index);
+    out += String(value);
     out += "'";
-    if (chosen == index) out += " checked";
+    if (chosen == value) out += " checked";
     out += "><b>";
     out += options[index].name;
     out += "</b><span>";
@@ -2375,9 +2430,12 @@ static String choiceGroup(const char* legend, const char* field, uint8_t chosen,
     out += "<p class='muted'><b>Custom.</b> Your own values, set under Advanced. "
            "Choosing one of the above replaces them.</p>";
   }
-  out += "<p class='muted'>";
-  out += note;
-  out += "</p></fieldset>";
+  if (note && *note) {
+    out += "<p class='muted'>";
+    out += note;
+    out += "</p>";
+  }
+  out += "</fieldset>";
   return out;
 }
 
@@ -2429,7 +2487,7 @@ void Connectivity::handleSetup() {
       (trial_ == WifiTrial::Running || trial_ == WifiTrial::Passed);
   const bool shouldStartWifiScan = step == 2 && !checkingCredentials;
   const DeviceConfig& c = config_->data();
-  String body = "<main><p class='eyebrow'>First-time setup &nbsp;·&nbsp; Step " +
+  String body = "<main class='setup'><p class='eyebrow'>First-time setup &nbsp;·&nbsp; Step " +
                 String(step) + " of 6</p><div class='setup-progress' aria-label='Setup progress'>";
   for (uint8_t marker = 1; marker <= 6; ++marker) {
     body += marker <= step ? "<span class='done'></span>" : "<span></span>";
@@ -2439,30 +2497,29 @@ void Connectivity::handleSetup() {
     body += "<a class='back-link' href='/setup?step=" + String(step - 1) + "'>&larr; Back</a>";
   }
   if (step == 1) {
-    body += "<div class='page-intro'><h1>Make focus feel tangible.</h1>"
-            "<p class='lede'>Connect the clock, shape your work sides, and teach the cube how you use it. Keep the cube beside you—we’ll take this one calm step at a time.</p></div>"
-            "<a class='button' href='/setup?step=2'>Begin setup &rarr;</a>";
+    body += "<div class='page-intro'><h1>Let&rsquo;s set up your cube.</h1>"
+            "<p class='lede'>It takes a few minutes. Keep the cube nearby &mdash; you&rsquo;ll turn it over near the end.</p></div>";
+    body += setupWelcome();
+    body += "<a class='button' href='/setup?step=2'>Begin setup &rarr;</a>";
   } else if (checkingCredentials && trial_ == WifiTrial::Passed) {
     body += "<div class='page-intro'><p class='eyebrow'>Network confirmed</p>"
-            "<h1>The cube joined your Wi-Fi.</h1><p class='lede'>It has stepped "
-            "back onto its own setup network so you can finish here. It will "
-            "rejoin <b>" + htmlEscape(c.wifiSsid) +
-            "</b> for good once setup is complete.</p></div>"
+            "<h1>The cube joined your Wi-Fi.</h1><p class='lede'>It switches to <b>" +
+            htmlEscape(c.wifiSsid) +
+            "</b> when setup finishes. Until then it stays on its setup "
+            "network so you can carry on here.</p></div>"
             "<a class='button' href='/setup?step=3'>Continue &rarr;</a>";
   } else if (checkingCredentials) {
     body += "<div class='page-intro'><p class='eyebrow'>Checking</p>"
             "<h1>Trying your Wi-Fi.</h1><p class='lede'>The cube is joining <b>" +
             htmlEscape(c.wifiSsid) +
-            "</b> to make sure the password works, rather than finding out after "
-            "you have put it down.</p></div>"
+            "</b> to check the password.</p></div>"
             "<p class='cal-live' id='trial-live' role='status' aria-live='polite'>"
             "Connecting…</p>"
             // The soft-AP may follow the router's channel while this runs and
             // drop the phone watching it - see beginWifiTrial(). The verdict is
             // stored, so saying how to come back to it is enough.
-            "<p class='muted'>This takes a few seconds. If <b>" + htmlEscape(setupSsid_) +
-            "</b> drops while it happens, rejoin it and open this page again — "
-            "the answer will be waiting.</p>"
+            "<p class='muted'>This takes a few seconds. If your phone drops off <b>" +
+            htmlEscape(setupSsid_) + "</b>, rejoin it and reload this page.</p>"
             "<p class='actions'><a class='button' href='/setup?step=2'>Enter different details</a></p>"
             "<script>(function(){const live=document.getElementById('trial-live');"
             "async function tick(){try{"
@@ -2473,7 +2530,7 @@ void Connectivity::handleSetup() {
             "}catch(e){live.textContent='Lost contact with the cube. Rejoin the setup network and reload this page.';return;}"
             "setTimeout(tick,1500);}setTimeout(tick,1500);})();</script>";
   } else if (step == 2) {
-    body += "<div class='page-intro'><h1>Bring your cube online.</h1><p class='lede'>Wi-Fi keeps the clock accurate and makes your private dashboard available at home.</p></div>";
+    body += "<div class='page-intro'><h1>Connect to Wi-Fi.</h1><p class='lede'>Wi-Fi sets the clock and lets you open the dashboard from any device at home.</p></div>";
     // Rendering the form is what consumes a failed trial: the reason is shown
     // once, above the field it is about, and a later reload is a clean form
     // rather than a stale complaint.
@@ -2533,17 +2590,30 @@ void Connectivity::handleSetup() {
             "return;}}catch(error){}"
             "setTimeout(poll,1200);}poll();})();</script>";
   } else if (step == 3) {
-    body += "<div class='page-intro'><h1>Give each side a purpose.</h1><p class='lede'>Start with the work that matters most. You can refine colours, goals, and timing later.</p></div><form method='post' action='/setup/activities'>";
+    body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later in Settings.</p></div>"
+            "<p class='muted kinds-intro'>Each side is a Pomodoro or a timer. Choose with the switch on its card.</p>";
+    body += setupTimerKinds();
+    body += "<form class='setup-sides' method='post' action='/setup/activities'>";
     for (uint8_t i = 0; i < 4; ++i) {
       const ActivityConfig& a = c.activities[i];
       const String n = String(i + 1);
+      // The Pomodoro switch sits in the card's header because it decides what
+      // the rest of the card means. It is the appearance switch's markup - a
+      // real checkbox, so it posts pomoN as it always did and needs no script.
       body += "<section class='activity-card side-" + n + "' style='--side-accent:" +
-            colourHex(a.colour) + "'><span class='side-chip'>" + n +
-            "</span><h2>Side " + n + "</h2><div class='muted'>" + sideDescription(i + 1) +
-            "</div><label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(a.name) + "'></label>"
-              "<label>Work minutes<input type='number' min='1' max='240' name='work" + n + "' value='" + String(a.workMinutes) + "'></label>"
-              "<label>Break minutes<input type='number' min='1' max='120' name='break" + n + "' value='" + String(a.breakMinutes) + "'></label>"
-              "<label><input type='checkbox' name='pomo" + n + "'" + (a.pomodoro ? " checked" : "") + "> Countdown as Pomodoro</label></section>";
+              colourHex(a.colour) + "'><div class='side-head'><span class='side-chip'>" + n +
+              "</span><div class='side-title'><h2>Side " + n + "</h2><span class='muted'>" +
+              sideDescription(i + 1) + "</span></div>"
+              "<label class='ap-row side-switch'>Pomodoro<input type='checkbox' role='switch' name='pomo" + n + "'" +
+              (a.pomodoro ? " checked" : "") +
+              "><span class='ap-track' aria-hidden='true'><span class='ap-knob'></span></span></label></div>"
+              "<label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(a.name) + "'></label>"
+              // Hidden rather than disabled for a timer: a disabled field is
+              // not submitted, and the side would lose its minutes if it were
+              // made a Pomodoro again.
+              "<div class='pomo-only minutes-row'><label>Work minutes<input type='number' inputmode='numeric' min='1' max='240' name='work" + n + "' value='" + String(a.workMinutes) + "'></label>"
+              "<label>Break minutes<input type='number' inputmode='numeric' min='1' max='120' name='break" + n + "' value='" + String(a.breakMinutes) + "'></label></div>"
+              "<p class='muted pomo-off'>Counts up, with no target or break.</p></section>";
     }
     body += "<button>Save and continue &rarr;</button></form>";
   } else if (step == 4) {
@@ -2554,38 +2624,26 @@ void Connectivity::handleSetup() {
     // on their own step because they are the cube's habits rather than a fifth
     // side, and reading them under four activity cards made them look like a
     // footnote to side 4.
-    body += "<div class='page-intro'><h1>Set the screen and the reminders.</h1>"
-            "<p class='lede'>How bright the glass sits, and how often the cube "
-            "asks you to move. Both set several things together, so there is "
-            "nothing here to balance by hand, and both can change at any time "
-            "under Settings.</p></div>"
-            "<form method='post' action='/setup/preferences'>";
+    body += "<div class='page-intro'><h1>Reminders and screen.</h1>"
+            "<p class='lede'>Choose the breaks you want and how often. You can "
+            "change these later in Settings.</p></div>"
+            "<form method='post' action='/setup/preferences'>"
+            "<h2 class='setup-h2'>Reminders</h2>";
+    body += setupReminders();
+    // Three of the four power presets: setup asks for a direction, and the
+    // step between Balanced and Brightest is a refinement Settings still has.
+    static const uint8_t SETUP_POWER[] = {0, 1, 3};
     const uint8_t setupPower = matchPowerPreset(powerSettingsOf(c));
-    ChoiceOption setupPowerOptions[POWER_PRESET_COUNT];
-    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
-      setupPowerOptions[index] = {POWER_PRESETS[index].name,
-                                  POWER_PRESETS[index].effect};
+    ChoiceOption setupPowerOptions[3];
+    for (uint8_t index = 0; index < 3; ++index) {
+      setupPowerOptions[index] = {POWER_PRESETS[SETUP_POWER[index]].name,
+                                  POWER_PRESETS[SETUP_POWER[index]].effect};
     }
     body += choiceGroup("Screen and battery", "power", setupPower,
-                        setupPowerOptions, POWER_PRESET_COUNT,
-                        "How bright the glass sits, and how soon it gives up "
-                        "the light when nobody is there.");
-    const uint8_t setupCadence = matchReminderCadenceOf(c);
-    ChoiceOption setupCadenceOptions[REMINDER_CADENCE_COUNT];
-    for (uint8_t index = 0; index < REMINDER_CADENCE_COUNT; ++index) {
-      setupCadenceOptions[index] = {REMINDER_CADENCES[index].name,
-                                    REMINDER_CADENCES[index].effect};
-    }
-    body += choiceGroup("How often to be reminded to move", "cadence",
-                        setupCadence, setupCadenceOptions,
-                        REMINDER_CADENCE_COUNT,
-                        "Stretch, water and screen breaks. They arrive over a "
-                        "running timer for a couple of seconds and never pause "
-                        "it - and they stay switched off until you turn them on "
-                        "under Settings.");
+                        setupPowerOptions, 3, "", SETUP_POWER);
     body += "<button>Save and continue &rarr;</button></form>";
   } else if (step == 5) {
-    body += "<div class='page-intro'><h1>Teach the cube its sides.</h1><p class='lede'>Five captures, one numeral at a time. Keep the cube to hand and follow the prompt.</p></div>";
+    body += "<div class='page-intro'><h1>Show the cube which side is which.</h1><p class='lede'>Put each numbered side on the desk when asked. There are five.</p></div>";
     noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
     const bool allCaptured = (config_->calibrationMask() & 0x1F) == 0x1F;
     // The way out sits above the captures, not after them: someone who cannot
@@ -2598,17 +2656,17 @@ void Connectivity::handleSetup() {
       body += "<form class='cal-skip' method='post' action='/calibrate'>"
               "<input type='hidden' name='setup' value='1'>"
               "<input type='hidden' name='defaults' value='1'>"
-              "<button class='danger'>Skip and use factory orientation</button></form>";
+              "<button class='danger'>Skip and use the standard layout</button></form>";
     }
     body += calibrationPanel(true, calibrationNotice(server_.arg("cal")));
     if (allCaptured) {
       body += "<a class='button' href='/setup?step=6'>Continue &rarr;</a>";
     } else {
-      body += "<p class='muted'>Continue appears once all five are captured.</p>";
+      body += "<p class='muted'>Continue appears after all five.</p>";
     }
   } else {
-    body += "<div class='page-intro'><p class='eyebrow'>Setup complete</p><h1>Your focus space is ready.</h1><p class='lede'>Your cube will now open on the clock. Keep these details somewhere safe.</p></div>"
-            "<div class='grid'><article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>"
+    body += "<div class='page-intro'><p class='eyebrow'>Setup complete</p><h1>All set.</h1><p class='lede'>Note these down. You&rsquo;ll need them to sign in, or if the cube loses Wi-Fi.</p></div>"
+            "<div class='grid setup-keep'><article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>"
             "<article><b>Device PIN</b><strong>" + String(c.devicePin) + "</strong></article></div>"
             "<form method='post' action='/setup/complete'><button>Finish setup &rarr;</button></form>";
   }
@@ -2842,15 +2900,15 @@ String Connectivity::wifiChangeNotice(const String& code) const {
 String Connectivity::wifiTrialNotice(WifiTrial trial) {
   switch (trial) {
     case WifiTrial::NotFound:
-      return "The cube could not find that network. Check the name, and note "
-             "that it can only join 2.4 GHz networks - if your router publishes "
-             "one name for both bands, it may need a separate 2.4 GHz name.";
+      return "The cube couldn't find that network. It can only join 2.4 GHz "
+             "Wi-Fi, so if your router uses one name for both bands, it may "
+             "need a separate 2.4 GHz name.";
     case WifiTrial::AuthFailed:
-      return "That password was not accepted. Check it and try again - the "
-             "network itself answered, so the name is right.";
+      return "That password didn't work. The network name is right, so check "
+             "the password and try again.";
     case WifiTrial::Failed:
-      return "The cube could not join that network in time. Check the password, "
-             "and that the network is 2.4 GHz and within reach of the cube.";
+      return "The cube couldn't join in time. Check the password, and that "
+             "the network is 2.4 GHz and in range.";
     default:
       return String();
   }
@@ -2956,12 +3014,20 @@ void Connectivity::handleSetupPreferences() {
   if (presetChosen(power, powerWas, POWER_PRESET_COUNT)) {
     applyPowerPreset(c, POWER_PRESETS[power]);
   }
-  const long cadence = boundedArg(server_, "cadence", PRESET_CUSTOM, 0, 255);
-  const long cadenceWas =
-      boundedArg(server_, "cadenceWas", PRESET_CUSTOM, 0, 255);
-  if (presetChosen(cadence, cadenceWas, REMINDER_CADENCE_COUNT)) {
-    applyReminderCadence(c, REMINDER_CADENCES[cadence]);
+  // The three product reminders, each with its own switch and interval. The
+  // master switch follows them: on if any reminder is, so a reminder switched
+  // on here is one that runs. The manual reminder is left as it was.
+  bool anyReminder = false;
+  for (uint8_t i = 0; i < LIFE_SUPPORT_FIXED_KINDS; ++i) {
+    const String n = String(i);
+    c.lifeSupport[i].enabled = server_.hasArg("life" + n);
+    c.lifeSupport[i].intervalMinutes =
+        boundedArg(server_, "lifeMin" + n, c.lifeSupport[i].intervalMinutes, 1,
+                   LIFE_SUPPORT_MAX_MINUTES);
+    anyReminder = anyReminder || c.lifeSupport[i].enabled;
   }
+  const uint8_t manual = lifeSupportIndex(LifeSupportKind::Manual);
+  c.lifeSupportEnabled = anyReminder || c.lifeSupport[manual].enabled;
   if (!config_->save()) {
     sendPage(500, "Setup", setupFailurePage(
                           "Those choices did not save.",
@@ -3837,7 +3903,7 @@ String Connectivity::lifeSupportPanel() const {
       "orange.",
       "Drink some water. A drop, on blue.",
       "Look away from the screen - twenty seconds at something twenty feet "
-      "off. A monitor, on jade.",
+      "off. An eye, on jade.",
       "Whatever you want to be reminded of, in your own words and your own "
       "colour. A bell, on the colour you pick."};
 
@@ -5452,42 +5518,302 @@ String Connectivity::helpScreens() const {
   return out + "</div>";
 }
 
+namespace {
+
+// The icons AppController draws, at the coordinates it draws them, on the
+// ground it draws them on. A 56 px box centred on (28,31) in a 56 by 62
+// viewBox - the extra six rows are the stretch figure's, which reaches from
+// cy-30 to cy+31 and is the only one of the four that is not square.
+//
+// One colour each and it is always paper, because on the glass the GROUND is
+// what moves: an icon that took the reminder's colour would vanish at the top
+// of every pulse. Where the panel paints a hole in the ground's tone - the
+// drop's highlight, the eye's pupil - the SVG cuts a real one with evenodd, so
+// whatever card or glass the icon sits on shows through without being told.
+constexpr const char* LIFE_ART[LIFE_SUPPORT_KINDS] = {
+    // Stretch: arms raised in a V with the head clear between them.
+    "<circle cx='28' cy='16' r='6'/>"
+    "<g stroke='#f3f1eb' stroke-linecap='round' fill='none'>"
+    "<path d='M28 28 L28 42' stroke-width='10'/>"
+    "<path d='M24 28 L7 5 M32 28 L49 5 M27 42 L19 58 M29 42 L37 58' "
+    "stroke-width='8'/></g>",
+    // Hydration: a circle with a point along its tangents, and a curved
+    // highlight low on the left with round ends.
+    "<path fill-rule='evenodd' d='M28 4 L13 30 A17 17 0 1 0 43 30 Z"
+    "M25.92 49.82 A12 12 0 0 1 16.72 42.1 A2 2 0 0 1 20.48 40.74"
+    "A8 8 0 0 0 26.61 45.88 A2 2 0 0 1 25.92 49.82 Z'/>",
+    // Screen: an eye, for the 20-20-20 rule. Two lid arcs meeting at round
+    // corners, the iris, and the pupil cut through.
+    "<path d='M6.08 31 A29 29 0 0 1 49.92 31 A29 29 0 0 1 6.08 31 Z' "
+    "stroke='#f3f1eb' stroke-width='6' stroke-linejoin='round' fill='none'/>"
+    "<path fill-rule='evenodd' d='M18 31 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0 Z"
+    "M24 31 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 Z'/>",
+    // Manual: a bell, deliberately generic. Its subject is whatever the owner
+    // named it, so the mark says "you asked to be reminded" and nothing more.
+    "<rect x='26' y='7' width='4' height='7'/>"
+    "<path d='M9 44 L47 44 L28 19 Z'/><circle cx='28' cy='27' r='13'/>"
+    "<rect x='7' y='42' width='42' height='5' rx='2'/>"
+    "<circle cx='28' cy='52' r='5'/>"};
+constexpr const char* LIFE_WHAT[LIFE_SUPPORT_KINDS] = {
+    "Stand up and stretch.", "Drink some water.",
+    "Look at something 20 feet away for 20 seconds.",
+    "Whatever you asked to be reminded of."};
+
+}  // namespace
+
+String Connectivity::setupTimerKinds() const {
+  // Both figures carry side 1's name and colour on purpose: the difference is
+  // a setting on a side, not a different side, and two names would suggest
+  // otherwise. Rows and sizes are renderTimer()'s, as in helpScreens().
+  const String ink = colourHex(T_INK);
+  const String onInk = colourHex(T_TEXT_ON_INK);
+  const String track = colourHex(T_TRACK_INK);
+  const String accent = sideAccent(1);
+  const String name = htmlEscape(String(config_->data().activities[0].name));
+  const String disc = "<circle cx='120' cy='120' r='120' fill='" + ink + "'/>";
+
+  // The pip as drawOrbitPip() paints it: T_ORBIT_PIP_DEGREES of the ring band,
+  // square-ended because the firmware fills it with radial lines, starting at
+  // orbitPhase() of the figure shown - 17 seconds past the minute for 42:17.
+  const float circumference = 2.0f * 3.14159265f * 111.0f;
+  const float pip = circumference * T_ORBIT_PIP_DEGREES / 360.0f;
+  const float start = orbitPhase(17000UL) * 360.0f - 90.0f;
+  String orbit = "<circle cx='120' cy='120' r='111' fill='none' stroke='";
+  orbit += track;
+  orbit += "' stroke-width='10'/><circle cx='120' cy='120' r='111' fill='none' stroke='";
+  orbit += accent;
+  orbit += "' stroke-width='10' stroke-dasharray='";
+  orbit += String(pip, 1);
+  orbit += " ";
+  orbit += String(circumference - pip, 1);
+  orbit += "' transform='rotate(";
+  orbit += String(start, 1);
+  orbit += " 120 120)' id='kind-pip'/>";
+
+  // The ids are for the script below; what they wrap is the still picture a
+  // browser asking for reduced motion keeps.
+  String pomodoro = disc;
+  pomodoro += "<g id='kind-ring'>";
+  pomodoro += sRing(0.62f, accent, track);
+  pomodoro += "</g>";
+  pomodoro += sEyebrow(name, 58, accent);
+  pomodoro += "<g id='kind-down'>";
+  pomodoro += sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5");
+  pomodoro += "</g>";
+  String timer = disc;
+  timer += orbit;
+  timer += sEyebrow(name, 58, accent);
+  timer += "<g id='kind-up'>";
+  timer += sText("42:17", 88, S_HERO, 34, onInk, "800", "-1.5");
+  timer += "</g>";
+
+  String out = "<div class='screen-grid kinds'>";
+  out += helpScreen("Pomodoro",
+                    "Counts down from the work minutes, then offers a break.",
+                    pomodoro);
+  out += helpScreen("Timer",
+                    "Counts up while the side is down. No target, no break.",
+                    timer);
+  out += "</div>";
+  // Both run fast so the difference shows in a few seconds: a Pomodoro of the
+  // owner's own work minutes fills in ten, holds full for two as the cube
+  // does when it finishes, and starts again; a timer gains a minute - one turn
+  // of the pip, ORBIT_PERIOD_MS - every four, and never ends.
+  out += "<script>(function(){"
+         "if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;"
+         "const ring=document.querySelector('#kind-ring circle:last-child');"
+         "const down=document.querySelector('#kind-down text');"
+         "const up=document.querySelector('#kind-up text');"
+         "const pip=document.getElementById('kind-pip');"
+         "if(!ring||!down||!up||!pip)return;"
+         "const C=";
+  out += String(circumference, 2);
+  out += ",WORK=";
+  out += String(static_cast<uint32_t>(config_->data().activities[0].workMinutes) * 60UL);
+  out += ";"
+         "function mmss(s){s=Math.floor(s);const m=Math.floor(s/60)%100;"
+         "return String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}"
+         "const t0=performance.now();"
+         "function frame(now){const t=(now-t0)/1000;"
+         "const p=Math.min((t%12)/10,1);const lit=C*p;"
+         "ring.setAttribute('stroke-dasharray',lit.toFixed(1)+' '+(C-lit).toFixed(1));"
+         "ring.style.opacity=lit<1?0:1;"
+         "down.textContent=mmss(WORK*(1-p));"
+         "const s=t*15;"
+         "pip.setAttribute('transform','rotate('+((s%60)*6-90).toFixed(1)+' 120 120)');"
+         "up.textContent=mmss(s);"
+         "requestAnimationFrame(frame);}"
+         "requestAnimationFrame(frame);})();</script>";
+  return out;
+}
+
+String Connectivity::setupWelcome() const {
+  const DeviceConfig& c = config_->data();
+  // helpCube()'s walls, in the same pose and numbering, so the first figure
+  // the owner sees is the one the help page uses to name the sides.
+  static const char* WALL[4] = {
+      "M14 14 L14 246 L68 192 L68 68 Z", "M14 14 L246 14 L192 68 L68 68 Z",
+      "M246 14 L246 246 L192 192 L192 68 Z", "M14 246 L246 246 L192 192 L68 192 Z"};
+  static const int NX[4] = {41, 130, 219, 130};
+  static const int NY[4] = {139, 50, 139, 228};
+  String svg = "<div class='welcome' aria-hidden='true'><svg viewBox='0 0 260 260'>";
+  // Lit in turn by the sheet (.wl, .wg): one wall bright, the others dimmed,
+  // and the glass showing what that side times. A browser asking for reduced
+  // motion gets all four walls and side 1's name, still.
+  for (uint8_t i = 0; i < 4; ++i) {
+    svg += "<g class='wl wl";
+    svg += String(i);
+    svg += "'><path d='";
+    svg += WALL[i];
+    svg += "' fill='";
+    svg += sideAccent(i + 1);
+    svg += "' stroke='#0b0f0d' stroke-width='3' stroke-linejoin='round'/><text x='";
+    svg += n(NX[i]);
+    svg += "' y='";
+    svg += n(NY[i] + 9);
+    svg += "' text-anchor='middle' fill='#141916' font-size='26' font-weight='850'>";
+    svg += String(i + 1);
+    svg += "</text></g>";
+  }
+  svg += "<rect x='68' y='68' width='124' height='124' rx='16' fill='#161c18'/>"
+         "<circle cx='130' cy='130' r='54' fill='#0b0f0d'/>";
+  const float arc = 2.0f * 3.14159265f * 46.0f;
+  for (uint8_t i = 0; i < 4; ++i) {
+    const String accent = sideAccent(i + 1);
+    const String name = htmlEscape(String(c.activities[i].name));
+    svg += "<g class='wg wg";
+    svg += String(i);
+    svg += "'><circle cx='130' cy='130' r='46' fill='none' stroke='#2b322d' stroke-width='5'/>"
+           "<circle cx='130' cy='130' r='46' fill='none' stroke='";
+    svg += accent;
+    svg += "' stroke-width='5' stroke-linecap='round' stroke-dasharray='";
+    svg += String(arc * 0.62f, 1);
+    svg += " ";
+    svg += String(arc, 1);
+    svg += "' transform='rotate(-90 130 130)'/><text x='130' y='126' text-anchor='middle' fill='";
+    svg += accent;
+    svg += "' font-size='10' font-weight='800' letter-spacing='1.4'";
+    // Names run to 24 characters and the glass holds about eleven at this
+    // size, so a long one is squeezed to the width rather than cut.
+    if (strlen(c.activities[i].name) > 11) svg += " textLength='72' lengthAdjust='spacingAndGlyphs'";
+    svg += ">";
+    String upper = name;
+    upper.toUpperCase();
+    svg += upper;
+    svg += "</text><text x='130' y='148' text-anchor='middle' fill='#f3f1eb' font-size='20' font-weight='800'>";
+    if (c.activities[i].pomodoro) {
+      if (c.activities[i].workMinutes < 10) svg += "0";
+      svg += String(c.activities[i].workMinutes);
+      svg += ":00";
+    } else {
+      svg += "00:00";
+    }
+    svg += "</text></g>";
+  }
+  svg += "</svg></div>";
+  return svg;
+}
+
+String Connectivity::setupReminders() const {
+  const DeviceConfig& c = config_->data();
+  const String ink = colourHex(T_INK);
+  const String onInk = colourHex(T_TEXT_ON_INK);
+  const String track = colourHex(T_TRACK_INK);
+  const String accent = sideAccent(1);
+  const String name = htmlEscape(String(c.activities[0].name));
+
+  // One glass: a running timer, and each reminder taking it over in turn the
+  // way renderLifeSupport() does - its ground, the icon at row 88, the name at
+  // 152 - before the timer comes back, still counting. The pulse is a fade
+  // here; on the glass it is lifePulseTone()'s steps.
+  String art = "<circle cx='120' cy='120' r='120' fill='";
+  art += ink;
+  art += "'/>";
+  art += sRing(0.62f, accent, track);
+  art += sEyebrow(name, 58, accent);
+  art += "<g id='rem-time'>";
+  art += sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5");
+  art += "</g>";
+  for (uint8_t i = 0; i < LIFE_SUPPORT_FIXED_KINDS; ++i) {
+    const LifeSupportKind kind = static_cast<LifeSupportKind>(i);
+    const String ground = colourHex(lifeSupportColour(kind, c.manualLifeSupportColour));
+    art += "<g id='rem-";
+    art += String(i);
+    art += "' opacity='0'><circle cx='120' cy='120' r='120' fill='";
+    art += ground;
+    art += "'/><g fill='#f3f1eb' transform='translate(84 49) scale(1.3)'>";
+    art += LIFE_ART[i];
+    art += "</g>";
+    art += sText(lifeSupportName(kind), 152, 26, 19, onInk, "800", "-.5");
+    art += "</g>";
+  }
+  // The glass and the sentence that explains it, side by side in one card -
+  // one figure needs no grid, and its caption reads better beside it.
+  String out = "<article class='rem-intro'><svg viewBox='0 0 240 240' role='img' "
+               "aria-label='A reminder over a running timer'>";
+  out += art;
+  out += "</svg><p>A reminder takes over the screen for a couple of seconds, "
+         "then hands it back. Your timer keeps counting.</p></article>";
+  out += "<script>(function(){"
+         "if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;"
+         "const time=document.querySelector('#rem-time text');"
+         "const notes=[0,1,2].map(function(i){return document.getElementById('rem-'+i);});"
+         "if(!time||notes.some(function(n){return !n;}))return;"
+         "const t0=performance.now();"
+         "function mmss(s){s=Math.max(0,Math.floor(s));"
+         "return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}"
+         // 4.5 s a slot: two of timer, then a reminder for two and a half -
+         // about the length of the pulse on the glass.
+         "function frame(now){const t=(now-t0)/1000;"
+         "time.textContent=mmss(1122-t);"
+         "const slot=Math.floor(t/4.5)%3,at=t%4.5;"
+         "notes.forEach(function(n,i){let o=0;"
+         "if(i===slot&&at>2){o=Math.min(1,(at-2)/.25,(4.5-at)/.25);}"
+         "n.setAttribute('opacity',o.toFixed(2));});"
+         "requestAnimationFrame(frame);}"
+         "requestAnimationFrame(frame);})();</script>";
+
+  // The three product reminders. The manual one needs a name and a colour and
+  // waits for Settings. Each card carries its colour as the side cards do, in
+  // the stripe along the top, and stands upright so the three sit in a row on
+  // a wide screen and stack on a phone.
+  out += "<div class='reminders'>";
+  for (uint8_t i = 0; i < LIFE_SUPPORT_FIXED_KINDS; ++i) {
+    const LifeSupportKind kind = static_cast<LifeSupportKind>(i);
+    const String ground = colourHex(lifeSupportColour(kind, c.manualLifeSupportColour));
+    const String idx = String(i);
+    out += "<section class='reminder-card' style='--side-accent:";
+    out += ground;
+    out += "'><div class='rem-top'><svg class='rem-icon' viewBox='0 0 56 62' aria-hidden='true'>"
+           "<rect width='56' height='62' rx='18' fill='";
+    out += ground;
+    out += "'/><g fill='#f3f1eb' transform='translate(9 10) scale(.68)'>";
+    out += LIFE_ART[i];
+    out += "</g></svg><label class='ap-row side-switch'><input type='checkbox' role='switch' name='life";
+    out += idx;
+    out += "' aria-label='";
+    out += lifeSupportName(kind);
+    out += "'";
+    if (c.lifeSupportEnabled && c.lifeSupport[i].enabled) out += " checked";
+    out += "><span class='ap-track' aria-hidden='true'><span class='ap-knob'></span></span></label></div><h2>";
+    out += lifeSupportName(kind);
+    out += "</h2><p class='muted'>";
+    out += LIFE_WHAT[i];
+    out += "</p><label class='every'>Every<input type='number' inputmode='numeric' min='1' max='";
+    out += String(LIFE_SUPPORT_MAX_MINUTES);
+    out += "' name='lifeMin";
+    out += idx;
+    out += "' value='";
+    out += String(c.lifeSupport[i].intervalMinutes ? c.lifeSupport[i].intervalMinutes
+                                                   : LIFE_SUPPORT_DEFAULT_MINUTES[i]);
+    out += "'>min of work</label></section>";
+  }
+  out += "</div>";
+  return out;
+}
+
 String Connectivity::helpLifeSupport() const {
   const DeviceConfig& c = config_->data();
-  // The icons AppController draws, at the coordinates it draws them, on the
-  // ground it draws them on. A 56 px box centred on (28,31) in a 56 by 62
-  // viewBox - the extra six rows are the stretch figure's, which reaches from
-  // cy-22 to cy+27 and is the only one of the four that is not square.
-  //
-  // One colour each and it is always paper, because on the glass the GROUND is
-  // what moves: an icon that took the reminder's colour would vanish at the top
-  // of every pulse.
-  static const char* ART[LIFE_SUPPORT_KINDS] = {
-      // Stretch: head, torso, arms raised, legs.
-      "<circle cx='28' cy='9' r='8'/>"
-      "<g stroke='#f3f1eb' stroke-linecap='round' fill='none'>"
-      "<path d='M28 20 L28 43' stroke-width='12'/>"
-      "<path d='M28 25 L7 11 M28 25 L49 11' stroke-width='10'/>"
-      "<path d='M26 43 L17 58 M30 43 L39 58' stroke-width='10'/></g>",
-      // Hydration: a circle with a point pulled out of the top, the two meeting
-      // at one width so the join reads as a single silhouette.
-      "<path d='M28 5 L13 35 L43 35 Z'/><circle cx='28' cy='37' r='15'/>",
-      // Screen: a bezel, the glass showing the ground through it, a neck and a
-      // base.
-      "<rect x='2' y='9' width='52' height='38' rx='5'/>"
-      "<rect x='24' y='47' width='8' height='7'/>"
-      "<rect x='13' y='54' width='30' height='5' rx='2'/>",
-      // Manual: a bell, deliberately generic. Its subject is whatever the owner
-      // named it, so the mark says "you asked to be reminded" and nothing more.
-      "<rect x='26' y='7' width='4' height='7'/>"
-      "<path d='M9 44 L47 44 L28 19 Z'/><circle cx='28' cy='27' r='13'/>"
-      "<rect x='7' y='42' width='42' height='5' rx='2'/>"
-      "<circle cx='28' cy='52' r='5'/>"};
-  static const char* WHAT[LIFE_SUPPORT_KINDS] = {
-      "Stand up and open out.", "Drink some water.",
-      "Look away - twenty seconds at something twenty feet off.",
-      "Whatever you asked to be reminded of."};
-
   String out = "<div class='life-row'>";
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     const LifeSupportKind kind = static_cast<LifeSupportKind>(i);
@@ -5497,15 +5823,9 @@ String Connectivity::helpLifeSupport() const {
                                 : String(lifeSupportName(kind));
     out += "<article class='life-item'><svg viewBox='0 0 56 62' aria-hidden='true'>"
            "<rect width='56' height='62' rx='15' fill='" + ground + "'/>"
-           "<g fill='#f3f1eb'>" + String(ART[i]) + "</g>";
-    // The monitor's glass is the pulse showing through the bezel, so it is
-    // painted in the ground rather than left as a hole - the same reading
-    // drawMonitorIcon() takes.
-    if (kind == LifeSupportKind::Screen) {
-      out += "<rect x='7' y='14' width='42' height='28' rx='3' fill='" + ground + "'/>";
-    }
+           "<g fill='#f3f1eb'>" + String(LIFE_ART[i]) + "</g>";
     out += "</svg><div><b>" + htmlEscape(title) + "</b><span>" +
-           String(WHAT[i]) + "</span></div></article>";
+           String(LIFE_WHAT[i]) + "</span></div></article>";
   }
   return out + "</div>";
 }
@@ -5636,10 +5956,10 @@ void Connectivity::handleHelp() {
           "<p class='muted'>Movement, pauses and time spent at a prompt accrue "
           "to nothing. A session's wall time may carry them; your totals never "
           "do.</p></article>"
-          "<article><b>Two kinds of timer</b><strong>Down, or up</strong>"
-          "<p class='muted'>A Pomodoro counts down and fills its ring. An "
-          "open-ended timer has no target, so its ring orbits a pip once a "
-          "minute instead of filling.</p></article>"
+          "<article><b>Two kinds of side</b><strong>Pomodoro, or timer</strong>"
+          "<p class='muted'>A Pomodoro counts down from its work minutes, "
+          "fills its ring and then offers a break. A timer counts up with no "
+          "target and no break; a dot circles the rim once a minute.</p></article>"
           "<article><b>Colours</b><strong>A break is always mint</strong>"
           "<p class='muted'>Each side wears its own colour, set on <a "
           "href='/sides'>Sides</a>, on the cube and here alike. No side ships "
@@ -6358,8 +6678,7 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
                 ? " ready'>Steady - the cube reads <b>" +
                       String(restingFaceText(live, base)) + "</b> against the desk."
                 : String(" muted'>Set the cube down and let it settle.");
-    body += "</p><p class='muted cal-mirror'>The cube's own screen names the same "
-            "side and confirms when it is still enough to read.</p>"
+    body += "</p><p class='muted cal-mirror'>The cube&rsquo;s screen shows the same.</p>"
             "<form method='post' action='/calibrate'>";
     if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
     body += "<input type='hidden' name='side' value='" + String(next) +
@@ -6389,16 +6708,15 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
     if (captured > 0) {
       body += "<form class='cal-restart' method='post' action='/calibrate'>";
       if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
-      body += "<input type='hidden' name='reset' value='1'>Put the wrong numeral "
-              "down? <button class='link-button'>Start again</button></form>";
+      body += "<input type='hidden' name='reset' value='1'>Wrong side? "
+              "<button class='link-button'>Start again</button></form>";
     }
   } else {
     // Nothing to check against until the set is complete, so the map and the
     // one rule the numerals cannot show - that the glass is not a side - waits
     // until here rather than crowding every step.
-    body += "<p class='cal-live ready'>All five sides are captured. Side 6 is the "
-            "glass and never an activity: resting the cube screen-down matches no "
-            "side and pauses tracking.</p><div class='grid'>";
+    body += "<p class='cal-live ready'>All five done. Resting the cube "
+            "screen-down pauses tracking.</p><div class='grid'>";
     for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
       const int8_t axis = c.sideAxis[side - 1];
       body += "<article><b>Side " + String(side) + "</b><div class='muted'>" +

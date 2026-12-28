@@ -1268,12 +1268,12 @@ int main() {
     assert(lifeSupportDue(10UL * 60000UL, 10));
     assert(!lifeSupportDue(10UL * 60000UL - 1UL, 10));
 
-    // The shipped intervals are the ones the product promises: an hour, ten
-    // minutes, twenty minutes, and nothing at all for the owner's own.
+    // The shipped intervals are the ones the product promises: half an hour,
+    // an hour, twenty minutes, and nothing at all for the owner's own.
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
-               LifeSupportKind::Stretch)] == 60);
+               LifeSupportKind::Stretch)] == 30);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
-               LifeSupportKind::Hydration)] == 10);
+               LifeSupportKind::Hydration)] == 60);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
                LifeSupportKind::Screen)] == 20);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
@@ -2486,6 +2486,31 @@ int main() {
            azoresOffsets.daylightEast == 0);
     const int capeVerde = timezoneChoiceForIana("Atlantic/Cape_Verde");
     assert(capeVerde >= 0 && !posixZoneOffsets(TIMEZONE_CHOICES[capeVerde].posix).daylight);
+    // Every offset in use has a row, part-hour ones included (the setup
+    // explainer's list), with daylight saving where the zone keeps it.
+    {
+      const int lordHowe = timezoneChoiceForIana("Australia/Lord_Howe");
+      assert(lordHowe >= 0);
+      const ZoneOffsets z = posixZoneOffsets(TIMEZONE_CHOICES[lordHowe].posix);
+      assert(z.standardEast == 630 && z.daylight && z.daylightEast == 660);
+      const int chatham = timezoneChoiceForIana("Pacific/Chatham");
+      assert(chatham >= 0);
+      const ZoneOffsets c = posixZoneOffsets(TIMEZONE_CHOICES[chatham].posix);
+      assert(c.standardEast == 765 && c.daylightEast == 825);
+      const int marquesas = timezoneChoiceForIana("Pacific/Marquesas");
+      assert(marquesas >= 0 &&
+             posixZoneOffsets(TIMEZONE_CHOICES[marquesas].posix).standardEast == -570);
+      const int eucla = timezoneChoiceForIana("Australia/Eucla");
+      assert(eucla >= 0 &&
+             posixZoneOffsets(TIMEZONE_CHOICES[eucla].posix).standardEast == 525);
+      const int kiritimati = timezoneChoiceForIana("Pacific/Kiritimati");
+      assert(kiritimati >= 0 &&
+             posixZoneOffsets(TIMEZONE_CHOICES[kiritimati].posix).standardEast == 840);
+      assert(timezoneChoiceForIana("Etc/GMT+12") >= 0);
+      assert(timezoneChoiceForIana("Atlantic/South_Georgia") >= 0);
+      assert(timezoneChoiceForIana("Pacific/Noumea") >= 0);
+      assert(timezoneChoiceForIana("Pacific/Fiji") >= 0);
+    }
     // No browser zone is claimed by two entries.
     for (size_t a = 0; a < TIMEZONE_CHOICE_COUNT; ++a) {
       const char* cursor = TIMEZONE_CHOICES[a].iana;

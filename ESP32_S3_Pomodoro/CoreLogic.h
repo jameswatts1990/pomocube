@@ -177,8 +177,8 @@ constexpr uint32_t extensionTargetMs() {
 // The declaration order below is the order everything uses - the stored array,
 // the browser's form, and the order two reminders falling due on the same pass
 // are shown in. With the default intervals that collision is routine rather
-// than exotic: hydration at ten minutes and a screen break at twenty coincide
-// every twenty minutes of tracked work.
+// than exotic: a stretch at thirty minutes and a screen break at twenty coincide
+// every hour of tracked work, and the hourly drink falls due with them.
 enum class LifeSupportKind : uint8_t { Stretch, Hydration, Screen, Manual };
 constexpr uint8_t LIFE_SUPPORT_KINDS = 4;
 // No kind is due. Kept as a value rather than a separate flag so the "which one
@@ -194,7 +194,11 @@ constexpr uint8_t lifeSupportIndex(LifeSupportKind kind) {
 // what "not set yet" means everywhere below, so a manual reminder switched on
 // before it has been given one stays quiet rather than firing at some invented
 // cadence.
-constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {60, 10,
+//
+// The three are the common workplace advice rather than a standard - the UK's
+// display screen rules ask for short, frequent breaks without fixing a number:
+// move every half hour, the 20-20-20 rule for eyes, a drink each hour.
+constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {30, 60,
                                                                       20, 0};
 constexpr uint16_t LIFE_SUPPORT_MAX_MINUTES = 240;
 // The manual reminder's name, bounded to what the 18 pt face can hold on a row
@@ -2500,13 +2504,13 @@ constexpr uint8_t POWER_PRESET_COUNT = 4;
 // opt-in the owner makes knowingly rather than one inherited from picking the
 // battery end of a list.
 constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
-    {"Longest battery", "Dimmest, and gives the screen up soonest.",
+    {"Longest battery", "Dimmer, and the screen sleeps soonest.",
      {30, 1, 6, 20, 120UL, 900UL}},
-    {"Balanced", "Readable at arm's length, and dark when nobody is there.",
+    {"Balanced", "Easy to read at arm's length. Sleeps when you leave.",
      {60, 3, 12, 60, 900UL, 3600UL}},
-    {"Brighter screen", "Easier to read across a room, and slower to dim.",
+    {"Brighter screen", "Readable across a room, and slower to dim.",
      {120, 6, 20, 180, 1800UL, 7200UL}},
-    {"Brightest", "As bright as the glass goes, and slowest to give it up.",
+    {"Brightest", "Full brightness, and the slowest to sleep.",
      {200, 10, 30, 300, 3600UL, 14400UL}},
 };
 
@@ -2582,9 +2586,9 @@ struct ReminderCadence {
 constexpr uint8_t REMINDER_CADENCE_COUNT = 3;
 
 constexpr ReminderCadence REMINDER_CADENCES[REMINDER_CADENCE_COUNT] = {
-    {"Occasional", "A light touch, for a day of long sittings.", {90, 20, 40}},
-    {"Regular", "The shipped rhythm.", {60, 10, 20}},
-    {"Frequent", "Close attention, for a day at the desk.", {30, 5, 10}},
+    {"Occasional", "Fewer interruptions.", {60, 90, 30}},
+    {"Regular", "Move every 30 minutes, eyes every 20, a drink each hour.", {30, 60, 20}},
+    {"Frequent", "More often, for long desk days.", {20, 30, 15}},
 };
 
 constexpr uint8_t matchReminderCadence(const uint16_t* intervalMinutes) {
@@ -2981,7 +2985,9 @@ inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
 // the value move the clock on their own - and name cities rather than the
 // abbreviations, because "UTC+1 · Paris, Berlin" is answerable at setup while
 // "CET-1CEST,M3.5.0,M10.5.0/3" is not. Anything outside the list is still
-// reachable through the custom option, which takes a raw POSIX string.
+// reachable through the custom option, which takes a raw POSIX string. Every
+// offset in use has a row, part-hour ones included (Marquesas, Eucla, Lord
+// Howe, Chatham), so only a zone with unusual rules needs the custom option.
 //
 // Here rather than in Connectivity.cpp so the host tests can hold the table to
 // the rules it claims: Mexico City was once listed under US daylight saving,
@@ -2990,17 +2996,20 @@ inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
 // `iana` lists the browser zone names (Intl's timeZone) each entry stands for,
 // space-separated, so first-time setup can preselect the owner's zone. Only
 // zones whose rules newlib can express are listed: tzdata's strings for Cairo
-// and Jerusalem use transition hours past 24, which newlib's tzset() is not
-// documented to accept, so those zones go through the custom option.
+// and Jerusalem use transition hours past 24, and Santiago's exactly 24, which
+// newlib's tzset() is not documented to accept, so those zones go through the
+// custom option.
 struct TimezoneChoice {
   const char* label;
   const char* posix;
   const char* iana;
 };
 constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
+    {"UTC-12 · Baker Island (no daylight saving)", "<-12>12", "Etc/GMT+12"},
     {"UTC-11 · Pago Pago, Niue (SST)", "SST11",
      "Pacific/Pago_Pago Pacific/Midway Pacific/Niue"},
     {"UTC-10 · Honolulu (HST)", "HST10", "Pacific/Honolulu"},
+    {"UTC-9:30 · Marquesas Islands", "<-0930>9:30", "Pacific/Marquesas"},
     {"UTC-9 · Anchorage (AKST/AKDT)", "AKST9AKDT,M3.2.0,M11.1.0",
      "America/Anchorage America/Juneau America/Sitka America/Nome"},
     {"UTC-8 · Los Angeles, Vancouver (PST/PDT)", "PST8PDT,M3.2.0,M11.1.0",
@@ -3028,6 +3037,8 @@ constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
      "America/St_Johns"},
     {"UTC-3 · São Paulo, Buenos Aires", "<-03>3",
      "America/Sao_Paulo America/Argentina/Buenos_Aires America/Montevideo"},
+    {"UTC-2 · South Georgia, Fernando de Noronha", "<-02>2",
+     "Atlantic/South_Georgia America/Noronha"},
     {"UTC-1 · Cape Verde (no daylight saving)", "<-01>1",
      "Atlantic/Cape_Verde"},
     {"UTC-1 · Azores", "<-01>1<+00>,M3.5.0/0,M10.5.0/1", "Atlantic/Azores"},
@@ -3070,6 +3081,7 @@ constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
     {"UTC+8 · Singapore, Hong Kong, Beijing, Perth", "<+08>-8",
      "Asia/Singapore Asia/Hong_Kong Asia/Shanghai Asia/Taipei Asia/Manila "
      "Asia/Kuala_Lumpur Australia/Perth"},
+    {"UTC+8:45 · Eucla", "<+0845>-8:45", "Australia/Eucla"},
     {"UTC+9 · Tokyo, Seoul", "<+09>-9", "Asia/Tokyo Asia/Seoul"},
     {"UTC+9:30 · Darwin (ACST, no daylight saving)", "ACST-9:30",
      "Australia/Darwin"},
@@ -3080,10 +3092,19 @@ constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
     {"UTC+10 · Sydney, Melbourne (AEST/AEDT)", "AEST-10AEDT,M10.1.0,M4.1.0/3",
      "Australia/Sydney Australia/Melbourne Australia/Canberra "
      "Australia/Hobart"},
+    {"UTC+10:30 · Lord Howe Island", "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0",
+     "Australia/Lord_Howe"},
+    {"UTC+11 · Nouméa, Solomon Islands", "<+11>-11",
+     "Pacific/Noumea Pacific/Guadalcanal Pacific/Efate"},
+    {"UTC+12 · Fiji, Kamchatka, Marshall Islands", "<+12>-12",
+     "Pacific/Fiji Asia/Kamchatka Pacific/Majuro Pacific/Tarawa"},
     {"UTC+12 · Auckland (NZST/NZDT)", "NZST-12NZDT,M9.5.0,M4.1.0/3",
      "Pacific/Auckland"},
+    {"UTC+12:45 · Chatham Islands",
+     "<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45", "Pacific/Chatham"},
     {"UTC+13 · Tonga, Samoa (no daylight saving)", "<+13>-13",
      "Pacific/Tongatapu Pacific/Apia Pacific/Fakaofo"},
+    {"UTC+14 · Kiritimati", "<+14>-14", "Pacific/Kiritimati"},
 };
 // The zone a new cube starts in. First-time setup offers the browser's own
 // zone in its place while this is still what is saved.
