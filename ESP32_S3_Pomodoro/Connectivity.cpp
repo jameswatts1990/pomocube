@@ -7486,7 +7486,9 @@ void Connectivity::handleFocus() {
   body += "<main><div class='page-intro'>"
           "<h1>Quiet the distractions.</h1><p class='lede'>While a work timer "
           "runs, your computer and phone hold back distracting sites and "
-          "notifications. Breaks and pauses let them back.</p></div>";
+          "notifications. Breaks and pauses let them back. On a computer, the "
+          "focus lock also tells you when a Pomodoro is complete or a break "
+          "is over.</p></div>";
   body += "<section class='focus-setup'><h2>1. Copy your link</h2>"
           "<label>Focus link<input id='focus-url' readonly value='http://";
   body += hostname_;
