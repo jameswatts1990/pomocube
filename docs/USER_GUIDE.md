@@ -103,16 +103,27 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    and open either address, or read the IP from device-menu **Wi-Fi status**
    without pressing it - two presses there turn offline mode on.
 
-   If normal Wi-Fi cannot connect for 30 seconds, the setup network returns
+   If none of the saved networks connects for 30 seconds (or a stage of
+   fifteen seconds each, with three or four saved), the setup network returns
    as a recovery path. It stays up for ten minutes, renewed while a phone is
    joined to it; after that the radio is switched off and the station is tried
-   for 45 seconds every fifteen minutes, so a cube left on through a router
+   for 45 seconds every fifteen minutes (a little longer with three or four
+   networks saved), so a cube left on through a router
    outage or a holiday is not listening continuously or advertising an unused
    setup network. A cube that is moved and then set down while it waits tries
    at once (no more than once a minute), so a cube carried to the office joins
    there within a minute rather than a quarter of an hour. The menu's Wi-Fi
    entry then reads *Retrying every 15m*, and a tap on it tries at once and
    raises the setup network for another ten minutes.
+
+   When every saved network answered "not found" - the cube is somewhere none
+   of them reaches - the standby face says **No known network here** in the
+   row under the clock while the setup network is up, and **Wi-Fi status** in
+   the menu reads *No known network* above the setup network's name. To add
+   the network where it is now, join that setup network from a phone with the
+   password under **Wi-Fi password**, open `http://192.168.4.1/`, sign in, and
+   save it on **Device**. Opening the page also gives the cube the phone's
+   clock if it has none.
 7. Open **Help** in the web app's navigation. That page draws the cube's six faces,
    every gesture, and every screen it can put in front of you, using your own
    side names and colours. It is the only place the swipes and the face view are
@@ -161,7 +172,10 @@ cube's pages: see the next section.
 ### The cube is online but my laptop can't reach it
 
 The cube has joined the network and shows an address under **Wi-Fi status**,
-but the page will not open from a laptop on the same Wi-Fi. This is usually
+with *Can't open? See Help* beneath it, but the page will not open from a
+laptop on the same Wi-Fi. That line is always there under the address: the cube
+cannot tell from the inside whether anything can reach it, so it points to the
+answer rather than guessing. This is usually
 client isolation rather than a fault: many office and university networks let
 every device reach the internet and none reach each other, which keeps one
 person's laptop out of another's. The cube carries on keeping time and
@@ -169,10 +183,10 @@ recording sessions; only the web app is out of reach.
 
 There are two ways round it:
 
-- **A phone hotspot.** Save the hotspot as the second network on **Device**,
+- **A phone hotspot.** Save the hotspot as one of the networks on **Device**,
   in place of the office network if that one is saved, and join the laptop to
-  the same hotspot when you want the web app. The cube tries the first network
-  and then the second, so at home it still joins your own Wi-Fi.
+  the same hotspot when you want the web app. The cube tries every saved
+  network in turn, so at home it still joins your own Wi-Fi.
 - **The IT device network.** Ask IT for the network they keep for printers and
   other devices (the same one described in the previous section). Devices on
   it can usually reach each other, but not always: if the laptop still cannot
@@ -185,7 +199,9 @@ points to it next to the cube's address.
 
 The saved zone is installed at boot, so a cube restarted with no network keeps
 local time once it has a clock, rather than running on UTC until NTP answers.
-Without NTP any browser that opens a page offers its clock. A later browser
+Without NTP any browser that opens a page offers its clock - on the cube's own
+setup network as well, where the sign-in page is enough, so a phone can set a
+cube that lost its clock with a flat battery away from any known network. A later browser
 corrects a clock that only browsers have set if it differs by two minutes or
 more; once a time server has answered, browsers are no longer asked. A timer,
 session or overtime count started before the clock was known has its start
@@ -586,7 +602,7 @@ as for anyone who finds starting hard every day.
   shortcut run as you start, which an NFC tag beside the cube turns into one
   tap.
 
-### Offline mode, a second network, and automation
+### Offline mode, more networks, and automation
 
 - **Offline mode.** The Wi-Fi entry in the device menu is an action: two taps
   switch the radio off (the first arms it, as Restart does, because this is the
@@ -598,12 +614,16 @@ as for anyone who finds starting hard every day.
 - **Why it is offline.** Offline, the Wi-Fi entry reads *Network not found*,
   *Password refused* or *Network lost*, with the MAC address (without colons,
   to fit the glass) on the line beneath; Device says the same at more length.
-- **Second network.** The Wi-Fi form on Device takes an optional second SSID.
-  Every attempt tries the first network for up to fifteen seconds - less if it
-  answers "not found" or "wrong password" - and then the second, so neither
-  waits for its turn on alternate attempts.
-- **Changing a network is tried first.** A new first or second network saved
-  on Device is joined before it is saved. While it is tried the old one stays
+- **Up to four networks.** The Wi-Fi form on Device takes network 1 and up to
+  three more. Every attempt tries each saved network in turn for up to fifteen
+  seconds - less if it answers "not found" or "wrong password" - so none waits
+  for its turn on alternate attempts, and four cost a minute at most. The one
+  the cube joined last goes first, and Device marks it *joined now*; tick
+  **Always try network 1 first** to keep the order by number instead. Clearing
+  a network's name removes it.
+- **Changing a network is tried first.** A new or changed network saved on
+  Device is joined before it is saved, and several changed at once are tried
+  one after another. While it is tried the old one stays
   saved; if the new one will not connect the cube goes back to the old one and
   Device says why. A page that loses the cube while it tries keeps polling and
   picks up the answer when it returns.

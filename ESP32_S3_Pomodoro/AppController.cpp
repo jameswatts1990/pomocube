@@ -3705,6 +3705,14 @@ void AppController::renderClock(bool dimmed) {
   const bool startRefused = !sessionStartAllowedNow();
   if (batteryClosedNotice_) {
     centred("Session closed: battery", 150, Text::Meta, theme().dangerText);
+  } else if (connectivity_->noKnownNetworkHere() && !config_->data().offlineMode) {
+    // A51. The setup network has come up because every saved network said it
+    // was not there: the cube has been carried somewhere new. Said in the
+    // streak's row while the setup network stands, and muted - nothing has
+    // gone wrong, and the open status mark above already says "offline". The
+    // network's name and password are one hold away, under Wi-Fi status and
+    // Wi-Fi password, where the menu entry repeats this line above them.
+    centred("No known network here", 150, Text::Meta, theme().muted);
   } else if (standbyStatsValid_) {
     centred(standbyStreakText_, 150, Text::Meta, theme().muted);
   }
@@ -4541,6 +4549,12 @@ void AppController::renderMenu() {
   // own current value, without needing to be pressed for it.
   const String detail =
       menuMessage_.length() ? menuMessage_ : menuDetail(menuItem_);
+  // The Wi-Fi status entry's two states that draw more than its value.
+  const bool wifiEntryShown = menuItem_ == 4 && !menuMessage_.length() &&
+                              !config_->data().offlineMode;
+  const bool wifiAwayNow =
+      wifiEntryShown && connectivity_->noKnownNetworkHere();
+  const bool wifiOnlineNow = wifiEntryShown && connectivity_->wifiConnected();
   // The appearance entry shows its value as the mark this setting carries
   // everywhere else as well as the word - and only while it IS showing its own
   // value. A message standing in this row is about something that just
@@ -4555,12 +4569,31 @@ void AppController::renderMenu() {
     const String appearanceValue = detail;
     centredMarked(appearanceValue, 124, Text::Meta, theme().label,
                   config_->data().darkMode, T_SAFE_R_MENU);
+  } else if (wifiAwayNow) {
+    // A51: why the setup network is up, above the one detail of it a phone
+    // needs first - its name. The password is the next entry round the rim.
+    // Without the standby face's "here": inside the ring the row has 180 px
+    // and the full line needs 189.
+    centred("No known network", 124, Text::Meta, theme().label,
+            T_SAFE_R_MENU);
+    centred(connectivity_->setupSsid(), 142, Text::Meta, theme().text,
+            T_SAFE_R_MENU);
   } else if (detail.length()) {
     // 170, down from 200: the second line lands at y=142, where the circle
     // inside the rim allows 171 px. A budget the first row could take but the
     // second could not is how a wrapped value loses its tail.
     centredWrapped(detail, 124, Text::Meta, theme().label, 170, 18,
                    T_SAFE_R_MENU);
+    // A17, decided as a fixed line rather than a detector (PRODUCT_GUIDELINES,
+    // Wi-Fi status): a cube on a network that keeps its devices apart looks
+    // exactly like one that is fine, so the line stands whenever the address
+    // does. Only then - the address is one row, and the row under it is free.
+    if (wifiOnlineNow) {
+      // 167 px of the 168 the ring leaves at this row: the longer wordings
+      // ("Can't reach it?", "Not opening?") do not fit, and this one has to.
+      centred("Can't open? See Help", 142, Text::Meta, theme().muted,
+              T_SAFE_R_MENU);
+    }
   }
   // 180. It has come in twice: from 216, where the glass allows 58 px and the
   // line needs 90, then to 184 when the ring took the rows below it, and now up
@@ -4975,6 +5008,17 @@ void AppController::loop(uint32_t now) {
       lastMenuBatteryText_ = batteryText;
       redraw_ = true;
     }
+  }
+
+  // The network lines - the status mark, "No known network here" on standby,
+  // and the Wi-Fi status entry's rows - change when the radio does, not when a
+  // second ticks over, so they ask for their own repaint.
+  const uint8_t networkShown =
+      (connectivity_->wifiConnected() ? 1 : 0) |
+      (connectivity_->noKnownNetworkHere() ? 2 : 0);
+  if (networkShown != lastNetworkShown_) {
+    lastNetworkShown_ = networkShown;
+    redraw_ = true;
   }
 
   // The face carries its own tick rather than joining the animated screens at

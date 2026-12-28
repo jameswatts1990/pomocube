@@ -388,8 +388,14 @@ int main() {
     assert(!recoveryWindowOver(RECOVERY_WINDOW_MS - 1, false));
     assert(recoveryWindowOver(RECOVERY_WINDOW_MS, false));
     assert(!recoveryWindowOver(RECOVERY_WINDOW_MS * 3, true));
-    assert(recoveryAttemptRunning(0));
-    assert(!recoveryAttemptRunning(RECOVERY_ATTEMPT_MS));
+    assert(recoveryAttemptRunning(0, 1));
+    assert(!recoveryAttemptRunning(RECOVERY_ATTEMPT_MS, 2));
+    // One or two networks keep the 45 s the cube always had; each further one
+    // adds its stage, and four still end long before the next retry.
+    assert(recoveryAttemptMs(1) == RECOVERY_ATTEMPT_MS);
+    assert(recoveryAttemptMs(3) == RECOVERY_ATTEMPT_MS + STATION_STAGE_MS);
+    assert(recoveryAttemptRunning(RECOVERY_ATTEMPT_MS, 4));
+    assert(!recoveryAttemptRunning(RECOVERY_ATTEMPT_MS + 2 * STATION_STAGE_MS, 4));
     assert(!recoveryRetryDue(RECOVERY_BACKOFF_MS - 1));
     assert(recoveryRetryDue(RECOVERY_BACKOFF_MS));
     static_assert(RECOVERY_ATTEMPT_MS < RECOVERY_BACKOFF_MS,
@@ -2909,15 +2915,52 @@ int main() {
     assert(backfilledStart(t - 600, t, 1500000, 0, 0) == t - 600);
   }
 
-  // Both networks on every attempt (N3).
+  // Every saved network on every attempt (N3, A13).
   {
-    assert(stationCandidate(0, true, false) == 1);
-    assert(stationCandidate(STATION_STAGE_MS - 1, true, false) == 1);
-    assert(stationCandidate(STATION_STAGE_MS, true, false) == 2);
-    assert(stationCandidate(2000, true, true) == 2);
-    assert(stationCandidate(40000, false, true) == 1);
-    // The second network's stage ends inside the back-off attempt.
-    assert(STATION_STAGE_MS * 2 <= RECOVERY_ATTEMPT_MS);
+    // A stage ends at fifteen seconds, or on a verdict - but not on one that
+    // arrives before the network could have answered.
+    assert(!stationStageOver(0, false));
+    assert(!stationStageOver(STATION_STAGE_MS - 1, false));
+    assert(stationStageOver(STATION_STAGE_MS, false));
+    assert(stationStageOver(2000, true));
+    assert(!stationStageOver(STATION_VERDICT_SETTLE_MS - 1, true));
+    assert(stationStageOver(STATION_VERDICT_SETTLE_MS, true));
+    assert(!stationVerdictCounts(0));
+
+    uint8_t order[NETWORK_SLOTS] = {};
+    const bool all[NETWORK_SLOTS] = {true, true, true, true};
+    // By slot: 1, 2, 3, 4 whatever was joined last.
+    assert(networkJoinOrder(all, NETWORK_ORDER_BY_SLOT, 3, order) == 4);
+    assert(order[0] == 1 && order[1] == 2 && order[2] == 3 && order[3] == 4);
+    // Last success first, the rest by slot, none twice.
+    assert(networkJoinOrder(all, NETWORK_ORDER_LAST_SUCCESS, 3, order) == 4);
+    assert(order[0] == 3 && order[1] == 1 && order[2] == 2 && order[3] == 4);
+    // Nothing joined yet: by slot.
+    assert(networkJoinOrder(all, NETWORK_ORDER_LAST_SUCCESS, 0, order) == 4);
+    assert(order[0] == 1 && order[3] == 4);
+    // Gaps are skipped, and a last-joined slot since cleared is not tried.
+    const bool gaps[NETWORK_SLOTS] = {true, false, false, true};
+    assert(networkJoinOrder(gaps, NETWORK_ORDER_LAST_SUCCESS, 4, order) == 2);
+    assert(order[0] == 4 && order[1] == 1);
+    assert(networkJoinOrder(gaps, NETWORK_ORDER_LAST_SUCCESS, 2, order) == 2);
+    assert(order[0] == 1 && order[1] == 4);
+    const bool none[NETWORK_SLOTS] = {false, false, false, false};
+    assert(networkJoinOrder(none, NETWORK_ORDER_LAST_SUCCESS, 1, order) == 0);
+
+    // The bounded budget: a stage a network, never under the thirty seconds a
+    // single network always had, and every stage inside the back-off attempt.
+    assert(stationAttemptMs(1) == 2 * STATION_STAGE_MS);
+    assert(stationAttemptMs(2) == 2 * STATION_STAGE_MS);
+    assert(stationAttemptMs(4) == 4 * STATION_STAGE_MS);
+    for (uint8_t n = 1; n <= NETWORK_SLOTS; ++n) {
+      assert(stationAttemptMs(n) <= recoveryAttemptMs(n));
+      assert(recoveryAttemptMs(n) < RECOVERY_BACKOFF_MS);
+    }
+
+    // Only "not found" from every network means none of them is here.
+    assert(noKnownNetworkHere(2, 2));
+    assert(!noKnownNetworkHere(1, 2));
+    assert(!noKnownNetworkHere(0, 0));
 
     assert(settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS));
     assert(!settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS - 1));
@@ -3281,11 +3324,12 @@ int main() {
 
   // Schema 19: the release's settings, stored before anything reads them.
   {
-    // First boot: every field exactly as the cube behaved without it.
+    // First boot: every field exactly as the cube behaved without it, but the
+    // join order, which B9 turns to the behaviour it was stored for.
     const Schema19Settings fresh = schema19FirstBoot();
     assert(fresh.wifiSsid3[0] == '\0' && fresh.wifiPassword3[0] == '\0');
     assert(fresh.wifiSsid4[0] == '\0' && fresh.wifiPassword4[0] == '\0');
-    assert(fresh.networkJoinOrder == NETWORK_ORDER_BY_SLOT);
+    assert(fresh.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS);
     assert(fresh.lastJoinedNetwork == 0);
     assert(fresh.clockFormat == CLOCK_FORMAT_24H);
     assert(fresh.dateOrder == DATE_ORDER_DAY_MONTH);
@@ -3342,7 +3386,7 @@ int main() {
     assert(strlen(corrupt.wifiPassword3) == sizeof(corrupt.wifiPassword3) - 1);
     assert(strlen(corrupt.wifiSsid4) == sizeof(corrupt.wifiSsid4) - 1);
     assert(strlen(corrupt.wifiPassword4) == sizeof(corrupt.wifiPassword4) - 1);
-    assert(corrupt.networkJoinOrder == NETWORK_ORDER_BY_SLOT);
+    assert(corrupt.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS);
     assert(corrupt.lastJoinedNetwork == 0);
     assert(corrupt.clockFormat == CLOCK_FORMAT_24H);
     assert(corrupt.dateOrder == DATE_ORDER_DAY_MONTH);
@@ -3355,7 +3399,7 @@ int main() {
 
     // Every legal value survives.
     Schema19Settings chosen = fresh;
-    chosen.networkJoinOrder = NETWORK_ORDER_LAST_SUCCESS;
+    chosen.networkJoinOrder = NETWORK_ORDER_BY_SLOT;
     chosen.lastJoinedNetwork = 4;
     chosen.clockFormat = CLOCK_FORMAT_12H;
     chosen.dateOrder = DATE_ORDER_MONTH_DAY;
@@ -3378,7 +3422,7 @@ int main() {
     chosen.screenBreakShowSeconds = 2;
     validateSchema19(chosen);
     assert(chosen.lastJoinedNetwork == 0);
-    assert(chosen.networkJoinOrder == NETWORK_ORDER_BY_SLOT);
+    assert(chosen.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS);
     assert(chosen.quietStartMinute == 22 * 60);
     assert(chosen.workdayEndMinute == 17 * 60 + 30);
     assert(chosen.screenBreakShowSeconds == 3);
