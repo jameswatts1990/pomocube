@@ -501,7 +501,7 @@ for 0.11.0, but not yet run on a board),
 | 4 | **Accountant-ready export.** Exact minutes plus four-place hours. A work-only CSV, and a per-day per-activity summary. An offset column and a BOM. Extensions not counted as Pomodoros. Statuses `kept` and `ended` instead of `interrupted` for owner choices. An `unconfirmed` mark for idle-closed timers (item 2). Charts keyed by name and side. Fixes D1 to D4, D8, D10. | feature | 2 | 1 | 3 | 1 | 1 | M | L | B | done |
 | 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | done |
 | 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | done |
-| 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | partial |
+| 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. The installer is at `https://jameswatts1990.github.io/pomocube/` (2026-12-28); the printed card is still to make. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | partial |
 | 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. The menu timeout came with batch E (item 9). A6 (targets of at least 68 px, 9 mm) and A8 (side 1 ships apricot, schema 17) came last; see the hand-off notes. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | done |
 | 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | done |
 | 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | done |
@@ -1013,8 +1013,9 @@ change. Not run on a board.
 - *Docs.* `DESIGN.md` §1, §3, §4, §4a and §7, `PRODUCT_GUIDELINES.md` (touch,
   accents) and the README's palette table, edited in place (the first two are
   local files in the main checkout).
-- *Item 7.* The installer URL is still the placeholder: the GitHub Pages
-  address was not given.
+- *Item 7.* The installer URL was filled in on 2026-12-28, when the project
+  went to `https://github.com/jameswatts1990/pomocube`; Pages publishes it at
+  `https://jameswatts1990.github.io/pomocube/`.
 - *Needs a board.* Upgrade a cube on schema 15 with side 1 still mint and one
   with side 1 changed; press each grown target at its edges, the menu's Close
   from below, and a paused timer's empty space near End.
@@ -1093,8 +1094,7 @@ owner's request (batch K compiles this round), and not run on a board.
 2. ~~Settle the USB mode flag against the schematic.~~ Done in batch J: the
    flag has no effect on this board and stays `hwcdc`.
 3. Left over: the daily index (item 14, after the scan has been timed on a
-   board); the installer URL placeholder (item 7, U1, waits on hosting: see
-   batch J); item 16, whose compile question is now answerable on this
+   board); item 16, whose compile question is now answerable on this
    machine and whose heap measurement needs a board (see the batch E notes).
 
 **Release 0.12.0.** `main` carries batches A to G, item 8's last parts and the
@@ -1149,12 +1149,11 @@ below rather than a reading of the drawing.
   schematic names only the chip; the installer copy now says "usually" and
   leads with the unplug test), and which SKU a unit is (Waveshare also sells
   an `-B` variant, SKU 26959; no schematic is labelled for it).
-- *Installer address (U1).* The owner has not decided on hosting yet
-  (asked 2026-12-28). The README placeholder stays. With no git remote, CI
-  (`verify.yml`) never runs and `web-flasher.yml` never publishes, so the
-  installer has no address: **both wait on hosting**. When the project is on
-  GitHub, set Pages to GitHub Actions, run the workflow, and put its
-  `github-pages` URL on the README's two placeholder lines.
+- *Installer address (U1).* Settled after batch J (2026-12-28): the
+  project is at `https://github.com/jameswatts1990/pomocube` and the installer
+  at `https://jameswatts1990.github.io/pomocube/`, in the README and its card.
+  CI (`verify.yml`) and `web-flasher.yml` run once `main` is pushed and Pages
+  is set to GitHub Actions.
 - *Docs.* README (install, board settings, serial console, time, power, the
   battery gauge), `HARDWARE_TEST_PLAN.md` ("What is and is not verified",
   3.1, 3.11), `web/flash/index.html` (port copy), `verify.yml` (comment).

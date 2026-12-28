@@ -169,9 +169,9 @@ and the menu say why the cube is offline. The setup-saved page gives the cube's
 name, address and PIN, and warns that you will sign in a second time.
 
 The README gains a section on installing from the browser and a card for the
-box. The installer address is still a placeholder until the project has a
-GitHub Pages address. There is a new help section on university and office
-networks, with the cube's MAC address on Device and in the menu.
+box. The installer is at `https://jameswatts1990.github.io/pomocube/`. There
+is a new help section on university and office networks, with the cube's MAC
+address on Device and in the menu.
 
 ### The glass
 
