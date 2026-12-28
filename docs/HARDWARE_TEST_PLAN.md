@@ -814,6 +814,64 @@ empty space resumes and only a press close to End ends.
 *If not.* Note which press went where. The targets are 68 px (9 mm) on each
 axis, the menu's Close about 50 px tall.
 
+### 4.3c Larger text and the moved rows (A38, A52)
+
+*Do.* With **Larger text on the glass** off, start a timer and look at the
+running face, then pause it, then set it down on another side to see the
+hand-over count (*Writing in 3*). Turn **Larger text** on in Settings and,
+without restarting, look at the same three faces, then at: standby, with and
+without a timer behind it; **Ready to start?** and **End this session?**;
+"Still on?"; a completed Pomodoro, with and without **Keep +Nm**; the break
+selector and its Custom page; the menu on **End session**, **Battery** and
+**Restart**.
+
+*Expect.* The glass repaints within a second of saving, with no restart. On
+the running face the kind, *Tap to pause* and *hold for menu* (standard size)
+sit clear of the ring with visible glass between the last line and the band;
+the hand-over count sits clear of the digits. Under larger text every note and
+button label is visibly larger except **Resume** on a paused timer and
+**Keep +Nm** on the finished face; *hold for menu* and the standby figure
+above the clock are gone; nothing is cut at the rim. In the menu, one tap on
+**End session** or **Restart** replaces the value with *Tap again ...*, and a
+second tap acts.
+
+*If not.* Note the screen, the size, and what was clipped, crowded or missing.
+
+### 4.3d Touch targets under larger text
+
+*Do.* With **Larger text** on, repeat 4.3a. Then press each re-sized pill near
+its new ends: **Start** on standby; **Cancel** and **Start** on the start
+question, **Cancel** and **End** on the end question, from the outside edge of
+each; **Keep**, **Start** and **End** on the hand-over face; **Resume** and
+**End** on a paused timer; **Start break** and **+5 minutes** on a finished
+Pomodoro; **Custom** and the Custom page's **Back**; the menu's **Close**;
+**End session** on the moving face; **Continue** and **Back** during setup, if
+you can spare a factory reset.
+
+*Expect.* Each press lands on the pill that was drawn under the finger: the
+targets come from what was painted, so a wider pill answers across its whole
+width, and the press shows its pressed look before the lift. Neither question
+pair can be pressed by a touch outside the glass's edge. Turning the setting
+off returns every pill to its old rectangle and its old target.
+
+*If not.* Note the pill, where you pressed, and what answered instead.
+
+### 4.3e The battery mark and the Battery entry (A50)
+
+*Do.* Run the cube on battery until it reads 20% on the Device page, then on
+to 19%, watching standby. Plug it in at 19% and unplug it. Open the menu's
+**Battery** entry at each step, and once soon after unplugging.
+
+*Expect.* At 20% standby shows no battery mark and a running timer reads
+*Battery low*. At 19% a small red battery appears beside the connection mark at
+the top, the two centred together, on the bright and the dim face; it leaves
+within a minute or two of plugging in. **Battery** reads *About N hours / 19%*
+(or *minutes*, or *Under 10 minutes*) with an estimate, *19% / Charging* on
+charge, and *N% / Estimating* while there is none.
+
+*If not.* Note the percentage on the Device page when the mark came or went,
+and what the menu said.
+
 ### 4.3b Setup and the side colours
 
 *Do.* Run first-time setup on a phone (factory reset first, if you can spare
@@ -886,7 +944,7 @@ within a second.
 
 *Do.* At arm's length and across the desk, in office light and in daylight,
 look at: the standby status mark online (filled dot) and offline (open ring);
-a running name with *Large names* on; the timer at each *timer level*, and the
+a running name with *Larger text* on; the timer at each *timer level*, and the
 dim level (12/255); the pastel side colours.
 
 *Expect.* Each is readable from where you sit, and the online and offline

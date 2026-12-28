@@ -76,6 +76,7 @@ decided that. A scale makes the difference between two values a decision.
 | `--space-1` to `--space-7` | 4, 8, 12, 16, 24, 32, 48 px |
 | `--text-xs`, `-sm`, `-base`, `-lg`, `-xl`, `-2xl`, `-3xl`, `-4xl` | 13, 14, 15, 17, 20, 24, 32, 48 px, written in rem |
 | `--radius-sm`, `--radius-field`, `--radius`, `--radius-pill` | 8, 14, 24, 999 px |
+| `--card-pad` | 24 px, and 20 px under 720 px |
 
 Space runs on a 4 px base and stops being linear after 16, because past there a
 4 px difference is not visible and two neighbouring steps would only read as a
@@ -98,8 +99,27 @@ The glass uses the same spacing steps as `T_SPACE_1` to `T_SPACE_7` in
 Its type is the five generated faces of §8 and is not on this scale: the panel's
 sizes are chosen against a 240 px circle, not a reading distance.
 
-Both web surfaces declare the whole scale. A literal in a margin, padding, gap,
-font size or radius that is not a step is a value someone has to justify.
+`--card-pad` is the one inset of every boxed surface: a card, a fold's summary
+and body, the hero card and the live panel, a question group, the sign-in form,
+a rhythm dial, a session, a chart. They used to be padded 18, 20, 22, 26 and
+40 px by kind, so two boxes side by side started their text on different lines
+and nobody had chosen which. A card with a colour stripe across its top takes
+`--space-6` above its text instead, so the text clears the stripe by about the
+inset. The phone's 20 px is the one value off the spacing steps, and it is a
+token for that reason: 16 left a card's text tight against its edge at 390 px,
+and 24 cost a sixth of the line.
+
+Both web surfaces declare the whole scale, and every margin, padding, gap and
+font size in them is written as a step: `var(--space-*)` and `var(--text-*)`
+rather than the pixels they stand for. Moving the sheets onto it took each value
+to the nearest step, rounding a tie up, because the one complaint the old values
+earned was that they were tight. Three kinds of value stay outside it on
+purpose: clamp() display type, which is fluid with the window; sizes in `em`,
+which follow a parent that is on the scale; and fractions of the live face,
+which are part of a drawing (§2a). A chevron's nudge is a transform, not a
+margin, since it is optical alignment, not space between things. Radii and the
+sizes of drawn things are geometry and are not yet held to the scale.
+`scripts/check_tokens.py` enforces this in CI.
 
 ### 2. Grounds follow the website's structure, never invert it
 
@@ -130,7 +150,11 @@ differs by what can honestly be pressed:
 
 Inside the ring a pair of pills has 156 px, which is why the danger answer is
 **End** rather than **End timer**: the longer label fitted only by running into
-its own end caps. The row sits at 128 and the pills at 148, 32 px tall.
+its own end caps. The row sits at 134, 12 px under the digits (§6), and the
+pills at 152, 32 px tall. Under larger text (§8) the pills drop to 158 and
+28 px and each is as wide as its 12 pt label needs; **Resume** keeps its 9 pt
+label there, because beside **End** the row has 152 px and the pair would need
+166.
 
 `renderMoving()` keeps the paper ground and is now only the empty face — the
 cube with nothing to lose, waiting to be told what to track. A screen with a
@@ -161,7 +185,7 @@ both and leaves the relation between them intact.
 
 **The veil is numbered above the content, not among it.** Several cards lift a
 figure over their own decorative disc with `z-index: 1` — the headline "focused
-today" number, its orb, a rhythm percentage over its dial. A veil at `z-index: 1`
+today" number, its day ring, a rhythm percentage over its dial. A veil at `z-index: 1`
 merely ties with those, and a tie goes to document order, which the veil loses:
 the biggest number on the page stayed lit while everything around it dimmed.
 So the veil sits at 30 and its two exceptions at 31, and a card that lifts
@@ -211,6 +235,14 @@ GFXfont on the device and there is no webfont to load (§18), so the panel sets
 the digits in the site's rounded stack at the ratio that puts them at the width
 the 24 pt face occupies on the glass: `MM:SS` is four digits at 28 px and a
 colon at 12 px on a 240 px circle, which is 52% of the diameter.
+
+When the panel leads the page it sits up under the navigation, with `main`'s
+top padding cut to `--space-5` (`--space-4` on a phone), and the page title
+keeps `--space-6` below it. It used to be the other way round - about 120 px
+above the panel and 20 px between it and the title - so the largest gap on the
+page sat over its most important element and the title read as the panel's
+caption. Throughout the site, the space above a heading is at least twice the
+space below it.
 
 ### 2b. Dark moves the calm ground and nothing else
 
@@ -303,6 +335,10 @@ grid cell does not collapse, so a card whose tail is a grid row has to lose the
 margin on every cell rather than only the last. Both are handled in the sheet
 and commented there.
 
+The top follows the same rule. A card's first child loses its top margin, so a
+section that opens on its heading starts at the padding rather than 32 px
+further down, which is where every Settings card used to begin.
+
 A bare text node at the bottom of a card is the one case a rule cannot reach,
 which is why the card's padding has to be the whole of the space — the empty
 states and the disclosure summaries are read that way and are correct as they
@@ -338,7 +374,11 @@ beside a long one. Setup stays at 860 px, because a form read top to bottom does
 not get easier for being wide.
 
 On a phone the footer alone clears the fixed nav; main used to as well, and the
-page ended in two nav-heights of nothing.
+page ended in two nav-heights of nothing. The clearance is the bar's height and
+offset, `--space-4` of air, and `env(safe-area-inset-bottom)`; the bar itself
+sits above that inset, and the page is drawn with `viewport-fit=cover` so the
+inset is measured at all. Without it, a home-screen app drew the bar over the
+home indicator and the last line of the page under the bar.
 
 ### 2e. One navigation bar, on every width
 
@@ -442,12 +482,34 @@ whatever falls outside it without warning. So:
 - No rectangular layouts reaching into the corners.
 - `python scripts/check_layout.py` after moving anything on screen.
 
+Fitting is the floor, not the rule. A line that fits with a pixel to spare
+still reads as clipped when it runs against the ring, and a caption pressed
+against the digits reads as part of them. So `check_layout.py` holds two
+minimum gaps as well, both `T_SPACE_3` (12 px):
+
+| gap | measured from | to |
+|---|---|---|
+| text to ring | the farthest corner of the line's ink | `T_RING_INNER` (106) |
+| anything to the digits | the edge of any line or pill | the timer or clock digits on the same screen |
+
+The running face's rows moved to meet them: the kind eyebrow, *Tap to pause*
+and *hold for menu* went from 148, 172 and 188 to 136, 156 and 172 - at the
+old rows the gesture hint came within 7 px of the ring - and the paused face's
+line, which carries the hand-over count (*Writing in 3*), went from 128 to 134,
+6 px under the digits to 12. The timer-ended face, the face view's figure and
+two eyebrows moved for the same rule. The gap to the digits is checked within
+one render function, which is one screen; the script reads both of a
+ternary's rows, so the countdown's step-down to the title face is measured too.
+
 A filling ring means progress towards a target, and a solid one means the target
 was reached — so a timer with no target may not draw one. This is why the
 dashboard's daily targets are rings rather than bars: the rule already exists,
 the glass already draws it, and a `<progress>` element directly under the live
 face was the one place the site said progress in the browser's idiom instead of
-the product's. An open-ended timer
+the product's. The hero card's ring is the same dial on ink: today's work
+against the sum of the enabled sides' targets. It replaced a lime-to-mint orb
+that measured nothing, on the page where every other ring is a target filling,
+and goes when there is no clock or no target for it to fill. An open-ended timer
 orbits a short arc instead, one turn a minute. The ring it used to fill swept a
 full circle every hour, which at 59 minutes was indistinguishable from the solid
 ring the completion and ended screens use to say "finished": the same mark for
@@ -478,6 +540,10 @@ A press is acknowledged at once: the pill under it is redrawn in its opposite
 register (filled to hairline, hairline or accent to filled) and blitted before
 the lift. The cube has no sound and no vibration, so without it a press looked
 exactly like a press that missed.
+
+Larger text (§8) moves pills, and the targets move with them: the rectangle a
+press is tested against is the one `drawPill()` painted, in whichever size, so
+no threshold has to be kept in step with the setting.
 
 Every pill keeps a third of its height clear on each side of its label.
 `check_layout.py` fails a pill that does not. The old rule allowed 4 px, which
@@ -522,7 +588,36 @@ on every row a clock is drawn. A date in either order uses the same
 characters, so *Wed 30 Sep* and *Wed Sep 30* fit the same rows.
 
 Headers are generated with `scripts/fontconvert.py` and checked with
-`scripts/verify_gfxfont.py`; a generated header is never hand-edited. The eyebrow's
+`scripts/verify_gfxfont.py`; a generated header is never hand-edited.
+
+**Larger text** (Settings, off by default) moves metadata and pill labels from
+the 9 pt faces to the 12 pt one, and sets the running timer's name in the body
+face at 54, fitted to 130 px, above the digits - the setting *Large names* was
+on its own, and it folds into this one. Eyebrows keep their face: they trim
+themselves to the row and only label what is already visible. There is no
+12 pt regular, so metadata takes the bold face; a fifth face for one setting
+would cost flash for a difference the panel barely shows at that size.
+
+Nothing shrinks to make room. A screen that cannot hold its rows at 12 pt gives
+up its secondary row - *hold for menu*, *or tap to go again*, the day's figure
+above the clock - and a primary line too wide for the circle at 12 pt takes a
+shorter wording: *Turn to a side* for *Turn to another side*, *Pull for clock*
+for *Pull down for clock*, *Unknown network* for *No known network here*,
+*00:00:00 saved* for *will be saved*. One line does not grow at all: the setup
+network's name under the menu's **Wi-Fi status**, which needs 228 px at 12 pt
+where the ring leaves 166, and which can be neither given up nor reworded
+because it is typed into a phone (`Text::MetaStandard`). Pills are
+re-sized where the circle has room; a label whose pill still cannot hold the
+12 pt face with a third of its height clear each side keeps the 9 pt one
+(`pillFont()`), and `check_layout.py` lists every such label - today only
+**Resume** beside **End** on the paused face and **Keep +Nm** beside **+5** on
+the completion face.
+
+In code a layout says how it differs between the sizes at the call site:
+`sized(standard, larger)` for a row, a rectangle or a wording, and
+`centredSecondary()` / `centredLarger()` for a row drawn in only one of them.
+`check_layout.py` reads both layouts out of the same lines and checks every
+screen in both sizes. The eyebrow's
 `letter-spacing:.14em` is applied per character, since GFXfont rendering has no
 tracking control.
 
@@ -644,6 +739,12 @@ reports a tap on first contact and a hold on a later report of the same finger,
 so a long press reaching for the menu raised the start question on the way and
 the menu had to withdraw it. A named target and inert space around it is how a
 screen carries both a tap and a hold without either standing in for the other.
+Under larger text the face keeps one figure. *24h 59m focused today* needs
+256 px at 12 pt, wider than any row of the circle, so the figure above the
+clock is the row given up; the day's work moves below the clock in a shorter
+wording, *2h 15m today*, in place of the streak. **Start session** becomes
+**Start**, in the glance chip's larger 120 px rectangle.
+
 The rows the two figures keep are unchanged; the caution mark below moved from
 204 to 212 to clear a control 28 px deep, which also brings it nearer to a true
 mirror of the status dot - 92 px below the centre against the dot's 94 above -
@@ -657,8 +758,20 @@ the same date, the same clock, the same two figures in the same rows. The face
 still reads as standby from across the desk, and the count is a footnote to it
 rather than a second hero.
 
-One mark may join them, and it is the only thing on this face drawn in the
-danger register: a 22 px caution triangle below the button, opposite the
+A battery mark joins the status mark once the cell is below 20% (A50). It is
+drawn the way the status mark is - a small shape in the danger register, 2 px
+of stroke and 10 px tall, its meaning carried by its outline - and it sits
+beside the status mark in the row at 26, the pair centred together, so the
+face gains no row. Strictly below 20 rather than at it: a mark that appeared at
+exactly 20% would arrive with the first reading under a fresh charge's long
+plateau, hours before it mattered. It stays on the dim face, because a cube
+left overnight on 1% is the one most likely to be flat by morning, and the
+words are in the menu, whose **Battery** entry leads with the time left once
+there is an estimate (*About 3 hours / 64%*) and with the percentage when there
+is none (*64% / Charging*).
+
+One mark may join them below, and it is the only other thing on this face
+drawn in the danger register: a 22 px caution triangle below the button, opposite the
 status dot at the top. It appears once the store has reached its limit, where
 the oldest sessions start being deleted to make room for new ones, and it stays
 - because that state is permanent once reached. That is exactly why it is a
@@ -821,17 +934,27 @@ their own.
 The three rows inside are the layout the menu has always had — the name at 96,
 its value at 124 — with one change forced by the band: *Hold to exit* moves from
 196 to 184, because inside r 92 the old row is 52 px wide and the line needs 90.
-Wrapped values drop from a 200 px budget to 170, which is what the second line
-at y 142 can hold. *Hold to exit* has since become a **Close** pill, 64 by 28
+Wrapped values drop from a 200 px budget to 168, which is what the second line
+at y 142 can hold with a descender. *Hold to exit* has since become a **Close** pill, 64 by 28
 at (88, 176), hairline: a press for anyone who cannot hold.
 
 The completion face moved up (the cycle dots in the eyebrow's row at
-`CYCLE_DOT_Y` 58, or the eyebrow at 46 with long breaks off, *Complete* 68,
+`CYCLE_DOT_Y` 58, or the eyebrow at 50 with long breaks off, *Complete* 68,
 primary 106 at 32 px, lower row 144 at 30 px) so the lower row, ending 54 px
 below the centre, holds **+5** (44 px) and **Keep +Nm** (114 px) side by side
 once Keep is offered. Gentle start's face leads with **+10 minutes** (126 px)
-and puts the break in the lower row. The large-name option sets the running
-name in the body face at 50, fitted to 130 px.
+and puts the break in the lower row. Larger text (§8) sets the running name in
+the body face at 54, fitted to 130 px.
+
+Under larger text the menu keeps its three rows but changes what the lower two
+carry. The value takes the 12 pt face and wraps to a second line at 146, 158 px
+wide, which is what the ring leaves there; the hint row at 162 is given up,
+because no hint fits it at 12 pt. The one hint that cannot go unsaid is the
+armed state of a double-tap entry - the first tap otherwise changes nothing
+visible - so under larger text *Tap again to end*, *Tap again: restart* and
+*Tap again: offline* take the value row while the entry is armed. **Close**
+widens to 78 px for its 12 pt label. No entry is added for the gestures: they
+are taught on `/help` and the printed card, not in the ring.
 
 ### 15. Never interrupt a running timer
 
@@ -1089,6 +1212,16 @@ finger sits on the line it is following.
 The page carries the owner's own cube — their side names and colours, their
 break presets, their reminder names, their thresholds. A help page showing the
 shipped defaults is describing somebody else's device.
+
+A screen card's caption is three lines at most: it says what the screen is, not
+everything it does. The rest goes into the question it answers under *Worth
+knowing*. Captions used to run to eleven centred lines ("Pomodoro complete"),
+and centred text past two lines makes the reader hunt for the start of every
+line. The figure and title stay centred and the caption is left-aligned. Each
+card takes three rows of the grid as a subgrid, so the titles in a row share a
+line, and so do the captions. Cards sit four across from 1100 px, two between
+720 and 1100 px, and on a phone each card is a row, with the figure beside the
+words, because two across left a caption 130 px wide.
 
 ### 21a. The focus guides draw other people's screens
 

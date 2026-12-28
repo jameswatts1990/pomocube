@@ -284,7 +284,11 @@ class HistoryStore {
   // dayStart is local midnight, supplied by the caller so the "Today" tile
   // and the daily-target bars on the same page share one day boundary.
   // weekStart is the first midnight of this week, by the owner's week start.
-  String dashboardHtml(time_t now, time_t dayStart, time_t weekStart) const;
+  // targetMinutes is the sum of the enabled sides' daily targets, which the
+  // hero's ring fills towards; 0 draws no ring. The store never sees the
+  // configuration, so the caller adds it up.
+  String dashboardHtml(time_t now, time_t dayStart, time_t weekStart,
+                       uint32_t targetMinutes) const;
   // The same session cards, each opening onto the individual timers that made
   // it up. Sessions are the unit an owner recognises - "this morning" - and the
   // timers inside one are the detail they go looking for afterwards, so the

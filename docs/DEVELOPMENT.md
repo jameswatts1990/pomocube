@@ -475,7 +475,24 @@ them over Serial.
 `python scripts/check_layout.py` reads the layout back out of
 `AppController.cpp`, measures every string against the real generated font
 metrics, and fails if anything does not fit. Run it after moving anything on
-screen.
+screen. It also holds two minimum gaps (DESIGN.md 6): 12 px between text and
+the progress ring, and 12 px between anything and the digits drawn in the same
+render function.
+
+It checks every screen twice, at the standard size and under **Larger text**
+(DESIGN.md 8). A layout that differs between the two says so where it is drawn,
+so the script can read both without following branches:
+
+- `sized(standard, larger)` - a row, a rectangle or a literal wording;
+- `centredSecondary(...)` - a row drawn only at the standard size;
+- `centredLarger(...)` - a row drawn only under larger text.
+
+A branch on `largerText()` around ordinary calls is invisible to the script and
+will be checked in both sizes, which usually fails one of them; use the forms
+above. Pill labels follow `pillFont()`, which keeps the 9 pt face where the pill
+cannot hold the 12 pt label with a third of its height clear each side. The
+script applies the same rule and prints each label it kept, so a pill that stops
+growing shows up in CI output rather than only on the glass.
 
 Touch targets come from the same geometry: `drawPill()` records the rectangle it
 drew and `handleTouch()` tests against those rectangles, so a tap can only
@@ -643,12 +660,17 @@ requirements](#arduino-ide-requirements)).
 Design-layer checks, all pure Python and run in CI alongside the firmware build:
 
 - `python scripts/check_layout.py` measures every string the round display draws
-  against the real generated font metrics and the chord available at its row.
+  against the real generated font metrics and the chord available at its row,
+  holds the ring and digit gaps, and does both in each text size.
 - `python scripts/check_theme.py` requires both appearances to be complete -
   every CSS token valued on both grounds or explicitly exempt - measures every
   text role on every ground in both appearances (4.5:1 body, 3:1 large), rejects any rule that hardcodes its text
   colour on a ground that moves, and checks the device and browser values for a
   shared token still describe one colour.
+- `python scripts/check_tokens.py` fails any margin, padding, gap or font size
+  in the device stylesheet or the installer that is not a step of the scale in
+  `docs/DESIGN.md` 1a, so a value one step off cannot slip in unnoticed.
+  clamp() display type, `em` sizes and fractions of the live face are exempt.
 - `python scripts/check_partitions.py` checks that `partitions.csv` is well
   formed and that its app slots equal the Huge APP limit builds are checked
   against. After a build, `--bin build/ESP32_S3_Pomodoro.ino.bin` also fails if
