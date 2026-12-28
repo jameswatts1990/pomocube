@@ -84,7 +84,8 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    **Start again** clears the captures and returns to the first prompt. Use
    **Back** to revisit an earlier stage, or **Skip and use the
    standard layout** - offered above the captures, in the warning colour - when the
-   enclosure matches the reference mounting and manual calibration is
+   board is in the reference mounting (see [Mounting the board](#mounting-the-board))
+   and manual calibration is
    unavailable. Skipping leaves the sides on an assumed map, so it is worth
    coming back to the orientation panel in settings.
    While that panel is open the cube's own screen follows it: it names the
@@ -260,6 +261,26 @@ selected by resting that face on the desk. Resting on sides 1-4 leaves the
 screen upright and facing you; resting on side 5 leaves it horizontal and facing
 the ceiling, which is break mode. Side 6, the glass, is deliberately not a side:
 placing the cube screen-down matches nothing and pauses tracking.
+
+## Mounting the board
+
+The board sits behind the glass with its **USB-C edge towards side 4**, the
+wall below the glass, so the opposite edge faces side 2. That is the reference
+mounting the standard layout assumes.
+
+Calibration exists because of this step. The motion sensor is soldered to the
+board, so the cube can only tell which way the board is lying, not which
+numeral is printed on the face underneath it. Turn the board a quarter turn in
+the body and every wall moves along by one, so each side would start its neighbour's
+activity. Any mounting works once calibrated, because a capture stores what the
+sensor actually measured; only **Skip and use the standard layout** depends on
+the reference mounting, and even that map has not yet been confirmed on a
+board, so calibrate rather than skip if you can. The screen turns itself
+upright from gravity whatever the mounting, so upright text does not prove the
+sides are right.
+
+Fix the board so it cannot shift. If it moves in the body, or you rebuild the
+cube, calibrate again from **Sides**.
 
 ## Orientation calibration
 

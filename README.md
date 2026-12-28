@@ -42,8 +42,8 @@ goes to the cloud.
 | | |
 | --- | --- |
 | Board | [Waveshare ESP32-S3-Touch-LCD-1.28](https://link.amazon/B0dndIC5O)\*: round 240×240 touch display with a built-in motion sensor ([Waveshare's documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28)) |
-| Enclosure | A 3D-printed cube with faces labelled 1 to 5 (see [Which side is which](#which-side-is-which)). The model will be on MakerWorld soon |
-| Battery (optional) | A single 3.7 V LiPo cell with a protection circuit and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug, no larger than a 103450 cell (50 × 34 × 10 mm). A PH 2.0 plug is too big for the board's socket. This [2000 mAh 103450 cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK fits; a 1000 mAh cell works too and leaves more room. The cube runs from USB without one. Battery life depends on the cell; it has not yet been measured on a board |
+| Enclosure | A 3D-printed cube with faces labelled 1 to 5, from the Pomocube model on MakerWorld. The board goes in with its USB-C edge towards side 4 (see [Which side is which](#which-side-is-which) and [Mounting the board](docs/USER_GUIDE.md#mounting-the-board)) |
+| Battery (optional) | A single 3.7 V LiPo cell **with a protection circuit** (the board has none) and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug. A PH 2.0 plug is too big for the board's socket. **1000 mAh is the one to get**, such as an 803040 cell (40 × 30 × 8 mm): the board charges at 1 A, so a smaller cell is charged harder than it should be. The largest that fits is a 103450 (50 × 34 × 10 mm), such as this [2000 mAh cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK. The cube runs from USB without one. Battery life depends on the cell; it has not yet been measured on a board |
 | Cable | A USB-C cable that carries data, not a charge-only one |
 | Computer | Desktop **Chrome** or **Edge**, for the one-off install. Safari, Firefox and iOS browsers cannot install it |
 | Wi-Fi | A **2.4 GHz** WPA2 network with a password. Networks that ask for a username (eduroam, most office Wi-Fi) need the cube registered on their device network instead (see [Troubleshooting](#troubleshooting)) |
@@ -51,6 +51,9 @@ goes to the cloud.
 Before plugging a battery in, check that its red wire lines up with **+**
 on the board's battery socket. 1.25 mm plugs have no fixed polarity between
 sellers, and a reversed cell can damage the board.
+
+All in, a cube costs about £35 to build: around £20 for the board, £8 for
+a cell and £5 of filament for the body.
 
 \* The Amazon link is an affiliate link: as an Amazon Associate I earn from
 qualifying purchases, at no extra cost to you.
