@@ -1,0 +1,210 @@
+# Hardware notes
+
+What the Waveshare ESP32-S3-Touch-LCD-1.28 can and cannot do for this
+firmware, with the sources each claim rests on. Pins and the battery formula
+follow the [official Waveshare board documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28).
+
+## Power, and what the gauge can honestly say
+
+### Where the current goes
+
+The model assumes a 1000 mAh cell. *Waveshare names no capacity: the board
+takes any single 3.7 V lithium cell on its MX1.25 connector, so the runtime
+figures below scale with whichever cell is fitted.* Modelled with a timer
+running, a station associated and the backlight at the shipped 60/255:
+
+| | before | now | figure from |
+| --- | --- | --- | --- |
+| SoC, Wi-Fi | ~100 mA | ~39 mA | Espressif: RX listening, then modem sleep without DFS |
+| Backlight | ~8 mA | ~2 mA once dimmed | estimated - needs a meter |
+| Panel and SPI | ~3 mA | ~3 mA | estimated |
+| IMU, 6DOF at 125 Hz | ~0.8 mA | ~0.8 mA | QMI8658 datasheet |
+| Touch controller | ~1 mA | ~1 mA | estimated |
+| Rails, charger quiescent, divider | ~2.5 mA | ~2.5 mA | estimated |
+| **Total** | **~115 mA** | **~48 mA** | |
+| **Runtime** at 90% usable | **~7.8 h** | **~19 h** | |
+
+Dropping the CPU from 240 to 160 MHz is expected to take another 10-15 mA off,
+for something in the region of 25 hours - but that figure is the least certain
+in the table and is the one most worth putting a meter on.
+
+**The cube now idles at 80 MHz.** Once the radio is dozing, most of what the SoC
+still draws is the CPU clock with both cores waiting for an interrupt, and
+Espressif's modem-sleep figures for the S3 fall again from 160 to 80 MHz.
+Nothing the cube does unattended - one repaint a second, an IMU read every
+40 ms, a battery sample - needs more, so it runs at 80 MHz and goes back to
+160 MHz while a finger is on the glass and for 8 seconds after, for 12 seconds
+after any web request (longer than the dashboard's five-second poll, so an open
+tab holds it), and whenever the radio is listening continuously: the setup
+access point, a scan, or an association. The main loop also yields 10 ms
+between passes instead of 2 ms unless a finger is down or the backlight is
+fading, which cuts the passes from about four hundred a second to under a
+hundred. How much the two save together has not been measured; it belongs on
+the meter alongside everything else in the table.
+
+Three things worth knowing about this table. **The radio is nearly all of it**:
+every other measure in this firmware together is worth less than putting the
+Wi-Fi into modem sleep. **The rows marked estimated are estimates** - they come
+from part sizes and typical figures, not from this board, and the runtime
+numbers inherit that uncertainty. And **the largest win is not here at all**:
+deep sleep is 6.9 uA against the 13 uA the battery divider itself draws, which
+is months of idle standby rather than a day of it. It stays off by default only
+because the touch-wake test below has never been run on a physical unit.
+Until then **screen off** is the default dark: the backlight at zero and the
+GC9A01 sent SLPIN, which removes the backlight row from the table and some of
+the panel row, with the radio and CPU unchanged. How much of the panel row it
+saves has not been measured.
+
+### What is not available
+
+**Dynamic frequency scaling and automatic light sleep are not reachable from
+this project**, and it is worth writing down so nobody spends an evening
+rediscovering it. `esp_pm_configure()` returns `ESP_ERR_NOT_SUPPORTED` unless
+`CONFIG_PM_ENABLE` is set in `sdkconfig`, and the stock arduino-esp32 core ships
+with it off; turning it on means rebuilding the core with the ESP-IDF Library
+Builder, which is exactly the toolchain this project exists without. What the
+cube does instead is move between two fixed clocks itself with
+`setCpuFrequencyMhz()`, chosen by `intendedCpuMhz()` in `CoreLogic.h`.
+
+80 MHz is the floor, not 40, for two reasons. Wi-Fi will not run below 80 MHz.
+And at 80 MHz and above the APB bus stays at 80 MHz, so the backlight's LEDC
+PWM, the panel's SPI clock and I2C keep exactly the timing they were set up
+with. If anything ever takes the CPU lower, the backlight is the thing to check
+first: LEDC derives its clock from APB by default, so the PWM frequency would
+move with it unless the timer is bound to `LEDC_USE_XTAL_CLK`.
+
+### The battery gauge
+
+Waveshare bring the cell out on a 200k/100k divider to GPIO1 and document the
+conversion as `3.3 / 4096 * 3 * raw`. The divider is right; the rest of that
+formula is the problem, and the firmware no longer uses it.
+
+- **The reference is not 3.3 V.** The S3's ADC reference is nominally 1100 mV
+  but is documented as varying from 1000 to 1200 mV between chips, so the linear
+  form can be some nine per cent out - 0.36 V on a 4.0 V cell, against a useful
+  span under a volt. `analogReadMilliVolts()` applies the factory eFuse
+  calibration and removes it.
+- **Volts are not charge.** A lithium cell spends about half its capacity
+  between 3.70 and 3.90 V. The old straight line from 3.30 to 4.20 V read 44% at
+  3.70 V of a cell holding nearer 15%, so it promised the better part of an hour
+  that was not there. The reading now goes through a discharge curve.
+- **The reading was being taken at the worst possible moment.** It was sampled
+  on demand - twelve reads in a tight loop, at the instant the radio was
+  transmitting the page that would display it. Transmit peaks pull the cell down
+  through its internal resistance. It is now sampled once a second in the
+  background, taken as a median of nine, and fed to a filter with a time
+  constant near a minute; a sample more than 120 mV below the filtered value is
+  discarded as sag rather than averaged in.
+- **A filter that keeps rejecting for that reason can get stuck.** The rule
+  above compares each sample only to the filter's own current value, so a
+  filter that starts out wrong - one noisy read seeding it, at the extreme -
+  has nothing that ever disagrees with it enough to move it: every honest
+  sample after that looks like sag and is refused forever, and the gauge
+  reports a frozen, wrong figure indefinitely. A real transmit sag lasts tens
+  of milliseconds; a rejection that has stood for 30 seconds is refused
+  anyway, and the filter is reseeded outright from the next sample rather than
+  nudged towards it - a stuck filter's history is not worth stepping towards a
+  sixty-fourth at a time. A recovery like this logs `[battery] gauge stuck ...`
+  once, since it means the figure has been wrong for a while and nothing else
+  would ever say so.
+- **The figure never climbs while discharging.** Charge does not come back on
+  its own, and a gauge that ticks up is one nobody believes afterwards.
+- **...but only once the filter has settled.** The first sample used to come
+  from loop(), with the radio associating and the panel just lit, which is the
+  heaviest load the cube ever draws. The clamp then defended that low reading
+  against every honest sample above it, and the figure sat a few points short
+  until the cell had actually discharged down to meet it. In the flat middle of
+  the curve, a few points is most of an hour. The gauge is now seeded in
+  `BoardHardware::begin()`, before the radio comes up, and the clamp holds off
+  for the first 192 seconds after any seed (three of the filter's time
+  constants).
+
+**Time remaining is measured, not modelled** - and measured as a median across
+several short intervals, not as one slope from the oldest reading in hand to
+the newest. A single end-to-end slope is exactly one unusual span from being
+wrong: whatever the cube happened to be doing across that one stretch is what
+the answer claims for every hour afterwards, and the span is at its shortest
+and most easily distorted in the twenty minutes right after a boot - which
+sitting on the Settings page watching the figure, at full brightness, is a
+good way to produce. The cube instead keeps roughly an hour of five-minute
+anchors and takes the median of the interval-to-interval rates between them,
+the same reasoning already applied one level down to the raw ADC reads: one
+busy five minutes among a dozen calm ones no longer gets to speak for the
+hour. It says *estimating* for the first twenty minutes rather than guessing,
+and the estimate re-tunes itself: nothing had to be re-derived when modem
+sleep and the timer dim changed the load out from under it.
+
+**Charging is inferred, and can be wrong for a minute or so.** The board
+exposes no charge-status line, so the firmware reads it from the voltage alone.
+A charge starts with a rise of 20 mV held for three minutes, or, on a cube that
+boots already sitting on a charger, a cell above 4.15 V. A charge ends when the
+cell falls 30 mV below the highest it reached on that charge, because a charging
+cell never falls: constant current pushes it up and constant voltage holds it
+flat.
+
+That second edge used to be missing. The rise was measured from the lowest
+point *before* the charge, which the cell never revisits, so after unplugging
+the cube went on saying *charging* until the cell had discharged back down to
+where it started. That could be most of a day. All that time there was no
+time-remaining estimate, and the low-battery warning and the automatic close
+at 3.45 V, which both stand down for a charging cell, could not fire. The card
+says the reading is inferred, for exactly this reason.
+
+**The automatic close waits for a reading that holds.** At 3.45 V or below,
+not charging, the cube ends the session only once the reading has stayed there
+for a minute, and the standby clock then says *Session closed: battery* until
+the cube goes on charge. While the reading is at or below that line, **Start
+session** reads *Charge to start* and turning the cube starts nothing. The
+stuck-filter reseed above is load-aware: it seeds from the highest sample
+refused during the stuck run rather than from the one that broke it, because
+under sustained radio load the breaking sample is itself loaded, and an aged
+cell could read critical that way while resting near 3.5 V.
+
+What Waveshare's documentation does and does not settle. The wiki names
+GPIO1, the 200k/100k divider and the MX1.25 connector "for 3.7V Lithium
+battery". The schematic
+([ESP32-S3-Touch-LCD-1.28-Sch.pdf](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.28/ESP32-S3-Touch-LCD-1.28-Sch.pdf))
+adds:
+
+- **The charger is an ETA6098**, not the ETA6096 the wiki's text names, with
+  its current-set resistor at 160 kΩ, which the schematic's own table gives as
+  **1 A**. A cell under 1000 mAh is then charged faster than 1C;
+  choose the cell with that in mind.
+- **No charge-status line.** The charger's STAT pin is not connected, so the
+  firmware's *charging* is inferred from the voltage, as described above.
+- **No protection on the board.** The cell connects straight to the charger,
+  the divider and the power path; there is no protection IC. Whatever stops a
+  deep discharge is in the cell's own pack, or nothing is. This is why the
+  3.45 V close matters: buy cells with a protection circuit.
+- **No power switch.** The only keys are BOOT and RESET. To remove power,
+  unplug USB and the cell.
+- **USB powers the cube while it is plugged in.** USB reaches the system rail
+  through a Schottky diode, and a P-channel MOSFET joins the cell to that rail
+  only when USB is absent.
+
+Still not in Waveshare's documentation: the cell capacity, the charger's
+termination voltage (the ETA6098 datasheet has not been read for this
+project), and anything about ADC attenuation or calibration. The 3.45 V
+critical line, the discharge curve, the 11 dB attenuation and the inferred
+charging all rest on generic single-cell lithium behaviour and the ESP32-S3's
+own documentation, not on the board's.
+
+One consequence to be aware of: a cube left on its charger after the charger
+has finished reports a slowly falling figure until the charger tops the cell
+up again. Going by the schematic the cube itself runs from USB meanwhile, so
+what falls is the idle cell's resting voltage, not a load on it; *charging*
+comes back when the top-up starts. *How large the fall is, and how often the
+charger restarts, needs a board.*
+
+## Deep-sleep limitation
+
+Waveshare connects CST816S INT to GPIO5, and GPIO5 is an RTC-capable ESP32-S3
+pin. The firmware leaves CST816S automatic standby enabled and configures GPIO5
+as an EXT0 active-low wake source. It deliberately does not issue the CST816S
+deep-sleep command, because that controller mode requires reset to wake.
+
+Touch interrupt pulse behavior during ESP32 deep sleep still needs validation
+on the physical board and enclosure. Therefore automatic deep sleep defaults to
+**disabled**. When enabled, firmware refuses to sleep if INT is already low or
+the ESP sleep API rejects the wake source; it stays at screen off instead.
+Keep access to the physical RESET button until touch wake has been tested.

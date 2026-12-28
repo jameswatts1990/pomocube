@@ -72,7 +72,7 @@ bool BoardHardware::begin(const DeviceConfig& config) {
   // instead of a visible clear-then-redraw. An 8-bit indexed buffer costs
   // 57,600 B where a 16-bit one needs 115,200 B; the UI paints from a fixed
   // palette of well under the 256 entries the index holds, so nothing is lost,
-  // and the reference board reports no PSRAM (see README) which makes the
+  // and the reference board reports no PSRAM (see docs/DEVELOPMENT.md) which makes the
   // smaller buffer the difference between a comfortable and a marginal heap.
   canvas_ = new Arduino_Canvas_Indexed(240, 240, panel_);
   if (canvas_ && canvas_->begin(GFX_SKIP_OUTPUT_BEGIN)) {

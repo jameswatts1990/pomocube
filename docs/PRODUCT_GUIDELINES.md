@@ -1240,5 +1240,5 @@ Before making changes, inspect the current sketch and Waveshare documentation. T
 - Compile using Arduino CLI if it is available.
 - Otherwise perform a thorough static consistency check and state explicitly that hardware compilation/upload remains required.
 - Provide the exact Arduino IDE board settings and required library names/versions.
-- Update the project README with setup, calibration, configuration, upload, and first-use instructions.
+- Update the README (owner setup, first use, troubleshooting), `docs/USER_GUIDE.md` (everyday use) and `docs/DEVELOPMENT.md` (build, board settings, upload).
 - Report any hardware-dependent assumptions or features that need physical testing.

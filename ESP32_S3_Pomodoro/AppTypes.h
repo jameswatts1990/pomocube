@@ -380,7 +380,7 @@ struct BatteryReading {
   // "estimating", never as no time left.
   uint16_t minutesRemaining = 0;
   // Inferred from the voltage alone; the board has no charge-status line. See
-  // batteryChargingInferred() and the note in the README.
+  // batteryChargingInferred() and the note in docs/HARDWARE_NOTES.md.
   bool charging = false;
 };
 

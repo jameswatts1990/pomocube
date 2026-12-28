@@ -6,7 +6,7 @@ This release adds batches I and J to 0.12.0: clock changes shown in the
 exports, one summary row per day, three more time zones, and what Waveshare's
 schematic says about the board. It compiles with ESP32 core 3.3.11 and passes
 the host tests and the script checks, but it has not yet been run on a board.
-`HARDWARE_TEST_PLAN.md` is the checklist.
+[`docs/HARDWARE_TEST_PLAN.md`](docs/HARDWARE_TEST_PLAN.md) is the checklist.
 
 Settings stay on schema 17. History records move to format 4; older records
 are still read, and nothing is rewritten.
@@ -36,11 +36,11 @@ the cube cannot spare them, it says so instead of sending a partial file.
 
 The time zone list gains Cairo, Jerusalem and Santiago, whose clocks change
 at midnight or later. They were checked against the C library's source, not
-yet on a cube: `HARDWARE_TEST_PLAN.md` 3.1a.
+yet on a cube: [`docs/HARDWARE_TEST_PLAN.md`](docs/HARDWARE_TEST_PLAN.md) 3.1a.
 
 ### What the board has and has not
 
-The README now gives what the schematic settles: USB-C reaches the chip only
+The hardware notes now give what the schematic settles: USB-C reaches the chip only
 through the CH343P serial bridge, so the USB Mode setting has no effect; there
 is no 32 kHz crystal, no power switch, and no buzzer or motor fitted; the
 charger (ETA6098) charges at 1 A, has no status line to the chip, and there is
@@ -53,7 +53,7 @@ This release puts everything since 0.10.0 on `main` together: the five batches
 of 0.11.0, the screen going dark when nobody is there, the setup explainer, and
 the last two parts of item 8. It compiles
 with ESP32 core 3.3.11 and passes the host tests and the script checks, but it
-has not yet been run on a board. `HARDWARE_TEST_PLAN.md` is the checklist.
+has not yet been run on a board. [`docs/HARDWARE_TEST_PLAN.md`](docs/HARDWARE_TEST_PLAN.md) is the checklist.
 
 Settings move to schema 17: 16 gives the glass an off, 17 moves side 1's
 colour. Both are carried over on first boot from 0.10.0 or 0.11.0.
@@ -99,7 +99,7 @@ reminders on switches with their intervals beside them. The reminder icons
 ## 0.11.0
 
 This release gathers the five batches of work from the second user-journey
-review (`USER_JOURNEY_REVIEW_2.md`). It compiles cleanly with ESP32 core 3.3.11
+review. It compiles cleanly with ESP32 core 3.3.11
 and has passed the host tests and the script checks, but it has not yet been
 run on a board. Read "Before you flash" below first.
 

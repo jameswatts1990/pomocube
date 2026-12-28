@@ -1,10 +1,9 @@
 # Pomo Cube hardware test plan (firmware 0.13.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 0.13.0. It gathers what batches A to J of
-`USER_JOURNEY_REVIEW_2.md` left for a board, the review's "Needs a physical
-board" section, and the README's "Hardware-dependent checks still required",
-with the duplicates merged. Nothing in it has been run on a board yet.
+through after flashing 0.13.0. It gathers everything the second user-journey
+review (batches A to J) left for a board and the old README's
+"Hardware-dependent checks still required", with the duplicates merged. Nothing in it has been run on a board yet.
 
 The order is by risk. Part 1 is the owner's data, part 2 is anything that
 could lock the owner out, part 3 is timing, power and the network, part 4 is
@@ -22,7 +21,7 @@ Taken from Waveshare's wiki for the board
 (<https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28>) and its schematic
 (<https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.28/ESP32-S3-Touch-LCD-1.28-Sch.pdf>,
 "Rev3" in the title block; the `_Rev3.pdf` beside it draws the same circuit),
-as cited in the README:
+as cited in [DEVELOPMENT.md](DEVELOPMENT.md) and [HARDWARE_NOTES.md](HARDWARE_NOTES.md):
 
 - The USB-C port goes through a CH343P USB-to-UART bridge to UART0
   (GPIO43/44), "for firmware flashing and log printing". The schematic wires
@@ -64,8 +63,8 @@ the plan relies on them:
 
 1. **Have a serial console.** Arduino IDE Serial Monitor (or any terminal) at
    115200 baud on the CH343 port, with **Show timestamp** ticked: several steps
-   are timed from the log. If the monitor stays silent, see the README's
-   "Reaching the serial console" before concluding anything.
+   are timed from the log. If the monitor stays silent, see
+   "Reaching the serial console" in [DEVELOPMENT.md](DEVELOPMENT.md) before concluding anything.
 2. **Export everything from the cube as it is now.** In the web app, History:
    a JSON export (the one that can be imported again) and a full CSV. Keep both
    files until part 1 has passed. This is the safety net for step 1.
@@ -117,8 +116,8 @@ JSON export from before: it is the way back (History, "Move your history to a
 new cube", on an empty cube).
 
 *Note:* a cube on 0.9.0 or earlier loses its history once on this update by
-design (the partition moved; README, "Moving to this layout erases history
-once"). That is not a failure; import the JSON export afterwards.
+design (the partition moved; DEVELOPMENT.md, "Moving to this layout erases
+history once"). That is not a failure; import the JSON export afterwards.
 
 ### 1.2 A power cut mid-session is recovered
 
