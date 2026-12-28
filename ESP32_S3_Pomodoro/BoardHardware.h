@@ -44,10 +44,18 @@ class BoardHardware {
   // Whether the panel itself should be awake. Asking for it asleep waits for
   // the backlight to finish fading to black before the GC9A01 is sent SLPIN,
   // and asking for it back holds the backlight dark until the panel has had
-  // its 120 ms after SLPOUT - both carried out from updateBrightness(), so
-  // neither costs the loop the delay() Arduino_GFX's displayOn() would.
+  // its 120 ms after SLPOUT and the face has been sent to it again - all
+  // carried out from updateBrightness(), so none of it costs the loop the
+  // delay() Arduino_GFX's displayOn() would.
   // Cheap to call every pass: an unchanged request does nothing.
   void setPanelAwake(bool awake) { panelWanted_ = awake; }
+  // Unbuffered only: the panel has just woken and the face has to be drawn
+  // to it again, since GRAM was its one copy. Cleared by reading it.
+  bool takeRepaintRequest() {
+    const bool requested = repaintRequested_;
+    repaintRequested_ = false;
+    return requested;
+  }
   // Sampled on a timer from the main loop, in the manner of updateBrightness().
   // The reading itself is held, so a surface that wants to show it never
   // triggers a conversion of its own - see BatteryReading.
@@ -84,8 +92,8 @@ class BoardHardware {
   uint32_t cpuMhz_ = 0;
   uint32_t lastBrightnessStepAt_ = 0;
   bool panelWanted_ = true;
-  bool panelAsleep_ = false;
-  uint32_t panelChangedAt_ = 0;
+  PanelSleep panelSleep_;
+  bool repaintRequested_ = false;
   // Sends SLPIN or SLPOUT once the panel's own timing allows it, and answers
   // whether the backlight may be lit. See setPanelAwake().
   bool updatePanel(uint32_t now);

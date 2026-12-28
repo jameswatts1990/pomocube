@@ -843,6 +843,24 @@ not the panel's bottom or the IMU's Y axis runs the other way (see
 `defaultSideAxis()` in `CoreLogic.h`); record which, so the mounting note and
 the standard layout can be corrected together.
 
+### 4.1a Wake from dim and from off shows true black
+
+*Do.* On the cell, with the serial log open, leave the cube on the idle
+clock until it dims and then tap it. Then leave it until the screen goes fully
+dark (screen off) and tap it. Repeat the wake from off five times, and once more
+with the dark appearance chosen so the whole ground is ink. Then do one wake
+from off on USB.
+
+*Expect.* Every wake shows the same near-black as a face that has never
+slept: no red-purple or other tint on the dark areas, from dim or from off,
+on the cell or on USB. Each wake from off logs `[panel] <ms> SLPOUT` followed
+about 120 ms later by `[panel] <ms> frame re-sent after wake (buffer)`, and
+the glass lights only after that line. A wake from dim logs neither line.
+
+*If not.* Note whether it was from dim or off, whether on the cell or USB,
+how long the tint lasted, and paste the `[panel]` and `[power]` lines around
+the wake. See `HARDWARE_NOTES.md` (Waking the panel) for the fallbacks.
+
 ### 4.2 The completion face: cycle dots and "Complete" (measurement M4)
 
 *Do.* With long breaks on, finish a Pomodoro and look at the completion face
@@ -1605,6 +1623,7 @@ Part 3. Timing, power and network
 
 Part 4. The glass
 4.1 Calibration/colour/rotation:  ...
+4.1a True black after wake:       dim ... / off ... (cell) / off ... (USB)
 4.2 Cycle dots and Complete:      ...
 4.3 New rows and pills:           ...
 4.3a Touch targets:               ...  (mis-taps: ...)

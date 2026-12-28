@@ -203,6 +203,59 @@ the ESP32 cannot see a computer on the cable either. *How large the resting
 fall is, how fast an unplugged full cell drops, and how often the charger
 restarts, needs a board* - `HARDWARE_TEST_PLAN.md` 3.12.
 
+## Waking the panel
+
+**Owner report.** Tapping a cube whose screen had gone fully dark brought
+the brightness back, but the near-black ground (`T_INK`, #141916) showed
+red-purple until the next repaint replaced it. It happened from screen off
+only, never from a dim. Only the dark areas were affected, and the cube was
+on the cell.
+
+**What the GC9A01 datasheet says** (GC9A01 Datasheet V1.0 Preliminary,
+LCD-DST-3014, §6.2.3 and §6.2.4, as Waveshare host it at
+<https://files.waveshare.com/upload/5/5e/GC9A01A.pdf>): Sleep In stops the
+DC/DC converter, the internal oscillator and panel scanning, while "MCU
+interface and memory are still working and the memory keeps its contents".
+Sleep Out restarts all three, shows a blank screen for two frames, "charge[s]
+offset voltage for LCD panel", and needs 5 ms before the next command and
+120 ms before Sleep In again. The datasheet does not say whether a frame
+written to GRAM *during* Sleep In comes back exactly as written.
+
+**What the report rules out.** A dim sends no SLPIN, so only the sleep path
+can be at fault. Hypotheses about the CPU moving from 80 to 160 MHz on touch
+do not fit: they would affect a dim as well, and on arduino-esp32 3.3.11 the
+S3's APB is fixed at 80 MHz (`calculateApb()` in `esp32-hal-cpu.c`). The
+panel's SPI clock is recomputed to the same 80 MHz divider by Arduino_GFX
+1.6.7's APB callback, and LEDC runs from the crystal (`LEDC_USE_XTAL_CLK`),
+not APB. Backlight bleed would not clear on a repaint. Neither would lost
+analogue settings (VCOM, gamma, VREG), because a repaint sends only an
+address window and pixels. So those registers survive the sleep, and what is
+wrong is the frame itself.
+
+**What the firmware did.** The touch that wakes a dark cube repaints on the
+same loop pass, and `updateBrightness()` only sends SLPOUT afterwards. So the
+wake face was written to GRAM while the panel was still in Sleep In, and the
+backlight was raised over it 120 ms after SLPOUT.
+
+**What it does now.** The firmware does not trust a frame written while the
+panel slept. Once SLPOUT has settled, the back buffer is sent to the panel
+again (or, on the unbuffered fallback, the app is asked to repaint), and the
+backlight may only rise on the pass after that. The sequence is
+`panelSleepStep()` in `CoreLogic.h`, with a host test. It costs one 57,600-pixel
+blit per wake, about 12 ms at 80 MHz SPI. The serial log marks each step:
+`[panel] <ms> SLPIN`, `[panel] <ms> SLPOUT` and
+`[panel] <ms> frame re-sent after wake (buffer)`.
+
+*Why the frame written during sleep comes back wrong is not documented, and
+this fix rests on the owner's observation that a fresh write clears it.* The
+cell is a plausible factor (a lower supply could leave the DC/DC start-up
+less settled at 120 ms), but that is unmeasured. If the tint still shows
+after the re-send, the next steps are to re-send later (for example 200 ms
+after SLPOUT), and then to leave the panel awake at screen off with only the
+backlight at zero. That last one is the safe fallback: it gives up the
+panel's sleep current, which has never been measured, and keeps true black.
+`HARDWARE_TEST_PLAN.md` 4.1a is the check.
+
 ## Deep-sleep limitation
 
 Waveshare connects CST816S INT to GPIO5, and GPIO5 is an RTC-capable ESP32-S3

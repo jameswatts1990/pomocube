@@ -5280,6 +5280,10 @@ void AppController::loop(uint32_t now) {
   updateBatteryGuard(now);
   updateCheckpoint(now);
   updateCalibrationLink(now);
+  // Unbuffered, a panel that has just left Sleep In needs the face drawn to it
+  // again; buffered, BoardHardware re-sends the back buffer itself. See
+  // panelSleepStep() in CoreLogic.h.
+  if (hardware_->takeRepaintRequest()) redraw_ = true;
 
   if (state_ == DeviceState::BootSetup && config_->isSetupComplete() &&
       elapsedMs(now, bootStartedAt_, 1800)) {
