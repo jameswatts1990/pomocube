@@ -1408,7 +1408,12 @@ static const char STYLESHEET[] =
          "h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2rem,9vw,4rem);line-height:.98;letter-spacing:-.055em;margin-bottom:18px}"
          "h2{font-size:1.35rem;letter-spacing:-.03em;margin:34px 0 14px}h3{font-size:1rem;margin:24px 0 10px}"
          "a{color:inherit;text-underline-offset:3px}.lede{font-size:1.05rem;color:var(--muted);max-width:35rem}"
-         ".eyebrow{margin-bottom:10px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}"
+         // The small tracked labels - eyebrows, table heads, pills, the split
+         // labels and the tab names - sit on the type scale's floor rather
+         // than at 10-11 px, where uppercase loses the word shapes it is read
+         // by. Tracking comes down from .14em to .08em as they grow, so the
+         // line is no wider than it was and the letters read as a word.
+         ".eyebrow{margin-bottom:10px;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          ".topbar{height:76px;display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1320px;margin:auto;padding:12px 26px}"
          ".brand{display:flex;align-items:center;gap:10px;font-size:1.05rem;font-weight:800;text-decoration:none;letter-spacing:-.03em}"
          ".brand-mark{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 3px rgba(223,255,114,.5)}"
@@ -1423,7 +1428,7 @@ static const char STYLESHEET[] =
          // and border (20 - 5 - 1), so the selected tab is a rounded
          // rectangle nested in the bar rather than a circle that meets its edge.
          "nav{display:flex;gap:2px;padding:5px;border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
-         "nav a{display:flex;align-items:center;gap:7px;padding:8px 13px;border-radius:14px;color:#aeb5af;font-size:.84rem;font-weight:700;text-decoration:none}nav a:hover{background:#29302b;color:#fff}"
+         "nav a{display:flex;align-items:center;gap:7px;padding:8px 13px;border-radius:14px;color:#aeb5af;font-size:var(--text-xs);font-weight:700;text-decoration:none}nav a:hover{background:#29302b;color:#fff}"
          ".nav-icon{display:inline-grid;place-items:center;width:1.15em;height:1.15em;font-size:.9em;line-height:1}.nav-icon svg{width:100%;height:100%}"
          // The tab you are on, marked by fill rather than by colour alone so it
          // survives a greyscale render and a colour-blind reader.
@@ -1438,7 +1443,7 @@ static const char STYLESHEET[] =
          "main{width:min(100%,1320px);margin:auto;padding:28px 16px 28px}main>p:not(.actions):not(.chart-empty),.page-intro p{max-width:75ch}main.setup{width:min(100%,860px)}.page-intro{margin-bottom:28px}.page-intro h1{margin-bottom:10px}"
          ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
          "article,section,form{border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift);padding:var(--card-pad);margin:12px 0}"
-         ".grid article{margin:0;min-width:0}.grid article>b,article>b{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}"
+         ".grid article{margin:0;min-width:0}.grid article>b,article>b{display:block;color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}"
          "strong{display:block;margin-top:8px;font-size:1.45rem;line-height:1.1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
          // ------------------------------------------------------------------
          // The bottom of a card is the card's own padding
@@ -1525,8 +1530,10 @@ static const char STYLESHEET[] =
          ".live-face:before{inset:1.667%;background:#2b322d;background:conic-gradient(var(--live-accent,var(--mint)) 0 calc(var(--live-sweep,0) * 1deg),#2b322d 0);transform:rotate(calc(var(--live-spin,0) * 1deg))}"
          ".live-face:after{inset:5.833%;background:var(--ink-ground)}"
          ".live-face-stack{position:relative;z-index:1;display:grid;justify-items:center;gap:calc(var(--face) * .022);width:76%;text-align:center}"
-         // The face's own eyebrow tracking is the site's .14em, which is what
-         // T_EYEBROW_TRACKING approximates per character on the glass.
+         // The face's own eyebrow tracking is the glass's: .13em, close to the
+         // .14em T_EYEBROW_TRACKING gives a 9 pt label per character. The
+         // site's labels came down to .08em when they grew to 13 px; the face
+         // quotes the cube, whose label did not grow.
          ".live-name{margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--live-accent,var(--mint));font-size:calc(var(--face) * .062);font-weight:800;letter-spacing:.13em;text-transform:uppercase}"
          // MM:SS on the glass is 4 digits at 28 px and a colon at 12 px on a
          // 240 px face - 52% of the diameter. This ratio puts the browser's
@@ -1641,7 +1648,7 @@ static const char STYLESHEET[] =
          "input:focus,select:focus{border-color:#7769ef;box-shadow:0 0 0 4px rgba(119,105,239,.12)}input[type=color]{width:100%;height:50px;padding:5px;cursor:pointer}input[type=checkbox]{appearance:auto;width:20px;min-height:20px;margin:0 9px 0 0;vertical-align:middle;accent-color:var(--ink)}"
          "input[type=radio]{appearance:auto;width:20px;min-height:20px;margin:0;vertical-align:middle;accent-color:var(--ink)}"
          ".choice{margin:18px 0 0;padding:0;border:0}"
-         ".choice legend{padding:0;color:var(--label);font-size:.78rem;font-weight:750;letter-spacing:.02em}"
+         ".choice legend{padding:0;color:var(--label);font-size:var(--text-xs);font-weight:750;letter-spacing:.02em}"
          ".choice label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 11px;margin:8px 0 0;padding:13px 15px;border:1px solid var(--field-line);border-radius:14px;background:var(--field-bg);color:var(--ink);font-size:.92rem;font-weight:700;letter-spacing:0;cursor:pointer}"
          ".choice label input{grid-area:1/1;align-self:center;margin:0}"
          ".choice label b{grid-area:1/2;font-weight:800}"
@@ -1659,7 +1666,7 @@ static const char STYLESHEET[] =
          ".fold-body{padding:0 var(--card-pad) var(--card-pad)}.fold-body h3{margin:18px 0 6px}"
          ".fold-body form{margin:0;padding:0;border:0;background:none;box-shadow:none}"
          "details.advanced{margin:16px 0 0}"
-         "details.advanced>summary{display:flex;align-items:center;gap:7px;padding:8px 0;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;list-style:none}"
+         "details.advanced>summary{display:flex;align-items:center;gap:7px;padding:8px 0;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;list-style:none}"
          "details.advanced>summary::-webkit-details-marker{display:none}"
          "details.advanced>summary:hover{color:var(--ink)}"
          "details.advanced>summary:after{content:'';width:7px;height:7px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}"
@@ -1726,9 +1733,9 @@ static const char STYLESHEET[] =
          ".cal-step{margin:0 0 18px}.cal-step h3{margin:6px 0 12px;font-size:1.4rem;letter-spacing:-.03em}.cal-live{margin:0 0 14px;padding:11px 13px;border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
          ".cal-skip{margin:0 0 22px}.cal-skip button{margin-top:0}.cal-mirror{margin:-6px 0 14px;font-size:.82rem}.cal-restart{margin:0 0 6px;color:var(--muted);font-size:.82rem;font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:.82rem;font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
          ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto 22px}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 28px;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:18px;color:var(--muted);font-size:.78rem}"
-         ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:.86rem}th,td{text-align:left;padding:13px 14px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
-         ".status-pill{display:inline-flex;padding:4px 8px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:.7rem;font-weight:800;text-transform:capitalize}"
-         ".session-list{display:grid;gap:14px}.session-card{margin:0;padding:var(--card-pad);overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.session-head h3{margin:0;font-size:1.2rem;letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:4px}.session-total{margin:22px 0 0;font-size:2.55rem}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 14px}.session-split div{padding:12px;border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:.67rem;text-transform:uppercase;letter-spacing:.07em}.session-split strong{font-size:1rem}.session-breakdown{border-top:1px solid var(--line);padding-top:8px}.breakdown-row{display:flex;justify-content:space-between;gap:15px;padding:8px 2px}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:10px 0 0;color:var(--muted);font-size:.8rem}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
+         ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:.86rem}th,td{text-align:left;padding:13px 14px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
+         ".status-pill{display:inline-flex;padding:4px 8px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-xs);font-weight:800;text-transform:capitalize}"
+         ".session-list{display:grid;gap:14px}.session-card{margin:0;padding:var(--card-pad);overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.session-head h3{margin:0;font-size:1.2rem;letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:4px}.session-total{margin:22px 0 0;font-size:2.55rem}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 14px}.session-split div{padding:12px;border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.08em}.session-split strong{font-size:1rem}.session-breakdown{border-top:1px solid var(--line);padding-top:8px}.breakdown-row{display:flex;justify-content:space-between;gap:15px;padding:8px 2px}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:10px 0 0;color:var(--muted);font-size:.8rem}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
          ".empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:9px}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The footer alone clears the phone's fixed nav. Main used to as well, so
          // a phone page ended in two nav-heights of nothing.
@@ -1759,7 +1766,7 @@ static const char STYLESHEET[] =
          // long one with a gap the height of the difference under it.
          // break-inside keeps a group whole; the margin stands in for the gap
          // a column layout does not have between items.
-         ".faq-group h3{margin:14px 0 4px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}"
+         ".faq-group h3{margin:14px 0 4px;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          ".faq{border-top:1px solid var(--line)}.faq-group h3+.faq{border-top:0}"
          ".faq>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;font-weight:750;cursor:pointer;list-style:none}.faq>summary::-webkit-details-marker{display:none}"
          ".faq>summary:after{content:'+';flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--inset);color:var(--muted);font-weight:800;line-height:1}.faq[open]>summary:after{content:'\\2212'}"
@@ -1825,7 +1832,7 @@ static const char STYLESHEET[] =
          "details.session-card>summary::-webkit-details-marker{display:none}"
          "details.session-card>summary:hover .session-more{color:var(--ink)}"
          ".session-shape{margin:16px 0 0;color:var(--muted);font-size:.82rem;font-weight:750}"
-         ".session-more{display:inline-flex;align-items:center;gap:7px;margin-top:16px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}"
+         ".session-more{display:inline-flex;align-items:center;gap:7px;margin-top:16px;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          ".session-more:after{content:'';width:7px;height:7px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}"
          "details[open]>summary .session-more:after{margin-top:2px;transform:rotate(-135deg)}"
          ".session-detail{margin:0 var(--card-pad);padding:0 0 var(--card-pad);border-top:1px solid var(--line)}"
@@ -1845,7 +1852,7 @@ static const char STYLESHEET[] =
          // one stopped at the same minute are the same number of minutes. Each
          // register keeps the colour it has everywhere else - mint recovery,
          // the danger fill for a timer cut short, lilac for an open timer.
-         ".timer-badge{padding:4px 9px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:.66rem;font-weight:800;white-space:nowrap}"
+         ".timer-badge{padding:4px 9px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-xs);font-weight:800;white-space:nowrap}"
          ".timer-badge.is-break{background:var(--mint);color:#1f5130}"
          ".timer-badge.is-open{background:var(--lilac);color:#302a5e}"
          ".timer-badge.is-cut{background:#ffe3df;color:#8d281e}"
@@ -1898,7 +1905,7 @@ static const char STYLESHEET[] =
          // can tell apart, and the marks carry a per-bar tooltip that a keyboard
          // or a printout never sees. The numbers are the channel that always
          // works, which is why they are one disclosure away rather than absent.
-         ".chart-table{margin-top:18px}.chart-table>summary{cursor:pointer;color:#aeb6af;font-size:.78rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}"
+         ".chart-table{margin-top:18px}.chart-table>summary{cursor:pointer;color:#aeb6af;font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          ".chart-table table{margin-top:14px;font-size:.8rem}.chart-table th,.chart-table td{padding:9px 10px;border-bottom:1px solid #2b322d}"
          ".chart-table th{color:#aeb6af}.chart-table td{font-variant-numeric:tabular-nums}"
          ".chart-empty{margin:22px 0 0;padding:26px;border:1px dashed #39413a;border-radius:18px;color:#aeb6af;text-align:center}"
@@ -1936,7 +1943,7 @@ static const char STYLESHEET[] =
          // The condition, not decoration: three of these gestures exist only on
          // a running timer, and a card that taught one without saying so would
          // send the owner to press a screen that cannot answer.
-         ".gesture-when{display:inline-block;margin:9px 0 0;padding:4px 10px;border-radius:999px;background:#262d27;color:#c8cec8;font-size:.63rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}"
+         ".gesture-when{display:inline-block;margin:9px 0 0;padding:4px 10px;border-radius:999px;background:#262d27;color:#c8cec8;font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          // The cube, in the reference pose the numbering is defined from.
          ".cube-card{padding:var(--card-pad);border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
          ".cube-card .eyebrow{color:#aeb6af;margin-bottom:4px}"
@@ -2036,8 +2043,8 @@ static const char STYLESHEET[] =
          "@media(min-width:1100px){.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
-         "@media(min-width:720px) and (max-width:900px){nav a{padding:8px 9px;gap:5px;font-size:.8rem}}"
-         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:6px;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:2px;padding:7px 1px;border-radius:15px;font-size:.6rem;letter-spacing:-.01em}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-orb{align-self:start}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}.page-intro{margin-bottom:20px}h2{margin:28px 0 12px}}"
+         "@media(min-width:720px) and (max-width:900px){nav a{padding:8px 9px;gap:5px}}"
+         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:6px;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:2px;padding:7px 1px;border-radius:15px;letter-spacing:-.01em}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-orb{align-self:start}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}.page-intro{margin-bottom:20px}h2{margin:28px 0 12px}}"
     ;
 
 // ---------------------------------------------------------------------------

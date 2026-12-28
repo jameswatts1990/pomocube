@@ -279,7 +279,9 @@ constexpr int16_t T_SPACE_5 = 24;
 constexpr int16_t T_SPACE_6 = 32;
 constexpr int16_t T_SPACE_7 = 48;
 
-// The site's .eyebrow is letter-spacing:.14em on a 0.72rem face. GFXfont
+// The glass's eyebrow is tracked .14em, which is what the site's .eyebrow was
+// on its old 0.72rem face. The site's labels grew to 13 px and came down to
+// .08em; this one is still a 9 pt face, so it keeps the wider tracking. GFXfont
 // rendering has no tracking control, so it is applied per character.
 constexpr int16_t T_EYEBROW_TRACKING = 2;
 

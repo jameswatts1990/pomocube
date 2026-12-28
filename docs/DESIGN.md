@@ -533,9 +533,11 @@ on every row a clock is drawn. A date in either order uses the same
 characters, so *Wed 30 Sep* and *Wed Sep 30* fit the same rows.
 
 Headers are generated with `scripts/fontconvert.py` and checked with
-`scripts/verify_gfxfont.py`; a generated header is never hand-edited. The eyebrow's
-`letter-spacing:.14em` is applied per character, since GFXfont rendering has no
-tracking control.
+`scripts/verify_gfxfont.py`; a generated header is never hand-edited. The glass
+eyebrow's `.14em` tracking is applied per character, since GFXfont rendering has
+no tracking control. The site's small labels are tracked `.08em`: they grew to
+the 13 px floor (§1a), and at the wider tracking the larger letters stopped
+reading as a word.
 
 ### 9. Numbers that change in place must not move
 
