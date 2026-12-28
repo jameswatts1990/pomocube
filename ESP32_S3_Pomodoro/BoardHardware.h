@@ -163,6 +163,9 @@ class BoardHardware {
   // "how long has something been refusing to update the filter", which is what
   // decides whether a rejection is still believable. See BATTERY_STUCK_MS.
   uint32_t lastBatteryAcceptedAt_ = 0;
+  // The highest sample refused since the last one accepted; zero after each
+  // accepted sample. See batteryReseedMillivolts() in CoreLogic.h.
+  uint16_t batteryStuckPeak_ = 0;
   // Both edges of a charge - see batteryChargeStep().
   BatteryChargeState batteryCharge_{};
   // When the filter was last seeded outright, which starts the settle window

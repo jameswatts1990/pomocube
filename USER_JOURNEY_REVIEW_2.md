@@ -497,17 +497,17 @@ yet compiled or run on a board),
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | **The computer hears every wait.** An `asking` phase for "Still on?" in `/live`, `/focus.json` and the webhook, with an extension notification and dashboard copy. The webhook tracks the last phase *delivered*, resends on reconnect and at boot, retries a failure, and Device shows the last delivery with a send-now button. Fixes I2, W1, W2, W4. | fix | 3 | 1 | 2 | 3 | 3 | S | L | A | done |
 | 2 | **Honest idle time.** "Still on?" shows when the owner was last seen; End, and an unanswered question, close the timer at the last touch or movement rather than at the question. The record's end time is the last-seen time, so start plus duration agrees with it. Corrects the misleading comment in `applyHabitDefaults`. Fixes I1, I3. The unconfirmed mark on an unanswered close was built with item 4 in batch B. | feature | 2 | 0 | 3 | 2 | 1 | S | M | A | done |
-| 3 | **Overtime outlives the timeout.** On the completion face the session inactivity timeout does not fire before the overtime cap; Keep resets the inactivity clock; Keep files whole minutes, so the pill and the record agree, and the remainder carries into the next count; a press in the first second after "+5 minutes" turns into Keep is ignored. Fixes O1, O2, O3. Not done: "+5 minutes" stays hidden once Keep is offered (it returns for a minute after each Keep). | feature | 1 | 1 | 2 | 3 | 1 | M | M | A | partial |
+| 3 | **Overtime outlives the timeout.** On the completion face the session inactivity timeout does not fire before the overtime cap; Keep resets the inactivity clock; Keep files whole minutes, so the pill and the record agree, and the remainder carries into the next count; a press in the first second after "+5 minutes" turns into Keep is ignored. Fixes O1, O2, O3. "+5" now stands beside Keep once it is offered (batch D). | feature | 1 | 1 | 2 | 3 | 1 | M | M | A | done |
 | 4 | **Accountant-ready export.** Exact minutes plus four-place hours. A work-only CSV, and a per-day per-activity summary. An offset column and a BOM. Extensions not counted as Pomodoros. Statuses `kept` and `ended` instead of `interrupted` for owner choices. An `unconfirmed` mark for idle-closed timers (item 2). Charts keyed by name and side. Fixes D1 to D4, D8, D10. | feature | 2 | 1 | 3 | 1 | 1 | M | L | B | done |
 | 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | done |
-| 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | todo |
+| 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | done |
 | 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | partial |
-| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | todo |
+| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. Not done here: the menu timeout, which is batch E's (item 9); A6 (target size) and A8 (break vs side 1) were not changed. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | partial |
 | 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | todo |
 | 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | done |
-| 11 | **Gentle start.** A side setting that starts at 10 minutes and offers +10 instead of a break. | feature | 0 | 1 | 0 | 3 | 0 | M | L | D | todo |
+| 11 | **Gentle start.** A side setting that starts at 10 minutes and offers +10 instead of a break. | feature | 0 | 1 | 0 | 3 | 0 | M | L | D | done |
 | 12 | **Storage honesty.** The storage mark offers "export now" and the date of the last export. After a trim, the menu says how far back history goes. Fixes D12, D13. | fix | 1 | 1 | 2 | 1 | 1 | S | L | B | done |
-| 13 | **Battery honesty.** Say why a session closed. Refuse a new session at critical. Make the sag reseed load-aware. Fixes B1 and the ageing-cell risk. | fix | 1 | 1 | 1 | 1 | 1 | S | M | D | todo |
+| 13 | **Battery honesty.** Say why a session closed. Refuse a new session at critical. Make the sag reseed load-aware. Fixes B1 and the ageing-cell risk. | fix | 1 | 1 | 1 | 1 | 1 | S | M | D | done |
 | 14 | **History off the render path.** A small daily summary index, so standby and the dashboard do not scan the whole store. Measure first. | feature | 1 | 1 | 1 | 1 | 1 | M | M | B | partial |
 | 15 | **Unique cube names.** `POMO-CUBE-XXXX` and `pomocube-xxxx.local`, keeping the old name as an alias for one release. Fixes N5. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | done |
 | 16 | **HTTPS webhook with a shared secret**, so Slack, Teams and cloud automations work without a relay. | feature | 2 | 0 | 0 | 0 | 2 | L | M | E | todo |
@@ -745,6 +745,85 @@ Not compiled (no Arduino CLI on this machine) and not run on a board.
   `check_theme.py`, `check_web_shell.py`, `check_partitions.py` and
   `verify_gfxfont.py` pass.
 
+**Batch D, as built (branch `claude/clever-roentgen-aca6e5`, from `main` at
+`4efd807`).** Not compiled (no Arduino CLI on this machine) and not run on a
+board. Settings schema 15.
+- *Item 6.* `turnToStartStep()` and `turnStartedSessionAbandoned()` in
+  `CoreLogic.h` (host-tested, failing first) carry the turn rule.
+  `updateTurnToStart()` keeps the baseline on the break side and disabled sides
+  (T1). A session a turn opened records `sessionFromTurn_` and the pre-turn
+  baseline; `sessionEstablishedAny_` is set wherever a timer establishes
+  (provisional to active, `startBreak`, `startExtension`). Lifting the cube
+  while the turn's provisional stands calls `closeEmptyTurnSession()`: no
+  focus-session record, the checkpoint cleared, standby with the old baseline
+  restored (T2). The break selector reads `breakChoices()` (host-tested): an
+  owed long break first, in the primary style, under a *Long break* eyebrow
+  ("Long break due" did not fit at y 52). `startBreak()` resets the cycle for
+  any break at least as long as the long one (`breakSettlesCycle()`), so the
+  completion pill, the presets and the custom stepper agree (H1).
+- *Item 13.* `updateBatteryGuard()` closes only after the reading has held
+  critical for `BATTERY_CRITICAL_HOLD_MS` (60 s), then sets
+  `batteryClosedNotice_`: standby says *Session closed: battery* in the
+  streak's row until charging is detected (B1). `sessionStartAllowed()`
+  refuses a start at critical: standby swaps **Start session** for *Charge to
+  start*, the start confirmation and turn-to-start both refuse. The stuck-run
+  reseed in `BoardHardware::updateBattery()` seeds from the highest refused
+  sample of the run (`batteryReseedMillivolts()`), not the one that broke it.
+  *Unverified against Waveshare:* the wiki gives GPIO1, the 200k/100k divider,
+  an MX1.25 connector "for 3.7V Lithium battery" and the ETA6096 charger, but
+  no capacity, cut-off, charge current, termination voltage, charge-status
+  line or ADC attenuation. The 3.45 V line and the 60 s hold rest on generic
+  cell behaviour and need a board (README, "The battery gauge").
+- *Item 8.* Side colours have a floor: `readableAccentRgb565()` (host-tested
+  over the colour range; Theme.h asserts the four defaults are untouched),
+  applied in `ConfigStore::validate()` (A4). The status dot is
+  `drawStatusMark()`: filled in the text colour online, an open ring with a
+  stroke in danger text offline (A1). Large names (`largeNames`) set the
+  running name in the body face at 50, fitted to 130 px (A2). The timer level
+  (`timerLevel`: dim, quarter, half, full; `timerDimTarget()`, host-tested)
+  replaces the keep-bright box, which migration 15 carries over as full (A3).
+  The menu has a **Close** pill at (88, 176); `hitAt()` lets an exact hit on a
+  rectangle inside the ring's middle beat the middle's press (A5). The switch
+  offer waits `switchWaitSeconds` (threshold, 10 s, 30 s or never;
+  `offerWaitMs()`, `offerCountdownSeconds()`, `offerSwitchDue()`, host-tested)
+  (A7). Boot errors use `theme().dangerText` (A10). The dashboard swaps
+  `#dash-top`, `#dash-strip` and `#dash-figures` in place from a fetch of the
+  page instead of reloading; a failed fetch reloads (A9). The menu timeout is
+  left to batch E. A6 and A8 are unchanged.
+- *Item 11.* `gentleStartMask` (bit per side, on Sides inside the Pomodoro
+  fields). The first Pomodoro of a session on that side runs
+  `GENTLE_START_MINUTES` (10) and does not count to the cycle; the completion
+  face leads with **+10 minutes** (`startExtension(now, 10)`, an extension
+  record) and moves the break to the lower row, with no Keep, until the run
+  reaches the side's length (`gentleStartMinutes()`, `gentleOffersMore()`,
+  host-tested). Spent only once the timer establishes.
+- *Item 3's leftover.* The completion face moved up six rows; once Keep is
+  offered the lower row holds **+5** (44 px) and **Keep +Nm** (114 px) side by
+  side. `check_layout.py` now measures the Keep label as "Keep +99m" (it had
+  been falling back to the six-digit stand-in) and the selector's choices.
+- *Schema 15.* `timerLevel`, `switchWaitSeconds`, `largeNames`,
+  `gentleStartMask` appended after `controlToken`. A schema-14 blob (700 bytes,
+  `DeviceConfigV14`, asserted) is the new layout's prefix and is read straight
+  in. Sizes were checked on the host with a stub `Arduino.h` (704 bytes now).
+- */help.* New figures: the standby mark's two shapes, *Closed by the battery*,
+  *Large names* (when set), *Gentle start*, *Long break due*, the completion
+  face's new rows, the menu's Close pill; the hand-over sentence quotes the
+  switch wait; the power and battery facts quote the new rules.
+- *Coordination with batch E.* Batch D took schema 15; E should take 16 on
+  top, or renumber at merge. D edits `handleTouch()`'s `DeviceMenu` case (the
+  Close pill) and `hitAt()`, but not `updatePower()`'s menu early return or
+  any timeout. D's `updatePower()` change is the timer-level line only.
+- *Needs a board.* Compile first. Then: the 60 s critical hold on a real
+  discharge and the reseed figure after a long outage; a knock-and-lift with
+  turn-to-start; the Close pill against the middle's press; the status mark
+  and large names at arm's length; the dashboard swap after a pause and after
+  a completion (scroll position kept).
+- *Verification.* Host tests (new assertions failed to compile first, then
+  pass), `release_metadata_test.py`, `check_layout.py`, `check_theme.py`,
+  `check_web_shell.py`, `check_partitions.py`, `verify_gfxfont.py` pass.
+  `PRODUCT_GUIDELINES.md` and `DESIGN.md` were edited in place in the main
+  checkout (local-only).
+
 **Merged.** Batches A, B and C are on `main`. B and C met only in
 `CoreLogic.h`, `tests/core_logic_test.cpp` and this file, where each added
 its own block at the same place; both blocks were kept. The host tests and
@@ -760,7 +839,7 @@ the script suite pass on the merge. None of it has been compiled.
    the battery guard and the menu's look; E takes `applyRemoteCommand` and the
    menu timeout. Whichever lands second merges carefully around `updatePower`
    and the menu.
-3. Left over from A to C: "+5 minutes" alongside Keep (item 3); the daily
+3. Left over from A to C: the daily
    index (item 14, after the scan has been timed on a board); the installer
    URL placeholder (item 7, needs the GitHub Pages address); the extension
    copy that still names `pomocube.local` (do it in batch E); and a version

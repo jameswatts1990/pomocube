@@ -742,6 +742,9 @@ void BoardHardware::updateBattery(uint32_t now) {
   const uint32_t sinceAccepted = now - lastBatteryAcceptedAt_;
   if (!batterySampleUsable(batteryScaled_, sample, battery_.valid,
                            sinceAccepted)) {
+    // Kept for the reseed below: the highest refused sample is the one taken
+    // between transmit bursts, the nearest a loaded run comes to resting.
+    if (sample > batteryStuckPeak_) batteryStuckPeak_ = sample;
     return;
   }
   const bool stuck = batteryShouldReseed(battery_.valid, sinceAccepted);
@@ -762,13 +765,20 @@ void BoardHardware::updateBattery(uint32_t now) {
     // is what is wrong here, whether this is the very first sample or a
     // recovery, and a sixty-fourth-at-a-time nudge would spend minutes closing
     // a gap that is already known.
-    batteryScaled_ = batteryScaled(sample);
-    batteryChargeSeed(batteryCharge_, sample, now);
+    // Load-aware (item 13): under sustained radio load every sample in the
+    // run is a loaded one, and the one that happens to break it can sit well
+    // below the resting voltage of an aged cell - low enough to read as
+    // critical while the cell still has an hour in it. The run's highest
+    // sample is used when it beats this one.
+    const uint16_t seed = batteryReseedMillivolts(sample, batteryStuckPeak_);
+    batteryScaled_ = batteryScaled(seed);
+    batteryChargeSeed(batteryCharge_, seed, now);
     batterySeededAt_ = now;
     resetBatteryEstimate(now);
   } else {
     batteryScaled_ = batteryFilterStep(batteryScaled_, sample);
   }
+  batteryStuckPeak_ = 0;
 
   const uint16_t filtered = batteryFilteredMillivolts(batteryScaled_);
   const bool charging = batteryChargeStep(batteryCharge_, filtered, now);

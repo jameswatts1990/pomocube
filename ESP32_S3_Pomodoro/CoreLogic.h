@@ -575,7 +575,7 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
   return current == 3 ? 4 : current == 4 ? 5 : current == 5 ? 6
        : current == 6 ? 7 : current == 7 ? 8 : current == 8 ? 9
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
-       : current == 12 ? 13 : current == 13 ? 14 : 0;
+       : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -1577,7 +1577,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(10) == 11 &&
                   nextConfigSchemaVersion(11) == 12 &&
                   nextConfigSchemaVersion(12) == 13 &&
-                  nextConfigSchemaVersion(13) == 14,
+                  nextConfigSchemaVersion(13) == 14 &&
+                  nextConfigSchemaVersion(14) == 15,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
@@ -3329,4 +3330,182 @@ inline void macText(const uint8_t* mac, char* out, size_t size) {
            static_cast<unsigned>(mac[0]), static_cast<unsigned>(mac[1]),
            static_cast<unsigned>(mac[2]), static_cast<unsigned>(mac[3]),
            static_cast<unsigned>(mac[4]), static_cast<unsigned>(mac[5]));
+}
+
+// ---------------------------------------------------------------------------
+// Batch D: the glass
+// ---------------------------------------------------------------------------
+
+// Turn-to-start. The side standby settled on is the baseline, and only a turn
+// from it onto a side with a timer of its own starts anything (T1). The break
+// side and a disabled side leave the baseline where it was: going to them and
+// back is not a turn, it is a cube that went somewhere and came home. An unset
+// baseline (zero) takes whichever side the cube first rests on, the break side
+// included, because that is where the owner left it.
+struct TurnToStartStep {
+  uint8_t baseline;
+  uint8_t start;  // the side to start, or zero for none
+};
+
+constexpr TurnToStartStep turnToStartStep(uint8_t baseline, uint8_t side,
+                                          bool startable) {
+  return side == 0               ? TurnToStartStep{baseline, 0}
+         : baseline == 0         ? TurnToStartStep{side, 0}
+         : side == baseline      ? TurnToStartStep{baseline, 0}
+         : !startable            ? TurnToStartStep{baseline, 0}
+                                 : TurnToStartStep{side, side};
+}
+
+// A session a turn opened exists only for the timer the turn started. If that
+// timer is discarded before it establishes - the cube was knocked onto a face
+// and picked straight back up - the session has nothing in it and is closed
+// without a record, rather than staying open to start a timer on whichever
+// face the cube lands on next (T2).
+constexpr bool turnStartedSessionAbandoned(bool sessionFromTurn,
+                                           bool anyTimerEstablished) {
+  return sessionFromTurn && !anyTimerEstablished;
+}
+
+// The break selector's four choices. With a long break owed it comes first,
+// in the place the eye lands, and the presets follow in order without
+// repeating it; the last preset is the one that gives way. Returns the index
+// of the long break, or BREAK_CHOICE_NONE.
+constexpr uint8_t BREAK_CHOICE_NONE = 0xFF;
+
+inline uint8_t breakChoices(const uint16_t presets[4], bool longOwed,
+                            uint16_t longMinutes, uint16_t out[4]) {
+  if (!longOwed) {
+    for (uint8_t i = 0; i < 4; ++i) out[i] = presets[i];
+    return BREAK_CHOICE_NONE;
+  }
+  out[0] = longMinutes;
+  uint8_t filled = 1;
+  for (uint8_t i = 0; i < 4 && filled < 4; ++i) {
+    if (presets[i] != longMinutes) out[filled++] = presets[i];
+  }
+  // Only reached when the presets repeat the long break more than once.
+  while (filled < 4) {
+    out[filled] = presets[filled];
+    ++filled;
+  }
+  return 0;
+}
+
+// Any break at least as long as the long one counts as the long one, from
+// whichever screen it was started (H1). A shorter break leaves it owed.
+constexpr bool breakSettlesCycle(bool longOwed, uint16_t minutes,
+                                 uint16_t longMinutes) {
+  return longOwed && minutes >= longMinutes;
+}
+
+// Battery honesty (item 13).
+//
+// The reseed after a stuck run used to take the sample that broke the run,
+// which under sustained radio load is a loaded reading: an aged cell could be
+// reseeded below the critical line while it rested near 3.5 V. The highest
+// sample refused during the run is the one taken between transmit bursts, so it
+// is the nearest the run came to the resting voltage. Zero means none was seen.
+constexpr uint16_t batteryReseedMillivolts(uint16_t sample, uint16_t stuckPeak) {
+  return stuckPeak > sample ? stuckPeak : sample;
+}
+
+// A critical reading must stand this long before it closes a session. A cell
+// that is really at its cut-off stays there; a sag does not.
+constexpr uint32_t BATTERY_CRITICAL_HOLD_MS = 60000UL;
+
+constexpr bool batteryCriticalHeld(uint32_t criticalForMs) {
+  return criticalForMs >= BATTERY_CRITICAL_HOLD_MS;
+}
+
+// Starting is refused on the reading alone, with no hold: refusing a start
+// loses nothing, and starting one the guard will close in a minute is worse.
+constexpr bool sessionStartAllowed(uint16_t millivolts, bool charging) {
+  return !batteryCritical(millivolts, charging);
+}
+
+// A side colour's floor (A4). The colour is the activity name's on the ink
+// timer face, and the fill under ink text in the browser and on paper pills,
+// so it has to clear 4.5:1 against ink. The reminder grounds are darkened
+// towards ink for paper text; a side colour is lightened towards paper for ink.
+constexpr uint32_t minAccentLuminance(uint16_t ink) {
+  return (luminanceRgb565(ink) + LUMINANCE_FLARE) * 9UL / 2UL -
+         LUMINANCE_FLARE + 1UL;
+}
+
+// Idempotent for the reason readableGroundRgb565() is. Twelve steps is
+// enough for pure black against this ink; the host test walks the range.
+constexpr uint16_t readableAccentRgb565(uint16_t colour, uint16_t ink,
+                                        uint16_t paper) {
+  uint16_t accent = colour;
+  for (uint8_t step = 0;
+       step < 12 && luminanceRgb565(accent) < minAccentLuminance(ink); ++step) {
+    accent = mixRgb565(accent, paper, 0.25f);
+  }
+  return accent;
+}
+
+// The running timer's level once it dims (A3). It used to be the dim level or,
+// with "keep bright", full; the two between are for a cube read across a
+// desk by someone for whom the dim level reads as off.
+constexpr uint8_t TIMER_LEVEL_DIM = 0;
+constexpr uint8_t TIMER_LEVEL_QUARTER = 1;
+constexpr uint8_t TIMER_LEVEL_HALF = 2;
+constexpr uint8_t TIMER_LEVEL_FULL = 3;
+
+constexpr uint8_t timerDimTarget(uint8_t level, uint8_t active,
+                                 uint8_t dimLevel) {
+  return level == TIMER_LEVEL_FULL ? active
+         : level == TIMER_LEVEL_HALF
+             ? (active / 2 > dimLevel ? static_cast<uint8_t>(active / 2) : dimLevel)
+         : level == TIMER_LEVEL_QUARTER
+             ? (active / 4 > dimLevel ? static_cast<uint8_t>(active / 4) : dimLevel)
+             : dimLevel;
+}
+
+// How long the switch offer waits before it switches by itself (A7). Zero
+// means the provisional threshold, as it always has; SWITCH_WAIT_NEVER means
+// it waits for a press.
+constexpr uint8_t SWITCH_WAIT_NEVER = 0xFF;
+
+constexpr uint32_t offerWaitMs(uint8_t switchWaitSeconds,
+                               uint16_t provisionalSeconds) {
+  return switchWaitSeconds == SWITCH_WAIT_NEVER ? UINT32_MAX
+         : switchWaitSeconds == 0
+             ? static_cast<uint32_t>(provisionalSeconds) * 1000UL
+             : static_cast<uint32_t>(switchWaitSeconds) * 1000UL;
+}
+
+// Seconds left on the glass; zero when nothing is counting, which includes an
+// offer that waits for a press.
+constexpr uint8_t offerCountdownSeconds(uint32_t waitMs, uint32_t restedMs) {
+  return waitMs == UINT32_MAX || restedMs >= waitMs
+             ? 0
+             : static_cast<uint8_t>((waitMs - restedMs + 999UL) / 1000UL);
+}
+
+constexpr bool offerSwitchDue(uint32_t waitMs, uint32_t restedMs) {
+  return waitMs != UINT32_MAX && restedMs >= waitMs;
+}
+
+// Gentle start (item 11). A side with it set starts its first Pomodoro of a
+// session at ten minutes, and the finished face offers ten more in place of
+// the break until the run reaches the side's own length. Ten because it is
+// short enough to say yes to; a side whose Pomodoro is already that short has
+// nothing to ease into.
+constexpr uint16_t GENTLE_START_MINUTES = 10;
+
+constexpr uint16_t gentleStartMinutes(bool gentle, bool usedThisSession,
+                                      uint16_t workMinutes) {
+  return gentle && !usedThisSession && workMinutes > GENTLE_START_MINUTES
+             ? GENTLE_START_MINUTES
+             : 0;
+}
+
+constexpr bool gentleOffersMore(uint16_t runMinutes, uint16_t workMinutes) {
+  return runMinutes < workMinutes;
+}
+
+// One bit per activity side, side 1 in bit 0. Sides outside 1-4 have none.
+constexpr bool sideFlag(uint8_t mask, uint8_t side) {
+  return side >= 1 && side <= 4 && ((mask >> (side - 1)) & 1U) != 0;
 }

@@ -222,6 +222,23 @@ struct DeviceConfig {
   // or the browser add-on. Separate from the read-only focus token, so that
   // the link pasted into a blocker cannot also stop a session.
   char controlToken[17];
+  // ---- Schema 15: a glass everyone can read, and a gentle start. Appended,
+  // as above; ConfigStore reads a schema-14 blob back through DeviceConfigV14.
+  //
+  // What a running timer dims to (TIMER_LEVEL_* in CoreLogic.h). Replaces
+  // keepTimerBright as the setting the form offers; that field is kept in step
+  // with it (true at TIMER_LEVEL_FULL) for anything still reading it.
+  uint8_t timerLevel;
+  // How long the switch offer counts down before it switches by itself:
+  // zero for the provisional threshold, or SWITCH_WAIT_NEVER to wait for a
+  // press. See offerWaitMs().
+  uint8_t switchWaitSeconds;
+  // The running face's activity name in the body face, at its own size,
+  // instead of the small capitals of the eyebrow.
+  bool largeNames;
+  // Gentle start, one bit per activity side (sideFlag()). Kept out of
+  // ActivityConfig because that struct is embedded in every frozen layout.
+  uint8_t gentleStartMask;
 };
 
 // The bridge between the stored record and the named groups in CoreLogic.h.

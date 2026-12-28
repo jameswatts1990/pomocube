@@ -175,7 +175,8 @@ int main() {
   assert(nextConfigSchemaVersion(13) == 14);
   // The head of the chain, which is what makes an unknown schema a refusal
   // rather than an endless migration loop.
-  assert(nextConfigSchemaVersion(14) == 0);
+  assert(nextConfigSchemaVersion(14) == 15);
+  assert(nextConfigSchemaVersion(15) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -2543,6 +2544,125 @@ int main() {
     assert(strcmp(text, "24:58:7C:A1:0B:E2") == 0);
     cubeNameSuffix(nullptr, suffix, sizeof(suffix));
     assert(suffix[0] == '\0');
+  }
+
+  // Batch D, item 6: the break side and turn-to-start keep their promises.
+  {
+    // T1: the resting side is the baseline. Standby on 3, turned to the break
+    // side and back to 3, starts nothing; a disabled side does not move it.
+    TurnToStartStep step = turnToStartStep(0, 3, true);
+    assert(step.baseline == 3 && step.start == 0);
+    step = turnToStartStep(3, 5, false);
+    assert(step.baseline == 3 && step.start == 0);
+    step = turnToStartStep(step.baseline, 3, true);
+    assert(step.baseline == 3 && step.start == 0);
+    step = turnToStartStep(3, 4, false);  // side 4 disabled
+    assert(step.baseline == 3 && step.start == 0);
+    // A real turn starts the side it lands on, which becomes the baseline.
+    step = turnToStartStep(3, 1, true);
+    assert(step.baseline == 1 && step.start == 1);
+    // A cube that settles on the break side first still has a resting side.
+    step = turnToStartStep(0, 5, false);
+    assert(step.baseline == 5 && step.start == 0);
+    step = turnToStartStep(5, 2, true);
+    assert(step.baseline == 2 && step.start == 2);
+    // No reading is no change.
+    step = turnToStartStep(3, 0, false);
+    assert(step.baseline == 3 && step.start == 0);
+
+    // T2: a session a turn opened, whose timer never established, is closed
+    // without a record when that timer is discarded.
+    assert(turnStartedSessionAbandoned(true, false));
+    assert(!turnStartedSessionAbandoned(true, true));
+    assert(!turnStartedSessionAbandoned(false, false));
+
+    // H1: the owed long break is offered first, and the presets follow
+    // without repeating it.
+    const uint16_t presets[4] = {5, 10, 15, 20};
+    uint16_t choices[4] = {};
+    assert(breakChoices(presets, false, 15, choices) == BREAK_CHOICE_NONE);
+    assert(choices[0] == 5 && choices[1] == 10 && choices[2] == 15 && choices[3] == 20);
+    assert(breakChoices(presets, true, 15, choices) == 0);
+    assert(choices[0] == 15 && choices[1] == 5 && choices[2] == 10 && choices[3] == 20);
+    assert(breakChoices(presets, true, 30, choices) == 0);
+    assert(choices[0] == 30 && choices[1] == 5 && choices[2] == 10 && choices[3] == 15);
+    // Taking a break at least as long as the long one settles the cycle.
+    assert(breakSettlesCycle(true, 15, 15));
+    assert(breakSettlesCycle(true, 20, 15));
+    assert(!breakSettlesCycle(true, 10, 15));
+    assert(!breakSettlesCycle(false, 30, 15));
+  }
+
+  // Batch D, item 13: battery honesty.
+  {
+    // The reseed after a stuck run takes the least-loaded reading of the run,
+    // not whichever sample happened to break it.
+    assert(batteryReseedMillivolts(3400, 3580) == 3580);
+    assert(batteryReseedMillivolts(3700, 3580) == 3700);
+    assert(batteryReseedMillivolts(3400, 0) == 3400);
+    // A critical reading closes a session only once it has held.
+    assert(!batteryCriticalHeld(0));
+    assert(!batteryCriticalHeld(BATTERY_CRITICAL_HOLD_MS - 1));
+    assert(batteryCriticalHeld(BATTERY_CRITICAL_HOLD_MS));
+    // A new session is refused at critical, never on charge.
+    assert(!sessionStartAllowed(3400, false));
+    assert(sessionStartAllowed(3400, true));
+    assert(sessionStartAllowed(3800, false));
+    assert(sessionStartAllowed(0, false));  // no reading is not a flat cell
+  }
+
+  // Batch D, item 8: a glass everyone can read.
+  {
+    // A side colour must carry ink text and read as text on ink: a dark pick
+    // is lightened, a shipped accent is left alone.
+    const uint16_t navy = 0x0010;
+    const uint16_t lifted = readableAccentRgb565(navy, T_INK, T_PAPER);
+    assert(lifted != navy);
+    assert(luminanceRgb565(lifted) >= minAccentLuminance(T_INK));
+    for (uint8_t i = 0; i < 4; ++i) {
+      assert(readableAccentRgb565(T_SIDE_DEFAULTS[i], T_INK, T_PAPER) == T_SIDE_DEFAULTS[i]);
+    }
+    assert(readableAccentRgb565(lifted, T_INK, T_PAPER) == lifted);
+    for (uint32_t c = 0; c < 65536; c += 97) {
+      const uint16_t r = readableAccentRgb565(static_cast<uint16_t>(c), T_INK, T_PAPER);
+      assert(luminanceRgb565(r) >= minAccentLuminance(T_INK));
+    }
+
+    // The timer's brightness is a level, not on or off.
+    assert(timerDimTarget(TIMER_LEVEL_DIM, 200, 12) == 12);
+    assert(timerDimTarget(TIMER_LEVEL_QUARTER, 200, 12) == 50);
+    assert(timerDimTarget(TIMER_LEVEL_HALF, 200, 12) == 100);
+    assert(timerDimTarget(TIMER_LEVEL_FULL, 200, 12) == 200);
+    // Never brighter than active, never darker than the dim level.
+    assert(timerDimTarget(TIMER_LEVEL_QUARTER, 30, 12) == 12);
+    assert(timerDimTarget(9, 200, 12) == 12);
+
+    // The switch offer waits for the provisional threshold, longer, or a press.
+    assert(offerWaitMs(0, 3) == 3000UL);
+    assert(offerWaitMs(10, 3) == 10000UL);
+    assert(offerWaitMs(SWITCH_WAIT_NEVER, 3) == UINT32_MAX);
+    assert(offerCountdownSeconds(3000UL, 0) == 3);
+    assert(offerCountdownSeconds(3000UL, 2500) == 1);
+    assert(offerCountdownSeconds(3000UL, 3000) == 0);
+    assert(offerCountdownSeconds(UINT32_MAX, 5000) == 0);
+    assert(!offerSwitchDue(UINT32_MAX, 999999UL));
+    assert(offerSwitchDue(3000UL, 3000UL));
+    assert(!offerSwitchDue(3000UL, 2999UL));
+  }
+
+  // Batch D, item 11: gentle start.
+  {
+    assert(gentleStartMinutes(true, false, 25) == GENTLE_START_MINUTES);
+    assert(gentleStartMinutes(true, true, 25) == 0);   // once per session
+    assert(gentleStartMinutes(false, false, 25) == 0);
+    assert(gentleStartMinutes(true, false, 10) == 0);  // nothing to ease into
+    assert(gentleStartMinutes(true, false, 8) == 0);
+    assert(gentleOffersMore(10, 25));
+    assert(gentleOffersMore(20, 25));
+    assert(!gentleOffersMore(30, 25));
+    assert(!gentleOffersMore(25, 25));
+    assert(sideFlag(0x05, 1) && !sideFlag(0x05, 2) && sideFlag(0x05, 3));
+    assert(!sideFlag(0xFF, 0) && !sideFlag(0xFF, 5));
   }
 
   return 0;

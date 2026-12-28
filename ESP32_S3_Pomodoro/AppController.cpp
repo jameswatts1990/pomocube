@@ -117,6 +117,9 @@ constexpr uint8_t HIT_KEEP_TIMER = 25;
 // The custom break stepper's way back to the presets.
 constexpr uint8_t HIT_CUSTOM_BACK = 26;
 constexpr uint8_t HIT_KEEP_OVERTIME = 27;
+// The menu's Close pill (A5), and gentle start's +10 (item 11).
+constexpr uint8_t HIT_MENU_CLOSE = 28;
+constexpr uint8_t HIT_ADD_TEN = 29;
 // The menu's twelve segments, as one contiguous run the way the break
 // presets are - HIT_MENU_SEGMENT + the index of the segment, counting
 // clockwise from twelve. Based at 32 rather than 25 so the single-target ids
@@ -711,6 +714,22 @@ void AppController::startProvisional(uint8_t side, uint32_t now) {
   session_.startTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
   session_.startedAtMs = now;
   session_.countsToCycle = activity->pomodoro;
+  // Gentle start (item 11): the first Pomodoro of a session on a side that
+  // asks for it runs ten minutes, and is a warm-up rather than a step of the
+  // long-break cycle. Used up only once it establishes, so a knock that is
+  // discarded does not spend it.
+  gentleRun_ = false;
+  if (activity->pomodoro) {
+    const uint16_t gentle = gentleStartMinutes(
+        sideFlag(config_->data().gentleStartMask, side), gentleUsed_,
+        activity->workMinutes);
+    if (gentle != 0) {
+      session_.targetMs = static_cast<uint32_t>(gentle) * 60000UL;
+      session_.countsToCycle = false;
+      gentleRun_ = true;
+      gentleRunMinutes_ = 0;
+    }
+  }
   lastActivitySide_ = side;
   activityAt_ = now;
   changeState(DeviceState::ProvisionalActivity);
@@ -726,7 +745,7 @@ void AppController::startProvisional(uint8_t side, uint32_t now) {
 // same face it has been on for the last half hour - so there is no orientation
 // to settle and no reason to make the owner watch three seconds of it. The
 // press is the decision.
-void AppController::startExtension(uint32_t now) {
+void AppController::startExtension(uint32_t now, uint16_t minutes) {
   const ActivityConfig* activity = activityForSide(lastActivitySide_);
   if (!activity || !activity->enabled) {
     // The side was disabled from the browser while the prompt stood. Fall back
@@ -742,10 +761,13 @@ void AppController::startExtension(uint32_t now) {
   session_.kind = SessionKind::Work;
   session_.pomodoro = true;
   session_.extension = true;
+  sessionEstablishedAny_ = true;
   session_.side = lastActivitySide_;
   strlcpy(session_.name, activity->name, sizeof(session_.name));
   session_.colour = activity->colour;
-  session_.targetMs = extensionTargetMs();
+  session_.targetMs = static_cast<uint32_t>(minutes) * 60000UL;
+  // Ten more of a gentle run carries the run on; five more ends it.
+  if (minutes != GENTLE_START_MINUTES) gentleRun_ = false;
   session_.startTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
   session_.startedAtMs = now;
   provisionalStartedAt_ = now;
@@ -760,6 +782,15 @@ void AppController::startExtension(uint32_t now) {
 }
 
 void AppController::startBreak(uint16_t minutes, uint32_t now) {
+  // A break as long as the long one settles the cycle from whichever screen
+  // it was taken: the completion pill, the break side's presets or its custom
+  // stepper (H1). The break side used to ignore the count altogether.
+  if (breakSettlesCycle(longBreakOwed(), minutes,
+                        config_->data().longBreakMinutes)) {
+    pomodorosSinceLong_ = 0;
+  }
+  sessionEstablishedAny_ = true;
+  gentleRun_ = false;
   session_ = RuntimeSession{};
   session_.valid = true;
   session_.established = true;
@@ -911,6 +942,9 @@ void AppController::beginFocusSession(uint32_t now) {
   focusSessionIdle_ = false;
   focusSessionActive_ = true;
   pomodorosSinceLong_ = 0;
+  sessionFromTurn_ = false;
+  sessionEstablishedAny_ = false;
+  gentleUsed_ = false;
   // The reminders belong to the session, so they start with it: an interval is
   // "this much work since you sat down", not since the cube was last powered on.
   resetLifeSupport(now);
@@ -1040,39 +1074,92 @@ void AppController::updateBatteryGuard(uint32_t now) {
   const bool critical = batteryCritical(battery.millivolts, battery.charging);
   if (!critical) {
     batteryCriticalHandled_ = false;
+    batteryCriticalSince_ = 0;
+    // On charge the reason has done its job; the next session is allowed.
+    if (battery.charging && batteryClosedNotice_) {
+      batteryClosedNotice_ = false;
+      redraw_ = true;
+    }
     return;
   }
+  // Held for a minute first. A cell really at its cut-off stays there, where
+  // a reading pulled down by the radio on an aged cell recovers - the risk the
+  // load-aware reseed in BoardHardware::updateBattery() also answers. Zero is
+  // "not yet critical", so a stamp that lands on zero is nudged off it.
+  if (batteryCriticalSince_ == 0) batteryCriticalSince_ = now ? now : 1;
+  if (!batteryCriticalHeld(now - batteryCriticalSince_)) return;
   if (batteryCriticalHandled_ || !focusSessionActive_) return;
   batteryCriticalHandled_ = true;
   Serial.printf("[battery] %u mV: closing the session before the cell gives out\n",
                 battery.millivolts);
   endFocusSession(now, true);
+  // Said on the standby face until the cube goes on charge (B1): a session
+  // that vanished with no reason looks like a crash.
+  batteryClosedNotice_ = true;
+  redraw_ = true;
+}
+
+// Whether a session may start now: refused at a critical reading, the same
+// line the guard closes one at (item 13).
+bool AppController::sessionStartAllowedNow() const {
+  const BatteryReading& battery = hardware_->battery();
+  return sessionStartAllowed(battery.millivolts, battery.charging);
 }
 
 // Turning the cube from the side standby settled on to another enabled side
-// starts a session, which is what the cube looks like it should do. The break
-// side and disabled sides only move the baseline: neither has a timer to start.
-// A bump that lands on another side starts a provisional timer, which the
-// provisional window discards if the cube is moved straight back.
+// starts a session, which is what the cube looks like it should do. The rule
+// itself is turnToStartStep() in CoreLogic.h, host-tested: the break side and
+// disabled sides do not move the baseline, so going to one and coming back is
+// not a turn (T1). A bump that lands on another side starts a provisional
+// timer; lifting the cube before it establishes closes the session it opened
+// without a record (T2, see closeEmptyTurnSession()).
 void AppController::updateTurnToStart(uint32_t now) {
   if (!config_->data().turnStartsSession || !config_->isSetupComplete()) return;
-  if (!orientation_.sensorAvailable || !orientation_.stable ||
-      orientation_.side == 0) {
-    return;
-  }
+  if (!orientation_.sensorAvailable || !orientation_.stable) return;
   const uint8_t side = orientation_.side;
-  if (standbyRestSide_ == 0 || side == standbyRestSide_) {
-    standbyRestSide_ = side;
+  const ActivityConfig* activity = activityForSide(side);
+  const bool startable =
+      side != POMO_BREAK_SIDE && activity != nullptr && activity->enabled;
+  const uint8_t baseline = standbyRestSide_;
+  const TurnToStartStep step = turnToStartStep(baseline, side, startable);
+  standbyRestSide_ = step.baseline;
+  if (step.start == 0) return;
+  // A cell at its cut-off does not start what the battery guard would close
+  // within the minute. The baseline still moves: the turn has been answered.
+  if (!sessionStartAllowedNow()) {
     return;
   }
-  standbyRestSide_ = side;
-  const ActivityConfig* activity = activityForSide(side);
-  if (side == 5 || !activity || !activity->enabled) return;
   Serial.printf("[session] turned to side %u from standby\n",
                 static_cast<unsigned>(side));
   lastInteractionAt_ = now;
+  batteryClosedNotice_ = false;
   beginFocusSession(now);
+  sessionFromTurn_ = true;
+  turnBaseline_ = baseline;
   beginCurrentSide(now);
+}
+
+// A session a turn opened, whose only timer was discarded before it
+// established, is closed as though it had never been opened: no focus-session
+// record, no checkpoint, and the baseline the turn was measured from restored,
+// so setting the cube back where it was starts nothing.
+void AppController::closeEmptyTurnSession(uint32_t now) {
+  Serial.println("[session] turn-started timer discarded: closing the empty session");
+  const uint8_t baseline = turnBaseline_;
+  discardProvisional();
+  history_->clearCheckpoint();
+  checkpointHeld_ = false;
+  checkpointStale_ = false;
+  focusSessionActive_ = false;
+  focusSessionIdle_ = false;
+  focusSessionId_ = 0;
+  pomodorosSinceLong_ = 0;
+  pausedHadSession_ = false;
+  decisionRequired_ = false;
+  sessionFromTurn_ = false;
+  resetLifeSupport(now);
+  changeState(DeviceState::ClockStandby);
+  standbyRestSide_ = baseline;
 }
 
 // /control's three verbs, answered exactly as the glass would answer them: a
@@ -1361,6 +1448,11 @@ void AppController::updateOrientation(uint32_t now) {
     }
     if (session_.valid && session_.established) {
       pausedHadSession_ = true;
+    } else if (turnStartedSessionAbandoned(sessionFromTurn_,
+                                           sessionEstablishedAny_)) {
+      closeEmptyTurnSession(now);
+      wasMoving_ = effectivelyMoving;
+      return;
     } else {
       discardProvisional();
       pausedHadSession_ = false;
@@ -1481,7 +1573,7 @@ void AppController::updateOrientation(uint32_t now) {
       offerSide_ = offer;
       offerSince_ = now;
     }
-    if (offerSide_ != 0 && offerCountdown(now) == 0) {
+    if (offerSide_ != 0 && offerSwitchDue(offerWaitNowMs(), now - offerSince_)) {
       offerSide_ = 0;
       startOfferedSide(now);
     }
@@ -1571,6 +1663,8 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
       changeState(DeviceState::BreakDurationSelection);
     } else if (session_.valid) {
       session_.established = true;
+      sessionEstablishedAny_ = true;
+      if (gentleRun_) gentleUsed_ = true;
       changeState(activeStateForSession());
     }
   }
@@ -1585,6 +1679,16 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
     if (kind == SessionKind::Work && session_.countsToCycle &&
         pomodorosSinceLong_ < UINT8_MAX) {
       ++pomodorosSinceLong_;
+    }
+    // A gentle run offers ten more until it reaches the side's own length.
+    completionGentle_ = false;
+    if (kind == SessionKind::Work && gentleRun_) {
+      gentleRunMinutes_ = static_cast<uint16_t>(
+          gentleRunMinutes_ + session_.targetMs / 60000UL);
+      const ActivityConfig* activity = activityForSide(session_.side);
+      completionGentle_ =
+          activity && gentleOffersMore(gentleRunMinutes_, activity->workMinutes);
+      if (!completionGentle_) gentleRun_ = false;
     }
     // The record is written here, at the moment the target is met, and not
     // deferred until the owner answers the prompt. The prompt can stand for as
@@ -1982,7 +2086,11 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     case DeviceState::StartSessionConfirmation:
       if (pressed == HIT_CANCEL) {
         changeState(DeviceState::ClockStandby);
+      } else if (pressed == HIT_CONFIRM && !sessionStartAllowedNow()) {
+        // The cell reached its cut-off while the question stood.
+        changeState(DeviceState::ClockStandby);
       } else if (pressed == HIT_CONFIRM) {
+        batteryClosedNotice_ = false;
         beginFocusSession(now);
         beginCurrentSide(now);
       }
@@ -2066,13 +2174,14 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       break;
     case DeviceState::PomodoroComplete:
       if (pressed == HIT_START_BREAK && longBreakOwed()) {
-        pomodorosSinceLong_ = 0;
         startBreak(config_->data().longBreakMinutes, now);
       } else if (pressed == HIT_START_BREAK) {
         const ActivityConfig* activity = activityForSide(lastActivitySide_);
         startBreak(activity ? activity->breakMinutes : 5, now);
       } else if (pressed == HIT_ADD_FIVE) {
-        startExtension(now);
+        startExtension(now, POMODORO_EXTENSION_MINUTES);
+      } else if (pressed == HIT_ADD_TEN) {
+        startExtension(now, GENTLE_START_MINUTES);
       } else if (pressed == HIT_KEEP_OVERTIME &&
                  !overtimeSwapGuard(now - overtimeSince_)) {
         keepOvertime(now);
@@ -2090,7 +2199,9 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         }
         redraw_ = true;
       } else if (pressed >= HIT_PRESET_1 && pressed <= HIT_PRESET_4) {
-        startBreak(config_->data().breakPresets[pressed - HIT_PRESET_1], now);
+        uint16_t choices[4];
+        breakChoiceMinutes(choices);
+        startBreak(choices[pressed - HIT_PRESET_1], now);
       } else if (pressed == HIT_CUSTOM) {
         customBreakMode_ = true;
         redraw_ = true;
@@ -2118,6 +2229,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         }
       } else if (pressed == HIT_MENU_SELECT) {
         activateMenuItem(now);
+      } else if (pressed == HIT_MENU_CLOSE) {
+        // The same way out the hold takes.
+        changeState(menuReturnState_);
+        return;
       }
       redraw_ = true;
       break;
@@ -2406,8 +2521,11 @@ void AppController::updatePower(uint32_t now) {
   uint8_t level = intendedBrightness(
       screenDemandsAttention(), state_ == DeviceState::DimStandby,
       effectiveTimingState(), now - lastInteractionAt_,
-      c.keepTimerBright ? UINT32_MAX : c.timerDimAfterSeconds * 1000UL,
-      c.activeBrightness, c.timerBrightness, c.standbyBrightness);
+      c.timerLevel == TIMER_LEVEL_FULL ? UINT32_MAX
+                                       : c.timerDimAfterSeconds * 1000UL,
+      c.activeBrightness,
+      timerDimTarget(c.timerLevel, c.activeBrightness, c.timerBrightness),
+      c.standbyBrightness);
   // The finished screens ring, breathe, and ring again once a minute; the
   // curve and its reasons are with completionBacklight() in CoreLogic.h.
   // lastStateChangeAt_ is the calm clock because Keep restamps it.
@@ -2526,6 +2644,16 @@ uint8_t AppController::hitAt(uint16_t x, uint16_t y) const {
     const int32_t dy = static_cast<int32_t>(y) - T_CENTRE;
     switch (ringTouchZone(dx, dy, ringHit_.inner, ringHit_.outer)) {
       case RingTouch::Press:
+        // A control drawn inside the middle keeps its own rectangle - the
+        // menu's Close pill - exactly, with no slop, so the middle's press
+        // is not narrowed by more than the pill it gives way to.
+        for (uint8_t i = 0; i < hitCount_; ++i) {
+          const Hit& hit = hits_[i];
+          if (rectDistanceSq(static_cast<int16_t>(x), static_cast<int16_t>(y),
+                             hit.x, hit.y, hit.width, hit.height) == 0) {
+            return hit.id;
+          }
+        }
         if (ringHit_.centreId != 0) return ringHit_.centreId;
         break;
       case RingTouch::Band:
@@ -3198,10 +3326,14 @@ void AppController::updateRepeat(uint32_t now) {
 // starts any other timer. Zero while nothing is counting down.
 uint8_t AppController::offerCountdown(uint32_t now) const {
   if (state_ != DeviceState::MovingPaused || offerSide_ == 0) return 0;
-  const uint32_t total = config_->data().provisionalSeconds * 1000UL;
-  const uint32_t rested = now - offerSince_;
-  if (rested >= total) return 0;
-  return static_cast<uint8_t>((total - rested + 999UL) / 1000UL);
+  return offerCountdownSeconds(offerWaitNowMs(), now - offerSince_);
+}
+
+// The owner's wait (A7): the provisional threshold, ten or thirty seconds, or
+// none at all, in which case the offer stands as Start or End until pressed.
+uint32_t AppController::offerWaitNowMs() const {
+  const DeviceConfig& c = config_->data();
+  return offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds);
 }
 
 // Standby is a paper page: the quiet, hours-long face of the device, matching
@@ -3220,9 +3352,12 @@ void AppController::renderClock(bool dimmed) {
   // One hairline ring instead of the old pair of grey circles, echoing the
   // 1 px card borders the site uses at rgba(20,25,22,.07).
   d->drawCircle(T_CENTRE, T_CENTRE, 117, theme().hairline);
-  // Connection state as a small filled dot, the way the site marks status.
-  d->fillCircle(T_CENTRE, 26, 4,
-                connectivity_->wifiConnected() ? T_MINT : T_CORAL);
+  // Connection state as a mark whose SHAPE carries it (A1): a filled dot when
+  // the cube is on the network, an open ring with a stroke through it when it
+  // is not. Mint on paper measured 1.11:1, so the colour alone said nothing to
+  // anyone who could not tell it from the ground; the shape is in the text
+  // colour, and offline keeps the danger register on top of the shape.
+  drawStatusMark(T_CENTRE, 26, connectivity_->wifiConnected());
 
   centredEyebrow(connectivity_->dateText(), 40, theme().muted);
   if (standbyStatsValid_) {
@@ -3231,7 +3366,13 @@ void AppController::renderClock(bool dimmed) {
   // 101 rather than 103: the hero face carries no descenders, so a block
   // centred on its ink sits a shade low to the eye.
   centred(connectivity_->timeText(), 101, Text::Hero, theme().text);
-  if (standbyStatsValid_) {
+  // A session the battery closed says so here, in the streak's row, until
+  // the cube is put on charge (B1). Danger text rather than muted: it is the
+  // one line on this face reporting something that went wrong.
+  const bool startRefused = !sessionStartAllowedNow();
+  if (batteryClosedNotice_) {
+    centred("Session closed: battery", 150, Text::Meta, theme().dangerText);
+  } else if (standbyStatsValid_) {
     centred(standbyStreakText_, 150, Text::Meta, theme().muted);
   }
   // The storage mark, below the button and opposite the status dot at the top.
@@ -3291,6 +3432,11 @@ void AppController::renderClock(bool dimmed) {
     // to the ink one.
     drawPill(72, 174, 96, 28, glanceDigits, Pill::Accent, HIT_NONE,
              session_.valid ? session_.colour : T_MINT);
+  } else if (!dimmed && startRefused) {
+    // No button while the cell is at its cut-off: a session started now would
+    // be closed by the guard within the minute (item 13). The row says what
+    // would bring the button back instead.
+    centred("Charge to start", 180, Text::Meta, theme().dangerText);
   } else if (!dimmed) {
     // The one action on the face, and now a target rather than the whole glass.
     // "Tap to start" was true of every pixel, including the pixels a hold on its
@@ -3410,7 +3556,16 @@ void AppController::renderTimer(uint32_t now) {
   } else {
     drawRing(progress(), colour);
   }
-  centredEyebrow(session_.name, 58, colour, T_SAFE_R_RING);
+  // The large-name option sets the name in the body face, its own case, for
+  // an owner who cannot read 13 px capitals across a desk (A2). It sits a
+  // little higher, where the ring's chord is still wide enough for a fitted
+  // name; the eyebrow form trims itself.
+  if (config_->data().largeNames) {
+    centred(fitted(session_.name, 130, Text::Body), 50, Text::Body, colour,
+            T_SAFE_R_RING);
+  } else {
+    centredEyebrow(session_.name, 58, colour, T_SAFE_R_RING);
+  }
   // Past an hour the countdown gains a third pair of digits and no longer fits
   // inside the ring at the hero size, so it steps down a face - the same rule
   // the previous layout applied.
@@ -3727,6 +3882,10 @@ void AppController::renderCompletion(uint32_t now) {
 
   drawRing(1.0f, colour);
 
+  // The title sits ten rows higher than it did, and the pills under it
+  // twelve, so the quieter row can hold "+5" and Keep side by side (item 3's
+  // leftover): a row that ends at 174 is 54 px below the centre, where the
+  // ring leaves 168 px, against 150 at the old 198.
   const uint8_t every = config_->data().longBreakEvery;
   if (every > 0) {
     Arduino_GFX* d = hardware_->display();
@@ -3744,36 +3903,55 @@ void AppController::renderCompletion(uint32_t now) {
       }
     }
   } else {
-    centredEyebrow("Pomodoro", 52, colour, T_SAFE_R_RING);
+    centredEyebrow("Pomodoro", 46, colour, T_SAFE_R_RING);
   }
-  centred("Complete", 78, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+  centred("Complete", 68, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
 
-  // Stacked rather than side by side, the same answer renderMoving() reaches:
-  // the two labels the owner asked for need 101 px and 99 px of pill, and the
-  // widest row clear of the filled ring holds 150. Stacking also puts the
-  // break - the thing a finished Pomodoro is usually followed by - first and
-  // in the primary style, with the extension underneath it as the quieter
-  // choice. Both rows pass T_SAFE_R_RING so they are bounded by the ring they
-  // sit inside rather than by the glass.
+  // Stacked: the break - the thing a finished Pomodoro is usually followed
+  // by - first and in the primary style, with the extension underneath it as
+  // the quieter choice. Every pill passes T_SAFE_R_RING so it is bounded by
+  // the ring it sits inside rather than by the glass.
   // The long break replaces the ordinary one on the Nth Pomodoro, in the same
   // pill, so the face keeps its shape.
-  if (longBreakOwed()) {
-    drawPill(61, 118, 118, 36, "Long break", Pill::Primary, HIT_START_BREAK,
+  //
+  // A gentle run (item 11) leads with ten more instead, until it reaches the
+  // side's own length, and the break steps down to the quieter row. No Keep
+  // there: ten more is already the way to carry on, and the row has no room
+  // for three.
+  if (completionGentle_) {
+    drawPill(57, 106, 126, 32, "+10 minutes", Pill::Primary, HIT_ADD_TEN,
+             T_MINT, T_SAFE_R_RING);
+  } else if (longBreakOwed()) {
+    drawPill(61, 106, 118, 32, "Long break", Pill::Primary, HIT_START_BREAK,
              T_MINT, T_SAFE_R_RING);
   } else {
-    drawPill(61, 118, 118, 36, "Start break", Pill::Primary, HIT_START_BREAK,
+    drawPill(61, 106, 118, 32, "Start break", Pill::Primary, HIT_START_BREAK,
              T_MINT, T_SAFE_R_RING);
   }
-  // The quieter pill changes job after a minute: someone who wanted five more
-  // minutes asks at once, and someone still at the prompt a minute later has
-  // either kept working or walked away - Keep is for the first of those.
+  if (completionGentle_) {
+    if (longBreakOwed()) {
+      drawPill(61, 144, 118, 30, "Long break", Pill::Hairline, HIT_START_BREAK,
+               T_MINT, T_SAFE_R_RING);
+    } else {
+      drawPill(61, 144, 118, 30, "Start break", Pill::Hairline,
+               HIT_START_BREAK, T_MINT, T_SAFE_R_RING);
+    }
+    return;
+  }
+  // After a minute Keep joins "+5" rather than replacing it: someone who
+  // wanted five more minutes asks at once, and someone still at the prompt a
+  // minute later has either kept working or walked away - Keep is for the
+  // first of those, and five more is still a fair answer for the second.
+  // "+5" in the narrow pill; /help says what it means.
   if (overtimeOffered(now - overtimeSince_)) {
     char keep[16] = {};
     overtimeKeepText(now - overtimeSince_, keep, sizeof(keep));
-    drawPill(61, 162, 118, 36, keep, Pill::Hairline, HIT_KEEP_OVERTIME,
+    drawPill(38, 144, 44, 30, "+5", Pill::Hairline, HIT_ADD_FIVE, T_MINT,
+             T_SAFE_R_RING);
+    drawPill(88, 144, 114, 30, keep, Pill::Hairline, HIT_KEEP_OVERTIME,
              T_MINT, T_SAFE_R_RING);
   } else {
-    drawPill(61, 162, 118, 36, "+5 minutes", Pill::Hairline, HIT_ADD_FIVE,
+    drawPill(61, 144, 118, 30, "+5 minutes", Pill::Hairline, HIT_ADD_FIVE,
              T_MINT, T_SAFE_R_RING);
   }
 }
@@ -3795,19 +3973,35 @@ void AppController::renderBreakSelection() {
     drawPill(76, 156, 88, 38, "Start", Pill::Primary, HIT_CUSTOM_START);
     return;
   }
-  const DeviceConfig& c = config_->data();
   // The unit once, in the eyebrow, rather than " min" in every pill: at 240 the
   // label left the pill 6 px each side and ran into its end caps.
-  centredEyebrow("Minutes", 52, theme().muted, T_SAFE_R_RING);
-  drawPill(38, 70, 78, 38, String(c.breakPresets[0]), Pill::Accent,
-           HIT_PRESET_1, T_MINT);
-  drawPill(124, 70, 78, 38, String(c.breakPresets[1]), Pill::Accent,
+  //
+  // With a long break owed it takes the first place, in the primary style,
+  // and the eyebrow says why (H1). The presets follow it; breakChoices() in
+  // CoreLogic.h decides the order and the touch handler reads the same four.
+  uint16_t breakChoices[4];
+  const bool longFirst = breakChoiceMinutes(breakChoices) == 0;
+  if (longFirst) {
+    centredEyebrow("Long break", 52, theme().muted, T_SAFE_R_RING);
+    drawPill(38, 70, 78, 38, String(breakChoices[0]), Pill::Primary,
+             HIT_PRESET_1, T_MINT);
+  } else {
+    centredEyebrow("Minutes", 52, theme().muted, T_SAFE_R_RING);
+    drawPill(38, 70, 78, 38, String(breakChoices[0]), Pill::Accent,
+             HIT_PRESET_1, T_MINT);
+  }
+  drawPill(124, 70, 78, 38, String(breakChoices[1]), Pill::Accent,
            HIT_PRESET_2, T_MINT);
-  drawPill(38, 114, 78, 38, String(c.breakPresets[2]), Pill::Accent,
+  drawPill(38, 114, 78, 38, String(breakChoices[2]), Pill::Accent,
            HIT_PRESET_3, T_MINT);
-  drawPill(124, 114, 78, 38, String(c.breakPresets[3]), Pill::Accent,
+  drawPill(124, 114, 78, 38, String(breakChoices[3]), Pill::Accent,
            HIT_PRESET_4, T_MINT);
   drawPill(76, 160, 88, 38, "Custom", Pill::Hairline, HIT_CUSTOM);
+}
+
+uint8_t AppController::breakChoiceMinutes(uint16_t out[4]) const {
+  const DeviceConfig& c = config_->data();
+  return breakChoices(c.breakPresets, longBreakOwed(), c.longBreakMinutes, out);
 }
 
 void AppController::renderBreakComplete() {
@@ -4028,7 +4222,27 @@ void AppController::renderMenu() {
       centred(menuHint, 162, Text::Meta, theme().muted, T_SAFE_R_MENU);
     }
   }
-  centred("Hold to exit", 180, Text::Meta, theme().muted, T_SAFE_R_MENU);
+  // A press to leave, as well as the hold (A5). The hold is 700 ms inside
+  // 20 px, which a tremor does not give; a pill is one ordinary tap. It sits
+  // inside the middle, which hitAt() lets a drawn control keep.
+  drawPill(88, 176, 64, 28, "Close", Pill::Hairline, HIT_MENU_CLOSE, T_MINT,
+           T_SAFE_R_MENU);
+}
+
+// The status dot's two shapes (A1). The ring and stroke are two pixels wide
+// so the open mark reads as deliberately open rather than as a dot that did
+// not fill.
+void AppController::drawStatusMark(int16_t x, int16_t y, bool online) {
+  Arduino_GFX* d = hardware_->display();
+  if (online) {
+    d->fillCircle(x, y, 4, theme().text);
+    return;
+  }
+  const uint16_t ink = theme().dangerText;
+  d->drawCircle(x, y, 5, ink);
+  d->drawCircle(x, y, 4, ink);
+  d->drawLine(x - 4, y + 4, x + 4, y - 4, ink);
+  d->drawLine(x - 3, y + 4, x + 4, y - 3, ink);
 }
 
 // Onboarding, on paper. The brand mark replaces the old two-line POMO / CUBE
@@ -4046,7 +4260,8 @@ void AppController::renderBoot() {
       centred("Make focus feel tangible", 140, Text::Meta, theme().muted);
       drawPill(72, 168, 96, 36, "Continue", Pill::Primary, HIT_BOOT_NEXT);
     } else {
-      centredEyebrow("Touch starting", 140, T_CORAL);
+      // Danger text, not coral: coral on paper measured 2.2:1 (A10).
+      centredEyebrow("Touch starting", 140, theme().dangerText);
       centred("Retrying automatically", 168, Text::Meta, theme().muted);
     }
     return;
@@ -4061,7 +4276,7 @@ void AppController::renderBoot() {
     // raised rather than merely an accepted configuration.
     if (!connectivity_->accessPointLive()) {
       centred("Wi-Fi starting", 96, Text::Body, theme().text);
-      centred("Broadcast retry active", 128, Text::Meta, T_CORAL);
+      centred("Broadcast retry active", 128, Text::Meta, theme().dangerText);
       centred("Use stable USB power", 146, Text::Meta, theme().muted);
       centred("Serial log has details", 164, Text::Meta, theme().muted);
     } else {
@@ -4283,6 +4498,13 @@ void AppController::loop(uint32_t now) {
       shownKeepKey_ = keepKey;
       redraw_ = true;
     }
+  }
+  // The standby face swaps its button for "Charge to start" at the cell's
+  // cut-off, and back on charge; the minute tick alone would leave a dead
+  // button standing for up to a minute.
+  if (sessionStartAllowedNow() != shownStartAllowed_) {
+    shownStartAllowed_ = sessionStartAllowedNow();
+    redraw_ = true;
   }
   if (themeIsDark() != shownDarkMode_) {
     shownDarkMode_ = themeIsDark();
