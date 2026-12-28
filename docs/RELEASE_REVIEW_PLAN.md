@@ -682,6 +682,9 @@ seconds) is not what the screen break explains.
 
 ## Consolidated plan
 
+The order of work, which batches run together and what each waits for, is in
+[`RELEASE_BATCH_PLAN.md`](RELEASE_BATCH_PLAN.md).
+
 ### Release blockers (P0)
 
 | # | Action | Effort | Persona |
