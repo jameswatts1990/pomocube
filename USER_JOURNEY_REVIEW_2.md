@@ -928,8 +928,11 @@ suite pass on each merge. None of it has been compiled.
 
 **Next, in order.**
 1. Compile `main` with the FQBN and flags in `.github/workflows/verify.yml`,
-   then run the five batches' "needs a board" lists. Of everything merged,
-   the mDNS alias call from batch C is the line most likely not to compile.
+   then work through `HARDWARE_TEST_PLAN.md`, which gathers the five
+   batches' "needs a board" lists, the "Needs a physical board" section and
+   the README's hardware checks into one ordered checklist with a results
+   template. Of everything merged, the mDNS alias call from batch C is the
+   line most likely not to compile.
 2. Left over: the daily index (item 14, after the scan has been timed on a
    board); the installer URL placeholder (item 7, needs the GitHub Pages
    address); A6 and A8 (item 8); item 16, which waits on a compile and a heap
