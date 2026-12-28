@@ -57,6 +57,11 @@ constexpr uint32_t AP_RETRY_MS = 5000;
 constexpr uint8_t WIFI_SCAN_RESULT_LIMIT = 12;
 constexpr char MANUAL_SSID_VALUE[] = "__POMO_MANUAL__";
 constexpr char CUSTOM_TIMEZONE_VALUE[] = "__POMO_TZ_CUSTOM__";
+// Followed by the owner's browser from the Device page, never fetched by the
+// cube. The installer is the page README.md sends owners to; the release list
+// is where the workflow attaches each tagged build.
+constexpr char POMO_INSTALLER_URL[] = "https://jameswatts1990.github.io/pomocube/";
+constexpr char POMO_RELEASES_URL[] = "https://github.com/jameswatts1990/pomocube/releases";
 
 // The time zone table lives in CoreLogic.h (TIMEZONE_CHOICES), where the host
 // tests hold it to the daylight-saving rules its labels claim.
@@ -3316,6 +3321,13 @@ void Connectivity::handleStatus() {
     body += "mDNS unavailable - use the IP above";
   }
   body += "</strong>";
+  // A cube that is joined and answering can still be out of a laptop's reach:
+  // office and campus networks often keep their devices from talking to one
+  // another. From here it reads as a broken cube, so it is named where the
+  // owner is already looking at the address that will not open.
+  body += "<span class='metric-note'>If another device on the same Wi-Fi cannot "
+          "open this, the network may keep its devices apart, as many office and "
+          "university networks do. <a href='/help#isolation'>What to do</a>.</span>";
   body += "</article>";
   // Read from efuse at boot rather than WiFi.macAddress(): the station netif
   // does not exist until the STA-enable edge, and the core's accessor formats a
@@ -3330,8 +3342,20 @@ void Connectivity::handleStatus() {
   body += "</strong><span class='metric-note'>What a device-registration page "
           "asks for. Also under Wi-Fi status in the cube's menu.</span></article>";
   body += "<article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>";
-  body += "<article><b>Firmware</b><strong>v" + String(POMO_FIRMWARE_VERSION) + " / schema " +
-          String(POMO_CONFIG_SCHEMA_VERSION) + "</strong></article>";
+  // "Is there an update?" answered by the owner's browser, not the cube: the
+  // link is followed from the page, so the device itself makes no outbound
+  // call and needs nothing beyond the network it is already on.
+  body += "<article><b>Firmware</b><strong><a href='";
+  body += POMO_RELEASES_URL;
+  body += "' target='_blank' rel='noopener'>v";
+  body += POMO_FIRMWARE_VERSION;
+  body += "</a> / schema ";
+  body += String(POMO_CONFIG_SCHEMA_VERSION);
+  body += "</strong><span class='metric-note'>The version links to the list of "
+          "releases. The <a href='";
+  body += POMO_INSTALLER_URL;
+  body += "' target='_blank' rel='noopener'>installer</a> always carries the newest; "
+          "your browser opens both, and the cube calls out to neither.</span></article>";
   // Named on the device page whether or not it is a problem yet. The banner on
   // the dashboard only appears once the store is filling, so without this there
   // is nowhere an owner can go to ask the question before then.
@@ -3650,7 +3674,26 @@ void Connectivity::handleSides() {
             "-title' style='--side-accent:" +
             colourHex(a.colour) + "'><div class='side-head'><span class='side-chip' aria-hidden='true'>" + n +
             "</span><div class='side-title'><h2 id='side" + n + "-title'>Side " + n + "</h2><span class='muted'>" +
-            sideDescription(i + 1) + "</span></div></div><label>Name<input maxlength='24' name='name" + n + "'" + aria + "name' value='" + htmlEscape(a.name) + "'></label>";
+            sideDescription(i + 1) + "</span></div></div>";
+    body += "<label>Name<input maxlength='24' class='side-name' data-side='";
+    body += n;
+    body += "' aria-describedby='rename-";
+    body += n;
+    body += "' name='name";
+    body += n;
+    body += "'";
+    body += aria;
+    body += "name' value='";
+    body += htmlEscape(a.name);
+    body += "'></label>";
+    // History is keyed by the name a timer ran under, so a rename splits a
+    // side's record in two. That is right - the old client's hours should stay
+    // the old client's - but it should be said before Save, not discovered in
+    // History afterwards. Empty and filled in by the script below, which reads
+    // the stored name from the field's own default value.
+    body += "<p class='muted' id='rename-";
+    body += n;
+    body += "' aria-live='polite' hidden></p>";
     // A colour well rather than four hex digits. The value posts back as
     // #rrggbb and is narrowed to RGB565 on save, which is lossy by definition -
     // the panel has 5/6/5 bits - so the next page load shows the colour the
@@ -3728,7 +3771,29 @@ void Connectivity::handleSides() {
           "var fields=document.getElementById('pomo-fields-'+box.dataset.side);"
           "if(!fields)return;"
           "box.addEventListener('change',function(){fields.hidden=!box.checked;});"
-          "})(boxes[i]);}})();</script></main>";
+          "})(boxes[i]);}"
+          // textContent throughout: both names are the owner's own text, and
+          // neither may become markup on the way back into the page. A blank
+          // field keeps the stored name on save, so it says nothing either.
+          "var names=document.querySelectorAll('.side-name');"
+          "for(var j=0;j<names.length;j++){(function(field){"
+          "var note=document.getElementById('rename-'+field.dataset.side);"
+          "if(!note)return;"
+          "var update=function(){"
+          "var was=field.defaultValue.trim(),now=field.value.trim();"
+          "if(!now||now===was){note.hidden=true;note.textContent='';return;}"
+          "note.textContent='';"
+          "var b1=document.createElement('b'),b2=document.createElement('b');"
+          "b1.textContent=was;b2.textContent=now;"
+          "note.appendChild(document.createTextNode('Hours so far stay under '));"
+          "note.appendChild(b1);"
+          "note.appendChild(document.createTextNode('. New time is tracked as '));"
+          "note.appendChild(b2);"
+          "note.appendChild(document.createTextNode('.'));"
+          "note.hidden=false;};"
+          "field.addEventListener('input',update);update();"
+          "})(names[j]);}"
+          "})();</script></main>";
   sendPage(200, "Sides", body);
 }
 
@@ -5737,7 +5802,9 @@ constexpr const char* LIFE_ART[LIFE_SUPPORT_KINDS] = {
     "<circle cx='28' cy='52' r='5'/>"};
 constexpr const char* LIFE_WHAT[LIFE_SUPPORT_KINDS] = {
     "Stand up and stretch.", "Drink some water.",
-    "Look at something 20 feet away for 20 seconds.",
+    // The 20-20-20 rule in the units an owner here uses: twenty feet is about
+    // six metres, and the seconds are the part people cut short.
+    "Look at something about six metres away for twenty seconds.",
     "Whatever you asked to be reminded of."};
 
 }  // namespace
@@ -6315,6 +6382,18 @@ void Connectivity::handleHelp() {
           "MAC address, <b>";
   tail += macText_;
   tail += "</b>, and use that network. It must be 2.4 GHz.";
+  faqEnd();
+  // Client isolation: the router lets every device reach the internet and none
+  // reach each other. Nothing on the cube can tell this from the inside, so it
+  // is a fixed answer rather than a detector; the two remedies are the ones
+  // that work without asking IT to change the network itself.
+  faq("isolation", "The cube is online but my laptop can't reach it");
+  tail += "Many office and university networks keep their devices from talking to "
+          "each other, so the cube joins and gets an address that nothing else "
+          "can open. Either save a phone hotspot as the second network on <a "
+          "href='/status#wifi'>Device</a>, in place of that network if it is "
+          "saved, and join your laptop to the same hotspot; or ask IT for their "
+          "device network, where devices can usually reach each other.";
   faqEnd();
   faq("", "How does it know the time without Wi-Fi?");
   tail += "Opening any page of this app gives it your device's clock until a time "

@@ -156,9 +156,30 @@ page has the same advice, with this cube's MAC in it.
 
 Two cautions. The device network must be 2.4 GHz. And many of them isolate
 devices from each other, so a laptop on the main network may not reach the
-cube's pages. The cube still keeps time and records sessions there; a phone
-hotspot saved as the second network brings the pages back when they are
-needed.
+cube's pages: see the next section.
+
+### The cube is online but my laptop can't reach it
+
+The cube has joined the network and shows an address under **Wi-Fi status**,
+but the page will not open from a laptop on the same Wi-Fi. This is usually
+client isolation rather than a fault: many office and university networks let
+every device reach the internet and none reach each other, which keeps one
+person's laptop out of another's. The cube carries on keeping time and
+recording sessions; only the web app is out of reach.
+
+There are two ways round it:
+
+- **A phone hotspot.** Save the hotspot as the second network on **Device**,
+  in place of the office network if that one is saved, and join the laptop to
+  the same hotspot when you want the web app. The cube tries the first network
+  and then the second, so at home it still joins your own Wi-Fi.
+- **The IT device network.** Ask IT for the network they keep for printers and
+  other devices (the same one described in the previous section). Devices on
+  it can usually reach each other, but not always: if the laptop still cannot
+  open the page, ask whether that network isolates clients too.
+
+The **Help** page in the web app has the same answer, and the **Device** page
+points to it next to the cube's address.
 
 ### Time and time zones
 
@@ -531,6 +552,40 @@ current setting.
   slowly between dim and your brightness for two minutes, then flashes three
   times once a minute until it is answered.
 
+### If starting is the hard part
+
+For some people the work is not the difficult bit; beginning it is. None of
+what follows is a treatment for anything. These are the settings that take the
+most friction out of the first minute, and they work as well for a slow Monday
+as for anyone who finds starting hard every day.
+
+- **Turn to start.** With it on (the default), putting the cube down on a side
+  is the whole action: no button, no menu, no decision about how long. Leave
+  the cube on its break side between sessions, so the next one is a single
+  turn away.
+- **An open-ended timer.** A side with Pomodoro switched off counts up from
+  zero and never asks you to commit to a length. Five minutes still counts as
+  five minutes.
+- **Gentle start.** On a Pomodoro side, the first timer of a session runs ten
+  minutes instead of the full length, and the finished face offers
+  **+10 minutes** before a break until you reach it. Switch it on per side,
+  under the Pomodoro fields on **Sides**.
+- **A timer you can read without reaching for it.** Under **Settings → Screen
+  and battery**, *A running timer, once untouched* can be set to *Stays at full
+  brightness*, and **Large activity names** under Focus rhythm sets the name in
+  the larger face. A glance from across the desk is then enough to remember
+  what you sat down to do.
+- **The face view.** If a countdown feels like a deadline, drag across the
+  middle of the glass or double tap: the digits become two eyes, a mouth and
+  the time put in so far. The timer runs exactly as before; tap to get the
+  digits back.
+- **Quieter notifications.** The **focus link** (**Set up focus** at the foot
+  of **Today**) lets a computer block distracting sites for as long as a work
+  timer runs, and an iPhone turn on a Focus, which silences notifications, until
+  the Pomodoro ends. The browser lock follows the cube by itself; iOS needs the
+  shortcut run as you start, which an NFC tag beside the cube turns into one
+  tap.
+
 ### Offline mode, a second network, and automation
 
 - **Offline mode.** The Wi-Fi entry in the device menu is an action: two taps
@@ -610,6 +665,11 @@ it, so it is yours to ask for. First-time setup shows the three with the
 intervals above, each behind its own switch; Settings has them too. The
 intervals follow common workplace advice - move every half hour, the 20-20-20
 rule for eyes, a drink each hour - rather than any fixed standard.
+
+When the screen break comes up, look at something about six metres away for
+twenty seconds: across the room, or out of a window. That is the 20-20-20 rule
+(every twenty minutes, twenty feet, twenty seconds) in metric. The notice may
+leave the glass before the twenty seconds are up; keep looking anyway.
 
 - **Settings → Life support breaks** in the browser has the master switch, a
   **reminder rhythm** setting the stretch, water and screen intervals together

@@ -45,7 +45,7 @@ goes to the cloud.
 | Enclosure | A 3D-printed cube with faces labelled 1 to 5, from the Pomocube model on MakerWorld. The board goes in with its USB-C edge towards side 4 (see [Which side is which](#which-side-is-which) and [Mounting the board](docs/USER_GUIDE.md#mounting-the-board)) |
 | Battery (optional) | A single 3.7 V LiPo cell **with a protection circuit** (the board has none) and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug. A PH 2.0 plug is too big for the board's socket. **1000 mAh is the one to get**, such as an 803040 cell (40 × 30 × 8 mm): the board charges at 1 A, so a smaller cell is charged harder than it should be. The largest that fits is a 103450 (50 × 34 × 10 mm), such as this [2000 mAh cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK. The cube runs from USB without one. Battery life depends on the cell; it has not yet been measured on a board |
 | Cable | A USB-C cable that carries data, not a charge-only one |
-| Computer | Desktop **Chrome** or **Edge**, for the one-off install. Safari, Firefox and iOS browsers cannot install it |
+| Computer | Desktop **Chrome** or **Edge**, for the one-off install. Safari, Firefox and iOS browsers cannot install it, but use the web app normally afterwards (see [No Chrome?](#no-chrome)) |
 | Wi-Fi | A **2.4 GHz** WPA2 network with a password. Networks that ask for a username (eduroam, most office Wi-Fi) need the cube registered on their device network instead (see [Troubleshooting](#troubleshooting)) |
 
 Before plugging a battery in, check that its red wire lines up with **+**
@@ -73,6 +73,14 @@ leave it unticked: your settings and history are kept.
 <p align="center">
   <img src="docs/images/installer.png" alt="The browser installer's three steps and its Install Pomocube button" width="560">
 </p>
+
+#### No Chrome?
+
+Only the install needs Chrome or Edge, because only they can reach a USB
+device from a web page. Borrow a computer that has one for a few minutes, or
+install one just for this and remove it afterwards. Once the cube is set up,
+its web app is an ordinary page: Safari, Firefox and phone browsers use it
+normally.
 
 ### 2. Connect to the cube
 
