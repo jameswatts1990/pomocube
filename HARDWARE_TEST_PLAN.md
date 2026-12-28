@@ -138,8 +138,12 @@ Then start a JSON export and pull the network (switch the laptop's Wi-Fi off)
 part way through; reconnect and look at the delete form on History.
 
 *Expect.* Names with accents read correctly in Excel (the UTF-8 BOM), the
-`utc_offset` column matches your zone, the duration columns sum, and the
-summary has one row per local day, side and name. After the interrupted
+`utc_offset` and `end_utc_offset` columns match your zone, the duration
+columns sum, and the summary has one row per local day, side and name - none
+repeated, including the day of the session 1.2 recovered. The summary
+downloads rather than showing "The cube is short of memory for the daily
+summary just now" (it holds a few kilobytes while it runs; if the message
+appears, note the Memory card on Device). After the interrupted
 export, the delete form's count of records "added since your last export" is
 unchanged: an export only marks when the browser was still there at the end.
 
@@ -307,6 +311,30 @@ mid-session, `[time] clock arrived: open starts brought into line` (or "stepped"
 browser's clock: harmless, but note it. Note whether the clock survived the
 soft restart, and how far it had drifted after a day without a time server
 (whether the board has a 32 kHz crystal is unverified).
+
+### 3.1a Cairo, Jerusalem and Santiago
+
+These three zones change their clocks at hours past 24 (Jerusalem's rule is
+"the fourth Thursday of March plus 26 hours"). Espressif's newlib source reads
+that hour with no range check, and the host tests model it, but which newlib
+core 3.3.11's toolchain was built from is not stated anywhere, so check it on
+the cube.
+
+*Do.* On Settings, choose **UTC+2 · Jerusalem (IST/IDT)** and save; read the
+standby clock against a phone set to Jerusalem time. Repeat with **UTC+2 ·
+Cairo (EET/EEST)** and **UTC-4 · Santiago (summer UTC-3)**. Put your own zone
+back afterwards.
+
+*Expect.* The standby clock reads each place's local time now: UTC+2 for
+Jerusalem and Cairo in winter, UTC-3 for Santiago in its summer. A zone newlib
+refused would read UTC.
+
+*Optional, for the change itself.* With offline mode on and the cube
+restarted, set a laptop's clock to 26 March 2026, 23:58 UTC, open a page from
+it, accept its clock, and with Jerusalem chosen watch the standby clock go
+from 01:59 to 03:00 at 00:00 UTC. Then set the laptop's clock right again.
+
+*If not.* Note the zone, what the cube read, and what the phone read.
 
 ### 3.2 The name
 
@@ -626,6 +654,7 @@ Part 2. Lock-out risks
 
 Part 3. Timing, power and network
 3.1 Time server / offline clock:  ...  (drift after a day: ...)
+3.1a Cairo/Jerusalem/Santiago:    ...  (change watched: yes/no)
 3.2 Name:                         ...  (failed on: ...)
 3.3 Second network / settled:     ...  (time to join: ... s)
 3.4 Webhook:                      ...

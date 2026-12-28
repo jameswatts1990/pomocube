@@ -437,9 +437,10 @@ of today, the streak or the charts. Records already written are not changed.
 
 The zone list covers UTC-11 to UTC+13, including half- and quarter-hour zones.
 Mexico City keeps standard time all year (it ended daylight saving in 2022),
-and the Azores keep EU summer time an hour behind Lisbon. Cairo and Jerusalem
-are not listed: their rules need transition hours past 24, which newlib's
-`tzset()` is not documented to accept. Use the custom POSIX option for them.
+and the Azores keep EU summer time an hour behind Lisbon. Cairo, Jerusalem and
+Santiago are listed: their rules change the clock at hours past 24, or at 24
+itself, which newlib's `tzset()` does not document but its source accepts
+(the host tests model it, and the hardware test plan checks it on a board).
 
 ## Side numbering
 
@@ -1202,15 +1203,19 @@ correctly:
 - **Daily summary** (`/export-summary.csv`) - one row per local day, side and
   activity name: `date, activity_name, side, work_seconds, work_minutes,
   work_hours, timers, pomodoros_completed, extensions, unconfirmed_timers`. A
-  timer that runs across midnight gives each day its own minutes. A summary row
-  can repeat a day if a record for that day arrived well out of order (a timer
-  recovered after a restart); the figures still add up.
+  timer that runs across midnight gives each day its own minutes. A record that
+  arrives days late (a timer recovered after a restart, or a clock set back)
+  still joins its day's row: the cube reads the history twice, or three times
+  when a late day turns up, rather than holding it all in memory. In the rare
+  case of more than 16 late days in one export, or more late rows than it can
+  hold, a day can repeat; the figures still add up.
 
 The full and work-only files share one header:
 
 `record_type, session_id, activity_name, side, start_timestamp, end_timestamp,
 utc_offset, start_local, end_local, duration_seconds, duration_minutes,
-duration_hours, session_wall_seconds, kind, mode, status, unconfirmed`
+duration_hours, session_wall_seconds, kind, mode, status, unconfirmed,
+end_utc_offset`
 
 - **Durations.** `duration_seconds` is exact; minutes and hours are each
   rounded once, to four places, from the seconds. Round them however your
@@ -1221,7 +1226,11 @@ duration_hours, session_wall_seconds, kind, mode, status, unconfirmed`
 - **Time zone.** `utc_offset` is the zone the row's local times are written
   in. Records written by this firmware onwards carry their own zone, so
   they stay on the day they fell on if you change zone or travel; older records
-  are shown in the zone set now.
+  are shown in the zone set now. `end_utc_offset` is the zone `end_local` is
+  written in. It differs from `utc_offset` only for a timer across a clock
+  change, such as 00:30 to 02:30 on the night the clocks go back. Older records
+  have no end zone of their own; theirs is worked out from the zone set now
+  when that zone agrees with the record's start.
 - **Key on name and side.** There is no `activity_id` any more: it was the side
   number, so a pivot on it merged a renamed side's old client into the new
   one. The history charts follow the same rule - a renamed side keeps its old

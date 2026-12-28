@@ -662,6 +662,7 @@ still takes versions 1 and 2, and the CRC covers the new fields as before.
   summary can repeat a day when a record for it arrives more than a day out of
   order (it says so in the README). A record's end-local time uses the start's
   offset, so a timer across a DST change shows its end an hour out in the CSV.
+  *(Both fixed in batch I, below.)*
   Record zones are only as right as the zone installed when written, which batch
   C's D5 fix (zone at boot) makes true offline.
 - *Verification.* Host tests (new: four-place hours, modes and statuses and the
@@ -689,7 +690,8 @@ Not compiled (no Arduino CLI on this machine) and not run on a board.
   fourteen zones were added (half- and quarter-hour ones, Bogotá, Caracas,
   Lagos, Pago Pago, Tonga, Adelaide, Darwin). Almaty moved to UTC+5 (Kazakhstan,
   2024). Cairo and Jerusalem are left out: tzdata's rules need hours past 24,
-  which newlib is not documented to parse. `Connectivity::installTimezone()`
+  which newlib is not documented to parse. *(Added in batch I, with Santiago,
+  from newlib's source; see below.)* `Connectivity::installTimezone()`
   runs at boot and whenever the zone is saved (D5). Setup step 2 preselects the
   browser's zone by IANA name, then by January/July offsets, while the factory
   zone (`FACTORY_TIMEZONE`) is still saved (U6). `/clock` decides through
@@ -1015,6 +1017,71 @@ change. Not run on a board.
 - *Needs a board.* Upgrade a cube on schema 15 with side 1 still mint and one
   with side 1 changed; press each grown target at its edges, the menu's Close
   from below, and a paused timer's empty space near End.
+
+**Batch I, as built (branch `claude/silly-cohen-e657e0`, from `main` at
+0.12.0).** The known limits batches B and C recorded. Not compiled, at the
+owner's request (batch K compiles this round), and not run on a board.
+- *Clock changes in the CSV.* History record format 4
+  (`HISTORY_RECORD_VERSION`): a line gains `"tzEnd"`, the offset its end fell
+  in, written only when it differs from the start's `"tz"`, so an ordinary
+  line is unchanged in size. The writer works it out through
+  `endOffsetMinutes()` (`CoreLogic.h`), which trusts the zone installed now
+  only when it gives the start the offset the record holds: a recovered timer
+  carries its own zone, and a different installed zone says nothing about its
+  clock changes. Sessions get the same field. Readers take versions 1 to 3 as
+  before; `recordEndOffset()` decides the end's zone for any version (a v4
+  line without `tzEnd` ended in its start's zone; a v3 zoned line is derived
+  as above; a line with no zone is shown in the installed zone, as before).
+  The full and work CSVs gain `end_utc_offset`, appended last so no existing
+  column moves, and `end_local` is written in it. 0.12.0 firmware reading a v4
+  line ignores `tzEnd`; there is no version gate on import, as before.
+- *Repeated days in the summary.* `buildDaySummary()` (`CoreLogic.h`) replays
+  the store: pass 1 is a dry run of the old streaming table that notes every
+  day that would be written out and then get another row (`DaySummaryTable::add`
+  now says so, and tracks `flushedBefore`, which covers the full-table flush
+  too); pass 2, only when there are late days, totals those days alone into a
+  held table; pass 3 streams the rest, skipping late days and slotting their
+  held rows in by date. Two passes in the common case, three otherwise. Pass 3
+  flushes on the same newest day and holds a subset of pass 1's rows, so it
+  never writes a day out sooner than pass 1 did (the argument is in the
+  comment). At most 16 late days and 24 held rows; past that, a day repeats
+  as before with its seconds all counted. The tables (about 2.4 KB) are
+  allocated on the heap for the export; if that fails, `/export-summary.csv`
+  answers 503 with a plain sentence before any of the file is sent
+  (`Connectivity::handleSummaryCsvExport`).
+- *Cairo and Jerusalem.* Settled from source, not documentation: Espressif's
+  newlib fork (`espressif/newlib-esp32`, branches `esp-4.3.0` and `esp-4.6.0`,
+  read for this batch) parses the rule time with `sscanf "/%hu..."`, no range
+  check, and `__tzcalc_limits` adds the seconds to the day. Upstream newlib's
+  sourceware git could not be read (it refused automated fetches), and which
+  fork branch the toolchain in core 3.3.11 was built from is not stated in
+  Espressif's crosstool-NG release notes. So the zones are in the table,
+  Cairo (`EET-2EEST,M4.5.5/0,M10.5.4/24`), Jerusalem
+  (`IST-2IDT,M3.4.4/26,M10.5.0`) and Santiago (`<-04>4<-03>,M9.1.6/24,M4.1.6/24`,
+  left out for the same reason), and `HARDWARE_TEST_PLAN.md` 3.1a checks them
+  on the cube. `posixZoneOffsetAt()` models newlib's evaluation (unsigned
+  hours added to the day, start in standard time, end in daylight time,
+  southern summer when the start comes later) and refuses a signed hour,
+  which newlib's `%hu` would wrap. The tests hold all three, and London, to
+  their 2026 changes to the minute, and every table entry to its label in
+  January and July. Note for later: Espressif's release notes for the
+  esp-14.4.0 toolchain say `tzset` now accepts a signed rule time, so a
+  future core may read these strings differently; 3.1a would catch it.
+- *Verification.* The new host tests (end offsets, late days in the summary,
+  the zone model and the three zones) failed to compile before the code and
+  pass after. `release_metadata_test.py`, `check_layout.py`, `check_theme.py`,
+  `check_web_shell.py`, `check_partitions.py` and `verify_gfxfont.py` pass.
+  `HistoryStore.cpp/.h` and `Connectivity.cpp` were not compiled. Watch for
+  these in batch K: the generic lambda `replay` in
+  `HistoryStore::daySummaryCsv` (C++14 or later), and `<new>` for
+  `std::nothrow`.
+- *Needs a board.* 3.1a; 1.4's summary on a store with a recovered timer and
+  the new `end_utc_offset` column; a timer run across a real clock change (or
+  with the zone switched mid-timer, which `endOffsetMinutes` deliberately
+  ignores) is hard to stage and is covered by the host tests.
+- *For batch K.* `RELEASE_NOTES.md` should say history records move to
+  format 4 and the CSVs gain `end_utc_offset`; `HARDWARE_TEST_PLAN.md`'s title
+  and results template need the new version.
 
 **Next, in order.**
 1. Flash the release to a board and work through `HARDWARE_TEST_PLAN.md`,

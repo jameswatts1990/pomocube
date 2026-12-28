@@ -2763,7 +2763,12 @@ constexpr bool presetChosen(long posted, long rendered, uint8_t count) {
 // own choices, and an "unconfirmed" mark on a timer the idle guard closed with
 // nobody there to answer. Every reader still takes versions 1 and 2: a field a
 // line lacks falls back to what that version meant.
-constexpr uint8_t HISTORY_RECORD_VERSION = 3;
+//
+// Version 4 adds "tzEnd", the offset the end fell in, written only when it is
+// not the start's: a timer across a clock change. Without it the CSV showed
+// such a timer's end an hour out. A version 4 line without "tzEnd" ended in
+// its start's zone; a version 3 line is derived (recordEndOffset below).
+constexpr uint8_t HISTORY_RECORD_VERSION = 4;
 
 // How a timer closed. Owner choices and the cube's own decisions are kept
 // apart, because a timesheet reads "interrupted" as something going wrong.
@@ -2838,6 +2843,29 @@ inline void utcOffsetText(int32_t minutes, char* out, size_t size) {
 // tm_gmtoff, so this is how the offset is recovered from localtime_r().
 constexpr int32_t utcOffsetMinutesFor(int64_t localCivilSeconds, int64_t utc) {
   return static_cast<int32_t>((localCivilSeconds - utc) / 60);
+}
+
+// The zone a record's end fell in, worked out from the zone installed now.
+// That zone is trusted only if it gives the record's start the offset the
+// record holds: a line written in Tokyo and read in London learns nothing
+// about Tokyo's clocks from London's, and keeps its start's offset.
+constexpr int32_t endOffsetMinutes(int32_t startOffset, int32_t installedAtStart,
+                                   int32_t installedAtEnd) {
+  return installedAtStart == startOffset ? installedAtEnd : startOffset;
+}
+
+// The offset a record's end is shown in. hasEnd is a "tzEnd" on the line;
+// zoned is a "tz". A line with no zone is shown wholly in the zone installed
+// now, as every reader before version 3 did.
+constexpr int32_t recordEndOffset(int version, bool zoned, int32_t startOffset,
+                                  bool hasEnd, int32_t endOffset,
+                                  int32_t installedAtStart,
+                                  int32_t installedAtEnd) {
+  return hasEnd         ? endOffset
+         : !zoned       ? installedAtEnd
+         : version >= 4 ? startOffset
+                        : endOffsetMinutes(startOffset, installedAtStart,
+                                           installedAtEnd);
 }
 
 // Floor division, so a local time before 1970 still lands on its own day.
@@ -2982,22 +3010,58 @@ struct DaySummaryRow {
   uint16_t order = 0;  // First seen, so names on one side keep their order.
 };
 
-// The export streams the store once and holds only a few days of rows. Records
-// arrive nearly in day order - a timer recovered at boot is written a little
-// late - so the caller flushes days older than the one before the newest it
-// has seen. A row that arrives after its day was flushed starts a second row
-// for that day: the sums stay right, a pivot still adds them.
+// The table holds only a few days of rows. Records arrive nearly in day order
+// - a timer recovered at boot is written a little late - so the caller
+// flushes days older than the one before the newest it has seen. A row that
+// arrives after its day was flushed would start a second row for that day;
+// add() says so, and buildDaySummary() below uses that to hold such days back.
 template <uint8_t N>
 struct DaySummaryTable {
   DaySummaryRow rows[N];
   uint8_t count = 0;
   uint16_t nextOrder = 0;
+  // Every day before this has been written out. Flushes are only ever "all
+  // days before d", so one number describes everything emitted.
+  int32_t flushedBefore = INT32_MIN;
 
+  // In place, rather than assigning a fresh table: that would build a
+  // kilobyte temporary on the loop task's stack.
+  void reset() {
+    count = 0;
+    nextOrder = 0;
+    flushedBefore = INT32_MIN;
+  }
+
+  bool holds(int32_t day, uint8_t side, const char* name) const {
+    for (uint8_t i = 0; i < count; ++i) {
+      if (rows[i].day == day && rows[i].side == side &&
+          strncmp(rows[i].name, name ? name : "", sizeof(rows[i].name)) == 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Drops a day's rows unwritten.
+  void forget(int32_t day) {
+    for (uint8_t i = 0; i < count;) {
+      if (rows[i].day == day) {
+        rows[i] = rows[count - 1];
+        --count;
+      } else {
+        ++i;
+      }
+    }
+  }
+
+  // True when this started a row for a day already written out: the day will
+  // appear twice in what was emitted.
   template <typename Emit>
-  void add(int32_t day, uint8_t side, const char* name, uint32_t seconds,
+  bool add(int32_t day, uint8_t side, const char* name, uint32_t seconds,
            bool pomodoroCompleted, bool extension, bool unconfirmed,
            Emit&& emit) {
     DaySummaryRow* row = nullptr;
+    bool late = false;
     for (uint8_t i = 0; i < count; ++i) {
       if (rows[i].day == day && rows[i].side == side &&
           strncmp(rows[i].name, name ? name : "", sizeof(rows[i].name)) == 0) {
@@ -3014,6 +3078,7 @@ struct DaySummaryTable {
         }
         flushBefore(oldest + 1, emit);
       }
+      late = day < flushedBefore;
       row = &rows[count++];
       *row = DaySummaryRow{};
       row->day = day;
@@ -3026,11 +3091,13 @@ struct DaySummaryTable {
     if (extension) ++row->extensions;
     if (unconfirmed) ++row->unconfirmed;
     ++row->timers;
+    return late;
   }
 
   // Emits every row before day, in day, side and first-seen order.
   template <typename Emit>
   void flushBefore(int32_t day, Emit&& emit) {
+    if (day > flushedBefore) flushedBefore = day;
     for (;;) {
       int8_t best = -1;
       for (uint8_t i = 0; i < count; ++i) {
@@ -3055,6 +3122,119 @@ struct DaySummaryTable {
     flushBefore(INT32_MAX, emit);
   }
 };
+
+// One timer's seconds on one local day, as the summary is fed them.
+struct DaySummaryShare {
+  int32_t day;
+  uint8_t side;
+  const char* name;
+  uint32_t seconds;
+  bool pomodoroCompleted;
+  bool extension;
+  bool unconfirmed;
+};
+
+// How many late days one export can hold back. A late day comes from a timer
+// recovered at boot or a clock stepped back, so a handful is generous; past
+// this, a day repeats as it did before, its seconds still all counted.
+constexpr uint8_t DAY_SUMMARY_LATE_DAYS = 16;
+
+// Everything the summary holds while it runs: the streaming table, the late
+// days' rows, and which days are late. A few kilobytes, so the caller puts it
+// on the heap rather than the loop task's stack.
+template <uint8_t N, uint8_t H>
+struct DaySummaryWork {
+  DaySummaryTable<N> table;
+  DaySummaryTable<H> held;
+  int32_t lateDays[DAY_SUMMARY_LATE_DAYS] = {};
+  uint8_t lateCount = 0;
+
+  bool isLate(int32_t day) const {
+    for (uint8_t i = 0; i < lateCount; ++i) {
+      if (lateDays[i] == day) return true;
+    }
+    return false;
+  }
+  void noteLate(int32_t day) {
+    if (!isLate(day) && lateCount < DAY_SUMMARY_LATE_DAYS) lateDays[lateCount++] = day;
+  }
+  void forgetLate(int32_t day) {
+    for (uint8_t i = 0; i < lateCount; ++i) {
+      if (lateDays[i] == day) {
+        lateDays[i] = lateDays[--lateCount];
+        return;
+      }
+    }
+  }
+};
+
+// The per-day summary with one row per day, side and name, however late a
+// record for a day arrives, without holding the store. replay(onShare) walks
+// the store from the start, handing onShare every DaySummaryShare in store
+// order; it is called two or three times:
+//
+// 1. A dry run of the streaming table, which notes every day that would be
+//    written out and then receive another row.
+// 2. Only if there were any: those days alone, totalled into the held table.
+// 3. The stream itself, with the late days' shares skipped there and their
+//    held rows slotted in, in day order, as the stream passes them.
+//
+// Pass 3 flushes on the same newest day as pass 1 and holds a subset of its
+// rows, so it never writes out a day sooner than pass 1 did: a day pass 1 did
+// not find late is not late in pass 3. A late day whose rows do not fit in the
+// held table is given up and streamed as in pass 1, repeated but complete.
+// Returns how many passes it took.
+template <uint8_t N, uint8_t H, typename Replay, typename Emit>
+inline uint8_t buildDaySummary(DaySummaryWork<N, H>& work, Replay&& replay,
+                               Emit&& emit) {
+  work.table.reset();
+  work.held.reset();
+  work.lateCount = 0;
+  auto discard = [](const DaySummaryRow&) {};
+
+  int32_t newestDay = INT32_MIN;
+  replay([&](const DaySummaryShare& s) {
+    if (work.table.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
+                       s.extension, s.unconfirmed, discard)) {
+      work.noteLate(s.day);
+    }
+    if (s.day > newestDay) newestDay = s.day;
+    work.table.flushBefore(newestDay - 1, discard);
+  });
+  uint8_t passes = 1;
+
+  if (work.lateCount > 0) {
+    replay([&](const DaySummaryShare& s) {
+      if (!work.isLate(s.day)) return;
+      if (!work.held.holds(s.day, s.side, s.name) && work.held.count >= H) {
+        work.held.forget(s.day);
+        work.forgetLate(s.day);
+        return;
+      }
+      work.held.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
+                    s.extension, s.unconfirmed, discard);
+    });
+    ++passes;
+  }
+
+  work.table.reset();
+  auto merged = [&](const DaySummaryRow& row) {
+    work.held.flushBefore(row.day, emit);
+    emit(row);
+  };
+  newestDay = INT32_MIN;
+  replay([&](const DaySummaryShare& s) {
+    if (s.day > newestDay) newestDay = s.day;
+    if (!work.isLate(s.day)) {
+      work.table.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
+                     s.extension, s.unconfirmed, merged);
+    }
+    work.table.flushBefore(newestDay - 1, merged);
+  });
+  work.table.flushAll(merged);
+  work.held.flushAll(emit);
+  return passes + 1;
+}
 
 // A chart series: one side under one name (D10). The charts used to bucket by
 // side and label with today's names, so a rename relabelled eight weeks of the
@@ -3126,11 +3306,16 @@ inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
 // which it abolished in 2022, and the Azores were given none at all.
 //
 // `iana` lists the browser zone names (Intl's timeZone) each entry stands for,
-// space-separated, so first-time setup can preselect the owner's zone. Only
-// zones whose rules newlib can express are listed: tzdata's strings for Cairo
-// and Jerusalem use transition hours past 24, and Santiago's exactly 24, which
-// newlib's tzset() is not documented to accept, so those zones go through the
-// custom option.
+// space-separated, so first-time setup can preselect the owner's zone.
+//
+// Cairo, Jerusalem and Santiago change at hours past 24, or at 24 itself
+// (Jerusalem's "M3.4.4/26" is the fourth Thursday of March plus 26 hours: the
+// Friday at 02:00). newlib does not document that, but its source accepts it:
+// Espressif's fork, on its esp-4.3.0 and esp-4.6.0 branches, reads the hour
+// with sscanf "%hu" and no range check, and __tzcalc_limits adds the seconds
+// to the day's midnight. posixZoneOffsetAt() models exactly that, and the host
+// tests hold all three to their real 2026 changes. HARDWARE_TEST_PLAN.md has a
+// board check that the toolchain built into core 3.3.11 behaves the same.
 struct TimezoneChoice {
   const char* label;
   const char* posix;
@@ -3162,6 +3347,8 @@ constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
      "America/Cancun America/Jamaica"},
     {"UTC-4 · Halifax (AST/ADT)", "AST4ADT,M3.2.0,M11.1.0",
      "America/Halifax Atlantic/Bermuda"},
+    {"UTC-4 · Santiago (summer UTC-3)", "<-04>4<-03>,M9.1.6/24,M4.1.6/24",
+     "America/Santiago"},
     {"UTC-4 · Caracas, La Paz, Puerto Rico", "<-04>4",
      "America/Caracas America/La_Paz America/Puerto_Rico "
      "America/Santo_Domingo America/Manaus"},
@@ -3192,6 +3379,10 @@ constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
      "EET-2EEST,M3.5.0/3,M10.5.0/4",
      "Europe/Athens Europe/Helsinki Europe/Kyiv Europe/Kiev Europe/Bucharest "
      "Europe/Sofia Europe/Riga Europe/Tallinn Europe/Vilnius"},
+    {"UTC+2 · Cairo (EET/EEST)", "EET-2EEST,M4.5.5/0,M10.5.4/24",
+     "Africa/Cairo"},
+    {"UTC+2 · Jerusalem (IST/IDT)", "IST-2IDT,M3.4.4/26,M10.5.0",
+     "Asia/Jerusalem Asia/Tel_Aviv"},
     {"UTC+2 · Johannesburg (SAST)", "SAST-2",
      "Africa/Johannesburg Africa/Harare Africa/Maputo"},
     {"UTC+3 · Istanbul, Moscow, Nairobi", "<+03>-3",
@@ -3316,6 +3507,102 @@ inline ZoneOffsets posixZoneOffsets(const char* tz) {
     result.daylightEast = static_cast<int16_t>(-daylightWest);
   }
   return result;
+}
+
+namespace zone_detail {
+// Mm.w.d[/time], the only rule form the table uses. The time is read as
+// newlib reads it: unsigned hours with no upper bound, then optional minutes
+// and seconds. newlib reads a signed hour with "%hu", which wraps "-1" to
+// 65535, so a sign is refused here rather than modelled.
+struct ZoneRule {
+  int32_t month = 0, week = 0, weekday = 0;
+  int32_t seconds = 7200;  // POSIX's default, 02:00.
+};
+inline const char* parseRule(const char* text, ZoneRule& rule) {
+  rule = ZoneRule{};
+  if (text == nullptr || *text != 'M') return nullptr;
+  ++text;
+  int32_t* fields[3] = {&rule.month, &rule.week, &rule.weekday};
+  for (int i = 0; i < 3; ++i) {
+    if (i > 0) {
+      if (*text != '.') return nullptr;
+      ++text;
+    }
+    if (*text < '0' || *text > '9') return nullptr;
+    while (*text >= '0' && *text <= '9') *fields[i] = *fields[i] * 10 + (*text++ - '0');
+  }
+  if (rule.month < 1 || rule.month > 12 || rule.week < 1 || rule.week > 5 ||
+      rule.weekday > 6) {
+    return nullptr;
+  }
+  if (*text == '/') {
+    ++text;
+    if (*text < '0' || *text > '9') return nullptr;
+    int32_t parts[3] = {0, 0, 0};
+    for (int i = 0; i < 3; ++i) {
+      while (*text >= '0' && *text <= '9') {
+        parts[i] = parts[i] * 10 + (*text++ - '0');
+        if (parts[i] > 65535) return nullptr;
+      }
+      if (i < 2 && *text == ':' && text[1] >= '0' && text[1] <= '9') {
+        ++text;
+      } else {
+        break;
+      }
+    }
+    rule.seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  return text;
+}
+// The local day the rule falls on in year: the week-th weekday of the month,
+// week 5 meaning the last.
+inline int32_t ruleDay(int32_t year, const ZoneRule& rule) {
+  const int32_t first = civilDayNumber(year, rule.month, 1);
+  const int32_t firstWeekday = ((first % 7) + 7 + 4) % 7;  // 1970-01-01, a Thursday.
+  int32_t day = first + (rule.weekday - firstWeekday + 7) % 7 + (rule.week - 1) * 7;
+  const int32_t next = rule.month == 12 ? civilDayNumber(year + 1, 1, 1)
+                                        : civilDayNumber(year, rule.month + 1, 1);
+  while (day >= next) day -= 7;
+  return day;
+}
+}  // namespace zone_detail
+
+// The offset, in minutes east, that a POSIX TZ string gives at the instant
+// utc, computed as newlib's tzset() and __tzcalc_limits compute it: the start
+// rule's time is local standard time, the end rule's local daylight time, the
+// rule's seconds are added to its day however many there are, and a start
+// later in the year than the end means southern summer. False for a string
+// the model does not read (no rules, J or n rules, a signed time) - none of
+// which the table uses.
+inline bool posixZoneOffsetAt(const char* tz, int64_t utc, int32_t& east) {
+  const ZoneOffsets offsets = posixZoneOffsets(tz);
+  if (!offsets.valid) return false;
+  if (!offsets.daylight) {
+    east = offsets.standardEast;
+    return true;
+  }
+  const char* rules = strchr(tz, ',');
+  if (rules == nullptr) return false;
+  zone_detail::ZoneRule start, end;
+  const char* cursor = zone_detail::parseRule(rules + 1, start);
+  if (cursor == nullptr || *cursor != ',') return false;
+  cursor = zone_detail::parseRule(cursor + 1, end);
+  if (cursor == nullptr || *cursor != '\0') return false;
+
+  const int64_t localStandard = utc + static_cast<int64_t>(offsets.standardEast) * 60;
+  const int32_t today = localDayOf(localStandard);
+  int32_t year = 1970 + static_cast<int32_t>(today / 365);
+  while (civilDayNumber(year, 1, 1) > today) --year;
+  while (civilDayNumber(year + 1, 1, 1) <= today) ++year;
+
+  const int64_t begins = static_cast<int64_t>(zone_detail::ruleDay(year, start)) * 86400 +
+                         start.seconds - static_cast<int64_t>(offsets.standardEast) * 60;
+  const int64_t ends = static_cast<int64_t>(zone_detail::ruleDay(year, end)) * 86400 +
+                       end.seconds - static_cast<int64_t>(offsets.daylightEast) * 60;
+  const bool daylight = begins < ends ? (utc >= begins && utc < ends)
+                                      : (utc >= begins || utc < ends);
+  east = daylight ? offsets.daylightEast : offsets.standardEast;
+  return true;
 }
 
 // Whether a space-separated IANA list names `zone` exactly.

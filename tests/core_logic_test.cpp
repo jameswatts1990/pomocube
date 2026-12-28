@@ -2493,6 +2493,139 @@ int main() {
     assert(out.size() == 8 && out[7].day == 13);
   }
 
+  // Batch I. A late record joins its day's row rather than starting a second
+  // one. The store is replayed: once to find the late days, once to total
+  // them, once to stream the rest, so no more than a few days are ever held.
+  {
+    struct Row { int32_t day; uint8_t side; std::string name; uint32_t work;
+                 uint16_t timers; uint16_t pomodoros; uint16_t unconfirmed; };
+    struct Share { int32_t day; uint8_t side; const char* name; uint32_t seconds;
+                   bool pomodoro; bool unconfirmed; };
+    auto run = [](const std::vector<Share>& shares, auto& work,
+                  std::vector<Row>& out) {
+      out.clear();
+      int replays = 0;
+      auto replay = [&](auto&& onShare) {
+        ++replays;
+        for (const Share& s : shares) {
+          onShare(DaySummaryShare{s.day, s.side, s.name, s.seconds, s.pomodoro,
+                                  false, s.unconfirmed});
+        }
+      };
+      buildDaySummary(work, replay, [&](const DaySummaryRow& r) {
+        out.push_back({r.day, r.side, r.name, r.workSeconds, r.timers,
+                       r.pomodoros, r.unconfirmed});
+      });
+      return replays;
+    };
+    auto sorted = [](const std::vector<Row>& rows) {
+      for (size_t i = 1; i < rows.size(); ++i) {
+        if (rows[i].day < rows[i - 1].day) return false;
+      }
+      return true;
+    };
+    auto unique = [](const std::vector<Row>& rows) {
+      for (size_t i = 0; i < rows.size(); ++i) {
+        for (size_t j = i + 1; j < rows.size(); ++j) {
+          if (rows[i].day == rows[j].day && rows[i].side == rows[j].side &&
+              rows[i].name == rows[j].name) {
+            return false;
+          }
+        }
+      }
+      return true;
+    };
+    auto total = [](const std::vector<Row>& rows) {
+      uint32_t sum = 0;
+      for (const Row& r : rows) sum += r.work;
+      return sum;
+    };
+    std::vector<Row> out;
+
+    // In order: two passes, nothing held back.
+    {
+      DaySummaryWork<4, 4> work;
+      const std::vector<Share> shares = {
+          {10, 1, "A", 100, true, false}, {11, 1, "A", 200, false, false},
+          {12, 2, "B", 300, false, false}};
+      assert(run(shares, work, out) == 2);
+      assert(out.size() == 3 && sorted(out) && unique(out));
+    }
+    // Day 10 arrives again after days 11 to 13 were written out.
+    {
+      DaySummaryWork<4, 4> work;
+      const std::vector<Share> shares = {
+          {10, 1, "A", 100, true, false}, {11, 1, "A", 200, false, false},
+          {12, 1, "A", 300, false, false}, {13, 2, "B", 50, false, false},
+          {10, 1, "A", 40, false, true},  {10, 2, "B", 10, false, false},
+          {14, 1, "A", 5, false, false}};
+      assert(run(shares, work, out) == 3);
+      assert(out.size() == 6 && sorted(out) && unique(out));
+      assert(out[0].day == 10 && out[0].side == 1 && out[0].work == 140 &&
+             out[0].timers == 2 && out[0].pomodoros == 1 &&
+             out[0].unconfirmed == 1);
+      assert(out[1].day == 10 && out[1].side == 2 && out[1].work == 10);
+      assert(out[2].day == 11 && out[5].day == 14);
+      assert(total(out) == 705);
+    }
+    // A full table writes out its oldest day to make room; a later row for
+    // that day is late too, and is caught the same way.
+    {
+      DaySummaryWork<2, 4> work;
+      const std::vector<Share> shares = {
+          {10, 1, "A", 1, false, false}, {10, 2, "B", 2, false, false},
+          {10, 3, "C", 4, false, false}, {10, 1, "A", 8, false, false},
+          {11, 1, "A", 16, false, false}};
+      run(shares, work, out);
+      assert(out.size() == 4 && sorted(out) && unique(out));
+      assert(out[0].day == 10 && out[0].name == "A" && out[0].work == 9);
+      assert(total(out) == 31);
+    }
+    // More late rows than can be held: that day repeats as before, and not a
+    // second is lost.
+    {
+      DaySummaryWork<4, 2> work;
+      const std::vector<Share> shares = {
+          {10, 1, "A", 1, false, false}, {11, 1, "A", 2, false, false},
+          {12, 1, "A", 4, false, false}, {13, 1, "A", 8, false, false},
+          {10, 2, "B", 16, false, false}, {10, 3, "C", 32, false, false},
+          {10, 4, "D", 64, false, false}};
+      run(shares, work, out);
+      assert(total(out) == 127);
+    }
+    // More late days than the list can name: the rest repeat, totals hold.
+    {
+      DaySummaryWork<4, 24> work;
+      std::vector<Share> shares;
+      for (int32_t day = 100; day < 140; ++day) shares.push_back({day, 1, "A", 1, false, false});
+      for (int32_t day = 100; day < 140; ++day) shares.push_back({day, 1, "A", 1, false, false});
+      run(shares, work, out);
+      assert(total(out) == 80);
+    }
+  }
+
+  // Batch I. A record's end is shown in the zone the end fell in. Version 4
+  // writes "tzEnd" when that differs from the start's; an older zoned line is
+  // read through the zone installed now, but only if that zone agrees with
+  // the line about the start - otherwise the start's offset is all there is.
+  {
+    static_assert(HISTORY_RECORD_VERSION == 4, "tzEnd is version 4");
+    // London, a timer across the October change: started in BST, ended in GMT.
+    static_assert(endOffsetMinutes(60, 60, 0) == 0, "follows the installed zone");
+    // Written in Tokyo, read in London: the installed zone says nothing.
+    static_assert(endOffsetMinutes(540, 60, 0) == 540, "keeps the start's");
+    // A version 4 line with tzEnd says it outright.
+    static_assert(recordEndOffset(4, true, 60, true, 0, 0, 0) == 0, "");
+    // A version 4 line without it ended in the start's zone, whatever is
+    // installed now.
+    static_assert(recordEndOffset(4, true, 60, false, 0, 60, 0) == 60, "");
+    // A version 3 line is derived.
+    static_assert(recordEndOffset(3, true, 60, false, 0, 60, 0) == 0, "");
+    static_assert(recordEndOffset(3, true, 540, false, 0, 60, 0) == 540, "");
+    // A line with no zone at all is shown in the zone installed now.
+    static_assert(recordEndOffset(2, false, 0, false, 0, 60, 0) == 0, "");
+  }
+
   // D10. Chart series keyed by side and name.
   {
     SeriesKey keys[3] = {};
@@ -2608,6 +2741,65 @@ int main() {
         const std::string zone(cursor, end);
         assert(timezoneChoiceForIana(zone.c_str()) == static_cast<int>(a));
         cursor = end;
+      }
+    }
+
+    // Batch I. Cairo, Jerusalem and Santiago change their clocks at hours
+    // past 24, or at 24 itself. Espressif's newlib reads the hour as an
+    // unsigned short with no range check and adds it to the day, which
+    // posixZoneOffsetAt() does too, so the instants here are what the cube
+    // will use. A signed hour newlib would wrap, so the model refuses it.
+    {
+      auto at = [](int32_t y, int32_t m, int32_t d, int32_t h, int32_t min) {
+        return static_cast<int64_t>(civilDayNumber(y, m, d)) * 86400 + h * 3600 +
+               min * 60;
+      };
+      auto east = [](const char* iana, int64_t utc) {
+        const int index = timezoneChoiceForIana(iana);
+        assert(index >= 0);
+        int32_t minutes = 9999;
+        assert(posixZoneOffsetAt(TIMEZONE_CHOICES[index].posix, utc, minutes));
+        return minutes;
+      };
+      // London, the reference: 01:00 UTC on the last Sundays of March and
+      // October.
+      assert(east("Europe/London", at(2026, 3, 29, 0, 59)) == 0);
+      assert(east("Europe/London", at(2026, 3, 29, 1, 0)) == 60);
+      assert(east("Europe/London", at(2026, 10, 25, 0, 59)) == 60);
+      assert(east("Europe/London", at(2026, 10, 25, 1, 0)) == 0);
+      // Jerusalem: 02:00 on the Friday before the last Sunday of March,
+      // written as the fourth Thursday plus 26 hours.
+      assert(east("Asia/Jerusalem", at(2026, 3, 26, 23, 59)) == 120);
+      assert(east("Asia/Jerusalem", at(2026, 3, 27, 0, 0)) == 180);
+      assert(east("Asia/Jerusalem", at(2026, 10, 24, 22, 59)) == 180);
+      assert(east("Asia/Jerusalem", at(2026, 10, 24, 23, 0)) == 120);
+      // Cairo: 00:00 on the last Friday of April, and the end of the last
+      // Thursday of October, written as 24:00.
+      assert(east("Africa/Cairo", at(2026, 4, 23, 21, 59)) == 120);
+      assert(east("Africa/Cairo", at(2026, 4, 23, 22, 0)) == 180);
+      assert(east("Africa/Cairo", at(2026, 10, 29, 20, 59)) == 180);
+      assert(east("Africa/Cairo", at(2026, 10, 29, 21, 0)) == 120);
+      // Santiago, southern: summer time from the end of the first Saturday
+      // of September to the end of the first Saturday of April.
+      assert(east("America/Santiago", at(2026, 1, 15, 12, 0)) == -180);
+      assert(east("America/Santiago", at(2026, 4, 5, 2, 59)) == -180);
+      assert(east("America/Santiago", at(2026, 4, 5, 3, 0)) == -240);
+      assert(east("America/Santiago", at(2026, 9, 6, 3, 59)) == -240);
+      assert(east("America/Santiago", at(2026, 9, 6, 4, 0)) == -180);
+      int32_t minutes = 0;
+      assert(!posixZoneOffsetAt("<-03>3<-02>,M3.2.0/-1,M11.1.0", at(2026, 6, 1, 0, 0), minutes));
+      assert(!posixZoneOffsetAt("EST5EDT,J60,J300", at(2026, 6, 1, 0, 0), minutes));
+      assert(!posixZoneOffsetAt("EST5EDT", at(2026, 6, 1, 0, 0), minutes));
+      // Every entry is one the model reads, in January and July alike, and
+      // agrees with the offsets its label is built from.
+      for (size_t index = 0; index < TIMEZONE_CHOICE_COUNT; ++index) {
+        const ZoneOffsets z = posixZoneOffsets(TIMEZONE_CHOICES[index].posix);
+        int32_t january = 0, july = 0;
+        assert(posixZoneOffsetAt(TIMEZONE_CHOICES[index].posix, at(2026, 1, 15, 12, 0), january));
+        assert(posixZoneOffsetAt(TIMEZONE_CHOICES[index].posix, at(2026, 7, 15, 12, 0), july));
+        assert(january == z.standardEast || january == z.daylightEast);
+        assert(july == z.standardEast || july == z.daylightEast);
+        assert((january != july) == z.daylight);
       }
     }
   }
