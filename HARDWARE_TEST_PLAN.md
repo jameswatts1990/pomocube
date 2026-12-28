@@ -19,14 +19,29 @@ session.
 ## What is and is not verified about the board
 
 Taken from Waveshare's wiki for the board
-(<https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28>), as already cited in
-the README:
+(<https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28>) and its schematic
+(<https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.28/ESP32-S3-Touch-LCD-1.28-Sch.pdf>,
+"Rev3" in the title block; the `_Rev3.pdf` beside it draws the same circuit),
+as cited in the README:
 
 - The USB-C port goes through a CH343P USB-to-UART bridge to UART0
-  (GPIO43/44), "for firmware flashing and log printing". The serial log in this
-  plan is read there, at 115200 baud.
+  (GPIO43/44), "for firmware flashing and log printing". The schematic wires
+  the connector's data lines to the CH343P only: the native USB pins (GPIO19,
+  GPIO20) are not connected, so the USB Mode setting has no effect. The serial
+  log in this plan is read on the CH343 port, at 115200 baud.
+- No 32.768 kHz crystal: only the 40 MHz one is fitted, and the chip's
+  `XTAL_32K` pins are brought out to the GPIO header as GPIO15 and GPIO16.
+- No power switch: the only keys are BOOT and RESET. "Remove power" means
+  unplug USB *and* the cell.
+- No buzzer or vibration motor: the two MOSFET footprints Waveshare offers for
+  one (gates on GPIO4 and GPIO5) are marked not fitted.
 - The cell is on GPIO1 through a 200k/100k divider, on an MX1.25 connector "for
-  3.7V Lithium battery", charged by an ETA6096.
+  3.7V Lithium battery". The charger is an ETA6098 (the wiki's text says
+  ETA6096; the schematic is followed here), set to 1 A by a 160 kΩ resistor
+  per the schematic's own table. Its STAT pin is not connected, so there is no
+  charge-status line. There is no protection IC on the board: any
+  over-discharge cut-off is in the cell's own pack. With USB plugged in, the
+  cube runs from USB through a diode and a MOSFET takes the cell off the load.
 - CST816S touch, with INT on GPIO5, an RTC-capable pin.
 
 Not verified against Waveshare's documentation, and marked *unverified* where
@@ -34,12 +49,14 @@ the plan relies on them:
 
 - The port names the computer shows for the CH343 (`USB-Enhanced-SERIAL
   CH343`, `USB Serial Device`, `/dev/cu.usbmodem…`, `/dev/cu.wchusbserial…`).
-- Cell capacity, protection cut-off, charge current, termination voltage, any
-  charge-status line, and ADC attenuation. The 3.45 V critical line and the
-  60 s hold rest on generic single-cell lithium behaviour.
-- Whether the board has a buzzer or vibration motor, a 32 kHz crystal, or a
-  power switch. This plan assumes none: "remove power" means unplug USB *and*
-  the cell.
+  Waveshare says only "Select COM Port"; the schematic names only the chip.
+- Cell capacity, any protection cut-off (it depends on the cell, if it has a
+  protection circuit at all), the charger's termination voltage, and ADC
+  attenuation. The 3.45 V critical line and the 60 s hold rest on generic
+  single-cell lithium behaviour.
+- Which board revision a given unit is. Waveshare also sells an
+  `ESP32-S3-Touch-LCD-1.28-B` (SKU 26959), and neither schematic says which
+  SKU it draws.
 - The CST816S's own gesture and long-press behaviour (its configuration
   registers are documented only in a datasheet this project has not read).
 
@@ -306,7 +323,8 @@ mid-session, `[time] clock arrived: open starts brought into line` (or "stepped"
 *If not.* If the time-server line never appears, pages keep offering the
 browser's clock: harmless, but note it. Note whether the clock survived the
 soft restart, and how far it had drifted after a day without a time server
-(whether the board has a 32 kHz crystal is unverified).
+(the board has no 32 kHz crystal, so time kept through deep sleep runs on the
+chip's internal RC oscillator).
 
 ### 3.2 The name
 
@@ -440,8 +458,11 @@ came back.
 
 The figures here rest on generic cell behaviour, not on Waveshare's
 documentation (*unverified*). When feeding the battery connector from a bench
-supply, unplug USB first so the charger is not driving the supply
-(*a precaution, not from Waveshare's documentation*).
+supply, unplug USB first: with USB in, the schematic's power path runs the cube
+from USB, takes the supply off the load, and puts the 1 A charger across it.
+The board has no protection IC, so on a real cell, whatever stops the
+discharge below the firmware's line is the cell's own protection circuit;
+use a protected cell.
 
 *Do, on a bench supply.* Check the gauge at 4.10, 3.85, 3.70 and 3.45 V
 against Device's volts reading and a multimeter. Then start a session at
