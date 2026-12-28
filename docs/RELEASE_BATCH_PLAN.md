@@ -5,6 +5,39 @@ can run at the same time, and which have to wait for something upstream. Every
 action and every related issue in the review is placed exactly once; the index
 at the end maps each action to its batch.
 
+## Decisions taken (28 December 2026)
+
+The owner answered B0. These override the defaults written in the batches below.
+
+| Decision | Answer | Effect on the batches |
+| --- | --- | --- |
+| D1 history amendments | **Exclude and trim**, with restore | B4 and B11 as written |
+| D2 reminder log | **No** | B4 drops the *reminder* record kind; B8 drops the writer; B11 drops the export column |
+| D3 overtime pill | **Keep as is**; gather feedback after release | A21 is not built in this release |
+| D4 reminders outside a session | **Yes, opt-in**, during working hours | B3 adds the fields; B8 builds it |
+| D5 gestures on the glass | **Web Help only**; no menu change | A54 becomes a Help and printed-card item in B15 |
+| D6 isolation hint | Fixed help line, no detector (default kept) | B9 as written |
+| D7 local firmware upload | **Deferred** past this release | A58 is not built; A59 ships in B1 |
+| Enclosure | **Point to a source**; no files published | H2 shrinks to README and USER_GUIDE text: where to get one, the cell (A46), cost (A44) and a short mounting and calibration note in place of A57's build guide |
+| Bench work | **Owner has a board and a meter** | H1: a subsession writes protocols and templates; the owner runs them |
+
+Each batch that owns a decision rewrites the matching paragraph of
+`PRODUCT_GUIDELINES.md` in its own pull request, so B0 no longer blocks
+anything.
+
+## Subsessions and what can run at once
+
+**Start now, all at the same time:** B1, B2, B3, B4, B5, H1 protocols, H2 enclosure
+text, and the extension half of B8 (A18).
+
+**Wait for B2 merged:** B6.
+**Wait for B3 merged:** B7, B8 firmware, B9, B10, and the first half of B14.
+**Wait for B4 merged:** B11.
+**Wait for B7 and B8 firmware merged (and ideally B6):** B12.
+**Wait for B7 and B11 merged:** B13.
+**Wait for the owner's bench results:** the second half of B14.
+**Wait for everything:** B15.
+
 ## The shape of it
 
 There are three kinds of dependency in this plan, and they decide the order far
