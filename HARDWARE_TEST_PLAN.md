@@ -1,7 +1,7 @@
-# Pomo Cube hardware test plan (firmware 0.11.0)
+# Pomo Cube hardware test plan (firmware 0.12.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 0.11.0. It gathers what batches A to E of
+through after flashing 0.12.0. It gathers what batches A to E of
 `USER_JOURNEY_REVIEW_2.md` left for a board, the review's "Needs a physical
 board" section, and the README's "Hardware-dependent checks still required",
 with the duplicates merged. Nothing in it has been run on a board yet.
@@ -57,8 +57,8 @@ the plan relies on them:
    oldest date shown. From Device: the browsers you are signed in on and
    whether the focus link (extension) works. You compare against these after
    the update.
-4. **Get 0.11.0.** Built from the branch that carries the 0.11.0 release (see
-   `RELEASE_NOTES.md` there), with the FQBN and flags in
+4. **Get 0.12.0.** Built from `main` (see `RELEASE_NOTES.md`), with the FQBN
+   and flags in
    `.github/workflows/verify.yml`, or its release files.
 5. **Useful to have:** a phone and a laptop on the same network as the cube; a
    second Wi-Fi network you can switch off (a phone hotspot will do); `curl`; a
@@ -72,14 +72,15 @@ the plan relies on them:
 
 ### 1.1 The update keeps settings and history
 
-*Do.* Flash 0.11.0 over the existing firmware with **Erase device unticked**
+*Do.* Flash 0.12.0 over the existing firmware with **Erase device unticked**
 in the browser installer, or with esptool writing only the app image
 (`PomoCube-esp32s3-app.bin` at 0x10000). Watch the serial log through the
 first boot.
 
 *Expect.* The installer page promises that "your sides, Wi-Fi, PIN and history
-stay where they are". The log shows `[boot] Pomo Cube v0.11.0 (config schema
-15)` and, on a cube that was on 0.10.0, `[config] migrated schema 14 -> 15`.
+stay where they are". The log shows `[boot] Pomo Cube v0.12.0 (config schema
+16)` and `[config] migrated schema 14 -> 16` on a cube that was on 0.10.0, or
+`15 -> 16` on one that was on 0.11.0.
 No `[config] unsupported schema … starting first-time setup`, no `[history]
 LittleFS mount failed`, no `[boot] history storage unavailable`. The cube
 comes up on its own Wi-Fi without the setup network. History, the dashboard
@@ -87,7 +88,8 @@ figures, the sides and their colours match what you noted in "Before you
 start". A browser that was signed in is still signed in (the session table
 moves from layout 1 to layout 2 and is carried over because setup is
 complete). Settings shows a timer level of full if "keep bright" had been on
-(migration 15 carries it over that way).
+(migration 15 carries it over that way). Side 1 is apricot if it was still
+mint, and any other colour is unchanged (migration 16).
 
 *If not.* Stop. Do not erase. Note the boot log in full, which of the above
 is missing, and the installer you used and whether Erase was ticked. Keep the
@@ -306,18 +308,17 @@ browser's clock: harmless, but note it. Note whether the clock survived the
 soft restart, and how far it had drifted after a day without a time server
 (whether the board has a 32 kHz crystal is unverified).
 
-### 3.2 The name and its alias
+### 3.2 The name
 
-*Do.* Read the boot log for the cube's name, then open both addresses from a
-laptop, a phone (Android and iPhone if you have them), and the extension.
+*Do.* Read the boot log for the cube's name, then open it from a laptop, a
+phone (Android and iPhone if you have them), and the extension. Try the old
+shared `pomocube.local` too.
 
 *Expect.* `[network] this cube is POMO-CUBE-XXXX / pomocube-xxxx.local (MAC
-…)`, `[network] dashboard http://pomocube-xxxx.local/` and `[network] alias
-http://pomocube.local/ answered too`. Both names open the web app.
+…)` and `[network] dashboard http://pomocube-xxxx.local/`. That name opens the
+web app; `pomocube.local` no longer does (0.12.0 dropped the alias).
 
-*If not.* Note which device failed to resolve which name. If the alias line
-says "not available", note it: the alias rests on ESP-IDF's
-`mdns_delegate_hostname_add()` and goes in 0.12.0 anyway.
+*If not.* Note which device failed to resolve the name.
 
 ### 3.3 The second network and the settled retry
 
@@ -509,6 +510,35 @@ menu rather than counting as a press on the middle.
 
 *If not.* Note the screen and what was clipped or mis-tapped.
 
+### 4.3a Touch targets (A6)
+
+*Do.* On standby, press just above and just below **Start session**, about a
+fingertip's width from its edge. In the menu, press **Close** from below,
+towards the ring, and press the hint line above it. On a paused timer, tap
+empty space a little above and below **End**. If you can, have someone with a
+less steady hand try the same.
+
+*Expect.* The near misses on Start session and Close still press them. The
+hint line above Close presses the middle, not Close. On the paused timer,
+empty space resumes and only a press close to End ends.
+
+*If not.* Note which press went where. The targets are 68 px (9 mm) on each
+axis, the menu's Close about 50 px tall.
+
+### 4.3b Setup and the side colours
+
+*Do.* Run first-time setup on a phone (factory reset first, if you can spare
+the cube's data). Look at the welcome animation, the time zone list, the
+Pomodoro-or-timer step and the reminder switches. Afterwards open the
+dashboard on a default cube.
+
+*Expect.* The animations play and stay inside their frames on a phone. The
+zone list offers your offset, including part-hour ones, and preselects it.
+Reminders arrive as set on their switches. Side 1 is apricot and the break is
+mint, on the glass and in the browser alike.
+
+*If not.* Note the step and what was wrong.
+
 ### 4.4 Readable across a desk
 
 *Do.* At arm's length and across the desk, in office light and in daylight,
@@ -572,7 +602,7 @@ for each step, with a line of detail for anything not a pass.
 
 ```text
 Pomo Cube hardware test results
-Firmware: 0.11.0 (built from: ...)   Previous firmware: ...
+Firmware: 0.12.0 (built from: ...)   Previous firmware: ...
 Date: ...   Board: Waveshare ESP32-S3-Touch-LCD-1.28   Cell: ... mAh, age ...
 Serial port shown as: ...   Browsers/phones used: ...
 
@@ -595,7 +625,7 @@ Part 2. Lock-out risks
 
 Part 3. Timing, power and network
 3.1 Time server / offline clock:  ...  (drift after a day: ...)
-3.2 Name and alias:               ...  (failed on: ...)
+3.2 Name:                         ...  (failed on: ...)
 3.3 Second network / settled:     ...  (time to join: ... s)
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
@@ -610,6 +640,8 @@ Part 4. The glass
 4.1 Calibration/colour/rotation:  ...
 4.2 Cycle dots and Complete:      ...
 4.3 New rows and pills:           ...
+4.3a Touch targets:               ...  (mis-taps: ...)
+4.3b Setup and side colours:      ...
 4.4 Readable across a desk:       ...
 4.5 Swipes:                       ...  (down ... of ..., up ... of ..., moved timer: yes/no)
 4.6 Dashboard in place:           ...

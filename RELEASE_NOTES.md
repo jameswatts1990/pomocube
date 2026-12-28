@@ -1,5 +1,43 @@
 # Release notes
 
+## 0.12.0
+
+This release puts everything since 0.10.0 on `main` together: the five batches
+of 0.11.0, the setup explainer, and the last two parts of item 8. It compiles
+with ESP32 core 3.3.11 and passes the host tests and the script checks, but it
+has not yet been run on a board. `HARDWARE_TEST_PLAN.md` is the checklist.
+
+Settings move to schema 16. It is carried over on first boot from 0.10.0 or
+0.11.0.
+
+### Before you flash
+
+- The old shared name, `pomocube.local`, no longer answers. Use the cube's own
+  `pomocube-xxxx.local`, shown on Device, in bookmarks and in the focus
+  extension.
+
+### Targets a finger can find
+
+Every button on the glass now answers at least 9 mm (68 px) each way, up from
+about 7 mm. The buttons are drawn the same size; the area around them that
+counts as a press is larger, and a press between two still goes to the nearer.
+The menu's **Close** no longer loses its lower half to the ring around it.
+
+### Side 1 is not a break
+
+Side 1 used to ship in mint, the colour of every break, so on a new cube the
+two looked the same. It now ships apricot. A cube whose side 1 is still mint
+moves to apricot on the update; a colour you chose is left alone, and a break
+is always mint.
+
+### Setup explains its choices
+
+First-time setup opens with an animated welcome, lists every UTC offset
+(part-hour zones included) and preselects yours from the browser, shows what a
+Pomodoro side and a timer side do before you choose, and puts the three
+reminders on switches with their intervals beside them. The reminder icons
+(stretch, water, screen break) are redrawn on the cube and on the web.
+
 ## 0.11.0
 
 This release gathers the five batches of work from the second user-journey
@@ -13,8 +51,8 @@ to 0.3.0.
 
 ### Before you flash
 
-- This is the one release in which the old shared name, `pomocube.local`, still
-  answers. Each cube now has a name of its own, `pomocube-xxxx.local`, shown on
+- This was the one release in which the old shared name, `pomocube.local`,
+  still answered. Each cube now has a name of its own, `pomocube-xxxx.local`, shown on
   Device and on the setup-saved page. Update your bookmarks and the focus
   extension's address before 0.12.0, which drops the old name.
 - Signed-in browsers carry over only if setup was complete before the update.

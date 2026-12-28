@@ -76,8 +76,7 @@ class Connectivity {
   String stationIp() const;
   String setupSsid() const { return setupSsid_; }
   // This cube's own name on a network, pomocube-xxxx, unique to the board. See
-  // cubeHostname() in CoreLogic.h; the shared "pomocube" answers as an alias
-  // for one release.
+  // cubeHostname() in CoreLogic.h.
   String hostname() const { return hostname_; }
   // The station MAC, AA:BB:CC:DD:EE:FF, read from efuse so it is right before
   // the station interface exists - which is when a campus registration form
@@ -211,7 +210,6 @@ class Connectivity {
   void installTimezone();
   // The shared name, answered as well as hostname_ for one release so an
   // owner's bookmark survives the move to per-cube names.
-  bool mdnsAliasAdded_ = false;
   SessionTable sessions_{};
   void loadSessions();
   void saveSessions();

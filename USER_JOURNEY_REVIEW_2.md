@@ -1023,7 +1023,13 @@ change. Not run on a board.
    board); the installer URL placeholder (item 7, needs the GitHub Pages
    address); item 16, whose compile question is now answerable on this
    machine and whose heap measurement needs a board (see the batch E notes).
-4. In 0.12.0, remove the `pomocube.local` alias (`Connectivity::updateMdns`).
+4. Done in 0.12.0: the `pomocube.local` alias is gone
+   (`Connectivity::updateMdns`).
+
+**Release 0.12.0.** `main` carries batches A to G, item 8's last parts and the
+setup explainer (`claude/setup-timer-explainer`), merged with its time zones
+moved into batch C's tested table in `CoreLogic.h`. Settings schema 16, the
+alias dropped, `RELEASE_NOTES.md` and `HARDWARE_TEST_PLAN.md` moved to 0.12.0.
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,

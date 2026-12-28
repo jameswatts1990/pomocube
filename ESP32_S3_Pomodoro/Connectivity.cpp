@@ -9,7 +9,6 @@
 #include <atomic>
 #include <esp_mac.h>
 #include <esp_sntp.h>
-#include <mdns.h>
 #include <esp_system.h>
 #include <esp_wifi.h>
 #include <string.h>
@@ -763,30 +762,15 @@ void Connectivity::updateMdns() {
       MDNS.addService("http", "tcp", 80);
       MDNS.addServiceTxt("http", "tcp", "version", POMO_FIRMWARE_VERSION);
       Serial.printf("[network] dashboard http://%s.local/\n", hostname_.c_str());
-      // The shared name every cube used to claim, answered as well for one
-      // release so bookmarks and the focus extension's default keep working
-      // while owners move to the cube's own name. ESPmDNS has no second
-      // hostname, so this goes to ESP-IDF's delegated-host API directly. Two
-      // cubes on one network will both try for it, as before; mDNS probing
-      // decides which answers. Remove in the release after next.
-      if (strcmp(hostname_.c_str(), POMO_MDNS_HOSTNAME) != 0) {
-        mdns_ip_addr_t alias{};
-        alias.addr.type = ESP_IPADDR_TYPE_V4;
-        alias.addr.u_addr.ip4.addr = static_cast<uint32_t>(WiFi.localIP());
-        alias.next = nullptr;
-        mdnsAliasAdded_ =
-            mdns_delegate_hostname_add(POMO_MDNS_HOSTNAME, &alias) == ESP_OK;
-        Serial.printf("[network] alias http://%s.local/ %s\n", POMO_MDNS_HOSTNAME,
-                      mdnsAliasAdded_ ? "answered too" : "not available");
-      }
+      // 0.11.0 also answered the shared pomocube.local for one release while
+      // owners moved to the cube's own name. 0.12.0 no longer does: two cubes
+      // on one network competing for it was the fault the per-cube names fix.
     } else {
       Serial.println("[network] mDNS start failed; dashboard remains available by IP");
     }
   } else if (!wifiConnected() && mdnsStarted_) {
-    // MDNS.end() frees the whole responder, the delegated alias with it.
     MDNS.end();
     mdnsStarted_ = false;
-    mdnsAliasAdded_ = false;
   }
 }
 
@@ -3146,12 +3130,6 @@ void Connectivity::handleStatus() {
     body += "mDNS unavailable - use the IP above";
   }
   body += "</strong>";
-  if (mdnsActive() && mdnsAliasAdded_) {
-    body += "<span class='metric-note'>http://";
-    body += POMO_MDNS_HOSTNAME;
-    body += ".local/ still answers too, until the next release. Update bookmarks "
-            "and the focus extension to the name above.</span>";
-  }
   body += "</article>";
   // Read from efuse at boot rather than WiFi.macAddress(): the station netif
   // does not exist until the STA-enable edge, and the core's accessor formats a
@@ -6056,10 +6034,10 @@ void Connectivity::handleHelp() {
           "from the last four characters of its MAC address, so two cubes in "
           "one office no longer answer to the same one. Its setup network is <b>";
   tail += htmlEscape(setupSsid_);
-  tail += "</b>. Until the next release <b>";
+  tail += "</b>. The old shared <b>";
   tail += POMO_MDNS_HOSTNAME;
-  tail += ".local</b> answers as well, so old bookmarks still open - move "
-          "them, and the focus extension, to the new name.</p></article>";
+  tail += ".local</b> no longer answers: a bookmark or focus extension still "
+          "using it needs the name above.</p></article>";
   tail += "<article><b>Two networks</b><strong>First, then second</strong>"
           "<p class='muted'>Each attempt to connect tries the first network "
           "and then the second, so a cube arriving at the office finds the "

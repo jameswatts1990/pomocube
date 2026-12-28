@@ -35,9 +35,9 @@ a poll later.
 Every cube has a name of its own, `pomocube-` and four letters or digits taken
 from its network hardware (the setup network is `POMO-CUBE-` and the same four).
 The Device page's **Focus link** card gives the link with that name already in
-it. Firmware that ships the per-cube names also answers to the old shared
-`pomocube.local` for one release, so a link saved before then keeps working
-until the next update; paste the new one from the card before that.
+it. Firmware 0.11.0 also answered to the old shared `pomocube.local`;
+0.12.0 does not, so a link saved with that name needs the new one from the
+card.
 
 Polling, not pushing, because the cube's HTTP server can't hold a live push open
 to every watcher. A Manifest V3 service worker sleeps after ~30 s, so the

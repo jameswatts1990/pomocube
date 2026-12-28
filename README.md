@@ -77,8 +77,8 @@ address and nothing on the cube can give it to them before it has firmware:
 - A name of its own: `pomocube-xxxx.local` over mDNS and `POMO-CUBE-XXXX` as
   the setup network, where `xxxx` is the last four hex digits of the board's
   MAC; the same `pomocube-xxxx` is the DHCP client hostname, so the router can
-  publish a name that works where multicast does not. `pomocube.local` still
-  answers as an alias for this release.
+  publish a name that works where multicast does not. The old shared
+  `pomocube.local` alias ended with 0.11.0.
 - Wi-Fi/NTP with POSIX time zones and daylight-saving rules, the zone installed
   at boot and preselected from the browser at setup
 - Explicit firmware/schema versions and non-destructive v3-to-v13 migration
@@ -1658,10 +1658,9 @@ logged, on the device or in the browser.
   stepping away.
 - **Settled retry.** In back-off, pick the cube up, carry it, set it down, and
   confirm `[network] set down after moving: retrying now` in the log.
-- **The name and its alias.** Confirm `pomocube-xxxx.local` and the old
-  `pomocube.local` both resolve, and that the setup network shows as
-  `POMO-CUBE-XXXX`. The alias uses ESP-IDF's `mdns_delegate_hostname_add()`
-  directly, which has not been compiled or run here.
+- **The name.** Confirm `pomocube-xxxx.local` resolves, the old
+  `pomocube.local` no longer does, and the setup network shows as
+  `POMO-CUBE-XXXX`.
 - **Clock and zone offline.** Restart the cube with no network and confirm the
   standby clock shows local time once a browser has set it, and that a second
   browser with a clock five minutes out corrects it.
