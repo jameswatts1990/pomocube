@@ -459,8 +459,11 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   on it raised the start question on its way to the menu. A focus session can
   contain as many work timers, Pomodoros, and breaks as needed.
 - The standby figures count tracked work only: breaks and the idle time inside a
-  session are excluded, and a timer counts towards the local date it started on -
-  the same attribution the dashboard uses. The dashboard's *Focused today* hero
+  session are excluded, and a timer that runs across midnight gives each day the
+  minutes that fell on it - a Pomodoro from 23:40 counts twenty minutes to
+  yesterday and five to today, so working late shows up tonight. Each record
+  keeps the zone it was written in, so changing zone leaves past days where they
+  fell. The dashboard uses the same rule. The dashboard's *Focused today* hero
   is the same figure by the same rule, so the glass and the browser agree; the
   session wall time that carries pauses inside it sits underneath, labelled. A
   day counts once it holds a minute of work. A run of three days or more reads as
@@ -523,7 +526,7 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   threshold.** The screen counts it down — *Writing in 3* — with **Keep** and
   **Start**. **Start** switches at once; **Keep** holds the old timer paused
   instead; picking the cube up again cancels the count. The old timer is closed
-  as interrupted and written to history either way.
+  as switched and written to history either way.
 - A **tap-paused** timer is never switched by itself, because you stopped it on
   purpose. Turned to another side it asks — *Start Writing?* — with **Start** and
   **End**, and waits as long as you like.
@@ -558,7 +561,8 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   minute the lower pill becomes **Keep +Nm**, counting up from the bell, and a
   press files those whole minutes as their own work record - started at the
   bell, not counted as a Pomodoro or towards the long-break cycle. The count
-  then starts again from the press. Taking the break or turning to another side
+  then starts again from the press; history and the export give it the status
+  `kept`. Taking the break or turning to another side
   leaves the overtime unrecorded, and it is capped at 99 minutes; the session
   does not time out under it before then. Work never restarts
   automatically after a break.
@@ -566,8 +570,10 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   before the prompt appears, so nothing is lost if the cube is reset while it is
   waiting. That does mean an extension is a separate five-minute record on the
   same activity rather than an enlargement of the one before it: a 25-minute
-  Pomodoro extended twice is 35 tracked minutes across three completed timers,
-  not one of 35.
+  Pomodoro extended twice is 35 tracked minutes across three timers, not one of
+  35 - and only the first is a Pomodoro. An extension is written with the mode
+  `extension`, so the dashboard and the exports never tally it as another
+  finished Pomodoro.
 - The standby face carries the time, date, a connection dot, the **Start
   session** button and the day's two figures. It no longer prints the device
   PIN: that is on the onboarding page and under device-menu **Device PIN**, and
@@ -635,6 +641,9 @@ current setting.
   when you were last seen. *Yes* carries on. *End*, or ten minutes without an
   answer, saves the timer as it stood when you were last seen and closes the
   session. Browsers, the extension and the webhook hear the phase `asking`.
+  A timer closed with nobody there to answer is marked **not confirmed** in
+  history and `unconfirmed` = `yes` in the CSV: the minutes up to the last
+  sighting are kept, but nobody said they were work.
 - **Step away?** (off by default). One notice per open-ended timer that has run
   this long without a pause, worn as the stretch reminder. It is independent of
   the reminders' master switch.
@@ -956,12 +965,60 @@ dashboard and history page warn that the oldest sessions will start going and
 that an export is the only copy that survives it. Once deletion has begun they
 say so in the present tense and keep saying it. On the cube, a small caution
 triangle appears below the start line on the standby face; **Storage** in the
-device menu reads `84% full` or `84% full, oldest deleted`. The browser's Device
+device menu reads `84% full` before anything has gone, and once the oldest
+sessions have been deleted it says how far back history now reaches, for
+example `84% full, from 3 Mar`. Every storage warning in the browser carries an
+**Export now** button and the date of your last export. The browser's Device
 page reports the same figure at all times under **History storage**.
 
 Export from **History → Take your data with you** (CSV or JSON) for a copy that
 neither expires nor outgrows the cube. **Delete history** clears the cube
 entirely, including every sealed segment, and resets the warning.
+
+### The CSV, for a spreadsheet or an accountant
+
+Three CSV files, all UTF-8 with a byte-order mark so Excel opens accented names
+correctly:
+
+- **Export CSV** (`/export.csv`) - every record. One row per timer, break and
+  session.
+- **Work only** (`/export-work.csv`) - the timer rows of kind `work` and
+  nothing else, so `SUM(duration_hours)` is the hours worked.
+- **Daily summary** (`/export-summary.csv`) - one row per local day, side and
+  activity name: `date, activity_name, side, work_seconds, work_minutes,
+  work_hours, timers, pomodoros_completed, extensions, unconfirmed_timers`. A
+  timer that runs across midnight gives each day its own minutes. A summary row
+  can repeat a day if a record for that day arrived well out of order (a timer
+  recovered after a restart); the figures still add up.
+
+The full and work-only files share one header:
+
+`record_type, session_id, activity_name, side, start_timestamp, end_timestamp,
+utc_offset, start_local, end_local, duration_seconds, duration_minutes,
+duration_hours, session_wall_seconds, kind, mode, status, unconfirmed`
+
+- **Durations.** `duration_seconds` is exact; minutes and hours are each
+  rounded once, to four places, from the seconds. Round them however your
+  invoice needs - the file does not.
+- **One column to sum.** `duration_*` hold tracked time only. A session row
+  leaves them empty and puts its wall time, pauses and idle included, in
+  `session_wall_seconds`, so summing a column never counts a minute twice.
+- **Time zone.** `utc_offset` is the zone the row's local times are written
+  in. Records written by this firmware onwards carry their own zone, so
+  they stay on the day they fell on if you change zone or travel; older records
+  are shown in the zone set now.
+- **Key on name and side.** There is no `activity_id` any more: it was the side
+  number, so a pivot on it merged a renamed side's old client into the new
+  one. The history charts follow the same rule - a renamed side keeps its old
+  hours under its old name, drawn lighter in the same colour.
+- **mode** is `pomodoro`, `extension` (a +5) or `open`.
+- **status** is `completed` (a countdown reached its target), `switched` (you
+  turned to another activity), `ended` (you ended the timer or the session),
+  `kept` (overtime filed with **Keep**) or `interrupted` (the cube closed it:
+  the session timed out, the battery ran low, a restart, or nobody answered
+  *Still on*). Older records are read the same way; an open timer you ended,
+  which older firmware wrote as `completed`, reads `ended`.
+- **unconfirmed** is `yes` for a timer the idle guard closed with nobody there.
 
 ### Moving your history to a new cube
 
@@ -1002,8 +1059,16 @@ is never described by an old export. It records that the cube *served* an
 export, which is not quite the same as your having the file — a download
 abandoned in the browser cannot be seen from the cube. Typing `DELETE` is still
 the real gate; the watermark only lets the form say something true instead of
-something generic. A CSV export moves it too: it cannot be imported, but it is
-still a copy you hold.
+something generic. A full CSV export moves it too: it cannot be imported, but
+it is still a copy you hold. The work-only file and the daily summary do not,
+because neither is a copy of the whole history.
+
+The watermark is a place in the store rather than a date, so a record written
+before the clock was set is covered by the next export like any other. It is
+only moved once the whole file has been handed to the browser: a download cut
+off part way through leaves the count of unexported records where it was. The
+form quotes the date the export was taken; an export from older firmware is
+still honoured, but its date is not known.
 
 **This does not extend how far back the cube can show you.** The store is still
 2 MB. What the cycle buys is control over *which* window lives on the device;
@@ -1064,6 +1129,15 @@ default and generates the control token, and touches nothing that was already
 stored. Turn to start and the idle guard arrive on, because both make a
 session do what it already looked like it should; nothing visible changes until
 the cube is turned or left alone.
+
+History records are versioned separately from the settings schema. Version 3
+(this release) adds the record's zone (`tz`, minutes east of UTC), the
+`extension` mode, the `ended` and `kept` statuses and the `unconfirmed` mark.
+Every reader still takes versions 1 and 2, and the CRC covers the new fields
+like any other, so an export from this firmware imports cleanly and one from
+older firmware still does too. The open-session checkpoint moved to a second
+layout for the same reason (it carries the extension flag and the zone); a
+first-layout checkpoint left by older firmware is still recovered at boot.
 
 When changing the release version, also update `web/flash/manifest.json` and
 `web/flash/index.html`. `python tests/release_metadata_test.py` rejects version

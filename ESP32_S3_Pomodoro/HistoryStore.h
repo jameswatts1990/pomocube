@@ -108,6 +108,18 @@ class HistoryStore {
     readLines(activePath(), fn);
   }
 
+  // The same walk, with each line's place in the store: the segment number it
+  // lives in - the active file counted as the number it will be sealed under -
+  // and its byte offset there. That place is what the export mark records.
+  template <typename Fn>
+  void forEachLineAt(Fn&& fn) const {
+    const SegmentList list = segments();
+    for (uint8_t i = 0; i < list.count; ++i) {
+      if (!readLinesAt(segmentPath(list.index[i]), list.index[i], fn)) return;
+    }
+    readLinesAt(activePath(), activeIndex(list), fn);
+  }
+
   static String activePath();
   static String segmentPath(uint16_t index);
   // Read from the filesystem on each call rather than cached: another surface
@@ -138,10 +150,31 @@ class HistoryStore {
   // browser cannot be seen from here. Typing DELETE remains the real gate; this
   // only makes the form able to say something true rather than something
   // generic.
-  bool markExported();
-  time_t exportedThrough() const;
+  //
+  // Version 3 records a place in the store rather than the newest start time
+  // (D12): a record written before the clock was set has start 0, could never
+  // be behind a time, and kept "N added since your last export" up for good.
+  // The mark also carries when the export was taken, which is the date the
+  // delete form quotes - it used to quote the newest record's start instead.
+  bool markExported(time_t takenAt);
+  ExportMark exportMark() const;
   time_t newestStart() const;
-  uint32_t recordsAfter(time_t since) const;
+  uint32_t recordsAfterMark(const ExportMark& mark) const;
+  // The start of the oldest datable record, for "how far back history goes"
+  // once the store has trimmed. Reads from the front of the oldest segment and
+  // stops at the first record with a start, so it costs one file, not a scan.
+  time_t oldestStart() const;
+
+  // ---- The record's zone (item 17) -------------------------------------------
+  //
+  // Minutes east of UTC of the zone installed now, at the instant t. False for
+  // an unset clock.
+  static bool localOffsetMinutes(time_t t, int16_t& out);
+  // A record's start on the local wall clock it was written under, read as if
+  // it were UTC, so localDayOf() gives the day it fell on. Lines from before
+  // version 3 carry no zone and are read in the zone installed now, which is
+  // what every reader did before.
+  static int64_t localStartOf(const String& line, int64_t start);
 
   // ---- Import ---------------------------------------------------------------
   //
@@ -196,17 +229,28 @@ class HistoryStore {
   // rather than a week that silently disappears and slides the others along.
   struct FocusBuckets {
     static const uint8_t MAX_BUCKETS = 8;
+    // Four sides plus four renames inside one window. More than that folds a
+    // name into its side's first series, which the chart then says.
+    static const uint8_t MAX_SERIES = 8;
     uint8_t count = 0;  // Filled oldest-first; index count-1 is the current one.
-    // Seconds of tracked WORK per side, and recovery kept separately: a break
-    // is not focus and may never be added to a side's total (see the same rule
-    // in focusSummary).
-    uint32_t sideSeconds[MAX_BUCKETS][4] = {};
+    // One series per side AND name, in side order (D10). Bucketing by side
+    // alone and labelling with today's names relabelled eight weeks of a
+    // renamed side's old client as the new one.
+    SeriesKey series[MAX_SERIES];
+    uint8_t seriesCount = 0;
+    // Seconds of tracked WORK per series, and recovery kept separately: a
+    // break is not focus and may never be added to a side's total (see the
+    // same rule in focusSummary).
+    uint32_t seriesSeconds[MAX_BUCKETS][MAX_SERIES] = {};
     uint32_t breakSeconds[MAX_BUCKETS] = {};
     // The whole window summed, which is what the donut divides. Kept here
     // rather than re-derived by the caller so both charts on the page are
     // guaranteed to describe the same scan of the same file.
-    uint32_t windowSideSeconds[4] = {};
+    uint32_t windowSeriesSeconds[MAX_SERIES] = {};
     uint32_t windowBreakSeconds = 0;
+    // Work that found no series at all: more names than MAX_SERIES on sides
+    // that had none yet. Reported under the chart rather than lost from it.
+    uint32_t unplacedSeconds = 0;
     char labels[MAX_BUCKETS][8] = {};
     // False until the clock has been set. Without a date there are no calendar
     // weeks to bucket into, and a chart drawn from an unsynced clock would
@@ -220,8 +264,53 @@ class HistoryStore {
   // file opens as well.
   void secondsForSidesSince(time_t since, uint32_t out[4]) const;
   FocusSummary focusSummary(time_t now) const;
+  // The CSV. workOnly drops session and break rows, which is the file an
+  // invoice is built from: one row per stretch of work, one column to sum.
   static String csvHeader();
-  static String jsonLineToCsv(const String& line);
+  static String jsonLineToCsv(const String& line, bool workOnly = false);
+
+  // The per-day, per-activity summary (item 4): one row per local day, side
+  // and name, with exact minutes and four-place hours. Streams the store once,
+  // holding a couple of days of rows; sink is handed each finished CSV line.
+  static String summaryCsvHeader();
+  template <typename Sink>
+  void daySummaryCsv(Sink&& sink) const {
+    DaySummaryTable<24> table;
+    int32_t newestDay = INT32_MIN;
+    auto emit = [&](const DaySummaryRow& row) { sink(summaryRowCsv(row)); };
+    forEachLine([&](const String& line) {
+      if (jsonStringField(line, "record") == "session") return true;
+      if (jsonStringField(line, "kind") != "work") return true;
+      const int64_t start = jsonIntField(line, "start");
+      if (start <= 0) return true;  // No date to file it under.
+      const int64_t duration = jsonIntField(line, "duration");
+      if (duration <= 0) return true;
+      const int64_t side = jsonIntField(line, "side");
+      const String name = jsonStringField(line, "name");
+      const String mode = jsonStringField(line, "mode");
+      const String status = jsonStringField(line, "status");
+      const bool pomodoroDone =
+          countsAsPomodoro("work", mode.c_str()) && status == "completed";
+      const bool extension = mode == "extension";
+      const bool unconfirmed = line.indexOf("\"unconfirmed\":true") >= 0;
+      bool first = true;
+      forEachLocalDayShare(
+          localStartOf(line, start), static_cast<uint32_t>(duration),
+          [&](int32_t day, uint32_t seconds) {
+            // The counts go to the day the timer started; only the minutes
+            // are shared across midnight.
+            table.add(day, static_cast<uint8_t>(side), name.c_str(), seconds,
+                      first && pomodoroDone, first && extension,
+                      first && unconfirmed, emit);
+            first = false;
+            if (day > newestDay) newestDay = day;
+          });
+      if (newestDay != INT32_MIN) table.flushBefore(newestDay - 1, emit);
+      return true;
+    });
+    table.flushAll(emit);
+  }
+  static String summaryRowCsv(const DaySummaryRow& row);
   static String jsonStringField(const String& line, const char* field);
   static int64_t jsonIntField(const String& line, const char* field, int64_t fallback = 0);
 
@@ -239,6 +328,30 @@ class HistoryStore {
 
   // Reads one file, handing every valid line to fn. Returns false if fn asked
   // to stop, so forEachLine can stop walking the segments too.
+  // The number the active file will be sealed under, which is where its lines
+  // sit as far as the export mark is concerned.
+  static uint16_t activeIndex(const SegmentList& list) {
+    return list.count ? static_cast<uint16_t>(list.index[list.count - 1] + 1u) : 1u;
+  }
+
+  template <typename Fn>
+  static bool readLinesAt(const String& path, uint16_t index, Fn&& fn) {
+    File file = LittleFS.open(path, FILE_READ);
+    if (!file) return true;
+    while (file.available()) {
+      const uint32_t offset = static_cast<uint32_t>(file.position());
+      String line = file.readStringUntil('\n');
+      line.trim();
+      if (!validLine(line)) continue;
+      if (!fn(line, index, offset)) {
+        file.close();
+        return false;
+      }
+    }
+    file.close();
+    return true;
+  }
+
   template <typename Fn>
   static bool readLines(const String& path, Fn&& fn) {
     File file = LittleFS.open(path, FILE_READ);

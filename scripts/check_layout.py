@@ -70,7 +70,9 @@ SAMPLES = {
     # The widest menu readout, and it moved when the battery row started
     # quoting time remaining instead of volts. At 207 px it beats both the
     # previous holder, "Sleep disabled in settings" (199), and the storage
-    # line's longest form, "100% full, oldest deleted" (200). This row wraps
+    # line's longest form, "100% full, oldest deleted" (200); the trimmed
+    # form that names a date, "100% full, from 30 May", is narrower (189).
+    # This row wraps
     # rather than truncating, so it is the widest sample that bounds it - and
     # the wrap is exactly why the figure has to be right: a line that no longer
     # fits does not vanish, it silently takes a second row and pushes the rest

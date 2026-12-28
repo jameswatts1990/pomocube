@@ -357,11 +357,24 @@ struct SessionRecord {
   uint32_t durationSeconds;
   SessionKind kind;
   bool pomodoro;
-  bool completed;
-  // Closed because the owner turned to another activity, rather than stopped.
-  // Still not completed - a countdown switched away from never reached its
-  // target - but a timesheet should not read a change of client as a failure.
-  bool switched;
+  // A +5 taken instead of the break: a countdown, but not a Pomodoro, so it
+  // is written as its own mode and no tally counts it as one (D3).
+  bool extension;
+  // How it closed. "Completed" is a countdown that reached its target; an
+  // owner's own choices (switched, ended, kept) are kept apart from what the
+  // cube decided for them (interrupted), because a timesheet reads
+  // "interrupted" as something having gone wrong (D4).
+  TimerOutcome outcome;
+  // Closed by the idle guard with nobody there to answer "Still on?". The
+  // minutes up to the last sighting are kept, but nobody confirmed them.
+  bool unconfirmed;
+  // The zone the start fell in, in minutes east of UTC. Filled by the store
+  // from the zone installed at the moment of writing unless offsetKnown says
+  // the caller already has it (a recovered checkpoint carries its own), and
+  // left off the line altogether when offsetOmit says nobody can vouch for it.
+  int16_t utcOffsetMinutes;
+  bool offsetKnown;
+  bool offsetOmit;
 };
 
 // The open focus session and the timer inside it, as they stood at the last
@@ -370,7 +383,12 @@ struct SessionRecord {
 // timer and its session with no record at all. Boot closes whatever this holds
 // as interrupted, at the moment it was last saved: what the cube cannot vouch
 // for after that moment is not counted.
-struct TimerCheckpoint {
+//
+// Version 2 adds the extension flag and the zone, so a timer recovered at boot
+// is written as what it was and on the day it fell, before the zone is known.
+// The version 1 layout is still read: an upgrade with a session open must not
+// lose it.
+struct TimerCheckpointV1 {
   uint32_t magic;
   uint32_t focusSessionId;
   time_t focusStartTimestamp;
@@ -385,7 +403,28 @@ struct TimerCheckpoint {
   uint32_t trackedMs;
 };
 
-constexpr uint32_t TIMER_CHECKPOINT_MAGIC = 0x504B4331;  // "PKC1"
+struct TimerCheckpoint {
+  uint32_t magic;
+  uint32_t focusSessionId;
+  time_t focusStartTimestamp;
+  uint32_t focusElapsedSeconds;
+  time_t savedAt;
+  bool timerValid;
+  SessionKind kind;
+  bool pomodoro;
+  uint8_t side;
+  char activityName[25];
+  time_t timerStartTimestamp;
+  uint32_t trackedMs;
+  bool extension;
+  bool offsetKnown;
+  int16_t utcOffsetMinutes;
+};
+
+constexpr uint32_t TIMER_CHECKPOINT_MAGIC_V1 = 0x504B4331;  // "PKC1"
+constexpr uint32_t TIMER_CHECKPOINT_MAGIC = 0x504B4332;     // "PKC2"
+// Told apart by the magic, not the size: the new fields sit in what was the
+// old layout's tail padding on the ESP32, so the two can be the same length.
 
 struct FocusSessionRecord {
   uint32_t id;
@@ -393,4 +432,7 @@ struct FocusSessionRecord {
   time_t endTimestamp;
   uint32_t durationSeconds;
   bool automatic;
+  // Recovered at boot, when the zone may not be installed yet: written without
+  // one rather than with a guess.
+  bool offsetOmit;
 };

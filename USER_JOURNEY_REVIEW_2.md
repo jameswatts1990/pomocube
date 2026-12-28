@@ -496,9 +496,9 @@ yet compiled or run on a board),
 | # | Item | Type | P1 | P2 | P3 | P4 | P5 | Cost | Risk | Batch | Status |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | **The computer hears every wait.** An `asking` phase for "Still on?" in `/live`, `/focus.json` and the webhook, with an extension notification and dashboard copy. The webhook tracks the last phase *delivered*, resends on reconnect and at boot, retries a failure, and Device shows the last delivery with a send-now button. Fixes I2, W1, W2, W4. | fix | 3 | 1 | 2 | 3 | 3 | S | L | A | done |
-| 2 | **Honest idle time.** "Still on?" shows when the owner was last seen; End, and an unanswered question, close the timer at the last touch or movement rather than at the question. The record's end time is the last-seen time, so start plus duration agrees with it. Corrects the misleading comment in `applyHabitDefaults`. Fixes I1, I3. Not done: flagging the record as unconfirmed, which needs a history field (do it with item 4). | feature | 2 | 0 | 3 | 2 | 1 | S | M | A | partial |
+| 2 | **Honest idle time.** "Still on?" shows when the owner was last seen; End, and an unanswered question, close the timer at the last touch or movement rather than at the question. The record's end time is the last-seen time, so start plus duration agrees with it. Corrects the misleading comment in `applyHabitDefaults`. Fixes I1, I3. The unconfirmed mark on an unanswered close was built with item 4 in batch B. | feature | 2 | 0 | 3 | 2 | 1 | S | M | A | done |
 | 3 | **Overtime outlives the timeout.** On the completion face the session inactivity timeout does not fire before the overtime cap; Keep resets the inactivity clock; Keep files whole minutes, so the pill and the record agree, and the remainder carries into the next count; a press in the first second after "+5 minutes" turns into Keep is ignored. Fixes O1, O2, O3. Not done: "+5 minutes" stays hidden once Keep is offered (it returns for a minute after each Keep). | feature | 1 | 1 | 2 | 3 | 1 | M | M | A | partial |
-| 4 | **Accountant-ready export.** Exact minutes plus four-place hours. A work-only CSV, and a per-day per-activity summary. An offset column and a BOM. Extensions not counted as Pomodoros. Statuses `kept` and `ended` instead of `interrupted` for owner choices. An `unconfirmed` mark for idle-closed timers (item 2). Charts keyed by name and side. Fixes D1 to D4, D8, D10. | feature | 2 | 1 | 3 | 1 | 1 | M | L | B | todo |
+| 4 | **Accountant-ready export.** Exact minutes plus four-place hours. A work-only CSV, and a per-day per-activity summary. An offset column and a BOM. Extensions not counted as Pomodoros. Statuses `kept` and `ended` instead of `interrupted` for owner choices. An `unconfirmed` mark for idle-closed timers (item 2). Charts keyed by name and side. Fixes D1 to D4, D8, D10. | feature | 2 | 1 | 3 | 1 | 1 | M | L | B | done |
 | 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | todo |
 | 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | todo |
 | 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | todo |
@@ -506,16 +506,16 @@ yet compiled or run on a board),
 | 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | todo |
 | 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | todo |
 | 11 | **Gentle start.** A side setting that starts at 10 minutes and offers +10 instead of a break. | feature | 0 | 1 | 0 | 3 | 0 | M | L | D | todo |
-| 12 | **Storage honesty.** The storage mark offers "export now" and the date of the last export. After a trim, the menu says how far back history goes. Fixes D12, D13. | fix | 1 | 1 | 2 | 1 | 1 | S | L | B | todo |
+| 12 | **Storage honesty.** The storage mark offers "export now" and the date of the last export. After a trim, the menu says how far back history goes. Fixes D12, D13. | fix | 1 | 1 | 2 | 1 | 1 | S | L | B | done |
 | 13 | **Battery honesty.** Say why a session closed. Refuse a new session at critical. Make the sag reseed load-aware. Fixes B1 and the ageing-cell risk. | fix | 1 | 1 | 1 | 1 | 1 | S | M | D | todo |
-| 14 | **History off the render path.** A small daily summary index, so standby and the dashboard do not scan the whole store. Measure first. | feature | 1 | 1 | 1 | 1 | 1 | M | M | B | todo |
+| 14 | **History off the render path.** A small daily summary index, so standby and the dashboard do not scan the whole store. Measure first. | feature | 1 | 1 | 1 | 1 | 1 | M | M | B | partial |
 | 15 | **Unique cube names.** `POMO-CUBE-XXXX` and `pomocube-xxxx.local`, keeping the old name as an alias for one release. Fixes N5. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | todo |
 | 16 | **HTTPS webhook with a shared secret**, so Slack, Teams and cloud automations work without a relay. | feature | 2 | 0 | 0 | 0 | 2 | L | M | E | todo |
-| 17 | **Night-owl days.** Split a timer's minutes across midnight for today and the streak. Keep past days where they fell when the owner changes time zone, by storing the offset with each record. Fixes D11 and the re-bucketing gap. | feature | 0 | 2 | 1 | 1 | 0 | M | M | B | todo |
+| 17 | **Night-owl days.** Split a timer's minutes across midnight for today and the streak. Keep past days where they fell when the owner changes time zone, by storing the offset with each record. Fixes D11 and the re-bucketing gap. | feature | 0 | 2 | 1 | 1 | 0 | M | M | B | done |
 | 18 | **A cube for a desk, not a person.** Per-person profiles on one cube for households and hot desks. Fixes P4. | direction | 0 | 1 | 0 | 0 | 2 | L | H | — | todo |
 | 19 | **Presence as a product.** A "do not disturb" face meant to be read by others: full-field colour, large text, always bright while running, as a busy-light [S22]. Depends on where the glass faces on a desk, which needs a board. | direction | 1 | 0 | 0 | 0 | 3 | M | M | — | todo |
 | 20 | **Automation that tells the truth.** `/control` answers 409 with a reason when the glass cannot act on a command (menu open, reminder, prompt, nothing running) instead of 202, and keeps no stale command queued. The extension says "cube unreachable, focus lock off" in its popup and notification rather than a "!" badge only. Fixes W5, N9. | fix | 2 | 1 | 1 | 1 | 2 | S | L | E | todo |
-| 21 | **Record once.** If the checkpoint write after a finish fails, retry it before the next loop pass, and at boot skip a recovered timer whose start and side match the newest record. Fixes D9. | fix | 1 | 1 | 1 | 1 | 1 | S | M | B | todo |
+| 21 | **Record once.** If the checkpoint write after a finish fails, retry it before the next loop pass, and at boot skip a recovered timer whose start and side match the newest record. Fixes D9. | fix | 1 | 1 | 1 | 1 | 1 | S | M | B | done |
 
 ### Batches, by the files they touch
 
@@ -603,6 +603,82 @@ compiled. Batch A has not been compiled or run on a board either.
 - *Needs a board.* The webhook retry under a real outage and after a restart;
   the new "Still on?" line at 13 px; that the one-second guard does not
   swallow a deliberate Keep.
+
+**Batch B, as built (committed on its own branch, not pushed).** Record
+format version 3 (`HISTORY_RECORD_VERSION` in `CoreLogic.h`); every reader
+still takes versions 1 and 2, and the CRC covers the new fields as before.
+- *Item 4.* Activity lines gain `tz` (minutes east of UTC), mode `extension`
+  (set by `startExtension`), statuses `ended` and `kept` (`TimerOutcome` replaces
+  the `completed`/`switched` bools; `finishSession(TimerOutcome)`), and
+  `"unconfirmed":true`. Owner choices: End timer, End session, the End
+  confirmation, `/control` end and End on "Still on?" write `ended`; Keep writes
+  `kept`; the close-and-start pill writes `switched`. Only the inactivity
+  timeout, the battery, a restart and an unanswered "Still on?" write
+  `interrupted`. `recordStatusName()` reads old lines: an open timer written
+  `completed` reads `ended`; nothing else old can be told apart. The CSV
+  (`jsonLineToCsv`) now has `utc_offset`, exact seconds plus minutes and hours to
+  four places (`fixed4Text`), a separate `session_wall_seconds` so duration
+  columns sum, `unconfirmed`, and no `activity_id`. A UTF-8 BOM leads every CSV
+  (`Connectivity::beginCsv`). New routes `/export-work.csv` (work rows only)
+  and `/export-summary.csv` (one row per local day, side and name, built by
+  `DaySummaryTable` in `CoreLogic.h`, streamed with two days held). Neither
+  moves the export mark. The dashboard and session cards count an extension as
+  an extension, not a Pomodoro. Charts (`focusBuckets`) are keyed by side and
+  name (`seriesSlot`, eight series, overflow folded into the side's first series
+  and said so); an earlier name is drawn at half opacity and labelled
+  "(earlier name)". Activity names are copied with `utf8Copy` so they are never
+  cut inside a character (D8).
+- *Item 2's leftover.* `closeIdleTimer(now, answered)`: unanswered marks the
+  record unconfirmed and the session auto-ended; End pressed writes `ended` and
+  a plain `ended` session. Cards say "not confirmed"; `/help` and the docs say
+  why.
+- *Item 21.* A failed checkpoint rewrite after a finish is retried at once and
+  then every pass, at most once a second (`checkpointStale_`). At boot,
+  `recoverCheckpoint()` skips the timer when the newest activity record matches
+  it (`recoveredTimerAlreadyRecorded`, host-tested), and skips everything when
+  the newest session record already has the checkpoint's session id (a failed
+  clear after the session ended). The checkpoint moved to layout 2 (`PKC2`,
+  adds the extension flag and the zone); a `PKC1` checkpoint still loads.
+- *Item 12.* The export mark is now a place in the store
+  (`ExportMark`: the active file's sealing number and byte offset, plus when it
+  was taken), so a start-0 record is covered by the next export (D12) and the
+  delete form quotes the date the export was taken. A pre-v3 mark still works
+  the old way until replaced. JSON and full-CSV exports stop reading when the
+  browser goes and only mark if the client is still connected at the end
+  (D13). Storage warnings carry **Export now** and the last export date; after
+  a trim the menu reads "84% full, from 3 Mar" (`oldestStart()`; measured
+  narrower than the row's widest form in every face).
+- *Item 17.* `focusSummary` shares each timer's seconds across the local days
+  they fall on (`forEachLocalDayShare`, start-anchored), using the record's own
+  `tz` where it has one; `dashboardHtml` and `secondsForSidesSince` take the
+  part after local midnight (`secondsAtOrAfter`), so the glass and the browser
+  agree. `focusBuckets` files by the record's own local day.
+- *Item 14, partial.* Not built: it says measure first, and that needs a board.
+  `refreshStandbyStats()` now logs how long the summary scan took
+  (`[history] standby figures: summary scan N ms`). Fill a store near its trim
+  target (an import of a large export is the quick way), return to standby, and
+  read the figure; build the daily index only if it is more than a frame or two.
+- *Not done.* Back-filling a start-0 record's date (D7) is batch C's. The
+  summary can repeat a day when a record for it arrives more than a day out of
+  order (it says so in the README). A record's end-local time uses the start's
+  offset, so a timer across a DST change shows its end an hour out in the CSV.
+  Record zones are only as right as the zone installed when written, which batch
+  C's D5 fix (zone at boot) makes true offline.
+- *Verification.* Host tests (new: four-place hours, modes and statuses and the
+  old-line reader, offsets, UTF-8 copies, midnight shares, the export mark, the
+  recovery match, the day summary, chart series, the menu wording) failed to
+  compile before the code and pass after. `release_metadata_test.py`,
+  `check_layout.py`, `check_theme.py`, `check_web_shell.py`,
+  `check_partitions.py` and `verify_gfxfont.py` pass. `HistoryStore.cpp` was
+  also compiled and run on the host against throwaway Arduino and LittleFS
+  stubs (records, all three CSVs, the mark, recovery, both checkpoint layouts).
+  `AppController.cpp` and `Connectivity.cpp` were **not compiled**: there is no
+  Arduino CLI on this machine.
+- *Needs a board.* Compile first. Then: an export in Excel (BOM, offsets);
+  the summary on a long history; the menu "from" date after a real trim; the
+  scan timing above; a pulled cable during an export leaves the delete form's
+  count unchanged; the checkpoint retry under a failing NVS write is hard to
+  provoke and is covered by the boot check.
 
 **Next, in order.** Batch B (item 4 leads it) and batch C (item 5 leads it)
 touch different functions and can run as two sessions in parallel. Batch D

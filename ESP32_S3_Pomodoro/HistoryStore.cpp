@@ -181,10 +181,27 @@ uint32_t HistoryStore::crc32(const String& text) {
   return ~crc;
 }
 
+// The zone goes on the line beside the start it describes. Written as a field
+// of its own rather than folded into the timestamps, so every reader of the
+// epoch columns is unchanged and a line without it still means "the zone
+// installed now".
+namespace {
+void appendOffset(String& payload, time_t start, bool known, int16_t given,
+                  bool omit) {
+  if (omit || start <= 0) return;
+  int16_t minutes = given;
+  if (!known && !HistoryStore::localOffsetMinutes(start, minutes)) return;
+  payload += ",\"tz\":";
+  payload += String(static_cast<int>(minutes));
+}
+}  // namespace
+
 bool HistoryStore::append(const SessionRecord& record) {
   String payload;
-  payload.reserve(280);
-  payload = "{\"v\":2,\"record\":\"activity\",\"sessionId\":";
+  payload.reserve(300);
+  payload = "{\"v\":";
+  payload += String(HISTORY_RECORD_VERSION);
+  payload += ",\"record\":\"activity\",\"sessionId\":";
   payload += String(record.focusSessionId);
   payload += ",\"activityId\":";
   payload += String(record.id);
@@ -194,6 +211,8 @@ bool HistoryStore::append(const SessionRecord& record) {
   payload += String(record.side);
   payload += ",\"start\":";
   payload += int64Text(record.startTimestamp);
+  appendOffset(payload, record.startTimestamp, record.offsetKnown,
+               record.utcOffsetMinutes, record.offsetOmit);
   payload += ",\"end\":";
   payload += int64Text(record.endTimestamp);
   payload += ",\"duration\":";
@@ -201,20 +220,26 @@ bool HistoryStore::append(const SessionRecord& record) {
   payload += ",\"kind\":\"";
   payload += record.kind == SessionKind::Work ? "work" : "break";
   payload += "\",\"mode\":\"";
-  payload += record.pomodoro ? "pomodoro" : "open";
+  payload += timerModeName(record.pomodoro, record.extension);
   payload += "\",\"status\":\"";
-  payload += record.completed ? "completed"
-                              : (record.switched ? "switched" : "interrupted");
-  payload += "\"}";
+  payload += timerOutcomeName(record.outcome);
+  payload += '"';
+  // Only ever written true. Absent is the common case and costs no bytes.
+  if (record.unconfirmed) payload += ",\"unconfirmed\":true";
+  payload += '}';
   return appendPayload(payload);
 }
 
 bool HistoryStore::appendFocusSession(const FocusSessionRecord& record) {
   String payload;
   payload.reserve(190);
-  payload = "{\"v\":2,\"record\":\"session\",\"sessionId\":" +
-            String(record.id);
-  payload += ",\"start\":" + int64Text(record.startTimestamp);
+  payload = "{\"v\":";
+  payload += String(HISTORY_RECORD_VERSION);
+  payload += ",\"record\":\"session\",\"sessionId\":";
+  payload += String(record.id);
+  payload += ",\"start\":";
+  payload += int64Text(record.startTimestamp);
+  appendOffset(payload, record.startTimestamp, false, 0, record.offsetOmit);
   payload += ",\"end\":" + int64Text(record.endTimestamp);
   payload += ",\"duration\":" + String(record.durationSeconds);
   payload += ",\"status\":\"";
@@ -425,6 +450,43 @@ HistoryStore::StorageUsage HistoryStore::usage() const {
   return out;
 }
 
+bool HistoryStore::localOffsetMinutes(time_t t, int16_t& out) {
+  if (t <= 0) return false;
+  struct tm local{};
+  localtime_r(&t, &local);
+  const int64_t civil =
+      static_cast<int64_t>(civilDayNumber(local.tm_year + 1900, local.tm_mon + 1,
+                                          local.tm_mday)) * 86400 +
+      local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec;
+  out = static_cast<int16_t>(utcOffsetMinutesFor(civil, static_cast<int64_t>(t)));
+  return true;
+}
+
+int64_t HistoryStore::localStartOf(const String& line, int64_t start) {
+  // Out of range for any real zone (the widest is +14:00), so it can stand for
+  // "this line has no zone".
+  constexpr int64_t NO_ZONE = 100000;
+  const int64_t tz = jsonIntField(line, "tz", NO_ZONE);
+  if (tz != NO_ZONE) return start + tz * 60;
+  int16_t minutes = 0;
+  localOffsetMinutes(static_cast<time_t>(start), minutes);
+  return start + static_cast<int64_t>(minutes) * 60;
+}
+
+time_t HistoryStore::oldestStart() const {
+  time_t oldest = 0;
+  // A record can be written out of start order (a recovered timer), so the
+  // first few datable records are compared rather than the very first taken.
+  uint8_t seen = 0;
+  forEachLine([&](const String& line) {
+    const time_t start = static_cast<time_t>(jsonIntField(line, "start"));
+    if (start <= 0) return true;
+    if (oldest == 0 || start < oldest) oldest = start;
+    return ++seen < 8;
+  });
+  return oldest;
+}
+
 time_t HistoryStore::newestStart() const {
   // Not simply the last record: the file is chronological by write order, but
   // an interrupted timer can be written after a longer one that started before
@@ -438,39 +500,57 @@ time_t HistoryStore::newestStart() const {
   return newest;
 }
 
-uint32_t HistoryStore::recordsAfter(time_t since) const {
+uint32_t HistoryStore::recordsAfterMark(const ExportMark& mark) const {
   uint32_t count = 0;
+  if (mark.positional) {
+    forEachLineAt([&](const String&, uint16_t segment, uint32_t offset) {
+      if (afterExportMark(mark, segment, offset)) ++count;
+      return true;
+    });
+    return count;
+  }
+  // A mark written before version 3 is a start time. Read the old way until
+  // the next export replaces it: a record with start 0 cannot be placed either
+  // side of it and is counted as unexported, because the alternative is
+  // quietly calling it safe to delete.
   forEachLine([&](const String& line) {
-    // A record written while the clock was unset carries start 0 and cannot be
-    // placed either side of the watermark. Counted as unexported, because the
-    // alternative is quietly calling it safe to delete.
     const time_t start = static_cast<time_t>(jsonIntField(line, "start"));
-    if (start == 0 || start > since) ++count;
+    if (start == 0 || start > mark.legacyThrough) ++count;
     return true;
   });
   return count;
 }
 
-bool HistoryStore::markExported() {
-  const time_t through = newestStart();
-  if (through <= 0) return false;  // Nothing datable to record a watermark for.
+// The end of the store as it stands: the active file's sealing number and its
+// length. Called once the export has streamed the active file to its end, and
+// on the same loop pass, so no append can land between the two.
+bool HistoryStore::markExported(time_t takenAt) {
+  ExportMark mark;
+  mark.positional = true;
+  mark.segment = activeIndex(segments());
+  mark.offset = fileSize(activePath());
+  mark.takenAt = takenAt > 0 ? static_cast<int64_t>(takenAt) : 0;
+  char text[48];
+  exportMarkText(mark, text, sizeof(text));
   File file = LittleFS.open(EXPORT_MARK_PATH, FILE_WRITE);
   if (!file) return false;
-  const String text = int64Text(through);
-  const bool ok = file.print(text) == text.length();
+  const size_t length = strlen(text);
+  const bool ok = file.print(text) == length;
   file.flush();
   file.close();
   return ok;
 }
 
-time_t HistoryStore::exportedThrough() const {
+ExportMark HistoryStore::exportMark() const {
+  ExportMark mark;
   File file = LittleFS.open(EXPORT_MARK_PATH, FILE_READ);
-  if (!file) return 0;
+  if (!file) return mark;
   const String text = file.readStringUntil('\n');
   file.close();
-  // Zero for anything unparseable, which reads as "never exported" - the safe
-  // direction for a figure the delete form is about to reassure someone with.
-  return static_cast<time_t>(strtoll(text.c_str(), nullptr, 10));
+  // Anything unparseable reads as "never exported" - the safe direction for a
+  // figure the delete form is about to reassure someone with.
+  parseExportMark(text.c_str(), mark);
+  return mark;
 }
 
 bool HistoryStore::isEmpty() const {
@@ -654,6 +734,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
   uint64_t activitySeconds[4] = {0, 0, 0, 0};
   String activityNames[4];
   uint32_t completed = 0, interrupted = 0, openTimers = 0, breakCount = 0;
+  uint32_t extensions = 0, unconfirmedCount = 0;
 
   // A session is capped rather than truncated silently. Twenty rows is already
   // more than a day reads at a glance, and the whole list has to fit in one
@@ -665,6 +746,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
     currentSessionId = sessionId;
     workSeconds = breakSeconds = 0;
     completed = interrupted = openTimers = breakCount = 0;
+    extensions = unconfirmedCount = 0;
     rows = "";
     rowCount = 0;
     for (uint8_t i = 0; i < 4; ++i) {
@@ -684,8 +766,12 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
       if (currentSessionId != sessionId) resetSession(sessionId);
       const String kind = jsonStringField(line, "kind");
       const String mode = jsonStringField(line, "mode");
-      const String status = jsonStringField(line, "status");
+      const String status = recordStatusName(
+          static_cast<int>(jsonIntField(line, "v", 1)), mode.c_str(),
+          jsonStringField(line, "status").c_str());
       const bool isWork = kind == "work";
+      const bool unconfirmed = line.indexOf("\"unconfirmed\":true") >= 0;
+      if (unconfirmed) ++unconfirmedCount;
       const int side = static_cast<int>(jsonIntField(line, "side"));
       if (isWork) {
         workSeconds += duration;
@@ -700,9 +786,14 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
       // Work only. Breaks are written with "mode":"pomodoro" too, because a
       // break is a countdown like any other, so without this guard a Pomodoro
       // and the break after it read as two completed Pomodoros.
+      //
+      // An extension is a countdown but not a Pomodoro (D3), so it is named
+      // for what it is rather than tallied as another one.
       if (isWork && mode == "pomodoro") {
         if (status == "completed") ++completed;
         else ++interrupted;
+      } else if (isWork && mode == "extension") {
+        ++extensions;
       } else if (isWork) {
         ++openTimers;
       }
@@ -715,6 +806,12 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
         if (!isWork) {
           badge = "Break";
           badgeClass = "is-break";
+        } else if (mode == "extension") {
+          badge = "+5 extension";
+          badgeClass = "is-open";
+        } else if (status == "kept") {
+          badge = "Overtime kept";
+          badgeClass = "is-open";
         } else if (mode != "pomodoro") {
           badge = "Open timer";
           badgeClass = "is-open";
@@ -725,6 +822,10 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
           badge = "Pomodoro, stopped early";
           badgeClass = "is-cut";
         }
+        // Said in words beside the badge rather than as a colour: the idle
+        // guard closed this one with nobody there to answer "Still on?", so
+        // the minutes up to the last sighting are kept but unconfirmed.
+        if (unconfirmed) badge += ", not confirmed";
         String when = "&mdash;";
         if (start > 0) {
           struct tm local{};
@@ -785,9 +886,17 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst) 
         if (shape.length()) shape += " · ";
         shape += String(interrupted) + " stopped early";
       }
+      if (extensions) {
+        if (shape.length()) shape += " · ";
+        shape += String(extensions) + (extensions == 1 ? " extension" : " extensions");
+      }
       if (openTimers) {
         if (shape.length()) shape += " · ";
         shape += String(openTimers) + (openTimers == 1 ? " open timer" : " open timers");
+      }
+      if (unconfirmedCount) {
+        if (shape.length()) shape += " · ";
+        shape += String(unconfirmedCount) + " not confirmed";
       }
       if (breakCount) {
         if (shape.length()) shape += " · ";
@@ -863,7 +972,10 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
   if (now <= 0) return buckets;
 
   const uint8_t wanted = monthly ? 6 : FocusBuckets::MAX_BUCKETS;
-  time_t starts[FocusBuckets::MAX_BUCKETS] = {};
+  // Each bucket's first midnight on the local wall clock, read as if it were
+  // UTC - the same terms localStartOf() gives a record in, so a record lands
+  // in the week it fell in under the zone it was written in (item 17).
+  int64_t starts[FocusBuckets::MAX_BUCKETS] = {};
 
   struct tm cursor{};
   localtime_r(&now, &cursor);
@@ -885,7 +997,10 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
     // neighbouring day and files a Monday morning under the previous week.
     struct tm bucket = cursor;
     bucket.tm_isdst = -1;
-    starts[i] = mktime(&bucket);
+    mktime(&bucket);  // Normalised in place; the fields are what is wanted.
+    starts[i] = static_cast<int64_t>(civilDayNumber(bucket.tm_year + 1900,
+                                                    bucket.tm_mon + 1,
+                                                    bucket.tm_mday)) * 86400;
     strftime(buckets.labels[i], sizeof(buckets.labels[i]), monthly ? "%b" : "%d %b",
              &bucket);
     if (monthly) cursor.tm_mon -= 1;
@@ -899,7 +1014,9 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
     // them here would put minutes on the chart that were never tracked against
     // an activity, and would double every minute that was.
     if (jsonStringField(line, "record") == "session") return true;
-    const time_t start = static_cast<time_t>(jsonIntField(line, "start"));
+    const int64_t rawStart = jsonIntField(line, "start");
+    if (rawStart <= 0) return true;
+    const int64_t start = localStartOf(line, rawStart);
     if (start < starts[0]) return true;
     int index = -1;
     for (int i = buckets.count - 1; i >= 0; --i) {
@@ -913,14 +1030,38 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly) 
     if (jsonStringField(line, "kind") == "work") {
       const int side = static_cast<int>(jsonIntField(line, "side"));
       if (side < 1 || side > 4) return true;
-      buckets.sideSeconds[index][side - 1] += duration;
-      buckets.windowSideSeconds[side - 1] += duration;
+      const uint8_t slot =
+          seriesSlot(buckets.series, FocusBuckets::MAX_SERIES, buckets.seriesCount,
+                     static_cast<uint8_t>(side), jsonStringField(line, "name").c_str());
+      if (slot == SERIES_NONE) {
+        buckets.unplacedSeconds += duration;
+        return true;
+      }
+      buckets.seriesSeconds[index][slot] += duration;
+      buckets.windowSeriesSeconds[slot] += duration;
     } else {
       buckets.breakSeconds[index] += duration;
       buckets.windowBreakSeconds += duration;
     }
     return true;
   });
+  // Side order, and within a side the order the names first appeared - the
+  // old name before the new one. An insertion sort over at most eight.
+  for (uint8_t i = 1; i < buckets.seriesCount; ++i) {
+    for (uint8_t j = i; j > 0 && buckets.series[j - 1].side > buckets.series[j].side; --j) {
+      const SeriesKey key = buckets.series[j];
+      buckets.series[j] = buckets.series[j - 1];
+      buckets.series[j - 1] = key;
+      const uint32_t window = buckets.windowSeriesSeconds[j];
+      buckets.windowSeriesSeconds[j] = buckets.windowSeriesSeconds[j - 1];
+      buckets.windowSeriesSeconds[j - 1] = window;
+      for (uint8_t b = 0; b < FocusBuckets::MAX_BUCKETS; ++b) {
+        const uint32_t value = buckets.seriesSeconds[b][j];
+        buckets.seriesSeconds[b][j] = buckets.seriesSeconds[b][j - 1];
+        buckets.seriesSeconds[b][j - 1] = value;
+      }
+    }
+  }
   buckets.valid = true;
   return buckets;
 }
@@ -950,6 +1091,15 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
       }
     }
     if (parentSession) return true;
+    // Work and breaks today share a timer across midnight with yesterday
+    // (D11), the same reading the glass makes, so the two cannot disagree
+    // about a timer that ran from 23:40 to 00:05.
+    if (dayStart) {
+      const uint32_t todayPart =
+          secondsAtOrAfter(start, duration, static_cast<int64_t>(dayStart));
+      if (jsonStringField(line, "kind") == "work") work += todayPart;
+      else breaks += todayPart;
+    }
     // Windowed to today like every other figure on this page. These four were
     // unbounded sums over the whole file, sitting in the same row as tiles
     // labelled "Past 7 days" and under a heading that reads "Today, at a
@@ -958,8 +1108,6 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
     // the same bug, growing.
     if (!dayStart || start < dayStart) return true;
     const bool isWork = jsonStringField(line, "kind") == "work";
-    if (isWork) work += duration;
-    else breaks += duration;
     // Work only - see the same guard in the session summary above. Breaks carry
     // "mode":"pomodoro" as well, so counting on mode alone counted every break
     // as a completed Pomodoro.
@@ -1000,7 +1148,7 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart) const {
           " m</strong><span class='metric-note'>Today, focused minutes vs breaks</span></article>";
   html += "<article class='metric-card'><b>Pomodoros</b><strong class='metric-value'>" +
           String(completed) + " / " + String(interrupted) +
-          "</strong><span class='metric-note'>Today, completed vs interrupted</span></article></div>";
+          "</strong><span class='metric-note'>Today, completed vs stopped early</span></article></div>";
   return html;
 }
 
@@ -1010,8 +1158,14 @@ void HistoryStore::secondsForSidesSince(time_t since, uint32_t out[4]) const {
   forEachLine([&](const String& line) {
     const int64_t side = jsonIntField(line, "side");
     if (side < 1 || side > 4) return true;
-    if (since > 0 && jsonIntField(line, "start") < since) return true;
-    totals[side - 1] += jsonIntField(line, "duration");
+    const int64_t duration = jsonIntField(line, "duration");
+    if (duration <= 0) return true;
+    // The part at or after since, so a timer across midnight gives today only
+    // the minutes that fell today (D11).
+    totals[side - 1] += since > 0 ? secondsAtOrAfter(jsonIntField(line, "start"),
+                                                     static_cast<uint32_t>(duration),
+                                                     static_cast<int64_t>(since))
+                                  : static_cast<uint64_t>(duration);
     return true;
   });
   for (uint8_t i = 0; i < 4; ++i) {
@@ -1020,9 +1174,14 @@ void HistoryStore::secondsForSidesSince(time_t since, uint32_t out[4]) const {
   }
 }
 
-// One pass over the file, bucketed by the local date each record STARTED on -
-// the same attribution the dashboard's "today" tile uses, so the cube and the
-// browser cannot disagree about which day a late-evening timer belongs to.
+// One pass over the file, each timer's minutes shared across the local days
+// they fell on (D11): a Pomodoro from 23:40 gives twenty minutes to yesterday
+// and five to today, so at 00:30 the glass no longer says "No focus yet
+// today". The dashboard's "today" tile reads the same way.
+//
+// The day is the one on the wall clock the record was written under, from its
+// own "tz" field where it has one, so changing zone leaves past days where they
+// fell rather than sliding every record across a midnight.
 //
 // Only work records count. Parent session records carry wall time with pauses
 // and idle inside it, and breaks are recovery, not focus: counting either here
@@ -1049,16 +1208,19 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now) const {
   forEachLine([&](const String& line) {
     if (jsonStringField(line, "record") == "session") return true;
     if (jsonStringField(line, "kind") != "work") return true;
-    const time_t start = static_cast<time_t>(jsonIntField(line, "start"));
+    const int64_t start = jsonIntField(line, "start");
     if (start <= 0) return true;
-    struct tm when{};
-    localtime_r(&start, &when);
-    const int32_t back =
-        today - civilDayNumber(when.tm_year + 1900, when.tm_mon + 1, when.tm_mday);
-    if (back < 0 || back >= static_cast<int32_t>(STREAK_WINDOW_DAYS)) return true;
     const int64_t duration = jsonIntField(line, "duration");
     if (duration <= 0) return true;
-    daySeconds[back] += static_cast<uint32_t>(duration);
+    forEachLocalDayShare(localStartOf(line, start), static_cast<uint32_t>(duration),
+                         [&](int32_t day, uint32_t seconds) {
+                           const int32_t back = today - day;
+                           if (back < 0 ||
+                               back >= static_cast<int32_t>(STREAK_WINDOW_DAYS)) {
+                             return;
+                           }
+                           daySeconds[back] += seconds;
+                         });
     return true;
   });
 
@@ -1087,47 +1249,76 @@ String HistoryStore::csvEscape(const String& text) {
   return output;
 }
 
-// The three trailing columns are for people rather than programs: local wall
-// time a spreadsheet reads as a date, and hours as a decimal an invoice can
-// multiply. The epoch columns stay first and unchanged for anything already
-// parsing them. An unset clock (timestamp 0) leaves the local columns empty
-// rather than printing 1970.
+// Version 3 of the export, built for the person the CSV is actually for: an
+// accountant with a spreadsheet (item 4 of USER_JOURNEY_REVIEW_2.md).
+//
+// - One column to sum. duration_* hold tracked time only. A session row's wall
+//   time, pauses and idle inside it, has its own column, so SUM(duration_hours)
+//   no longer counts every minute twice (D2).
+// - Exact seconds, and minutes and hours to four places, each rounded once from
+//   the seconds rather than summed from rounded figures (D1).
+// - The zone each row's local times are written in, as an ISO offset (D8). A
+//   record from version 3 carries the zone it was written under; an older one
+//   is shown in the zone installed now, and its offset column says which.
+// - No activity_id. It was the side number, so a pivot on it merged a renamed
+//   side's old client into the new one (D10); name and side are the key.
+// - status says how the timer closed: "completed" for a countdown that met its
+//   target, "switched", "ended" and "kept" for the owner's own choices, and
+//   "interrupted" only for what the cube decided (D4). mode "extension" is a
+//   +5, not a Pomodoro (D3). unconfirmed is "yes" for a timer the idle guard
+//   closed with nobody there to answer.
+//
+// An unset clock (timestamp 0) leaves the local and offset columns empty rather
+// than printing 1970.
 String HistoryStore::csvHeader() {
-  return "record_type,session_id,activity_id,activity_name,side,start_timestamp,"
-         "end_timestamp,duration_seconds,kind,mode,status,start_local,end_local,"
-         "duration_hours\r\n";
+  return "record_type,session_id,activity_name,side,start_timestamp,end_timestamp,"
+         "utc_offset,start_local,end_local,duration_seconds,duration_minutes,"
+         "duration_hours,session_wall_seconds,kind,mode,status,unconfirmed\r\n";
 }
 
 namespace {
-void appendLocalTime(String& out, int64_t timestamp) {
+// Local wall time for an epoch, in the record's own zone where it has one.
+void appendWallTime(String& out, int64_t timestamp, bool zoned, int32_t minutes) {
   if (timestamp <= 0) return;
-  const time_t t = static_cast<time_t>(timestamp);
-  struct tm local {};
-  localtime_r(&t, &local);
+  struct tm when {};
+  if (zoned) {
+    const time_t shifted = static_cast<time_t>(timestamp + static_cast<int64_t>(minutes) * 60);
+    gmtime_r(&shifted, &when);
+  } else {
+    const time_t t = static_cast<time_t>(timestamp);
+    localtime_r(&t, &when);
+  }
   char text[24];
-  strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local);
+  strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &when);
+  out += text;
+}
+
+void appendFixed4(String& out, uint64_t seconds, uint32_t unit) {
+  char text[24];
+  fixed4Text(seconds, unit, text, sizeof(text));
   out += text;
 }
 }  // namespace
 
-String HistoryStore::jsonLineToCsv(const String& line) {
+String HistoryStore::jsonLineToCsv(const String& line, bool workOnly) {
   if (!validLine(line)) return "";
   String type = jsonStringField(line, "record");
   if (type.length() == 0) type = "activity";
+  const String kind = jsonStringField(line, "kind");
+  if (workOnly && (type != "activity" || kind != "work")) return "";
+  const bool session = type == "session";
+  const int version = static_cast<int>(jsonIntField(line, "v", 1));
+  const String mode = jsonStringField(line, "mode");
+
   String csv;
-  csv.reserve(200);
+  csv.reserve(240);
   csv = type;
   csv += ',';
   csv += String(jsonIntField(line, "sessionId"));
   csv += ',';
-  if (type == "activity") {
-    const int64_t legacyId = jsonIntField(line, "id");
-    csv += String(jsonIntField(line, "activityId", legacyId));
-  }
-  csv += ',';
   csv += csvEscape(jsonStringField(line, "name"));
   csv += ',';
-  if (type == "activity") csv += String(jsonIntField(line, "side"));
+  if (!session) csv += String(jsonIntField(line, "side"));
   csv += ',';
   const int64_t start = jsonIntField(line, "start");
   const int64_t end = jsonIntField(line, "end");
@@ -1136,19 +1327,82 @@ String HistoryStore::jsonLineToCsv(const String& line) {
   csv += ',';
   csv += int64Text(end);
   csv += ',';
-  csv += int64Text(duration);
+
+  // The zone: the record's own, or the one installed now for an older line.
+  constexpr int64_t NO_ZONE = 100000;
+  const int64_t tz = jsonIntField(line, "tz", NO_ZONE);
+  const bool zoned = tz != NO_ZONE;
+  int16_t minutes = zoned ? static_cast<int16_t>(tz) : 0;
+  const bool offsetKnown =
+      start > 0 && (zoned || localOffsetMinutes(static_cast<time_t>(start), minutes));
+  if (offsetKnown) {
+    char offset[12];
+    utcOffsetText(minutes, offset, sizeof(offset));
+    csv += offset;
+  }
   csv += ',';
-  csv += jsonStringField(line, "kind");
+  appendWallTime(csv, start, zoned, minutes);
   csv += ',';
-  csv += jsonStringField(line, "mode");
+  appendWallTime(csv, end, zoned, minutes);
   csv += ',';
-  csv += jsonStringField(line, "status");
+
+  const uint64_t seconds = duration > 0 ? static_cast<uint64_t>(duration) : 0;
+  if (session) {
+    csv += ",,,";
+    csv += int64Text(duration);
+  } else {
+    csv += int64Text(duration);
+    csv += ',';
+    appendFixed4(csv, seconds, 60);
+    csv += ',';
+    appendFixed4(csv, seconds, 3600);
+    csv += ',';
+  }
   csv += ',';
-  appendLocalTime(csv, start);
+  csv += kind;
   csv += ',';
-  appendLocalTime(csv, end);
+  csv += mode;
   csv += ',';
-  csv += String(static_cast<double>(duration) / 3600.0, 2);
+  const String status = jsonStringField(line, "status");
+  csv += session ? status : String(recordStatusName(version, mode.c_str(), status.c_str()));
+  csv += ',';
+  if (line.indexOf("\"unconfirmed\":true") >= 0) csv += "yes";
+  csv += "\r\n";
+  return csv;
+}
+
+String HistoryStore::summaryCsvHeader() {
+  return "date,activity_name,side,work_seconds,work_minutes,work_hours,timers,"
+         "pomodoros_completed,extensions,unconfirmed_timers\r\n";
+}
+
+String HistoryStore::summaryRowCsv(const DaySummaryRow& row) {
+  String csv;
+  csv.reserve(120);
+  const time_t midnight = static_cast<time_t>(static_cast<int64_t>(row.day) * 86400);
+  struct tm when {};
+  gmtime_r(&midnight, &when);
+  char date[12];
+  strftime(date, sizeof(date), "%Y-%m-%d", &when);
+  csv = date;
+  csv += ',';
+  csv += csvEscape(String(row.name));
+  csv += ',';
+  csv += String(row.side);
+  csv += ',';
+  csv += String(row.workSeconds);
+  csv += ',';
+  appendFixed4(csv, row.workSeconds, 60);
+  csv += ',';
+  appendFixed4(csv, row.workSeconds, 3600);
+  csv += ',';
+  csv += String(row.timers);
+  csv += ',';
+  csv += String(row.pomodoros);
+  csv += ',';
+  csv += String(row.extensions);
+  csv += ',';
+  csv += String(row.unconfirmed);
   csv += "\r\n";
   return csv;
 }
@@ -1166,16 +1420,55 @@ bool HistoryStore::saveCheckpoint(const TimerCheckpoint& checkpoint) {
   return written == sizeof(checkpoint);
 }
 
+// Both layouts are read. A version 1 checkpoint is what an owner upgrading
+// with a session open has in NVS, and losing it would lose that session.
 bool HistoryStore::loadCheckpoint(TimerCheckpoint& checkpoint) {
+  checkpoint = TimerCheckpoint{};
   Preferences prefs;
   if (!prefs.begin(CHECKPOINT_NAMESPACE, true)) return false;
-  const bool found = prefs.getBytesLength(CHECKPOINT_KEY) == sizeof(checkpoint) &&
-                     prefs.getBytes(CHECKPOINT_KEY, &checkpoint, sizeof(checkpoint)) ==
-                         sizeof(checkpoint);
+  const size_t length = prefs.getBytesLength(CHECKPOINT_KEY);
+  bool found = false;
+  if (length == sizeof(TimerCheckpoint)) {
+    found = prefs.getBytes(CHECKPOINT_KEY, &checkpoint, sizeof(checkpoint)) ==
+            sizeof(checkpoint);
+  }
+  if (length == sizeof(TimerCheckpointV1) &&
+      (!found || checkpoint.magic == TIMER_CHECKPOINT_MAGIC_V1)) {
+    TimerCheckpointV1 old{};
+    found = prefs.getBytes(CHECKPOINT_KEY, &old, sizeof(old)) == sizeof(old) &&
+            old.magic == TIMER_CHECKPOINT_MAGIC_V1;
+    if (found) {
+      checkpoint = TimerCheckpoint{};
+      checkpoint.magic = TIMER_CHECKPOINT_MAGIC;
+      checkpoint.focusSessionId = old.focusSessionId;
+      checkpoint.focusStartTimestamp = old.focusStartTimestamp;
+      checkpoint.focusElapsedSeconds = old.focusElapsedSeconds;
+      checkpoint.savedAt = old.savedAt;
+      checkpoint.timerValid = old.timerValid;
+      checkpoint.kind = old.kind;
+      checkpoint.pomodoro = old.pomodoro;
+      checkpoint.side = old.side;
+      memcpy(checkpoint.activityName, old.activityName, sizeof(old.activityName));
+      checkpoint.timerStartTimestamp = old.timerStartTimestamp;
+      checkpoint.trackedMs = old.trackedMs;
+      // Neither the extension flag nor the zone existed: written as it was
+      // filed then, and with no zone rather than a guessed one.
+    }
+  }
   prefs.end();
   return found && checkpoint.magic == TIMER_CHECKPOINT_MAGIC &&
          checkpoint.focusSessionId != 0;
 }
+
+// The newest activity and session records, for the duplicate check at boot.
+// The active file holds them unless it was sealed a moment ago, in which case
+// the newest segment does. Bounded by one segment either way.
+namespace {
+struct NewestRecords {
+  String activity;
+  String session;
+};
+}  // namespace
 
 void HistoryStore::clearCheckpoint() {
   Preferences prefs;
@@ -1188,7 +1481,46 @@ bool HistoryStore::recoverCheckpoint() {
   TimerCheckpoint checkpoint{};
   if (!loadCheckpoint(checkpoint)) return false;
   checkpoint.activityName[sizeof(checkpoint.activityName) - 1] = '\0';
-  if (checkpoint.timerValid && checkpoint.trackedMs >= 1000UL) {
+
+  // Item 21 (D9). The checkpoint is rewritten after every finish so that it
+  // no longer carries the timer just written - but that write can fail, and
+  // so can the clear after a session ends. Either way the newest records on
+  // flash already hold what this checkpoint describes, and writing it again
+  // would put the same work in the history twice.
+  NewestRecords newest;
+  auto take = [&](const String& line) {
+    if (jsonStringField(line, "record") == "session") newest.session = line;
+    else newest.activity = line;
+    return true;
+  };
+  readLines(activePath(), take);
+  if (newest.activity.length() == 0 && newest.session.length() == 0) {
+    const SegmentList list = segments();
+    if (list.count) readLines(segmentPath(list.index[list.count - 1]), take);
+  }
+  if (newest.session.length() &&
+      static_cast<uint32_t>(jsonIntField(newest.session, "sessionId")) ==
+          checkpoint.focusSessionId) {
+    Serial.println("[history] checkpoint's session is already recorded; cleared");
+    clearCheckpoint();
+    return false;
+  }
+  bool timerRecorded = false;
+  if (checkpoint.timerValid && newest.activity.length()) {
+    timerRecorded = recoveredTimerAlreadyRecorded(
+        checkpoint.focusSessionId, checkpoint.side,
+        static_cast<int64_t>(checkpoint.timerStartTimestamp),
+        checkpoint.trackedMs / 1000UL,
+        static_cast<uint32_t>(jsonIntField(newest.activity, "sessionId")),
+        static_cast<uint8_t>(jsonIntField(newest.activity, "side")),
+        jsonIntField(newest.activity, "start"),
+        static_cast<uint32_t>(jsonIntField(newest.activity, "duration")));
+    if (timerRecorded) {
+      Serial.println("[history] checkpoint's timer is already recorded; not written again");
+    }
+  }
+
+  if (checkpoint.timerValid && !timerRecorded && checkpoint.trackedMs >= 1000UL) {
     SessionRecord record{};
     record.focusSessionId = checkpoint.focusSessionId;
     record.id = checkpoint.side;
@@ -1199,7 +1531,14 @@ bool HistoryStore::recoverCheckpoint() {
     record.durationSeconds = checkpoint.trackedMs / 1000UL;
     record.kind = checkpoint.kind;
     record.pomodoro = checkpoint.pomodoro;
-    record.completed = false;
+    record.extension = checkpoint.extension;
+    record.outcome = TimerOutcome::Interrupted;
+    // The zone the timer was running in, from the checkpoint. A version 1
+    // checkpoint has none, and at boot the zone may not be installed yet
+    // (D5), so the line goes without one rather than with a guess.
+    record.offsetKnown = checkpoint.offsetKnown;
+    record.utcOffsetMinutes = checkpoint.utcOffsetMinutes;
+    record.offsetOmit = !checkpoint.offsetKnown;
     if (!append(record)) Serial.println("[history] could not write the recovered timer");
   }
   FocusSessionRecord session{};
@@ -1208,6 +1547,7 @@ bool HistoryStore::recoverCheckpoint() {
   session.endTimestamp = checkpoint.savedAt;
   session.durationSeconds = checkpoint.focusElapsedSeconds;
   session.automatic = true;
+  session.offsetOmit = true;
   if (!appendFocusSession(session)) {
     Serial.println("[history] could not write the recovered session");
   }

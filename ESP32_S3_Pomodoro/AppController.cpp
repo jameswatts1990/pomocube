@@ -471,8 +471,14 @@ void AppController::changeState(DeviceState state) {
 void AppController::refreshStandbyStats() {
   if (!history_ || !connectivity_) return;
   standbyStatsDate_ = connectivity_->dateText();
+  // Item 14 asks for this scan to move off the loop, measured first. It reads
+  // the whole store at every return to standby; the figure below is the
+  // measurement, logged so a board on a near-full store can say whether it is
+  // a few milliseconds or the seconds-long freeze the review worried about.
+  const uint32_t scanStartedUs = micros();
   const HistoryStore::FocusSummary summary =
       history_->focusSummary(connectivity_->epochNow());
+  const uint32_t scanUs = micros() - scanStartedUs;
   standbyStatsValid_ = summary.valid;
   focusTodayText(summary.todaySeconds, standbyFocusText_,
                  sizeof(standbyFocusText_));
@@ -493,6 +499,26 @@ void AppController::refreshStandbyStats() {
   standbyStorageTrimmed_ = storage.valid && storage.trimmed;
   standbyStorageWarning_ =
       storage.valid && (storage.nearFull || storage.trimmed || storage.dropping);
+
+  // Once trimmed, the menu says how far back history now reaches (item 12).
+  // One file's worth of reading, and only on a store that has trimmed.
+  standbyKeptFrom_[0] = '\0';
+  if (standbyStorageTrimmed_) {
+    const time_t oldest = history_->oldestStart();
+    if (oldest > 0) {
+      struct tm local{};
+      localtime_r(&oldest, &local);
+      // "3 Mar" rather than strftime's "03 Mar": the menu row is the
+      // tightest on the glass, and the figure reads as a date either way.
+      char month[6] = {};
+      strftime(month, sizeof(month), "%b", &local);
+      snprintf(standbyKeptFrom_, sizeof(standbyKeptFrom_), "%u %.3s",
+               static_cast<unsigned>(local.tm_mday % 32), month);
+    }
+  }
+  Serial.printf("[history] standby figures: summary scan %lu ms, storage %u%%\n",
+                static_cast<unsigned long>(scanUs / 1000UL),
+                static_cast<unsigned>(standbyStoragePercent_));
 }
 
 const ActivityConfig* AppController::activityForSide(uint8_t side) const {
@@ -714,6 +740,7 @@ void AppController::startExtension(uint32_t now) {
   session_.established = true;
   session_.kind = SessionKind::Work;
   session_.pomodoro = true;
+  session_.extension = true;
   session_.side = lastActivitySide_;
   strlcpy(session_.name, activity->name, sizeof(session_.name));
   session_.colour = activity->colour;
@@ -776,8 +803,8 @@ void AppController::keepOvertime(uint32_t now) {
   record.durationSeconds = seconds;
   record.kind = SessionKind::Work;
   record.pomodoro = false;
-  record.completed = false;
-  record.switched = false;
+  // The owner pressed Keep: their choice, not a timer that was cut short (D4).
+  record.outcome = TimerOutcome::Kept;
   if (!history_->append(record)) Serial.println("[history] failed to append overtime");
   overtimeSince_ = now - carriedMs;
   overtimeStartTimestamp_ = record.endTimestamp;
@@ -790,7 +817,9 @@ void AppController::keepOvertime(uint32_t now) {
   lastStateChangeAt_ = now;
 }
 
-void AppController::finishSession(bool completed, bool switched) {
+void AppController::finishSession(TimerOutcome outcome) {
+  const bool unconfirmed = finishUnconfirmed_;
+  finishUnconfirmed_ = false;
   if (!session_.valid) return;
   if (!session_.established &&
       session_.trackedMs < config_->data().provisionalSeconds * 1000UL) {
@@ -811,13 +840,19 @@ void AppController::finishSession(bool completed, bool switched) {
   record.durationSeconds = session_.trackedMs / 1000UL;
   record.kind = session_.kind;
   record.pomodoro = session_.pomodoro;
-  record.completed = completed;
-  record.switched = switched && !completed;
+  record.extension = session_.extension;
+  record.outcome = outcome;
+  record.unconfirmed = unconfirmed;
   if (!history_->append(record)) Serial.println("[history] failed to append timer");
   session_ = RuntimeSession{};
   // The record is on flash, so the checkpoint may no longer carry the timer: a
-  // reset in the next minute would otherwise write it a second time.
-  if (checkpointHeld_) writeCheckpoint(lastLoopAt_);
+  // reset in the next minute would otherwise write it a second time. A failed
+  // rewrite is tried again at once, and then on every pass until it lands
+  // (item 21); the boot-time check in recoverCheckpoint() is the last line.
+  if (checkpointHeld_) {
+    writeCheckpoint(lastLoopAt_);
+    if (checkpointStale_) writeCheckpoint(lastLoopAt_);
+  }
 }
 
 // Takes the loop's now rather than reading millis(): this runs from inside
@@ -845,7 +880,11 @@ void AppController::beginFocusSession(uint32_t now) {
 
 void AppController::endFocusSession(uint32_t now, bool automatic) {
   if (!focusSessionActive_) return;
-  if (session_.valid) finishSession(false);
+  // The owner ending the session ends the timer inside it; the cube closing
+  // it (timeout, battery, nobody there) interrupts it (D4).
+  if (session_.valid) {
+    finishSession(automatic ? TimerOutcome::Interrupted : TimerOutcome::Ended);
+  }
   FocusSessionRecord record{};
   record.id = focusSessionId_;
   record.startTimestamp = focusSessionStartTimestamp_;
@@ -857,6 +896,7 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   }
   history_->clearCheckpoint();
   checkpointHeld_ = false;
+  checkpointStale_ = false;
   Serial.printf("[session] %s id=%lu duration=%lu sec\n",
                 automatic ? "auto-ended" : "ended",
                 static_cast<unsigned long>(focusSessionId_),
@@ -893,10 +933,19 @@ void AppController::writeCheckpoint(uint32_t now) {
     strlcpy(checkpoint.activityName, session_.name, sizeof(checkpoint.activityName));
     checkpoint.timerStartTimestamp = session_.startTimestamp;
     checkpoint.trackedMs = session_.trackedMs;
+    checkpoint.extension = session_.extension;
+    // The zone the timer started in, so a timer recovered at boot - before
+    // the zone may be installed again - is still filed on its own day.
+    checkpoint.offsetKnown = HistoryStore::localOffsetMinutes(
+        session_.startTimestamp, checkpoint.utcOffsetMinutes);
   }
   if (history_->saveCheckpoint(checkpoint)) {
     checkpointHeld_ = true;
+    checkpointStale_ = false;
   } else {
+    // Stale only matters once one is held: with none in NVS there is nothing
+    // to recover twice, and the routine minute will try again.
+    checkpointStale_ = checkpointHeld_;
     Serial.println("[history] checkpoint not saved");
   }
   lastCheckpointAt_ = now;
@@ -907,7 +956,8 @@ void AppController::writeCheckpoint(uint32_t now) {
 // the life of the cell.
 void AppController::updateCheckpoint(uint32_t now) {
   if (!focusSessionActive_) return;
-  if (!checkpointHeld_ || elapsedMs(now, lastCheckpointAt_, CHECKPOINT_INTERVAL_MS)) {
+  if (!checkpointHeld_ || elapsedMs(now, lastCheckpointAt_, CHECKPOINT_INTERVAL_MS) ||
+      (checkpointStale_ && elapsedMs(now, lastCheckpointAt_, 1000UL))) {
     writeCheckpoint(now);
   }
 }
@@ -1023,8 +1073,8 @@ bool AppController::longBreakOwed() const {
 void AppController::updateIdleGuard(uint32_t now) {
   if (state_ == DeviceState::IdleGuardPrompt) {
     if (elapsedMs(now, idleGuardRaisedAt_, IDLE_GUARD_ANSWER_MS)) {
-      Serial.println("[session] idle guard unanswered: closing at the question");
-      closeIdleTimer(now);
+      Serial.println("[session] idle guard unanswered: closing at the last sighting");
+      closeIdleTimer(now, false);
     }
     return;
   }
@@ -1051,7 +1101,12 @@ void AppController::updateIdleGuard(uint32_t now) {
 // pressed End has said so. Nothing between the last sighting and now is work.
 // A timer that keeps less than the provisional window is discarded, as it
 // would be anywhere else: it was started and walked away from.
-void AppController::closeIdleTimer(uint32_t now) {
+//
+// Unanswered, nobody confirmed the kept minutes either: the owner may have been
+// reading at the desk without touching the cube. The record says so rather than
+// passing them off as confirmed work, and the session reads auto-ended. End
+// pressed is the owner's own close, of the timer and of the session.
+void AppController::closeIdleTimer(uint32_t now, bool answered) {
   if (session_.valid) {
     session_.trackedMs = idleGuardKeptMs(idleGuardTrackedMs_, idleGuardSinceMs_);
     if (session_.trackedMs < config_->data().provisionalSeconds * 1000UL) {
@@ -1061,8 +1116,10 @@ void AppController::closeIdleTimer(uint32_t now) {
     finishEndBackdateSeconds_ = (now - lastSeenAt) / 1000UL;
   }
   state_ = idleGuardReturnState_;
-  endFocusSession(now, true);
+  finishUnconfirmed_ = !answered && session_.valid;
+  endFocusSession(now, !answered);
   finishEndBackdateSeconds_ = 0;
+  finishUnconfirmed_ = false;
 }
 
 // One unbroken open-ended run past the owner's limit gets one notice, worn as a
@@ -1189,10 +1246,11 @@ void AppController::endPausedTimer() {
   // no press at all.
   endedTimerSide_ = orientation_.stable ? orientation_.side : session_.side;
   strlcpy(endedTimerName_, session_.name, sizeof(endedTimerName_));
-  // A manual end preserves the actual elapsed time. Finishing an open-ended
-  // timer is its normal successful outcome; stopping a countdown early remains
-  // interrupted rather than falsely claiming its target was reached.
-  finishSession(!session_.pomodoro);
+  // A manual end preserves the actual elapsed time, and is written as ended
+  // either way: an open timer has no target to complete, and a countdown
+  // stopped short never reached one. The owner's choice, not an interruption
+  // (D4); a Pomodoro ended early still tallies as stopped early.
+  finishSession(TimerOutcome::Ended);
   pausedHadSession_ = false;
   decisionRequired_ = false;
   pendingSide_ = 0;
@@ -1214,7 +1272,7 @@ void AppController::startOfferedSide(uint32_t now) {
   // Not completed: a countdown stopped short of its target never reached it.
   // Recorded as switched rather than interrupted, because a change of activity
   // is the owner moving on, not giving up.
-  finishSession(false, true);
+  finishSession(TimerOutcome::Switched);
   pausedHadSession_ = false;
   decisionRequired_ = false;
   // The re-arm resumeSession() and startExtension() both document. Movement is
@@ -1492,7 +1550,7 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
     // deferred until the owner answers the prompt. The prompt can stand for as
     // long as they like - and a brown-out, a watchdog or the menu's Restart
     // during it must not be able to destroy work that is already finished.
-    finishSession(true);
+    finishSession(TimerOutcome::Completed);
     if (kind == SessionKind::Break) {
       changeState(DeviceState::BreakComplete);
     } else {
@@ -1880,7 +1938,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       if (pressed == HIT_CANCEL) {
         changeState(idleGuardReturnState_);
       } else if (pressed == HIT_CONFIRM) {
-        closeIdleTimer(now);
+        closeIdleTimer(now, true);
       }
       break;
     case DeviceState::StartSessionConfirmation:
@@ -1920,7 +1978,9 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         // it rather than only from behind a long press.
         endPausedTimer();
       } else if (pressed == HIT_CLOSE_START && decisionRequired_) {
-        finishSession(false);
+        // Closing the held timer to start the face the cube rests on is a
+        // change of activity, written as one (D4).
+        finishSession(TimerOutcome::Switched);
         pausedHadSession_ = false;
         decisionRequired_ = false;
         // Answered with the cube at rest - the pose the prompt is raised in -
@@ -2098,8 +2158,8 @@ String AppController::menuDetail(uint8_t item) const {
       }
       {
         char text[STAT_TEXT_SIZE] = {};
-        storageMenuText(standbyStoragePercent_, standbyStorageTrimmed_, text,
-                        sizeof(text));
+        storageMenuText(standbyStoragePercent_, standbyStorageTrimmed_,
+                        standbyKeptFrom_, text, sizeof(text));
         return String(text);
       }
     case 7:

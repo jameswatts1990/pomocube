@@ -19,6 +19,9 @@ class AppController {
     bool established = false;
     SessionKind kind = SessionKind::Work;
     bool pomodoro = false;
+    // +5 after a finished Pomodoro: a countdown, written as an extension
+    // rather than as another Pomodoro (D3).
+    bool extension = false;
     uint8_t side = 0;
     char name[25]{};
     uint16_t colour = C_WHITE;
@@ -91,6 +94,11 @@ class AppController {
   // in NVS for the session now open, so ending the session knows to clear it.
   bool checkpointHeld_ = false;
   uint32_t lastCheckpointAt_ = 0;
+  // The checkpoint in NVS is out of date with history: a finish was written
+  // and the rewrite that drops the timer from the checkpoint failed. Retried
+  // on every pass, at most once a second, until it lands (item 21) - a reset
+  // in the minute before the routine rewrite would record the timer twice.
+  bool checkpointStale_ = false;
   // Latched while the battery reads critical, so the graceful close runs once
   // rather than on every pass of a cube that is still running on it.
   bool batteryCriticalHandled_ = false;
@@ -116,6 +124,9 @@ class AppController {
   // by an idle close, so the record ends when the owner was last seen and its
   // start plus duration agrees with its end.
   uint32_t finishEndBackdateSeconds_ = 0;
+  // Set only by an unanswered "Still on?": the record it writes is marked
+  // unconfirmed, because nobody was there to say the minutes were work.
+  bool finishUnconfirmed_ = false;
   DeviceState idleGuardReturnState_ = DeviceState::ActiveOpenEndedTimer;
   bool wasMoving_ = true;
   bool pausedHadSession_ = false;
@@ -277,6 +288,9 @@ class AppController {
   bool standbyStorageWarning_ = false;
   bool standbyStorageTrimmed_ = false;
   uint8_t standbyStoragePercent_ = 0;
+  // How far back history goes once the store has trimmed, as "3 Mar" (item
+  // 12). Empty until a trim, or if no surviving record has a date.
+  char standbyKeptFrom_[8]{};
   bool standbyStatsValid_ = false;
   // The date the two figures above describe, so a midnight rollover and the
   // first NTP answer after a cold boot both refresh them.
@@ -323,14 +337,15 @@ class AppController {
   void endPausedTimer();
   void startOfferedSide(uint32_t now);
   void discardProvisional();
-  void finishSession(bool completed, bool switched = false);
+  void finishSession(TimerOutcome outcome);
   void writeCheckpoint(uint32_t now);
   void updateCheckpoint(uint32_t now);
   void updateBatteryGuard(uint32_t now);
   void updateTurnToStart(uint32_t now);
   void applyRemoteCommand(uint32_t now);
   void updateIdleGuard(uint32_t now);
-  void closeIdleTimer(uint32_t now);
+  // answered: End was pressed. Unanswered, the record is marked unconfirmed.
+  void closeIdleTimer(uint32_t now, bool answered);
   void updateHyperfocus(uint32_t now);
   bool longBreakOwed() const;
   bool batteryLowNow() const;

@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // Hardware-independent logic shared by the firmware and desktop tests.
@@ -2559,4 +2560,360 @@ constexpr uint8_t matchReminderCadence(const uint16_t* intervalMinutes) {
 // way whenever no row is checked, which is exactly the untouched Custom case.
 constexpr bool presetChosen(long posted, long rendered, uint8_t count) {
   return posted != rendered && posted >= 0 && posted < static_cast<long>(count);
+}
+
+// ---------------------------------------------------------------------------
+// History records and the export (batch B of USER_JOURNEY_REVIEW_2.md)
+// ---------------------------------------------------------------------------
+
+// Version 3 of the history line. It adds the record's UTC offset ("tz", in
+// minutes, so a past day stays where it fell after the owner changes zone),
+// an "extension" mode for +5, the "ended" and "kept" statuses for an owner's
+// own choices, and an "unconfirmed" mark on a timer the idle guard closed with
+// nobody there to answer. Every reader still takes versions 1 and 2: a field a
+// line lacks falls back to what that version meant.
+constexpr uint8_t HISTORY_RECORD_VERSION = 3;
+
+// How a timer closed. Owner choices and the cube's own decisions are kept
+// apart, because a timesheet reads "interrupted" as something going wrong.
+enum class TimerOutcome : uint8_t {
+  Completed,    // A countdown reached its target.
+  Switched,     // The owner turned to another activity.
+  Ended,        // The owner ended the timer or the session.
+  Kept,         // Overtime after the bell, filed by Keep.
+  Interrupted,  // The cube closed it: timeout, battery, restart, nobody there.
+};
+
+constexpr const char* timerOutcomeName(TimerOutcome outcome) {
+  return outcome == TimerOutcome::Completed  ? "completed"
+         : outcome == TimerOutcome::Switched ? "switched"
+         : outcome == TimerOutcome::Ended    ? "ended"
+         : outcome == TimerOutcome::Kept     ? "kept"
+                                             : "interrupted";
+}
+
+// A +5 extension is a countdown but not a Pomodoro: written as one, it was
+// tallied as a finished Pomodoro on the dashboard and in every export (D3).
+constexpr const char* timerModeName(bool pomodoro, bool extension) {
+  return extension ? "extension" : (pomodoro ? "pomodoro" : "open");
+}
+
+inline bool countsAsPomodoro(const char* kind, const char* mode) {
+  return kind && mode && strcmp(kind, "work") == 0 &&
+         strcmp(mode, "pomodoro") == 0;
+}
+
+// The status a line written before version 3 would carry now. An open timer
+// has no target to complete, and those lines say "completed" for the owner
+// ending one; that is "ended". Nothing else on an old line can be told apart
+// from what it was filed as, so the rest is read as written.
+inline const char* recordStatusName(int version, const char* mode,
+                                    const char* status) {
+  if (status == nullptr) return "";
+  if (version < 3 && mode && strcmp(mode, "open") == 0 &&
+      strcmp(status, "completed") == 0) {
+    return "ended";
+  }
+  return status;
+}
+
+// seconds / unitSeconds to exactly four decimal places, rounded half up in
+// integer arithmetic. Two places per row was the D1 bug: 25 minutes is 0.4167
+// h, written as 0.42, and a column of them summed to a figure nobody worked.
+inline void fixed4Text(uint64_t seconds, uint32_t unitSeconds, char* out,
+                       size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (unitSeconds == 0) {
+    snprintf(out, size, "0.0000");
+    return;
+  }
+  const uint64_t scaled = (seconds * 10000ULL + unitSeconds / 2) / unitSeconds;
+  snprintf(out, size, "%llu.%04llu",
+           static_cast<unsigned long long>(scaled / 10000ULL),
+           static_cast<unsigned long long>(scaled % 10000ULL));
+}
+
+// ISO 8601 offset, "+01:00". Half- and three-quarter-hour zones exist.
+inline void utcOffsetText(int32_t minutes, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const char sign = minutes < 0 ? '-' : '+';
+  const int32_t magnitude = minutes < 0 ? -minutes : minutes;
+  snprintf(out, size, "%c%02ld:%02ld", sign, static_cast<long>(magnitude / 60),
+           static_cast<long>(magnitude % 60));
+}
+
+// localCivilSeconds is the local wall clock read as if it were UTC (days from
+// civilDayNumber times 86400 plus the time of day). newlib's struct tm has no
+// tm_gmtoff, so this is how the offset is recovered from localtime_r().
+constexpr int32_t utcOffsetMinutesFor(int64_t localCivilSeconds, int64_t utc) {
+  return static_cast<int32_t>((localCivilSeconds - utc) / 60);
+}
+
+// Floor division, so a local time before 1970 still lands on its own day.
+constexpr int32_t localDayOf(int64_t localSeconds) {
+  return static_cast<int32_t>(localSeconds >= 0
+                                  ? localSeconds / 86400
+                                  : -((-localSeconds + 86399) / 86400));
+}
+
+// A timer's tracked seconds shared out across the local days they fall on
+// (D11). Tracked time is taken as running from the start without a break: a
+// record holds its start and its total, not where its pauses were, so this is
+// the reading that needs nothing the record does not have - and it is the one
+// that puts 23:40 to 00:05 as twenty minutes yesterday and five today.
+template <typename Fn>
+inline void forEachLocalDayShare(int64_t localStart, uint32_t duration, Fn&& fn) {
+  int64_t cursor = localStart;
+  uint32_t left = duration;
+  while (left > 0) {
+    const int32_t day = localDayOf(cursor);
+    const int64_t nextMidnight = static_cast<int64_t>(day + 1) * 86400;
+    const int64_t room = nextMidnight - cursor;
+    const uint32_t share =
+        room < static_cast<int64_t>(left) ? static_cast<uint32_t>(room) : left;
+    fn(day, share);
+    left -= share;
+    cursor = nextMidnight;
+  }
+}
+
+// The same reading against an instant rather than a day, for the browser's
+// "today": the part of [start, start + duration) at or after since.
+constexpr uint32_t secondsAtOrAfter(int64_t start, uint32_t duration,
+                                    int64_t since) {
+  return start >= since ? duration
+         : start + static_cast<int64_t>(duration) <= since
+             ? 0
+             : static_cast<uint32_t>(start + static_cast<int64_t>(duration) - since);
+}
+
+// How many bytes of text fit in maxBytes without cutting a UTF-8 sequence. An
+// activity name was copied with strlcpy into 25 bytes, so a name whose 24th
+// byte fell inside an accented letter was stored, shown and exported with half
+// a character on the end (D8).
+inline size_t utf8FitLength(const char* text, size_t maxBytes) {
+  if (text == nullptr) return 0;
+  size_t length = strnlen(text, maxBytes + 1);
+  if (length <= maxBytes) return length;
+  length = maxBytes;
+  // Back off any continuation bytes, then the lead byte they belonged to.
+  while (length > 0 &&
+         (static_cast<uint8_t>(text[length]) & 0xC0) == 0x80) {
+    --length;
+  }
+  return length;
+}
+
+inline void utf8Copy(char* dst, const char* src, size_t size) {
+  if (dst == nullptr || size == 0) return;
+  const size_t length = utf8FitLength(src, size - 1);
+  if (length) memcpy(dst, src, length);
+  dst[length] = '\0';
+}
+
+// How far the last export reached (D12). It used to be the newest record's
+// start time, which a record written before the clock was set (start 0) can
+// never be behind - so "N added since your last export" never cleared - and
+// whose date was offered as the day the export was taken. Now it is a place
+// in the store: the segment the active file will be sealed as, and how far
+// into it the export read. Appends only ever land after it, and trimming only
+// removes segments before it, so the comparison stays true for both.
+struct ExportMark {
+  bool positional = false;
+  uint16_t segment = 0;
+  uint32_t offset = 0;
+  int64_t takenAt = 0;        // When the export was served; 0 if the clock was unset.
+  int64_t legacyThrough = 0;  // A mark from before version 3: the newest start.
+};
+
+inline bool parseExportMark(const char* text, ExportMark& out) {
+  out = ExportMark{};
+  if (text == nullptr || *text == '\0') return false;
+  if (text[0] == 'P') {
+    unsigned long segment = 0, offset = 0;
+    long long taken = 0;
+    if (sscanf(text, "P %lu %lu %lld", &segment, &offset, &taken) != 3) {
+      return false;
+    }
+    if (segment > 65535UL) return false;
+    out.positional = true;
+    out.segment = static_cast<uint16_t>(segment);
+    out.offset = static_cast<uint32_t>(offset);
+    out.takenAt = static_cast<int64_t>(taken);
+    return true;
+  }
+  char* end = nullptr;
+  const long long through = strtoll(text, &end, 10);
+  if (end == text || through <= 0) return false;
+  out.legacyThrough = static_cast<int64_t>(through);
+  return true;
+}
+
+inline void exportMarkText(const ExportMark& mark, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  snprintf(out, size, "P %u %lu %lld", static_cast<unsigned>(mark.segment),
+           static_cast<unsigned long>(mark.offset),
+           static_cast<long long>(mark.takenAt));
+}
+
+constexpr bool afterExportMark(const ExportMark& mark, uint16_t segment,
+                               uint32_t offset) {
+  return segment > mark.segment ||
+         (segment == mark.segment && offset >= mark.offset);
+}
+
+// Item 21 (D9). The checkpoint is rewritten after every finish so it no longer
+// carries the timer just written; if that write failed, the next boot would
+// recover the same timer again. A recovered timer is skipped when the newest
+// record is that timer: same session, side and start, and at least as long as
+// the checkpoint says it was. The length is what separates it from a later
+// timer on the same side while the clock was unset, when both starts read 0.
+constexpr bool recoveredTimerAlreadyRecorded(
+    uint32_t checkpointSession, uint8_t checkpointSide, int64_t checkpointStart,
+    uint32_t checkpointSeconds, uint32_t recordSession, uint8_t recordSide,
+    int64_t recordStart, uint32_t recordSeconds) {
+  return checkpointSession == recordSession && checkpointSide == recordSide &&
+         checkpointStart == recordStart && recordSeconds >= checkpointSeconds;
+}
+
+// One row of the per-day, per-activity summary export: what an accountant
+// pivots on, already pivoted. Keyed by day, side AND name, so renaming side 2
+// from "Client A" to "Client B" leaves A's hours under A (D10).
+struct DaySummaryRow {
+  int32_t day = 0;
+  uint8_t side = 0;
+  char name[25] = {};
+  uint32_t workSeconds = 0;
+  uint16_t pomodoros = 0;
+  uint16_t extensions = 0;
+  uint16_t timers = 0;
+  uint16_t unconfirmed = 0;
+  uint16_t order = 0;  // First seen, so names on one side keep their order.
+};
+
+// The export streams the store once and holds only a few days of rows. Records
+// arrive nearly in day order - a timer recovered at boot is written a little
+// late - so the caller flushes days older than the one before the newest it
+// has seen. A row that arrives after its day was flushed starts a second row
+// for that day: the sums stay right, a pivot still adds them.
+template <uint8_t N>
+struct DaySummaryTable {
+  DaySummaryRow rows[N];
+  uint8_t count = 0;
+  uint16_t nextOrder = 0;
+
+  template <typename Emit>
+  void add(int32_t day, uint8_t side, const char* name, uint32_t seconds,
+           bool pomodoroCompleted, bool extension, bool unconfirmed,
+           Emit&& emit) {
+    DaySummaryRow* row = nullptr;
+    for (uint8_t i = 0; i < count; ++i) {
+      if (rows[i].day == day && rows[i].side == side &&
+          strncmp(rows[i].name, name ? name : "", sizeof(rows[i].name)) == 0) {
+        row = &rows[i];
+        break;
+      }
+    }
+    if (row == nullptr) {
+      if (count >= N) {
+        // Make room by emitting the oldest day, never by dropping time.
+        int32_t oldest = rows[0].day;
+        for (uint8_t i = 1; i < count; ++i) {
+          if (rows[i].day < oldest) oldest = rows[i].day;
+        }
+        flushBefore(oldest + 1, emit);
+      }
+      row = &rows[count++];
+      *row = DaySummaryRow{};
+      row->day = day;
+      row->side = side;
+      utf8Copy(row->name, name ? name : "", sizeof(row->name));
+      row->order = nextOrder++;
+    }
+    row->workSeconds += seconds;
+    if (pomodoroCompleted) ++row->pomodoros;
+    if (extension) ++row->extensions;
+    if (unconfirmed) ++row->unconfirmed;
+    ++row->timers;
+  }
+
+  // Emits every row before day, in day, side and first-seen order.
+  template <typename Emit>
+  void flushBefore(int32_t day, Emit&& emit) {
+    for (;;) {
+      int8_t best = -1;
+      for (uint8_t i = 0; i < count; ++i) {
+        if (rows[i].day >= day) continue;
+        if (best < 0 || rows[i].day < rows[best].day ||
+            (rows[i].day == rows[best].day &&
+             (rows[i].side < rows[best].side ||
+              (rows[i].side == rows[best].side &&
+               rows[i].order < rows[best].order)))) {
+          best = static_cast<int8_t>(i);
+        }
+      }
+      if (best < 0) return;
+      emit(rows[best]);
+      rows[best] = rows[count - 1];
+      --count;
+    }
+  }
+
+  template <typename Emit>
+  void flushAll(Emit&& emit) {
+    flushBefore(INT32_MAX, emit);
+  }
+};
+
+// A chart series: one side under one name (D10). The charts used to bucket by
+// side and label with today's names, so a rename relabelled eight weeks of the
+// old client's hours as the new one's.
+struct SeriesKey {
+  uint8_t side = 0;
+  char name[25] = {};
+  // More names than the chart has room for, folded into this one. Said on the
+  // chart rather than hidden.
+  bool merged = false;
+};
+
+constexpr uint8_t SERIES_NONE = 0xFF;
+
+inline uint8_t seriesSlot(SeriesKey* keys, uint8_t capacity, uint8_t& count,
+                          uint8_t side, const char* name) {
+  const char* text = name ? name : "";
+  for (uint8_t i = 0; i < count; ++i) {
+    if (keys[i].side == side &&
+        strncmp(keys[i].name, text, sizeof(keys[i].name)) == 0) {
+      return i;
+    }
+  }
+  if (count < capacity) {
+    keys[count].side = side;
+    utf8Copy(keys[count].name, text, sizeof(keys[count].name));
+    keys[count].merged = false;
+    return count++;
+  }
+  for (uint8_t i = 0; i < count; ++i) {
+    if (keys[i].side == side) {
+      keys[i].merged = true;
+      return i;
+    }
+  }
+  return SERIES_NONE;
+}
+
+// Item 12: once the store has trimmed, the menu says how far back history now
+// goes rather than only that some of it has gone. keptFrom is a short date
+// ("3 Mar"); without one the older wording stands. "100% full, from 28 Sep"
+// measures narrower than "100% full, oldest deleted", the row's previous
+// widest storage form.
+inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
+                            char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (trimmed && keptFrom && *keptFrom) {
+    snprintf(out, size, "%u%% full, from %s", static_cast<unsigned>(percent),
+             keptFrom);
+    return;
+  }
+  storageMenuText(percent, trimmed, out, size);
 }

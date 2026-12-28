@@ -2535,7 +2535,8 @@ void Connectivity::handleSetupActivities() {
     const String n = String(i + 1);
     String name = server_.arg("name" + n);
     name.trim();
-    if (name.length()) strlcpy(c.activities[i].name, name.c_str(), sizeof(c.activities[i].name));
+    // Cut on a character boundary, never inside one (D8).
+    if (name.length()) utf8Copy(c.activities[i].name, name.c_str(), sizeof(c.activities[i].name));
     c.activities[i].pomodoro = server_.hasArg("pomo" + n);
     c.activities[i].workMinutes = boundedArg(server_, "work" + n, c.activities[i].workMinutes, 1, 240);
     c.activities[i].breakMinutes = boundedArg(server_, "break" + n, c.activities[i].breakMinutes, 1, 120);
@@ -3018,7 +3019,8 @@ void Connectivity::handleSaveSides() {
     const String n = String(i + 1);
     String name = server_.arg("name" + n);
     name.trim();
-    if (name.length()) strlcpy(c.activities[i].name, name.c_str(), sizeof(c.activities[i].name));
+    // Cut on a character boundary, never inside one (D8).
+    if (name.length()) utf8Copy(c.activities[i].name, name.c_str(), sizeof(c.activities[i].name));
     if (server_.hasArg("colour" + n)) {
       String value = server_.arg("colour" + n);
       value.trim();
@@ -3689,7 +3691,25 @@ String barPath(float x, float y, float width, float height) {
 
 }  // namespace
 
-// Tracked work per side, per calendar week or month.
+// A series is one side under one name (D10). The current name for a side is
+// drawn solid; a name the side has since been renamed from keeps the side's
+// colour, drawn lighter, and is labelled as an earlier name. A series that had
+// more names folded into it than the chart has room for says so.
+namespace {
+bool seriesIsCurrent(const SeriesKey& key, const DeviceConfig& config) {
+  return key.side >= 1 && key.side <= 4 &&
+         strncmp(key.name, config.activities[key.side - 1].name, sizeof(key.name)) == 0;
+}
+}  // namespace
+
+String Connectivity::seriesLabel(const SeriesKey& key) const {
+  String label = htmlEscape(String(key.name));
+  if (!seriesIsCurrent(key, config_->data())) label += " (earlier name)";
+  if (key.merged) label += " and other names";
+  return label;
+}
+
+// Tracked work per side and name, per calendar week or month.
 //
 // Grouped columns, in side order, one group per bucket. Server-rendered SVG
 // because the site may load no script from anywhere (DESIGN.md 18) and the
@@ -3700,8 +3720,8 @@ String Connectivity::focusBarChart(const HistoryStore::FocusBuckets& buckets,
                                    bool monthly) const {
   uint32_t tallest = 0;
   for (uint8_t b = 0; b < buckets.count; ++b) {
-    for (uint8_t i = 0; i < 4; ++i) {
-      if (buckets.sideSeconds[b][i] > tallest) tallest = buckets.sideSeconds[b][i];
+    for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+      if (buckets.seriesSeconds[b][i] > tallest) tallest = buckets.seriesSeconds[b][i];
     }
   }
   if (tallest == 0) {
@@ -3723,7 +3743,7 @@ String Connectivity::focusBarChart(const HistoryStore::FocusBuckets& buckets,
   String svg;
   svg.reserve(3400);
   svg = "<svg class='chart-svg' viewBox='0 0 720 288' role='img' aria-label='Tracked "
-        "work per side, by ";
+        "work per activity, by ";
   svg += monthly ? "month" : "week";
   svg += ". The figures are in the table below the chart.'>";
 
@@ -3746,25 +3766,32 @@ String Connectivity::focusBarChart(const HistoryStore::FocusBuckets& buckets,
     // colours, so touching fills would merge into one bar. A stroke around each
     // would add ink that is not data - the gap does the same work with none.
     const float GAP = 2.0f;
-    float barW = (bandW - 20.0f - 3.0f * GAP) / 4.0f;
+    const uint8_t bars = buckets.seriesCount ? buckets.seriesCount : 1;
+    float barW = (bandW - 20.0f - (bars - 1) * GAP) / bars;
     if (barW > 24.0f) barW = 24.0f;  // Never fill the slot; the leftover is air.
     if (barW < 3.0f) barW = 3.0f;
-    const float groupW = barW * 4.0f + GAP * 3.0f;
+    const float groupW = barW * bars + GAP * (bars - 1);
     const float x0 = PAD_L + bandW * b + (bandW - groupW) / 2.0f;
 
-    for (uint8_t i = 0; i < 4; ++i) {
-      const uint32_t value = buckets.sideSeconds[b][i];
+    for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+      const uint32_t value = buckets.seriesSeconds[b][i];
       if (value == 0) continue;  // No mark for no data.
+      const SeriesKey& key = buckets.series[i];
       const float height = (plotH * value) / static_cast<float>(ceiling);
       const float x = x0 + i * (barW + GAP);
       svg += "<path d='" + barPath(x, baseline - height, barW, height) + "' fill='" +
-             sideAccent(i + 1) + "'>";
+             sideAccent(key.side) + "'";
+      // An earlier name keeps its side's colour, lighter, so the side reads as
+      // one family and the rename as a change within it. The tooltip and the
+      // table below name it; the lightness is never the only cue.
+      if (!seriesIsCurrent(key, config_->data())) svg += " fill-opacity='0.5'";
+      svg += ">";
       // The hover layer, and it costs nothing: a native SVG tooltip needs no
       // script, no library and no CDN, which is the only kind this site can
       // have. It is also the only place a single bar's exact figure is named -
       // 32 printed values would bury the shape the chart exists to show.
-      svg += "<title>" + htmlEscape(config_->data().activities[i].name) + " · " +
-             String(buckets.labels[b]) + " · " + spanLabel(value) + "</title></path>";
+      svg += "<title>" + seriesLabel(key) + " · " + String(buckets.labels[b]) + " · " +
+             spanLabel(value) + "</title></path>";
     }
 
     svg += "<text x='" + String(PAD_L + bandW * b + bandW / 2.0f, 1) + "' y='" +
@@ -3783,7 +3810,7 @@ String Connectivity::focusBarChart(const HistoryStore::FocusBuckets& buckets,
 // glance; past that it would owe the reader a bar chart instead.
 String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) const {
   uint32_t total = buckets.windowBreakSeconds;
-  for (uint8_t i = 0; i < 4; ++i) total += buckets.windowSideSeconds[i];
+  for (uint8_t i = 0; i < buckets.seriesCount; ++i) total += buckets.windowSeriesSeconds[i];
   if (total == 0) {
     return "<p class='chart-empty'>Nothing tracked in this window yet, so there is "
            "no split to show.</p>";
@@ -3812,9 +3839,10 @@ String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) 
   svg += "<g transform='rotate(-90 120 120)' fill='none' stroke-width='" + String(WIDTH, 0) + "'>";
 
   float offset = 0.0f;
-  for (uint8_t i = 0; i <= 4; ++i) {
-    const bool isBreak = i == 4;
-    const uint32_t value = isBreak ? buckets.windowBreakSeconds : buckets.windowSideSeconds[i];
+  const uint8_t breakSlot = buckets.seriesCount;
+  for (uint8_t i = 0; i <= breakSlot; ++i) {
+    const bool isBreak = i == breakSlot;
+    const uint32_t value = isBreak ? buckets.windowBreakSeconds : buckets.windowSeriesSeconds[i];
     if (value == 0) continue;
     const float share = static_cast<float>(value) / static_cast<float>(total);
     float length = share * circumference - GAP;
@@ -3822,11 +3850,14 @@ String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) 
     // reads as "this side did not run" rather than "this side barely ran".
     if (length < 1.5f) length = 1.5f;
     svg += "<circle cx='120' cy='120' r='" + String(RADIUS, 0) + "' stroke='" +
-           (isBreak ? String("url(#breakhatch)") : sideAccent(i + 1)) +
-           "' stroke-dasharray='" + String(length, 2) + " " +
+           (isBreak ? String("url(#breakhatch)") : sideAccent(buckets.series[i].side)) + "'";
+    if (!isBreak && !seriesIsCurrent(buckets.series[i], config_->data())) {
+      svg += " stroke-opacity='0.5'";
+    }
+    svg += " stroke-dasharray='" + String(length, 2) + " " +
            String(circumference - length, 2) + "' stroke-dashoffset='" +
            String(-offset, 2) + "'><title>" +
-           (isBreak ? String("Breaks") : htmlEscape(config_->data().activities[i].name)) +
+           (isBreak ? String("Breaks") : seriesLabel(buckets.series[i])) +
            " · " + spanLabel(value) + " · " +
            String(static_cast<uint32_t>(share * 100.0f + 0.5f)) + "%</title></circle>";
     offset += share * circumference;
@@ -3844,9 +3875,9 @@ String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) 
   // named, with its figure and its share, so nothing on this chart is carried
   // by colour alone.
   String legend = "<ul class='chart-legend'>";
-  for (uint8_t i = 0; i <= 4; ++i) {
-    const bool isBreak = i == 4;
-    const uint32_t value = isBreak ? buckets.windowBreakSeconds : buckets.windowSideSeconds[i];
+  for (uint8_t i = 0; i <= breakSlot; ++i) {
+    const bool isBreak = i == breakSlot;
+    const uint32_t value = isBreak ? buckets.windowBreakSeconds : buckets.windowSeriesSeconds[i];
     if (value == 0) continue;
     const uint32_t percent = static_cast<uint32_t>(
         (static_cast<float>(value) / static_cast<float>(total)) * 100.0f + 0.5f);
@@ -3855,11 +3886,12 @@ String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) 
       legend += " style='background:repeating-linear-gradient(45deg," +
                 colourHex(T_ACCENT_BREAK) + " 0 4px,#141916 4px 6px)'";
     } else {
-      legend += " style='--side-accent:" + sideAccent(i + 1) + "'";
+      legend += " style='--side-accent:" + sideAccent(buckets.series[i].side);
+      if (!seriesIsCurrent(buckets.series[i], config_->data())) legend += ";opacity:.5";
+      legend += "'";
     }
     legend += "></i><span>" +
-              (isBreak ? String("Breaks")
-                       : htmlEscape(config_->data().activities[i].name)) +
+              (isBreak ? String("Breaks") : seriesLabel(buckets.series[i])) +
               "</span><b>" + spanLabel(value) + " · " + String(percent) + "%</b></li>";
   }
   return "<div class='donut-wrap'>" + svg + legend + "</ul></div>";
@@ -3900,9 +3932,11 @@ void Connectivity::handleHistory() {
   const HistoryStore::FocusBuckets buckets = history_->focusBuckets(now, monthly);
 
   body += "<section class='chart-card'><div class='chart-head'><div>"
-          "<p class='eyebrow'>Where the hours went</p><h2>Focus by side</h2>"
+          "<p class='eyebrow'>Where the hours went</p><h2>Focus by activity</h2>"
           "<p class='chart-sub'>Tracked work only — pauses, movement and idle time "
-          "never reach a side. Bars run in side order within each ";
+          "never reach a side. Each name a side has carried is its own bar, in side "
+          "order, so a renamed side keeps its old hours under its old name. Bars run "
+          "within each ";
   body += monthly ? "month" : "week";
   body += ".</p></div><div class='seg'><a href='/history?span=week'";
   if (!monthly) body += " aria-current='true'";
@@ -3921,13 +3955,36 @@ void Connectivity::handleHistory() {
     // The legend names every side whether or not it drew a bar this window: a
     // side missing from the legend reads as a side that does not exist, rather
     // than as one that recorded nothing.
+    //
+    // Each side under its current name first, recorded or not, then any
+    // earlier name a side carried in this window (D10).
     body += "<ul class='chart-legend'>";
-    for (uint8_t i = 0; i < 4; ++i) {
-      body += "<li><i aria-hidden='true' style='--side-accent:" + sideAccent(i + 1) +
-              "'></i><span>" + htmlEscape(config_->data().activities[i].name) +
-              "</span><b>" + String(buckets.windowSideSeconds[i] / 60) + " min</b></li>";
+    for (uint8_t side = 1; side <= 4; ++side) {
+      uint32_t seconds = 0;
+      for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+        if (buckets.series[i].side == side &&
+            seriesIsCurrent(buckets.series[i], config_->data())) {
+          seconds = buckets.windowSeriesSeconds[i];
+        }
+      }
+      body += "<li><i aria-hidden='true' style='--side-accent:" + sideAccent(side) +
+              "'></i><span>" + htmlEscape(config_->data().activities[side - 1].name) +
+              "</span><b>" + String(seconds / 60) + " min</b></li>";
+    }
+    for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+      if (seriesIsCurrent(buckets.series[i], config_->data())) continue;
+      body += "<li><i aria-hidden='true' style='--side-accent:" +
+              sideAccent(buckets.series[i].side) + ";opacity:.5'></i><span>" +
+              seriesLabel(buckets.series[i]) + "</span><b>" +
+              String(buckets.windowSeriesSeconds[i] / 60) + " min</b></li>";
     }
     body += "</ul>";
+    if (buckets.unplacedSeconds) {
+      body += "<p class='muted'>" + String(buckets.unplacedSeconds / 60) +
+              " min of work under further names are not drawn: this window "
+              "holds more names than the chart has room for. The daily summary "
+              "export lists every one.</p>";
+    }
 
     // Every figure the chart draws, as numbers. The accents are owner-set, so
     // two sides can be given colours no reader can separate, and the per-bar
@@ -3937,14 +3994,14 @@ void Connectivity::handleHistory() {
             "<div style='overflow-x:auto'><table><thead><tr><th>";
     body += monthly ? "Month" : "Week of";
     body += "</th>";
-    for (uint8_t i = 0; i < 4; ++i) {
-      body += "<th>" + htmlEscape(config_->data().activities[i].name) + "</th>";
+    for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+      body += "<th>" + seriesLabel(buckets.series[i]) + "</th>";
     }
     body += "<th>Breaks</th></tr></thead><tbody>";
     for (uint8_t b = 0; b < buckets.count; ++b) {
       body += "<tr><td>" + String(buckets.labels[b]) + "</td>";
-      for (uint8_t i = 0; i < 4; ++i) {
-        body += "<td>" + String(buckets.sideSeconds[b][i] / 60) + " min</td>";
+      for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+        body += "<td>" + String(buckets.seriesSeconds[b][i] / 60) + " min</td>";
       }
       body += "<td>" + String(buckets.breakSeconds[b] / 60) + " min</td></tr>";
     }
@@ -3967,6 +4024,11 @@ void Connectivity::handleHistory() {
           "timers inside it, or export below for the full record the cube is holding.</p>"
           "<h2>Take your data with you</h2><p class='muted'>Nothing here expires by date, but the cube's storage is finite: once it fills, the oldest sessions are deleted to make room for new ones, and this page says so well before that starts. An export is the only copy that neither expires nor outgrows the cube.</p>"
           "<p class='actions'><a class='button' href='/export.csv'>Export CSV</a><a class='button' href='/export.json'>Export JSON</a></p>"
+          // Item 4. The two files built for an invoice rather than for a
+          // backup, said as such: neither is a copy of the whole history, so
+          // neither counts as an export for the delete form below.
+          "<h3>For invoices and timesheets</h3><p class='muted'><b>Work only</b> has one row per stretch of work and nothing else, so the <code>duration_hours</code> column sums to the hours worked. <b>Daily summary</b> has one row per day and activity, keyed by name and side, so a renamed side keeps its clients apart. Both give exact minutes and hours to four places, the time zone of each row, and open cleanly in Excel. Neither is a backup: use the CSV or JSON above for that.</p>"
+          "<p class='actions'><a class='button' href='/export-work.csv'>Work only</a><a class='button' href='/export-summary.csv'>Daily summary</a></p>"
           "<h2>Move your history to a new cube</h2>";
   if (history_->isEmpty()) {
     body += "<p class='muted'>Upload a <b>JSON</b> export to restore it here. "
@@ -3991,25 +4053,31 @@ void Connectivity::handleHistory() {
   // "Export first if you want to keep it" said the same thing to an owner who
   // exported an hour ago and to one who never has; this says which they are.
   {
-    const time_t exported = history_->exportedThrough();
-    const uint32_t unexported = history_->recordsAfter(exported);
+    const ExportMark mark = history_->exportMark();
+    const bool everExported = mark.positional || mark.legacyThrough > 0;
+    const uint32_t unexported = everExported ? history_->recordsAfterMark(mark) : 0;
+    // When the export was TAKEN, which is what "taken" says. The old mark
+    // could only offer the newest record's start (D12).
+    const String taken = mark.positional && mark.takenAt > 0
+                             ? stampText(static_cast<time_t>(mark.takenAt))
+                             : String("on a date the cube did not record");
     if (history_->isEmpty()) {
       body += "<p class='muted'>There is nothing stored to delete.</p>";
-    } else if (exported <= 0) {
+    } else if (!everExported) {
       body += "<p class='error'>This cube has not been exported. Deleting now "
               "loses every session on it permanently — take an export above "
               "first.</p>";
     } else if (unexported == 0) {
       body += "<p class='muted'>Everything on this cube was included in your "
               "last export, taken " +
-              stampText(exported) +
+              taken +
               ". Deleting now frees the space without losing anything you do "
               "not already have in a file.</p>";
     } else {
       body += "<p class='error'>" + String(unexported) +
               (unexported == 1 ? " record has" : " records have") +
               " been added since your last export, taken " +
-              stampText(exported) +
+              taken +
               ". Deleting now loses them permanently. Export again above "
               "first.</p>";
     }
@@ -4935,7 +5003,9 @@ void Connectivity::handleHelp() {
           "and shows when you were last seen. <b>Yes</b> carries on and keeps "
           "the whole stretch. <b>End</b>, or ten minutes without an answer, "
           "saves the timer as it stood when you were last seen and closes the "
-          "session. A browser, the extension and the webhook hear "
+          "session. Left unanswered, the timer is marked <b>not confirmed</b> "
+          "in history and the export: nobody was there to say it was work. A "
+          "browser, the extension and the webhook hear "
           "<b>asking</b> while the question stands.</p></article>";
   tail += "<article><b>Step away?</b><strong>";
   if (c.hyperfocusMinutes == 0) {
@@ -5050,7 +5120,8 @@ void Connectivity::handleHelp() {
           "<li><i>&#9675;</i><b>Today</b><span>the live timer, the day's "
           "focus, and your targets</span></li>"
           "<li><i>&#8599;</i><b>History</b><span>past sessions, the "
-          "charts, and JSON or CSV export</span></li>"
+          "charts by activity, JSON or CSV export, and a work-only file and "
+          "daily summary for invoices</span></li>"
           "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
           "targets, and orientation calibration</span></li>"
           "<li><i>&#9679;</i><b>Device</b><span>network, sensors, power, "
@@ -5070,7 +5141,31 @@ void Connectivity::handleHelp() {
 // The figure is the partition rather than the record file: settings and the
 // repair copy share the space, and a warning that quoted only the records would
 // under-report the room actually left.
+// When the last export was taken. The old mark held the newest record's start,
+// which the delete form quoted as the date the export was "taken" (D12); a
+// mark from that firmware is still honoured, but its date is not repeated.
+String Connectivity::lastExportText() const {
+  const ExportMark mark = history_->exportMark();
+  if (mark.positional && mark.takenAt > 0) {
+    return "Last exported " + stampText(static_cast<time_t>(mark.takenAt)) + ".";
+  }
+  if (mark.positional || mark.legacyThrough > 0) {
+    return String("Exported before, on a date the cube did not record.");
+  }
+  return String("Never exported from this cube.");
+}
+
 String Connectivity::storageBanner() const {
+  String banner = storageBannerText();
+  if (banner.length() == 0) return banner;
+  // Every warning carries its remedy and the one fact that decides whether it
+  // is urgent (item 12): when the owner last took a copy.
+  banner += "<p class='actions'><span class='muted'>" + lastExportText() +
+            "</span> <a class='button' href='/export.csv'>Export now</a></p>";
+  return banner;
+}
+
+String Connectivity::storageBannerText() const {
   const HistoryStore::StorageUsage usage = history_->usage();
   if (!usage.valid) {
     // A store that cannot be measured is a fault, not a store with room.
@@ -5122,13 +5217,15 @@ void Connectivity::handleJsonExport() {
     if (!first) server_.sendContent(",");
     server_.sendContent(line);
     first = false;
-    return true;
+    // A browser that has gone is not read the rest of the store for nothing.
+    return server_.client().connected();
   });
   server_.sendContent("]");
-  // Marked after the last record is on the wire, not before: a stream that
-  // failed part way through has not exported anything the delete form should
-  // reassure anyone about.
-  history_->markExported();
+  // Marked after the last record is on the wire, not before, and only if the
+  // browser was still there to take it (D13): a stream that failed part way
+  // through has not exported anything the delete form should reassure anyone
+  // about.
+  if (streamDelivered()) history_->markExported(timeValid() ? time(nullptr) : 0);
 }
 
 // A record is about 235 bytes at its widest. The cap is generous enough that no
@@ -5223,21 +5320,53 @@ void Connectivity::handleImportDone() {
   server_.send(302);
 }
 
+bool Connectivity::streamDelivered() {
+  return server_.client().connected();
+}
+
+// UTF-8 with a byte-order mark (D8). Without it Excel opens the file in the
+// system code page and an accented client name arrives as mojibake.
+void Connectivity::beginCsv(const char* filename, const String& header) {
+  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server_.sendHeader("Content-Disposition", String("attachment; filename=") + filename);
+  server_.send(200, "text/csv; charset=utf-8", "");
+  server_.sendContent("\xEF\xBB\xBF");
+  server_.sendContent(header);
+}
+
 void Connectivity::handleCsvExport() {
   if (!authenticated()) return requireLogin();
-  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server_.sendHeader("Content-Disposition", "attachment; filename=pomocube-history.csv");
-  server_.send(200, "text/csv", "");
-  server_.sendContent(HistoryStore::csvHeader());
+  beginCsv("pomocube-history.csv", HistoryStore::csvHeader());
   history_->forEachLine([&](const String& line) {
     const String csv = HistoryStore::jsonLineToCsv(line);
     if (csv.length()) server_.sendContent(csv);
-    return true;
+    return server_.client().connected();
   });
   // The CSV cannot be imported, but it is still a copy the owner now holds, so
   // it moves the watermark exactly as the JSON does. Refusing to count it would
-  // be the cube telling someone who has their data that they do not.
-  history_->markExported();
+  // be the cube telling someone who has their data that they do not. Only once
+  // it has all arrived, though (D13).
+  if (streamDelivered()) history_->markExported(timeValid() ? time(nullptr) : 0);
+}
+
+// Work rows only: no session wall time, no breaks. The one file where every
+// row is billable-shaped and SUM(duration_hours) is the hours worked (D2).
+void Connectivity::handleWorkCsvExport() {
+  if (!authenticated()) return requireLogin();
+  beginCsv("pomocube-work.csv", HistoryStore::csvHeader());
+  history_->forEachLine([&](const String& line) {
+    const String csv = HistoryStore::jsonLineToCsv(line, true);
+    if (csv.length()) server_.sendContent(csv);
+    return server_.client().connected();
+  });
+}
+
+// One row per local day, side and name. Already the pivot an accountant would
+// build, and keyed by name so a renamed side keeps its clients apart (D10).
+void Connectivity::handleSummaryCsvExport() {
+  if (!authenticated()) return requireLogin();
+  beginCsv("pomocube-daily-summary.csv", HistoryStore::summaryCsvHeader());
+  history_->daySummaryCsv([&](const String& row) { server_.sendContent(row); });
 }
 
 // Every outcome is named. This used to redirect to an unchanged page whether
@@ -6103,6 +6232,8 @@ void Connectivity::configureRoutes() {
   server_.on("/help", HTTP_GET, [this]() { handleHelp(); });
   server_.on("/export.json", HTTP_GET, [this]() { handleJsonExport(); });
   server_.on("/export.csv", HTTP_GET, [this]() { handleCsvExport(); });
+  server_.on("/export-work.csv", HTTP_GET, [this]() { handleWorkCsvExport(); });
+  server_.on("/export-summary.csv", HTTP_GET, [this]() { handleSummaryCsvExport(); });
   server_.on("/history/delete", HTTP_POST, [this]() { handleDeleteHistory(); });
   // Four arguments: the completion handler and the upload handler. The upload
   // handler is called for every chunk and runs first, which is why the

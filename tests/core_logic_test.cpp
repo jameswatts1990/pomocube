@@ -2182,5 +2182,240 @@ int main() {
     assert(ringSegmentIndex(0, -105, 0) == 0);
   }
 
+  // ---- Batch B: history and export ------------------------------------------
+
+  // D1. Hours to four places, rounded once per row from exact seconds. A
+  // 25-minute Pomodoro used to export as 0.42 h, so a hundred of them summed to
+  // 42.00 h against 41.67 h worked; at four places the drift over a hundred
+  // rows stays under twenty seconds.
+  {
+    char text[24] = {};
+    fixed4Text(1500, 3600, text, sizeof(text));
+    assert(strcmp(text, "0.4167") == 0);
+    fixed4Text(1500, 60, text, sizeof(text));
+    assert(strcmp(text, "25.0000") == 0);
+    fixed4Text(0, 3600, text, sizeof(text));
+    assert(strcmp(text, "0.0000") == 0);
+    fixed4Text(1, 3600, text, sizeof(text));
+    assert(strcmp(text, "0.0003") == 0);
+    fixed4Text(90061, 3600, text, sizeof(text));
+    assert(strcmp(text, "25.0169") == 0);
+    fixed4Text(59, 60, text, sizeof(text));
+    assert(strcmp(text, "0.9833") == 0);
+    double rowSum = 0.0;
+    for (int i = 0; i < 100; ++i) {
+      fixed4Text(1500, 3600, text, sizeof(text));
+      rowSum += atof(text);
+    }
+    assert(fabs(rowSum - 100.0 * 1500.0 / 3600.0) < 0.01);
+    // A zero unit cannot divide.
+    fixed4Text(1500, 0, text, sizeof(text));
+    assert(strcmp(text, "0.0000") == 0);
+  }
+
+  // D3, D4. The words a record carries for what kind of timer it was and how
+  // it closed. An extension is its own mode so nothing tallies it as a
+  // Pomodoro; owner choices read "ended" and "kept", never "interrupted".
+  {
+    assert(strcmp(timerModeName(true, true), "extension") == 0);
+    assert(strcmp(timerModeName(true, false), "pomodoro") == 0);
+    assert(strcmp(timerModeName(false, false), "open") == 0);
+    assert(countsAsPomodoro("work", "pomodoro"));
+    assert(!countsAsPomodoro("work", "extension"));
+    assert(!countsAsPomodoro("break", "pomodoro"));
+    assert(strcmp(timerOutcomeName(TimerOutcome::Completed), "completed") == 0);
+    assert(strcmp(timerOutcomeName(TimerOutcome::Switched), "switched") == 0);
+    assert(strcmp(timerOutcomeName(TimerOutcome::Ended), "ended") == 0);
+    assert(strcmp(timerOutcomeName(TimerOutcome::Kept), "kept") == 0);
+    assert(strcmp(timerOutcomeName(TimerOutcome::Interrupted), "interrupted") == 0);
+    // The reader for lines written before version 3. An open timer the owner
+    // ended was written "completed" then; it means "ended" now. Everything
+    // else an old line says is kept as written, because nothing on it tells
+    // an extension or a kept overtime apart from what it was filed as.
+    assert(strcmp(recordStatusName(2, "open", "completed"), "ended") == 0);
+    assert(strcmp(recordStatusName(2, "pomodoro", "completed"), "completed") == 0);
+    assert(strcmp(recordStatusName(2, "open", "interrupted"), "interrupted") == 0);
+    assert(strcmp(recordStatusName(0, "open", "completed"), "ended") == 0);
+    assert(strcmp(recordStatusName(3, "open", "completed"), "completed") == 0);
+    assert(strcmp(recordStatusName(3, "open", "kept"), "kept") == 0);
+  }
+
+  // D8. The offset column, and names that are never cut inside a character.
+  {
+    char text[12] = {};
+    utcOffsetText(60, text, sizeof(text));
+    assert(strcmp(text, "+01:00") == 0);
+    utcOffsetText(-210, text, sizeof(text));
+    assert(strcmp(text, "-03:30") == 0);
+    utcOffsetText(345, text, sizeof(text));
+    assert(strcmp(text, "+05:45") == 0);
+    utcOffsetText(0, text, sizeof(text));
+    assert(strcmp(text, "+00:00") == 0);
+    assert(utcOffsetMinutesFor(1000 + 3600, 1000) == 60);
+    assert(utcOffsetMinutesFor(1000 - 12600, 1000) == -210);
+
+    // 23 ASCII bytes and then a two-byte e-acute: the old strlcpy kept the
+    // first byte of the pair, leaving an invalid sequence at the end of every
+    // export of the name.
+    const char* name = "Client Aaaaaaaaaaaaaaaa\xC3\xA9t";
+    assert(strlen(name) == 26);
+    char copy[25] = {};
+    utf8Copy(copy, name, sizeof(copy));
+    assert(strlen(copy) == 23);
+    assert(strcmp(copy, "Client Aaaaaaaaaaaaaaaa") == 0);
+    // A whole character that fits is kept.
+    utf8Copy(copy, "Caf\xC3\xA9", sizeof(copy));
+    assert(strcmp(copy, "Caf\xC3\xA9") == 0);
+    // A four-byte character straddling the limit goes as a whole.
+    utf8Copy(copy, "aaaaaaaaaaaaaaaaaaaaaa\xF0\x9F\x8D\x85", sizeof(copy));
+    assert(strlen(copy) == 22);
+    assert(utf8FitLength("abc", 2) == 2);
+    assert(utf8FitLength("", 5) == 0);
+  }
+
+  // D11, item 17. A timer's minutes split across local midnight, so work done
+  // after midnight counts towards the new day and the streak.
+  {
+    const int64_t day = 20000;  // An arbitrary local day number.
+    const int64_t midnight = day * 86400;
+    assert(localDayOf(midnight) == day);
+    assert(localDayOf(midnight - 1) == day - 1);
+    assert(localDayOf(-1) == -1);
+    // 23:40 plus 25 minutes: twenty before midnight, five after.
+    struct Share { int32_t day; uint32_t seconds; };
+    std::vector<Share> shares;
+    forEachLocalDayShare(midnight - 1200, 1500, [&](int32_t d, uint32_t s) {
+      shares.push_back({d, s});
+    });
+    assert(shares.size() == 2);
+    assert(shares[0].day == day - 1 && shares[0].seconds == 1200);
+    assert(shares[1].day == day && shares[1].seconds == 300);
+    // Inside one day, one share.
+    shares.clear();
+    forEachLocalDayShare(midnight + 3600, 1500, [&](int32_t d, uint32_t s) {
+      shares.push_back({d, s});
+    });
+    assert(shares.size() == 1 && shares[0].seconds == 1500);
+    // A long open timer can span more than one midnight.
+    shares.clear();
+    forEachLocalDayShare(midnight - 60, 2 * 86400, [&](int32_t d, uint32_t s) {
+      shares.push_back({d, s});
+    });
+    assert(shares.size() == 3);
+    assert(shares[0].seconds == 60 && shares[1].seconds == 86400 &&
+           shares[2].seconds == 86400 - 60);
+    // Nothing tracked, nothing shared.
+    shares.clear();
+    forEachLocalDayShare(midnight, 0, [&](int32_t d, uint32_t s) {
+      shares.push_back({d, s});
+    });
+    assert(shares.empty());
+    // The dashboard's today: the part of a timer at or after a moment.
+    assert(secondsAtOrAfter(1000, 500, 1200) == 300);
+    assert(secondsAtOrAfter(1000, 500, 900) == 500);
+    assert(secondsAtOrAfter(1000, 500, 1600) == 0);
+  }
+
+  // D12. The export mark is a position in the store rather than the newest
+  // start time, so a record written while the clock was unset is behind the
+  // mark once it has been exported, instead of "added since" for ever.
+  {
+    ExportMark mark{};
+    assert(parseExportMark("P 3 1200 1767225600", mark));
+    assert(mark.positional && mark.segment == 3 && mark.offset == 1200 &&
+           mark.takenAt == 1767225600);
+    char text[48] = {};
+    exportMarkText(mark, text, sizeof(text));
+    assert(strcmp(text, "P 3 1200 1767225600") == 0);
+    assert(!afterExportMark(mark, 2, 99999));
+    assert(!afterExportMark(mark, 3, 1199));
+    assert(afterExportMark(mark, 3, 1200));
+    assert(afterExportMark(mark, 4, 0));
+    // The old mark was a bare start time. Read, never rewritten, until the
+    // next export replaces it.
+    ExportMark legacy{};
+    assert(parseExportMark("1767225600", legacy));
+    assert(!legacy.positional && legacy.legacyThrough == 1767225600);
+    assert(!parseExportMark("", legacy));
+    assert(!parseExportMark("P x", legacy));
+  }
+
+  // D9, item 21. A recovered timer that is already the newest record is not
+  // written a second time.
+  {
+    assert(recoveredTimerAlreadyRecorded(7, 2, 1000, 1500, 7, 2, 1000, 1500));
+    assert(recoveredTimerAlreadyRecorded(7, 2, 1000, 1440, 7, 2, 1000, 1500));
+    assert(!recoveredTimerAlreadyRecorded(7, 2, 1000, 1500, 8, 2, 1000, 1500));
+    assert(!recoveredTimerAlreadyRecorded(7, 2, 1000, 1500, 7, 3, 1000, 1500));
+    assert(!recoveredTimerAlreadyRecorded(7, 2, 1000, 1500, 7, 2, 2000, 1500));
+    // The checkpoint ran on past what the record holds: a different, later
+    // timer on the same side with the clock unset.
+    assert(!recoveredTimerAlreadyRecorded(7, 2, 0, 1600, 7, 2, 0, 1500));
+  }
+
+  // Item 4. The per-day, per-activity summary, keyed by name AND side so a
+  // renamed side keeps its old client's hours apart.
+  {
+    struct Row { int32_t day; uint8_t side; std::string name; uint32_t work;
+                 uint16_t pomodoros; uint16_t extensions; uint16_t unconfirmed; };
+    std::vector<Row> out;
+    auto emit = [&](const DaySummaryRow& r) {
+      out.push_back({r.day, r.side, r.name, r.workSeconds, r.pomodoros,
+                     r.extensions, r.unconfirmed});
+    };
+    DaySummaryTable<4> table;
+    table.add(10, 2, "Client A", 1500, true, false, false, emit);
+    table.add(10, 1, "Admin", 600, false, false, false, emit);
+    table.add(10, 2, "Client A", 300, false, true, false, emit);
+    table.add(10, 2, "Client B", 900, false, false, true, emit);
+    table.flushBefore(10, emit);
+    assert(out.empty());
+    table.add(11, 2, "Client B", 60, false, false, false, emit);
+    table.flushBefore(11, emit);
+    // Day 10, side order, then the order the names were seen.
+    assert(out.size() == 3);
+    assert(out[0].side == 1 && out[0].name == "Admin" && out[0].work == 600);
+    assert(out[1].name == "Client A" && out[1].work == 1800 &&
+           out[1].pomodoros == 1 && out[1].extensions == 1);
+    assert(out[2].name == "Client B" && out[2].unconfirmed == 1);
+    // A full table makes room by emitting its oldest day rather than dropping.
+    table.add(12, 1, "x", 1, false, false, false, emit);
+    table.add(12, 3, "y", 1, false, false, false, emit);
+    table.add(12, 4, "z", 1, false, false, false, emit);
+    table.add(13, 1, "x", 1, false, false, false, emit);
+    assert(out.size() == 4 && out[3].day == 11);
+    table.flushAll(emit);
+    assert(out.size() == 8 && out[7].day == 13);
+  }
+
+  // D10. Chart series keyed by side and name.
+  {
+    SeriesKey keys[3] = {};
+    uint8_t count = 0;
+    assert(seriesSlot(keys, 3, count, 2, "Client A") == 0);
+    assert(seriesSlot(keys, 3, count, 2, "Client B") == 1);
+    assert(seriesSlot(keys, 3, count, 2, "Client A") == 0);
+    assert(seriesSlot(keys, 3, count, 1, "Admin") == 2);
+    assert(count == 3);
+    // Full: a new name folds into its side's first series, which says so.
+    assert(seriesSlot(keys, 3, count, 2, "Client C") == 0);
+    assert(keys[0].merged);
+    // Full, with nothing on that side: not drawn rather than drawn wrongly.
+    assert(seriesSlot(keys, 3, count, 4, "Reading") == SERIES_NONE);
+  }
+
+  // Item 12. After a trim the menu says how far back history goes.
+  {
+    char text[STAT_TEXT_SIZE] = {};
+    storageMenuText(84, true, "3 Mar", text, sizeof(text));
+    assert(strcmp(text, "84% full, from 3 Mar") == 0);
+    storageMenuText(84, true, "", text, sizeof(text));
+    assert(strcmp(text, "84% full, oldest deleted") == 0);
+    storageMenuText(84, true, nullptr, text, sizeof(text));
+    assert(strcmp(text, "84% full, oldest deleted") == 0);
+    storageMenuText(84, false, "3 Mar", text, sizeof(text));
+    assert(strcmp(text, "84% full") == 0);
+  }
+
   return 0;
 }

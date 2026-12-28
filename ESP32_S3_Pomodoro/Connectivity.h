@@ -286,6 +286,19 @@ class Connectivity {
   void handleHistory();
   void handleJsonExport();
   void handleCsvExport();
+  // Item 4: the file an invoice is built from (work rows only), and the
+  // per-day, per-activity summary. Neither moves the export mark - a file
+  // without the breaks and sessions is not a copy of the history.
+  void handleWorkCsvExport();
+  void handleSummaryCsvExport();
+  // Sends the CSV headers, the byte-order mark and the header row.
+  void beginCsv(const char* filename, const String& header);
+  // The export reached the browser in full (D13): the client is still there
+  // once the last byte has been handed over.
+  bool streamDelivered();
+  // When the last export was taken, in words, for the banner and the delete
+  // form.
+  String lastExportText() const;
   void handleDeleteHistory();
   // The help page. Every figure on it is built from the constants the firmware
   // draws with - the swipe bands from SWIPE_BAND_ROWS, the face from the FACE_*
@@ -429,6 +442,10 @@ class Connectivity {
   // owner lands on, and a warning that appeared on only one of them would be
   // missed by whichever half of the habit they have.
   String storageBanner() const;
+  String storageBannerText() const;
+  // A chart series' name, with "(earlier name)" when the side has since been
+  // renamed and "and other names" when names were folded into it.
+  String seriesLabel(const SeriesKey& key) const;
   static String saveNotice(const String& code);
   // Both halves of the time zone control live here so first-time setup and
   // the configuration page offer an identical picker: the labelled <select>
