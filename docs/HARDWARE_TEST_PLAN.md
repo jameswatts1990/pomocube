@@ -553,6 +553,32 @@ and setting it down starts nothing.
 *If not.* Note which movement started what. If knocks start sessions, raise
 *Hold still this long* under the desk settings and note the value that works.
 
+### 3.7a Travel quiet: a real commute (A49)
+
+The rule is host-tested on synthetic movement; whether a bag on a body
+actually reads as movement is not. The gyro threshold behind "moving" is
+80 dps, and a bag on a lap or a seat may sit under it for long stretches.
+
+*Do.* With **Stay dark while carried** on (the default) and no session open,
+put the cube in a bag with the serial console on a laptop, or with the glass
+facing a window you can see. Walk for two minutes, sit for a while, walk
+again, then set the cube on a desk on a different side from the one it left
+on. Repeat once with the Wi-Fi switched off at the router, so the cube is in
+back-off. Separately, on one desk, pick the cube up for five seconds every
+twenty seconds for five minutes.
+
+*Expect.* About a minute into the walk: `[power] travelling: glass held dark`,
+and the glass dark if it was lit. Nothing lights it, no `[session] turned to
+side` line, and no `[network] set down after moving` while travelling, even
+at stops. A minute after setting it down: `[power] rested a minute: travel
+over`, then (in back-off) `[network] set down after moving: retrying now`. The
+glass stays dark until touched, lifted or turned, and the side it was set down
+on starts nothing. The desk fidget never logs `travelling`.
+
+*If not.* Note how long into the walk the line came, or that it never did,
+and the longest still stretches you can recall (sitting, a bus stop). Those
+are what TRAVEL_GAP_MS and TRAVEL_REST_MS in `CoreLogic.h` are tuned from.
+
 ### 3.8 "Still on?", Keep and overtime
 
 *Do.* Let a timer run untouched until "Still on?" asks; answer End once and
@@ -566,6 +592,31 @@ Keep after that is not swallowed.
 
 *If not.* Note the times on the glass and in History, and whether a deliberate
 Keep was lost.
+
+### 3.8a Quiet hours, insistent finish and reminders outside a session
+
+*Do.* With the clock set, turn on **Quiet hours** from a minute ago to an hour
+from now, let a short Pomodoro finish, and watch the glass for three minutes
+without touching it. Turn quiet hours off and **Flash an unanswered finish every
+minute from the first** on, and repeat. Then restart the cube with Wi-Fi off and no
+browser open, so it has no valid clock, with quiet hours on over the current
+hour, and repeat once more. Finally, end the
+session, turn on **Remind me outside sessions too** with working hours around
+now and only the screen break on at a 1-minute interval and a 20-second
+**Show for**, and leave the cube on the standby clock until the glass goes dark.
+
+*Expect.* In quiet hours: three flashes at the finish, then the glass holds the
+dim level with no breathing and no flash at two or three minutes. Insistent:
+the first once-a-minute flash comes at about one minute, not two. With no clock,
+quiet hours change nothing: the finish breathes and flashes as usual. Outside a
+session: the screen break arrives about three and a half minutes after the
+session ended (one minute plus its stagger, then each minute), lights a dim or
+dark glass at full brightness for about 20 seconds, and the clock then dims or
+goes dark again by itself. A turn onto an activity while it stands starts a
+session. The serial log says `[life] Screen break after 1 min of working hours`.
+
+*If not.* Note the clock time, the setting, and what the backlight did minute
+by minute.
 
 ### 3.9 Heap with Wi-Fi up, and while serving `/help` (measurements M2, M3)
 
@@ -860,7 +911,7 @@ reminder.
 
 *Expect.* The menu stays while the cube moves, the timer reads paused behind
 it, and closing the menu on the same side resumes it. Each reminder stands
-about ten seconds, and *Screen break* and *Hydration break* draw on two rows,
+about ten seconds (the screen break for its own **Show for**), and *Screen break* and *Hydration break* draw on two rows,
 uncut, clear of the icon.
 
 *If not.* Note whether the menu closed, whether the timer resumed, and which
@@ -1410,6 +1461,7 @@ Part 3. Timing, power and network
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...
 3.7 Turn to start / knocks:       ...  (hold-still value if changed: ...)
+3.7a Travel quiet:                ...  (travelling after ... s; retry after rest: yes/no; fidget: ...)
 3.8 Still on? / Keep:             ...
 3.9 Pages complete:               ...
 3.10 80 MHz / a day associated:   ...

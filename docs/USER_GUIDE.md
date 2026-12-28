@@ -263,8 +263,12 @@ moves to the new version of that choice, which dims an idle clock in minutes
 rather than a quarter of an hour. Figures you typed yourself are kept, and the
 screen switches off after four times your dim delay.
 
-Two things are deliberately outside the choices. **Deep sleep** is its own
+Three things are deliberately outside the choices. **Deep sleep** is its own
 switch, because it is the only setting that takes the cube off the network.
+**Stay dark while carried** (on) holds the glass dark in a bag; see
+[Carrying the cube](#carrying-the-cube).
+**Time zone** and **Dark appearance** sit together under Appearance, since both
+answer how the glass reads in the room it is standing in.
 **Time zone**, **Dark appearance**, the clock format, the date order and the
 day a week starts sit together under Appearance, since all of them answer how
 the glass reads in the room it is standing in.
@@ -561,8 +565,10 @@ current setting.
   set down on another side counts down before it switches there: the
   provisional threshold, 10 seconds, 30 seconds, or only when **Start** is
   pressed.
-- **Idle guard** (90 minutes by default). An open-ended timer that has seen no
-  touch and no movement for this long asks *Still on* its activity and shows
+- **Idle guard** (90 minutes by default; 30 and 45 minutes, an hour, 90
+  minutes, 2 hours or 4 hours). It is there so a timer left running when you
+  walk away does not count the time you were gone. An open-ended timer that has
+  seen no touch and no movement for this long asks *Still on* its activity and shows
   when you were last seen. *Yes* carries on. *End*, or ten minutes without an
   answer, saves the timer as it stood when you were last seen and closes the
   session. Browsers, the extension and the webhook hear the phase `asking`.
@@ -593,7 +599,17 @@ current setting.
   `/help` draws the larger face.
 - A finished Pomodoro or break flashes the backlight to full three times, swings
   slowly between dim and your brightness for two minutes, then flashes three
-  times once a minute until it is answered.
+  times once a minute until it is answered. `/help` draws it minute by minute.
+- **Flash an unanswered finish every minute from the first** (off by default)
+  drops the second calm minute: the once-a-minute flash starts at one minute
+  instead of two. For when you look away and stay away.
+- **Quiet hours** (off by default; 22:00 to 07:00 when on). Inside these hours
+  an unanswered finish gives its opening three flashes and then stays at the
+  dim level, with no breathing and no once-a-minute flash, so a cube in a
+  shared bedroom or flat does not pulse all night. The finish still waits for
+  you, and the session can still close on its inactive-session time. Quiet
+  hours need the cube's clock: without it they do nothing and the finish flashes
+  as usual. Setting the start and end to the same time switches them off.
 
 ### If starting is the hard part
 
@@ -689,6 +705,36 @@ as for anyone who finds starting hard every day.
   shown on Device, and is replaced by **Regenerate PIN and setup password**
   but not by **New PIN only**.
 
+### Carrying the cube
+
+The cube has no travel mode to remember: it notices it is being carried.
+
+- **In a bag.** After a minute of movement with no session open, the cube
+  counts as carried. A lit clock goes dark, and from then on movement does not
+  light it, a face it lands on starts nothing, and it stops looking for its
+  network. Short pauses on the way, a bus stop or a bench, do not count as
+  arriving. Once it has rested for a minute it is back to normal. The face it
+  is resting on then is where you left it, so turn it to start, as you would
+  from the clock. A touch wakes the glass at any point.
+- **Moving it across the office.** A minute is longer than a walk to another
+  desk, so the cube behaves as it always has: set down, it looks for its
+  network at once, and lifting or turning it wakes the glass.
+- **With a session open.** Carrying does not apply. A running timer pauses when
+  the cube is picked up, as usual. End the session before you pack the cube,
+  or it stays open until its inactivity timeout closes it.
+- **What a commute costs.** Not yet measured on a board. Nearly all the
+  cube's power goes on Wi-Fi, which carries on in a bag. So for a day on the
+  move, switch the radio off from the cube's menu (two taps on **Wi-Fi
+  status**) and switch it back on at your desk. Timers and history carry on
+  either way.
+- **Switching it off.** The board has no power switch. Deep sleep is
+  experimental and off by default, because waking it by touch has not yet been
+  tested on a board. Until it has, the screen going dark is the cube's off,
+  and unplugging the cell is the only true off.
+- **If you would rather it lit up.** Untick **Stay dark while carried** in
+  Settings. Then every lift lights the glass and every set-down can start a
+  turn or a network retry, as on a desk.
+
 ## Life support breaks
 
 Four reminders for the things a focused hour costs. They are notices rather than
@@ -696,13 +742,15 @@ timers: the cube pulses one of them over the running timer — a colour, an icon
 and a name — for ten seconds by default, then hands the glass straight back. A
 touch clears it early. **Show each reminder for** in Settings sets the length,
 3 to 60 seconds; the cube rounds it to whole 2.4-second pulses so it ends on
-the timer's own ground. Long names step down to two rows before anything is
+the timer's own ground. The screen break has its own length, **Show for** on
+its card, also 10 seconds to begin with: set it to 20 to match the 20-20-20 rule
+below. Long names step down to two rows before anything is
 shortened.
 
 | Reminder | Default interval | On the glass |
 | --- | --- | --- |
 | Stretch break | every 30 minutes | a figure reaching up, on orange |
-| Hydration break | every 30 minutes on a new cube (60 on one set up earlier) | a water drop, on blue |
+| Hydration break | every 30 minutes on a new cube (whatever it held, on one set up earlier) | a water drop, on blue |
 | Screen break | every 20 minutes | an eye, on jade |
 | Manual break | none — you set it | a bell, in your colour, under your name |
 
@@ -711,7 +759,14 @@ one upgrading to this firmware: a reminder takes the glass from whatever is on
 it, so it is yours to ask for. First-time setup shows the three with the
 intervals above, each behind its own switch; Settings has them too. The
 intervals follow common workplace advice - move every half hour, the 20-20-20
-rule for eyes, a drink each hour - rather than any fixed standard.
+rule for eyes, a drink every half hour - rather than any fixed standard.
+
+They are **staggered** so two never arrive together: after a session starts,
+the drink waits five minutes longer than its interval the first time and the
+screen break two and a half, so at the *Regular* rhythm the stretch comes at
+30 minutes of work, the screen break at 22½ and the drink at 35, and they stay
+at least two and a half minutes apart from then on. Your manual reminder is not
+moved.
 
 When the screen break comes up, look at something about six metres away for
 twenty seconds: across the room, or out of a window. That is the 20-20-20 rule
@@ -721,7 +776,9 @@ leave the glass before the twenty seconds are up; keep looking anyway.
 - **Settings → Life support breaks** in the browser has the master switch, a
   **reminder rhythm** setting the stretch, water and screen intervals together
   — *Occasional*, *Regular*, *Frequent* — the four reminders' own switches, and
-  the manual one's interval. Each reminder's exact interval is under
+  the manual one's interval. *Regular* is 30, 30 and 20 minutes; a cube that was
+  set to the old *Regular* (a drink each hour) keeps its figures and reads
+  *Custom* until you pick a rhythm again. Each reminder's exact interval is under
   **Advanced** on its card; the manual one's name and colour are there too.
 - **Life support** in the device menu (long-press the glass) toggles the master
   switch alone, and its line reads `Off`, `On, none set`, or `On, 3 reminders`.
@@ -735,13 +792,29 @@ leave the glass before the twenty seconds are up; keep looking anyway.
 - **Every interval counts tracked work, never the clock on the wall.** A paused
   timer, a break, a cube in your hand and time spent at a completion prompt move
   none of the four. Twenty minutes of screen break means twenty minutes of work.
-- Reminders run inside a focus session only, and their clocks start and end with
-  it.
+- Reminders run inside a focus session, and their clocks start and end with it -
+  unless you turn on the option below.
+
+### Outside sessions too
+
+**Remind me outside sessions too** (off by default), with **Working hours**
+(09:00 to 17:30 to begin with), is for the meetings, email and reading you never
+start a session for. When it is on, the same reminders come on the standby
+clock between those times, with no session open, even when the glass has dimmed
+or gone dark: the notice lights it for its display time and then gives it back.
+
+This is the one place the cube counts the clock on the wall rather than tracked
+work, because with no timer running there is no tracked work to count. It still
+writes nothing and touches no total. Outside your working hours the reminders'
+clocks rest at zero, so the first one each day comes a full interval after the
+hours begin. It needs the cube's clock, and it runs every day of the week.
+Starting a session, by a press or a turn, starts the reminders' count again from
+zero.
 
 ### When a reminder is due but the glass is busy
 
-It waits. A notice is only ever raised over a running work timer, a running
-open-ended timer or a running break — never over a completed Pomodoro, a
+It waits. In a session, a notice is only ever raised over a running work timer, a running
+open-ended timer or a running break (outside one, over the standby clock) — never over a completed Pomodoro, a
 hand-over prompt, the break selector, the menu or the clock glance, because each
 of those is either waiting for you or was opened on purpose. As soon as a timer's
 own face is back, the notice arrives.
@@ -749,9 +822,9 @@ own face is back, the notice arrives.
 - A reminder that came due several times while it waited arrives **once**. A long
   spell at a prompt costs that notice its punctuality, never the rhythm of the
   ones after it.
-- Two reminders that fall due together are shown one after the other with a beat
-  of the timer between them. At the default intervals this is routine: all three
-  fall due together every hour of tracked work.
+- Two reminders that do fall due together - intervals you typed yourself, or the
+  manual one - are shown one after the other with a beat of the timer between
+  them.
 - Touching the glass retires a notice early. That touch is deliberately **not** a
   pause, even though a tap on the timer's own face is one.
 - The cube neither dims nor sleeps while a notice is up, exactly as it does not

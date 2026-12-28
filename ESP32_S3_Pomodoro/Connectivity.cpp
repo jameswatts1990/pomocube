@@ -690,7 +690,8 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
   if (backoff_) {
     if (backoffRadioIdle_) {
       const bool settledRetry =
-          settledRetryDue(true, carriedSinceAttempt_, settled_, now - backoffAttemptAt_);
+          settledRetryDue(true, carriedSinceAttempt_, settled_,
+                          now - backoffAttemptAt_, travelling_);
       if (recoveryRetryDue(now - backoffAttemptAt_) || settledRetry) {
         backoffRadioIdle_ = false;
         backoffAttemptAt_ = now;
@@ -822,10 +823,11 @@ void Connectivity::noteJoined() {
   Serial.printf("[network] joined network %u\n", static_cast<unsigned>(slot));
 }
 
-void Connectivity::noteMotion(bool moving, uint32_t now) {
+void Connectivity::noteMotion(bool moving, bool travelling, uint32_t now) {
   (void)now;
   if (moving && backoffRadioIdle_) carriedSinceAttempt_ = true;
   settled_ = !moving;
+  travelling_ = travelling;
 }
 
 void Connectivity::enterBackoffIdle() {
@@ -2783,6 +2785,23 @@ static String durationSelect(const char* label, const char* field,
   return out;
 }
 
+// A time of day, as the browser's own time picker. Its value is always
+// 24-hour "HH:MM" whatever the picker shows, so parseMinuteOfDay() reads it
+// back without knowing the owner's clock format.
+static String timeField(const char* label, const char* field,
+                        uint16_t minute) {
+  char hhmm[6];
+  formatMinuteOfDay(minute, hhmm, sizeof(hhmm));
+  String out = "<label>";
+  out += label;
+  out += "<input type='time' step='60' name='";
+  out += field;
+  out += "' value='";
+  out += hhmm;
+  out += "'></label>";
+  return out;
+}
+
 // A two-way choice stored as 0 or 1. Each option names itself by example -
 // "1:05 pm", "Dec 28" - because the example is what the owner is choosing
 // between; the words alone leave them to work out which one they write.
@@ -4109,6 +4128,21 @@ void Connectivity::handleConfig() {
   body += "'></label>"
           "<p class='muted'>On that Pomodoro the finished face offers <b>Long break</b>; "
           "dots on the glass count the cycle.</p>";
+  // How an unanswered finish asks (A19, A43). Both bend the one curve in
+  // finishCue(); the Help figure draws the same three rows from it.
+  body += "<label><input type='checkbox' name='insistent'";
+  if (c.s19.insistentFinish) body += " checked";
+  body += "> Flash an unanswered finish every minute from the first</label>"
+          "<p class='muted'>Otherwise the glass breathes for two minutes before "
+          "it starts flashing once a minute.</p>";
+  body += "<label><input type='checkbox' name='quietHours'";
+  if (c.s19.quietHoursEnabled) body += " checked";
+  body += "> Quiet hours</label>";
+  body += timeField("Quiet from", "quietStart", c.s19.quietStartMinute);
+  body += timeField("Quiet until", "quietEnd", c.s19.quietEndMinute);
+  body += "<p class='muted'>In these hours an unanswered finish flashes once, "
+          "then stays dim. Needs the cube's clock; the same time twice means "
+          "never.</p>";
   static const uint16_t SWITCH_VALUES[] = {0, 10, 30, SWITCH_WAIT_NEVER};
   static const char* const SWITCH_NAMES[] = {"After the usual few seconds",
                                              "After 10 seconds", "After 30 seconds",
@@ -4117,12 +4151,17 @@ void Connectivity::handleConfig() {
                          "switchWait", c.switchWaitSeconds, SWITCH_VALUES,
                          SWITCH_NAMES, 4, "seconds");
   body += "<p class='muted'>The glass counts down with <b>Keep</b> beside it.</p>";
-  static const uint16_t GUARD_VALUES[] = {0, 30, 60, 90, 120, 240};
-  static const char* const GUARD_NAMES[] = {"Never", "30 minutes", "1 hour",
-                                            "90 minutes", "2 hours", "4 hours"};
+  // 30 and 45 for anyone who walks away often (A22); both sit inside
+  // heldIdleGuardMinutes(), so the save path keeps them as chosen.
+  static const uint16_t GUARD_VALUES[] = {0, 30, 45, 60, 90, 120, 240};
+  static const char* const GUARD_NAMES[] = {"Never", "30 minutes", "45 minutes",
+                                            "1 hour", "90 minutes", "2 hours",
+                                            "4 hours"};
   body += durationSelect("Ask whether an open timer is still in use after", "idleGuard",
-                         c.idleGuardMinutes, GUARD_VALUES, GUARD_NAMES, 6, "minutes");
-  body += "<p class='muted'>For timers with no end, after no touch or movement. "
+                         c.idleGuardMinutes, GUARD_VALUES, GUARD_NAMES, 7, "minutes");
+  body += "<p class='muted'>So a timer left running when you walk away does not "
+          "count the time you were gone. For timers with no end, after no touch "
+          "or movement. "
           "<b>Yes</b> keeps it all; <b>End</b>, or no answer in ten minutes, saves it "
           "as it stood when you were last seen.</p>";
   static const uint16_t HYPER_VALUES[] = {0, 60, 90, 120, 180};
@@ -4187,6 +4226,14 @@ void Connectivity::handleConfig() {
   tail += "> Enable experimental touch-wake deep sleep</label>"
           "<p class='muted'>Takes the cube off the network: this app stops "
           "answering until someone taps the glass.</p>";
+  // On by default, and only ever darkens a screen nobody is reading; the box
+  // exists for the owner whose cube rides on a moving desk or a lap.
+  tail += "<label><input type='checkbox' name='travelQuiet'";
+  if (c.s19.travelQuiet) tail += " checked";
+  tail += "> Stay dark while carried</label>"
+          "<p class='muted'>After a minute of movement with no session open, "
+          "the glass stays off and the cube stops looking for its network "
+          "until it has rested a minute. A touch still wakes it.</p>";
   static const uint16_t LEVEL_VALUES[] = {TIMER_LEVEL_DIM, TIMER_LEVEL_QUARTER,
                                           TIMER_LEVEL_HALF, TIMER_LEVEL_FULL};
   static const char* const LEVEL_NAMES[] = {"Dims to the timer level below",
@@ -4334,7 +4381,8 @@ String Connectivity::lifeSupportPanel() const {
       "<section><h2>Life support breaks</h2>"
       "<p class='muted'>A pulse of colour with an icon and a name, shown over "
       "a running timer. They never pause or end it and are not recorded. "
-      "Intervals count tracked work, not the wall clock.</p>"
+      "Intervals count tracked work, not the wall clock, unless you ask for "
+      "them outside sessions below.</p>"
       "<label><input type='checkbox' name='lifeSupport'";
   out += c.lifeSupportEnabled ? " checked" : "";
   out +=
@@ -4352,7 +4400,19 @@ String Connectivity::lifeSupportPanel() const {
   out += String(LIFE_SHOW_MIN_SECONDS);
   out += " to ";
   out += String(LIFE_SHOW_MAX_SECONDS);
-  out += ". A touch clears one early.</p>";
+  out += ". A touch clears one early. The screen break has its own, on its "
+         "card.</p>";
+
+  // A63: the one mode that counts the wall clock. Opt-in, and bounded by the
+  // owner's working hours, which need the cube's clock to mean anything.
+  out += "<label><input type='checkbox' name='remindOutside'";
+  if (c.s19.remindOutsideSessions) out += " checked";
+  out += "> Remind me outside sessions too</label>";
+  out += timeField("Working hours from", "workStart", c.s19.workdayStartMinute);
+  out += timeField("Working hours until", "workEnd", c.s19.workdayEndMinute);
+  out += "<p class='muted'>On the standby clock, in these hours, counting the "
+         "wall clock rather than tracked work, even with the glass dark. Every "
+         "day; needs the cube's clock.</p>";
 
   // The three product reminders as one rhythm. Their intervals were three
   // spinners an owner had to set against each other to get a day that made
@@ -4423,6 +4483,17 @@ String Connectivity::lifeSupportPanel() const {
       out += "<p class='muted'>1 to " + String(LIFE_SUPPORT_MAX_MINUTES) + ".</p>";
       out += "</details>";
     }
+    if (kind == LifeSupportKind::Screen) {
+      out += "<label>Show for (seconds)<input type='number' min='";
+      out += String(LIFE_SHOW_MIN_SECONDS);
+      out += "' max='";
+      out += String(LIFE_SHOW_MAX_SECONDS);
+      out += "' step='1' name='screenShow'";
+      out += aria;
+      out += "display time in seconds' value='";
+      out += String(c.s19.screenBreakShowSeconds);
+      out += "'></label><p class='muted'>20 suits the 20-20-20 rule.</p>";
+    }
     out += "</section>";
   }
   out += "</div></section>";
@@ -4490,6 +4561,7 @@ void Connectivity::handleSaveConfig() {
         max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800);
   }
   c.deepSleepEnabled = server_.hasArg("deepSleep");
+  c.s19.travelQuiet = server_.hasArg("travelQuiet");
   c.turnStartsSession = server_.hasArg("turnStarts");
   // The level replaces the old keep-bright box; validate() keeps that field
   // in step with it.
@@ -4524,6 +4596,22 @@ void Connectivity::handleSaveConfig() {
   c.lifeSupportShowSeconds =
       boundedArg(server_, "lifeShow", c.lifeSupportShowSeconds,
                  LIFE_SHOW_MIN_SECONDS, LIFE_SHOW_MAX_SECONDS);
+  c.s19.screenBreakShowSeconds = static_cast<uint16_t>(
+      boundedArg(server_, "screenShow", c.s19.screenBreakShowSeconds,
+                 LIFE_SHOW_MIN_SECONDS, LIFE_SHOW_MAX_SECONDS));
+  // The schema-19 finish and reminder settings. A malformed time leaves the
+  // stored one where it was; validateSchema19() has the last word on save.
+  c.s19.insistentFinish = server_.hasArg("insistent");
+  c.s19.quietHoursEnabled = server_.hasArg("quietHours");
+  c.s19.quietStartMinute = parseMinuteOfDay(server_.arg("quietStart").c_str(),
+                                            c.s19.quietStartMinute);
+  c.s19.quietEndMinute = parseMinuteOfDay(server_.arg("quietEnd").c_str(),
+                                          c.s19.quietEndMinute);
+  c.s19.remindOutsideSessions = server_.hasArg("remindOutside");
+  c.s19.workdayStartMinute = parseMinuteOfDay(server_.arg("workStart").c_str(),
+                                              c.s19.workdayStartMinute);
+  c.s19.workdayEndMinute = parseMinuteOfDay(server_.arg("workEnd").c_str(),
+                                            c.s19.workdayEndMinute);
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     const String n = String(i);
     c.lifeSupport[i].enabled = server_.hasArg("life" + n);
@@ -6450,6 +6538,92 @@ String Connectivity::helpLifeSupport() const {
   return out + "</div>";
 }
 
+// Three rows of five minutes. Each cell asks finishCue() what that minute of
+// waiting does and draws its answer: a bell as three tall strokes, the calm
+// breath as a wave, a dim hold as a low line. Minute zero opens on the bell in
+// every row, as completionBellBacklight() does, quiet hours included. The rows
+// are fed a window that is in force and one with no clock, rather than the
+// owner's own hours, so the picture is the rule and not today's time.
+String Connectivity::helpFinishCurve() const {
+  const String accent = sideAccent(1);
+  static const char* const ROWS[] = {"Usual", "Insistent", "Quiet hours"};
+  constexpr uint8_t MINUTES = 5;
+  constexpr int CELL = 56, LEFT = 96, TOP = 14, PITCH = 34;
+  String out = "<svg viewBox='0 0 ";
+  out += String(LEFT + CELL * MINUTES + 8);
+  out += " 128' width='100%' style='max-width:400px;height:auto' role='img' "
+         "aria-label='An unanswered finish minute by minute: usually calm for "
+         "two minutes, then a flash each minute; insistent, a flash from the "
+         "first minute; in quiet hours, one flash and then dim.'>";
+  for (uint8_t row = 0; row < 3; ++row) {
+    const bool insistent = row == 1;
+    const bool quiet = row == 2;
+    const int y = TOP + row * PITCH;
+    out += "<text x='0' y='";
+    out += String(y + 15);
+    out += "' font-size='12' font-weight='700' fill='currentColor'>";
+    out += ROWS[row];
+    out += "</text>";
+    for (uint8_t m = 0; m < MINUTES; ++m) {
+      const int x = LEFT + m * CELL;
+      // A quiet window in force: the whole day, read at midnight.
+      const FinishCue cue = finishCue(
+          static_cast<uint32_t>(m) * 60000UL + COMPLETION_BELL_MS, insistent,
+          quiet, 0, MINUTES_PER_DAY - 1, quiet ? 0 : MINUTE_OF_DAY_UNKNOWN);
+      const bool bell = m == 0 || cue == FinishCue::Pulse;
+      int from = x + 2;
+      if (bell) {
+        for (uint8_t b = 0; b < COMPLETION_PULSES; ++b) {
+          out += "<rect x='";
+          out += String(x + 2 + b * 7);
+          out += "' y='";
+          out += String(y + 2);
+          out += "' width='4' height='18' rx='2' fill='";
+          out += accent;
+          out += "'/>";
+        }
+        from = x + 2 + COMPLETION_PULSES * 7;
+      }
+      const int to = x + CELL - 4;
+      if (cue == FinishCue::Rest) {
+        // The breath: a swing between low and the owner's level.
+        out += "<path d='M";
+        out += String(from);
+        out += " 0";
+        for (int px = from; px + 8 <= to; px += 8) {
+          out += " q4 -7 8 0";
+        }
+        out += "' transform='translate(0 ";
+        out += String(y + 16);
+        out += ")' fill='none' stroke='currentColor' stroke-width='2' "
+               "opacity='.7'/>";
+      } else {
+        out += "<line x1='";
+        out += String(from);
+        out += "' x2='";
+        out += String(to);
+        out += "' y1='";
+        out += String(cue == FinishCue::Dim ? y + 19 : y + 9);
+        out += "' y2='";
+        out += String(cue == FinishCue::Dim ? y + 19 : y + 9);
+        out += "' stroke='currentColor' stroke-width='2' opacity='";
+        out += cue == FinishCue::Dim ? ".35" : ".7";
+        out += "'/>";
+      }
+    }
+  }
+  for (uint8_t m = 0; m < MINUTES; ++m) {
+    out += "<text x='";
+    out += String(LEFT + m * CELL + 2);
+    out += "' y='124' font-size='11' fill='currentColor' opacity='.7'>";
+    out += String(m);
+    out += m == 0 ? " min" : "";
+    out += "</text>";
+  }
+  out += "</svg>";
+  return out;
+}
+
 void Connectivity::handleHelp() {
   if (!authenticated()) return requireLogin();
   const DeviceConfig& c = config_->data();
@@ -6553,7 +6727,8 @@ void Connectivity::handleHelp() {
   // The second half, for the same reason /config has one - this was the other
   // page that arrived as a bare footer timestamp. See sendSplitPage().
   String tail;
-  tail.reserve(9000);
+  // Grown by the finish figure and the reminder lines beside it (B8).
+  tail.reserve(14000);
   // A question per row, the answer one tap down. These were eleven, then six,
   // then nine cards of equal height in three grids, and the longest answer set
   // the height of its whole row: the page was mostly gaps, and an owner looking
@@ -6598,8 +6773,10 @@ void Connectivity::handleHelp() {
           "the break.";
   faqEnd();
   faq("", "What happens when a timer finishes?");
-  tail += "The glass flashes three times, then breathes for two minutes. If nobody "
-          "answers, it rests and flashes once a minute.";
+  tail += "The glass flashes three times, then breathes for ";
+  tail += c.s19.insistentFinish ? "a minute" : "two minutes";
+  tail += ". If nobody answers, it rests and flashes once a minute. See <a "
+          "href='#finish'>An unanswered finish</a> below.";
   faqEnd();
   {
     String q = "Turn to start";
@@ -6712,6 +6889,24 @@ void Connectivity::handleHelp() {
             "else.";
     faqEnd();
   }
+  // Travel quiet (A49): the thresholds are TRAVEL_AFTER_MS and TRAVEL_REST_MS,
+  // both a minute, and the answer names the owner's current choice.
+  faq("", "What does the cube do in a bag?");
+  if (c.s19.travelQuiet) {
+    tail += "After a minute of movement with no session open it counts as "
+            "carried: the glass goes dark and stays dark, turning it starts "
+            "nothing, and it stops looking for its network. All three come back "
+            "once it has rested a minute. A touch still wakes the glass. Switch "
+            "it off under <b>Stay dark while carried</b> in "
+            "<a href='/config'>Settings</a>.";
+  } else {
+    tail += "<b>Stay dark while carried</b> is off in "
+            "<a href='/config'>Settings</a>, so every lift lights the glass and "
+            "every set-down can start a turn or a network retry, as on a desk.";
+  }
+  tail += " For a day on the move, tap <b>Wi-Fi status</b> in the menu twice to "
+          "switch the radio off.";
+  faqEnd();
   faq("", "What does the battery mark mean?");
   tail += "Below 20% a small battery appears beside the connection mark at the "
           "top of the standby face, and a running timer reads <b>Battery "
@@ -6739,7 +6934,8 @@ void Connectivity::handleHelp() {
   faq("", "What happens when Wi-Fi drops?");
   tail += "The setup network comes up for ten minutes so a phone can fix things. "
           "Then the radio rests and the cube retries every fifteen minutes, and "
-          "at once after it has been moved. Tap <b>Wi-Fi status</b> in the menu "
+          "at once when it is moved and set down - after a journey, once it "
+          "has rested a minute. Tap <b>Wi-Fi status</b> in the menu "
           "to try now.";
   faqEnd();
   faq("", "Can I save more than one network?");
@@ -6821,6 +7017,61 @@ void Connectivity::handleHelp() {
           "recorded. A touch clears one early. Switch them on in <a "
           "href='/config'>Settings</a>.</p>";
   tail += helpLifeSupport();
+  {
+    // The two settings beside the shared display time, said where an owner
+    // reading about reminders will look for them.
+    tail += "<p class='muted'>The screen break stands for its own ";
+    tail += String(c.s19.screenBreakShowSeconds);
+    tail += " seconds; 20 suits the 20-20-20 rule, looking about six metres "
+            "away for twenty seconds. The three are staggered so two never "
+            "arrive together.</p>";
+    // In the owner's clock format (B7); the form's own fields stay 24-hour.
+    const uint8_t fmt = timeLocaleOf(c.s19).clockFormat;
+    char from[12];
+    char until[12];
+    formatClock(c.s19.workdayStartMinute / 60, c.s19.workdayStartMinute % 60,
+                fmt, from, sizeof(from));
+    formatClock(c.s19.workdayEndMinute / 60, c.s19.workdayEndMinute % 60, fmt,
+                until, sizeof(until));
+    tail += "<p class='muted'><b>Outside sessions";
+    tail += onOff(c.s19.remindOutsideSessions);
+    tail += ".</b> When on, the same reminders come on the standby clock between ";
+    tail += from;
+    tail += " and ";
+    tail += until;
+    tail += ", counting the wall clock instead of tracked work - even with the "
+            "glass dimmed or dark, which they light for their display time. A "
+            "session started meanwhile starts their count again.</p>";
+  }
+
+  // ------------------------------------------------------ an unanswered finish
+  // Quiet hours and the insistent finish, drawn from finishCue().
+  tail += "<h2 id='finish'>An unanswered finish</h2><p class='muted'>Pomodoro "
+          "complete and Break over wait for you. They flash three times, breathe "
+          "while you might still be there, then flash once a minute.</p>";
+  tail += helpFinishCurve();
+  {
+    const uint8_t fmt = timeLocaleOf(c.s19).clockFormat;
+    char from[12];
+    char until[12];
+    formatClock(c.s19.quietStartMinute / 60, c.s19.quietStartMinute % 60, fmt,
+                from, sizeof(from));
+    formatClock(c.s19.quietEndMinute / 60, c.s19.quietEndMinute % 60, fmt,
+                until, sizeof(until));
+    tail += "<p class='muted'><b>Insistent finish";
+    tail += onOff(c.s19.insistentFinish);
+    tail += ".</b> Flashes from the first minute instead of after two calm "
+            "ones. <b>Quiet hours";
+    tail += onOff(c.s19.quietHoursEnabled);
+    tail += "</b> (";
+    tail += from;
+    tail += " to ";
+    tail += until;
+    tail += "). The opening flash still comes, then the glass stays dim; an "
+            "unanswered finish can be closed by the inactive-session time as "
+            "usual. Without the cube's clock, quiet hours do nothing. Both are "
+            "in <a href='/config'>Settings</a>.</p>";
+  }
 
   // --------------------------------------------------------------- focus link
   // Nothing on the cube advertises it, so Help names it - and sends the owner

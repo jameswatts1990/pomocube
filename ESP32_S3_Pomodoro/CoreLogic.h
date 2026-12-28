@@ -129,21 +129,100 @@ constexpr uint8_t completionBellBacklight(uint32_t sinceRungMs, uint8_t active) 
 // active level while the finish is fresh, and the dim level once it has
 // waited long enough to dim (AWAITING_DIM_MS), so a finish nobody has come
 // back to stops holding the backlight at full between rings.
+// ---------------------------------------------------------------------------
+// Pulse, dim or rest: what an unanswered finish does at a given minute
+// ---------------------------------------------------------------------------
+// Two owner settings bend the curve above, and they are decided here, in one
+// place, so the glass and the Help figure cannot disagree about them.
+//
+// Insistent finish (A19). The once-a-minute bell from the first minute rather
+// than after two calm ones, for an owner who looks away and stays away. The
+// calm minute that remains is the one in which a press of Keep or a glance
+// back is likeliest; ringing inside it would be ringing at someone already
+// there.
+//
+// Quiet hours (A43). Inside the owner's window an unanswered finish holds the
+// dim level instead of breathing and ringing, because a cube that pulses all
+// night in a shared room gets switched off for good. The opening bell still
+// rings: it is the finish itself, three seconds long, and whoever set a timer
+// at eleven at night is usually there to see it end. A window needs a clock to
+// mean anything, so without a valid one quiet hours do nothing at all and the
+// finish behaves as it always has - never the other way round, which would
+// silence a daytime finish on a cube that has lost its time.
+//
+// Rest is the calm stretch (the breath), Pulse the stretch that rings once a
+// minute, Dim the quiet-hours hold. The minute of day is local, or
+// MINUTE_OF_DAY_UNKNOWN when the cube has no clock.
+enum class FinishCue : uint8_t { Rest, Pulse, Dim };
+
+constexpr int16_t MINUTE_OF_DAY_UNKNOWN = -1;
+constexpr uint32_t COMPLETION_CALM_INSISTENT_MS = 60000UL;
+
+// A daily window of [start, end) in minutes since local midnight. An end
+// earlier than the start runs across midnight, which is the usual shape of
+// quiet hours. Equal ends are an empty window rather than the whole day: an
+// owner who has set both to the same minute has not described any hours.
+constexpr bool withinDailyWindow(uint16_t minute, uint16_t start,
+                                 uint16_t end) {
+  return start == end  ? false
+         : start < end ? (minute >= start && minute < end)
+                       : (minute >= start || minute < end);
+}
+
+// A window that is switched on, read against a clock that is valid. Both the
+// quiet hours and the working hours of a reminder outside a session ask this.
+constexpr bool dailyWindowNow(bool enabled, uint16_t start, uint16_t end,
+                              int16_t minuteOfDay) {
+  return enabled && minuteOfDay >= 0 &&
+         minuteOfDay < static_cast<int16_t>(24 * 60) &&
+         withinDailyWindow(static_cast<uint16_t>(minuteOfDay), start, end);
+}
+
+constexpr uint32_t finishCalmMs(bool insistent) {
+  return insistent ? COMPLETION_CALM_INSISTENT_MS : COMPLETION_CALM_MS;
+}
+
+constexpr FinishCue finishCue(uint32_t sinceAnsweredMs, bool insistent,
+                              bool quietEnabled, uint16_t quietStart,
+                              uint16_t quietEnd, int16_t minuteOfDay) {
+  return dailyWindowNow(quietEnabled, quietStart, quietEnd, minuteOfDay)
+             ? FinishCue::Dim
+         : sinceAnsweredMs < finishCalmMs(insistent) ? FinishCue::Rest
+                                                     : FinishCue::Pulse;
+}
+
+// The backlight for that cue. dim is the level a quiet-hours finish holds:
+// the timer's own dim level, which is the level the rest of the cube already
+// uses for a face someone may read across a dark room.
+constexpr uint8_t finishBacklight(uint32_t sinceBellMs,
+                                  uint32_t sinceAnsweredMs, FinishCue cue,
+                                  bool insistent, uint8_t active, uint8_t rest,
+                                  uint8_t dim) {
+  return sinceBellMs < COMPLETION_BELL_MS
+             ? completionBellBacklight(sinceBellMs, active)
+         : cue == FinishCue::Dim ? (dim < active ? dim : active)
+         : cue == FinishCue::Rest
+             ? (sinceAnsweredMs % COMPLETION_BREATH_MS <
+                        COMPLETION_BREATH_HIGH_MS
+                    ? active
+                    : completionLowBacklight(active))
+         : (sinceAnsweredMs - finishCalmMs(insistent)) %
+                       COMPLETION_FLASH_PERIOD_MS <
+                   COMPLETION_BELL_MS
+             ? completionBellBacklight((sinceAnsweredMs -
+                                        finishCalmMs(insistent)) %
+                                           COMPLETION_FLASH_PERIOD_MS,
+                                       active)
+             : rest;
+}
+
 constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
                                       uint32_t sinceAnsweredMs,
                                       uint8_t active, uint8_t rest) {
-  if (sinceBellMs < COMPLETION_BELL_MS) {
-    return completionBellBacklight(sinceBellMs, active);
-  }
-  if (sinceAnsweredMs < COMPLETION_CALM_MS) {
-    return sinceAnsweredMs % COMPLETION_BREATH_MS < COMPLETION_BREATH_HIGH_MS
-               ? active
-               : completionLowBacklight(active);
-  }
-  const uint32_t rung =
-      (sinceAnsweredMs - COMPLETION_CALM_MS) % COMPLETION_FLASH_PERIOD_MS;
-  return rung < COMPLETION_BELL_MS ? completionBellBacklight(rung, active)
-                                   : rest;
+  return finishBacklight(
+      sinceBellMs, sinceAnsweredMs,
+      finishCue(sinceAnsweredMs, false, false, 0, 0, MINUTE_OF_DAY_UNKNOWN),
+      false, active, rest, rest);
 }
 
 constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
@@ -187,9 +266,9 @@ constexpr uint32_t extensionTargetMs() {
 //
 // The declaration order below is the order everything uses - the stored array,
 // the browser's form, and the order two reminders falling due on the same pass
-// are shown in. With the default intervals that collision is routine rather
-// than exotic: a stretch at thirty minutes and a screen break at twenty coincide
-// every hour of tracked work, and the hourly drink falls due with them.
+// are shown in. The named rhythms are staggered so that collision does not
+// happen (LIFE_SUPPORT_STAGGER_MS below), but intervals the owner typed can
+// still meet, and the manual reminder is never staggered.
 enum class LifeSupportKind : uint8_t { Stretch, Hydration, Screen, Manual };
 constexpr uint8_t LIFE_SUPPORT_KINDS = 4;
 // No kind is due. Kept as a value rather than a separate flag so the "which one
@@ -208,7 +287,9 @@ constexpr uint8_t lifeSupportIndex(LifeSupportKind kind) {
 //
 // The three are the common workplace advice rather than a standard - the UK's
 // display screen rules ask for short, frequent breaks without fixing a number:
-// move every half hour, the 20-20-20 rule for eyes, a drink each hour.
+// move every half hour, the 20-20-20 rule for eyes, a drink each hour. This
+// table is what the schema-11 migration fills and must not move; a new cube's
+// drink is HYDRATION_FIRST_BOOT_MINUTES, half an hour, which is Regular.
 constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {30, 60,
                                                                       20, 0};
 constexpr uint16_t LIFE_SUPPORT_MAX_MINUTES = 240;
@@ -261,6 +342,51 @@ constexpr uint8_t firstDueLifeSupport(const bool* due) {
   return LIFE_SUPPORT_NONE;
 }
 
+// The stagger (A62). Intervals of 30, 30 and 20 minutes - the rhythm a new
+// cube ships with - share their multiples, so counted from the same zero the
+// three would fall due together every hour, and two of them every half hour.
+// No choice of round intervals avoids that for long, so instead each clock
+// starts a fixed lag behind the stretch's after every reset: the drink five
+// minutes behind, the screen break two and a half. A clock restarts when its
+// reminder comes due (advanceLifeSupport), and every clock advances on the
+// same tracked time, so the lag is a phase that holds for the whole session
+// rather than only for the first round.
+//
+// The figures were searched for, not picked: they are the smallest lags that
+// keep every pair of the three named rhythms at least two and a half minutes
+// apart for eight hours of work, which the host test checks. With the
+// Frequent rhythm's 15 and 20 minutes no lag does better than that. The cost
+// is that a drink falls due at 35 minutes of work rather than 30, once per
+// session. The manual reminder is the owner's and is not moved.
+constexpr uint32_t LIFE_SUPPORT_STAGGER_MS[LIFE_SUPPORT_KINDS] = {
+    0UL, 5UL * 60000UL, 150000UL, 0UL};
+constexpr uint32_t LIFE_SUPPORT_MIN_SEPARATION_MS = 150000UL;
+
+constexpr uint32_t lifeSupportStaggerMs(uint8_t index) {
+  return index < LIFE_SUPPORT_KINDS ? LIFE_SUPPORT_STAGGER_MS[index] : 0;
+}
+
+// Reminders outside a session (A63, the owner's decision D4). Opt-in, and the
+// one place the product counts wall time rather than tracked work: the
+// meetings and email an owner never starts a session for are exactly the hours
+// a stretch and a drink go missing, and with no timer there is no tracked work
+// to count. So the clocks advance on the loop's own time, but only on the
+// standby clock, only with no session open, and only inside the owner's
+// working hours - which need a valid clock, so a cube that has lost its time
+// counts nothing rather than reminding at three in the morning.
+constexpr bool remindersCountOutside(bool optedIn, bool sessionOpen,
+                                     bool onStandby, uint16_t workdayStart,
+                                     uint16_t workdayEnd,
+                                     int16_t minuteOfDay) {
+  return optedIn && !sessionOpen && onStandby &&
+         dailyWindowNow(true, workdayStart, workdayEnd, minuteOfDay);
+}
+
+// How much of a tick reaches a clock once its lag is paid off.
+constexpr uint32_t lifeSupportPastLag(uint32_t lagMs, uint32_t deltaMs) {
+  return deltaMs > lagMs ? deltaMs - lagMs : 0;
+}
+
 // ---------------------------------------------------------------------------
 // The pulse
 // ---------------------------------------------------------------------------
@@ -309,6 +435,16 @@ constexpr uint32_t lifeSupportShowMs(uint32_t seconds) {
                                                           : seconds;
   const uint32_t pulses = (held * 1000UL + LIFE_PULSE_MS / 2) / LIFE_PULSE_MS;
   return (pulses < 1 ? 1 : pulses) * LIFE_PULSE_MS;
+}
+
+// Which display time a notice stands for. The screen break has its own, so
+// that twenty seconds of looking away can be twenty seconds without holding a
+// drink or a stretch on the glass as long; the others share the owner's one.
+constexpr uint32_t lifeSupportShowSecondsFor(uint8_t index,
+                                             uint32_t sharedSeconds,
+                                             uint32_t screenSeconds) {
+  return index == static_cast<uint8_t>(LifeSupportKind::Screen) ? screenSeconds
+                                                                : sharedSeconds;
 }
 
 // The ground that step paints: ink at step 0, the colour itself at the top.
@@ -708,6 +844,44 @@ struct Schema19Settings {
 
 constexpr bool validMinuteOfDay(uint16_t minute) {
   return minute < MINUTES_PER_DAY;
+}
+
+// A time of day as an <input type='time'> posts it, "HH:MM" (seconds, if a
+// browser adds them, are ignored), to minutes since midnight. That field's
+// value is always 24-hour whatever the browser shows, so this never reads a
+// 12-hour clock. Anything else - empty, out of range, stray text - answers
+// fallback, so a malformed post leaves the stored time where it was.
+inline uint16_t parseMinuteOfDay(const char* text, uint16_t fallback) {
+  if (!text) return fallback;
+  const char* p = text;
+  int fields[2] = {0, 0};
+  for (int f = 0; f < 2; ++f) {
+    if (*p < '0' || *p > '9') return fallback;
+    int value = 0;
+    int digits = 0;
+    while (*p >= '0' && *p <= '9' && digits < 3) {
+      value = value * 10 + (*p - '0');
+      ++p;
+      ++digits;
+    }
+    if (digits != 2) return fallback;
+    fields[f] = value;
+    if (f == 0) {
+      if (*p != ':') return fallback;
+      ++p;
+    }
+  }
+  if (*p != '\0' && *p != ':') return fallback;
+  if (fields[0] > 23 || fields[1] > 59) return fallback;
+  return static_cast<uint16_t>(fields[0] * 60 + fields[1]);
+}
+
+// The other direction, for the field's value attribute: always "HH:MM".
+inline void formatMinuteOfDay(uint16_t minute, char* out, size_t size) {
+  if (!out || size == 0) return;
+  const uint16_t held = minute < MINUTES_PER_DAY ? minute : 0;
+  snprintf(out, size, "%02u:%02u", static_cast<unsigned>(held / 60),
+           static_cast<unsigned>(held % 60));
 }
 
 constexpr uint16_t heldIdleGuardMinutes(uint16_t minutes) {
@@ -3141,7 +3315,11 @@ constexpr uint8_t REMINDER_CADENCE_COUNT = 3;
 
 constexpr ReminderCadence REMINDER_CADENCES[REMINDER_CADENCE_COUNT] = {
     {"Occasional", "Fewer interruptions.", {60, 90, 30}},
-    {"Regular", "Move every 30 minutes, eyes every 20, a drink each hour.", {30, 60, 20}},
+    // The shipped default: a new cube's intervals (HYDRATION_FIRST_BOOT_MINUTES
+    // moved the drink from an hour to half an hour). An owner still on the old
+    // Regular of 30, 60 and 20 keeps those figures and reads as Custom until a
+    // rhythm is picked; no migration moves an interval the owner holds.
+    {"Regular", "Move and drink every 30 minutes, eyes every 20. Never two at once.", {30, 30, 20}},
     {"Frequent", "More often, for long desk days.", {20, 30, 15}},
 };
 
@@ -4196,9 +4374,68 @@ constexpr bool noKnownNetworkHere(uint8_t stagesNotFound, uint8_t stages) {
 // not keep its radio cycling.
 constexpr uint32_t SETTLED_RETRY_GAP_MS = 60000UL;
 
+// A cube still travelling (travelStep() below) has not been set down on a new
+// desk, however still it is for the moment: a bus at a stop is not an arrival.
+// The retry waits for the travel to end, which is a minute of rest.
 constexpr bool settledRetryDue(bool backoffRadioIdle, bool carried, bool settled,
-                               uint32_t sinceAttempt) {
-  return backoffRadioIdle && carried && settled && sinceAttempt >= SETTLED_RETRY_GAP_MS;
+                               uint32_t sinceAttempt, bool travelling) {
+  return backoffRadioIdle && carried && settled && !travelling &&
+         sinceAttempt >= SETTLED_RETRY_GAP_MS;
+}
+
+// Travel quiet (A49). A cube in a bag is handled for the length of a commute,
+// and every rule that reads movement as a hand - motion wake, the settled
+// network retry, turn-to-start - reads the bag as a hand over and over. So
+// when movement has gone on for more than a minute with no session open, the
+// cube is travelling: nothing it feels lights the glass, starts a session or
+// sends the radio looking for a network, until it has rested for a minute.
+//
+// It is a condition those rules consult, not a state of the machine: what is
+// on the glass is still standby or screen off, and a touch is still a person.
+//
+// "More than a minute" has to survive the gaps in a gyro reading of a walk -
+// a step's dead point, a pause at a kerb - so a stillness shorter than
+// TRAVEL_GAP_MS does not break the run. It has to NOT survive the gaps in a
+// fidget: a cube picked up every twenty seconds on one desk rests fifteen
+// seconds between handlings, and that is a desk, not a journey. Once
+// travelling, only TRAVEL_REST_MS of stillness ends it, so a bus stop or a
+// bag set on a station bench for half a minute is still the journey.
+//
+// The three figures are first estimates, to be tuned against a real commute on
+// a board (HARDWARE_TEST_PLAN, travel quiet). The gyro threshold behind
+// "moving" is BoardHardware's 80 dps, which a bag on a lap may not reach.
+constexpr uint32_t TRAVEL_AFTER_MS = 60000UL;
+constexpr uint32_t TRAVEL_GAP_MS = 15000UL;
+constexpr uint32_t TRAVEL_REST_MS = 60000UL;
+
+struct TravelState {
+  bool travelling;
+  bool inRun;            // a run of movement, gaps under TRAVEL_GAP_MS bridged
+  uint32_t runStartedAt;
+  uint32_t lastMovedAt;
+};
+
+constexpr TravelState TRAVEL_IDLE = {false, false, 0, 0};
+
+// One pass. Off, without a sensor (moving reads true for ever there), or with a
+// session open, nothing is tracked: a session's own movement rules are the
+// ones that apply, and a run does not carry across one. Rollover-safe: every
+// comparison is an unsigned difference.
+constexpr TravelState travelStep(TravelState s, bool enabled,
+                                 bool sensorAvailable, bool sessionOpen,
+                                 bool moving, uint32_t now) {
+  if (!enabled || !sensorAvailable || sessionOpen) return TRAVEL_IDLE;
+  if (moving) {
+    const bool fresh = !s.inRun || now - s.lastMovedAt >= TRAVEL_GAP_MS;
+    const uint32_t start = fresh ? now : s.runStartedAt;
+    return TravelState{s.travelling || now - start >= TRAVEL_AFTER_MS, true,
+                       start, now};
+  }
+  if (s.travelling) {
+    return now - s.lastMovedAt >= TRAVEL_REST_MS ? TRAVEL_IDLE : s;
+  }
+  if (s.inRun && now - s.lastMovedAt >= TRAVEL_GAP_MS) return TRAVEL_IDLE;
+  return s;
 }
 
 // Why the station last lost or failed to reach its network, from the reason
