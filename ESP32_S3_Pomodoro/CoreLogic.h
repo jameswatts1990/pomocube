@@ -2833,9 +2833,13 @@ inline void fixed4Text(uint64_t seconds, uint32_t unitSeconds, char* out,
 inline void utcOffsetText(int32_t minutes, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
   const char sign = minutes < 0 ? '-' : '+';
-  const int32_t magnitude = minutes < 0 ? -minutes : minutes;
-  snprintf(out, size, "%c%02ld:%02ld", sign, static_cast<long>(magnitude / 60),
-           static_cast<long>(magnitude % 60));
+  // Real offsets stay within a day. The clamp holds a corrupt record's figure
+  // to two hour digits, which also lets GCC prove the text fits the caller's
+  // 12-byte buffer (-Wformat-truncation), and keeps INT32_MIN from overflowing
+  // on negation.
+  const int64_t wide = minutes < 0 ? -static_cast<int64_t>(minutes) : minutes;
+  const unsigned magnitude = static_cast<unsigned>(wide > 5999 ? 5999 : wide);
+  snprintf(out, size, "%c%02u:%02u", sign, magnitude / 60u, magnitude % 60u);
 }
 
 // localCivilSeconds is the local wall clock read as if it were UTC (days from

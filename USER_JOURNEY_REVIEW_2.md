@@ -1086,11 +1086,12 @@ owner's request (batch K compiles this round), and not run on a board.
   and results template need the new version.
 
 **Next, in order.**
-1. Flash the release to a board and work through `HARDWARE_TEST_PLAN.md`,
-   which gathers the five batches' "needs a board" lists, the "Needs a
-   physical board" section and the README's hardware checks into one ordered
+1. **The board test.** Flash 0.13.0 (`main`, compiled clean; see "Release
+   0.13.0" below) to a board and work through `HARDWARE_TEST_PLAN.md`, which
+   gathers batches A to J's "needs a board" lists, the "Needs a physical
+   board" section and the README's hardware checks into one ordered
    checklist with a results template. First the SNTP callback and the heap
-   with the longer help page.
+   with the longer help page; batch I adds 3.1a and the new column in 1.4.
 2. ~~Settle the USB mode flag against the schematic.~~ Done in batch J: the
    flag has no effect on this board and stays `hwcdc`.
 3. Left over: the daily index (item 14, after the scan has been timed on a
@@ -1159,6 +1160,32 @@ below rather than a reading of the drawing.
   3.1, 3.11), `web/flash/index.html` (port copy), `verify.yml` (comment).
 - *For batch K.* Batch I also edits `HARDWARE_TEST_PLAN.md` near 3.1 and the
   README's time section; expect small conflicts there and keep both.
+
+**Release 0.13.0 (batch K).** `main` carries 0.12.0, batch I
+(`claude/silly-cohen-e657e0`) and batch J (`claude/reverent-mendel-f43402`),
+both merged without conflicts, then `main`'s licence, installer address and
+tracked guides. Version 0.13.0 rather than 0.12.1 because history records
+move to format 4; settings stay on schema 17. `RELEASE_NOTES.md`, the
+installer page and manifest, and `HARDWARE_TEST_PLAN.md` (title, 1.1, the
+results template) moved to 0.13.0.
+- *Compiled.* Arduino CLI 1.6.1, core 3.3.11, the FQBN and flags in
+  `verify.yml`, plus `--warnings all`, with the sketch and libraries rebuilt
+  from scratch. No errors. One warning, in batch I's code:
+  `utcOffsetText()` could not be proved to fit its 12-byte buffer
+  (`-Wformat-truncation`). Fixed by clamping the magnitude to 99:59, which
+  also stops `INT32_MIN` overflowing on negation; host tests added for both.
+  The generic lambda and `<new>` that batch I flagged compiled as written.
+  After the fix the clean rebuild shows no sketch warnings; the one left is
+  the GFX library's own (`Arduino_GFX::flush(bool)` hides `Print::flush()`),
+  as at 0.11.0.
+- *Size.* Sketch 1,639,254 B, 52% of the 3,145,728 B `huge_app` slot
+  (0.11.0: 1,618,192 B); `check_partitions.py --bin` passes at 85% budget.
+  Globals 56,908 B, 17% of 327,680 B (0.11.0: 56,876 B).
+- *Verification.* The host tests, `release_metadata_test.py`,
+  `check_layout.py`, `check_theme.py`, `check_web_shell.py`,
+  `check_partitions.py`, `verify_gfxfont.py` on every font header, and
+  `node --check` on the extension's three scripts all pass. Nothing has run
+  on a board.
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,

@@ -2356,6 +2356,12 @@ int main() {
     assert(strcmp(text, "+05:45") == 0);
     utcOffsetText(0, text, sizeof(text));
     assert(strcmp(text, "+00:00") == 0);
+    // A corrupt record's figure is held to two hour digits, and the most
+    // negative int32 neither overflows nor overruns the buffer.
+    utcOffsetText(100000, text, sizeof(text));
+    assert(strcmp(text, "+99:59") == 0);
+    utcOffsetText(INT32_MIN, text, sizeof(text));
+    assert(strcmp(text, "-99:59") == 0);
     assert(utcOffsetMinutesFor(1000 + 3600, 1000) == 60);
     assert(utcOffsetMinutesFor(1000 - 12600, 1000) == -210);
 
