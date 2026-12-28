@@ -74,11 +74,12 @@ address and nothing on the cube can give it to them before it has firmware:
 - Six-digit PIN login, slowed after three wrong PINs, and up to four
   concurrent 30-day browser sessions, kept across restarts, listed on Device
   with a sign-out for each
-- A name of its own: `pomocube-xxxx.local` over mDNS and `POMO-CUBE-XXXX` as
-  the setup network, where `xxxx` is the last four hex digits of the board's
-  MAC; the same `pomocube-xxxx` is the DHCP client hostname, so the router can
-  publish a name that works where multicast does not. The old shared
-  `pomocube.local` alias ended with 0.11.0.
+- `pomocube.local` over mDNS, which is also the DHCP client hostname, so the
+  router can publish a name that works where multicast does not. The setup
+  network is `POMO-CUBE-XXXX`, where `XXXX` is the last four hex digits of the
+  board's MAC, so two cubes being set up in one room can be told apart. The
+  web address is the same on every cube: two cubes on one network will both
+  try for it, so reach the second by its IP.
 - Wi-Fi/NTP with POSIX time zones and daylight-saving rules, the zone installed
   at boot and preselected from the browser at setup
 - Explicit firmware/schema versions and non-destructive v3-to-v13 migration
@@ -348,7 +349,7 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    automatically; there is no separate calibration or Finish action on the
    device.
 6. After setup, the captive AP stops and the cube uses station-only mode. The
-   *Setup saved* page names the cube's `http://pomocube-xxxx.local/` address,
+   *Setup saved* page names the cube's `http://pomocube.local/` address,
    the IP the router gave it when the password was tried (usually the one it
    gets again), and the PIN, and warns that the browser will ask for the PIN
    once more: the new address is a different site to it. Rejoin normal Wi-Fi
@@ -1678,9 +1679,8 @@ logged, on the device or in the browser.
   stepping away.
 - **Settled retry.** In back-off, pick the cube up, carry it, set it down, and
   confirm `[network] set down after moving: retrying now` in the log.
-- **The name.** Confirm `pomocube-xxxx.local` resolves, the old
-  `pomocube.local` no longer does, and the setup network shows as
-  `POMO-CUBE-XXXX`.
+- **The name.** Confirm `pomocube.local` resolves and that the setup network
+  shows as `POMO-CUBE-XXXX`.
 - **Clock and zone offline.** Restart the cube with no network and confirm the
   standby clock shows local time once a browser has set it, and that a second
   browser with a clock five minutes out corrects it.

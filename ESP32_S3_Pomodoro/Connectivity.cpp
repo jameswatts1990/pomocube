@@ -116,10 +116,12 @@ void Connectivity::begin(ConfigStore& config, HistoryStore& history,
   hardware_ = &hardware;
   loadSessions();
 
-  // Every cube used to be POMO-CUBE-SETUP and pomocube.local, so two in one
-  // office answered to one name. The suffix is the last two bytes of the
+  // The setup network carries a suffix of its own - the last two bytes of the
   // station MAC, read from efuse because the station interface does not exist
-  // yet - see cubeNameSuffix() in CoreLogic.h.
+  // yet (see cubeNameSuffix() in CoreLogic.h) - so two cubes being set up in
+  // one room can be told apart. The web address stays pomocube.local on every
+  // cube: the owner chose one name to remember over a name per board, so two
+  // cubes on one network still contend for it (friction log N5).
   uint8_t mac[6] = {0};
   const bool macRead = esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK;
   char suffix[CUBE_SUFFIX_SIZE];
@@ -127,9 +129,7 @@ void Connectivity::begin(ConfigStore& config, HistoryStore& history,
   char name[CUBE_SETUP_SSID_SIZE];
   cubeSetupSsid(suffix, name, sizeof(name));
   setupSsid_ = macRead ? String(name) : String("POMO-CUBE-SETUP");
-  char host[CUBE_HOSTNAME_SIZE];
-  cubeHostname(POMO_MDNS_HOSTNAME, suffix, host, sizeof(host));
-  hostname_ = macRead ? String(host) : String(POMO_MDNS_HOSTNAME);
+  hostname_ = POMO_MDNS_HOSTNAME;
   char macBuffer[MAC_TEXT_SIZE] = "unavailable";
   if (macRead) macText(mac, macBuffer, sizeof(macBuffer));
   macText_ = macBuffer;
@@ -779,9 +779,6 @@ void Connectivity::updateMdns() {
       MDNS.addService("http", "tcp", 80);
       MDNS.addServiceTxt("http", "tcp", "version", POMO_FIRMWARE_VERSION);
       Serial.printf("[network] dashboard http://%s.local/\n", hostname_.c_str());
-      // 0.11.0 also answered the shared pomocube.local for one release while
-      // owners moved to the cube's own name. 0.12.0 no longer does: two cubes
-      // on one network competing for it was the fault the per-cube names fix.
     } else {
       Serial.println("[network] mDNS start failed; dashboard remains available by IP");
     }
@@ -3056,7 +3053,7 @@ void Connectivity::handleSetupComplete() {
   }
   if (config_->data().wifiSsid[0] != '\0') {
     // Everything the owner needs once this page is gone, because the phone is
-    // about to lose the cube: its own name, the address it was given when the
+    // about to lose the cube: its address, the address it was given when the
     // password was tried, the PIN, and fair warning that the browser will ask
     // for it again - the new address is a different site to the browser, so
     // the sign-in on this one does not carry over.
@@ -6123,19 +6120,18 @@ void Connectivity::handleHelp() {
 
   // ------------------------------------------------------------ network
   // What the cube does with Wi-Fi on its own, which an owner would otherwise
-  // read as faults: a name that is not pomocube.local, a setup network that
-  // comes and goes, a radio that is off when they look.
+  // read as faults: a setup network with a name of its own that comes and
+  // goes, a radio that is off when they look.
   tail += "<h2>Wi-Fi and time</h2><div class='grid help-facts'>";
   tail += "<article><b>Its name</b><strong>";
   tail += hostname_;
-  tail += ".local</strong><p class='muted'>Each cube has a name of its own, "
-          "from the last four characters of its MAC address, so two cubes in "
-          "one office no longer answer to the same one. Its setup network is <b>";
+  tail += ".local</strong><p class='muted'>Every cube answers at this "
+          "address. Its setup network is <b>";
   tail += htmlEscape(setupSsid_);
-  tail += "</b>. The old shared <b>";
-  tail += POMO_MDNS_HOSTNAME;
-  tail += ".local</b> no longer answers: a bookmark or focus extension still "
-          "using it needs the name above.</p></article>";
+  tail += "</b>, from the last four characters of its MAC address, so two "
+          "cubes being set up in one room can be told apart. Two cubes on one "
+          "network will both try for the address; reach the second by the IP "
+          "on <a href='/status'>Device</a>.</p></article>";
   tail += "<article><b>Two networks</b><strong>First, then second</strong>"
           "<p class='muted'>Each attempt to connect tries the first network "
           "and then the second, so a cube arriving at the office finds the "

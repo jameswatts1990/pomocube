@@ -3478,16 +3478,16 @@ constexpr const char* disconnectCauseShort(DisconnectCause cause) {
 }
 
 // ---------------------------------------------------------------------------
-// The cube's own name
+// The setup network's name
 // ---------------------------------------------------------------------------
-// Every cube used to call itself POMO-CUBE-SETUP and pomocube.local, so two in
-// one office answered to the same name and whichever won the mDNS race took
-// the other's dashboard. The suffix is the last two bytes of the station MAC:
-// fixed for the board, printed on the Device page beside the MAC itself, and
-// short enough to read off the glass.
+// Every cube used to call its setup network POMO-CUBE-SETUP, so two being set
+// up in one room were indistinguishable. The suffix is the last two bytes of
+// the station MAC: fixed for the board, printed on the Device page beside the
+// MAC itself, and short enough to read off the glass. The web address is not
+// suffixed: it stays pomocube.local on every cube, which the owner preferred
+// to a name per board.
 constexpr size_t CUBE_SUFFIX_SIZE = 5;       // "A1B2" and the terminator
 constexpr size_t CUBE_SETUP_SSID_SIZE = 15;  // "POMO-CUBE-A1B2"
-constexpr size_t CUBE_HOSTNAME_SIZE = 14;    // "pomocube-a1b2"
 
 inline void cubeNameSuffix(const uint8_t* mac, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
@@ -3502,17 +3502,6 @@ inline void cubeNameSuffix(const uint8_t* mac, char* out, size_t size) {
 inline void cubeSetupSsid(const char* suffix, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
   snprintf(out, size, "POMO-CUBE-%s", suffix ? suffix : "");
-}
-
-// Lower case: a hostname is case-insensitive, and the lower-case form is the
-// one people type into an address bar.
-inline void cubeHostname(const char* prefix, const char* suffix, char* out,
-                         size_t size) {
-  if (out == nullptr || size == 0) return;
-  snprintf(out, size, "%s-%s", prefix ? prefix : "", suffix ? suffix : "");
-  for (char* cursor = out; *cursor; ++cursor) {
-    if (*cursor >= 'A' && *cursor <= 'Z') *cursor = static_cast<char>(*cursor - 'A' + 'a');
-  }
 }
 
 constexpr size_t MAC_TEXT_SIZE = 18;

@@ -2681,7 +2681,7 @@ int main() {
     assert(strcmp(disconnectCauseShort(DisconnectCause::NotFound), "Network not found") == 0);
   }
 
-  // A name of its own (N5).
+  // A setup network of its own (N5). The web address stays pomocube.local.
   {
     const uint8_t mac[6] = {0x24, 0x58, 0x7C, 0xA1, 0x0B, 0xE2};
     char suffix[CUBE_SUFFIX_SIZE];
@@ -2690,9 +2690,6 @@ int main() {
     char ssid[CUBE_SETUP_SSID_SIZE];
     cubeSetupSsid(suffix, ssid, sizeof(ssid));
     assert(strcmp(ssid, "POMO-CUBE-0BE2") == 0);
-    char host[CUBE_HOSTNAME_SIZE];
-    cubeHostname("pomocube", suffix, host, sizeof(host));
-    assert(strcmp(host, "pomocube-0be2") == 0);
     char text[MAC_TEXT_SIZE];
     macText(mac, text, sizeof(text));
     assert(strcmp(text, "24:58:7C:A1:0B:E2") == 0);

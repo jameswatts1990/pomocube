@@ -13,9 +13,11 @@ colour. Both are carried over on first boot from 0.10.0 or 0.11.0.
 
 ### Before you flash
 
-- The old shared name, `pomocube.local`, no longer answers. Use the cube's own
-  `pomocube-xxxx.local`, shown on Device, in bookmarks and in the focus
-  extension.
+- The web address is still `http://pomocube.local/` on every cube, so
+  bookmarks and the focus extension need no change. (0.11.0's notes described
+  a name per cube; that was reverted before either release reached a board.)
+  The setup network now carries four characters of the board's MAC,
+  `POMO-CUBE-XXXX`, in place of `POMO-CUBE-SETUP`.
 
 ### The glass dims, then goes dark
 
@@ -60,10 +62,10 @@ to 0.3.0.
 
 ### Before you flash
 
-- This was the one release in which the old shared name, `pomocube.local`,
-  still answered. Each cube now has a name of its own, `pomocube-xxxx.local`, shown on
-  Device and on the setup-saved page. Update your bookmarks and the focus
-  extension's address before 0.12.0, which drops the old name.
+- The web address is still `http://pomocube.local/`, so bookmarks and the
+  focus extension need no change. The setup network now carries four
+  characters of the board's MAC, `POMO-CUBE-XXXX`, in place of
+  `POMO-CUBE-SETUP`.
 - Signed-in browsers carry over only if setup was complete before the update.
   A factory reset now signs every browser out, as it always should have.
 - Every item below still needs checking on a real cube. The review's

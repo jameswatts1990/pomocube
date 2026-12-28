@@ -310,13 +310,14 @@ soft restart, and how far it had drifted after a day without a time server
 
 ### 3.2 The name
 
-*Do.* Read the boot log for the cube's name, then open it from a laptop, a
-phone (Android and iPhone if you have them), and the extension. Try the old
-shared `pomocube.local` too.
+*Do.* Read the boot log for the cube's names, then open `http://pomocube.local/`
+from a laptop, a phone (Android and iPhone if you have them), and the
+extension.
 
-*Expect.* `[network] this cube is POMO-CUBE-XXXX / pomocube-xxxx.local (MAC
-…)` and `[network] dashboard http://pomocube-xxxx.local/`. That name opens the
-web app; `pomocube.local` no longer does (0.12.0 dropped the alias).
+*Expect.* `[network] this cube is POMO-CUBE-XXXX / pomocube.local (MAC …)` and
+`[network] dashboard http://pomocube.local/`. That address opens the web app
+on every device that resolves `.local` names; the setup network carries the
+board's own four characters.
 
 *If not.* Note which device failed to resolve the name.
 
@@ -350,7 +351,7 @@ The log shows `[webhook] … -> status` for each.
 ### 3.5 Remote control refusals
 
 *Do.* With the control token from Device, send
-`curl -X POST -d action=pause -d token=… http://pomocube-xxxx.local/control`
+`curl -X POST -d action=pause -d token=… http://pomocube.local/control`
 (and `resume`, `end`) in each of these states: the menu open; "Still on?" on
 the glass; the cube moving in your hand; a timer dimmed while paused, then
 resume.

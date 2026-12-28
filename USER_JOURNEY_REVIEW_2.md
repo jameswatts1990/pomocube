@@ -509,7 +509,7 @@ for 0.11.0, but not yet run on a board),
 | 12 | **Storage honesty.** The storage mark offers "export now" and the date of the last export. After a trim, the menu says how far back history goes. Fixes D12, D13. | fix | 1 | 1 | 2 | 1 | 1 | S | L | B | done |
 | 13 | **Battery honesty.** Say why a session closed. Refuse a new session at critical. Make the sag reseed load-aware. Fixes B1 and the ageing-cell risk. | fix | 1 | 1 | 1 | 1 | 1 | S | M | D | done |
 | 14 | **History off the render path.** A small daily summary index, so standby and the dashboard do not scan the whole store. Measure first. | feature | 1 | 1 | 1 | 1 | 1 | M | M | B | partial |
-| 15 | **Unique cube names.** `POMO-CUBE-XXXX` and `pomocube-xxxx.local`, keeping the old name as an alias for one release. Fixes N5. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | done |
+| 15 | **Unique cube names.** `POMO-CUBE-XXXX` for the setup network. The per-cube web address (`pomocube-xxxx.local`) was built and then reverted at the owner's request: every cube stays `pomocube.local`, so two cubes on one network still contend for it. Fixes N5 for setup only. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | partial |
 | 16 | **HTTPS webhook with a shared secret**, so Slack, Teams and cloud automations work without a relay. Certificates decided, build deferred: see the batch E notes. | feature | 2 | 0 | 0 | 0 | 2 | L | M | E | todo |
 | 17 | **Night-owl days.** Split a timer's minutes across midnight for today and the streak. Keep past days where they fell when the owner changes time zone, by storing the offset with each record. Fixes D11 and the re-bucketing gap. | feature | 0 | 2 | 1 | 1 | 0 | M | M | B | done |
 | 18 | **A cube for a desk, not a person.** Per-person profiles on one cube for households and hot desks. Fixes P4. | direction | 0 | 1 | 0 | 0 | 2 | L | H | — | todo |
@@ -724,12 +724,15 @@ Not compiled (no Arduino CLI on this machine) and not run on a board.
   this cube's MAC; README has "University and office networks". The MAC is its
   own card on Device and sits under the reason on the glass's Wi-Fi status,
   without colons (the colon form is too wide for the row).
-- *Item 15.* `POMO-CUBE-XXXX` and `pomocube-xxxx` from the last two MAC bytes
-  (`cubeNameSuffix()` and friends, host-tested), used for the AP, DHCP and
-  mDNS; every page uses `Connectivity::hostname()`. `pomocube.local` is added
-  as an mDNS alias through ESP-IDF's `mdns_delegate_hostname_add()`, the API
-  this change is least sure compiles; Device notes the alias. Remove it in the
-  release after the one that ships this (`FirmwareInfo.h` says so).
+- *Item 15.* `POMO-CUBE-XXXX` from the last two MAC bytes
+  (`cubeNameSuffix()`, host-tested) names the setup network. Batch C also
+  made the web address `pomocube-xxxx.local` with `pomocube.local` as an
+  alias; **the owner preferred one name to remember, so that part was
+  reverted before 0.11.0 shipped** (branch `keep-pomocube-local`). Every cube
+  is `pomocube.local` for mDNS and DHCP again, `cubeHostname()` and the alias
+  are gone, and every page still reads the name through
+  `Connectivity::hostname()`. Two cubes on one network still contend for the
+  name (N5); the second is reached by its IP, which Device shows.
 - *Left over.* (a) The installer URL (U1). (b) The focus extension's options
   page and README still show `pomocube.local`; they work through the alias, but
   should change in batch E before the alias goes. (c) The firmware version was
@@ -949,8 +952,8 @@ FQBN and flags in `.github/workflows/verify.yml`, plus `--warnings all`.
   `huge_app` slot (`check_partitions.py` budget 85%). Global variables take
   56,876 bytes (17%) of 327,680, leaving 270,804 for locals.
 - *Version.* `FirmwareInfo.h`, the installer manifest and page say 0.11.0, the
-  release that starts `pomocube.local`'s one release as an alias. Drop the
-  alias in 0.12.0. Release notes are in `RELEASE_NOTES.md`.
+  release. Release notes are in `RELEASE_NOTES.md`. (The per-cube web address
+  and its alias were reverted after this compile; recompile before flashing.)
 - *USB mode, flagged, not changed.* The workflow builds with `USBMode=hwcdc`.
   Waveshare's wiki says the USB-C port goes through the CH343P bridge to UART0
   (GPIO43/44) "for firmware flashing and log printing", and does not say the
@@ -1017,22 +1020,23 @@ change. Not run on a board.
 1. Flash the release to a board and work through `HARDWARE_TEST_PLAN.md`,
    which gathers the five batches' "needs a board" lists, the "Needs a
    physical board" section and the README's hardware checks into one ordered
-   checklist with a results template. First the alias resolving, the SNTP
-   callback, and the heap with the longer help page.
+   checklist with a results template. First the SNTP callback and the heap
+   with the longer help page.
 2. Settle the USB mode flag against the schematic (above).
 3. Left over: the daily index (item 14, after the scan has been timed on a
    board); the installer URL placeholder (item 7, needs the GitHub Pages
    address); item 16, whose compile question is now answerable on this
    machine and whose heap measurement needs a board (see the batch E notes).
-4. Done in 0.12.0: the `pomocube.local` alias is gone
-   (`Connectivity::updateMdns`).
 
 **Release 0.12.0.** `main` carries batches A to G, item 8's last parts and the
 setup explainer (`claude/setup-timer-explainer`), merged with its time zones
 moved into batch C's tested table in `CoreLogic.h`, and `main`'s screen-off
 change (schema 16), with item 8's side colour step moved to 17. Settings schema
-17, the
-alias dropped, `RELEASE_NOTES.md` and `HARDWARE_TEST_PLAN.md` moved to 0.12.0.
+17, `RELEASE_NOTES.md` and `HARDWARE_TEST_PLAN.md` moved to 0.12.0. **The web
+address is `pomocube.local` on every cube**: the per-cube address batch C
+added (`pomocube-xxxx.local`) was reverted at the owner's request before
+0.12.0 was cut, so there is no alias to drop. Only the setup network keeps the
+MAC suffix (`POMO-CUBE-XXXX`).
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,
