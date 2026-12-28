@@ -10,12 +10,12 @@ LittleFS. PlatformIO is not used.
 The browser installer is published by `.github/workflows/web-flasher.yml` to
 this repository's GitHub Pages site:
 
-**`https://<github-owner>.github.io/<repository>/`**
+**`https://jameswatts1990.github.io/pomocube/`**
 
-*Not yet filled in:* this checkout has no GitHub remote, so the address cannot
-be known from here. Once Pages is set to **GitHub Actions** and the workflow
-has run, put the real address on the line above and on the card below. The
-workflow's run page shows it as the `github-pages` environment URL.
+The source is at `https://github.com/jameswatts1990/pomocube`. The installer
+goes live once the repository's Pages source is set to **GitHub Actions** and
+the workflow has run on `main`; the run page shows the same address as the
+`github-pages` environment URL.
 
 Open it in desktop Chrome or Edge, connect the cube with a USB-C cable that
 carries data, and press **Install Pomo Cube**. The board reaches the computer
@@ -29,7 +29,7 @@ Printed on a card in the box, because the first thing a new owner needs is an
 address and nothing on the cube can give it to them before it has firmware:
 
 > **Pomo Cube - start here**
-> 1. On a computer, open `https://<github-owner>.github.io/<repository>/` in
+> 1. On a computer, open `https://jameswatts1990.github.io/pomocube/` in
 >    Chrome or Edge, connect the cube with the USB-C cable, and press
 >    **Install Pomo Cube**.
 > 2. Tap **Continue** on the glass. Join the Wi-Fi network it names
@@ -1031,6 +1031,7 @@ Nunito is licensed under the SIL Open Font License 1.1. The upstream file is
 `ofl/nunito/Nunito[wght].ttf` from `github.com/google/fonts`
 (sha256 `bb55a5ca5c2042335b3991af27c4d0705d0ef41cac6164ac737fd8f2a1e85207`); the
 generated headers carry the licence note, and only the headers are committed.
+The rest of the project is under the MIT licence; `LICENSE` lists both.
 
 `scripts/fontconvert.py` is a Python port of `fontconvert.c` from the Adafruit
 GFX Library, kept here because that tool ships as C source needing libfreetype
