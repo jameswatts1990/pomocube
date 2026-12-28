@@ -121,6 +121,79 @@ class HistoryStore {
     readLinesAt(activePath(), activeIndex(list), fn);
   }
 
+  // ---- Amendments (record version 5) ----------------------------------------
+  //
+  // History is append-only and amendable: a timer is excluded, restored or
+  // trimmed, and a session given a note, by appending a line that names it by
+  // its place (see "History record version 5" in CoreLogic.h). Nothing here
+  // ever rewrites a record.
+  //
+  // Every figure reads through forEachRecord(), which applies them: an
+  // excluded timer is not handed over at all, a trimmed one arrives with its
+  // amended end and duration, and the amendment lines themselves - like any
+  // record kind newer than this firmware - are in no figure. forEachLine() is
+  // still the raw store, for the export and for anything that counts lines.
+  //
+  // fn(const String& line, const FoldedRecord& record) returns false to stop.
+  template <typename Fn>
+  void forEachRecord(Fn&& fn) const {
+    const AmendmentIndex& index = amendments();
+    forEachFoldedRecord([&](auto&& visit) { walkLines(visit); }, index, fn);
+  }
+
+  // A record's place, as a page reads it from FoldedRecord, with the checksum
+  // the line carried when it was shown: the amendment is refused if the line
+  // now at that place is not the one the owner was looking at.
+  struct Place {
+    uint16_t segment = 0;
+    uint32_t offset = 0;
+    uint32_t crc = 0;
+  };
+  enum class AmendResult : uint8_t {
+    Done,
+    // Nothing at that place, or not the line the page showed.
+    NotFound,
+    // The line is there, but the change is not allowed: a later end, an
+    // exclusion of a session, a note on a timer.
+    Refused,
+    // The write itself failed; the store reports it like any refused write.
+    Failed,
+  };
+  AmendResult exclude(const Place& timer);
+  AmendResult restore(const Place& timer);
+  AmendResult trim(const Place& timer, time_t until);
+  // Trim to a time of day, as the history page asks for it: the timer's own
+  // start and zone turn the clock into the new end (trimUntilFromClock).
+  // until is set only when the trim was written.
+  AmendResult trimTo(const Place& timer, uint8_t hour, uint8_t minute, time_t& until);
+  // The session a record at this place belongs to, or 0 if the line there is
+  // not the one the checksum names. The page an amendment came from reopens
+  // that session's card.
+  uint32_t sessionIdAt(const Place& place) const;
+  // Empty text clears the session's note. The text is bounded to
+  // HISTORY_NOTE_MAX_CHARS and made one line before it is stored.
+  AmendResult note(const Place& session, const char* text);
+  // The session's newest note, as plain text - escape it for wherever it goes.
+  // Empty if it has none.
+  String noteFor(uint32_t sessionId) const;
+  // Amendments that name a timer the store no longer holds. They stay on disk
+  // until their own segment is trimmed, and count for nothing.
+  uint32_t orphanedAmendments() const { return amendments().orphaned; }
+  // The amendment index could not be held in RAM in full, so some figures
+  // are being read as recorded. Retried on the next amendment or import.
+  bool amendmentsIncomplete() const { return amendments().incomplete(); }
+
+  // The JSON export's objects in order: the lines, and between them a marker
+  // wherever the next line's place cannot be worked out from the last (see
+  // exportHistoryObjects). fn(text, length) returns false to stop.
+  template <typename Fn>
+  void forEachExportObject(Fn&& fn) const {
+    exportHistoryObjects([&](auto&& visit) { walkLines(visit); },
+                         [&](const char* text, size_t length, bool) {
+                           return fn(text, length);
+                         });
+  }
+
   static String activePath();
   static String segmentPath(uint16_t index);
   // Read from the filesystem on each call rather than cached: another surface
@@ -194,6 +267,9 @@ class HistoryStore {
     // Failed its CRC, or was not a record at all. Counted rather than fatal:
     // one bad row in a long export should not cost the owner the other 4,000.
     uint32_t rejected = 0;
+    // An amendment whose target is not in the file, or not at the place it
+    // names. Refused rather than folded into whatever is there instead.
+    uint32_t unmatched = 0;
     // True if the store ran out of room part way through, in which case the
     // records that did land are kept and the owner is told it was cut short.
     bool full = false;
@@ -225,21 +301,36 @@ class HistoryStore {
     // Sessions are filed under the day they started, closed or open, so a
     // session begun before midnight adds to the week but not to today.
     bool sessionToday = false;
+    bool sessionThisWeek = false;
   };
   // dayStart is local midnight, supplied by the caller so the "Today" tile
   // and the daily-target bars on the same page share one day boundary.
+  // weekStart is the first midnight of this week, by the owner's week start.
+  // targetMinutes is the sum of the enabled sides' daily targets, which the
+  // hero's ring fills towards; 0 draws no ring. The store never sees the
+  // configuration, so the caller adds it up.
   //
   // Every live figure is a span carrying data-live (what it counts), data-base
-  // (the closed records alone, in seconds) and data-unit, so the dashboard
-  // script can add the open timer to the base once a second without asking
-  // the store again - see the figures() step in handleDashboard().
-  String dashboardHtml(time_t now, time_t dayStart, const LiveFigures& live) const;
+  // (the closed records alone, in seconds) and data-unit, and every live ring
+  // carries data-ring, data-target and data-base, so the dashboard script can
+  // add the open timer to the base once a second without asking the store
+  // again - see the figures() step in handleDashboard().
+  String dashboardHtml(time_t now, time_t dayStart, time_t weekStart,
+                       uint32_t targetMinutes, const LiveFigures& live) const;
   // The same session cards, each opening onto the individual timers that made
   // it up. Sessions are the unit an owner recognises - "this morning" - and the
   // timers inside one are the detail they go looking for afterwards, so the
   // detail is carried behind a disclosure rather than spent on the page by
   // default. since bounds the list to a day; 0 takes the whole file.
-  String sessionsHtml(time_t since, uint16_t limit, bool openFirst) const;
+  //
+  // editable is the history page (B11): each timer row carries Exclude and,
+  // for a timer with an end, Trim end; an excluded timer stays listed, struck
+  // through, with Restore; each session card carries its note field. Without
+  // it, as on the dashboard, an excluded timer is simply not there.
+  // openSession arrives open - the card an amendment was just made on.
+  String sessionsHtml(time_t since, uint16_t limit, bool openFirst,
+                      const TimeLocale& locale, bool editable = false,
+                      uint32_t openSession = 0) const;
 
   // Tracked work bucketed by calendar week or month, for the history charts.
   //
@@ -276,7 +367,7 @@ class HistoryStore {
     // attribute real work to the wrong week.
     bool valid = false;
   };
-  FocusBuckets focusBuckets(time_t now, bool monthly) const;
+  FocusBuckets focusBuckets(time_t now, bool monthly, const TimeLocale& locale) const;
   // All four sides in one pass, out[0] being side 1. This was once asked per
   // side, which meant four scans of the whole store to draw one row of target
   // rings - and since the store became a sequence of segments, four times the
@@ -285,8 +376,31 @@ class HistoryStore {
   FocusSummary focusSummary(time_t now) const;
   // The CSV. workOnly drops session and break rows, which is the file an
   // invoice is built from: one row per stretch of work, one column to sum.
+  // Amendments are applied: an excluded timer has no row, a trimmed one has
+  // its amended end and duration and says "trimmed", and every row of a
+  // session with a note carries it.
   static String csvHeader();
-  static String jsonLineToCsv(const String& line, bool workOnly = false);
+  static String recordToCsv(const String& line, const FoldedRecord& record,
+                            const String& note, bool workOnly,
+                            const TimeLocale& locale);
+  // The local-time columns follow the owner's clock format and date order.
+  // Every CSV row in store order; sink(row) returns false to stop.
+  template <typename Sink>
+  void csvRows(bool workOnly, const TimeLocale& locale, Sink&& sink) const {
+    uint32_t noteSession = 0;
+    String noteText;
+    forEachRecord([&](const String& line, const FoldedRecord& record) {
+      const uint32_t sessionId = static_cast<uint32_t>(jsonIntField(line, "sessionId"));
+      // A session's timers and then its own row arrive together, so the note
+      // is read once for the run of them rather than once per row.
+      if (sessionId != noteSession) {
+        noteSession = sessionId;
+        noteText = sessionId ? noteFor(sessionId) : String();
+      }
+      const String csv = recordToCsv(line, record, noteText, workOnly, locale);
+      return csv.length() == 0 || sink(csv);
+    });
+  }
 
   // The per-day, per-activity summary (item 4): one row per local day, side
   // and name, with exact minutes and four-place hours. buildDaySummary() in
@@ -298,18 +412,22 @@ class HistoryStore {
   static String summaryCsvHeader();
   using DaySummaryScratch = DaySummaryWork<24, 24>;
   template <typename Begin, typename Sink>
-  bool daySummaryCsv(Begin&& begin, Sink&& sink) const {
+  bool daySummaryCsv(const TimeLocale& locale, Begin&& begin, Sink&& sink) const {
     DaySummaryScratch* work = new (std::nothrow) DaySummaryScratch();
     if (work == nullptr) return false;
     begin();
+    const AmendmentIndex& index = amendments();
     auto replay = [&](auto&& onShare) {
-      forEachLine([&](const String& line) {
-        if (jsonStringField(line, "record") == "session") return true;
+      forEachRecord([&](const String& line, const FoldedRecord& record) {
+        if (record.kind != HistoryRecordKind::Activity) return true;
         if (jsonStringField(line, "kind") != "work") return true;
-        const int64_t start = jsonIntField(line, "start");
+        const int64_t start = record.start;
         if (start <= 0) return true;  // No date to file it under.
-        const int64_t duration = jsonIntField(line, "duration");
-        if (duration <= 0) return true;
+        const uint32_t duration = record.duration;
+        if (duration == 0) return true;
+        const uint32_t sessionId = static_cast<uint32_t>(jsonIntField(line, "sessionId"));
+        const uint32_t noteSession =
+            sessionId && index.notes.find(sessionId) ? sessionId : 0u;
         const int64_t side = jsonIntField(line, "side");
         const String name = jsonStringField(line, "name");
         const String mode = jsonStringField(line, "mode");
@@ -320,28 +438,46 @@ class HistoryStore {
         const bool unconfirmed = line.indexOf("\"unconfirmed\":true") >= 0;
         bool first = true;
         forEachLocalDayShare(
-            localStartOf(line, start), static_cast<uint32_t>(duration),
+            localStartOf(line, start), duration,
             [&](int32_t day, uint32_t seconds) {
               // The counts go to the day the timer started; only the minutes
-              // are shared across midnight.
+              // are shared across midnight. A note goes wherever the minutes go.
               onShare(DaySummaryShare{day, static_cast<uint8_t>(side),
                                       name.c_str(), seconds, first && pomodoroDone,
-                                      first && extension, first && unconfirmed});
+                                      first && extension, first && unconfirmed,
+                                      noteSession});
               first = false;
             });
         return true;
       });
     };
     buildDaySummary(*work, replay,
-                    [&](const DaySummaryRow& row) { sink(summaryRowCsv(row)); });
+                    [&](const DaySummaryRow& row) { sink(summaryRowCsv(row, locale)); });
     delete work;
     return true;
   }
-  static String summaryRowCsv(const DaySummaryRow& row);
+  String summaryRowCsv(const DaySummaryRow& row, const TimeLocale& locale) const;
   static String jsonStringField(const String& line, const char* field);
   static int64_t jsonIntField(const String& line, const char* field, int64_t fallback = 0);
 
  private:
+  // forEachLineAt in the shape the CoreLogic walkers take.
+  template <typename Visit>
+  void walkLines(Visit&& visit) const {
+    forEachLineAt([&](const String& line, uint16_t segment, uint32_t offset) {
+      return visit(line, line.c_str(), static_cast<size_t>(line.length()), segment,
+                   offset);
+    });
+  }
+  // Built on first use and kept: a figure then costs one read of the store,
+  // as it did before amendments existed. Rebuilt after an amendment is written
+  // or an import lands; trimmed in place when a segment goes.
+  const AmendmentIndex& amendments() const;
+  AmendResult amend(HistoryAmendment amendment, const Place& place, const char* note);
+  // The trimmed line at a place, read by seek. False if there is none.
+  static bool lineAt(uint16_t index, uint32_t offset, String& out);
+  // The line at a place, only if it is the one the place's checksum names.
+  static bool lineMatching(const Place& place, String& line);
   static String escapeJson(const char* text);
   static String escapeHtml(const String& text);
   static String csvEscape(const String& text);
@@ -397,13 +533,14 @@ class HistoryStore {
   }
 
   uint32_t droppedRecords_ = 0;
+  mutable AmendmentIndex amendments_;
+  mutable bool amendmentsReady_ = false;
 
   // Import state. Held across HTTP upload chunks: the browser hands the file
   // over in pieces and each piece may end mid-record, so the segment being
   // filled has to stay open between them.
   bool importing_ = false;
-  uint16_t importIndex_ = 0;
-  uint32_t importSegmentBytes_ = 0;
+  ImportPlacement importPlace_;
+  ImportCounts importCounts_;
   File importFile_;
-  ImportResult importResult_;
 };

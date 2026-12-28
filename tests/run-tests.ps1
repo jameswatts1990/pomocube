@@ -22,3 +22,12 @@ if ($LASTEXITCODE -ne 0) { throw "Core logic test compilation failed." }
 if ($LASTEXITCODE -ne 0) { throw "Core logic tests failed." }
 Write-Host "Core logic tests passed."
 
+# History record version 5: amendments, import and export. CI adds the
+# sanitisers; they are left off here because not every host toolchain has them.
+$amendmentSource = Join-Path $PSScriptRoot "history_amendment_test.cpp"
+$amendmentOutput = Join-Path $PSScriptRoot "history_amendment_test.exe"
+& $Compiler -std=c++17 -Wall -Wextra -Werror $amendmentSource -o $amendmentOutput
+if ($LASTEXITCODE -ne 0) { throw "History amendment test compilation failed." }
+& $amendmentOutput
+if ($LASTEXITCODE -ne 0) { throw "History amendment tests failed." }
+

@@ -179,7 +179,8 @@ int main() {
   assert(nextConfigSchemaVersion(15) == 16);
   assert(nextConfigSchemaVersion(16) == 17);
   assert(nextConfigSchemaVersion(17) == 18);
-  assert(nextConfigSchemaVersion(18) == 0);
+  assert(nextConfigSchemaVersion(18) == 19);
+  assert(nextConfigSchemaVersion(19) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -387,8 +388,14 @@ int main() {
     assert(!recoveryWindowOver(RECOVERY_WINDOW_MS - 1, false));
     assert(recoveryWindowOver(RECOVERY_WINDOW_MS, false));
     assert(!recoveryWindowOver(RECOVERY_WINDOW_MS * 3, true));
-    assert(recoveryAttemptRunning(0));
-    assert(!recoveryAttemptRunning(RECOVERY_ATTEMPT_MS));
+    assert(recoveryAttemptRunning(0, 1));
+    assert(!recoveryAttemptRunning(RECOVERY_ATTEMPT_MS, 2));
+    // One or two networks keep the 45 s the cube always had; each further one
+    // adds its stage, and four still end long before the next retry.
+    assert(recoveryAttemptMs(1) == RECOVERY_ATTEMPT_MS);
+    assert(recoveryAttemptMs(3) == RECOVERY_ATTEMPT_MS + STATION_STAGE_MS);
+    assert(recoveryAttemptRunning(RECOVERY_ATTEMPT_MS, 4));
+    assert(!recoveryAttemptRunning(RECOVERY_ATTEMPT_MS + 2 * STATION_STAGE_MS, 4));
     assert(!recoveryRetryDue(RECOVERY_BACKOFF_MS - 1));
     assert(recoveryRetryDue(RECOVERY_BACKOFF_MS));
     static_assert(RECOVERY_ATTEMPT_MS < RECOVERY_BACKOFF_MS,
@@ -482,6 +489,15 @@ int main() {
     // scripts/check_layout.py measures against the chord at that row.
     focusTodayText(24 * 3600 + 59 * 60, text, sizeof(text));
     assert(strcmp(text, "24h 59m focused today") == 0);
+    // Larger text's shorter wording, on the same boundaries.
+    focusTodayShortText(45, text, sizeof(text));
+    assert(strcmp(text, "None yet today") == 0);
+    focusTodayShortText(45 * 60, text, sizeof(text));
+    assert(strcmp(text, "45m today") == 0);
+    focusTodayShortText(2 * 3600, text, sizeof(text));
+    assert(strcmp(text, "2h today") == 0);
+    focusTodayShortText(24 * 3600 + 59 * 60, text, sizeof(text));
+    assert(strcmp(text, "24h 59m today") == 0);
 
     focusStreakText(0, 0, text, sizeof(text));
     assert(strcmp(text, "No focus this week") == 0);
@@ -1746,6 +1762,12 @@ int main() {
     assert(!batteryLow(3700, 15, true));
     assert(!batteryLow(0, 0, false));
     assert(!batteryLow(3900, 21, false));
+    // The standby mark waits until the cell is strictly below the line.
+    assert(batteryLow(3700, 20, false));
+    assert(!batteryMarkDue(3700, 20, false));
+    assert(batteryMarkDue(3700, 19, false));
+    assert(!batteryMarkDue(3700, 19, true));
+    assert(!batteryMarkDue(0, 0, false));
     assert(batteryCritical(3440, false));
     assert(batteryCritical(BATTERY_CRITICAL_MV, false));
     assert(!batteryCritical(BATTERY_CRITICAL_MV + 1, false));
@@ -2021,6 +2043,22 @@ int main() {
     assert(strlen(text) < BATTERY_TEXT_SIZE);
     // A null destination is ignored rather than dereferenced.
     batteryRemainingText(45, false, nullptr, sizeof(text));
+
+    // The menu entry (A50): time left leads once there is an estimate, and
+    // the percentage leads when there is none to lead with.
+    char line[BATTERY_MENU_TEXT_SIZE];
+    batteryMenuText(64, 200, false, line, sizeof(line));
+    assert(strcmp(line, "About 3 hours / 64%") == 0);
+    batteryMenuText(8, 6, false, line, sizeof(line));
+    assert(strcmp(line, "Under 10 minutes / 8%") == 0);
+    batteryMenuText(64, 0, false, line, sizeof(line));
+    assert(strcmp(line, "64% / Estimating") == 0);
+    batteryMenuText(64, 200, true, line, sizeof(line));
+    assert(strcmp(line, "64% / Charging") == 0);
+    // The widest it can be, which scripts/check_layout.py samples as
+    // "About 89 minutes / 100%" and the buffer has to hold whole.
+    batteryMenuText(100, 89, false, line, sizeof(line));
+    assert(strcmp(line, "About 89 minutes / 100%") == 0);
   }
 
   // -------------------------------------------------------------------------
@@ -2175,7 +2213,23 @@ int main() {
     assert(matchPowerPreset(shippedPower) == 1);
     const DeskSettings shippedDesk = {3, 800};
     assert(matchDeskPreset(shippedDesk) == 1);
-    assert(matchReminderCadence(LIFE_SUPPORT_DEFAULT_MINUTES) == 1);
+    // The reminder intervals a migration fills are Regular. A new cube's
+    // hydration pre-fill (HYDRATION_FIRST_BOOT_MINUTES) departs from them until
+    // the named rhythms are re-staggered around it.
+    // Regular is what a new cube ships with: the migration table with the
+    // drink at HYDRATION_FIRST_BOOT_MINUTES rather than an hour (A62).
+    {
+      uint16_t firstBoot[LIFE_SUPPORT_FIXED_KINDS];
+      for (uint8_t kind = 0; kind < LIFE_SUPPORT_FIXED_KINDS; ++kind) {
+        firstBoot[kind] = LIFE_SUPPORT_DEFAULT_MINUTES[kind];
+      }
+      firstBoot[lifeSupportIndex(LifeSupportKind::Hydration)] =
+          HYDRATION_FIRST_BOOT_MINUTES;
+      assert(matchReminderCadence(firstBoot) == 1);
+      // The old Regular is an owner's own figures now, and reads Custom.
+      assert(matchReminderCadence(LIFE_SUPPORT_DEFAULT_MINUTES) ==
+             PRESET_CUSTOM);
+    }
 
     // One field moved by hand is Custom, not the nearest neighbour. The page
     // opens its Advanced block on this and says so.
@@ -2533,13 +2587,13 @@ int main() {
                      r.extensions, r.unconfirmed});
     };
     DaySummaryTable<4> table;
-    table.add(10, 2, "Client A", 1500, true, false, false, emit);
-    table.add(10, 1, "Admin", 600, false, false, false, emit);
-    table.add(10, 2, "Client A", 300, false, true, false, emit);
-    table.add(10, 2, "Client B", 900, false, false, true, emit);
+    table.add(10, 2, "Client A", 1500, true, false, false, 0, emit);
+    table.add(10, 1, "Admin", 600, false, false, false, 0, emit);
+    table.add(10, 2, "Client A", 300, false, true, false, 0, emit);
+    table.add(10, 2, "Client B", 900, false, false, true, 0, emit);
     table.flushBefore(10, emit);
     assert(out.empty());
-    table.add(11, 2, "Client B", 60, false, false, false, emit);
+    table.add(11, 2, "Client B", 60, false, false, false, 0, emit);
     table.flushBefore(11, emit);
     // Day 10, side order, then the order the names were seen.
     assert(out.size() == 3);
@@ -2548,10 +2602,10 @@ int main() {
            out[1].pomodoros == 1 && out[1].extensions == 1);
     assert(out[2].name == "Client B" && out[2].unconfirmed == 1);
     // A full table makes room by emitting its oldest day rather than dropping.
-    table.add(12, 1, "x", 1, false, false, false, emit);
-    table.add(12, 3, "y", 1, false, false, false, emit);
-    table.add(12, 4, "z", 1, false, false, false, emit);
-    table.add(13, 1, "x", 1, false, false, false, emit);
+    table.add(12, 1, "x", 1, false, false, false, 0, emit);
+    table.add(12, 3, "y", 1, false, false, false, 0, emit);
+    table.add(12, 4, "z", 1, false, false, false, 0, emit);
+    table.add(13, 1, "x", 1, false, false, false, 0, emit);
     assert(out.size() == 4 && out[3].day == 11);
     table.flushAll(emit);
     assert(out.size() == 8 && out[7].day == 13);
@@ -2573,7 +2627,7 @@ int main() {
         ++replays;
         for (const Share& s : shares) {
           onShare(DaySummaryShare{s.day, s.side, s.name, s.seconds, s.pomodoro,
-                                  false, s.unconfirmed});
+                                  false, s.unconfirmed, 0});
         }
       };
       buildDaySummary(work, replay, [&](const DaySummaryRow& r) {
@@ -2673,7 +2727,7 @@ int main() {
   // read through the zone installed now, but only if that zone agrees with
   // the line about the start - otherwise the start's offset is all there is.
   {
-    static_assert(HISTORY_RECORD_VERSION == 4, "tzEnd is version 4");
+    static_assert(HISTORY_RECORD_VERSION >= 4, "tzEnd is version 4");
     // London, a timer across the October change: started in BST, ended in GMT.
     static_assert(endOffsetMinutes(60, 60, 0) == 0, "follows the installed zone");
     // Written in Tokyo, read in London: the installed zone says nothing.
@@ -2905,21 +2959,146 @@ int main() {
     assert(backfilledStart(t - 600, t, 1500000, 0, 0) == t - 600);
   }
 
-  // Both networks on every attempt (N3).
+  // Every saved network on every attempt (N3, A13).
   {
-    assert(stationCandidate(0, true, false) == 1);
-    assert(stationCandidate(STATION_STAGE_MS - 1, true, false) == 1);
-    assert(stationCandidate(STATION_STAGE_MS, true, false) == 2);
-    assert(stationCandidate(2000, true, true) == 2);
-    assert(stationCandidate(40000, false, true) == 1);
-    // The second network's stage ends inside the back-off attempt.
-    assert(STATION_STAGE_MS * 2 <= RECOVERY_ATTEMPT_MS);
+    // A stage ends at fifteen seconds, or on a verdict - but not on one that
+    // arrives before the network could have answered.
+    assert(!stationStageOver(0, false));
+    assert(!stationStageOver(STATION_STAGE_MS - 1, false));
+    assert(stationStageOver(STATION_STAGE_MS, false));
+    assert(stationStageOver(2000, true));
+    assert(!stationStageOver(STATION_VERDICT_SETTLE_MS - 1, true));
+    assert(stationStageOver(STATION_VERDICT_SETTLE_MS, true));
+    assert(!stationVerdictCounts(0));
 
-    assert(settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS));
-    assert(!settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS - 1));
-    assert(!settledRetryDue(true, true, false, SETTLED_RETRY_GAP_MS));
-    assert(!settledRetryDue(true, false, true, SETTLED_RETRY_GAP_MS));
-    assert(!settledRetryDue(false, true, true, SETTLED_RETRY_GAP_MS));
+    uint8_t order[NETWORK_SLOTS] = {};
+    const bool all[NETWORK_SLOTS] = {true, true, true, true};
+    // By slot: 1, 2, 3, 4 whatever was joined last.
+    assert(networkJoinOrder(all, NETWORK_ORDER_BY_SLOT, 3, order) == 4);
+    assert(order[0] == 1 && order[1] == 2 && order[2] == 3 && order[3] == 4);
+    // Last success first, the rest by slot, none twice.
+    assert(networkJoinOrder(all, NETWORK_ORDER_LAST_SUCCESS, 3, order) == 4);
+    assert(order[0] == 3 && order[1] == 1 && order[2] == 2 && order[3] == 4);
+    // Nothing joined yet: by slot.
+    assert(networkJoinOrder(all, NETWORK_ORDER_LAST_SUCCESS, 0, order) == 4);
+    assert(order[0] == 1 && order[3] == 4);
+    // Gaps are skipped, and a last-joined slot since cleared is not tried.
+    const bool gaps[NETWORK_SLOTS] = {true, false, false, true};
+    assert(networkJoinOrder(gaps, NETWORK_ORDER_LAST_SUCCESS, 4, order) == 2);
+    assert(order[0] == 4 && order[1] == 1);
+    assert(networkJoinOrder(gaps, NETWORK_ORDER_LAST_SUCCESS, 2, order) == 2);
+    assert(order[0] == 1 && order[1] == 4);
+    const bool none[NETWORK_SLOTS] = {false, false, false, false};
+    assert(networkJoinOrder(none, NETWORK_ORDER_LAST_SUCCESS, 1, order) == 0);
+
+    // The bounded budget: a stage a network, never under the thirty seconds a
+    // single network always had, and every stage inside the back-off attempt.
+    assert(stationAttemptMs(1) == 2 * STATION_STAGE_MS);
+    assert(stationAttemptMs(2) == 2 * STATION_STAGE_MS);
+    assert(stationAttemptMs(4) == 4 * STATION_STAGE_MS);
+    for (uint8_t n = 1; n <= NETWORK_SLOTS; ++n) {
+      assert(stationAttemptMs(n) <= recoveryAttemptMs(n));
+      assert(recoveryAttemptMs(n) < RECOVERY_BACKOFF_MS);
+    }
+
+    // Only "not found" from every network means none of them is here.
+    assert(noKnownNetworkHere(2, 2));
+    assert(!noKnownNetworkHere(1, 2));
+    assert(!noKnownNetworkHere(0, 0));
+
+    assert(settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS, false));
+    assert(!settledRetryDue(true, true, true, SETTLED_RETRY_GAP_MS - 1, false));
+    assert(!settledRetryDue(true, true, false, SETTLED_RETRY_GAP_MS, false));
+    assert(!settledRetryDue(true, false, true, SETTLED_RETRY_GAP_MS, false));
+    assert(!settledRetryDue(false, true, true, SETTLED_RETRY_GAP_MS, false));
+    // Still, but still travelling: a bus stop is not a new desk.
+    assert(!settledRetryDue(true, true, true, UINT32_MAX, true));
+  }
+
+  // Travel quiet (A49). Driven at the IMU's 40 ms poll, as the loop drives it.
+  {
+    struct Run {
+      TravelState state;
+      uint32_t now;
+      bool everTravelled;
+    };
+    auto drive = [](Run r, uint32_t forMs, bool moving, bool enabled = true,
+                    bool sensor = true, bool session = false) {
+      for (uint32_t t = 0; t < forMs; t += 40) {
+        r.state = travelStep(r.state, enabled, sensor, session, moving, r.now);
+        r.everTravelled = r.everTravelled || r.state.travelling;
+        r.now += 40;
+      }
+      return r;
+    };
+    const Run fresh{TRAVEL_IDLE, 1000, false};
+
+    // A knock: a 40 ms spike, then the desk.
+    Run knock = drive(drive(fresh, 40, true), 120000, false);
+    assert(!knock.everTravelled && !knock.state.inRun);
+
+    // A desk move: picked up, carried a few seconds, set down. Not travel, and
+    // the run it began is forgotten once the gap has passed.
+    Run desk = drive(drive(fresh, 4000, true), 120000, false);
+    assert(!desk.everTravelled && !desk.state.inRun);
+
+    // Fidgeting on one desk: five seconds in the hand every twenty, for ten
+    // minutes. Each rest is a full gap, so no run reaches a minute.
+    Run fidget = fresh;
+    for (int i = 0; i < 30; ++i) {
+      fidget = drive(drive(fidget, 5000, true), 15000, false);
+    }
+    assert(!fidget.everTravelled);
+
+    // Exactly a minute of movement is not yet more than a minute; past it is.
+    Run edge = drive(fresh, TRAVEL_AFTER_MS, true);
+    assert(!edge.state.travelling);
+    edge = drive(edge, 80, true);
+    assert(edge.state.travelling);
+
+    // A commute. A walk to the stop with the gyro's short dead points in it...
+    Run commute = fresh;
+    for (int i = 0; i < 20; ++i) {
+      commute = drive(drive(commute, 8000, true), 2000, false);
+    }
+    assert(commute.state.travelling);
+    // ...a bus that stops for forty seconds at a time...
+    for (int i = 0; i < 20; ++i) {
+      commute = drive(drive(commute, 20000, true), 40000, false);
+      assert(commute.state.travelling);
+    }
+    // ...a walk from the last stop, and arrival. Fifty-nine seconds on the
+    // desk is still the journey; a minute ends it, and with it the hold on the
+    // glass and the radio.
+    commute = drive(commute, 30000, true);
+    commute = drive(commute, 59000, false);
+    assert(commute.state.travelling);
+    assert(!settledRetryDue(true, true, true, UINT32_MAX,
+                            commute.state.travelling));
+    commute = drive(commute, 1040, false);
+    assert(!commute.state.travelling && !commute.state.inRun);
+    assert(settledRetryDue(true, true, true, UINT32_MAX,
+                           commute.state.travelling));
+
+    // A session opened mid-journey ends the travel at once; its own movement
+    // rules apply from there, and the run does not resume when it closes.
+    Run session = drive(fresh, 70000, true);
+    assert(session.state.travelling);
+    session = drive(session, 40, true, true, true, true);
+    assert(!session.state.travelling && !session.state.inRun);
+    session = drive(session, 30000, true);
+    assert(!session.state.travelling);
+
+    // Off, or no IMU (moving reads true for ever there): never travelling.
+    assert(!drive(fresh, 300000, true, false).everTravelled);
+    assert(!drive(fresh, 300000, true, true, false).everTravelled);
+
+    // Across the millis() rollover.
+    Run wrap{TRAVEL_IDLE, UINT32_MAX - 30000, false};
+    wrap = drive(wrap, 70000, true);
+    assert(wrap.state.travelling && wrap.now < 60000);
+    wrap = drive(wrap, TRAVEL_REST_MS + 40, false);
+    assert(!wrap.state.travelling);
   }
 
   // Why it is offline (N6).
@@ -3275,6 +3454,124 @@ int main() {
     assert(lifeSupportShowMs(LIFE_SHOW_MAX_SECONDS) <= 61000UL);
   }
 
+  // Schema 19: the release's settings, stored before anything reads them.
+  {
+    // First boot: every field exactly as the cube behaved without it, but the
+    // join order, which B9 turns to the behaviour it was stored for.
+    const Schema19Settings fresh = schema19FirstBoot();
+    assert(fresh.wifiSsid3[0] == '\0' && fresh.wifiPassword3[0] == '\0');
+    assert(fresh.wifiSsid4[0] == '\0' && fresh.wifiPassword4[0] == '\0');
+    assert(fresh.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS);
+    assert(fresh.lastJoinedNetwork == 0);
+    assert(fresh.clockFormat == CLOCK_FORMAT_24H);
+    assert(fresh.dateOrder == DATE_ORDER_DAY_MONTH);
+    assert(fresh.weekStart == WEEK_START_MONDAY);
+    assert(!fresh.quietHoursEnabled);
+    assert(fresh.quietStartMinute == 22 * 60);
+    assert(fresh.quietEndMinute == 7 * 60);
+    assert(!fresh.insistentFinish);
+    assert(!fresh.largerText);
+    assert(fresh.travelQuiet);
+    assert(!fresh.remindOutsideSessions);
+    assert(fresh.workdayStartMinute == 9 * 60);
+    assert(fresh.workdayEndMinute == 17 * 60 + 30);
+    assert(fresh.screenBreakShowSeconds == 10);
+    // The defaults are themselves valid: validating them changes nothing.
+    Schema19Settings checked = fresh;
+    validateSchema19(checked);
+    assert(memcmp(&checked, &fresh, sizeof(fresh)) == 0);
+
+    // A new cube's hydration pre-fill is thirty minutes; the table every
+    // migration fills from is not moved, so an upgrade keeps the owner's.
+    assert(HYDRATION_FIRST_BOOT_MINUTES == 30);
+    assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
+               LifeSupportKind::Hydration)] == 60);
+    assert(HYDRATION_FIRST_BOOT_MINUTES <= LIFE_SUPPORT_MAX_MINUTES);
+
+    // Migrating a schema-18 configuration: everything the first-boot value,
+    // except what the schema-18 record already said.
+    const Schema19Settings plain = schema19FromSchema18(false, 10);
+    assert(memcmp(&plain, &fresh, sizeof(fresh)) == 0);
+    const Schema19Settings large = schema19FromSchema18(true, 10);
+    assert(large.largerText);
+    assert(large.travelQuiet && !large.quietHoursEnabled &&
+           !large.insistentFinish && !large.remindOutsideSessions);
+    // The screen break keeps the length every reminder had, held to its range.
+    assert(schema19FromSchema18(false, 25).screenBreakShowSeconds == 25);
+    assert(schema19FromSchema18(false, 3).screenBreakShowSeconds == 3);
+    assert(schema19FromSchema18(false, 60).screenBreakShowSeconds == 60);
+    assert(schema19FromSchema18(false, 0).screenBreakShowSeconds == 3);
+    assert(schema19FromSchema18(false, 9999).screenBreakShowSeconds == 60);
+    // Whatever the bytes past the schema-18 prefix held, the migration step
+    // replaces them whole, so a stale or erased tail cannot leak through.
+    Schema19Settings stale;
+    memset(&stale, 0xFF, sizeof(stale));
+    stale = schema19FromSchema18(false, 10);
+    assert(memcmp(&stale, &fresh, sizeof(fresh)) == 0);
+
+    // Range checks. A corrupt record - every byte 0xFF, as erased flash reads -
+    // comes back with each field on its default and every string terminated.
+    Schema19Settings corrupt;
+    memset(&corrupt, 0xFF, sizeof(corrupt));
+    validateSchema19(corrupt);
+    assert(strlen(corrupt.wifiSsid3) == sizeof(corrupt.wifiSsid3) - 1);
+    assert(strlen(corrupt.wifiPassword3) == sizeof(corrupt.wifiPassword3) - 1);
+    assert(strlen(corrupt.wifiSsid4) == sizeof(corrupt.wifiSsid4) - 1);
+    assert(strlen(corrupt.wifiPassword4) == sizeof(corrupt.wifiPassword4) - 1);
+    assert(corrupt.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS);
+    assert(corrupt.lastJoinedNetwork == 0);
+    assert(corrupt.clockFormat == CLOCK_FORMAT_24H);
+    assert(corrupt.dateOrder == DATE_ORDER_DAY_MONTH);
+    assert(corrupt.weekStart == WEEK_START_MONDAY);
+    assert(corrupt.quietStartMinute == 22 * 60);
+    assert(corrupt.quietEndMinute == 7 * 60);
+    assert(corrupt.workdayStartMinute == 9 * 60);
+    assert(corrupt.workdayEndMinute == 17 * 60 + 30);
+    assert(corrupt.screenBreakShowSeconds == 60);
+
+    // Every legal value survives.
+    Schema19Settings chosen = fresh;
+    chosen.networkJoinOrder = NETWORK_ORDER_BY_SLOT;
+    chosen.lastJoinedNetwork = 4;
+    chosen.clockFormat = CLOCK_FORMAT_12H;
+    chosen.dateOrder = DATE_ORDER_MONTH_DAY;
+    chosen.weekStart = WEEK_START_SUNDAY;
+    chosen.quietStartMinute = 0;
+    chosen.quietEndMinute = 23 * 60 + 59;
+    chosen.workdayStartMinute = 23 * 60 + 59;
+    chosen.workdayEndMinute = 0;
+    chosen.screenBreakShowSeconds = 20;
+    strcpy(chosen.wifiSsid4, "Office");
+    strcpy(chosen.wifiPassword4, "correct horse");
+    const Schema19Settings before = chosen;
+    validateSchema19(chosen);
+    assert(memcmp(&chosen, &before, sizeof(chosen)) == 0);
+    // And one past each edge does not.
+    chosen.lastJoinedNetwork = NETWORK_SLOTS + 1;
+    chosen.networkJoinOrder = 2;
+    chosen.quietStartMinute = 24 * 60;
+    chosen.workdayEndMinute = 24 * 60;
+    chosen.screenBreakShowSeconds = 2;
+    validateSchema19(chosen);
+    assert(chosen.lastJoinedNetwork == 0);
+    assert(chosen.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS);
+    assert(chosen.quietStartMinute == 22 * 60);
+    assert(chosen.workdayEndMinute == 17 * 60 + 30);
+    assert(chosen.screenBreakShowSeconds == 3);
+    assert(validMinuteOfDay(0) && validMinuteOfDay(1439));
+    assert(!validMinuteOfDay(1440));
+
+    // The idle guard keeps off, and the 15, 30 and 45 minute presets.
+    assert(heldIdleGuardMinutes(0) == 0);
+    assert(heldIdleGuardMinutes(15) == 15);
+    assert(heldIdleGuardMinutes(30) == 30);
+    assert(heldIdleGuardMinutes(45) == 45);
+    assert(heldIdleGuardMinutes(90) == 90);
+    assert(heldIdleGuardMinutes(480) == 480);
+    assert(heldIdleGuardMinutes(1) == 15);
+    assert(heldIdleGuardMinutes(481) == 480);
+  }
+
   // Moving the cube pauses the timer behind the menu rather than closing it.
   {
     assert(motionKeepsMenu(true, false));
@@ -3290,6 +3587,278 @@ int main() {
     assert(fnv1a32("a", 1) == 0xE40C292CUL);
     assert(fnv1a32("foobar", 6) == 0xBF9CF968UL);
     assert(fnv1a32("a{}", 3) != fnv1a32("b{}", 3));
+  }
+
+  // -------------------------------------------------------------------------
+  // B8: pulse, dim or rest; daily windows; the stagger; outside a session
+  // -------------------------------------------------------------------------
+  {
+    // Windows, across midnight and not.
+    assert(withinDailyWindow(23 * 60, 22 * 60, 7 * 60));
+    assert(withinDailyWindow(0, 22 * 60, 7 * 60));
+    assert(withinDailyWindow(22 * 60, 22 * 60, 7 * 60));
+    assert(withinDailyWindow(7 * 60 - 1, 22 * 60, 7 * 60));
+    assert(!withinDailyWindow(7 * 60, 22 * 60, 7 * 60));
+    assert(!withinDailyWindow(22 * 60 - 1, 22 * 60, 7 * 60));
+    assert(!withinDailyWindow(12 * 60, 22 * 60, 7 * 60));
+    assert(withinDailyWindow(9 * 60, 9 * 60, 17 * 60 + 30));
+    assert(!withinDailyWindow(17 * 60 + 30, 9 * 60, 17 * 60 + 30));
+    assert(!withinDailyWindow(8 * 60 + 59, 9 * 60, 17 * 60 + 30));
+    // Equal ends describe no hours at all.
+    for (uint16_t m = 0; m < MINUTES_PER_DAY; m += 7) {
+      assert(!withinDailyWindow(m, 600, 600));
+    }
+    // No clock, no window; off, no window.
+    assert(!dailyWindowNow(true, 22 * 60, 7 * 60, MINUTE_OF_DAY_UNKNOWN));
+    assert(!dailyWindowNow(false, 22 * 60, 7 * 60, 23 * 60));
+    assert(!dailyWindowNow(true, 22 * 60, 7 * 60, 24 * 60));
+    assert(dailyWindowNow(true, 22 * 60, 7 * 60, 23 * 60));
+
+    const uint16_t qs = 22 * 60, qe = 7 * 60;
+    // The default finish: calm for two minutes, then a bell each minute.
+    assert(finishCue(0, false, false, qs, qe, 23 * 60) == FinishCue::Rest);
+    assert(finishCue(COMPLETION_CALM_MS - 1, false, false, qs, qe, 600) ==
+           FinishCue::Rest);
+    assert(finishCue(COMPLETION_CALM_MS, false, false, qs, qe, 600) ==
+           FinishCue::Pulse);
+    // Insistent: the bell from the first minute.
+    assert(finishCue(59999UL, true, false, qs, qe, 600) == FinishCue::Rest);
+    assert(finishCue(60000UL, true, false, qs, qe, 600) == FinishCue::Pulse);
+    // Quiet hours dim at every minute inside the window, across midnight,
+    // whether insistent or not - and do nothing without a clock.
+    for (int16_t minute : {int16_t(22 * 60), int16_t(23 * 60 + 59), int16_t(0),
+                           int16_t(3 * 60), int16_t(7 * 60 - 1)}) {
+      for (uint32_t waited : {0UL, 60000UL, 600000UL}) {
+        assert(finishCue(waited, false, true, qs, qe, minute) ==
+               FinishCue::Dim);
+        assert(finishCue(waited, true, true, qs, qe, minute) == FinishCue::Dim);
+      }
+    }
+    assert(finishCue(600000UL, false, true, qs, qe, 7 * 60) == FinishCue::Pulse);
+    assert(finishCue(600000UL, false, true, qs, qe, 21 * 60) ==
+           FinishCue::Pulse);
+    assert(finishCue(600000UL, false, true, qs, qe, MINUTE_OF_DAY_UNKNOWN) ==
+           FinishCue::Pulse);
+    assert(finishCue(0, true, true, qs, qe, MINUTE_OF_DAY_UNKNOWN) ==
+           FinishCue::Rest);
+
+    // The backlight for each cue.
+    const uint8_t active = 160, rest = 12, dim = 12;
+    // The opening bell rings even in quiet hours.
+    assert(finishBacklight(0, 0, FinishCue::Dim, false, active, rest, dim) ==
+           255);
+    assert(finishBacklight(COMPLETION_BELL_MS, COMPLETION_BELL_MS,
+                           FinishCue::Dim, false, active, rest, dim) == dim);
+    // A dim level above active is held to active.
+    assert(finishBacklight(COMPLETION_BELL_MS, COMPLETION_BELL_MS,
+                           FinishCue::Dim, false, 10, 10, 30) == 10);
+    // Insistent rings at one minute, rests after the bell, rings at two.
+    assert(finishBacklight(60000UL, 60000UL, FinishCue::Pulse, true, active,
+                           rest, dim) == 255);
+    assert(finishBacklight(60000UL + COMPLETION_BELL_MS,
+                           60000UL + COMPLETION_BELL_MS, FinishCue::Pulse, true,
+                           active, rest, dim) == rest);
+    assert(finishBacklight(120000UL, 120000UL, FinishCue::Pulse, true, active,
+                           rest, dim) == 255);
+    // The plain curve is the old one exactly.
+    for (uint32_t t = 0; t < 400000UL; t += 250) {
+      const FinishCue cue =
+          finishCue(t, false, false, qs, qe, MINUTE_OF_DAY_UNKNOWN);
+      assert(finishBacklight(t, t, cue, false, active, rest, rest) ==
+             completionBacklight(t, t, active, rest));
+    }
+
+    // The stagger: walk each named rhythm through eight hours of tracked work
+    // with the controller's own arithmetic, and no two of the three come due
+    // within two and a half minutes of each other.
+    for (uint8_t c = 0; c < REMINDER_CADENCE_COUNT; ++c) {
+      uint32_t lag[LIFE_SUPPORT_FIXED_KINDS];
+      uint32_t elapsed[LIFE_SUPPORT_FIXED_KINDS] = {0, 0, 0};
+      uint32_t lastDue[LIFE_SUPPORT_FIXED_KINDS] = {0, 0, 0};
+      bool seen[LIFE_SUPPORT_FIXED_KINDS] = {false, false, false};
+      for (uint8_t k = 0; k < LIFE_SUPPORT_FIXED_KINDS; ++k) {
+        lag[k] = lifeSupportStaggerMs(k);
+      }
+      const uint32_t step = 10000UL;
+      uint8_t dueCount = 0;
+      for (uint32_t t = step; t <= 8UL * 3600000UL; t += step) {
+        for (uint8_t k = 0; k < LIFE_SUPPORT_FIXED_KINDS; ++k) {
+          const uint32_t paid = step - lifeSupportPastLag(lag[k], step);
+          lag[k] -= paid;
+          elapsed[k] += step - paid;
+          if (lifeSupportDue(elapsed[k],
+                             REMINDER_CADENCES[c].intervalMinutes[k])) {
+            elapsed[k] = 0;
+            for (uint8_t o = 0; o < LIFE_SUPPORT_FIXED_KINDS; ++o) {
+              if (o != k && seen[o]) {
+                assert(t - lastDue[o] >= LIFE_SUPPORT_MIN_SEPARATION_MS);
+              }
+            }
+            lastDue[k] = t;
+            seen[k] = true;
+            ++dueCount;
+          }
+        }
+      }
+      assert(dueCount > 10);
+    }
+    // The lag delays only the first round, and only the staggered two.
+    assert(lifeSupportStaggerMs(lifeSupportIndex(LifeSupportKind::Stretch)) ==
+           0);
+    assert(lifeSupportStaggerMs(lifeSupportIndex(LifeSupportKind::Manual)) ==
+           0);
+    assert(lifeSupportStaggerMs(LIFE_SUPPORT_NONE) == 0);
+    assert(lifeSupportPastLag(0, 500) == 500);
+    assert(lifeSupportPastLag(300, 500) == 200);
+    assert(lifeSupportPastLag(800, 500) == 0);
+
+    // Outside a session: opted in, no session, on standby, inside the hours,
+    // with a clock. Any one missing counts nothing.
+    const uint16_t ws = WORKDAY_START_DEFAULT, we = WORKDAY_END_DEFAULT;
+    assert(remindersCountOutside(true, false, true, ws, we, 10 * 60));
+    assert(!remindersCountOutside(false, false, true, ws, we, 10 * 60));
+    assert(!remindersCountOutside(true, true, true, ws, we, 10 * 60));
+    assert(!remindersCountOutside(true, false, false, ws, we, 10 * 60));
+    assert(!remindersCountOutside(true, false, true, ws, we, 8 * 60));
+    assert(!remindersCountOutside(true, false, true, ws, we, 17 * 60 + 30));
+    assert(!remindersCountOutside(true, false, true, ws, we,
+                                  MINUTE_OF_DAY_UNKNOWN));
+    // A night shift's hours run across midnight like quiet hours do.
+    assert(remindersCountOutside(true, false, true, 22 * 60, 6 * 60, 2 * 60));
+
+    // The screen break stands for its own time; the rest share one.
+    assert(lifeSupportShowSecondsFor(
+               lifeSupportIndex(LifeSupportKind::Screen), 10, 20) == 20);
+    assert(lifeSupportShowSecondsFor(
+               lifeSupportIndex(LifeSupportKind::Hydration), 10, 20) == 10);
+    assert(lifeSupportShowSecondsFor(
+               lifeSupportIndex(LifeSupportKind::Manual), 10, 20) == 10);
+
+    // Times of day from an <input type='time'>.
+    assert(parseMinuteOfDay("22:00", 1) == 22 * 60);
+    assert(parseMinuteOfDay("07:05", 1) == 7 * 60 + 5);
+    assert(parseMinuteOfDay("00:00", 1) == 0);
+    assert(parseMinuteOfDay("23:59", 1) == 1439);
+    assert(parseMinuteOfDay("23:59:30", 1) == 1439);
+    assert(parseMinuteOfDay("24:00", 1) == 1);
+    assert(parseMinuteOfDay("12:60", 1) == 1);
+    assert(parseMinuteOfDay("7:05", 1) == 1);
+    assert(parseMinuteOfDay("", 1) == 1);
+    assert(parseMinuteOfDay("ab:cd", 1) == 1);
+    assert(parseMinuteOfDay("12:345", 1) == 1);
+    assert(parseMinuteOfDay("12:30pm", 1) == 1);
+    assert(parseMinuteOfDay(nullptr, 1) == 1);
+    char hhmm[6];
+    formatMinuteOfDay(17 * 60 + 30, hhmm, sizeof(hhmm));
+    assert(strcmp(hhmm, "17:30") == 0);
+    formatMinuteOfDay(5, hhmm, sizeof(hhmm));
+    assert(strcmp(hhmm, "00:05") == 0);
+    formatMinuteOfDay(5000, hhmm, sizeof(hhmm));
+    assert(strcmp(hhmm, "00:00") == 0);
+    for (uint16_t m = 0; m < MINUTES_PER_DAY; ++m) {
+      formatMinuteOfDay(m, hhmm, sizeof(hhmm));
+      assert(parseMinuteOfDay(hhmm, 9999) == m);
+    }
+
+    // The idle guard's presets all survive the save path's clamp (A22).
+    for (uint16_t preset : {uint16_t(30), uint16_t(45)}) {
+      assert(heldIdleGuardMinutes(preset) == preset);
+    }
+  }
+
+  // The clock: midnight, noon and the hour after midnight are the three a
+  // modulo gets wrong.
+  {
+    char text[16];
+    ClockText c = clockText(0, 0, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "12:00") == 0 && strcmp(c.suffix, "am") == 0);
+    c = clockText(0, 30, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "12:30") == 0 && strcmp(c.suffix, "am") == 0);
+    c = clockText(12, 0, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "12:00") == 0 && strcmp(c.suffix, "pm") == 0);
+    c = clockText(12, 59, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "12:59") == 0 && strcmp(c.suffix, "pm") == 0);
+    c = clockText(11, 59, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "11:59") == 0 && strcmp(c.suffix, "am") == 0);
+    c = clockText(13, 5, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "1:05") == 0 && strcmp(c.suffix, "pm") == 0);
+    c = clockText(23, 59, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "11:59") == 0 && strcmp(c.suffix, "pm") == 0);
+    // The 24-hour clock is padded and carries no suffix.
+    c = clockText(0, 0, CLOCK_FORMAT_24H);
+    assert(strcmp(c.digits, "00:00") == 0 && c.suffix[0] == '\0');
+    c = clockText(9, 5, CLOCK_FORMAT_24H);
+    assert(strcmp(c.digits, "09:05") == 0 && c.suffix[0] == '\0');
+    // Only digits and colons go to the 24 pt face.
+    for (uint8_t h = 0; h < 24; ++h) {
+      for (uint8_t f = 0; f < 2; ++f) {
+        const ClockText t = clockText(h, 59, f);
+        for (const char* p = t.digits; *p; ++p) {
+          assert((*p >= '0' && *p <= '9') || *p == ':');
+        }
+      }
+    }
+    formatClock(0, 7, CLOCK_FORMAT_12H, text, sizeof(text));
+    assert(strcmp(text, "12:07 am") == 0);
+    formatClock(13, 5, CLOCK_FORMAT_24H, text, sizeof(text));
+    assert(strcmp(text, "13:05") == 0);
+    formatClock(13, 5, CLOCK_FORMAT_12H, text, sizeof(text), 9);
+    assert(strcmp(text, "1:05:09 pm") == 0);
+    formatClock(0, 0, CLOCK_FORMAT_24H, text, sizeof(text), 0);
+    assert(strcmp(text, "00:00:00") == 0);
+  }
+
+  // Dates in both orders.
+  {
+    char text[24];
+    formatDate(2026, 3, 3, 2, DATE_ORDER_DAY_MONTH, DateStyle::Short, text, sizeof(text));
+    assert(strcmp(text, "3 Mar") == 0);
+    formatDate(2026, 3, 3, 2, DATE_ORDER_MONTH_DAY, DateStyle::Short, text, sizeof(text));
+    assert(strcmp(text, "Mar 3") == 0);
+    formatDate(2026, 9, 30, 3, DATE_ORDER_DAY_MONTH, DateStyle::Weekday, text, sizeof(text));
+    assert(strcmp(text, "Wed 30 Sep") == 0);
+    formatDate(2026, 9, 30, 3, DATE_ORDER_MONTH_DAY, DateStyle::Weekday, text, sizeof(text));
+    assert(strcmp(text, "Wed Sep 30") == 0);
+    formatDate(2026, 12, 28, 1, DATE_ORDER_DAY_MONTH, DateStyle::Long, text, sizeof(text));
+    assert(strcmp(text, "28 Dec 2026") == 0);
+    formatDate(2026, 12, 28, 1, DATE_ORDER_MONTH_DAY, DateStyle::Long, text, sizeof(text));
+    assert(strcmp(text, "Dec 28, 2026") == 0);
+    formatDate(2026, 2, 7, 6, DATE_ORDER_DAY_MONTH, DateStyle::Numeric, text, sizeof(text));
+    assert(strcmp(text, "07/02/2026") == 0);
+    formatDate(2026, 2, 7, 6, DATE_ORDER_MONTH_DAY, DateStyle::Numeric, text, sizeof(text));
+    assert(strcmp(text, "02/07/2026") == 0);
+    // Out-of-range parts write nothing they cannot name rather than reading
+    // past a table.
+    formatDate(2026, 13, 1, 9, DATE_ORDER_DAY_MONTH, DateStyle::Weekday, text, sizeof(text));
+    assert(strcmp(text, " 1 ") == 0);
+  }
+
+  // Week start, and the weekday of a civil day.
+  {
+    assert(weekdayOfCivilDay(0) == 4);  // 1 January 1970, a Thursday
+    assert(weekdayOfCivilDay(civilDayNumber(2026, 12, 28)) == 1);  // a Monday
+    assert(weekdayOfCivilDay(civilDayNumber(2026, 12, 27)) == 0);  // a Sunday
+    assert(weekdayOfCivilDay(-1) == 3);
+    for (uint8_t w = 0; w < 7; ++w) {
+      assert(daysIntoWeek(w, WEEK_START_MONDAY) < 7);
+      assert(daysIntoWeek(w, WEEK_START_SUNDAY) == w);
+    }
+    assert(daysIntoWeek(1, WEEK_START_MONDAY) == 0);
+    assert(daysIntoWeek(0, WEEK_START_MONDAY) == 6);
+    assert(daysIntoWeek(1, WEEK_START_SUNDAY) == 1);
+    // The settings carry through, and a corrupt byte reads as the default.
+    Schema19Settings s = schema19FirstBoot();
+    TimeLocale l = timeLocaleOf(s);
+    assert(l.clockFormat == CLOCK_FORMAT_24H && l.dateOrder == DATE_ORDER_DAY_MONTH &&
+           l.weekStart == WEEK_START_MONDAY);
+    s.clockFormat = CLOCK_FORMAT_12H;
+    s.dateOrder = DATE_ORDER_MONTH_DAY;
+    s.weekStart = WEEK_START_SUNDAY;
+    l = timeLocaleOf(s);
+    assert(l.clockFormat == CLOCK_FORMAT_12H && l.dateOrder == DATE_ORDER_MONTH_DAY &&
+           l.weekStart == WEEK_START_SUNDAY);
+    s.clockFormat = 7;
+    assert(timeLocaleOf(s).clockFormat == CLOCK_FORMAT_24H);
   }
 
   return 0;

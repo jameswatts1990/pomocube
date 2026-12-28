@@ -104,7 +104,13 @@ Implement explicit states rather than scattered Boolean flags:
 - In standby, display the time, the date, a Wi-Fi status mark (a filled dot
   online, an open ring with a stroke offline), the day's tracked
   work, the current streak, and a Start Session button. Battery and network
-  detail belong in the device menu and the web app, not on the standby face.
+  detail belong in the device menu and the web app, not on the standby face;
+  the one exception is a battery mark beside the Wi-Fi mark while the cell is
+  below 20% and not charging. Under larger text the standby face shows the
+  day's work in a shorter wording below the clock and leaves out the streak.
+- The device menu's Battery entry leads with the estimated time left once
+  there is one, then the percentage; without an estimate it leads with the
+  percentage and says *Estimating* or *Charging*.
 - The standby figures count work only, never breaks and never session wall time.
   A timer that runs across midnight gives each local day the minutes that fell
   on it (taken as running from its start), so work after midnight counts
@@ -271,6 +277,19 @@ no target to fill towards, and a filling ring reads as one nearing completion.
   two minutes. After that, once a minute, the backlight lifts to full for two
   seconds until someone answers. Pressing Keep counts as an answer and restarts
   the two quiet minutes.
+- **Pulse, dim or rest.** Two settings bend that curve, and one pure function,
+  `finishCue()` in CoreLogic.h, decides for every minute of waiting whether the
+  finish rings, rests in its calm breath, or holds dim. *Insistent finish*
+  (off) rings from the first minute rather than after two calm ones, for an
+  owner who looks away and stays away. *Quiet hours* (off; 22:00 to 07:00)
+  replace the breath and the once-a-minute bell with the timer's dim level for
+  as long as the window lasts, because a cube that pulses all night in a shared
+  room is a cube that gets unplugged. The opening three pulses still come: they
+  are the finish itself, and whoever set a timer late at night is usually there
+  to see it end. The finish still waits, and the inactive-session timeout may
+  close it as from any prompt. A window needs a clock: without a valid one,
+  quiet hours do nothing and the finish behaves as it always has, never the
+  other way round. A window whose start and end are the same minute is empty.
 
 ## Habits Around a Timer
 
@@ -289,7 +308,10 @@ defaults given here.
   the turn began (T2). Both rules are `turnToStartStep()` and
   `turnStartedSessionAbandoned()` in CoreLogic.h. Nothing is started while the
   battery is at its cut-off.
-- **Idle guard** (90 minutes; off or 15 to 480). An established open-ended work
+- **Idle guard** (90 minutes; off or 15 to 480, offered as 30 and 45 minutes,
+  an hour, 90 minutes, 2 hours and 4 hours). It is there so a timer left running
+  when the owner walks away does not count the time they were gone, and
+  Settings says so in one sentence beside it. An established open-ended work
   timer with neither a touch nor a movement for that long raises the idle-guard
   prompt: *Still on* the activity, with *Last seen HH:MM* (or, without a
   clock, *End keeps* and the figure End would save), and **Yes** or **End**.
@@ -318,7 +340,12 @@ defaults given here.
 - **Switch after** (the provisional threshold). How long the switch offer on a
   paused timer counts down: the threshold, 10 s, 30 s, or never - then the offer
   stands as Start and End until pressed.
-- **Large names** (off). The running timer's name in the body face, own case.
+- **Larger text** (off). Metadata and pill labels on the glass in the 12 pt
+  face, and the running timer's name in the body face, own case. Replaces
+  *Large names*, which the schema 19 migration carries over. A layout that
+  cannot hold the larger face gives up its secondary row rather than shrinking
+  anything; a pill label its pill cannot hold at 12 pt keeps the 9 pt face.
+  `check_layout.py` checks every screen in both sizes (DESIGN.md 8).
 - **Gentle start** (per side, off). The first Pomodoro of a session on that
   side runs 10 minutes and does not count towards the long-break cycle; its
   finished face leads with **+10 minutes** (an extension) and moves the break
@@ -352,9 +379,13 @@ look away from the glass, and one the owner defines. They are notices, not
 timers. Each one takes the glass for a single pulse of colour and hands it
 straight back.
 
-- **Stretch break**, every 60 minutes by default. A figure with its arms up, on
+- **Stretch break**, every 30 minutes by default. A figure with its arms up, on
   orange.
-- **Hydration break**, every 10 minutes by default. A water drop, on blue.
+- **Hydration break**, pre-filled at every 30 minutes on a new cube. A cube set
+  up on earlier firmware keeps the interval it already holds. A water drop, on blue.
+  Every ten minutes, as it once shipped, was often enough that owners switched it
+  off on the first day; a drink each half hour is the advice and costs one notice
+  where the old figure cost three.
 - **Screen break**, every 20 minutes by default. A monitor, on jade.
 - **Manual break**, with no default interval. The owner's own name, colour and
   cadence, on a bell — it is whatever they decided to be reminded of, so the
@@ -366,22 +397,51 @@ firmware alike: a reminder takes the glass from whatever is on it, and a screen
 an owner never asked for is not something a migration may turn on. The intervals
 are pre-filled so that asking for one costs a single checkbox.
 
-- The reminders run only inside a focus session, and their clocks are reset by
-  its start and by its end.
-- **An interval counts tracked work and nothing else.** A paused timer, a break,
+- The reminders run inside a focus session, and their clocks are reset by its
+  start and by its end.
+- **Outside a session, if asked** (off; working hours 09:00 to 17:30). The
+  meetings, email and reading an owner never starts a session for are exactly
+  the hours a stretch and a drink go missing, and a product that reminds only
+  while a timer runs is silent through all of them. So an owner may opt in to
+  reminders on the standby clock, and only there: with no session open, inside
+  their working hours, on the lit, dimmed or dark clock - a reminder that waited
+  for someone to touch the glass would never arrive. With no timer there is no
+  tracked work to count, so this one mode counts **wall time**, and it is the
+  only place the product does. It is a deliberate exception to the rule below,
+  bounded three ways: the owner asks for it, it never touches a session or a
+  total, and it stops at the edge of the hours they gave. Outside those hours,
+  or without a valid clock, the clocks rest at zero, so the first reminder of
+  the day comes a full interval after the hours open. It is the same reminder
+  state, order, wait and notice as inside a session; only the trigger is new, so
+  the state machine gains no state. The notice lights a dim or dark clock for
+  its display time and hands back the clock, which then dims and darkens on its
+  own delays. A turn made under it starts a session as from the clock, and the
+  session resets the clocks. Every day of the week: the cube has no notion of
+  working days.
+- **Inside a session, an interval counts tracked work and nothing else.** A paused timer, a break,
   a cube in the hand, and time spent at a prompt move none of them. A twenty
   minute screen break means twenty minutes of work, not twenty minutes at the
   desk.
-- A notice is raised over a running work timer, a running open-ended timer or a
-  running break, and over nothing else. Every other face is either waiting to be
-  answered or was reached on purpose, so a reminder that falls due while one of
-  those is up **waits** for a running timer to come back rather than covering it.
+- In a session, a notice is raised over a running work timer, a running
+  open-ended timer or a running break, and over nothing else; outside one, over
+  the standby clock alone. Every other face is either waiting to be answered or
+  was reached on purpose, so a reminder that falls due while one of those is up
+  **waits** for a running timer (or the clock) to come back rather than covering
+  it.
 - A reminder that came due several times while it waited arrives once. What a
   long wait costs is that notice's punctuality, never the rhythm of the ones
   after it.
-- Two reminders falling due together are shown one after the other with a beat
-  of the timer between them. At the default intervals this is routine rather than
-  exotic: hydration and the screen break coincide every twenty minutes of work.
+- **The named rhythms never coincide.** Round intervals share their
+  multiples - at 30, 30 and 20 minutes the three would fall due together every
+  hour - so after every reset each clock starts a fixed lag behind the stretch:
+  the drink five minutes, the screen break two and a half (`LIFE_SUPPORT_STAGGER_MS`).
+  A clock restarts when its reminder comes due, so the lag is a phase that holds
+  all session. It keeps every pair of every named rhythm at least two and a half
+  minutes apart over eight hours of work, which a host test checks; the cost is
+  one drink at 35 minutes rather than 30. The manual reminder is not moved.
+- Two reminders that do fall due together - intervals the owner typed, or the
+  manual one - are shown one after the other with a beat of the timer between
+  them.
 - **The timer keeps running behind the notice and keeps accruing tracked time.**
   Nothing is paused, nothing is ended, and nothing is written to history — a
   reminder is not tracked time and does not appear in any total, on the glass or
@@ -392,7 +452,10 @@ are pre-filled so that asking for one costs a single checkbox.
   a title layout, and `scripts/check_layout.py` measures them.
 - The notice stands for the owner's display time - **Show each reminder for**,
   3 to 60 seconds, 10 by default (schema 18) - rounded to whole 2.4 s pulses so
-  it ends on the ink frame it opened on. A touch anywhere retires it early. That touch does not pause the timer: the running screen teaches that a
+  it ends on the ink frame it opened on. The screen break has its own display
+  time (schema 19, 3 to 60 seconds, 10 by default), so twenty seconds of looking
+  away can be twenty seconds without holding a drink on the glass as long; Help
+  says that 20 suits the 20-20-20 rule. A touch anywhere retires it early. That touch does not pause the timer: the running screen teaches that a
   tap is a pause, and a notice that arrived unbidden under the owner's finger may
   not turn their press into one.
 - The cube neither dims nor sleeps while a notice is up. A reminder exists to be
@@ -748,6 +811,13 @@ backing off from a lost network it reads *Retrying every 15m* over the MAC, and
 the press becomes *Tap to try now* instead, which retries at once and raises
 the setup network for a fresh ten-minute window.
 
+Under the address, a fixed muted line reads *Can't open? See Help*, pointing to
+Help's answer for networks that keep their devices apart (client isolation).
+It is a fixed line and not a detector, by the owner's decision (D6): the cube
+cannot tell from the inside whether a laptop can reach it, and a guess on the
+glass would be wrong in both directions. It shows only while the entry shows an
+address, which is one row and leaves the row beneath free.
+
 **Wi-Fi password** and **Device PIN** show their values as soon as the ring
 reaches them; there is no tap to reveal them. The menu closes after a minute
 without a touch, back to the screen it opened over (`menuTimeoutAction()`), so
@@ -799,14 +869,33 @@ a cube walked away from does not keep a credential on the glass.
   browser opens calibration. The touch that wakes the glass does nothing else.
   A turn from a dark standby clock onto an activity starts it, exactly as from
   the lit clock.
+- **Travel quiet.** A cube carried in a bag is handled for the length of a
+  journey, and every rule that reads movement as a hand would read the bag as
+  one over and over. So once the cube has moved for more than a minute with no
+  session open - pauses under fifteen seconds do not break the minute, which is
+  the difference between a walk and fidgeting at one desk - it is travelling:
+  a lit idle clock goes dark at once, movement and a settled side do not wake
+  it, a turn starts nothing, and the move-and-set-down network retry waits.
+  Only a minute of rest ends it, so a stop on the way is still the journey.
+  Afterwards the side it rests on is the turn-to-start baseline, as on entering
+  standby, and does not wake the glass. A touch is still a person and wakes it
+  throughout. It is a condition on those rules (`travelStep()` in
+  `CoreLogic.h`, under host test), not a state, and is on by default - it only
+  darkens a screen nobody is reading - with **Stay dark while carried** in
+  Settings to switch it off. Opening a session ends it; with a session open the
+  session's own movement rules apply.
 - A paused timer and a finish dim where they stand rather than falling to dim
   standby, which draws the clock: the face owed an answer stays the face on the
   glass. Handling a paused cube keeps it lit.
 - A dark glass stays dark through what happens behind it with nobody there: a
   held session closing on its inactivity timeout becomes what the wake brings
-  back, not a reason to light up.
+  back, not a reason to light up. The one exception is a reminder outside a
+  session, which the owner asked for, inside hours they chose, precisely to
+  reach them when they are not looking: it lights the glass for its display time
+  and gives it back.
 - An unanswered finish keeps its once-a-minute bell, but between rings it rests
-  at the dim level once it has waited five minutes. Its floors are the
+  at the dim level once it has waited five minutes. In quiet hours it holds the
+  dim level from the end of its opening pulses, with no bell. Its floors are the
   product's: the owner's delays can lengthen them, never shorten them.
 - Measure every delay from the moment a screen the owner has to answer appears —
   a completed Pomodoro, a finished break, the break selector, the hand-over
@@ -863,9 +952,24 @@ a cube walked away from does not keep a credential on the glass.
   Install it at boot, so a cube restarted offline keeps local time. First-time
   setup preselects the browser's own zone. The table lives in `CoreLogic.h`
   under host test, which holds each entry to the rules its label claims.
+- Write times and dates the owner's way. A 24-hour or 12-hour clock and a
+  day-month or month-day date order are settings, defaulting to 24-hour and
+  day-month, and every surface follows them: the glass, every page, the Help
+  figures and the CSV's two local-time columns. The JSON export, the CSV's
+  timestamps and offsets, the daily summary's dates and the `/live.json`
+  clock keep one fixed form, because scripts read them. One formatter for a
+  time and one for a date, in `CoreLogic.h`, serve every surface.
+- A week starts on Monday or Sunday, a setting defaulting to Monday. It sets
+  the weekly chart's buckets, the dashboard's "This week" and the daily
+  summary's `week_start` column. The streak row's "of last 7 days" is a window
+  ending today rather than a calendar week, so it has no start to move.
 - Without NTP, any browser that opens a page offers its clock. A later browser
   may correct a clock only browsers have set, when it differs by two minutes or
   more; a clock a time server has answered for is never moved by a browser.
+  This holds on the setup network as on the owner's own: the sign-in page
+  carries the offer and `/clock` asks for no session, so a phone joined to
+  `POMO-CUBE-XXXX` after a flat battery sets the clock without the PIN.
+  `scripts/check_web_shell.py` holds both in CI.
 - Anything still open when the clock arrives - a timer, the session, an
   overtime count, the idle guard's "last seen" - has its start worked out from
   the uptime counter; one read off a clock that is then stepped moves with the
@@ -878,11 +982,30 @@ a cube walked away from does not keep a credential on the glass.
 The ESP32 should host a responsive, entirely local webpage with no CDN dependencies.
 
 - First setup creates a Wi-Fi access point and captive configuration page.
-- First-time setup runs as six steps: a welcome, the network and time zone, the
-  four work sides, the screen and reminder choices, orientation calibration, and
-  the finish. The two named choices get a step of their own rather than a
-  section beneath the sides - they are the cube's habits rather than a fifth
-  activity, and each step asks one thing.
+- First-time setup runs as six steps: a welcome; the network, time zone and
+  how the clock is written; the cube's habits; the four work sides; orientation
+  calibration; and the finish. Each step asks one thing.
+- Step 2 preselects the time zone, the 12- or 24-hour clock, the date order and
+  the week start from the browser, and says so under the fields. It suggests
+  only while they are still the factory's, so an owner who comes back to the
+  step keeps what they chose.
+- Step 3, the habits, asks in this order: *Count down in Pomodoros, or count up
+  until you stop?* (applied to all four sides, each still switchable on its
+  own); *Keep the timer readable across the room?* (the running-timer level:
+  yes is full brightness, no lets it dim); *Screen and battery*, each choice
+  described by what the glass looks like before what it costs; and the
+  reminders. The first is unanswered on the factory sides, which mix the two
+  kinds, so it is asked rather than defaulted; a third answer, *Some of each*,
+  leaves the sides to their own switches. It comes before the sides so the side
+  cards already show the answer, and an owner who bills by the hour meets the
+  word Pomodoro only if they choose it.
+- Step 3 stays one step although it asks four things. They are one question -
+  how the cube should behave while you work - each answered with a glance at a
+  row that is right for most people, and none depends on the sides. Split up,
+  setup would be nine steps, on a phone that can drop off the setup network
+  between any two of them and has to rejoin to carry on. The sides keep a step
+  of their own because they are the owner's activities rather than the cube's
+  habits.
 - Keep first-time orientation calibration exclusively in the web setup flow;
   the round display should only show connection details and wait for browser
   setup to complete.
@@ -891,12 +1014,23 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   been shown the PIN prompt, and hands over to the PIN page at that moment. A
   station associating is acknowledged on the network page itself, alongside the
   password and with the setup address, rather than by advancing off it.
-- Allow connection to the user's normal Wi-Fi, and an optional second network
-  (a hotspot, another office). Every attempt tries the first for up to fifteen
-  seconds - less once it has refused or is not found - and then the second.
+- Allow connection to the user's normal Wi-Fi and up to three more networks
+  (a hotspot, another office, somewhere worked now and then). Every attempt
+  tries each saved network in turn for up to fifteen seconds - less once it has
+  refused or is not found - so four networks cost a minute at most. The network
+  joined last is tried first, so a cube carried between two places spends its
+  first stage on the one it most likely sits beside; Device offers "Always try
+  network 1 first" instead. The order and the stage timings live in
+  `CoreLogic.h` under host test.
+- When the setup network comes up because every saved network answered "not
+  found" - the cube has been carried somewhere none of them reaches - the glass
+  says *No known network here* in the standby face's streak row, and the menu's
+  Wi-Fi status entry says *No known network* above the setup network's name. A
+  refusal or a silence does not count: the network may be there with a new
+  password. Both lines go when a network is joined or the window closes.
 - A network changed on the Device page is joined before it is saved. The old
   one stays saved, and is rejoined, unless the new one connects; Device says
-  why it did not.
+  why it did not. Several changed in one save are tried one after another.
 - Each cube has its own setup network, `POMO-CUBE-XXXX`, from the last two
   bytes of the station MAC. Every cube answers at `pomocube.local` (mDNS and
   DHCP), by the owner's choice, so two cubes on one network contend for it;
@@ -910,7 +1044,9 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   joined to it. Once the window passes with nobody joined, the radio goes off
   and the station is tried for 45 seconds every fifteen minutes - and at once,
   no more than once a minute, when the cube is moved and then set down, so a
-  cube carried to another desk looks for its network there. The menu's Wi-Fi
+  cube carried to another desk looks for its network there. A cube that has
+  been travelling (Power Behaviour, travel quiet) is not set down until it has
+  rested a minute, so a commute does not cycle the radio at every stop. The menu's Wi-Fi
   entry can start a fresh window at any time. The window and back-off
   timings live in `CoreLogic.h` under host test.
 - Offline mode, switched from the device menu: the radio is off and the web app
@@ -1097,18 +1233,77 @@ The record format carries a version. A change to it bumps the version, and
 every reader keeps reading the older versions: a field a line lacks means what
 that version meant.
 
+**History is append-only and amendable.** No record is ever rewritten, by the
+cube or for the owner. A timer that was left running, or that should not count,
+is corrected by appending an amendment that names it, and the record itself
+stays exactly as it was written:
+
+- *Exclude* takes a timer out of every tracked total, chart, standby figure
+  and export from then on. A session's wall time is not amended: it is what the
+  clock showed, pauses included, and the excluded minutes read there as paused
+  or idle - the same rule that lets wall time hold time that was never tracked.
+- *Trim* moves a timer's end earlier, never later: a later end would count time
+  the cube never tracked. The tracked minutes after the new end are taken off
+  whole. A record holds its total and its two ends, not where its pauses fell,
+  and this is the reading that can never count a paused minute as work; for the
+  timer left running by mistake, which is what trim is for, it is exact.
+- *Restore* returns a timer to exactly what was recorded, undoing an exclusion
+  and a trim alike.
+- *Note* puts a short note on a session: one line, at most 140 characters. The
+  newest note replaces any earlier one, and an empty note removes it. A note is
+  owner text, so it is escaped wherever it is shown or exported.
+
+Amending rather than editing, because an edit is the one write this store
+cannot afford. Rewriting a line means rewriting its file, which needs as much
+free space again at exactly the moment the store is fullest, and a rewrite cut
+short by a power cut can lose the very line it was correcting. An edit would
+also leave nothing to undo it from. An amendment is a line like any other -
+checksummed, skipped if torn, carried by the export and checked again on import
+- so every correction can be undone, and the history keeps what the cube
+recorded beside what the owner later decided about it.
+
+An amendment names its target by its place in the store and carries the
+target's checksum. Places never move: segments are numbered upwards and never
+reused, repair pads a damaged line rather than closing the gap, and an import
+puts every line back at the offset it had. When the store deletes a segment to
+make room, an amendment whose target was in it names nothing from then on, and
+goes when its own segment goes; it is never applied to whatever sits at that
+place instead.
+
+Every figure is read through the amendments: the dashboard, the history charts
+and their tables, the session list, the standby total and streak, and all three
+CSV files, where an excluded timer has no row, a trimmed one says so, and a
+session's note goes in a column of its own. The JSON export carries amendments
+as their own lines with their checksums, and an import reproduces them byte for
+byte; it refuses an amendment whose target is not in the file, and says how
+many it refused. Records written before version 5 read exactly as they did.
+
+Amendments are made on the history page and nowhere else. Each timer row there
+carries **Exclude** and, for a timer with a recorded start and end, **Trim
+end** with the new end as a time of day, read on the clock the timer was
+written under and on the first day after its start that has that time. An
+excluded timer stays in the list, struck through, with **Restore**; a trimmed
+one offers **Restore end**. Each session card carries **Add note**. Every form
+posts to its own signed-in route, which checks the place and the checksum the
+page was showing before it appends anything, and answers on the history page
+with what it did and the session's card open. A place that no longer holds
+that line is refused, never applied to the line that is there now. The
+dashboard's list of today's sessions shows the amended figures but offers no
+amendments, and leaves an excluded timer out.
+
 Protect records from corruption during resets or power loss. Avoid rewriting the
 complete history file for every timer tick, and do not rewrite it on every boot
 either: with no age limit the file is the largest write the device makes, and a
 rewrite needs as much free space again to hold its copy. Check the store for
 damage without writing, and rewrite only a file that is actually damaged. A
-rewrite that runs out of room leaves the original in place — it never replaces
-the file with a partial copy.
+rewrite keeps every good line at the offset it had, filling a damaged line's
+place with blank space, and a rewrite that runs out of room leaves the original
+in place — it never replaces the file with a partial copy.
 
 ### Dashboard Views
 
 - Today
-- This week
+- This week, from the first midnight of the week by the owner's week start
 - Last 30 days
 
 Today lists the day's sessions, not the most recent sessions whenever they
@@ -1157,7 +1352,7 @@ also available as a table on the same page.
   behind it. The face is the subject and is sized to say so; the day's figures
   below it count the timer and session still open alongside the closed ones,
   so focused minutes, work and recovery, the week and month tiles and the
-  running side's target ring move with the clock rather than jumping when the
+  target rings move with the clock rather than jumping when the
   timer ends. A timer still inside its provisional window adds nothing until
   it is kept, and the Pomodoro tally changes only when one completes or stops.
 
@@ -1170,6 +1365,12 @@ also available as a table on the same page.
     figure the cube did not send.
   - If the cube stops answering, the count stops with it and the face says so.
     A clock still running on a lost connection is a worse failure than no clock.
+  - A hidden tab does not poll. Every request holds the cube at its high clock
+    for a while after, so a tab pinned out of sight must not cost the battery
+    all day. Hiding the tab stops the polls and the count and returns the tab's
+    title to the page's own; showing it polls at once, and the face is marked
+    stale until that poll answers, so it never shows a figure older than it
+    looks.
 
   Dimming the rest of the page is presentational and always reversible, but it
   is reversed by intent rather than by accident. Hovering must not lift it — a
@@ -1186,6 +1387,9 @@ sitting in a row of windowed tiles is read as the window it sits in.
 Provide both CSV and JSON export. The CSV is for the person who will put it
 on an invoice:
 
+- Local times written the owner's way (`28/12/2026 13:05:09` or
+  `12/28/2026 1:05:09 pm`), with the Unix timestamps and offsets beside them
+  unchanged for anything that parses the file.
 - Exact seconds, with minutes and hours to four places, each rounded once from
   the seconds. Rounding for billing is the reader's choice, not the export's.
 - One column to sum: duration columns hold tracked time only, and a session's

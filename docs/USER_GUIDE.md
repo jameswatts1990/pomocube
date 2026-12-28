@@ -45,16 +45,30 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    credentials are regenerated at boot.
 2. Open `http://192.168.4.1/` if the captive page does not appear.
 3. Open the browser wizard and enter the six-digit PIN. It runs as six steps:
-   a welcome, the network and time zone, the four work sides, the screen and
-   reminder choices, orientation calibration, and the finish. Choose normal
-   Wi-Fi from the detected networks (or use the hidden-network fallback), check
-   the time zone - preselected from the browser's own zone, by name or failing
-   that by its January and July offsets, and said so under the field - and
-   rename sides 1-4. The step after the sides asks the
-   two named choices - screen and battery, and how often to be reminded to
-   move - each of which sets several numbers together; both live under
-   **Settings** afterwards, and the reminders themselves stay switched off until
-   they are turned on there.
+   a welcome; the network, time zone and clock; the cube's habits; the four
+   work sides; orientation calibration; and the finish. Choose normal
+   Wi-Fi from the detected networks (or use the hidden-network fallback), and
+   check the time zone - preselected from the browser's own zone, by name or
+   failing that by its January and July offsets, and said so under the field.
+   The clock (12- or 24-hour), the date order and the week start beneath it are
+   preselected from the browser's language in the same way.
+
+   The habits step asks three questions and then the reminders:
+   - **Count down in Pomodoros, or count up until you stop?** Your answer is
+     set on all four sides; *Some of each* leaves the choice to each side's
+     own switch on the next step. Either way, the **Pomodoro** switch on a
+     side's card changes that side alone, then or later on **Sides**.
+   - **Keep the timer readable across the room?** *Yes* keeps a running timer
+     at full brightness; *No* lets it dim once untouched. Afterwards this is
+     **A running timer, once untouched** under **Settings**, which also has
+     half and a quarter.
+   - **Screen and battery**, as three of the four named choices on
+     **Settings**, each described by how the timer and the idle clock look
+     before what it costs in battery.
+   - **Reminders**, each with its own switch and interval. They arrive as set
+     here, and live under **Settings** afterwards.
+
+   Then name sides 1-4. Each card already shows the timing you chose.
 
    Saving the network step **tries the credentials** rather than taking them on
    trust: the cube adds station mode, attempts the join, and holds a checking
@@ -84,7 +98,8 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    **Start again** clears the captures and returns to the first prompt. Use
    **Back** to revisit an earlier stage, or **Skip and use the
    standard layout** - offered above the captures, in the warning colour - when the
-   enclosure matches the reference mounting and manual calibration is
+   board is in the reference mounting (see [Mounting the board](#mounting-the-board))
+   and manual calibration is
    unavailable. Skipping leaves the sides on an assumed map, so it is worth
    coming back to the orientation panel in settings.
    While that panel is open the cube's own screen follows it: it names the
@@ -102,16 +117,27 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    and open either address, or read the IP from device-menu **Wi-Fi status**
    without pressing it - two presses there turn offline mode on.
 
-   If normal Wi-Fi cannot connect for 30 seconds, the setup network returns
+   If none of the saved networks connects for 30 seconds (or a stage of
+   fifteen seconds each, with three or four saved), the setup network returns
    as a recovery path. It stays up for ten minutes, renewed while a phone is
    joined to it; after that the radio is switched off and the station is tried
-   for 45 seconds every fifteen minutes, so a cube left on through a router
+   for 45 seconds every fifteen minutes (a little longer with three or four
+   networks saved), so a cube left on through a router
    outage or a holiday is not listening continuously or advertising an unused
    setup network. A cube that is moved and then set down while it waits tries
    at once (no more than once a minute), so a cube carried to the office joins
    there within a minute rather than a quarter of an hour. The menu's Wi-Fi
    entry then reads *Retrying every 15m*, and a tap on it tries at once and
    raises the setup network for another ten minutes.
+
+   When every saved network answered "not found" - the cube is somewhere none
+   of them reaches - the standby face says **No known network here** in the
+   row under the clock while the setup network is up, and **Wi-Fi status** in
+   the menu reads *No known network* above the setup network's name. To add
+   the network where it is now, join that setup network from a phone with the
+   password under **Wi-Fi password**, open `http://192.168.4.1/`, sign in, and
+   save it on **Device**. Opening the page also gives the cube the phone's
+   clock if it has none.
 7. Open **Help** in the web app's navigation. That page draws the cube's six faces,
    every gesture, and every screen it can put in front of you, using your own
    side names and colours. It is the only place the swipes and the face view are
@@ -155,21 +181,58 @@ page has the same advice, with this cube's MAC in it.
 
 Two cautions. The device network must be 2.4 GHz. And many of them isolate
 devices from each other, so a laptop on the main network may not reach the
-cube's pages. The cube still keeps time and records sessions there; a phone
-hotspot saved as the second network brings the pages back when they are
-needed.
+cube's pages: see the next section.
+
+### The cube is online but my laptop can't reach it
+
+The cube has joined the network and shows an address under **Wi-Fi status**,
+with *Can't open? See Help* beneath it, but the page will not open from a
+laptop on the same Wi-Fi. That line is always there under the address: the cube
+cannot tell from the inside whether anything can reach it, so it points to the
+answer rather than guessing. This is usually
+client isolation rather than a fault: many office and university networks let
+every device reach the internet and none reach each other, which keeps one
+person's laptop out of another's. The cube carries on keeping time and
+recording sessions; only the web app is out of reach.
+
+There are two ways round it:
+
+- **A phone hotspot.** Save the hotspot as one of the networks on **Device**,
+  in place of the office network if that one is saved, and join the laptop to
+  the same hotspot when you want the web app. The cube tries every saved
+  network in turn, so at home it still joins your own Wi-Fi.
+- **The IT device network.** Ask IT for the network they keep for printers and
+  other devices (the same one described in the previous section). Devices on
+  it can usually reach each other, but not always: if the laptop still cannot
+  open the page, ask whether that network isolates clients too.
+
+The **Help** page in the web app has the same answer, and the **Device** page
+points to it next to the cube's address.
 
 ### Time and time zones
 
 The saved zone is installed at boot, so a cube restarted with no network keeps
 local time once it has a clock, rather than running on UTC until NTP answers.
-Without NTP any browser that opens a page offers its clock. A later browser
+Without NTP any browser that opens a page offers its clock - on the cube's own
+setup network as well, where the sign-in page is enough, so a phone can set a
+cube that lost its clock with a flat battery away from any known network. A later browser
 corrects a clock that only browsers have set if it differs by two minutes or
 more; once a time server has answered, browsers are no longer asked. A timer,
 session or overtime count started before the clock was known has its start
 worked out from the uptime counter when the clock arrives, and one read off a
 clock that is later corrected moves with the correction, so neither drops out
 of today, the streak or the charts. Records already written are not changed.
+
+**Clock**, **Dates** and **Weeks start on**, beside the time zone in
+**Settings → Appearance**, decide how times and dates are written: a 24-hour
+(*13:05*) or 12-hour (*1:05 pm*) clock, the day or the month first (*28 Dec*
+or *Dec 28*), and a week from Monday or Sunday. The glass, every page, the
+pictures on the Help page and the CSV's local times all follow them. On the
+glass a 12-hour clock keeps its large digits and puts *am* or *pm* in small
+type beside them. Week start sets where the weekly chart's weeks begin, the
+dashboard's **This week** figure and the daily summary's `week_start` column.
+The standby row's *of last 7 days* counts back from today, so it is the same
+whichever day your week starts on.
 
 The zone list covers UTC-11 to UTC+13, including half- and quarter-hour zones.
 Mexico City keeps standard time all year (it ended daylight saving in 2022),
@@ -214,10 +277,15 @@ moves to the new version of that choice, which dims an idle clock in minutes
 rather than a quarter of an hour. Figures you typed yourself are kept, and the
 screen switches off after four times your dim delay.
 
-Two things are deliberately outside the choices. **Deep sleep** is its own
+Three things are deliberately outside the choices. **Deep sleep** is its own
 switch, because it is the only setting that takes the cube off the network.
+**Stay dark while carried** (on) holds the glass dark in a bag; see
+[Carrying the cube](#carrying-the-cube).
 **Time zone** and **Dark appearance** sit together under Appearance, since both
 answer how the glass reads in the room it is standing in.
+**Time zone**, **Dark appearance**, the clock format, the date order and the
+day a week starts sit together under Appearance, since all of them answer how
+the glass reads in the room it is standing in.
 
 **Device** is what the cube *is*: network, sensors, power, time and memory, and
 with them the Wi-Fi credentials, the read-only focus link, PIN regeneration and
@@ -261,6 +329,26 @@ screen upright and facing you; resting on side 5 leaves it horizontal and facing
 the ceiling, which is break mode. Side 6, the glass, is deliberately not a side:
 placing the cube screen-down matches nothing and pauses tracking.
 
+## Mounting the board
+
+The board sits behind the glass with its **USB-C edge towards side 4**, the
+wall below the glass, so the opposite edge faces side 2. That is the reference
+mounting the standard layout assumes.
+
+Calibration exists because of this step. The motion sensor is soldered to the
+board, so the cube can only tell which way the board is lying, not which
+numeral is printed on the face underneath it. Turn the board a quarter turn in
+the body and every wall moves along by one, so each side would start its neighbour's
+activity. Any mounting works once calibrated, because a capture stores what the
+sensor actually measured; only **Skip and use the standard layout** depends on
+the reference mounting, and even that map has not yet been confirmed on a
+board, so calibrate rather than skip if you can. The screen turns itself
+upright from gravity whatever the mounting, so upright text does not prove the
+sides are right.
+
+Fix the board so it cannot shift. If it moves in the body, or you rebuild the
+cube, calibrate again from **Sides**.
+
 ## Orientation calibration
 
 The cube learns which printed numeral is which face by being shown each one in
@@ -294,7 +382,9 @@ wrong activity.
   keeps the zone it was written in, so changing zone leaves past days where they
   fell. The dashboard uses the same rule. The dashboard's *Focused today* hero
   is the same figure by the same rule, so the glass and the browser agree; the
-  session wall time that carries pauses inside it sits underneath, labelled. A
+  session wall time that carries pauses inside it sits underneath, labelled. The
+  ring beside it fills towards the sum of the daily targets of the sides that are
+  switched on, and reads 100% once the day's targets add up. A
   day counts once it holds a minute of work. A run of three days or more reads as
   a streak (*3 day streak*), and it holds until a whole day passes without any,
   so it still reads that first thing in the morning. Below three days, or after
@@ -409,7 +499,11 @@ wrong activity.
   not only the colour says which), the **Start
   session** button and the day's two figures. It no longer prints the device
   PIN: that is on the onboarding page and under device-menu **Device PIN**, and
-  the browser's sign-in page says where to find it. Revealed over a running
+  the browser's sign-in page says where to find it. Below 20% battery a small
+  battery mark appears beside the connection mark at the top, in the same red,
+  and stays until the cube is charging; device-menu **Battery** then leads with
+  the time left, such as *About 3 hours / 64%*, or with the percentage while
+  there is no estimate yet (*64% / Estimating*, *64% / Charging*). Revealed over a running
   timer by the swipe, the same face swaps the button — which would be a false
   offer while a timer runs — for the timer's chip, and changes nothing else.
 - An open-ended timer's ring orbits a short arc once a minute instead of
@@ -487,8 +581,10 @@ current setting.
   set down on another side counts down before it switches there: the
   provisional threshold, 10 seconds, 30 seconds, or only when **Start** is
   pressed.
-- **Idle guard** (90 minutes by default). An open-ended timer that has seen no
-  touch and no movement for this long asks *Still on* its activity and shows
+- **Idle guard** (90 minutes by default; 30 and 45 minutes, an hour, 90
+  minutes, 2 hours or 4 hours). It is there so a timer left running when you
+  walk away does not count the time you were gone. An open-ended timer that has
+  seen no touch and no movement for this long asks *Still on* its activity and shows
   when you were last seen. *Yes* carries on. *End*, or ten minutes without an
   answer, saves the timer as it stood when you were last seen and closes the
   session. Browsers, the extension and the webhook hear the phase `asking`.
@@ -504,13 +600,73 @@ current setting.
   timer level, to a quarter or half of the active brightness, or stays at full
   brightness. Schema 15 carried the old *Keep the timer bright* box over as
   *Stays at full brightness*.
-- **Large activity names** (off by default) sets the running timer's name in
-  the larger face, in its own case.
+- **Larger text on the glass** (off by default) sets notes and button labels
+  on the cube in the larger face, and puts the running timer's name above the
+  time in its own case rather than in small capitals. It replaces *Large
+  activity names*; if that was on, Larger text starts on. Nothing is made
+  smaller to fit: where a screen has no room for a second line at the larger
+  size it leaves that line out - *hold for menu* on a running timer, the day's
+  figure above the standby clock - and a few lines use a shorter wording, such
+  as *Turn to a side* or *Pull for clock*. Two buttons keep the smaller label
+  because the circle has no room for a wider pair: **Resume** beside **End** on
+  a paused timer, and **Keep +Nm** beside **+5** on a finished Pomodoro. In the
+  device menu the hint under an entry is left out, and a double-tap entry says
+  *Tap again* in place of its value once it is waiting for the second tap.
+  `/help` draws the larger face.
 - A finished Pomodoro or break flashes the backlight to full three times, swings
   slowly between dim and your brightness for two minutes, then flashes three
-  times once a minute until it is answered.
+  times once a minute until it is answered. `/help` draws it minute by minute.
+- **Flash an unanswered finish every minute from the first** (off by default)
+  drops the second calm minute: the once-a-minute flash starts at one minute
+  instead of two. For when you look away and stay away.
+- **Quiet hours** (off by default; 22:00 to 07:00 when on). Inside these hours
+  an unanswered finish gives its opening three flashes and then stays at the
+  dim level, with no breathing and no once-a-minute flash, so a cube in a
+  shared bedroom or flat does not pulse all night. The finish still waits for
+  you, and the session can still close on its inactive-session time. Quiet
+  hours need the cube's clock: without it they do nothing and the finish flashes
+  as usual. Setting the start and end to the same time switches them off.
 
-### Offline mode, a second network, and automation
+### If starting is the hard part
+
+For some people the work is not the difficult bit; beginning it is. None of
+what follows is a treatment for anything. These are the settings that take the
+most friction out of the first minute, and they work as well for a slow Monday
+as for anyone who finds starting hard every day.
+
+- **Turn to start.** With it on (the default), putting the cube down on a side
+  is the whole action: no button, no menu, no decision about how long. Leave
+  the cube on its break side between sessions, so the next one is a single
+  turn away.
+- **An open-ended timer.** A side with Pomodoro switched off counts up from
+  zero and never asks you to commit to a length. Five minutes still counts as
+  five minutes.
+- **Gentle start.** On a Pomodoro side, the first timer of a session runs ten
+  minutes instead of the full length, and the finished face offers
+  **+10 minutes** before a break until you reach it. Switch it on per side,
+  under the Pomodoro fields on **Sides**.
+- **Setup asks the two that matter most.** Its habits step asks *Count down
+  in Pomodoros, or count up until you stop?* - answer *count up* and no side
+  asks for a length - and *Keep the timer readable across the room?* - answer
+  *yes* and the timer never fades while it runs. Both can be changed later, as
+  below.
+- **A timer you can read without reaching for it.** Under **Settings → Screen
+  and battery**, *A running timer, once untouched* can be set to *Stays at full
+  brightness*, and **Larger text on the glass** under Screen and battery sets
+  the name above the time in the larger face. A glance from across the desk is then enough to remember
+  what you sat down to do.
+- **The face view.** If a countdown feels like a deadline, drag across the
+  middle of the glass or double tap: the digits become two eyes, a mouth and
+  the time put in so far. The timer runs exactly as before; tap to get the
+  digits back.
+- **Quieter notifications.** The **focus link** (**Set up focus** at the foot
+  of **Today**) lets a computer block distracting sites for as long as a work
+  timer runs, and an iPhone turn on a Focus, which silences notifications, until
+  the Pomodoro ends. The browser lock follows the cube by itself; iOS needs the
+  shortcut run as you start, which an NFC tag beside the cube turns into one
+  tap.
+
+### Offline mode, more networks, and automation
 
 - **Offline mode.** The Wi-Fi entry in the device menu is an action: two taps
   switch the radio off (the first arms it, as Restart does, because this is the
@@ -522,12 +678,16 @@ current setting.
 - **Why it is offline.** Offline, the Wi-Fi entry reads *Network not found*,
   *Password refused* or *Network lost*, with the MAC address (without colons,
   to fit the glass) on the line beneath; Device says the same at more length.
-- **Second network.** The Wi-Fi form on Device takes an optional second SSID.
-  Every attempt tries the first network for up to fifteen seconds - less if it
-  answers "not found" or "wrong password" - and then the second, so neither
-  waits for its turn on alternate attempts.
-- **Changing a network is tried first.** A new first or second network saved
-  on Device is joined before it is saved. While it is tried the old one stays
+- **Up to four networks.** The Wi-Fi form on Device takes network 1 and up to
+  three more. Every attempt tries each saved network in turn for up to fifteen
+  seconds - less if it answers "not found" or "wrong password" - so none waits
+  for its turn on alternate attempts, and four cost a minute at most. The one
+  the cube joined last goes first, and Device marks it *joined now*; tick
+  **Always try network 1 first** to keep the order by number instead. Clearing
+  a network's name removes it.
+- **Changing a network is tried first.** A new or changed network saved on
+  Device is joined before it is saved, and several changed at once are tried
+  one after another. While it is tried the old one stays
   saved; if the new one will not connect the cube goes back to the old one and
   Device says why. A page that loses the cube while it tries keeps polling and
   picks up the answer when it returns.
@@ -542,6 +702,15 @@ current setting.
   certificates will come from the Mozilla root bundle compiled into each
   firmware release (kept current by updating the firmware), never from
   skipping verification, and it waits until that can be tested on a board.
+- **Desktop notices from the focus lock.** The cube makes no sound, so the
+  browser focus lock (set up from **Set up focus** on Today) is its second
+  channel. When the cube's phase changes to *Pomodoro complete* or *Break
+  over*, the lock raises one silent desktop notice - "Pomodoro complete:
+  *activity*" or "Break over" - and one for *Still on?*, which has a
+  ten-minute deadline. It is raised once per change, not on every check, and
+  never for the state the browser first finds the cube in. Turn it off with
+  **Tell me when a Pomodoro or a break is over** under More options in the
+  lock's settings; it is on by default.
 - **`POST /control`** with `action=pause|resume|end` and the control token (as
   `token=` or an `X-Pomo-Token` header) drives the timer from a phone shortcut
   or script. It answers **202** only for a command the glass will carry out,
@@ -557,6 +726,36 @@ current setting.
   shown on Device, and is replaced by **Regenerate PIN and setup password**
   but not by **New PIN only**.
 
+### Carrying the cube
+
+The cube has no travel mode to remember: it notices it is being carried.
+
+- **In a bag.** After a minute of movement with no session open, the cube
+  counts as carried. A lit clock goes dark, and from then on movement does not
+  light it, a face it lands on starts nothing, and it stops looking for its
+  network. Short pauses on the way, a bus stop or a bench, do not count as
+  arriving. Once it has rested for a minute it is back to normal. The face it
+  is resting on then is where you left it, so turn it to start, as you would
+  from the clock. A touch wakes the glass at any point.
+- **Moving it across the office.** A minute is longer than a walk to another
+  desk, so the cube behaves as it always has: set down, it looks for its
+  network at once, and lifting or turning it wakes the glass.
+- **With a session open.** Carrying does not apply. A running timer pauses when
+  the cube is picked up, as usual. End the session before you pack the cube,
+  or it stays open until its inactivity timeout closes it.
+- **What a commute costs.** Not yet measured on a board. Nearly all the
+  cube's power goes on Wi-Fi, which carries on in a bag. So for a day on the
+  move, switch the radio off from the cube's menu (two taps on **Wi-Fi
+  status**) and switch it back on at your desk. Timers and history carry on
+  either way.
+- **Switching it off.** The board has no power switch. Deep sleep is
+  experimental and off by default, because waking it by touch has not yet been
+  tested on a board. Until it has, the screen going dark is the cube's off,
+  and unplugging the cell is the only true off.
+- **If you would rather it lit up.** Untick **Stay dark while carried** in
+  Settings. Then every lift lights the glass and every set-down can start a
+  turn or a network retry, as on a desk.
+
 ## Life support breaks
 
 Four reminders for the things a focused hour costs. They are notices rather than
@@ -564,13 +763,15 @@ timers: the cube pulses one of them over the running timer — a colour, an icon
 and a name — for ten seconds by default, then hands the glass straight back. A
 touch clears it early. **Show each reminder for** in Settings sets the length,
 3 to 60 seconds; the cube rounds it to whole 2.4-second pulses so it ends on
-the timer's own ground. Long names step down to two rows before anything is
+the timer's own ground. The screen break has its own length, **Show for** on
+its card, also 10 seconds to begin with: set it to 20 to match the 20-20-20 rule
+below. Long names step down to two rows before anything is
 shortened.
 
 | Reminder | Default interval | On the glass |
 | --- | --- | --- |
 | Stretch break | every 30 minutes | a figure reaching up, on orange |
-| Hydration break | every 60 minutes | a water drop, on blue |
+| Hydration break | every 30 minutes on a new cube (whatever it held, on one set up earlier) | a water drop, on blue |
 | Screen break | every 20 minutes | an eye, on jade |
 | Manual break | none — you set it | a bell, in your colour, under your name |
 
@@ -579,12 +780,26 @@ one upgrading to this firmware: a reminder takes the glass from whatever is on
 it, so it is yours to ask for. First-time setup shows the three with the
 intervals above, each behind its own switch; Settings has them too. The
 intervals follow common workplace advice - move every half hour, the 20-20-20
-rule for eyes, a drink each hour - rather than any fixed standard.
+rule for eyes, a drink every half hour - rather than any fixed standard.
+
+They are **staggered** so two never arrive together: after a session starts,
+the drink waits five minutes longer than its interval the first time and the
+screen break two and a half, so at the *Regular* rhythm the stretch comes at
+30 minutes of work, the screen break at 22½ and the drink at 35, and they stay
+at least two and a half minutes apart from then on. Your manual reminder is not
+moved.
+
+When the screen break comes up, look at something about six metres away for
+twenty seconds: across the room, or out of a window. That is the 20-20-20 rule
+(every twenty minutes, twenty feet, twenty seconds) in metric. The notice may
+leave the glass before the twenty seconds are up; keep looking anyway.
 
 - **Settings → Life support breaks** in the browser has the master switch, a
   **reminder rhythm** setting the stretch, water and screen intervals together
   — *Occasional*, *Regular*, *Frequent* — the four reminders' own switches, and
-  the manual one's interval. Each reminder's exact interval is under
+  the manual one's interval. *Regular* is 30, 30 and 20 minutes; a cube that was
+  set to the old *Regular* (a drink each hour) keeps its figures and reads
+  *Custom* until you pick a rhythm again. Each reminder's exact interval is under
   **Advanced** on its card; the manual one's name and colour are there too.
 - **Life support** in the device menu (long-press the glass) toggles the master
   switch alone, and its line reads `Off`, `On, none set`, or `On, 3 reminders`.
@@ -598,13 +813,29 @@ rule for eyes, a drink each hour - rather than any fixed standard.
 - **Every interval counts tracked work, never the clock on the wall.** A paused
   timer, a break, a cube in your hand and time spent at a completion prompt move
   none of the four. Twenty minutes of screen break means twenty minutes of work.
-- Reminders run inside a focus session only, and their clocks start and end with
-  it.
+- Reminders run inside a focus session, and their clocks start and end with it -
+  unless you turn on the option below.
+
+### Outside sessions too
+
+**Remind me outside sessions too** (off by default), with **Working hours**
+(09:00 to 17:30 to begin with), is for the meetings, email and reading you never
+start a session for. When it is on, the same reminders come on the standby
+clock between those times, with no session open, even when the glass has dimmed
+or gone dark: the notice lights it for its display time and then gives it back.
+
+This is the one place the cube counts the clock on the wall rather than tracked
+work, because with no timer running there is no tracked work to count. It still
+writes nothing and touches no total. Outside your working hours the reminders'
+clocks rest at zero, so the first one each day comes a full interval after the
+hours begin. It needs the cube's clock, and it runs every day of the week.
+Starting a session, by a press or a turn, starts the reminders' count again from
+zero.
 
 ### When a reminder is due but the glass is busy
 
-It waits. A notice is only ever raised over a running work timer, a running
-open-ended timer or a running break — never over a completed Pomodoro, a
+It waits. In a session, a notice is only ever raised over a running work timer, a running
+open-ended timer or a running break (outside one, over the standby clock) — never over a completed Pomodoro, a
 hand-over prompt, the break selector, the menu or the clock glance, because each
 of those is either waiting for you or was opened on purpose. As soon as a timer's
 own face is back, the notice arrives.
@@ -612,9 +843,9 @@ own face is back, the notice arrives.
 - A reminder that came due several times while it waited arrives **once**. A long
   spell at a prompt costs that notice its punctuality, never the rhythm of the
   ones after it.
-- Two reminders that fall due together are shown one after the other with a beat
-  of the timer between them. At the default intervals this is routine: all three
-  fall due together every hour of tracked work.
+- Two reminders that do fall due together - intervals you typed yourself, or the
+  manual one - are shown one after the other with a beat of the timer between
+  them.
 - Touching the glass retires a notice early. That touch is deliberately **not** a
   pause, even though a tap on the timer's own face is one.
 - The cube neither dims nor sleeps while a notice is up, exactly as it does not
@@ -678,6 +909,39 @@ Export from **History → Your data → Export your history** (CSV or JSON) for 
 neither expires nor outgrows the cube. **Delete history** clears the cube
 entirely, including every sealed segment, and resets the warning.
 
+### Correcting a timer, and session notes
+
+A timer you forgot to stop is corrected on **History**, not on the cube. Open
+the session under **Recent sessions**; each row under **Each timer** carries
+its own controls:
+
+- **Trim end** brings the timer's end earlier. Type the time you really
+  stopped into **New end** - it starts at the end the cube recorded - and
+  choose **Trim end**. The time is read on the clock the timer was recorded
+  under, and a time earlier in the day than the timer's start means the next
+  morning, for a timer left running overnight. A trim can never move an end
+  later and never before the start: time that was not tracked is not counted.
+  The row then says *trimmed*, and **Restore end** puts the recorded end back.
+  The minutes after the new end are taken out whole, so the trimmed timer never
+  keeps more than it tracked.
+- **Exclude** leaves the timer out of every total, chart, standby figure and
+  CSV. It stays on the page, struck through and marked *excluded*, with
+  **Restore** beside it, so a mis-tap costs nothing. The session's own card
+  counts it as excluded and leaves its minutes out of Work and Break.
+
+Each session card also has an **Add note** field, up to 140 characters on one
+line. The note shows on the closed card under its summary line, and in the
+`notes` column of the CSV exports. Saving an empty field removes the note.
+
+Every correction says what it did at the top of the page, and the card it was
+made on comes back open. None of them changes what was recorded: each is a
+small line kept beside the record it corrects, so each can be undone, and the
+JSON export and an import carry them with the history. If the page has gone
+stale - the history changed in another tab, say - the cube refuses the
+correction rather than apply it to the wrong record, and says so. Corrections
+are made on the history page only; the dashboard's list of today's sessions
+leaves an excluded timer out without showing it.
+
 ### The CSV, for a spreadsheet or an accountant
 
 Three CSV files, all UTF-8 with a byte-order mark so Excel opens accented names
@@ -689,7 +953,12 @@ correctly:
   nothing else, so `SUM(duration_hours)` is the hours worked.
 - **Daily summary** (`/export-summary.csv`) - one row per local day, side and
   activity name: `date, activity_name, side, work_seconds, work_minutes,
-  work_hours, timers, pomodoros_completed, extensions, unconfirmed_timers`. A
+  work_hours, timers, pomodoros_completed, extensions, unconfirmed_timers,
+  week_start, notes`. `date` and `week_start` are written `2026-12-28` whatever your
+  date order, so a pivot table groups on them reliably; `week_start` is the
+  first day of the row's week, Monday or Sunday as you chose, so a weekly total
+  is one pivot on it. `notes` holds the notes of the sessions that gave the row
+  its minutes, separated by ` | `. A
   timer that runs across midnight gives each day its own minutes. A record that
   arrives days late (a timer recovered after a restart, or a clock set back)
   still joins its day's row: the cube reads the history twice, or three times
@@ -702,7 +971,7 @@ The full and work-only files share one header:
 `record_type, session_id, activity_name, side, start_timestamp, end_timestamp,
 utc_offset, start_local, end_local, duration_seconds, duration_minutes,
 duration_hours, session_wall_seconds, kind, mode, status, unconfirmed,
-end_utc_offset`
+end_utc_offset, amended, notes`
 
 - **Durations.** `duration_seconds` is exact; minutes and hours are each
   rounded once, to four places, from the seconds. Round them however your
@@ -710,6 +979,12 @@ end_utc_offset`
 - **One column to sum.** `duration_*` hold tracked time only. A session row
   leaves them empty and puts its wall time, pauses and idle included, in
   `session_wall_seconds`, so summing a column never counts a minute twice.
+- **Local times.** `start_local` and `end_local` follow your clock format and
+  date order: `28/12/2026 13:05:09`, or `12/28/2026 1:05:09 pm`. A spreadsheet
+  set to the same order reads them as dates. For a script, use
+  `start_timestamp` and `end_timestamp` (Unix seconds) with the offsets, which
+  never change with a setting. Before this firmware both columns were written
+  `2026-12-28 13:05:09` whatever the settings.
 - **Time zone.** `utc_offset` is the zone the row's local times are written
   in. Records written by this firmware onwards carry their own zone, so
   they stay on the day they fell on if you change zone or travel; older records
@@ -730,6 +1005,13 @@ end_utc_offset`
   *Still on*). Older records are read the same way; an open timer you ended,
   which older firmware wrote as `completed`, reads `ended`.
 - **unconfirmed** is `yes` for a timer the idle guard closed with nobody there.
+- **Corrections are applied.** The history is never edited in place: a
+  correction is kept beside the record it corrects. A timer that has been
+  excluded has no row in any CSV. One whose end has been trimmed has its
+  corrected end and duration, and `amended` reads `trimmed`. `notes` is the note
+  on the session the row belongs to, on the session's row and on each of its
+  timers. The JSON export keeps the original records and the corrections side by
+  side, so nothing is lost by making one.
 
 ### Moving your history to a new cube
 
@@ -755,6 +1037,13 @@ The outcome names what actually landed: how many records were imported, how many
 failed their checksum, and whether the store filled part way through. An import
 that fills the cube keeps what arrived — the oldest part of the history, intact
 — rather than rolling back.
+
+Corrections travel with the history: an excluded or trimmed timer and a
+session's note arrive on the new cube exactly as they were. Each correction
+names the record it changes, so one whose record is not in the file - usually
+because the old cube had already deleted that record to make room - is left out
+and counted in the outcome, rather than applied to something else. An export
+from older firmware, which has no corrections, imports as it always did.
 
 ### Export, delete, carry on
 
@@ -793,21 +1082,28 @@ do not enable NVS encryption by default, so credentials are not protected
 against an attacker with physical flash access. Encrypted NVS would require a
 custom partition/security provisioning flow beyond this MVP.
 
-The dashboard polls `/live` every twenty seconds for what the cube is doing now,
-and refreshes its figures from history only when a timer starts or stops — the
-one moment the recorded sessions change. In between, the timer and session
-still open are counted on top of them in the browser, once a second: *Focused
-today*, work and recovery, the 7- and 30-day tiles and the running side's
-target ring all move while you work, rather than jumping when the timer ends.
-A timer still inside its first few seconds on a new side is left out until the
-cube keeps it, and the Pomodoro tally changes only when one completes or stops.
-It no longer reloads to refresh: it fetches the page and swaps the
+The dashboard polls `/live` for what the cube is doing now — every five seconds
+while a timer runs (every second in a countdown's last minute), every twenty
+otherwise — and refreshes its figures from history only when a timer starts or
+stops, the one moment the recorded sessions change. In between, the timer and
+session still open are counted on top of them in the browser, once a second:
+*Focused today* and its ring, work and recovery, *This week*, *Past 30 days*
+and the running side's target ring all move while you work, rather than
+jumping when the timer ends. A timer still inside its first few seconds on a
+new side is left out until the cube keeps it, and the Pomodoro tally changes
+only when one completes or stops. It no longer reloads to refresh: it fetches the page and swaps the
 live panel and the figures in place, so the scroll position, an open session
 card and the keyboard focus survive a pause or a finished Pomodoro. A failed
 fetch falls back to a reload. That endpoint reads no storage and is the single
 authenticated route that does **not** defer deep sleep, so a dashboard left open
 in a tab cannot silently override the sleep setting the way every other page
 does.
+
+While the tab is hidden — another tab in front of it, or the window minimised —
+the dashboard stops asking altogether, so a tab left pinned all day does not
+keep the cube awake at its faster clock. When you come back to it, the timer
+face dims and says "Catching up with the cube." until the cube answers, which
+is usually at once.
 
 The local site uses PIN authentication, HttpOnly session cookies, and escaped
 activity names. Sessions are held in a four-slot ring, so a phone and a

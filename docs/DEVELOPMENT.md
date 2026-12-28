@@ -394,8 +394,9 @@ below the row the letters occupy.
 `python scripts/check_theme.py` holds the last of those. A CSS custom property
 with no dark value is dropped by the browser silently, leaving the element on
 whatever it inherited, so the script requires every token to have a value on
-both grounds or an explicit reason not to, measures the dark text pairs against
-4.5:1, and checks that the hex the browser is handed quantises to the RGB565
+both grounds or an explicit reason not to, prints a contrast table for every
+text role on paper, the surfaces, the accent fills and each ink panel in both
+appearances - failing under 4.5:1 for body text and 3:1 for large - and checks that the hex the browser is handed quantises to the RGB565
 constant the panel is given.
 
 The four side accents are also the firmware's default activity colours, and the
@@ -474,7 +475,24 @@ them over Serial.
 `python scripts/check_layout.py` reads the layout back out of
 `AppController.cpp`, measures every string against the real generated font
 metrics, and fails if anything does not fit. Run it after moving anything on
-screen.
+screen. It also holds two minimum gaps (DESIGN.md 6): 12 px between text and
+the progress ring, and 12 px between anything and the digits drawn in the same
+render function.
+
+It checks every screen twice, at the standard size and under **Larger text**
+(DESIGN.md 8). A layout that differs between the two says so where it is drawn,
+so the script can read both without following branches:
+
+- `sized(standard, larger)` - a row, a rectangle or a literal wording;
+- `centredSecondary(...)` - a row drawn only at the standard size;
+- `centredLarger(...)` - a row drawn only under larger text.
+
+A branch on `largerText()` around ordinary calls is invisible to the script and
+will be checked in both sizes, which usually fails one of them; use the forms
+above. Pill labels follow `pillFont()`, which keeps the 9 pt face where the pill
+cannot hold the 12 pt label with a third of its height clear each side. The
+script applies the same rule and prints each label it kept, so a pill that stops
+growing shows up in CI output rather than only on the glass.
 
 Touch targets come from the same geometry: `drawPill()` records the rectangle it
 drew and `handleTouch()` tests against those rectangles, so a tap can only
@@ -534,6 +552,46 @@ side colour), read straight in through a frozen `DeviceConfigV16`; the
 migration sets every cube to the new 10-second default, since the old
 2.4-second notice was too short to catch. `validate()` holds it to 3-60.
 
+Schema 19 appends every setting this release adds, as one block:
+`Schema19Settings` in `CoreLogic.h`, stored as `DeviceConfig::s19`. It holds
+networks 3 and 4 and the join order (with the slot last joined), the clock
+format and date order, the week start, quiet hours, insistent finish, larger
+text, travel quiet, reminders outside a session with their working hours, and
+the screen break's own display time. It is one schema rather than one per
+feature, because `ConfigStore` migrates a step at a time and every step is a
+chance to strand a cube between two of them. If a later batch in this release
+needs a field, it is added to this block before that batch merges, never as
+schema 20. A schema-18 payload (712 bytes, frozen as `DeviceConfigV18`) is the
+new layout's prefix and is read straight in. The 18 -> 19 step replaces the
+whole block with `schema19FromSchema18()`: every field as the cube already
+behaved, except that *Large names* carries over as larger text and the screen
+break keeps the length every reminder had (`lifeSupportShowSeconds`). The
+batches that build each behaviour wire the block up. The networks batch (B9)
+reads networks 3 and 4, the join order and the slot last joined, and moved the
+join order's default - first boot, migration and the fallback for a corrupt
+value alike - from by-slot to last-joined-first, since that order is the
+behaviour the field was stored for. A cube that joins nothing new keeps by-slot
+behaviour in effect: with no slot recorded yet, the order is by slot.
+`lastJoinedNetwork` is written only when it changes, so a cube that lives on one
+network writes it once. The join loop itself is `networkJoinOrder()`,
+`stationStageOver()`, `stationAttemptMs()` and `recoveryAttemptMs()` in
+`CoreLogic.h`, with host tests.
+`validateSchema19()` runs on every load and save and puts an out-of-range value
+back on its default rather than the nearest legal one, since a quiet-hours
+start of 25:00 says nothing about which hour was meant. The idle guard's range
+(zero for off, otherwise 15-480 minutes) moved into `heldIdleGuardMinutes()`
+unchanged; it already admits 15, 30 and 45.
+
+Separately, a new cube's hydration reminder is pre-filled at 30 minutes
+(`HYDRATION_FIRST_BOOT_MINUTES`) instead of 60. No migration applies it, and
+`LIFE_SUPPORT_DEFAULT_MINUTES` keeps 60 because the schema-11 step fills from
+it. B8 re-staggered the named rhythms around it: *Regular* is now 30, 30 and 20
+minutes, a new cube's intervals exactly, so it reads Regular; a cube on the old
+Regular (30, 60, 20) keeps its figures and reads Custom. The clocks are also
+phase-staggered (`LIFE_SUPPORT_STAGGER_MS`) so the three never fall due
+together. The defaults, the migration and
+the range checks are host-tested in `tests/core_logic_test.cpp`.
+
 Schema 15 appends the glass settings (the running timer's level, the switch
 wait, large names and the gentle-start sides). A schema-14 payload is the new
 layout's prefix and is read straight in through a frozen `DeviceConfigV14`;
@@ -552,8 +610,24 @@ stored. Turn to start and the idle guard arrive on, because both make a
 session do what it already looked like it should; nothing visible changes until
 the cube is turned or left alone.
 
-History records are versioned separately from the settings schema. Version 3
-(this release) adds the record's zone (`tz`, minutes east of UTC), the
+History records are versioned separately from the settings schema. Version 5
+makes history amendable without rewriting it: four new line kinds - `exclude`,
+`restore`, `trim` and `note` - each sealed with the store's CRC like any record,
+naming its target by place (`segBack` segments before its own, `offset` bytes
+in) and by the target's own CRC (`target`). Timer and session lines are
+unchanged from version 4. The parsing, the fold every figure reads through
+(`forEachFoldedRecord`), the export's place markers (`{"seg":S,"offset":O}`
+between lines wherever the next place cannot be worked out from the last) and
+the import that follows them all live in `CoreLogic.h`, and
+`tests/history_amendment_test.cpp` drives them against an in-memory segmented
+store. Two consequences for anything that writes the store: a line must never
+move, so `repair()` pads a damaged line with blank space instead of closing
+the gap; and an amendment line must never carry `start`, `end`, `duration`,
+`side` or `kind`, so firmware older than version 5 adds nothing for it on a
+downgrade (its session list does show each one as a legacy card). Only one
+batch per release may bump `HISTORY_RECORD_VERSION`.
+
+Version 3 adds the record's zone (`tz`, minutes east of UTC), the
 `extension` mode, the `ended` and `kept` statuses and the `unconfirmed` mark.
 Every reader still takes versions 1 and 2, and the CRC covers the new fields
 like any other, so an export from this firmware imports cleanly and one from
@@ -567,15 +641,36 @@ drift.
 
 ## Tests and automated releases
 
+One command runs every check below and the host tests, carries on past a
+failure so the whole picture arrives at once, and exits non-zero if anything
+failed:
+
+```powershell
+.\scripts\verify_all.ps1
+```
+
+```bash
+scripts/verify_all.sh
+```
+
+Neither compiles the firmware; that still needs Arduino CLI with the core,
+libraries and FQBN pinned in `.github/workflows/verify.yml` (see [Arduino IDE
+requirements](#arduino-ide-requirements)).
+
 Design-layer checks, all pure Python and run in CI alongside the firmware build:
 
 - `python scripts/check_layout.py` measures every string the round display draws
-  against the real generated font metrics and the chord available at its row.
+  against the real generated font metrics and the chord available at its row,
+  holds the ring and digit gaps, and does both in each text size.
 - `python scripts/check_theme.py` requires both appearances to be complete -
-  every CSS token valued on both grounds or explicitly exempt - measures the
-  dark text pairs against 4.5:1, rejects any rule that hardcodes its text
+  every CSS token valued on both grounds or explicitly exempt - measures every
+  text role on every ground in both appearances (4.5:1 body, 3:1 large), rejects any rule that hardcodes its text
   colour on a ground that moves, and checks the device and browser values for a
   shared token still describe one colour.
+- `python scripts/check_tokens.py` fails any margin, padding, gap or font size
+  in the device stylesheet or the installer that is not a step of the scale in
+  `docs/DESIGN.md` 1a, so a value one step off cannot slip in unnoticed.
+  clamp() display type, `em` sizes and fractions of the live face are exempt.
 - `python scripts/check_partitions.py` checks that `partitions.csv` is well
   formed and that its app slots equal the Huge APP limit builds are checked
   against. After a build, `--bin build/ESP32_S3_Pomodoro.ino.bin` also fails if
@@ -586,9 +681,12 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   `""` to render them as ASCII art.
 
 Hardware-independent timer, orientation, calibration, migration, and
-`millis()` rollover logic lives in `ESP32_S3_Pomodoro/CoreLogic.h`. Compile-time
-assertions run with every Arduino build. On a computer with `g++` or `clang++`,
-run:
+`millis()` rollover logic lives in `ESP32_S3_Pomodoro/CoreLogic.h`, and so does
+the history amendment logic (record version 5). Compile-time assertions run
+with every Arduino build. `tests/run-tests.ps1` builds and runs both host suites,
+`tests/core_logic_test.cpp` and `tests/history_amendment_test.cpp`; CI runs the
+second under the address and undefined-behaviour sanitisers. On a computer with
+`g++` or `clang++`, run:
 
 ```powershell
 .\tests\run-tests.ps1
@@ -630,6 +728,33 @@ For a local release build, use the Arduino CLI bundled with Arduino IDE:
 It drops the four installer parts into `web/flash/firmware/` for a local test of
 the installer page. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.
+
+### README screenshots
+
+`docs/images/` is rebuilt from the real pages, not edited by hand, with
+`scripts/capture_screenshots.py` (Python Playwright, at device scale factor 2).
+Run it before each release, after any change to the web app's look.
+
+```bash
+pip install playwright
+python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
+```
+
+- **The installer** (`installer.png`) is captured from `web/flash/` through a
+  local server, so it needs no cube. Run with no arguments, the script does only
+  this one.
+- **The web app** (`web-dashboard.png`, `web-dashboard-phone.png`,
+  `web-history.png`, `web-help-gestures.png`, `web-help-screens.png`) comes from
+  a real cube: there is no host build of `Connectivity.cpp`. The script signs in
+  with the PIN (or `POMO_PIN`), captures, and signs out again. Prepare the cube
+  first - the example side names *Writing*, *Email*, *Reading* and *Admin*, a
+  week or so of history, and a work timer running so the live panel shows.
+- **The setup wizard** (`web-setup.png`) is only served before setup is
+  finished, so it needs `--setup` and a cube freshly installed with **Erase
+  device** ticked. On a set-up cube it is skipped with a note.
+- `--only dashboard,history` limits a run to some of the images. The script
+  uses the Chromium it finds (or `CHROMIUM`), honours `HTTPS_PROXY` for the
+  installer's CDN script, and always reaches the cube directly.
 
 ## The on-device site and memory
 

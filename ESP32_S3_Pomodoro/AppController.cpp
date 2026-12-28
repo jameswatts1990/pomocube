@@ -453,11 +453,15 @@ void AppController::enterState(DeviceState state) {
   // Standby entered from anywhere but standby starts turn-to-start afresh, so
   // the side the cube was resting on when the session ended is the baseline.
   {
+    // A reminder raised over the clock outside a session hands it back
+    // without having left standby, so the side it rested on still counts.
     const bool wasStandby =
         state_ == DeviceState::ClockStandby ||
         state_ == DeviceState::DimStandby ||
         (state_ == DeviceState::ScreenOff &&
-         screenOffReturnState_ == DeviceState::ClockStandby);
+         screenOffReturnState_ == DeviceState::ClockStandby) ||
+        (state_ == DeviceState::LifeSupportReminder &&
+         lifeSupportReturnState_ == DeviceState::ClockStandby);
     const bool toStandby = state == DeviceState::ClockStandby ||
                            state == DeviceState::DimStandby;
     if (toStandby && !wasStandby) standbyRestSide_ = 0;
@@ -550,6 +554,8 @@ void AppController::refreshStandbyStats() {
                  sizeof(standbyFocusText_));
   focusStreakText(summary.streakDays, summary.weekDays, standbyStreakText_,
                   sizeof(standbyStreakText_));
+  focusTodayShortText(summary.todaySeconds, standbyFocusShortText_,
+                      sizeof(standbyFocusShortText_));
 
   // Whether the glass carries the storage mark. A symbol rather than a line of
   // text, and the reason is that this state is permanent once reached: the store
@@ -572,14 +578,12 @@ void AppController::refreshStandbyStats() {
   if (standbyStorageTrimmed_) {
     const time_t oldest = history_->oldestStart();
     if (oldest > 0) {
-      struct tm local{};
-      localtime_r(&oldest, &local);
-      // "3 Mar" rather than strftime's "03 Mar": the menu row is the
-      // tightest on the glass, and the figure reads as a date either way.
-      char month[6] = {};
-      strftime(month, sizeof(month), "%b", &local);
-      snprintf(standbyKeptFrom_, sizeof(standbyKeptFrom_), "%u %.3s",
-               static_cast<unsigned>(local.tm_mday % 32), month);
+      // "3 Mar", or "Mar 3" in month-day order: unpadded, because the menu
+      // row is the tightest on the glass and the figure reads as a date
+      // either way.
+      strlcpy(standbyKeptFrom_,
+              connectivity_->dateTextAt(oldest, DateStyle::Short).c_str(),
+              sizeof(standbyKeptFrom_));
     }
   }
   Serial.printf("[history] standby figures: summary scan %lu ms, storage %u%%\n",
@@ -723,7 +727,7 @@ String AppController::startOfferText(uint8_t side) const {
   const ActivityConfig* activity = activityForSide(side);
   if (!activity) return "Start this side?";
   const int16_t fixed = advanceWidth("Start ?", Text::Meta);
-  return String("Start ") + fitted(activity->name, 180 - fixed, Text::Meta) + "?";
+  return String("Start ") + fitted(activity->name, 170 - fixed, Text::Meta) + "?";
 }
 
 // "Writing in 3" - the switch counting itself down, named the same way.
@@ -733,7 +737,7 @@ String AppController::offerCountdownText(uint8_t side, uint8_t seconds) const {
   const ActivityConfig* activity = activityForSide(side);
   if (!activity) return String("Next side") + tail;
   const int16_t fixed = advanceWidth(tail, Text::Meta);
-  return fitted(activity->name, 180 - fixed, Text::Meta) + tail;
+  return fitted(activity->name, 170 - fixed, Text::Meta) + tail;
 }
 
 DeviceState AppController::activeStateForSession() const {
@@ -1144,6 +1148,11 @@ bool AppController::batteryLowNow() const {
   return batteryLow(battery.millivolts, battery.percent, battery.charging);
 }
 
+bool AppController::batteryMarkNow() const {
+  const BatteryReading& battery = hardware_->battery();
+  return batteryMarkDue(battery.millivolts, battery.percent, battery.charging);
+}
+
 // A cell about to brown out takes the running timer with it. Closing the session
 // while there is still charge to write it is better than leaving it to the
 // checkpoint, which can only vouch for the last whole minute.
@@ -1194,6 +1203,14 @@ bool AppController::sessionStartAllowedNow() const {
 void AppController::updateTurnToStart(uint32_t now) {
   if (!config_->data().turnStartsSession || !config_->isSetupComplete()) return;
   if (!orientation_.sensorAvailable || !orientation_.stable) return;
+  // A cube travelling lands on whichever face the bag leaves it on, and that is
+  // not a turn. The baseline is unset for the journey, so the face the cube
+  // first rests on afterwards is where the owner left it, as on entering
+  // standby; the turn that starts something is the one made after.
+  if (travel_.travelling) {
+    standbyRestSide_ = 0;
+    return;
+  }
   const uint8_t side = orientation_.side;
   const ActivityConfig* activity = activityForSide(side);
   const bool startable =
@@ -1586,6 +1603,7 @@ void AppController::startOfferedSide(uint32_t now) {
 
 void AppController::updateOrientation(uint32_t now) {
   orientation_ = hardware_->pollOrientation(now, config_->data());
+  updateTravel(now);
   updateMotionWake(now);
   const bool effectivelyMoving = !orientation_.sensorAvailable ||
                                  orientation_.moving ||
@@ -1597,10 +1615,14 @@ void AppController::updateOrientation(uint32_t now) {
     // A dark glass over standby follows too, so the turn that wakes it lands
     // the right way up, and turn-to-start reads the side as it would from the
     // lit clock - the turn that wakes the glass is also the one that starts.
+    // So does a reminder standing over the clock outside a session: a turn
+    // made under it starts the session exactly as from the clock.
     const bool standby = state_ == DeviceState::ClockStandby ||
                          state_ == DeviceState::DimStandby ||
                          (state_ == DeviceState::ScreenOff &&
-                          screenOffReturnState_ == DeviceState::ClockStandby);
+                          screenOffReturnState_ == DeviceState::ClockStandby) ||
+                         (state_ == DeviceState::LifeSupportReminder &&
+                          lifeSupportReturnState_ == DeviceState::ClockStandby);
     if (standby) {
       followGravityRotation();
       updateTurnToStart(now);
@@ -1945,7 +1967,10 @@ void AppController::advanceLifeSupport(uint32_t delta) {
       continue;
     }
     if (lifeSupportDue_[i]) continue;  // Already waiting for the glass.
-    lifeSupportElapsedMs_[i] += delta;
+    // The stagger first: until it is paid off this clock does not move.
+    const uint32_t counted = lifeSupportPastLag(lifeSupportLagMs_[i], delta);
+    lifeSupportLagMs_[i] -= delta - counted;
+    lifeSupportElapsedMs_[i] += counted;
     if (lifeSupportDue(lifeSupportElapsedMs_[i],
                        c.lifeSupport[i].intervalMinutes)) {
       // The clock restarts at the moment the reminder came DUE rather than when
@@ -1963,8 +1988,11 @@ void AppController::updateLifeSupport(uint32_t now) {
   // opened on the ink end and every pulse returns there, so this lands on a
   // frame that already matches the timer's own ground.
   if (state_ == DeviceState::LifeSupportReminder) {
+    const DeviceConfig& shown = config_->data();
     if (elapsedMs(now, lifeSupportShownAt_,
-                  lifeSupportShowMs(config_->data().lifeSupportShowSeconds))) {
+                  lifeSupportShowMs(lifeSupportShowSecondsFor(
+                      lifeSupportShowing_, shown.lifeSupportShowSeconds,
+                      shown.s19.screenBreakShowSeconds)))) {
       // changeState() clears the notice and stamps the gap on the way out.
       changeState(lifeSupportReturnState_);
     }
@@ -1983,10 +2011,29 @@ void AppController::updateLifeSupport(uint32_t now) {
         !lifeSupportArmed(c.lifeSupport[i].enabled,
                           c.lifeSupport[i].intervalMinutes)) {
       lifeSupportElapsedMs_[i] = 0;
+      lifeSupportLagMs_[i] = lifeSupportStaggerMs(i);
       lifeSupportDue_[i] = false;
     }
   }
-  if (!focusSessionActive_ || !c.lifeSupportEnabled) return;
+  if (!c.lifeSupportEnabled) return;
+  // Outside a session the clocks count only on the standby clock inside the
+  // owner's working hours. Anywhere else with no session - a dark night, the
+  // menu, setup, a cube that has lost its time - they rest at zero, so the
+  // first reminder of the morning comes a full interval after the hours open
+  // rather than a few minutes in on what yesterday evening left behind.
+  if (!focusSessionActive_) {
+    if (!remindersCountingOutside()) {
+      // A face pulled over the clock for a moment - the menu, the start
+      // question - holds the count rather than throwing it away.
+      const bool overStandby =
+          state_ == DeviceState::LifeSupportReminder ||
+          state_ == DeviceState::StartSessionConfirmation ||
+          (state_ == DeviceState::DeviceMenu &&
+           menuReturnState_ == DeviceState::ClockStandby);
+      if (!overStandby) resetLifeSupport(now);
+      return;
+    }
+  }
   const uint8_t next = firstDueLifeSupport(lifeSupportDue_);
   if (next == LIFE_SUPPORT_NONE) return;
   // Only over a timer that is actually running, which is the same set of
@@ -1996,15 +2043,23 @@ void AppController::updateLifeSupport(uint32_t now) {
   // is one the owner went to on purpose, and a notice that covered one of those
   // would either steal a press or lose an answer. So it waits: the reminder is
   // not urgent, and the thing it would interrupt is.
-  if (state_ != DeviceState::ActivePomodoro &&
-      state_ != DeviceState::ActiveOpenEndedTimer &&
-      state_ != DeviceState::ActiveBreak) {
-    return;
-  }
-  // A beat of the timer between two notices. With the shipped intervals this is
-  // routine rather than defensive: the stretch, the drink and the screen break
-  // all fall due together every hour of tracked work, and without the gap they
-  // would read as one flash that changed its mind about what it wanted.
+  //
+  // Outside a session the standby clock is the running face: it is the one
+  // screen there that is neither owed an answer nor reached on purpose. A dim
+  // or dark clock counts too, because that is how standby spends most of a
+  // working day, and an opt-in reminder that waited for someone to touch the
+  // glass first would never arrive. It lights the glass for its display time
+  // and hands back the clock, which then dims and darkens on its own delays.
+  const bool running = focusSessionActive_
+                           ? (state_ == DeviceState::ActivePomodoro ||
+                              state_ == DeviceState::ActiveOpenEndedTimer ||
+                              state_ == DeviceState::ActiveBreak)
+                           : onStandbyClock();
+  if (!running) return;
+  // A beat of the timer between two notices. The named rhythms are staggered
+  // so they never meet, but intervals the owner typed and the manual reminder
+  // can, and without the gap two would read as one flash that changed its mind
+  // about what it wanted.
   if (lifeSupportLastAt_ != 0 &&
       !elapsedMs(now, lifeSupportLastAt_, LIFE_SUPPORT_GAP_MS)) {
     return;
@@ -2025,15 +2080,20 @@ void AppController::raiseLifeSupport(uint8_t index, uint32_t now) {
                                          c.manualLifeSupportColour);
   strlcpy(lifeSupportName_, lifeSupportLabel(index).c_str(),
           sizeof(lifeSupportName_));
-  lifeSupportReturnState_ = state_;
+  // A dim or dark clock hands back the lit one; power then puts it wherever
+  // its own delays say, without anyone having touched it.
+  lifeSupportReturnState_ =
+      focusSessionActive_ ? state_ : DeviceState::ClockStandby;
   changeState(DeviceState::LifeSupportReminder);
-  Serial.printf("[life] %s after %u min of tracked work\n", lifeSupportName_,
-                static_cast<unsigned>(c.lifeSupport[index].intervalMinutes));
+  Serial.printf("[life] %s after %u min of %s\n", lifeSupportName_,
+                static_cast<unsigned>(c.lifeSupport[index].intervalMinutes),
+                focusSessionActive_ ? "tracked work" : "working hours");
 }
 
 void AppController::resetLifeSupport(uint32_t now) {
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     lifeSupportElapsedMs_[i] = 0;
+    lifeSupportLagMs_[i] = lifeSupportStaggerMs(i);
     lifeSupportDue_[i] = false;
   }
   lifeSupportShowing_ = LIFE_SUPPORT_NONE;
@@ -2041,6 +2101,37 @@ void AppController::resetLifeSupport(uint32_t now) {
   // this session. Nothing can be due for at least a minute anyway - the
   // shortest interval the browser accepts - so it delays nothing.
   lifeSupportLastAt_ = now;
+}
+
+// The standby clock lit, dimmed or dark, with no session behind it.
+bool AppController::onStandbyClock() const {
+  return !focusSessionActive_ &&
+         (state_ == DeviceState::ClockStandby ||
+          state_ == DeviceState::DimStandby ||
+          (state_ == DeviceState::ScreenOff &&
+           screenOffReturnState_ == DeviceState::ClockStandby));
+}
+
+bool AppController::remindersCountingOutside() const {
+  const DeviceConfig& c = config_->data();
+  return c.lifeSupportEnabled &&
+         remindersCountOutside(c.s19.remindOutsideSessions, focusSessionActive_,
+                               onStandbyClock(), c.s19.workdayStartMinute,
+                               c.s19.workdayEndMinute, localMinuteOfDay());
+}
+
+int16_t AppController::localMinuteOfDay() const {
+  if (!connectivity_->timeValid()) return MINUTE_OF_DAY_UNKNOWN;
+  const time_t wall = time(nullptr);
+  if (minuteCache_ != MINUTE_OF_DAY_UNKNOWN &&
+      wall / 60 == minuteCacheWall_ / 60) {
+    return minuteCache_;
+  }
+  struct tm local;
+  localtime_r(&wall, &local);
+  minuteCacheWall_ = wall;
+  minuteCache_ = static_cast<int16_t>(local.tm_hour * 60 + local.tm_min);
+  return minuteCache_;
 }
 
 String AppController::lifeSupportLabel(uint8_t index) const {
@@ -2512,18 +2603,20 @@ String AppController::menuDetail(uint8_t item) const {
       return line;
     }
     case 5: {
-      // Percentage first, matching the Device page in the browser, and then the
-      // figure the owner actually came here for. Volts have gone from this row
-      // and stayed on the Device page: they are a diagnostic, they cost the
-      // width that "about six hours" needs, and quoting them here invited the
-      // comparison that used to fail - the two were read milliseconds apart
-      // from separate ADC bursts and could contradict each other.
+      // Time left first once there is an estimate (A50) - it is the figure the
+      // owner turned the ring to read - and the percentage beside it, matching
+      // the Device page in the browser; see batteryMenuText(). Volts have gone
+      // from this row and stayed on the Device page: they are a diagnostic,
+      // they cost the width that "about six hours" needs, and quoting them here
+      // invited the comparison that used to fail - the two were read
+      // milliseconds apart from separate ADC bursts and could contradict each
+      // other.
       const BatteryReading& cell = hardware_->battery();
       if (!cell.valid) return "Reading";
-      char remaining[BATTERY_TEXT_SIZE];
-      batteryRemainingText(cell.minutesRemaining, cell.charging, remaining,
-                           sizeof(remaining));
-      return String(cell.percent) + "% / " + remaining;
+      char line[BATTERY_MENU_TEXT_SIZE];
+      batteryMenuText(cell.percent, cell.minutesRemaining, cell.charging, line,
+                      sizeof(line));
+      return String(line);
     }
     case 6:
       // Where the mark on the standby face turns back into words. It takes no
@@ -2758,6 +2851,26 @@ bool AppController::wakeScreen(uint32_t now) {
   return true;
 }
 
+// The step itself is pure and host-tested; what is here is the one thing the
+// rule does to the glass on its own account. A lit idle clock carried out of
+// the room goes dark when the journey is recognised rather than ten minutes
+// later: nobody reads a clock in a bag. Only the idle clock - the menu, setup
+// and calibration are someone at the cube, and with a session open the rule
+// does not apply at all.
+void AppController::updateTravel(uint32_t now) {
+  const bool wasTravelling = travel_.travelling;
+  travel_ = travelStep(travel_, config_->data().s19.travelQuiet,
+                       orientation_.sensorAvailable, focusSessionActive_,
+                       orientation_.moving, now);
+  if (travel_.travelling == wasTravelling) return;
+  Serial.println(travel_.travelling ? "[power] travelling: glass held dark"
+                                    : "[power] rested a minute: travel over");
+  if (travel_.travelling && (state_ == DeviceState::ClockStandby ||
+                             state_ == DeviceState::DimStandby)) {
+    enterScreenOff();
+  }
+}
+
 void AppController::updateMotionWake(uint32_t now) {
   const bool moving = orientation_.sensorAvailable && orientation_.moving;
   if (moving && !motionSeen_) motionStartedAt_ = now;
@@ -2768,6 +2881,15 @@ void AppController::updateMotionWake(uint32_t now) {
     lastInteractionAt_ = now;
   }
   if (focusSessionActive_ && state_ != DeviceState::ScreenOff) return;
+  // A bag is not a hand, however long it handles the cube (travelStep()). The
+  // dark side follows the journey, or the face the bag left the cube on would
+  // read as a settled turn - and light the glass - the moment travel ended.
+  if (travel_.travelling) {
+    if (orientation_.stable && orientation_.side != 0) {
+      darkSide_ = orientation_.side;
+    }
+    return;
+  }
   const bool idleDark = state_ == DeviceState::DimStandby ||
                         state_ == DeviceState::ScreenOff;
   if (!idleDark && state_ != DeviceState::ClockStandby) return;
@@ -2818,12 +2940,25 @@ void AppController::updatePower(uint32_t now) {
   // lastStateChangeAt_ is the calm clock because Keep restamps it. Once the
   // finish has been waiting long enough to dim, the once-a-minute bell rings
   // up from the dim level rather than holding the glass at full between rings.
+  //
+  // Insistent finish and quiet hours bend that curve; finishCue() decides
+  // which minute rings, rests or holds dim, and needs the clock only while
+  // quiet hours are on.
   if ((state_ == DeviceState::PomodoroComplete ||
        state_ == DeviceState::BreakComplete) &&
       phase != ScreenPhase::Off) {
-    level = completionBacklight(now - completionShownAt_,
-                                now - lastStateChangeAt_, c.activeBrightness,
-                                level);
+    const uint32_t sinceAnswered = now - lastStateChangeAt_;
+    const FinishCue cue = finishCue(
+        sinceAnswered, c.s19.insistentFinish, c.s19.quietHoursEnabled,
+        c.s19.quietStartMinute, c.s19.quietEndMinute,
+        c.s19.quietHoursEnabled ? localMinuteOfDay() : MINUTE_OF_DAY_UNKNOWN);
+    level = finishBacklight(
+        now - completionShownAt_, sinceAnswered, cue, c.s19.insistentFinish,
+        c.activeBrightness, level,
+        phaseBrightness(context, ScreenPhase::Dim, c.activeBrightness,
+                        timerDimTarget(c.timerLevel, c.activeBrightness,
+                                       c.timerBrightness),
+                        c.standbyBrightness));
   }
   hardware_->setBrightness(level);
   hardware_->setPanelAwake(!dark);
@@ -3017,10 +3152,20 @@ uint8_t AppController::nearestTarget(uint16_t x, uint16_t y,
   return best;
 }
 
+bool AppController::largerText() const {
+  return config_ != nullptr && config_->data().s19.largerText;
+}
+
 const GFXfont* AppController::fontFor(Text role) const {
   switch (role) {
     case Text::Eyebrow: return &NunitoBold9pt7b;
-    case Text::Meta: return &Nunito9pt7b;
+    // Under larger text metadata takes the 12 pt face, which is the bold one:
+    // there is no 12 pt regular, and a fifth face for one setting would cost
+    // flash for a difference the panel barely shows at that size. Eyebrows
+    // keep theirs - they trim themselves to the row and label what is already
+    // visible, so they are the one thing the larger face does not reach.
+    case Text::Meta: return largerText() ? &NunitoBold12pt7b : &Nunito9pt7b;
+    case Text::MetaStandard: return &Nunito9pt7b;
     case Text::Body: return &NunitoBold12pt7b;
     case Text::Title: return &NunitoBold18pt7b;
     case Text::Hero: return &NunitoBold24pt7b;
@@ -3085,6 +3230,45 @@ void AppController::centred(const String& text, int16_t y, Text role,
                 static_cast<int16_t>(width), safeRadius);
   d->setCursor((240 - static_cast<int16_t>(width)) / 2 - x1, y - y1);
   d->print(text);
+}
+
+void AppController::centredSecondary(const String& text, int16_t y, Text role,
+                                     uint16_t colour, int16_t safeRadius) {
+  if (largerText()) return;
+  if (role == Text::Eyebrow) {
+    centredEyebrow(text, y, colour, safeRadius);
+  } else {
+    centred(text, y, role, colour, safeRadius);
+  }
+}
+
+void AppController::centredLarger(const String& text, int16_t y, Text role,
+                                  uint16_t colour, int16_t safeRadius) {
+  if (!largerText()) return;
+  if (role == Text::Eyebrow) {
+    centredEyebrow(text, y, colour, safeRadius);
+  } else {
+    centred(text, y, role, colour, safeRadius);
+  }
+}
+
+// Measured with getTextBounds() against the same clearance check_layout.py
+// applies, so the script's verdict on a pill and the firmware's choice of face
+// are one rule. A label that cannot grow keeps the face it had: the circle has
+// no room for a wider pair on some rows, and a label cut short to force the
+// larger face would be worse than one left at the size it was designed for.
+const GFXfont* AppController::pillFont(const String& text, int16_t width,
+                                       int16_t height) const {
+  if (!largerText()) return &NunitoBold9pt7b;
+  Arduino_GFX* d = hardware_->display();
+  d->setFont(&NunitoBold12pt7b);
+  d->setTextSize(1);
+  int16_t x1, y1;
+  uint16_t textWidth, textHeight;
+  d->getTextBounds(text, 0, 0, &x1, &y1, &textWidth, &textHeight);
+  return static_cast<int16_t>(textWidth) <= width - 2 * (height / 3)
+             ? &NunitoBold12pt7b
+             : &NunitoBold9pt7b;
 }
 
 // The eyebrow style from the site: uppercase, muted, letter-spaced .14em.
@@ -3185,6 +3369,56 @@ void AppController::heroDigits(const String& text, int16_t y, uint16_t colour) {
   }
 }
 
+// A time of day, which on a 12-hour clock is two faces on one baseline. The
+// 24 pt face carries digits and the colon only (DESIGN.md 8), and widening it
+// for four letters would cost flash on every glyph for a marker that is read
+// once and needs no size: so the digits keep their face and "am" or "pm" sits
+// beside them in the 9 pt bold face. The pair is centred as a group, which
+// moves the digits a little left of where a 24-hour clock puts them - better
+// than a suffix hanging off a centred number and running at the bezel.
+//
+// The digits are placed glyph by glyph on the zero's baseline, as heroDigits()
+// places them, so the clock still holds still as it counts.
+void AppController::centredClock(const ClockText& clock, int16_t y, Text role,
+                                 uint16_t colour, int16_t safeRadius) {
+  const String digits(clock.digits);
+  if (clock.suffix[0] == '\0') {
+    centred(digits, y, role, colour, safeRadius);
+    return;
+  }
+  const String suffix(clock.suffix);
+  Arduino_GFX* d = hardware_->display();
+  const GFXfont* font = fontFor(role);
+  const uint16_t first = pgm_read_word(&font->first);
+  const GFXglyph* glyphs =
+      reinterpret_cast<const GFXglyph*>(pgm_read_ptr(&font->glyph));
+  const int16_t zeroOffset =
+      static_cast<int8_t>(pgm_read_byte(&glyphs['0' - first].yOffset));
+  const int16_t zeroHeight =
+      static_cast<int16_t>(pgm_read_byte(&glyphs['0' - first].height));
+  const int16_t baseline = y - zeroOffset;
+
+  const int16_t digitsWidth = advanceWidth(digits, role);
+  const int16_t width =
+      digitsWidth + T_CLOCK_SUFFIX_GAP + advanceWidth(suffix, Text::Eyebrow);
+  warnIfClipped(digits + " " + suffix, y, zeroHeight, width, safeRadius);
+
+  int16_t x = (240 - width) / 2;
+  d->setFont(font);
+  d->setTextSize(1);
+  d->setTextColor(colour);
+  for (size_t i = 0; i < digits.length(); ++i) {
+    const uint8_t c = static_cast<uint8_t>(digits[i]);
+    if (c < first || c > pgm_read_word(&font->last)) continue;
+    d->setCursor(x, baseline);
+    d->write(c);
+    x += static_cast<int16_t>(pgm_read_byte(&glyphs[c - first].xAdvance));
+  }
+  d->setFont(fontFor(Text::Eyebrow));
+  d->setCursor(x + T_CLOCK_SUFFIX_GAP, baseline);
+  d->print(suffix);
+}
+
 // The progress bar from the site: a full track with the completed part over it.
 //
 // The track uses fillArc across the whole circle, which needs no assumption
@@ -3283,16 +3517,21 @@ void AppController::drawStorageMark(int16_t cx, int16_t cy) {
 }
 
 // A flat battery: an outline with a nub and one short bar of charge, in the
-// danger register the storage mark uses. A symbol rather than a sentence for the
-// reason the storage mark is one - it is a state the face carries until the
-// cube is plugged in, and a line of text that stays that long is a nag.
+// danger register. A symbol rather than a sentence for the reason the storage
+// mark is one - it is a state the face carries until the cube is plugged in,
+// and a line of text that stays that long is a nag.
+//
+// Drawn like the status mark it sits beside (A50): the same 2 px stroke and
+// the same 10 px height as the open ring, so the pair read as one row of small
+// marks at the top of the face rather than as a mark and an icon. 16 px wide
+// with its nub, centred on cx.
 void AppController::drawBatteryMark(int16_t cx, int16_t cy) {
   Arduino_GFX* d = hardware_->display();
   const uint16_t ink = theme().dangerText;
-  d->drawRoundRect(cx - 11, cy - 6, 20, 12, 2, ink);
-  d->drawRoundRect(cx - 10, cy - 5, 18, 10, 2, ink);
-  d->fillRect(cx + 9, cy - 3, 3, 6, ink);
-  d->fillRect(cx - 8, cy - 3, 4, 6, ink);
+  d->drawRect(cx - 8, cy - 5, 14, 10, ink);
+  d->drawRect(cx - 7, cy - 4, 12, 8, ink);
+  d->fillRect(cx + 6, cy - 2, 2, 4, ink);
+  d->fillRect(cx - 5, cy - 2, 2, 4, ink);
 }
 
 // The sun: eight rays off a small core. Theme.h carries the note on why these
@@ -3567,7 +3806,7 @@ void AppController::drawPill(int16_t x, int16_t y, int16_t width,
   d->fillRoundRect(x, y, width, height, radius, fill);
   if (bordered) d->drawRoundRect(x, y, width, height, radius, border);
 
-  d->setFont(fontFor(Text::Eyebrow));
+  d->setFont(pillFont(text, width, height));
   d->setTextSize(1);
   d->setTextColor(label);
   int16_t x1, y1;
@@ -3690,23 +3929,52 @@ void AppController::renderClock(bool dimmed) {
   // is not. Mint on paper measured 1.11:1, so the colour alone said nothing to
   // anyone who could not tell it from the ground; the shape is in the text
   // colour, and offline keeps the danger register on top of the shape.
-  drawStatusMark(T_CENTRE, 26, connectivity_->wifiConnected());
+  //
+  // The battery mark joins it in the same row once the cell is below 20%
+  // (A50), drawn the way the status mark is: a small shape in the danger
+  // register, carrying its meaning in its outline rather than in a word. The
+  // pair centre together, so the status mark steps aside only while the
+  // battery mark is up. Unlike the storage mark it stays on the dim face: a
+  // cube left overnight on 1% is the one most likely to be flat by the
+  // morning, and the dim face is the one it is showing.
+  const bool batteryMark = batteryMarkNow();
+  drawStatusMark(batteryMark ? T_CENTRE - 10 : T_CENTRE, 26,
+                 connectivity_->wifiConnected());
+  if (batteryMark) drawBatteryMark(T_CENTRE + 11, 26);
 
   centredEyebrow(connectivity_->dateText(), 40, theme().muted);
+  // Under larger text "24h 59m focused today" needs 256 px at 12 pt, and no
+  // row of the circle is that wide, so the figure above the clock is the row
+  // this face gives up; the day's figure moves below the clock in its short
+  // wording, in place of the streak (A52).
   if (standbyStatsValid_) {
-    centred(standbyFocusText_, 70, Text::Meta, theme().muted);
+    centredSecondary(standbyFocusText_, 70, Text::Meta, theme().muted);
   }
   // 101 rather than 103: the hero face carries no descenders, so a block
   // centred on its ink sits a shade low to the eye.
-  centred(connectivity_->timeText(), 101, Text::Hero, theme().text);
+  const ClockText clock = connectivity_->clockNow();
+  centredClock(clock, 101, Text::Hero, theme().text);
   // A session the battery closed says so here, in the streak's row, until
   // the cube is put on charge (B1). Danger text rather than muted: it is the
   // one line on this face reporting something that went wrong.
   const bool startRefused = !sessionStartAllowedNow();
   if (batteryClosedNotice_) {
-    centred("Session closed: battery", 150, Text::Meta, theme().dangerText);
+    centred(sized("Session closed: battery", "Closed: battery"), 150,
+            Text::Meta, theme().dangerText);
+  } else if (connectivity_->noKnownNetworkHere() && !config_->data().offlineMode) {
+    // A51. The setup network has come up because every saved network said it
+    // was not there: the cube has been carried somewhere new. Said in the
+    // streak's row while the setup network stands, and muted - nothing has
+    // gone wrong, and the open status mark above already says "offline". The
+    // network's name and password are one hold away, under Wi-Fi status and
+    // Wi-Fi password, where the menu entry repeats this line above them.
+    // "Unknown network" under larger text: the full line needs 263 px at
+    // 12 pt, and even "No known network" is 4 px over this row.
+    centred(sized("No known network here", "Unknown network"), 150, Text::Meta,
+            theme().muted);
   } else if (standbyStatsValid_) {
-    centred(standbyStreakText_, 150, Text::Meta, theme().muted);
+    centredSecondary(standbyStreakText_, 150, Text::Meta, theme().muted);
+    centredLarger(standbyFocusShortText_, 150, Text::Meta, theme().muted);
   }
   // The storage mark, below the button and opposite the status dot at the top.
   // It does not wait for a valid clock the way the two figures do: a cube that
@@ -3719,14 +3987,7 @@ void AppController::renderClock(bool dimmed) {
   // mark - a warning silently clipped by the one screen that raises it. At 212
   // it is 92 px below the centre against the status dot's 94 above, so the pair
   // it is meant to answer is nearer true than it was.
-  // The battery mark shares the storage mark's row, and the pair sit either side
-  // of the centre when both are up. Unlike the storage mark it stays on the dim
-  // face: a cube left overnight on 1% is the one most likely to be flat by the
-  // morning, and the dim face is the one it is showing.
-  const bool batteryMark = batteryLowNow();
-  const bool storageMark = standbyStorageWarning_ && !dimmed;
-  if (storageMark) drawStorageMark(batteryMark ? T_CENTRE - 16 : T_CENTRE, 212);
-  if (batteryMark) drawBatteryMark(storageMark ? T_CENTRE + 18 : T_CENTRE, 212);
+  if (standbyStorageWarning_ && !dimmed) drawStorageMark(T_CENTRE, 212);
 
   // No PIN here. DESIGN.md 13 lists what this face carries - time, date, the
   // status dot, Start Session and the day's two figures - and a credential
@@ -3763,13 +4024,18 @@ void AppController::renderClock(bool dimmed) {
     // focus figure 172 px for one needing 188 - the calm face would lose two of
     // the things DESIGN.md 13 says it is for in order to quote a mark belonging
     // to the ink one.
-    drawPill(72, 174, 96, 28, glanceDigits, Pill::Accent, HIT_NONE,
+    //
+    // Under larger text the chip widens to 120 px, the width eight digits need
+    // in the 12 pt face with a third of the pill's height clear each side.
+    drawPill(sized(72, 60), 174, sized(96, 120), 28, glanceDigits,
+             Pill::Accent, HIT_NONE,
              session_.valid ? session_.colour : T_MINT);
   } else if (!dimmed && startRefused) {
     // No button while the cell is at its cut-off: a session started now would
     // be closed by the guard within the minute (item 13). The row says what
     // would bring the button back instead.
-    centred("Charge to start", 180, Text::Meta, theme().dangerText);
+    // Ten rows higher under larger text, where the chord holds the 12 pt line.
+    centred("Charge to start", sized(180, 170), Text::Meta, theme().dangerText);
   } else if (!dimmed) {
     // The one action on the face, and now a target rather than the whole glass.
     // "Tap to start" was true of every pixel, including the pixels a hold on its
@@ -3794,18 +4060,31 @@ void AppController::renderClock(bool dimmed) {
     // runs into the curve of its end caps. The chord here would allow 154, but
     // a button that wide on a three-row face starts reading as a bar across the
     // bottom of the glass rather than as the one thing on it to press.
-    drawPill(57, 174, 126, 28, "Start session", Pill::Primary,
+    //
+    // Under larger text the label is "Start" in the glance chip's larger
+    // rectangle: "Start session" at 12 pt needs a 156 px pill, which reaches
+    // past the chord at this row, and a 9 pt label on the face's one button
+    // is the thing larger text exists to avoid.
+    drawPill(sized(57, 60), 174, sized(126, 120), 28,
+             sized("Start session", "Start"), Pill::Primary,
              HIT_START_SESSION);
   }
 }
 
+// Under larger text the question rises ten rows and the pair becomes two 93 by
+// 30 pills at 148, the shallowest and highest pair whose Cancel holds its
+// 12 pt label with a third of the pill's height clear each side. The end face
+// below uses the same rows, so the two bookends still match rectangle for
+// rectangle in either size.
 void AppController::renderConfirmation() {
   clear(theme().groundCalm);
-  centredEyebrow("Focus session", 52, theme().muted);
-  centred("Ready to", 76, Text::Title, theme().text);
-  centred("start?", 108, Text::Title, theme().text);
-  drawPill(36, 152, 80, 36, "Cancel", Pill::Hairline, HIT_CANCEL);
-  drawPill(124, 152, 80, 36, "Start", Pill::Primary, HIT_CONFIRM);
+  centredEyebrow("Focus session", sized(52, 46), theme().muted);
+  centred("Ready to", sized(76, 66), Text::Title, theme().text);
+  centred("start?", sized(108, 96), Text::Title, theme().text);
+  drawPill(sized(36, 24), sized(152, 148), sized(80, 93), sized(36, 30),
+           "Cancel", Pill::Hairline, HIT_CANCEL);
+  drawPill(sized(124, 123), sized(152, 148), sized(80, 93), sized(36, 30),
+           "Start", Pill::Primary, HIT_CONFIRM);
 }
 
 // The same face as the one above, down to both pill rectangles: starting a
@@ -3821,9 +4100,9 @@ void AppController::renderConfirmation() {
 // without saying so.
 void AppController::renderEndConfirmation() {
   clear(theme().groundCalm);
-  centredEyebrow("Focus session", 52, theme().muted);
-  centred("End this", 76, Text::Title, theme().text);
-  centred("session?", 108, Text::Title, theme().text);
+  centredEyebrow("Focus session", sized(52, 46), theme().muted);
+  centred("End this", sized(76, 66), Text::Title, theme().text);
+  centred("session?", sized(108, 96), Text::Title, theme().text);
   // The consequence, in the row the start face leaves empty. The figure is the
   // tracked time - see sessionSavedSeconds() - and the line is omitted rather
   // than guessed at if there is somehow no timer under the question: a promise
@@ -3833,18 +4112,47 @@ void AppController::renderEndConfirmation() {
   // A named local because scripts/check_layout.py resolves an unknown call to a
   // six-character stand-in, which would under-measure the eight-character
   // HH:MM:SS form. SAMPLES keys on this name.
+  //
+  // Under larger text the line says "saved" for "will be saved": the full
+  // wording needs 244 px at 12 pt, and the consequence is the one row this face
+  // may not give up.
   if (session_.valid) {
     const String endConfirmDigits = durationText(sessionSavedSeconds());
-    centred(endConfirmDigits + " will be saved", 132, Text::Meta,
-            theme().muted);
+    centred(endConfirmDigits + sized(" will be saved", " saved"),
+            sized(132, 124), Text::Meta, theme().muted);
   }
   // Hairline left, Danger right: the same hand as every other pair on the
   // device, safe answer first. Danger rather than Primary because this is the
   // register DESIGN.md 1 reserves for a button whose consequence has to be read
   // before it is pressed, and the only other thing on the glass that wears it is
   // End timer.
-  drawPill(36, 152, 80, 36, "Cancel", Pill::Hairline, HIT_CANCEL);
-  drawPill(124, 152, 80, 36, "End", Pill::Danger, HIT_CONFIRM);
+  drawPill(sized(36, 24), sized(152, 148), sized(80, 93), sized(36, 30),
+           "Cancel", Pill::Hairline, HIT_CANCEL);
+  drawPill(sized(124, 123), sized(152, 148), sized(80, 93), sized(36, 30),
+           "End", Pill::Danger, HIT_CONFIRM);
+}
+
+// The ten seconds before a timer counts: the ring filling towards the
+// provisional threshold, the side, and the seconds left. Its own function
+// rather than an early return inside renderTimer() because it draws none of
+// that face's digits, and check_layout.py measures the gap to the digits one
+// function - one screen - at a time.
+void AppController::renderProvisional(uint32_t now, uint16_t colour) {
+  const float provisional = constrain((now - provisionalStartedAt_) /
+      (config_->data().provisionalSeconds * 1000.0f), 0.0f, 1.0f);
+  drawRing(provisional, colour);
+  centredEyebrow(pendingSide_ == 5 ? "Break side" : String(session_.name), 62,
+                 colour, T_SAFE_R_RING);
+  // "Starting" rather than the "Settling" this used to say, which read as a
+  // calibration or a fault to anyone who had not designed it.
+  centred("Starting", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+  uint32_t elapsedSeconds = (now - provisionalStartedAt_) / 1000UL;
+  if (elapsedSeconds > config_->data().provisionalSeconds) {
+    elapsedSeconds = config_->data().provisionalSeconds;
+  }
+  const uint32_t remaining = config_->data().provisionalSeconds - elapsedSeconds;
+  centred(String("in ") + String(remaining), 138, Text::Body,
+          T_MUTED_ON_INK, T_SAFE_R_RING);
 }
 
 // The running timer is the ink hero card: the site gives the number that matters
@@ -3861,21 +4169,7 @@ void AppController::renderTimer(uint32_t now) {
   const uint16_t colour = session_.valid ? session_.colour : T_MINT;
 
   if (state_ == DeviceState::ProvisionalActivity) {
-    const float provisional = constrain((now - provisionalStartedAt_) /
-        (config_->data().provisionalSeconds * 1000.0f), 0.0f, 1.0f);
-    drawRing(provisional, colour);
-    centredEyebrow(pendingSide_ == 5 ? "Break side" : String(session_.name), 62,
-                   colour, T_SAFE_R_RING);
-    // "Starting" rather than the "Settling" this used to say, which read as a
-    // calibration or a fault to anyone who had not designed it.
-    centred("Starting", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
-    uint32_t elapsedSeconds = (now - provisionalStartedAt_) / 1000UL;
-    if (elapsedSeconds > config_->data().provisionalSeconds) {
-      elapsedSeconds = config_->data().provisionalSeconds;
-    }
-    const uint32_t remaining = config_->data().provisionalSeconds - elapsedSeconds;
-    centred(String("in ") + String(remaining), 138, Text::Body,
-            T_MUTED_ON_INK, T_SAFE_R_RING);
+    renderProvisional(now, colour);
     return;
   }
 
@@ -3889,12 +4183,14 @@ void AppController::renderTimer(uint32_t now) {
   } else {
     drawRing(progress(), colour);
   }
-  // The large-name option sets the name in the body face, its own case, for
-  // an owner who cannot read 13 px capitals across a desk (A2). It sits a
-  // little higher, where the ring's chord is still wide enough for a fitted
-  // name; the eyebrow form trims itself.
-  if (config_->data().largeNames) {
-    centred(fitted(session_.name, 130, Text::Body), 50, Text::Body, colour,
+  // Larger text sets the name in the body face, its own case, for an owner who
+  // cannot read 13 px capitals across a desk (A2) - the setting Large names
+  // used to be on its own, folded into larger text (A52). It sits a little
+  // higher than the eyebrow, at 54, where a name fitted to 130 px keeps 12 px
+  // of glass from the ring and 17 from the digits; the eyebrow form trims
+  // itself.
+  if (largerText()) {
+    centred(fitted(session_.name, 130, Text::Body), 54, Text::Body, colour,
             T_SAFE_R_RING);
   } else {
     centredEyebrow(session_.name, 58, colour, T_SAFE_R_RING);
@@ -3914,9 +4210,16 @@ void AppController::renderTimer(uint32_t now) {
   // what it is about: the same ink hero card, the same ring, the same digits,
   // held still.
   //
-  // The rows below the digits are 128 for a line and 148 for a pair of 32 px
-  // pills, which is the lowest a pair can sit and still keep a third of its
-  // height clear each side of every label inside the ring.
+  // The rows below the digits are 134 for a line - 12 px under the hero face,
+  // the minimum check_layout.py holds every row to (A38); at 128 it sat 6 px
+  // under them and read as a caption on the digits rather than a line of its
+  // own - and 152 for a pair of 32 px pills.
+  //
+  // Under larger text the pair drops to 158 and 28 px, where the 12 pt line
+  // above it ends, and each pill is as wide as its label needs. Resume is the
+  // one label that stays at 9 pt there: beside End, the row has 152 px and the
+  // pair would need 166. A line fitted to 170 px rather than 180 keeps 12 px
+  // from the ring at 12 pt.
   if (state_ == DeviceState::ManualPaused ||
       state_ == DeviceState::MovingPaused) {
     const uint8_t offer = startOfferSide();
@@ -3925,20 +4228,24 @@ void AppController::renderTimer(uint32_t now) {
       // Set down on another face after being picked up: the switch counts
       // itself down from the provisional threshold, and Keep is the way to
       // stay. Start skips the wait.
-      centred(fitted(offerCountdownText(offer, countdown), 180, Text::Meta),
-              128, Text::Meta, T_TEXT_ON_INK, T_SAFE_R_RING);
-      drawPill(52, 148, 64, 32, "Keep", Pill::Hairline, HIT_KEEP_TIMER);
-      drawPill(124, 148, 64, 32, "Start", Pill::Primary, HIT_START_SIDE);
+      centred(fitted(offerCountdownText(offer, countdown), 170, Text::Meta),
+              134, Text::Meta, T_TEXT_ON_INK, T_SAFE_R_RING);
+      drawPill(sized(52, 46), sized(152, 158), sized(64, 71), sized(32, 28),
+               "Keep", Pill::Hairline, HIT_KEEP_TIMER);
+      drawPill(sized(124, 123), sized(152, 158), sized(64, 72), sized(32, 28),
+               "Start", Pill::Primary, HIT_START_SIDE);
       return;
     }
     if (offer != 0) {
       // The question is Meta rather than Body because an activity name is the
       // owner's own words and up to 24 characters of them. The Start pill
       // carries the emphasis instead.
-      centred(fitted(startOfferText(offer), 180, Text::Meta), 128, Text::Meta,
+      centred(fitted(startOfferText(offer), 170, Text::Meta), 134, Text::Meta,
               T_TEXT_ON_INK, T_SAFE_R_RING);
-      drawPill(56, 148, 64, 32, "Start", Pill::Primary, HIT_START_SIDE);
-      drawPill(128, 148, 56, 32, "End", Pill::Danger, HIT_END_TIMER);
+      drawPill(sized(56, 52), sized(152, 158), sized(64, 72), sized(32, 28),
+               "Start", Pill::Primary, HIT_START_SIDE);
+      drawPill(sized(128, 130), sized(152, 158), sized(56, 57), sized(32, 28),
+               "End", Pill::Danger, HIT_END_TIMER);
       return;
     }
     if (decisionRequired_) {
@@ -3948,30 +4255,35 @@ void AppController::renderTimer(uint32_t now) {
       char window[STAT_TEXT_SIZE];
       awayWindowText(config_->data().resumeWindowSeconds, window,
                      sizeof(window));
-      centred(String("Away over ") + window, 128, Text::Meta, T_MUTED_ON_INK,
+      centred(String("Away over ") + window, 134, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
-      drawPill(66, 148, 108, 32, "New timer", Pill::Primary, HIT_CLOSE_START);
+      drawPill(sized(66, 54), sized(152, 158), sized(108, 132), sized(32, 28),
+               "New timer", Pill::Primary, HIT_CLOSE_START);
       return;
     }
     // Resting on a face that cannot be started - one switched off in the
     // browser - owes a reason rather than a button (DESIGN.md 7).
     if (orientation_.stable && orientation_.side != session_.side) {
-      centred("That side is off", 128, Text::Meta, T_MUTED_ON_INK,
+      centred("That side is off", 134, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
     } else {
-      centredEyebrow("Paused", 128, T_CORAL, T_SAFE_R_RING);
+      centredEyebrow("Paused", 134, T_CORAL, T_SAFE_R_RING);
     }
     // "End" rather than "End timer": inside the ring a pair of pills has 156 px,
     // and End timer could only fit by running its label into its own ends.
     if (state_ == DeviceState::ManualPaused) {
-      drawPill(44, 148, 88, 32, "Resume", Pill::Primary, HIT_RESUME);
-      drawPill(140, 148, 56, 32, "End", Pill::Danger, HIT_END_TIMER);
+      drawPill(44, sized(152, 158), sized(88, 89), sized(32, 28), "Resume",
+               Pill::Primary, HIT_RESUME);
+      drawPill(sized(140, 139), sized(152, 158), sized(56, 57),
+               sized(32, 28), "End", Pill::Danger, HIT_END_TIMER);
     } else {
       // "Keep" rather than the old "Hold", which the running face also uses for
       // the menu. What it asks for is that the pause survive the landing:
       // without it the next stable reading on the timer's own face resumes it.
-      drawPill(56, 148, 64, 32, "Keep", Pill::Primary, HIT_HOLD_TIMER);
-      drawPill(128, 148, 56, 32, "End", Pill::Danger, HIT_END_TIMER);
+      drawPill(sized(56, 53), sized(152, 158), sized(64, 71), sized(32, 28),
+               "Keep", Pill::Primary, HIT_HOLD_TIMER);
+      drawPill(sized(128, 130), sized(152, 158), sized(56, 57), sized(32, 28),
+               "End", Pill::Danger, HIT_END_TIMER);
     }
     return;
   }
@@ -3981,30 +4293,43 @@ void AppController::renderTimer(uint32_t now) {
   // A low cell takes the eyebrow row, the one line on this face that only
   // labels what is already visible. A timer face is the one the owner leaves
   // running for half an hour at a time, so it is where the warning has to be.
+  //
+  // The eyebrow and the two rows under it sit a row higher than they did -
+  // 136, 156 and 172 against 148, 172 and 188 (A38). At the old rows the
+  // gesture hint ran to within 7 px of the ring and "hold for menu" to within
+  // 9, close enough to read as clipped on a glass seen from across a desk;
+  // check_layout.py now holds every line inside the ring to 12 px.
   if (batteryLowNow() && session_.established) {
-    centredEyebrow("Battery low", 148, T_CORAL, T_SAFE_R_RING);
+    centredEyebrow("Battery low", 136, T_CORAL, T_SAFE_R_RING);
   } else {
     centredEyebrow(!session_.established ? "Starting" :
                        (session_.kind == SessionKind::Break ? "Break" :
                        (session_.pomodoro ? "Pomodoro" : "Open timer")),
-                   148, T_MUTED_ON_INK, T_SAFE_R_RING);
+                   136, T_MUTED_ON_INK, T_SAFE_R_RING);
   }
   // Until this boot's owner has used both rim gestures, the first row takes
   // turns teaching them, four seconds each, and then goes back to saying only
   // what a tap does. The running face is the one place the gestures work, so it
   // is the one place they can be learned without a browser.
+  //
+  // Under larger text the hints are worded shorter - at 12 pt "Pull down for
+  // clock" needs 211 px and this row inside the ring has 164 - and "hold for
+  // menu" is the row the face gives up (A52). The hold still opens the menu;
+  // the help page says so.
   const uint8_t hint = (learnedGlance_ && learnedEndSwipe_)
                            ? 0
                            : static_cast<uint8_t>((now / 4000UL) % 3);
   if (hint == 1 && !learnedGlance_) {
-    centred("Pull down for clock", 172, Text::Meta, T_MUTED_ON_INK,
-            T_SAFE_R_RING);
+    centred(sized("Pull down for clock", "Pull for clock"), 156, Text::Meta,
+            T_MUTED_ON_INK, T_SAFE_R_RING);
   } else if (hint == 2 && !learnedEndSwipe_) {
-    centred("Push up to end", 172, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+    centred(sized("Push up to end", "Push to end"), 156, Text::Meta,
+            T_MUTED_ON_INK, T_SAFE_R_RING);
   } else {
-    centred("Tap to pause", 172, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+    centred("Tap to pause", 156, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
   }
-  centred("hold for menu", 188, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+  centredSecondary("hold for menu", 172, Text::Meta, T_MUTED_ON_INK,
+                   T_SAFE_R_RING);
 }
 
 void AppController::renderMoving() {
@@ -4020,9 +4345,13 @@ void AppController::renderMoving() {
   if (disabledSide) {
     centredEyebrow("Not tracking", 62, theme().muted);
     centred("This side is off", 88, Text::Body, theme().text);
-    centred("Turn to another side", 130, Text::Meta, theme().muted);
+    // Twelve rows higher under larger text, where the circle is wide enough
+    // for the instruction at 12 pt.
+    centred("Turn to another side", sized(130, 118), Text::Meta,
+            theme().muted);
     if (focusSessionActive_) {
-      drawPill(59, 156, 122, 38, "End session", Pill::Danger, HIT_END_SESSION);
+      drawPill(sized(59, 46), 156, sized(122, 148), 38, "End session",
+               Pill::Danger, HIT_END_SESSION);
     }
     return;
   }
@@ -4040,7 +4369,8 @@ void AppController::renderMoving() {
     centred("Place on a side", 88, Text::Body, theme().text);
   }
   if (focusSessionActive_) {
-    drawPill(59, 156, 122, 38, "End session", Pill::Danger, HIT_END_SESSION);
+    drawPill(sized(59, 46), 156, sized(122, 148), 38, "End session",
+             Pill::Danger, HIT_END_SESSION);
   }
 }
 
@@ -4150,14 +4480,21 @@ void AppController::renderFace(uint32_t now) {
   // on. Keeping it to a literal row is also what lets check_layout.py measure it
   // - it skips a y it cannot read as a number, which is why the countdown's own
   // step-down goes unchecked.
-  const String faceElapsed =
-      standby ? connectivity_->timeText()
-              : durationText(session_.trackedMs / 1000UL);
   // Held to the ring budget on both screens even though standby has no ring
   // and the plainer 112 px to spend. The row is shared, so one number keeps the
   // two faces identical below the mouth - and it is the tighter of the two, so
   // nothing is lost but headroom neither figure needs.
-  centred(faceElapsed, 188, Text::Body, T_TEXT_ON_INK, T_SAFE_R_RING);
+  //
+  // 184 rather than 188: at 188 the eight-character form came within 10 px of
+  // the ring, and the gap rule asks for 12 (A38). The mouth's glow ends well
+  // above it.
+  if (standby) {
+    const ClockText faceClock = connectivity_->clockNow();
+    centredClock(faceClock, 184, Text::Body, T_TEXT_ON_INK, T_SAFE_R_RING);
+  } else {
+    const String faceElapsed = durationText(session_.trackedMs / 1000UL);
+    centred(faceElapsed, 184, Text::Body, T_TEXT_ON_INK, T_SAFE_R_RING);
+  }
 }
 
 // A stroked curve, drawn as a run of overlapping discs rather than through
@@ -4185,19 +4522,24 @@ void AppController::drawMouthArc(const FaceExpression& face, int16_t grow,
 void AppController::renderTimerEnded() {
   clear(theme().groundCalm);
   drawRing(1.0f, T_MINT);
-  centredEyebrow("Saved", 60, theme().muted, T_SAFE_R_RING);
-  centred(fitted(endedTimerName_, 170, Text::Body), 82, Text::Body,
+  // The whole stack sits eight rows higher than it did (A38), so the second
+  // instruction keeps 12 px from the ring and the first keeps 12 from the
+  // digits; the name, at 70, keeps 12 from the digits too, and its budget
+  // drops to 156 for 12 px from the ring at that row.
+  centredEyebrow("Saved", 52, theme().muted, T_SAFE_R_RING);
+  centred(fitted(endedTimerName_, 156, Text::Body), 70, Text::Body,
           theme().text, T_SAFE_R_RING);
   const String saved = durationText(endedTimerSeconds_);
-  centred(saved, saved.length() > 5 ? 118 : 112,
+  centred(saved, saved.length() > 5 ? 110 : 104,
           saved.length() > 5 ? Text::Title : Text::Hero, theme().text,
           T_SAFE_R_RING);
   // The same pair of sentences Break over uses: turning is the answer to a
-  // finished screen, and a tap is the way to do the same thing again.
-  centred("Turn to another side", 158, Text::Meta, theme().muted,
-          T_SAFE_R_RING);
-  centred("or tap to go again", 174, Text::Meta, theme().muted,
-          T_SAFE_R_RING);
+  // finished screen, and a tap is the way to do the same thing again. Under
+  // larger text the first is worded shorter and the second is given up (A52).
+  centred(sized("Turn to another side", "Turn to a side"), 150, Text::Meta,
+          theme().muted, T_SAFE_R_RING);
+  centredSecondary("or tap to go again", 166, Text::Meta, theme().muted,
+                   T_SAFE_R_RING);
 }
 
 // Completion stays on ink, the same hero surface the timer used, and holds
@@ -4236,7 +4578,7 @@ void AppController::renderCompletion(uint32_t now) {
       }
     }
   } else {
-    centredEyebrow("Pomodoro", 46, colour, T_SAFE_R_RING);
+    centredEyebrow("Pomodoro", 50, colour, T_SAFE_R_RING);
   }
   centred("Complete", 68, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
 
@@ -4251,23 +4593,27 @@ void AppController::renderCompletion(uint32_t now) {
   // side's own length, and the break steps down to the quieter row. No Keep
   // there: ten more is already the way to carry on, and the row has no room
   // for three.
+  //
+  // Under larger text every pill on this face widens to its 12 pt label, which
+  // the rows here have room for - except Keep +Nm beside +5, where the lower
+  // row's 168 px cannot hold both, so Keep keeps its 9 pt label.
   if (completionGentle_) {
-    drawPill(57, 106, 126, 32, "+10 minutes", Pill::Primary, HIT_ADD_TEN,
-             T_MINT, T_SAFE_R_RING);
+    drawPill(sized(57, 42), 106, sized(126, 156), 32, "+10 minutes",
+             Pill::Primary, HIT_ADD_TEN, T_MINT, T_SAFE_R_RING);
   } else if (longBreakOwed()) {
-    drawPill(61, 106, 118, 32, "Long break", Pill::Primary, HIT_START_BREAK,
-             T_MINT, T_SAFE_R_RING);
+    drawPill(sized(61, 49), 106, sized(118, 142), 32, "Long break",
+             Pill::Primary, HIT_START_BREAK, T_MINT, T_SAFE_R_RING);
   } else {
-    drawPill(61, 106, 118, 32, "Start break", Pill::Primary, HIT_START_BREAK,
-             T_MINT, T_SAFE_R_RING);
+    drawPill(sized(61, 49), 106, sized(118, 142), 32, "Start break",
+             Pill::Primary, HIT_START_BREAK, T_MINT, T_SAFE_R_RING);
   }
   if (completionGentle_) {
     if (longBreakOwed()) {
-      drawPill(61, 144, 118, 30, "Long break", Pill::Hairline, HIT_START_BREAK,
-               T_MINT, T_SAFE_R_RING);
+      drawPill(sized(61, 49), 144, sized(118, 142), 30, "Long break",
+               Pill::Hairline, HIT_START_BREAK, T_MINT, T_SAFE_R_RING);
     } else {
-      drawPill(61, 144, 118, 30, "Start break", Pill::Hairline,
-               HIT_START_BREAK, T_MINT, T_SAFE_R_RING);
+      drawPill(sized(61, 49), 144, sized(118, 142), 30, "Start break",
+               Pill::Hairline, HIT_START_BREAK, T_MINT, T_SAFE_R_RING);
     }
     return;
   }
@@ -4279,13 +4625,13 @@ void AppController::renderCompletion(uint32_t now) {
   if (overtimeOffered(now - overtimeSince_)) {
     char keep[16] = {};
     overtimeKeepText(now - overtimeSince_, keep, sizeof(keep));
-    drawPill(38, 144, 44, 30, "+5", Pill::Hairline, HIT_ADD_FIVE, T_MINT,
-             T_SAFE_R_RING);
-    drawPill(88, 144, 114, 30, keep, Pill::Hairline, HIT_KEEP_OVERTIME,
-             T_MINT, T_SAFE_R_RING);
+    drawPill(sized(38, 36), 144, sized(44, 46), 30, "+5", Pill::Hairline,
+             HIT_ADD_FIVE, T_MINT, T_SAFE_R_RING);
+    drawPill(88, 144, sized(114, 116), 30, keep, Pill::Hairline,
+             HIT_KEEP_OVERTIME, T_MINT, T_SAFE_R_RING);
   } else {
-    drawPill(61, 144, 118, 30, "+5 minutes", Pill::Hairline, HIT_ADD_FIVE,
-             T_MINT, T_SAFE_R_RING);
+    drawPill(sized(61, 49), 144, sized(118, 142), 30, "+5 minutes",
+             Pill::Hairline, HIT_ADD_FIVE, T_MINT, T_SAFE_R_RING);
   }
 }
 
@@ -4295,7 +4641,8 @@ void AppController::renderBreakSelection() {
   if (customBreakMode_) {
     // Back to the presets, in the row the eyebrow used to hold. There was no
     // way back at all: the only exit was turning the cube off the break side.
-    drawPill(88, 44, 64, 28, "Back", Pill::Hairline, HIT_CUSTOM_BACK);
+    drawPill(sized(88, 86), 44, sized(64, 68), 28, "Back", Pill::Hairline,
+             HIT_CUSTOM_BACK);
     // "-" and "+" rather than "-5" and "+5": below five minutes a step is one
     // minute, and held, the stepper moves fifteen at a time.
     drawPill(34, 96, 52, 44, "-", Pill::Hairline, HIT_CUSTOM_DOWN);
@@ -4315,11 +4662,11 @@ void AppController::renderBreakSelection() {
   uint16_t breakChoices[4];
   const bool longFirst = breakChoiceMinutes(breakChoices) == 0;
   if (longFirst) {
-    centredEyebrow("Long break", 52, theme().muted, T_SAFE_R_RING);
+    centredEyebrow("Long break", 54, theme().muted, T_SAFE_R_RING);
     drawPill(38, 70, 78, 38, String(breakChoices[0]), Pill::Primary,
              HIT_PRESET_1, T_MINT);
   } else {
-    centredEyebrow("Minutes", 52, theme().muted, T_SAFE_R_RING);
+    centredEyebrow("Minutes", 54, theme().muted, T_SAFE_R_RING);
     drawPill(38, 70, 78, 38, String(breakChoices[0]), Pill::Accent,
              HIT_PRESET_1, T_MINT);
   }
@@ -4329,7 +4676,8 @@ void AppController::renderBreakSelection() {
            HIT_PRESET_3, T_MINT);
   drawPill(124, 114, 78, 38, String(breakChoices[3]), Pill::Accent,
            HIT_PRESET_4, T_MINT);
-  drawPill(76, 160, 88, 38, "Custom", Pill::Hairline, HIT_CUSTOM);
+  drawPill(sized(76, 67), 160, sized(88, 106), 38, "Custom", Pill::Hairline,
+           HIT_CUSTOM);
 }
 
 uint8_t AppController::breakChoiceMinutes(uint16_t out[4]) const {
@@ -4344,10 +4692,12 @@ void AppController::renderBreakComplete() {
   centred("Break over", 92, Text::Title, theme().text, T_SAFE_R_RING);
   // Turning to an activity starts it, as it does from every other finished
   // screen; this one used to ask for the turn and then a tap as well.
-  centred("Turn to an activity", 140, Text::Meta, theme().muted,
-          T_SAFE_R_RING);
-  centred("or tap to rest again", 156, Text::Meta, theme().muted,
-          T_SAFE_R_RING);
+  // The timer-ended face's shorter wording under larger text, and its second
+  // row given up the same way (A52).
+  centred(sized("Turn to an activity", "Turn to a side"), 140, Text::Meta,
+          theme().muted, T_SAFE_R_RING);
+  centredSecondary("or tap to rest again", 156, Text::Meta, theme().muted,
+                   T_SAFE_R_RING);
 }
 
 // A life-support notice: the whole ground going from ink to the reminder's
@@ -4430,20 +4780,22 @@ void AppController::renderIdleGuard() {
           84, Text::Title, theme().text);
   String idleGuardSeenText;
   if (idleGuardSeenWall_ > 0) {
-    struct tm local{};
-    localtime_r(&idleGuardSeenWall_, &local);
-    char hhmm[6];
-    strftime(hhmm, sizeof(hhmm), "%H:%M", &local);
+    // One face for the whole line, so "pm" stays in it rather than dropping to
+    // a smaller one: this is the 9 pt face already.
     idleGuardSeenText = "Last seen ";
-    idleGuardSeenText += hhmm;
+    idleGuardSeenText += connectivity_->clockTextAt(idleGuardSeenWall_);
   } else {
     idleGuardSeenText = "End keeps ";
     idleGuardSeenText +=
         durationText(idleGuardKeptMs(idleGuardTrackedMs_, idleGuardSinceMs_) / 1000UL);
   }
-  centred(idleGuardSeenText, 124, Text::Meta, theme().muted);
-  drawPill(36, 152, 80, 36, "Yes", Pill::Hairline, HIT_CANCEL);
-  drawPill(124, 152, 80, 36, "End", Pill::Danger, HIT_CONFIRM);
+  // The confirmation faces' pair, in both sizes, so a question the cube raises
+  // looks the same whichever one it is.
+  centred(idleGuardSeenText, sized(124, 120), Text::Meta, theme().muted);
+  drawPill(sized(36, 24), sized(152, 148), sized(80, 93), sized(36, 30), "Yes",
+           Pill::Hairline, HIT_CANCEL);
+  drawPill(sized(124, 123), sized(152, 148), sized(80, 93), sized(36, 30),
+           "End", Pill::Danger, HIT_CONFIRM);
 }
 
 void AppController::drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy,
@@ -4487,10 +4839,12 @@ void AppController::renderCalibration() {
             theme().text);
     if (calibrationResultSaved_) {
       centred("Saved", 108, Text::Body, theme().text);
-      centred("Turn to the next face", 150, Text::Meta, theme().muted);
+      centred(sized("Turn to the next face", "Turn to next face"), 150,
+              Text::Meta, theme().muted);
     } else {
       centred("Not saved", 108, Text::Body, theme().dangerText);
-      centred("The browser says why", 150, Text::Meta, theme().muted);
+      centred(sized("The browser says why", "See the browser"), 150,
+              Text::Meta, theme().muted);
     }
     return;
   }
@@ -4516,7 +4870,9 @@ void AppController::renderCalibration() {
   } else {
     centred("Ready to capture", 132, Text::Body, theme().text);
   }
-  centred("Capture in the browser", 170, Text::Meta, theme().muted);
+  // Given up under larger text: the browser's own Capture button says the same
+  // thing, and the owner is looking at it while this face is up.
+  centredSecondary("Capture in the browser", 170, Text::Meta, theme().muted);
 }
 
 void AppController::renderMenu() {
@@ -4541,6 +4897,21 @@ void AppController::renderMenu() {
   // own current value, without needing to be pressed for it.
   const String detail =
       menuMessage_.length() ? menuMessage_ : menuDetail(menuItem_);
+  // The Wi-Fi status entry's two states that draw more than its value.
+  const bool wifiEntryShown = menuItem_ == 4 && !menuMessage_.length() &&
+                              !config_->data().offlineMode;
+  const bool wifiAwayNow =
+      wifiEntryShown && connectivity_->noKnownNetworkHere();
+  const bool wifiOnlineNow = wifiEntryShown && connectivity_->wifiConnected();
+  // Under larger text the value row is where a double-tap entry says it is
+  // armed: the hint row below is given up at that size, and "Tap again" is the
+  // one hint that cannot go unsaid, since the first tap otherwise changes
+  // nothing visible.
+  const bool armedLarger =
+      largerText() && !menuMessage_.length() && menuArmedItem_ == menuItem_ &&
+      (menuItem_ == 0 || menuItem_ == 11 ||
+       (menuItem_ == 4 && !config_->data().offlineMode &&
+        !connectivity_->networkBackingOff()));
   // The appearance entry shows its value as the mark this setting carries
   // everywhere else as well as the word - and only while it IS showing its own
   // value. A message standing in this row is about something that just
@@ -4555,12 +4926,51 @@ void AppController::renderMenu() {
     const String appearanceValue = detail;
     centredMarked(appearanceValue, 124, Text::Meta, theme().label,
                   config_->data().darkMode, T_SAFE_R_MENU);
+  } else if (wifiAwayNow && !armedLarger) {
+    // A51: why the setup network is up, above the one detail of it a phone
+    // needs first - its name. The password is the next entry round the rim.
+    // Without the standby face's "here": inside the ring the row has 180 px
+    // and the full line needs 189.
+    //
+    // Under larger text the reason is "None known", under the entry's own
+    // name, and the network's name stays in the 9 pt face: at 12 pt it needs
+    // 228 px and the ring leaves 166 at its row. A name to type into a phone
+    // cannot be given up or reworded, so it is the one line in the menu that
+    // does not grow (Text::MetaStandard).
+    centred(sized("No known network", "None known"), 124, Text::Meta,
+            theme().label, T_SAFE_R_MENU);
+    centred(connectivity_->setupSsid(), 142, Text::MetaStandard, theme().text,
+            T_SAFE_R_MENU);
   } else if (detail.length()) {
     // 170, down from 200: the second line lands at y=142, where the circle
     // inside the rim allows 171 px. A budget the first row could take but the
     // second could not is how a wrapped value loses its tail.
-    centredWrapped(detail, 124, Text::Meta, theme().label, 170, 18,
-                   T_SAFE_R_MENU);
+    //
+    // 168 px rather than 170: with a descender the second line at 142 reaches
+    // the row where the ring leaves 168, which check_layout.py found once it
+    // began measuring the wrap.
+    //
+    // Under larger text the second line drops to 146 and narrows to 158 px,
+    // which is what the ring leaves at that row for the 12 pt face, and an
+    // armed entry shows its "Tap again" here (see armedLarger above).
+    const String shown = !armedLarger       ? detail
+                         : menuItem_ == 0   ? String("Tap again to end")
+                         : menuItem_ == 11  ? String("Tap again: restart")
+                                            : String("Tap again: offline");
+    centredWrapped(shown, 124, Text::Meta, theme().label, sized(168, 158),
+                   sized(18, 22), T_SAFE_R_MENU);
+    // A17, decided as a fixed line rather than a detector (PRODUCT_GUIDELINES,
+    // Wi-Fi status): a cube on a network that keeps its devices apart looks
+    // exactly like one that is fine, so the line stands whenever the address
+    // does. Only then - the address is one row, and the row under it is free.
+    // Given up under larger text, where it is 60 px too wide for the row; the
+    // help page carries the same advice.
+    if (wifiOnlineNow && !armedLarger) {
+      // 167 px of the 168 the ring leaves at this row: the longer wordings
+      // ("Can't reach it?", "Not opening?") do not fit, and this one has to.
+      centredSecondary("Can't open? See Help", 142, Text::Meta, theme().muted,
+                       T_SAFE_R_MENU);
+    }
   }
   // 180. It has come in twice: from 216, where the glass allows 58 px and the
   // line needs 90, then to 184 when the ring took the rows below it, and now up
@@ -4588,14 +4998,15 @@ void AppController::renderMenu() {
           : (menuItem_ == 4 && !config_->data().offlineMode)
               ? (armed ? "Tap again: offline" : "Tap twice: offline")
               : "Tap to change";
-      centred(menuHint, 162, Text::Meta, theme().muted, T_SAFE_R_MENU);
+      centredSecondary(menuHint, 162, Text::Meta, theme().muted,
+                       T_SAFE_R_MENU);
     }
   }
   // A press to leave, as well as the hold (A5). The hold is 700 ms inside
   // 20 px, which a tremor does not give; a pill is one ordinary tap. It sits
   // inside the middle, which hitAt() lets a drawn control keep.
-  drawPill(88, 176, 64, 28, "Close", Pill::Hairline, HIT_MENU_CLOSE, T_MINT,
-           T_SAFE_R_MENU);
+  drawPill(sized(88, 81), 176, sized(64, 78), 28, "Close", Pill::Hairline,
+           HIT_MENU_CLOSE, T_MINT, T_SAFE_R_MENU);
 }
 
 // The status dot's two shapes (A1). The ring and stroke are two pixels wide
@@ -4626,18 +5037,24 @@ void AppController::renderBoot() {
     drawBrandMark(T_CENTRE, 66);
     centred("Pomocube", 104, Text::Title, theme().text);
     if (hardware_->touchReady()) {
-      centred("Make focus feel tangible", 140, Text::Meta, theme().muted);
-      drawPill(72, 168, 96, 36, "Continue", Pill::Primary, HIT_BOOT_NEXT);
+      // The tagline is this page's secondary row, given up under larger text
+      // so Continue can take its 12 pt label (A52).
+      centredSecondary("Make focus feel tangible", 140, Text::Meta,
+                       theme().muted);
+      drawPill(sized(72, 59), 168, sized(96, 122), 36, "Continue",
+               Pill::Primary, HIT_BOOT_NEXT);
     } else {
       // Danger text, not coral: coral on paper measured 2.2:1 (A10).
       centredEyebrow("Touch starting", 140, theme().dangerText);
-      centred("Retrying automatically", 168, Text::Meta, theme().muted);
+      centredSecondary("Retrying automatically", 168, Text::Meta,
+                       theme().muted);
     }
     return;
   }
 
   drawStepDots(34, onboardingPage_, 3);
-  drawPill(88, 52, 64, 28, "Back", Pill::Hairline, HIT_BOOT_BACK);
+  drawPill(sized(88, 86), 52, sized(64, 68), 28, "Back", Pill::Hairline,
+           HIT_BOOT_BACK);
 
   if (onboardingPage_ == 1) {
     // accessPointLive(), not accessPointReady(): this screen tells the owner the
@@ -4645,9 +5062,14 @@ void AppController::renderBoot() {
     // raised rather than merely an accepted configuration.
     if (!connectivity_->accessPointLive()) {
       centred("Wi-Fi starting", 96, Text::Body, theme().text);
-      centred("Broadcast retry active", 128, Text::Meta, theme().dangerText);
-      centred("Use stable USB power", 146, Text::Meta, theme().muted);
-      centred("Serial log has details", 164, Text::Meta, theme().muted);
+      // Under larger text the failure keeps its one line, worded to fit, and
+      // the two pieces of advice under it are given up; DEVELOPMENT.md has
+      // them in full for anyone at a serial console.
+      centred(sized("Broadcast retry active", "Retrying broadcast"), 128,
+              Text::Meta, theme().dangerText);
+      centredSecondary("Use stable USB power", 146, Text::Meta, theme().muted);
+      centredSecondary("Serial log has details", 164, Text::Meta,
+                       theme().muted);
     } else {
       // The page no longer moves the moment a phone associates, so the join has
       // to be acknowledged where it happens. The eyebrow carries it rather than
@@ -4683,7 +5105,8 @@ void AppController::renderBoot() {
       // captive window that never opens and a passphrase typed wrong look
       // identical from here, and only one of them wants the address.
       if (joined) {
-        centred("Open 192.168.4.1", 174, Text::Meta, theme().text);
+        centred(sized("Open 192.168.4.1", "192.168.4.1"), 174, Text::Meta,
+                theme().text);
       }
     }
     drawPill(84, 192, 72, 28, "Next", Pill::Primary, HIT_BOOT_NEXT);
@@ -4781,7 +5204,7 @@ void AppController::loop(uint32_t now) {
   updateOrientation(now);
   // Back-off's settled retry is the network's decision; the motion reading
   // that feeds it is this side's.
-  connectivity_->noteMotion(orientation_.moving, now);
+  connectivity_->noteMotion(orientation_.moving, travel_.travelling, now);
   updateClockWatch(now);
   // Told after updateOrientation(), which can park a running timer in
   // MovingPaused, and before pollTouch(). The rims are armed on every screen
@@ -4796,6 +5219,10 @@ void AppController::loop(uint32_t now) {
   handleTouch(touch, now);
   updateRepeat(now);
   updateSession(now, delta);
+  // Outside a session the same clocks run on the loop's own time, on the
+  // standby clock in working hours, when the owner asked for it (A63).
+  // updateSession() never advances them then: there is no work timer.
+  if (remindersCountingOutside()) advanceLifeSupport(delta);
   // After updateSession(), which is what advances the four clocks and what can
   // move the glass to a completion screen on this pass - so a reminder falling
   // due in the same moment a Pomodoro finishes waits for the timer to come
@@ -4882,6 +5309,14 @@ void AppController::loop(uint32_t now) {
     shownDarkMode_ = themeIsDark();
     redraw_ = true;
   }
+  if (largerText() != shownLargerText_) {
+    shownLargerText_ = largerText();
+    redraw_ = true;
+  }
+  if (batteryMarkNow() != shownBatteryMark_) {
+    shownBatteryMark_ = batteryMarkNow();
+    redraw_ = true;
+  }
   updatePower(now);
 
   const uint32_t shownSecond = displaySeconds();
@@ -4937,7 +5372,7 @@ void AppController::loop(uint32_t now) {
                          (onboardingPage_ == 1 ||
                           (onboardingPage_ == 0 &&
                            !hardware_->touchReady())));
-  // The standby face shows "%H:%M", so a plain one-second tick would repaint
+  // The standby face shows only hours and minutes, so a plain one-second tick would repaint
   // identical pixels 59 times a minute. Compare the text it would draw
   // instead. The comparison keeps its own timestamp because lastRenderAt_ only
   // advances when a frame is actually drawn: sampling against that would leave
@@ -4984,6 +5419,17 @@ void AppController::loop(uint32_t now) {
       lastMenuBatteryText_ = batteryText;
       redraw_ = true;
     }
+  }
+
+  // The network lines - the status mark, "No known network here" on standby,
+  // and the Wi-Fi status entry's rows - change when the radio does, not when a
+  // second ticks over, so they ask for their own repaint.
+  const uint8_t networkShown =
+      (connectivity_->wifiConnected() ? 1 : 0) |
+      (connectivity_->noKnownNetworkHere() ? 2 : 0);
+  if (networkShown != lastNetworkShown_) {
+    lastNetworkShown_ = networkShown;
+    redraw_ = true;
   }
 
   // The face carries its own tick rather than joining the animated screens at

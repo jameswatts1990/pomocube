@@ -56,7 +56,17 @@ function parseLink(link) {
   }
 }
 
-async function pollOnce() {
+// The periodic alarm and the end-of-countdown alarm can fire in the same
+// instant. Two polls running together would each read the old phase before
+// either wrote the new one, and the owner would be told twice; a poll that
+// arrives while one is in flight shares its result instead.
+let inFlight = null;
+function pollOnce() {
+  if (!inFlight) inFlight = pollCube().finally(() => { inFlight = null; });
+  return inFlight;
+}
+
+async function pollCube() {
   const settings = await getSettings();
   const url = parseLink(settings.link);
   if (!url) {
@@ -142,9 +152,10 @@ async function announcePhase(data, settings) {
   let title = '';
   let message = '';
   if (phase === 'complete') {
-    title = 'Pomodoro complete';
-    message = (data.activity ? data.activity + ' is done. ' : '') +
-      'Take your break, or add five minutes, on the cube.';
+    // The activity leads, in the title, because a notice is read at a glance
+    // and "complete" alone does not say which of four sides has finished.
+    title = data.activity ? 'Pomodoro complete: ' + data.activity : 'Pomodoro complete';
+    message = 'Take your break, or add five minutes, on the cube.';
   } else if (phase === 'breakOver') {
     title = 'Break over';
     message = 'Turn the cube to what you are working on next.';
@@ -166,6 +177,9 @@ async function announcePhase(data, settings) {
     title,
     message,
     priority: 1,
+    // The cube is silent by design, and this notice is its second channel
+    // rather than an alarm: it is seen, not heard.
+    silent: true,
   });
 }
 
@@ -195,6 +209,7 @@ async function announceUnreachable(settings) {
     title: 'Cube unreachable',
     message,
     priority: 1,
+    silent: true,
   });
 }
 
