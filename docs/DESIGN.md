@@ -172,7 +172,7 @@ both and leaves the relation between them intact.
 
 **The veil is numbered above the content, not among it.** Several cards lift a
 figure over their own decorative disc with `z-index: 1` — the headline "focused
-today" number, its orb, a rhythm percentage over its dial. A veil at `z-index: 1`
+today" number, its day ring, a rhythm percentage over its dial. A veil at `z-index: 1`
 merely ties with those, and a tie goes to document order, which the veil loses:
 the biggest number on the page stayed lit while everything around it dimmed.
 So the veil sits at 30 and its two exceptions at 31, and a card that lifts
@@ -466,7 +466,10 @@ was reached — so a timer with no target may not draw one. This is why the
 dashboard's daily targets are rings rather than bars: the rule already exists,
 the glass already draws it, and a `<progress>` element directly under the live
 face was the one place the site said progress in the browser's idiom instead of
-the product's. An open-ended timer
+the product's. The hero card's ring is the same dial on ink: today's work
+against the sum of the enabled sides' targets. It replaced a lime-to-mint orb
+that measured nothing, on the page where every other ring is a target filling,
+and goes when there is no clock or no target for it to fill. An open-ended timer
 orbits a short arc instead, one turn a minute. The ring it used to fill swept a
 full circle every hour, which at 59 minutes was indistinguishable from the solid
 ring the completion and ended screens use to say "finished": the same mark for

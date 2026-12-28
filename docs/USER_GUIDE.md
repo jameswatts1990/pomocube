@@ -368,7 +368,9 @@ wrong activity.
   keeps the zone it was written in, so changing zone leaves past days where they
   fell. The dashboard uses the same rule. The dashboard's *Focused today* hero
   is the same figure by the same rule, so the glass and the browser agree; the
-  session wall time that carries pauses inside it sits underneath, labelled. A
+  session wall time that carries pauses inside it sits underneath, labelled. The
+  ring beside it fills towards the sum of the daily targets of the sides that are
+  switched on, and reads 100% once the day's targets add up. A
   day counts once it holds a minute of work. A run of three days or more reads as
   a streak (*3 day streak*), and it holds until a whole day passes without any,
   so it still reads that first thing in the morning. Below three days, or after
