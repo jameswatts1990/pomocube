@@ -612,7 +612,175 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
        : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
        : current == 15 ? 16
-       : current == 16 ? 17 : current == 17 ? 18 : 0;
+       : current == 16 ? 17 : current == 17 ? 18 : current == 18 ? 19 : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Schema 19: the release's settings, stored ahead of the code that reads them
+// ---------------------------------------------------------------------------
+// One schema for every field this release needs, rather than one per feature:
+// ConfigStore migrates a step at a time, and seven small bumps would be seven
+// chances to strand a cube between them. Nothing reads these yet - the batches
+// that build each behaviour wire them up - so every default below is the cube
+// exactly as it behaved before the field existed.
+//
+// Kept here as one struct, appended whole to DeviceConfig, so that the defaults,
+// the migration and the range checks are host-tested on the very type the cube
+// stores. DeviceConfig itself cannot be: it lives behind Arduino.h.
+
+// The order the saved networks are tried in. By slot is how the cube has always
+// joined; last-success first tries lastJoinedNetwork before the rest.
+constexpr uint8_t NETWORK_ORDER_BY_SLOT = 0;
+constexpr uint8_t NETWORK_ORDER_LAST_SUCCESS = 1;
+constexpr uint8_t NETWORK_SLOTS = 4;
+
+constexpr uint8_t CLOCK_FORMAT_24H = 0;
+constexpr uint8_t CLOCK_FORMAT_12H = 1;
+constexpr uint8_t DATE_ORDER_DAY_MONTH = 0;
+constexpr uint8_t DATE_ORDER_MONTH_DAY = 1;
+constexpr uint8_t WEEK_START_MONDAY = 0;
+constexpr uint8_t WEEK_START_SUNDAY = 1;
+
+// Times of day are stored as minutes since local midnight, 0..1439. A window
+// whose end is earlier than its start runs across midnight, which is the usual
+// shape of quiet hours; reading it is the behaviour batch's business.
+constexpr uint16_t MINUTES_PER_DAY = 24 * 60;
+constexpr uint16_t QUIET_START_DEFAULT = 22 * 60;            // 22:00
+constexpr uint16_t QUIET_END_DEFAULT = 7 * 60;               // 07:00
+constexpr uint16_t WORKDAY_START_DEFAULT = 9 * 60;           // 09:00
+constexpr uint16_t WORKDAY_END_DEFAULT = 17 * 60 + 30;       // 17:30
+
+// The idle guard: zero is off, anything else is held to this range. The floor
+// is low enough for the 15, 30 and 45 minute presets the form is to offer.
+constexpr uint16_t IDLE_GUARD_MIN_MINUTES = 15;
+constexpr uint16_t IDLE_GUARD_MAX_MINUTES = 480;
+
+// A new cube's hydration pre-fill. Every reminder still ships off; this is
+// only the figure already in the box when the owner ticks it. Not applied by
+// any migration - an existing owner's interval is theirs - and not written into
+// LIFE_SUPPORT_DEFAULT_MINUTES, which is what the schema-11 step has always
+// filled and must go on filling for a cube coming up from that far back.
+constexpr uint16_t HYDRATION_FIRST_BOOT_MINUTES = 30;
+
+constexpr uint16_t SSID_SIZE = 33;
+constexpr uint16_t WIFI_PASSWORD_SIZE = 65;
+
+struct Schema19Settings {
+  // Networks 3 and 4, tried after the two the cube already holds.
+  char wifiSsid3[SSID_SIZE];
+  char wifiPassword3[WIFI_PASSWORD_SIZE];
+  char wifiSsid4[SSID_SIZE];
+  char wifiPassword4[WIFI_PASSWORD_SIZE];
+  uint8_t networkJoinOrder;
+  // The slot (1..4) last joined, for last-success first; zero for none yet.
+  uint8_t lastJoinedNetwork;
+  uint8_t clockFormat;
+  uint8_t dateOrder;
+  uint8_t weekStart;
+  // An unanswered finish dims rather than pulses inside this window. Does
+  // nothing without a valid clock.
+  bool quietHoursEnabled;
+  uint16_t quietStartMinute;
+  uint16_t quietEndMinute;
+  // The once-a-minute finish pulse from the first minute rather than after
+  // two quiet ones.
+  bool insistentFinish;
+  // Larger text on the glass. Large names folds into it; the migration carries
+  // that flag over, and largeNames itself is left for the batch that retires it.
+  bool largerText;
+  // Screen off and no move-triggered network retry while the cube is carried
+  // with no session open. On: it only ever darkens a screen nobody is reading.
+  bool travelQuiet;
+  // Life-support reminders counted on wall time from the standby clock, inside
+  // working hours. Opt-in: it is the one mode that is not tracked work.
+  bool remindOutsideSessions;
+  uint16_t workdayStartMinute;
+  uint16_t workdayEndMinute;
+  // How long the screen break stands on the glass, apart from the other three,
+  // so that twenty seconds of looking away can be twenty seconds. 3..60 s.
+  uint16_t screenBreakShowSeconds;
+};
+
+constexpr bool validMinuteOfDay(uint16_t minute) {
+  return minute < MINUTES_PER_DAY;
+}
+
+constexpr uint16_t heldIdleGuardMinutes(uint16_t minutes) {
+  return minutes == 0                         ? 0
+         : minutes < IDLE_GUARD_MIN_MINUTES   ? IDLE_GUARD_MIN_MINUTES
+         : minutes > IDLE_GUARD_MAX_MINUTES   ? IDLE_GUARD_MAX_MINUTES
+                                              : minutes;
+}
+
+constexpr uint16_t heldScreenBreakShowSeconds(uint32_t seconds) {
+  return static_cast<uint16_t>(
+      seconds < LIFE_SHOW_MIN_SECONDS   ? LIFE_SHOW_MIN_SECONDS
+      : seconds > LIFE_SHOW_MAX_SECONDS ? LIFE_SHOW_MAX_SECONDS
+                                        : seconds);
+}
+
+// Every field as a new cube receives it.
+inline Schema19Settings schema19FirstBoot() {
+  Schema19Settings s;
+  memset(&s, 0, sizeof(s));
+  s.networkJoinOrder = NETWORK_ORDER_BY_SLOT;
+  s.lastJoinedNetwork = 0;
+  s.clockFormat = CLOCK_FORMAT_24H;
+  s.dateOrder = DATE_ORDER_DAY_MONTH;
+  s.weekStart = WEEK_START_MONDAY;
+  s.quietHoursEnabled = false;
+  s.quietStartMinute = QUIET_START_DEFAULT;
+  s.quietEndMinute = QUIET_END_DEFAULT;
+  s.insistentFinish = false;
+  s.largerText = false;
+  s.travelQuiet = true;
+  s.remindOutsideSessions = false;
+  s.workdayStartMinute = WORKDAY_START_DEFAULT;
+  s.workdayEndMinute = WORKDAY_END_DEFAULT;
+  s.screenBreakShowSeconds = LIFE_SHOW_DEFAULT_SECONDS;
+  return s;
+}
+
+// Every field as a cube upgrading from schema 18 receives it: the first-boot
+// values, except where a schema-18 setting already said what the owner wanted.
+// Large names becomes larger text, and the screen break keeps standing as long
+// as every reminder stood before it had a length of its own.
+inline Schema19Settings schema19FromSchema18(bool largeNames,
+                                             uint32_t lifeSupportShowSeconds) {
+  Schema19Settings s = schema19FirstBoot();
+  s.largerText = largeNames;
+  s.screenBreakShowSeconds = heldScreenBreakShowSeconds(lifeSupportShowSeconds);
+  return s;
+}
+
+// Run on every load and every save. A value out of range is a corrupt or
+// half-written record rather than a choice, so it falls back to the field's
+// default rather than to the nearest legal value - a quiet-hours start of
+// 25:00 says nothing about which hour was meant.
+inline void validateSchema19(Schema19Settings& s) {
+  const Schema19Settings d = schema19FirstBoot();
+  s.wifiSsid3[sizeof(s.wifiSsid3) - 1] = '\0';
+  s.wifiPassword3[sizeof(s.wifiPassword3) - 1] = '\0';
+  s.wifiSsid4[sizeof(s.wifiSsid4) - 1] = '\0';
+  s.wifiPassword4[sizeof(s.wifiPassword4) - 1] = '\0';
+  if (s.networkJoinOrder > NETWORK_ORDER_LAST_SUCCESS) {
+    s.networkJoinOrder = d.networkJoinOrder;
+  }
+  if (s.lastJoinedNetwork > NETWORK_SLOTS) s.lastJoinedNetwork = 0;
+  if (s.clockFormat > CLOCK_FORMAT_12H) s.clockFormat = d.clockFormat;
+  if (s.dateOrder > DATE_ORDER_MONTH_DAY) s.dateOrder = d.dateOrder;
+  if (s.weekStart > WEEK_START_SUNDAY) s.weekStart = d.weekStart;
+  if (!validMinuteOfDay(s.quietStartMinute)) {
+    s.quietStartMinute = d.quietStartMinute;
+  }
+  if (!validMinuteOfDay(s.quietEndMinute)) s.quietEndMinute = d.quietEndMinute;
+  if (!validMinuteOfDay(s.workdayStartMinute)) {
+    s.workdayStartMinute = d.workdayStartMinute;
+  }
+  if (!validMinuteOfDay(s.workdayEndMinute)) {
+    s.workdayEndMinute = d.workdayEndMinute;
+  }
+  s.screenBreakShowSeconds = heldScreenBreakShowSeconds(s.screenBreakShowSeconds);
 }
 
 // ---------------------------------------------------------------------------
@@ -1660,7 +1828,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(14) == 15 &&
                   nextConfigSchemaVersion(15) == 16 &&
                   nextConfigSchemaVersion(16) == 17 &&
-                  nextConfigSchemaVersion(17) == 18,
+                  nextConfigSchemaVersion(17) == 18 &&
+                  nextConfigSchemaVersion(18) == 19,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.

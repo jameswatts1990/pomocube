@@ -119,6 +119,31 @@ new cube", on an empty cube).
 design (the partition moved; DEVELOPMENT.md, "Moving to this layout erases
 history once"). That is not a failure; import the JSON export afterwards.
 
+### 1.1a Schema 18 to 19 keeps settings and history
+
+*Do.* Start from a cube on 0.15.0 (config schema 18) that has been in use: at
+least a week of history, a renamed side with its own colour, a second network
+saved, **Large names** on, **Show each reminder for** set to something other
+than 10 seconds, and the idle guard on a value other than 90 minutes. Export
+the JSON history first. Flash this build over it with **Erase device unticked**,
+as in 1.1, and watch the serial log through the first boot. Then restart the
+cube once more.
+
+*Expect.* The first boot logs `(config schema 19)` and `[config] migrated
+schema 18 -> 19`; the second boot logs no migration line. No `unsupported
+schema … starting first-time setup`. The cube joins its saved network without
+the setup network, a signed-in browser stays signed in, and the PIN is
+unchanged. History, the dashboard figures, the sides and their colours, the
+second network, Large names, the reminder length, the reminder intervals
+(hydration included) and the idle guard all read as before. The clock still
+draws 24-hour, and nothing new appears on the glass or in Settings: schema 19
+only stores its fields. A JSON export afterwards matches the one taken before,
+session for session.
+
+*If not.* Stop. Do not erase. Keep the full boot log and the export, and note
+which item changed. A configuration that came back on factory defaults means
+the stored 712-byte layout was not recognised.
+
 ### 1.2 A power cut mid-session is recovered
 
 *Do.* Start a session and let a timer run for at least three minutes. Remove

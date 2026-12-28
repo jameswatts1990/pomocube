@@ -570,7 +570,7 @@ shortened.
 | Reminder | Default interval | On the glass |
 | --- | --- | --- |
 | Stretch break | every 30 minutes | a figure reaching up, on orange |
-| Hydration break | every 60 minutes | a water drop, on blue |
+| Hydration break | every 30 minutes on a new cube (60 on one set up earlier) | a water drop, on blue |
 | Screen break | every 20 minutes | an eye, on jade |
 | Manual break | none — you set it | a bell, in your colour, under your name |
 

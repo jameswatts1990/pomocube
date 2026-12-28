@@ -332,7 +332,23 @@ static_assert(offsetof(DeviceConfig, screenOffAfterSeconds) ==
               "schema 18 must only append, so a schema-16 blob is its prefix");
 static_assert(sizeof(DeviceConfigV16) > sizeof(DeviceConfigV15),
               "every stored layout must have its own size");
-static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV16),
+
+// Schema 18, frozen: schema 16 with the reminder duration appended. Schema 19
+// appended its block after it, so a schema-18 blob is the new layout's prefix.
+struct DeviceConfigV18 {
+  DeviceConfigV16 v16;
+  uint32_t lifeSupportShowSeconds;
+};
+static_assert(sizeof(DeviceConfigV18) == 712,
+              "the schema 18 payload is what is stored on existing cubes and "
+              "may not change size");
+static_assert(offsetof(DeviceConfig, lifeSupportShowSeconds) ==
+                      offsetof(DeviceConfigV18, lifeSupportShowSeconds) &&
+                  offsetof(DeviceConfig, s19) >= sizeof(DeviceConfigV18),
+              "schema 19 must only append, so a schema-18 blob is its prefix");
+static_assert(sizeof(DeviceConfigV18) > sizeof(DeviceConfigV16),
+              "every stored layout must have its own size");
+static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV18),
               "the current layout must stay distinguishable by size from the "
               "one before it, since that is how begin() tells them apart");
 
@@ -566,6 +582,11 @@ bool ConfigStore::begin() {
     memcpy(config_.manualLifeSupportName, old.manualLifeSupportName,
            sizeof(old.manualLifeSupportName));
     memcpy(config_.focusToken, old.focusToken, sizeof(old.focusToken));
+  }
+  else if (storedSize == sizeof(DeviceConfigV18)) {
+    // Schema 18 is the current layout's prefix (asserted above), so its bytes
+    // are read straight in; the schema-19 block is the migration's.
+    preferences_.getBytes("config", &config_, sizeof(DeviceConfigV18));
   }
   else if (storedSize == sizeof(DeviceConfigV16)) {
     // Schemas 16 and 17 are the current layout's prefix (asserted above), so
@@ -807,6 +828,16 @@ bool ConfigStore::migrate(DeviceConfig& config) {
       // cube takes the new default: the old length was the complaint.
       config.lifeSupportShowSeconds = LIFE_SHOW_DEFAULT_SECONDS;
     }
+    if (next == 19) {
+      // Schema 19 appends the release's settings, every one as the cube
+      // already behaved: no new network, the 24-hour clock and Monday weeks it
+      // has always drawn, quiet hours and insistent finish off, reminders
+      // inside sessions only. Large names becomes larger text, and the screen
+      // break keeps the length every reminder had. The hydration interval is
+      // the owner's and is not touched; only a new cube's pre-fill moved.
+      config.s19 = schema19FromSchema18(config.largeNames,
+                                        config.lifeSupportShowSeconds);
+    }
     config.version = next;
   }
   Serial.printf("[config] migrated schema %lu -> %lu\n",
@@ -854,6 +885,12 @@ void ConfigStore::factoryDefaults() {
   applyLifeSupportDefaults(config_);
   applyHabitDefaults(config_);
   applyGlassDefaults(config_);
+  config_.s19 = schema19FirstBoot();
+  // Thirty rather than the hour the schema-11 step fills (A62). Every reminder
+  // still ships off; only the figure already in the box moves, and only here,
+  // so an upgrading owner keeps whatever interval they had.
+  config_.lifeSupport[lifeSupportIndex(LifeSupportKind::Hydration)]
+      .intervalMinutes = HYDRATION_FIRST_BOOT_MINUTES;
   applyDefaultOrientation(config_);
   regenerateSecurity();
 }
@@ -943,6 +980,7 @@ void ConfigStore::validate(DeviceConfig& c) {
   c.wifiSsid2[sizeof(c.wifiSsid2) - 1] = '\0';
   c.wifiPassword2[sizeof(c.wifiPassword2) - 1] = '\0';
   c.webhookUrl[sizeof(c.webhookUrl) - 1] = '\0';
+  validateSchema19(c.s19);
   // Only a plain-http URL is kept. The cube has no certificate store, and a
   // value that is not a URL at all would be retried on every phase change.
   if (strncmp(c.webhookUrl, "http://", 7) != 0) c.webhookUrl[0] = '\0';
@@ -964,7 +1002,7 @@ void ConfigStore::validate(DeviceConfig& c) {
     c.switchWaitSeconds = 0;
   }
   c.gentleStartMask &= 0x0F;
-  if (c.idleGuardMinutes != 0) c.idleGuardMinutes = constrain(c.idleGuardMinutes, 15, 480);
+  c.idleGuardMinutes = heldIdleGuardMinutes(c.idleGuardMinutes);
   if (c.hyperfocusMinutes != 0) c.hyperfocusMinutes = constrain(c.hyperfocusMinutes, 30, 480);
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     // Zero survives the clamp, deliberately: it is the manual reminder's "no
