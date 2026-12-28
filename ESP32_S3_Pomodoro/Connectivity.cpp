@@ -2110,7 +2110,23 @@ static const char STYLESHEET[] =
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
          "@media(min-width:720px) and (max-width:900px){nav a{padding:var(--space-2) var(--space-2);gap:var(--space-1)}}"
-         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:var(--space-1);padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em}.nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.session-split{gap:var(--space-2)}.session-split div{padding:var(--space-3) var(--space-2)}.session-split strong{font-size:var(--text-sm)}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
+         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:var(--space-1);padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em}.nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.session-split{gap:var(--space-2)}.session-split div{padding:var(--space-3) var(--space-2)}.session-split strong{font-size:var(--text-sm)}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table{display:table;width:100%}.chart-table tbody{display:table-row-group}.chart-table tfoot{display:table-footer-group}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
+         // Paper (A16). Whatever page is printed loses the bar, the footer and
+         // its buttons; the printable week is built to need nothing else. A
+         // card holding only a table turns to paper with a rule round it,
+         // rather than a block of solid black. A chart stays an ink card on
+         // paper too, for DESIGN.md 4b's reason - lime and mint bars have no
+         // edge on white - so colours print as drawn, and no card is split
+         // across a page.
+         "@media print{.topbar,footer,.no-print,.screen-dim{display:none!important}"
+         "html,body{background:#fff}main{padding:0;max-width:none}"
+         ".chart-card{break-inside:avoid;box-shadow:none}"
+         // Scoped under body so check_theme.py, which reads rules without
+         // their media query, does not pair these with the screen's ink fill.
+         "body .paper-table{background:#fff;color:#141916;border:1px solid #c9ccc5}"
+         "body .paper-table th{color:inherit}body .paper-table td{border-bottom-color:#d9dbd5}"
+         ".chart-table>div,.chart-table[style]{overflow:visible!important}"
+         "*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}"
     ;
 
 // ---------------------------------------------------------------------------
@@ -2129,7 +2145,8 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   // The appearance is a stored setting, not a browser preference, so the page
   // arrives already in it: the attribute is on the element and the palette is
   // resolved before first paint. Nothing flashes and no script is needed.
-  const bool dark = config_ && config_->data().darkMode;
+  // Except the printable week (A16), which is drawn for paper.
+  const bool dark = config_ && config_->data().darkMode && bodyClass != "paper";
   html = "<!doctype html><html lang='en'";
   if (dark) html += " data-theme='dark'";
   html += "><head><meta charset='utf-8'>"
@@ -3916,7 +3933,8 @@ void Connectivity::handleStatus() {
           "paused, asking, complete, break over, idle - the cube sends a short JSON POST here: "
           "<code>{\"phase\":\"complete\",\"activity\":\"Writing\",\"seconds\":1500,\"target\":1500}</code>. "
           "Plain http only, on your own network: a Home Assistant webhook, a lamp, a "
-          "status light. Leave blank for none. A post that fails is tried again every "
+          "status light. For an https:// service, run the small relay in the user "
+          "guide and put its address here. Leave blank for none. A post that fails is tried again every "
           "30 seconds until one is answered, and the cube sends its phase once Wi-Fi "
           "returns or after a restart.</p><button>Save webhook</button></form>";
   // The last delivery, so a lamp that is wrong can be told from one that was
@@ -3956,12 +3974,14 @@ void Connectivity::handleStatus() {
             "<button>Send now</button></form>";
   }
   body += ""
-          "<p class='muted'>To pause, resume or end from a phone shortcut or a script, "
-          "POST to <b>http://";
+          "<p class='muted'>To start, pause, resume or end from a phone shortcut or a "
+          "script, POST to <b>http://";
   body += hostname_;
-  body += ".local/control</b> with <code>action=pause</code>, <code>resume</code> or "
-          "<code>end</code> and this token, as <code>token=</code> or an "
-          "<code>X-Pomo-Token</code> header. Unlike the focus link it can change what "
+  body += ".local/control</b> with <code>action=start&amp;side=1</code> (2, 3 or 4), "
+          "<code>pause</code>, <code>resume</code> or <code>end</code> and this token, "
+          "as <code>token=</code> or an "
+          "<code>X-Pomo-Token</code> header. Start works only on the side the cube is "
+          "resting on, with nothing running. Unlike the focus link it can change what "
           "the cube is doing, so keep it as you would the PIN. Regenerating the PIN and "
           "setup password replaces it; a new PIN alone does not.</p><label>Control token<input readonly value='";
   body += htmlEscape(c.controlToken);
@@ -5177,6 +5197,185 @@ String Connectivity::seriesLabel(const SeriesKey& key) const {
   return label;
 }
 
+// A week on paper (A16), for a supervisor or a timesheet: the week by day and
+// activity, then the eight-week chart with its numbers. Charts and tables
+// only - no forms, no session cards, no exports - and in the light palette
+// whatever the owner's appearance, because paper is light. The table comes
+// from the daily summary's rows, so it is the same amended history as the
+// summary CSV: an excluded timer is not in it, a trimmed one counts to its new
+// end, a timer across midnight gives each day its own minutes, and the week
+// starts on the owner's week start. week=last shows the week before.
+void Connectivity::handleHistoryPrintWeek() {
+  const time_t now = epochNow();
+  const bool last = server_.arg("week") == "last";
+  const TimeLocale locale = timeLocale();
+  String body;
+  body.reserve(9000);
+  body += "<main class='paper'>";
+  if (now <= 0) {
+    body += "<div class='page-intro'><h1>Weekly report.</h1><p class='lede'>The "
+            "cube's clock has not been set, so it cannot tell which week this is. "
+            "Connect it to Wi-Fi, or use <b>Sync time now</b> on the Device "
+            "page.</p></div><p class='actions no-print'><a class='button "
+            "secondary' href='/history'>Back to history</a></p></main>";
+    sendPage(200, "Weekly report", body, "paper");
+    return;
+  }
+  // The week's seven local dates, stepped on the calendar fields so a clock
+  // change inside the week does not move a day.
+  struct tm local{};
+  localtime_r(&now, &local);
+  local.tm_hour = 12;  // Noon: no clock change lands there.
+  local.tm_min = local.tm_sec = 0;
+  local.tm_isdst = -1;
+  local.tm_mday -= daysIntoWeek(static_cast<uint8_t>(local.tm_wday), locale.weekStart) +
+                   (last ? 7 : 0);
+  mktime(&local);
+  struct tm days[WeekGrid::DAYS];
+  for (uint8_t d = 0; d < WeekGrid::DAYS; ++d) {
+    days[d] = local;
+    days[d].tm_mday += d;
+    mktime(&days[d]);
+  }
+  WeekGrid* grid = new (std::nothrow) WeekGrid();
+  if (grid == nullptr) {
+    server_.send(503, "text/plain; charset=utf-8",
+                 "The cube is short of memory for the report just now. Try again in a minute.");
+    return;
+  }
+  grid->firstDay = civilDayNumber(days[0].tm_year + 1900, days[0].tm_mon + 1, days[0].tm_mday);
+  DayRange range;
+  range.first = grid->firstDay;
+  range.last = grid->firstDay + WeekGrid::DAYS - 1;
+  const bool read = history_->daySummaryRows(range, []() {}, [&](const DaySummaryRow& row) {
+    weekGridAdd(*grid, row.day, row.side, row.name, row.workSeconds, row.pomodoros);
+  });
+  weekGridSort(*grid);
+
+  auto dateText = [&](const struct tm& t, DateStyle style) {
+    char text[24];
+    formatDate(t.tm_year + 1900, static_cast<uint8_t>(t.tm_mon + 1),
+               static_cast<uint8_t>(t.tm_mday), static_cast<uint8_t>(t.tm_wday),
+               locale.dateOrder, style, text, sizeof(text));
+    return String(text);
+  };
+  body += "<div class='page-intro'><p class='eyebrow'>Weekly report</p><h1>Week of ";
+  body += dateText(days[0], DateStyle::Long);
+  body += ".</h1><p class='lede'>Tracked focus from ";
+  body += dateText(days[0], DateStyle::Weekday);
+  body += " to ";
+  body += dateText(days[WeekGrid::DAYS - 1], DateStyle::Weekday);
+  body += ". Breaks, pauses and movement are not counted. Excluded timers are "
+          "left out, and trimmed ones count to their new end.</p></div>";
+  body += "<p class='actions no-print'><button type='button' onclick='print()'>Print"
+          "</button><a class='button secondary' href='/history?print=week";
+  body += last ? "'>This week" : "&amp;week=last'>Last week";
+  body += "</a><a class='button secondary' href='/history'>Back to history</a></p>";
+
+  body += "<section class='chart-card paper-table'><h2>Day by day</h2>";
+  if (!read) {
+    body += "<p class='error' role='alert'>The cube was short of memory for the "
+            "table. Reload to try again.</p>";
+  } else if (grid->seriesCount == 0) {
+    body += "<p class='chart-empty'>No tracked work this week.</p>";
+  } else {
+    body += "<div class='chart-table' style='overflow-x:auto'><table><thead><tr><th>Day</th>";
+    for (uint8_t i = 0; i < grid->seriesCount; ++i) {
+      body += "<th>";
+      body += seriesLabel(grid->series[i]);
+      body += "</th>";
+    }
+    body += "<th>Total</th><th>Pomodoros</th></tr></thead><tbody>";
+    uint32_t columnTotals[WeekGrid::MAX_SERIES] = {};
+    uint32_t weekTotal = 0, weekPomodoros = 0;
+    for (uint8_t d = 0; d < WeekGrid::DAYS; ++d) {
+      uint32_t dayTotal = 0;
+      body += "<tr><td>";
+      body += dateText(days[d], DateStyle::Weekday);
+      body += "</td>";
+      for (uint8_t i = 0; i < grid->seriesCount; ++i) {
+        const uint32_t seconds = grid->seconds[d][i];
+        dayTotal += seconds;
+        columnTotals[i] += seconds;
+        body += "<td>";
+        body += seconds / 60;
+        body += " min</td>";
+      }
+      weekTotal += dayTotal;
+      weekPomodoros += grid->pomodoros[d];
+      body += "<td><b>";
+      body += dayTotal / 60;
+      body += " min</b></td><td>";
+      body += grid->pomodoros[d];
+      body += "</td></tr>";
+    }
+    body += "</tbody><tfoot><tr><th>Week</th>";
+    for (uint8_t i = 0; i < grid->seriesCount; ++i) {
+      body += "<th>";
+      body += columnTotals[i] / 60;
+      body += " min</th>";
+    }
+    body += "<th>";
+    body += weekTotal / 60;
+    body += " min</th><th>";
+    body += weekPomodoros;
+    body += "</th></tr></tfoot></table></div>";
+    if (grid->unplacedSeconds) {
+      body += "<p class='muted'>";
+      body += grid->unplacedSeconds / 60;
+      body += " min under further names have no column of their own. The daily "
+              "summary export lists every one.</p>";
+    }
+  }
+  body += "</section>";
+  delete grid;
+
+  // The eight weeks around it, as the history page draws them, with the
+  // numbers shown rather than folded: a printout cannot open a disclosure.
+  const HistoryStore::FocusBuckets buckets = history_->focusBuckets(now, false, locale);
+  if (buckets.valid) {
+    body += "<section class='chart-card'><h2>The last eight weeks</h2>";
+    body += focusBarChart(buckets, false);
+    // Every name the chart draws, with its colour and its eight-week minutes,
+    // earlier names lighter as on the history page.
+    body += "<ul class='chart-legend'>";
+    for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+      body += "<li><i aria-hidden='true' style='--side-accent:";
+      body += sideAccent(buckets.series[i].side);
+      if (!seriesIsCurrent(buckets.series[i], config_->data())) body += ";opacity:.5";
+      body += "'></i><span>";
+      body += seriesLabel(buckets.series[i]);
+      body += "</span><b>";
+      body += buckets.windowSeriesSeconds[i] / 60;
+      body += " min</b></li>";
+    }
+    body += "</ul>";
+    body += "<div class='chart-table' style='overflow-x:auto'><table><thead><tr><th>Week of</th>";
+    for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+      body += "<th>";
+      body += seriesLabel(buckets.series[i]);
+      body += "</th>";
+    }
+    body += "<th>Breaks</th></tr></thead><tbody>";
+    for (uint8_t b = 0; b < buckets.count; ++b) {
+      body += "<tr><td>";
+      body += buckets.labels[b];
+      body += "</td>";
+      for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+        body += "<td>";
+        body += buckets.seriesSeconds[b][i] / 60;
+        body += " min</td>";
+      }
+      body += "<td>";
+      body += buckets.breakSeconds[b] / 60;
+      body += " min</td></tr>";
+    }
+    body += "</tbody></table></div></section>";
+  }
+  body += "</main>";
+  sendPage(200, "Weekly report", body, "paper");
+}
+
 // Tracked work per side and name, per calendar week or month.
 //
 // Grouped columns, in side order, one group per bucket. Server-rendered SVG
@@ -5367,6 +5566,7 @@ String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) 
 
 void Connectivity::handleHistory() {
   if (!authenticated()) return requireLogin();
+  if (server_.arg("print") == "week") return handleHistoryPrintWeek();
   const String del = server_.arg("del");
   // Week or month as a link rather than a control: the choice survives a
   // reload, it can be bookmarked, and the page needs no script to change what
@@ -5421,7 +5621,8 @@ void Connectivity::handleHistory() {
   // Which of the folded errands below arrive open: the one just attempted, so
   // its outcome and its form stay together, and export whenever the banner is
   // asking for one.
-  const bool exportOpen = banner.length() > 0;
+  const String summaryRefused = server_.arg("summary");
+  const bool exportOpen = banner.length() > 0 || summaryRefused.length() > 0;
   const bool importOpen = server_.hasArg("imp");
   const bool deleteOpen = del.length() > 0 && del != "done";
 
@@ -5513,6 +5714,11 @@ void Connectivity::handleHistory() {
     body += "</section>";
   }
 
+  // A16: the week on paper, for a supervisor or a timesheet.
+  if (buckets.valid) {
+    body += "<p class='actions'><a class='button secondary' href='/history?print=week'>"
+            "This week, ready to print</a></p>";
+  }
   // Each piece appended on its own: the session list is the largest fragment
   // on the page, and a chain of operator+ around it would hold it twice and
   // empty the lot on a failed reallocation.
@@ -5528,7 +5734,7 @@ void Connectivity::handleHistory() {
   // forms under the sessions, more reading than the record above them. Each
   // opens on its own when the owner has just used it, or when the storage
   // banner is asking them to.
-  body += "<h2>Your data</h2><details class='fold'";
+  body += "<h2>Your data</h2><details class='fold' id='export'";
   if (exportOpen) body += " open";
   body += "><summary>Export your history</summary><div class='fold-body'>"
           "<p class='muted'>Nothing here expires by date, but the cube's storage is finite: once it fills, the oldest sessions are deleted to make room for new ones, and this page says so well before that starts. An export is the only copy that neither expires nor outgrows the cube.</p>"
@@ -5537,8 +5743,29 @@ void Connectivity::handleHistory() {
           // backup, said as such: neither is a copy of the whole history, so
           // neither counts as an export for the delete form below.
           "<h3>For invoices and timesheets</h3><p class='muted'><b>Work only</b> has one row per stretch of work and nothing else, so the <code>duration_hours</code> column sums to the hours worked. <b>Daily summary</b> has one row per day and activity, keyed by name and side, so a renamed side keeps its clients apart. Both give exact minutes and hours to four places, the time zone of each row, and open cleanly in Excel. Neither is a backup: use the CSV or JSON above for that.</p>"
-          "<p class='actions'><a class='button' href='/export-work.csv'>Work only</a><a class='button' href='/export-summary.csv'>Daily summary</a></p>"
-          "</div></details><details class='fold'";
+          "<p class='actions'><a class='button' href='/export-work.csv'>Work only</a></p>";
+  // A12: the daily summary for an invoice period. A GET form, so the period is
+  // in the address and a bookmark fetches next month's file the same way.
+  if (summaryRefused == "baddates") {
+    body += "<p class='error' role='alert'>Those dates did not make a range. Use "
+            "real dates, with the first no later than the last.</p>";
+  } else if (summaryRefused == "noclock") {
+    body += "<p class='error' role='alert'>The cube does not know today's date yet, "
+            "so it cannot tell which month this is. Choose all history or dates of "
+            "your own.</p>";
+  }
+  body += "<form method='get' action='/export-summary.csv'>"
+          "<label>Daily summary for<select name='range'>"
+          "<option value='all'>All history</option>"
+          "<option value='this-month'>This month</option>"
+          "<option value='last-month'>Last month</option>"
+          "<option value='custom'>These dates</option></select></label>"
+          "<label>From<input type='date' name='from'></label>"
+          "<label>To<input type='date' name='to'></label>"
+          "<p class='muted'>From and To are read only with <b>These dates</b>; leave "
+          "either empty to run from the first record or to today. Both days are "
+          "included.</p><button>Daily summary</button></form>";
+  body += "</div></details><details class='fold'";
   if (importOpen) body += " open";
   body += "><summary>Move your history to a new cube</summary><div class='fold-body'>";
   if (history_->isEmpty()) {
@@ -7293,9 +7520,23 @@ void Connectivity::handleHelp() {
   faqEnd();
   faq("", "Can other things react to the cube?");
   tail += "Yes. A webhook hears each change of phase, and a control token lets a "
-          "shortcut pause, resume or end. Both are on <a "
-          "href='/status#automation'>Device</a>. For blocking distractions, see "
-          "the <a href='/focus'>focus link</a>.";
+          "shortcut start, pause, resume or end. Both are on <a "
+          "href='/status#automation'>Device</a>. The <a href='/focus'>focus "
+          "link</a> blocks distractions, and its token also reads your totals "
+          "from <b>summary.json</b> - today, this week, each side and your "
+          "streak - for a status bar or a Home Assistant sensor.";
+  faqEnd();
+  // A01: the one remote verb with conditions an owner cannot guess, said where
+  // they will look when a shortcut is refused.
+  faq("remote-start", "Why won't my shortcut start a timer?");
+  tail += "A start from a shortcut does what setting the cube down would, and no "
+          "more. It starts the side the cube is resting on, so turn the cube to the "
+          "side you want first, or send that side's number. The cube says no while it "
+          "is moving or carried, while a timer is already running or paused, while "
+          "its menu or a question is on the glass, on a switched-off side, and when "
+          "the battery is too low to finish a session. The answer names the reason, "
+          "and the side the cube is on. A timer started this way runs at once, with "
+          "no three-second wait, and lifting the cube pauses it as usual.";
   faqEnd();
   tail += "</section></div>";
 
@@ -7644,12 +7885,65 @@ void Connectivity::handleWorkCsvExport() {
 // build, and keyed by name so a renamed side keeps its clients apart (D10).
 // The summary holds its rows on the heap; if there is no room for them the
 // owner is told so plainly, before any of the file has been sent.
+//
+// A12: range=this-month, last-month or custom (with from and to, YYYY-MM-DD,
+// either of which may be left empty) narrows it to an invoice period, and the
+// file is named after the period so a month's download does not overwrite the
+// last. A range that needs a date the cube does not have, or a custom one that
+// does not parse, goes back to the form with the reason rather than quietly
+// exporting everything.
 void Connectivity::handleSummaryCsvExport() {
   if (!authenticated()) return requireLogin();
+  const String period = server_.arg("range");
+  const String from = server_.arg("from");
+  const String to = server_.arg("to");
+  SummaryPeriod which = SummaryPeriod::All;
+  if (period == "this-month") which = SummaryPeriod::ThisMonth;
+  else if (period == "last-month") which = SummaryPeriod::LastMonth;
+  else if (period == "custom") which = SummaryPeriod::Custom;
+  int32_t year = 0, month = 0;
+  const time_t now = epochNow();
+  if (now > 0) {
+    struct tm local{};
+    localtime_r(&now, &local);
+    year = local.tm_year + 1900;
+    month = local.tm_mon + 1;
+  }
+  DayRange range;
+  const char* refused = nullptr;
+  if ((which == SummaryPeriod::ThisMonth || which == SummaryPeriod::LastMonth) &&
+      now <= 0) {
+    refused = "noclock";
+  } else if (!summaryRange(which, year, month, from.c_str(), to.c_str(), range)) {
+    refused = "baddates";
+  }
+  if (refused) {
+    server_.sendHeader("Location", String("/history?summary=") + refused + "#export");
+    server_.send(303);
+    return;
+  }
+  String filename = "pomocube-daily-summary";
+  if (which == SummaryPeriod::ThisMonth || which == SummaryPeriod::LastMonth) {
+    if (which == SummaryPeriod::LastMonth && --month == 0) {
+      month = 12;
+      --year;
+    }
+    char label[12];
+    snprintf(label, sizeof(label), "-%04d-%02d", static_cast<int>(year),
+             static_cast<int>(month));
+    filename += label;
+  } else if (which == SummaryPeriod::Custom) {
+    // Validated by summaryRange(), so only digits and hyphens reach the header.
+    filename += '-';
+    filename += from.length() ? from : String("start");
+    filename += "-to-";
+    filename += to.length() ? to : String("now");
+  }
+  filename += ".csv";
   const bool sent = history_->daySummaryCsv(
       timeLocale(),
-      [&]() { beginCsv("pomocube-daily-summary.csv", HistoryStore::summaryCsvHeader()); },
-      [&](const String& row) { server_.sendContent(row); });
+      [&]() { beginCsv(filename.c_str(), HistoryStore::summaryCsvHeader()); },
+      [&](const String& row) { server_.sendContent(row); }, range);
   if (!sent) {
     server_.send(503, "text/plain; charset=utf-8",
                  "The cube is short of memory for the daily summary just now. "
@@ -8525,7 +8819,7 @@ void Connectivity::handleClock() {
   server_.send(204);
 }
 
-// Pause, resume or end from a phone shortcut, a script or a smart button. It is
+// Start, pause, resume or end from a phone shortcut, a script or a smart button. It is
 // the one write the cube accepts without a browser session, so it has its own
 // token rather than the read-only focus token: a blocklist extension that can
 // read the timer has no business ending it.
@@ -8566,17 +8860,31 @@ void Connectivity::handleControl() {
   if (action == "pause") command = RemoteCommand::Pause;
   else if (action == "resume") command = RemoteCommand::Resume;
   else if (action == "end") command = RemoteCommand::End;
+  else if (action == "start") command = RemoteCommand::Start;
   if (command == RemoteCommand::None) {
     server_.send(400, "application/json",
-                 "{\"error\":\"action must be pause, resume or end\"}");
+                 "{\"error\":\"action must be start, pause, resume or end\"}");
     return;
+  }
+  // Start names an activity side, 1 to 4. The break side is not offered: a
+  // break is chosen on the glass, from presets the script cannot see.
+  uint8_t side = 0;
+  if (command == RemoteCommand::Start) {
+    const String arg = server_.arg("side");
+    if (arg.length() == 1 && arg[0] >= '1' && arg[0] <= '4') {
+      side = static_cast<uint8_t>(arg[0] - '0');
+    } else {
+      server_.send(400, "application/json",
+                   "{\"error\":\"start needs side=1, 2, 3 or 4\"}");
+      return;
+    }
   }
   // W5: judged against the glass as AppController last described it, so a
   // command the glass would ignore is refused here, with the reason, instead
   // of being accepted and then quietly dropped. applyRemoteCommand() judges it
   // again on the next pass, which drops anything the glass has stopped being
   // able to do in between - nothing waits in the slot for a later timer.
-  RemoteVerdict verdict = remoteVerdict(command, remoteGlass_);
+  RemoteVerdict verdict = remoteVerdict(command, remoteGlass_, side);
   if (verdict == RemoteVerdict::Accept && remoteCommand_ != RemoteCommand::None) {
     verdict = RemoteVerdict::Busy;
   }
@@ -8589,13 +8897,30 @@ void Connectivity::handleControl() {
     body += remoteVerdictCode(verdict);
     body += "\",\"message\":\"";
     body += remoteVerdictText(verdict);
-    body += "\"}";
+    body += '"';
+    // Which face the cube is on, so a script refused other-face can say so or
+    // ask for that side instead. 0 while it moves.
+    if (command == RemoteCommand::Start) {
+      body += ",\"resting\":";
+      body += remoteGlass_.restingSide;
+    }
+    body += '}';
     server_.send(409, "application/json", body);
     return;
   }
   remoteCommand_ = command;
+  remoteCommandSide_ = side;
   body += "{\"accepted\":\"";
   body += action;
+  body += '"';
+  if (side) {
+    body += ",\"side\":";
+    body += side;
+  }
+  // The sentence as well, so a phone shortcut that shows "message" has
+  // something to show for a yes as it does for a no.
+  body += ",\"message\":\"";
+  body += remoteVerdictText(RemoteVerdict::Accept);
   body += "\"}";
   server_.send(202, "application/json", body);
 }
@@ -8701,6 +9026,68 @@ void Connectivity::handleFocusJson() {
   server_.send(200, "application/json", focusJson());
 }
 
+// Totals for a status bar, a Home Assistant sensor or a script (A05): today's
+// tracked work, this week's from the owner's week start, each side's share of
+// both, and the streak. Behind the read-only focus token, because it says no
+// more than the dashboard's tiles and changes nothing; the history itself -
+// rows, notes, times of day - stays behind the PIN.
+//
+// Every figure comes out of focusSummary(), the pass the standby glass reads:
+// amendments applied, so an excluded timer is in none of them and a trimmed
+// one counts to its new end, and each timer's minutes shared across the local
+// days they fell on. Without a clock there is no today, so the figures are
+// zero and valid says why, rather than counting from 1970.
+void Connectivity::handleSummaryJson() {
+  server_.sendHeader("Cache-Control", "no-store");
+  const DeviceConfig& c = config_->data();
+  if (!focusTokenEquals(server_.arg("token").c_str(), c.focusToken)) {
+    server_.send(401, "application/json", "{\"error\":\"bad token\"}");
+    return;
+  }
+  config_->markFocusLinkUsed();
+  const uint8_t weekStart = timeLocale().weekStart;
+  const HistoryStore::FocusSummary summary =
+      history_->focusSummary(epochNow(), weekStart);
+  String json;
+  json.reserve(640);
+  json += "{\"valid\":";
+  json += summary.valid ? "true" : "false";
+  json += ",\"todaySeconds\":";
+  json += summary.todaySeconds;
+  json += ",\"todayMinutes\":";
+  json += summary.todaySeconds / 60;
+  json += ",\"weekSeconds\":";
+  json += summary.weekSeconds;
+  json += ",\"weekMinutes\":";
+  json += summary.weekSeconds / 60;
+  json += ",\"weekStart\":\"";
+  json += weekStart == WEEK_START_SUNDAY ? "sunday" : "monday";
+  json += "\",\"streakDays\":";
+  json += summary.streakDays;
+  json += ",\"focusDaysLast7\":";
+  json += summary.weekDays;
+  json += ",\"sides\":[";
+  for (uint8_t side = 1; side <= 4; ++side) {
+    const ActivityConfig& activity = c.activities[side - 1];
+    if (side > 1) json += ',';
+    json += "{\"side\":";
+    json += side;
+    json += ",\"name\":\"";
+    json += jsonEscape(activity.name);
+    json += "\",\"enabled\":";
+    json += activity.enabled ? "true" : "false";
+    json += ",\"todaySeconds\":";
+    json += summary.sides.today[side - 1];
+    json += ",\"weekSeconds\":";
+    json += summary.sides.week[side - 1];
+    json += ",\"dailyTargetMinutes\":";
+    json += activity.dailyTargetMinutes;
+    json += '}';
+  }
+  json += "]}";
+  server_.send(200, "application/json", json);
+}
+
 // ---------------------------------------------------------------------------
 // The focus link page
 // ---------------------------------------------------------------------------
@@ -8717,7 +9104,7 @@ void Connectivity::handleFocus() {
   const DeviceConfig& c = config_->data();
   const String token = htmlEscape(c.focusToken);
   String body;
-  body.reserve(1900);
+  body.reserve(2300);
   body += "<main><div class='page-intro'>"
           "<h1>Quiet the distractions.</h1><p class='lede'>While a work timer "
           "runs, your computer and phone hold back distracting sites and "
@@ -8750,8 +9137,13 @@ void Connectivity::handleFocus() {
     body += token;
     body += "</b> instead. It can change if your router gives the cube a new address.</p>";
   }
-  body += "<p class='muted'>The link shows only whether you are working, and "
-          "on what. Keep it private. Regenerating the PIN and setup password on "
+  body += "<p class='muted'>The same token also reads your totals: put "
+          "<b>summary.json</b> in place of focus.json for today's and this "
+          "week's focused minutes, each side's share and your streak, for a "
+          "status bar or a Home Assistant sensor.</p>"
+          "<p class='muted'>The link shows whether you are working, on what, "
+          "and those totals - never your history itself. Keep it private. "
+          "Regenerating the PIN and setup password on "
           "<a href='/status#security'>Device</a> replaces it.</p></section>";
   // <main> stays open: the flash half carries on inside it and closes it.
   sendFlashTailPage(200, "Focus link", body, FOCUS_GUIDE_HTML);
@@ -8876,6 +9268,7 @@ void Connectivity::configureRoutes() {
   server_.on("/logout", HTTP_POST, [this]() { handleLogout(); });
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });
   server_.on("/focus.json", HTTP_GET, [this]() { handleFocusJson(); });
+  server_.on("/summary.json", HTTP_GET, [this]() { handleSummaryJson(); });
   server_.on("/focus", HTTP_GET, [this]() { handleFocus(); });
   server_.on("/focus/browser.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_BROWSER); });
   server_.on("/focus/ios-prompt.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_IOS_PROMPT); });

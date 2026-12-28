@@ -698,10 +698,49 @@ as for anyone who finds starting hard every day.
   so a dead endpoint never holds up the loop. The cube keeps posting the
   current phase until one post is answered 2xx - every 30 seconds while it
   fails, and again once Wi-Fi returns or after a restart - and Device shows the
-  last attempt with a Send now button. HTTPS is not offered yet. When it is,
-  certificates will come from the Mozilla root bundle compiled into each
-  firmware release (kept current by updating the firmware), never from
-  skipping verification, and it waits until that can be tested on a board.
+  last attempt with a Send now button. The address must be `http://`: a
+  secure connection needs about 40 KB of the cube's memory at once, more than
+  can be spared beside the larger pages, so for an `https://` service use the
+  relay below.
+- **Sending to an `https://` address.** Run this relay on any computer that
+  stays on, on the same network as the cube - a Raspberry Pi, a NAS, the
+  machine running Home Assistant. It takes the cube's post and passes it on
+  over HTTPS, with the certificate checked as usual. It needs only Python 3:
+
+  ```python
+  #!/usr/bin/env python3
+  # pomo-relay.py: pass the cube's http:// webhook on to an https:// address.
+  import sys, urllib.error, urllib.request
+  from http.server import BaseHTTPRequestHandler, HTTPServer
+
+  TARGET = sys.argv[1]
+
+  class Relay(BaseHTTPRequestHandler):
+      def do_POST(self):
+          body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+          request = urllib.request.Request(
+              TARGET, data=body, headers={"Content-Type": "application/json"})
+          try:
+              with urllib.request.urlopen(request, timeout=2.5) as answer:
+                  status = answer.status
+          except urllib.error.HTTPError as refused:
+              status = refused.code
+          except Exception:
+              status = 502
+          self.send_response(status)
+          self.end_headers()
+
+  HTTPServer(("", 8787), Relay).serve_forever()
+  ```
+
+  Start it with `python3 pomo-relay.py https://your.service/hook`, and put
+  `http://` followed by that computer's address and `:8787/` in the webhook
+  field on Device - for example `http://192.168.1.20:8787/`. The relay gives
+  the cube the service's own answer, so the cube's last-attempt line on
+  Device, and its retry every 30 seconds until a post is delivered, describe
+  the real service. The relay waits 2.5 seconds for the service, inside the
+  cube's own three. To keep it running after a restart, start it from cron
+  (`@reboot`) or a systemd unit.
 - **Desktop notices from the focus lock.** The cube makes no sound, so the
   browser focus lock (set up from **Set up focus** on Today) is its second
   channel. When the cube's phase changes to *Pomodoro complete* or *Break
@@ -711,20 +750,200 @@ as for anyone who finds starting hard every day.
   never for the state the browser first finds the cube in. Turn it off with
   **Tell me when a Pomodoro or a break is over** under More options in the
   lock's settings; it is on by default.
-- **`POST /control`** with `action=pause|resume|end` and the control token (as
-  `token=` or an `X-Pomo-Token` header) drives the timer from a phone shortcut
-  or script. It answers **202** only for a command the glass will carry out,
-  and the cube acts on its next loop pass. Otherwise it answers **409** with
-  `{"refused":…,"reason":…,"message":…}`: `menu-open` (someone is at the
-  cube), `asking` ("Still on?" or "End this session?" is on the glass and is
-  the owner's to answer), `starting`, `nothing-running`, `already-paused`,
-  `not-paused`, `moving`, `no-session` or `busy`. The clock glance and a
+- **`POST /control`** with `action=start&side=N`, `action=pause`, `resume` or
+  `end` and the control token (as `token=` or an `X-Pomo-Token` header) drives
+  the timer from a phone shortcut or script. It answers **202** only for a
+  command the glass will carry out, and the cube acts on its next loop pass.
+  Otherwise it answers **409** with `{"refused":…,"reason":…,"message":…}`:
+  `menu-open` (someone is at the cube), `asking` ("Still on?" or "End this
+  session?" is on the glass and is the owner's to answer), `starting`,
+  `nothing-running`, `already-paused`, `not-paused`, `moving`, `no-session` or
+  `busy`.
+- **Starting from afar.** `start` takes a side from 1 to 4 and starts it the
+  way setting the cube down on it would, without the three-second wait. It
+  starts only the side the cube is resting on, so a shortcut names the side it
+  means and the cube refuses a mismatch rather than show one activity on a cube
+  sitting on another. Its refusals add `other-face` (the answer's `resting`
+  field says which side the cube is on), `timer-running` (a timer is running or
+  paused: end it first - a start never switches), `side-disabled`,
+  `battery-low` (the cut-off at which turning the cube starts nothing either)
+  and `not-ready` (setup or calibration is on the glass); `moving` covers a
+  cube in the hand or in a bag. It works from the clock and from the finished
+  screens, opening a session if none is open. The break side is chosen on the
+  glass.
+- **Totals for a status bar: `summary.json`.** `GET /summary.json?token=…`
+  with the read-only focus token (the one in the focus link) answers with
+  today's and this week's focused time, each side's share of both, and your
+  streak:
+  `{"valid":true,"todaySeconds":5400,"todayMinutes":90,"weekSeconds":18000,
+  "weekMinutes":300,"weekStart":"monday","streakDays":4,"focusDaysLast7":5,
+  "sides":[{"side":1,"name":"Writing","enabled":true,"todaySeconds":3600,
+  "weekSeconds":12000,"dailyTargetMinutes":120},…]}`. The figures are tracked
+  work only, as on the glass: breaks, pauses and movement are not in them, an
+  excluded timer is not counted and a trimmed one counts to its new end. A
+  timer across midnight gives each day its own minutes, and the week starts on
+  the day set in Settings. Without a clock there is no today, so `valid` is
+  `false` and the figures are 0. It carries no history rows, notes or times of
+  day; those stay behind the PIN. The clock glance and a
   reminder do not refuse a command: they are put away, as picking the cube up
   would. A refused command is never kept for later, and one that the glass
   stops being able to carry out in the instant before it is applied is
   dropped. The control token is separate from the read-only focus token, is
   shown on Device, and is replaced by **Regenerate PIN and setup password**
   but not by **New PIN only**.
+
+### Recipes
+
+Worked examples for each thing the cube answers. In each one, put in your own
+values:
+
+- **The address.** `pomocube.local` works on most computers. A phone, Home
+  Assistant or a router that does not resolve `.local` names needs the numeric
+  address shown on **Device** (for example `192.168.1.50`). Give the cube a
+  fixed address in your router if you rely on it.
+- **The control token**, under **Automation** on Device. It can start and stop
+  timers, so keep it as you would the PIN.
+- **The focus token**, the part after `token=` in the link on **Set up focus**.
+  It can only read.
+
+**Each control command, with curl.**
+
+```bash
+curl -X POST -H "X-Pomo-Token: CONTROL_TOKEN" -d action=start -d side=1 http://pomocube.local/control
+```
+
+```bash
+curl -X POST -H "X-Pomo-Token: CONTROL_TOKEN" -d action=pause http://pomocube.local/control
+```
+
+```bash
+curl -X POST -H "X-Pomo-Token: CONTROL_TOKEN" -d action=resume http://pomocube.local/control
+```
+
+```bash
+curl -X POST -H "X-Pomo-Token: CONTROL_TOKEN" -d action=end http://pomocube.local/control
+```
+
+A command the cube will carry out answers `202` with
+`{"accepted":"start","side":1,"message":"Done."}` (or
+`{"accepted":"pause","message":"Done."}` and so on), and the glass acts within
+a moment. One
+it will not carry out answers `409` and says why, for example
+`{"refused":"start","reason":"other-face","message":"The cube is resting on
+another side. Turn it, or start that side.","resting":3}`. A wrong token
+answers `401`. Nothing refused is kept for later, so a script that gets a 409
+should tell you rather than retry in a loop.
+
+**Reading the cube, with curl.**
+
+```bash
+curl "http://pomocube.local/focus.json?token=FOCUS_TOKEN"
+```
+
+```bash
+curl "http://pomocube.local/summary.json?token=FOCUS_TOKEN"
+```
+
+`focus.json` is what is happening now - the phase, the activity, whether a
+work timer is running - and costs the cube almost nothing to answer.
+`summary.json` is the day's and the week's totals. Each answer reads the whole
+history, as the standby face does, so ask for it every few minutes, not every
+few seconds.
+
+**Home Assistant: sensors.** In `configuration.yaml`, with the cube's numeric
+address:
+
+```yaml
+rest:
+  - resource: "http://192.168.1.50/summary.json?token=FOCUS_TOKEN"
+    scan_interval: 300
+    sensor:
+      - name: "Focused today"
+        value_template: "{{ value_json.todayMinutes }}"
+        unit_of_measurement: "min"
+      - name: "Focused this week"
+        value_template: "{{ value_json.weekMinutes }}"
+        unit_of_measurement: "min"
+      - name: "Focus streak"
+        value_template: "{{ value_json.streakDays }}"
+        unit_of_measurement: "days"
+  - resource: "http://192.168.1.50/focus.json?token=FOCUS_TOKEN"
+    scan_interval: 30
+    sensor:
+      - name: "Pomocube phase"
+        value_template: "{{ value_json.phase }}"
+      - name: "Pomocube activity"
+        value_template: "{{ value_json.activity }}"
+```
+
+For a sensor per side, read `value_json.sides[0].todaySeconds` (side 1) to
+`value_json.sides[3]` (side 4).
+
+**Home Assistant: buttons.** A `rest_command` per command, with the token in
+`secrets.yaml` as `pomocube_control: "your control token"`:
+
+```yaml
+rest_command:
+  pomocube_start_side_1:
+    url: "http://192.168.1.50/control"
+    method: POST
+    headers:
+      X-Pomo-Token: !secret pomocube_control
+    content_type: "application/x-www-form-urlencoded"
+    payload: "action=start&side=1"
+  pomocube_end:
+    url: "http://192.168.1.50/control"
+    method: POST
+    headers:
+      X-Pomo-Token: !secret pomocube_control
+    content_type: "application/x-www-form-urlencoded"
+    payload: "action=end"
+```
+
+Call `rest_command.pomocube_end` from a dashboard button, an automation or a
+voice assistant; `pause` and `resume` follow the same pattern.
+
+**Home Assistant: react to every change.** Rather than polling `focus.json`,
+let the cube tell Home Assistant. Put
+`http://192.168.1.20:8123/api/webhook/pomocube-phase` (Home Assistant's own
+address) in the webhook field on Device, and:
+
+```yaml
+automation:
+  - alias: "Desk lamp follows the cube"
+    triggers:
+      - trigger: webhook
+        webhook_id: pomocube-phase
+        allowed_methods: [POST]
+        local_only: true
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.desk
+        data:
+          color_name: "{{ 'red' if trigger.json.phase == 'running' else 'green' }}"
+```
+
+If your Home Assistant answers only on `https://`, run the relay above and put
+the relay's address in the webhook field instead.
+
+**A phone shortcut that ends the session.** On an iPhone, in Shortcuts, make a
+new shortcut with these actions:
+
+1. **Get Contents of URL**, with the URL `http://192.168.1.50/control`. Open
+   **Show More** and set **Method** to **POST**. Add a header named
+   `X-Pomo-Token` whose value is the control token. Set **Request Body** to
+   **Form**, with one field: `action`, value `end`.
+2. **Get Dictionary Value**: get the value for `message` in the contents of
+   the URL.
+3. **Show Notification** with the dictionary value.
+
+The notification is the cube's own sentence: "Done." when it worked, or the
+reason when it did not, such as "No session is open."
+For a start shortcut, use two form fields, `action` = `start` and `side` = the
+side's number. Add the shortcut to the Home Screen, or say its name to Siri. On
+Android, an app that sends HTTP requests from a home-screen shortcut (HTTP
+Shortcuts, Tasker) takes the same method, header and form fields.
 
 ### Carrying the cube
 
@@ -965,6 +1184,16 @@ correctly:
   when a late day turns up, rather than holding it all in memory. In the rare
   case of more than 16 late days in one export, or more late rows than it can
   hold, a day can repeat; the figures still add up.
+- **For one invoice period.** Under the Daily summary button, choose **This
+  month**, **Last month** or **These dates** (From and To, both days
+  included; leave either empty to run from the first record or up to today)
+  instead of **All history**. The file holds only those days, and is named
+  after them, for example `pomocube-daily-summary-2026-11.csv`. A timer that
+  runs past midnight on the last day of a month gives each month its own
+  minutes. Its Pomodoro and timer counts stay with the day it started. The
+  address carries the period (`/export-summary.csv?range=last-month`), so a
+  bookmark fetches each new month's file the same way. Excluded timers are
+  left out and trimmed ones count to their new end, as in every export.
 
 The full and work-only files share one header:
 
@@ -1012,6 +1241,22 @@ end_utc_offset, amended, notes`
   on the session the row belongs to, on the session's row and on each of its
   timers. The JSON export keeps the original records and the corrections side by
   side, so nothing is lost by making one.
+
+### The week on paper
+
+**This week, ready to print**, under the charts on History, opens a page made
+for a supervisor or a timesheet. The page has the week's seven days, one column
+per activity, with each day's total, the week's totals and the completed
+Pomodoros, then the eight-week chart with its numbers. **Last week** on that
+page shows the one before. Print it from the **Print** button or the browser.
+The bar, the buttons and the footer stay off the paper. The table prints on
+white, and the chart keeps its dark card, so pale colours like lime still show
+as bars. The figures are tracked work, the same
+as the daily summary's: excluded timers are left out, trimmed ones count to
+their new end, a timer across midnight gives each day its own minutes, and the
+week starts on the day set in Settings. The address is
+`/history?print=week` (add `&week=last` for last week), so it can be
+bookmarked.
 
 ### Moving your history to a new cube
 

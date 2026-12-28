@@ -783,3 +783,40 @@ always get it, and failed silently: Arduino's `String operator+` empties the
 whole accumulated temporary when a reallocation fails rather than truncating it,
 so those pages arrived carrying nothing but their footer timestamp. Nothing was
 logged, on the device or in the browser.
+
+### HTTPS for the webhook: measured, not shipped (A04)
+
+The webhook stays `http://`. An owner whose service is `https://` runs the small
+relay in the user guide ("Sending to an https:// address"). The decision was
+taken by measuring as much as can be measured without a board.
+
+The spike changed `webhookTask()` to post through `NetworkClientSecure` when
+the address starts `https://`. It verified the server against the Mozilla root
+bundle already compiled into the core (`_binary_x509_crt_bundle_start`, from
+`libmbedtls.a`), never with `setInsecure()`. It raised the task's stack from
+6144 to 8192 bytes and let `validate()` and `/automation` accept `https://`. It
+also logged `ESP.getMaxAllocHeap()` before the post and with the connection
+open.
+
+| What | Figure | How it was found |
+| --- | --- | --- |
+| Flash | +71,712 B (1,722,734 to 1,794,446; 57% of the slot) | Compiled, core 3.3.11, CI's FQBN |
+| Static RAM | +0 B | Compiled |
+| The root bundle itself | 68,983 B (`x509_crt_bundle_length`) | `nm` on the core's `libmbedtls.a` |
+| Heap per connection | about 40 to 45 KB, of which two contiguous blocks of about 16.7 KB | Worked out from the core's sdkconfig: `MBEDTLS_SSL_MAX_CONTENT_LEN=16384` for both directions (no asymmetric lengths, no variable buffers), `MBEDTLS_INTERNAL_MEM_ALLOC`, `MBEDTLS_SSL_KEEP_PEER_CERTIFICATE`. Not measured |
+
+Flash is no obstacle. The heap is the problem. The cube has no PSRAM in use,
+and a post runs on its own task while the loop may be streaming Help, which
+alone reserves a 27 KB body and holds its tail beside it, or Settings. Two 16.7
+KB blocks taken out of the same internal heap at that moment are what
+`check_web_shell.py` exists to stop: a page that cannot get its block arrives
+as a bare footer, with nothing in the log. The bench plan has never recorded
+the largest free block with Wi-Fi up (M2) or after `/help` (M3). Without those
+figures there is no margin to show that TLS fits, so the relay is what ships.
+
+To reopen the decision, rebuild the spike as described above and run bench
+step 3.9a. It is worth building only if the smallest "with the connection
+open" figure stays above the largest page body, about 30 KB, while Help and
+Settings load and a post is in flight. Reducing
+`MBEDTLS_SSL_MAX_CONTENT_LEN` needs a custom core build, which this project
+does not ask of an owner.

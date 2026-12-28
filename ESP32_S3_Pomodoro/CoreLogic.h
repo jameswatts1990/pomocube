@@ -1885,6 +1885,37 @@ constexpr uint16_t streakLength(const uint32_t* daySeconds, uint16_t count,
   return days;
 }
 
+// summary.json's per-side figures (A05), tallied inside focusSummary()'s own
+// day-share callback so they come out of the pass that makes the streak and
+// the glass's "today": one fold, one set of day boundaries, and a side's
+// minutes can never disagree with the day they are part of. back is days
+// before today, as in daySeconds; weekBack is how many days of this week have
+// gone before today (daysIntoWeek()), so the week reaches back to its own
+// first day, Monday or Sunday as the owner chose. Sides outside 1-4 carry no
+// activity and are not tallied.
+struct SideWorkTally {
+  uint32_t today[4] = {0, 0, 0, 0};
+  uint32_t week[4] = {0, 0, 0, 0};
+};
+
+inline void tallySideWork(SideWorkTally& tally, int64_t side, int32_t back,
+                          uint8_t weekBack, uint32_t seconds) {
+  if (side < 1 || side > 4 || back < 0) return;
+  const uint8_t i = static_cast<uint8_t>(side - 1);
+  if (back == 0) tally.today[i] += seconds;
+  if (back <= static_cast<int32_t>(weekBack)) tally.week[i] += seconds;
+}
+
+// This week's tracked work from the same day array: today and the weekBack
+// days before it.
+inline uint32_t weekSecondsFromDays(const uint32_t* daySeconds, uint16_t count,
+                                    uint8_t weekBack) {
+  if (daySeconds == nullptr) return 0;
+  uint64_t total = 0;
+  for (uint16_t i = 0; i < count && i <= weekBack; ++i) total += daySeconds[i];
+  return total > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(total);
+}
+
 // Room for the widest line either helper below can produce.
 constexpr size_t STAT_TEXT_SIZE = 28;
 
@@ -5034,6 +5065,79 @@ struct DaySummaryTable {
 };
 
 // One timer's seconds on one local day, as the summary is fed them.
+// The daily summary's date range (A12): an invoice is a month, so the file can
+// be the month and nothing else. Days are civil day numbers, local, as the
+// summary's own rows are, and both ends are included.
+struct DayRange {
+  int32_t first = INT32_MIN;
+  int32_t last = INT32_MAX;
+  constexpr bool contains(int32_t day) const { return day >= first && day <= last; }
+  constexpr bool bounded() const { return first != INT32_MIN || last != INT32_MAX; }
+};
+
+enum class SummaryPeriod : uint8_t { All, ThisMonth, LastMonth, Custom };
+
+// YYYY-MM-DD, as an <input type="date"> sends it, and nothing looser: a date
+// that does not exist (31 April) is refused rather than rolled into May.
+inline bool parseIsoDay(const char* text, int32_t& day) {
+  if (text == nullptr || strlen(text) != 10 || text[4] != '-' || text[7] != '-') {
+    return false;
+  }
+  int32_t parts[3] = {0, 0, 0};
+  const uint8_t starts[3] = {0, 5, 8};
+  const uint8_t lengths[3] = {4, 2, 2};
+  for (uint8_t p = 0; p < 3; ++p) {
+    for (uint8_t i = 0; i < lengths[p]; ++i) {
+      const char c = text[starts[p] + i];
+      if (c < '0' || c > '9') return false;
+      parts[p] = parts[p] * 10 + (c - '0');
+    }
+  }
+  const int32_t year = parts[0], month = parts[1], dom = parts[2];
+  if (year < 1970 || month < 1 || month > 12 || dom < 1) return false;
+  const int32_t nextMonth = month == 12 ? civilDayNumber(year + 1, 1, 1)
+                                        : civilDayNumber(year, month + 1, 1);
+  const int32_t length = nextMonth - civilDayNumber(year, month, 1);
+  if (dom > length) return false;
+  day = civilDayNumber(year, month, dom);
+  return true;
+}
+
+// The range a period names, from today's local year and month (month 1-12).
+// Custom takes from and to as YYYY-MM-DD; either may be empty for an open
+// end. False for a custom range that does not parse or runs backwards, which
+// the page reports rather than exporting something the owner did not ask for.
+inline bool summaryRange(SummaryPeriod period, int32_t year, int32_t month,
+                         const char* from, const char* to, DayRange& out) {
+  out = DayRange{};
+  switch (period) {
+    case SummaryPeriod::All:
+      return true;
+    case SummaryPeriod::ThisMonth:
+    case SummaryPeriod::LastMonth: {
+      if (period == SummaryPeriod::LastMonth) {
+        month -= 1;
+        if (month == 0) {
+          month = 12;
+          year -= 1;
+        }
+      }
+      out.first = civilDayNumber(year, month, 1);
+      out.last = (month == 12 ? civilDayNumber(year + 1, 1, 1)
+                              : civilDayNumber(year, month + 1, 1)) - 1;
+      return true;
+    }
+    case SummaryPeriod::Custom: {
+      const bool hasFrom = from != nullptr && from[0] != '\0';
+      const bool hasTo = to != nullptr && to[0] != '\0';
+      if (hasFrom && !parseIsoDay(from, out.first)) return false;
+      if (hasTo && !parseIsoDay(to, out.last)) return false;
+      return out.first <= out.last;
+    }
+  }
+  return false;
+}
+
 struct DaySummaryShare {
   int32_t day;
   uint8_t side;
@@ -5182,6 +5286,55 @@ inline uint8_t seriesSlot(SeriesKey* keys, uint8_t capacity, uint8_t& count,
     }
   }
   return SERIES_NONE;
+}
+
+// The printable week (A16): seven local days across, one column per side and
+// name, filled from the daily summary's rows so it reads the same amended
+// history the summary CSV does. A row outside the week is ignored, and a day
+// the summary repeats (a late record past its limits) simply adds again, as
+// the CSV's figures do. Names past the column limit fold into their side's
+// first column, as the charts fold them, and only work with no column at all
+// is counted aside.
+struct WeekGrid {
+  static const uint8_t DAYS = 7;
+  static const uint8_t MAX_SERIES = 8;
+  int32_t firstDay = 0;  // Civil day number of the week's first day.
+  SeriesKey series[MAX_SERIES];
+  uint8_t seriesCount = 0;
+  uint32_t seconds[DAYS][MAX_SERIES] = {};
+  uint16_t pomodoros[DAYS] = {};
+  uint32_t unplacedSeconds = 0;
+};
+
+inline void weekGridAdd(WeekGrid& grid, int32_t day, uint8_t side,
+                        const char* name, uint32_t seconds, uint16_t pomodoros) {
+  const int32_t index = day - grid.firstDay;
+  if (index < 0 || index >= WeekGrid::DAYS) return;
+  grid.pomodoros[index] = static_cast<uint16_t>(grid.pomodoros[index] + pomodoros);
+  const uint8_t slot = seriesSlot(grid.series, WeekGrid::MAX_SERIES,
+                                  grid.seriesCount, side, name);
+  if (slot == SERIES_NONE) {
+    grid.unplacedSeconds += seconds;
+    return;
+  }
+  grid.seconds[index][slot] += seconds;
+}
+
+// Side order, and within a side the order the names first appeared, as the
+// history chart orders its series.
+inline void weekGridSort(WeekGrid& grid) {
+  for (uint8_t i = 1; i < grid.seriesCount; ++i) {
+    for (uint8_t j = i; j > 0 && grid.series[j - 1].side > grid.series[j].side; --j) {
+      const SeriesKey key = grid.series[j];
+      grid.series[j] = grid.series[j - 1];
+      grid.series[j - 1] = key;
+      for (uint8_t d = 0; d < WeekGrid::DAYS; ++d) {
+        const uint32_t value = grid.seconds[d][j];
+        grid.seconds[d][j] = grid.seconds[d][j - 1];
+        grid.seconds[d][j - 1] = value;
+      }
+    }
+  }
 }
 
 // Item 12: once the store has trimmed, the menu says how far back history now
@@ -6040,9 +6193,10 @@ constexpr bool sideFlag(uint8_t mask, uint8_t side) {
 // ---------------------------------------------------------------------------
 // Access and automation (batch E: items 9 and 20).
 
-// /control's three verbs. Connectivity.h names this RemoteCommand, the word the
-// rest of the firmware already used for it.
-enum class RemoteVerb : uint8_t { None, Pause, Resume, End };
+// /control's four verbs. Connectivity.h names this RemoteCommand, the word the
+// rest of the firmware already used for it. Start carries a side, which travels
+// beside the verb rather than inside it.
+enum class RemoteVerb : uint8_t { None, Pause, Resume, End, Start };
 
 // What the timer under any face is doing, as far as a remote verb cares.
 // Finished covers every face that waits on the owner after a timer stops -
@@ -6059,6 +6213,15 @@ struct RemoteGlass {
   bool asking = false;  // "Still on?" or "End this session?"
   bool sessionActive = false;
   RemoteTimer timer = RemoteTimer::None;
+  // What start needs and the other three do not. ready is false before setup
+  // has finished and on the screens that are not about timers at all
+  // (calibration, sleep). restingSide is the face the cube is settled on, 0
+  // while it moves, is unsettled, or is being carried. enabledSides is one bit
+  // per activity side, as sideFlag() reads it.
+  bool ready = true;
+  bool batteryCutOff = false;
+  uint8_t restingSide = 0;
+  uint8_t enabledSides = 0;
 };
 
 enum class RemoteVerdict : uint8_t {
@@ -6072,16 +6235,49 @@ enum class RemoteVerdict : uint8_t {
   Moving,
   NoSession,
   // Another command arrived on the same loop pass and has not been applied.
-  Busy
+  Busy,
+  // Start's own refusals, appended so the earlier codes keep their numbers.
+  NotReady,
+  SideDisabled,
+  BatteryLow,
+  TimerRunning,
+  OtherFace
 };
 
 // The one place a remote verb is judged. handleControl() answers from it, and
 // applyRemoteCommand() asks again before acting, so a 202 is only ever given
 // for a command the glass carries out and a command the glass has stopped
 // being able to carry out is dropped rather than left waiting.
-inline RemoteVerdict remoteVerdict(RemoteVerb verb, const RemoteGlass& glass) {
+//
+// Start begins an established timer on a side, the way a press on "Start
+// Writing?" does: the command is the decision, so there is no provisional wait.
+// It is a start and never a switch - a running or held timer is work the flash
+// has not been told about, and closing it is a choice the owner makes by ending
+// it first. And it starts only the face the cube is resting on. The cube's
+// faces are labelled, and resting a face down is what an activity is: a timer
+// for side 1 on a cube sitting on side 3 would show one name while the desk
+// shows another, and the next lift and landing on side 3 would offer to switch
+// away from a timer the owner had just asked for. So a script names the side
+// it means, and the cube refuses it, with the side it is on, when they differ.
+inline RemoteVerdict remoteVerdict(RemoteVerb verb, const RemoteGlass& glass,
+                                   uint8_t side = 0) {
   if (glass.menuOpen) return RemoteVerdict::MenuOpen;
   if (glass.asking) return RemoteVerdict::Asking;
+  if (verb == RemoteVerb::Start) {
+    if (!glass.ready) return RemoteVerdict::NotReady;
+    if (!sideFlag(glass.enabledSides, side)) return RemoteVerdict::SideDisabled;
+    if (glass.batteryCutOff) return RemoteVerdict::BatteryLow;
+    switch (glass.timer) {
+      case RemoteTimer::Moving: return RemoteVerdict::Moving;
+      case RemoteTimer::Starting: return RemoteVerdict::Starting;
+      case RemoteTimer::Running:
+      case RemoteTimer::Paused: return RemoteVerdict::TimerRunning;
+      default: break;
+    }
+    if (glass.restingSide == 0) return RemoteVerdict::Moving;
+    if (glass.restingSide != side) return RemoteVerdict::OtherFace;
+    return RemoteVerdict::Accept;
+  }
   switch (verb) {
     case RemoteVerb::Pause:
       switch (glass.timer) {
@@ -6119,6 +6315,11 @@ inline const char* remoteVerdictCode(RemoteVerdict verdict) {
     case RemoteVerdict::Moving: return "moving";
     case RemoteVerdict::NoSession: return "no-session";
     case RemoteVerdict::Busy: return "busy";
+    case RemoteVerdict::NotReady: return "not-ready";
+    case RemoteVerdict::SideDisabled: return "side-disabled";
+    case RemoteVerdict::BatteryLow: return "battery-low";
+    case RemoteVerdict::TimerRunning: return "timer-running";
+    case RemoteVerdict::OtherFace: return "other-face";
   }
   return "busy";
 }
@@ -6141,6 +6342,15 @@ inline const char* remoteVerdictText(RemoteVerdict verdict) {
     case RemoteVerdict::NoSession: return "No session is open.";
     case RemoteVerdict::Busy:
       return "Another command is being carried out. Try again.";
+    case RemoteVerdict::NotReady:
+      return "The cube is not on its timer screens. Finish what it shows first.";
+    case RemoteVerdict::SideDisabled: return "That side is switched off.";
+    case RemoteVerdict::BatteryLow:
+      return "The battery is too low to start. Put the cube on charge.";
+    case RemoteVerdict::TimerRunning:
+      return "A timer is already running. End it first.";
+    case RemoteVerdict::OtherFace:
+      return "The cube is resting on another side. Turn it, or start that side.";
   }
   return "Try again.";
 }

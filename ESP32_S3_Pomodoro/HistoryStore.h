@@ -17,6 +17,10 @@ class HistoryStore {
     // count towards, and a figure guessed from an unsynced clock would be worse
     // than no figure at all.
     bool valid = false;
+    // What summary.json adds (A05), from the same pass. Tracked work only,
+    // amendments applied; the week starts on the owner's week start.
+    uint32_t weekSeconds = 0;
+    SideWorkTally sides;
   };
 
   // How much of the history partition is gone, and whether the store has begun
@@ -353,7 +357,10 @@ class HistoryStore {
   // rings - and since the store became a sequence of segments, four times the
   // file opens as well.
   void secondsForSidesSince(time_t since, uint32_t out[4]) const;
-  FocusSummary focusSummary(time_t now) const;
+  // weekStart is WEEK_START_MONDAY or WEEK_START_SUNDAY, for the week figures
+  // summary.json reads; the glass reads only today, the streak and weekDays,
+  // which do not depend on it.
+  FocusSummary focusSummary(time_t now, uint8_t weekStart = WEEK_START_MONDAY) const;
   // The CSV. workOnly drops session and break rows, which is the file an
   // invoice is built from: one row per stretch of work, one column to sum.
   // Amendments are applied: an excluded timer has no row, a trimmed one has
@@ -392,7 +399,20 @@ class HistoryStore {
   static String summaryCsvHeader();
   using DaySummaryScratch = DaySummaryWork<24, 24>;
   template <typename Begin, typename Sink>
-  bool daySummaryCsv(const TimeLocale& locale, Begin&& begin, Sink&& sink) const {
+  //
+  // range keeps only the days inside it (A12). A timer's minutes are tested day
+  // by day, so one that runs from the last evening of a month into the first
+  // morning of the next gives each file its own minutes; its counts stay with
+  // the day it started, in or out of the range with that day.
+  bool daySummaryCsv(const TimeLocale& locale, Begin&& begin, Sink&& sink,
+                     DayRange range = DayRange{}) const {
+    return daySummaryRows(
+        range, begin,
+        [&](const DaySummaryRow& row) { sink(summaryRowCsv(row, locale)); });
+  }
+  // The same rows before they are written as CSV, for the printable week.
+  template <typename Begin, typename Row>
+  bool daySummaryRows(DayRange range, Begin&& begin, Row&& onRow) const {
     DaySummaryScratch* work = new (std::nothrow) DaySummaryScratch();
     if (work == nullptr) return false;
     begin();
@@ -422,17 +442,18 @@ class HistoryStore {
             [&](int32_t day, uint32_t seconds) {
               // The counts go to the day the timer started; only the minutes
               // are shared across midnight. A note goes wherever the minutes go.
-              onShare(DaySummaryShare{day, static_cast<uint8_t>(side),
-                                      name.c_str(), seconds, first && pomodoroDone,
-                                      first && extension, first && unconfirmed,
-                                      noteSession});
+              if (range.contains(day)) {
+                onShare(DaySummaryShare{day, static_cast<uint8_t>(side),
+                                        name.c_str(), seconds, first && pomodoroDone,
+                                        first && extension, first && unconfirmed,
+                                        noteSession});
+              }
               first = false;
             });
         return true;
       });
     };
-    buildDaySummary(*work, replay,
-                    [&](const DaySummaryRow& row) { sink(summaryRowCsv(row, locale)); });
+    buildDaySummary(*work, replay, onRow);
     delete work;
     return true;
   }

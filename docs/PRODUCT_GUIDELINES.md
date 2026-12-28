@@ -1085,14 +1085,34 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   2xx answer) and posts the current phase until it is: at once when it
   changes, every 30 seconds while it fails, after Wi-Fi returns and after a
   restart. The Device page shows the last attempt and its result, with a Send
-  now button. `POST /control` accepts pause, resume and end from a script
-  or phone shortcut holding the control token - a credential separate from the
-  read-only focus link, compared in constant time, and replaced when security
-  is regenerated (not by a new PIN alone). It answers 202 only for a command
-  the glass will carry out and 409 with a reason otherwise - the menu open, a
-  question on the glass, nothing running or already paused, the cube moving -
-  judged by `remoteVerdict()` and judged again before acting, so no command is
-  kept for later.
+  now button. The address stays `http://`: a TLS connection needs two
+  contiguous blocks of about 16.7 KB of internal heap while pages may be
+  streaming, and until a board measurement shows that fits, an `https://`
+  service is reached through the local relay in the user guide (A04; the
+  figures are in DEVELOPMENT.md). `POST /control` accepts start, pause, resume and end from a
+  script or phone shortcut holding the control token - a credential separate
+  from the read-only focus link, compared in constant time, and replaced when
+  security is regenerated (not by a new PIN alone). It answers 202 only for a
+  command the glass will carry out and 409 with a reason otherwise - the menu
+  open, a question on the glass, nothing running or already paused, the cube
+  moving - judged by `remoteVerdict()` and judged again before acting, so no
+  command is kept for later.
+- **Remote start.** `start` names an activity side, 1 to 4, and is a start,
+  never a switch. It is refused while a timer runs or is held, on a disabled
+  side, at the battery cut-off that refuses a turn, while the cube is moving,
+  carried or unsettled, and on any side but the one the cube is resting on: a
+  face resting down is what an activity is, and a timer for one side on a cube
+  sitting on another would name one activity while the desk shows another. It
+  is accepted from standby and from the finished screens, which it leaves as a
+  turn would, and opens a session if none is open. The timer is established at
+  once, with no provisional wait: the cube has not moved and the command is
+  the decision, as with five more minutes. The break side is not offered,
+  because a break is chosen from presets on the glass.
+- **`summary.json`**, behind the read-only focus token: today's tracked work,
+  this week's from the owner's week start, each side's share of both, the
+  streak and the days with focus in the last seven. It comes out of the one
+  pass the standby glass reads, amendments applied, and says no more than the
+  dashboard's tiles: no rows, notes or times of day.
 - Offer a way to sign out of a browser session.
 - Store Wi-Fi credentials and settings safely using ESP32 Preferences/NVS.
 - Do not implement browser-based firmware updates in this MVP.
@@ -1306,6 +1326,17 @@ in place — it never replaces the file with a partial copy.
 - This week, from the first midnight of the week by the owner's week start
 - Last 30 days
 
+The history page also offers the week on paper (`/history?print=week`, and
+`&week=last` for the one before): a table of the week's seven days by side and
+name, with day and week totals and the completed Pomodoros, then the eight-week
+chart with its numbers shown rather than folded. It has charts and tables
+only, no forms, session cards or exports, and is drawn in the light palette
+whatever the appearance, because paper is light. The table is built from the
+daily summary's rows, so it is the same amended history as the summary CSV and
+starts on the owner's week start. Printing any page hides the bar, the footer
+and the buttons. A card holding only a table prints as paper; a chart stays an
+ink card, because an accent bar needs a dark ground (DESIGN.md 4b).
+
 Today lists the day's sessions, not the most recent sessions whenever they
 happened — the page is "today" from its heading down. Each session is the unit
 the owner recognises, and opens onto the individual timers that made it up:
@@ -1396,6 +1427,12 @@ on an invoice:
 - Name and side as the key; no identifier that a renamed side would share.
 - A work-only file, and a per-day, per-activity summary. Neither is a copy of
   the whole history, so neither moves the export mark.
+- The summary can be limited to an invoice period: all history, this month,
+  last month, or two dates (both included, either open). Days are tested one by
+  one, so a timer across a month's last midnight gives each month its own
+  minutes. Its counts stay with the day it started. A month asked for without a
+  clock, or dates that do not make a range, go back to the form with the
+  reason. Nothing is quietly exported in their place.
 
 Provide import, so a history can be moved to a replacement cube.
 

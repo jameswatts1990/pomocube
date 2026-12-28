@@ -591,6 +591,25 @@ accepted and wakes it.
 
 *If not.* Note the state, the verb, and the reply.
 
+### 3.5a Remote start
+
+*Do.* With the cube resting on side 1 at the clock, send
+`curl -X POST -d action=start -d side=1 -d token=… http://pomocube.local/control`.
+Then, in turn: send `side=2` with the cube still on side 1; send `side=1`
+while the timer runs; pick the cube up and send `side=1` from your hand; switch
+side 1 off on Sides and send it; end the timer from the glass and send `side=1`
+from the Saved screen; and, on a cell near its cut-off and off charge, send it
+once more.
+
+*Expect.* The first `202` starts side 1 at once, with no three-second wait, and
+a session opens. Then `409` with `other-face` and `"resting":1`;
+`timer-running`; `moving` with `"resting":0`; `side-disabled`; `202` from the
+Saved screen, which starts a new timer on side 1; and `battery-low`. A timer
+started this way pauses when the cube is lifted, and setting the cube back on
+side 1 resumes it - no "Start …?" offer appears.
+
+*If not.* Note the state, the side sent, the reply, and what the glass showed.
+
 ### 3.6 The focus extension when the cube goes away
 
 *Do.* With a session open and the extension's lock on, unplug the cube (USB
@@ -699,6 +718,23 @@ decides it.
 *If not.* A page that arrives as a bare footer timestamp, or cut short, is the
 known silent failure: note which page, which browser, and the memory card just
 before and after.
+
+### 3.9a Optional: the HTTPS webhook spike (measurement M9)
+
+Only if HTTPS for the webhook is being reconsidered: see "HTTPS for the
+webhook" in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+*Do.* Flash the spike build and set the webhook to an `https://` address that
+answers, for example a request-bin service. With the serial console open, turn
+the cube to start and stop timers so that it posts, and while a post is in
+flight load `/help` and then Settings on a phone. Repeat ten times.
+
+*Expect.* Each post logs `[webhook] … -> 200 (largest block N before, M with
+the connection open, free F, stack left S)`. Record the smallest M, and
+whether every page arrived whole, ending in its footer.
+
+*If not.* A failed handshake logs a negative status. Note it with M. A page cut
+short while a post was in flight is the result that rules HTTPS out.
 
 ### 3.10 80 MHz idle and a day associated
 
@@ -1514,6 +1550,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M6 | Hours from full to the close and to dark, for each runtime run | History and the laptop log (5.1 to 5.5) | README battery hours (A45), travel thresholds (B14) |
 | M7 | Average current in each state, and the rows of the power table it gives | A meter (5.6) | HARDWARE_NOTES "Where the current goes", the hidden-tab cost (A03) |
 | M8 | Touch wakes out of fifty, in the body, and the night | The glass and the serial log (5.7) | Whether **Sleep now** can be a real off (A47) |
+| M9 | Smallest largest block with an HTTPS post open, and whether pages arrived whole beside it | Serial log of the spike build (3.9a) | Whether the webhook can offer `https://` (A04) |
 | M9 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 | M6 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 
@@ -1587,6 +1624,7 @@ M4 dots/Complete: looks right / too tight / too loose: ...
 M5 battery:       closed at ... mV (meter ... V), ... s after 3450 mV
                   bench: 4.10 V -> ... V, 3.85 -> ..., 3.70 -> ..., 3.45 -> ...
                   gauge stuck lines: ...
+M9 HTTPS spike:   (only if run) smallest ... KB with a post open, pages whole: yes/no
 
 Part 5. Bench measurements: paste the template in 5.9
 

@@ -436,6 +436,96 @@ int main() {
     assert(daysWithFocus(full, STREAK_WINDOW_DAYS) == STREAK_WEEK_DAYS);
   }
 
+  // The daily summary's date range (A12).
+  {
+    int32_t day = 0;
+    assert(parseIsoDay("2026-12-28", day) && day == civilDayNumber(2026, 12, 28));
+    assert(parseIsoDay("2028-02-29", day));          // a leap day
+    assert(!parseIsoDay("2026-02-29", day));         // not this year
+    assert(!parseIsoDay("2026-04-31", day));
+    assert(!parseIsoDay("2026-13-01", day));
+    assert(!parseIsoDay("2026-12-1", day));
+    assert(!parseIsoDay("28/12/2026", day));
+    assert(!parseIsoDay("2026-12-2x", day));
+    assert(!parseIsoDay("", day) && !parseIsoDay(nullptr, day));
+
+    DayRange range;
+    assert(summaryRange(SummaryPeriod::All, 2026, 12, "", "", range));
+    assert(!range.bounded() && range.contains(0) && range.contains(INT32_MAX));
+    assert(summaryRange(SummaryPeriod::ThisMonth, 2026, 12, "", "", range));
+    assert(range.first == civilDayNumber(2026, 12, 1));
+    assert(range.last == civilDayNumber(2026, 12, 31));
+    // Last month from January is December of the year before.
+    assert(summaryRange(SummaryPeriod::LastMonth, 2027, 1, "", "", range));
+    assert(range.first == civilDayNumber(2026, 12, 1));
+    assert(range.last == civilDayNumber(2026, 12, 31));
+    // And from March, a February of the right length.
+    assert(summaryRange(SummaryPeriod::LastMonth, 2028, 3, "", "", range));
+    assert(range.last - range.first == 28);
+    assert(range.contains(civilDayNumber(2028, 2, 29)));
+    assert(!range.contains(civilDayNumber(2028, 3, 1)));
+    // Custom, both ends included; either end open; backwards or malformed refused.
+    assert(summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-03", "2026-11-03", range));
+    assert(range.first == range.last && range.contains(civilDayNumber(2026, 11, 3)));
+    assert(summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-03", "", range));
+    assert(range.last == INT32_MAX && range.bounded());
+    assert(summaryRange(SummaryPeriod::Custom, 2026, 12, "", "2026-11-03", range));
+    assert(range.first == INT32_MIN);
+    assert(!summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-04", "2026-11-03", range));
+    assert(!summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-31", "", range));
+  }
+
+  // The printable week's grid (A16).
+  {
+    WeekGrid grid;
+    grid.firstDay = civilDayNumber(2026, 12, 21);
+    weekGridAdd(grid, grid.firstDay + 2, 3, "Email", 600, 0);
+    weekGridAdd(grid, grid.firstDay, 1, "Writing", 1500, 1);
+    weekGridAdd(grid, grid.firstDay + 2, 1, "Writing", 300, 0);
+    weekGridAdd(grid, grid.firstDay + 2, 1, "Writing", 60, 0);  // a repeated day adds
+    weekGridAdd(grid, grid.firstDay - 1, 1, "Writing", 999, 1); // the week before
+    weekGridAdd(grid, grid.firstDay + 7, 1, "Writing", 999, 1); // the week after
+    assert(grid.seriesCount == 2);
+    weekGridSort(grid);
+    assert(grid.series[0].side == 1 && strcmp(grid.series[0].name, "Writing") == 0);
+    assert(grid.series[1].side == 3);
+    assert(grid.seconds[0][0] == 1500 && grid.seconds[2][0] == 360);
+    assert(grid.seconds[2][1] == 600 && grid.seconds[0][1] == 0);
+    assert(grid.pomodoros[0] == 1 && grid.pomodoros[2] == 0);
+    // Past eight names, a side's further names fold into its first column.
+    WeekGrid full;
+    full.firstDay = 0;
+    const char* names[9] = {"a", "b", "c", "d", "e", "f", "g", "h", "i"};
+    for (uint8_t i = 0; i < 8; ++i) weekGridAdd(full, 0, 1 + i % 4, names[i], 60, 0);
+    weekGridAdd(full, 1, 2, names[8], 120, 0);
+    assert(full.seriesCount == 8 && full.unplacedSeconds == 0);
+    assert(full.seconds[1][1] == 120 && full.series[1].merged);
+  }
+
+  // summary.json's per-side and week figures (A05) share the streak's days.
+  {
+    SideWorkTally tally;
+    // A Wednesday on a Monday week: two days before today are this week.
+    const uint8_t weekBack = daysIntoWeek(3, WEEK_START_MONDAY);
+    assert(weekBack == 2);
+    tallySideWork(tally, 1, 0, weekBack, 600);   // today, side 1
+    tallySideWork(tally, 1, 2, weekBack, 300);   // Monday, side 1
+    tallySideWork(tally, 2, 3, weekBack, 900);   // last Sunday: not this week
+    tallySideWork(tally, 5, 0, weekBack, 120);   // the break side carries none
+    tallySideWork(tally, 0, 0, weekBack, 120);
+    tallySideWork(tally, 3, -1, weekBack, 120);  // tomorrow: a clock set back
+    assert(tally.today[0] == 600 && tally.week[0] == 900);
+    assert(tally.today[1] == 0 && tally.week[1] == 0);
+    assert(tally.today[2] == 0 && tally.week[2] == 0);
+    const uint32_t days[5] = {600, 0, 300, 900, 50};
+    assert(weekSecondsFromDays(days, 5, weekBack) == 900);
+    // On a Sunday week the same Sunday opens it.
+    assert(weekSecondsFromDays(days, 5, daysIntoWeek(3, WEEK_START_SUNDAY)) == 1800);
+    // The first day of the week is today alone.
+    assert(weekSecondsFromDays(days, 5, 0) == 600);
+    assert(weekSecondsFromDays(nullptr, 5, 3) == 0);
+  }
+
   {
     // The digits on the timer face, which the cube and the dashboard both draw
     // and which the dashboard's script re-implements in JavaScript to step its
@@ -3324,13 +3414,74 @@ int main() {
     assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::NothingRunning);
     assert(remoteVerdict(RemoteVerb::End, glass) == RemoteVerdict::NoSession);
     // Every refusal has a machine word and a sentence.
-    for (uint8_t v = 0; v <= static_cast<uint8_t>(RemoteVerdict::Busy); ++v) {
+    for (uint8_t v = 0; v <= static_cast<uint8_t>(RemoteVerdict::OtherFace); ++v) {
       const RemoteVerdict verdict = static_cast<RemoteVerdict>(v);
       assert(strlen(remoteVerdictCode(verdict)) > 0);
       assert(strlen(remoteVerdictText(verdict)) > 0);
       assert(strchr(remoteVerdictCode(verdict), ' ') == nullptr);
     }
     assert(strcmp(remoteVerdictCode(RemoteVerdict::MenuOpen), "menu-open") == 0);
+  }
+
+  // /control start (A01): an established timer on the side the cube rests on,
+  // refused with a reason whenever the glass could not start it itself.
+  {
+    RemoteGlass glass{};
+    glass.restingSide = 2;
+    glass.enabledSides = 0x0F;
+    // Standby on side 2: the one plain yes.
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Accept);
+    // Another side is refused, not started under the wrong face.
+    assert(remoteVerdict(RemoteVerb::Start, glass, 1) == RemoteVerdict::OtherFace);
+    // The finished screens wait on the owner and a start answers them, as a
+    // turn would.
+    glass.sessionActive = true;
+    glass.timer = RemoteTimer::Finished;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Accept);
+    // A question on the glass is the owner's, and so is the menu.
+    glass.asking = true;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Asking);
+    glass.asking = false;
+    glass.menuOpen = true;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::MenuOpen);
+    glass.menuOpen = false;
+    // Moving: in the hand with nothing held, and in a movement pause.
+    glass.restingSide = 0;
+    glass.timer = RemoteTimer::None;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Moving);
+    glass.restingSide = 2;
+    glass.timer = RemoteTimer::Moving;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Moving);
+    // A running or held timer is never switched from afar.
+    glass.timer = RemoteTimer::Running;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::TimerRunning);
+    glass.timer = RemoteTimer::Paused;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::TimerRunning);
+    glass.timer = RemoteTimer::Starting;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Starting);
+    glass.timer = RemoteTimer::None;
+    // A disabled side, and anything that is not an activity side.
+    glass.enabledSides = 0x0D;  // side 2 off
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::SideDisabled);
+    glass.enabledSides = 0x0F;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 0) == RemoteVerdict::SideDisabled);
+    assert(remoteVerdict(RemoteVerb::Start, glass, 5) == RemoteVerdict::SideDisabled);
+    // The battery at its cut-off: the guard would close it within the minute.
+    glass.batteryCutOff = true;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::BatteryLow);
+    glass.batteryCutOff = false;
+    // Setup, calibration or sleep on the glass.
+    glass.ready = false;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::NotReady);
+    glass.ready = true;
+    // The other verbs read none of start's fields.
+    glass.restingSide = 0;
+    glass.enabledSides = 0;
+    glass.batteryCutOff = true;
+    glass.timer = RemoteTimer::Running;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::Accept);
+    assert(strcmp(remoteVerdictCode(RemoteVerdict::OtherFace), "other-face") == 0);
+    assert(strcmp(remoteVerdictCode(RemoteVerdict::BatteryLow), "battery-low") == 0);
   }
 
   // PIN back-off (P1): three free tries, then doubling to a five-minute cap,

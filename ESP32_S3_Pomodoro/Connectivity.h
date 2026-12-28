@@ -124,9 +124,12 @@ class Connectivity {
   void setDeviceState(const String& state) { deviceState_ = state; }
   // Also where a phase change is noticed and handed to the webhook.
   void setLiveTimer(const LiveTimer& live);
-  RemoteCommand takeRemoteCommand() {
+  // side is the side a Start names, and 0 for the other verbs.
+  RemoteCommand takeRemoteCommand(uint8_t& side) {
     const RemoteCommand command = remoteCommand_;
+    side = remoteCommandSide_;
     remoteCommand_ = RemoteCommand::None;
+    remoteCommandSide_ = 0;
     return command;
   }
   // What the glass could do with a remote verb, as of AppController's last
@@ -362,6 +365,7 @@ class Connectivity {
   uint32_t backoffAttemptAt_ = 0;
   void enterBackoffIdle();
   RemoteCommand remoteCommand_ = RemoteCommand::None;
+  uint8_t remoteCommandSide_ = 0;
   // The webhook's delivery bookkeeping, all on the sketch loop. delivered_ is
   // the last phase a post of which was answered 2xx; attempted_ the last one
   // tried, at attemptAt_, with its HTTP result (negative: no answer). Both
@@ -411,6 +415,7 @@ class Connectivity {
   void handleSaveSides();
   void handleSaveWifi();
   void handleHistory();
+  void handleHistoryPrintWeek();
   void handleJsonExport();
   void handleCsvExport();
   // Item 4: the file an invoice is built from (work rows only), and the
@@ -492,6 +497,7 @@ class Connectivity {
   void signOutEveryBrowser();
   void handleLive();
   void handleFocusJson();
+  void handleSummaryJson();
   void handleFocus();
   // The focus guide's figures. Unauthenticated, like the icon: fixed drawings
   // with no owner data in them.
