@@ -2570,5 +2570,160 @@ int main() {
     assert(suffix[0] == '\0');
   }
 
+  // /control tells the truth (W5): the verdict is the glass's own answer.
+  {
+    RemoteGlass glass{};
+    glass.timer = RemoteTimer::Running;
+    glass.sessionActive = true;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::Accept);
+    assert(remoteVerdict(RemoteVerb::Resume, glass) == RemoteVerdict::NotPaused);
+    assert(remoteVerdict(RemoteVerb::End, glass) == RemoteVerdict::Accept);
+    // Someone is at the cube: nothing acts behind them.
+    glass.menuOpen = true;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::MenuOpen);
+    assert(remoteVerdict(RemoteVerb::End, glass) == RemoteVerdict::MenuOpen);
+    glass.menuOpen = false;
+    // A question about this very timer is the owner's to answer.
+    glass.asking = true;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::Asking);
+    assert(remoteVerdict(RemoteVerb::End, glass) == RemoteVerdict::Asking);
+    glass.asking = false;
+    glass.timer = RemoteTimer::Paused;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::AlreadyPaused);
+    assert(remoteVerdict(RemoteVerb::Resume, glass) == RemoteVerdict::Accept);
+    glass.timer = RemoteTimer::Moving;
+    assert(remoteVerdict(RemoteVerb::Resume, glass) == RemoteVerdict::Moving);
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::AlreadyPaused);
+    glass.timer = RemoteTimer::Starting;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::Starting);
+    glass.timer = RemoteTimer::Finished;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::NothingRunning);
+    assert(remoteVerdict(RemoteVerb::Resume, glass) == RemoteVerdict::NothingRunning);
+    // A finished Pomodoro still has a session to close from afar.
+    assert(remoteVerdict(RemoteVerb::End, glass) == RemoteVerdict::Accept);
+    glass.timer = RemoteTimer::None;
+    glass.sessionActive = false;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::NothingRunning);
+    assert(remoteVerdict(RemoteVerb::End, glass) == RemoteVerdict::NoSession);
+    // Every refusal has a machine word and a sentence.
+    for (uint8_t v = 0; v <= static_cast<uint8_t>(RemoteVerdict::Busy); ++v) {
+      const RemoteVerdict verdict = static_cast<RemoteVerdict>(v);
+      assert(strlen(remoteVerdictCode(verdict)) > 0);
+      assert(strlen(remoteVerdictText(verdict)) > 0);
+      assert(strchr(remoteVerdictCode(verdict), ' ') == nullptr);
+    }
+    assert(strcmp(remoteVerdictCode(RemoteVerdict::MenuOpen), "menu-open") == 0);
+  }
+
+  // PIN back-off (P1): three free tries, then doubling to a five-minute cap,
+  // and forgotten after a day of quiet.
+  {
+    assert(pinBackoffMs(0) == 0);
+    assert(pinBackoffMs(PIN_FREE_TRIES) == 0);
+    assert(pinBackoffMs(PIN_FREE_TRIES + 1) == 2000);
+    assert(pinBackoffMs(PIN_FREE_TRIES + 2) == 4000);
+    assert(pinBackoffMs(PIN_FREE_TRIES + 8) == 256000);
+    assert(pinBackoffMs(PIN_FREE_TRIES + 9) == PIN_BACKOFF_CAP_MS);
+    assert(pinBackoffMs(60000) == PIN_BACKOFF_CAP_MS);
+    assert(pinWaitRemainingMs(PIN_FREE_TRIES, 0) == 0);
+    assert(pinWaitRemainingMs(PIN_FREE_TRIES + 1, 500) == 1500);
+    assert(pinWaitRemainingMs(PIN_FREE_TRIES + 1, 2000) == 0);
+    assert(pinWaitRemainingMs(60000, 1000) == PIN_BACKOFF_CAP_MS - 1000);
+    assert(pinFailuresAfterQuiet(9, PIN_FAILURES_FORGOTTEN_MS - 1) == 9);
+    assert(pinFailuresAfterQuiet(9, PIN_FAILURES_FORGOTTEN_MS) == 0);
+    // The PIN comparison takes the same path for every wrong guess.
+    assert(pinEquals("123456", "123456"));
+    assert(!pinEquals("123457", "123456"));
+    assert(!pinEquals("12345", "123456"));
+    assert(!pinEquals("", ""));
+    // Seconds as the sign-in page says them: never "0 seconds".
+    assert(pinWaitSecondsText(1) == 1);
+    assert(pinWaitSecondsText(1500) == 2);
+    assert(pinWaitSecondsText(0) == 0);
+  }
+
+  // Session ages (stress test 5): no clock at sign-in, a clock stepped back.
+  {
+    const uint32_t day = 86400UL;
+    const uint32_t max = 30UL * day;
+    assert(sessionAge(0, 0, max) == SessionAge::Undated);
+    assert(sessionAge(1000, 0, max) == SessionAge::Fresh);  // no clock now
+    assert(sessionAge(0, 1700000000UL, max) == SessionAge::Undated);
+    assert(sessionAge(1700000000UL, 1700000000UL + max, max) == SessionAge::Fresh);
+    assert(sessionAge(1700000000UL, 1700000000UL + max + 1, max) == SessionAge::Expired);
+    // Stepped backwards: not wrapped into an enormous age.
+    assert(sessionAge(1700000000UL, 1600000000UL, max) == SessionAge::Ahead);
+    assert(sessionAccepted(SessionAge::Undated));
+    assert(sessionAccepted(SessionAge::Ahead));
+    assert(sessionAccepted(SessionAge::Fresh));
+    assert(!sessionAccepted(SessionAge::Expired));
+    // Undated and ahead are re-dated from the clock once there is one.
+    assert(sessionRedated(0, 1700000000UL) == 1700000000UL);
+    assert(sessionRedated(1800000000UL, 1700000000UL) == 1700000000UL);
+    assert(sessionRedated(1600000000UL, 1700000000UL) == 1600000000UL);
+    assert(sessionRedated(0, 0) == 0);
+  }
+
+  // Login takes a free slot first, then the oldest (stress test 5).
+  {
+    bool used[4] = {true, false, true, false};
+    uint32_t issued[4] = {500, 0, 400, 0};
+    assert(chooseSessionSlot(used, issued, 4, 2) == 3);  // free, from next
+    assert(chooseSessionSlot(used, issued, 4, 0) == 1);
+    bool full[4] = {true, true, true, true};
+    uint32_t ages[4] = {500, 300, 400, 600};
+    assert(chooseSessionSlot(full, ages, 4, 0) == 1);   // oldest
+    uint32_t undated[4] = {500, 300, 0, 600};
+    assert(chooseSessionSlot(full, undated, 4, 0) == 2);  // undated is oldest
+    uint32_t none[4] = {0, 0, 0, 0};
+    assert(chooseSessionSlot(full, none, 4, 3) == 3);   // ties: round robin
+  }
+
+  // A browser's name from its user agent, for the signed-in list (P3).
+  {
+    char label[BROWSER_LABEL_SIZE];
+    browserLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+                 label, sizeof(label));
+    assert(strcmp(label, "Chrome on Windows") == 0);
+    browserLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0",
+                 label, sizeof(label));
+    assert(strcmp(label, "Edge on Windows") == 0);
+    browserLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+                 "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 "
+                 "Mobile/15E148 Safari/604.1",
+                 label, sizeof(label));
+    assert(strcmp(label, "Safari on iPhone") == 0);
+    browserLabel("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
+                 label, sizeof(label));
+    assert(strcmp(label, "Chrome on Android") == 0);
+    browserLabel("Mozilla/5.0 (Macintosh; Intel Mac OS X 14.1; rv:121.0) "
+                 "Gecko/20100101 Firefox/121.0",
+                 label, sizeof(label));
+    assert(strcmp(label, "Firefox on Mac") == 0);
+    browserLabel("curl/8.4.0", label, sizeof(label));
+    assert(strcmp(label, "A browser") == 0);
+    browserLabel(nullptr, label, sizeof(label));
+    assert(strcmp(label, "A browser") == 0);
+    // Whatever the header claims, the label is one of the fixed words.
+    browserLabel("<script>Firefox</script>", label, sizeof(label));
+    assert(strchr(label, '<') == nullptr);
+  }
+
+  // The menu lets go (P2, A5): a revealed credential hides first.
+  {
+    assert(menuTimeoutAction(0, false) == MenuTimeout::None);
+    assert(menuTimeoutAction(MENU_REVEAL_HIDE_MS - 1, true) == MenuTimeout::None);
+    assert(menuTimeoutAction(MENU_REVEAL_HIDE_MS, true) == MenuTimeout::HideCredential);
+    assert(menuTimeoutAction(MENU_REVEAL_HIDE_MS, false) == MenuTimeout::None);
+    assert(menuTimeoutAction(MENU_CLOSE_MS - 1, false) == MenuTimeout::None);
+    assert(menuTimeoutAction(MENU_CLOSE_MS, false) == MenuTimeout::Close);
+    // Past both, a credential is still hidden on the way out.
+    assert(menuTimeoutAction(MENU_CLOSE_MS, true) == MenuTimeout::Close);
+    assert(MENU_REVEAL_HIDE_MS < MENU_CLOSE_MS);
+  }
+
   return 0;
 }

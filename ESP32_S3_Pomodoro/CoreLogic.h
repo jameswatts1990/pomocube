@@ -3320,3 +3320,240 @@ inline void macText(const uint8_t* mac, char* out, size_t size) {
            static_cast<unsigned>(mac[2]), static_cast<unsigned>(mac[3]),
            static_cast<unsigned>(mac[4]), static_cast<unsigned>(mac[5]));
 }
+
+// ---------------------------------------------------------------------------
+// Access and automation (batch E: items 9 and 20).
+
+// /control's three verbs. Connectivity.h names this RemoteCommand, the word the
+// rest of the firmware already used for it.
+enum class RemoteVerb : uint8_t { None, Pause, Resume, End };
+
+// What the timer under any face is doing, as far as a remote verb cares.
+// Finished covers every face that waits on the owner after a timer stops -
+// Pomodoro complete, break over, timer ended, the break choice - and Starting
+// the provisional seconds before a turn becomes a timer.
+enum class RemoteTimer : uint8_t { None, Starting, Running, Paused, Moving, Finished };
+
+// The glass as /control sees it. The clock glance and a reminder are not
+// here: they are faces a verb looks through, as picking the cube up does.
+// The menu and a question are not looked through: someone is at the cube, or
+// the cube is waiting for the owner's own answer about this very timer.
+struct RemoteGlass {
+  bool menuOpen = false;
+  bool asking = false;  // "Still on?" or "End this session?"
+  bool sessionActive = false;
+  RemoteTimer timer = RemoteTimer::None;
+};
+
+enum class RemoteVerdict : uint8_t {
+  Accept,
+  MenuOpen,
+  Asking,
+  Starting,
+  NothingRunning,
+  AlreadyPaused,
+  NotPaused,
+  Moving,
+  NoSession,
+  // Another command arrived on the same loop pass and has not been applied.
+  Busy
+};
+
+// The one place a remote verb is judged. handleControl() answers from it, and
+// applyRemoteCommand() asks again before acting, so a 202 is only ever given
+// for a command the glass carries out and a command the glass has stopped
+// being able to carry out is dropped rather than left waiting.
+inline RemoteVerdict remoteVerdict(RemoteVerb verb, const RemoteGlass& glass) {
+  if (glass.menuOpen) return RemoteVerdict::MenuOpen;
+  if (glass.asking) return RemoteVerdict::Asking;
+  switch (verb) {
+    case RemoteVerb::Pause:
+      switch (glass.timer) {
+        case RemoteTimer::Running: return RemoteVerdict::Accept;
+        case RemoteTimer::Paused:
+        case RemoteTimer::Moving: return RemoteVerdict::AlreadyPaused;
+        case RemoteTimer::Starting: return RemoteVerdict::Starting;
+        default: return RemoteVerdict::NothingRunning;
+      }
+    case RemoteVerb::Resume:
+      switch (glass.timer) {
+        case RemoteTimer::Paused: return RemoteVerdict::Accept;
+        case RemoteTimer::Moving: return RemoteVerdict::Moving;
+        case RemoteTimer::Running:
+        case RemoteTimer::Starting: return RemoteVerdict::NotPaused;
+        default: return RemoteVerdict::NothingRunning;
+      }
+    case RemoteVerb::End:
+      return glass.sessionActive ? RemoteVerdict::Accept : RemoteVerdict::NoSession;
+    default:
+      return RemoteVerdict::NothingRunning;
+  }
+}
+
+// A word a script can switch on, in the style of /live's phase.
+inline const char* remoteVerdictCode(RemoteVerdict verdict) {
+  switch (verdict) {
+    case RemoteVerdict::Accept: return "accepted";
+    case RemoteVerdict::MenuOpen: return "menu-open";
+    case RemoteVerdict::Asking: return "asking";
+    case RemoteVerdict::Starting: return "starting";
+    case RemoteVerdict::NothingRunning: return "nothing-running";
+    case RemoteVerdict::AlreadyPaused: return "already-paused";
+    case RemoteVerdict::NotPaused: return "not-paused";
+    case RemoteVerdict::Moving: return "moving";
+    case RemoteVerdict::NoSession: return "no-session";
+    case RemoteVerdict::Busy: return "busy";
+  }
+  return "busy";
+}
+
+// And a sentence a phone shortcut can show as it is.
+inline const char* remoteVerdictText(RemoteVerdict verdict) {
+  switch (verdict) {
+    case RemoteVerdict::Accept: return "Done.";
+    case RemoteVerdict::MenuOpen:
+      return "The cube's menu is open. Close it on the cube, then try again.";
+    case RemoteVerdict::Asking:
+      return "The cube is asking a question on the glass. Answer it there.";
+    case RemoteVerdict::Starting:
+      return "A timer is still starting. Try again in a few seconds.";
+    case RemoteVerdict::NothingRunning: return "No timer is running.";
+    case RemoteVerdict::AlreadyPaused: return "The timer is already paused.";
+    case RemoteVerdict::NotPaused: return "The timer is not paused.";
+    case RemoteVerdict::Moving:
+      return "The cube is moving. Set it down to carry on.";
+    case RemoteVerdict::NoSession: return "No session is open.";
+    case RemoteVerdict::Busy:
+      return "Another command is being carried out. Try again.";
+  }
+  return "Try again.";
+}
+
+// Failed PINs on /login (P1). Three free tries cover the owner's own typos;
+// after that each wrong PIN doubles the wait, to a five-minute ceiling. At the
+// ceiling a million PINs take years to walk, and an owner locked out by
+// someone else's guessing waits five minutes at most. The count is forgotten
+// after a day with no failure, so a typo a month never builds to a wait.
+constexpr uint16_t PIN_FREE_TRIES = 3;
+constexpr uint32_t PIN_BACKOFF_CAP_MS = 300000UL;
+constexpr uint32_t PIN_FAILURES_FORGOTTEN_MS = 86400000UL;
+
+inline uint32_t pinBackoffMs(uint16_t failures) {
+  if (failures <= PIN_FREE_TRIES) return 0;
+  const uint16_t doublings = failures - PIN_FREE_TRIES;
+  if (doublings >= 9) return PIN_BACKOFF_CAP_MS;
+  const uint32_t wait = 1000UL << doublings;
+  return wait < PIN_BACKOFF_CAP_MS ? wait : PIN_BACKOFF_CAP_MS;
+}
+
+inline uint32_t pinWaitRemainingMs(uint16_t failures, uint32_t sinceLastFailureMs) {
+  const uint32_t wait = pinBackoffMs(failures);
+  return sinceLastFailureMs >= wait ? 0 : wait - sinceLastFailureMs;
+}
+
+inline uint16_t pinFailuresAfterQuiet(uint16_t failures, uint32_t sinceLastFailureMs) {
+  return sinceLastFailureMs >= PIN_FAILURES_FORGOTTEN_MS ? 0 : failures;
+}
+
+// Rounded up, so a wait of 400 ms is "1 second" rather than "0 seconds".
+inline uint32_t pinWaitSecondsText(uint32_t remainingMs) {
+  return (remainingMs + 999UL) / 1000UL;
+}
+
+// The PIN is compared the way the tokens are: every byte, whatever the first
+// difference, and an unset PIN admits nobody.
+inline bool pinEquals(const char* provided, const char* stored) {
+  return focusTokenEquals(provided, stored);
+}
+
+// A stored browser session's age (stress test 5). Epoch seconds, 0 for "the
+// clock was not set". A session issued before the clock was set is Undated
+// and a session issued "after" the present - the clock has been stepped
+// backwards since - is Ahead. Both are accepted and re-dated from the clock
+// (sessionRedated), so the first lives thirty days from when the clock
+// arrived rather than for ever, and the second is neither wrapped into an
+// enormous age and expired nor left to outlive its cookie.
+enum class SessionAge : uint8_t { Fresh, Expired, Undated, Ahead };
+
+inline SessionAge sessionAge(uint32_t issued, uint32_t now, uint32_t maxAgeSeconds) {
+  if (now == 0) return issued == 0 ? SessionAge::Undated : SessionAge::Fresh;
+  if (issued == 0) return SessionAge::Undated;
+  if (now < issued) return SessionAge::Ahead;
+  return now - issued > maxAgeSeconds ? SessionAge::Expired : SessionAge::Fresh;
+}
+
+inline bool sessionAccepted(SessionAge age) { return age != SessionAge::Expired; }
+
+inline uint32_t sessionRedated(uint32_t issued, uint32_t now) {
+  if (now == 0) return issued;
+  if (issued == 0 || issued > now) return now;
+  return issued;
+}
+
+// Where a new sign-in goes: the first free slot, counting from `next`, else
+// the oldest (undated counts as oldest), ties to the first in that rotation.
+// Plain round robin used to overwrite a signed-in browser while a slot sat
+// empty beside it.
+inline uint8_t chooseSessionSlot(const bool* used, const uint32_t* issued,
+                                 uint8_t count, uint8_t next) {
+  if (count == 0) return 0;
+  next %= count;
+  for (uint8_t i = 0; i < count; ++i) {
+    const uint8_t slot = static_cast<uint8_t>((next + i) % count);
+    if (!used[slot]) return slot;
+  }
+  uint8_t oldest = next;
+  for (uint8_t i = 1; i < count; ++i) {
+    const uint8_t slot = static_cast<uint8_t>((next + i) % count);
+    if (issued[slot] < issued[oldest]) oldest = slot;
+  }
+  return oldest;
+}
+
+// "Chrome on Windows", for the list of signed-in browsers (P3). Built only
+// from fixed words, never copied from the header, so whatever a client claims
+// to be cannot reach the page as markup.
+constexpr size_t BROWSER_LABEL_SIZE = 24;
+
+inline void browserLabel(const char* userAgent, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const char* ua = userAgent ? userAgent : "";
+  const char* browser = nullptr;
+  if (strstr(ua, "Edg/") || strstr(ua, "EdgA/") || strstr(ua, "EdgiOS/")) browser = "Edge";
+  else if (strstr(ua, "OPR/")) browser = "Opera";
+  else if (strstr(ua, "Firefox/") || strstr(ua, "FxiOS/")) browser = "Firefox";
+  else if (strstr(ua, "Chrome/") || strstr(ua, "CriOS/")) browser = "Chrome";
+  else if (strstr(ua, "Safari/")) browser = "Safari";
+  const char* system = nullptr;
+  if (strstr(ua, "iPhone")) system = "iPhone";
+  else if (strstr(ua, "iPad")) system = "iPad";
+  else if (strstr(ua, "Android")) system = "Android";
+  else if (strstr(ua, "Windows")) system = "Windows";
+  else if (strstr(ua, "CrOS")) system = "ChromeOS";
+  else if (strstr(ua, "Macintosh") || strstr(ua, "Mac OS X")) system = "Mac";
+  else if (strstr(ua, "Linux")) system = "Linux";
+  if (browser == nullptr) {
+    snprintf(out, size, "A browser");
+  } else if (system == nullptr) {
+    snprintf(out, size, "%s", browser);
+  } else {
+    snprintf(out, size, "%s on %s", browser, system);
+  }
+}
+
+// The device menu lets go of the glass (P2, and A5's timeout). A credential
+// shown from Device PIN or Wi-Fi password is hidden after thirty untouched
+// seconds; the menu itself closes after a minute, back to the screen it
+// opened over. Past both, closing also hides.
+constexpr uint32_t MENU_REVEAL_HIDE_MS = 30000UL;
+constexpr uint32_t MENU_CLOSE_MS = 60000UL;
+
+enum class MenuTimeout : uint8_t { None, HideCredential, Close };
+
+inline MenuTimeout menuTimeoutAction(uint32_t sinceTouchMs, bool credentialShown) {
+  if (sinceTouchMs >= MENU_CLOSE_MS) return MenuTimeout::Close;
+  if (credentialShown && sinceTouchMs >= MENU_REVEAL_HIDE_MS) {
+    return MenuTimeout::HideCredential;
+  }
+  return MenuTimeout::None;
+}

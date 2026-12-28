@@ -54,7 +54,10 @@ void noteNtpAnswer(struct timeval*) { ntpAnswered.store(true); }
 // lets a browser re-validate the stylesheet in 304 bytes instead of 29 KB.
 // Accept separates a browser navigating from a program fetching - see the note
 // in requireLogin(), which is the only thing that reads it.
-const char* KEPT_HEADERS[] = {"Cookie", "If-None-Match", "Accept", "X-Pomo-Token"};
+// User-Agent names a browser in the Device page's signed-in list, through
+// browserLabel(), which keeps only fixed words from it.
+const char* KEPT_HEADERS[] = {"Cookie", "If-None-Match", "Accept", "X-Pomo-Token",
+                              "User-Agent"};
 
 // jsonEscape() covers the JSON grammar, which is all handleLive() needs: its
 // body is served as application/json and never parsed as markup. Seeding the
@@ -519,6 +522,10 @@ void Connectivity::loop(uint32_t now) {
     lastRadioPolicyAt_ = now;
     applyRadioPowerPolicy();
   }
+  if (elapsedMs(now, sessionsDatedAt_, 1000)) {
+    sessionsDatedAt_ = now;
+    dateSessions();
+  }
   updateMdns();
   if (wifiConnected() && !ntpStarted_) syncTimeNow();
   if (ntpAnswered.exchange(false)) {
@@ -855,33 +862,78 @@ String Connectivity::randomToken() const {
 namespace {
 constexpr char SESSION_NAMESPACE[] = "pomosess";
 constexpr char SESSION_KEY[] = "table";
-constexpr uint8_t SESSION_TABLE_VERSION = 1;
+constexpr uint8_t SESSION_TABLE_VERSION = 2;
 }  // namespace
+
+void Connectivity::computePinTag(uint8_t out[8]) const {
+  // Not a secret: the PIN itself sits in the config namespace beside this. A
+  // tag only says which PIN the table was written under.
+  mbedtls_sha256_context context;
+  mbedtls_sha256_init(&context);
+  mbedtls_sha256_starts(&context, 0);
+  static const char prefix[] = "pomosess:";
+  mbedtls_sha256_update(&context, reinterpret_cast<const unsigned char*>(prefix),
+                        sizeof(prefix) - 1);
+  const char* pin = config_ ? config_->data().devicePin : "";
+  mbedtls_sha256_update(&context, reinterpret_cast<const unsigned char*>(pin),
+                        strlen(pin));
+  uint8_t digest[32];
+  mbedtls_sha256_finish(&context, digest);
+  mbedtls_sha256_free(&context);
+  memcpy(out, digest, 8);
+}
 
 void Connectivity::loadSessions() {
   sessions_ = SessionTable{};
   Preferences prefs;
   if (!prefs.begin(SESSION_NAMESPACE, true)) return;
-  SessionTable stored{};
-  const size_t read = prefs.getBytes(SESSION_KEY, &stored, sizeof(stored));
+  const size_t length = prefs.getBytesLength(SESSION_KEY);
+  bool loaded = false;
+  if (length == sizeof(SessionTable)) {
+    SessionTable stored{};
+    prefs.getBytes(SESSION_KEY, &stored, sizeof(stored));
+    uint8_t tag[8];
+    computePinTag(tag);
+    // Written under another PIN - a factory reset, a repaired PIN - so no
+    // cookie can match it. Dropped, and it no longer claims a browser.
+    if (stored.version == SESSION_TABLE_VERSION &&
+        memcmp(stored.pinTag, tag, sizeof(tag)) == 0) {
+      sessions_ = stored;
+      loaded = true;
+    }
+  } else if (length == sizeof(SessionTableV1)) {
+    // An upgrading cube keeps its browsers. Layout 1 has no PIN tag, so it is
+    // trusted only on a cube whose setup is complete: the factory reset that
+    // left a dead table behind always reopens setup.
+    SessionTableV1 old{};
+    prefs.getBytes(SESSION_KEY, &old, sizeof(old));
+    if (old.version == 1 && config_ && config_->isSetupComplete()) {
+      sessions_.next = old.next;
+      memcpy(sessions_.slots, old.slots, sizeof(old.slots));
+      loaded = true;
+    }
+  }
   prefs.end();
-  // Anything that is not exactly this table is discarded rather than
-  // migrated: the cost of losing it is one PIN entry per browser.
-  if (read != sizeof(stored) || stored.version != SESSION_TABLE_VERSION) return;
-  stored.next %= SESSION_SLOTS;
-  sessions_ = stored;
-  for (const StoredSession& slot : sessions_.slots) {
-    if (slot.used) {
+  // Anything else is discarded rather than migrated: the cost of losing it is
+  // one PIN entry per browser.
+  if (!loaded) {
+    sessions_ = SessionTable{};
+    return;
+  }
+  sessions_.next %= SESSION_SLOTS;
+  for (uint8_t i = 0; i < SESSION_SLOTS; ++i) {
+    sessions_.labels[i][BROWSER_LABEL_SIZE - 1] = '\0';
+    if (sessions_.slots[i].used) {
       // Someone signed in before the restart; onboarding should not wait for
       // a PIN prompt that a remembered browser will never be shown.
       browserSignedIn_ = true;
-      break;
     }
   }
 }
 
 void Connectivity::saveSessions() {
   sessions_.version = SESSION_TABLE_VERSION;
+  computePinTag(sessions_.pinTag);
   Preferences prefs;
   if (!prefs.begin(SESSION_NAMESPACE, false)) return;
   if (prefs.putBytes(SESSION_KEY, &sessions_, sizeof(sessions_)) !=
@@ -907,7 +959,7 @@ void Connectivity::hashSession(const String& token, uint8_t out[32]) const {
 }
 
 int8_t Connectivity::matchSession(const String& cookie) const {
-  const time_t now = timeValid() ? time(nullptr) : 0;
+  const uint32_t now = timeValid() ? static_cast<uint32_t>(time(nullptr)) : 0;
   // Parse the sid value out rather than substring-matching the whole header:
   // a bare indexOf("sid=" + token) also matches a cookie named xsid, and any
   // other cookie whose value happens to contain the token.
@@ -934,8 +986,7 @@ int8_t Connectivity::matchSession(const String& cookie) const {
         difference |= hash[i] ^ stored.hash[i];
       }
       if (difference != 0) continue;
-      if (stored.issued != 0 && now > 0 &&
-          static_cast<uint32_t>(now) - stored.issued > SESSION_MAX_AGE_SECONDS) {
+      if (!sessionAccepted(sessionAge(stored.issued, now, SESSION_MAX_AGE_SECONDS))) {
         continue;
       }
       return static_cast<int8_t>(slot);
@@ -944,9 +995,27 @@ int8_t Connectivity::matchSession(const String& cookie) const {
   return -1;
 }
 
+void Connectivity::dateSessions() {
+  if (!timeValid()) return;
+  const uint32_t now = static_cast<uint32_t>(time(nullptr));
+  bool changed = false;
+  for (StoredSession& slot : sessions_.slots) {
+    if (!slot.used) continue;
+    const uint32_t dated = sessionRedated(slot.issued, now);
+    if (dated != slot.issued) {
+      slot.issued = dated;
+      changed = true;
+    }
+  }
+  if (changed) saveSessions();
+}
+
 bool Connectivity::authenticated(bool countsAsActivity) {
   if (!server_.hasHeader("Cookie")) return false;
-  if (matchSession(server_.header("Cookie")) < 0) return false;
+  const int8_t slot = matchSession(server_.header("Cookie"));
+  if (slot < 0) return false;
+  // Never 0, which the list reads as "not since the restart".
+  sessionSeenAt_[slot] = loopNow_ ? loopNow_ : 1;
   // Only authenticated traffic defers deep sleep, so an unauthenticated
   // scanner on the LAN cannot hold the cube awake - and the dashboard's own
   // background poll opts out, or an open tab would do exactly that.
@@ -954,7 +1023,7 @@ bool Connectivity::authenticated(bool countsAsActivity) {
   return true;
 }
 
-void Connectivity::requireLogin(bool invalidPin) {
+void Connectivity::requireLogin(bool invalidPin, uint32_t waitMs) {
   // Latched only when a document was asked for, and latched before the page is
   // built rather than after it is sent: sendPage() streams, so "the browser is
   // being asked for the PIN" is true from here on whatever the socket then does
@@ -979,12 +1048,26 @@ void Connectivity::requireLogin(bool invalidPin) {
   // autofocus had already moved past it, so a screen-reader owner heard the
   // form again with no word of why they were back on it. aria-describedby ties
   // it to the field, so it is read as part of the field it is about.
-  if (invalidPin) {
+  // The wait is said in whole seconds and as a fact about the cube, not the
+  // owner: it is just as likely someone else's guessing that started it.
+  if (waitMs > 0) {
+    const uint32_t seconds = pinWaitSecondsText(waitMs);
+    body += "<p class='error' id='pin-error' role='alert'>";
+    body += invalidPin ? "That PIN did not match. " : "";
+    body += "After several wrong PINs the cube waits before it checks another. Try again in ";
+    if (seconds >= 120) {
+      body += String((seconds + 59) / 60);
+      body += " minutes.</p>";
+    } else {
+      body += String(seconds);
+      body += seconds == 1 ? " second.</p>" : " seconds.</p>";
+    }
+  } else if (invalidPin) {
     body += "<p class='error' id='pin-error' role='alert'>That PIN did not match. Try again.</p>";
   }
   body += "<label>Device PIN<input name='pin' inputmode='numeric' pattern='[0-9]{6}' "
           "maxlength='6' autocomplete='off' required autofocus";
-  if (invalidPin) body += " aria-invalid='true' aria-describedby='pin-error'";
+  if (invalidPin || waitMs > 0) body += " aria-invalid='true' aria-describedby='pin-error'";
   body += "></label>"
           "<button>Open dashboard <span aria-hidden='true'>&rarr;</span></button></form>"
           // The PIN is only ever on the cube, and someone reaching this page
@@ -998,17 +1081,46 @@ void Connectivity::requireLogin(bool invalidPin) {
 }
 
 void Connectivity::handleLogin() {
-  if (server_.arg("pin") != config_->data().devicePin) {
-    requireLogin(true);
+  // P1: six digits are a million guesses, and nothing used to slow a script
+  // walking them. While the back-off runs a PIN is not checked at all, right
+  // or wrong, so the wait cannot be used to test guesses either.
+  pinFailures_ = pinFailuresAfterQuiet(pinFailures_, loopNow_ - pinLastFailureAt_);
+  const uint32_t waiting =
+      pinWaitRemainingMs(pinFailures_, loopNow_ - pinLastFailureAt_);
+  if (waiting > 0) {
+    server_.sendHeader("Retry-After", String(pinWaitSecondsText(waiting)));
+    requireLogin(false, waiting);
     return;
   }
+  const String provided = server_.arg("pin");
+  if (provided.length() > 16 ||
+      !pinEquals(provided.c_str(), config_->data().devicePin)) {
+    if (pinFailures_ < UINT16_MAX) ++pinFailures_;
+    pinLastFailureAt_ = loopNow_;
+    Serial.printf("[security] wrong PIN (%u in a row)\n",
+                  static_cast<unsigned>(pinFailures_));
+    requireLogin(true, pinBackoffMs(pinFailures_));
+    return;
+  }
+  pinFailures_ = 0;
   const String token = randomToken();
   browserSignedIn_ = true;
-  StoredSession& slot = sessions_.slots[sessions_.next % SESSION_SLOTS];
+  bool used[SESSION_SLOTS];
+  uint32_t issued[SESSION_SLOTS];
+  for (uint8_t i = 0; i < SESSION_SLOTS; ++i) {
+    used[i] = sessions_.slots[i].used != 0;
+    issued[i] = sessions_.slots[i].issued;
+  }
+  const uint8_t index =
+      chooseSessionSlot(used, issued, SESSION_SLOTS, sessions_.next);
+  StoredSession& slot = sessions_.slots[index];
   hashSession(token, slot.hash);
   slot.issued = timeValid() ? static_cast<uint32_t>(time(nullptr)) : 0;
   slot.used = 1;
-  sessions_.next = (sessions_.next + 1) % SESSION_SLOTS;
+  browserLabel(server_.header("User-Agent").c_str(), sessions_.labels[index],
+               sizeof(sessions_.labels[index]));
+  sessionSeenAt_[index] = loopNow_ ? loopNow_ : 1;
+  sessions_.next = (index + 1) % SESSION_SLOTS;
   saveSessions();
   lastRequestAt_ = loopNow_;
   // Max-Age keeps the session across a browser restart; without it this is a
@@ -1596,6 +1708,8 @@ static const char STYLESHEET[] =
          ".cube-list i{flex:none;display:grid;place-items:center;width:25px;height:25px;border-radius:9px;background:var(--side-accent,var(--mint));color:#141916;font-size:.74rem;font-weight:850;font-style:normal}"
          ".cube-list em{min-width:0;font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
          ".cube-list small{margin-left:auto;min-width:0;color:#aeb6af;font-size:.72rem;font-weight:750;text-align:right}"
+         // The Device page's signed-in browsers, one card each.
+         ".browsers{display:grid;gap:10px;margin:0 0 14px;padding:0;list-style:none}.browsers li{padding:12px 14px;border:1px solid var(--line);border-radius:14px}.browsers span{display:block;font-size:.85rem}"
          // The screens, at the panel's own 240 square. A disc rather than a
          // rounded rectangle, because the corners of that square are the part
          // the hardware drops without a word (DESIGN.md 6) - drawing them would
@@ -3133,8 +3247,8 @@ void Connectivity::handleStatus() {
   body += ".local/control</b> with <code>action=pause</code>, <code>resume</code> or "
           "<code>end</code> and this token, as <code>token=</code> or an "
           "<code>X-Pomo-Token</code> header. Unlike the focus link it can change what "
-          "the cube is doing, so keep it as you would the PIN. Regenerating the PIN "
-          "replaces it.</p><label>Control token<input readonly value='";
+          "the cube is doing, so keep it as you would the PIN. Regenerating the PIN and "
+          "setup password replaces it; a new PIN alone does not.</p><label>Control token<input readonly value='";
   body += htmlEscape(c.controlToken);
   body += "'></label></section>";
   // The read-only focus link. Its own section rather than a line under Security:
@@ -3163,8 +3277,8 @@ void Connectivity::handleStatus() {
             "/focus.json?token=" + focusToken + "</b>. It can change if the router "
             "reassigns it.</p>";
   }
-  body += "<p class='muted'>Regenerating the PIN below also replaces this link, so anything "
-          "reading it will need the new one.</p>"
+  body += "<p class='muted'>Regenerating the PIN and setup password below also replaces "
+          "this link, so anything reading it will need the new one. A new PIN alone keeps it.</p>"
           "<script>(function(){"
           "var btn=document.getElementById('focus-copy');"
           "var url=document.getElementById('focus-url');"
@@ -3200,13 +3314,83 @@ void Connectivity::handleStatus() {
           "the new one. Long-press the cube and read the new pair from <b>Device PIN</b> and "
           "<b>Wi-Fi password</b> in its menu - tap each to show it.</p>"
           "<label>Type REGENERATE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='REGENERATE' title='Type REGENERATE in capitals'></label>"
-          "<button class='danger'>Regenerate PIN and AP password</button></form></section>";
-  // The only way out of a signed-in browser. The four-column mobile tab bar has
-  // no room for a fifth entry, so it lives on the page that already holds the
-  // rest of the device's own housekeeping.
-  body += "<section><h2>This browser</h2><p class='muted'>Signing out clears this browser's "
-          "session. The cube keeps running, and the PIN above lets you back in.</p>"
-          "<form method='post' action='/logout'><button>Sign out</button></form></section></main>";
+          "<button class='danger'>Regenerate PIN and AP password</button></form>"
+          // P3. Ahead of the full regeneration in what it costs, so it is the
+          // one an owner whose PIN was seen over their shoulder reaches for.
+          "<form method='post' action='/security/new-pin'><h3>New PIN only</h3>"
+          "<p class='muted'>A new six-digit PIN, and every browser signed out including "
+          "this one. The setup password, the focus link and the control token stay as "
+          "they are, so the focus lock and phone shortcuts keep working. Read the new "
+          "PIN from <b>Device PIN</b> in the cube's menu.</p>"
+          "<label>Type NEW PIN to confirm<input name='confirm' autocomplete='off' "
+          "autocapitalize='off' spellcheck='false' required pattern='NEW PIN' "
+          "title='Type NEW PIN in capitals'></label>"
+          "<button class='danger'>Issue a new PIN</button></form></section>";
+  // The only way out of a signed-in browser, and now of any other one too. The
+  // four-column mobile tab bar has no room for a fifth entry, so it lives on
+  // the page that already holds the rest of the device's own housekeeping.
+  body += "<section id='browsers'><h2>Signed-in browsers</h2>";
+  {
+    const String browsers = server_.arg("browsers");
+    if (browsers == "signedout") {
+      body += "<p class='cal-live ready' role='status'>That browser is signed out. "
+              "It will be asked for the PIN next time it opens a page.</p>";
+    } else if (browsers == "self") {
+      body += "<p class='error' role='alert'>That is this browser. Use Sign out below.</p>";
+    } else if (browsers == "gone") {
+      body += "<p class='error' role='alert'>That browser was already signed out.</p>";
+    }
+  }
+  body += "<p class='muted'>Up to four browsers stay signed in for thirty days. A fifth "
+          "sign-in replaces the oldest. Names come from what each browser says it is.</p><ul class='browsers'>";
+  {
+    const int8_t own = matchSession(server_.header("Cookie"));
+    for (uint8_t i = 0; i < SESSION_SLOTS; ++i) {
+      const StoredSession& slot = sessions_.slots[i];
+      if (!slot.used) continue;
+      body += "<li><b>";
+      // Fixed words only (browserLabel()), but escaped anyway: the table is
+      // read back from flash, and flash is not where trust comes from.
+      body += sessions_.labels[i][0] ? htmlEscape(String(sessions_.labels[i]))
+                                     : String("A browser");
+      body += "</b>";
+      if (i == own) body += " (this browser)";
+      body += "<span class='muted'> Signed in ";
+      body += slot.issued ? stampText(static_cast<time_t>(slot.issued))
+                          : String("before the clock was set");
+      body += ". ";
+      if (i == own) {
+        body += "In use now.";
+      } else if (sessionSeenAt_[i] == 0) {
+        body += "Not seen since the cube restarted.";
+      } else {
+        const uint32_t minutes = (loopNow_ - sessionSeenAt_[i]) / 60000UL;
+        if (minutes == 0) {
+          body += "Seen under a minute ago.";
+        } else if (minutes < 120) {
+          body += "Seen ";
+          body += String(minutes);
+          body += " min ago.";
+        } else {
+          body += "Seen ";
+          body += String(minutes / 60);
+          body += " h ago.";
+        }
+      }
+      body += "</span>";
+      if (i != own) {
+        body += "<form method='post' action='/sessions/revoke'>"
+                "<input type='hidden' name='slot' value='";
+        body += String(i);
+        body += "'><button class='danger'>Sign out</button></form>";
+      }
+      body += "</li>";
+    }
+  }
+  body += "</ul><p class='muted'>Signing out clears this browser's session. The cube "
+          "keeps running, and the PIN above lets you back in.</p>"
+          "<form method='post' action='/logout'><button>Sign out this browser</button></form>"
+          "</section></main>";
   sendPage(200, "Status", body);
 }
 
@@ -5074,7 +5258,8 @@ String Connectivity::helpScreens() const {
       String(T_MENU_SEGMENTS) +
           " entries around the rim. Tap to select, press the middle to act; "
           "an entry that acts says so under its value. The PIN and the setup "
-          "password read Hidden until you press the middle.",
+          "password read Hidden until you press the middle, and hide again after "
+          "thirty seconds untouched. A minute untouched closes the menu.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
@@ -5297,11 +5482,13 @@ void Connectivity::handleHelp() {
           // section exists to say.
           "<article><b>The menu</b><strong>Two settings live here "
           "instead</strong>"
-          "<p class='muted'>Regenerating the PIN and setup password is on the "
-          "<a href='/status#security'>Device</a> page, behind the word "
-          "REGENERATE typed in full - two presses on a screen anyone holding "
-          "the cube can open was never the right confirmation for signing "
-          "every browser out. Syncing the clock is on <a href='/status'>Device"
+          "<p class='muted'>A new PIN, alone or with a new setup password, is "
+          "on the <a href='/status#security'>Device</a> page, behind words "
+          "typed in full - two presses on a screen anyone holding the cube "
+          "can open was never the right confirmation for signing every "
+          "browser out. Device also lists each signed-in browser, with a sign-out "
+          "for each, and after three wrong PINs the cube waits longer before "
+          "each next try. Syncing the clock is on <a href='/status'>Device"
           "</a>, since it only ever worked with Wi-Fi up, which is exactly "
           "when this page is reachable. What the ring got back for them is "
           "width: twelve wider segments instead of fourteen narrow "
@@ -5508,8 +5695,9 @@ void Connectivity::handleHelp() {
           "in Chrome or Edge, paste the link, and list the sites to set aside. "
           "While a work timer runs they step aside to a calm page; when it ends "
           "they return. It also puts up a desktop notice when a Pomodoro or a "
-          "break is over, for when the glass is out of your eyeline. It governs "
-          "that one browser, and only there.</p></article>"
+          "break is over, for when the glass is out of your eyeline, and says so "
+          "when the cube stops answering, so you know the lock is off. It "
+          "governs that one browser, and only there.</p></article>"
           "<article><b>On an iPhone</b><strong>A Shortcut</strong>"
           "<p class='muted'>A Shortcut that fetches the link, reads its "
           "<b>focus</b> value, and turns a Focus mode on or off to match. Tap the "
@@ -5518,7 +5706,8 @@ void Connectivity::handleHelp() {
           "<article><b>The link itself</b><strong>Treat it like the PIN</strong>"
           "<p class='muted'>It carries a token and exposes only your focus state, "
           "never history or settings. Anyone with it can read that state, so keep "
-          "it to yourself; regenerating the PIN replaces it.</p></article></div>";
+          "it to yourself. Regenerating the PIN and setup password replaces it; a "
+          "new PIN alone keeps it.</p></article></div>";
 
   // ------------------------------------------------------------------ the app
   // The settings page teaches itself through these three rows, so the page
@@ -6161,6 +6350,59 @@ void Connectivity::handleRegenerateSecurity() {
   sendPage(200, "New PIN issued", body);
 }
 
+// P3: "someone saw my PIN" used to cost four credentials - the setup
+// password, both tokens, every browser - so the focus lock and any phone
+// shortcut broke with it. This replaces the PIN and nothing else.
+void Connectivity::handleRegeneratePin() {
+  if (!authenticated()) return requireLogin();
+  if (server_.arg("confirm") != "NEW PIN") {
+    server_.sendHeader("Location", "/status?saved=nochange#security");
+    server_.send(303);
+    return;
+  }
+  const String pin = String(config_->data().devicePin);
+  config_->regeneratePin();
+  config_->save();
+  signOutEveryBrowser();
+  server_.sendHeader("Set-Cookie", "sid=; Max-Age=0; Path=/");
+  server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  String body;
+  body.reserve(640);
+  body += "<main class='login'><h1>New PIN issued.</h1>"
+          "<p class='lede'>Every browser has been signed out. The setup network's "
+          "password, the focus link and the control token are unchanged.</p>"
+          "<p>Your new six-digit PIN is on the cube: long-press the glass, turn to "
+          "<b>Device PIN</b> and tap to show it. The old PIN ";
+  body += htmlEscape(pin);
+  body += " no longer works.</p>"
+          "<p class='actions'><a class='button' href='/login'>Sign in again &rarr;</a></p></main>";
+  sendPage(200, "New PIN issued", body);
+}
+
+// Signs one browser out from another: the phone left on a shared desk, from
+// the laptop. Signing out this browser is /logout's job, which also clears the
+// cookie, so this refuses the caller's own slot rather than leave it holding a
+// cookie that no longer opens anything.
+void Connectivity::handleRevokeSession() {
+  if (!authenticated()) return requireLogin();
+  const long requested = server_.arg("slot").toInt();
+  const int8_t own = matchSession(server_.header("Cookie"));
+  const char* result = "signedout";
+  if (!server_.hasArg("slot") || requested < 0 || requested >= SESSION_SLOTS ||
+      !sessions_.slots[requested].used) {
+    result = "gone";
+  } else if (requested == own) {
+    result = "self";
+  } else {
+    sessions_.slots[requested] = StoredSession{};
+    sessions_.labels[requested][0] = '\0';
+    sessionSeenAt_[requested] = 0;
+    saveSessions();
+  }
+  server_.sendHeader("Location", String("/status?browsers=") + result + "#browsers");
+  server_.send(303);
+}
+
 // Minimal, and only ever fed strings this device generated or an activity name
 // that ConfigStore has already length-bounded. Control characters are dropped
 // rather than escaped: none can legitimately appear in a 24-character name.
@@ -6489,9 +6731,29 @@ void Connectivity::handleControl() {
                  "{\"error\":\"action must be pause, resume or end\"}");
     return;
   }
-  remoteCommand_ = command;
+  // W5: judged against the glass as AppController last described it, so a
+  // command the glass would ignore is refused here, with the reason, instead
+  // of being accepted and then quietly dropped. applyRemoteCommand() judges it
+  // again on the next pass, which drops anything the glass has stopped being
+  // able to do in between - nothing waits in the slot for a later timer.
+  RemoteVerdict verdict = remoteVerdict(command, remoteGlass_);
+  if (verdict == RemoteVerdict::Accept && remoteCommand_ != RemoteCommand::None) {
+    verdict = RemoteVerdict::Busy;
+  }
   String body;
-  body.reserve(40);
+  body.reserve(160);
+  if (verdict != RemoteVerdict::Accept) {
+    body += "{\"refused\":\"";
+    body += action;
+    body += "\",\"reason\":\"";
+    body += remoteVerdictCode(verdict);
+    body += "\",\"message\":\"";
+    body += remoteVerdictText(verdict);
+    body += "\"}";
+    server_.send(409, "application/json", body);
+    return;
+  }
+  remoteCommand_ = command;
   body += "{\"accepted\":\"";
   body += action;
   body += "\"}";
@@ -6606,6 +6868,8 @@ void Connectivity::handleLogout() {
     const int8_t slot = matchSession(server_.header("Cookie"));
     if (slot >= 0) {
       sessions_.slots[slot] = StoredSession{};
+      sessions_.labels[slot][0] = '\0';
+      sessionSeenAt_[slot] = 0;
       saveSessions();
     }
   }
@@ -6615,14 +6879,21 @@ void Connectivity::handleLogout() {
   server_.send(303);
 }
 
+// The new PIN already retires every stored hash; clearing the table as well
+// keeps NVS from holding four dead entries until they are overwritten, and
+// the back-off has nothing left to protect.
+void Connectivity::signOutEveryBrowser() {
+  sessions_ = SessionTable{};
+  saveSessions();
+  for (uint32_t& seen : sessionSeenAt_) seen = 0;
+  browserSignedIn_ = false;
+  pinFailures_ = 0;
+}
+
 void Connectivity::regenerateSecurity() {
   config_->regenerateSecurity();
   config_->save();
-  // The new PIN already retires every stored hash; clearing the table as well
-  // keeps NVS from holding four dead entries until they are overwritten.
-  sessions_ = SessionTable{};
-  saveSessions();
-  browserSignedIn_ = false;
+  signOutEveryBrowser();
 
   // Only rebuild the setup AP if one is supposed to be running. Doing it
   // unconditionally raised a setup AP on a fully provisioned, station-connected
@@ -6699,6 +6970,8 @@ void Connectivity::configureRoutes() {
   server_.on("/calibrate", HTTP_POST, [this]() { handleCalibration(); });
   server_.on("/orientation", HTTP_GET, [this]() { handleOrientation(); });
   server_.on("/security/regenerate", HTTP_POST, [this]() { handleRegenerateSecurity(); });
+  server_.on("/security/new-pin", HTTP_POST, [this]() { handleRegeneratePin(); });
+  server_.on("/sessions/revoke", HTTP_POST, [this]() { handleRevokeSession(); });
   server_.on("/logout", HTTP_POST, [this]() { handleLogout(); });
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });
   server_.on("/focus.json", HTTP_GET, [this]() { handleFocusJson(); });
