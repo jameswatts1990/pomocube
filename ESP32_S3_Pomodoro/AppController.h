@@ -555,6 +555,10 @@ class AppController {
   void centredEyebrow(const String& text, int16_t y, uint16_t colour,
                       int16_t safeRadius = T_SAFE_R_PLAIN);
   void heroDigits(const String& text, int16_t y, uint16_t colour);
+  // A time of day: the digits in role's face and, on a 12-hour clock, "am" or
+  // "pm" in the 9 pt face on the same baseline, centred as one group.
+  void centredClock(const ClockText& clock, int16_t y, Text role,
+                    uint16_t colour, int16_t safeRadius = T_SAFE_R_PLAIN);
   String fitted(const String& text, int16_t budget, Text role) const;
   // safeRadius is passed on to both rows, so the second line is measured where
   // it actually lands rather than against the glass - which matters on the one

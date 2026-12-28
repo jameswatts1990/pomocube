@@ -69,8 +69,14 @@ class Connectivity {
   // reading taken before the first sync can never be mistaken for 1970.
   time_t epochNow() const { return timeValid() ? time(nullptr) : 0; }
   bool syncTimeNow();
+  // The owner's clock format and date order (A39) and week start (A40).
+  TimeLocale timeLocale() const;
+  ClockText clockNow() const;
+  ClockText clockAt(time_t when) const;
   String timeText() const;
+  String clockTextAt(time_t when) const;
   String dateText() const;
+  String dateTextAt(time_t when, DateStyle style) const;
   // A past moment, dated in full - see the note at the definition.
   String stampText(time_t when) const;
   String stationIp() const;

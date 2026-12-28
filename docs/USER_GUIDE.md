@@ -193,6 +193,17 @@ worked out from the uptime counter when the clock arrives, and one read off a
 clock that is later corrected moves with the correction, so neither drops out
 of today, the streak or the charts. Records already written are not changed.
 
+**Clock**, **Dates** and **Weeks start on**, beside the time zone in
+**Settings → Appearance**, decide how times and dates are written: a 24-hour
+(*13:05*) or 12-hour (*1:05 pm*) clock, the day or the month first (*28 Dec*
+or *Dec 28*), and a week from Monday or Sunday. The glass, every page, the
+pictures on the Help page and the CSV's local times all follow them. On the
+glass a 12-hour clock keeps its large digits and puts *am* or *pm* in small
+type beside them. Week start sets where the weekly chart's weeks begin, the
+dashboard's **This week** figure and the daily summary's `week_start` column.
+The standby row's *of last 7 days* counts back from today, so it is the same
+whichever day your week starts on.
+
 The zone list covers UTC-11 to UTC+13, including half- and quarter-hour zones.
 Mexico City keeps standard time all year (it ended daylight saving in 2022),
 and the Azores keep EU summer time an hour behind Lisbon. Cairo, Jerusalem and
@@ -238,8 +249,9 @@ screen switches off after four times your dim delay.
 
 Two things are deliberately outside the choices. **Deep sleep** is its own
 switch, because it is the only setting that takes the cube off the network.
-**Time zone** and **Dark appearance** sit together under Appearance, since both
-answer how the glass reads in the room it is standing in.
+**Time zone**, **Dark appearance**, the clock format, the date order and the
+day a week starts sit together under Appearance, since all of them answer how
+the glass reads in the room it is standing in.
 
 **Device** is what the cube *is*: network, sensors, power, time and memory, and
 with them the Wi-Fi credentials, the read-only focus link, PIN regeneration and
@@ -779,7 +791,11 @@ correctly:
   nothing else, so `SUM(duration_hours)` is the hours worked.
 - **Daily summary** (`/export-summary.csv`) - one row per local day, side and
   activity name: `date, activity_name, side, work_seconds, work_minutes,
-  work_hours, timers, pomodoros_completed, extensions, unconfirmed_timers`. A
+  work_hours, timers, pomodoros_completed, extensions, unconfirmed_timers,
+  week_start`. `date` and `week_start` are written `2026-12-28` whatever your
+  date order, so a pivot table groups on them reliably; `week_start` is the
+  first day of the row's week, Monday or Sunday as you chose, so a weekly total
+  is one pivot on it. A
   timer that runs across midnight gives each day its own minutes. A record that
   arrives days late (a timer recovered after a restart, or a clock set back)
   still joins its day's row: the cube reads the history twice, or three times
@@ -800,6 +816,12 @@ end_utc_offset`
 - **One column to sum.** `duration_*` hold tracked time only. A session row
   leaves them empty and puts its wall time, pauses and idle included, in
   `session_wall_seconds`, so summing a column never counts a minute twice.
+- **Local times.** `start_local` and `end_local` follow your clock format and
+  date order: `28/12/2026 13:05:09`, or `12/28/2026 1:05:09 pm`. A spreadsheet
+  set to the same order reads them as dates. For a script, use
+  `start_timestamp` and `end_timestamp` (Unix seconds) with the offsets, which
+  never change with a setting. Before this firmware both columns were written
+  `2026-12-28 13:05:09` whatever the settings.
 - **Time zone.** `utc_offset` is the zone the row's local times are written
   in. Records written by this firmware onwards carry their own zone, so
   they stay on the day they fell on if you change zone or travel; older records

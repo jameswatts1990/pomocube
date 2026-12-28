@@ -3413,5 +3413,100 @@ int main() {
     assert(fnv1a32("a{}", 3) != fnv1a32("b{}", 3));
   }
 
+  // The clock: midnight, noon and the hour after midnight are the three a
+  // modulo gets wrong.
+  {
+    char text[16];
+    ClockText c = clockText(0, 0, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "12:00") == 0 && strcmp(c.suffix, "am") == 0);
+    c = clockText(0, 30, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "12:30") == 0 && strcmp(c.suffix, "am") == 0);
+    c = clockText(12, 0, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "12:00") == 0 && strcmp(c.suffix, "pm") == 0);
+    c = clockText(12, 59, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "12:59") == 0 && strcmp(c.suffix, "pm") == 0);
+    c = clockText(11, 59, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "11:59") == 0 && strcmp(c.suffix, "am") == 0);
+    c = clockText(13, 5, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "1:05") == 0 && strcmp(c.suffix, "pm") == 0);
+    c = clockText(23, 59, CLOCK_FORMAT_12H);
+    assert(strcmp(c.digits, "11:59") == 0 && strcmp(c.suffix, "pm") == 0);
+    // The 24-hour clock is padded and carries no suffix.
+    c = clockText(0, 0, CLOCK_FORMAT_24H);
+    assert(strcmp(c.digits, "00:00") == 0 && c.suffix[0] == '\0');
+    c = clockText(9, 5, CLOCK_FORMAT_24H);
+    assert(strcmp(c.digits, "09:05") == 0 && c.suffix[0] == '\0');
+    // Only digits and colons go to the 24 pt face.
+    for (uint8_t h = 0; h < 24; ++h) {
+      for (uint8_t f = 0; f < 2; ++f) {
+        const ClockText t = clockText(h, 59, f);
+        for (const char* p = t.digits; *p; ++p) {
+          assert((*p >= '0' && *p <= '9') || *p == ':');
+        }
+      }
+    }
+    formatClock(0, 7, CLOCK_FORMAT_12H, text, sizeof(text));
+    assert(strcmp(text, "12:07 am") == 0);
+    formatClock(13, 5, CLOCK_FORMAT_24H, text, sizeof(text));
+    assert(strcmp(text, "13:05") == 0);
+    formatClock(13, 5, CLOCK_FORMAT_12H, text, sizeof(text), 9);
+    assert(strcmp(text, "1:05:09 pm") == 0);
+    formatClock(0, 0, CLOCK_FORMAT_24H, text, sizeof(text), 0);
+    assert(strcmp(text, "00:00:00") == 0);
+  }
+
+  // Dates in both orders.
+  {
+    char text[24];
+    formatDate(2026, 3, 3, 2, DATE_ORDER_DAY_MONTH, DateStyle::Short, text, sizeof(text));
+    assert(strcmp(text, "3 Mar") == 0);
+    formatDate(2026, 3, 3, 2, DATE_ORDER_MONTH_DAY, DateStyle::Short, text, sizeof(text));
+    assert(strcmp(text, "Mar 3") == 0);
+    formatDate(2026, 9, 30, 3, DATE_ORDER_DAY_MONTH, DateStyle::Weekday, text, sizeof(text));
+    assert(strcmp(text, "Wed 30 Sep") == 0);
+    formatDate(2026, 9, 30, 3, DATE_ORDER_MONTH_DAY, DateStyle::Weekday, text, sizeof(text));
+    assert(strcmp(text, "Wed Sep 30") == 0);
+    formatDate(2026, 12, 28, 1, DATE_ORDER_DAY_MONTH, DateStyle::Long, text, sizeof(text));
+    assert(strcmp(text, "28 Dec 2026") == 0);
+    formatDate(2026, 12, 28, 1, DATE_ORDER_MONTH_DAY, DateStyle::Long, text, sizeof(text));
+    assert(strcmp(text, "Dec 28, 2026") == 0);
+    formatDate(2026, 2, 7, 6, DATE_ORDER_DAY_MONTH, DateStyle::Numeric, text, sizeof(text));
+    assert(strcmp(text, "07/02/2026") == 0);
+    formatDate(2026, 2, 7, 6, DATE_ORDER_MONTH_DAY, DateStyle::Numeric, text, sizeof(text));
+    assert(strcmp(text, "02/07/2026") == 0);
+    // Out-of-range parts write nothing they cannot name rather than reading
+    // past a table.
+    formatDate(2026, 13, 1, 9, DATE_ORDER_DAY_MONTH, DateStyle::Weekday, text, sizeof(text));
+    assert(strcmp(text, " 1 ") == 0);
+  }
+
+  // Week start, and the weekday of a civil day.
+  {
+    assert(weekdayOfCivilDay(0) == 4);  // 1 January 1970, a Thursday
+    assert(weekdayOfCivilDay(civilDayNumber(2026, 12, 28)) == 1);  // a Monday
+    assert(weekdayOfCivilDay(civilDayNumber(2026, 12, 27)) == 0);  // a Sunday
+    assert(weekdayOfCivilDay(-1) == 3);
+    for (uint8_t w = 0; w < 7; ++w) {
+      assert(daysIntoWeek(w, WEEK_START_MONDAY) < 7);
+      assert(daysIntoWeek(w, WEEK_START_SUNDAY) == w);
+    }
+    assert(daysIntoWeek(1, WEEK_START_MONDAY) == 0);
+    assert(daysIntoWeek(0, WEEK_START_MONDAY) == 6);
+    assert(daysIntoWeek(1, WEEK_START_SUNDAY) == 1);
+    // The settings carry through, and a corrupt byte reads as the default.
+    Schema19Settings s = schema19FirstBoot();
+    TimeLocale l = timeLocaleOf(s);
+    assert(l.clockFormat == CLOCK_FORMAT_24H && l.dateOrder == DATE_ORDER_DAY_MONTH &&
+           l.weekStart == WEEK_START_MONDAY);
+    s.clockFormat = CLOCK_FORMAT_12H;
+    s.dateOrder = DATE_ORDER_MONTH_DAY;
+    s.weekStart = WEEK_START_SUNDAY;
+    l = timeLocaleOf(s);
+    assert(l.clockFormat == CLOCK_FORMAT_12H && l.dateOrder == DATE_ORDER_MONTH_DAY &&
+           l.weekStart == WEEK_START_SUNDAY);
+    s.clockFormat = 7;
+    assert(timeLocaleOf(s).clockFormat == CLOCK_FORMAT_24H);
+  }
+
   return 0;
 }

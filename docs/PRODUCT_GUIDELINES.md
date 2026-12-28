@@ -864,6 +864,17 @@ a cube walked away from does not keep a credential on the glass.
   Install it at boot, so a cube restarted offline keeps local time. First-time
   setup preselects the browser's own zone. The table lives in `CoreLogic.h`
   under host test, which holds each entry to the rules its label claims.
+- Write times and dates the owner's way. A 24-hour or 12-hour clock and a
+  day-month or month-day date order are settings, defaulting to 24-hour and
+  day-month, and every surface follows them: the glass, every page, the Help
+  figures and the CSV's two local-time columns. The JSON export, the CSV's
+  timestamps and offsets, the daily summary's dates and the `/live.json`
+  clock keep one fixed form, because scripts read them. One formatter for a
+  time and one for a date, in `CoreLogic.h`, serve every surface.
+- A week starts on Monday or Sunday, a setting defaulting to Monday. It sets
+  the weekly chart's buckets, the dashboard's "This week" and the daily
+  summary's `week_start` column. The streak row's "of last 7 days" is a window
+  ending today rather than a calendar week, so it has no start to move.
 - Without NTP, any browser that opens a page offers its clock. A later browser
   may correct a clock only browsers have set, when it differs by two minutes or
   more; a clock a time server has answered for is never moved by a browser.
@@ -1109,7 +1120,7 @@ the file with a partial copy.
 ### Dashboard Views
 
 - Today
-- This week
+- This week, from the first midnight of the week by the owner's week start
 - Last 30 days
 
 Today lists the day's sessions, not the most recent sessions whenever they
@@ -1190,6 +1201,9 @@ sitting in a row of windowed tiles is read as the window it sits in.
 Provide both CSV and JSON export. The CSV is for the person who will put it
 on an invoice:
 
+- Local times written the owner's way (`28/12/2026 13:05:09` or
+  `12/28/2026 1:05:09 pm`), with the Unix timestamps and offsets beside them
+  unchanged for anything that parses the file.
 - Exact seconds, with minutes and hours to four places, each rounded once from
   the seconds. Rounding for billing is the reader's choice, not the export's.
 - One column to sum: duration columns hold tracked time only, and a session's

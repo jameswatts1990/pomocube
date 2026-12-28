@@ -507,6 +507,20 @@ stack the web surfaces request. Five generated faces, roughly 12 KB of flash:
 | 9 pt bold | eyebrows and pill labels |
 | 9 pt regular | metadata and status |
 
+A 12-hour clock is the one time those two roles meet on a line. The digits stay
+in the 24 pt face and *am* or *pm* is set beside them in the 9 pt bold face, on
+the same baseline, 4 px after the last digit (`T_CLOCK_SUFFIX_GAP`), the pair
+centred as one group. The marker stays out of the 24 pt face because adding
+four letters to that face would cost flash on every glyph for something read
+once a glance and never needing size: the hour is what is read across the desk,
+and whether it is morning is rarely in doubt. Lowercase, without stops, as the
+help page and the CSV write it. The hour is not padded on a 12-hour clock
+(*9:05 am*) and always is on a 24-hour one (*09:05*), so the line narrows by a
+digit at one o'clock and widens again at ten; that is once an hour, not the
+once a second section 9 is about. `scripts/check_layout.py` measures *12:59 pm*
+on every row a clock is drawn. A date in either order uses the same
+characters, so *Wed 30 Sep* and *Wed Sep 30* fit the same rows.
+
 Headers are generated with `scripts/fontconvert.py` and checked with
 `scripts/verify_gfxfont.py`; a generated header is never hand-edited. The eyebrow's
 `letter-spacing:.14em` is applied per character, since GFXfont rendering has no
