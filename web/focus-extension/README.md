@@ -32,7 +32,7 @@ notice when it changes to `asking`, `complete` or `breakOver`, and sets a one-sh
 a running countdown is due to end, so the notice lands with the cube rather than
 a poll later.
 
-The Device page's **Focus link** card gives the link ready to paste. If
+The **Focus link** page (`/focus`, linked from Today and Device) gives the link ready to paste, with a button that tests it. If
 `pomocube.local` will not resolve on a computer, or two cubes share a network,
 use the numeric-address version from the same card.
 
@@ -44,7 +44,7 @@ route, and fine for keeping you off Reddit.
 
 ## Install
 
-1. In the cube's web app, open **Device**, find the **Focus link** card and press **Copy**.
+1. In the cube's web app, open **Focus link** (from Today or Device, or `/focus`) and press **Copy link**.
 2. In Chrome or Edge, go to `chrome://extensions`, turn on **Developer mode**,
    choose **Load unpacked**, and select this `focus-extension` folder.
 3. Open the extension's options (the toolbar icon, or the Extensions menu).

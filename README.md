@@ -101,8 +101,8 @@ together:
   both, with the usual sun and moon marks on the glass and on a switch in the
   browser (light by default; the running timer is dark either way)
 - Life support breaks: four opt-in reminders - stretch, hydration, screen and
-  one of your own - pulsed over a running timer for two and a half seconds and
-  then gone, on intervals of tracked work, touching neither the count nor the
+  one of your own - pulsed over a running timer for ten seconds (adjustable in
+  Settings) and then gone, on intervals of tracked work, touching neither the count nor the
   history
 
 ## Arduino IDE requirements
@@ -896,8 +896,12 @@ current setting.
 ## Life support breaks
 
 Four reminders for the things a focused hour costs. They are notices rather than
-timers: the cube pulses one of them over the running timer for about two and a
-half seconds — a colour, an icon and a name — and hands the glass straight back.
+timers: the cube pulses one of them over the running timer — a colour, an icon
+and a name — for ten seconds by default, then hands the glass straight back. A
+touch clears it early. **Show each reminder for** in Settings sets the length,
+3 to 60 seconds; the cube rounds it to whole 2.4-second pulses so it ends on
+the timer's own ground. Long names step down to two rows before anything is
+shortened.
 
 | Reminder | Default interval | On the glass |
 | --- | --- | --- |
@@ -1374,6 +1378,12 @@ may not turn on a screen its owner never asked for. Unknown or structurally
 incompatible schemas intentionally return to factory defaults and first-time
 setup rather than interpreting unsafe bytes.
 
+Schema 18 appends how long a life-support reminder stands on the glass,
+`lifeSupportShowSeconds`. Schemas 16 and 17 share one layout (17 only moved a
+side colour), read straight in through a frozen `DeviceConfigV16`; the
+migration sets every cube to the new 10-second default, since the old
+2.4-second notice was too short to catch. `validate()` holds it to 3-60.
+
 Schema 15 appends the glass settings (the running timer's level, the switch
 wait, large names and the gentle-start sides). A schema-14 payload is the new
 layout's prefix and is read straight in through a frozen `DeviceConfigV14`;
@@ -1714,6 +1724,12 @@ logged, on the device or in the browser.
   browser prompt, the status line turns green exactly when the page says the
   cube is steady, and no line is clipped by the round bezel.
 - Confirm the text rotation on all four walls after assembly.
+- Open the menu over a running timer, pick the cube up and set it down: the
+  menu should stay, the timer should read paused behind it, and closing the
+  menu on the same side should resume it.
+- Raise each life-support reminder and confirm it stands about ten seconds and
+  that *Screen break* and *Hydration break* draw on two rows, uncut, clear of
+  the icon.
 - Confirm LCD colour order and touch coordinates on the installed Arduino_GFX
   release.
 - Confirm QMI8658 movement thresholds with the finished enclosure's mass.

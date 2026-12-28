@@ -310,11 +310,31 @@ static_assert(offsetof(DeviceConfig, timerLevel) ==
                   offsetof(DeviceConfig, screenOffAfterSeconds) >=
                       sizeof(DeviceConfigV15),
               "schema 16 must only append, so a schema-15 blob is its prefix");
-static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV15),
-              "the current layout must stay distinguishable by size from the "
-              "one before it, since that is how begin() tells them apart");
 static_assert(sizeof(DeviceConfigV15) > sizeof(DeviceConfigV14),
               "every stored layout must have its own size");
+
+// Schema 16, frozen, and schema 17's too: 17 moved a colour and left the
+// layout alone. The schema-18 reminder duration was appended after
+// screenOffAfterSeconds, so a blob of this size is the new layout's prefix.
+// Composed rather than derived, so it stays standard-layout and offsetof is
+// well defined on it.
+struct DeviceConfigV16 {
+  DeviceConfigV15 v15;
+  uint32_t screenOffAfterSeconds;
+};
+static_assert(sizeof(DeviceConfigV16) == 708,
+              "the schema 16 payload is what is stored on existing cubes and "
+              "may not change size");
+static_assert(offsetof(DeviceConfig, screenOffAfterSeconds) ==
+                      offsetof(DeviceConfigV16, screenOffAfterSeconds) &&
+                  offsetof(DeviceConfig, lifeSupportShowSeconds) >=
+                      sizeof(DeviceConfigV16),
+              "schema 18 must only append, so a schema-16 blob is its prefix");
+static_assert(sizeof(DeviceConfigV16) > sizeof(DeviceConfigV15),
+              "every stored layout must have its own size");
+static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV16),
+              "the current layout must stay distinguishable by size from the "
+              "one before it, since that is how begin() tells them apart");
 
 void copyText(char* destination, size_t size, const char* source) {
   if (size == 0) return;
@@ -403,6 +423,7 @@ void applyGlassDefaults(DeviceConfig& config) {
   config.switchWaitSeconds = 0;
   config.largeNames = false;
   config.gentleStartMask = 0;
+  config.lifeSupportShowSeconds = LIFE_SHOW_DEFAULT_SECONDS;
 }
 
 void applyDefaultOrientation(DeviceConfig& config) {
@@ -421,6 +442,7 @@ bool ConfigStore::begin() {
   if (!preferences_.begin("pomocube", false)) return false;
   bool migrated = false;
   setupComplete_ = preferences_.getBool("setupDone", false);
+  focusLinkUsed_ = preferences_.getBool("focusUsed", false);
   calibrationMask_ = preferences_.getUChar("calMask", 0);
   const size_t storedSize = preferences_.getBytesLength("config");
   if (storedSize == sizeof(config_)) {
@@ -544,6 +566,11 @@ bool ConfigStore::begin() {
     memcpy(config_.manualLifeSupportName, old.manualLifeSupportName,
            sizeof(old.manualLifeSupportName));
     memcpy(config_.focusToken, old.focusToken, sizeof(old.focusToken));
+  }
+  else if (storedSize == sizeof(DeviceConfigV16)) {
+    // Schemas 16 and 17 are the current layout's prefix (asserted above), so
+    // their bytes are read straight in; the reminder duration is schema 18's.
+    preferences_.getBytes("config", &config_, sizeof(DeviceConfigV16));
   }
   else if (storedSize == sizeof(DeviceConfigV15)) {
     // Schema 15 is the current layout's prefix (asserted above), so its bytes
@@ -775,6 +802,11 @@ bool ConfigStore::migrate(DeviceConfig& config) {
             sideColourForSchema17(i, config.activities[i].colour);
       }
     }
+    if (next == 18) {
+      // Schema 18 lets a reminder stand longer than one 2.4 s pulse. Every
+      // cube takes the new default: the old length was the complaint.
+      config.lifeSupportShowSeconds = LIFE_SHOW_DEFAULT_SECONDS;
+    }
     config.version = next;
   }
   Serial.printf("[config] migrated schema %lu -> %lu\n",
@@ -897,6 +929,10 @@ void ConfigStore::validate(DeviceConfig& c) {
   c.deepSleepAfterSeconds = constrain(
       c.deepSleepAfterSeconds,
       max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800UL);
+  c.lifeSupportShowSeconds =
+      constrain(c.lifeSupportShowSeconds,
+                static_cast<uint32_t>(LIFE_SHOW_MIN_SECONDS),
+                static_cast<uint32_t>(LIFE_SHOW_MAX_SECONDS));
   c.timezone[sizeof(c.timezone) - 1] = '\0';
   c.wifiSsid[sizeof(c.wifiSsid) - 1] = '\0';
   c.wifiPassword[sizeof(c.wifiPassword) - 1] = '\0';
@@ -991,6 +1027,14 @@ bool ConfigStore::markSetupComplete() {
   if (preferences_.putBool("setupDone", true) == 0) return false;
   setupComplete_ = true;
   return true;
+}
+
+// The flag is set in RAM first and written only on its first transition, so
+// an add-on polling every few seconds costs flash one write in its lifetime.
+void ConfigStore::markFocusLinkUsed() {
+  if (focusLinkUsed_) return;
+  focusLinkUsed_ = true;
+  preferences_.putBool("focusUsed", true);
 }
 
 bool ConfigStore::sideCalibrated(uint8_t side) const {

@@ -121,6 +121,14 @@ def main():
         # part of what the reserve has to cover. Measuring the head alone is how
         # the old reserve came to sit 3 KB under what it was reserving for.
         shell = literal_text(head) + literal_text(nav)
+        # The Settings tab's gear is a file-scope SVG the nav appends, so its
+        # bytes are part of the shell even though they sit outside the function.
+        gear_at = next((i for i, l in enumerate(lines)
+                        if l.startswith("static const char NAV_GEAR[] =")), None)
+        if gear_at is not None:
+            gear_end = next(i for i in range(gear_at, len(lines))
+                            if lines[i].rstrip().endswith(";"))
+            shell += literal_text(lines[gear_at:gear_end + 1])
         reserve = re.search(r"html\.reserve\((\d+)\)", "\n".join(head))
         if not reserve:
             failures.append("pageHead() no longer reserves before assembling")
