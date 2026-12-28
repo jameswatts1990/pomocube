@@ -4162,8 +4162,12 @@ inline void importHistoryObject(ImportPlacement& place, ImportCounts& counts,
                                 const char* object, size_t length,
                                 uint32_t segmentBytes, uint16_t maxIndex,
                                 uint8_t maxJump, Ops& ops) {
+  // Every byte the import writes is measured against the budget, filler
+  // included: a file of markers, or a long run of refused lines, would
+  // otherwise pad the partition to the last block, past the point where the
+  // cube can record or trim at all.
   auto carryOut = [&](const ImportPlacement::Step& step) {
-    if (step.full) {
+    if (step.full || ((step.sealTo || step.pad) && !ops.room())) {
       counts.full = true;
       return false;
     }
@@ -4182,7 +4186,7 @@ inline void importHistoryObject(ImportPlacement& place, ImportCounts& counts,
   auto holdPlace = [&]() {
     if (counts.full) return;
     const uint32_t bytes = static_cast<uint32_t>(length) + 2u;
-    if (!ops.pad(bytes)) {
+    if (!ops.room() || !ops.pad(bytes)) {
       counts.full = true;
       return;
     }

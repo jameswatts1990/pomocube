@@ -187,7 +187,15 @@ struct SimStore {
       }
       const uint32_t pad = padding.beforeGoodLine();
       for (uint32_t i = 0; i < pad; ++i) out += historyFillerChar(pad, i);
-      out += line + "\r\n";
+      const bool last = p >= active.size();
+      if (raw.size() == line.size() + 1 && !last) {
+        out += line + "\n";
+      } else {
+        out += line + "\r\n";
+        if (raw.size() > line.size() + 2) {
+          padding.damaged(static_cast<uint32_t>(raw.size() - line.size() - 2));
+        }
+      }
     }
     active = out;
   }
@@ -339,6 +347,9 @@ ImportCounts importJson(const std::string& json, SimStore& into, bool room = tru
     }
   }
   ops.finish();
+  // HistoryStore::importFinish: nothing accepted, nothing kept - not even the
+  // filler that held the refused lines' places.
+  if (counts.accepted == 0) into.sealed.clear();
   return counts;
 }
 
@@ -1026,6 +1037,47 @@ int main() {
                           "{\"seg\":3,\"offset\":1,\"x\":1}", "{\"seg\":70000,\"offset\":1}"}) {
       assert(!parseHistoryMarker(m, strlen(m), seg, off));
     }
+  }
+
+  // ---- Filler is held to the store's budget too ---------------------------
+  {
+    // A file of nothing but markers and refused lines, onto a store already
+    // at its budget: it stops at once rather than padding the partition full.
+    std::string json = "[{\"seg\":1,\"offset\":0}";
+    for (int i = 2; i < 60; ++i) json += ",{\"seg\":" + std::to_string(i) + ",\"offset\":1300}";
+    for (int i = 0; i < 200; ++i) json += ",{\"v\":5,\"crc\":\"00000000\"}";
+    json += "]";
+    SimStore restored;
+    restored.segmentBytes = 700;
+    const ImportCounts counts = importJson(json, restored, false);
+    assert(counts.full && counts.accepted == 0);
+    assert(restored.sealed.empty());
+    // With room, an import that accepts nothing still leaves the store empty,
+    // so a second attempt with a good file is not refused as "not empty".
+    const ImportCounts none = importJson(json, restored, true);
+    assert(none.accepted == 0 && none.rejected == 200);
+    assert(restored.sealed.empty() && restored.active.empty());
+  }
+
+  // ---- Repair keeps a line that took more than its text and \r\n -----------
+  {
+    SimStore store;
+    store.segmentBytes = 100000;
+    writeMorning(store);
+    // Torn after its \r: the next append's fresh-line guard adds \r\n, so
+    // this line holds its text plus three bytes.
+    const std::string torn = timerPayload(5, 55, 3, "Torn", T0 + 9000, T0 + 9600, 600);
+    store.appendTorn(torn, seal(torn).size() + 1);
+    store.append(timerPayload(5, 55, 4, "After", T0 + 9600, T0 + 9900, 300));
+    const Placed after = findLine(store, "\"After\"");
+    assert(store.amend(kindOf(HistoryRecordKind::Exclude), after));
+    const Totals before = fold(store);
+    assert(before.on(3) == 600 && before.on(4) == 0);
+    // Damage earlier in the file, so repair has to rewrite it.
+    store.active[findLine(store, "\"Break\"").offset + 20] ^= 0x01;
+    store.repair();
+    assert(findLine(store, "\"After\"").offset == after.offset);
+    assert(fold(store).on(4) == 0 && fold(store).on(3) == 600);
   }
 
   // ---- An export from older firmware still imports as it always did -----

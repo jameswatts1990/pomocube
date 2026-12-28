@@ -6544,7 +6544,8 @@ void Connectivity::handleImportDone() {
     // would go stale behind a refresh.
     code += "&n=" + String(result.accepted);
     code += "&bad=" + String(result.rejected + importMalformed_);
-    code += "&orph=" + String(result.unmatched);
+    code += "&orph=";
+    code += String(result.unmatched);
   }
   server_.sendHeader("Location", "/history?imp=" + code);
   server_.send(302);

@@ -1102,8 +1102,10 @@ cube or for the owner. A timer that was left running, or that should not count,
 is corrected by appending an amendment that names it, and the record itself
 stays exactly as it was written:
 
-- *Exclude* takes a timer out of every total, chart, standby figure and export
-  from then on.
+- *Exclude* takes a timer out of every tracked total, chart, standby figure
+  and export from then on. A session's wall time is not amended: it is what the
+  clock showed, pauses included, and the excluded minutes read there as paused
+  or idle - the same rule that lets wall time hold time that was never tracked.
 - *Trim* moves a timer's end earlier, never later: a later end would count time
   the cube never tracked. The tracked minutes after the new end are taken off
   whole. A record holds its total and its two ends, not where its pauses fell,

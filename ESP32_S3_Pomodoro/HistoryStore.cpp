@@ -359,8 +359,9 @@ void HistoryStore::rotateAndTrim() {
     ++at;
   }
   // Amendments whose targets just went name nothing now. Their own lines stay
-  // until their own segment goes; the index lets go of them at once.
-  if (at > 0 && amendmentsReady_) amendments_.dropBefore(list.index[at]);
+  // until their own segment goes. The index is read afresh, so its count of
+  // orphans is right too; a trim is rare enough that one extra pass is nothing.
+  if (at > 0) amendmentsReady_ = false;
 }
 
 bool HistoryStore::validLine(const String& line) {
@@ -456,6 +457,7 @@ void HistoryStore::repair() {
     const uint32_t from = static_cast<uint32_t>(input.position());
     String line = input.readStringUntil('\n');
     const uint32_t raw = static_cast<uint32_t>(input.position()) - from;
+    const bool last = !input.available();
     line.trim();
     if (!validLine(line)) {
       padding.damaged(raw);
@@ -469,7 +471,19 @@ void HistoryStore::repair() {
       ok = output.write(reinterpret_cast<const uint8_t*>(chunk), n) == n;
       done += n;
     }
-    if (ok && output.println(line) != line.length() + 2) ok = false;
+    // Written back in exactly the bytes it held. A good line is not always
+    // its text and \r\n: one torn after its \r took a second \r\n from the
+    // next append's fresh-line guard. The surplus is held as filler before the
+    // next good line, and a line that had only \n keeps only \n.
+    const uint32_t text = static_cast<uint32_t>(line.length());
+    if (ok) {
+      if (raw == text + 1 && !last) {
+        ok = output.print(line) == text && output.print("\n") == 1;
+      } else {
+        ok = output.println(line) == text + 2;
+        if (raw > text + 2) padding.damaged(raw - (text + 2));
+      }
+    }
   }
   output.flush();
   ok = ok && output.getWriteError() == 0;
@@ -717,6 +731,16 @@ HistoryStore::ImportResult HistoryStore::importFinish() {
   // the segment list would still report and every read path would still open.
   if (importPlace_.bytes == 0 && importPlace_.index >= 1) {
     LittleFS.remove(segmentPath(importPlace_.index));
+  }
+  // An import that accepted nothing may still have written filler, holding
+  // the places of the lines it refused. The store was empty when it began, so
+  // every segment goes: left behind, they would make the store read as not
+  // empty and refuse the owner's next attempt with a good file.
+  if (importCounts_.accepted == 0) {
+    const SegmentList written = segments();
+    for (uint8_t i = 0; i < written.count; ++i) {
+      LittleFS.remove(segmentPath(written.index[i]));
+    }
   }
   // The active file is what new work is appended to, and begin() guarantees it
   // exists. An import writes only segments, so it is recreated here rather than
@@ -1570,9 +1594,14 @@ String HistoryStore::recordToCsv(const String& line, const FoldedRecord& record,
   if (start > 0) localOffsetMinutes(static_cast<time_t>(start), installedAtStart);
   const bool endKnown =
       end > 0 && localOffsetMinutes(static_cast<time_t>(end), installedAtEnd);
+  // A trimmed end is not the end the line's tzEnd describes, so its zone is
+  // worked out afresh, the way a version 3 line's is.
   const int32_t endMinutes =
-      recordEndOffset(version, zoned, minutes, tzEnd != NO_ZONE,
-                      static_cast<int32_t>(tzEnd), installedAtStart, installedAtEnd);
+      record.trimmed
+          ? recordEndOffset(3, zoned, minutes, false, 0, installedAtStart, installedAtEnd)
+          : recordEndOffset(version, zoned, minutes, tzEnd != NO_ZONE,
+                            static_cast<int32_t>(tzEnd), installedAtStart,
+                            installedAtEnd);
   if (endKnown) appendWallTime(csv, end, endMinutes);
   csv += ',';
 
