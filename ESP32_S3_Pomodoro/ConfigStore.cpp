@@ -310,8 +310,6 @@ static_assert(offsetof(DeviceConfig, timerLevel) ==
                   offsetof(DeviceConfig, screenOffAfterSeconds) >=
                       sizeof(DeviceConfigV15),
               "schema 16 must only append, so a schema-15 blob is its prefix");
-static_assert(sizeof(DeviceConfigV16) > sizeof(DeviceConfigV15),
-              "every stored layout must have its own size");
 static_assert(sizeof(DeviceConfigV15) > sizeof(DeviceConfigV14),
               "every stored layout must have its own size");
 
@@ -332,6 +330,8 @@ static_assert(offsetof(DeviceConfig, screenOffAfterSeconds) ==
                   offsetof(DeviceConfig, lifeSupportShowSeconds) >=
                       sizeof(DeviceConfigV16),
               "schema 18 must only append, so a schema-16 blob is its prefix");
+static_assert(sizeof(DeviceConfigV16) > sizeof(DeviceConfigV15),
+              "every stored layout must have its own size");
 static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV16),
               "the current layout must stay distinguishable by size from the "
               "one before it, since that is how begin() tells them apart");
@@ -442,6 +442,7 @@ bool ConfigStore::begin() {
   if (!preferences_.begin("pomocube", false)) return false;
   bool migrated = false;
   setupComplete_ = preferences_.getBool("setupDone", false);
+  focusLinkUsed_ = preferences_.getBool("focusUsed", false);
   calibrationMask_ = preferences_.getUChar("calMask", 0);
   const size_t storedSize = preferences_.getBytesLength("config");
   if (storedSize == sizeof(config_)) {
@@ -1026,6 +1027,14 @@ bool ConfigStore::markSetupComplete() {
   if (preferences_.putBool("setupDone", true) == 0) return false;
   setupComplete_ = true;
   return true;
+}
+
+// The flag is set in RAM first and written only on its first transition, so
+// an add-on polling every few seconds costs flash one write in its lifetime.
+void ConfigStore::markFocusLinkUsed() {
+  if (focusLinkUsed_) return;
+  focusLinkUsed_ = true;
+  preferences_.putBool("focusUsed", true);
 }
 
 bool ConfigStore::sideCalibrated(uint8_t side) const {

@@ -1144,27 +1144,28 @@ void Connectivity::handleCaptiveProbe() {
   server_.send(302, "text/plain", "Open Pomo Cube setup");
 }
 
+// The gear is drawn rather than typed. U+2699 has an emoji presentation, and
+// phones took it: a shaded, coloured cog among five flat glyphs. An outline
+// in currentColor cannot be promoted, and takes the tab's ink like the rest.
+// The teeth are one dashed stroke, eight dashes round a 34.6-unit circle.
+static const char NAV_GEAR[] =
+    "<svg viewBox='0 0 16 16' fill='none' stroke='currentColor'>"
+    "<circle cx='8' cy='8' r='5.5' stroke-width='3' stroke-dasharray='2.16 2.16'/>"
+    "<circle cx='8' cy='8' r='4.2' stroke-width='1.5'/>"
+    "<circle cx='8' cy='8' r='1.6' stroke-width='1.5'/></svg>";
+
 String Connectivity::navigation(const String& path) {
   struct Tab {
     const char* href;
     const char* icon;
     const char* label;
   };
-  // The gear is drawn rather than typed. U+2699 has an emoji presentation, and
-  // phones took it: a shaded, coloured cog among five flat glyphs. An outline
-  // in currentColor cannot be promoted, and takes the tab's ink like the rest.
-  // The teeth are one dashed stroke, eight dashes round a 34.6-unit circle.
-  static const char GEAR[] =
-      "<svg viewBox='0 0 16 16' fill='none' stroke='currentColor'>"
-      "<circle cx='8' cy='8' r='5.5' stroke-width='3' stroke-dasharray='2.16 2.16'/>"
-      "<circle cx='8' cy='8' r='4.2' stroke-width='1.5'/>"
-      "<circle cx='8' cy='8' r='1.6' stroke-width='1.5'/></svg>";
   // The arrow carries VS15 for the same reason: U+2197 is emoji-capable too.
   static const Tab TABS[] = {{"/", "&#9675;", "Today"},
                              {"/history", "&#8599;&#xFE0E;", "History"},
                              {"/sides", "&#9635;", "Sides"},
                              {"/status", "&#9679;", "Device"},
-                             {"/config", GEAR, "Settings"},
+                             {"/config", NAV_GEAR, "Settings"},
                              // Last, and a question mark rather than a shape:
                              // the other five name a place in the app and this
                              // one names a question about the cube, so it reads
@@ -1288,10 +1289,10 @@ static const char STYLESHEET[] =
          // app as a column down the middle half of the window. Width goes to
          // the grids, which reflow to more columns; prose keeps its own measure
          // below, so a wide window never means a long line.
-         "main{width:min(100%,1320px);margin:auto;padding:34px 18px 110px}main p:not(.actions):not(.chart-empty){max-width:75ch}main.setup{width:min(100%,860px)}.page-intro{margin-bottom:28px}.page-intro h1{margin-bottom:10px}"
+         "main{width:min(100%,1320px);margin:auto;padding:28px 16px 28px}main p:not(.actions):not(.chart-empty){max-width:75ch}main.setup{width:min(100%,860px)}.page-intro{margin-bottom:28px}.page-intro h1{margin-bottom:10px}"
          ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
          "article,section,form{border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift);padding:20px;margin:12px 0}"
-         ".grid article{margin:0;min-width:0}.grid article b,article> b{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}"
+         ".grid article{margin:0;min-width:0}.grid article>b,article>b{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}"
          "strong{display:block;margin-top:8px;font-size:1.45rem;line-height:1.1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}"
          // ------------------------------------------------------------------
          // The bottom of a card is the card's own padding
@@ -1567,7 +1568,9 @@ static const char STYLESHEET[] =
          ".status-pill{display:inline-flex;padding:4px 8px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:.7rem;font-weight:800;text-transform:capitalize}"
          ".session-list{display:grid;gap:14px}.session-card{margin:0;padding:20px;overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.session-head h3{margin:0;font-size:1.2rem;letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:4px}.session-total{margin:22px 0 0;font-size:2.55rem}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 14px}.session-split div{padding:12px;border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:.67rem;text-transform:uppercase;letter-spacing:.07em}.session-split strong{font-size:1rem}.session-breakdown{border-top:1px solid var(--line);padding-top:8px}.breakdown-row{display:flex;justify-content:space-between;gap:15px;padding:8px 2px}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:10px 0 0;color:var(--muted);font-size:.8rem}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
          ".empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:9px}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
-         "footer{max-width:1320px;margin:auto;padding:0 18px 105px;color:var(--muted);font-size:.75rem}"
+         // The footer alone clears the phone's fixed nav. Main used to as well, so
+         // a phone page ended in two nav-heights of nothing.
+         "footer{max-width:1320px;margin:auto;padding:0 16px 96px;color:var(--muted);font-size:.75rem}"
          // ------------------------------------------------------------------
          // One gap below every box
          // ------------------------------------------------------------------
@@ -1578,6 +1581,24 @@ static const char STYLESHEET[] =
          // on each button that happened to follow one, every such box keeps
          // the same --stack under it, and an action row keeps it above, so a
          // button is spaced from anything it follows.
+         // The card eyebrow is the article's own first <b> - a child, never any
+         // bold inside it. As a descendant rule it caught every <b> in a card's
+         // prose too, and Help printed BALANCED and BATTERY LOW on lines of
+         // their own in the middle of a sentence.
+         // Help's questions: grouped cards of rows, each a native disclosure. Two
+         // columns once there is room, aligned to the top so a group that is
+         // opened does not stretch its neighbour.
+         ".faq-groups{display:grid;gap:12px;margin-bottom:var(--stack)}.faq-group{margin:0;padding:6px 22px 8px}"
+         ".faq-group h3{margin:14px 0 4px;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}"
+         ".faq{border-top:1px solid var(--line)}.faq-group h3+.faq{border-top:0}"
+         ".faq>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;font-weight:750;cursor:pointer;list-style:none}.faq>summary::-webkit-details-marker{display:none}"
+         ".faq>summary:after{content:'+';flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--inset);color:var(--muted);font-weight:800;line-height:1}.faq[open]>summary:after{content:'\\2212'}"
+         ".faq>p{margin:0 0 14px;color:var(--muted);font-size:.9rem;line-height:1.55}"
+         "@media(min-width:960px){.faq-groups{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}"
+         ".help-tabs i svg{width:1em;height:1em}"
+         ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 4px;font-size:1.05rem}.tip-card p{margin:0}"
+         ".secondary{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
+         ".focus-routes ol{margin:10px 0 12px;padding-left:20px}.focus-routes li{margin:0 0 6px}"
          ".empty,.table-wrap,.session-list,.grid,.side-grid,.help-grid,.reminders,.chart-scroll{margin-bottom:var(--stack)}"
          ".actions{margin-top:var(--stack)}.actions:first-child{margin-top:0}"
          // ------------------------------------------------------------------
@@ -1820,7 +1841,6 @@ static const char STYLESHEET[] =
          ".life-item svg{flex:none;width:48px;height:auto}"
          ".life-item b{display:block;color:var(--ink);font-size:.93rem;font-weight:800;letter-spacing:-.02em;text-transform:none}"
          ".life-item span{color:var(--muted);font-size:.78rem}"
-         ".help-facts p{margin:7px 0 0;font-size:.82rem;line-height:1.45}"
          ".help-tabs{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}"
          ".help-tabs li{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--card-line);border-radius:16px;background:var(--surface);font-size:.85rem}"
          ".help-tabs i{flex:none;display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:var(--inset);color:var(--muted);font-size:.88rem;font-style:normal}"
@@ -1837,7 +1857,7 @@ static const char STYLESHEET[] =
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
          "@media(min-width:720px) and (max-width:900px){nav a{padding:8px 9px;gap:5px;font-size:.8rem}}"
-         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;padding:24px 20px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:6px;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:2px;padding:7px 1px;border-radius:15px;font-size:.6rem;letter-spacing:-.01em}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-orb{align-self:start}.session-card{padding:18px}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:left}.chart-card{padding:18px}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.rhythm-card{padding:18px 10px}details.session-card>summary{padding:18px}.session-detail{margin:0 18px;padding:0 0 18px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}}"
+         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;padding:24px 20px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:6px;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:2px;padding:7px 1px;border-radius:15px;font-size:.6rem;letter-spacing:-.01em}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-orb{align-self:start}.session-card{padding:18px}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:left}.chart-card{padding:18px}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.rhythm-card{padding:18px 10px}details.session-card>summary{padding:18px}.session-detail{margin:0 18px;padding:0 0 18px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}article,section,form{padding:16px}.faq-group{padding:4px 16px 6px}.page-intro{margin-bottom:20px}h2{margin:28px 0 12px}}"
     ;
 
 // ---------------------------------------------------------------------------
@@ -2186,7 +2206,7 @@ void Connectivity::handleDashboard() {
   }
   body += "</div>";
   body += "<div class='page-intro'><p class='eyebrow'>Your focus</p>"
-          "<h1>Today, at a glance.</h1><p class='lede'>See where your attention went and what is worth protecting next.</p></div>";
+          "<h1>Today, at a glance.</h1><p class='lede'>Where your focus went today, side by side with your targets.</p></div>";
   body += "<div id='dash-strip'>";
   if (!liveFace) {
     body += "<p class='cal-live' id='live-strip' role='status' aria-live='polite'>" +
@@ -2198,6 +2218,15 @@ void Connectivity::handleDashboard() {
   // done. Below the intro, though - the banner is not the page's subject.
   body += storageBanner();
   body += history_->dashboardHtml(now, localMidnight);
+  // Offered until something has read the focus link once, then gone for good.
+  // The feature is worth having and nothing on the cube points to it, so the
+  // one page every owner opens carries the way in.
+  if (!config_->focusLinkUsed()) {
+    body += "<section class='tip-card'><div><h2>Quiet distractions while you work</h2>"
+            "<p class='muted'>Your browser or phone can set distracting sites aside "
+            "whenever a work timer runs.</p></div>"
+            "<a class='button' href='/focus'>Set up the focus link &rarr;</a></section>";
+  }
   if (now > 0) {
     // Disabled sides are skipped rather than drawn at nought. A side the owner
     // switched off can never accrue a minute, so its bar was a target that
@@ -3133,8 +3162,8 @@ void Connectivity::handleSetupComplete() {
 void Connectivity::handleStatus() {
   if (!authenticated()) return requireLogin();
   String body = "<main><div class='page-intro'><p class='eyebrow'>Device health</p>"
-                "<h1>Cube status.</h1><p class='lede'>Connectivity, sensors, power, and time, "
-                "and the network, PIN and links that belong to the cube itself.</p></div>";
+                "<h1>Cube status.</h1><p class='lede'>Wi-Fi, sensors, power and time, "
+                "with the PIN and automation.</p></div>";
   // The button used to redirect to an unchanged page. On an unsynced or offline
   // cube nothing on the page moves, so it read as dead.
   const String sync = server_.arg("sync");
@@ -3377,47 +3406,14 @@ void Connectivity::handleStatus() {
           "setup password replaces it; a new PIN alone does not.</p><label>Control token<input readonly value='";
   body += htmlEscape(c.controlToken);
   body += "'></label></section>";
-  // The read-only focus link. Its own section rather than a line under Security:
-  // it is a feature an owner reaches for, not a danger to confirm past, even
-  // though the token it carries is a credential and is regenerated with the rest.
-  const String focusToken = htmlEscape(c.focusToken);
-  const String focusMdnsUrl = "http://" + hostname_ +
-                              ".local/focus.json?token=" + focusToken;
+  // The focus link has its own page now (/focus). It sat here, halfway down a
+  // page of network diagnostics, and owners did not find it; what stays is
+  // the way there.
   body += "<section id='focus-link'><h2>Focus link</h2>"
-          "<p class='muted'>A read-only address that reports only whether the cube is "
-          "working right now, and on what. Point a browser add-on or a phone shortcut at "
-          "it and they can mute distractions while a timer runs, then let them back in when "
-          "it ends. The link carries a token: anyone who has it can read your focus state, "
-          "so keep it as you would the PIN. It exposes nothing else - no history, settings, "
-          "or Wi-Fi.</p>"
-          "<label>Link<input id='focus-url' readonly value='" + focusMdnsUrl +
-          "'></label>"
-          "<button type='button' id='focus-copy'>Copy</button>";
-  if (wifiConnected()) {
-    // Offered because a .local name does not resolve on every phone - Android in
-    // particular - and the numeric address is the route that always works. It
-    // moves with the router's lease, so it is shown as today's value, not promised.
-    body += "<p class='muted'>If <b>" + hostname_ +
-            ".local</b> will not resolve on a device (some phones will not), use the cube's "
-            "current address instead: <b>http://" + htmlEscape(stationIp()) +
-            "/focus.json?token=" + focusToken + "</b>. It can change if the router "
-            "reassigns it.</p>";
-  }
-  body += "<p class='muted'>Regenerating the PIN and setup password below also replaces "
-          "this link, so anything reading it will need the new one. A new PIN alone keeps it.</p>"
-          "<script>(function(){"
-          "var btn=document.getElementById('focus-copy');"
-          "var url=document.getElementById('focus-url');"
-          "if(!btn||!url)return;"
-          "url.addEventListener('focus',function(){url.select();});"
-          "btn.addEventListener('click',function(){"
-          "url.focus();url.select();var ok=false;"
-          "try{ok=document.execCommand('copy');}catch(e){ok=false;}"
-          "if(navigator.clipboard&&navigator.clipboard.writeText){"
-          "navigator.clipboard.writeText(url.value).then(function(){},function(){});}"
-          "btn.textContent=ok?'Copied':'Press Ctrl+C';"
-          "setTimeout(function(){btn.textContent='Copy';},2000);});"
-          "})();</script></section>";
+          "<p class='muted'>Lets a browser add-on or phone shortcut quiet "
+          "distractions while you work.</p>"
+          "<p class='actions'><a class='button' href='/focus'>Set up the focus link "
+          "&rarr;</a></p></section>";
   body += "<section id='security'><h2>Security</h2>";
   if (saved == "nochange") {
     body += "<p class='error' role='alert'>" + saveNotice(saved) + "</p>";
@@ -3696,7 +3692,7 @@ void Connectivity::handleConfig() {
   if (!authenticated()) return requireLogin();
   const DeviceConfig& c = config_->data();
   String body = "<main><div class='page-intro'><p class='eyebrow'>Settings</p>"
-                "<h1>How the cube behaves.</h1><p class='lede'>Your focus rhythm, the reminders it raises, and how the glass looks between sessions.</p></div>";
+                "<h1>How the cube behaves.</h1><p class='lede'>Rhythm, reminders, screen and appearance. Sides are on <a href='/sides'>Sides</a>; Wi-Fi and the PIN on <a href='/status'>Device</a>.</p></div>";
   // Saving used to redirect here with nothing to show for it, so a form that
   // reached the cube and a form that did not looked identical.
   const String saved = server_.arg("saved");
@@ -3710,14 +3706,12 @@ void Connectivity::handleConfig() {
     body += "<p class='cal-live ready' role='status'>" + saveNotice(saved) +
             "</p>";
   }
-  body += "<p class='muted'>Naming the sides, their colours, targets and break presets, and orientation calibration all live on the <a href='/sides'>Sides</a> page. Wi-Fi, the PIN and the focus link are on the <a href='/status'>Device</a> page.</p>";
   body += "<form method='post' action='/save'>";
 
   // -------------------------------------------------------------------------
   // Focus rhythm
   // -------------------------------------------------------------------------
-  body += "<section><h2>Focus rhythm</h2>"
-          "<p class='muted'>What the cube does around a timer rather than during one.</p>";
+  body += "<section><h2>Focus rhythm</h2>";
   static const uint16_t RESUME_VALUES[] = {60, 120, 300, 600, 1800};
   static const char* const RESUME_NAMES[] = {"1 minute", "2 minutes",
                                              "5 minutes", "10 minutes",
@@ -3725,21 +3719,20 @@ void Connectivity::handleConfig() {
   body += durationSelect("Pick a paused timer back up within", "resume",
                          c.resumeWindowSeconds, RESUME_VALUES, RESUME_NAMES, 5,
                          "seconds");
-  body += "<p class='muted'>Set the cube down on the same side inside this window and the paused timer carries on; past it the cube asks whether to close it and start fresh. Turning it to a different side always asks, whatever this is set to.</p>";
+  body += "<p class='muted'>Set down on the same side within this, the timer carries on. Later, or on another side, the cube asks first.</p>";
   static const uint16_t IDLE_VALUES[] = {15, 30, 60, 120, 480};
   static const char* const IDLE_NAMES[] = {"15 minutes", "30 minutes", "1 hour",
                                            "2 hours", "8 hours"};
   body += durationSelect("End an inactive session after", "sessionTimeout",
                          c.sessionInactivityMinutes, IDLE_VALUES, IDLE_NAMES, 5,
                          "minutes");
-  body += "<p class='muted'>This clock runs only while no timer is active, such as after pausing or completing one. Active work and break timers never auto-end.</p>";
+  body += "<p class='muted'>Counts only while no timer is running. A running timer never ends on its own.</p>";
 
   body += "<label><input type='checkbox' name='turnStarts'";
   if (c.turnStartsSession) body += " checked";
   body += "> Turning the cube starts a session</label>"
-          "<p class='muted'>From the standby clock, turn the cube onto an activity side "
-          "and the session starts by itself, without pressing Start. A side turned "
-          "past on the way to another is discarded in the usual few seconds.</p>";
+          "<p class='muted'>From the standby clock, no need to press Start. A side "
+          "turned past on the way to another is ignored.</p>";
   static const uint16_t CYCLE_VALUES[] = {0, 2, 3, 4, 5, 6};
   static const char* const CYCLE_NAMES[] = {"Never", "Every 2 Pomodoros",
                                             "Every 3 Pomodoros", "Every 4 Pomodoros",
@@ -3749,10 +3742,8 @@ void Connectivity::handleConfig() {
   body += "<label>Long break length (minutes)<input name='longMinutes' type='number' min='5' max='60' step='1' value='";
   body += String(c.longBreakMinutes);
   body += "'></label>"
-          "<p class='muted'>On the Nth Pomodoro of a session the completion face offers "
-          "<b>Long break</b> in place of the usual one. The dots above it count the cycle. "
-          "Turned to the break side instead, the cube puts the long break first among its "
-          "choices; any break that long settles the cycle.</p>";
+          "<p class='muted'>On that Pomodoro the finished face offers <b>Long break</b>; "
+          "dots on the glass count the cycle.</p>";
   static const uint16_t SWITCH_VALUES[] = {0, 10, 30, SWITCH_WAIT_NEVER};
   static const char* const SWITCH_NAMES[] = {"After the usual few seconds",
                                              "After 10 seconds", "After 30 seconds",
@@ -3760,25 +3751,22 @@ void Connectivity::handleConfig() {
   body += durationSelect("When a paused timer is set down on another side, switch",
                          "switchWait", c.switchWaitSeconds, SWITCH_VALUES,
                          SWITCH_NAMES, 4, "seconds");
-  body += "<p class='muted'>The glass counts the switch down with <b>Keep</b> beside it. "
-          "A longer wait, or none at all, gives time to read the glass and reach it.</p>";
+  body += "<p class='muted'>The glass counts down with <b>Keep</b> beside it.</p>";
   static const uint16_t GUARD_VALUES[] = {0, 30, 60, 90, 120, 240};
   static const char* const GUARD_NAMES[] = {"Never", "30 minutes", "1 hour",
                                             "90 minutes", "2 hours", "4 hours"};
   body += durationSelect("Ask whether an open timer is still in use after", "idleGuard",
                          c.idleGuardMinutes, GUARD_VALUES, GUARD_NAMES, 6, "minutes");
-  body += "<p class='muted'>For timers with no end. If nobody has touched or moved the "
-          "cube for this long, it asks <b>Still on</b> the activity and says when you were "
-          "last seen. <b>End</b>, or ten minutes without an answer, saves the timer as it "
-          "stood at that moment and closes the session, so an evening away is not counted "
-          "as work. <b>Yes</b> keeps all of it.</p>";
+  body += "<p class='muted'>For timers with no end, after no touch or movement. "
+          "<b>Yes</b> keeps it all; <b>End</b>, or no answer in ten minutes, saves it "
+          "as it stood when you were last seen.</p>";
   static const uint16_t HYPER_VALUES[] = {0, 60, 90, 120, 180};
   static const char* const HYPER_NAMES[] = {"Never", "1 hour", "90 minutes",
                                             "2 hours", "3 hours"};
   body += durationSelect("Suggest stepping away after one unbroken timer of", "hyperfocus",
                          c.hyperfocusMinutes, HYPER_VALUES, HYPER_NAMES, 5, "minutes");
-  body += "<p class='muted'>Once per timer, a <b>Step away?</b> notice over an open timer "
-          "that has run this long without a pause. It works even with reminders off.</p>";
+  body += "<p class='muted'>Once per timer, for timers with no end. Works with "
+          "reminders off.</p>";
 
   // The two obscurest controls the page ever carried - one of them labelled in
   // milliseconds - are a named pair now, and only the name is at this level.
@@ -3796,9 +3784,9 @@ void Connectivity::handleConfig() {
               ? "<details class='advanced' open><summary>Advanced</summary>"
               : "<details class='advanced'><summary>Advanced</summary>";
   body += "<label>Wait before a new side starts timing (seconds)<input name='provisional' type='number' min='2' max='60' step='1' value='" + String(c.provisionalSeconds) + "'></label>";
-  body += "<p class='muted'>2 to 60. The grace period after the cube lands, so turning it past a face on the way to another does not start that face's timer.</p>";
+  body += "<p class='muted'>2 to 60. So a face turned past does not start.</p>";
   body += "<label>Hold still this long before a side counts as chosen (ms)<input name='stable' type='number' min='300' max='5000' step='50' value='" + String(c.stableOrientationMs) + "'></label>";
-  body += "<p class='muted'>300 to 5000. Raise it if a knock to the desk changes sides; lower it if the cube feels slow to notice a turn.</p>";
+  body += "<p class='muted'>300 to 5000. Raise it if a knock changes sides; lower it if turns feel slow.</p>";
   body += "</details></section>";
 
   // -------------------------------------------------------------------------
@@ -3826,25 +3814,14 @@ void Connectivity::handleConfig() {
   // quoting the load it had just replaced.
   tail += choiceGroup("Screen and battery", "power", power, powerOptions,
                       POWER_PRESET_COUNT,
-                      "Sets the brightness levels, the dim delays and when the "
-                      "screen switches off together, because they are spent "
-                      "together: a brighter glass held for longer costs twice "
-                      "over.");
-  // Built with += throughout: see sendPage() and CLAUDE.md on operator+.
-  tail += "<p class='muted'>With nothing running, the clock dims after a couple of "
-          "minutes and the screen switches off a few minutes after that. A touch, "
-          "picking the cube up or turning it to another side brings it back; the "
-          "cube stays on the network the whole time.</p>";
+                      "Sets brightness, dimming and screen-off together. A "
+                      "touch, a lift or a turn wakes the glass; the cube stays "
+                      "on the network.");
   tail += "<label><input type='checkbox' name='deepSleep'";
   if (c.deepSleepEnabled) tail += " checked";
   tail += "> Enable experimental touch-wake deep sleep</label>"
-          "<p class='muted'>Left out of the choices above on purpose: it is the only "
-          "one that takes the cube off the network. While asleep this dashboard, "
-          "http://";
-  tail += hostname_;
-  tail += ".local/ and its IP all stop responding "
-          "until someone taps the screen. Reading the dashboard counts as activity and "
-          "defers sleep.</p>";
+          "<p class='muted'>Takes the cube off the network: this app stops "
+          "answering until someone taps the glass.</p>";
   static const uint16_t LEVEL_VALUES[] = {TIMER_LEVEL_DIM, TIMER_LEVEL_QUARTER,
                                           TIMER_LEVEL_HALF, TIMER_LEVEL_FULL};
   static const char* const LEVEL_NAMES[] = {"Dims to the timer level below",
@@ -3852,14 +3829,11 @@ void Connectivity::handleConfig() {
                                             "Stays at full brightness"};
   tail += durationSelect("A running timer, once untouched", "timerLevel",
                          c.timerLevel, LEVEL_VALUES, LEVEL_NAMES, 4, "");
-  tail += "<p class='muted'>A quarter and half are of the active brightness, and never "
-          "darker than the timer level. For a cube read from across a room; the "
-          "brighter levels cost battery.</p>";
+  tail += "<p class='muted'>Of the active brightness. Brighter costs battery.</p>";
   tail += "<label><input type='checkbox' name='largeNames'";
   if (c.largeNames) tail += " checked";
   tail += "> Large activity names on the running timer</label>"
-          "<p class='muted'>Sets the name above the time in the larger face, in its own "
-          "case, rather than in small capitals. A long name is shortened to fit.</p>";
+          "<p class='muted'>In the larger face rather than small capitals.</p>";
   tail += power == PRESET_CUSTOM
               ? "<details class='advanced' open><summary>Advanced</summary>"
               : "<details class='advanced'><summary>Advanced</summary>";
@@ -3880,23 +3854,22 @@ void Connectivity::handleConfig() {
   };
   numberField("Active brightness (10-255)", "activeBrightness", 10, 255,
               c.activeBrightness);
-  tail += "<p class='muted'>The level whenever anyone is looking at the glass. The two below dim from it, and neither may exceed it.</p>";
+  tail += "<p class='muted'>While in use. The two below never exceed it.</p>";
   numberField("Standby brightness (1-50)", "standbyBrightness", 1, 50,
               c.standbyBrightness);
-  tail += "<p class='muted'>The clock-only screen, once the cube has been left alone for the dim delay below.</p>";
+  tail += "<p class='muted'>The idle clock, once dimmed.</p>";
   numberField("Timer brightness (1-50)", "timerBrightness", 1, 50,
               c.timerBrightness);
-  tail += "<p class='muted'>A running timer once it has been untouched, and a paused timer or a finished one left waiting. Set by what can be read across a desk rather than by what draws least: on this panel a darker picture costs the same to draw, so the saving is in the backlight alone.</p>";
+  tail += "<p class='muted'>A timer left untouched, running, paused or finished.</p>";
   numberField("Dim the timer after (seconds)", "timerDimAfter", 15, 900,
               c.timerDimAfterSeconds);
-  tail += "<p class='muted'>15 to 900. A timer that dimmed the instant it started would look like a cube that had crashed on being set going.</p>";
+  tail += "<p class='muted'>15 to 900.</p>";
   numberField("Dim after (seconds)", "dimAfter", 60, 86400, c.dimAfterSeconds);
-  tail += "<p class='muted'>The clock and a paused timer, once untouched. 60 to 86400 - one minute to a day.</p>";
+  tail += "<p class='muted'>The idle clock. 60 to 86400.</p>";
   numberField("Switch the screen off after (seconds)", "screenOffAfter", 0,
               86400, c.screenOffAfterSeconds);
-  tail += "<p class='muted'>0 keeps the screen on at the dim level. Otherwise no sooner "
-          "than <b>Dim after</b>, and raised to match it when set below. A running "
-          "timer never switches off, and a finished one waits at least half an hour.</p>";
+  tail += "<p class='muted'>0 never. Never sooner than <b>Dim after</b>; a running "
+          "timer never switches off.</p>";
   numberField("Deep sleep after (seconds)", "sleepAfter",
               max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800,
               c.deepSleepAfterSeconds);
@@ -3904,9 +3877,8 @@ void Connectivity::handleConfig() {
   // were in the SAME submission, so a lowered value silently became one of
   // them. Stating the rule, and pinning min to the stored delays, makes the
   // clamp visible.
-  tail += "<p class='muted'>The screen switches off before the cube sleeps, so this is "
-          "raised to match the later of <b>Dim after</b> and the off delay whenever it "
-          "is set below them. Maximum 604800 - seven days.</p>";
+  tail += "<p class='muted'>Never sooner than the screen goes off. Up to 604800 "
+          "(seven days).</p>";
   tail += "</details></section>";
 
   // -------------------------------------------------------------------------
@@ -3951,12 +3923,11 @@ void Connectivity::handleConfig() {
           "<span class='ap-track' aria-hidden='true'><span class='ap-knob'>" +
           sunMark + moonMark +
           "</span></span><span>Dark appearance</span></label>"
-          "<p class='muted'>Paints the cube's calm screens and this dashboard on a "
-          "dark ground with light text. A running timer is already dark and does not "
-          "change, and the four side colours keep their own values on both grounds.</p>";
+          "<p class='muted'>For the cube's calm screens and this app. A running timer "
+          "is always dark.</p>";
   tail += timezoneField("Time zone", c.timezone) + "</section>";
 
-  tail += "<button>Save configuration</button></form>";
+  tail += "<button>Save settings</button></form>";
   tail += "</main>";
   sendSplitPage(200, "Settings", body, tail);
 }
@@ -3971,13 +3942,10 @@ String Connectivity::lifeSupportPanel() const {
   // owner recognises the face when it arrives rather than wondering what the
   // orange screen was.
   static const char* WHAT[LIFE_SUPPORT_KINDS] = {
-      "Stand up and open out. The cube shows a figure with its arms up, on "
-      "orange.",
-      "Drink some water. A drop, on blue.",
-      "Look away from the screen - twenty seconds at something twenty feet "
-      "off. An eye, on jade.",
-      "Whatever you want to be reminded of, in your own words and your own "
-      "colour. A bell, on the colour you pick."};
+      "Stand up and stretch.",
+      "Drink some water.",
+      "Look twenty feet away for twenty seconds.",
+      "Your own words, in your own colour."};
 
   String out =
       "<section><h2>Life support breaks</h2>"
@@ -4015,9 +3983,8 @@ String Connectivity::lifeSupportPanel() const {
   }
   out += choiceGroup("How often the three below arrive", "cadence", cadence,
                      cadenceOptions, REMINDER_CADENCE_COUNT,
-                     "Sets the stretch, water and screen intervals together. "
-                     "Each still has its own switch, and your own reminder "
-                     "keeps whatever interval you gave it.");
+                     "Sets the three intervals together. Your own reminder "
+                     "keeps its own.");
   out += "<div class='side-grid'>";
 
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
@@ -4055,29 +4022,22 @@ String Connectivity::lifeSupportPanel() const {
            String(c.lifeSupport[i].intervalMinutes) + "'></label>";
     if (manual) {
       out += "<p class='muted'>0 to " + String(LIFE_SUPPORT_MAX_MINUTES) +
-             ". This one ships with no interval, because only you know what it "
-             "is for - and at 0 it stays quiet however it is ticked.</p>";
+             ". At 0 it stays quiet.</p>";
       out += "<details class='advanced'><summary>Advanced</summary>";
       out += "<label>Name<input maxlength='" +
              String(LIFE_SUPPORT_NAME_SIZE - 1) + "' name='manualName'" + aria +
              "name' value='" + htmlEscape(c.manualLifeSupportName) +
              "'></label>"
              "<p class='muted'>Up to " +
-             String(LIFE_SUPPORT_NAME_SIZE - 1) +
-             " characters, since the name is the whole of the message and has "
-             "one row of a circle to sit on.</p>";
+             String(LIFE_SUPPORT_NAME_SIZE - 1) + " characters.</p>";
       out += "<label>Colour<input type='color' name='manualColour'" + aria +
              "colour' value='" + colourHex(c.manualLifeSupportColour) +
              "'></label>"
-             "<p class='muted'>The icon and the name are drawn in paper over "
-             "this, so a pale colour is darkened until they can be read on it - "
-             "and the swatch above shows the colour the cube will actually "
-             "pulse in, not the one that was picked.</p>";
+             "<p class='muted'>A pale colour is darkened so the name stays "
+             "readable; the swatch shows the result.</p>";
       out += "</details>";
     } else {
-      out += "<p class='muted'>1 to " + String(LIFE_SUPPORT_MAX_MINUTES) +
-             ". The colour and the mark are the product's, so every cube shows "
-             "this reminder the same way.</p>";
+      out += "<p class='muted'>1 to " + String(LIFE_SUPPORT_MAX_MINUTES) + ".</p>";
       out += "</details>";
     }
     out += "</section>";
@@ -4690,7 +4650,7 @@ void Connectivity::handleHistory() {
   const bool monthly = server_.arg("span") == "month";
   const time_t now = timeValid() ? time(nullptr) : 0;
   String body = "<main><div class='page-intro'><p class='eyebrow'>Your record</p>"
-                "<h1>Focus history.</h1><p class='lede'>A local timeline of the work, pauses, and completed timers that shaped your days.</p></div>";
+                "<h1>Focus history.</h1><p class='lede'>Every session, by day and by activity, with exports.</p></div>";
   String notice = historyNotice(del);
   if (notice.length() == 0) {
     notice = importNotice(server_.arg("imp"),
@@ -5951,45 +5911,36 @@ void Connectivity::handleHelp() {
   // heap is not free - the same reason page() reserves for the stylesheet.
   body.reserve(26624);
   body = "<main><div class='page-intro'><p class='eyebrow'>How it works</p>"
-         "<h1>The cube, end to end.</h1><p class='lede'>Every face, every "
-         "gesture, and every screen it can put in front of you.</p></div>";
+         "<h1>The cube, end to end.</h1><p class='lede'>Its sides, its gestures "
+         "and every screen it shows.</p></div>";
   body += helpSprite();
   body += helpCube();
 
   // ----------------------------------------------------------------- gestures
-  body += "<h2>Gestures</h2><p class='muted' style='margin:0 0 2px'>A tap "
-          "acts when your finger lifts, everywhere, so a hold or a swipe never "
-          "presses anything on its way. The two swipes up and down the glass "
-          "are offered wherever a timer is running or paused; the drag across "
-          "and the double tap wherever the face can be shown. A swipe that "
-          "means nothing on a screen does nothing there - it is never taken "
-          "for a tap. A running timer takes turns teaching the two swipes "
-          "until you have used them once.</p>";
+  body += "<h2>Gestures</h2><p class='muted'>A tap acts when your finger "
+          "lifts, so a hold or a swipe never presses anything on the way. A "
+          "swipe that means nothing on a screen does nothing.</p>";
   body += "<div class='help-grid'>";
 
   body += helpGesture(
       "Tap", "Start a session",
-      "The one button on the clock face, below the time. It asks "
-      "<b>Ready to start?</b> Confirm, and whichever numbered face is on the "
-      "desk begins timing. A tap anywhere else on standby does nothing, so the "
-      "hold below is never a press by accident.",
+      "The button below the time asks <b>Ready to start?</b> Confirm, and the "
+      "face on the desk begins timing. A tap elsewhere on standby does nothing.",
       "Clock standby",
       gGlass() + gStandby() + gRipple(130, 181) + gHand(130, 181));
 
   body += helpGesture(
       "Tap", "Pause the timer",
-      "A tap holds it. The paused screen keeps the activity name, the figure "
-      "frozen where it stopped, and the ring at the point it reached. A tap "
-      "anywhere off its buttons resumes.",
+      "The figure and ring freeze where they stopped. Tap anywhere off the "
+      "buttons to resume.",
       "Any running timer",
       gGlass() + gRing(accent) + gRipple() + gHand(G_CX, G_CY));
 
   body += helpGesture(
       "Hold", "Open the menu",
-      "A long press, anywhere, on any screen - about two thirds of a second. "
-      "End session, brightness, appearance, life support, status, sleep, PIN. "
-      "Hold again, or tap <b>Close</b>, to leave; holding never presses the "
-      "entry in the middle.",
+      "About two thirds of a second, anywhere. End session, brightness, "
+      "appearance, life support, status, sleep, PIN. Hold again or tap "
+      "<b>Close</b> to leave. Moving the cube does not close it.",
       "",
       gGlass() + gStandby() + gHold() +
           "<circle cx='130' cy='118' r='28' fill='none' stroke='#dfff72'"
@@ -5998,16 +5949,16 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Swipe down", "Look at the clock",
-      "From the top quarter. Standby appears with a chip carrying the timer's "
-      "digits. Nothing stops and nothing is re-timed; tap to go back.",
+      "From the top quarter. The clock appears with the timer's digits in a "
+      "chip; nothing stops. Tap to go back.",
       "Running and paused timers",
       gGlass() + gRing(accent) + gBand(G_TOP, G_BAND, false, true) +
           gTrail(178, 46, 198) + gHand(104, 42));
 
   body += helpGesture(
       "Swipe up", "End the session",
-      "From the bottom quarter. It asks rather than ends, and says what ending "
-      "would write to history. The timer runs on behind the question.",
+      "From the bottom quarter. It asks first and says what would be saved; "
+      "the timer runs on behind the question.",
       "Running and paused timers",
       gGlass() + gRing(accent) +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
@@ -6015,12 +5966,9 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Drag across", "Turn to the face",
-      "Either direction, anywhere across the middle - or double tap. The ring "
-      "and the name hold still; the countdown becomes two eyes, a mouth, and "
-      "the time put in. On these screens a single tap waits a quarter of a "
-      "second in case a second one follows. "
-      "Standby has the face too, uncoloured and with nothing being timed - and "
-      "since it draws no button, a tap there hands the clock back.",
+      "Across the middle either way, or double tap. The countdown becomes two "
+      "eyes, a mouth and the time put in. Standby has a face too; tap to get "
+      "the clock back.",
       "Running timers and standby",
       gGlass() + gRing(accent) +
           gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +
@@ -6028,21 +5976,18 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Turn it over", "Choose an activity",
-      "Rest a numbered face on the desk and leave it still for " + settle +
-          ". Lift the cube and the timer pauses - time in the air is never "
-          "counted - and put it back within " + resume + " to carry on. Set "
-          "it on a different face and it switches after " + settle +
-          ", unless you press Keep. A finished timer or break simply starts "
-          "the face you turn to.",
+      "Rest a numbered face on the desk for " + settle +
+          ". Lift the cube and the timer pauses; put it back within " + resume +
+          " to carry on. A different face switches after " + settle +
+          " unless you press Keep.",
       "Any time in a session",
       gTurn(sideAccent(1), sideAccent(2), sideAccent(3), sideAccent(4)));
 
   body += "</div>";
 
   // ------------------------------------------------------------------ screens
-  body += "<h2>The screens</h2><p class='muted' style='margin:0 0 2px'>Drawn "
-          "here as the cube draws them, in the appearance it is set to and with "
-          "your own side colours on them.</p>";
+  body += "<h2>The screens</h2><p class='muted'>As the cube draws them, in "
+          "your appearance and side colours.</p>";
   body += helpScreens();
 
   // ------------------------------------------------------------- worth knowing
@@ -6053,347 +5998,267 @@ void Connectivity::handleHelp() {
   // The second half, for the same reason /config has one - this was the other
   // page that arrived as a bare footer timestamp. See sendSplitPage().
   String tail;
-  tail += "<h2>Worth knowing</h2><div class='grid help-facts'>"
-          "<article><b>Sessions</b><strong>One session, many timers</strong>"
-          "<p class='muted'>Start once. Work timers, Pomodoros and breaks all "
-          "sit inside it until you end it.</p></article>"
-          "<article><b>What counts</b><strong>Only tracked time</strong>"
-          "<p class='muted'>Movement, pauses and time spent at a prompt accrue "
-          "to nothing. A session's wall time may carry them; your totals never "
-          "do.</p></article>"
-          "<article><b>Two kinds of side</b><strong>Pomodoro, or timer</strong>"
-          "<p class='muted'>A Pomodoro counts down from its work minutes, "
-          "fills its ring and then offers a break. A timer counts up with no "
-          "target and no break; a dot circles the rim once a minute.</p></article>"
-          "<article><b>Colours</b><strong>A break is always mint</strong>"
-          "<p class='muted'>Each side wears its own colour, set on <a "
-          "href='/sides'>Sides</a>, on the cube and here alike. No side ships "
-          "in mint, so a break never looks like work; if you choose mint for "
-          "one, the charts still hatch the break.</p></article>"
-          "";
-  // Power, piece by piece with +=: this article is built from the owner's own
-  // numbers, and a chain of String operator+ that fails to allocate empties
-  // the whole temporary rather than truncating it (CLAUDE.md).
+  tail.reserve(9000);
+  // A question per row, the answer one tap down. These were eleven, then six,
+  // then nine cards of equal height in three grids, and the longest answer set
+  // the height of its whole row: the page was mostly gaps, and an owner looking
+  // for one fact had to read headlines written as slogans to find it. Native
+  // <details>, so it needs no script, keeps its keyboard and screen-reader
+  // behaviour, and still opens to a link with the matching id.
+  auto faq = [&tail](const char* id, const String& question) {
+    tail += "<details class='faq'";
+    if (id && *id) {
+      tail += " id='";
+      tail += id;
+      tail += "'";
+    }
+    tail += "><summary>";
+    tail += question;
+    tail += "</summary><p>";
+  };
+  auto faqEnd = [&tail]() { tail += "</p></details>"; };
+  auto onOff = [](bool on) { return String(on ? " - on" : " - off"); };
+
+  tail += "<h2>Worth knowing</h2><div class='faq-groups'>";
+
+  // ------------------------------------------------------------ timing
+  tail += "<section class='faq-group'><h3>Sessions and timers</h3>";
+  faq("", "How do sessions and timers fit together?");
+  tail += "Start a session once. Pomodoros, timers and breaks all sit inside it "
+          "until you end it.";
+  faqEnd();
+  faq("", "What counts towards my totals?");
+  tail += "Only tracked time. Moving the cube, pauses and time spent at a prompt "
+          "count for nothing. A session's wall time may include them; your totals "
+          "never do.";
+  faqEnd();
+  faq("", "What is the difference between a Pomodoro and a timer?");
+  tail += "A Pomodoro counts down its work minutes, fills its ring and offers a "
+          "break. A timer counts up with no target and no break; a dot circles the "
+          "rim once a minute.";
+  faqEnd();
+  faq("", "Why is a break always mint?");
+  tail += "So a break never looks like work. No side ships in mint, and if you "
+          "choose it for one on <a href='/sides'>Sides</a>, the charts still hatch "
+          "the break.";
+  faqEnd();
+  faq("", "What happens when a timer finishes?");
+  tail += "The glass flashes three times, then breathes for two minutes. If nobody "
+          "answers, it rests and flashes once a minute.";
+  faqEnd();
+  {
+    String q = "Turn to start";
+    q += onOff(c.turnStartsSession);
+    faq("", q);
+  }
+  tail += "From the standby clock, turning the cube onto an activity side starts a "
+          "session. The side it was already resting on does not count, and the "
+          "break side starts nothing.";
+  faqEnd();
+  {
+    String q = "Long breaks";
+    if (c.longBreakEvery == 0) {
+      q += " - off";
+    } else {
+      q += " - every ";
+      q += String(c.longBreakEvery);
+      q += " Pomodoros";
+    }
+    faq("", q);
+    tail += "Dots on the finished-Pomodoro face count the cycle. On the last one "
+            "the break button reads <b>Long break</b> and runs ";
+    tail += String(c.longBreakMinutes);
+    tail += " minutes. Ending the session resets the count.";
+    faqEnd();
+  }
+  {
+    String q = "Still on it?";
+    if (c.idleGuardMinutes == 0) {
+      q += " - off";
+    } else {
+      q += " - after ";
+      q += String(c.idleGuardMinutes);
+      q += " quiet minutes";
+    }
+    faq("", q);
+    tail += "A timer with no end asks <b>Still on</b> when nobody has touched or "
+            "moved the cube for a while. <b>Yes</b> keeps the whole stretch. "
+            "<b>End</b>, or ten minutes without an answer, saves the timer as it "
+            "stood when you were last seen; unanswered, it is marked <b>not "
+            "confirmed</b> in history.";
+    faqEnd();
+  }
+  {
+    String q = "Step away?";
+    if (c.hyperfocusMinutes == 0) {
+      q += " - off";
+    } else {
+      q += " - after ";
+      q += String(c.hyperfocusMinutes);
+      q += " minutes";
+    }
+    faq("", q);
+    tail += "One notice per timer, over a timer with no end that has run this "
+            "long without a pause. It works with life support breaks switched off.";
+    faqEnd();
+  }
+  tail += "</section>";
+
+  // ------------------------------------------------------------ the cube
+  tail += "<section class='faq-group'><h3>The menu and touch</h3>";
+  faq("", "Does moving the cube close the menu?");
+  tail += "No. The menu stays on the glass. If a timer is running it pauses "
+          "behind the menu, and resumes when you set the cube back down.";
+  faqEnd();
+  faq("", "Where are New PIN and Sync time?");
+  tail += "On <a href='/status#security'>Device</a>, which also lists each "
+          "signed-in browser with a sign-out. After three wrong PINs the cube "
+          "waits longer before each try.";
+  faqEnd();
+  faq("", "Why does a button respond outside its edge?");
+  tail += "Every button answers up to about 9 mm beyond its outline, and a press "
+          "between two goes to the nearer. A menu entry reaches inward past the "
+          "segment you see, so a tap that falls short still picks it. A button "
+          "changes shade as your finger lands and acts when you lift.";
+  faqEnd();
+  faq("", "Why did a quick double tap do nothing?");
+  tail += "A press in the first quarter second of a new screen is ignored, so a "
+          "nervous double tap cannot land on the screen that came next.";
+  faqEnd();
+  tail += "</section>";
+
+  // ------------------------------------------------------------ power
+  tail += "<section class='faq-group'><h3>Power and battery</h3>";
   {
     const uint8_t preset = matchPowerPreset(powerSettingsOf(c));
     const uint8_t timerPercent = static_cast<uint8_t>(
         (timerDimTarget(c.timerLevel, c.activeBrightness, c.timerBrightness) *
              100U + 127U) / 255U);
-    tail += "<article><b>Power</b><strong>The glass dims, then goes dark"
-            "</strong><p class='muted'>Your screen and battery choice is <b>";
-    tail += preset == PRESET_CUSTOM ? "Custom" : POWER_PRESETS[preset].name;
-    tail += "</b>, which is these numbers. Left alone for ";
-    tail += String(c.timerDimAfterSeconds);
-    tail += " seconds, a running timer fades to ";
+    String q = "When does the glass dim? - ";
+    q += preset == PRESET_CUSTOM ? "Custom" : POWER_PRESETS[preset].name;
+    faq("", q);
+    tail += "A running timer fades to ";
     tail += String(timerPercent);
-    tail += "% - still readable across a desk - and it never goes dark. With "
-            "no timer running, the clock dims to ";
+    tail += "% after ";
+    tail += String(c.timerDimAfterSeconds);
+    tail += " seconds untouched and never goes dark. With no timer, the clock "
+            "dims to ";
     tail += String((c.standbyBrightness * 100U + 127U) / 255U);
     tail += "% after ";
     tail += minutesPhrase(c.dimAfterSeconds);
     if (c.screenOffAfterSeconds == 0) {
       tail += " and stays there.";
     } else {
-      tail += ", and the screen switches off after ";
+      tail += " and switches off after ";
       tail += minutesPhrase(c.screenOffAfterSeconds);
       tail += ".";
     }
-    tail += " A paused timer keeps the same rhythm but dims to ";
-    tail += String(timerPercent);
-    tail += "%, and stays on its own face. A finished one holds the glass for "
-            "five minutes and stays lit for at least half an hour. A touch, "
-            "picking the cube up or turning it to another side brings the "
-            "screen back; the touch that wakes it does nothing else.</p>"
-            "</article>";
+    tail += " A touch, a lift or a turn wakes it; the waking touch does nothing "
+            "else.";
+    faqEnd();
   }
-  tail += // The menu's two absences. An owner who knew the old cube will look
-          // for these on the rim, and the ring gives them no clue that the
-          // answer is a page away - which is exactly the kind of thing this
-          // section exists to say.
-          "<article><b>The menu</b><strong>Two settings live here "
-          "instead</strong>"
-          "<p class='muted'>A new PIN, alone or with a new setup password, is "
-          "on the <a href='/status#security'>Device</a> page, behind words "
-          "typed in full - two presses on a screen anyone holding the cube "
-          "can open was never the right confirmation for signing every "
-          "browser out. Device also lists each signed-in browser, with a sign-out "
-          "for each, and after three wrong PINs the cube waits longer before "
-          "each next try. Syncing the clock is on <a href='/status'>Device"
-          "</a>, since it only ever worked with Wi-Fi up, which is exactly "
-          "when this page is reachable. What the ring got back for them is "
-          "width: twelve wider segments instead of fourteen narrow "
-          "ones.</p></article>"
-          "<article><b>Touch</b><strong>Buttons are bigger than they "
-          "look</strong>"
-          "<p class='muted'>Every button answers outside its edge, and the "
-          "slim ones furthest, to about 9 mm either way: the width of a "
-          "fingertip, with room for a shaky one. A press "
-          "between two goes to the nearer one. A button darkens "
-          "or lightens the moment your finger lands, so you can see the press "
-          "was felt; it acts when you lift. A press in the first quarter "
-          "second of a new screen is ignored, so a nervous double tap cannot "
-          "land on the screen that came next.</p></article>"
-          "<article><b>The menu</b><strong>Each entry is wider to touch than "
-          "it looks</strong>"
-          "<p class='muted'>An entry's touch area carries on inward past the "
-          "segment you can see, in line with it and a whole ring's depth "
-          "further - so a tap that falls short of the rim still selects the "
-          "entry you were aiming at, instead of landing in the middle and "
-          "pressing the one already chosen. Missing inwards costs you nothing; "
-          "pressing by accident could have stepped the brightness. Reaching "
-          "the middle on purpose takes about 3 mm of deliberate "
-          "travel.</p></article>"
-          // Three things the cube does on its own that an owner would otherwise
-          // read as faults: a mark that appears, a session that ends itself, and
-          // a timer found in history after a restart.
-          "<article><b>Battery</b><strong>A small battery means plug in"
-          "</strong><p class='muted'>Below 20% a battery mark appears at the foot of "
-          "the standby face, and a running timer's label "
-          "reads <b>Battery low</b>. Close to empty for a minute, the cube ends "
-          "the session itself while it still has the charge to save it, and the "
-          "clock says <b>Session closed: battery</b> until it is on charge. Until "
-          "then the Start session button reads <b>Charge to start</b>, and "
-          "turning the cube starts nothing.</p></article>"
-          "<article><b>Restarts</b><strong>A running timer is not lost</strong>"
-          "<p class='muted'>The cube notes the timer it is running once a "
-          "minute. If the battery runs out or the cube restarts, the timer is "
-          "saved as stopped early at its last note, so at most a minute goes "
-          "missing.</p></article>"
-          "<article><b>No Wi-Fi yet</b><strong>Any browser sets the clock"
-          "</strong><p class='muted'>Without a network the cube has no date, so "
-          "it cannot count today or your streak. Opening any page of this app, "
-          "even on the cube's own setup network, gives it your device's clock "
-          "until the internet can. A later browser corrects it if the first "
-          "was two minutes or more out; once a time server has answered, "
-          "browsers are no longer asked. A timer started before the clock "
-          "was known is given its real start when the clock arrives.</p>"
-          "</article></div>";
+  faq("", "What does the battery mark mean?");
+  tail += "Below 20% a mark appears on the standby face and a running timer reads "
+          "<b>Battery low</b>. Near empty, the cube saves and ends the session "
+          "itself, and will not start another until it is charging.";
+  faqEnd();
+  faq("", "What happens to a timer if the cube restarts?");
+  tail += "It is saved as stopped early at its last note. The cube notes a running "
+          "timer once a minute, so at most a minute goes missing.";
+  faqEnd();
+  tail += "</section>";
 
   // ------------------------------------------------------------ network
-  // What the cube does with Wi-Fi on its own, which an owner would otherwise
-  // read as faults: a setup network with a name of its own that comes and
-  // goes, a radio that is off when they look.
-  tail += "<h2>Wi-Fi and time</h2><div class='grid help-facts'>";
-  tail += "<article><b>Its name</b><strong>";
+  tail += "<section class='faq-group'><h3>Wi-Fi and time</h3>";
+  faq("", "What is the cube's address?");
+  tail += "<b>";
   tail += hostname_;
-  tail += ".local</strong><p class='muted'>Every cube answers at this "
-          "address. Its setup network is <b>";
+  tail += ".local</b>. Its setup network is <b>";
   tail += htmlEscape(setupSsid_);
-  tail += "</b>, from the last four characters of its MAC address, so two "
-          "cubes being set up in one room can be told apart. Two cubes on one "
-          "network will both try for the address; reach the second by the IP "
-          "on <a href='/status'>Device</a>.</p></article>";
-  tail += "<article><b>Two networks</b><strong>First, then second</strong>"
-          "<p class='muted'>Each attempt to connect tries the first network "
-          "and then the second, so a cube arriving at the office finds the "
-          "office network on the first try. A network you change on the "
-          "<a href='/status#wifi'>Device</a> page is joined before it is "
-          "saved; if it will not connect, the old one stays and the page says "
-          "why.</p></article>";
-  tail += "<article><b>When Wi-Fi goes</b><strong>Ten minutes, then every "
-          "fifteen</strong><p class='muted'>The setup network comes back for "
-          "ten minutes so a phone can fix things. After that the radio rests "
-          "and the cube tries every fifteen minutes - and at once when it has "
-          "been carried and set down, so it joins a new desk's network within "
-          "a minute. A tap on <b>Wi-Fi status</b> while it waits tries "
-          "straight away.</p></article>";
-  tail += "<article><b>Wi-Fi status</b><strong>The address, or why "
-          "not</strong><p class='muted'>The menu entry shows the cube's "
-          "address. Offline, it shows why - <b>Network not found</b>, "
-          "<b>Password refused</b> - with the MAC address underneath. Two taps "
-          "switch the radio off (offline mode); one tap brings it back. The "
-          "<a href='/status'>Device</a> page says the same at more length.</p>"
-          "</article>";
-  // N8. The evidence is that students meet this in their first week, and
-  // that every university sends them to a device-registration page rather
-  // than to WPA2-Enterprise, which the cube does not speak.
-  tail += "<article id='campus'><b>Campus and office Wi-Fi</b><strong>Register "
-          "the MAC address</strong><p class='muted'>Networks that sign you in "
-          "with a username and password - eduroam and most university or "
-          "company Wi-Fi - will not take the cube. Most of them run a second "
-          "network for devices such as games consoles and smart speakers: "
-          "look on your IT service's pages for device or IoT registration, "
-          "register this MAC address, <b>";
+  tail += "</b>. With two cubes on one network, reach the second by the IP on "
+          "<a href='/status'>Device</a>.";
+  faqEnd();
+  faq("", "What happens when Wi-Fi drops?");
+  tail += "The setup network comes up for ten minutes so a phone can fix things. "
+          "Then the radio rests and the cube retries every fifteen minutes, and "
+          "at once after it has been moved. Tap <b>Wi-Fi status</b> in the menu "
+          "to try now.";
+  faqEnd();
+  faq("", "Can I save a second network?");
+  tail += "Yes, on <a href='/status#wifi'>Device</a>. Each attempt tries the first "
+          "network, then the second. A new network is joined before it is saved, "
+          "so a wrong password keeps the old one.";
+  faqEnd();
+  faq("", "How do I switch the radio off?");
+  tail += "Tap <b>Wi-Fi status</b> in the cube's menu twice. One tap brings it "
+          "back. Timers and history carry on; this app is unreachable meanwhile.";
+  faqEnd();
+  faq("campus", "Will it join campus or office Wi-Fi?");
+  tail += "Not networks that ask for a username and password, such as eduroam. "
+          "Look for your IT service's device or IoT registration, register this "
+          "MAC address, <b>";
   tail += macText_;
-  tail += "</b>, and give the cube that network's name and password. It "
-          "must be a 2.4 GHz network. Some device networks keep devices from "
-          "seeing each other, so your laptop may not reach this page there; "
-          "the cube still keeps time and records, and a phone hotspot as the "
-          "second network gives you the page when you need it.</p></article>";
-  tail += "<article><b>Time zone</b><strong>Kept offline</strong><p "
-          "class='muted'>First-time setup takes the zone from your browser. "
-          "The cube keeps it through a restart with no network, so times and "
-          "today's totals stay local. Change it under <a href='/config'>"
-          "Settings</a>.</p></article></div>";
-
-  // ------------------------------------------------------------ habits
-  // The behaviours that change how a session runs rather than what is on the
-  // glass. Each names its current setting, so an owner can tell from here
-  // whether it is on.
-  tail += "<h2>Around a timer</h2><div class='grid help-facts'>";
-  tail += "<article><b>Turn to start</b><strong>";
-  tail += c.turnStartsSession ? "On" : "Off";
-  tail += "</strong><p class='muted'>From the standby clock, turning the cube "
-          "onto an activity side starts a session by itself. The side it was "
-          "resting on when standby began does not count, and the break side "
-          "starts nothing.</p></article>";
-  tail += "<article><b>Long breaks</b><strong>";
-  if (c.longBreakEvery == 0) {
-    tail += "Off";
-  } else {
-    tail += "Every ";
-    tail += String(c.longBreakEvery);
-    tail += " Pomodoros";
-  }
-  tail += "</strong><p class='muted'>Dots on the finished-Pomodoro face count "
-          "the cycle. On the last one the break button reads <b>Long break</b> "
-          "and runs ";
-  tail += String(c.longBreakMinutes);
-  tail += " minutes. Ending the session starts the count again.</p></article>";
-  tail += "<article><b>Still on it?</b><strong>";
-  if (c.idleGuardMinutes == 0) {
-    tail += "Off";
-  } else {
-    tail += "After ";
-    tail += String(c.idleGuardMinutes);
-    tail += " quiet minutes";
-  }
-  tail += "</strong><p class='muted'>A timer with no end asks <b>Still on</b> "
-          "its activity when nobody has touched or moved the cube for a while, "
-          "and shows when you were last seen. <b>Yes</b> carries on and keeps "
-          "the whole stretch. <b>End</b>, or ten minutes without an answer, "
-          "saves the timer as it stood when you were last seen and closes the "
-          "session. Left unanswered, the timer is marked <b>not confirmed</b> "
-          "in history and the export: nobody was there to say it was work. A "
-          "browser, the extension and the webhook hear "
-          "<b>asking</b> while the question stands.</p></article>";
-  tail += "<article><b>Step away?</b><strong>";
-  if (c.hyperfocusMinutes == 0) {
-    tail += "Off";
-  } else {
-    tail += "After ";
-    tail += String(c.hyperfocusMinutes);
-    tail += " minutes";
-  }
-  tail += "</strong><p class='muted'>One notice, once per timer, over a timer "
-          "with no end that has run this long without a pause. It works even "
-          "with the reminders below switched off.</p></article>";
-  tail += "<article><b>A finish</b><strong>The glass pulses</strong>"
-          "<p class='muted'>When a Pomodoro or a break ends, the glass flashes "
-          "to full brightness three times, then breathes slowly between dim "
-          "and your own brightness for two minutes. If nobody has answered by "
-          "then, it rests and flashes three times once a minute.</p>"
-          "</article>";
-  tail += "<article><b>Offline</b><strong>Radio off from the menu</strong>"
-          "<p class='muted'>Tap the Wi-Fi entry in the cube's menu to switch "
-          "the radio off, and again to bring it back. Timers and history work "
-          "as normal; this app cannot be reached until it is back on. A second "
-          "network, for a hotspot or another office, can be saved on "
-          "<a href='/status'>Device</a>.</p></article>";
-  tail += "<article><b>When the network goes</b><strong>Ten minutes, then "
-          "quiet</strong><p class='muted'>If your Wi-Fi disappears, the "
-          "cube's setup network comes up for ten minutes - longer while a "
-          "phone is joined to it - so you can fix things from a phone. After "
-          "that the radio rests and the cube tries your network every fifteen "
-          "minutes; the Wi-Fi entry reads <b>Retrying every 15m</b>, and a tap "
-          "there tries now and brings the setup network back.</p></article>";
-  tail += "<article><b>Automation</b><strong>A webhook and a control token"
-          "</strong><p class='muted'>The cube can POST each change of phase to "
-          "an address on your network, and keeps trying until one is answered, "
-          "so a lamp catches up after an outage or a restart. It accepts pause, resume and end from "
-          "a phone shortcut or script that holds its control token. Both are on "
-          "<a href='/status#automation'>Device</a>.</p></article></div>";
+  tail += "</b>, and use that network. It must be 2.4 GHz.";
+  faqEnd();
+  faq("", "How does it know the time without Wi-Fi?");
+  tail += "Opening any page of this app gives it your device's clock until a time "
+          "server answers. The time zone comes from your browser at setup and is "
+          "kept offline; change it in <a href='/config'>Settings</a>.";
+  faqEnd();
+  faq("", "Can other things react to the cube?");
+  tail += "Yes. A webhook hears each change of phase, and a control token lets a "
+          "shortcut pause, resume or end. Both are on <a "
+          "href='/status#automation'>Device</a>. For blocking distractions, see "
+          "the <a href='/focus'>focus link</a>.";
+  faqEnd();
+  tail += "</section></div>";
 
   // ------------------------------------------------------------ life support
-  tail += "<h2>Life support breaks</h2><p class='muted' style='margin:0 0 2px'>"
-          "Four reminders the cube can raise over a running timer: one pulse of "
-          "colour, then the timer's own face again. They never pause it, never "
-          "end it, and are never recorded. Every one ships switched off - turn "
-          "them on under <a href='/config'>Settings</a>.</p>";
+  tail += "<h2>Life support breaks</h2><p class='muted'>Reminders over a running "
+          "timer: a pulse of colour for ";
+  tail += String(c.lifeSupportShowSeconds);
+  tail += " seconds, then the timer again. They never pause or end it and are not "
+          "recorded. A touch clears one early. Switch them on in <a "
+          "href='/config'>Settings</a>.</p>";
   tail += helpLifeSupport();
 
   // --------------------------------------------------------------- focus link
-  // A web feature rather than a glass gesture, but it belongs here for the same
-  // reason the swipes do: nothing on the cube advertises it, so the owner learns
-  // it here or not at all. The copyable link and its token live on Settings;
-  // this teaches what the link is and what reads it, not the secret itself.
-  tail += "<h2>Focus link</h2><p class='muted' style='margin:0 0 2px'>The cube "
-          "can tell other things when you are focusing, so they can get out of "
-          "the way. It publishes a small read-only signal - only whether a work "
-          "timer is running, and on what - which something on your computer or "
-          "phone reads to mute distractions until the timer ends. The cube blocks "
-          "nothing itself, so whatever reads it stays easy to switch off. Copy the "
-          "link from <a href='/status'>Device</a>.</p>";
-  tail += "<div class='grid help-facts'>"
-          "<article><b>On a computer</b><strong>A browser add-on</strong>"
-          "<p class='muted'>Load the <b>web/focus-extension</b> folder unpacked "
-          "in Chrome or Edge, paste the link, and list the sites to set aside. "
-          "While a work timer runs they step aside to a calm page; when it ends "
-          "they return. It also puts up a desktop notice when a Pomodoro or a "
-          "break is over, for when the glass is out of your eyeline, and says so "
-          "when the cube stops answering, so you know the lock is off. It "
-          "governs that one browser, and only there.</p></article>"
-          "<article><b>On an iPhone</b><strong>A Shortcut</strong>"
-          "<p class='muted'>A Shortcut that fetches the link, reads its "
-          "<b>focus</b> value, and turns a Focus mode on or off to match. Tap the "
-          "phone to an NFC tag on the cube to sync it - iOS will not check the "
-          "link on its own in the background.</p></article>"
-          "<article><b>The link itself</b><strong>Treat it like the PIN</strong>"
-          "<p class='muted'>It carries a token and exposes only your focus state, "
-          "never history or settings. Anyone with it can read that state, so keep "
-          "it to yourself. Regenerating the PIN and setup password replaces it; a "
-          "new PIN alone keeps it.</p></article></div>";
+  // Nothing on the cube advertises it, so Help names it - and sends the owner
+  // to the one page that sets it up rather than explaining it twice.
+  tail += "<h2>Focus link</h2><p class='muted'>While a work timer runs, a browser "
+          "add-on or phone shortcut can set distracting sites aside. <a "
+          "href='/focus'>Set up the focus link</a>.</p>";
 
   // ------------------------------------------------------------------ the app
-  // The settings page teaches itself through these three rows, so the page
-  // that teaches the cube has to name them - an owner who wants a number and
-  // finds only a word has been given less, not more, unless something says
-  // where the number went. Two articles rather than four: this page was one of
-  // the two whose body the heap could not always meet, and it is not the place
-  // to restate a form the owner can simply open.
+  // Settings teaches itself through named choices, so this names them and
+  // where the numbers went.
   const uint8_t helpPower = matchPowerPreset(powerSettingsOf(c));
   const uint8_t helpDesk = matchDeskPreset(deskSettingsOf(c));
   const uint8_t helpCadence = matchReminderCadenceOf(c);
-  tail += "<h2>Settings</h2><div class='grid help-facts'>"
-          "<article><b>Three named choices</b><strong>" +
-          (helpPower == PRESET_CUSTOM
-               ? String("Custom")
-               : String(POWER_PRESETS[helpPower].name)) +
-          "</strong><p class='muted'><b>Screen and battery</b> sets the three "
-          "brightness levels, the two dim delays and when the screen switches "
-          "off together; deep sleep is "
-          "left out of it, because that one takes the cube off the network. "
-          "<b>How the cube reads the desk</b> (" +
-          (helpDesk == PRESET_CUSTOM
-               ? String("Custom")
-               : String(DESK_PRESETS[helpDesk].name)) +
-          ") is how long it waits after landing, and how still it has to be, "
-          "before a side counts as chosen. <b>Reminder rhythm</b> (" +
-          (helpCadence == PRESET_CUSTOM
-               ? String("Custom")
-               : String(REMINDER_CADENCES[helpCadence].name)) +
-          ") sets the stretch, water and screen intervals; your own reminder "
-          "keeps whatever you gave it.</p></article>"
-          "<article><b>The exact numbers</b><strong>Under Advanced</strong>"
-          "<p class='muted'>Every value is still there, one disclosure below "
-          "the choice that sets it. Move one and the choice reads Custom - a "
-          "readout, not something to press. Picking a named choice again "
-          "replaces what you set.</p></article></div>";
-
   tail += "<h2>This app</h2><ul class='help-tabs'>"
-          "<li><i>&#9675;</i><b>Today</b><span>the live timer, the day's "
-          "focus, and your targets</span></li>"
-          "<li><i>&#8599;</i><b>History</b><span>past sessions, the "
-          "charts by activity, JSON or CSV export, and a work-only file and "
-          "daily summary for invoices</span></li>"
+          "<li><i>&#9675;</i><b>Today</b><span>the live timer, today's focus "
+          "and your targets</span></li>"
+          "<li><i>&#8599;&#xFE0E;</i><b>History</b><span>past sessions, charts, "
+          "and JSON or CSV export</span></li>"
           "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
-          "targets, and orientation calibration</span></li>"
-          "<li><i>&#9679;</i><b>Device</b><span>network, sensors, power, "
-          "time, memory, Wi-Fi, the PIN and the focus link</span></li>"
-          "<li><i>&#9881;</i><b>Settings</b><span>focus rhythm, reminders, "
-          "screen and battery, appearance, time zone</span></li>"
+          "targets and calibration</span></li>"
+          "<li><i>&#9679;</i><b>Device</b><span>Wi-Fi, sensors, power, time, "
+          "the PIN and automation</span></li>"
+          "<li><i>";
+  tail += NAV_GEAR;
+  tail += "</i><b>Settings</b><span>rhythm, reminders, screen and battery, "
+          "appearance</span></li>"
           "<li><i>?</i><b>Help</b><span>this page</span></li></ul>";
-
+  tail += "<p class='muted'>Settings groups its numbers under three named choices "
+          "- <b>Screen and battery</b> (";
+  tail += helpPower == PRESET_CUSTOM ? "Custom" : POWER_PRESETS[helpPower].name;
+  tail += "), <b>How the cube reads the desk</b> (";
+  tail += helpDesk == PRESET_CUSTOM ? "Custom" : DESK_PRESETS[helpDesk].name;
+  tail += ") and <b>Reminder rhythm</b> (";
+  tail += helpCadence == PRESET_CUSTOM ? "Custom"
+                                       : REMINDER_CADENCES[helpCadence].name;
+  tail += "). Every exact value is under <b>Advanced</b>; changing one makes the "
+          "choice read Custom.</p>";
   tail += "</main>";
   sendSplitPage(200, "Help", body, tail);
 }
@@ -7499,7 +7364,92 @@ void Connectivity::handleFocusJson() {
     server_.send(401, "application/json", "{\"error\":\"bad token\"}");
     return;
   }
+  config_->markFocusLinkUsed();
   server_.send(200, "application/json", focusJson());
+}
+
+// ---------------------------------------------------------------------------
+// The focus link page
+// ---------------------------------------------------------------------------
+// One page that does the whole job: the link to copy, a button that proves it
+// answers, and the steps for each thing that can read it. It replaced a card
+// on Device that explained the idea and stopped there, and a Help section
+// that explained it again and sent the owner back to Device.
+void Connectivity::handleFocus() {
+  if (!authenticated()) return requireLogin();
+  const DeviceConfig& c = config_->data();
+  const String token = htmlEscape(c.focusToken);
+  String body;
+  body.reserve(5200);
+  body += "<main><div class='page-intro'><p class='eyebrow'>Focus link</p>"
+          "<h1>Quiet the distractions.</h1><p class='lede'>While a work timer "
+          "runs, the cube tells your browser or phone to set distracting sites "
+          "and apps aside. Breaks and pauses let them back.</p></div>";
+  body += "<section class='focus-setup'><h2>1. Copy your link</h2>"
+          "<label>Focus link<input id='focus-url' readonly value='http://";
+  body += hostname_;
+  body += ".local/focus.json?token=";
+  body += token;
+  body += "'></label><p class='actions'><button type='button' id='focus-copy'>"
+          "Copy link</button><button type='button' id='focus-test' "
+          "class='secondary'>Test it</button></p>"
+          "<p class='muted' id='focus-result' role='status' aria-live='polite'>";
+  body += config_->focusLinkUsed()
+              ? "Something has read this link before, so it is set up."
+              : "Nothing has read this link yet.";
+  body += "</p>";
+  if (wifiConnected()) {
+    // A .local name does not resolve on every phone - Android in particular -
+    // and the numeric address always does. It moves with the router's lease,
+    // so it is offered as today's value rather than promised.
+    body += "<p class='muted'>If <b>";
+    body += hostname_;
+    body += ".local</b> does not open on a device, use <b>http://";
+    body += htmlEscape(stationIp());
+    body += "/focus.json?token=";
+    body += token;
+    body += "</b>. It can change if your router reassigns it.</p>";
+  }
+  body += "<p class='muted'>The link shows only whether you are working, and "
+          "on what. Keep it as you would the PIN. Regenerating the PIN and setup "
+          "password on <a href='/status#security'>Device</a> replaces it.</p></section>";
+  body += "<h2>2. Point something at it</h2><div class='grid focus-routes'>"
+          "<article><b>Chrome or Edge</b><strong>Browser add-on</strong><ol>"
+          "<li>Get the <b>web/focus-extension</b> folder from the Pomo Cube project.</li>"
+          "<li>Open <b>chrome://extensions</b>, switch on <b>Developer mode</b>, "
+          "choose <b>Load unpacked</b> and pick the folder.</li>"
+          "<li>In the add-on's options, paste the link and list the sites to set aside.</li>"
+          "</ol><p class='muted'>It also gives a desktop notice when a timer ends.</p></article>"
+          "<article><b>iPhone</b><strong>Shortcut</strong><ol>"
+          "<li>Add <b>Get contents of URL</b> with the link.</li>"
+          "<li>Add <b>Get dictionary value</b> for <b>focus</b>.</li>"
+          "<li>If it is true, turn a Focus on; otherwise turn it off.</li>"
+          "<li>Run it from an NFC tag on the cube - iOS will not poll it in the background.</li>"
+          "</ol></article>"
+          "<article><b>Anything else</b><strong>Read the JSON</strong>"
+          "<p class='muted'>The link returns a small JSON object. <b>focus</b> is "
+          "true only while a work timer is running; <b>activity</b> names it and "
+          "<b>endsInSec</b> counts down a Pomodoro.</p></article></div>";
+  // The test asks the same origin the page came from rather than the .local
+  // address in the field, so it works however this page was opened.
+  body += "<script>(function(){"
+          "var url=document.getElementById('focus-url'),copy=document.getElementById('focus-copy'),"
+          "test=document.getElementById('focus-test'),out=document.getElementById('focus-result');"
+          "if(!url)return;url.addEventListener('focus',function(){url.select();});"
+          "copy.addEventListener('click',function(){url.focus();url.select();var ok=false;"
+          "try{ok=document.execCommand('copy');}catch(e){ok=false;}"
+          "if(navigator.clipboard&&navigator.clipboard.writeText){"
+          "navigator.clipboard.writeText(url.value).then(function(){},function(){});ok=true;}"
+          "copy.textContent=ok?'Copied':'Press Ctrl+C';"
+          "setTimeout(function(){copy.textContent='Copy link';},2000);});"
+          "test.addEventListener('click',function(){out.textContent='Asking the cube…';"
+          "fetch('/focus.json'+url.value.slice(url.value.indexOf('?')),{cache:'no-store'})"
+          ".then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(j){"
+          "out.textContent='It works. '+(j.focus?'Focus is on'+(j.activity?' for '+j.activity:'')+'.':"
+          "'Focus is off - no work timer is running.');})"
+          ".catch(function(){out.textContent='The cube did not answer. Reload the page and try again.';});});"
+          "})();</script></main>";
+  sendPage(200, "Focus link", body);
 }
 
 void Connectivity::handleLogout() {
@@ -7617,6 +7567,7 @@ void Connectivity::configureRoutes() {
   server_.on("/logout", HTTP_POST, [this]() { handleLogout(); });
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });
   server_.on("/focus.json", HTTP_GET, [this]() { handleFocusJson(); });
+  server_.on("/focus", HTTP_GET, [this]() { handleFocus(); });
   server_.on("/clock", HTTP_POST, [this]() { handleClock(); });
   server_.on("/control", HTTP_POST, [this]() { handleControl(); });
   server_.on("/automation", HTTP_POST, [this]() { handleSaveAutomation(); });

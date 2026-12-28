@@ -1914,7 +1914,7 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
 // Four clocks of tracked work, and a notice raised over the running timer when
 // one of them reaches its interval. Nothing here touches the session: the timer
 // keeps counting behind the notice, no history is written, and the whole thing
-// retires itself after one pulse. It is the only face on the device the cube
+// retires itself after the owner's display time. It is the only face on the device the cube
 // both raises and takes away without being asked.
 void AppController::advanceLifeSupport(uint32_t delta) {
   const DeviceConfig& c = config_->data();

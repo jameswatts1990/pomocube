@@ -381,8 +381,13 @@ are pre-filled so that asking for one costs a single checkbox.
   Nothing is paused, nothing is ended, and nothing is written to history — a
   reminder is not tracked time and does not appear in any total, on the glass or
   in the browser.
-- The notice retires itself after one pulse, and a touch anywhere retires it
-  early. That touch does not pause the timer: the running screen teaches that a
+- The name is never cut while a larger layout can hold it: one title row,
+  then two title rows broken at a space with the icon lifted, then one body
+  row, then two body rows, and only then an ellipsis. Every built-in name fits
+  a title layout, and `scripts/check_layout.py` measures them.
+- The notice stands for the owner's display time - **Show each reminder for**,
+  3 to 60 seconds, 10 by default (schema 18) - rounded to whole 2.4 s pulses so
+  it ends on the ink frame it opened on. A touch anywhere retires it early. That touch does not pause the timer: the running screen teaches that a
   tap is a pause, and a notice that arrived unbidden under the owner's finger may
   not turn their press into one.
 - The cube neither dims nor sleeps while a notice is up. A reminder exists to be
@@ -709,6 +714,15 @@ holding the words *Hold to exit* - which sit inside the middle's press zone -
 pressed the selected entry first: it stepped the brightness, flipped the
 appearance, or, with End session armed, ended the session.
 
+Moving the cube does not close the menu. Every other face over a running timer
+collapses when the cube is lifted, because the lift is an answer to the timer;
+the menu is not about the timer, and an owner reading the address or stepping
+the brightness with the cube in hand lost it to the first nudge. The timer
+still pauses - movement never counts - but behind the menu
+(`motionKeepsMenu()`), and closing the menu lands on the paused face, where
+setting the cube down resumes it. The one exception is a turn-started session
+that never established, which the lift closes outright.
+
 The middle also holds a **Close** pill at 176, which leaves the menu the way
 the hold does; it is the way out for anyone who cannot hold 700 ms within
 20 px (A5). A drawn control inside the middle keeps its own rectangle, with no
@@ -961,14 +975,22 @@ Provide pages for:
   with the exact numbers one disclosure below, and nothing about that choice is
   stored (DESIGN.md 14b).
 - Device — what the cube *is* rather than how it behaves: network, sensors,
-  power, time and memory, and with them the Wi-Fi credentials, the read-only
-  focus link, PIN regeneration and signing this browser out. These were once the
+  power, time and memory, and with them the Wi-Fi credentials, PIN
+  regeneration, automation and signing this browser out. These were once the
   bottom half of the Settings form, which put credentials touched once beneath
   the settings an owner returns to, and made Settings the largest page the
   device served — the page whose body the heap had already failed to find room
   for once.
+- Focus link (`/focus`) — the read-only link to copy, a **Test it** button that
+  fetches it from the cube, and numbered steps for the browser add-on, an iPhone
+  Shortcut and anything else that reads JSON. It sat halfway down Device and
+  owners did not find it, so Today carries a card pointing here until something
+  has read the link once (`focusUsed`, written once beside `setupDone`), and
+  Device and Help link to it.
 - Help — what the cube does and how to work it, under a **?** in the top-level
-  navigation
+  navigation. Its facts are a grouped list of questions with the answer one tap
+  down, not a grid of cards.
+- The footer carries the product name and firmware version only.
 - Export, import, and data deletion
 
 ## Help
