@@ -1,5 +1,42 @@
 # Release notes
 
+## 0.14.0
+
+This release adds the web polish, the menu that stays put and longer
+reminders (pull request #2). It passes the host tests and the script checks;
+it has not been run on a board, and the checks it needs are listed under
+"Hardware-dependent checks still required" in `README.md`.
+
+Settings move to schema 18, which adds how long a reminder stands on the
+glass. Existing cubes keep every setting and take the new 10-second default.
+History records are unchanged.
+
+### Why the version moved
+
+The cube's stylesheet is served from `/style.css?v=` and the version, and
+browsers keep it for a year. 0.14.0 is what makes them fetch the new sheet:
+without the bump, a browser that had opened the app before would show the new
+pages with the old styling.
+
+### On the cube
+
+- Moving the cube no longer closes the menu. A running timer pauses behind
+  it, and closing the menu lands on the paused timer.
+- **Show each reminder for**, in Settings: 10 seconds by default, 3 to 60.
+  Reminders used to last 2.4 seconds.
+- Reminder names go onto two rows before they are shortened, so *Screen break*
+  and *Hydration break* are no longer cut to *Screen..* and *Hydration..*.
+
+### In the web app
+
+- One navigation bar on every width, with a flat gear on Settings.
+- A **Focus link** page at `/focus` to copy and test the link, with setup
+  steps. Today points to it until the link has been used.
+- Help's facts are a grouped list of questions rather than cards.
+- Wider pages on large screens, tighter spacing on phones, and a consistent
+  gap under every box so buttons never touch it.
+- Shorter copy on Settings and Help; the footer is the name and version only.
+
 ## 0.13.0
 
 This release adds batches I and J to 0.12.0: clock changes shown in the
