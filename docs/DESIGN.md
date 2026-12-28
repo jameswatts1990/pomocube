@@ -671,6 +671,16 @@ merely full from one that has begun forgetting. And it does not wait for a
 synchronised clock the way the two figures do, since a cube that has never
 reached a network is exactly the one whose owner has not seen the dashboard.
 
+One line may take the streak's row for a while, and it is muted rather than in
+the danger register: **No known network here**, while the setup network is up
+because every saved network answered "not found". Nothing has gone wrong - the
+cube has been carried somewhere new - and the open status mark above already
+says it is offline; the line says why, and is gone when a network is joined or
+the setup window closes. It used to be that the setup network simply appeared,
+and an owner at a new desk had no way to tell it from a fault without opening
+the menu. The menu's **Wi-Fi status** entry carries the same verdict, shortened
+to *No known network* to fit inside the ring, above the setup network's name.
+
 ### 14. Readouts are not buttons
 
 In the on-device menu, each entry shows its current value as you select it. Only
@@ -693,7 +703,12 @@ off from a lost network, retries now (*Tap to try now*). Offline, its value is
 the reason in a few words - *Network not found*, *Password refused* - over the
 MAC address as twelve hex digits: the colon form is wider than the second row
 allows at the circle's edge, and a MAC cut short by an ellipsis is worse than
-one without separators. **Wi-Fi password** and **Device PIN** show their values as the ring reaches
+one without separators. Online, its value is the address, and the row beneath
+holds a fixed muted line, *Can't open? See Help* - 167 px of the 168 the ring
+leaves there, which is why the longer wordings were set aside. It is not a
+verdict on this network: the cube cannot see client isolation from the inside,
+so the line stands whenever the address does and Help carries the answer.
+**Wi-Fi password** and **Device PIN** show their values as the ring reaches
 them, with no hint under them: turning to the entry is the asking, and a second
 tap to see it was one step more than the owner wanted.
 

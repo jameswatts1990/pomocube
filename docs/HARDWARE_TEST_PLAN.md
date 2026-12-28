@@ -140,8 +140,10 @@ the setup network, a signed-in browser stays signed in, and the PIN is
 unchanged. History, the dashboard figures, the sides and their colours, the
 second network, Large names, the reminder length, the reminder intervals
 (hydration included) and the idle guard all read as before. The clock still
-draws 24-hour, and nothing new appears on the glass or in Settings: schema 19
-only stores its fields. A JSON export afterwards matches the one taken before,
+draws 24-hour, and nothing new appears in Settings. Device lists four
+networks, the saved two in slots 1 and 2, with **Always try network 1 first**
+unticked: the join order is the one schema-19 field this build reads, and its
+default is the network joined last. A JSON export afterwards matches the one taken before,
 session for session.
 
 *If not.* Stop. Do not erase. Keep the full boot log and the export, and note
@@ -297,13 +299,18 @@ dropped when the cube's station changed channel.
 ### 2.5 Network changes from Device are tried first
 
 *Do.* On Device, Wi-Fi: save a network you can reach with a wrong password.
-Then save it with the right one. Keep the "Trying" page open throughout.
+Then save it with the right one. Keep the "Trying" page open throughout. Then
+change networks 3 and 4 in one save (one reachable, one with a wrong password),
+and clear network 3 in a later save.
 
 *Expect.* With the wrong password, the cube returns to the old network and
 Device names the refusal above the form. With the right one, it stays on the
 new network. The "Trying" page survives the cube stepping away and gives a
 verdict. The log shows `[network] trying … as network N before saving it` and
-`[network] change trial of … -> …`.
+`[network] change trial of … -> …`. The two changed in one save are tried one
+after the other, network 3 first; the page reports the last one's verdict, and
+Device afterwards shows the reachable one saved and the refused one unchanged.
+Clearing network 3 says "Network removed." with no trial.
 
 *If not.* Note which network the cube ended on, what the page showed, and the
 log lines.
@@ -393,17 +400,101 @@ board's own four characters.
 
 *If not.* Note which device failed to resolve the name.
 
-### 3.3 The second network and the settled retry
+### 3.3 Four networks, the order and the settled retry
 
-*Do.* Save a second network (a phone hotspot). Switch the first off. Later,
-while the cube is in back-off (2.4), pick it up, carry it across the room and
-set it down.
+Needs up to four networks you can switch on and off: the home router, a phone
+hotspot, a second phone or a travel router, and one more if you have it. The
+timings this checks are host-tested in `CoreLogic.h`; what only a board can
+show is whether the driver gives the verdicts in time, and whether a verdict
+from the network just let go leaks into the next stage.
 
-*Expect.* The cube joins the second network within about thirty seconds. In
-back-off, after setting it down: `[network] set down after moving: retrying
-now`.
+*Do.*
 
-*If not.* Note the time to join and the log around it.
+1. Save two networks (home, and a phone hotspot as network 2). Switch home off.
+   Later, while the cube is in back-off (2.4), pick it up, carry it across the
+   room and set it down.
+2. Save all four. With **Always try network 1 first** unticked, let the cube
+   join network 3 (only network 3 switched on), then switch every network on
+   and restart the cube.
+3. Tick **Always try network 1 first** and restart again.
+4. Switch off every network but network 4 and restart. Time the join from the
+   first `[network] connecting to` line.
+5. Change network 2's password on the router (or the hotspot) so the cube's
+   copy is wrong, leave only network 2 and network 4 on, and restart.
+6. With all four networks off, let the cube reach back-off and wait for one
+   fifteen-minute retry with the radio on.
+
+*Expect.*
+
+1. The cube joins network 2 within about thirty seconds. In back-off, after
+   setting it down: `[network] set down after moving: retrying now`.
+2. After the restart the first `[network] connecting to` line names network 3,
+   and the cube joins it without trying another. `[network] joined network 3`
+   is logged once when it first joined, and not again on later reconnects to
+   the same network. Device marks network 3 *joined now*.
+3. The first line now names network 1, and the cube joins network 1.
+4. Each absent network gives way to the next in a few seconds rather than
+   fifteen (the "not found" verdict), and the cube joins network 4 well inside
+   a minute. Note the gap between each `connecting to` line.
+5. Network 2 is left on its refusal in a few seconds and network 4 joined; the
+   menu does not say "No known network" at any point (a refusal is not
+   "not found").
+6. The radio stays on for the whole retry - about 75 seconds with four saved -
+   and every network gets its `connecting to` line before it goes off.
+
+*If not.* Note the order of the `connecting to` lines, the gaps between them,
+which network the cube ended on, and whether any stage ended within a second
+of starting (a stale verdict from the network before).
+
+### 3.3a "No known network here"
+
+*Do.* With the cube set up and on a saved network, carry it (on the cell)
+somewhere none of its saved networks reaches, or switch all of them off. Watch
+the standby face and the menu's **Wi-Fi status** for the first minute and
+through the ten-minute window. Then join the setup network from a phone, sign
+in, and add the network there on Device.
+
+*Expect.* Within about thirty seconds (a minute with four saved) the setup
+network comes up and the standby face's row under the clock reads **No known
+network here** in the muted colour; **Wi-Fi status** reads *No known network*
+above `POMO-CUBE-XXXX`, with no part of either cut off by the glass or the
+ring. With one saved network switched off but a second network present with a
+wrong password, neither line appears. Once the new network is saved and joined
+both lines go, and the streak row comes back. When the window closes with
+nobody joined, the line goes from standby and the entry reads *Retrying every
+15m*.
+
+*If not.* Note which line appeared or did not, the menu's reason line before
+the window opened, and the log around `[network] connecting to`.
+
+### 3.3b The clock from the setup network (A15)
+
+*Do.* Let the cell run flat (or unplug a cube with no cell) somewhere no saved
+network reaches, so it boots with **SYNC REQUIRED**. When the setup network is
+up, join it from a phone and open `http://192.168.4.1/` without signing in.
+Then sign in and open Today. Later, take the cube home, let it reach a time
+server, and open a page from a phone whose clock is set five minutes wrong.
+
+*Expect.* The sign-in page reloads itself once and the glass shows the time
+and date within a second or two; the log says `[time] clock set from a
+browser`. Today shows the day's figures. At home the time server's answer
+stands: the wrong phone's page does not move the clock, and the log has no
+`corrected from a browser` line.
+
+*If not.* Note whether the sign-in page reloaded, what the glass showed, and
+whether the phone's captive window or its full browser was used.
+
+### 3.3c "Can't open? See Help" (A17)
+
+*Do.* With the cube online, open the menu and turn to **Wi-Fi status**. Then
+switch offline mode on and back, and take the cube out of range.
+
+*Expect.* Online, the address is followed by *Can't open? See Help* in the
+muted colour, inside the ring, with *Tap twice: offline* below it and the
+Close pill clear of both. Offline, out of range or in back-off the line is
+not drawn: the reason and the MAC take both rows as before.
+
+*If not.* Note the state and photograph the glass.
 
 ### 3.4 The webhook
 
@@ -1253,7 +1344,10 @@ Part 3. Timing, power and network
 3.1 Time server / offline clock:  ...  (drift after a day: ...)
 3.1a Cairo/Jerusalem/Santiago:    ...  (change watched: yes/no)
 3.2 Name:                         ...  (failed on: ...)
-3.3 Second network / settled:     ...  (time to join: ... s)
+3.3 Four networks / order:        ...  (time to join network 4: ... s)
+3.3a No known network here:       ...
+3.3b Clock from setup network:    ...
+3.3c Can't open? See Help:        ...
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...

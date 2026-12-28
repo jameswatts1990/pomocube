@@ -326,6 +326,8 @@ class AppController {
   // bands, so a plain per-second tick would repaint identical pixels far more
   // often than the figure actually changes.
   String lastMenuBatteryText_;
+  // Which network lines were last drawn; see update().
+  uint8_t lastNetworkShown_ = 0;
   String lastClockText_;
   // The standby figures, held as rendered text rather than as numbers. They are
   // read from LittleFS, which is far too slow to touch on the render path, so

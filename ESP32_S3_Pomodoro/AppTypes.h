@@ -266,6 +266,36 @@ struct DeviceConfig {
   Schema19Settings s19;
 };
 
+// The four saved networks by slot, 1..NETWORK_SLOTS. Networks 1 and 2 predate
+// schema 19 and sit in the record where they always have; 3 and 4 live in its
+// appended block. Every loop over the networks goes through these, so nothing
+// else has to know the record is split.
+inline char* networkSsid(DeviceConfig& c, uint8_t slot) {
+  return slot == 1 ? c.wifiSsid
+         : slot == 2 ? c.wifiSsid2
+         : slot == 3 ? c.s19.wifiSsid3
+                     : c.s19.wifiSsid4;
+}
+inline char* networkPassword(DeviceConfig& c, uint8_t slot) {
+  return slot == 1 ? c.wifiPassword
+         : slot == 2 ? c.wifiPassword2
+         : slot == 3 ? c.s19.wifiPassword3
+                     : c.s19.wifiPassword4;
+}
+inline const char* networkSsid(const DeviceConfig& c, uint8_t slot) {
+  return networkSsid(const_cast<DeviceConfig&>(c), slot);
+}
+inline const char* networkPassword(const DeviceConfig& c, uint8_t slot) {
+  return networkPassword(const_cast<DeviceConfig&>(c), slot);
+}
+// Every array in the record is sized from the same two constants.
+static_assert(sizeof(DeviceConfig::wifiSsid) == SSID_SIZE &&
+                  sizeof(DeviceConfig::wifiSsid2) == SSID_SIZE,
+              "networks 1 and 2 are sized as 3 and 4 are");
+static_assert(sizeof(DeviceConfig::wifiPassword) == WIFI_PASSWORD_SIZE &&
+                  sizeof(DeviceConfig::wifiPassword2) == WIFI_PASSWORD_SIZE,
+              "networks 1 and 2 are sized as 3 and 4 are");
+
 // The bridge between the stored record and the named groups in CoreLogic.h.
 // CoreLogic.h cannot see DeviceConfig - this file includes it rather than the
 // other way round, and the host tests compile it with no Arduino at all - so
