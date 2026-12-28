@@ -399,7 +399,13 @@ class HistoryStore {
   static String summaryCsvHeader();
   using DaySummaryScratch = DaySummaryWork<24, 24>;
   template <typename Begin, typename Sink>
-  bool daySummaryCsv(const TimeLocale& locale, Begin&& begin, Sink&& sink) const {
+  //
+  // range keeps only the days inside it (A12). A timer's minutes are tested day
+  // by day, so one that runs from the last evening of a month into the first
+  // morning of the next gives each file its own minutes; its counts stay with
+  // the day it started, in or out of the range with that day.
+  bool daySummaryCsv(const TimeLocale& locale, Begin&& begin, Sink&& sink,
+                     DayRange range = DayRange{}) const {
     DaySummaryScratch* work = new (std::nothrow) DaySummaryScratch();
     if (work == nullptr) return false;
     begin();
@@ -429,10 +435,12 @@ class HistoryStore {
             [&](int32_t day, uint32_t seconds) {
               // The counts go to the day the timer started; only the minutes
               // are shared across midnight. A note goes wherever the minutes go.
-              onShare(DaySummaryShare{day, static_cast<uint8_t>(side),
-                                      name.c_str(), seconds, first && pomodoroDone,
-                                      first && extension, first && unconfirmed,
-                                      noteSession});
+              if (range.contains(day)) {
+                onShare(DaySummaryShare{day, static_cast<uint8_t>(side),
+                                        name.c_str(), seconds, first && pomodoroDone,
+                                        first && extension, first && unconfirmed,
+                                        noteSession});
+              }
               first = false;
             });
         return true;

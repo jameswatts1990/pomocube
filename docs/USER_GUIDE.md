@@ -1031,6 +1031,16 @@ correctly:
   when a late day turns up, rather than holding it all in memory. In the rare
   case of more than 16 late days in one export, or more late rows than it can
   hold, a day can repeat; the figures still add up.
+- **For one invoice period.** Under the Daily summary button, choose **This
+  month**, **Last month** or **These dates** (From and To, both days
+  included; leave either empty to run from the first record or up to today)
+  instead of **All history**. The file holds only those days, and is named
+  after them, for example `pomocube-daily-summary-2026-11.csv`. A timer that
+  runs past midnight on the last day of a month gives each month its own
+  minutes. Its Pomodoro and timer counts stay with the day it started. The
+  address carries the period (`/export-summary.csv?range=last-month`), so a
+  bookmark fetches each new month's file the same way. Excluded timers are
+  left out and trimmed ones count to their new end, as in every export.
 
 The full and work-only files share one header:
 

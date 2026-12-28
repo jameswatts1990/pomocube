@@ -5424,7 +5424,8 @@ void Connectivity::handleHistory() {
   // Which of the folded errands below arrive open: the one just attempted, so
   // its outcome and its form stay together, and export whenever the banner is
   // asking for one.
-  const bool exportOpen = banner.length() > 0;
+  const String summaryRefused = server_.arg("summary");
+  const bool exportOpen = banner.length() > 0 || summaryRefused.length() > 0;
   const bool importOpen = server_.hasArg("imp");
   const bool deleteOpen = del.length() > 0 && del != "done";
 
@@ -5531,7 +5532,7 @@ void Connectivity::handleHistory() {
   // forms under the sessions, more reading than the record above them. Each
   // opens on its own when the owner has just used it, or when the storage
   // banner is asking them to.
-  body += "<h2>Your data</h2><details class='fold'";
+  body += "<h2>Your data</h2><details class='fold' id='export'";
   if (exportOpen) body += " open";
   body += "><summary>Export your history</summary><div class='fold-body'>"
           "<p class='muted'>Nothing here expires by date, but the cube's storage is finite: once it fills, the oldest sessions are deleted to make room for new ones, and this page says so well before that starts. An export is the only copy that neither expires nor outgrows the cube.</p>"
@@ -5540,8 +5541,29 @@ void Connectivity::handleHistory() {
           // backup, said as such: neither is a copy of the whole history, so
           // neither counts as an export for the delete form below.
           "<h3>For invoices and timesheets</h3><p class='muted'><b>Work only</b> has one row per stretch of work and nothing else, so the <code>duration_hours</code> column sums to the hours worked. <b>Daily summary</b> has one row per day and activity, keyed by name and side, so a renamed side keeps its clients apart. Both give exact minutes and hours to four places, the time zone of each row, and open cleanly in Excel. Neither is a backup: use the CSV or JSON above for that.</p>"
-          "<p class='actions'><a class='button' href='/export-work.csv'>Work only</a><a class='button' href='/export-summary.csv'>Daily summary</a></p>"
-          "</div></details><details class='fold'";
+          "<p class='actions'><a class='button' href='/export-work.csv'>Work only</a></p>";
+  // A12: the daily summary for an invoice period. A GET form, so the period is
+  // in the address and a bookmark fetches next month's file the same way.
+  if (summaryRefused == "baddates") {
+    body += "<p class='error' role='alert'>Those dates did not make a range. Use "
+            "real dates, with the first no later than the last.</p>";
+  } else if (summaryRefused == "noclock") {
+    body += "<p class='error' role='alert'>The cube does not know today's date yet, "
+            "so it cannot tell which month this is. Choose all history or dates of "
+            "your own.</p>";
+  }
+  body += "<form method='get' action='/export-summary.csv'>"
+          "<label>Daily summary for<select name='range'>"
+          "<option value='all'>All history</option>"
+          "<option value='this-month'>This month</option>"
+          "<option value='last-month'>Last month</option>"
+          "<option value='custom'>These dates</option></select></label>"
+          "<label>From<input type='date' name='from'></label>"
+          "<label>To<input type='date' name='to'></label>"
+          "<p class='muted'>From and To are read only with <b>These dates</b>; leave "
+          "either empty to run from the first record or to today. Both days are "
+          "included.</p><button>Daily summary</button></form>";
+  body += "</div></details><details class='fold'";
   if (importOpen) body += " open";
   body += "><summary>Move your history to a new cube</summary><div class='fold-body'>";
   if (history_->isEmpty()) {
@@ -7661,12 +7683,65 @@ void Connectivity::handleWorkCsvExport() {
 // build, and keyed by name so a renamed side keeps its clients apart (D10).
 // The summary holds its rows on the heap; if there is no room for them the
 // owner is told so plainly, before any of the file has been sent.
+//
+// A12: range=this-month, last-month or custom (with from and to, YYYY-MM-DD,
+// either of which may be left empty) narrows it to an invoice period, and the
+// file is named after the period so a month's download does not overwrite the
+// last. A range that needs a date the cube does not have, or a custom one that
+// does not parse, goes back to the form with the reason rather than quietly
+// exporting everything.
 void Connectivity::handleSummaryCsvExport() {
   if (!authenticated()) return requireLogin();
+  const String period = server_.arg("range");
+  const String from = server_.arg("from");
+  const String to = server_.arg("to");
+  SummaryPeriod which = SummaryPeriod::All;
+  if (period == "this-month") which = SummaryPeriod::ThisMonth;
+  else if (period == "last-month") which = SummaryPeriod::LastMonth;
+  else if (period == "custom") which = SummaryPeriod::Custom;
+  int32_t year = 0, month = 0;
+  const time_t now = epochNow();
+  if (now > 0) {
+    struct tm local{};
+    localtime_r(&now, &local);
+    year = local.tm_year + 1900;
+    month = local.tm_mon + 1;
+  }
+  DayRange range;
+  const char* refused = nullptr;
+  if ((which == SummaryPeriod::ThisMonth || which == SummaryPeriod::LastMonth) &&
+      now <= 0) {
+    refused = "noclock";
+  } else if (!summaryRange(which, year, month, from.c_str(), to.c_str(), range)) {
+    refused = "baddates";
+  }
+  if (refused) {
+    server_.sendHeader("Location", String("/history?summary=") + refused + "#export");
+    server_.send(303);
+    return;
+  }
+  String filename = "pomocube-daily-summary";
+  if (which == SummaryPeriod::ThisMonth || which == SummaryPeriod::LastMonth) {
+    if (which == SummaryPeriod::LastMonth && --month == 0) {
+      month = 12;
+      --year;
+    }
+    char label[12];
+    snprintf(label, sizeof(label), "-%04d-%02d", static_cast<int>(year),
+             static_cast<int>(month));
+    filename += label;
+  } else if (which == SummaryPeriod::Custom) {
+    // Validated by summaryRange(), so only digits and hyphens reach the header.
+    filename += '-';
+    filename += from.length() ? from : String("start");
+    filename += "-to-";
+    filename += to.length() ? to : String("now");
+  }
+  filename += ".csv";
   const bool sent = history_->daySummaryCsv(
       timeLocale(),
-      [&]() { beginCsv("pomocube-daily-summary.csv", HistoryStore::summaryCsvHeader()); },
-      [&](const String& row) { server_.sendContent(row); });
+      [&]() { beginCsv(filename.c_str(), HistoryStore::summaryCsvHeader()); },
+      [&](const String& row) { server_.sendContent(row); }, range);
   if (!sent) {
     server_.send(503, "text/plain; charset=utf-8",
                  "The cube is short of memory for the daily summary just now. "

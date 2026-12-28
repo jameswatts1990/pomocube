@@ -1416,6 +1416,12 @@ on an invoice:
 - Name and side as the key; no identifier that a renamed side would share.
 - A work-only file, and a per-day, per-activity summary. Neither is a copy of
   the whole history, so neither moves the export mark.
+- The summary can be limited to an invoice period: all history, this month,
+  last month, or two dates (both included, either open). Days are tested one by
+  one, so a timer across a month's last midnight gives each month its own
+  minutes. Its counts stay with the day it started. A month asked for without a
+  clock, or dates that do not make a range, go back to the form with the
+  reason. Nothing is quietly exported in their place.
 
 Provide import, so a history can be moved to a replacement cube.
 

@@ -436,6 +436,45 @@ int main() {
     assert(daysWithFocus(full, STREAK_WINDOW_DAYS) == STREAK_WEEK_DAYS);
   }
 
+  // The daily summary's date range (A12).
+  {
+    int32_t day = 0;
+    assert(parseIsoDay("2026-12-28", day) && day == civilDayNumber(2026, 12, 28));
+    assert(parseIsoDay("2028-02-29", day));          // a leap day
+    assert(!parseIsoDay("2026-02-29", day));         // not this year
+    assert(!parseIsoDay("2026-04-31", day));
+    assert(!parseIsoDay("2026-13-01", day));
+    assert(!parseIsoDay("2026-12-1", day));
+    assert(!parseIsoDay("28/12/2026", day));
+    assert(!parseIsoDay("2026-12-2x", day));
+    assert(!parseIsoDay("", day) && !parseIsoDay(nullptr, day));
+
+    DayRange range;
+    assert(summaryRange(SummaryPeriod::All, 2026, 12, "", "", range));
+    assert(!range.bounded() && range.contains(0) && range.contains(INT32_MAX));
+    assert(summaryRange(SummaryPeriod::ThisMonth, 2026, 12, "", "", range));
+    assert(range.first == civilDayNumber(2026, 12, 1));
+    assert(range.last == civilDayNumber(2026, 12, 31));
+    // Last month from January is December of the year before.
+    assert(summaryRange(SummaryPeriod::LastMonth, 2027, 1, "", "", range));
+    assert(range.first == civilDayNumber(2026, 12, 1));
+    assert(range.last == civilDayNumber(2026, 12, 31));
+    // And from March, a February of the right length.
+    assert(summaryRange(SummaryPeriod::LastMonth, 2028, 3, "", "", range));
+    assert(range.last - range.first == 28);
+    assert(range.contains(civilDayNumber(2028, 2, 29)));
+    assert(!range.contains(civilDayNumber(2028, 3, 1)));
+    // Custom, both ends included; either end open; backwards or malformed refused.
+    assert(summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-03", "2026-11-03", range));
+    assert(range.first == range.last && range.contains(civilDayNumber(2026, 11, 3)));
+    assert(summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-03", "", range));
+    assert(range.last == INT32_MAX && range.bounded());
+    assert(summaryRange(SummaryPeriod::Custom, 2026, 12, "", "2026-11-03", range));
+    assert(range.first == INT32_MIN);
+    assert(!summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-04", "2026-11-03", range));
+    assert(!summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-31", "", range));
+  }
+
   // summary.json's per-side and week figures (A05) share the streak's days.
   {
     SideWorkTally tally;

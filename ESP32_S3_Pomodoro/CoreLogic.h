@@ -5065,6 +5065,79 @@ struct DaySummaryTable {
 };
 
 // One timer's seconds on one local day, as the summary is fed them.
+// The daily summary's date range (A12): an invoice is a month, so the file can
+// be the month and nothing else. Days are civil day numbers, local, as the
+// summary's own rows are, and both ends are included.
+struct DayRange {
+  int32_t first = INT32_MIN;
+  int32_t last = INT32_MAX;
+  constexpr bool contains(int32_t day) const { return day >= first && day <= last; }
+  constexpr bool bounded() const { return first != INT32_MIN || last != INT32_MAX; }
+};
+
+enum class SummaryPeriod : uint8_t { All, ThisMonth, LastMonth, Custom };
+
+// YYYY-MM-DD, as an <input type="date"> sends it, and nothing looser: a date
+// that does not exist (31 April) is refused rather than rolled into May.
+inline bool parseIsoDay(const char* text, int32_t& day) {
+  if (text == nullptr || strlen(text) != 10 || text[4] != '-' || text[7] != '-') {
+    return false;
+  }
+  int32_t parts[3] = {0, 0, 0};
+  const uint8_t starts[3] = {0, 5, 8};
+  const uint8_t lengths[3] = {4, 2, 2};
+  for (uint8_t p = 0; p < 3; ++p) {
+    for (uint8_t i = 0; i < lengths[p]; ++i) {
+      const char c = text[starts[p] + i];
+      if (c < '0' || c > '9') return false;
+      parts[p] = parts[p] * 10 + (c - '0');
+    }
+  }
+  const int32_t year = parts[0], month = parts[1], dom = parts[2];
+  if (year < 1970 || month < 1 || month > 12 || dom < 1) return false;
+  const int32_t nextMonth = month == 12 ? civilDayNumber(year + 1, 1, 1)
+                                        : civilDayNumber(year, month + 1, 1);
+  const int32_t length = nextMonth - civilDayNumber(year, month, 1);
+  if (dom > length) return false;
+  day = civilDayNumber(year, month, dom);
+  return true;
+}
+
+// The range a period names, from today's local year and month (month 1-12).
+// Custom takes from and to as YYYY-MM-DD; either may be empty for an open
+// end. False for a custom range that does not parse or runs backwards, which
+// the page reports rather than exporting something the owner did not ask for.
+inline bool summaryRange(SummaryPeriod period, int32_t year, int32_t month,
+                         const char* from, const char* to, DayRange& out) {
+  out = DayRange{};
+  switch (period) {
+    case SummaryPeriod::All:
+      return true;
+    case SummaryPeriod::ThisMonth:
+    case SummaryPeriod::LastMonth: {
+      if (period == SummaryPeriod::LastMonth) {
+        month -= 1;
+        if (month == 0) {
+          month = 12;
+          year -= 1;
+        }
+      }
+      out.first = civilDayNumber(year, month, 1);
+      out.last = (month == 12 ? civilDayNumber(year + 1, 1, 1)
+                              : civilDayNumber(year, month + 1, 1)) - 1;
+      return true;
+    }
+    case SummaryPeriod::Custom: {
+      const bool hasFrom = from != nullptr && from[0] != '\0';
+      const bool hasTo = to != nullptr && to[0] != '\0';
+      if (hasFrom && !parseIsoDay(from, out.first)) return false;
+      if (hasTo && !parseIsoDay(to, out.last)) return false;
+      return out.first <= out.last;
+    }
+  }
+  return false;
+}
+
 struct DaySummaryShare {
   int32_t day;
   uint8_t side;
