@@ -1,0 +1,1238 @@
+# Smart Pomodoro Cube Product Guidelines
+
+These guidelines define the MVP firmware and product behaviour for the Smart Pomodoro Cube in the conventional Arduino IDE project at `ESP32_S3_Pomodoro`.
+
+Do not use PlatformIO. The project must remain a conventional Arduino IDE sketch and may use multiple `.ino`, `.h`, and `.cpp` files inside the sketch folder for maintainability.
+
+## Hardware
+
+- Waveshare ESP32-S3-Touch-LCD-1.28
+- ESP32-S3R2
+- 16 MB flash and 2 MB PSRAM
+- 240×240 circular GC9A01A display
+- CST816S capacitive touchscreen
+- QMI8658 accelerometer/gyroscope
+- Arduino ESP32 core 3.3.11 or newer
+- Current Arduino_GFX library
+- Verify all pins, I²C addresses, registers, and wake capabilities against Waveshare's official documentation.
+- The touch controller and QMI8658 share the board's I²C bus on GPIO6 SDA and GPIO7 SCL.
+- Keep locally defined RGB565 colours rather than deprecated Arduino_GFX colour constants.
+
+## Physical Design
+
+- The circular screen occupies the front face.
+- Sides 1–4 surround the screen and represent configurable work activities.
+- Side 5 is opposite the screen and represents break mode.
+- The numbering is fixed by one reference pose: with the glass facing you and
+  the interface upright, 1 is the wall on your left, 2 the wall above the glass,
+  3 the wall on your right, 4 the wall below it, 5 the base behind it, and 6 the
+  glass itself. Side 6 is never an activity; resting the cube screen-down
+  matches no side and pauses tracking.
+- The enclosure has replaceable 3D-printed inserts labelled 1–5.
+- Inserts carry the numbering above, and a side is selected by resting its
+  numbered face on the desk. Which activity each side runs is configured
+  manually; which face each numeral denotes is not.
+- Detect orientation primarily from the accelerometer's gravity vector, using the gyroscope to help identify movement.
+- Rotate the interface by 0°, 90°, 180°, or 270° so text remains upright.
+- The turn follows the measured gravity axis, not the calibrated side map, so
+  the screen still reads upright on a face that has never been calibrated and
+  on a cube held in the hand. Only the four walls define an up; resting on the
+  base or the glass leaves the panel horizontal, where it keeps the turn it had.
+- The paused screens follow the cube while it is being handled. Screens reached
+  with the cube at rest take their turn from the hand-over that opened them.
+- Include an orientation calibration/setup mechanism if required.
+
+## Touch
+
+One model on every screen, so the same finger movement never means two
+different things.
+
+- **A tap acts when the finger lifts**, and only if the finger neither moved
+  more than a third of a fingertip nor stayed down long enough to be a hold.
+  Nothing acts on contact. A hold therefore never presses what it lands on, and
+  there is no tap to take back when a long press or a swipe follows.
+- **A swipe is never a tap.** A drag that a screen gives no meaning does
+  nothing there. It used to decay into a tap, so a pull down on a paused timer
+  resumed it.
+- **A long press is 700 ms of stillness**, measured by the firmware rather than
+  left to the touch controller's unconfigured default.
+- **A double tap** is two taps within 260 ms and a fingertip of each other. It
+  is armed only where it means something - the face view, below - because it
+  holds a single tap back by that window.
+- **A press is acknowledged on contact.** The pill under the finger is redrawn
+  in its opposite register at once: the cube has no sound or vibration, so this
+  is its only answer before the lift.
+- **Touch targets are larger than they are drawn**: at least 12 px beyond every
+  pill, and at least 68 px (9 mm) on each axis, so a 28 px pill answers 68 px
+  tall (A6). A press between two goes to the nearer. The menu's Close reaches
+  only 12 px upwards, towards the line that says what the middle does.
+- **A press in the first 250 ms of a new screen is not answered.** It was meant
+  for the screen before - most often the second half of a nervous double tap on
+  the control that brought this one.
+- The touch controller is sampled on both sides of the web server's turn as well
+  as once a pass, and a swipe whose last reading was only half way along when
+  the finger lifted is still recognised.
+
+## Device State Machine
+
+Implement explicit states rather than scattered Boolean flags:
+
+- Boot/setup
+- Clock standby
+- Start-day confirmation
+- Provisional activity
+- Active Pomodoro
+- Active open-ended timer
+- Moving/paused
+- Manually paused
+- Timer ended confirmation
+- Pomodoro complete
+- Break-duration selection
+- Active break
+- Break complete
+- Timer glance
+- End-session confirmation
+- Life-support reminder
+- Idle-guard prompt
+- Device menu
+- Dim standby
+- Screen off
+- Deep sleep
+
+## Focus Sessions
+
+- In standby, display the time, the date, a Wi-Fi status mark (a filled dot
+  online, an open ring with a stroke offline), the day's tracked
+  work, the current streak, and a Start Session button. Battery and network
+  detail belong in the device menu and the web app, not on the standby face.
+- The standby figures count work only, never breaks and never session wall time.
+  A timer that runs across midnight gives each local day the minutes that fell
+  on it (taken as running from its start), so work after midnight counts
+  towards the new day and its streak.
+- Every record keeps the zone it was written in. A day is the day on the wall
+  clock the record was written under, so changing zone, or travelling, leaves
+  past days where they fell. Records from before the zone was kept are read in
+  the zone set now.
+- A day counts once it holds a minute of tracked work, and a streak holds until
+  a whole day passes without any - so it counts from yesterday before the first
+  timer of the day rather than reading zero every morning.
+- The streak is named only from three days ("3 day streak"). Below that, or
+  after a gap, the row reports the week instead ("5 of last 7 days"), and with
+  nothing in the last seven days it reads "No focus this week". A streak is all
+  or nothing, and one missed Saturday must not turn a good fortnight into a
+  line that reads as failure.
+- Both figures are hidden until the clock has been set. A cube that does not
+  know the date cannot say what was done today.
+- Start Session is a button, not the whole face: a tap on it shows “Ready to
+  start a session?” with Start and Cancel, and a tap anywhere else on standby
+  does nothing. The face answered a tap anywhere until the long press that opens
+  the device menu made that an ambiguity - a hold fires the screen's tap action
+  first, so every reach for the menu raised the start question - and the button
+  is what lets both gestures live on the calm face.
+- Start creates a parent focus session and activates the current stable orientation.
+- A focus session can contain any number of work timers, Pomodoros, and breaks.
+- Ending an individual timer records it without ending the parent focus session.
+- A focus session ends only through the on-device End session action, the
+  end-session swipe described below, or after an inactive timeout. Both manual
+  routes ask before they act. The default timeout is 30 minutes and the web app
+  can configure it from 5 minutes to 24 hours.
+- The inactive timeout advances only while paused, completed, waiting, or
+  otherwise without a running timer. Active work and break timers never auto-end.
+- Session wall time includes pauses and idle time; work and break totals include
+  tracked timer time only.
+- Ending returns to clock standby and requires Start Session before more timers run.
+- If the cube is on side 5, show the break-duration selector.
+
+## Orientation and Provisional-Session Rules
+
+- Default provisional threshold: 3 seconds, globally configurable.
+- A stable activity begins timing provisionally immediately.
+- If moved before 10 seconds, discard the timer.
+- If it lasts at least 10 seconds, retain its full duration, including the first 10 seconds.
+- Time spent moving must never count toward an activity.
+- When an established timer is picked up, pause it at the moment movement begins.
+- Returning to the same side within the configurable resume window — five
+  minutes by default — resumes the same timer. Any screen that reports that
+  window names the configured value rather than the default.
+- Placing it on a different side, after it was picked up, switches to that side
+  once it has rested there for the provisional threshold. The paused screen
+  counts the switch down — "*name of that side* in 3" — with **Keep** and
+  **Start**. Start switches at once; Keep holds the previous timer as a manual
+  pause instead. Picking the cube up again before the count ends cancels it, which
+  is what protects a cube moved out of the way. The switch closes the previous
+  timer as switched, so its work is written to history either way.
+- A timer paused by a tap is never switched by itself: the owner stopped it on
+  purpose. Turned to another side, its screen asks — "Start *name*?" — with
+  **Start** and **End**, and only a press answers it.
+- The question is asked about a face the device can actually start. The break
+  side asks "Start a break?" and its press opens break selection. A disabled
+  side offers no button and says the side is off instead: a control drawn on a
+  weaker test than the one that acts on it is indistinguishable from a fault.
+- On a tap-paused timer the offer stands until it is answered, by pressing
+  Start, by turning the device back to the timer's own side, or by ending the
+  timer. Nothing on it is time-limited.
+- If the device remains moving or unoriented past the resume window and then
+  comes to rest on the timer's own side, prompt the user to end the old timer
+  and begin a new one. This is the away prompt, and it is only ever raised about
+  that one face; a different face is asked about by name, above, however long the
+  device was away.
+- That prompt stands until it is answered, including while the device is held,
+  and is answerable in either pose. Answered at rest, it closes the old timer
+  and begins a new one on the face the device is resting on. Answered in the
+  hand, it closes the old timer and waits for a face, since held time may not
+  count towards either.
+- Both paused screens carry the timer they are holding: the activity name, the
+  frozen figure, and the ring at the point it stopped. A paused timer that
+  showed neither what it was for nor how far it had got was a screen the owner
+  could not act on.
+- Ending the focus session closes any active or paused timer as ended when the
+  owner ended it, and as interrupted when the cube did (the inactivity timeout,
+  a low battery, an unanswered idle guard).
+- Side 5 also requires the same provisional orientation threshold before opening break selection.
+- Resting on a disabled side tracks nothing, and the glass says so. A screen
+  that shows the cube in the air while it is flat on the desk, with no reason
+  given, reads as a fault.
+
+## Activity Modes
+
+Each of sides 1–4 supports:
+
+- Activity name
+- RGB565 colour
+- Enabled/disabled
+- Pomodoro enabled/disabled
+- Work duration
+- Break duration
+- Daily target
+- Side number
+
+Pomodoro activities count down. Open-ended activities count upward until the cube
+moves, and their progress ring orbits a short arc rather than filling: there is
+no target to fill towards, and a filling ring reads as one nearing completion.
+
+## Pomodoro Completion
+
+- A finished work timer never advances to the break on its own. It holds the
+  glass and waits to be answered, for as long as that takes.
+- Fill the circular progress ring solid in the activity colour on a still ink
+  ground, and catch the eye with the backlight: three pulses to full brightness
+  at the finish, a slow swing between dim and the owner's brightness for two
+  minutes, then three pulses once a minute until answered. Break over does the
+  same. See the Visual Design System.
+- When long breaks are on, show the cycle as a row of dots in place of the
+  "Pomodoro" eyebrow, filled for the Pomodoros done.
+- Show “Pomodoro complete.”
+- Offer Start break and +5 minutes.
+- Start break uses that activity's configured break duration.
+- +5 minutes runs five more minutes on the same activity instead of taking the
+  break, and returns to this prompt when they are up. It may be taken any
+  number of times.
+- The finished timer is written to history the moment it reaches its target,
+  before the prompt appears. Nothing that is already complete is held unwritten
+  while the prompt waits, so a reset or a power loss during it cannot destroy
+  finished work.
+- An extension is therefore its own record on the same activity, not an
+  enlargement of the one just written. It is a countdown but not a Pomodoro:
+  its mode is `extension`, and no tally counts it as a Pomodoro.
+- Waiting at the prompt is not tracked time. It accrues to neither the activity
+  nor the break, and it advances the inactive-session timeout as any other
+  waiting state does.
+- After a break, wait; never begin work automatically. Turning the cube to an
+  activity starts it, exactly as from the Saved and Pomodoro complete screens,
+  and a tap on the break side offers another break. Every finished screen is
+  answered the same way: turn to start.
+- Turning to another activity abandons the pending break and starts that
+  activity; the finished timer is already recorded. The break is abandoned only
+  once that activity's timer is established: a cube held still in the hand
+  reads as resting on a side, so lifting the cube from the prompt and setting
+  it back on the side that finished returns to the prompt, with its overtime
+  and long-break count as they were, rather than starting that activity again.
+  A finished break lifted and set back on the break side likewise returns to
+  its own finished screen.
+- **Long breaks.** Every Nth Pomodoro (default 4, configurable 2 to 8, or off)
+  owes a long break (default 15 minutes, 5 to 60). On that completion the break
+  pill reads *Long break* and starts it; the count then resets. Dots above the
+  pill count the cycle. Extensions, open-ended timers and overtime do not count
+  towards it, and the count belongs to the focus session, so it restarts when
+  the session does.
+- **Overtime.** A minute after the bell, the +5 minutes pill becomes
+  *Keep +Nm*, counting up from the bell. A press files the whole minutes the
+  pill shows as their own work record - started at the bell, not a Pomodoro,
+  not completed, not part of the long-break cycle - and the count starts again
+  from the press, carrying the part-minute the pill did not show. A press in
+  the first second after the pill changes job is ignored, because it was aimed
+  at +5 minutes. Nothing is filed without the press: nobody may be at the desk
+  at all, and time that was not tracked is not counted. Starting the break or
+  turning to another side leaves it behind. Overtime is capped at 99 minutes,
+  and while the completion face offers it the session inactivity timeout is
+  never shorter than that cap, so the session does not close under unsaved
+  overtime; a Keep press also restarts the inactivity count.
+- **A finish nobody saw.** The completion and break-over screens stay quiet for
+  two minutes. After that, once a minute, the backlight lifts to full for two
+  seconds until someone answers. Pressing Keep counts as an answer and restarts
+  the two quiet minutes.
+
+## Habits Around a Timer
+
+Each is a setting on the Settings page, under the focus rhythm, with the
+defaults given here.
+
+- **Turn to start** (on). Turning the cube from the standby clock onto an
+  enabled activity side starts a focus session with that activity, as if Start
+  Session had been pressed. The side it was resting on at standby is the
+  baseline; only a stable change away from it counts, and never onto the break
+  side, so standby on a side does not start anything by itself. The break side
+  and disabled sides do not move the baseline: going to one and back is not a
+  turn (T1). A session a turn opened whose timer is discarded before it
+  establishes - the cube lifted inside the provisional window - closes with no
+  focus-session record and no checkpoint, and the baseline goes back to where
+  the turn began (T2). Both rules are `turnToStartStep()` and
+  `turnStartedSessionAbandoned()` in CoreLogic.h. Nothing is started while the
+  battery is at its cut-off.
+- **Idle guard** (90 minutes; off or 15 to 480). An established open-ended work
+  timer with neither a touch nor a movement for that long raises the idle-guard
+  prompt: *Still on* the activity, with *Last seen HH:MM* (or, without a
+  clock, *End keeps* and the figure End would save), and **Yes** or **End**.
+  Yes returns to the timer and keeps the whole stretch. End - or ten minutes
+  without an answer - ends the session with the timer cut back to the last
+  touch or movement, and the record's end time stamped at that moment, so
+  neither the unattended stretch nor the wait for an answer is counted. A
+  timer that keeps less than the provisional window is discarded. A timer
+  closed because nobody answered is marked unconfirmed: the minutes up to the
+  last sighting are kept, but nobody said they were work. End pressed is the
+  owner's own close, and is not marked. While the
+  prompt stands, `/live`, `/focus.json` and the webhook report the phase
+  `asking`. Pomodoros and breaks have their own ends and are never asked.
+- **Step away** (off; 30 to 480 minutes). One reminder per open-ended timer,
+  raised as a life-support notice with the stretch icon and *Step away?*, once
+  that timer has run unbroken for the interval.
+- **Running timer level** (dims to the timer level). Under Screen and battery:
+  dims to the timer level, to a quarter or half of the active brightness (never
+  below the timer level), or stays at full brightness, which is what the
+  schema-14 *Keep the timer bright* box becomes.
+- **Switch after** (the provisional threshold). How long the switch offer on a
+  paused timer counts down: the threshold, 10 s, 30 s, or never - then the offer
+  stands as Start and End until pressed.
+- **Large names** (off). The running timer's name in the body face, own case.
+- **Gentle start** (per side, off). The first Pomodoro of a session on that
+  side runs 10 minutes and does not count towards the long-break cycle; its
+  finished face leads with **+10 minutes** (an extension) and moves the break
+  to the quieter row, with no Keep, until the run reaches the side's length.
+
+## Break Side
+
+After side 5 remains stable for the provisional threshold, show circular touch controls for:
+
+- 5 minutes
+- 15 minutes
+- 30 minutes
+- 60 minutes
+- Custom
+
+The selected duration starts a countdown. A custom duration should be practical
+to enter on the small circular touchscreen: − and + step five minutes (one
+below five), holding either repeats and moves fifteen at a time after six steps,
+the range is 1 to 240 minutes to match the web form, and **Back** returns to the
+presets. The presets carry their numbers alone under a *Minutes* eyebrow.
+
+With a long break owed, the long break is the first choice, in the primary
+style, under a *Long break* eyebrow, and the presets follow without repeating
+it (`breakChoices()`). Any break at least as long as the long break settles the
+cycle, from the selector, its custom stepper or the completion pill (H1).
+
+## Life Support Breaks
+
+Four reminders that ask for the things a focused hour costs: water, a stretch, a
+look away from the glass, and one the owner defines. They are notices, not
+timers. Each one takes the glass for a single pulse of colour and hands it
+straight back.
+
+- **Stretch break**, every 60 minutes by default. A figure with its arms up, on
+  orange.
+- **Hydration break**, every 10 minutes by default. A water drop, on blue.
+- **Screen break**, every 20 minutes by default. A monitor, on jade.
+- **Manual break**, with no default interval. The owner's own name, colour and
+  cadence, on a bell — it is whatever they decided to be reminded of, so the
+  product has nothing to guess.
+
+Each can be switched on or off independently, and one master switch governs all
+four. Every reminder ships **off**, on a new cube and on one upgrading to this
+firmware alike: a reminder takes the glass from whatever is on it, and a screen
+an owner never asked for is not something a migration may turn on. The intervals
+are pre-filled so that asking for one costs a single checkbox.
+
+- The reminders run only inside a focus session, and their clocks are reset by
+  its start and by its end.
+- **An interval counts tracked work and nothing else.** A paused timer, a break,
+  a cube in the hand, and time spent at a prompt move none of them. A twenty
+  minute screen break means twenty minutes of work, not twenty minutes at the
+  desk.
+- A notice is raised over a running work timer, a running open-ended timer or a
+  running break, and over nothing else. Every other face is either waiting to be
+  answered or was reached on purpose, so a reminder that falls due while one of
+  those is up **waits** for a running timer to come back rather than covering it.
+- A reminder that came due several times while it waited arrives once. What a
+  long wait costs is that notice's punctuality, never the rhythm of the ones
+  after it.
+- Two reminders falling due together are shown one after the other with a beat
+  of the timer between them. At the default intervals this is routine rather than
+  exotic: hydration and the screen break coincide every twenty minutes of work.
+- **The timer keeps running behind the notice and keeps accruing tracked time.**
+  Nothing is paused, nothing is ended, and nothing is written to history — a
+  reminder is not tracked time and does not appear in any total, on the glass or
+  in the browser.
+- The notice retires itself after one pulse, and a touch anywhere retires it
+  early. That touch does not pause the timer: the running screen teaches that a
+  tap is a pause, and a notice that arrived unbidden under the owner's finger may
+  not turn their press into one.
+- The cube neither dims nor sleeps while a notice is up. A reminder exists to be
+  looked at, so it takes the glass at full brightness however long the timer
+  underneath it has been dimmed, and hands back whatever the timer was on.
+- The master switch is on the cube, under **Life support** in its menu, so a
+  session can be left alone without opening a browser. Which reminders run, how
+  often, and what the manual one is called and coloured are set in the web app,
+  the way side names and colours are.
+
+## Circular Interface
+
+Design specifically for the round 240×240 display:
+
+- Outer circular progress ring
+- Activity name near the top
+- Large timer in the centre
+- Minimal touch controls inside the safe circular area
+- Menu control or long-press gesture
+- Avoid rectangular layouts extending into unusable corners
+- Use visual notifications only; no sound or vibration
+- Reduce unnecessary full-screen redraws and flicker
+
+## Visual Design System
+
+The cube, the local dashboard, and the browser installer must read as one
+product. This section exists because they drifted: the web surfaces were built
+on a warm paper palette with a rounded typeface, while the round display was
+built on saturated RGB565 primaries over black with a flat grotesk, and nothing
+recorded that they were meant to agree.
+
+- Define the palette once. `ESP32_S3_Pomodoro/Theme.h` holds the RGB565
+  conversion of the CSS custom properties the web surfaces declare; neither
+  surface introduces a colour the other does not have.
+- One mark, everywhere. The logo is an ink disc carrying a lime ring whose
+  top segment is open, haloed by translucent lime: the installer hero mark,
+  the login mark, and the dashboard topbar mark are the same shape at
+  different sizes. No second mark, including the earlier four-accent pie.
+- Ground assignment follows the website's structure rather than inverting it.
+  The site is a paper page carrying one ink hero card; on the cube the running
+  timer and completion screens are that hero card, and every calm or
+  informational screen is the page.
+- The accents (apricot, lilac, coral, lime for sides 1 to 4, and mint for
+  breaks; no side ships the break's mint, A8) are fills. They may fill a pill, a
+  chip, or the progress ring, and they may carry text only on an ink ground.
+  Accent text on paper is unreadable on this panel.
+- One colour per side, everywhere. A side's configured colour drives the ring on
+  the glass, its card accent in the configuration form, and its row on the
+  dashboard.
+- Set the device UI in the same rounded face the web surfaces request. Generate
+  GFXfont headers with `scripts/fontconvert.py` and verify them with
+  `scripts/verify_gfxfont.py`; do not hand-edit a generated header.
+- Copy is sentence case and calm, matching the web surfaces. Reserve uppercase
+  for the small tracked eyebrow label. One product tagline: "Make focus feel
+  tangible."
+- Numbers that change in place are centred on their advance width, not on their
+  ink bounding box, and take their baseline from a fixed reference glyph. This is
+  the device equivalent of the site's `font-variant-numeric: tabular-nums`;
+  without it the clock and countdown visibly shift as digits change.
+- Every drawn element stays inside the circular safe area, and touch targets are
+  derived from the rectangles actually drawn rather than from separate coordinate
+  thresholds. Run `python scripts/check_layout.py` after moving anything.
+- Animation must not interpolate colour continuously. `Arduino_Canvas_Indexed`
+  assigns each distinct RGB565 value a slot in a 256-entry palette that is never
+  reset, so a smooth fade degrades colour fidelity across the whole device once
+  it overflows. Quantise to a small fixed number of steps.
+
+## Timer Glance
+
+A downward swipe that begins near the top of the glass reveals the clock without
+touching the timer behind it. It is offered from a running work timer, a running
+open-ended timer, a running break and a tap-paused timer, and from nowhere else:
+a provisional timer is still settling, and a timer paused by being picked up is
+in the hand, where a pull is as likely to be a grip. Offering it on the paused
+face as well is what lets the swipes mean the same thing wherever a timer is
+held at rest.
+
+- The face is the standby face — the time, the date, the Wi-Fi status dot and the
+  day's two figures, in the rows standby draws them in — carrying one addition in
+  the row the **Start session** button occupies: a small chip in the activity
+  colour showing the same digits the timer face was showing.
+- The timer keeps running and keeps accruing tracked time throughout. Reaching
+  the glance and leaving it are changes of face, not of the count, and neither
+  pauses, ends, nor re-times anything.
+- A tap anywhere returns to the timer. A tap here never starts a session, because
+  one is already running, and the face does not offer to start one.
+- The day's two figures are gathered on the way in, as they are for standby, so
+  the glance reports the work already recorded today rather than the reading the
+  cube last took before the session began.
+- The cube neither dims nor sleeps while the glance is up. It was asked for by a
+  deliberate pull on the glass, so it arrives at full brightness even over a
+  timer that had long since faded, and hands back what the timer was on.
+- A completed Pomodoro, a completed break, a hand-over prompt, or picking the
+  cube up takes the glass from the glance exactly as it would from the timer.
+  Nothing that has to be answered is left waiting behind this face.
+- The chip carries the activity colour and the digits, and nothing else. The
+  activity name is already the colour on this face, in the browser, and on the
+  dashboard row; the progress ring belongs to the timer's own screen.
+- Every tap is delivered on the lift (see Touch), so a pull that begins in a band
+  never has a tap to hold back or undo.
+
+## The Face View
+
+A running timer has two views, and so does clock standby. A sideways drag
+anywhere across the middle of the glass turns between them.
+
+It is offered from four screens: the three running timers, and standby. The two
+rim gestures stay on the timers alone — standby has no session to end, and the
+downward pull exists to reveal the standby face over a running timer, so
+offering it here would reveal standby over standby. That is the first time the
+three bands have been armed separately, and it is why `setSwipeArmed()` takes
+them as three arguments rather than one.
+
+- **A double tap does it too**, and is the more dependable route: a drag across
+  a 32 mm glass has little room to be recognised in. On these four screens a
+  single tap therefore waits 260 ms after the lift in case a second follows.
+- **Either direction does it.** There are two views and no third, so a side is
+  not a destination, and a rule about which way round they sit is one the screen
+  cannot show.
+- The face view keeps what the timer view keeps and in the same places: the ring
+  around the edge, still filling, and the activity name on the row the timer
+  view already puts it on — so the drag holds the name still and changes only
+  what sits between them.
+- It shows **the time put in**, where the timer view shows the time left. That
+  is the trade the view makes, and it is the one case where an open-ended timer
+  is better served here: it has no target to count down to, so elapsed is the
+  only figure it has.
+- Between the two it draws two eyes and a mouth, lit as segments on the ink
+  ground in the activity's own colour. Work is narrowed and level; a break lowers
+  the lids and opens the mouth into a curve.
+- **It blinks rarely and it is never on a beat.** No two blinks fall closer than
+  25 seconds, and the gap above that floor varies — roughly 28 to 42 seconds in
+  practice. A face on a desk that blinks every few seconds reads as agitated,
+  and one that blinks on a fixed rhythm reads as a machine pretending.
+- **The eyes move.** The pair holds a position for a couple of seconds and then
+  jumps together, by at most four pixels sideways and two up or down, returning
+  to centre about a third of the time. Small enough that the mouth need not
+  move with them, so the movement stays about the eyes rather than the head.
+- **The view belongs to the screen, not to the cube.** Any departure at all — a
+  pause, a completion, the menu, the end of the session, standby dimming — hands
+  the glass back to the digits. A completed Pomodoro draws pills, and a face must
+  never be left standing over them.
+- The choice is not remembered across timers. Whether it should be, and whether
+  per activity, is open.
+
+### On standby
+
+Standby is the emptiest screen the cube draws and the one that spends the
+longest in front of the owner, so it is the screen the face is most for.
+
+- It keeps **the date** on the row standby already puts it on, and **the Wi-Fi
+  dot** where standby already puts it — a status the calm face owes, and four
+  pixels is not a trade worth making. It trades away the day's two figures and
+  steps the clock down from the hero face to a small one below the mouth. Those
+  are a swipe back.
+- **It is an ink screen in both appearances.** A lit face only exists on ink:
+  the accents and paper all sit within a few percent of the paper ground's
+  luminance, which is the same reason §3 bars an accent from carrying text
+  there, so a glow drawn on paper is a smudge rather than a light. In the light
+  appearance the drag therefore reveals an ink screen, which reads as waking
+  something rather than turning a page.
+- **The face is uncoloured here** — paper, not an accent. The cube wears an
+  activity's colour only while it is keeping that activity's time.
+- **It looks around more.** Nothing is being timed, so the gaze travels twice as
+  far and returns to centre less often than a timing face does. The eyes are
+  round rather than capsules. It is one character in three postures, not three
+  characters.
+- **A tap anywhere hands the clock back**, because this is the one standby view
+  that draws no control: the Start Session button is on the clock face and there
+  is nothing here to press or to miss. That is also what keeps the button one
+  tap from wherever standby has been left, rather than behind a drag the owner
+  has to remember the direction of.
+
+Taps fire on the lift everywhere (see Touch), so a drag that begins on the Start
+Session button presses nothing, and tap-to-pause behaves on these screens as a
+tap does on every other.
+
+## End-Session Swipe
+
+An upward swipe that begins near the bottom of the glass raises the end-session
+question. It is offered from exactly the screens the glance is offered from — a
+running work timer, a running open-ended timer, a running break and a
+tap-paused timer — and from nowhere else. On the paused face it used to fall
+through to a tap, and a tap on empty space there means resume: the gesture that
+asks to end the session resumed the timer instead.
+
+- The two bands are mirror images, each a quarter of the picture deep, and both
+  gestures share one set of thresholds: the travel, the sideways drift, and the
+  time the pull must complete in. A finger that starts at a rim and slides
+  further out over it is never the gesture.
+- **The swipe asks; it does not end.** It raises a confirmation reading *End this
+  session?* with **Cancel** and **End**. A closed session is written to flash
+  and cannot be taken back, and no single movement of one finger may do that. The
+  gesture's precision is not the safeguard — it only makes reaching the question
+  cheap, where the menu costs a long press, a tap on the rim and a press.
+- The confirmation is the start confirmation's face: the same layout and the same
+  two pill rectangles, so the two bookends of a session are recognised as a pair.
+  The answering pill takes the danger fill, the register reserved for a button
+  whose consequence has to be read before it is pressed.
+- It states what ending would cost, in the row the start confirmation leaves
+  empty: the tracked time that would be written to history. That figure is the
+  timer's tracked time, never the figure on the timer face — a Pomodoro's face
+  counts down, and quoting it would promise to save the minutes remaining rather
+  than the minutes worked.
+- The timer keeps running behind the question and keeps accruing tracked time,
+  exactly as it does behind the clock glance. Declining costs nothing, and the
+  seconds spent deciding are worked seconds like any others.
+- Only the two pills answer it. A press on empty space does nothing, where a
+  press anywhere on the clock glance hands the glass back: the glance has one
+  possible outcome and this face has two, one of which writes history.
+- The question stands until it is answered, like every other prompt on the
+  device. A completed Pomodoro, a completed break, a hand-over prompt, or picking
+  the cube up takes the glass from it exactly as it would from the timer, and a
+  long press abandons it for the menu — which carries **End session** itself.
+- Confirming performs the same action the menu's **End session** entry performs,
+  not a second way of ending a session: the running timer is closed and written
+  to history first, then the standby face returns, the brightness goes back to
+  its active setting, and a further timer needs Start Session again.
+- The running faces teach both rim gestures until they have been used. Their
+  rows carry **Tap to pause** and **hold for menu**; until this boot's owner has
+  pulled down and pushed up once each, the first row takes turns, four seconds
+  apiece, with **Pull down for clock** and **Push up to end**. A third line would
+  crowd a face whose subject is the figure in the middle, so the hint borrows a
+  row rather than adding one, and stops once it has done its job.
+
+## On-Device Menu
+
+A long press opens a menu containing:
+
+- End session
+- Screen
+- Appearance
+- Life support
+- Wi-Fi status
+- Battery status
+- Sleep now
+- Wi-Fi password
+- Device PIN
+- About
+- Restart
+
+Two things are deliberately not on this list, and the reasoning is the same
+reasoning that keeps side names and reminder intervals in the browser: the glass
+is for what has to be reachable with the cube in your hand, and everything else
+is better set where there is room to explain it.
+
+**Regenerating the PIN and setup password** is the browser's, behind the word
+REGENERATE typed in full. On the cube it was two presses on a screen anyone
+holding it can open, and what those presses did was replace two credentials and
+sign every browser out. Nothing is locked out by the move: **Device PIN** is
+still on the glass, so the PIN needed to sign in and do it is reachable.
+
+**Sync time now** is the browser's, on the Device page. It only ever worked with
+Wi-Fi up, which is exactly when the browser is reachable — so on the cube it was
+a control that could not help when it was needed and was redundant when it
+could.
+
+The twelve entries are segments of the outer band, in the order above,
+running clockwise from twelve. Each carries an icon; the selected one is filled,
+swapping the ground and its ink. Tapping a segment selects it, and its name and
+current value appear in the middle of the glass — so a value is read by
+selecting, not by pressing. Pressing the middle acts on the selection. Only
+entries that perform an action take a press; a readout is not something to
+press.
+
+The band replaced two chevrons that stepped one entry at a time. Every entry is
+now one tap away rather than up to six, the count is visible instead of implied,
+and the ring occupies the annulus a running timer's progress ring does, so the
+cube keeps one boundary between its rim and its card. A tap on the segment
+already selected does nothing: the middle is the press, and a rim that acted as
+well would put the two irreversible entries one stray touch from arming.
+
+Each entry's touch area is not only the segment it is drawn as. It is a wedge
+in line with that segment, reaching a whole band's depth further in, so the ring
+that is touched is twice as deep as the ring that is painted; the middle begins
+where those wedges stop. A finger aiming at an entry and falling short therefore
+selects that entry, rather than landing on the middle and pressing whatever was
+already chosen.
+
+That asymmetry is deliberate. Selecting the wrong entry costs one more tap and
+changes nothing; acting on the wrong one may have stepped the brightness,
+flipped the appearance, or armed something. So the two ways of missing are not
+treated alike: a near miss inwards selects, a near miss past the middle moves
+the selection, and neither can change a setting the owner did not choose.
+Reaching the middle from a segment takes a deliberate move inwards of about
+3 mm, and the middle it reaches is still 144 px across on a 240 px screen.
+
+This replaced a dead ring between the band and the middle, which protected
+against the same error by throwing the tap away — the wedges absorb it and do
+the right thing with it instead. Nothing on the glass marks where a wedge ends
+and the middle begins, and nothing needs to: both answers are harmless.
+
+**Screen** cycles the four named screen-and-battery choices — *Longest
+battery*, *Balanced*, *Brighter screen*, *Brightest* — and its line prints the
+name the browser uses for the same group, with the active level beside it. It
+sets all three brightness levels, both dim delays and the off delay, because those are the
+values that only make sense set together, and stepping one of them alone by an
+amount no named choice uses would leave the browser reading *Custom* after every
+press. Deep sleep is not in the cycle: that one takes the cube off the network,
+so it stays an opt-in made deliberately. An unmatched configuration starts the
+cycle at its first entry.
+
+**Appearance** sits beside **Screen** because it answers the same question:
+how the glass should look in the room it is standing in. Its line prints the
+appearance the cube is currently in — a sun and **Light**, or a moon and
+**Dark** — not the one a press would move it to, since every other entry here
+prints a state and one printing its opposite would read as a label. A press
+toggles it and the repaint that press already asks for arrives in the new
+appearance. The mark is the value and not the control: when a message stands in
+that row instead, it stands there alone.
+
+Ending a session, regenerating the PIN, and restarting are irreversible from
+this screen, so each arms on the first press and acts on the second; the line
+under the label says so while it is armed, its own segment takes the danger fill
+while it stands, and selecting another entry or leaving the menu disarms. While
+a session is running the menu opens with the selection one entry past **End
+session**, because the press target sits in the middle of the glass, exactly
+where the running-timer screen has been teaching the owner that a tap is safe.
+
+Opening the menu never changes the screen it was opened from, and closing it
+never presses anything inside it. Both follow from taps being delivered on the
+lift (see Touch): a hold produces only its long press. Before that change,
+holding the words *Hold to exit* - which sit inside the middle's press zone -
+pressed the selected entry first: it stepped the brightness, flipped the
+appearance, or, with End session armed, ended the session.
+
+The middle also holds a **Close** pill at 176, which leaves the menu the way
+the hold does; it is the way out for anyone who cannot hold 700 ms within
+20 px (A5). A drawn control inside the middle keeps its own rectangle, with no
+slop. The menu timeout is batch E's.
+
+An entry that acts says so in a muted line under its value - *Tap to change*,
+*Tap to sleep*, *Tap twice to end*, *Tap again to end* once armed - and a
+readout carries no such line. Nothing on the glass said the middle was a button.
+
+**Wi-Fi status** is an action as well as the place the owner reads the cube's
+address. Turning offline mode on takes two presses, the first arming it
+(*Tap twice: offline*, then *Tap again: offline*), because setup sends owners
+here to read the address and one press must not switch the radio off. Turning
+it back on is one press. The value reads *Radio off*, the address, or - offline
+- why (*Network not found*, *Password refused*, *Network lost*, *Not connected*)
+with the MAC address, without separators, on the second row. While the cube is
+backing off from a lost network it reads *Retrying every 15m* over the MAC, and
+the press becomes *Tap to try now* instead, which retries at once and raises
+the setup network for a fresh ten-minute window.
+
+**Wi-Fi password** and **Device PIN** read *Hidden* until the middle is
+pressed (*Tap to show*), and a second press hides them (*Tap to hide*).
+Selecting another entry or leaving the menu hides them as well, and so do
+thirty seconds without a touch. The menu itself closes after a minute without
+a touch, back to the screen it opened over (`menuTimeoutAction()`). Turning the
+ring past them on a desk must not put a credential on the glass that nobody
+asked to see, and a cube walked away from must not keep one there.
+
+## Power Behaviour
+
+- Never sleep while a timer is active. Sleep is the measure that ends the
+  session's visibility altogether, and a cube that goes dark mid-Pomodoro has
+  stopped doing the one thing it was set going to do.
+- **Dim** while a timer is active, though. After 60 seconds untouched, fall to
+  approximately 5% — enough to read the digits across a desk, and no more. A
+  25-minute Pomodoro is 24 minutes of a screen nobody is looking at, and on a
+  1000 mAh cell the backlight held at reading brightness for all of it is real
+  hours of runtime spent on nothing.
+- At or below 3.45 V, not charging, for a full minute, the cube ends the open
+  session (as `interrupted`) and the standby clock says *Session closed:
+  battery* until it goes on charge. At that reading **Start session** is
+  replaced by *Charge to start* and turning the cube starts nothing. The gauge's
+  stuck-run reseed takes the highest sample refused during the run, so a run
+  under sustained radio load does not reseed at a loaded value (item 13).
+- Any touch restores full brightness immediately, and so does anything the cube
+  raises to be seen: a reminder, a completion, the glance, the end-session
+  question, the menu. A screen that interrupted the owner may never arrive
+  already dimmed.
+- Hold each screen lit for as long as what it is for deserves, not for one
+  shared delay. With the Balanced defaults:
+
+  | Screen | Full | Dim | Off |
+  | --- | --- | --- | --- |
+  | Clock standby, no timer | 2 minutes | the standby level (~1%) | after 10 minutes |
+  | Running timer | 60 seconds | the timer level (~5%) | never |
+  | Paused timer, by tap or lift | 2 minutes | the timer level, on its own face | after 10 minutes |
+  | Unanswered finish, timer ended, break selector | 5 minutes | the timer level | after 30 minutes |
+  | Glance or end question over a paused timer | until off | — | after 10 minutes |
+  | Reminder, idle-guard prompt, menu, setup, calibration | always | — | — |
+
+  The idle clock is the one that matters most: it used to hold full brightness
+  for fifteen minutes and then sit at the standby level for as long as the
+  battery lasted, because deep sleep — the only dark there was — is opt-in.
+- **Screen off** is the backlight at zero and the panel in its own sleep, with
+  the cube awake: on the network, its web app reachable, and listening. It
+  stands in front of the screen that went dark, and a wake brings that screen
+  back. It is the off that deep sleep cannot safely be by default, because it
+  never leaves the loop and rests on no untested wake path.
+- Wake from dim standby or screen off on a touch, on the cube being picked up
+  (movement that lasts a quarter of a second, so a knock on the desk does not
+  count), on a settled turn to another side, on a remote command, or when the
+  browser opens calibration. The touch that wakes the glass does nothing else.
+  A turn from a dark standby clock onto an activity starts it, exactly as from
+  the lit clock.
+- A paused timer and a finish dim where they stand rather than falling to dim
+  standby, which draws the clock: the face owed an answer stays the face on the
+  glass. Handling a paused cube keeps it lit.
+- A dark glass stays dark through what happens behind it with nobody there: a
+  held session closing on its inactivity timeout becomes what the wake brings
+  back, not a reason to light up.
+- An unanswered finish keeps its once-a-minute bell, but between rings it rests
+  at the dim level once it has waited five minutes. Its floors are the
+  product's: the owner's delays can lengthen them, never shorten them.
+- Measure every delay from the moment a screen the owner has to answer appears —
+  a completed Pomodoro, a finished break, the break selector, the hand-over
+  prompt — not from the last touch. A 25-minute timer otherwise reaches its
+  completion screen already past the threshold and dims it away unseen.
+- Make active brightness, timer brightness, standby brightness, time before the
+  timer dims, time before dimming, time before the screen switches off and time
+  before deep sleep configurable — but do not ask for all seven as numbers.
+  They are spent together, and an owner given seven ranges has been given a
+  puzzle rather than a setting. Offer them as four named choices, and keep
+  every number reachable one disclosure below (DESIGN.md 14b). Zero switches
+  the screen-off delay off.
+- No dim may be brighter than the level it dims from. Someone who has set the
+  cube to 10 has already said what their room needs, and a standby of 50 would
+  raise the backlight at the moment it was supposed to settle — the ranges
+  permit that pair, so the clamp has to refuse it.
+- Keep the radio asleep between beacons whenever the cube is simply associated
+  and serving its own site. Continuous receive costs more than everything else
+  in the cube together, and it buys only a fraction of a second of latency on
+  pages nobody is waiting on. Provisioning is the exception: a phone being set
+  up feels every pause, so the setup access point stays at full attention.
+- Offer a light or dark appearance, settable both on the cube and in the
+  browser, applying to the cube's screens and the web app alike. Light is the
+  default, and a cube upgrading from an earlier configuration stays on it.
+- Present it with the sun and moon the rest of the world already uses for this
+  setting, on both surfaces, and always beside the word rather than instead of
+  it. The convention is worth borrowing; it is not worth losing a plain
+  statement of what the cube is currently doing to borrow it.
+- The setting moves the calm screens only. A running, paused or just-completed
+  timer is already dark and is identical in both appearances, as are the four
+  side colours, the break presets and any button in the warning register — an
+  owner must not have to re-learn the screen they look at most, or re-learn
+  which colour their side is, to change the ground the rest sits on.
+- Allow automatic deep sleep to be disabled.
+- Wake from deep sleep only through a touchscreen event.
+- Validate whether CST816S interrupt GPIO5 can wake this ESP32-S3 board while the touch controller remains powered.
+- If touch wake is not technically reliable, document the limitation clearly and implement the safest fallback.
+- Read and display battery voltage using the board's battery ADC circuit and official conversion formula. Lead with the charge estimate wherever it is shown, and quote the same estimate on the glass and in the browser.
+- Report charging only while the cell is actually being charged: detect both the start of a charge and its end, so unplugging is noticed within a minute or two and the low-battery warning and automatic close are never held off by a charge that has finished.
+- Never let the displayed percentage rise while discharging, except while the gauge is still settling after boot, so a first reading taken under load is not defended.
+- Run the CPU at its lower clock whenever nobody is touching the cube or using the web app, and at its full clock while they are.
+
+## Timekeeping
+
+- Test the credentials the owner enters during setup, before walking them any
+  further, and name the failure: a network that never answered, a password the
+  network refused, or no verdict in time. Setup may not assert a connection it
+  has not attempted. The cube joins only 2.4 GHz networks, and the step that
+  fails says so.
+- Return to the setup access point once the trial has a verdict, so the rest of
+  first-time setup runs exactly as it did before.
+- Synchronise time through Wi-Fi/NTP.
+- Support a configurable time zone, including daylight-saving behaviour.
+  Install it at boot, so a cube restarted offline keeps local time. First-time
+  setup preselects the browser's own zone. The table lives in `CoreLogic.h`
+  under host test, which holds each entry to the rules its label claims.
+- Without NTP, any browser that opens a page offers its clock. A later browser
+  may correct a clock only browsers have set, when it differs by two minutes or
+  more; a clock a time server has answered for is never moved by a browser.
+- Anything still open when the clock arrives - a timer, the session, an
+  overtime count, the idle guard's "last seen" - has its start worked out from
+  the uptime counter; one read off a clock that is then stepped moves with the
+  step. Records already written are not changed.
+- Retain the last synchronised time while offline and across deep-sleep wake-ups where the hardware permits.
+- If time is invalid after complete battery loss, show that synchronisation is required rather than writing incorrect timestamps.
+
+## Local Configuration Website
+
+The ESP32 should host a responsive, entirely local webpage with no CDN dependencies.
+
+- First setup creates a Wi-Fi access point and captive configuration page.
+- First-time setup runs as six steps: a welcome, the network and time zone, the
+  four work sides, the screen and reminder choices, orientation calibration, and
+  the finish. The two named choices get a step of their own rather than a
+  section beneath the sides - they are the cube's habits rather than a fifth
+  activity, and each step asks one thing.
+- Keep first-time orientation calibration exclusively in the web setup flow;
+  the round display should only show connection details and wait for browser
+  setup to complete.
+- The on-device setup pages follow the browser, not the radio. The network page
+  keeps the setup network name and password on the glass until a browser has
+  been shown the PIN prompt, and hands over to the PIN page at that moment. A
+  station associating is acknowledged on the network page itself, alongside the
+  password and with the setup address, rather than by advancing off it.
+- Allow connection to the user's normal Wi-Fi, and an optional second network
+  (a hotspot, another office). Every attempt tries the first for up to fifteen
+  seconds - less once it has refused or is not found - and then the second.
+- A network changed on the Device page is joined before it is saved. The old
+  one stays saved, and is rejoined, unless the new one connects; Device says
+  why it did not.
+- Each cube has its own name: `POMO-CUBE-XXXX` for the setup network and
+  `pomocube-xxxx` for mDNS and DHCP, from the last two bytes of the station MAC.
+  `pomocube.local` answers as an alias for one release.
+- Setup saved names the cube's address, the IP it was given when its password
+  was tried, and the PIN, and warns that the browser will ask for it again.
+- Device shows the MAC address, and offline, why the cube is not connected.
+- Keep the dashboard accessible on the normal network.
+- Retain fallback setup access-point mode, bounded. When the home network is
+  lost the setup network comes up for ten minutes, renewed while a phone is
+  joined to it. Once the window passes with nobody joined, the radio goes off
+  and the station is tried for 45 seconds every fifteen minutes - and at once,
+  no more than once a minute, when the cube is moved and then set down, so a
+  cube carried to another desk looks for its network there. The menu's Wi-Fi
+  entry can start a fresh window at any time. The window and back-off
+  timings live in `CoreLogic.h` under host test.
+- Offline mode, switched from the device menu: the radio is off and the web app
+  unreachable until it is switched back. It applies whenever setup is
+  finished, including on a cube with no saved network; first-time setup itself
+  cannot be interrupted, since the menu is not reachable until it is done.
+- Generate a unique device PIN during first setup.
+- Display the PIN on the device.
+- Require the PIN to access configuration and history.
+- Use authenticated browser sessions: up to four, the fifth evicting the
+  oldest, with a 30-day cookie. They persist across restarts in their own NVS
+  namespace, outside the settings schema, stored only as SHA-256 hashes of the
+  token salted with the device PIN - so the flash holds nothing a browser could
+  present, and a new PIN retires every stored session. A session is refused on
+  the device after 30 days; one issued before the clock was set, or dated
+  ahead of a clock stepped backwards, is re-dated from the clock rather than
+  kept for ever or expired. A sign-in takes a free slot before replacing the
+  oldest. The table carries a tag of the PIN it was written under, so a table
+  left by a factory reset claims no browser.
+- Slow PIN guessing: three wrong PINs are free, then each waits twice as long
+  as the last, from two seconds to five minutes, during which no PIN is checked
+  at all. A right PIN, or a day without a wrong one, clears the count.
+- List the signed-in browsers on the Device page (browser and system, when
+  signed in, when last seen since a restart), with a sign-out for each other
+  browser.
+- Use a generated WPA2 password for setup AP mode.
+- Allow PIN and setup credentials to be regenerated from the dashboard only,
+  behind the word REGENERATE typed in full, and the PIN alone behind NEW PIN,
+  which keeps the setup password and both tokens. The page states that every
+  browser will be signed out, and the page that signs the owner out says where
+  the new PIN can be read.
+- **Automation**, on the Device page. An optional `http://` webhook receives a
+  JSON POST (phase, activity, seconds, target) on each change of timer phase,
+  sent from a background task with short timeouts so a dead address never
+  stalls the loop. The cube remembers the last phase that was *delivered* (a
+  2xx answer) and posts the current phase until it is: at once when it
+  changes, every 30 seconds while it fails, after Wi-Fi returns and after a
+  restart. The Device page shows the last attempt and its result, with a Send
+  now button. `POST /control` accepts pause, resume and end from a script
+  or phone shortcut holding the control token - a credential separate from the
+  read-only focus link, compared in constant time, and replaced when security
+  is regenerated (not by a new PIN alone). It answers 202 only for a command
+  the glass will carry out and 409 with a reason otherwise - the menu open, a
+  question on the glass, nothing running or already paused, the cube moving -
+  judged by `remoteVerdict()` and judged again before acting, so no command is
+  kept for later.
+- Offer a way to sign out of a browser session.
+- Store Wi-Fi credentials and settings safely using ESP32 Preferences/NVS.
+- Do not implement browser-based firmware updates in this MVP.
+
+## Web Configuration
+
+Provide pages for:
+
+- Dashboard
+- History
+- Sides — side 1–4 activity configuration, side 5 break configuration, and
+  orientation calibration, laid out as a grid of the cube's own faces rather
+  than as a column. These are the settings an owner returns to; they do not
+  share a Save button with the ones set once at setup.
+- Settings — how the cube behaves: the focus rhythm, the life-support
+  reminders, screen and battery, appearance and time zone. The three groups an
+  owner cannot reason about one value at a time — screen and battery, how the
+  cube reads the desk, and the reminder rhythm — are offered as named choices
+  with the exact numbers one disclosure below, and nothing about that choice is
+  stored (DESIGN.md 14b).
+- Device — what the cube *is* rather than how it behaves: network, sensors,
+  power, time and memory, and with them the Wi-Fi credentials, the read-only
+  focus link, PIN regeneration and signing this browser out. These were once the
+  bottom half of the Settings form, which put credentials touched once beneath
+  the settings an owner returns to, and made Settings the largest page the
+  device served — the page whose body the heap had already failed to find room
+  for once.
+- Help — what the cube does and how to work it, under a **?** in the top-level
+  navigation
+- Export, import, and data deletion
+
+## Help
+
+The running faces teach the two swipes for a few seconds at a time until each
+has been used once, and say nothing of the face view; the long press is the one
+instruction they carry for good. The help page is where all of them are taught
+in full, and it is the one page
+on the site whose subject is the device rather than the data.
+
+- It shows rather than tells. The cube's six faces, each gesture, and each
+  screen are drawn, and the prose beside each figure is a sentence.
+- The figures carry the owner's own configuration — their side names, their side
+  colours, their break presets, their reminder names and colours, the
+  appearance the glass is currently in, and the thresholds they have set. A
+  page that drew the shipped defaults would be describing somebody else's cube.
+- It covers every face of the cube: sides 1–4, the break side, and the glass —
+  which is not a side, and says so, because resting the cube screen-down is
+  something an owner will do by accident and must not read as a fault.
+- Every gesture names the screens it is offered from. Three of them exist only
+  over a running timer, and a page that taught one without that condition would
+  send the owner to press a screen that cannot answer.
+- What is neither a gesture nor a screen is stated once and briefly: that a
+  session holds many timers, that only tracked time counts, that a Pomodoro
+  counts down where an open-ended timer counts up, and that nothing dims or
+  sleeps while a timer runs.
+- A new gesture, screen, side, or reminder is not complete until this page draws
+  it.
+
+A side's work and break minutes are read only by the Pomodoro countdown. With
+the countdown switched off they are not shown, because a field nothing consults
+is worse than no field; the stored values survive and return unchanged when it
+is switched back on.
+
+## History and Storage
+
+Use LittleFS or another appropriate ESP32-native persistent store.
+
+**Nothing is dropped on age, and recording never stops.** A session is kept
+until the owner deletes it or the store needs its room for a newer one. The
+earlier 90-day limit lost the oldest records silently and without a date, which
+is the worse failure: an owner cannot notice what they were never told had gone.
+
+Once the store reaches its limit the oldest records are deleted to make room for
+new ones. The cube keeps recording; what it forgets is the far end of the
+history, oldest first.
+
+- Delete in segments, not records. The store is written as a sequence of files
+  and the oldest whole file is unlinked; a store at its limit has no space to
+  rewrite itself into, so dropping individual records is not available at the
+  one moment it would be needed.
+- Always keep at least one sealed segment beyond the file being written.
+- Report how full the store is on the device page and in the device menu,
+  whether or not it is a problem yet.
+- Report free memory on the device page as the largest single free block, with
+  the total beside it. A page that cannot be allocated does not fail loudly - it
+  arrives with its body missing - and the block size is the figure that predicts
+  it, while a total can read healthy on a fragmented heap that has already
+  stopped being able to serve the largest page.
+- At 80% used, warn on the dashboard and the history page: nothing has been lost
+  yet, but say what will happen when it fills, and that an export is the only
+  copy that survives it.
+- Once the store has begun deleting, say so in the present tense and keep saying
+  it. This is not a threshold that passes; it is the state the cube now stays
+  in.
+- Show it on the device as a symbol rather than a sentence - the state is
+  permanent once reached, and a line of text that never leaves is a nag. The
+  device menu turns the symbol back into words, and once the store has trimmed
+  it says how far back history now reaches ("84% full, from 3 Mar").
+- Every storage warning in the browser offers the remedy and the fact that
+  decides how urgent it is: an Export now button, and when the last export was
+  taken (or that there has never been one).
+- A record the store refused is reported to the owner, not only to the serial
+  monitor, and the count is kept until the history is deleted. Deleting the
+  oldest is meant to prevent this, so a refused write is a fault rather than the
+  expected end of a full store.
+- A store whose size cannot be read is reported as a fault, never as a store
+  with room to spare.
+
+Each record should contain:
+
+- Stable activity ID
+- Activity name or enough information to resolve it
+- Side number
+- Start timestamp
+- End timestamp
+- Actual tracked duration
+- Work or break
+- Pomodoro, extension or open-ended
+- How it closed: completed (a countdown met its target), switched, ended or
+  kept (the owner's choices), or interrupted (the cube's decision). An owner's
+  choice is never written as an interruption.
+- Whether it is unconfirmed (closed by the idle guard with nobody there)
+- The zone it was written in
+
+The record format carries a version. A change to it bumps the version, and
+every reader keeps reading the older versions: a field a line lacks means what
+that version meant.
+
+Protect records from corruption during resets or power loss. Avoid rewriting the
+complete history file for every timer tick, and do not rewrite it on every boot
+either: with no age limit the file is the largest write the device makes, and a
+rewrite needs as much free space again to hold its copy. Check the store for
+damage without writing, and rewrite only a file that is actually damaged. A
+rewrite that runs out of room leaves the original in place — it never replaces
+the file with a partial copy.
+
+### Dashboard Views
+
+- Today
+- This week
+- Last 30 days
+
+Today lists the day's sessions, not the most recent sessions whenever they
+happened — the page is "today" from its heading down. Each session is the unit
+the owner recognises, and opens onto the individual timers that made it up:
+each named as an open timer, a Pomodoro, a Pomodoro stopped early, or a break,
+because a duration alone cannot tell one from another. The most recent session
+of the day is open; the rest are closed. A disclosure that needs no script is
+preferred, so the list works before any JavaScript runs.
+
+History reports the same record as charts: tracked work per activity per
+calendar week or month, and the split of tracked time across the activities and
+breaks. An activity is a side under a name: a renamed side keeps its old hours
+under its old name, in the side's colour drawn lighter, and is never relabelled
+with the new one. In the split, every break counts as a break — including the one a Pomodoro offers when
+it finishes. Windows are laid out from the clock rather than from what the file
+contains, so a week with no work is a visible gap rather than a week that
+silently disappears and slides the others along. Every figure a chart draws is
+also available as a table on the same page.
+
+### Dashboard Metrics
+
+- Total tracked time. The headline figure for today is tracked work, matching
+  the cube's own standby face; session wall time carries pauses inside it and is
+  reported separately and labelled as such.
+- Time by activity. Disabled sides are omitted rather than shown against a
+  target they can never move.
+- Daily target progress is a filling ring, the same mark the glass uses for
+  progress towards a target — not a bar, which is an idiom this product uses
+  nowhere else.
+- Work versus breaks
+- Completed Pomodoros and Pomodoros stopped early. Work timers only — a break is
+  a countdown too, and counting it here would report a Pomodoro and the break
+  after it as two Pomodoros. An extension is not a Pomodoro, so a Pomodoro
+  extended twice reads as one Pomodoro and two extensions.
+- Daily target progress
+- Session timeline
+- What the cube is doing at this moment. History only changes when a timer
+  closes, so a dashboard with no live element is indistinguishable from one
+  whose cube has stopped recording. The live element must not read storage, and
+  must not defer deep sleep — an open tab may not outrank the sleep setting.
+
+  While a timer has digits on it, this is the page's subject rather than a note
+  above it: the dashboard leads with the cube's own timer face — the same ring,
+  the same activity colour, the same countdown — and dims the day's history
+  behind it. Everything below the face is a snapshot that cannot change until a
+  timer closes; the face is the only thing on the page that is true only while
+  you are looking at it, and it is sized to say so.
+
+  Three rules hold it to that claim:
+
+  - It is shown only when a timer actually has digits. An idle cube, or a
+    session whose timer has not started, gets the one-line summary instead.
+  - It counts in the browser between polls, once a second, so it reads as a
+    clock. It is reconciled against the cube on every poll, and never derives a
+    figure the cube did not send.
+  - If the cube stops answering, the count stops with it and the face says so.
+    A clock still running on a lost connection is a worse failure than no clock.
+
+  Dimming the rest of the page is presentational and always reversible, but it
+  is reversed by intent rather than by accident. Hovering must not lift it — a
+  pointer rests on the page nearly all the time, so a state that hover clears is
+  a state that is mostly not there, and crossing the window with the mouse
+  flickers the whole page. Scrolling lifts it, progressively, as the face leaves
+  the top of the window; keyboard focus lifts it; a contrast or
+  reduced-transparency preference means it is never drawn. Nothing is ever
+  trapped behind it: a control under the dim is still clickable.
+
+Every metric on a view is bounded by that view's window. A lifetime total
+sitting in a row of windowed tiles is read as the window it sits in.
+
+Provide both CSV and JSON export. The CSV is for the person who will put it
+on an invoice:
+
+- Exact seconds, with minutes and hours to four places, each rounded once from
+  the seconds. Rounding for billing is the reader's choice, not the export's.
+- One column to sum: duration columns hold tracked time only, and a session's
+  wall time has a column of its own.
+- The zone of each row's local times, and a UTF-8 byte-order mark so a
+  spreadsheet reads names correctly.
+- Name and side as the key; no identifier that a renamed side would share.
+- A work-only file, and a per-day, per-activity summary. Neither is a copy of
+  the whole history, so neither moves the export mark.
+
+Provide import, so a history can be moved to a replacement cube.
+
+- Import the JSON export, not the CSV. Every exported record carries its stored
+  checksum, so each one is verified on the way in and a record altered en route
+  is refused and counted. A format with no checksum cannot be verified and so
+  cannot be imported.
+- Require an empty store. An import has to land as the oldest history on the
+  device; merging underneath existing records is a renumbering with a
+  half-finished state as its failure mode. Say so before the attempt rather
+  than after, and name the way out.
+- Report what landed: the count imported, the count refused, and whether the
+  store filled part way through. An import cut short keeps what arrived.
+
+Deleting history is a supported workflow - export, erase, carry on recording -
+so the deletion has to know what it is about to cost.
+
+- Record how far the last export reached, as a place in the store rather than
+  a date - a record written before the clock was set must be coverable by an
+  export like any other - and forget it when the history it describes is
+  deleted. Record it only once the whole file has reached the browser.
+- The delete form states one of three things: that there is nothing stored, that
+  everything stored was in the last export and when that was taken, or how many
+  records have arrived since. A cube that has never been exported says so.
+- Do not present this as proof the owner holds the file. It records that the
+  cube served an export; the typed confirmation remains the gate.
+
+Every destructive or persisting action reports what it did: a save that did not
+reach storage, a confirmation that did not match, an erase that failed, and a
+time sync that had no network are each named on the page the owner is standing
+on. A form that silently accepts a value it will change states the accepted
+range before it is submitted.
+
+A store the device cannot read is reported as a fault, never as an empty store.
+A clock that has never synchronised is reported as unset, never as a day with
+no work in it.
+
+## Implementation Requirements
+
+- Preserve the existing working display and touch code where appropriate.
+- Refactor into clear modules for display/UI, touch, orientation, timers/state machine, configuration, storage, Wi-Fi/web server, time synchronisation, and power management.
+- Avoid blocking delays in normal operation.
+- Use rollover-safe `millis()` calculations.
+- Include input debouncing and stable-orientation filtering.
+- Keep heap usage appropriate for the ESP32-S3.
+- Escape all user-provided activity names before rendering them in HTML.
+- Validate configuration values before saving.
+- Provide sensible defaults on first boot.
+- Add serial diagnostics that are useful but do not flood the serial monitor.
+- Do not silently invent unsupported hardware behaviour.
+
+## Development Order
+
+Implement and verify in this order:
+
+1. Display, touch, QMI8658 detection, stable side classification, and screen rotation
+2. Device state machine and timers
+3. Provisional sessions and moving/pause behaviour
+4. Break flows and on-device menu
+5. Persistent settings and session history
+6. Wi-Fi provisioning, NTP, PIN authentication, and local configuration page
+7. Dashboard and exports
+8. Dimming, battery reporting, deep sleep, and touch wake
+
+Before making changes, inspect the current sketch and Waveshare documentation. Then implement the firmware. If the complete feature set is too large to validate safely in one pass, create a compile-ready staged foundation, clearly identify which milestone is complete, and continue through the remaining milestones rather than replacing working code with unverified placeholders.
+
+## Verification
+
+- Compile using Arduino CLI if it is available.
+- Otherwise perform a thorough static consistency check and state explicitly that hardware compilation/upload remains required.
+- Provide the exact Arduino IDE board settings and required library names/versions.
+- Update the project README with setup, calibration, configuration, upload, and first-use instructions.
+- Report any hardware-dependent assumptions or features that need physical testing.

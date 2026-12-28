@@ -12,12 +12,8 @@ web/flash/firmware/
 # Python
 __pycache__/
 
-# Claude Code / agent working files. These describe how work on the firmware is
-# done rather than what ships, so they stay local. PRODUCT_GUIDELINES.md is
-# deliberately not here - it is the product spec of record and the README is
-# written to agree with it.
-CLAUDE.md
-DESIGN.md
-PRODUCT_GUIDELINES.md
+# Claude Code's local state: worktrees, session settings. CLAUDE.md, DESIGN.md
+# and PRODUCT_GUIDELINES.md are tracked, so a fresh clone - a cloud session
+# included - has the working guide, the design rules and the product spec.
 .claude/
 tests/*.obj

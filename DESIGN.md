@@ -1,0 +1,1035 @@
+# DESIGN.md
+
+The design principles for the Smart Pomodoro Cube. The cube, the on-device
+dashboard, and the browser installer are one product; this file is the record of
+what makes them agree, which is exactly what was missing when they drifted apart.
+
+Tagline: **Make focus feel tangible.**
+
+## The through-line
+
+Focus is a physical act here. You turn the cube; the timer starts. Nothing on
+screen should feel busier than that gesture. Every design decision is measured
+against three things: is it calm, is it legible on a 240 px circle at arm's
+length, and does it read the same on the glass as it does in the browser.
+
+## Principles
+
+### 1. One palette, declared once
+
+`ESP32_S3_Pomodoro/Theme.h` holds the RGB565 conversion of the CSS custom
+properties the two web surfaces declare. Neither surface introduces a colour the
+other does not have. RGB565 cannot encode every 24-bit value, so each constant is
+the nearest encodable colour and the hex comment beside it names the intent.
+
+| Token | CSS | Role |
+| --- | --- | --- |
+| paper | `#f3f1eb` | ground of the calm screens |
+| surface | `#fbfaf6` | raised card, hairline button |
+| ink | `#141916` | text on paper; ground of the focused screens |
+| muted / muted-on-ink | `#525952` / `#aeb6af` | secondary text |
+| hairline / track | `#dedfd8` / `#e4e5df` | borders, unfilled ring |
+| apricot, lilac, coral, lime | `#ffce94` `#d8d0ff` `#ff826d` `#dfff72` | side accents, the defaults for sides 1 to 4 |
+| mint | `#c9efe1` | breaks: the recovery register, and no side's default |
+| danger fill / danger ink | `#ffe3df` / `#8d281e` | the warning register: refusals, and any button whose consequence has to be read before it is pressed |
+| life support | `#b54500` `#0055ff` `#007942` `#9400ff` | four deep grounds, and the only ones in the palette: a whole-glass fill carrying paper text, at the top of a reminder's pulse (§20) |
+
+The dark appearance adds two values and reuses the rest. It needs no new
+accents, no second danger fill and no light-on-dark variant of anything the ink
+screens already had, because those screens were always in the palette:
+
+| Token | CSS | Role |
+| --- | --- | --- |
+| ink surface | `#212821` | raised card on ink - the hairline pill's fill, the browser's cards and fields |
+| danger ink on ink | `#ff9e8c` | a refusal set as TEXT on a dark ground. `#8d281e` is the danger register's text-on-fill value and measures 1.3:1 against ink; this is the light end of the same register at 8.9:1, rather than coral, which is a side accent and would say "activity" on the one line that means "that did not work" |
+
+Both are exactly encodable in RGB565, so the panel and the browser receive the
+same colour rather than the nearest one either way - which is what
+`scripts/check_theme.py` measures.
+
+Muted is the product's caption colour — every unit, footnote and helper line is
+set in it — so it carries a contrast floor the accents do not: at least 4.5:1
+against paper, against all four accent fills, and against the `#f0efe9` inset.
+The original `#6f756f` cleared none of those (3.86:1 on paper, 4.37:1 on lilac),
+which is why the token is darker than the rest of the palette's vintage.
+
+### 2. Grounds follow the website's structure, never invert it
+
+The site is a paper page carrying one ink hero card for the number that matters
+most. On the cube, the running timer and the completion screen *are* that hero
+card and sit on ink. Standby, onboarding, the menu, break selection, and
+calibration are the page and sit on paper. Focus is the dark screen; everything
+else is light.
+
+The completion screen pulses (§11) with the backlight, not the paint: its ground
+is exactly `T_INK` throughout. It is the same hero card, lit up, not a third
+ground.
+
+A **paused** timer is still that hero card, so both paused screens are ink and
+both are drawn by `renderTimer()` — the tap pause and the movement pause alike.
+They carry the activity name, the figure frozen where it stopped, and the ring
+held at the point it reached; only the row under the digits differs, and it
+differs by what can honestly be pressed:
+
+| the cube is | the row says | the row offers |
+|---|---|---|
+| tap-paused on its own side | Paused | **Resume** · **End** |
+| in the hand, or on its own side | Paused | **Keep** · **End** |
+| tap-paused, resting on a side that can be started | *Start Writing?* | **Start** · **End** |
+| set down on a side that can be started | *Writing in 3* | **Keep** · **Start** |
+| resting on a side switched off | That side is off | **Keep** · **End** |
+| back on its own side past the resume window | Away over five minutes | **New timer** |
+
+Inside the ring a pair of pills has 156 px, which is why the danger answer is
+**End** rather than **End timer**: the longer label fitted only by running into
+its own end caps. The row sits at 128 and the pills at 148, 32 px tall.
+
+`renderMoving()` keeps the paper ground and is now only the empty face — the
+cube with nothing to lose, waiting to be told what to track. A screen with a
+timer on it is never paper.
+
+The question is set in Meta rather than Body. An activity name is the owner's
+own words and up to 24 characters of them; at Body, *Start Deep work?* is
+already trimmed. The **Start** pill carries the emphasis instead, which is the
+pairing the away prompt has always used. The name is fitted against what is left
+after the fixed words, never the finished sentence — `fitted()` cuts from the
+end, and trimming the sentence would eat the question mark that makes it one.
+
+### 2a. A running timer is the same hero card in the browser
+
+The dashboard's live element is not a status line. While a timer has digits on
+it, the page leads with the cube's own face: the ink hero card again, at the
+scale of the "Focused today" card, carrying a 240 px circle drawn to the
+geometry in `Theme.h` — the activity-coloured ring from `T_RING_OUTER` and
+`T_RING_INNER`, the name above the digits, the kind below them, starting at
+twelve and running clockwise. Same ring, same colour, same `MM:SS` that steps
+down a size past an hour. Glance at either surface and read the same thing.
+
+Around it the screen dims: one veil across the window that both darkens and
+blurs, with the panel and the navigation lifted through it. A veil rather than
+opacity on the page — fading a section that holds an ink card on a paper ground
+drags the two together until the card is a flat grey slab, while a veil darkens
+both and leaves the relation between them intact.
+
+**The veil is numbered above the content, not among it.** Several cards lift a
+figure over their own decorative disc with `z-index: 1` — the headline "focused
+today" number, its orb, a rhythm percentage over its dial. A veil at `z-index: 1`
+merely ties with those, and a tie goes to document order, which the veil loses:
+the biggest number on the page stayed lit while everything around it dimmed.
+So the veil sits at 30 and its two exceptions at 31, and a card that lifts
+something internally gives itself `isolation: isolate` so that lift is settled
+inside the card where it belongs rather than in the page's root. Nothing on this
+page needs to sit between the history and the veil, so a figure a later card
+introduces is behind glass by construction.
+
+Most of the depth comes from the blur, and it has to. The darkness has a
+ceiling this palette cannot pass: the panel's ground is `T_INK`, and it is a
+hero card only because the page around it is paper (§2). Take the page far
+enough down and it arrives at the panel's own value, both dark, nothing lifted
+— at 66% the panel had already stopped winning. The blur has no such ceiling,
+because the panel is never blurred. So the veil sits at 46% ink over a 7 px
+blur, and the history is plainly there and plainly not the subject.
+
+**Hover is not a way out of it.** It was, once, and it was wrong: a pointer
+rests somewhere on the page nearly all the time, so the state existed and then
+mostly did not, and crossing the window flickered the whole page. What replaces
+it is intent. Scrolling ramps the veil away as the panel leaves the top of the
+window — quantised to eighths, because re-rasterising a full-viewport blur every
+frame is the one thing on this page that could stutter — and it comes back on
+scrolling up, so it is a position and not a one-way switch. Keyboard focus
+clears it outright. `prefers-contrast: more` and
+`prefers-reduced-transparency: reduce` mean it is never drawn at all. And it
+never traps anything: the veil takes no pointer events, so a link beneath it is
+still a link.
+
+The veil carries no transition, deliberately. Chrome will not recompute a
+transitioned property whose value comes through `var()` on an unregistered
+custom property, so declaring one freezes the veil at full strength while the
+scroll ramp runs to zero underneath it — measured, and not something the page
+shows you is wrong. Nothing is lost by its absence: the ramp follows a scroll
+position, which wants to track the finger rather than ease behind it.
+
+Three things keep the panel honest. It appears only when there are digits to
+show — an idle cube, or a session whose timer has not started, keeps the
+one-line strip, because a large empty circle asserting a timer is worse than a
+sentence. Its digits step once a second locally, the way the glass steps its
+own, so it is a clock and not a figure that lurches every poll. And if the cube
+stops answering, the tick stops with it and the face greys: a clock still
+counting on a dead connection is precisely the fiction the live element exists
+to prevent.
+
+The one thing the browser cannot match is the typeface. Nunito is a generated
+GFXfont on the device and there is no webfont to load (§18), so the panel sets
+the digits in the site's rounded stack at the ratio that puts them at the width
+the 24 pt face occupies on the glass: `MM:SS` is four digits at 28 px and a
+colon at 12 px on a 240 px circle, which is 52% of the diameter.
+
+### 2b. Dark moves the calm ground and nothing else
+
+The owner may set the cube and the dashboard to a dark appearance. It is one
+setting, stored on the device (`DeviceConfig::darkMode`), offered as
+**Appearance** in the device menu and as **Dark appearance** in the browser's
+settings, and light is the default.
+
+It is also the one setting in this product that arrives with a convention
+already attached, so it uses it: **a sun for light and a moon for dark**, on
+both surfaces. In the browser the pair rides the knob of a switch — one mark at
+a time, the one the cube is currently in, so the knob's position and its mark
+say the same thing and neither has to be read against the other. On the glass
+the same pair sits beside the word on the menu entry's value line.
+
+Two rules keep that from becoming decoration. The mark is **the value, not the
+control**: on the device it is a readout on a line that also carries the word
+(§14), and a message standing in that row — *Not saved* — takes no mark, because
+a sun beside it would be answering a question nobody asked. And the mark is
+**drawn, not set**: the panel's faces are latin and digits, and an emoji sun
+renders as a different picture on every platform, including colour ones that
+ignore the ink they are meant to be in. So it is geometry on the glass and
+inline SVG in the browser, both inheriting the ink around them.
+
+The geometry is in `Theme.h` and was chosen at the panel's real pixel grid
+rather than by proportion, because the panel does not anti-alias and the
+arithmetic does not predict what survives that. Both candidates and both
+arrangements were drawn at 240 px and judged before one was picked: at r=9 the
+rays close up against the core and the sun reads as a fuzzy disc; with four rays
+instead of eight it reads as a dot with nubs; and the mark hung off the left of
+an independently centred word reads as a bullet adrift in the margin rather
+than as a value with a mark on it. The ray endpoints are rounded rather than
+truncated — the one place in this codebase that departs from `drawRing()` — as a
+diagonal ray reaching 7.78 px on each axis truncates to 7 and pulls four of the
+eight rays a whole pixel in, turning the sun into a plus.
+
+What it moves is the CALM ground. The paper screens go to `T_INK` - the value
+the timer has always used - and the focused screens are left exactly as they
+were. Dark is therefore not an inversion of the product but the rest of the
+cube arriving at the ground the timer already had, and the one screen an owner
+looks at most is the one screen the setting cannot change.
+
+What it must not move is anything dark by STRUCTURE rather than by preference.
+By §2 the site is a paper page carrying one ink hero card, and the cube's
+running timer is that card; take the page down to the card's own value and
+nothing is lifted. So the hero card, the browser's live panel and the veil that
+dims the page behind a running timer keep their fixed dark ground on both
+appearances. In the CSS this is the difference between `--ink`, which is "text
+on the current ground" and swaps, and `--ink-ground`, which does not. The veil
+is the sharpest case: painted in `--ink` it would have become a *white* wash
+over a dark page.
+
+The accents do not move either, by §3 and §4 - an accent fill is a light value
+carrying ink text on either ground, so the four side colours, the break presets
+and the danger pill are the same on both. The consequence is that an
+accent-filled element cannot inherit its text from a page that does move, which
+is why the dashboard's accent metric cards restate the paper ink and muted
+values on themselves.
+
+None of this reaches the renderer as a case. Every style that needs to know
+what it is drawing on already asks that of the painted ground rather than of the
+state - `ground_ == T_INK` - so a calm ground of `T_INK` hands the pills, the
+ring track and the pill borders their ink treatment with nothing further said.
+The host test asserts that the dark calm ground and `T_GROUND_FOCUS` are the
+same value, because the day they diverge is the day every pill on every calm
+screen silently reverts to a white fill with white text.
+
+### 2c. The bottom of a card is the card's own padding
+
+A card's four sides are its own padding and nothing else contributes. Text never
+finishes flush against the edge, and it never sits further off it than the
+padding says — so two cards side by side end at the same place whatever they
+happen to be made of.
+
+What breaks this is not a missing padding but a surviving margin. Between
+siblings a bottom margin is doing work and collapses to the larger of the pair;
+at the tail of a card there is no sibling below it, only the padding, and the
+margin pushes the card open past it. Left alone that margin is whatever the last
+element happened to carry — the browser's own `1em` under a `<p>`, 7 px under a
+`label`, 12 px on a nested form, 14 px on a grid, 18 px on a step — so cards
+that were otherwise identical ended at 26, 27, 32, 34, 35 and 38 px against a
+top of 20.
+
+So the on-device sheet zeroes the bottom margin of a card's last child once,
+rather than per card, and the browser installer holds the same line by giving
+`.note` no bottom margin and trimming the step list's last row. Two cases need
+saying: a page's own `<script>` is `display:none` and still a last child, so the
+element the owner sees at the bottom is the one before it; and a margin inside a
+grid cell does not collapse, so a card whose tail is a grid row has to lose the
+margin on every cell rather than only the last. Both are handled in the sheet
+and commented there.
+
+A bare text node at the bottom of a card is the one case a rule cannot reach,
+which is why the card's padding has to be the whole of the space — the empty
+states and the disclosure summaries are read that way and are correct as they
+stand.
+
+### 3. The accents are fills, not text on paper
+
+Lime, lilac, coral, and mint sit within a few percent of paper's luminance, so as
+text on `#f3f1eb` they are close to invisible on this panel and no weight rescues
+them. On paper an accent may fill a pill, a chip, or the ring while text stays
+ink or muted. On ink the same accent may carry text, because there it is the
+light value. Break is always mint — the site's recovery register — and no side
+ships in it (§4).
+
+### 4. One colour per side, everywhere
+
+A side's configured colour drives the ring on the glass, its card accent in the
+configuration form, and its row on the dashboard. Side 3 is the same colour in
+your hand and in your browser. The four accents are the shipped defaults; a
+colour the owner chose is never overwritten by a migration.
+
+Side 1 shipped mint until settings schema 17, which made a default cube's
+first side and its breaks one colour (A8). It ships apricot now, the fifth light
+value: ΔE 40 or more from each of the others, 12:1 under ink, exactly encodable.
+The schema 17 migration moves side 1 only while it is still mint, so a colour
+chosen for any side is left alone. `scripts/check_theme.py` holds each side
+accent's CSS value to its Theme.h constant, so a default changed on one surface
+and not the other fails there.
+
+A side colour has a floor: `ConfigStore::validate()` lifts it towards paper
+until ink clears 4.5:1 on it (`readableAccentRgb565()`), because it is the
+running name's colour on ink and the fill under ink text everywhere else. The
+four shipped accents already clear it, which Theme.h asserts.
+
+### 4a. Identity is never carried by colour alone
+
+The standby status mark is the glass's case of this rule: a filled dot in the
+text colour online, an open ring with a stroke through it in the danger text
+offline (A1). Boot errors take the danger text too, not coral, which measured
+2.2:1 on paper (A10).
+
+The four accents are chosen for their place on a paper page, not for telling
+four marks apart in one figure: they sit within a few percent of each other's
+luminance, mint and lilac separate by ΔE 10 to normal vision, and the owner may
+set any two sides to colours closer still. So wherever sides are compared —
+the history charts above all — the colour is the *second* channel. Every series
+is named in a legend with its figure, every mark carries a native SVG tooltip,
+and every chart is backed by a table of the numbers it drew. Adjacent marks are
+separated by a 2 px gap in the ground rather than by a stroke, which would add
+ink that is not data.
+
+A series is a side under one name. When a side has been renamed, its earlier
+name is its own series in the same accent at half opacity, labelled "(earlier
+name)" in the legend, the tooltip and the table - so the side still reads as one
+family, the rename as a change within it, and the lightness is never the only
+cue.
+
+Break is mint, and an owner may give a side mint or something close to it, so
+the break segment is hatched — which survives greyscale, print, and a reader who
+cannot separate the two hues at all. No side ships in mint any more (§4), but
+the hatch does not rely on that.
+
+### 4b. A chart mark needs a dark ground
+
+An accent as a chart mark measures 1.0:1 against paper for lime and 1.1:1 for
+mint — a bar with no edge. On ink all four clear 3:1. So the history charts are
+ink cards, which is the move the hero card and the live panel already make for
+the same reason: an accent is a light value and needs a dark ground (§3). The
+type on them stays in the text tokens; a mark beside a word carries the
+identity, never the word itself.
+
+### 5. One mark
+
+An ink disc carrying a lime ring whose top segment is open, haloed by translucent
+lime. Installer hero, login, dashboard topbar — the same shape at three sizes.
+There is no second mark.
+
+### 6. Designed for a circle, not cropped to one
+
+Only the inscribed circle of the 240x240 panel is visible, and the hardware drops
+whatever falls outside it without warning. So:
+
+- An outer progress ring, the activity name near the top, the large timer dead
+  centre, minimal controls inside the safe radius.
+- Safe radii are `T_SAFE_R_PLAIN` (112) plain, `T_SAFE_R_RING` (100) when the
+  ring is drawn. `safeHalfWidth()` gives the chord available at a row.
+- No rectangular layouts reaching into the corners.
+- `python scripts/check_layout.py` after moving anything on screen.
+
+A filling ring means progress towards a target, and a solid one means the target
+was reached — so a timer with no target may not draw one. This is why the
+dashboard's daily targets are rings rather than bars: the rule already exists,
+the glass already draws it, and a `<progress>` element directly under the live
+face was the one place the site said progress in the browser's idiom instead of
+the product's. An open-ended timer
+orbits a short arc instead, one turn a minute. The ring it used to fill swept a
+full circle every hour, which at 59 minutes was indistinguishable from the solid
+ring the completion and ended screens use to say "finished": the same mark for
+"still running" and "done".
+
+### 7. Touch targets come from what was drawn
+
+`drawPill()` records the rectangle it painted and hit testing runs against those
+rectangles. There are no separate coordinate thresholds to drift out of step with
+a layout change. A rectangle answers at least `HIT_SLOP_PX` (12 px) beyond what
+it draws, and on a short axis as far as it takes to make `MIN_TARGET_PX` (68 px,
+9 mm at 7.5 px/mm): `targetSlop()` and `inTarget()` in CoreLogic.h, host-tested.
+So the shallowest pill (28 px) is a 68 px target, not 52, without being drawn
+any larger - the circle has no rows to give a taller pill. 9 mm is where touch
+guidance settles for a target pressed without looking; the 52 px it replaces was
+about 7 mm, a fingertip with no room for a tremor (A6). Grown targets overlap,
+and where they do the press goes to the nearer drawn rectangle.
+
+The menu's Close pill is the exception, and only upwards. It sits inside the
+ring's middle, which gives way to it, and it reaches down into the wedges'
+undershoot short of the drawn band - before, the ring took the pill's lower half
+and Close was 16 rows deep. Upwards it reaches only `HIT_SLOP_PX`, because the
+line above it says what tapping the middle does and a finger may aim at those
+words. The help figures draw the pills, never the targets, so they still match
+the glass rectangle for rectangle.
+
+A press is acknowledged at once: the pill under it is redrawn in its opposite
+register (filled to hairline, hairline or accent to filled) and blitted before
+the lift. The cube has no sound and no vibration, so without it a press looked
+exactly like a press that missed.
+
+Every pill keeps a third of its height clear on each side of its label.
+`check_layout.py` fails a pill that does not. The old rule allowed 4 px, which
+put the first and last letters on the curve of the end caps: every pixel was
+inside the pill and the label still read as overflowing it. Rotation lives in the panel's MADCTL, so hit testing applies the
+*inverse* rotation — verified by a host test that composes both directions to the
+identity.
+
+A tap is dispatched only against a frame that has reached the glass. Turning the
+panel changes where a touch lands immediately, but the picture already drawn
+keeps its old angle until the next flush, so a turn or a state change requests a
+repaint and the tap sampled before it lands is dropped. A control can never be
+activated from a picture the owner did not see. A screen must also offer a
+control only on the condition it acts on: one drawn under a weaker test than the
+handler applies is painted and inert, which reads exactly like broken hardware.
+
+### 8. One rounded voice in type
+
+The device is set in Nunito, the closest open equivalent to the `ui-rounded`
+stack the web surfaces request. Five generated faces, roughly 12 KB of flash:
+
+| Face | Role |
+| --- | --- |
+| 24 pt bold, digits and colon only | the clock and timers |
+| 18 pt bold | state titles |
+| 12 pt bold | headings, primary actions |
+| 9 pt bold | eyebrows and pill labels |
+| 9 pt regular | metadata and status |
+
+Headers are generated with `scripts/fontconvert.py` and checked with
+`scripts/verify_gfxfont.py`; a generated header is never hand-edited. The eyebrow's
+`letter-spacing:.14em` is applied per character, since GFXfont rendering has no
+tracking control.
+
+### 9. Numbers that change in place must not move
+
+Digits are centred on their advance width, not their ink bounding box, and take
+their baseline from a fixed reference glyph — the device equivalent of the site's
+`font-variant-numeric: tabular-nums`. Without it the clock visibly jitters as it
+counts.
+
+### 10. Quantise animation; never interpolate colour continuously
+
+`Arduino_Canvas_Indexed` assigns each distinct RGB565 value a slot in a 256-entry
+palette that is never reset, so a smooth fade degrades colour fidelity across the
+whole device once it overflows. Use a small fixed number of steps. Reduce
+full-screen redraws generally — flicker reads as a fault.
+
+Where an animation only needs to say "look", prefer the backlight to paint. A
+duty change costs no palette slots and no frames; the finished screens (§11)
+hold a still picture and move the backlight instead.
+
+### 11. Quiet notification
+
+Visual only. No sound, no vibration. A cube that beeps is a cube that gets put
+in a drawer.
+
+The finished screens - Pomodoro complete and Break over - are the ones waiting
+to be answered, so they are the ones that ask, and they ask with the
+**backlight**. The picture holds still. An earlier version breathed the ink
+ground 18% towards a pale tint of the activity colour; on the glass that read as
+the screen washing out and going dark again, never as light, and the eye takes
+only a change of duty as *brighter*.
+
+Three phases, all `COMPLETION_*` in `CoreLogic.h` and under host test:
+
+- **The bell.** For the first three seconds, three pulses: 400 ms at full, then
+  the low level, every second. This is the finish itself, meant for the corner
+  of an eye.
+- **The breath.** Until two minutes pass unanswered, a 3 s swing between the low
+  level and the owner's own active brightness - never above it, since that level
+  was set for the room. 1.2 s high, 1.8 s low.
+- **The reminder.** After that it rests at the active level and rings the bell
+  again once a minute - light, still not sound - until a press answers it.
+
+The low level is a quarter of the active one, floored at 6 so a dark room's cube
+does not pulse to black, and never above active. The firmware hands over only
+targets; `BoardHardware` fades up in 250 ms and down in 900 ms from full, so a
+square wave arrives on the glass as a quick rise and a slower fall. The bell is
+phased from the moment the timer ended, and the calm period from the last press
+that left the screen standing, so **Keep** restarts the two minutes without
+ringing the bell at the person who just pressed it.
+
+The Pomodoro face carries two additions. When long breaks are on, the cycle
+dots take the eyebrow's row: 5 px dots centred on y 58, 16 px apart, filled for
+the Pomodoros done and outlined two pixels thick for the rest, in the activity
+colour (`CYCLE_DOT_*`). They used to sit at 3 px in the gap above the break pill,
+on a ground breathing towards their own colour, and the outlined ones vanished;
+the eyebrow *Pomodoro* was only repeating what the ring and *Complete* already
+said. With long breaks off there are no dots and the eyebrow stays. On the
+Pomodoro that owes a long break the pill reads **Long break** in place of
+**Start break**, so the face keeps its shape. And a minute after the bell the
+quieter pill underneath changes job, from **+5 minutes** to **Keep +Nm**,
+counting up - someone who wanted five more asks at once, and someone still there
+a minute later has either kept working or left. The label is capped at
+*Keep +99m* so it always fits the 118 px pill. Because the face is otherwise
+still, that label is what asks for a repaint, once a minute.
+
+The idle-guard prompt follows §20's notice rather than this one: it stands in
+front of an open-ended timer, an eyebrow *Still on* over the activity's name at
+y 84 and *Last seen HH:MM* at 124 (*End keeps* and the kept figure when there
+is no clock), with **Yes** and **End** as a pair of pills at
+y 152. It does not breathe or flash; it is a question for someone who may have
+gone, and it answers itself after ten minutes.
+
+### 12. Calm copy
+
+Sentence case, British English, plain words. Uppercase is reserved for the small
+tracked eyebrow label. Prompts state the choice and offer two ways out —
+"Ready to start a session?" with Start and Cancel. A session's two bookends ask
+in the same shape: "End this session?" with Cancel and End, on the same face
+and the same two pill rectangles, so the second is recognised before it is read.
+Nothing exclaims, nothing congratulates.
+
+Words that only made sense to whoever designed the device are replaced by the
+plain ones: the provisional screen says **Starting** and *in 3*, not *Settling*
+and *3s*; the movement pause's pill says **Keep**, not *Hold*, because the
+running face already uses "hold" for the menu; the away prompt offers **New
+timer**, not *Close and start*; and a cube resting on a side it is still reading
+says **Detecting side** rather than telling the owner to place it on one. Every
+finished screen answers the same way and says so in the same shape - *Turn to
+another side / or tap to go again* after a timer, *Turn to an activity / or tap
+to rest again* after a break.
+
+### 13. The standby face shows only what you'd want from across the desk
+
+Time, date, a Wi-Fi status dot, Start Session, and the day's two figures: work
+tracked today and the streak behind it. The streak row is named as a streak
+only from three days; below that, or after a gap, it reports the week -
+*5 of last 7 days* - and with nothing this week, *No focus this week*. That
+last is the widest of the three wordings and is what `check_layout.py`
+measures. The row should never read as a reproach for a missed day. Battery percentages and network detail
+belong in the device menu and the web app, and so does the device PIN — a
+credential printed permanently on the one surface that faces the room is not
+something the face is for. It is on the onboarding page, where it is needed and
+where it stays whether or not a browser has signed in, and in the menu.
+
+The clock is the hero and holds the middle of the glass. The two figures flank
+it, one above and one below, in the meta face - the quietest weight on the
+scale. That is the hierarchy the face depends on: the time reads first from
+across the desk, and the figures are there for the glance that follows.
+
+Start Session is a primary pill on the row below the streak, 120 x 28 at
+(60, 174) - the glance chip's own rows and height, so the row it gives up while
+a timer stands behind this face is the same row to the pixel - and it is the
+only thing on this face a touch answers. It used to be
+a **Tap to start** line over a glass where every pixel started a session, which
+made the face the one screen whose instruction contradicted another: the driver
+reports a tap on first contact and a hold on a later report of the same finger,
+so a long press reaching for the menu raised the start question on the way and
+the menu had to withdraw it. A named target and inert space around it is how a
+screen carries both a tap and a hold without either standing in for the other.
+The rows the two figures keep are unchanged; the caution mark below moved from
+204 to 212 to clear a control 28 px deep, which also brings it nearer to a true
+mirror of the status dot - 92 px below the centre against the dot's 94 above -
+and stops the glance chip painting over the top third of it.
+
+The one thing that may take a place on this face is the timer standing behind it.
+When the clock is revealed over a running timer, the **Start session** button -
+which would be a false offer while one runs - gives up its row to a small
+chip in the activity colour carrying the timer's own digits. Nothing else moves:
+the same date, the same clock, the same two figures in the same rows. The face
+still reads as standby from across the desk, and the count is a footnote to it
+rather than a second hero.
+
+One mark may join them, and it is the only thing on this face drawn in the
+danger register: a 22 px caution triangle below the button, opposite the
+status dot at the top. It appears once the store has reached its limit, where
+the oldest sessions start being deleted to make room for new ones, and it stays
+- because that state is permanent once reached. That is exactly why it is a
+symbol and not a sentence. A line of text saying the same thing would occupy a
+row of a three-row face forever and would ask to be re-read every time the
+clock is glanced at; a mark states it once and then simply persists, the way the
+status dot does. The words live one press away, in the device menu's **Storage**
+readout, which is also the only place the glass distinguishes a store that is
+merely full from one that has begun forgetting. And it does not wait for a
+synchronised clock the way the two figures do, since a cube that has never
+reached a network is exactly the one whose owner has not seen the dashboard.
+
+### 14. Readouts are not buttons
+
+In the on-device menu, each entry shows its current value as you select it. Only
+entries that perform an action take a press.
+
+The ring is where this rule is under the most strain, and it is worth saying why
+it stands. Fourteen segments look alike, so six of them fill and light an icon
+exactly as the eight that act do, and answer a press with nothing. The
+alternative — a quieter segment for a readout — was rejected twice over: it
+would say "unavailable" about the entries an owner comes to the menu to read,
+and the ring would then carry two visual weights for a distinction that the
+value line already makes in words. The band selects; the middle acts; a readout
+is finished being useful the moment it is selected.
+
+Two entries that were readouts are now actions, and each says so in the line
+under its value. **Wi-Fi status** turns offline mode on with two presses
+(*Tap twice: offline*, then *Tap again: offline*, armed in the danger fill as
+Restart is) and off with one (*Tap to change*), or, while the cube is backing
+off from a lost network, retries now (*Tap to try now*). Offline, its value is
+the reason in a few words - *Network not found*, *Password refused* - over the
+MAC address as twelve hex digits: the colon form is wider than the second row
+allows at the circle's edge, and a MAC cut short by an ellipsis is worse than
+one without separators. **Wi-Fi password** and **Device PIN** read *Hidden* until pressed (*Tap
+to show*, then *Tap to hide*): a credential is something you ask to see, not
+something the ring shows anyone turning past it.
+
+### 14b. A named choice, and Custom as its readout
+
+Six of the settings the cube stores cannot be reasoned about one at a time. A
+brighter glass with the same dim delay spends the cost twice; a settling time
+means nothing without the hold that qualifies it; a reminder interval is a
+rhythm rather than a figure. The browser offers each such group as a short list
+of named points — *Longest battery*, *Balanced*, *Brighter screen*,
+*Brightest* — with the numbers themselves one `<details>` below.
+
+Three rules hold this together.
+
+**The choice is a control; Custom is a readout.** A group whose stored values
+match no named point reads *Custom*, and it is rendered as a sentence rather
+than as a row you can pick — by §14, a row that did nothing when pressed is
+exactly the control that rule exists to refuse. Picking a named point again is
+how an owner leaves Custom.
+
+**The numbers are moved, not taken away.** Every value keeps its field, its
+range and its own explanatory line, one disclosure down. The disclosure arrives
+open whenever the group reads Custom, because a collapsed block would then be
+hiding the reason for the word above it.
+
+**Nothing is stored for any of this.** A preset is a point in the space the
+existing fields already describe, matched on the way out and expanded on the way
+in — so there is no schema field, no migration, and an owner's hand-set value is
+not a state the configuration has to remember. It simply stops matching.
+
+The cube names them too. Its **Screen** menu entry cycles the same four points
+and reads back the same word, because it answers the same question the browser's
+row does — the reason Appearance already sits beside it (§14a). An entry that
+stepped one value by an amount no named point used would leave the browser
+reading Custom after every press.
+
+The labels say what a choice does on the desk, never what it yields. The
+backlight is a small share of a budget the radio dominates, and the cube's own
+time-remaining figure is a measured slope that takes twenty minutes to notice a
+change — so an hours figure printed beside a choice would be quoting the load it
+had just replaced.
+
+### 14a. The menu ring
+
+The menu draws its entries as segments of the annulus between r 94 and
+`T_RING_OUTER`, one per entry, 30° each less a 1.6° parting, running clockwise
+from twelve with entry zero centred on twelve. The band is the same annulus a
+running timer fills with progress, so the cube has one rim and one card rather
+than a second geometry for its one list.
+
+Twelve segments, not the fourteen the list started with. Regenerating the PIN
+and syncing the clock went to the browser, and the two entries were worth more
+to the ring as width than they were as shortcuts: a segment is now 55 px of arc
+at the icon's radius rather than 47. A menu entry earns its segment by being
+something you would reach for with the cube in your hand.
+
+Touch and paint are not the same ring, and the difference is the point. Each
+entry answers a wedge in line with the segment the owner can see, running from
+`T_RING_OUTER` all the way in to r 72 — so the ring that is *touched* is 44 px
+deep against the 22 px that is *drawn*, and the middle begins where those wedges
+stop.
+
+The extra reach is the error it has to absorb: a finger aiming at a band 3 mm
+deep can fall 3 mm short of it. What matters is where that undershoot now goes.
+Two errors are left, and the asymmetry between them is the design:
+
+| the finger lands | what happens | cost |
+|---|---|---|
+| short of a segment | that segment is selected | none — usually what was meant |
+| past the middle, on a wedge | the selection moves instead of the press landing | none — selecting never acts, and the name changes where the eye already is |
+
+Neither can change a setting nobody chose, which is the error the arrangement
+exists to prevent; reaching the middle from a segment now takes a deliberate
+3 mm move inwards. Selecting the wrong entry costs one more tap. Acting on the
+wrong one does not come back that cheaply, so the two are not weighted equally.
+
+This replaced a dead ring in the same place — 6 px of it first, then a full
+band — and the wedges are better than either in the way that matters: a near
+miss does the *right* thing rather than nothing. A dead zone protects by
+throwing the tap away, which also reads as an unresponsive device. The visible
+partings between segments stay live for the same reason: a tap on one is
+answered by the nearer entry, because "nothing happened" and "the neighbour was
+selected" cost the same second tap and only one of them looks broken.
+
+What it costs is small and worth stating: the ends of the longest names are
+drawn out at r 89, inside the wedges, so a tap on the last few pixels of
+**Wi-Fi password** selects a neighbour rather than pressing. The name is a label
+and not a button, and 136 px of it still presses.
+
+Icons stay upright, never rotated to follow the band: a mark turned with its
+segment is upside down at six o'clock. They are drawn from primitives in a
+20 px box, and they are held to a lower bar than a life-support icon
+deliberately — a reminder fills the glass with one mark and must be read across
+the room, while a menu icon is read with its own name in the middle of the same
+face. It has only to be told apart from the other thirteen.
+
+Nothing closes the band's inner edge. A hairline was drawn there first, on the
+assumption that the track is too faint against paper to read as a band; at r 93
+it was invisible on both appearances, and the fourteen fills carry the ring on
+their own.
+
+The three rows inside are the layout the menu has always had — the name at 96,
+its value at 124 — with one change forced by the band: *Hold to exit* moves from
+196 to 184, because inside r 92 the old row is 52 px wide and the line needs 90.
+Wrapped values drop from a 200 px budget to 170, which is what the second line
+at y 142 can hold. *Hold to exit* has since become a **Close** pill, 64 by 28
+at (88, 176), hairline: a press for anyone who cannot hold.
+
+The completion face moved up (the cycle dots in the eyebrow's row at
+`CYCLE_DOT_Y` 58, or the eyebrow at 46 with long breaks off, *Complete* 68,
+primary 106 at 32 px, lower row 144 at 30 px) so the lower row, ending 54 px
+below the centre, holds **+5** (44 px) and **Keep +Nm** (114 px) side by side
+once Keep is offered. Gentle start's face leads with **+10 minutes** (126 px)
+and puts the break in the lower row. The large-name option sets the running
+name in the body face at 50, fitted to 130 px.
+
+### 15. Never interrupt a running timer
+
+The device does not sleep while a timer runs, and never starts work
+automatically after a break — it asks. The product's job is to hold the count,
+not to push.
+
+It does *dim* while a timer runs, and that is not an interruption. A minute
+untouched takes the glass to 12/255 — about a twentieth — where the digits are
+still legible across a desk and the ring still turns. Any touch brings it back
+in 250 ms, and so does anything the cube raises to be seen. The count is never
+what fades; only the light behind it is.
+
+Two things to hold on to about that number. It is set by legibility, not by
+what draws least, so it is measured on the desk it lives on rather than derived.
+And **on this panel the backlight costs its PWM duty and nothing else** — a
+darker screen is not a cheaper one. Every gram of power the dim saves comes from
+the duty cycle, so painting the timer face in a darker register would cost the
+same and only make it harder to read. Do not confuse this panel with an OLED.
+
+The same holds for going dark. **Screen off** draws nothing: the backlight fades
+to zero over its usual 900 ms and only then is the panel put to sleep, so the
+glass never flashes on the way out, and a wake holds the backlight dark for the
+panel's 120 ms before fading the screen back in over 250 ms. A paused timer and
+an unanswered finish dim *in place*, at the timer level, on their own faces;
+only the idle clock has a dim screen of its own. In the help page the dark
+glass is drawn as a plain black disc with no rim, because that is what it is.
+
+It does not end one by itself either. Turning the cube to another face used to
+close the timer that was running and open a new one, on the reading that the
+face on the desk is the activity — which is true when the cube is being used and
+false every time it is moved out of the way. A closed timer is written to flash
+and cannot be taken back, so the cube now holds the pause and asks by name. The
+only automatic transition left is the one that costs nothing: returning to the
+timer's *own* side inside the resume window carries it on.
+
+There is one deliberate exception to the heading, and it is bounded by what the
+heading is protecting. A life-support reminder (§20) does take the glass from a
+running timer — but it takes only the glass: the count runs on, the tracked time
+accrues, nothing is written to flash, and the face is handed back after one
+pulse without being asked. It is also off until the owner switches it on. What
+may never be interrupted is the *count*, and no reminder interrupts one.
+
+### 16. Every action says what it did
+
+Calm is not the same as silent. A save, an erase, a confirmation that did not
+match, a sync with no network — each is answered on the page the owner is
+standing on, in the same register as the rest of the copy. A control that acts
+and looks unchanged is indistinguishable from a control that is broken, and the
+owner's next move is to press it again.
+
+Refusals return to the step they refused, carrying the reason. A bare error page
+is a dead end out of a sequence, and first-time setup is a sequence throughout.
+
+Two surfaces in one sequence hand over together. First-time setup runs on the
+glass and in a browser at once, and the two must never be asking for different
+things: the cube keeps the setup password up until the browser puts the PIN
+prompt on screen, and shows the PIN from that moment. Association is not
+arrival - a phone can be on the network with its captive window still closed, or
+with the passphrase typed wrong - so the join is answered in place, on the page
+that carries the password, rather than by moving off it.
+
+### 17. Reachable without a mouse and without sight
+
+Every focusable control carries a visible focus ring — not a box-shadow that
+forced-colours mode discards. The tab you are on is marked by fill rather than
+by colour alone. Ornamental glyphs are hidden from assistive technology; a line
+that rewrites itself is a live region; controls that repeat once per side carry
+the side in their accessible name. Muted text clears 4.5:1 on every ground it
+is set on (§1).
+
+### 18. Nothing loaded from a CDN
+
+The on-device site is entirely local, including fonts and styles. It has to work
+on the setup access point with no route to the internet.
+
+### 19. A revealed face borrows the glass, not the count
+
+A face reached over a running timer changes what is on the glass and nothing
+else. The count keeps running, the tracked time keeps accruing, and the timer's
+own screen is one touch away — the promise §15 makes, held on a screen the timer
+is no longer on.
+
+Such a face carries the timer at the smallest weight that still identifies it:
+the activity colour as a fill, and the digits the timer face is already showing,
+in the row the face's own instruction line occupied. The fill is what reads from
+across the desk and the digits are for the glance that follows, which is the same
+ordering §13 gives the clock and the day's figures.
+
+It does not borrow the timer's ring. A ring costs the whole face
+`T_SAFE_R_RING`, which leaves the date 120 px for a line that needs 134 and the
+day's focus figure 172 px for one that needs 188 — so the calm face would lose
+two of the things §13 says it is for in order to quote a mark that belongs to the
+ink one. The ring stays where the target is.
+
+Every touch on a revealed face does the one thing there is to do: hand the glass
+back. That forgiveness is what lets it carry no instruction line and no button,
+on a row that has space for neither — the only screen behind it is the one the
+owner just came from, so there is no wrong press to warn about and no inert space
+to press. Nothing on such a face may act on the timer beyond returning to it; a
+control that pauses, extends, or ends one belongs on the timer's own screen,
+where its consequence is in front of the owner.
+
+That rule is about faces *revealed* over a timer — reached to look at something
+else, and therefore the wrong place to act on the thing they are standing in
+front of. A face *raised to ask about* the timer is not one of them, and the
+end-session confirmation is the only one: its whole subject is the consequence,
+so the consequence is not somewhere else. What it owes in exchange is to say what
+that consequence costs. It carries the figure that ending would write to history
+— the timer's **tracked** time, never the figure on the timer face, which counts
+a Pomodoro down and would offer to save the four minutes remaining out of
+twenty-one worked. A raised face that asked without saying would be worse than
+the revealed face that may not ask at all.
+
+The timer keeps running behind such a question, exactly as it does behind a
+revealed face, so declining costs nothing and the tracked time is never a
+casualty of thinking about it. And because two answers are on the glass and one
+of them writes history, a press on empty space does nothing here, where a press
+anywhere on a revealed face hands the glass back: forgiveness is right when there
+is one possible outcome and wrong when there are two.
+
+A gesture that shares a starting point with a tap does not get to fire the tap
+first and take it back. Every tap is delivered on the lift, so there is never a
+tap to take back: a drag past the slop is a swipe or nothing, and a hold is a
+long press or nothing.
+
+### 20. A notice the cube raises, and takes away itself
+
+The life-support reminders are the one face on the device that is neither a
+state of the timer nor a place the owner went. The cube raises it, holds the
+glass for one pulse of colour, and hands it back — and the timer behind it never
+notices. Three faces already stand in front of a running timer (§19); this is
+the fourth, and it is the only one with no way in and no way out that the owner
+has to operate.
+
+It is built to be seen by someone who is not looking at it. That is the whole
+design brief, and it settles every question on the face:
+
+**The ground pulses the whole way to the colour, once.** This notice is
+addressing someone looking at their work, and has two and a half seconds; the
+finished screens (§11) hold the glass until answered and ask with the backlight
+instead. So it goes from ink to the reminder's
+colour and back — one pulse, four quantised steps of 300 ms up and four down —
+and lands on ink, which is the ground the timer behind it uses, so there is no
+cut from a lit screen to a dark one. Four steps rather than six because 300 ms
+is the floor the 250 ms animation cadence sets and eight slots of it is the
+duration the notice is meant to have; four steps across four reminders is also
+sixteen palette slots, once, on a canvas that never reclaims one (§10).
+
+**The register is four deep grounds, and it is the only part of the palette that
+is.** The four accents are light values that fill a pill or a ring and may carry
+text only on ink (§3). These are chosen the other way round: dark enough that
+the icon and the name — always paper — clear 4.5:1 on them, light enough that
+the step up from ink reads as a flash across a desk. That puts all four within a
+few percent of one luminance.
+
+| Reminder | Value | Mark |
+| --- | --- | --- |
+| Stretch | `#b54500` burnt orange | a figure with its arms up |
+| Hydration | `#0055ff` water blue | a drop |
+| Screen | `#007942` jade | a monitor, its glass showing the pulse through the bezel |
+| Manual | `#9400ff` violet, and the owner's to change | a bell |
+
+These three are the one part of the palette the browser does **not** declare as
+a custom property, and deliberately: the fourth is the owner's, all four are
+served to the page from `Theme.h` through `lifeSupportColour()`, and a CSS copy
+would be a second source for a colour the device already sends. Drift is
+impossible where there is nothing to drift from — which is the end
+`scripts/check_theme.py` exists for, reached by a different road.
+
+**A colour the owner picks is darkened until the notice can be read on it.** The
+manual reminder takes any of the 65 536 colours the panel holds, and paper text
+on a pale one is not text. The alternative was switching the text colour partway
+up the pulse, which is a face changing its mind in front of the owner. So the
+*colour* is moved instead, on the way into storage, in `ConfigStore::validate()`
+— the same bargain the side colours already make with RGB565 quantisation, and
+the reason the browser shows back the colour the cube will actually pulse in
+rather than the one that was picked. `readableGroundRgb565()` mixes towards ink
+in quarter steps until the ground clears the floor; four steps is the most any
+colour needs, it is idempotent, and the host test brute-forces every one of the
+65 536 against every step of the pulse it would produce. Two consequences worth
+stating: two thirds of the colour space is too light to be left alone, and a
+colour picked at near-black produces a notice that is legible and barely pulses,
+which is the honest outcome of asking for a black flash.
+
+**The icons are primitives, not glyphs.** The generated faces carry text, and a
+character borrowed to stand for a monitor reads as punctuation at 56 px. Each
+mark is built from circles, rounded rectangles and triangles to fit one 56 px
+box, so the notice places all four at one coordinate. `fillThickLine()` — a line
+with width and round caps, which the panel has no primitive for — is what draws
+a limb.
+
+The stretch mark is a figure rather than the flexed arm it started as, and the
+reason is worth recording: the arm does not survive the size. Three geometries
+of it were rendered at 56 px and read as a thumb, a chess pawn and a comma. A
+mark that has to be decoded is not a mark, and the figure says the same thing —
+get up, open out — in a silhouette that is legible at arm's length.
+
+**What the face does not carry is as decided as what it does.** No ring: there
+is no target, and a filled ring means one was reached (§6). No chip of the
+timer's digits, although §19 requires one of a *revealed* face — because this
+face was not reached in order to look at something, and a second reading on it
+would compete with the one thing it is asking for. No control and no instruction
+line: it retires itself, and a touch anywhere retires it early. That touch is
+explicitly *not* a pause, though the running screen it covers spends its whole
+life teaching that a tap is one — a notice that arrived unbidden under the
+owner's finger may not turn their press into an action they did not choose.
+
+And it is off until it is asked for, on a new cube and on one upgrading alike.
+§15 is "never interrupt a running timer"; this feature is the one deliberate
+exception to it, so it is the owner's to switch on rather than the product's to
+assume. The master switch is on the glass, under **Life support** in the menu,
+because "not for the next hour" is a thing you want to say without opening a
+browser.
+
+### 21. The help page draws the device; it does not describe it
+
+The gestures are not on the glass by design — a running face's rows carry the
+timer, and a third instruction line would crowd the figure they exist for — so
+the browser is where the cube is taught. Prose is the wrong instrument for that:
+a paragraph about a swipe drifts from the firmware in silence, and the reader has
+to build the picture the author already had.
+
+So `/help` is figures with a sentence beside each, and each figure is built from
+the constant it is about rather than drawn to resemble it. The swipe bands are
+`SWIPE_BAND_ROWS` scaled to the drawn glass; the face is the `FACE_*` geometry;
+the screens are the pill rectangles and text rows the render functions pass, at
+the panel's own 240 square. The one thing that cannot cross over is type — the
+device sets five generated faces at 141 DPI and a browser has neither — so the
+cap heights are matched instead of the point sizes, and a row given as *y* on
+the glass is a baseline at *y* plus its cap height here.
+
+The figures obey the same palette rules as everything else. A gesture is drawn
+on the ink glass because the glass *is* ink, and an accent needs a dark ground
+(§4b). A screen that follows the appearance setting is drawn in the appearance
+the cube is currently in, and one that is ink by structure is drawn ink in both
+(§2b) — which is why the ring's track is chosen from the ground the screen
+cleared to rather than from the setting.
+
+A hand is a hand, and it is placed by its fingertip: one translation to the
+contact point and one rotation about it, which is how a finger meets a screen.
+Where the gesture travels is drawn under the hand rather than beside it, so the
+finger sits on the line it is following.
+
+The page carries the owner's own cube — their side names and colours, their
+break presets, their reminder names, their thresholds. A help page showing the
+shipped defaults is describing somebody else's device.
+
+## The face
+
+The running timer's second view is a face, and the reason it can be one at all
+is that it is the only screen the product has with nothing it must say. The ring
+and the name carry the state; the figure below carries the count. What is left
+is the middle of the circle, and a face is what goes there.
+
+It is drawn as lit segments, not as an illustration. Two capsule eyes and one
+stroked mouth in the activity's own colour on the ink ground, with no outline,
+no shading and no features the shapes do not need — the register is a machine
+showing a face on purpose, not a character.
+
+- **Geometry**, all in `CoreLogic.h` so a host test can prove it clears the ring:
+  eyes 46×44 at a 74 px separation on the centre line, corner radius half the
+  width so they are capsules; the mouth an arc 166 px down, 7 px thick. Every
+  box is measured against `T_SAFE_R_RING` (100 px), not the plain radius,
+  because the ring is up on this screen.
+- **The glow is three passes, not a blur.** Arduino_GFX has no filter, so each
+  shape is drawn twice more first — grown 7 px at 20 % towards the accent, then
+  3 px at 45 % — and the lit shape goes on top. The passes run over the whole
+  face rather than per shape, or a later halo would paint over an earlier core.
+- **Three moods, one per screen that offers the drag.** Work is narrowed and
+  level — attention, not pleasure. A break lowers the lids and opens the mouth
+  into a curve. Standby is neither: 42×42 eyes, which the corner radius rounds
+  into actual circles, over a small unhurried smile — the one shape the timing
+  moods never take, and the cheapest way to read as a different posture rather
+  than a different character. Anything more expressive would be a second state
+  machine for screens that never show it.
+- **The standby face is uncoloured and always on ink.** A timer face wears the
+  activity's accent; standby has no activity, so it is paper on ink — which says
+  something true, that the cube wears a colour only while keeping that colour's
+  time. The ink is not the appearance's choice either: the light appearance
+  swaps ground for this one view, because a glow on paper is a smudge.
+- **A blink is the eye at 4 px.** The same rounded rect, a few rows tall, so
+  nothing new is drawn for it and nothing new can be clipped by it. It is placed
+  at a hashed offset inside a fixed 35-second slot, which is the floor (25 s)
+  plus the jitter (10 s) — and making the slot their sum is what turns the floor
+  into a guarantee rather than an average, since the closest two blinks can fall
+  is one at the end of its slot and the next at the start of the following one.
+- **The gaze holds and snaps.** A fixation of 2.2 seconds, then the pair jumps
+  together — ±4 px sideways, ±2 px up or down, dead centre three slots in eight.
+  There is no glide: at four pixels the difference between a snap and a slide is
+  a single frame, and the snap is what a saccade actually is.
+- **Neither costs a continuous repaint.** The face packs the only two things
+  that can change — which fixation the gaze is in, and whether the eye is shut —
+  into one number, and the render loop asks whether that number has changed
+  exactly as it already asks of the clock and the countdown. So a blink lands on
+  the millisecond it is due rather than on the next quarter-second boundary, and
+  an idle minute costs nothing at all. That is also what makes the face
+  affordable on standby, which unlike the timer has no per-second repaint of its
+  own to ride on: an hour of it costs a frame per fixation instead of the
+  fourteen thousand a four-a-second animation would have.
+- The name row is shared with the timer view at `y = 58` exactly, so the drag
+  between them moves everything except the one word that says what is being
+  timed.
+
+## Where the tokens live
+
+- Device: `ESP32_S3_Pomodoro/Theme.h` (colour, radii, ring geometry, tracking).
+  The roles that move between appearances are the `ThemePalette` there, resolved
+  through `theme()`; everything else is a constant.
+- On-device site: CSS custom properties in the `STYLESHEET` literal in
+  `Connectivity.cpp` - `:root` for light and `html[data-theme=dark]` for the
+  overrides. The sheet is served from `/style.css` rather than inlined in each
+  page, and cached against the firmware version; `scripts/check_theme.py` reads
+  it there. The four side accents are the exception and stay on the page, in
+  `pageHead()`: they are the owner's settings rather than the product's palette,
+  they change without the firmware changing, and an immutable cached file is the
+  wrong place for anything that can move under it.
+- Installer: CSS custom properties in `web/flash/index.html`. It is a
+  pre-setup page with no device to ask, so it has no appearance setting and
+  stays on the light palette; the tokens it shares are unaffected by §2b. It
+  declares only the tokens it uses, so a value there that has drifted from
+  `Connectivity.cpp` is a difference and not a leftover.
+
+  Two states are the installer's own. A **refusal** — a browser with no Web
+  Serial, a page opened off `https://`, an installer script that never arrived
+  — is set in the danger register of §1, which is what that register is for:
+  the owner has to read the sentence before they can go on. And the install
+  control is a custom element from a CDN, so until the module lands it is
+  undefined and its children are plain HTML: a dead button and every refusal at
+  once. Both are hidden while `:not(:defined)` holds, the wait is named, and a
+  script that has not arrived after six seconds says so — a first-run page that
+  answers a press with nothing is the one failure it cannot afford.
+
+Change all three, or it is a regression. A colour added to the on-device site
+needs a value in both of its blocks - `scripts/check_theme.py` refuses one that
+has only the light half, because CSS drops the other without a word.
