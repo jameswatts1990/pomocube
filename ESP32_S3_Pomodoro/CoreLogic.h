@@ -1324,7 +1324,10 @@ constexpr size_t STAT_TEXT_SIZE = 28;
 // began drawing the same face - a second implementation in JavaScript is
 // unavoidable, since the browser formats its own local ticks between polls, but
 // a third one in C++ was not. Both surfaces now format from here.
-constexpr size_t TIMER_DIGITS_SIZE = 12;
+// Sized for the widest uint32_t can give, 1193046:59:59, not the widest a
+// session reaches: a smaller buffer would be correct in practice but trips
+// -Wformat-truncation in the firmware build.
+constexpr size_t TIMER_DIGITS_SIZE = 16;
 
 inline void timerDigitsText(uint32_t seconds, char* out, size_t size) {
   if (out == nullptr || size == 0) return;

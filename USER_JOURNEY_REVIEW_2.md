@@ -489,8 +489,8 @@ P3 freelancer, P4 ADHD, P5 hybrid. Cost: S (a day or two), M (a week), L
 impact against cost and risk. Every friction-log ID now sits in exactly one
 item; items 20 and 21 hold the ones the first draft left loose.
 
-Status: **done** (built, host-tested and passing the script suite, but not
-yet compiled or run on a board),
+Status: **done** (built, host-tested, passing the script suite and compiled
+for 0.11.0, but not yet run on a board),
 **partial** (see the hand-off notes), **todo**.
 
 | # | Item | Type | P1 | P2 | P3 | P4 | P5 | Cost | Risk | Batch | Status |
@@ -926,16 +926,52 @@ minute untouched closes the menu. E's menu timeout sits beside D's Close
 pill, and item 8's row now credits it to E. The host tests and the script
 suite pass on each merge. None of it has been compiled.
 
+**Compiled, release 0.11.0.** `main` compiled with Arduino CLI 1.6.1, ESP32
+core 3.3.11, GFX Library for Arduino 1.6.7 and Adafruit GFX 1.12.6, with the
+FQBN and flags in `.github/workflows/verify.yml`, plus `--warnings all`.
+- *No compile errors.* The three suspects all compile and link as written:
+  batch C's `mdns_delegate_hostname_add()` alias, batch C's
+  `sntp_set_time_sync_notification_cb()`, and batch E's mbedTLS SHA-256 and
+  session-table code. Whether the alias resolves and the SNTP callback fires
+  after `configTzTime()` is still a board question.
+- *Four warnings fixed, in sketch code.* `powerSettingsOf()` casts
+  `timerDimAfterSeconds` to the preset's `uint16_t` (validated to 15-900, so
+  nothing changes). `TIMER_DIGITS_SIZE` went from 12 to 16 for
+  `-Wformat-truncation`: output is identical below 1000 hours, and past that the
+  digits are now shown in full instead of cut off. That is the only behaviour
+  change, and it is out of reach in practice. The probe-request counter is
+  incremented as `x = x + 1` (C++20 deprecates `++` on a volatile), and an
+  unused `CENTRE` in `focusDonutChart()` is gone.
+- *One warning left, not ours.* GFX Library for Arduino 1.6.7's
+  `Arduino_GFX::flush(bool)` hides `Print::flush()` (`-Woverloaded-virtual`).
+  It is inside the library and harmless to the sketch.
+- *Size.* The app image is 1,618,192 bytes, 51% of the 3,145,728 byte
+  `huge_app` slot (`check_partitions.py` budget 85%). Global variables take
+  56,876 bytes (17%) of 327,680, leaving 270,804 for locals.
+- *Version.* `FirmwareInfo.h`, the installer manifest and page say 0.11.0, the
+  release that starts `pomocube.local`'s one release as an alias. Drop the
+  alias in 0.12.0. Release notes are in `RELEASE_NOTES.md`.
+- *USB mode, flagged, not changed.* The workflow builds with `USBMode=hwcdc`.
+  Waveshare's wiki says the USB-C port goes through the CH343P bridge to UART0
+  (GPIO43/44) "for firmware flashing and log printing", and does not say the
+  native USB pins (GPIO19/20) reach the connector. With `CDCOnBoot=default`,
+  `Serial` is UART0, which is the bridge, so the flag looks harmless: it only
+  configures a native USB peripheral that is not wired out. The wiki gives no
+  Tools values for this board in text (its settings are in an image), and the
+  schematic could not be read as text, so the flag was left as it is. Check
+  the schematic before changing it.
+
 **Next, in order.**
-1. Compile `main` with the FQBN and flags in `.github/workflows/verify.yml`,
-   then run the five batches' "needs a board" lists. Of everything merged,
-   the mDNS alias call from batch C is the line most likely not to compile.
-2. Left over: the daily index (item 14, after the scan has been timed on a
+1. Flash 0.11.0 to a board and run the five batches' "needs a board" lists.
+   First the alias resolving, the SNTP callback, and the heap with the longer
+   help page.
+2. Settle the USB mode flag against the schematic (above).
+3. Left over: the daily index (item 14, after the scan has been timed on a
    board); the installer URL placeholder (item 7, needs the GitHub Pages
-   address); A6 and A8 (item 8); item 16, which waits on a compile and a heap
-   measurement (see the batch E notes); and a version bump for the release
-   that ships all of this, which also starts the `pomocube.local` alias's one
-   release.
+   address); A6 and A8 (item 8); item 16, whose compile question is now
+   answerable on this machine and whose heap measurement needs a board (see the
+   batch E notes).
+4. In 0.12.0, remove the `pomocube.local` alias (`Connectivity::updateMdns`).
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,
