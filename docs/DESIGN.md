@@ -322,6 +322,10 @@ grid cell does not collapse, so a card whose tail is a grid row has to lose the
 margin on every cell rather than only the last. Both are handled in the sheet
 and commented there.
 
+The top follows the same rule. A card's first child loses its top margin, so a
+section that opens on its heading starts at the padding rather than 32 px
+further down, which is where every Settings card used to begin.
+
 A bare text node at the bottom of a card is the one case a rule cannot reach,
 which is why the card's padding has to be the whole of the space — the empty
 states and the disclosure summaries are read that way and are correct as they

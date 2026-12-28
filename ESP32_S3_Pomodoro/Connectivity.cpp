@@ -1490,6 +1490,10 @@ static const char STYLESHEET[] =
          // bottom on those two rather than a broken rule.
          "article>:has(+script:last-child),section>:has(+script:last-child),"
          "form>:has(+script:last-child){margin-bottom:0}"
+         // And the top, for the same reason. A section opening on its <h2> kept
+         // the heading's 32 px margin above it inside the padding, so every
+         // Settings card started with a band of nothing taller than a field.
+         "article>:first-child,section>:first-child,form>:first-child{margin-top:0}"
          // Not a tail that collapses: on a wide screen .preset-row is a
          // four-column grid, so each label's bottom margin sits inside its own
          // cell and the row is as tall as all four of them. Zeroing the last
@@ -1945,6 +1949,8 @@ static const char STYLESHEET[] =
          // Two across, three down. As one column these six cards ran to several
          // screens of scrolling for what is a set of six comparable things, and
          // the comparison is the point: the sides are read against each other.
+         // Sides' and Settings' forms: each wraps a page of cards, so neither
+         // draws a frame of its own.
          ".side-form{margin:0;padding:0;border:0;background:none;box-shadow:none}"
          ".side-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:14px 0}"
          ".side-grid>section{margin:0;min-width:0}"
@@ -4158,7 +4164,9 @@ void Connectivity::handleConfig() {
     body += "<p class='cal-live ready' role='status'>" + saveNotice(saved) +
             "</p>";
   }
-  body += "<form method='post' action='/save'>";
+  // The form holds the page's cards rather than being one: framed, it drew a
+  // card round every section, a card inside a card on every row.
+  body += "<form class='side-form' method='post' action='/save'>";
 
   // -------------------------------------------------------------------------
   // Focus rhythm
