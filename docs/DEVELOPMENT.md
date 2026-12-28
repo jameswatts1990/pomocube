@@ -626,6 +626,16 @@ level differs between the two lists. `applyTimerDimDefaults()`, which only the
 12 -> 13 step calls, still fills 12: the 15 -> 16 step recognises schema 15's
 Balanced by that figure, and moves it straight to today's preset.
 
+1.0.1 offers three presets where 1.0.0 had four: *Brighter screen* is gone,
+and nothing is migrated for it, because a preset is not stored. A cube on its
+figures keeps them and reads Custom. The two old lists stay four long
+(`LEGACY_POWER_PRESET_COUNT`), and both migration steps that move a cube by
+name go through `legacyPowerPresetValues()`, which maps an old index to the
+same name's figures today and Brighter screen to the figures 1.0.0 gave it
+(`POWER_BRIGHTER_SCREEN_1_0`). Indexing `POWER_PRESETS` with an old index, as
+the steps used to, would move Brighter screen owners to Brightest and read past
+the end of the list for Brightest itself. Schema is unchanged at 19.
+
 Deep sleep is on for a new cube (`factoryDefaults()`), now that touch wake has
 passed on the owner's board. No migration touches `deepSleepEnabled`: an
 upgrading cube keeps what it had stored, which for nearly all is off.

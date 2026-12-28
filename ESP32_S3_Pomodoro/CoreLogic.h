@@ -3319,7 +3319,14 @@ struct PowerPreset {
   PowerSettings values;
 };
 
-constexpr uint8_t POWER_PRESET_COUNT = 4;
+// Three, like the desk and reminder groups, and the three setup has always
+// offered. 1.0.0 had a fourth, Brighter screen, between Balanced and Brightest;
+// a step that small read as a fourth thing to decide rather than a choice, and
+// Settings was the only place it appeared. Its figures are kept below
+// (POWER_BRIGHTER_SCREEN_1_0) for the cubes that hold them.
+constexpr uint8_t POWER_PRESET_COUNT = 3;
+// The length of the lists schemas 15 to 18 shipped, which had all four.
+constexpr uint8_t LEGACY_POWER_PRESET_COUNT = 4;
 
 // deepSleepEnabled is deliberately absent. It takes the cube off the network,
 // which is a different kind of choice from how bright the glass is, so picking
@@ -3340,8 +3347,8 @@ constexpr uint8_t POWER_PRESET_COUNT = 4;
 // glass runs at 30 already, so its timer goes to 20 - a visible step down,
 // still read at arm's length - rather than back to the old 6, a glow nobody
 // could read, which would save under 2 mA more (about 4% of the load).
-// Brighter screen and Brightest sit above Balanced at 40 and 50, the top of
-// the range, so the list still rises.
+// Brightest sits above Balanced at 50, the top of the range, so the list
+// still rises.
 constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
     {"Longest battery",
      "A low glass throughout: the timer dims after 20 seconds to a level read "
@@ -3353,21 +3360,25 @@ constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
      "a desk, and the idle clock goes dark after ten. A middle path for "
      "battery.",
      {60, 3, 30, 60, 120UL, 600UL, 3600UL}},
-    {"Brighter screen",
-     "The timer stays bright for three minutes, then dims to a level easier "
-     "to read across a room. Uses more battery.",
-     {120, 6, 40, 180, 300UL, 1800UL, 7200UL}},
     {"Brightest",
      "As bright as the glass goes: the timer stays bright for five minutes and "
      "the idle clock for an hour. Uses the most battery.",
      {200, 10, 50, 300, 900UL, 3600UL, 14400UL}},
 };
 
-// The list as schemas 16 to 18 shipped it, which differs from the one above
-// only in the timer levels (6, 12, 20 and 30). Schema 19 has not been in a
-// tagged release, so its migration step can still move an owner who picked a
-// name to the same name's new level; anything else keeps its figures.
-constexpr PowerSettings POWER_PRESETS_V18[POWER_PRESET_COUNT] = {
+// Brighter screen as 1.0.0 shipped it. No longer offered: a cube that holds
+// these figures keeps them and reads Custom, which is what any hand-set screen
+// reads, and its Advanced block shows them. Kept so the schema-19 step below
+// still moves an 0.15.0 owner who picked it to what 1.0.0 would have given
+// them, rather than to the neighbour that took its index.
+constexpr PowerSettings POWER_BRIGHTER_SCREEN_1_0 = {120, 6, 40, 180, 300UL,
+                                                     1800UL, 7200UL};
+
+// The list as schemas 16 to 18 shipped it, which differs from 1.0.0's only in
+// the timer levels (6, 12, 20 and 30). The schema-19 step moves an owner still
+// on one of these exactly to the same name's new level, through
+// legacyPowerPresetValues(); anything else keeps its figures.
+constexpr PowerSettings POWER_PRESETS_V18[LEGACY_POWER_PRESET_COUNT] = {
     {30, 1, 6, 20, 60UL, 300UL, 900UL},
     {60, 3, 12, 60, 120UL, 600UL, 3600UL},
     {120, 6, 20, 180, 300UL, 1800UL, 7200UL},
@@ -3387,7 +3398,7 @@ struct PowerSettingsV15 {
   uint32_t deepSleepAfterSeconds;
 };
 
-constexpr PowerSettingsV15 POWER_PRESETS_V15[POWER_PRESET_COUNT] = {
+constexpr PowerSettingsV15 POWER_PRESETS_V15[LEGACY_POWER_PRESET_COUNT] = {
     {30, 1, 6, 20, 120UL, 900UL},
     {60, 3, 12, 60, 900UL, 3600UL},
     {120, 6, 20, 180, 1800UL, 7200UL},
@@ -3395,7 +3406,7 @@ constexpr PowerSettingsV15 POWER_PRESETS_V15[POWER_PRESET_COUNT] = {
 };
 
 constexpr uint8_t matchPowerPresetV15(const PowerSettingsV15& v) {
-  for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+  for (uint8_t index = 0; index < LEGACY_POWER_PRESET_COUNT; ++index) {
     const PowerSettingsV15& p = POWER_PRESETS_V15[index];
     if (v.activeBrightness == p.activeBrightness &&
         v.standbyBrightness == p.standbyBrightness &&
@@ -3430,11 +3441,25 @@ constexpr uint8_t matchPowerPreset(const PowerSettings& current) {
 // Which schema-16-to-18 preset a stored record is still on exactly, or
 // PRESET_CUSTOM. Only the schema-19 migration asks.
 constexpr uint8_t matchPowerPresetV18(const PowerSettings& stored) {
-  for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+  for (uint8_t index = 0; index < LEGACY_POWER_PRESET_COUNT; ++index) {
     if (powerSettingsEqual(stored, POWER_PRESETS_V18[index])) return index;
   }
   return PRESET_CUSTOM;
 }
+
+// What a preset from one of the four-entry lists above (an index from
+// matchPowerPresetV15() or matchPowerPresetV18()) becomes on this firmware: the
+// same name's figures, and for the retired Brighter screen the figures 1.0.0
+// gave it. Indexing POWER_PRESETS with a legacy index would put Brighter screen
+// owners on Brightest, and read past the end for Brightest itself.
+constexpr PowerSettings legacyPowerPresetValues(uint8_t legacyIndex) {
+  return legacyIndex == 0   ? POWER_PRESETS[0].values
+         : legacyIndex == 1 ? POWER_PRESETS[1].values
+         : legacyIndex == 2 ? POWER_BRIGHTER_SCREEN_1_0
+                            : POWER_PRESETS[2].values;
+}
+static_assert(LEGACY_POWER_PRESET_COUNT == 4 && POWER_PRESET_COUNT == 3,
+              "legacyPowerPresetValues() maps the four old names onto three");
 
 // How the cube reads the desk: the grace period before a new side starts
 // timing, and the hold that qualifies a side as chosen. These two were the
@@ -6299,6 +6324,29 @@ constexpr uint8_t owedPromptSide(OwedPrompt owed, uint8_t activitySide) {
 constexpr bool landsOnOwedPrompt(OwedPrompt owed, uint8_t owedSide,
                                  uint8_t landedSide) {
   return owed != OwedPrompt::None && owedSide != 0 && landedSide == owedSide;
+}
+
+// Remembering the prompt was not enough on its own. The turn still fired in the
+// hand, so the glass swapped the prompt the owner had lifted the cube to answer
+// for another side's countdown, and a few seconds more of holding it still
+// started that side. The finished screens - Saved, Pomodoro complete, the break
+// selector and Break over - are the ones an owner picks the cube up to press,
+// so on them a turn counts only once the cube looks set down: its face within
+// about 20 degrees of level. A desk gives that with room to spare, even with
+// the board a few degrees off square in its insert; a hand at reading angle is
+// nearer 30 to 60 degrees. It is geometry rather than a tremor threshold, so it
+// needs no figure that only a bench could supply. Squared on both sides, so no
+// root is taken.
+constexpr float SET_DOWN_MIN_ALIGNMENT = 0.94f;
+
+constexpr bool setDownSquare(float ax, float ay, float az, int8_t axis,
+                             float minimum = SET_DOWN_MIN_ALIGNMENT) {
+  return (axis == 1 || axis == -1   ? ax * ax
+          : axis == 2 || axis == -2 ? ay * ay
+          : axis == 3 || axis == -3 ? az * az
+                                    : 0.0f) >=
+             minimum * minimum * (ax * ax + ay * ay + az * az) &&
+         axis != 0 && (ax * ax + ay * ay + az * az) > 0.0f;
 }
 
 // Gentle start (item 11). A side with it set starts its first Pomodoro of a

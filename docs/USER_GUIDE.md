@@ -62,9 +62,9 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
      at full brightness; *No* lets it dim once untouched. Afterwards this is
      **A running timer, once untouched** under **Settings**, which also has
      half and a quarter.
-   - **Screen and battery**, as three of the four named choices on
-     **Settings**, each described by how the timer and the idle clock look
-     before what it costs in battery.
+   - **Screen and battery**, as the same three named choices **Settings**
+     offers, each described by how the timer and the idle clock look before
+     what it costs in battery.
    - **Reminders**, each with its own switch and interval. They arrive as set
      here, and live under **Settings** afterwards.
 
@@ -243,15 +243,26 @@ itself, which newlib's `tzset()` does not document but its source accepts
 
 ## The two configuration pages
 
-**Settings** is how the cube behaves. Three of its groups are offered as named
-choices rather than as numbers, because they are the values that only make
-sense set together:
+**Settings** is how the cube behaves. It is five folded groups, each saying
+how it is set before you open it, and one **Save settings** button under them
+keeps the lot:
+
+| Group | What is in it |
+| --- | --- |
+| Appearance | dark appearance, larger text on the glass, the time zone, clock, date order and week start |
+| Screen and battery | brightness and dimming, how a running timer dims, deep sleep, staying dark while carried |
+| Timers | turn to start, long breaks, the nudge after a long unbroken timer, and how a finish asks for an answer |
+| Pausing and walking away | how long a paused timer can be picked back up, switching sides while paused, the idle guard, the inactive-session time and how the cube reads the desk |
+| Life support breaks | the reminders, how often they arrive, and when they may come outside sessions |
+
+Three things inside them are offered as named choices rather than as numbers,
+because they are the values that only make sense set together:
 
 | Choice | What it sets | Options |
 | --- | --- | --- |
-| Screen and battery | the three brightness levels and both dim delays | Longest battery · **Balanced** · Brighter screen · Brightest |
+| Brightness and dimming | the three brightness levels, both dim delays and the off delay | Longest battery · **Balanced** · Brightest |
 | How the cube reads the desk | the landing grace period and the hold that qualifies a side | Quick to notice · **Balanced** · Ignores knocks |
-| Reminder rhythm | the stretch, water and screen intervals | Occasional · **Regular** · Frequent |
+| How often the first three arrive | the stretch, water and screen intervals | Occasional · **Regular** · Frequent |
 
 The bold entry is the shipped configuration, so a cube that has never been
 configured reads as a name rather than as *Custom*. Every underlying number is
@@ -278,7 +289,9 @@ moves to the new version of that choice, which dims an idle clock in minutes
 rather than a quarter of an hour. Figures you typed yourself are kept, and the
 screen switches off after four times your dim delay. Upgrading to 1.0.0, a cube
 still on a named choice also takes its brighter timer level (Balanced from 12
-to 30 of 255); a level you set yourself is kept.
+to 30 of 255); a level you set yourself is kept. 1.0.1 offers three choices
+where 1.0.0 had four: a cube left on **Brighter screen** keeps exactly what it
+had, and reads *Custom* until you pick one of the three.
 
 Three things are deliberately outside the choices. **Deep sleep when idle**
 is its own switch, because it is the only setting that takes the cube off the
@@ -289,20 +302,23 @@ timer runs. A cube upgraded from earlier firmware keeps the setting it had.
 If a tap ever fails to wake it, press RESET on the board.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
-**Time zone** and **Dark appearance** sit together under Appearance, since both
-answer how the glass reads in the room it is standing in.
-**Time zone**, **Dark appearance**, the clock format, the date order and the
-day a week starts sit together under Appearance, since all of them answer how
-the glass reads in the room it is standing in.
+**Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
+format, the date order and the day a week starts sit together under
+Appearance, since all of them answer how the glass reads in the room it is
+standing in.
 
-**Device** is what the cube *is*: network, sensors, power, time and memory, and
-with them the Wi-Fi credentials, the read-only focus link, PIN regeneration and
-signing this browser out. Naming the sides, their colours, targets and break
+**Device** is what the cube *is*: network, sensors, power, time and memory.
+Under them come a link to the focus link's setup, then four folded groups -
+**Wi-Fi** (the saved networks, the cube's name on a router and its MAC
+address), **Automation** (the webhook and the control token), **Security**
+(a new PIN, or a new PIN and setup password) and **Signed-in browsers**. Each
+opens by itself when it is showing the result of what you just did. Naming the sides, their colours, targets and break
 presets, and orientation calibration are all on **Sides**. **Set up focus**,
 at the foot of **Today**, opens the focus link's setup guides for a computer, an
 iPhone or anything else that can read it.
 
-The cube's own **Screen** menu entry cycles the same four screen-and-battery
+The cube's own **Screen** menu entry cycles the same three brightness choices,
+and its line names the one in force.
 
 ## Side numbering
 
@@ -568,8 +584,8 @@ wrong activity.
 
 ### Habits around a timer
 
-All of these are under Focus rhythm on Settings, and `/help` names each one's
-current setting.
+These are under **Timers** and **Pausing and walking away** on Settings, and
+`/help` names each one's current setting.
 
 - **Turn to start** (on by default). From the standby clock, turning the cube
   onto an enabled activity side starts a session with no press. The side the
@@ -631,8 +647,8 @@ current setting.
   `/help` draws the larger face.
 - A finished Pomodoro or break flashes the backlight to full three times, swings
   slowly between dim and your brightness for two minutes, then flashes three
-  times once a minute until it is answered. `/help` draws it minute by minute.
-- **Flash an unanswered finish every minute from the first** (off by default)
+  times once a minute until it is answered.
+- **Flash every minute from the start** (off by default)
   drops the second calm minute: the once-a-minute flash starts at one minute
   instead of two. For when you look away and stay away.
 - **Quiet hours** (off by default; 22:00 to 07:00 when on). Inside these hours

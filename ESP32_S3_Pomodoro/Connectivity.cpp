@@ -1411,6 +1411,10 @@ static const char STYLESHEET[] =
          "h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2rem,9vw,4rem);line-height:.98;letter-spacing:-.055em;margin-bottom:var(--space-4)}"
          "h2{font-size:var(--text-xl);letter-spacing:-.03em;margin:var(--space-6) 0 var(--space-4)}h3{font-size:var(--text-lg);margin:var(--space-5) 0 var(--space-3)}"
          "a{color:inherit;text-underline-offset:3px}.lede{font-size:var(--text-lg);color:var(--muted);max-width:35rem}"
+         // Code samples are single unbroken tokens - a JSON body, an address -
+         // and a browser will not break one, so on a phone they ran off the
+         // card. Allowed to break anywhere, as the prompt block already is.
+         "code{overflow-wrap:anywhere}"
          // The small tracked labels - eyebrows, table heads, pills, the split
          // labels and the tab names - sit on the type scale's floor rather
          // than at 10-11 px, where uppercase loses the word shapes it is read
@@ -1694,6 +1698,17 @@ static const char STYLESHEET[] =
          "details.fold>summary::-webkit-details-marker{display:none}"
          "details.fold>summary:after{content:'';flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-2px) rotate(45deg)}"
          "details.fold[open]>summary:after{transform:translateY(2px) rotate(-135deg)}"
+         // Under the title, what the group is set to now (foldStart()). A line
+         // of its own rather than beside the title, so a long readout wraps
+         // under it at 320 px instead of pushing the chevron off the card.
+         "details.fold>summary>span{min-width:0}"
+         ".fold-state{display:block;margin-top:var(--space-1);color:var(--muted);font-size:var(--text-sm);font-weight:700}"
+         // Settings' reminders, inside their fold: rows ruled apart rather than
+         // four cards with an accent bar, which inside a fold would be a card
+         // inside a card. The dot carries the colour the glass pulses in.
+         ".reminders{display:grid;gap:0 var(--space-6);margin-top:var(--space-4)}"
+         ".reminder{min-width:0;padding:var(--space-4) 0;border-top:1px solid var(--line)}"
+         ".reminder h3{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-1)}.reminder h3 .side-dot{margin:0}"
          ".fold-body{padding:0 var(--card-pad) var(--card-pad)}.fold-body h3{margin:var(--space-4) 0 var(--space-2)}"
          ".fold-body form{margin:0;padding:0;border:0;background:none;box-shadow:none}"
          "details.advanced{margin:var(--space-4) 0 0}"
@@ -2112,7 +2127,7 @@ static const char STYLESHEET[] =
          ".screen-grid:not(.kinds) .screen{grid-row:auto;grid-template-rows:auto auto;grid-template-columns:96px minmax(0,1fr);column-gap:var(--space-4);align-items:center;text-align:left}"
          ".screen-grid:not(.kinds) .screen svg{grid-row:1/3;margin:0}"
          ".screen-grid:not(.kinds) .screen b{align-self:end}}"
-         "@media(min-width:720px){main{padding:var(--space-7) var(--space-5) var(--space-7)}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:var(--space-6);min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:var(--space-6)}.donut-wrap .chart-legend{display:grid;gap:var(--space-3)}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:var(--space-4) var(--space-5) var(--space-4) var(--space-4);gap:var(--space-4)}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:var(--space-6)}.life-row,.help-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4)}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 var(--space-5) var(--space-6)}}"
+         "@media(min-width:720px){main{padding:var(--space-7) var(--space-5) var(--space-7)}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:var(--space-6);min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:var(--space-6)}.donut-wrap .chart-legend{display:grid;gap:var(--space-3)}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:var(--space-4) var(--space-5) var(--space-4) var(--space-4);gap:var(--space-4)}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:var(--space-6)}.life-row,.help-tabs,.reminders{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4)}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 var(--space-5) var(--space-6)}}"
          // The side grid stays two across however wide the window. Four cards
          // in three columns left side 4 alone on a row of its own with side 5
          // spanning beneath it, so the four sides read as three plus a stray.
@@ -2627,7 +2642,7 @@ void Connectivity::handleDashboard() {
       body += "<div class='rhythm'>" + cards + "</div>";
     } else {
       body += "<div class='empty'>Every side is switched off, so nothing is being "
-              "tracked. Turn one back on in Settings.</div>";
+              "tracked. Turn one back on in <a href='/sides'>Sides</a>.</div>";
     }
   } else {
     // Previously the whole section simply vanished, alongside a hero reading
@@ -2655,7 +2670,7 @@ void Connectivity::handleDashboard() {
   // The focus link stays reachable from here after the tip above has gone. The
   // tip retires once the link has been read, but an owner setting up a second
   // browser, or a phone, still starts from Today - and had nothing to follow.
-  body += "<p class='actions'><a class='button' href='/history'>View all history &rarr;</a>"
+  body += "<p class='actions'><a class='button' href='/history'>View history &rarr;</a>"
           "<a class='button secondary' href='/focus'>Set up focus &rarr;</a></p></div>";
   // /live touches no storage - see handleLive() - so the poll is cheap, and the
   // PAGE is reloaded only when a timer starts or stops, because that is the
@@ -2865,6 +2880,38 @@ void Connectivity::handleDashboard() {
           "if(hidden())rest();else later(panel?5000:20000);})();</script></main>";
   sendPage(200, "Dashboard", body,
                                       liveFace ? String("live-focus") : String());
+}
+
+// The head of a folded card (details.fold): the title, and under it what the
+// group is set to now, so a page of closed folds still answers "how is this
+// set?" without opening any of them. The caller writes the body and closes it
+// with </div></details>. Appended piece by piece, like every page fragment.
+static void foldStart(String& out, const char* id, const char* title,
+                      const String& state, bool open) {
+  out += "<details class='fold'";
+  if (id) {
+    out += " id='";
+    out += id;
+    out += "'";
+  }
+  if (open) out += " open";
+  out += "><summary><span>";
+  out += title;
+  if (state.length()) {
+    out += "<span class='fold-state'>";
+    out += state;
+    out += "</span>";
+  }
+  out += "</span></summary><div class='fold-body'>";
+}
+
+// A link that names a fold - Help's /status#security - opens it rather than
+// landing on its closed summary. Without script the summary is still where
+// the link lands, one press from open.
+static String foldFromHashScript() {
+  return "<script>(function(){function o(){var h=location.hash.slice(1),"
+         "d=h&&document.getElementById(h);if(d&&d.tagName==='DETAILS')d.open=true;}"
+         "o();addEventListener('hashchange',o);})();</script>";
 }
 
 // One row of a named-choice group. Kept as a plain pair so the three groups -
@@ -3229,27 +3276,24 @@ void Connectivity::handleSetup() {
       body += ", as set in Settings. Choosing either replaces it.</p>";
     }
     body += "</fieldset>";
-    // A53. Three of the four power presets: setup asks for a direction, and
-    // the step between Balanced and Brightest is a refinement Settings still
-    // has. Each row says what the glass looks like before what it costs; the
-    // sentences are POWER_PRESETS', so Settings reads the same.
-    static const uint8_t SETUP_POWER[] = {0, 1, 3};
+    // A53. The same three presets Settings offers: setup asks for a
+    // direction, and each row says what the glass looks like before what it
+    // costs. The sentences are POWER_PRESETS', so Settings reads the same.
     const uint8_t setupPower = matchPowerPreset(powerSettingsOf(c));
-    ChoiceOption setupPowerOptions[3];
-    for (uint8_t index = 0; index < 3; ++index) {
-      setupPowerOptions[index] = {POWER_PRESETS[SETUP_POWER[index]].name,
-                                  POWER_PRESETS[SETUP_POWER[index]].effect};
+    ChoiceOption setupPowerOptions[POWER_PRESET_COUNT];
+    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+      setupPowerOptions[index] = {POWER_PRESETS[index].name,
+                                  POWER_PRESETS[index].effect};
     }
     body += choiceGroup("Screen and battery", "power", setupPower,
-                        setupPowerOptions, 3,
+                        setupPowerOptions, POWER_PRESET_COUNT,
                         "A timer kept readable above stays bright whichever "
-                        "you choose; the rest still applies.",
-                        SETUP_POWER);
+                        "you choose; the rest still applies.");
     body += "<h2 class='setup-h2'>Reminders</h2>";
     body += setupReminders();
     body += "<button>Save and continue &rarr;</button></form>";
   } else if (step == 4) {
-    body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later in Settings.</p></div>"
+    body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later on Sides.</p></div>"
             "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own.</p>";
     body += "<form class='setup-sides' method='post' action='/setup/activities'>";
     for (uint8_t i = 0; i < 4; ++i) {
@@ -3789,7 +3833,7 @@ void Connectivity::handleStatus() {
   // The address when joined; otherwise why not, which used to be shown only
   // inside first-time setup and left an offline cube saying "offline" and
   // nothing else.
-  body += "<article><b>Normal Wi-Fi</b><strong>";
+  body += "<article><b>Wi-Fi</b><strong>";
   if (wifiConnected()) {
     body += htmlEscape(stationIp());
     body += "</strong><span class='metric-note'>On ";
@@ -3827,19 +3871,6 @@ void Connectivity::handleStatus() {
           "open this, the network may keep its devices apart, as many office and "
           "university networks do. <a href='/help#isolation'>What to do</a>.</span>";
   body += "</article>";
-  // Read from efuse at boot rather than WiFi.macAddress(): the station netif
-  // does not exist until the STA-enable edge, and the core's accessor formats a
-  // zeroed buffer before then. That window includes the whole setup portal,
-  // which is exactly when someone wants this to pin a DHCP reservation - or to
-  // register the cube on a campus or office device network (see Help).
-  body += "<article><b>Router name</b><strong>";
-  body += hostname_;
-  body += "</strong></article>";
-  body += "<article><b>Wi-Fi MAC address</b><strong>";
-  body += macText_;
-  body += "</strong><span class='metric-note'>What a device-registration page "
-          "asks for. Also under WiFi status in the cube's menu.</span></article>";
-  body += "<article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>";
   // "Is there an update?" answered by the owner's browser, not the cube: the
   // link is followed from the page, so the device itself makes no outbound
   // call and needs nothing beyond the network it is already on.
@@ -3932,30 +3963,83 @@ void Connectivity::handleStatus() {
   body += ". The largest single block is what a page has to fit into.";
   body += "</span></article>";
   body += "</div><form method='post' action='/sync'><button>Sync time now</button></form>";
-  // Wi-Fi, the focus link, the PIN and the way out of a signed-in browser.
-  // These were the bottom half of the configuration form, which put the
-  // credentials an owner touches once beneath the settings they return to,
-  // and made Settings the largest body on the device - the page that had
-  // already been served as a bare footer timestamp when the heap could not
-  // meet it. They are housekeeping about the device itself, which is what
-  // this page is, so they sit under the readouts they belong with.
+  // The focus link has its own page (/focus). It sat halfway down this one,
+  // under the network forms, and owners did not find it; what stays is the
+  // way there, above the folds so it is never one of the things put away.
+  body += "<section id='focus-link'><h2>Focus link</h2>"
+          "<p class='muted'>Lets a browser add-on or phone shortcut quiet "
+          "distractions while you work.</p>"
+          "<p class='actions'><a class='button' href='/focus'>Set up the focus link "
+          "&rarr;</a></p></section>";
+
+  // Wi-Fi, automation, the PIN and the signed-in browsers: errands an owner
+  // runs once or rarely, which were four headings and seven forms below the
+  // readouts. Folded the way History's export and delete are, each opens on
+  // its own when it is carrying the outcome of what the owner just did, or
+  // when a link names it (the script at the end).
   const DeviceConfig& c = config_->data();
   const String saved = server_.arg("saved");
-  body += "<form method='post' action='/wifi' id='wifi'><h2>Wi-Fi</h2>";
-  body += wifiChangeNotice(server_.arg("wifi"));
+  const String wifiCode = server_.arg("wifi");
+  const String automation = server_.arg("automation");
+  const String browsers = server_.arg("browsers");
+  body += "<h2>Network and access</h2>";
+
+  // ---------------------------------------------------------------- Wi-Fi
+  {
+    uint8_t savedNetworks = 0;
+    for (uint8_t slot = 1; slot <= NETWORK_SLOTS; ++slot) {
+      if (networkSsid(c, slot)[0] != '\0') ++savedNetworks;
+    }
+    String state;
+    if (radioOff_) {
+      state += "Radio off";
+    } else if (wifiConnected()) {
+      state += "On ";
+      state += htmlEscape(WiFi.SSID());
+    } else {
+      state += "Not connected";
+    }
+    state += ", ";
+    state += String(savedNetworks);
+    state += savedNetworks == 1 ? " network saved" : " networks saved";
+    foldStart(body, "wifi", "Wi-Fi", state, wifiCode.length() > 0);
+  }
+  body += wifiChangeNotice(wifiCode);
+  // Read from efuse at boot rather than WiFi.macAddress(): the station netif
+  // does not exist until the STA-enable edge, and the core's accessor formats a
+  // zeroed buffer before then. That window includes the whole setup portal,
+  // which is exactly when someone wants this to pin a DHCP reservation - or to
+  // register the cube on a campus or office device network (see Help).
+  body += "<p class='muted'>On a router's list this cube is <b>";
+  body += hostname_;
+  body += "</b>, with the MAC address <b>";
+  body += macText_;
+  body += "</b> - what a device-registration page asks for, and also under "
+          "<b>WiFi status</b> in the cube's menu. Its setup network is <b>";
+  body += htmlEscape(setupSsid_);
+  body += "</b>.</p>";
   // Four networks, each a name and a password, and the field names the
   // handler reads: ssid and password for the first, ssidN and passwordN for
   // the rest. The first is the one setup saved and cannot be left out.
-  body += "<h3>Network 1";
+  body += "<form method='post' action='/wifi'><h3>Network 1";
   if (joinedNetwork(1)) body += " <span class='muted'>· joined now</span>";
   body += "</h3><label>SSID<input maxlength='32' name='ssid' value='";
   body += htmlEscape(c.wifiSsid);
-  body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password'></label>"
-          "<p class='muted'>Networks 2 to 4 are optional - a phone hotspot, a "
-          "second office, somewhere you work now and then. Every attempt to "
-          "connect tries each saved network in turn, for up to fifteen seconds "
-          "each. A new network is joined before it is saved: if it will not "
-          "connect, the old one stays.</p>";
+  body += "'></label><label>Password (leave blank to keep current)<input type='password' maxlength='64' name='password'></label>";
+  // The other three are for a hotspot or a second desk, and most cubes never
+  // use them. They fold away until one is saved, and a fold that holds a
+  // saved network arrives open, so nothing stored is ever out of sight.
+  {
+    bool extras = false;
+    for (uint8_t slot = 2; slot <= NETWORK_SLOTS; ++slot) {
+      if (networkSsid(c, slot)[0] != '\0') extras = true;
+    }
+    body += extras ? "<details class='advanced' open>" : "<details class='advanced'>";
+  }
+  body += "<summary>More networks</summary><p class='muted'>Optional - a phone "
+          "hotspot, a second office, somewhere you work now and then. Each "
+          "attempt to connect tries every saved network in turn, for up to "
+          "fifteen seconds each.</p>";
   for (uint8_t slot = 2; slot <= NETWORK_SLOTS; ++slot) {
     const String n = String(slot);
     body += "<h3>Network ";
@@ -3977,15 +4061,21 @@ void Connectivity::handleStatus() {
   if (c.s19.networkJoinOrder == NETWORK_ORDER_BY_SLOT) body += " checked";
   body += "> Always try network 1 first</label><p class='muted'>Otherwise the "
           "network the cube joined last is tried first, so a cube carried "
-          "between home and work finds the right one sooner.</p>"
+          "between home and work finds the right one sooner.</p></details>"
+          "<p class='muted'>A new network is joined before it is saved: if it "
+          "will not connect, the old one stays.</p>"
           "<button>Save and reconnect</button></form>";
   if (c.offlineMode) {
     body += "<p class='muted'>Offline mode is on: the radio is off and this page will "
             "stop answering. Switch it back on from the Wi-Fi entry in the cube's menu.</p>";
   }
-  // Automation: the webhook out and the control token in.
-  body += "<section id='automation'><h2>Automation</h2>";
-  const String automation = server_.arg("automation");
+  body += "</div></details>";
+
+  // ----------------------------------------------------------- Automation
+  // The webhook out and the control token in.
+  foldStart(body, "automation", "Automation",
+            c.webhookUrl[0] != '\0' ? String("Webhook set") : String("No webhook"),
+            automation.length() > 0);
   if (automation == "saved") {
     body += "<p class='muted' role='status'>Webhook saved.</p>";
   } else if (automation == "bad") {
@@ -3996,17 +4086,23 @@ void Connectivity::handleStatus() {
   } else if (automation == "resent") {
     body += "<p class='muted' role='status'>The current phase will be sent again now.</p>";
   }
-  body += "<form method='post' action='/automation'>"
+  body += "<p class='muted'>For things on your own network - a Home Assistant "
+          "automation, a lamp, a phone shortcut. Nothing here is needed to use "
+          "the cube.</p><h3>Webhook</h3>"
+          "<form method='post' action='/automation'>"
           "<label>Webhook address<input name='webhook' maxlength='128' placeholder='http://192.168.1.20:8123/api/webhook/pomo' value='";
   body += htmlEscape(c.webhookUrl);
-  body += "'></label><p class='muted'>Optional. On every change of phase - running, "
-          "paused, asking, complete, break over, idle - the cube sends a short JSON POST here: "
-          "<code>{\"phase\":\"complete\",\"activity\":\"Writing\",\"seconds\":1500,\"target\":1500}</code>. "
-          "Plain http only, on your own network: a Home Assistant webhook, a lamp, a "
-          "status light. For an https:// service, run the small relay in the user "
-          "guide and put its address here. Leave blank for none. A post that fails is tried again every "
-          "30 seconds until one is answered, and the cube sends its phase once Wi-Fi "
-          "returns or after a restart.</p><button>Save webhook</button></form>";
+  // The example is one unbroken token, so it stands in its own block where it
+  // may wrap anywhere; inline in the sentence it ran off a phone's screen.
+  body += "'></label><p class='muted'>On every change of phase - running, "
+          "paused, asking, complete, break over, idle - the cube sends a short "
+          "JSON POST here, such as:</p><p class='prompt'><code>"
+          "{\"phase\":\"complete\",\"activity\":\"Writing\",\"seconds\":1500,\"target\":1500}"
+          "</code></p><p class='muted'>Plain http only, on your own network. For "
+          "an https:// service, run the small relay in the user guide and put "
+          "its address here. A post that fails is tried again every 30 seconds, "
+          "and the phase is sent again when Wi-Fi returns or after a restart. "
+          "Leave blank for none.</p><button>Save webhook</button></form>";
   // The last delivery, so a lamp that is wrong can be told from one that was
   // never reached. The result is the far end's HTTP status, or that nothing
   // answered.
@@ -4043,52 +4139,35 @@ void Connectivity::handleStatus() {
     body += "</p><form method='post' action='/automation/resend'>"
             "<button>Send now</button></form>";
   }
-  body += ""
-          "<p class='muted'>To start, pause, resume or end from a phone shortcut or a "
-          "script, POST to <b>http://";
+  body += "<h3>Control</h3><p class='muted'>To start, pause, resume or end from "
+          "a phone shortcut or a script, POST to</p><p class='prompt'><code>http://";
   body += hostname_;
-  body += ".local/control</b> with <code>action=start&amp;side=1</code> (2, 3 or 4), "
-          "<code>pause</code>, <code>resume</code> or <code>end</code> and this token, "
-          "as <code>token=</code> or an "
-          "<code>X-Pomo-Token</code> header. Start works only on the side the cube is "
-          "resting on, with nothing running. Unlike the focus link it can change what "
-          "the cube is doing, so keep it as you would the PIN. Regenerating the PIN and "
-          "setup password replaces it; a new PIN alone does not.</p><label>Control token<input readonly value='";
+  body += ".local/control</code></p><p class='muted'>with "
+          "<code>action=start&amp;side=1</code> (2, 3 or 4), <code>action=pause</code>, "
+          "<code>action=resume</code> or <code>action=end</code>, and the token "
+          "below as <code>token=</code> or an <code>X-Pomo-Token</code> header. "
+          "Start works only on the side the cube is resting on, with nothing "
+          "running.</p><label>Control token<input readonly value='";
   body += htmlEscape(c.controlToken);
-  body += "'></label></section>";
-  // The focus link has its own page now (/focus). It sat here, halfway down a
-  // page of network diagnostics, and owners did not find it; what stays is
-  // the way there.
-  body += "<section id='focus-link'><h2>Focus link</h2>"
-          "<p class='muted'>Lets a browser add-on or phone shortcut quiet "
-          "distractions while you work.</p>"
-          "<p class='actions'><a class='button' href='/focus'>Set up the focus link "
-          "&rarr;</a></p></section>";
-  body += "<section id='security'><h2>Security</h2>";
+  body += "'></label><p class='muted'>Unlike the focus link it can change what "
+          "the cube is doing, so keep it as you would the PIN. Regenerating the "
+          "PIN and setup password replaces it; a new PIN alone does not.</p>"
+          "</div></details>";
+
+  // ------------------------------------------------------------- Security
+  foldStart(body, "security", "Security", String("The PIN and setup password"),
+            saved == "nochange");
   if (saved == "nochange") {
-    body += "<p class='error' role='alert'>" + saveNotice(saved) + "</p>";
+    body += "<p class='error' role='alert'>";
+    body += saveNotice(saved);
+    body += "</p>";
   }
-  body += "<p>PIN: <b>" + String(c.devicePin) + "</b>. Setup credentials are also shown on the device.</p>"
-          // One unconfirmed press used to change the PIN, change the setup
-          // network's password, and sign every browser out - including this
-          // one, landing on a bare sign-in page with no account of what had
-          // happened. It is now gated the way deleting history is, and says
-          // what it will do before it does it.
-          "<form method='post' action='/security/regenerate'><h3>Regenerate PIN and setup password</h3>"
-          "<p class='muted'>This gives the cube a new six-digit PIN and a new password for "
-          "<b>" + htmlEscape(setupSsid_) + "</b>, and signs out every browser including this one. "
-          "It also replaces the focus link above, so any add-on or shortcut reading it will need "
-          // Named entries rather than "under its menu". This page is now the
-          // only place the swap happens - the cube's own Regenerate entry is
-          // gone - and the press signs this browser out, so the sentence has
-          // to leave the reader able to find the new credentials on the glass
-          // with no browser to help them.
-          "the new one. Long-press the cube and read the new pair from <b>Device PIN</b> and "
-          "<b>WiFi password</b> in its menu.</p>"
-          "<label>Type REGENERATE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='REGENERATE' title='Type REGENERATE in capitals'></label>"
-          "<button class='danger'>Regenerate PIN and AP password</button></form>"
-          // P3. Ahead of the full regeneration in what it costs, so it is the
-          // one an owner whose PIN was seen over their shoulder reaches for.
+  body += "<p>PIN: <b>";
+  body += c.devicePin;
+  body += "</b>. Setup credentials are also shown on the device.</p>"
+          // P3. First, because it costs least: the one an owner whose PIN was
+          // seen over their shoulder reaches for, and it leaves the focus lock
+          // and phone shortcuts working.
           "<form method='post' action='/security/new-pin'><h3>New PIN only</h3>"
           "<p class='muted'>A new six-digit PIN, and every browser signed out including "
           "this one. The setup password, the focus link and the control token stay as "
@@ -4097,21 +4176,50 @@ void Connectivity::handleStatus() {
           "<label>Type NEW PIN to confirm<input name='confirm' autocomplete='off' "
           "autocapitalize='off' spellcheck='false' required pattern='NEW PIN' "
           "title='Type NEW PIN in capitals'></label>"
-          "<button class='danger'>Issue a new PIN</button></form></section>";
+          "<button class='danger'>Issue a new PIN</button></form>"
+          // One unconfirmed press used to change the PIN, change the setup
+          // network's password, and sign every browser out - including this
+          // one, landing on a bare sign-in page with no account of what had
+          // happened. It is now gated the way deleting history is, and says
+          // what it will do before it does it.
+          "<form method='post' action='/security/regenerate'><h3>Regenerate PIN and setup password</h3>"
+          "<p class='muted'>This gives the cube a new six-digit PIN and a new password for "
+          "<b>";
+  body += htmlEscape(setupSsid_);
+  body += "</b>, and signs out every browser including this one. "
+          "It also replaces the focus link and the control token, so any add-on or "
+          "shortcut reading them will need the new ones. "
+          // Named entries rather than "under its menu". This page is now the
+          // only place the swap happens - the cube's own Regenerate entry is
+          // gone - and the press signs this browser out, so the sentence has
+          // to leave the reader able to find the new credentials on the glass
+          // with no browser to help them.
+          "Long-press the cube and read the new pair from <b>Device PIN</b> and "
+          "<b>WiFi password</b> in its menu.</p>"
+          "<label>Type REGENERATE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='REGENERATE' title='Type REGENERATE in capitals'></label>"
+          "<button class='danger'>Regenerate PIN and AP password</button></form>"
+          "</div></details>";
+
+  // ----------------------------------------------------- Signed-in browsers
   // The only way out of a signed-in browser, and now of any other one too. The
-  // four-column mobile tab bar has no room for a fifth entry, so it lives on
-  // the page that already holds the rest of the device's own housekeeping.
-  body += "<section id='browsers'><h2>Signed-in browsers</h2>";
+  // mobile tab bar has no room for another entry, so it lives on the page that
+  // already holds the rest of the device's own housekeeping.
   {
-    const String browsers = server_.arg("browsers");
-    if (browsers == "signedout") {
-      body += "<p class='cal-live ready' role='status'>That browser is signed out. "
-              "It will be asked for the PIN next time it opens a page.</p>";
-    } else if (browsers == "self") {
-      body += "<p class='error' role='alert'>That is this browser. Use Sign out below.</p>";
-    } else if (browsers == "gone") {
-      body += "<p class='error' role='alert'>That browser was already signed out.</p>";
+    uint8_t signedIn = 0;
+    for (uint8_t i = 0; i < SESSION_SLOTS; ++i) {
+      if (sessions_.slots[i].used) ++signedIn;
     }
+    String state = String(signedIn);
+    state += signedIn == 1 ? " browser signed in" : " browsers signed in";
+    foldStart(body, "browsers", "Signed-in browsers", state, browsers.length() > 0);
+  }
+  if (browsers == "signedout") {
+    body += "<p class='cal-live ready' role='status'>That browser is signed out. "
+            "It will be asked for the PIN next time it opens a page.</p>";
+  } else if (browsers == "self") {
+    body += "<p class='error' role='alert'>That is this browser. Use Sign out below.</p>";
+  } else if (browsers == "gone") {
+    body += "<p class='error' role='alert'>That browser was already signed out.</p>";
   }
   body += "<p class='muted'>Up to four browsers stay signed in for thirty days. A fifth "
           "sign-in replaces the oldest. Names come from what each browser says it is.</p><ul class='browsers'>";
@@ -4160,9 +4268,11 @@ void Connectivity::handleStatus() {
     }
   }
   body += "</ul><p class='muted'>Signing out clears this browser's session. The cube "
-          "keeps running, and the PIN above lets you back in.</p>"
+          "keeps running, and the PIN lets you back in.</p>"
           "<form method='post' action='/logout'><button>Sign out this browser</button></form>"
-          "</section></main>";
+          "</div></details>";
+  body += foldFromHashScript();
+  body += "</main>";
   sendPage(200, "Status", body);
 }
 
@@ -4263,11 +4373,14 @@ void Connectivity::handleSides() {
   // The fifth card. Side 5 has no activity of its own - it is the break base -
   // so it carries the four durations the break menu offers instead.
   body += "<section class='activity-card side-5' role='group' aria-labelledby='side5-title'"
-          " style='--side-accent:" + colourHex(T_ACCENT_BREAK) +
-          "'><div class='side-head'><span class='side-chip' aria-hidden='true'>5</span>"
-          "<div class='side-title'><h2 id='side5-title'>Side 5</h2><span class='muted'>" +
-          String(sideDescription(5)) + "</span></div></div><p class='side-note'>Side 5 is the base behind the glass, so the screen "
-          "faces the ceiling during a break. Each preset is 1 to 240 minutes.</p>"
+          " style='--side-accent:";
+  body += colourHex(T_ACCENT_BREAK);
+  body += "'><div class='side-head'><span class='side-chip' aria-hidden='true'>5</span>"
+          "<div class='side-title'><h2 id='side5-title'>Side 5 (Breaks)</h2><span class='muted'>";
+  body += sideDescription(5);
+  body += "</span></div></div><p class='side-note'>Rest the cube on its base to take a break, "
+          "with the screen facing the ceiling. These are the lengths the break menu offers, "
+          "each 1 to 240 minutes.</p>"
           "<div class='preset-row'>";
   for (uint8_t i = 0; i < 4; ++i) {
     body += "<label>Preset " + String(i + 1) + " (minutes)<input name='preset" +
@@ -4383,138 +4496,119 @@ void Connectivity::handleConfig() {
   if (!authenticated()) return requireLogin();
   const DeviceConfig& c = config_->data();
   String body = "<main><div class='page-intro'>"
-                "<h1>How the cube behaves.</h1><p class='lede'>Rhythm, reminders, screen and appearance. Sides are on <a href='/sides'>Sides</a>; Wi-Fi and the PIN on <a href='/status'>Device</a>.</p></div>";
+                "<h1>How the cube behaves.</h1><p class='lede'>Each group says how "
+                "it is set now. Open one to change it; one Save keeps them all. "
+                "Sides are on <a href='/sides'>Sides</a>, Wi-Fi and the PIN on "
+                "<a href='/status'>Device</a>.</p></div>";
   // Saving used to redirect here with nothing to show for it, so a form that
   // reached the cube and a form that did not looked identical.
   const String saved = server_.arg("saved");
   if (saved == "fail") {
-    body += "<p class='error' role='alert'>" + saveNotice(saved) + "</p>";
+    body += "<p class='error' role='alert'>";
+    body += saveNotice(saved);
+    body += "</p>";
   } else if (saved == "1") {
     body += "<p class='cal-live ready' role='status'>Settings saved to the cube.</p>";
   } else if (saved == "nointerval") {
     // Saved, with one thing that will not do what the form appeared to promise.
     // The success register rather than the danger one: nothing was refused.
-    body += "<p class='cal-live ready' role='status'>" + saveNotice(saved) +
-            "</p>";
+    body += "<p class='cal-live ready' role='status'>";
+    body += saveNotice(saved);
+    body += "</p>";
   }
+  // Five folded groups rather than four long sections. The page carried some
+  // thirty controls, each with a paragraph under it, and read as one wall: an
+  // owner looking for the dark switch scrolled past the idle guard to find it.
+  // Each group is now one row that says how it is set, in the order owners
+  // come looking - how the glass looks first - and opens onto its controls.
+  // A closed <details> still submits what is inside it, so one form and one
+  // Save hold the lot, exactly as before.
+  //
   // The form holds the page's cards rather than being one: framed, it drew a
-  // card round every section, a card inside a card on every row.
+  // card round every fold.
   body += "<form class='side-form' method='post' action='/save'>";
 
   // -------------------------------------------------------------------------
-  // Focus rhythm
+  // Appearance
   // -------------------------------------------------------------------------
-  body += "<section><h2>Focus rhythm</h2>";
-  static const uint16_t RESUME_VALUES[] = {60, 120, 300, 600, 1800};
-  static const char* const RESUME_NAMES[] = {"1 minute", "2 minutes",
-                                             "5 minutes", "10 minutes",
-                                             "30 minutes"};
-  body += durationSelect("Pick a paused timer back up within", "resume",
-                         c.resumeWindowSeconds, RESUME_VALUES, RESUME_NAMES, 5,
-                         "seconds");
-  body += "<p class='muted'>Set down on the same side within this, the timer carries on. Later, or on another side, the cube asks first.</p>";
-  static const uint16_t IDLE_VALUES[] = {15, 30, 60, 120, 480};
-  static const char* const IDLE_NAMES[] = {"15 minutes", "30 minutes", "1 hour",
-                                           "2 hours", "8 hours"};
-  body += durationSelect("End an inactive session after", "sessionTimeout",
-                         c.sessionInactivityMinutes, IDLE_VALUES, IDLE_NAMES, 5,
-                         "minutes");
-  body += "<p class='muted'>Counts only while no timer is running. A running timer never ends on its own.</p>";
-
-  body += "<label><input type='checkbox' name='turnStarts'";
-  if (c.turnStartsSession) body += " checked";
-  body += "> Turning the cube starts a session</label>"
-          "<p class='muted'>From the standby clock, no need to press Start. A side "
-          "turned past on the way to another is ignored.</p>";
-  static const uint16_t CYCLE_VALUES[] = {0, 2, 3, 4, 5, 6};
-  static const char* const CYCLE_NAMES[] = {"Never", "Every 2 Pomodoros",
-                                            "Every 3 Pomodoros", "Every 4 Pomodoros",
-                                            "Every 5 Pomodoros", "Every 6 Pomodoros"};
-  body += durationSelect("Offer a long break", "longEvery", c.longBreakEvery,
-                         CYCLE_VALUES, CYCLE_NAMES, 6, "Pomodoros");
-  body += "<label>Long break length (minutes)<input name='longMinutes' type='number' min='5' max='60' step='1' value='";
-  body += String(c.longBreakMinutes);
-  body += "'></label>"
-          "<p class='muted'>On that Pomodoro the finished face offers <b>Long break</b>; "
-          "dots on the glass count the cycle.</p>";
-  // How an unanswered finish asks (A19, A43). Both bend the one curve in
-  // finishCue(); the Help figure draws the same three rows from it.
-  body += "<label><input type='checkbox' name='insistent'";
-  if (c.s19.insistentFinish) body += " checked";
-  body += "> Flash an unanswered finish every minute from the first</label>"
-          "<p class='muted'>Otherwise the glass breathes for two minutes before "
-          "it starts flashing once a minute.</p>";
-  body += "<label><input type='checkbox' name='quietHours'";
-  if (c.s19.quietHoursEnabled) body += " checked";
-  body += "> Quiet hours</label>";
-  body += timeField("Quiet from", "quietStart", c.s19.quietStartMinute);
-  body += timeField("Quiet until", "quietEnd", c.s19.quietEndMinute);
-  body += "<p class='muted'>In these hours an unanswered finish flashes once, "
-          "then stays dim. Needs the cube's clock; the same time twice means "
-          "never.</p>";
-  static const uint16_t SWITCH_VALUES[] = {0, 10, 30, SWITCH_WAIT_NEVER};
-  static const char* const SWITCH_NAMES[] = {"After the usual few seconds",
-                                             "After 10 seconds", "After 30 seconds",
-                                             "Only when I press Start"};
-  body += durationSelect("When a paused timer is set down on another side, switch",
-                         "switchWait", c.switchWaitSeconds, SWITCH_VALUES,
-                         SWITCH_NAMES, 4, "seconds");
-  body += "<p class='muted'>The glass counts down with <b>Keep</b> beside it.</p>";
-  // 30 and 45 for anyone who walks away often (A22); both sit inside
-  // heldIdleGuardMinutes(), so the save path keeps them as chosen.
-  static const uint16_t GUARD_VALUES[] = {0, 30, 45, 60, 90, 120, 240};
-  static const char* const GUARD_NAMES[] = {"Never", "30 minutes", "45 minutes",
-                                            "1 hour", "90 minutes", "2 hours",
-                                            "4 hours"};
-  body += durationSelect("Ask whether an open timer is still in use after", "idleGuard",
-                         c.idleGuardMinutes, GUARD_VALUES, GUARD_NAMES, 7, "minutes");
-  body += "<p class='muted'>So a timer left running when you walk away does not "
-          "count the time you were gone. For timers with no end, after no touch "
-          "or movement. "
-          "<b>Yes</b> keeps it all; <b>End</b>, or no answer in ten minutes, saves it "
-          "as it stood when you were last seen.</p>";
-  static const uint16_t HYPER_VALUES[] = {0, 60, 90, 120, 180};
-  static const char* const HYPER_NAMES[] = {"Never", "1 hour", "90 minutes",
-                                            "2 hours", "3 hours"};
-  body += durationSelect("Suggest stepping away after one unbroken timer of", "hyperfocus",
-                         c.hyperfocusMinutes, HYPER_VALUES, HYPER_NAMES, 5, "minutes");
-  body += "<p class='muted'>Once per timer, for timers with no end. Works with "
-          "reminders off.</p>";
-
-  // The two obscurest controls the page ever carried - one of them labelled in
-  // milliseconds - are a named pair now, and only the name is at this level.
-  // Anyone who wants the numbers can still have them.
-  const uint8_t desk = matchDeskPreset(deskSettingsOf(c));
-  ChoiceOption deskOptions[DESK_PRESET_COUNT];
-  for (uint8_t index = 0; index < DESK_PRESET_COUNT; ++index) {
-    deskOptions[index] = {DESK_PRESETS[index].name, DESK_PRESETS[index].effect};
+  // How the glass and this app read in the room they are in: the appearance,
+  // the size of the type, and what the clock looks like. Larger text moved
+  // here from Screen and power, which is about light and battery, not words.
+  {
+    String state = c.darkMode ? "Dark" : "Light";
+    state += c.s19.clockFormat == CLOCK_FORMAT_12H ? ", 12-hour clock"
+                                                   : ", 24-hour clock";
+    if (c.s19.largerText) state += ", larger text";
+    foldStart(body, "appearance", "Appearance", state, false);
   }
-  body += choiceGroup("How the cube reads the desk", "desk", desk, deskOptions,
-                      DESK_PRESET_COUNT,
-                      "How long the cube waits after it lands, and how still it "
-                      "has to be, before a side counts as chosen.");
-  body += desk == PRESET_CUSTOM
-              ? "<details class='advanced' open><summary>Advanced</summary>"
-              : "<details class='advanced'><summary>Advanced</summary>";
-  body += "<label>Wait before a new side starts timing (seconds)<input name='provisional' type='number' min='2' max='60' step='1' value='" + String(c.provisionalSeconds) + "'></label>";
-  body += "<p class='muted'>2 to 60. So a face turned past does not start.</p>";
-  body += "<label>Hold still this long before a side counts as chosen (ms)<input name='stable' type='number' min='300' max='5000' step='50' value='" + String(c.stableOrientationMs) + "'></label>";
-  body += "<p class='muted'>300 to 5000. Raise it if a knock changes sides; lower it if turns feel slow.</p>";
-  body += "</details></section>";
+  // The two marks the whole convention rests on, drawn rather than set: the
+  // page loads no icon font and no CDN, and an emoji sun renders as a different
+  // picture on every platform - including, on some, a colour one that ignores
+  // the ink it is meant to be drawn in. currentColor makes both inherit the
+  // knob's own text colour, so they invert with the knob and need no second
+  // copy for the dark palette.
+  // The eight rays run 6.6 to 9.8 of the 24-unit box, and the core is r=3.5.
+  // The first draft had a fat r=4.1 core with 2-unit rays and read as a fuzzy
+  // disc rather than as a sun: at this size the rays ARE the sun, so they get
+  // the room and the core gives it up. A round linecap adds half the stroke
+  // beyond each end, which is what keeps the outer reach at 11 of the 12 the
+  // box allows rather than clipping.
+  //
+  // The track is decoration and says so. The switch's accessible name is the
+  // words beside it, which is the same sentence the checkbox has always been
+  // labelled with - a sun and a moon are a convention, not a label, and a
+  // control announced as "sun, moon" would be worse than one announced plainly.
+  body += "<label class='ap-row'><input type='checkbox' name='darkMode'";
+  if (c.darkMode) body += " checked";
+  body += "><span class='ap-track' aria-hidden='true'><span class='ap-knob'>"
+          "<svg class='ap-sun' viewBox='0 0 24 24' width='17' height='17' "
+          "fill='none' stroke='currentColor' stroke-width='2.4' "
+          "stroke-linecap='round'><circle cx='12' cy='12' r='3.5' "
+          "fill='currentColor' stroke='none'/>"
+          "<path d='M12 5.4L12 2.2M12 18.6L12 21.8M5.4 12L2.2 12M18.6 12L21.8 12"
+          "M16.67 7.33L18.93 5.07M7.33 7.33L5.07 5.07"
+          "M16.67 16.67L18.93 18.93M7.33 16.67L5.07 18.93'/></svg>"
+          // A disc with a disc taken out of its upper right, which is the same
+          // crescent the cube draws on the glass - see drawMoonMark().
+          "<svg class='ap-moon' viewBox='0 0 24 24' width='16' height='16' "
+          "fill='currentColor'><path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z'/>"
+          "</svg></span></span><span>Dark appearance</span></label>"
+          "<p class='muted'>For the cube's calm screens and this app. A running "
+          "timer is always dark.</p>";
+  // Larger text (A52), which Large names folded into. One switch for every
+  // screen rather than one per screen: an owner who needs the larger face on
+  // the timer needs it on the menu and the questions too.
+  body += "<label><input type='checkbox' name='largerText'";
+  if (c.s19.largerText) body += " checked";
+  body += "> Larger text on the glass</label>"
+          "<p class='muted'>Notes and buttons in the larger face, and the "
+          "activity name above the time. Where a screen has no room for a "
+          "second line it leaves it out; Help shows which.</p>";
+  // How a time and a date are written, here and on the glass (A39), and which
+  // day a week starts on (A40). Beside the time zone because all four answer
+  // the same question: what the cube's clock should look like where it lives.
+  body += "<h3>Clock and calendar</h3>";
+  body += timezoneField("Time zone", c.timezone);
+  body += pairSelect("Clock", "clockFormat", c.s19.clockFormat,
+                     "24-hour (13:05)", "12-hour (1:05 pm)");
+  body += pairSelect("Dates", "dateOrder", c.s19.dateOrder,
+                     "Day first (28 Dec)", "Month first (Dec 28)");
+  body += pairSelect("Weeks start on", "weekStart", c.s19.weekStart, "Monday",
+                     "Sunday");
+  body += "<p class='muted'>For the glass, the history, the dashboard and the "
+          "exports. The week start also sets the weekly chart and this week's "
+          "figure.</p></div></details>";
 
   // -------------------------------------------------------------------------
-  // Reminders
+  // Screen and battery
   // -------------------------------------------------------------------------
-  body += lifeSupportPanel();
-
-  // The second half. See sendSplitPage(): this page is one of the two the heap
-  // once could not find a single block for, and two halves never need one.
-  String tail;
-  // -------------------------------------------------------------------------
-  // Screen and power
-  // -------------------------------------------------------------------------
-  tail += "<section><h2>Screen and power</h2>";
   const uint8_t power = matchPowerPreset(powerSettingsOf(c));
+  {
+    String state = power == PRESET_CUSTOM ? String("Custom")
+                                          : String(POWER_PRESETS[power].name);
+    state += c.deepSleepEnabled ? ", deep sleep on" : ", deep sleep off";
+    foldStart(body, "screen", "Screen and battery", state, false);
+  }
   ChoiceOption powerOptions[POWER_PRESET_COUNT];
   for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
     powerOptions[index] = {POWER_PRESETS[index].name,
@@ -4525,57 +4619,48 @@ void Connectivity::handleConfig() {
   // the cube's own estimate is a measured slope that takes twenty minutes to
   // notice a change - so an hours figure printed beside a choice would be
   // quoting the load it had just replaced.
-  tail += choiceGroup("Screen and battery", "power", power, powerOptions,
+  body += choiceGroup("Brightness and dimming", "power", power, powerOptions,
                       POWER_PRESET_COUNT,
                       "Sets brightness, dimming and screen-off together. A "
-                      "touch, a lift or a turn wakes the glass; the cube stays "
-                      "on the network.");
-  tail += "<label><input type='checkbox' name='deepSleep'";
-  if (c.deepSleepEnabled) tail += " checked";
-  tail += "> Deep sleep when idle</label>"
-          "<p class='muted'>After <b>Deep sleep after</b> with no session open, "
-          "the cube goes off the network: this app stops answering until "
-          "someone taps the glass. It never sleeps while a timer runs.</p>";
-  // On by default, and only ever darkens a screen nobody is reading; the box
-  // exists for the owner whose cube rides on a moving desk or a lap.
-  tail += "<label><input type='checkbox' name='travelQuiet'";
-  if (c.s19.travelQuiet) tail += " checked";
-  tail += "> Stay dark while carried</label>"
-          "<p class='muted'>After a minute of movement with no session open, "
-          "the glass stays off and the cube stops looking for its network "
-          "until it has rested a minute. A touch still wakes it.</p>";
+                      "touch, a lift or a turn wakes the glass.");
   static const uint16_t LEVEL_VALUES[] = {TIMER_LEVEL_DIM, TIMER_LEVEL_QUARTER,
                                           TIMER_LEVEL_HALF, TIMER_LEVEL_FULL};
-  static const char* const LEVEL_NAMES[] = {"Dims to the timer level below",
+  static const char* const LEVEL_NAMES[] = {"Dims to the timer level",
                                             "Dims to a quarter", "Dims to half",
                                             "Stays at full brightness"};
-  tail += durationSelect("A running timer, once untouched", "timerLevel",
+  body += durationSelect("A running timer, once untouched", "timerLevel",
                          c.timerLevel, LEVEL_VALUES, LEVEL_NAMES, 4, "");
   // What each choice comes to on this cube's own figures (A53), since a
   // quarter or half of the active level never falls below the timer level:
   // on Balanced the first three are the same 30, and saying so is kinder than
   // letting the owner try each and see no change. 30 is the level the owner's
   // bench read at a glance across a desk (HARDWARE_TEST_PLAN.md 5.8).
-  tail += "<p class='muted'>On these settings they come to ";
+  body += "<p class='muted'>On these settings they come to ";
   for (uint8_t level = TIMER_LEVEL_DIM; level <= TIMER_LEVEL_FULL; ++level) {
-    tail += String(timerDimTarget(level, c.activeBrightness, c.timerBrightness));
-    tail += level == TIMER_LEVEL_HALF ? " and "
+    body += String(timerDimTarget(level, c.activeBrightness, c.timerBrightness));
+    body += level == TIMER_LEVEL_HALF ? " and "
             : level == TIMER_LEVEL_FULL ? ""
                                         : ", ";
   }
-  tail += " of 255. 30 reads at a glance across a desk; lower fades towards a "
-          "glow. A quarter or half never falls below the timer level. "
-          "Brighter costs battery.</p>";
-  // Larger text (A52), which Large names folded into. One switch for every
-  // screen rather than one per screen: an owner who needs the larger face on
-  // the timer needs it on the menu and the questions too.
-  tail += "<label><input type='checkbox' name='largerText'";
-  if (c.s19.largerText) tail += " checked";
-  tail += "> Larger text on the glass</label>"
-          "<p class='muted'>Notes and buttons in the larger face, and the "
-          "activity name above the time rather than in small capitals. Where "
-          "a screen has no room for a second line, it leaves it out; Help "
-          "shows which.</p>";
+  body += " of 255. 30 reads at a glance across a desk. Brighter costs "
+          "battery.</p>";
+  body += "<label><input type='checkbox' name='deepSleep'";
+  if (c.deepSleepEnabled) body += " checked";
+  body += "> Deep sleep when idle</label>"
+          "<p class='muted'>With no session open, the cube later goes off the "
+          "network and this app stops answering until someone taps the glass. "
+          "Never while a timer runs.</p>";
+  // On by default, and only ever darkens a screen nobody is reading; the box
+  // exists for the owner whose cube rides on a moving desk or a lap.
+  body += "<label><input type='checkbox' name='travelQuiet'";
+  if (c.s19.travelQuiet) body += " checked";
+  body += "> Stay dark while carried</label>"
+          "<p class='muted'>After a minute of movement with no session open, the "
+          "glass stays off until the cube has rested a minute. A touch still "
+          "wakes it.</p>";
+  // The second half. See sendSplitPage(): this page is one of the two the heap
+  // once could not find a single block for, and two halves never need one.
+  String tail;
   tail += power == PRESET_CUSTOM
               ? "<details class='advanced' open><summary>Advanced</summary>"
               : "<details class='advanced'><summary>Advanced</summary>";
@@ -4620,77 +4705,159 @@ void Connectivity::handleConfig() {
   // them. Stating the rule, and pinning min to the stored delays, makes the
   // clamp visible.
   tail += "<p class='muted'>Never sooner than the screen goes off. Up to 604800 "
-          "(seven days).</p>";
-  tail += "</details></section>";
+          "(seven days).</p></details></div></details>";
 
   // -------------------------------------------------------------------------
-  // Appearance
+  // Timers
   // -------------------------------------------------------------------------
-  // Appearance and the clock together: both answer how the glass reads in the
-  // room it is standing in, which is the reason the device menu puts Appearance
-  // next to Brightness.
-  tail += "<section><h2>Appearance</h2>";
-  // The two marks the whole convention rests on, drawn rather than set: the
-  // page loads no icon font and no CDN, and an emoji sun renders as a different
-  // picture on every platform - including, on some, a colour one that ignores
-  // the ink it is meant to be drawn in. currentColor makes both inherit the
-  // knob's own text colour, so they invert with the knob and need no second
-  // copy for the dark palette.
-  // The eight rays run 6.6 to 9.8 of the 24-unit box, and the core is r=3.5.
-  // The first draft had a fat r=4.1 core with 2-unit rays and read as a fuzzy
-  // disc rather than as a sun: at this size the rays ARE the sun, so they get
-  // the room and the core gives it up. A round linecap adds half the stroke
-  // beyond each end, which is what keeps the outer reach at 11 of the 12 the
-  // box allows rather than clipping.
-  const String sunMark =
-      "<svg class='ap-sun' viewBox='0 0 24 24' width='17' height='17' "
-      "fill='none' stroke='currentColor' stroke-width='2.4' "
-      "stroke-linecap='round'><circle cx='12' cy='12' r='3.5' "
-      "fill='currentColor' stroke='none'/>"
-      "<path d='M12 5.4L12 2.2M12 18.6L12 21.8M5.4 12L2.2 12M18.6 12L21.8 12"
-      "M16.67 7.33L18.93 5.07M7.33 7.33L5.07 5.07"
-      "M16.67 16.67L18.93 18.93M7.33 16.67L5.07 18.93'/></svg>";
-  // A disc with a disc taken out of its upper right, which is the same crescent
-  // the cube draws on the glass - see drawMoonMark() in AppController.cpp.
-  const String moonMark =
-      "<svg class='ap-moon' viewBox='0 0 24 24' width='16' height='16' "
-      "fill='currentColor'><path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z'/>"
-      "</svg>";
-  // The track is decoration and says so. The switch's accessible name is the
-  // words beside it, which is the same sentence the checkbox has always been
-  // labelled with - a sun and a moon are a convention, not a label, and a
-  // control announced as "sun, moon" would be worse than one announced plainly.
-  tail += "<label class='ap-row'><input type='checkbox' name='darkMode'" +
-          String(c.darkMode ? " checked" : "") + ">"
-          "<span class='ap-track' aria-hidden='true'><span class='ap-knob'>" +
-          sunMark + moonMark +
-          "</span></span><span>Dark appearance</span></label>"
-          "<p class='muted'>For the cube's calm screens and this app. A running timer "
-          "is always dark.</p>";
-  tail += timezoneField("Time zone", c.timezone);
-  // How a time and a date are written, here and on the glass (A39), and which
-  // day a week starts on (A40). Beside the time zone because all four answer
-  // the same question: what the cube's clock should look like where it lives.
-  tail += pairSelect("Clock", "clockFormat", c.s19.clockFormat,
-                     "24-hour (13:05)", "12-hour (1:05 pm)");
-  tail += pairSelect("Dates", "dateOrder", c.s19.dateOrder,
-                     "Day first (28 Dec)", "Month first (Dec 28)");
-  tail += pairSelect("Weeks start on", "weekStart", c.s19.weekStart, "Monday",
-                     "Sunday");
-  tail += "<p class='muted'>For the clock, the history, the dashboard and the "
-          "CSV's local times. Week start sets the weekly chart, this week's "
-          "figure and the week column of the daily summary.</p></section>";
+  // How a timer starts, how a Pomodoro cycle runs, and how a finish asks for
+  // an answer: the rhythm of a working session, on its own.
+  {
+    String state = c.turnStartsSession ? "Turn to start" : "Press Start to begin";
+    if (c.longBreakEvery > 0) {
+      state += ", long break every ";
+      state += String(c.longBreakEvery);
+    } else {
+      state += ", no long breaks";
+    }
+    foldStart(tail, "timers", "Timers", state, false);
+  }
+  tail += "<label><input type='checkbox' name='turnStarts'";
+  if (c.turnStartsSession) tail += " checked";
+  tail += "> Turning the cube starts a session</label>"
+          "<p class='muted'>From the standby clock, with no need to press Start. "
+          "A side turned past on the way to another is ignored.</p>";
+  static const uint16_t CYCLE_VALUES[] = {0, 2, 3, 4, 5, 6};
+  static const char* const CYCLE_NAMES[] = {"Never", "Every 2 Pomodoros",
+                                            "Every 3 Pomodoros", "Every 4 Pomodoros",
+                                            "Every 5 Pomodoros", "Every 6 Pomodoros"};
+  tail += durationSelect("Offer a long break", "longEvery", c.longBreakEvery,
+                         CYCLE_VALUES, CYCLE_NAMES, 6, "Pomodoros");
+  tail += "<label>Long break length (minutes)<input name='longMinutes' type='number' min='5' max='60' step='1' value='";
+  tail += String(c.longBreakMinutes);
+  tail += "'></label><p class='muted'>On that Pomodoro the finished face offers "
+          "<b>Long break</b>; dots on the glass count the cycle.</p>";
+  static const uint16_t HYPER_VALUES[] = {0, 60, 90, 120, 180};
+  static const char* const HYPER_NAMES[] = {"Never", "1 hour", "90 minutes",
+                                            "2 hours", "3 hours"};
+  tail += durationSelect("Suggest stepping away after one unbroken timer of",
+                         "hyperfocus", c.hyperfocusMinutes, HYPER_VALUES,
+                         HYPER_NAMES, 5, "minutes");
+  tail += "<p class='muted'>Once per timer, for timers with no end. Works with "
+          "reminders off.</p>";
+  // How an unanswered finish asks (A19, A43). Both bend the one curve in
+  // finishCue(); one sentence each says what they change about it.
+  tail += "<h3>When a timer finishes</h3><p class='muted'>The glass flashes, "
+          "breathes for two minutes, then flashes once a minute until you "
+          "answer it.</p><label><input type='checkbox' name='insistent'";
+  if (c.s19.insistentFinish) tail += " checked";
+  tail += "> Flash every minute from the start</label>"
+          "<label><input type='checkbox' name='quietHours'";
+  if (c.s19.quietHoursEnabled) tail += " checked";
+  tail += "> Quiet hours</label>";
+  tail += timeField("Quiet from", "quietStart", c.s19.quietStartMinute);
+  tail += timeField("Quiet until", "quietEnd", c.s19.quietEndMinute);
+  tail += "<p class='muted'>In quiet hours a finish flashes once, then waits "
+          "dim. Needs the cube's clock.</p></div></details>";
+
+  // -------------------------------------------------------------------------
+  // Pausing and walking away
+  // -------------------------------------------------------------------------
+  // Every question the cube asks about a timer nobody is attending to, and
+  // how readily it believes a turn: the fine-tuning of the rhythm above, which
+  // most owners never need to open.
+  {
+    String state = "Resume within ";
+    const uint16_t resume = c.resumeWindowSeconds;
+    if (resume < 60) {
+      state += String(resume);
+      state += " seconds";
+    } else {
+      state += String(resume / 60);
+      state += resume < 120 ? " minute" : " minutes";
+    }
+    foldStart(tail, "pausing", "Pausing and walking away", state, false);
+  }
+  static const uint16_t RESUME_VALUES[] = {60, 120, 300, 600, 1800};
+  static const char* const RESUME_NAMES[] = {"1 minute", "2 minutes",
+                                             "5 minutes", "10 minutes",
+                                             "30 minutes"};
+  tail += durationSelect("Pick a paused timer back up within", "resume",
+                         c.resumeWindowSeconds, RESUME_VALUES, RESUME_NAMES, 5,
+                         "seconds");
+  tail += "<p class='muted'>Set back on the same side in this time, the timer "
+          "carries on. Later, the cube asks first.</p>";
+  static const uint16_t SWITCH_VALUES[] = {0, 10, 30, SWITCH_WAIT_NEVER};
+  static const char* const SWITCH_NAMES[] = {"After the usual few seconds",
+                                             "After 10 seconds", "After 30 seconds",
+                                             "Only when I press Start"};
+  tail += durationSelect("When a paused timer is set down on another side, switch",
+                         "switchWait", c.switchWaitSeconds, SWITCH_VALUES,
+                         SWITCH_NAMES, 4, "seconds");
+  tail += "<p class='muted'>The glass counts down with <b>Keep</b> beside it.</p>";
+  // 30 and 45 for anyone who walks away often (A22); both sit inside
+  // heldIdleGuardMinutes(), so the save path keeps them as chosen.
+  static const uint16_t GUARD_VALUES[] = {0, 30, 45, 60, 90, 120, 240};
+  static const char* const GUARD_NAMES[] = {"Never", "30 minutes", "45 minutes",
+                                            "1 hour", "90 minutes", "2 hours",
+                                            "4 hours"};
+  tail += durationSelect("Ask whether an open timer is still in use after",
+                         "idleGuard", c.idleGuardMinutes, GUARD_VALUES,
+                         GUARD_NAMES, 7, "minutes");
+  tail += "<p class='muted'>For timers with no end, after no touch or movement, "
+          "so time you were away is not counted. <b>Yes</b> keeps it all; "
+          "<b>End</b>, or no answer in ten minutes, keeps it up to when you were "
+          "last seen.</p>";
+  static const uint16_t IDLE_VALUES[] = {15, 30, 60, 120, 480};
+  static const char* const IDLE_NAMES[] = {"15 minutes", "30 minutes", "1 hour",
+                                           "2 hours", "8 hours"};
+  tail += durationSelect("End an inactive session after", "sessionTimeout",
+                         c.sessionInactivityMinutes, IDLE_VALUES, IDLE_NAMES, 5,
+                         "minutes");
+  tail += "<p class='muted'>Counts only while no timer is running. A running "
+          "timer never ends on its own.</p>";
+  // The two obscurest controls the page ever carried - one of them labelled in
+  // milliseconds - are a named pair, and only the name is at this level.
+  // Anyone who wants the numbers can still have them.
+  const uint8_t desk = matchDeskPreset(deskSettingsOf(c));
+  ChoiceOption deskOptions[DESK_PRESET_COUNT];
+  for (uint8_t index = 0; index < DESK_PRESET_COUNT; ++index) {
+    deskOptions[index] = {DESK_PRESETS[index].name, DESK_PRESETS[index].effect};
+  }
+  tail += choiceGroup("How the cube reads the desk", "desk", desk, deskOptions,
+                      DESK_PRESET_COUNT,
+                      "How long the cube waits after it lands, and how still it "
+                      "has to be, before a side counts as chosen.");
+  tail += desk == PRESET_CUSTOM
+              ? "<details class='advanced' open><summary>Advanced</summary>"
+              : "<details class='advanced'><summary>Advanced</summary>";
+  tail += "<label>Wait before a new side starts timing (seconds)<input name='provisional' type='number' min='2' max='60' step='1' value='";
+  tail += String(c.provisionalSeconds);
+  tail += "'></label><p class='muted'>2 to 60. So a face turned past does not "
+          "start.</p><label>Hold still this long before a side counts as chosen "
+          "(ms)<input name='stable' type='number' min='300' max='5000' step='50' value='";
+  tail += String(c.stableOrientationMs);
+  tail += "'></label><p class='muted'>300 to 5000. Raise it if a knock changes "
+          "sides; lower it if turns feel slow.</p></details></div></details>";
+
+  // -------------------------------------------------------------------------
+  // Life support breaks
+  // -------------------------------------------------------------------------
+  // Open when the save just reported a reminder with no interval: the account
+  // is about something inside it.
+  appendLifeSupportFold(tail, saved == "nointerval");
 
   tail += "<button>Save settings</button></form>";
+  tail += foldFromHashScript();
   tail += "</main>";
   sendSplitPage(200, "Settings", body, tail);
 }
 
-// The reminders, as four cards in the same shape the sides page uses - the
-// accent bar carrying each one's colour, which is the colour the glass pulses
-// in. Three of the four are the product's own and read back as swatches rather
-// than pickers; only the manual one has a name and a colour to choose.
-String Connectivity::lifeSupportPanel() const {
+// The reminders, as a short list inside their fold, each with a dot of the
+// colour the glass pulses in. Three of the four are the product's own; only
+// the manual one has a name and a colour to choose. They were four cards with
+// an accent bar, which inside a folded card would be a card inside a card.
+void Connectivity::appendLifeSupportFold(String& out, bool open) const {
   const DeviceConfig& c = config_->data();
   // What each reminder is for, and what the cube will actually show - so the
   // owner recognises the face when it arrives rather than wondering what the
@@ -4700,60 +4867,54 @@ String Connectivity::lifeSupportPanel() const {
       "Drink some water.",
       "Look twenty feet away for twenty seconds.",
       "Your own words, in your own colour."};
-
-  String out =
-      "<section><h2>Life support breaks</h2>"
-      "<p class='muted'>A pulse of colour with an icon and a name, shown over "
-      "a running timer. They never pause or end it and are not recorded. "
-      "Intervals count tracked work, not the wall clock, unless you ask for "
-      "them outside sessions below.</p>"
-      "<label><input type='checkbox' name='lifeSupport'";
-  out += c.lifeSupportEnabled ? " checked" : "";
-  out +=
-      "> Enable life support breaks</label>"
-      "<p class='muted'>Also on the cube: hold the glass, then <b>Life "
-      "support</b>. Off keeps your intervals for next time.</p>"
-      "<label>Show each reminder for (seconds)<input name='lifeShow' "
-      "type='number' min='";
-  out += String(LIFE_SHOW_MIN_SECONDS);
-  out += "' max='";
-  out += String(LIFE_SHOW_MAX_SECONDS);
-  out += "' step='1' value='";
-  out += String(c.lifeSupportShowSeconds);
-  out += "'></label><p class='muted'>";
-  out += String(LIFE_SHOW_MIN_SECONDS);
-  out += " to ";
-  out += String(LIFE_SHOW_MAX_SECONDS);
-  out += ". A touch clears one early. The screen break has its own, on its "
-         "card.</p>";
-
-  // A63: the one mode that counts the wall clock. Opt-in, and bounded by the
-  // owner's working hours, which need the cube's clock to mean anything.
-  out += "<label><input type='checkbox' name='remindOutside'";
-  if (c.s19.remindOutsideSessions) out += " checked";
-  out += "> Remind me outside sessions too</label>";
-  out += timeField("Working hours from", "workStart", c.s19.workdayStartMinute);
-  out += timeField("Working hours until", "workEnd", c.s19.workdayEndMinute);
-  out += "<p class='muted'>On the standby clock, in these hours, counting the "
-         "wall clock rather than tracked work, even with the glass dark. Every "
-         "day; needs the cube's clock.</p>";
+  const uint8_t cadence = matchReminderCadenceOf(c);
+  {
+    String state;
+    if (!c.lifeSupportEnabled) {
+      state = "Off";
+    } else {
+      uint8_t armed = 0;
+      for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
+        if (c.lifeSupport[i].enabled && c.lifeSupport[i].intervalMinutes > 0) {
+          ++armed;
+        }
+      }
+      if (armed == 0) {
+        state = "On, with no reminder ticked";
+      } else {
+        state = "On, ";
+        state += String(armed);
+        state += armed == 1 ? " reminder" : " reminders";
+        state += ", ";
+        state += cadence == PRESET_CUSTOM ? "own intervals"
+                                          : REMINDER_CADENCES[cadence].name;
+      }
+    }
+    foldStart(out, "reminders", "Life support breaks", state, open);
+  }
+  out += "<p class='muted'>A pulse of colour with an icon and a name over a "
+         "running timer. They never pause or end it, and are not recorded. "
+         "Intervals count tracked work, not the wall clock.</p>"
+         "<label><input type='checkbox' name='lifeSupport'";
+  if (c.lifeSupportEnabled) out += " checked";
+  out += "> Enable life support breaks</label><p class='muted'>Also on the cube: "
+         "hold the glass, then <b>Life support</b>. Off keeps your intervals for "
+         "next time.</p>";
 
   // The three product reminders as one rhythm. Their intervals were three
   // spinners an owner had to set against each other to get a day that made
   // sense; the manual one is not here because it is theirs, and a cadence that
   // wrote over the interval they chose for it would be taking something away.
-  const uint8_t cadence = matchReminderCadenceOf(c);
   ChoiceOption cadenceOptions[REMINDER_CADENCE_COUNT];
   for (uint8_t index = 0; index < REMINDER_CADENCE_COUNT; ++index) {
     cadenceOptions[index] = {REMINDER_CADENCES[index].name,
                              REMINDER_CADENCES[index].effect};
   }
-  out += choiceGroup("How often the three below arrive", "cadence", cadence,
+  out += choiceGroup("How often the first three arrive", "cadence", cadence,
                      cadenceOptions, REMINDER_CADENCE_COUNT,
-                     "Sets the three intervals together. Your own reminder "
+                     "Sets their three intervals together. Your own reminder "
                      "keeps its own.");
-  out += "<div class='side-grid'>";
-
+  out += "<div class='reminders'>";
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     const LifeSupportKind kind = static_cast<LifeSupportKind>(i);
     const bool manual = kind == LifeSupportKind::Manual;
@@ -4763,65 +4924,110 @@ String Connectivity::lifeSupportPanel() const {
     // Every control here exists four times over, so each carries the reminder
     // in its accessible name - the same reason the side cards do (DESIGN.md
     // 17). The visible word stays inside the spoken name so the two match.
-    const String aria = " aria-label='" + htmlEscape(title) + " ";
-    out += "<section class='activity-card life-card' role='group' "
-           "aria-labelledby='life" +
-           n + "-title' style='--side-accent:" +
-           colourHex(lifeSupportColour(kind, c.manualLifeSupportColour)) +
-           "'><h3 id='life" + n + "-title'>" + htmlEscape(title) +
-           "</h3><p class='muted'>" + WHAT[i] + "</p>";
-    out += "<label><input type='checkbox' name='life" + n + "'" +
-           (c.lifeSupport[i].enabled ? " checked" : "") + aria +
-           "enabled'> Enabled</label>";
+    String aria = " aria-label='";
+    aria += htmlEscape(title);
+    aria += " ";
+    out += "<div class='reminder' role='group' aria-labelledby='life";
+    out += n;
+    out += "-title' style='--side-accent:";
+    out += colourHex(lifeSupportColour(kind, c.manualLifeSupportColour));
+    out += "'><h3 id='life";
+    out += n;
+    out += "-title'><span class='side-dot' aria-hidden='true'></span>";
+    out += htmlEscape(title);
+    out += "</h3><p class='muted'>";
+    out += WHAT[i];
+    out += "</p><label><input type='checkbox' name='life";
+    out += n;
+    out += "'";
+    if (c.lifeSupport[i].enabled) out += " checked";
+    out += aria;
+    out += "on'> On</label>";
     // The three product intervals are what the cadence above sets, so they sit
     // one disclosure down. The manual one is not in a cadence and ships at zero
-    // - the single number on this panel that must be set by hand - so it stays
+    // - the single number in this group that must be set by hand - so it stays
     // where it can be seen.
     if (!manual) {
       out += cadence == PRESET_CUSTOM
                  ? "<details class='advanced' open><summary>Advanced</summary>"
                  : "<details class='advanced'><summary>Advanced</summary>";
     }
-    out += "<label>Every (minutes of tracked work)<input type='number' min='" +
-           String(manual ? 0 : 1) + "' max='" +
-           String(LIFE_SUPPORT_MAX_MINUTES) + "' step='1' name='lifeMin" + n +
-           "'" + aria + "interval in minutes' value='" +
-           String(c.lifeSupport[i].intervalMinutes) + "'></label>";
+    out += "<label>Every (minutes of tracked work)<input type='number' min='";
+    out += manual ? "0" : "1";
+    out += "' max='";
+    out += String(LIFE_SUPPORT_MAX_MINUTES);
+    out += "' step='1' name='lifeMin";
+    out += n;
+    out += "'";
+    out += aria;
+    out += "interval in minutes' value='";
+    out += String(c.lifeSupport[i].intervalMinutes);
+    out += "'></label>";
     if (manual) {
-      out += "<p class='muted'>0 to " + String(LIFE_SUPPORT_MAX_MINUTES) +
-             ". At 0 it stays quiet.</p>";
-      out += "<details class='advanced'><summary>Advanced</summary>";
-      out += "<label>Name<input maxlength='" +
-             String(LIFE_SUPPORT_NAME_SIZE - 1) + "' name='manualName'" + aria +
-             "name' value='" + htmlEscape(c.manualLifeSupportName) +
-             "'></label>"
-             "<p class='muted'>Up to " +
-             String(LIFE_SUPPORT_NAME_SIZE - 1) + " characters.</p>";
-      out += "<label>Colour<input type='color' name='manualColour'" + aria +
-             "colour' value='" + colourHex(c.manualLifeSupportColour) +
-             "'></label>"
-             "<p class='muted'>A pale colour is darkened so the name stays "
-             "readable; the swatch shows the result.</p>";
-      out += "</details>";
-    } else {
-      out += "<p class='muted'>1 to " + String(LIFE_SUPPORT_MAX_MINUTES) + ".</p>";
-      out += "</details>";
-    }
-    if (kind == LifeSupportKind::Screen) {
-      out += "<label>Show for (seconds)<input type='number' min='";
-      out += String(LIFE_SHOW_MIN_SECONDS);
-      out += "' max='";
-      out += String(LIFE_SHOW_MAX_SECONDS);
-      out += "' step='1' name='screenShow'";
+      out += "<p class='muted'>0 to ";
+      out += String(LIFE_SUPPORT_MAX_MINUTES);
+      out += ". At 0 it stays quiet.</p><details class='advanced'>"
+             "<summary>Name and colour</summary><label>Name<input maxlength='";
+      out += String(LIFE_SUPPORT_NAME_SIZE - 1);
+      out += "' name='manualName'";
       out += aria;
-      out += "display time in seconds' value='";
-      out += String(c.s19.screenBreakShowSeconds);
-      out += "'></label><p class='muted'>20 suits the 20-20-20 rule.</p>";
+      out += "name' value='";
+      out += htmlEscape(c.manualLifeSupportName);
+      out += "'></label><p class='muted'>Up to ";
+      out += String(LIFE_SUPPORT_NAME_SIZE - 1);
+      out += " characters.</p><label>Colour<input type='color' name='manualColour'";
+      out += aria;
+      out += "colour' value='";
+      out += colourHex(c.manualLifeSupportColour);
+      out += "'></label><p class='muted'>A pale colour is darkened so the name "
+             "stays readable; the swatch shows the result.</p></details>";
+    } else {
+      out += "<p class='muted'>1 to ";
+      out += String(LIFE_SUPPORT_MAX_MINUTES);
+      out += ".</p>";
+      if (kind == LifeSupportKind::Screen) {
+        out += "<label>Show for (seconds)<input type='number' min='";
+        out += String(LIFE_SHOW_MIN_SECONDS);
+        out += "' max='";
+        out += String(LIFE_SHOW_MAX_SECONDS);
+        out += "' step='1' name='screenShow'";
+        out += aria;
+        out += "display time in seconds' value='";
+        out += String(c.s19.screenBreakShowSeconds);
+        out += "'></label><p class='muted'>20 suits the 20-20-20 rule.</p>";
+      }
+      out += "</details>";
     }
-    out += "</section>";
+    out += "</div>";
   }
-  out += "</div></section>";
-  return out;
+  out += "</div>";
+
+  // How long each stands, and the one mode that counts the wall clock. Both
+  // are set once if ever, so they sit under one disclosure at the end rather
+  // than between the switch and the reminders it governs.
+  out += "<details class='advanced'><summary>More options</summary>"
+         "<label>Show each reminder for (seconds)<input name='lifeShow' "
+         "type='number' min='";
+  out += String(LIFE_SHOW_MIN_SECONDS);
+  out += "' max='";
+  out += String(LIFE_SHOW_MAX_SECONDS);
+  out += "' step='1' value='";
+  out += String(c.lifeSupportShowSeconds);
+  out += "'></label><p class='muted'>";
+  out += String(LIFE_SHOW_MIN_SECONDS);
+  out += " to ";
+  out += String(LIFE_SHOW_MAX_SECONDS);
+  out += ". A touch clears one early. The screen break has its own.</p>";
+  // A63: opt-in, and bounded by the owner's working hours, which need the
+  // cube's clock to mean anything.
+  out += "<label><input type='checkbox' name='remindOutside'";
+  if (c.s19.remindOutsideSessions) out += " checked";
+  out += "> Remind me outside sessions too</label>";
+  out += timeField("Working hours from", "workStart", c.s19.workdayStartMinute);
+  out += timeField("Working hours until", "workEnd", c.s19.workdayEndMinute);
+  out += "<p class='muted'>On the standby clock, in these hours, counting the "
+         "wall clock rather than tracked work, even with the glass dark. Every "
+         "day; needs the cube's clock.</p></details></div></details>";
 }
 
 void Connectivity::handleSaveConfig() {
@@ -5809,7 +6015,7 @@ void Connectivity::handleHistory() {
   // empty the lot on a failed reallocation.
   body += "<h2>Recent sessions</h2>";
   body += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession);
-  // "View all history" led here from the dashboard, so the page owed the
+  // "View history" led here from the dashboard, so the page owed the
   // reader the fact that it is also a window rather than the whole file.
   body += "<p class='muted'>The twenty most recent sessions. Open one to see the "
           "timers inside it, to exclude or trim one you forgot to stop, or to add a "
@@ -7140,92 +7346,6 @@ String Connectivity::helpLifeSupport() const {
   return out + "</div>";
 }
 
-// Three rows of five minutes. Each cell asks finishCue() what that minute of
-// waiting does and draws its answer: a bell as three tall strokes, the calm
-// breath as a wave, a dim hold as a low line. Minute zero opens on the bell in
-// every row, as completionBellBacklight() does, quiet hours included. The rows
-// are fed a window that is in force and one with no clock, rather than the
-// owner's own hours, so the picture is the rule and not today's time.
-String Connectivity::helpFinishCurve() const {
-  const String accent = sideAccent(1);
-  static const char* const ROWS[] = {"Usual", "Insistent", "Quiet hours"};
-  constexpr uint8_t MINUTES = 5;
-  constexpr int CELL = 56, LEFT = 96, TOP = 14, PITCH = 34;
-  String out = "<svg viewBox='0 0 ";
-  out += String(LEFT + CELL * MINUTES + 8);
-  out += " 128' width='100%' style='max-width:400px;height:auto' role='img' "
-         "aria-label='An unanswered finish minute by minute: usually calm for "
-         "two minutes, then a flash each minute; insistent, a flash from the "
-         "first minute; in quiet hours, one flash and then dim.'>";
-  for (uint8_t row = 0; row < 3; ++row) {
-    const bool insistent = row == 1;
-    const bool quiet = row == 2;
-    const int y = TOP + row * PITCH;
-    out += "<text x='0' y='";
-    out += String(y + 15);
-    out += "' font-size='12' font-weight='700' fill='currentColor'>";
-    out += ROWS[row];
-    out += "</text>";
-    for (uint8_t m = 0; m < MINUTES; ++m) {
-      const int x = LEFT + m * CELL;
-      // A quiet window in force: the whole day, read at midnight.
-      const FinishCue cue = finishCue(
-          static_cast<uint32_t>(m) * 60000UL + COMPLETION_BELL_MS, insistent,
-          quiet, 0, MINUTES_PER_DAY - 1, quiet ? 0 : MINUTE_OF_DAY_UNKNOWN);
-      const bool bell = m == 0 || cue == FinishCue::Pulse;
-      int from = x + 2;
-      if (bell) {
-        for (uint8_t b = 0; b < COMPLETION_PULSES; ++b) {
-          out += "<rect x='";
-          out += String(x + 2 + b * 7);
-          out += "' y='";
-          out += String(y + 2);
-          out += "' width='4' height='18' rx='2' fill='";
-          out += accent;
-          out += "'/>";
-        }
-        from = x + 2 + COMPLETION_PULSES * 7;
-      }
-      const int to = x + CELL - 4;
-      if (cue == FinishCue::Rest) {
-        // The breath: a swing between low and the owner's level.
-        out += "<path d='M";
-        out += String(from);
-        out += " 0";
-        for (int px = from; px + 8 <= to; px += 8) {
-          out += " q4 -7 8 0";
-        }
-        out += "' transform='translate(0 ";
-        out += String(y + 16);
-        out += ")' fill='none' stroke='currentColor' stroke-width='2' "
-               "opacity='.7'/>";
-      } else {
-        out += "<line x1='";
-        out += String(from);
-        out += "' x2='";
-        out += String(to);
-        out += "' y1='";
-        out += String(cue == FinishCue::Dim ? y + 19 : y + 9);
-        out += "' y2='";
-        out += String(cue == FinishCue::Dim ? y + 19 : y + 9);
-        out += "' stroke='currentColor' stroke-width='2' opacity='";
-        out += cue == FinishCue::Dim ? ".35" : ".7";
-        out += "'/>";
-      }
-    }
-  }
-  for (uint8_t m = 0; m < MINUTES; ++m) {
-    out += "<text x='";
-    out += String(LEFT + m * CELL + 2);
-    out += "' y='124' font-size='11' fill='currentColor' opacity='.7'>";
-    out += String(m);
-    out += m == 0 ? " min" : "";
-    out += "</text>";
-  }
-  out += "</svg>";
-  return out;
-}
-
 void Connectivity::handleHelp() {
   if (!authenticated()) return requireLogin();
   const DeviceConfig& c = config_->data();
@@ -7394,11 +7514,31 @@ void Connectivity::handleHelp() {
           "choose it for one on <a href='/sides'>Sides</a>, the charts still hatch "
           "the break.";
   faqEnd();
+  // The whole of an unanswered finish, in one answer. It had a section of
+  // its own with a minute-by-minute figure of three curves, which was more
+  // than anyone needs to know to live with a cube that flashes until you
+  // answer it; the two settings that bend it are named where they live.
   faq("", "What happens when a timer finishes?");
-  tail += "The glass flashes three times, then breathes for ";
-  tail += c.s19.insistentFinish ? "a minute" : "two minutes";
-  tail += ". If nobody answers, it rests and flashes once a minute. See <a "
-          "href='#finish'>An unanswered finish</a> below.";
+  tail += "The glass flashes three times and waits for you. ";
+  tail += c.s19.insistentFinish
+              ? "It flashes again every minute until you answer."
+              : "It breathes for two minutes, then flashes once a minute until "
+                "you answer.";
+  if (c.s19.quietHoursEnabled) {
+    const uint8_t fmt = timeLocaleOf(c.s19).clockFormat;
+    char from[12];
+    char until[12];
+    formatClock(c.s19.quietStartMinute / 60, c.s19.quietStartMinute % 60, fmt,
+                from, sizeof(from));
+    formatClock(c.s19.quietEndMinute / 60, c.s19.quietEndMinute % 60, fmt,
+                until, sizeof(until));
+    tail += " Between ";
+    tail += from;
+    tail += " and ";
+    tail += until;
+    tail += ", your quiet hours, it flashes once and then waits dim.";
+  }
+  tail += " Both are under <b>Timers</b> in <a href='/config#timers'>Settings</a>.";
   faqEnd();
   // The longer explanations from the screen cards live here, where there is
   // room: a caption there is held to three lines (DESIGN.md 21).
@@ -7406,8 +7546,8 @@ void Connectivity::handleHelp() {
   tail += "Take the break, or add five more minutes. Still working a minute later? "
           "<b>Keep +1m</b> joins <b>+5</b> beside it, and a press files the whole "
           "minutes since the bell. The session waits up to 99 minutes for an "
-          "answer. Pick the cube up to read it and set it back on the same side, "
-          "and it is still waiting.";
+          "answer. Pick the cube up to read or press it: the screen stays until "
+          "the cube is set down on another side.";
   faqEnd();
   faq("", "What does a gentle start do?");
   tail += "A side set to start gently runs its first Pomodoro for ten minutes, "
@@ -7558,10 +7698,10 @@ void Connectivity::handleHelp() {
             "seconds, then rejoins the network. It never sleeps while a timer "
             "runs. If a tap ever fails to wake it, press RESET on the board. "
             "Switch it off under <b>Deep sleep when idle</b> in "
-            "<a href='/config'>Settings</a>.";
+            "<a href='/config#screen'>Settings</a>.";
   } else {
     tail += "It should not: <b>Deep sleep when idle</b> is off in "
-            "<a href='/config'>Settings</a>, so the cube stays on the network "
+            "<a href='/config#screen'>Settings</a>, so the cube stays on the network "
             "with the glass dark. If the page still will not open, see "
             "<a href='#isolation'>The cube is online but my laptop can't "
             "reach it</a> below.";
@@ -7576,7 +7716,7 @@ void Connectivity::handleHelp() {
     faq("", q);
   }
   tail += "Setup asked. To change the answer, set <b>A running timer, once "
-          "untouched</b> in <a href='/config'>Settings</a> to <b>Stays at full "
+          "untouched</b> in <a href='/config#screen'>Settings</a> to <b>Stays at full "
           "brightness</b>, or to half or a quarter for something between. "
           "Brighter costs battery while a timer runs; the clock on standby "
           "dims as before.";
@@ -7590,10 +7730,10 @@ void Connectivity::handleHelp() {
             "nothing, and it stops looking for its network. All three come back "
             "once it has rested a minute. A touch still wakes the glass. Switch "
             "it off under <b>Stay dark while carried</b> in "
-            "<a href='/config'>Settings</a>.";
+            "<a href='/config#screen'>Settings</a>.";
   } else {
     tail += "<b>Stay dark while carried</b> is off in "
-            "<a href='/config'>Settings</a>, so every lift lights the glass and "
+            "<a href='/config#screen'>Settings</a>, so every lift lights the glass and "
             "every set-down can start a turn or a network retry, as on a desk.";
   }
   tail += " For a day on the move, tap <b>WiFi status</b> in the menu twice to "
@@ -7683,14 +7823,14 @@ void Connectivity::handleHelp() {
           "server answers - on your network, or on the cube's own setup network "
           "after a flat battery, where the sign-in page is enough. A clock a time "
           "server has set is never moved by a browser. The time zone comes from "
-          "your browser at setup and is kept offline; change it in <a "
-          "href='/config'>Settings</a>.";
+          "your browser at setup and is kept offline; change it under "
+          "Appearance in <a href='/config#appearance'>Settings</a>.";
   faqEnd();
   // The clock format, date order and week start (A39, A40). The standby and
   // battery pictures above already draw the owner's own choice; this says
   // where it is changed and what else it reaches.
   faq("clock", "Can it show a 12-hour clock, or the month first?");
-  tail += "Yes. <a href='/config'>Settings</a>, under Appearance, has the clock "
+  tail += "Yes. <a href='/config#appearance'>Settings</a>, under Appearance, has the clock "
           "(24-hour or 12-hour), the date order (28 Dec or Dec 28) and the day "
           "a week starts. The cube, these pages and the CSV's local times all "
           "follow them; on the glass, am or pm sits small beside the digits. "
@@ -7725,7 +7865,7 @@ void Connectivity::handleHelp() {
   tail += String(c.lifeSupportShowSeconds);
   tail += " seconds, then the timer again. They never pause or end it and are not "
           "recorded. A touch clears one early. Switch them on in <a "
-          "href='/config'>Settings</a>.</p>";
+          "href='/config#reminders'>Settings</a>.</p>";
   tail += helpLifeSupport();
   {
     // The two settings beside the shared display time, said where an owner
@@ -7752,35 +7892,6 @@ void Connectivity::handleHelp() {
     tail += ", counting the wall clock instead of tracked work - even with the "
             "glass dimmed or dark, which they light for their display time. A "
             "session started meanwhile starts their count again.</p>";
-  }
-
-  // ------------------------------------------------------ an unanswered finish
-  // Quiet hours and the insistent finish, drawn from finishCue().
-  tail += "<h2 id='finish'>An unanswered finish</h2><p class='muted'>Pomodoro "
-          "complete and Break over wait for you. They flash three times, breathe "
-          "while you might still be there, then flash once a minute.</p>";
-  tail += helpFinishCurve();
-  {
-    const uint8_t fmt = timeLocaleOf(c.s19).clockFormat;
-    char from[12];
-    char until[12];
-    formatClock(c.s19.quietStartMinute / 60, c.s19.quietStartMinute % 60, fmt,
-                from, sizeof(from));
-    formatClock(c.s19.quietEndMinute / 60, c.s19.quietEndMinute % 60, fmt,
-                until, sizeof(until));
-    tail += "<p class='muted'><b>Insistent finish";
-    tail += onOff(c.s19.insistentFinish);
-    tail += ".</b> Flashes from the first minute instead of after two calm "
-            "ones. <b>Quiet hours";
-    tail += onOff(c.s19.quietHoursEnabled);
-    tail += "</b> (";
-    tail += from;
-    tail += " to ";
-    tail += until;
-    tail += "). The opening flash still comes, then the glass stays dim; an "
-            "unanswered finish can be closed by the inactive-session time as "
-            "usual. Without the cube's clock, quiet hours do nothing. Both are "
-            "in <a href='/config'>Settings</a>.</p>";
   }
 
   // --------------------------------------------------------------- focus link
@@ -7810,15 +7921,16 @@ void Connectivity::handleHelp() {
           "the PIN and automation</span></li>"
           "<li><i>";
   tail += NAV_GEAR;
-  tail += "</i><b>Settings</b><span>rhythm, reminders, screen and battery, "
-          "appearance</span></li>"
+  tail += "</i><b>Settings</b><span>appearance, screen and battery, timers, "
+          "pauses and reminders</span></li>"
           "<li><i>?</i><b>Help</b><span>this page</span></li></ul>";
-  tail += "<p class='muted'>Settings groups its numbers under three named choices "
-          "- <b>Screen and battery</b> (";
+  tail += "<p class='muted'>Settings is five folded groups, each saying how it "
+          "is set before you open it. Three things are named choices rather than "
+          "numbers - <b>Brightness and dimming</b> (";
   tail += helpPower == PRESET_CUSTOM ? "Custom" : POWER_PRESETS[helpPower].name;
   tail += "), <b>How the cube reads the desk</b> (";
   tail += helpDesk == PRESET_CUSTOM ? "Custom" : DESK_PRESETS[helpDesk].name;
-  tail += ") and <b>Reminder rhythm</b> (";
+  tail += ") and how often the reminders arrive (";
   tail += helpCadence == PRESET_CUSTOM ? "Custom"
                                        : REMINDER_CADENCES[helpCadence].name;
   tail += "). Every exact value is under <b>Advanced</b>; changing one makes the "
@@ -8390,7 +8502,7 @@ String Connectivity::calibrationNotice(const String& code) {
            "walls. Turn the cube so the numeral asked for is face down.";
   }
   if (code == "base") {
-    return "That is a wall on the desk. Side 5 is the base behind the glass, "
+    return "That is a wall on the desk. Side 5 (Breaks) is the base behind the glass, "
            "so the screen should end up facing the ceiling.";
   }
   if (code == "inuse") {
@@ -8450,7 +8562,7 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
     if (captured == 0) {
       body += "Place side 4 on the desk, so the screen faces you.";
     } else if (next == POMO_BREAK_SIDE) {
-      body += "Now place side 5 on the desk. The screen ends up facing the ceiling.";
+      body += "Now place side 5 (Breaks) on the desk. The screen ends up facing the ceiling.";
     } else {
       body += "Now place side " + String(next) + " on the desk.";
     }
