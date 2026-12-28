@@ -926,8 +926,11 @@ minute untouched closes the menu. E's menu timeout sits beside D's Close
 pill, and item 8's row now credits it to E. The host tests and the script
 suite pass on each merge. None of it has been compiled.
 
-**Item 8, finished (A6 and A8).** On top of main 3a25866; not compiled
-unless the line below says so.
+**Item 8, finished (A6 and A8).** On top of main 3a25866. Compiled with
+Arduino CLI 1.6.1 and the FQBN in `verify.yml`: no errors, 1,618,450 B (51% of
+the huge_app slot), globals 56,876 B. The only warnings are the ones batch F's
+branch already fixes (AppTypes.h narrowing, volatile `++`); none come from this
+change. Not run on a board.
 - *A6, touch targets.* Rather than redraw any pill (the circle has no rows to
   spare, and every `/help` figure is built from the same rectangles), each
   target grows: at least `HIT_SLOP_PX` beyond what is drawn, and on a short
