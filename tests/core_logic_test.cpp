@@ -2179,7 +2179,20 @@ int main() {
     // The reminder intervals a migration fills are Regular. A new cube's
     // hydration pre-fill (HYDRATION_FIRST_BOOT_MINUTES) departs from them until
     // the named rhythms are re-staggered around it.
-    assert(matchReminderCadence(LIFE_SUPPORT_DEFAULT_MINUTES) == 1);
+    // Regular is what a new cube ships with: the migration table with the
+    // drink at HYDRATION_FIRST_BOOT_MINUTES rather than an hour (A62).
+    {
+      uint16_t firstBoot[LIFE_SUPPORT_FIXED_KINDS];
+      for (uint8_t kind = 0; kind < LIFE_SUPPORT_FIXED_KINDS; ++kind) {
+        firstBoot[kind] = LIFE_SUPPORT_DEFAULT_MINUTES[kind];
+      }
+      firstBoot[lifeSupportIndex(LifeSupportKind::Hydration)] =
+          HYDRATION_FIRST_BOOT_MINUTES;
+      assert(matchReminderCadence(firstBoot) == 1);
+      // The old Regular is an owner's own figures now, and reads Custom.
+      assert(matchReminderCadence(LIFE_SUPPORT_DEFAULT_MINUTES) ==
+             PRESET_CUSTOM);
+    }
 
     // One field moved by hand is Custom, not the nearest neighbour. The page
     // opens its Advanced block on this and says so.
@@ -3411,6 +3424,183 @@ int main() {
     assert(fnv1a32("a", 1) == 0xE40C292CUL);
     assert(fnv1a32("foobar", 6) == 0xBF9CF968UL);
     assert(fnv1a32("a{}", 3) != fnv1a32("b{}", 3));
+  }
+
+  // -------------------------------------------------------------------------
+  // B8: pulse, dim or rest; daily windows; the stagger; outside a session
+  // -------------------------------------------------------------------------
+  {
+    // Windows, across midnight and not.
+    assert(withinDailyWindow(23 * 60, 22 * 60, 7 * 60));
+    assert(withinDailyWindow(0, 22 * 60, 7 * 60));
+    assert(withinDailyWindow(22 * 60, 22 * 60, 7 * 60));
+    assert(withinDailyWindow(7 * 60 - 1, 22 * 60, 7 * 60));
+    assert(!withinDailyWindow(7 * 60, 22 * 60, 7 * 60));
+    assert(!withinDailyWindow(22 * 60 - 1, 22 * 60, 7 * 60));
+    assert(!withinDailyWindow(12 * 60, 22 * 60, 7 * 60));
+    assert(withinDailyWindow(9 * 60, 9 * 60, 17 * 60 + 30));
+    assert(!withinDailyWindow(17 * 60 + 30, 9 * 60, 17 * 60 + 30));
+    assert(!withinDailyWindow(8 * 60 + 59, 9 * 60, 17 * 60 + 30));
+    // Equal ends describe no hours at all.
+    for (uint16_t m = 0; m < MINUTES_PER_DAY; m += 7) {
+      assert(!withinDailyWindow(m, 600, 600));
+    }
+    // No clock, no window; off, no window.
+    assert(!dailyWindowNow(true, 22 * 60, 7 * 60, MINUTE_OF_DAY_UNKNOWN));
+    assert(!dailyWindowNow(false, 22 * 60, 7 * 60, 23 * 60));
+    assert(!dailyWindowNow(true, 22 * 60, 7 * 60, 24 * 60));
+    assert(dailyWindowNow(true, 22 * 60, 7 * 60, 23 * 60));
+
+    const uint16_t qs = 22 * 60, qe = 7 * 60;
+    // The default finish: calm for two minutes, then a bell each minute.
+    assert(finishCue(0, false, false, qs, qe, 23 * 60) == FinishCue::Rest);
+    assert(finishCue(COMPLETION_CALM_MS - 1, false, false, qs, qe, 600) ==
+           FinishCue::Rest);
+    assert(finishCue(COMPLETION_CALM_MS, false, false, qs, qe, 600) ==
+           FinishCue::Pulse);
+    // Insistent: the bell from the first minute.
+    assert(finishCue(59999UL, true, false, qs, qe, 600) == FinishCue::Rest);
+    assert(finishCue(60000UL, true, false, qs, qe, 600) == FinishCue::Pulse);
+    // Quiet hours dim at every minute inside the window, across midnight,
+    // whether insistent or not - and do nothing without a clock.
+    for (int16_t minute : {int16_t(22 * 60), int16_t(23 * 60 + 59), int16_t(0),
+                           int16_t(3 * 60), int16_t(7 * 60 - 1)}) {
+      for (uint32_t waited : {0UL, 60000UL, 600000UL}) {
+        assert(finishCue(waited, false, true, qs, qe, minute) ==
+               FinishCue::Dim);
+        assert(finishCue(waited, true, true, qs, qe, minute) == FinishCue::Dim);
+      }
+    }
+    assert(finishCue(600000UL, false, true, qs, qe, 7 * 60) == FinishCue::Pulse);
+    assert(finishCue(600000UL, false, true, qs, qe, 21 * 60) ==
+           FinishCue::Pulse);
+    assert(finishCue(600000UL, false, true, qs, qe, MINUTE_OF_DAY_UNKNOWN) ==
+           FinishCue::Pulse);
+    assert(finishCue(0, true, true, qs, qe, MINUTE_OF_DAY_UNKNOWN) ==
+           FinishCue::Rest);
+
+    // The backlight for each cue.
+    const uint8_t active = 160, rest = 12, dim = 12;
+    // The opening bell rings even in quiet hours.
+    assert(finishBacklight(0, 0, FinishCue::Dim, false, active, rest, dim) ==
+           255);
+    assert(finishBacklight(COMPLETION_BELL_MS, COMPLETION_BELL_MS,
+                           FinishCue::Dim, false, active, rest, dim) == dim);
+    // A dim level above active is held to active.
+    assert(finishBacklight(COMPLETION_BELL_MS, COMPLETION_BELL_MS,
+                           FinishCue::Dim, false, 10, 10, 30) == 10);
+    // Insistent rings at one minute, rests after the bell, rings at two.
+    assert(finishBacklight(60000UL, 60000UL, FinishCue::Pulse, true, active,
+                           rest, dim) == 255);
+    assert(finishBacklight(60000UL + COMPLETION_BELL_MS,
+                           60000UL + COMPLETION_BELL_MS, FinishCue::Pulse, true,
+                           active, rest, dim) == rest);
+    assert(finishBacklight(120000UL, 120000UL, FinishCue::Pulse, true, active,
+                           rest, dim) == 255);
+    // The plain curve is the old one exactly.
+    for (uint32_t t = 0; t < 400000UL; t += 250) {
+      const FinishCue cue =
+          finishCue(t, false, false, qs, qe, MINUTE_OF_DAY_UNKNOWN);
+      assert(finishBacklight(t, t, cue, false, active, rest, rest) ==
+             completionBacklight(t, t, active, rest));
+    }
+
+    // The stagger: walk each named rhythm through eight hours of tracked work
+    // with the controller's own arithmetic, and no two of the three come due
+    // within two and a half minutes of each other.
+    for (uint8_t c = 0; c < REMINDER_CADENCE_COUNT; ++c) {
+      uint32_t lag[LIFE_SUPPORT_FIXED_KINDS];
+      uint32_t elapsed[LIFE_SUPPORT_FIXED_KINDS] = {0, 0, 0};
+      uint32_t lastDue[LIFE_SUPPORT_FIXED_KINDS] = {0, 0, 0};
+      bool seen[LIFE_SUPPORT_FIXED_KINDS] = {false, false, false};
+      for (uint8_t k = 0; k < LIFE_SUPPORT_FIXED_KINDS; ++k) {
+        lag[k] = lifeSupportStaggerMs(k);
+      }
+      const uint32_t step = 10000UL;
+      uint8_t dueCount = 0;
+      for (uint32_t t = step; t <= 8UL * 3600000UL; t += step) {
+        for (uint8_t k = 0; k < LIFE_SUPPORT_FIXED_KINDS; ++k) {
+          const uint32_t paid = step - lifeSupportPastLag(lag[k], step);
+          lag[k] -= paid;
+          elapsed[k] += step - paid;
+          if (lifeSupportDue(elapsed[k],
+                             REMINDER_CADENCES[c].intervalMinutes[k])) {
+            elapsed[k] = 0;
+            for (uint8_t o = 0; o < LIFE_SUPPORT_FIXED_KINDS; ++o) {
+              if (o != k && seen[o]) {
+                assert(t - lastDue[o] >= LIFE_SUPPORT_MIN_SEPARATION_MS);
+              }
+            }
+            lastDue[k] = t;
+            seen[k] = true;
+            ++dueCount;
+          }
+        }
+      }
+      assert(dueCount > 10);
+    }
+    // The lag delays only the first round, and only the staggered two.
+    assert(lifeSupportStaggerMs(lifeSupportIndex(LifeSupportKind::Stretch)) ==
+           0);
+    assert(lifeSupportStaggerMs(lifeSupportIndex(LifeSupportKind::Manual)) ==
+           0);
+    assert(lifeSupportStaggerMs(LIFE_SUPPORT_NONE) == 0);
+    assert(lifeSupportPastLag(0, 500) == 500);
+    assert(lifeSupportPastLag(300, 500) == 200);
+    assert(lifeSupportPastLag(800, 500) == 0);
+
+    // Outside a session: opted in, no session, on standby, inside the hours,
+    // with a clock. Any one missing counts nothing.
+    const uint16_t ws = WORKDAY_START_DEFAULT, we = WORKDAY_END_DEFAULT;
+    assert(remindersCountOutside(true, false, true, ws, we, 10 * 60));
+    assert(!remindersCountOutside(false, false, true, ws, we, 10 * 60));
+    assert(!remindersCountOutside(true, true, true, ws, we, 10 * 60));
+    assert(!remindersCountOutside(true, false, false, ws, we, 10 * 60));
+    assert(!remindersCountOutside(true, false, true, ws, we, 8 * 60));
+    assert(!remindersCountOutside(true, false, true, ws, we, 17 * 60 + 30));
+    assert(!remindersCountOutside(true, false, true, ws, we,
+                                  MINUTE_OF_DAY_UNKNOWN));
+    // A night shift's hours run across midnight like quiet hours do.
+    assert(remindersCountOutside(true, false, true, 22 * 60, 6 * 60, 2 * 60));
+
+    // The screen break stands for its own time; the rest share one.
+    assert(lifeSupportShowSecondsFor(
+               lifeSupportIndex(LifeSupportKind::Screen), 10, 20) == 20);
+    assert(lifeSupportShowSecondsFor(
+               lifeSupportIndex(LifeSupportKind::Hydration), 10, 20) == 10);
+    assert(lifeSupportShowSecondsFor(
+               lifeSupportIndex(LifeSupportKind::Manual), 10, 20) == 10);
+
+    // Times of day from an <input type='time'>.
+    assert(parseMinuteOfDay("22:00", 1) == 22 * 60);
+    assert(parseMinuteOfDay("07:05", 1) == 7 * 60 + 5);
+    assert(parseMinuteOfDay("00:00", 1) == 0);
+    assert(parseMinuteOfDay("23:59", 1) == 1439);
+    assert(parseMinuteOfDay("23:59:30", 1) == 1439);
+    assert(parseMinuteOfDay("24:00", 1) == 1);
+    assert(parseMinuteOfDay("12:60", 1) == 1);
+    assert(parseMinuteOfDay("7:05", 1) == 1);
+    assert(parseMinuteOfDay("", 1) == 1);
+    assert(parseMinuteOfDay("ab:cd", 1) == 1);
+    assert(parseMinuteOfDay("12:345", 1) == 1);
+    assert(parseMinuteOfDay("12:30pm", 1) == 1);
+    assert(parseMinuteOfDay(nullptr, 1) == 1);
+    char hhmm[6];
+    formatMinuteOfDay(17 * 60 + 30, hhmm, sizeof(hhmm));
+    assert(strcmp(hhmm, "17:30") == 0);
+    formatMinuteOfDay(5, hhmm, sizeof(hhmm));
+    assert(strcmp(hhmm, "00:05") == 0);
+    formatMinuteOfDay(5000, hhmm, sizeof(hhmm));
+    assert(strcmp(hhmm, "00:00") == 0);
+    for (uint16_t m = 0; m < MINUTES_PER_DAY; ++m) {
+      formatMinuteOfDay(m, hhmm, sizeof(hhmm));
+      assert(parseMinuteOfDay(hhmm, 9999) == m);
+    }
+
+    // The idle guard's presets all survive the save path's clamp (A22).
+    for (uint16_t preset : {uint16_t(30), uint16_t(45)}) {
+      assert(heldIdleGuardMinutes(preset) == preset);
+    }
   }
 
   return 0;

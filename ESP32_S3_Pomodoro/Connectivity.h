@@ -428,6 +428,9 @@ class Connectivity {
   // product reminders with their switches and intervals.
   String setupReminders() const;
   String helpLifeSupport() const;
+  // An unanswered finish minute by minute - usual, insistent, quiet hours -
+  // sampled from finishCue() so the figure moves when the curve does.
+  String helpFinishCurve() const;
   void handleCalibration();
   void handleOrientation();
   void noteCalibrationPrompt(uint8_t side);

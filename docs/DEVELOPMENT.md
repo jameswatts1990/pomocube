@@ -559,8 +559,11 @@ unchanged; it already admits 15, 30 and 45.
 Separately, a new cube's hydration reminder is pre-filled at 30 minutes
 (`HYDRATION_FIRST_BOOT_MINUTES`) instead of 60. No migration applies it, and
 `LIFE_SUPPORT_DEFAULT_MINUTES` keeps 60 because the schema-11 step fills from
-it. Until the named reminder rhythms are re-staggered, a fresh cube's reminders
-read as Custom rather than Regular in Settings. The defaults, the migration and
+it. B8 re-staggered the named rhythms around it: *Regular* is now 30, 30 and 20
+minutes, a new cube's intervals exactly, so it reads Regular; a cube on the old
+Regular (30, 60, 20) keeps its figures and reads Custom. The clocks are also
+phase-staggered (`LIFE_SUPPORT_STAGGER_MS`) so the three never fall due
+together. The defaults, the migration and
 the range checks are host-tested in `tests/core_logic_test.cpp`.
 
 Schema 15 appends the glass settings (the running timer's level, the switch

@@ -271,6 +271,19 @@ no target to fill towards, and a filling ring reads as one nearing completion.
   two minutes. After that, once a minute, the backlight lifts to full for two
   seconds until someone answers. Pressing Keep counts as an answer and restarts
   the two quiet minutes.
+- **Pulse, dim or rest.** Two settings bend that curve, and one pure function,
+  `finishCue()` in CoreLogic.h, decides for every minute of waiting whether the
+  finish rings, rests in its calm breath, or holds dim. *Insistent finish*
+  (off) rings from the first minute rather than after two calm ones, for an
+  owner who looks away and stays away. *Quiet hours* (off; 22:00 to 07:00)
+  replace the breath and the once-a-minute bell with the timer's dim level for
+  as long as the window lasts, because a cube that pulses all night in a shared
+  room is a cube that gets unplugged. The opening three pulses still come: they
+  are the finish itself, and whoever set a timer late at night is usually there
+  to see it end. The finish still waits, and the inactive-session timeout may
+  close it as from any prompt. A window needs a clock: without a valid one,
+  quiet hours do nothing and the finish behaves as it always has, never the
+  other way round. A window whose start and end are the same minute is empty.
 
 ## Habits Around a Timer
 
@@ -289,7 +302,10 @@ defaults given here.
   the turn began (T2). Both rules are `turnToStartStep()` and
   `turnStartedSessionAbandoned()` in CoreLogic.h. Nothing is started while the
   battery is at its cut-off.
-- **Idle guard** (90 minutes; off or 15 to 480). An established open-ended work
+- **Idle guard** (90 minutes; off or 15 to 480, offered as 30 and 45 minutes,
+  an hour, 90 minutes, 2 hours and 4 hours). It is there so a timer left running
+  when the owner walks away does not count the time they were gone, and
+  Settings says so in one sentence beside it. An established open-ended work
   timer with neither a touch nor a movement for that long raises the idle-guard
   prompt: *Still on* the activity, with *Last seen HH:MM* (or, without a
   clock, *End keeps* and the figure End would save), and **Yes** or **End**.
@@ -352,10 +368,13 @@ look away from the glass, and one the owner defines. They are notices, not
 timers. Each one takes the glass for a single pulse of colour and hands it
 straight back.
 
-- **Stretch break**, every 60 minutes by default. A figure with its arms up, on
+- **Stretch break**, every 30 minutes by default. A figure with its arms up, on
   orange.
 - **Hydration break**, pre-filled at every 30 minutes on a new cube. A cube set
   up on earlier firmware keeps the interval it already holds. A water drop, on blue.
+  Every ten minutes, as it once shipped, was often enough that owners switched it
+  off on the first day; a drink each half hour is the advice and costs one notice
+  where the old figure cost three.
 - **Screen break**, every 20 minutes by default. A monitor, on jade.
 - **Manual break**, with no default interval. The owner's own name, colour and
   cadence, on a bell — it is whatever they decided to be reminded of, so the
@@ -367,22 +386,51 @@ firmware alike: a reminder takes the glass from whatever is on it, and a screen
 an owner never asked for is not something a migration may turn on. The intervals
 are pre-filled so that asking for one costs a single checkbox.
 
-- The reminders run only inside a focus session, and their clocks are reset by
-  its start and by its end.
-- **An interval counts tracked work and nothing else.** A paused timer, a break,
+- The reminders run inside a focus session, and their clocks are reset by its
+  start and by its end.
+- **Outside a session, if asked** (off; working hours 09:00 to 17:30). The
+  meetings, email and reading an owner never starts a session for are exactly
+  the hours a stretch and a drink go missing, and a product that reminds only
+  while a timer runs is silent through all of them. So an owner may opt in to
+  reminders on the standby clock, and only there: with no session open, inside
+  their working hours, on the lit, dimmed or dark clock - a reminder that waited
+  for someone to touch the glass would never arrive. With no timer there is no
+  tracked work to count, so this one mode counts **wall time**, and it is the
+  only place the product does. It is a deliberate exception to the rule below,
+  bounded three ways: the owner asks for it, it never touches a session or a
+  total, and it stops at the edge of the hours they gave. Outside those hours,
+  or without a valid clock, the clocks rest at zero, so the first reminder of
+  the day comes a full interval after the hours open. It is the same reminder
+  state, order, wait and notice as inside a session; only the trigger is new, so
+  the state machine gains no state. The notice lights a dim or dark clock for
+  its display time and hands back the clock, which then dims and darkens on its
+  own delays. A turn made under it starts a session as from the clock, and the
+  session resets the clocks. Every day of the week: the cube has no notion of
+  working days.
+- **Inside a session, an interval counts tracked work and nothing else.** A paused timer, a break,
   a cube in the hand, and time spent at a prompt move none of them. A twenty
   minute screen break means twenty minutes of work, not twenty minutes at the
   desk.
-- A notice is raised over a running work timer, a running open-ended timer or a
-  running break, and over nothing else. Every other face is either waiting to be
-  answered or was reached on purpose, so a reminder that falls due while one of
-  those is up **waits** for a running timer to come back rather than covering it.
+- In a session, a notice is raised over a running work timer, a running
+  open-ended timer or a running break, and over nothing else; outside one, over
+  the standby clock alone. Every other face is either waiting to be answered or
+  was reached on purpose, so a reminder that falls due while one of those is up
+  **waits** for a running timer (or the clock) to come back rather than covering
+  it.
 - A reminder that came due several times while it waited arrives once. What a
   long wait costs is that notice's punctuality, never the rhythm of the ones
   after it.
-- Two reminders falling due together are shown one after the other with a beat
-  of the timer between them. At the default intervals this is routine rather than
-  exotic: hydration and the screen break coincide every twenty minutes of work.
+- **The named rhythms never coincide.** Round intervals share their
+  multiples - at 30, 30 and 20 minutes the three would fall due together every
+  hour - so after every reset each clock starts a fixed lag behind the stretch:
+  the drink five minutes, the screen break two and a half (`LIFE_SUPPORT_STAGGER_MS`).
+  A clock restarts when its reminder comes due, so the lag is a phase that holds
+  all session. It keeps every pair of every named rhythm at least two and a half
+  minutes apart over eight hours of work, which a host test checks; the cost is
+  one drink at 35 minutes rather than 30. The manual reminder is not moved.
+- Two reminders that do fall due together - intervals the owner typed, or the
+  manual one - are shown one after the other with a beat of the timer between
+  them.
 - **The timer keeps running behind the notice and keeps accruing tracked time.**
   Nothing is paused, nothing is ended, and nothing is written to history — a
   reminder is not tracked time and does not appear in any total, on the glass or
@@ -393,7 +441,10 @@ are pre-filled so that asking for one costs a single checkbox.
   a title layout, and `scripts/check_layout.py` measures them.
 - The notice stands for the owner's display time - **Show each reminder for**,
   3 to 60 seconds, 10 by default (schema 18) - rounded to whole 2.4 s pulses so
-  it ends on the ink frame it opened on. A touch anywhere retires it early. That touch does not pause the timer: the running screen teaches that a
+  it ends on the ink frame it opened on. The screen break has its own display
+  time (schema 19, 3 to 60 seconds, 10 by default), so twenty seconds of looking
+  away can be twenty seconds without holding a drink on the glass as long; Help
+  says that 20 suits the 20-20-20 rule. A touch anywhere retires it early. That touch does not pause the timer: the running screen teaches that a
   tap is a pause, and a notice that arrived unbidden under the owner's finger may
   not turn their press into one.
 - The cube neither dims nor sleeps while a notice is up. A reminder exists to be
@@ -805,9 +856,13 @@ a cube walked away from does not keep a credential on the glass.
   glass. Handling a paused cube keeps it lit.
 - A dark glass stays dark through what happens behind it with nobody there: a
   held session closing on its inactivity timeout becomes what the wake brings
-  back, not a reason to light up.
+  back, not a reason to light up. The one exception is a reminder outside a
+  session, which the owner asked for, inside hours they chose, precisely to
+  reach them when they are not looking: it lights the glass for its display time
+  and gives it back.
 - An unanswered finish keeps its once-a-minute bell, but between rings it rests
-  at the dim level once it has waited five minutes. Its floors are the
+  at the dim level once it has waited five minutes. In quiet hours it holds the
+  dim level from the end of its opening pulses, with no bell. Its floors are the
   product's: the owner's delays can lengthen them, never shorten them.
 - Measure every delay from the moment a screen the owner has to answer appears —
   a completed Pomodoro, a finished break, the break selector, the hand-over
