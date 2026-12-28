@@ -133,7 +133,21 @@ Boards Manager URLs** if necessary:
 | Flash Size | 16MB (128Mb) |
 | Partition Scheme | Huge APP (3MB No OTA/1MB SPIFFS) - see the note below |
 | PSRAM | QSPI PSRAM (see note below) |
-| Upload Speed | 115200 |
+| Core Debug Level | None |
+| Erase All Flash Before Sketch Upload | Disabled (see **Upload**) |
+| Upload Speed | 921600, or 115200 if an upload fails |
+| Everything else | Leave on its default |
+
+**Keep these menus fixed between builds.** The IDE treats every combination of
+menu values as a different board, upload-only ones such as Upload Speed and
+Erase All Flash included, so changing any of them recompiles the ESP32 core and
+every library from scratch - minutes rather than seconds. It also keeps a
+separate cache for each sketch folder, so the first build from a new copy of
+the sketch is a full one too.
+
+**PSRAM is quad, not octal.** The board's chip is the `ESP32-S3R2`, whose 2 MB
+of PSRAM sits in the package on a quad-SPI bus, so the entry is QSPI PSRAM. OPI
+PSRAM is for the octal `R8` variants and does not match this chip.
 
 The reference board reports `psram 0 B` while built with `PSRAM=enabled`,
 meaning no PSRAM was detected. Nothing in this firmware allocates from PSRAM, so
@@ -209,7 +223,8 @@ If automatic upload fails, hold **BOOT**, tap **RESET**, release **BOOT**, and
 upload again. For the first Pomo Cube installation—and after changing partition
 schemes—use **Tools > Erase All Flash Before Sketch Upload > Enabled** once.
 This is deliberately a first-install action because it erases settings and
-history. Set it back to Disabled for ordinary firmware upgrades.
+history. Set it back to Disabled for ordinary firmware upgrades: left on, it
+wipes settings, Wi-Fi, PIN, calibration and history on every upload.
 
 ## First use and local configuration
 
