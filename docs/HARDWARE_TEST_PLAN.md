@@ -1,4 +1,4 @@
-# Pomo Cube hardware test plan (firmware 0.13.0)
+# Pomocube hardware test plan (firmware 0.13.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
 through after flashing 0.13.0. It gathers everything the second user-journey
@@ -94,7 +94,7 @@ in the browser installer, or with esptool writing only the app image
 first boot.
 
 *Expect.* The installer page promises that "your sides, Wi-Fi, PIN and history
-stay where they are". The log shows `[boot] Pomo Cube v0.13.0 (config schema
+stay where they are". The log shows `[boot] Pomocube v0.13.0 (config schema
 17)` and `[config] migrated schema 14 -> 17` on a cube that was on 0.10.0, or
 `15 -> 17` on one that was on 0.11.0. A cube already on 0.12.0 is on schema
 17 and shows no migration line.
@@ -219,13 +219,13 @@ log says `[security] wrong PIN (N in a row)` for each.
 right PIN was ever refused after the wait had passed. A wait longer than five
 minutes, or a right PIN refused once the wait is over, is a lock-out bug.
 
-### 2.2 The menu hides and closes on its own
+### 2.2 The menu closes on its own
 
-*Do.* Long-press the glass to open the menu, turn to **Device PIN**, tap to
-show it, then leave the cube alone.
+*Do.* Long-press the glass to open the menu, turn to **Device PIN**, then leave
+the cube alone.
 
-*Expect.* After 30 s untouched the PIN is hidden again; after 60 s the menu
-closes back to the screen it was opened from.
+*Expect.* The PIN shows as soon as the entry is reached, with no tap. After
+60 s untouched the menu closes back to the screen it was opened from.
 
 *If not.* Note the times you saw, and which screen it returned to.
 
@@ -517,6 +517,22 @@ reseed figure against the meter), and whether the cube browned out before the
 line closed the session. A consistent offset at every bench step points at the
 divider's tolerance rather than the ADC.
 
+### 3.12 Charging while plugged in at full
+
+The charging state is inferred from the voltage (`batteryChargeStep()`); the
+rule for a full cell rests on generic cell behaviour (*unverified*).
+
+*Do.* Charge the cube until Device reads 100 % and *charging*, then leave it
+plugged in for two hours, checking Device every 15 minutes. Then unplug it
+and watch Device and the serial log for ten minutes.
+
+*Expect.* *Charging* the whole time it is plugged in. After unplugging,
+`[battery] charge ended at N mV` within about five minutes.
+
+*If not.* Note the mV reading at each check, when *charging* dropped while
+plugged in, and the mV readings each minute after unplugging. The five-minute
+window and the 4100 mV floor in `CoreLogic.h` are what to tune.
+
 ---
 
 ## Part 4. The glass
@@ -667,7 +683,7 @@ Copy this, fill it in, and paste it into a session. "Pass", "Fail" or "Skipped"
 for each step, with a line of detail for anything not a pass.
 
 ```text
-Pomo Cube hardware test results
+Pomocube hardware test results
 Firmware: 0.13.0 (built from: ...)   Previous firmware: ...
 Date: ...   Board: Waveshare ESP32-S3-Touch-LCD-1.28   Cell: ... mAh, age ...
 Serial port shown as: ...   Browsers/phones used: ...

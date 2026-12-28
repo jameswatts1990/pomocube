@@ -1,4 +1,4 @@
-# Pomo Cube focus lock
+# Pomocube focus lock
 
 A small browser extension that watches your cube, blocks distracting sites
 while a work timer is running, and tells you on the desktop when a Pomodoro or a

@@ -1,4 +1,4 @@
-# Pomo Cube user guide
+# Pomocube user guide
 
 The full reference for living with the cube. The [README](../README.md) covers
 getting started; the **Help** page in the cube's own web app draws every face,
@@ -222,7 +222,9 @@ answer how the glass reads in the room it is standing in.
 **Device** is what the cube *is*: network, sensors, power, time and memory, and
 with them the Wi-Fi credentials, the read-only focus link, PIN regeneration and
 signing this browser out. Naming the sides, their colours, targets and break
-presets, and orientation calibration are all on **Sides**.
+presets, and orientation calibration are all on **Sides**. **Set up focus**,
+at the foot of **Today**, opens the focus link's setup guides for a computer, an
+iPhone or anything else that can read it.
 
 The cube's own **Screen** menu entry cycles the same four screen-and-battery
 
@@ -266,7 +268,7 @@ turn. Setup does this once; redo it from **Sides** if a side ever starts the
 wrong activity.
 
 1. Open the web **Sides** page, or setup step 5 on a new cube.
-2. Under **Orientation calibration**, press **Capture the sides again** if a
+2. Under **Orientation calibration**, press **Recalibrate** if a
    complete map is already stored. The panel then asks for one numeral at a
    time, in the order 4, 1, 2, 3, 5.
 3. Rest the numeral it names on the desk and wait for the live line to report the cube steady. It also says when the wrong
@@ -417,9 +419,7 @@ wrong activity.
 - Long-press the display for **End session**, brightness, **Appearance**,
   **Life support**, network/battery status, sleep, the **Wi-Fi password** and
   **Device PIN** on separate entries, About, and Restart. The two credentials
-  read *Hidden* until the middle is tapped, so turning the ring past them does
-  not put a password on the glass; leaving the entry hides them again, and so
-  do thirty seconds without a touch. The menu itself closes after a minute
+  show as soon as you turn to them. The menu closes after a minute
   without a touch, back to whatever it opened over, so a cube left with its
   menu up on a shared desk does not keep it there. Restart closes a
   running session properly before it restarts. **Appearance** sits beside brightness
@@ -674,7 +674,7 @@ example `84% full, from 3 Mar`. Every storage warning in the browser carries an
 **Export now** button and the date of your last export. The browser's Device
 page reports the same figure at all times under **History storage**.
 
-Export from **History → Take your data with you** (CSV or JSON) for a copy that
+Export from **History → Your data → Export your history** (CSV or JSON) for a copy that
 neither expires nor outgrows the cube. **Delete history** clears the cube
 entirely, including every sealed segment, and resets the warning.
 

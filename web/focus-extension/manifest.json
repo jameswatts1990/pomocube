@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Pomo Cube focus lock",
+  "name": "Pomocube focus lock",
   "version": "0.3.0",
-  "description": "Blocks distracting sites while your Pomo Cube reports a running focus timer, and tells you when a Pomodoro or a break is over.",
+  "description": "Blocks distracting sites while your Pomocube reports a running focus timer, and tells you when a Pomodoro or a break is over.",
   "permissions": [
     "declarativeNetRequest",
     "storage",
@@ -17,7 +17,7 @@
   },
   "options_page": "options.html",
   "action": {
-    "default_title": "Pomo Cube focus lock",
+    "default_title": "Pomocube focus lock",
     "default_popup": "options.html",
     "default_icon": {
       "16": "icon16.png",
