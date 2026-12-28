@@ -25,6 +25,18 @@ class BoardHardware {
   bool touchHeld() const {
     return contact_ != Contact::None && !contactMoved_;
   }
+  // The finger that produced the last long press is still on the glass: no
+  // lift, no travel past TOUCH_SLOP_PX from where it landed, no panel turn.
+  // The touch layer delivers one LongPress per contact and then nothing until
+  // the lift, so this is how the menu that long press opened learns whether
+  // the hold is going on into sleep. A controller that drops out mid-hold
+  // answers false: a hold that cannot be seen to continue has not.
+  bool longPressHeld() const {
+    return touchAvailable_ && contact_ == Contact::Spent && longPressHeld_;
+  }
+  // Any finger on the glass at all, whatever it has or has not produced. With
+  // longPressHeld() it tells a lift (sleep) from travel or a turn (cancel).
+  bool fingerOnGlass() const { return contact_ != Contact::None; }
   // Told once a pass, before pollTouch(), because whether a pull means anything
   // depends on which screen is up. See AppController::loop().
   // One call for all three bands: they are armed by the same screens today, and
@@ -113,6 +125,8 @@ class BoardHardware {
     Spent     // it has produced its one gesture, or been ruled out of all of them
   };
   Contact contact_ = Contact::None;
+  // Spent by a long press and still down and still - see longPressHeld().
+  bool longPressHeld_ = false;
   // Where the finger landed, in CANVAS coordinates, and the panel turn that
   // produced them. Held as an origin rather than integrated report to report:
   // reports arriving between two reads collapse into one, so a per-report

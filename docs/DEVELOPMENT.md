@@ -101,7 +101,7 @@ back's gestures with `/help`:
 > 3. Enter the PIN from the glass. No page? Open `192.168.4.1`
 > 4. Rejoin your own Wi-Fi and open `pomocube.local`
 >
-> Office Wi-Fi with a username? See **Wi-Fi status** on the cube's menu for
+> Office Wi-Fi with a username? See **WiFi status** on the cube's menu for
 > its MAC address.
 >
 > **Every day** (back)

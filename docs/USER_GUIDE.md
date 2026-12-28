@@ -114,7 +114,7 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    the IP the router gave it when the password was tried (usually the one it
    gets again), and the PIN, and warns that the browser will ask for the PIN
    once more: the new address is a different site to it. Rejoin normal Wi-Fi
-   and open either address, or read the IP from device-menu **Wi-Fi status**
+   and open either address, or read the IP from device-menu **WiFi status**
    without pressing it - two presses there turn offline mode on.
 
    If none of the saved networks connects for 30 seconds (or a stage of
@@ -132,10 +132,10 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
 
    When every saved network answered "not found" - the cube is somewhere none
    of them reaches - the standby face says **No known network here** in the
-   row under the clock while the setup network is up, and **Wi-Fi status** in
+   row under the clock while the setup network is up, and **WiFi status** in
    the menu reads *No known network* above the setup network's name. To add
    the network where it is now, join that setup network from a phone with the
-   password under **Wi-Fi password**, open `http://192.168.4.1/`, sign in, and
+   password under **WiFi password**, open `http://192.168.4.1/`, sign in, and
    save it on **Device**. Opening the page also gives the cube the phone's
    clock if it has none.
 7. Open **Help** in the web app's navigation. That page draws the cube's six faces,
@@ -173,7 +173,7 @@ registering the device's MAC address on a self-service page. Look on the IT
 service's pages for "device registration", "IoT" or "games consoles".
 
 The cube's MAC is on **Device** as *Wi-Fi MAC address* (`AA:BB:CC:DD:EE:FF`) and,
-whenever it is offline, under **Wi-Fi status** on the glass as twelve hex digits
+whenever it is offline, under **WiFi status** on the glass as twelve hex digits
 with the colons left out so the line fits the circle. It is read from efuse, so
 it is right during first-time setup, before the cube has joined anything.
 Register it, then give the cube that network's name and password. The **Help**
@@ -185,7 +185,7 @@ cube's pages: see the next section.
 
 ### The cube is online but my laptop can't reach it
 
-The cube has joined the network and shows an address under **Wi-Fi status**,
+The cube has joined the network and shows an address under **WiFi status**,
 with *Can't open? See Help* beneath it, but the page will not open from a
 laptop on the same Wi-Fi. That line is always there under the address: the cube
 cannot tell from the inside whether anything can reach it, so it points to the
@@ -519,9 +519,16 @@ wrong activity.
   filling. A filling ring means progress towards a target, and the old one swept
   a full circle every hour - at 59 minutes it was indistinguishable from the
   solid ring that means "finished".
-- Long-press the display for **End session**, brightness, **Appearance**,
-  **Life support**, network/battery status, sleep, the **Wi-Fi password** and
-  **Device PIN** on separate entries, About, and Restart. The two credentials
+- Long-press the display for the menu. Clockwise from the top: **Sleep now**,
+  **End session**, **Screen**, **Appearance**, **Life support**, **WiFi status**,
+  **WiFi password**, **Battery status**, **Storage**, **Device PIN**, **About**
+  and **Restart**. It opens on **Sleep now**, or on **Screen** while a session
+  is running. Keep holding after the menu opens and, after a moment, the ring
+  empties and fills again from **Sleep now** at the top over three seconds; let
+  go once it is full and the cube sleeps. A running session is ended and saved
+  first, and the glass says so in red while the ring fills. Let go sooner, or
+  slide your finger off, and the menu stays as it was. This only works with
+  sleep turned on in Settings. The two credentials
   show as soon as you turn to them. The menu closes after a minute
   without a touch, back to whatever it opened over, so a cube left with its
   menu up on a shared desk does not keep it there. Restart closes a
@@ -1395,7 +1402,7 @@ password, the focus link and the control token, so the focus lock and phone
 shortcuts carry on. **Regenerate PIN and setup password**, confirmed by typing
 **REGENERATE** in full, replaces all four credentials. Neither is two presses
 on a screen anyone holding the cube can open. Both pages then say where to read
-what changed — **Device PIN** and **Wi-Fi password** in the cube's own menu —
+what changed — **Device PIN** and **WiFi password** in the cube's own menu —
 since the page that issues them is also the page that signs you out. **Sign
 out this browser** on the Device page clears just the browser you are using.
 HTTP on the local network is not transport-encrypted; do not reuse an

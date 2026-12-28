@@ -102,11 +102,11 @@ SAMPLES = {
     "standbyStreakText_": "No focus this week",
     # Larger text's shorter wording of the day's figure, at its widest.
     "standbyFocusShortText_": "24h 59m today",
-    # The widest of the twelve labels. It became "Wi-Fi password" (171 px) when
-    # "Regenerate PIN" left the glass for the browser, and at y=96 inside the
-    # ring's r=92 there are 176 px - so this row is the tightest on the screen
-    # and the figure has to be the real widest, not the previous one.
-    "MENU_LABELS[menuItem_]": "Wi-Fi password",
+    # The widest of the twelve labels (menuLabel() in CoreLogic.h). It was
+    # "Wi-Fi password" at 171 px; the menu now writes WiFi without the hyphen
+    # in its two network labels to buy back room on the name row, which inside
+    # the ring's r=92 is the tightest row on the screen.
+    "menuLabel(menuItem_)": "WiFi password",
     # The widest menu readout, and it moved when the battery row started
     # quoting time remaining instead of volts. At 207 px it beats both the
     # previous holder, "Sleep disabled in settings" (199), and the storage
@@ -126,6 +126,8 @@ SAMPLES = {
     # against the other would fail a line that fits on a screen that never
     # draws it. "Light" is the wider of the pair at 38 px against 34.
     "appearanceValue": "Light",
+    # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
+    "sleepHoldDigits": "3",
     # The menu's action hint, at its widest wording.
     "menuHint": "Tap twice: restart",
     "status": "100%  Setup AP",
@@ -602,6 +604,71 @@ def check(flat, larger):
     return problems, checked, skipped, kept
 
 
+# The functions whose rows and pills are all drawn together. Most renderers draw
+# a pill on one branch and a row in the same place on another - the boot
+# screen's Continue against its retry line, the break selector's pills against
+# its custom figure - and a static pass cannot tell branches apart, so checked
+# everywhere this reports forty overlaps that never share a frame. A function
+# joins this set once every row and pill in it is drawn together.
+PILL_OVERLAP_CHECKED = {"renderMenu"}
+
+
+def pill_overlaps(flat, larger):
+    """Rows whose ink box runs into a pill drawn by the same function.
+
+    The panel draws a row over a pill without complaint, so a hint whose
+    descenders reach a button's top edge looks merely crowded on the glass and
+    is never reported. The menu's hint did exactly that for as long as it sat
+    at 162 over the Close pill at 176.
+    """
+    role_font = LARGER_ROLE_FONT if larger else ROLE_FONT
+    size = "larger text" if larger else "standard text"
+    problems = []
+    for function, body in split_functions(resolve_sized(flat, larger)):
+        if function not in PILL_OVERLAP_CHECKED:
+            continue
+        rows, pills = [], []
+        for call, args_text in re.findall(
+            r"\b(centredSecondary|centredLarger|centredWrapped|centredMarked|"
+            r"centred|drawPill)\(([^;]*?)\);", body
+        ):
+            args = split_args(args_text)
+            if call == "drawPill":
+                if len(args) >= 5 and all(re.fullmatch(r"-?\d+", a) for a in args[:4]):
+                    pills.append(tuple(int(a) for a in args[:4]) + (args[4],))
+                continue
+            if call in ("centredSecondary", "centredLarger") and \
+                    larger != (call == "centredLarger"):
+                continue
+            if len(args) < 3 or not re.fullmatch(r"-?\d+", args[1]) \
+                    or args[2] not in role_font:
+                continue
+            y, font = int(args[1]), role_font[args[2]]
+            if call == "centredWrapped":
+                # Both rows, at the full budget: the wrap can fill either.
+                if len(args) < 6 or not all(
+                        re.fullmatch(r"-?\d+", a) for a in (args[4], args[5])):
+                    continue
+                height = measure("Agy", font)[1]
+                rows.append((CENTRE - int(args[4]) // 2, y,
+                             int(args[4]), int(args[5]) + height, "wrapped value"))
+                continue
+            texts = sample(args[0])
+            if not texts:
+                continue
+            text = max(texts, key=lambda t: measure(t, font)[0])
+            width, height, _a = measure(text, font)
+            rows.append((CENTRE - width // 2, y, width, height, text))
+        for rx, ry, rw, rh, text in rows:
+            for px, py, pw, ph, label in pills:
+                if ry < py + ph and py < ry + rh and rx < px + pw and px < rx + rw:
+                    problems.append(
+                        "%s, %s: %r (rows %d..%d) overlaps pill %s at %d..%d"
+                        % (function, size, text, ry, ry + rh - 1, label, py,
+                           py + ph - 1))
+    return problems
+
+
 def main():
     source = open(SKETCH + "/AppController.cpp", encoding="utf-8").read()
     source = re.sub(r"\n\s*//[^\n]*", "", source)  # Drop comment lines.
@@ -658,6 +725,8 @@ def main():
                 "life-support name %r fits neither one title row (%d px) nor "
                 "two (%d px each)" % (name, one_row, two_row))
 
+    for larger in (False, True):
+        problems += pill_overlaps(flat, larger)
     print("checked %d drawn elements in both text sizes (%d dynamic calls skipped)"
           % (checked, skipped))
     for note in kept:

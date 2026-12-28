@@ -620,7 +620,7 @@ above the clock - and a primary line too wide for the circle at 12 pt takes a
 shorter wording: *Turn to a side* for *Turn to another side*, *Pull for clock*
 for *Pull down for clock*, *Unknown network* for *No known network here*,
 *00:00:00 saved* for *will be saved*. One line does not grow at all: the setup
-network's name under the menu's **Wi-Fi status**, which needs 228 px at 12 pt
+network's name under the menu's **WiFi status**, which needs 228 px at 12 pt
 where the ring leaves 166, and which can be neither given up nor reworded
 because it is typed into a phone (`Text::MetaStandard`). Pills are
 re-sized where the circle has room; a label whose pill still cannot hold the
@@ -807,7 +807,7 @@ cube has been carried somewhere new - and the open status mark above already
 says it is offline; the line says why, and is gone when a network is joined or
 the setup window closes. It used to be that the setup network simply appeared,
 and an owner at a new desk had no way to tell it from a fault without opening
-the menu. The menu's **Wi-Fi status** entry carries the same verdict, shortened
+the menu. The menu's **WiFi status** entry carries the same verdict, shortened
 to *No known network* to fit inside the ring, above the setup network's name.
 
 ### 14. Readouts are not buttons
@@ -825,7 +825,7 @@ value line already makes in words. The band selects; the middle acts; a readout
 is finished being useful the moment it is selected.
 
 Two entries that were readouts are now actions, and each says so in the line
-under its value. **Wi-Fi status** turns offline mode on with two presses
+under its value. **WiFi status** turns offline mode on with two presses
 (*Tap twice: offline*, then *Tap again: offline*, armed in the danger fill as
 Restart is) and off with one (*Tap to change*), or, while the cube is backing
 off from a lost network, retries now (*Tap to try now*). Offline, its value is
@@ -833,11 +833,12 @@ the reason in a few words - *Network not found*, *Password refused* - over the
 MAC address as twelve hex digits: the colon form is wider than the second row
 allows at the circle's edge, and a MAC cut short by an ellipsis is worse than
 one without separators. Online, its value is the address, and the row beneath
-holds a fixed muted line, *Can't open? See Help* - 167 px of the 168 the ring
-leaves there, which is why the longer wordings were set aside. It is not a
+holds a fixed muted line, *Can't open? See Help* - 167 px, which the row
+holds and the longer wordings did not, which is why they were set aside. It is
+not a
 verdict on this network: the cube cannot see client isolation from the inside,
 so the line stands whenever the address does and Help carries the answer.
-**Wi-Fi password** and **Device PIN** show their values as the ring reaches
+**WiFi password** and **Device PIN** show their values as the ring reaches
 them, with no hint under them: turning to the entry is the asking, and a second
 tap to see it was one step more than the owner wanted.
 
@@ -896,6 +897,17 @@ from twelve with entry zero centred on twelve. The band is the same annulus a
 running timer fills with progress, so the cube has one rim and one card rather
 than a second geometry for its one list.
 
+The order is **Sleep now** at twelve, then End session, Screen, Appearance,
+Life support, WiFi status, WiFi password, Battery status, Storage, Device PIN,
+About and Restart. Sleep has the top because the hold that opens the menu can
+carry on into sleep, and that timer has to start somewhere the eye already is:
+it fills clockwise from Sleep's own segment. The two network entries are
+neighbours. On the glass they are written **WiFi** without the hyphen - a
+deliberate exception to the product's *Wi-Fi*, made because "Wi-Fi password"
+took 171 of the 174 px the name row has inside the ring. The order and the
+labels are `MenuEntry` and `menuLabel()` in `CoreLogic.h`, pinned entry by
+entry by a host test, and every switch in the firmware reads them by name.
+
 Twelve segments, not the fourteen the list started with. Regenerating the PIN
 and syncing the clock went to the browser, and the two entries were worth more
 to the ring as width than they were as shortcuts: a segment is now 55 px of arc
@@ -932,7 +944,7 @@ selected" cost the same second tap and only one of them looks broken.
 
 What it costs is small and worth stating: the ends of the longest names are
 drawn out at r 89, inside the wedges, so a tap on the last few pixels of
-**Wi-Fi password** selects a neighbour rather than pressing. The name is a label
+**WiFi password** selects a neighbour rather than pressing. The name is a label
 and not a button, and 136 px of it still presses.
 
 Icons stay upright, never rotated to follow the band: a mark turned with its
@@ -954,6 +966,27 @@ Wrapped values drop from a 200 px budget to 168, which is what the second line
 at y 142 can hold with a descender. *Hold to exit* has since become a **Close** pill, 64 by 28
 at (88, 176), hairline: a press for anyone who cannot hold.
 
+All three rows have since moved up 4 px - name 92, value 120 (second line 138),
+action hint 158 - because at 162 the hint's descenders reached y 177 and sat on
+the Close pill's top edge. The stack moved together so the gaps between name,
+value and hint stay as they were; the name row at 92 has 174 px, and **WiFi
+password** is its widest label. `check_layout.py` now also fails any menu row
+whose box overlaps a pill drawn on the same screen.
+
+**The sleep timer** is the same ring doing a different job. Every segment drops
+its icon and goes back to the track, then fills with ink clockwise from Sleep
+now's segment at twelve, a third of a segment at a time (36 steps over three
+seconds), so the sweep starts where the entry it ends in sits. Inside: *Sleep
+now* at 49 in the body face, the seconds left at 82 in the hero digits - 12 px
+of air on each side of them, the digits rule - *Let go to cancel* at 128 in
+muted meta, and - only with a session running - *Ends the session* at 146 in
+the danger text colour, the cost stated for as long as it can be declined.
+Under larger text that line reads *Ends session*: the full wording needs 177 px
+at 12 pt and the row leaves 162, and a cost cannot be the row that is given up.
+Full, the digits give way to the standby mark at icon scale
+and the line reads *Let go to sleep*; *Let go to end and sleep* was 182 px
+against the 178 that row allows, so the cost keeps its own line instead.
+
 The completion face moved up (the cycle dots in the eyebrow's row at
 `CYCLE_DOT_Y` 58, or the eyebrow at 50 with long breaks off, *Complete* 68,
 primary 106 at 32 px, lower row 144 at 30 px) so the lower row, ending 54 px
@@ -963,8 +996,8 @@ and puts the break in the lower row. Larger text (§8) sets the running name in
 the body face at 54, fitted to 130 px.
 
 Under larger text the menu keeps its three rows but changes what the lower two
-carry. The value takes the 12 pt face and wraps to a second line at 146, 158 px
-wide, which is what the ring leaves there; the hint row at 162 is given up,
+carry. The value takes the 12 pt face and wraps to a second line at 142, 158 px
+wide, which is what the ring leaves there; the hint row at 158 is given up,
 because no hint fits it at 12 pt. The one hint that cannot go unsaid is the
 armed state of a double-tap entry - the first tap otherwise changes nothing
 visible - so under larger text *Tap again to end*, *Tap again: restart* and

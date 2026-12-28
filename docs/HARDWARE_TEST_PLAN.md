@@ -328,9 +328,9 @@ the cube alone.
 
 ### 2.3 Offline mode on, off, and across a restart
 
-*Do.* Menu, **Wi-Fi status**. Tap once, then once more. Confirm the web app is
+*Do.* Menu, **WiFi status**. Tap once, then once more. Confirm the web app is
 unreachable. Restart the cube (menu, **Restart**, two taps). Then menu,
-**Wi-Fi status**, one tap.
+**WiFi status**, one tap.
 
 *Expect.* The hint reads "Tap twice: offline", then "Tap again: offline";
 after the second tap the detail line reads "Radio off" and the log says
@@ -345,15 +345,15 @@ which loses data: report this before going on.
 ### 2.4 The setup network as a way back
 
 *Do.* With the cube on your network, switch the access point off (or move the
-cube out of range). Watch the log and the menu's **Wi-Fi status** for ten
+cube out of range). Watch the log and the menu's **WiFi status** for ten
 minutes. Then join `POMO-CUBE-XXXX` from a phone (XXXX from the last two bytes
 of the cube's MAC) and leave the phone on it.
 
 *Expect.* The setup network appears while the cube is looking for the lost
 one. With nobody joined, after ten minutes the log says `[network] recovery
-window over: radio off, retrying every 15 min` and Wi-Fi status reads
+window over: radio off, retrying every 15 min` and WiFi status reads
 "Retrying every 15m" with the MAC. With the phone joined, the window does not
-close. Tapping Wi-Fi status during back-off says "Tap to try now", then
+close. Tapping WiFi status during back-off says "Tap to try now", then
 "Trying now". Switching the access point back on brings `[network] home
 network back`.
 
@@ -405,6 +405,31 @@ board or enclosure. **Sleep now** answers "Sleep disabled in settings" while
 upgraded from earlier firmware.
 
 If it does not wake, remove power to recover, and leave deep sleep off.
+
+### 2.7a Hold to sleep (only after 2.7 has passed)
+
+Depends on touch wake, so only once 2.7 woke the cube every time.
+
+*Do.* With the serial console open and sleep turned on in Settings, hold the
+glass on standby. Keep holding through the menu opening and the ring filling,
+then let go. Wake it. Repeat with a session running, and check the history
+afterwards. Then try each way out early: let go at two seconds; slide the
+finger a centimetre once the ring is filling; with the ring half full, tip the
+cube onto another wall. Finally hold for a full ten seconds before letting go.
+
+*Expect.* The menu opens at about 0.7 s, the ring empties and starts filling at
+about 1.5 s, and is full at about 4.5 s; the cube sleeps a moment after the
+lift, never while the finger is still down. With a session running the face
+reads *Ends the session* throughout, and history shows that session ended at
+the moment of the lift. Each early way out leaves the menu as it was, and the
+session still running. The ten-second hold still sleeps on the lift - the
+controller kept reporting the finger the whole time. No
+`touch INT stuck low` line appears.
+
+*If not.* Note how long the finger was held, whether the ring stalled or
+jumped back to the menu mid-hold (the controller dropping a still finger, or
+resetting itself on its own long-press timer), and any *Touch wake
+unavailable* on the glass. Leave sleep turned off until it is understood.
 
 ---
 
@@ -517,13 +542,13 @@ of starting (a stale verdict from the network before).
 
 *Do.* With the cube set up and on a saved network, carry it (on the cell)
 somewhere none of its saved networks reaches, or switch all of them off. Watch
-the standby face and the menu's **Wi-Fi status** for the first minute and
+the standby face and the menu's **WiFi status** for the first minute and
 through the ten-minute window. Then join the setup network from a phone, sign
 in, and add the network there on Device.
 
 *Expect.* Within about thirty seconds (a minute with four saved) the setup
 network comes up and the standby face's row under the clock reads **No known
-network here** in the muted colour; **Wi-Fi status** reads *No known network*
+network here** in the muted colour; **WiFi status** reads *No known network*
 above `POMO-CUBE-XXXX`, with no part of either cut off by the glass or the
 ring. With one saved network switched off but a second network present with a
 wrong password, neither line appears. Once the new network is saved and joined
@@ -553,7 +578,7 @@ whether the phone's captive window or its full browser was used.
 
 ### 3.3c "Can't open? See Help" (A17)
 
-*Do.* With the cube online, open the menu and turn to **Wi-Fi status**. Then
+*Do.* With the cube online, open the menu and turn to **WiFi status**. Then
 switch offline mode on and back, and take the cube out of range.
 
 *Expect.* Online, the address is followed by *Can't open? See Help* in the
@@ -1289,7 +1314,7 @@ Note when, and use the final going-dark for the result.
 The same as R3 with the radio off. The difference between R3 and R4 is the
 cost of staying on the network.
 
-*Do.* As 5.3, then on the cube: long-press, select **Wi-Fi status**, press the
+*Do.* As 5.3, then on the cube: long-press, select **WiFi status**, press the
 middle twice ("Tap twice: offline", "Tap again: offline"); the detail line
 reads "Radio off". Leave the cube alone.
 
@@ -1304,7 +1329,7 @@ status** to read the cube's own figure, then leave it.
 *Record.* Unplug time; the time of every look and what **Battery status** said;
 the last look at which it woke and the first at which it did not. The result is
 *to dark, between* those two times. Afterwards, on charge, turn offline mode off
-again (one press on **Wi-Fi status**).
+again (one press on **WiFi status**).
 
 *If not.* If the gap between the last two looks is more than two hours, say so:
 the result is then a range, not a figure, and is still worth having.

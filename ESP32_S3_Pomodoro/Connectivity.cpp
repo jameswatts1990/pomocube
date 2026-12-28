@@ -3136,7 +3136,7 @@ void Connectivity::handleSetup() {
             "comes back for ten minutes so you can fix it from a phone. After that "
             "the cube switches its radio off and tries home Wi-Fi every fifteen "
             "minutes, and at once when it is moved and set down. While it waits, "
-            "a tap on <b>Wi-Fi status</b> in its menu tries again straight away "
+            "a tap on <b>WiFi status</b> in its menu tries again straight away "
             "and brings the setup network back for another ten minutes.</p>"
             "<button>Save and continue &rarr;</button></form>"
             "<script>(function(){const list=document.getElementById('wifi-network');"
@@ -3749,7 +3749,7 @@ void Connectivity::handleSetupComplete() {
     body += String(config_->data().devicePin);
     body += "</b>. Your browser treats the new address as a different site.</p>"
             "<p class='muted'>If neither address opens, long-press the glass to "
-            "open the cube's menu: <b>Wi-Fi status</b> shows its address. Read it "
+            "open the cube's menu: <b>WiFi status</b> shows its address. Read it "
             "without pressing - a press there switches the radio off after a "
             "second tap.</p></main>";
     server_.sendHeader("Cache-Control", "no-store");
@@ -3838,7 +3838,7 @@ void Connectivity::handleStatus() {
   body += "<article><b>Wi-Fi MAC address</b><strong>";
   body += macText_;
   body += "</strong><span class='metric-note'>What a device-registration page "
-          "asks for. Also under Wi-Fi status in the cube's menu.</span></article>";
+          "asks for. Also under WiFi status in the cube's menu.</span></article>";
   body += "<article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>";
   // "Is there an update?" answered by the owner's browser, not the cube: the
   // link is followed from the page, so the device itself makes no outbound
@@ -4084,7 +4084,7 @@ void Connectivity::handleStatus() {
           // to leave the reader able to find the new credentials on the glass
           // with no browser to help them.
           "the new one. Long-press the cube and read the new pair from <b>Device PIN</b> and "
-          "<b>Wi-Fi password</b> in its menu.</p>"
+          "<b>WiFi password</b> in its menu.</p>"
           "<label>Type REGENERATE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='REGENERATE' title='Type REGENERATE in capitals'></label>"
           "<button class='danger'>Regenerate PIN and AP password</button></form>"
           // P3. Ahead of the full regeneration in what it costs, so it is the
@@ -5068,7 +5068,7 @@ void Connectivity::handleSaveWifi() {
                   "</b> using the password <b>" + htmlEscape(setupPassword()) +
                   "</b>, then open <b>http://192.168.4.1/</b>.</p>"
                   "<p class='muted'>The cube shows the same password under "
-                  "<b>Wi-Fi password</b> in its own menu — long-press the glass.</p></main>";
+                  "<b>WiFi password</b> in its own menu — long-press the glass.</p></main>";
     server_.sendHeader("Cache-Control", "no-store");
     server_.sendHeader("Connection", "close");
     sendPage(200, "Wi-Fi cleared", body);
@@ -5164,7 +5164,7 @@ void Connectivity::handleSaveWifi() {
           "network is a different one from this browser's, the cube stays on "
           "it once joined: move this device there and open <b>http://";
   body += hostname_;
-  body += ".local/</b>, or the address under <b>Wi-Fi status</b> in the cube's "
+  body += ".local/</b>, or the address under <b>WiFi status</b> in the cube's "
           "menu.</p><p class='actions'><a class='button' href='/status#wifi'>"
           "Back to device</a></p>"
           "<script>(function(){const live=document.getElementById('trial-live');"
@@ -5982,7 +5982,7 @@ String gBand(int top, int depth, bool ruleTop, bool ruleBottom) {
 }
 
 // The activity ring, at the radius the panel's own ring lands on once its 120
-// is drawn as 112. Three of the seven gestures are offered from a running timer
+// is drawn as 112. Three of the eight gestures are offered from a running timer
 // and from nowhere else, so the ring is how those cards say which screen they
 // are talking about without spending a line of copy on it.
 String gRing(const String& accent) {
@@ -6061,6 +6061,56 @@ String gHold() {
          " stroke-dasharray='400 141' transform='rotate(-90 130 118)'/>";
 }
 
+// The menu ring as the sleep timer: twelve segments on the menu band's own
+// radii, scaled from the panel's 120 to this frame's 112, emptied and then
+// filled clockwise from the segment centred on twelve - Sleep now's - to two
+// thirds of the way round. Built from T_MENU_* and SLEEP_HOLD_* so a band, a
+// parting or a reorder that moves on the glass moves here too.
+String gSleepHold() {
+  const float scale = static_cast<float>(G_R) / 120.0f;
+  const float mid =
+      (T_MENU_RING_OUTER + T_MENU_RING_INNER) / 2.0f * scale;
+  const float band = (T_MENU_RING_OUTER - T_MENU_RING_INNER) * scale;
+  const float arc = 2.0f * 3.14159265f * mid;
+  const float seg = arc / static_cast<float>(T_MENU_SEGMENTS);
+  const float gap = arc * (2.0f * T_MENU_SEGMENT_GAP_DEGREES) / 360.0f;
+  const String rotate =
+      String(T_ARC_ZERO_OFFSET_DEGREES - T_MENU_SEGMENT_DEGREES / 2.0f +
+                 T_MENU_SEGMENT_GAP_DEGREES, 2) + " 130 118";
+  // Eight segments filled: the timer two thirds of the way to sleep.
+  String dashes;
+  for (uint8_t i = 0; i < 8; ++i) {
+    dashes += String(seg - gap, 1);
+    dashes += i < 7 ? " " + String(gap, 1) + " " : " ";
+  }
+  dashes += String(arc, 1);
+  String out = "<circle cx='130' cy='118' r='";
+  out += String(mid, 1);
+  out += "' fill='none' stroke='";
+  out += G_TRACK;
+  out += "' stroke-width='";
+  out += String(band, 1);
+  out += "' stroke-dasharray='";
+  out += String(seg - gap, 1);
+  out += " ";
+  out += String(gap, 1);
+  out += "' transform='rotate(";
+  out += rotate;
+  out += ")'/><circle cx='130' cy='118' r='";
+  out += String(mid, 1);
+  out += "' fill='none' stroke='";
+  out += G_LIME;
+  out += "' stroke-width='";
+  out += String(band, 1);
+  out += "' stroke-dasharray='";
+  out += dashes;
+  out += "' transform='rotate(";
+  out += rotate;
+  out += ")'/><text x='130' y='134' text-anchor='middle' font-size='46'"
+         " font-weight='700' fill='#f3f1eb'>1</text>";
+  return out;
+}
+
 // Enough of the standby face to be recognised under a finger: the hairline rim,
 // the date, and the Start session button.
 //
@@ -6119,7 +6169,7 @@ String Connectivity::helpSprite() {
       //
       // The tip stays at the origin through all of it. Every gesture places
       // this hand by its fingertip and rotates about that point, so moving the
-      // origin would move all seven contact points with it.
+      // origin would move every contact point with it.
       "<g id='ph-hand-shape'>"
       "<rect x='-9' y='0' width='18' height='50' rx='9'/>"
       "<rect x='-12' y='34' width='46' height='54' rx='18'/>"
@@ -6455,7 +6505,7 @@ String Connectivity::helpScreens() const {
     out += helpScreen(
         "No known network here",
         "None of the saved networks answered, so the setup network is up for "
-        "ten minutes. Wi-Fi status in the menu names it. Timers carry on.",
+        "ten minutes. WiFi status in the menu names it. Timers carry on.",
         away);
   }
 
@@ -6721,9 +6771,10 @@ String Connectivity::helpScreens() const {
   // fourteen segments as a dash pattern - a dash per entry, a gap per parting -
   // and a second one over it draws the selected segment alone.
   //
-  // Brightness is the entry shown, as it was before the ring, and it is drawn
-  // where Brightness actually sits rather than rotated up to twelve: the dial
-  // does not turn, the fill moves round it. That is what dashoffset says here.
+  // Screen is the entry shown, and it is drawn where Screen actually sits
+  // (MENU_SCREEN in CoreLogic.h) rather than rotated up to twelve: the dial
+  // does not turn, the fill moves round it. That is what dashoffset says here,
+  // so a reorder of the ring moves this figure's fill with it.
   const float menuMid = static_cast<float>(T_MENU_ICON_R);
   const float menuArc = 2.0f * 3.14159265f * menuMid;
   const float menuSeg = menuArc / static_cast<float>(T_MENU_SEGMENTS);
@@ -6743,31 +6794,33 @@ String Connectivity::helpScreens() const {
       "<circle cx='120' cy='120' r='" + n(static_cast<int>(menuMid)) +
       "' fill='none' stroke='" + calmText + "' stroke-width='" + n(menuBand) +
       "' stroke-dasharray='" + String(menuDash, 1) + " " +
-      String(menuArc, 1) + "' stroke-dashoffset='" + String(-menuSeg, 1) +
+      String(menuArc, 1) + "' stroke-dashoffset='" +
+      String(-menuSeg * static_cast<float>(MENU_SCREEN), 1) +
       "' transform='rotate(" + menuRotate + ")'/>";
   // The brightness mark, at the centre of its own segment: a disc with one half
   // filled, which is what drawMenuIcon() paints there. The ground shows through
   // the filled half because the segment under it is filled, so the mark is set
   // in the calm ground rather than in ink - the one icon on this page that has
   // to know what it is standing on.
-  const int brightX =
-      120 + static_cast<int>(menuMid * sinf(T_MENU_SEGMENT_DEGREES * DEG_TO_RAD));
-  const int brightY =
-      120 - static_cast<int>(menuMid * cosf(T_MENU_SEGMENT_DEGREES * DEG_TO_RAD));
+  const float screenAngle =
+      static_cast<float>(MENU_SCREEN) * T_MENU_SEGMENT_DEGREES * DEG_TO_RAD;
+  const int brightX = 120 + static_cast<int>(menuMid * sinf(screenAngle));
+  const int brightY = 120 - static_cast<int>(menuMid * cosf(screenAngle));
   out += helpScreen(
       "The device menu",
       // The count comes from the constant the ring is drawn from, so an entry
       // that arrives or leaves cannot leave this sentence behind.
       String(T_MENU_SEGMENTS) +
-          " entries around the rim. Tap to select, press the middle to act.",
+          " entries around the rim, Sleep now at the top. Tap to select, "
+          "press the middle to act.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
           "<path d='M" + n(brightX) + " " + n(brightY - 7) + " A7 7 0 0 1 " +
           n(brightX) + " " + n(brightY + 7) + " Z' fill='" + calm + "'/>" +
-          sText("Brightness", 96, S_BODY, 17, calmText) +
-          sMeta("Active 80%", 124, calmLabel) +
-          sMeta("Tap to change", 162, calmMuted) +
+          sText(menuLabel(MENU_SCREEN), 92, S_BODY, 17, calmText) +
+          sMeta("Balanced 60/255", 120, calmLabel) +
+          sMeta("Tap to change", 158, calmMuted) +
           sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine));
 
   return out + "</div>";
@@ -7216,14 +7269,31 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Hold", "Open the menu",
-      "About two thirds of a second, anywhere. End session, brightness, "
-      "appearance, life support, status, sleep, PIN. Hold again or tap "
-      "<b>Close</b> to leave. Moving the cube does not close it.",
+      "About two thirds of a second, anywhere. Sleep, End session, Screen, "
+      "Appearance, Life support, WiFi, battery, storage, PIN, About and "
+      "Restart. Hold again or tap <b>Close</b> to leave. Moving the cube does "
+      "not close it.",
       "",
       gGlass() + gStandby() + gHold() +
           "<circle cx='130' cy='118' r='28' fill='none' stroke='#dfff72'"
           " stroke-width='7' opacity='.95'/>" +
           gHand(G_CX, G_CY));
+
+  // The hold carried on. Its figure and its numbers come from the firmware's
+  // own constants, so a grace or a sweep that changes takes this card with it.
+  {
+    String sleepText = "Keep holding once the menu opens. After ";
+    sleepText += String(SLEEP_HOLD_GRACE_MS / 100UL / 10.0f, 1);
+    sleepText += " s the ring empties and fills again from <b>Sleep now</b> at "
+                 "the top, over ";
+    sleepText += String(SLEEP_HOLD_SWEEP_MS / 1000UL);
+    sleepText += " seconds. Let go once it is full and the cube sleeps - a "
+                 "running session is ended and saved first. Let go sooner, or "
+                 "slide your finger off, and the menu stays as it was.";
+    body += helpGesture("Keep holding", "Put the cube to sleep", sleepText,
+                        "Sleep turned on in Settings",
+                        gGlass() + gSleepHold() + gHand(G_CX, G_CY + 40));
+  }
 
   body += helpGesture(
       "Swipe down", "Look at the clock",
@@ -7526,7 +7596,7 @@ void Connectivity::handleHelp() {
             "<a href='/config'>Settings</a>, so every lift lights the glass and "
             "every set-down can start a turn or a network retry, as on a desk.";
   }
-  tail += " For a day on the move, tap <b>Wi-Fi status</b> in the menu twice to "
+  tail += " For a day on the move, tap <b>WiFi status</b> in the menu twice to "
           "switch the radio off.";
   faqEnd();
   faq("", "What does the battery mark mean?");
@@ -7561,7 +7631,7 @@ void Connectivity::handleHelp() {
   tail += "The setup network comes up for ten minutes so a phone can fix things. "
           "Then the radio rests and the cube retries every fifteen minutes, and "
           "at once when it is moved and set down - after a journey, once it "
-          "has rested a minute. Tap <b>Wi-Fi status</b> in the menu "
+          "has rested a minute. Tap <b>WiFi status</b> in the menu "
           "to try now.";
   faqEnd();
   faq("", "Can I save more than one network?");
@@ -7576,7 +7646,7 @@ void Connectivity::handleHelp() {
           "network, <b>";
   tail += htmlEscape(setupSsid_);
   tail += "</b>, for ten minutes. To add the network where it is now, join that "
-          "network from a phone with the password under <b>Wi-Fi password</b> "
+          "network from a phone with the password under <b>WiFi password</b> "
           "in the cube's menu, open <b>http://192.168.4.1/</b>, sign in with "
           "the PIN, and save the new network on <a href='/status#wifi'>Device</a>. "
           "Opening that page also gives the cube your phone's clock. Leave it "
@@ -7584,7 +7654,7 @@ void Connectivity::handleHelp() {
           "minutes and whenever it is moved.";
   faqEnd();
   faq("", "How do I switch the radio off?");
-  tail += "Tap <b>Wi-Fi status</b> in the cube's menu twice. One tap brings it "
+  tail += "Tap <b>WiFi status</b> in the cube's menu twice. One tap brings it "
           "back. Timers and history carry on; this app is unreachable meanwhile.";
   faqEnd();
   faq("campus", "Will it join campus or office Wi-Fi?");
@@ -7601,7 +7671,7 @@ void Connectivity::handleHelp() {
   faq("isolation", "The cube is online but my laptop can't reach it");
   tail += "Many office and university networks keep their devices from talking to "
           "each other, so the cube joins and gets an address that nothing else "
-          "can open. The cube's menu points here, under <b>Wi-Fi status</b>, because "
+          "can open. The cube's menu points here, under <b>WiFi status</b>, because "
           "it cannot tell this from the inside. Either save a phone hotspot as a "
           "network on <a "
           "href='/status#wifi'>Device</a>, in place of that network if it is "

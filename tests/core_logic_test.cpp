@@ -2575,6 +2575,74 @@ int main() {
     assert(ringSegmentIndex(0, -105, 0) == 0);
   }
 
+  // The menu's order, entry by entry. Every switch in the firmware reads these
+  // names, so this is the one place a reorder is written down - and the test
+  // that a reorder has to be made on purpose.
+  {
+    assert(MENU_ENTRY_COUNT == T_MENU_SEGMENTS);
+    // Sleep at twelve: the hold-to-sleep sweep starts on its segment.
+    assert(MENU_SLEEP == 0);
+    assert(ringSegmentIndex(0, -105, T_MENU_SEGMENTS) == MENU_SLEEP);
+    const char* const expected[] = {
+        "Sleep now",     "End session",    "Screen",     "Appearance",
+        "Life support",  "WiFi status",    "WiFi password", "Battery status",
+        "Storage",       "Device PIN",     "About",      "Restart"};
+    for (uint8_t i = 0; i < MENU_ENTRY_COUNT; ++i) {
+      assert(strcmp(menuLabel(i), expected[i]) == 0);
+    }
+    assert(strcmp(menuLabel(MENU_ENTRY_COUNT), "") == 0);
+    // The two network entries are neighbours, password clockwise of status.
+    assert(MENU_WIFI_PASSWORD == MENU_WIFI_STATUS + 1);
+    // Opening: Sleep with nothing running; Screen, never End session, with a
+    // session running.
+    assert(menuOpeningEntry(false) == MENU_SLEEP);
+    assert(menuOpeningEntry(true) == MENU_SCREEN);
+    assert(menuOpeningEntry(true) != MENU_END_SESSION);
+  }
+
+  // Hold to sleep: a grace that shows nothing, a sweep that fills in steps
+  // and counts 3, 2, 1, then full - measured from the menu opening.
+  {
+    assert(sleepHoldPhase(0) == SleepHoldPhase::Grace);
+    assert(sleepHoldPhase(SLEEP_HOLD_GRACE_MS - 1) == SleepHoldPhase::Grace);
+    assert(sleepHoldPhase(SLEEP_HOLD_GRACE_MS) == SleepHoldPhase::Sweeping);
+    const uint32_t full = SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS;
+    assert(sleepHoldPhase(full - 1) == SleepHoldPhase::Sweeping);
+    assert(sleepHoldPhase(full) == SleepHoldPhase::Full);
+    assert(sleepHoldPhase(full + 60000UL) == SleepHoldPhase::Full);
+
+    assert(sleepHoldSteps(0) == 0);
+    assert(sleepHoldSteps(SLEEP_HOLD_GRACE_MS) == 0);
+    assert(sleepHoldSteps(SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS / 2) ==
+           SLEEP_HOLD_STEPS / 2);
+    assert(sleepHoldSteps(full - 1) == SLEEP_HOLD_STEPS - 1);
+    assert(sleepHoldSteps(full) == SLEEP_HOLD_STEPS);
+    // Never goes backwards, so the frame key only moves forwards.
+    uint8_t last = 0;
+    for (uint32_t t = 0; t <= full + 100; t += 7) {
+      const uint8_t steps = sleepHoldSteps(t);
+      assert(steps >= last && steps <= SLEEP_HOLD_STEPS);
+      last = steps;
+    }
+
+    // 3 through the grace and the first second, then 2, then 1, then 0 only
+    // once the ring is full.
+    assert(sleepHoldSecondsLeft(0) == 3);
+    assert(sleepHoldSecondsLeft(SLEEP_HOLD_GRACE_MS + 999) == 3);
+    assert(sleepHoldSecondsLeft(SLEEP_HOLD_GRACE_MS + 1000) == 2);
+    assert(sleepHoldSecondsLeft(SLEEP_HOLD_GRACE_MS + 2000) == 1);
+    assert(sleepHoldSecondsLeft(full - 1) == 1);
+    assert(sleepHoldSecondsLeft(full) == 0);
+
+    // The controller passes now - openedAt; across the millis() wrap that is
+    // still the true elapsed time.
+    const uint32_t openedAt = 0xFFFFFF00UL;
+    const uint32_t now = openedAt + SLEEP_HOLD_GRACE_MS + 10;  // wraps
+    assert(now < openedAt);
+    assert(sleepHoldPhase(now - openedAt) == SleepHoldPhase::Sweeping);
+    assert(sleepHoldSecondsLeft(now - openedAt) == 3);
+  }
+
   // ---- Batch B: history and export ------------------------------------------
 
   // D1. Hours to four places, rounded once per row from exact seconds. A

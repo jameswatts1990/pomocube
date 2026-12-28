@@ -293,3 +293,12 @@ instead, and **Sleep now** says *Touch wake unavailable*. A board or enclosure
 other than the owner's has not been tested: if a touch ever fails to wake a
 cube, press RESET (or unplug USB and the cell), then untick **Deep sleep when
 idle** in Settings. Keep RESET reachable in any enclosure.
+
+**Hold to sleep** sleeps on the lift, never at the end of its timer: with a
+finger on the glass the INT line is low and the refusal above would fire every
+time. The firmware waits 150 ms (`SLEEP_HOLD_SETTLE_MS`) after the lift before
+asking, a figure chosen rather than measured - how long INT stays low after a
+lift is one of the things `HARDWARE_TEST_PLAN.md` 2.7a records. The hold itself
+assumes the CST816S keeps reporting a still finger for 4.5 s and does not
+reset itself on its own long-press timer in that time; the firmware does not
+configure that timer, so both are unverified until 2.7a has run.

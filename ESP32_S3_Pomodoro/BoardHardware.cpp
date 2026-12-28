@@ -341,6 +341,7 @@ void BoardHardware::flushHeldTap() {
 // The contact produced nothing, and whatever acknowledged its press must go.
 void BoardHardware::cancelContact() {
   contact_ = Contact::Spent;
+  longPressHeld_ = false;
   // A second contact that turned into a drag or a hold was never the second
   // half of a double tap, so the first tap stands on its own.
   if (secondContact_) {
@@ -449,6 +450,7 @@ void BoardHardware::sampleTouch(uint32_t now) {
         }
         queueGesture(TouchGesture::LongPress, contactOriginX_,
                      contactOriginY_, contactStartedAt_);
+        longPressHeld_ = true;
       }
       return;
     }
@@ -493,9 +495,29 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
     if (contact_ == Contact::Pending) finishContact(now);
     if (contact_ != Contact::None) lastLiftAt_ = now;
     contact_ = Contact::None;
+    longPressHeld_ = false;
     return;
   }
-  if (contact_ == Contact::Spent) return;
+  if (contact_ == Contact::Spent) {
+    // A spent finger produces nothing more, but one spent by a long press is
+    // still watched for travel and for a turn of the panel: either ends the
+    // hold as surely as a lift does, so dragging off or picking the cube up
+    // and tipping it cannot carry the hold on into sleep.
+    if (longPressHeld_ && pointCount == 1 && rawX < 240 && rawY < 240) {
+      if (rotation_ != contactRotation_) {
+        longPressHeld_ = false;
+      } else {
+        uint16_t x = 0, y = 0;
+        transformTouch(rawX, rawY, x, y);
+        if (beyondSlop(static_cast<int16_t>(contactOriginX_),
+                       static_cast<int16_t>(contactOriginY_),
+                       static_cast<int16_t>(x), static_cast<int16_t>(y))) {
+          longPressHeld_ = false;
+        }
+      }
+    }
+    return;
+  }
   if (pointCount > 1 || rawX >= 240 || rawY >= 240) return;
 
   uint16_t x = 0, y = 0;
@@ -508,6 +530,7 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
       return;
     }
     contact_ = Contact::Pending;
+    longPressHeld_ = false;
     contactOriginX_ = contactLastX_ = x;
     contactOriginY_ = contactLastY_ = y;
     contactStartedAt_ = now;
@@ -567,6 +590,7 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
       }
       queueGesture(TouchGesture::LongPress, contactOriginX_, contactOriginY_,
                    contactStartedAt_);
+      longPressHeld_ = true;
     }
     return;
   }
