@@ -190,7 +190,7 @@ void Connectivity::registerWifiEvents() {
         // Counted only. Never log per event: the user event queue is bounded
         // and its producer blocks, so printing here would stall the system
         // event loop under a burst of scanning phones.
-        if (event == ARDUINO_EVENT_WIFI_AP_PROBEREQRECVED) ++probeRequests_;
+        if (event == ARDUINO_EVENT_WIFI_AP_PROBEREQRECVED) probeRequests_ = probeRequests_ + 1;
       },
       ARDUINO_EVENT_WIFI_AP_PROBEREQRECVED);
   // The reason a station attempt failed is only available here, and it is the
@@ -4444,7 +4444,7 @@ String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) 
            "no split to show.</p>";
   }
 
-  const float RADIUS = 84.0f, WIDTH = 30.0f, CENTRE = 120.0f;
+  const float RADIUS = 84.0f, WIDTH = 30.0f;
   const float circumference = 2.0f * 3.14159265f * RADIUS;
   // 3 units of arc between segments, in the card's own ground. Same rule as the
   // bars: the separation is a gap, never a stroke.

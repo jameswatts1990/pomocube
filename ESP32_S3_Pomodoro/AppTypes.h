@@ -249,7 +249,8 @@ struct DeviceConfig {
 // way in, which is what keeps it out of the schema entirely.
 inline PowerSettings powerSettingsOf(const DeviceConfig& c) {
   return PowerSettings{c.activeBrightness,    c.standbyBrightness,
-                       c.timerBrightness,     c.timerDimAfterSeconds,
+                       // validate() holds timerDimAfterSeconds to 15-900, inside a uint16_t.
+                       c.timerBrightness,     static_cast<uint16_t>(c.timerDimAfterSeconds),
                        c.dimAfterSeconds,     c.deepSleepAfterSeconds};
 }
 
