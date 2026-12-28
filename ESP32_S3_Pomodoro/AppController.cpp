@@ -1066,13 +1066,25 @@ void AppController::writeCheckpoint(uint32_t now) {
   checkpoint.focusElapsedSeconds = (now - focusSessionStartedAt_) / 1000UL;
   checkpoint.savedAt = connectivity_->timeValid() ? time(nullptr) : 0;
   checkpoint.timerValid = session_.valid && session_.established;
+  // While "Still on?" stands, the checkpoint holds what closeIdleTimer() would
+  // keep, ending where the owner was last seen. A restart during the question
+  // used to recover the whole untouched stretch as work - the very time the
+  // question exists to keep out. The session ends there too: unanswered, it
+  // was closing anyway, and recovery writes it as auto-ended.
+  const bool asking = state_ == DeviceState::IdleGuardPrompt;
+  if (asking) {
+    const uint32_t lastSeenAt = idleGuardRaisedAt_ - idleGuardSinceMs_;
+    checkpoint.focusElapsedSeconds = (lastSeenAt - focusSessionStartedAt_) / 1000UL;
+    if (checkpoint.savedAt != 0) checkpoint.savedAt = idleGuardSeenWall_;
+  }
   if (checkpoint.timerValid) {
     checkpoint.kind = session_.kind;
     checkpoint.pomodoro = session_.pomodoro;
     checkpoint.side = session_.side;
     strlcpy(checkpoint.activityName, session_.name, sizeof(checkpoint.activityName));
     checkpoint.timerStartTimestamp = session_.startTimestamp;
-    checkpoint.trackedMs = session_.trackedMs;
+    checkpoint.trackedMs =
+        asking ? idleGuardKeptMs(idleGuardTrackedMs_, idleGuardSinceMs_) : session_.trackedMs;
     checkpoint.extension = session_.extension;
     // The zone the timer started in, so a timer recovered at boot - before
     // the zone may be installed again - is still filed on its own day.
@@ -1345,6 +1357,9 @@ void AppController::updateIdleGuard(uint32_t now) {
       connectivity_->timeValid() ? time(nullptr) - static_cast<time_t>(since / 1000UL) : 0;
   idleGuardReturnState_ = state_;
   changeState(DeviceState::IdleGuardPrompt);
+  // At once rather than at the next minute: the last routine checkpoint holds
+  // the idle stretch, and a reset before the next one would recover it.
+  writeCheckpoint(now);
 }
 
 // The timer is written as it stood when the owner was last seen - the last

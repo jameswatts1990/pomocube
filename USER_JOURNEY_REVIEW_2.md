@@ -501,7 +501,7 @@ for 0.11.0, but not yet run on a board),
 | 4 | **Accountant-ready export.** Exact minutes plus four-place hours. A work-only CSV, and a per-day per-activity summary. An offset column and a BOM. Extensions not counted as Pomodoros. Statuses `kept` and `ended` instead of `interrupted` for owner choices. An `unconfirmed` mark for idle-closed timers (item 2). Charts keyed by name and side. Fixes D1 to D4, D8, D10. | feature | 2 | 1 | 3 | 1 | 1 | M | L | B | done |
 | 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | done |
 | 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | done |
-| 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. The installer is at `https://jameswatts1990.github.io/pomocube/` (2026-12-28); the printed card is still to make. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | partial |
+| 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. The installer is at `https://jameswatts1990.github.io/pomocube/` (2026-12-28); the printable card is `web/flash/card.html`, published beside it. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | done |
 | 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. The menu timeout came with batch E (item 9). A6 (targets of at least 68 px, 9 mm) and A8 (side 1 ships apricot, schema 17) came last; see the hand-off notes. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | done |
 | 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | done |
 | 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | done |
@@ -1186,6 +1186,32 @@ results template) moved to 0.13.0.
   `check_partitions.py`, `verify_gfxfont.py` on every font header, and
   `node --check` on the extension's three scripts all pass. Nothing has run
   on a board.
+
+**Leftovers closed after 0.13.0.** No version bump: the next release carries
+these.
+- *Batch A's leftover (c).* A restart while "Still on?" stands no longer
+  recovers the idle stretch. `writeCheckpoint()` reads the question: while it
+  stands, the timer is saved as `idleGuardKeptMs()` would keep it, and the
+  session's elapsed time and `savedAt` end at the last sighting
+  (`idleGuardSeenWall_`, already back-filled by `updateClockWatch()`), so the
+  recovered record's start plus duration agrees with its end.
+  `updateIdleGuard()` writes the checkpoint the moment the question is
+  raised rather than at the next minute. The recovered record reads
+  `interrupted` and carries no unconfirmed mark: the `PKC2` layout has no field
+  for it, and adding one means a `PKC3` with its own migration for a mark on
+  a restart that has to land inside a ten-minute window. Left as is; the
+  docs say so. Not compiled here (the cloud session has no Arduino CLI);
+  `verify.yml` compiles it on push.
+- *Item 7.* `web/flash/card.html`: the README's card as a self-contained A6
+  page, published by `web-flasher.yml` beside the installer.
+  `release_metadata_test.py` checks that the workflow publishes it and that
+  it carries the README's installer address. Rendered to one A6 page in
+  Chromium; not yet printed on paper.
+- *Stale guideline.* `PRODUCT_GUIDELINES.md` still described the reverted
+  `pomocube-xxxx` addresses; it now says every cube answers at
+  `pomocube.local`.
+- *Still open, by design or for a board.* Item 14 waits for the scan-time
+  measurement; item 15 stays at the setup network by the owner's choice.
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,

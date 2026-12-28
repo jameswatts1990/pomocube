@@ -43,7 +43,7 @@ jobs:
       - name: Assemble static installer
         run: |
           mkdir -p site/firmware
-          cp web/flash/index.html web/flash/manifest.json site/
+          cp web/flash/index.html web/flash/manifest.json web/flash/card.html site/
           # Four parts at their own offsets rather than the merged image: the
           # merged image is padded to the whole 16 MB, so flashing it at 0x0
           # overwrote NVS and the history partition on every update, whether or

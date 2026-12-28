@@ -303,6 +303,11 @@ defaults given here.
   owner's own close, and is not marked. While the
   prompt stands, `/live`, `/focus.json` and the webhook report the phase
   `asking`. Pomodoros and breaks have their own ends and are never asked.
+  The checkpoint is rewritten the moment the prompt appears, holding the timer
+  and the session as they stood at the last sighting, so a restart while the
+  prompt stands recovers no more than End would have saved. The recovered
+  record reads `interrupted`, like any other recovered timer, and is not marked
+  unconfirmed: the checkpoint layout has no room for the mark.
 - **Step away** (off; 30 to 480 minutes). One reminder per open-ended timer,
   raised as a life-support notice with the stretch icon and *Step away?*, once
   that timer has run unbroken for the interval.
@@ -881,9 +886,10 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
 - A network changed on the Device page is joined before it is saved. The old
   one stays saved, and is rejoined, unless the new one connects; Device says
   why it did not.
-- Each cube has its own name: `POMO-CUBE-XXXX` for the setup network and
-  `pomocube-xxxx` for mDNS and DHCP, from the last two bytes of the station MAC.
-  `pomocube.local` answers as an alias for one release.
+- Each cube has its own setup network, `POMO-CUBE-XXXX`, from the last two
+  bytes of the station MAC. Every cube answers at `pomocube.local` (mDNS and
+  DHCP), by the owner's choice, so two cubes on one network contend for it;
+  the IP shown on Setup saved and Device reaches either.
 - Setup saved names the cube's address, the IP it was given when its password
   was tried, and the PIN, and warns that the browser will ask for it again.
 - Device shows the MAC address, and offline, why the cube is not connected.

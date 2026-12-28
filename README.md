@@ -27,7 +27,11 @@ device - see [Reaching the serial console](#reaching-the-serial-console).
 ### A card for the box
 
 Printed on a card in the box, because the first thing a new owner needs is an
-address and nothing on the cube can give it to them before it has firmware:
+address and nothing on the cube can give it to them before it has firmware.
+`web/flash/card.html` is the same text as a self-contained A6 page, published
+beside the installer at `https://jameswatts1990.github.io/pomocube/card.html`;
+print it at 100% with margins set to none. Change the words here and there
+together:
 
 > **Pomo Cube - start here**
 > 1. On a computer, open `https://jameswatts1990.github.io/pomocube/` in
@@ -825,7 +829,9 @@ current setting.
   session. Browsers, the extension and the webhook hear the phase `asking`.
   A timer closed with nobody there to answer is marked **not confirmed** in
   history and `unconfirmed` = `yes` in the CSV: the minutes up to the last
-  sighting are kept, but nobody said they were work.
+  sighting are kept, but nobody said they were work. A restart while the
+  question is on the glass also keeps only the time up to when you were last
+  seen.
 - **Step away?** (off by default). One notice per open-ended timer that has run
   this long without a pause, worn as the stretch reminder. It is independent of
   the reminders' master switch.

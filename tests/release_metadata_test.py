@@ -97,5 +97,16 @@ assert "web/flash/index.html web/flash/manifest.json" in flasher, (
     "The flasher workflow copies a fixed file list; keep the installer a single self-contained page"
 )
 
+# The card in the box carries the installer's address on paper. It is published
+# beside the installer so it can be printed from there, and it must name the
+# address the README gives - a card pointing at a stale address is a box with
+# no way in.
+assert "web/flash/card.html" in flasher, "The flasher workflow does not publish the box card"
+readme = (ROOT / "README.md").read_text(encoding="utf-8")
+installer = re.search(r"\*\*`https://([^`]+?)/?`\*\*", readme)
+assert installer, "README no longer states the installer address in bold"
+card = (ROOT / "web" / "flash" / "card.html").read_text(encoding="utf-8")
+assert installer.group(1) in card, "The box card does not carry the README's installer address"
+
 print(f"Release metadata is consistent for firmware v{version}.")
 
