@@ -76,6 +76,7 @@ decided that. A scale makes the difference between two values a decision.
 | `--space-1` to `--space-7` | 4, 8, 12, 16, 24, 32, 48 px |
 | `--text-xs`, `-sm`, `-base`, `-lg`, `-xl`, `-2xl`, `-3xl`, `-4xl` | 13, 14, 15, 17, 20, 24, 32, 48 px, written in rem |
 | `--radius-sm`, `--radius-field`, `--radius`, `--radius-pill` | 8, 14, 24, 999 px |
+| `--card-pad` | 24 px, and 20 px under 720 px |
 
 Space runs on a 4 px base and stops being linear after 16, because past there a
 4 px difference is not visible and two neighbouring steps would only read as a
@@ -97,6 +98,16 @@ The glass uses the same spacing steps as `T_SPACE_1` to `T_SPACE_7` in
 `Theme.h`, for the gaps between a pill's edge and its label and between rows.
 Its type is the five generated faces of §8 and is not on this scale: the panel's
 sizes are chosen against a 240 px circle, not a reading distance.
+
+`--card-pad` is the one inset of every boxed surface: a card, a fold's summary
+and body, the hero card and the live panel, a question group, the sign-in form,
+a rhythm dial, a session, a chart. They used to be padded 18, 20, 22, 26 and
+40 px by kind, so two boxes side by side started their text on different lines
+and nobody had chosen which. A card with a colour stripe across its top takes
+`--space-6` above its text instead, so the text clears the stripe by about the
+inset. The phone's 20 px is the one value off the spacing steps, and it is a
+token for that reason: 16 left a card's text tight against its edge at 390 px,
+and 24 cost a sixth of the line.
 
 Both web surfaces declare the whole scale. A literal in a margin, padding, gap,
 font size or radius that is not a step is a value someone has to justify.

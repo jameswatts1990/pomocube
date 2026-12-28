@@ -46,7 +46,10 @@
       --text-lg:1.0625rem;--text-xl:1.25rem;--text-2xl:1.5rem;
       --text-3xl:2rem;--text-4xl:3rem;
       --radius-sm:8px;--radius-field:14px;--radius:24px;--radius-pill:999px;
+      /* One inset for every boxed surface, as on the device. */
+      --card-pad:var(--space-5);
     }
+    @media(max-width:719px){:root{--card-pad:20px}}
 
     *{box-sizing:border-box}
     html{background:var(--paper)}
@@ -96,7 +99,7 @@
       color:var(--muted);font-size:.75rem;text-align:center}
 
     /* Cards ---------------------------------------------------------------- */
-    .card{margin:12px 0;padding:22px;border:1px solid var(--card-line);border-radius:var(--radius);
+    .card{margin:12px 0;padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius);
       background:var(--card-bg);box-shadow:0 1px 0 var(--card-lift),var(--shadow)}
     .card h2{color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.14em;
       text-transform:uppercase;margin:0 0 2px}
@@ -145,12 +148,12 @@
     /* Troubleshooting, folded away ----------------------------------------- */
     details.card{padding:0}
     details.card>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;
-      padding:20px 22px;border-radius:var(--radius);font-weight:800;cursor:pointer;list-style:none}
+      padding:var(--card-pad);border-radius:var(--radius);font-weight:800;cursor:pointer;list-style:none}
     details.card>summary::-webkit-details-marker{display:none}
     details.card>summary:after{content:"";width:7px;height:7px;flex:none;
       border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
     details.card[open]>summary:after{margin-top:2px;transform:rotate(-135deg)}
-    details.card .body{padding:0 22px 20px}
+    details.card .body{padding:0 var(--card-pad) var(--card-pad)}
     details.card dl{margin:0}
     details.card dt{margin-top:16px;font-weight:800}
     details.card dt:first-child{margin-top:0}
