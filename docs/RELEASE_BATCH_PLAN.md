@@ -20,6 +20,7 @@ The owner answered B0. These override the defaults written in the batches below.
 | D7 local firmware upload | **Deferred** past this release | A58 is not built; A59 ships in B1 |
 | Enclosure | **Point to a source**; no files published | H2 shrinks to README and USER_GUIDE text: where to get one, the cell (A46), cost (A44) and a short mounting and calibration note in place of A57's build guide |
 | Bench work | **Owner has a board and a meter** | H1: a subsession writes protocols and templates; the owner runs them |
+| Release version | **1.0.0** (from 0.15.0): the public launch | Only B15 changes the version. Settings schema 19, history record 5, focus lock 0.5.0 |
 
 Each batch that owns a decision rewrites the matching paragraph of
 `PRODUCT_GUIDELINES.md` in its own pull request, so B0 no longer blocks
@@ -593,7 +594,15 @@ finish A41, A44, A45, A46.
   enclosure, cell (A46) and cost (A44); the 12-hour clock, four networks, quiet
   hours, larger text and history editing in the features list, kept short.
 - A35 final: regenerate every image with the capture script.
-- `RELEASE_NOTES.md`, the version bump, `tests/release_metadata_test.py`.
+- Version **1.0.0**: `POMO_FIRMWARE_VERSION` in `FirmwareInfo.h`,
+  `web/flash/manifest.json` and `web/flash/index.html` together, checked by
+  `tests/release_metadata_test.py`. The focus lock extension goes to 0.5.0 in
+  its own `manifest.json`. No other batch changes either version; anyone
+  flashing main between B6 and B15 hard-reloads to see the new stylesheet.
+- `RELEASE_NOTES.md` gets a `## 1.0.0` entry in the existing style: what is
+  new on the cube and in the web app, that settings move to schema 19 and
+  history records to version 5 with existing cubes keeping everything, and
+  which hardware checks were run on a board.
 - Full verification as `CLAUDE.md` lists it, an Arduino CLI compile with the
   exact FQBN and flags from `verify.yml`, and the bench test plan on two
   boards.
