@@ -254,6 +254,11 @@ struct DeviceConfig {
   // delays, and for the reason timerDimAfterSeconds gives: it has to grow the
   // struct, or ConfigStore could not tell the layouts apart by size.
   uint32_t screenOffAfterSeconds;
+  // ---- Schema 18: how long a reminder stands on the glass, in seconds
+  // (lifeSupportShowMs() rounds it to whole pulses). Appended; ConfigStore
+  // reads a schema-16/17 blob back as this layout's prefix. uint32_t so the
+  // struct grows and the layouts stay apart by size.
+  uint32_t lifeSupportShowSeconds;
 };
 
 // The bridge between the stored record and the named groups in CoreLogic.h.

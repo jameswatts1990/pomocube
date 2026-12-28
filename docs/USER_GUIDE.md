@@ -1,7 +1,7 @@
 # Pomo Cube user guide
 
 The full reference for living with the cube. The [README](../README.md) covers
-getting started; the **?** page in the cube's own web app draws every face,
+getting started; the **Help** page in the cube's own web app draws every face,
 gesture and screen with your own side names and colours on it.
 
 ## Setting up
@@ -112,7 +112,7 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    there within a minute rather than a quarter of an hour. The menu's Wi-Fi
    entry then reads *Retrying every 15m*, and a tap on it tries at once and
    raises the setup network for another ten minutes.
-7. Open **?** in the web app's navigation. That page draws the cube's six faces,
+7. Open **Help** in the web app's navigation. That page draws the cube's six faces,
    every gesture, and every screen it can put in front of you, using your own
    side names and colours. It is the only place the swipes and the face view are
    taught - the running faces do not advertise them - so it is worth a minute
@@ -150,7 +150,7 @@ The cube's MAC is on **Device** as *Wi-Fi MAC address* (`AA:BB:CC:DD:EE:FF`) and
 whenever it is offline, under **Wi-Fi status** on the glass as twelve hex digits
 with the colons left out so the line fits the circle. It is read from efuse, so
 it is right during first-time setup, before the cube has joined anything.
-Register it, then give the cube that network's name and password. The **?**
+Register it, then give the cube that network's name and password. The **Help**
 page has the same advice, with this cube's MAC in it.
 
 Two cautions. The device network must be 2.4 GHz. And many of them isolate
@@ -320,7 +320,7 @@ wrong activity.
   same face; turn to another activity, or tap to go again on the same one. A
   tap-paused timer stays on screen and never sleeps. Provisional timers ignore
   the tap, because they are still settling.
-- Everything below is drawn, with your own sides on it, under **?** in the web
+- Everything below is drawn, with your own sides on it, under **Help** in the web
   app. Read it there if you would rather see the gestures than read about them.
 - Swipe down from the top of the glass while a timer runs to see the clock
   without stopping it. The standby face appears — time, date, connection dot and
@@ -560,8 +560,12 @@ current setting.
 ## Life support breaks
 
 Four reminders for the things a focused hour costs. They are notices rather than
-timers: the cube pulses one of them over the running timer for about two and a
-half seconds — a colour, an icon and a name — and hands the glass straight back.
+timers: the cube pulses one of them over the running timer — a colour, an icon
+and a name — for ten seconds by default, then hands the glass straight back. A
+touch clears it early. **Show each reminder for** in Settings sets the length,
+3 to 60 seconds; the cube rounds it to whole 2.4-second pulses so it ends on
+the timer's own ground. Long names step down to two rows before anything is
+shortened.
 
 | Reminder | Default interval | On the glass |
 | --- | --- | --- |

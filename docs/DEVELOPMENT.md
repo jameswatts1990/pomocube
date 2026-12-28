@@ -60,9 +60,9 @@ and copy in [DESIGN.md](DESIGN.md), power and battery research in
   both, with the usual sun and moon marks on the glass and on a switch in the
   browser (light by default; the running timer is dark either way)
 - Life support breaks: four opt-in reminders - stretch, hydration, screen and
-  one of your own - pulsed over a running timer for two and a half seconds and
-  then gone, on intervals of tracked work, touching neither the count nor the
-  history
+  one of your own - pulsed over a running timer for ten seconds (adjustable in
+  Settings) and then gone, on intervals of tracked work, touching neither the
+  count nor the history
 
 ## The installer and the card for the box
 
@@ -527,6 +527,12 @@ pre-filled: a reminder takes the glass from whatever is on it, and a migration
 may not turn on a screen its owner never asked for. Unknown or structurally
 incompatible schemas intentionally return to factory defaults and first-time
 setup rather than interpreting unsafe bytes.
+
+Schema 18 appends how long a life-support reminder stands on the glass,
+`lifeSupportShowSeconds`. Schemas 16 and 17 share one layout (17 only moved a
+side colour), read straight in through a frozen `DeviceConfigV16`; the
+migration sets every cube to the new 10-second default, since the old
+2.4-second notice was too short to catch. `validate()` holds it to 3-60.
 
 Schema 15 appends the glass settings (the running timer's level, the switch
 wait, large names and the gentle-start sides). A schema-14 payload is the new

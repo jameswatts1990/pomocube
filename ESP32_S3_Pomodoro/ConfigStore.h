@@ -15,6 +15,11 @@ class ConfigStore {
   void regeneratePin();
   bool isSetupComplete() const { return setupComplete_; }
   bool markSetupComplete();
+  // Whether anything has ever read the focus link. Kept beside setupDone
+  // rather than in DeviceConfig: it is a fact about this cube's history, not a
+  // setting, and it is written once - the first good read - never per poll.
+  bool focusLinkUsed() const { return focusLinkUsed_; }
+  void markFocusLinkUsed();
   uint8_t calibrationMask() const { return calibrationMask_; }
   bool sideCalibrated(uint8_t side) const;
   bool markSideCalibrated(uint8_t side);
@@ -30,6 +35,7 @@ class ConfigStore {
   Preferences preferences_;
   DeviceConfig config_{};
   bool setupComplete_ = false;
+  bool focusLinkUsed_ = false;
   uint8_t calibrationMask_ = 0;
   bool migrate(DeviceConfig& config);
   // Points Theme.h's palette at the stored appearance. See the note beside the

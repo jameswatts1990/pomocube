@@ -260,6 +260,36 @@ which is why the card's padding has to be the whole of the space — the empty
 states and the disclosure summaries are read that way and are correct as they
 stand.
 
+### 2d. One gap below every box, and room to use a wide window
+
+Cards carry their own 12 px margin. The boxes that are not cards — an empty
+state, a table, a list of sessions, a grid of tiles, Help's question groups —
+used to carry none, so a button that followed one sat flush against it. Every
+such box now keeps one `--stack` (16 px) beneath it and an action row keeps it
+above, so nothing is spaced per element.
+
+Content runs to 1320 px rather than 1040, which on a desktop browser had the
+app filling half the window. The extra width goes to the grids, which reflow
+to three columns above 1100 px; prose keeps a 75-character measure however wide
+the window is. Setup stays at 860 px, because a form read top to bottom does
+not get easier for being wide.
+
+On a phone the footer alone clears the fixed nav; main used to as well, and the
+page ended in two nav-heights of nothing.
+
+### 2e. One navigation bar, on every width
+
+The phone's floating tab bar is the desktop's too: the same ink bar in both
+themes, beside the brand rather than fixed to the foot. The selected tab is a
+rounded rectangle whose radius is the bar's less its padding and border, so it
+nests inside the bar instead of meeting its edge as a circle. Because the bar is
+always ink, the selected tab is always paper on ink — as a theme variable it
+drew dark ink on the dark bar in the light theme.
+
+The glyphs are text, and two of them have emoji forms: the arrow carries VS15,
+and the gear is an outline SVG in `currentColor`, because phones drew U+2699 as
+a shaded coloured cog among five flat marks.
+
 ### 3. The accents are fills, not text on paper
 
 Lime, lilac, coral, and mint sit within a few percent of paper's luminance, so as
@@ -268,6 +298,10 @@ them. On paper an accent may fill a pill, a chip, or the ring while text stays
 ink or muted. On ink the same accent may carry text, because there it is the
 light value. Break is always mint — the site's recovery register — and no side
 ships in it (§4).
+
+The one switch that fills with an accent is setup's Pomodoro switch on the side
+cards: a lime track with the ink knob on it, because a side being a Pomodoro is
+the brand's own idea. Every other switch marks its state with the knob alone.
 
 ### 4. One colour per side, everywhere
 
@@ -827,7 +861,7 @@ long press or nothing.
 
 The life-support reminders are the one face on the device that is neither a
 state of the timer nor a place the owner went. The cube raises it, holds the
-glass for one pulse of colour, and hands it back — and the timer behind it never
+glass for a few pulses of colour, and hands it back — and the timer behind it never
 notices. Three faces already stand in front of a running timer (§19); this is
 the fourth, and it is the only one with no way in and no way out that the owner
 has to operate.
@@ -835,16 +869,26 @@ has to operate.
 It is built to be seen by someone who is not looking at it. That is the whole
 design brief, and it settles every question on the face:
 
-**The ground pulses the whole way to the colour, once.** This notice is
-addressing someone looking at their work, and has two and a half seconds; the
-finished screens (§11) hold the glass until answered and ask with the backlight
-instead. So it goes from ink to the reminder's
-colour and back — one pulse, four quantised steps of 300 ms up and four down —
-and lands on ink, which is the ground the timer behind it uses, so there is no
+**The ground pulses the whole way to the colour.** This notice is
+addressing someone looking at their work. It had one 2.4 s pulse, which an
+owner glancing up from a dimmed glass mostly missed; it now repeats for the
+owner's display time (10 s by default, whole pulses only), while the finished
+screens (§11) hold the glass until answered and ask with the backlight
+instead. Each pulse goes from ink to the reminder's colour and back — four
+quantised steps of 300 ms up and four down — and the last lands on ink, which is the ground the timer behind it uses, so there is no
 cut from a lit screen to a dark one. Four steps rather than six because 300 ms
-is the floor the 250 ms animation cadence sets and eight slots of it is the
-duration the notice is meant to have; four steps across four reminders is also
+is the floor the 250 ms animation cadence sets and eight slots of it make a
+pulse slow enough to read as breathing; four steps across four reminders is also
 sixteen palette slots, once, on a canvas that never reclaims one (§10).
+
+**The name is the message, so it is never cut while a bigger layout fits.**
+It is drawn in the 18 pt title face on one row at y 152 when the chord there
+holds it (192 px). Otherwise it takes two title rows at 128 and 158, broken at
+a space, with the icon lifted from 88 to 76 to make room; then one body row;
+then two; and only then an ellipsis. The rows and their budgets are `LIFE_*` in
+`Theme.h`. It was once fitted to a flat 184 px, and all three built-in names
+are wider than that in 18 pt — the glass read *Screen..* — so
+`scripts/check_layout.py` now holds every built-in name to a title layout.
 
 **The register is four deep grounds, and it is the only part of the palette that
 is.** The four accents are light values that fill a pill or a ring and may carry

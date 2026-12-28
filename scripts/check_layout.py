@@ -386,6 +386,49 @@ def main():
                 % (call, text, width, y, height, radius, available)
             )
 
+    # ------------------------------------------------------ life-support names
+    # renderLifeSupport() draws its name from runtime values, so the loop above
+    # skips it. It picks one of four layouts by measuring, and the glass once
+    # read "Screen.." because no layout was tried before the cut. So each
+    # built-in name is measured here against the rows and budgets in Theme.h,
+    # and must land in one of the two TITLE layouts - never on body text and
+    # never trimmed. The budgets themselves are re-derived from the rows, so a
+    # row that moves without its budget is caught too.
+    theme = open(SKETCH + "/Theme.h", encoding="utf-8").read()
+    core = open(SKETCH + "/CoreLogic.h", encoding="utf-8").read()
+
+    def theme_int(name):
+        match = re.search(r"constexpr int16_t " + name + r" = (\d+);", theme)
+        if not match:
+            problems.append("Theme.h has no %s" % name)
+            return 0
+        return int(match.group(1))
+
+    name_y, row1, row2, box = (theme_int(n) for n in (
+        "LIFE_NAME_Y", "LIFE_ROW_1_Y", "LIFE_ROW_2_Y", "LIFE_TITLE_BOX"))
+    one_row = safe_width(name_y, box, 112)
+    two_row = safe_width(row2, box, 112)
+    title = ROLE_FONT["Text::Title"]
+    body = re.search(r"lifeSupportName\(LifeSupportKind kind\) \{(.*?)\n\}",
+                     core, re.S)
+    names = QUOTED.findall(body.group(1)) if body else []
+    names = [n for n in names if n]
+    if len(names) < 3:
+        problems.append("could not read the built-in life-support names")
+    for name in names:
+        checked += 1
+        if advance_width(name, title) <= one_row:
+            continue
+        words = name.split(" ")
+        fits = any(
+            advance_width(" ".join(words[:i]), title) <= two_row
+            and advance_width(" ".join(words[i:]), title) <= two_row
+            for i in range(1, len(words)))
+        if not fits:
+            problems.append(
+                "life-support name %r fits neither one title row (%d px) nor "
+                "two (%d px each)" % (name, one_row, two_row))
+
     print("checked %d drawn elements (%d dynamic calls skipped)" % (checked, skipped))
     for problem in problems:
         print("  FAIL:", problem)

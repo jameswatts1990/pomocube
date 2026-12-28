@@ -30,7 +30,7 @@ goes to the cloud.
   and rest your eyes, counted in minutes worked rather than wall-clock time.
 - **Extras**: a browser extension that blocks distracting sites while you
   focus, a webhook, and a control link for phone shortcuts.
-- **Help built in.** The **?** page in the web app draws every face, gesture
+- **Help built in.** The **Help** page in the web app draws every face, gesture
   and screen, using your own side names and colours.
 
 <p align="center">
@@ -95,7 +95,7 @@ The wizard takes a few minutes:
 ### 4. Start focusing
 
 Rest the cube on the side you want to work on. After a few seconds the timer
-starts. Before your first session, it is worth a minute on the **?** page in
+starts. Before your first session, it is worth a minute on the **Help** page in
 the web app.
 
 ## Using the cube
@@ -144,14 +144,14 @@ When a Pomodoro ends, the screen pulses and waits. Choose **Start break** or
 Open `http://pomocube.local/` (or the IP address shown under **Wi-Fi status** in
 the cube's menu) on any device on the same network.
 
-- **Dashboard**: what's running, today's figures, targets and charts.
+- **Today**: what's running, today's figures, targets and charts.
 - **History**: past sessions, CSV and JSON export, import and delete.
 - **Sides**: names, colours, timer lengths, targets and calibration.
 - **Settings**: screen and battery, how the cube reads the desk, focus habits
   and reminders.
 - **Device**: Wi-Fi, a second network, battery, memory, signed-in browsers,
   PIN, and the links for the focus extension and automation.
-- **?**: the illustrated guide.
+- **Help**: the illustrated guide and answers to common questions.
 
 It works on a phone too, and can be added to the home screen.
 

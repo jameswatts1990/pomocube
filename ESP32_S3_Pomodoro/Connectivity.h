@@ -439,6 +439,7 @@ class Connectivity {
   void signOutEveryBrowser();
   void handleLive();
   void handleFocusJson();
+  void handleFocus();
   void handleNetworkCheck();
   void beginWifiTrial();
   void updateWifiTrial(uint32_t now);

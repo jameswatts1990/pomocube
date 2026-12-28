@@ -616,6 +616,20 @@ firm swipe does not trip the movement test and pause the timer.
 *If not.* Note how many of how many were recognised, which was mistaken for
 which, and whether the timer went to moving or paused.
 
+### 4.5a The menu over a moving cube, and reminder length
+
+*Do.* Open the menu over a running timer, pick the cube up and set it down on
+the same side, then close the menu. Separately, raise each life-support
+reminder.
+
+*Expect.* The menu stays while the cube moves, the timer reads paused behind
+it, and closing the menu on the same side resumes it. Each reminder stands
+about ten seconds, and *Screen break* and *Hydration break* draw on two rows,
+uncut, clear of the icon.
+
+*If not.* Note whether the menu closed, whether the timer resumed, and which
+reminder was cut or overlapped its icon.
+
 ### 4.6 The dashboard updates in place
 
 *Do.* Scroll down the dashboard, then pause a timer on the cube; later, let a
@@ -629,7 +643,7 @@ reloading, and the scroll position is kept.
 ### 4.7 Week-long impressions
 
 Not pass-or-fail; note them in the template when you have them. A life-support
-notice on the real glass (does a 2.4 s pulse read as a flash, is the arrival
+notice on the real glass (does the ten-second notice read as a flash, is the arrival
 welcome). Which way the glass faces on each side, and whether a colleague
 could read it (item 19).
 
