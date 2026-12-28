@@ -731,7 +731,21 @@ as for anyone who finds starting hard every day.
   and `not-ready` (setup or calibration is on the glass); `moving` covers a
   cube in the hand or in a bag. It works from the clock and from the finished
   screens, opening a session if none is open. The break side is chosen on the
-  glass. The clock glance and a
+  glass.
+- **Totals for a status bar: `summary.json`.** `GET /summary.json?token=…`
+  with the read-only focus token (the one in the focus link) answers with
+  today's and this week's focused time, each side's share of both, and your
+  streak:
+  `{"valid":true,"todaySeconds":5400,"todayMinutes":90,"weekSeconds":18000,
+  "weekMinutes":300,"weekStart":"monday","streakDays":4,"focusDaysLast7":5,
+  "sides":[{"side":1,"name":"Writing","enabled":true,"todaySeconds":3600,
+  "weekSeconds":12000,"dailyTargetMinutes":120},…]}`. The figures are tracked
+  work only, as on the glass: breaks, pauses and movement are not in them, an
+  excluded timer is not counted and a trimmed one counts to its new end. A
+  timer across midnight gives each day its own minutes, and the week starts on
+  the day set in Settings. Without a clock there is no today, so `valid` is
+  `false` and the figures are 0. It carries no history rows, notes or times of
+  day; those stay behind the PIN. The clock glance and a
   reminder do not refuse a command: they are put away, as picking the cube up
   would. A refused command is never kept for later, and one that the glass
   stops being able to carry out in the instant before it is applied is

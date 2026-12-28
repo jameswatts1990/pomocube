@@ -1104,6 +1104,11 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   once, with no provisional wait: the cube has not moved and the command is
   the decision, as with five more minutes. The break side is not offered,
   because a break is chosen from presets on the glass.
+- **`summary.json`**, behind the read-only focus token: today's tracked work,
+  this week's from the owner's week start, each side's share of both, the
+  streak and the days with focus in the last seven. It comes out of the one
+  pass the standby glass reads, amendments applied, and says no more than the
+  dashboard's tiles: no rows, notes or times of day.
 - Offer a way to sign out of a browser session.
 - Store Wi-Fi credentials and settings safely using ESP32 Preferences/NVS.
 - Do not implement browser-based firmware updates in this MVP.

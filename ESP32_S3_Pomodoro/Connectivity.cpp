@@ -7296,8 +7296,10 @@ void Connectivity::handleHelp() {
   faq("", "Can other things react to the cube?");
   tail += "Yes. A webhook hears each change of phase, and a control token lets a "
           "shortcut start, pause, resume or end. Both are on <a "
-          "href='/status#automation'>Device</a>. For blocking distractions, see "
-          "the <a href='/focus'>focus link</a>.";
+          "href='/status#automation'>Device</a>. The <a href='/focus'>focus "
+          "link</a> blocks distractions, and its token also reads your totals "
+          "from <b>summary.json</b> - today, this week, each side and your "
+          "streak - for a status bar or a Home Assistant sensor.";
   faqEnd();
   // A01: the one remote verb with conditions an owner cannot guess, said where
   // they will look when a shortcut is refused.
@@ -8742,6 +8744,68 @@ void Connectivity::handleFocusJson() {
   server_.send(200, "application/json", focusJson());
 }
 
+// Totals for a status bar, a Home Assistant sensor or a script (A05): today's
+// tracked work, this week's from the owner's week start, each side's share of
+// both, and the streak. Behind the read-only focus token, because it says no
+// more than the dashboard's tiles and changes nothing; the history itself -
+// rows, notes, times of day - stays behind the PIN.
+//
+// Every figure comes out of focusSummary(), the pass the standby glass reads:
+// amendments applied, so an excluded timer is in none of them and a trimmed
+// one counts to its new end, and each timer's minutes shared across the local
+// days they fell on. Without a clock there is no today, so the figures are
+// zero and valid says why, rather than counting from 1970.
+void Connectivity::handleSummaryJson() {
+  server_.sendHeader("Cache-Control", "no-store");
+  const DeviceConfig& c = config_->data();
+  if (!focusTokenEquals(server_.arg("token").c_str(), c.focusToken)) {
+    server_.send(401, "application/json", "{\"error\":\"bad token\"}");
+    return;
+  }
+  config_->markFocusLinkUsed();
+  const uint8_t weekStart = timeLocale().weekStart;
+  const HistoryStore::FocusSummary summary =
+      history_->focusSummary(epochNow(), weekStart);
+  String json;
+  json.reserve(640);
+  json += "{\"valid\":";
+  json += summary.valid ? "true" : "false";
+  json += ",\"todaySeconds\":";
+  json += summary.todaySeconds;
+  json += ",\"todayMinutes\":";
+  json += summary.todaySeconds / 60;
+  json += ",\"weekSeconds\":";
+  json += summary.weekSeconds;
+  json += ",\"weekMinutes\":";
+  json += summary.weekSeconds / 60;
+  json += ",\"weekStart\":\"";
+  json += weekStart == WEEK_START_SUNDAY ? "sunday" : "monday";
+  json += "\",\"streakDays\":";
+  json += summary.streakDays;
+  json += ",\"focusDaysLast7\":";
+  json += summary.weekDays;
+  json += ",\"sides\":[";
+  for (uint8_t side = 1; side <= 4; ++side) {
+    const ActivityConfig& activity = c.activities[side - 1];
+    if (side > 1) json += ',';
+    json += "{\"side\":";
+    json += side;
+    json += ",\"name\":\"";
+    json += jsonEscape(activity.name);
+    json += "\",\"enabled\":";
+    json += activity.enabled ? "true" : "false";
+    json += ",\"todaySeconds\":";
+    json += summary.sides.today[side - 1];
+    json += ",\"weekSeconds\":";
+    json += summary.sides.week[side - 1];
+    json += ",\"dailyTargetMinutes\":";
+    json += activity.dailyTargetMinutes;
+    json += '}';
+  }
+  json += "]}";
+  server_.send(200, "application/json", json);
+}
+
 // ---------------------------------------------------------------------------
 // The focus link page
 // ---------------------------------------------------------------------------
@@ -8758,7 +8822,7 @@ void Connectivity::handleFocus() {
   const DeviceConfig& c = config_->data();
   const String token = htmlEscape(c.focusToken);
   String body;
-  body.reserve(1900);
+  body.reserve(2300);
   body += "<main><div class='page-intro'>"
           "<h1>Quiet the distractions.</h1><p class='lede'>While a work timer "
           "runs, your computer and phone hold back distracting sites and "
@@ -8791,8 +8855,13 @@ void Connectivity::handleFocus() {
     body += token;
     body += "</b> instead. It can change if your router gives the cube a new address.</p>";
   }
-  body += "<p class='muted'>The link shows only whether you are working, and "
-          "on what. Keep it private. Regenerating the PIN and setup password on "
+  body += "<p class='muted'>The same token also reads your totals: put "
+          "<b>summary.json</b> in place of focus.json for today's and this "
+          "week's focused minutes, each side's share and your streak, for a "
+          "status bar or a Home Assistant sensor.</p>"
+          "<p class='muted'>The link shows whether you are working, on what, "
+          "and those totals - never your history itself. Keep it private. "
+          "Regenerating the PIN and setup password on "
           "<a href='/status#security'>Device</a> replaces it.</p></section>";
   // <main> stays open: the flash half carries on inside it and closes it.
   sendFlashTailPage(200, "Focus link", body, FOCUS_GUIDE_HTML);
@@ -8917,6 +8986,7 @@ void Connectivity::configureRoutes() {
   server_.on("/logout", HTTP_POST, [this]() { handleLogout(); });
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });
   server_.on("/focus.json", HTTP_GET, [this]() { handleFocusJson(); });
+  server_.on("/summary.json", HTTP_GET, [this]() { handleSummaryJson(); });
   server_.on("/focus", HTTP_GET, [this]() { handleFocus(); });
   server_.on("/focus/browser.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_BROWSER); });
   server_.on("/focus/ios-prompt.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_IOS_PROMPT); });

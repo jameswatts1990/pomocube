@@ -17,6 +17,10 @@ class HistoryStore {
     // count towards, and a figure guessed from an unsynced clock would be worse
     // than no figure at all.
     bool valid = false;
+    // What summary.json adds (A05), from the same pass. Tracked work only,
+    // amendments applied; the week starts on the owner's week start.
+    uint32_t weekSeconds = 0;
+    SideWorkTally sides;
   };
 
   // How much of the history partition is gone, and whether the store has begun
@@ -353,7 +357,10 @@ class HistoryStore {
   // rings - and since the store became a sequence of segments, four times the
   // file opens as well.
   void secondsForSidesSince(time_t since, uint32_t out[4]) const;
-  FocusSummary focusSummary(time_t now) const;
+  // weekStart is WEEK_START_MONDAY or WEEK_START_SUNDAY, for the week figures
+  // summary.json reads; the glass reads only today, the streak and weekDays,
+  // which do not depend on it.
+  FocusSummary focusSummary(time_t now, uint8_t weekStart = WEEK_START_MONDAY) const;
   // The CSV. workOnly drops session and break rows, which is the file an
   // invoice is built from: one row per stretch of work, one column to sum.
   // Amendments are applied: an excluded timer has no row, a trimmed one has

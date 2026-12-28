@@ -1633,7 +1633,8 @@ void HistoryStore::secondsForSidesSince(time_t since, uint32_t out[4]) const {
 // Only work records count. Parent session records carry wall time with pauses
 // and idle inside it, and breaks are recovery, not focus: counting either here
 // would put time on the glass that was never tracked against an activity.
-HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now) const {
+HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now,
+                                                     uint8_t weekStart) const {
   FocusSummary summary;
   if (now <= 0) return summary;
 
@@ -1641,6 +1642,8 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now) const {
   localtime_r(&now, &local);
   const int32_t today =
       civilDayNumber(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+  const uint8_t weekBack =
+      daysIntoWeek(static_cast<uint8_t>(local.tm_wday), weekStart);
 
   // Indexed by days before today. Seconds rather than a "did anything happen"
   // flag, because the streak has a per-day floor to clear.
@@ -1661,6 +1664,7 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now) const {
     if (start <= 0) return true;
     const uint32_t duration = record.duration;
     if (duration == 0) return true;
+    const int64_t side = jsonIntField(line, "side");
     forEachLocalDayShare(localStartOf(line, start), duration,
                          [&](int32_t day, uint32_t seconds) {
                            const int32_t back = today - day;
@@ -1669,10 +1673,12 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now) const {
                              return;
                            }
                            daySeconds[back] += seconds;
+                           tallySideWork(summary.sides, side, back, weekBack, seconds);
                          });
     return true;
   });
 
+  summary.weekSeconds = weekSecondsFromDays(daySeconds, STREAK_WINDOW_DAYS, weekBack);
   summary.todaySeconds = daySeconds[0];
   summary.streakDays = streakLength(daySeconds, STREAK_WINDOW_DAYS);
   summary.weekDays = daysWithFocus(daySeconds, STREAK_WINDOW_DAYS);

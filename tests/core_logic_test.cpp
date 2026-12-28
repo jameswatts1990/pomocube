@@ -436,6 +436,30 @@ int main() {
     assert(daysWithFocus(full, STREAK_WINDOW_DAYS) == STREAK_WEEK_DAYS);
   }
 
+  // summary.json's per-side and week figures (A05) share the streak's days.
+  {
+    SideWorkTally tally;
+    // A Wednesday on a Monday week: two days before today are this week.
+    const uint8_t weekBack = daysIntoWeek(3, WEEK_START_MONDAY);
+    assert(weekBack == 2);
+    tallySideWork(tally, 1, 0, weekBack, 600);   // today, side 1
+    tallySideWork(tally, 1, 2, weekBack, 300);   // Monday, side 1
+    tallySideWork(tally, 2, 3, weekBack, 900);   // last Sunday: not this week
+    tallySideWork(tally, 5, 0, weekBack, 120);   // the break side carries none
+    tallySideWork(tally, 0, 0, weekBack, 120);
+    tallySideWork(tally, 3, -1, weekBack, 120);  // tomorrow: a clock set back
+    assert(tally.today[0] == 600 && tally.week[0] == 900);
+    assert(tally.today[1] == 0 && tally.week[1] == 0);
+    assert(tally.today[2] == 0 && tally.week[2] == 0);
+    const uint32_t days[5] = {600, 0, 300, 900, 50};
+    assert(weekSecondsFromDays(days, 5, weekBack) == 900);
+    // On a Sunday week the same Sunday opens it.
+    assert(weekSecondsFromDays(days, 5, daysIntoWeek(3, WEEK_START_SUNDAY)) == 1800);
+    // The first day of the week is today alone.
+    assert(weekSecondsFromDays(days, 5, 0) == 600);
+    assert(weekSecondsFromDays(nullptr, 5, 3) == 0);
+  }
+
   {
     // The digits on the timer face, which the cube and the dashboard both draw
     // and which the dashboard's script re-implements in JavaScript to step its

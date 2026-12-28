@@ -496,6 +496,7 @@ class Connectivity {
   void signOutEveryBrowser();
   void handleLive();
   void handleFocusJson();
+  void handleSummaryJson();
   void handleFocus();
   // The focus guide's figures. Unauthenticated, like the icon: fixed drawings
   // with no owner data in them.

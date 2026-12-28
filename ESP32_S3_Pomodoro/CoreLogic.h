@@ -1885,6 +1885,37 @@ constexpr uint16_t streakLength(const uint32_t* daySeconds, uint16_t count,
   return days;
 }
 
+// summary.json's per-side figures (A05), tallied inside focusSummary()'s own
+// day-share callback so they come out of the pass that makes the streak and
+// the glass's "today": one fold, one set of day boundaries, and a side's
+// minutes can never disagree with the day they are part of. back is days
+// before today, as in daySeconds; weekBack is how many days of this week have
+// gone before today (daysIntoWeek()), so the week reaches back to its own
+// first day, Monday or Sunday as the owner chose. Sides outside 1-4 carry no
+// activity and are not tallied.
+struct SideWorkTally {
+  uint32_t today[4] = {0, 0, 0, 0};
+  uint32_t week[4] = {0, 0, 0, 0};
+};
+
+inline void tallySideWork(SideWorkTally& tally, int64_t side, int32_t back,
+                          uint8_t weekBack, uint32_t seconds) {
+  if (side < 1 || side > 4 || back < 0) return;
+  const uint8_t i = static_cast<uint8_t>(side - 1);
+  if (back == 0) tally.today[i] += seconds;
+  if (back <= static_cast<int32_t>(weekBack)) tally.week[i] += seconds;
+}
+
+// This week's tracked work from the same day array: today and the weekBack
+// days before it.
+inline uint32_t weekSecondsFromDays(const uint32_t* daySeconds, uint16_t count,
+                                    uint8_t weekBack) {
+  if (daySeconds == nullptr) return 0;
+  uint64_t total = 0;
+  for (uint16_t i = 0; i < count && i <= weekBack; ++i) total += daySeconds[i];
+  return total > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(total);
+}
+
 // Room for the widest line either helper below can produce.
 constexpr size_t STAT_TEXT_SIZE = 28;
 
