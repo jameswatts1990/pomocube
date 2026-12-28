@@ -672,8 +672,8 @@ seconds) is not what the screen break explains.
 4. **Screen break does not teach 20-20-20.**
    - Folded into **A23**'s docs pass: the screen-break notice keeps its icon;
      Help and the guide say "look at something about six metres away for twenty
-     seconds", and the default display time of 10 s becomes 20 s for that
-     reminder only.
+     seconds". The default display time stays 10 s; Help recommends 20 s for
+     the screen break (see `RELEASE_BATCH_PLAN.md`, Sense check).
 5. **Reminders and a dimmed glass.**
    - Covered by the existing rule (reminders take the glass at full
      brightness). No action - noted because she checked and it was right.

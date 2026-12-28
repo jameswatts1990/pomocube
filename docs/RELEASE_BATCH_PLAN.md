@@ -21,6 +21,8 @@ The owner answered B0. These override the defaults written in the batches below.
 | Enclosure | **Point to a source**; no files published | H2 shrinks to README and USER_GUIDE text: where to get one, the cell (A46), cost (A44) and a short mounting and calibration note in place of A57's build guide |
 | Bench work | **Owner has a board and a meter** | H1: a subsession writes protocols and templates; the owner runs them |
 | Release version | **1.0.0** (from 0.15.0): the public launch | Only B15 changes the version. Settings schema 19, history record 5, focus lock 0.5.0 |
+| Installer publishing | **Release tags only** until 1.0.0 | `web-flasher.yml` runs on `v*` tags and by hand, not on every push to main, so batches can merge to main without reaching owners. Schema 19 can still be amended before the tag, because no public build carries it |
+| Deep sleep default | **On by default if H1's touch-wake run passes** (fifty clean cycles in the enclosure) | G1 changes the first-boot default for new cubes; existing cubes keep their setting. If the run fails, it stays off and the docs say why |
 
 Each batch that owns a decision rewrites the matching paragraph of
 `PRODUCT_GUIDELINES.md` in its own pull request, so B0 no longer blocks
@@ -36,8 +38,49 @@ text, and the extension half of B8 (A18).
 **Wait for B4 merged:** B11.
 **Wait for B7 and B8 firmware merged (and ideally B6):** B12.
 **Wait for B7 and B11 merged:** B13.
-**Wait for the owner's bench results:** the second half of B14.
+**Wait for the owner's bench results:** G1, then the second half of B14.
 **Wait for everything:** B15.
+
+## Sense check (28 December 2026)
+
+Every action was traced to a card. Actions A21 (overtime opt-in), A58 (local
+firmware upload), the reminder log and the Gestures menu entry are out of
+this release by decision. Every other action has an owner. The check found
+four things that would otherwise have been left half done:
+
+| Gap | Fix |
+| --- | --- |
+| Nobody recorded the owner's bench results, yet B14's docs, B12's screen-choice wording (A53), the README hours (A45) and the deep-sleep default all read them | New card **G1 - Record bench results**, waiting on the owner's runs |
+| B3 stores a *travel quiet* setting and B14 consults it, but no batch gave it a control | B15's audit adds it under Settings → Screen and battery if B14 did not |
+| A schema-19 field could land with no control, or a control with nothing reading it, if a batch stops short | B15 audits every schema-19 field: stored, validated, consulted, on a page, on Help |
+| Every merge to main republished the installer | Installer publishing moved to release tags (above) |
+
+The screen break keeps its 10-second default; Help recommends 20 seconds for
+the 20-20-20 rule. `RELEASE_REVIEW_PLAN.md` said the default would move; this
+plan supersedes it, because a new default for one reminder is a behaviour
+change nobody asked for.
+
+## What the owner still has to do
+
+1. **Merge this branch into main** before starting the cards. It carries the
+   plan and the installer-publishing change.
+2. **Answer H2's three questions** when it asks: where to get the cube body,
+   which cell, rough prices.
+3. **Answer H1's set-up questions, run the protocols and report the results.**
+   Battery runtime per mode, current per row, the hidden-tab cost, fifty
+   touch-wake cycles, the dimmed-timer legibility check. G1 then records them.
+4. **Review and merge each pull request**, and start each waiting card when
+   what it waits for is merged (the order is below).
+5. **Run the screenshot script against your own cube**
+   (`scripts/capture_screenshots.py`, from B1). Cloud sessions cannot reach a
+   cube on your network, so B1 and B15 can only regenerate the images if you
+   run it or give them a reachable cube.
+6. **Run the board-only checks** each batch adds to `HARDWARE_TEST_PLAN.md`:
+   the schema-18 upgrade, Wi-Fi with real networks, the import round trip,
+   touch after the layout changes, the setup wizard on a phone, and the final
+   two-board pass B15 lists.
+7. **Tag `v1.0.0`** on main once B15 merges. That runs `release.yml` (the
+   images) and `web-flasher.yml` (the public installer).
 
 ## The shape of it
 

@@ -73,7 +73,7 @@ this repository's GitHub Pages site:
 
 The source is at `https://github.com/jameswatts1990/pomocube`. The installer
 goes live once the repository's Pages source is set to **GitHub Actions** and
-the workflow has run on `main`; the run page shows the same address as the
+the workflow has run for a `v*` tag (or by hand); the run page shows the same address as the
 `github-pages` environment URL.
 
 Open it in desktop Chrome or Edge, connect the cube with a USB-C cable that
@@ -604,9 +604,11 @@ esptool at 0x0 (it replaces everything), and `-app.bin`, for an update at
 installer part could reach a data partition. GitHub Pages must be configured to use **GitHub
 Actions** before the installer is published.
 
-`web-flasher.yml` publishes on a push to `main` or to `master`, so a repository
-created locally and one created on GitHub both publish without being renamed
-first. It runs `release_metadata_test.py` before the build rather than after:
+`web-flasher.yml` publishes when a `v*` release tag is pushed, or when it is run
+by hand from the Actions tab. It used to publish on every push to `main`, which
+put each merged batch of a release in front of owners before the release was
+finished, under the previous version number.
+It runs `release_metadata_test.py` before the build rather than after:
 the installer page states a firmware version and asks for the image by name, and
 a page that has drifted from either would deploy successfully and then fail in
 the owner's browser. The installer is deliberately one self-contained file — the
