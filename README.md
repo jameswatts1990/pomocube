@@ -19,15 +19,18 @@ goes to the cloud.
 - **Only tracked time counts.** Pauses, time in your hand and idle time are
   never added to an activity.
 - **A round, glanceable display** that keeps text upright on every face, with
-  a progress ring, a clock you can check without stopping the timer, and a
-  light or dark look.
+  a progress ring, a clock you can check without stopping the timer, a
+  12- or 24-hour clock, larger text if you want it, and a light or dark look.
 - **A local dashboard** at `http://pomocube.local/`: what the cube is doing now,
   today's focus time and streak, daily targets, and weekly and monthly charts.
 - **History you own.** Sessions are stored on the cube, survive power cuts, and
   export as CSV (one ready for a spreadsheet or timesheet) or JSON, which a new
-  cube can import.
+  cube can import. Exclude or trim a timer that should not count, and add a
+  note to a session.
 - **Life support breaks** (optional): gentle reminders to stretch, drink water
-  and rest your eyes, counted in minutes worked rather than wall-clock time.
+  and rest your eyes, counted in minutes worked rather than wall-clock time,
+  with quiet hours when a finish waits silently.
+- **Up to four Wi-Fi networks**, for home, the office and anywhere between.
 - **Extras**: a browser extension that blocks distracting sites while you
   focus, a webhook, and a control link for phone shortcuts.
 - **Help built in.** The **Help** page in the web app draws every face, gesture

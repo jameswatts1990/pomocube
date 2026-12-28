@@ -1,9 +1,12 @@
-# Pomocube hardware test plan (firmware 0.13.0)
+# Pomocube hardware test plan (firmware 1.0.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 0.13.0. It gathers everything the second user-journey
-review (batches A to J) left for a board and the old README's
-"Hardware-dependent checks still required", with the duplicates merged. Nothing in it has been run on a board yet.
+through after flashing 1.0.0. It began as everything the second user-journey
+review (batches A to J, firmware 0.13.0) left for a board and the old README's
+"Hardware-dependent checks still required", with the duplicates merged, and
+the 1.0.0 release batches added their steps to it. On the owner's board, touch
+wake (5.7), the dimmed timer's legibility at 30 and the side-3 mounting have
+been confirmed; everything else is still to run.
 
 The order is by risk. Part 1 is the owner's data, part 2 is anything that
 could lock the owner out, part 3 is timing, power and the network, part 4 is

@@ -41,9 +41,14 @@ core_tests() {
     echo "No host C++ compiler found (g++ or clang++). Set CXX to point at one."
     return 1
   fi
-  local out
-  out="$(mktemp -d)/core_logic_test"
-  "$CXX" -std=c++17 -Wall -Wextra -Werror tests/core_logic_test.cpp -o "$out" && "$out"
+  local dir
+  dir="$(mktemp -d)"
+  # Both host suites, as run-tests.ps1 and CI run them: the history-amendment
+  # test is the one that proves exclude, trim and note survive an import.
+  "$CXX" -std=c++17 -Wall -Wextra -Werror tests/core_logic_test.cpp -o "$dir/core_logic_test" &&
+    "$dir/core_logic_test" &&
+    "$CXX" -std=c++17 -Wall -Wextra -Werror tests/history_amendment_test.cpp -o "$dir/history_amendment_test" &&
+    "$dir/history_amendment_test"
 }
 
 # CLAUDE.md names the 24 pt header; CI checks every generated face, and so
