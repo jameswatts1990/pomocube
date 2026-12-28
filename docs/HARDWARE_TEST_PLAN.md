@@ -235,9 +235,8 @@ History is amendable from this firmware on: an exclusion, trim or note is a
 line that names its record by place, so a restore has to put every line back
 at the offset it had. The host tests prove the rule on an in-memory store; this
 is the same round trip on LittleFS, where the importer closes and reopens the
-segment it is writing to read a target back. There is no page that makes an
-amendment until the history editing batch, so this checks the places
-themselves.
+segment it is writing to read a target back. This checks the places
+themselves; 1.7a repeats it with corrections made from the history page.
 
 *Do.* On a cube with a few weeks of history, so the store has sealed at least
 one segment (the export below shows it: more than one marker), note the dashboard's
@@ -256,6 +255,42 @@ parsing per line and one extra pass the first time after a restart.
 
 *If not.* Keep both exports and note the outcome message, and which figure
 differs.
+
+### 1.7a Corrections made on History survive an export and import (B11)
+
+The same round trip, with real corrections made from the page. This is the
+case the history editing batch has to pass on a board before it is merged.
+
+*Do.* On the same cube, open **History** and, in sessions that sit in
+different segments (an old one and one from today):
+
+1. **Exclude** a work timer. Check the notice at the top says it was
+   excluded, the card came back open, the row is struck through and marked
+   *excluded*, and the card's Work figure dropped by its minutes.
+2. **Trim end** on another timer, to a time ten minutes before its recorded
+   end. Check the notice names the new end in your clock format and the row
+   reads *trimmed*, ten minutes shorter.
+3. Exclude a third timer, then **Restore** it. Check it counts again.
+4. **Add note** on a session, with an accent, an apostrophe and a `<b>` in
+   it. Check the note shows on the closed card exactly as typed, with no bold.
+5. Try **Trim end** with a time after the recorded end: the notice says nothing
+   was changed and why. Reload a history tab opened before step 1 and submit an
+   old row from it: the notice says the record is not where the page saw it.
+
+Note the dashboard, the History table, the standby total and the work-only
+CSV's `SUM(duration_hours)`. Export the JSON, delete the history, import the
+file and restart the cube.
+
+*Expect.* The import outcome counts every record and every correction, with
+none unmatched. The excluded timer is still struck through with **Restore**,
+the trimmed one still reads *trimmed* at its new length, the restored one
+counts, and the note reads as typed. Every figure noted above is unchanged,
+and the CSV's `amended` and `notes` columns read as they did before the
+round trip. **Restore** on the imported excluded timer brings it back, which
+shows the correction still names its record on the new segments.
+
+*If not.* Keep both exports, the CSV from before and after, and the outcome
+message.
 
 ---
 

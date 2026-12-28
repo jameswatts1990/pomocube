@@ -427,6 +427,19 @@ class Connectivity {
   // form.
   String lastExportText() const;
   void handleDeleteHistory();
+  // History editing (B11). Each appends one amendment through HistoryStore -
+  // the record itself is never touched - and answers with a 303 back to the
+  // history page, carrying a code that says what was done and the session to
+  // reopen, so the outcome and the row it changed arrive together.
+  void handleHistoryExclude();
+  void handleHistoryRestore();
+  void handleHistoryTrim();
+  void handleHistoryNote();
+  // The place a form names, read from its p field. False for anything that is
+  // not a well-formed token.
+  bool amendPlace(HistoryStore::Place& place);
+  void amendRedirect(const char* code, const HistoryStore::Place& place,
+                     HistoryStore::AmendResult result, const char* extra = nullptr);
   // The help page. Every figure on it is built from the constants the firmware
   // draws with - the swipe bands from SWIPE_BAND_ROWS, the face from the FACE_*
   // geometry, the screens from the pill rectangles and text rows the render
@@ -578,6 +591,9 @@ class Connectivity {
   static String colourHex(uint16_t colour);
   static String htmlEscape(const String& text);
   static String historyNotice(const String& code);
+  // What an amendment did, in words, or what stopped it. ok says which, so
+  // the page can set it as a status rather than an alert.
+  String amendNotice(const String& code, const String& at, bool& ok) const;
   // The two halves of an import. The upload handler is called once per chunk of
   // the file and runs BEFORE the completion handler, so authentication and the
   // decision to accept the import both have to be made in it - by the time the

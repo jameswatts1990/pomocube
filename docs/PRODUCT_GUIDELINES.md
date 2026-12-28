@@ -1248,6 +1248,19 @@ as their own lines with their checksums, and an import reproduces them byte for
 byte; it refuses an amendment whose target is not in the file, and says how
 many it refused. Records written before version 5 read exactly as they did.
 
+Amendments are made on the history page and nowhere else. Each timer row there
+carries **Exclude** and, for a timer with a recorded start and end, **Trim
+end** with the new end as a time of day, read on the clock the timer was
+written under and on the first day after its start that has that time. An
+excluded timer stays in the list, struck through, with **Restore**; a trimmed
+one offers **Restore end**. Each session card carries **Add note**. Every form
+posts to its own signed-in route, which checks the place and the checksum the
+page was showing before it appends anything, and answers on the history page
+with what it did and the session's card open. A place that no longer holds
+that line is refused, never applied to the line that is there now. The
+dashboard's list of today's sessions shows the amended figures but offers no
+amendments, and leaves an excluded timer out.
+
 Protect records from corruption during resets or power loss. Avoid rewriting the
 complete history file for every timer tick, and do not rewrite it on every boot
 either: with no age limit the file is the largest write the device makes, and a

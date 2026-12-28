@@ -1151,6 +1151,67 @@ int main() {
     assert(dayTen == 1);
   }
 
+  // ---- The page's place token (B11) ----------------------------------------
+  {
+    char token[40];
+    assert(historyPlaceToken(3, 1024, 0x00ab12cdUL, token, sizeof(token)) > 0);
+    assert(strcmp(token, "3.1024.00ab12cd") == 0);
+    uint16_t seg = 0;
+    uint32_t off = 0, crc = 0;
+    assert(parseHistoryPlaceToken(token, seg, off, crc));
+    assert(seg == 3 && off == 1024 && crc == 0x00ab12cdUL);
+    assert(historyPlaceToken(65535, UINT32_MAX, UINT32_MAX, token, sizeof(token)) > 0);
+    assert(parseHistoryPlaceToken(token, seg, off, crc));
+    assert(seg == 65535 && off == UINT32_MAX && crc == UINT32_MAX);
+    // Too small a buffer is no token rather than half of one.
+    char tiny[6];
+    assert(historyPlaceToken(3, 1024, 1, tiny, sizeof(tiny)) == 0 && tiny[0] == '\0');
+    // Hostile or mangled tokens name nothing.
+    const char* refused[] = {"", "0.0.00000000", "1.2.0000000", "1.2.000000000",
+                             "1.2.0000000g", "65536.0.00000000", "1.4294967296.00000000",
+                             "-1.2.00000000", "1..00000000", ".2.00000000", "1.2",
+                             "1.2.00000000 ", " 1.2.00000000", "1.2.00000000&x=1",
+                             "1.00000000002.00000000"};
+    for (const char* text : refused) assert(!parseHistoryPlaceToken(text, seg, off, crc));
+    assert(!parseHistoryPlaceToken(nullptr, seg, off, crc));
+  }
+
+  // ---- The clock an owner types into Trim end -------------------------------
+  {
+    uint8_t h = 0, m = 0;
+    assert(parseClockInput("17:05", h, m) && h == 17 && m == 5);
+    assert(parseClockInput("00:00:30", h, m) && h == 0 && m == 0);
+    const char* refused[] = {"", "7:05", "24:00", "12:60", "12:05:60", "12:05pm",
+                             "12-05", "12:05:", "1205"};
+    for (const char* text : refused) assert(!parseClockInput(text, h, m));
+    assert(!parseClockInput(nullptr, h, m));
+
+    // T0 is 08:00 UTC; the timer was written an hour east, so 09:00 local.
+    const int64_t start = T0, end = T0 + 9 * 3600;  // 09:00 to 18:00 local
+    const int64_t localStart = start + 3600;
+    int64_t until = 0;
+    assert(trimUntilFromClock(start, end, localStart, 17, 0, until));
+    assert(until == T0 + 8 * 3600);
+    // The start itself is inside; the recorded end and anything later are not.
+    assert(trimUntilFromClock(start, end, localStart, 9, 0, until) && until == start);
+    assert(!trimUntilFromClock(start, end, localStart, 18, 0, until));
+    assert(!trimUntilFromClock(start, end, localStart, 19, 0, until));
+    // Before the start on its own day means tomorrow, which is past the end.
+    assert(!trimUntilFromClock(start, end, localStart, 8, 59, until));
+    // Left running overnight: 01:30 is the next morning, inside the timer.
+    const int64_t lateStart = T0 + 13 * 3600;  // 22:00 local
+    const int64_t lateEnd = lateStart + 10 * 3600;  // 08:00 local next day
+    assert(trimUntilFromClock(lateStart, lateEnd, lateStart + 3600, 1, 30, until));
+    assert(until == lateStart + 3 * 3600 + 30 * 60);
+    assert(trimAllowed(lateStart, lateEnd, until));
+    // A zone west of UTC reads the same way.
+    const int64_t westLocal = start - 5 * 3600;  // 03:00 local
+    assert(trimUntilFromClock(start, end, westLocal, 4, 0, until) && until == start + 3600);
+    // No date, no trim.
+    assert(!trimUntilFromClock(0, 60, 0, 0, 0, until));
+    assert(!trimUntilFromClock(start, start, localStart, 9, 0, until));
+  }
+
   printf("History amendment tests passed.\n");
   return 0;
 }

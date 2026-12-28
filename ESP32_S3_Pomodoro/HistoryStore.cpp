@@ -915,6 +915,37 @@ HistoryStore::AmendResult HistoryStore::note(const Place& session, const char* t
   return amend(a, session, text ? text : "");
 }
 
+HistoryStore::AmendResult HistoryStore::trimTo(const Place& timer, uint8_t hour,
+                                               uint8_t minute, time_t& until) {
+  // The checksum first: a stale page names a place that now holds some other
+  // line, and that is "not found", not "a time outside the timer".
+  String target;
+  if (!lineMatching(timer, target)) return AmendResult::NotFound;
+  const int64_t start = jsonIntField(target, "start");
+  const int64_t end = jsonIntField(target, "end");
+  int64_t at = 0;
+  if (!trimUntilFromClock(start, end, localStartOf(target, start), hour, minute, at)) {
+    return AmendResult::Refused;
+  }
+  const AmendResult result = trim(timer, static_cast<time_t>(at));
+  if (result == AmendResult::Done) until = static_cast<time_t>(at);
+  return result;
+}
+
+bool HistoryStore::lineMatching(const Place& place, String& line) {
+  if (place.segment == 0 || !lineAt(place.segment, place.offset, line) || !validLine(line)) {
+    return false;
+  }
+  uint32_t crc = 0;
+  return historyLineCrc(line.c_str(), line.length(), crc) && crc == place.crc;
+}
+
+uint32_t HistoryStore::sessionIdAt(const Place& place) const {
+  String line;
+  if (!lineMatching(place, line)) return 0;
+  return static_cast<uint32_t>(jsonIntField(line, "sessionId"));
+}
+
 String HistoryStore::noteFor(uint32_t sessionId) const {
   if (sessionId == 0) return String();
   const SessionNoteRef* ref = amendments().notes.find(sessionId);
@@ -949,7 +980,8 @@ String HistoryStore::escapeHtml(const String& text) {
 // so the rows are accumulated as they stream past and are spent the moment
 // their parent arrives. Nothing is held but the session being assembled.
 String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
-                                  const TimeLocale& locale) const {
+                                  const TimeLocale& locale, bool editable,
+                                  uint32_t openSession) const {
   // A store that will not open is not an empty store. Reporting the fault as
   // "your first session will appear here" told an owner whose history was
   // unreadable that they had simply never recorded anything. The active file is
@@ -983,7 +1015,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
   uint64_t activitySeconds[4] = {0, 0, 0, 0};
   String activityNames[4];
   uint32_t completed = 0, interrupted = 0, openTimers = 0, breakCount = 0;
-  uint32_t extensions = 0, unconfirmedCount = 0;
+  uint32_t extensions = 0, unconfirmedCount = 0, excludedCount = 0;
 
   // A session is capped rather than truncated silently. Twenty rows is already
   // more than a day reads at a glance, and the whole list has to fit in one
@@ -995,7 +1027,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
     currentSessionId = sessionId;
     workSeconds = breakSeconds = 0;
     completed = interrupted = openTimers = breakCount = 0;
-    extensions = unconfirmedCount = 0;
+    extensions = unconfirmedCount = excludedCount = 0;
     rows = "";
     rowCount = 0;
     for (uint8_t i = 0; i < 4; ++i) {
@@ -1004,16 +1036,47 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
     }
   };
 
-  // Amended: an excluded timer is neither a row nor a minute in its card, and
-  // a trimmed one shows what was kept. The amendment lines never reach here.
-  forEachRecord([&](const String& line, const FoldedRecord& record) {
-    const String recordType =
-        record.kind == HistoryRecordKind::Session ? "session" : "activity";
+  // The wall clock a record was written under, as "HH:MM" for a time input,
+  // whose value is 24-hour whatever the page displays.
+  auto clockValue = [](int64_t localSeconds) {
+    const int64_t ofDay = ((localSeconds % 86400) + 86400) % 86400;
+    char text[8];
+    snprintf(text, sizeof(text), "%02u:%02u", static_cast<unsigned>(ofDay / 3600),
+             static_cast<unsigned>((ofDay % 3600) / 60));
+    return String(text);
+  };
+
+  // Amended: a trimmed timer shows what was kept, and the amendment lines
+  // never reach here. An excluded timer is in no minute of its card, but on
+  // the page that can restore it, it stays as a struck-through row with the
+  // Restore button beside it, so a mis-tap costs nothing (B11). Anywhere else
+  // it is simply not there.
+  const AmendmentIndex& index = amendments();
+  walkLines([&](const String& line, const char* text, size_t length, uint16_t segment,
+                uint32_t offset) -> bool {
+    FoldedRecord record;
+    bool excluded = false;
+    if (!foldHistoryLine(text, length, segment, offset, index, record)) {
+      if (!editable || historyRecordKind(text) != HistoryRecordKind::Activity) return true;
+      excluded = true;
+      record = FoldedRecord{};
+      record.segment = segment;
+      record.offset = offset;
+      record.start = jsonFieldInt(text, "start");
+      record.end = jsonFieldInt(text, "end");
+      record.duration = recordSeconds(jsonFieldInt(text, "duration"));
+    }
+    const bool isSession = record.kind == HistoryRecordKind::Session;
     const uint32_t sessionId = static_cast<uint32_t>(jsonIntField(line, "sessionId"));
     const uint64_t duration = record.duration;
     const time_t start = static_cast<time_t>(record.start);
+    uint32_t crc = 0;
+    char place[32] = "";
+    if (editable && historyLineCrc(text, length, crc)) {
+      historyPlaceToken(segment, offset, crc, place, sizeof(place));
+    }
 
-    if (recordType == "activity" && sessionId != 0) {
+    if (!isSession && sessionId != 0) {
       if (currentSessionId != sessionId) resetSession(sessionId);
       const String kind = jsonStringField(line, "kind");
       const String mode = jsonStringField(line, "mode");
@@ -1022,31 +1085,35 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
           jsonStringField(line, "status").c_str());
       const bool isWork = kind == "work";
       const bool unconfirmed = line.indexOf("\"unconfirmed\":true") >= 0;
-      if (unconfirmed) ++unconfirmedCount;
       const int side = static_cast<int>(jsonIntField(line, "side"));
-      if (isWork) {
-        workSeconds += duration;
-        if (side >= 1 && side <= 4) {
-          activitySeconds[side - 1] += duration;
-          activityNames[side - 1] = jsonStringField(line, "name");
-        }
+      if (excluded) {
+        ++excludedCount;
       } else {
-        breakSeconds += duration;
-        ++breakCount;
-      }
-      // Work only. Breaks are written with "mode":"pomodoro" too, because a
-      // break is a countdown like any other, so without this guard a Pomodoro
-      // and the break after it read as two completed Pomodoros.
-      //
-      // An extension is a countdown but not a Pomodoro (D3), so it is named
-      // for what it is rather than tallied as another one.
-      if (isWork && mode == "pomodoro") {
-        if (status == "completed") ++completed;
-        else ++interrupted;
-      } else if (isWork && mode == "extension") {
-        ++extensions;
-      } else if (isWork) {
-        ++openTimers;
+        if (unconfirmed) ++unconfirmedCount;
+        if (isWork) {
+          workSeconds += duration;
+          if (side >= 1 && side <= 4) {
+            activitySeconds[side - 1] += duration;
+            activityNames[side - 1] = jsonStringField(line, "name");
+          }
+        } else {
+          breakSeconds += duration;
+          ++breakCount;
+        }
+        // Work only. Breaks are written with "mode":"pomodoro" too, because a
+        // break is a countdown like any other, so without this guard a
+        // Pomodoro and the break after it read as two completed Pomodoros.
+        //
+        // An extension is a countdown but not a Pomodoro (D3), so it is named
+        // for what it is rather than tallied as another one.
+        if (isWork && mode == "pomodoro") {
+          if (status == "completed") ++completed;
+          else ++interrupted;
+        } else if (isWork && mode == "extension") {
+          ++extensions;
+        } else if (isWork) {
+          ++openTimers;
+        }
       }
 
       if (rowCount < MAX_ROWS) {
@@ -1077,6 +1144,10 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
         // guard closed this one with nobody there to answer "Still on?", so
         // the minutes up to the last sighting are kept but unconfirmed.
         if (unconfirmed) badge += ", not confirmed";
+        // The strike-through is the picture; the word is what a screen reader
+        // and a printout get (DESIGN.md 4a).
+        if (record.trimmed) badge += ", trimmed";
+        if (excluded) badge += ", excluded";
         String when = "&mdash;";
         if (start > 0) {
           struct tm local{};
@@ -1087,18 +1158,70 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
                       buffer, sizeof(buffer));
           when = buffer;
         }
-        rows += "<li class='timer-row'><span class='timer-when'>" + when +
-                "</span><span class='timer-what'>";
+        const String name = escapeHtml(isWork ? jsonStringField(line, "name") : String("Break"));
+        rows += "<li class='timer-row";
+        if (excluded) rows += " is-excluded";
+        rows += "'><span class='timer-when'>";
+        rows += when;
+        rows += "</span><span class='timer-what'>";
         // Side 5 is the break base and carries no activity colour of its own,
         // so a break takes the mint recovery register rather than a side accent.
         if (isWork && side >= 1 && side <= 4) {
-          rows += "<i class='side-dot side-dot-" + String(side) + "' aria-hidden='true'></i>";
+          rows += "<i class='side-dot side-dot-";
+          rows += String(side);
+          rows += "' aria-hidden='true'></i>";
         } else {
           rows += "<i class='side-dot side-dot-break' aria-hidden='true'></i>";
         }
-        rows += escapeHtml(isWork ? jsonStringField(line, "name") : String("Break")) +
-                "</span><span class='timer-badge " + badgeClass + "'>" + badge +
-                "</span><b>" + durationLabel(duration) + "</b></li>";
+        rows += name;
+        rows += "</span><span class='timer-badge ";
+        rows += badgeClass;
+        rows += "'>";
+        rows += badge;
+        rows += "</span><b>";
+        rows += durationLabel(duration);
+        rows += "</b>";
+        if (place[0]) {
+          // One form per row, and the buttons inside it choose the route. The
+          // trim button comes first because Enter in the time field submits
+          // the first button in the form, and Enter after typing a time means
+          // "trim", never "exclude". Each button names its row, since a screen
+          // reader lists twenty of them with nothing else to tell them apart.
+          String label = when;
+          label += " ";
+          label += name;
+          rows += "<form class='timer-amend' method='post' action='/history/";
+          rows += excluded ? "restore" : "exclude";
+          rows += "'><input type='hidden' name='p' value='";
+          rows += place;
+          rows += "'>";
+          if (!excluded && trimAllowed(record.start, jsonFieldInt(text, "end"), record.start)) {
+            const int64_t localEnd = record.end + localStartOf(line, record.start) - record.start;
+            rows += "<label>New end<input type='time' name='until' step='60' value='";
+            rows += clockValue(localEnd);
+            rows += "'></label><button class='secondary' formaction='/history/trim' "
+                    "aria-label='Trim the end of ";
+            rows += label;
+            rows += "'>Trim end</button>";
+          }
+          if (excluded) {
+            rows += "<button class='secondary' aria-label='Restore ";
+            rows += label;
+            rows += "'>Restore</button>";
+          } else {
+            if (record.trimmed) {
+              rows += "<button class='secondary' formaction='/history/restore' "
+                      "aria-label='Restore the recorded end of ";
+              rows += label;
+              rows += "'>Restore end</button>";
+            }
+            rows += "<button class='secondary' aria-label='Exclude ";
+            rows += label;
+            rows += "'>Exclude</button>";
+          }
+          rows += "</form>";
+        }
+        rows += "</li>";
       }
       ++rowCount;
       return true;
@@ -1106,88 +1229,121 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
 
     // Records that close something, and so produce a card.
     if (since > 0 && start < since) {
-      if (recordType == "session") resetSession(0);
+      if (isSession) resetSession(0);
       return true;
     }
 
     String card;
-    if (recordType == "session") {
+    if (isSession) {
       if (currentSessionId != sessionId) resetSession(sessionId);
-      const uint64_t idleSeconds = duration > workSeconds + breakSeconds
-                                       ? duration - workSeconds - breakSeconds
-                                       : 0;
+      const uint64_t counted = workSeconds + breakSeconds;
+      const uint64_t idleSeconds = duration > counted ? duration - counted : 0;
       const String status = jsonStringField(line, "status");
+      const String note = sessionId ? noteFor(sessionId) : String();
       // <details> rather than a scripted toggle: it opens with no JavaScript at
       // all, it is a disclosure to a screen reader without any ARIA of its own,
       // and the browser's own find-in-page can open it to reveal a match.
-      card = "<details class='session-card'><summary><div class='session-head'><div>"
-             "<p class='eyebrow'>" +
-             escapeHtml(localTimeLabel(start, locale)) +
-             "</p><h3>Focus session</h3></div><span class='status-pill'>" +
-             (status == "auto-ended" ? String("Auto-ended") : String("Ended")) +
-             "</span></div><strong class='session-total'>" + durationLabel(duration) +
-             "</strong><span class='metric-note'>Total session time</span>";
-      card += "<div class='session-split'><div><b>Work</b><strong>" + durationLabel(workSeconds) +
-              "</strong></div><div><b>Break</b><strong>" + durationLabel(breakSeconds) +
-              "</strong></div><div><b>Paused / idle</b><strong>" + durationLabel(idleSeconds) +
-              "</strong></div></div>";
+      card = "<details ";
+      // The card an amendment came from arrives open, so the outcome above
+      // and the row it changed are on the same screen (DESIGN.md 16).
+      if (openSession && sessionId == openSession) card += "open ";
+      card += "class='session-card' id='session-";
+      card += String(sessionId);
+      card += "'><summary><div class='session-head'><div><p class='eyebrow'>";
+      card += escapeHtml(localTimeLabel(start, locale));
+      card += "</p><h3>Focus session</h3></div><span class='status-pill'>";
+      card += status == "auto-ended" ? "Auto-ended" : "Ended";
+      card += "</span></div><strong class='session-total'>";
+      card += durationLabel(duration);
+      card += "</strong><span class='metric-note'>Total session time</span>";
+      card += "<div class='session-split'><div><b>Work</b><strong>";
+      card += durationLabel(workSeconds);
+      card += "</strong></div><div><b>Break</b><strong>";
+      card += durationLabel(breakSeconds);
+      card += "</strong></div><div><b>Paused / idle</b><strong>";
+      card += durationLabel(idleSeconds);
+      card += "</strong></div></div>";
       // The shape of the session in one line, and it belongs on the CLOSED
       // card: it is what tells the owner whether opening this one is worth it.
       String shape;
-      if (completed) shape = String(completed) + (completed == 1 ? " Pomodoro" : " Pomodoros");
-      if (interrupted) {
+      auto part = [&](uint32_t n, const char* one, const char* many) {
+        if (n == 0) return;
         if (shape.length()) shape += " · ";
-        shape += String(interrupted) + " stopped early";
-      }
-      if (extensions) {
-        if (shape.length()) shape += " · ";
-        shape += String(extensions) + (extensions == 1 ? " extension" : " extensions");
-      }
-      if (openTimers) {
-        if (shape.length()) shape += " · ";
-        shape += String(openTimers) + (openTimers == 1 ? " open timer" : " open timers");
-      }
-      if (unconfirmedCount) {
-        if (shape.length()) shape += " · ";
-        shape += String(unconfirmedCount) + " not confirmed";
-      }
-      if (breakCount) {
-        if (shape.length()) shape += " · ";
-        shape += String(breakCount) + (breakCount == 1 ? " break" : " breaks");
-      }
+        shape += String(n);
+        shape += n == 1 ? one : many;
+      };
+      part(completed, " Pomodoro", " Pomodoros");
+      part(interrupted, " stopped early", " stopped early");
+      part(extensions, " extension", " extensions");
+      part(openTimers, " open timer", " open timers");
+      part(unconfirmedCount, " not confirmed", " not confirmed");
+      part(breakCount, " break", " breaks");
+      part(excludedCount, " excluded", " excluded");
       if (!shape.length()) shape = "No timers recorded";
-      card += "<p class='session-shape'>" + shape + "</p>";
+      card += "<p class='session-shape'>";
+      card += shape;
+      card += "</p>";
+      if (note.length()) {
+        card += "<p class='session-note'>";
+        card += escapeHtml(note);
+        card += "</p>";
+      }
       card += "<span class='session-more'>Timers</span></summary>"
               "<div class='session-detail'><p class='eyebrow'>By activity</p>";
       card += "<div class='session-breakdown'>";
       for (uint8_t i = 0; i < 4; ++i) {
         if (activitySeconds[i] == 0) continue;
-        card += "<div class='breakdown-row'><span>" + escapeHtml(activityNames[i]) +
-                "</span><b>" + durationLabel(activitySeconds[i]) + "</b></div>";
+        card += "<div class='breakdown-row'><span>";
+        card += escapeHtml(activityNames[i]);
+        card += "</span><b>";
+        card += durationLabel(activitySeconds[i]);
+        card += "</b></div>";
       }
       if (breakSeconds) {
-        card += "<div class='breakdown-row'><span>Breaks</span><b>" +
-                durationLabel(breakSeconds) + "</b></div>";
+        card += "<div class='breakdown-row'><span>Breaks</span><b>";
+        card += durationLabel(breakSeconds);
+        card += "</b></div>";
       }
       card += "</div>";
       if (rowCount) {
-        card += "<p class='eyebrow'>Each timer</p><ol class='timer-list'>" + rows + "</ol>";
+        card += "<p class='eyebrow'>Each timer</p><ol class='timer-list'>";
+        card += rows;
+        card += "</ol>";
         if (rowCount > MAX_ROWS) {
-          card += "<p class='muted timer-overflow'>The first " + String(MAX_ROWS) +
-                  " of " + String(rowCount) +
-                  " timers. Export the history for the rest.</p>";
+          card += "<p class='muted timer-overflow'>The first ";
+          card += String(MAX_ROWS);
+          card += " of ";
+          card += String(rowCount);
+          card += " timers. Export the history for the rest.</p>";
         }
+      }
+      if (place[0] && sessionId) {
+        // The bound is the device's, not the form's: maxlength counts UTF-16
+        // units and can be removed in a moment, so note() bounds the text again
+        // to HISTORY_NOTE_MAX_CHARS before anything is stored.
+        card += "<form class='session-note-form' method='post' action='/history/note'>"
+                "<input type='hidden' name='p' value='";
+        card += place;
+        card += "'><label>";
+        card += note.length() ? "Note" : "Add note";
+        card += "<input name='note' maxlength='";
+        card += String(static_cast<unsigned>(HISTORY_NOTE_MAX_CHARS));
+        card += "' autocomplete='off' value='";
+        card += escapeHtml(note);
+        card += "'></label><button class='secondary'>Save note</button></form>";
       }
       card += "</div></details>";
       resetSession(0);
     } else {
       // Schema-1 activity records predate parent sessions. Preserve them as
       // compact cards so upgrading never makes existing history disappear.
-      card = "<article class='session-card legacy-session'><div class='session-head'><div><p class='eyebrow'>" +
-             escapeHtml(localTimeLabel(start, locale)) +
-             "</p><h3>" + escapeHtml(jsonStringField(line, "name")) +
-             "</h3></div><span class='status-pill'>Legacy</span></div><strong class='session-total'>" +
-             durationLabel(duration) + "</strong><span class='metric-note'>Recorded before session grouping</span></article>";
+      card = "<article class='session-card legacy-session'><div class='session-head'><div><p class='eyebrow'>";
+      card += escapeHtml(localTimeLabel(start, locale));
+      card += "</p><h3>";
+      card += escapeHtml(jsonStringField(line, "name"));
+      card += "</h3></div><span class='status-pill'>Legacy</span></div><strong class='session-total'>";
+      card += durationLabel(duration);
+      card += "</strong><span class='metric-note'>Recorded before session grouping</span></article>";
     }
     cards[count % limit] = card;
     ++count;
@@ -1203,15 +1359,18 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
   }
   String html = "<div class='session-list'>";
   for (uint16_t i = 0; i < shown; ++i) {
-    const int index = (count - 1 - i) % limit;
-    String card = cards[index];
+    const int slot = (count - 1 - i) % limit;
     // Newest first, and the newest is the one the owner came to read - so it is
     // the one that arrives open. Only ever the first, and only where the caller
     // asked for it: a page of twenty sessions all open is not a list.
-    if (i == 0 && openFirst) card.replace("<details class=", "<details open class=");
-    html += card;
+    if (i == 0 && openFirst && !cards[slot].startsWith("<details open")) {
+      cards[slot].replace("<details class=", "<details open class=");
+    }
+    html += cards[slot];
+    cards[slot] = String();  // Spent: hand the memory back as the list grows.
   }
-  return html + "</div>";
+  html += "</div>";
+  return html;
 }
 
 // Tracked work bucketed into calendar weeks or months.

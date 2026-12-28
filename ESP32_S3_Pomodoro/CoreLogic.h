@@ -3801,6 +3801,96 @@ constexpr uint32_t trimmedSeconds(int64_t end, uint32_t duration, int64_t until)
              : static_cast<uint32_t>(duration - static_cast<uint32_t>(end - until));
 }
 
+// ---- Amending from a page (B11) ---------------------------------------------
+//
+// The history page names a record by one form field, "segment.offset.crc" -
+// the place an amendment is written against, and the checksum of the line the
+// owner was looking at. One token rather than three fields because every timer
+// row carries it, and the page holds up to twenty cards of twenty rows.
+//
+// The token arrives from a form, so it is read as hostile: decimal digits and
+// eight hex digits exactly, nothing before or after, segment 0 (no segment)
+// refused. A token that parses still names nothing until the store has found
+// that checksum at that place.
+
+inline size_t historyPlaceToken(uint16_t segment, uint32_t offset, uint32_t crc,
+                                char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  const int written = snprintf(out, size, "%u.%lu.%08lx", static_cast<unsigned>(segment),
+                               static_cast<unsigned long>(offset),
+                               static_cast<unsigned long>(crc));
+  if (written <= 0 || static_cast<size_t>(written) >= size) {
+    out[0] = '\0';
+    return 0;
+  }
+  return static_cast<size_t>(written);
+}
+
+inline bool parseHistoryPlaceToken(const char* text, uint16_t& segment, uint32_t& offset,
+                                   uint32_t& crc) {
+  if (text == nullptr) return false;
+  auto decimal = [&](const char*& p, uint64_t limit, uint64_t& value) {
+    value = 0;
+    const char* first = p;
+    while (*p >= '0' && *p <= '9') {
+      value = value * 10u + static_cast<uint64_t>(*p - '0');
+      if (value > limit || p - first >= 10) return false;
+      ++p;
+    }
+    return p != first;
+  };
+  const char* p = text;
+  uint64_t seg = 0, off = 0;
+  if (!decimal(p, UINT16_MAX, seg) || seg == 0 || *p++ != '.') return false;
+  if (!decimal(p, UINT32_MAX, off) || *p++ != '.') return false;
+  uint32_t value = 0;
+  if (!parseHex8(p, value) || p[8] != '\0') return false;
+  segment = static_cast<uint16_t>(seg);
+  offset = static_cast<uint32_t>(off);
+  crc = value;
+  return true;
+}
+
+// An <input type=time> value: "HH:MM", or "HH:MM:SS" from a browser that
+// shows seconds. Whatever the page displays, the value is always 24-hour.
+inline bool parseClockInput(const char* text, uint8_t& hour, uint8_t& minute) {
+  if (text == nullptr) return false;
+  auto two = [](const char* p, uint8_t limit, uint8_t& out) {
+    if (p[0] < '0' || p[0] > '9' || p[1] < '0' || p[1] > '9') return false;
+    out = static_cast<uint8_t>((p[0] - '0') * 10 + (p[1] - '0'));
+    return out <= limit;
+  };
+  uint8_t h = 0, m = 0, s = 0;
+  if (!two(text, 23, h) || text[2] != ':' || !two(text + 3, 59, m)) return false;
+  if (text[5] == ':') {
+    if (!two(text + 6, 59, s) || text[8] != '\0') return false;
+  } else if (text[5] != '\0') {
+    return false;
+  }
+  hour = h;
+  minute = m;
+  return true;
+}
+
+// The new end an owner means by a clock time: the first moment at that time
+// of day on or after the timer started, on the wall clock the timer was
+// written under (localStart is its start read that way, as localStartOf gives
+// it). A timer left running past midnight is trimmed to the next morning's
+// time if that is what follows its start. False for any time that is not
+// strictly inside the timer - trim only ever moves an end earlier.
+inline bool trimUntilFromClock(int64_t start, int64_t end, int64_t localStart,
+                               uint8_t hour, uint8_t minute, int64_t& until) {
+  if (start <= 0 || end <= start || hour > 23 || minute > 59) return false;
+  const int64_t offset = localStart - start;
+  int64_t day = localStart - (((localStart % 86400) + 86400) % 86400);
+  int64_t local = day + static_cast<int64_t>(hour) * 3600 + static_cast<int64_t>(minute) * 60;
+  if (local < localStart) local += 86400;
+  const int64_t candidate = local - offset;
+  if (!trimAllowed(start, end, candidate)) return false;
+  until = candidate;
+  return true;
+}
+
 // ---- Notes ------------------------------------------------------------------
 
 constexpr size_t HISTORY_NOTE_MAX_CHARS = 140;

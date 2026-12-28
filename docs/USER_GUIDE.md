@@ -873,6 +873,39 @@ Export from **History → Your data → Export your history** (CSV or JSON) for 
 neither expires nor outgrows the cube. **Delete history** clears the cube
 entirely, including every sealed segment, and resets the warning.
 
+### Correcting a timer, and session notes
+
+A timer you forgot to stop is corrected on **History**, not on the cube. Open
+the session under **Recent sessions**; each row under **Each timer** carries
+its own controls:
+
+- **Trim end** brings the timer's end earlier. Type the time you really
+  stopped into **New end** - it starts at the end the cube recorded - and
+  choose **Trim end**. The time is read on the clock the timer was recorded
+  under, and a time earlier in the day than the timer's start means the next
+  morning, for a timer left running overnight. A trim can never move an end
+  later and never before the start: time that was not tracked is not counted.
+  The row then says *trimmed*, and **Restore end** puts the recorded end back.
+  The minutes after the new end are taken out whole, so the trimmed timer never
+  keeps more than it tracked.
+- **Exclude** leaves the timer out of every total, chart, standby figure and
+  CSV. It stays on the page, struck through and marked *excluded*, with
+  **Restore** beside it, so a mis-tap costs nothing. The session's own card
+  counts it as excluded and leaves its minutes out of Work and Break.
+
+Each session card also has an **Add note** field, up to 140 characters on one
+line. The note shows on the closed card under its summary line, and in the
+`notes` column of the CSV exports. Saving an empty field removes the note.
+
+Every correction says what it did at the top of the page, and the card it was
+made on comes back open. None of them changes what was recorded: each is a
+small line kept beside the record it corrects, so each can be undone, and the
+JSON export and an import carry them with the history. If the page has gone
+stale - the history changed in another tab, say - the cube refuses the
+correction rather than apply it to the wrong record, and says so. Corrections
+are made on the history page only; the dashboard's list of today's sessions
+leaves an excluded timer out without showing it.
+
 ### The CSV, for a spreadsheet or an accountant
 
 Three CSV files, all UTF-8 with a byte-order mark so Excel opens accented names

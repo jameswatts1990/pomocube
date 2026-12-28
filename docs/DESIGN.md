@@ -886,6 +886,17 @@ arrival - a phone can be on the network with its captive window still closed, or
 with the passphrase typed wrong - so the join is answered in place, on the page
 that carries the password, rather than by moving off it.
 
+A correction to the history is answered the same way. Exclude, Trim end,
+Restore and a saved note each return to the history page with a sentence that
+says what changed - "Timer trimmed to end at 5:00 pm" in the owner's clock
+format - and the card the change was made on arrives open, so the sentence and
+the row it describes are on one screen. A refusal says that nothing was changed
+and why: a time outside the timer, a page that has gone stale. An excluded
+timer is not removed from the page, because a row that vanishes is a mis-tap
+with no way back; it stays struck through, with the word *excluded* in its
+badge for anyone who cannot see the strike (§4a), and Restore where Exclude
+was. Every amend button names its row in its accessible name (§17).
+
 ### 17. Reachable without a mouse and without sight
 
 Every focusable control carries a visible focus ring — not a box-shadow that
