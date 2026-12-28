@@ -1267,6 +1267,22 @@ RemoteGlass AppController::remoteGlass() const {
   glass.asking = state_ == DeviceState::EndSessionConfirmation ||
                  state_ == DeviceState::IdleGuardPrompt;
   glass.sessionActive = focusSessionActive_;
+  glass.ready = config_->isSetupComplete() &&
+                state_ != DeviceState::BootSetup &&
+                state_ != DeviceState::Calibrating &&
+                state_ != DeviceState::DeepSleep;
+  glass.batteryCutOff = !sessionStartAllowedNow();
+  // Settled, and not in a bag: the same reading turn-to-start trusts.
+  glass.restingSide = orientation_.sensorAvailable && orientation_.stable &&
+                              !orientation_.moving && !travel_.travelling
+                          ? orientation_.side
+                          : 0;
+  for (uint8_t side = 1; side <= 4; ++side) {
+    const ActivityConfig* activity = activityForSide(side);
+    if (activity && activity->enabled) {
+      glass.enabledSides = static_cast<uint8_t>(glass.enabledSides | (1U << (side - 1)));
+    }
+  }
   DeviceState under = effectiveState();
   if (state_ == DeviceState::DimStandby && focusSessionActive_) {
     under = dimReturnState_;
@@ -1311,9 +1327,10 @@ RemoteGlass AppController::remoteGlass() const {
 // collapses any face the verb looks through first, the way picking the cube
 // up does.
 void AppController::applyRemoteCommand(uint32_t now) {
-  const RemoteCommand command = connectivity_->takeRemoteCommand();
+  uint8_t side = 0;
+  const RemoteCommand command = connectivity_->takeRemoteCommand(side);
   if (command != RemoteCommand::None) {
-    const RemoteVerdict verdict = remoteVerdict(command, remoteGlass());
+    const RemoteVerdict verdict = remoteVerdict(command, remoteGlass(), side);
     if (verdict != RemoteVerdict::Accept) {
       Serial.printf("[control] dropped: %s\n", remoteVerdictCode(verdict));
     } else {
@@ -1334,6 +1351,9 @@ void AppController::applyRemoteCommand(uint32_t now) {
         case RemoteCommand::End:
           endFocusSession(now);
           break;
+        case RemoteCommand::Start:
+          startRemoteSide(side, now);
+          break;
         default:
           break;
       }
@@ -1343,6 +1363,31 @@ void AppController::applyRemoteCommand(uint32_t now) {
   }
   // Described after acting, for the next request's answer.
   connectivity_->setRemoteGlass(remoteGlass());
+}
+
+// /control's start, already judged: the cube is at rest on this side, the side
+// is enabled, nothing is running or held, and the battery can carry a session.
+// The finished screens it can be sent from - a timer ended, a Pomodoro complete
+// - are left the way a turn to another face leaves them, and a session is
+// opened if none is. The timer is established at once, as startExtension()'s
+// is and for its reason: the cube has not moved, so there is nothing to settle,
+// and the command is the decision. A lift a second later pauses it rather than
+// discarding it, which is what the owner who asked for it would want.
+void AppController::startRemoteSide(uint8_t side, uint32_t now) {
+  Serial.printf("[control] start side %u\n", static_cast<unsigned>(side));
+  batteryClosedNotice_ = false;
+  if (!focusSessionActive_) beginFocusSession(now);
+  pausedHadSession_ = false;
+  decisionRequired_ = false;
+  // The leading-edge re-arm resumeSession() documents.
+  wasMoving_ = false;
+  applySideRotation(side);
+  startProvisional(side, now);
+  if (!session_.valid) return;
+  session_.established = true;
+  sessionEstablishedAny_ = true;
+  if (gentleRun_) gentleUsed_ = true;
+  changeState(activeStateForSession());
 }
 
 bool AppController::longBreakOwed() const {

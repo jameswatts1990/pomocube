@@ -3956,12 +3956,14 @@ void Connectivity::handleStatus() {
             "<button>Send now</button></form>";
   }
   body += ""
-          "<p class='muted'>To pause, resume or end from a phone shortcut or a script, "
-          "POST to <b>http://";
+          "<p class='muted'>To start, pause, resume or end from a phone shortcut or a "
+          "script, POST to <b>http://";
   body += hostname_;
-  body += ".local/control</b> with <code>action=pause</code>, <code>resume</code> or "
-          "<code>end</code> and this token, as <code>token=</code> or an "
-          "<code>X-Pomo-Token</code> header. Unlike the focus link it can change what "
+  body += ".local/control</b> with <code>action=start&amp;side=1</code> (2, 3 or 4), "
+          "<code>pause</code>, <code>resume</code> or <code>end</code> and this token, "
+          "as <code>token=</code> or an "
+          "<code>X-Pomo-Token</code> header. Start works only on the side the cube is "
+          "resting on, with nothing running. Unlike the focus link it can change what "
           "the cube is doing, so keep it as you would the PIN. Regenerating the PIN and "
           "setup password replaces it; a new PIN alone does not.</p><label>Control token<input readonly value='";
   body += htmlEscape(c.controlToken);
@@ -7293,9 +7295,21 @@ void Connectivity::handleHelp() {
   faqEnd();
   faq("", "Can other things react to the cube?");
   tail += "Yes. A webhook hears each change of phase, and a control token lets a "
-          "shortcut pause, resume or end. Both are on <a "
+          "shortcut start, pause, resume or end. Both are on <a "
           "href='/status#automation'>Device</a>. For blocking distractions, see "
           "the <a href='/focus'>focus link</a>.";
+  faqEnd();
+  // A01: the one remote verb with conditions an owner cannot guess, said where
+  // they will look when a shortcut is refused.
+  faq("remote-start", "Why won't my shortcut start a timer?");
+  tail += "A start from a shortcut does what setting the cube down would, and no "
+          "more. It starts the side the cube is resting on, so turn the cube to the "
+          "side you want first, or send that side's number. The cube says no while it "
+          "is moving or carried, while a timer is already running or paused, while "
+          "its menu or a question is on the glass, on a switched-off side, and when "
+          "the battery is too low to finish a session. The answer names the reason, "
+          "and the side the cube is on. A timer started this way runs at once, with "
+          "no three-second wait, and lifting the cube pauses it as usual.";
   faqEnd();
   tail += "</section></div>";
 
@@ -8525,7 +8539,7 @@ void Connectivity::handleClock() {
   server_.send(204);
 }
 
-// Pause, resume or end from a phone shortcut, a script or a smart button. It is
+// Start, pause, resume or end from a phone shortcut, a script or a smart button. It is
 // the one write the cube accepts without a browser session, so it has its own
 // token rather than the read-only focus token: a blocklist extension that can
 // read the timer has no business ending it.
@@ -8566,17 +8580,31 @@ void Connectivity::handleControl() {
   if (action == "pause") command = RemoteCommand::Pause;
   else if (action == "resume") command = RemoteCommand::Resume;
   else if (action == "end") command = RemoteCommand::End;
+  else if (action == "start") command = RemoteCommand::Start;
   if (command == RemoteCommand::None) {
     server_.send(400, "application/json",
-                 "{\"error\":\"action must be pause, resume or end\"}");
+                 "{\"error\":\"action must be start, pause, resume or end\"}");
     return;
+  }
+  // Start names an activity side, 1 to 4. The break side is not offered: a
+  // break is chosen on the glass, from presets the script cannot see.
+  uint8_t side = 0;
+  if (command == RemoteCommand::Start) {
+    const String arg = server_.arg("side");
+    if (arg.length() == 1 && arg[0] >= '1' && arg[0] <= '4') {
+      side = static_cast<uint8_t>(arg[0] - '0');
+    } else {
+      server_.send(400, "application/json",
+                   "{\"error\":\"start needs side=1, 2, 3 or 4\"}");
+      return;
+    }
   }
   // W5: judged against the glass as AppController last described it, so a
   // command the glass would ignore is refused here, with the reason, instead
   // of being accepted and then quietly dropped. applyRemoteCommand() judges it
   // again on the next pass, which drops anything the glass has stopped being
   // able to do in between - nothing waits in the slot for a later timer.
-  RemoteVerdict verdict = remoteVerdict(command, remoteGlass_);
+  RemoteVerdict verdict = remoteVerdict(command, remoteGlass_, side);
   if (verdict == RemoteVerdict::Accept && remoteCommand_ != RemoteCommand::None) {
     verdict = RemoteVerdict::Busy;
   }
@@ -8589,14 +8617,27 @@ void Connectivity::handleControl() {
     body += remoteVerdictCode(verdict);
     body += "\",\"message\":\"";
     body += remoteVerdictText(verdict);
-    body += "\"}";
+    body += '"';
+    // Which face the cube is on, so a script refused other-face can say so or
+    // ask for that side instead. 0 while it moves.
+    if (command == RemoteCommand::Start) {
+      body += ",\"resting\":";
+      body += remoteGlass_.restingSide;
+    }
+    body += '}';
     server_.send(409, "application/json", body);
     return;
   }
   remoteCommand_ = command;
+  remoteCommandSide_ = side;
   body += "{\"accepted\":\"";
   body += action;
-  body += "\"}";
+  body += '"';
+  if (side) {
+    body += ",\"side\":";
+    body += side;
+  }
+  body += '}';
   server_.send(202, "application/json", body);
 }
 

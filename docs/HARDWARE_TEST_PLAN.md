@@ -591,6 +591,25 @@ accepted and wakes it.
 
 *If not.* Note the state, the verb, and the reply.
 
+### 3.5a Remote start
+
+*Do.* With the cube resting on side 1 at the clock, send
+`curl -X POST -d action=start -d side=1 -d token=… http://pomocube.local/control`.
+Then, in turn: send `side=2` with the cube still on side 1; send `side=1`
+while the timer runs; pick the cube up and send `side=1` from your hand; switch
+side 1 off on Sides and send it; end the timer from the glass and send `side=1`
+from the Saved screen; and, on a cell near its cut-off and off charge, send it
+once more.
+
+*Expect.* The first `202` starts side 1 at once, with no three-second wait, and
+a session opens. Then `409` with `other-face` and `"resting":1`;
+`timer-running`; `moving` with `"resting":0`; `side-disabled`; `202` from the
+Saved screen, which starts a new timer on side 1; and `battery-low`. A timer
+started this way pauses when the cube is lifted, and setting the cube back on
+side 1 resumes it - no "Start …?" offer appears.
+
+*If not.* Note the state, the side sent, the reply, and what the glass showed.
+
 ### 3.6 The focus extension when the cube goes away
 
 *Do.* With a session open and the extension's lock on, unplug the cube (USB

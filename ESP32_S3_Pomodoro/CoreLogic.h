@@ -6040,9 +6040,10 @@ constexpr bool sideFlag(uint8_t mask, uint8_t side) {
 // ---------------------------------------------------------------------------
 // Access and automation (batch E: items 9 and 20).
 
-// /control's three verbs. Connectivity.h names this RemoteCommand, the word the
-// rest of the firmware already used for it.
-enum class RemoteVerb : uint8_t { None, Pause, Resume, End };
+// /control's four verbs. Connectivity.h names this RemoteCommand, the word the
+// rest of the firmware already used for it. Start carries a side, which travels
+// beside the verb rather than inside it.
+enum class RemoteVerb : uint8_t { None, Pause, Resume, End, Start };
 
 // What the timer under any face is doing, as far as a remote verb cares.
 // Finished covers every face that waits on the owner after a timer stops -
@@ -6059,6 +6060,15 @@ struct RemoteGlass {
   bool asking = false;  // "Still on?" or "End this session?"
   bool sessionActive = false;
   RemoteTimer timer = RemoteTimer::None;
+  // What start needs and the other three do not. ready is false before setup
+  // has finished and on the screens that are not about timers at all
+  // (calibration, sleep). restingSide is the face the cube is settled on, 0
+  // while it moves, is unsettled, or is being carried. enabledSides is one bit
+  // per activity side, as sideFlag() reads it.
+  bool ready = true;
+  bool batteryCutOff = false;
+  uint8_t restingSide = 0;
+  uint8_t enabledSides = 0;
 };
 
 enum class RemoteVerdict : uint8_t {
@@ -6072,16 +6082,49 @@ enum class RemoteVerdict : uint8_t {
   Moving,
   NoSession,
   // Another command arrived on the same loop pass and has not been applied.
-  Busy
+  Busy,
+  // Start's own refusals, appended so the earlier codes keep their numbers.
+  NotReady,
+  SideDisabled,
+  BatteryLow,
+  TimerRunning,
+  OtherFace
 };
 
 // The one place a remote verb is judged. handleControl() answers from it, and
 // applyRemoteCommand() asks again before acting, so a 202 is only ever given
 // for a command the glass carries out and a command the glass has stopped
 // being able to carry out is dropped rather than left waiting.
-inline RemoteVerdict remoteVerdict(RemoteVerb verb, const RemoteGlass& glass) {
+//
+// Start begins an established timer on a side, the way a press on "Start
+// Writing?" does: the command is the decision, so there is no provisional wait.
+// It is a start and never a switch - a running or held timer is work the flash
+// has not been told about, and closing it is a choice the owner makes by ending
+// it first. And it starts only the face the cube is resting on. The cube's
+// faces are labelled, and resting a face down is what an activity is: a timer
+// for side 1 on a cube sitting on side 3 would show one name while the desk
+// shows another, and the next lift and landing on side 3 would offer to switch
+// away from a timer the owner had just asked for. So a script names the side
+// it means, and the cube refuses it, with the side it is on, when they differ.
+inline RemoteVerdict remoteVerdict(RemoteVerb verb, const RemoteGlass& glass,
+                                   uint8_t side = 0) {
   if (glass.menuOpen) return RemoteVerdict::MenuOpen;
   if (glass.asking) return RemoteVerdict::Asking;
+  if (verb == RemoteVerb::Start) {
+    if (!glass.ready) return RemoteVerdict::NotReady;
+    if (!sideFlag(glass.enabledSides, side)) return RemoteVerdict::SideDisabled;
+    if (glass.batteryCutOff) return RemoteVerdict::BatteryLow;
+    switch (glass.timer) {
+      case RemoteTimer::Moving: return RemoteVerdict::Moving;
+      case RemoteTimer::Starting: return RemoteVerdict::Starting;
+      case RemoteTimer::Running:
+      case RemoteTimer::Paused: return RemoteVerdict::TimerRunning;
+      default: break;
+    }
+    if (glass.restingSide == 0) return RemoteVerdict::Moving;
+    if (glass.restingSide != side) return RemoteVerdict::OtherFace;
+    return RemoteVerdict::Accept;
+  }
   switch (verb) {
     case RemoteVerb::Pause:
       switch (glass.timer) {
@@ -6119,6 +6162,11 @@ inline const char* remoteVerdictCode(RemoteVerdict verdict) {
     case RemoteVerdict::Moving: return "moving";
     case RemoteVerdict::NoSession: return "no-session";
     case RemoteVerdict::Busy: return "busy";
+    case RemoteVerdict::NotReady: return "not-ready";
+    case RemoteVerdict::SideDisabled: return "side-disabled";
+    case RemoteVerdict::BatteryLow: return "battery-low";
+    case RemoteVerdict::TimerRunning: return "timer-running";
+    case RemoteVerdict::OtherFace: return "other-face";
   }
   return "busy";
 }
@@ -6141,6 +6189,15 @@ inline const char* remoteVerdictText(RemoteVerdict verdict) {
     case RemoteVerdict::NoSession: return "No session is open.";
     case RemoteVerdict::Busy:
       return "Another command is being carried out. Try again.";
+    case RemoteVerdict::NotReady:
+      return "The cube is not on its timer screens. Finish what it shows first.";
+    case RemoteVerdict::SideDisabled: return "That side is switched off.";
+    case RemoteVerdict::BatteryLow:
+      return "The battery is too low to start. Put the cube on charge.";
+    case RemoteVerdict::TimerRunning:
+      return "A timer is already running. End it first.";
+    case RemoteVerdict::OtherFace:
+      return "The cube is resting on another side. Turn it, or start that side.";
   }
   return "Try again.";
 }

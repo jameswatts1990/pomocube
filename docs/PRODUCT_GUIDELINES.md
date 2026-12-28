@@ -1085,14 +1085,25 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   2xx answer) and posts the current phase until it is: at once when it
   changes, every 30 seconds while it fails, after Wi-Fi returns and after a
   restart. The Device page shows the last attempt and its result, with a Send
-  now button. `POST /control` accepts pause, resume and end from a script
-  or phone shortcut holding the control token - a credential separate from the
-  read-only focus link, compared in constant time, and replaced when security
-  is regenerated (not by a new PIN alone). It answers 202 only for a command
-  the glass will carry out and 409 with a reason otherwise - the menu open, a
-  question on the glass, nothing running or already paused, the cube moving -
-  judged by `remoteVerdict()` and judged again before acting, so no command is
-  kept for later.
+  now button. `POST /control` accepts start, pause, resume and end from a
+  script or phone shortcut holding the control token - a credential separate
+  from the read-only focus link, compared in constant time, and replaced when
+  security is regenerated (not by a new PIN alone). It answers 202 only for a
+  command the glass will carry out and 409 with a reason otherwise - the menu
+  open, a question on the glass, nothing running or already paused, the cube
+  moving - judged by `remoteVerdict()` and judged again before acting, so no
+  command is kept for later.
+- **Remote start.** `start` names an activity side, 1 to 4, and is a start,
+  never a switch. It is refused while a timer runs or is held, on a disabled
+  side, at the battery cut-off that refuses a turn, while the cube is moving,
+  carried or unsettled, and on any side but the one the cube is resting on: a
+  face resting down is what an activity is, and a timer for one side on a cube
+  sitting on another would name one activity while the desk shows another. It
+  is accepted from standby and from the finished screens, which it leaves as a
+  turn would, and opens a session if none is open. The timer is established at
+  once, with no provisional wait: the cube has not moved and the command is
+  the decision, as with five more minutes. The break side is not offered,
+  because a break is chosen from presets on the glass.
 - Offer a way to sign out of a browser session.
 - Store Wi-Fi credentials and settings safely using ESP32 Preferences/NVS.
 - Do not implement browser-based firmware updates in this MVP.

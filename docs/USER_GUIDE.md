@@ -711,14 +711,27 @@ as for anyone who finds starting hard every day.
   never for the state the browser first finds the cube in. Turn it off with
   **Tell me when a Pomodoro or a break is over** under More options in the
   lock's settings; it is on by default.
-- **`POST /control`** with `action=pause|resume|end` and the control token (as
-  `token=` or an `X-Pomo-Token` header) drives the timer from a phone shortcut
-  or script. It answers **202** only for a command the glass will carry out,
-  and the cube acts on its next loop pass. Otherwise it answers **409** with
-  `{"refused":…,"reason":…,"message":…}`: `menu-open` (someone is at the
-  cube), `asking` ("Still on?" or "End this session?" is on the glass and is
-  the owner's to answer), `starting`, `nothing-running`, `already-paused`,
-  `not-paused`, `moving`, `no-session` or `busy`. The clock glance and a
+- **`POST /control`** with `action=start&side=N`, `action=pause`, `resume` or
+  `end` and the control token (as `token=` or an `X-Pomo-Token` header) drives
+  the timer from a phone shortcut or script. It answers **202** only for a
+  command the glass will carry out, and the cube acts on its next loop pass.
+  Otherwise it answers **409** with `{"refused":…,"reason":…,"message":…}`:
+  `menu-open` (someone is at the cube), `asking` ("Still on?" or "End this
+  session?" is on the glass and is the owner's to answer), `starting`,
+  `nothing-running`, `already-paused`, `not-paused`, `moving`, `no-session` or
+  `busy`.
+- **Starting from afar.** `start` takes a side from 1 to 4 and starts it the
+  way setting the cube down on it would, without the three-second wait. It
+  starts only the side the cube is resting on, so a shortcut names the side it
+  means and the cube refuses a mismatch rather than show one activity on a cube
+  sitting on another. Its refusals add `other-face` (the answer's `resting`
+  field says which side the cube is on), `timer-running` (a timer is running or
+  paused: end it first - a start never switches), `side-disabled`,
+  `battery-low` (the cut-off at which turning the cube starts nothing either)
+  and `not-ready` (setup or calibration is on the glass); `moving` covers a
+  cube in the hand or in a bag. It works from the clock and from the finished
+  screens, opening a session if none is open. The break side is chosen on the
+  glass. The clock glance and a
   reminder do not refuse a command: they are put away, as picking the cube up
   would. A refused command is never kept for later, and one that the glass
   stops being able to carry out in the instant before it is applied is

@@ -441,6 +441,7 @@ class AppController {
   // returns the index of the long break or BREAK_CHOICE_NONE.
   uint8_t breakChoiceMinutes(uint16_t out[4]) const;
   void applyRemoteCommand(uint32_t now);
+  void startRemoteSide(uint8_t side, uint32_t now);
   RemoteGlass remoteGlass() const;
   // P2 and A5: the menu lets go after a minute untouched. See
   // menuTimeoutAction().

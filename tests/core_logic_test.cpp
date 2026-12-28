@@ -3324,13 +3324,74 @@ int main() {
     assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::NothingRunning);
     assert(remoteVerdict(RemoteVerb::End, glass) == RemoteVerdict::NoSession);
     // Every refusal has a machine word and a sentence.
-    for (uint8_t v = 0; v <= static_cast<uint8_t>(RemoteVerdict::Busy); ++v) {
+    for (uint8_t v = 0; v <= static_cast<uint8_t>(RemoteVerdict::OtherFace); ++v) {
       const RemoteVerdict verdict = static_cast<RemoteVerdict>(v);
       assert(strlen(remoteVerdictCode(verdict)) > 0);
       assert(strlen(remoteVerdictText(verdict)) > 0);
       assert(strchr(remoteVerdictCode(verdict), ' ') == nullptr);
     }
     assert(strcmp(remoteVerdictCode(RemoteVerdict::MenuOpen), "menu-open") == 0);
+  }
+
+  // /control start (A01): an established timer on the side the cube rests on,
+  // refused with a reason whenever the glass could not start it itself.
+  {
+    RemoteGlass glass{};
+    glass.restingSide = 2;
+    glass.enabledSides = 0x0F;
+    // Standby on side 2: the one plain yes.
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Accept);
+    // Another side is refused, not started under the wrong face.
+    assert(remoteVerdict(RemoteVerb::Start, glass, 1) == RemoteVerdict::OtherFace);
+    // The finished screens wait on the owner and a start answers them, as a
+    // turn would.
+    glass.sessionActive = true;
+    glass.timer = RemoteTimer::Finished;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Accept);
+    // A question on the glass is the owner's, and so is the menu.
+    glass.asking = true;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Asking);
+    glass.asking = false;
+    glass.menuOpen = true;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::MenuOpen);
+    glass.menuOpen = false;
+    // Moving: in the hand with nothing held, and in a movement pause.
+    glass.restingSide = 0;
+    glass.timer = RemoteTimer::None;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Moving);
+    glass.restingSide = 2;
+    glass.timer = RemoteTimer::Moving;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Moving);
+    // A running or held timer is never switched from afar.
+    glass.timer = RemoteTimer::Running;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::TimerRunning);
+    glass.timer = RemoteTimer::Paused;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::TimerRunning);
+    glass.timer = RemoteTimer::Starting;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::Starting);
+    glass.timer = RemoteTimer::None;
+    // A disabled side, and anything that is not an activity side.
+    glass.enabledSides = 0x0D;  // side 2 off
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::SideDisabled);
+    glass.enabledSides = 0x0F;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 0) == RemoteVerdict::SideDisabled);
+    assert(remoteVerdict(RemoteVerb::Start, glass, 5) == RemoteVerdict::SideDisabled);
+    // The battery at its cut-off: the guard would close it within the minute.
+    glass.batteryCutOff = true;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::BatteryLow);
+    glass.batteryCutOff = false;
+    // Setup, calibration or sleep on the glass.
+    glass.ready = false;
+    assert(remoteVerdict(RemoteVerb::Start, glass, 2) == RemoteVerdict::NotReady);
+    glass.ready = true;
+    // The other verbs read none of start's fields.
+    glass.restingSide = 0;
+    glass.enabledSides = 0;
+    glass.batteryCutOff = true;
+    glass.timer = RemoteTimer::Running;
+    assert(remoteVerdict(RemoteVerb::Pause, glass) == RemoteVerdict::Accept);
+    assert(strcmp(remoteVerdictCode(RemoteVerdict::OtherFace), "other-face") == 0);
+    assert(strcmp(remoteVerdictCode(RemoteVerdict::BatteryLow), "battery-low") == 0);
   }
 
   // PIN back-off (P1): three free tries, then doubling to a five-minute cap,
