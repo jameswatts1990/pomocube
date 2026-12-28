@@ -75,10 +75,10 @@ enum class DeviceState : uint8_t {
   DimStandby,
   // The glass dark and the panel asleep, with the cube itself awake: on the
   // network, counting nothing, and listening for a touch, a lift or a turn.
-  // It is the off that deep sleep could not safely be by default - deep sleep
-  // rests on a touch-wake path no physical unit has tested, and this one does
-  // not leave the loop at all. It stands in front of whatever screen went dark
-  // (screenOffReturnState_), which is the screen a wake brings back.
+  // It is the short off, before deep sleep's long one: it never leaves the
+  // loop, so the web app stays reachable and a wake costs no reboot. It stands
+  // in front of whatever screen went dark (screenOffReturnState_), which is
+  // the screen a wake brings back.
   ScreenOff,
   DeepSleep
 };
@@ -204,7 +204,7 @@ struct DeviceConfig {
   bool turnStartsSession;
   // The running timer keeps its active brightness rather than fading to
   // timerBrightness. For owners who use the ring as a visual timer across the
-  // room, where 5% reads as off.
+  // room, where the dim level reads as off.
   bool keepTimerBright;
   // The radio stays off: timers, history and the clock carry on, and the web
   // app is unreachable until it is switched back. Toggled from the menu.
@@ -314,7 +314,7 @@ inline PowerSettings powerSettingsOf(const DeviceConfig& c) {
 
 // deepSleepEnabled is not written here, and that is deliberate: see the note on
 // POWER_PRESETS. Picking the battery end of a list may not take the cube off
-// the network on a wake path no physical unit has tested.
+// the network, nor picking the bright end put it back on.
 inline void applyPowerPreset(DeviceConfig& c, const PowerPreset& preset) {
   c.activeBrightness = preset.values.activeBrightness;
   c.standbyBrightness = preset.values.standbyBrightness;

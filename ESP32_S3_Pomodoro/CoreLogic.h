@@ -3211,42 +3211,66 @@ struct PowerPreset {
   // had just replaced. So each says what the glass looks like first - how a
   // running timer dims and when the idle clock goes dark, the figures below -
   // and only the direction of the battery cost after it (A53). Setup and
-  // Settings both print it. The distances are the ones docs/HARDWARE_TEST_PLAN.md
-  // 5.8 measures; revisit the wording when its results are in.
+  // Settings both print it. The timer levels rest on docs/HARDWARE_TEST_PLAN.md
+  // 5.8: on the owner's desk 30/255 reads at a glance from the chair, so
+  // Balanced dims to that and the others step either side of it.
   const char* effect;
   PowerSettings values;
 };
 
 constexpr uint8_t POWER_PRESET_COUNT = 4;
 
-// deepSleepEnabled is deliberately absent. It takes the cube off the network
-// and rests on a touch-wake path no physical unit has tested, so it stays an
-// opt-in the owner makes knowingly rather than one inherited from picking the
-// battery end of a list.
+// deepSleepEnabled is deliberately absent. It takes the cube off the network,
+// which is a different kind of choice from how bright the glass is, so picking
+// the battery end of a list never switches it on or off. A new cube ships with
+// it on (ConfigStore::factoryDefaults()); after that it is the owner's.
 //
 // The idle figures are the ones the owner notices. An idle clock used to hold
 // full brightness for fifteen minutes and then sit at the standby level for as
-// long as the battery lasted, because deep sleep - the only dark there was - is
-// opt-in. Each preset now dims a clock nobody is reading within minutes and
-// switches the glass off a few minutes after that; the cube itself stays awake,
-// on the network and listening for a touch or a lift.
+// long as the battery lasted. Each preset now dims a clock nobody is reading
+// within minutes and switches the glass off a few minutes after that; the cube
+// itself stays awake, on the network and listening for a touch or a lift,
+// until the deep-sleep delay - if deep sleep is on.
+//
+// The timer levels are set by legibility, not by what draws least. 30/255 is
+// the level the owner read at a glance across a desk (HARDWARE_TEST_PLAN.md
+// 5.8), and the backlight is linear in its duty: on the modelled 8 mA at 60,
+// each step of 10 is about 1.3 mA of a ~50 mA load. Longest battery's whole
+// glass runs at 30 already, so its timer goes to 20 - a visible step down,
+// still read at arm's length - rather than back to the old 6, a glow nobody
+// could read, which would save under 2 mA more (about 4% of the load).
+// Brighter screen and Brightest sit above Balanced at 40 and 50, the top of
+// the range, so the list still rises.
 constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
     {"Longest battery",
-     "The timer fades to a faint glow after 20 seconds, and the idle clock "
-     "goes dark after five minutes. Lasts longest on battery.",
-     {30, 1, 6, 20, 60UL, 300UL, 900UL}},
+     "A low glass throughout: the timer dims after 20 seconds to a level read "
+     "at arm's length, and the idle clock goes dark after five minutes. Lasts "
+     "longest on battery.",
+     {30, 1, 20, 20, 60UL, 300UL, 900UL}},
     {"Balanced",
-     "The timer dims after a minute to a glow readable at arm's length, and "
-     "the idle clock goes dark after ten. A middle path for battery.",
-     {60, 3, 12, 60, 120UL, 600UL, 3600UL}},
+     "The timer dims after a minute to a level still read at a glance across "
+     "a desk, and the idle clock goes dark after ten. A middle path for "
+     "battery.",
+     {60, 3, 30, 60, 120UL, 600UL, 3600UL}},
     {"Brighter screen",
      "The timer stays bright for three minutes, then dims to a level easier "
      "to read across a room. Uses more battery.",
-     {120, 6, 20, 180, 300UL, 1800UL, 7200UL}},
+     {120, 6, 40, 180, 300UL, 1800UL, 7200UL}},
     {"Brightest",
      "As bright as the glass goes: the timer stays bright for five minutes and "
      "the idle clock for an hour. Uses the most battery.",
-     {200, 10, 30, 300, 900UL, 3600UL, 14400UL}},
+     {200, 10, 50, 300, 900UL, 3600UL, 14400UL}},
+};
+
+// The list as schemas 16 to 18 shipped it, which differs from the one above
+// only in the timer levels (6, 12, 20 and 30). Schema 19 has not been in a
+// tagged release, so its migration step can still move an owner who picked a
+// name to the same name's new level; anything else keeps its figures.
+constexpr PowerSettings POWER_PRESETS_V18[POWER_PRESET_COUNT] = {
+    {30, 1, 6, 20, 60UL, 300UL, 900UL},
+    {60, 3, 12, 60, 120UL, 600UL, 3600UL},
+    {120, 6, 20, 180, 300UL, 1800UL, 7200UL},
+    {200, 10, 30, 300, 900UL, 3600UL, 14400UL},
 };
 
 // The list as schema 15 shipped it, kept only so that migration can tell an
@@ -3298,6 +3322,15 @@ constexpr bool powerSettingsEqual(const PowerSettings& a,
 constexpr uint8_t matchPowerPreset(const PowerSettings& current) {
   for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
     if (powerSettingsEqual(current, POWER_PRESETS[index].values)) return index;
+  }
+  return PRESET_CUSTOM;
+}
+
+// Which schema-16-to-18 preset a stored record is still on exactly, or
+// PRESET_CUSTOM. Only the schema-19 migration asks.
+constexpr uint8_t matchPowerPresetV18(const PowerSettings& stored) {
+  for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+    if (powerSettingsEqual(stored, POWER_PRESETS_V18[index])) return index;
   }
   return PRESET_CUSTOM;
 }

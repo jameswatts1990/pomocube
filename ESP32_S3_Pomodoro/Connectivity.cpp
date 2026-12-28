@@ -4525,9 +4525,10 @@ void Connectivity::handleConfig() {
                       "on the network.");
   tail += "<label><input type='checkbox' name='deepSleep'";
   if (c.deepSleepEnabled) tail += " checked";
-  tail += "> Enable experimental touch-wake deep sleep</label>"
-          "<p class='muted'>Takes the cube off the network: this app stops "
-          "answering until someone taps the glass.</p>";
+  tail += "> Deep sleep when idle</label>"
+          "<p class='muted'>After <b>Deep sleep after</b> with no session open, "
+          "the cube goes off the network: this app stops answering until "
+          "someone taps the glass. It never sleeps while a timer runs.</p>";
   // On by default, and only ever darkens a screen nobody is reading; the box
   // exists for the owner whose cube rides on a moving desk or a lap.
   tail += "<label><input type='checkbox' name='travelQuiet'";
@@ -4543,7 +4544,21 @@ void Connectivity::handleConfig() {
                                             "Stays at full brightness"};
   tail += durationSelect("A running timer, once untouched", "timerLevel",
                          c.timerLevel, LEVEL_VALUES, LEVEL_NAMES, 4, "");
-  tail += "<p class='muted'>Of the active brightness. Brighter costs battery.</p>";
+  // What each choice comes to on this cube's own figures (A53), since a
+  // quarter or half of the active level never falls below the timer level:
+  // on Balanced the first three are the same 30, and saying so is kinder than
+  // letting the owner try each and see no change. 30 is the level the owner's
+  // bench read at a glance across a desk (HARDWARE_TEST_PLAN.md 5.8).
+  tail += "<p class='muted'>On these settings they come to ";
+  for (uint8_t level = TIMER_LEVEL_DIM; level <= TIMER_LEVEL_FULL; ++level) {
+    tail += String(timerDimTarget(level, c.activeBrightness, c.timerBrightness));
+    tail += level == TIMER_LEVEL_HALF ? " and "
+            : level == TIMER_LEVEL_FULL ? ""
+                                        : ", ";
+  }
+  tail += " of 255. 30 reads at a glance across a desk; lower fades towards a "
+          "glow. A quarter or half never falls below the timer level. "
+          "Brighter costs battery.</p>";
   // Larger text (A52), which Large names folded into. One switch for every
   // screen rather than one per screen: an owner who needs the larger face on
   // the timer needs it on the menu and the questions too.
@@ -7451,6 +7466,30 @@ void Connectivity::handleHelp() {
             "waking touch does nothing else.";
     faqEnd();
   }
+  // Deep sleep is on for a new cube, and it is the one dark that takes this
+  // app away, so the owner who finds the page not answering is told why here.
+  {
+    String q = "Why does this app stop answering? Deep sleep";
+    q += onOff(c.deepSleepEnabled);
+    faq("", q);
+  }
+  if (c.deepSleepEnabled) {
+    tail += "With no session open, the cube goes into deep sleep ";
+    tail += minutesPhrase(c.deepSleepAfterSeconds);
+    tail += " after the last touch: off the network, drawing almost nothing. "
+            "Tap the glass and it restarts to the standby clock in a few "
+            "seconds, then rejoins the network. It never sleeps while a timer "
+            "runs. If a tap ever fails to wake it, press RESET on the board. "
+            "Switch it off under <b>Deep sleep when idle</b> in "
+            "<a href='/config'>Settings</a>.";
+  } else {
+    tail += "It should not: <b>Deep sleep when idle</b> is off in "
+            "<a href='/config'>Settings</a>, so the cube stays on the network "
+            "with the glass dark. If the page still will not open, see "
+            "<a href='#isolation'>The cube is online but my laptop can't "
+            "reach it</a> below.";
+  }
+  faqEnd();
   // Setup's second question (A20), answered again here with the owner's
   // current level, since this is where someone squinting at a dimmed timer
   // comes looking.

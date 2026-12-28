@@ -393,12 +393,13 @@ call with the old control token still works.
 
 ### 2.7 Touch wake from deep sleep (only if you will turn deep sleep on)
 
-Automatic deep sleep is off by default because GPIO5 touch wake is unverified
-on this board. The full check is now 5.7: fifty cycles with the cube in its
-body, on USB and on the cell, through **Sleep now** and automatic sleep, and
-one night. Run that rather than this step. **Sleep now** answers "Sleep
-disabled in settings" until **Enable experimental touch-wake deep sleep** is
-ticked on Settings.
+Automatic deep sleep is on by default for a new cube since the owner reported
+touch wake working on their board (5.7). The full check is 5.7: fifty cycles
+with the cube in its body, on USB and on the cell, through **Sleep now** and
+automatic sleep, and one night. Run that rather than this step on any other
+board or enclosure. **Sleep now** answers "Sleep disabled in settings" while
+**Deep sleep when idle** is unticked on Settings, as it stays on a cube
+upgraded from earlier firmware.
 
 If it does not wake, remove power to recover, and leave deep sleep off.
 
@@ -749,7 +750,7 @@ a day it is still reachable, or it reconnects on its own.
 *If not.* Note what you saw and, for the day, when it dropped and whether it
 came back.
 
-### 3.10a A hidden dashboard tab (measurement M6)
+### 3.10a A hidden dashboard tab (measurement M11)
 
 *Do.* Power the cube from the cell with a multimeter in series (or from a USB
 power meter with the cell removed, so nothing is charging). Start a long
@@ -1016,7 +1017,7 @@ within a second.
 *Do.* At arm's length and across the desk, in office light and in daylight,
 look at: the standby status mark online (filled dot) and offline (open ring);
 a running name with *Larger text* on; the timer at each *timer level*, and the
-dim level (12/255); the pastel side colours.
+dim level (30/255 on Balanced); the pastel side colours.
 
 *Expect.* Each is readable from where you sit, and the online and offline
 marks are told apart.
@@ -1111,7 +1112,8 @@ had to leave different.
 
 - Settings, **Screen and battery**: the preset the run names.
   **A running timer, once untouched**: *Dims to the timer level below*.
-  **Enable experimental touch-wake deep sleep**: off.
+  **Deep sleep when idle**: off (a new cube ships with it on; untick it, or
+  the idle runs end in sleep rather than at the cell's end).
 - Settings, **Life support breaks**: off. A reminder lights the glass on its
   own schedule, and the runs should measure the cube left alone.
 - Settings: **Ask whether an open timer is still in use after**:
@@ -1204,7 +1206,7 @@ The README's headline figure.
 *Do.* Settings as in 5.0, **Screen and battery**: *Balanced*. Charge in full,
 start the laptop log, unplug, and start a session on the open-ended side.
 Leave the cube on the desk untouched. After a minute the timer dims to the
-Balanced timer level (12/255) and stays there; it never switches off on its
+Balanced timer level (30/255) and stays there; it never switches off on its
 own.
 
 *Expect.* Some time the next day, History shows the session ended and standby
@@ -1231,7 +1233,7 @@ is the error bar on every other figure in this part.
 ### 5.2 Runtime, Longest battery, with a timer running (R2)
 
 *Do.* As 5.1, with **Screen and battery**: *Longest battery*. The timer dims
-after 20 seconds to 6/255.
+after 20 seconds to 20/255.
 
 *Expect and record.* As 5.1. Longest battery changes only the backlight and the
 dim and off delays, so the difference from R1 is what the backlight costs on a
@@ -1333,14 +1335,16 @@ with both.
 C8 and C9; leave the
 cube two minutes in the state before measuring. The CPU drops to 80 MHz eight
 seconds after a touch and twelve after a page, and two minutes clears both.
-Then measure for ten minutes.
+Then measure for ten minutes. On Balanced, *Dims to a quarter* and *Dims to
+half* now both come to 30/255, the same as the timer level, so C2 and C3 set
+the level by hand instead to give the curve its lower points.
 
 | State | Set up | |
 | --- | --- | --- |
 | C1 | Timer running, **A running timer, once untouched**: *Stays at full brightness* (60/255) | The table's total, before the dim |
-| C2 | Timer running, *Dims to a quarter* (15/255 on Balanced) | |
-| C3 | Timer running, *Dims to half* (30/255) | |
-| C4 | Timer running, *Dims to the timer level below* (12/255) | The table's total, once dimmed |
+| C2 | Timer running, under **Advanced** **Timer brightness** 12 (the old Balanced level) | Pick *Balanced* again afterwards |
+| C3 | Timer running, **Timer brightness** 20 (Longest battery's level) | As C2 |
+| C4 | Timer running, *Dims to the timer level below* (30/255 on Balanced) | The table's total, once dimmed |
 | C5 | No session, standby, screen off (wait the ten minutes), on Wi-Fi | |
 | C6 | As C5, with offline mode on | |
 | C7 | As C4, with offline mode on | |
@@ -1359,7 +1363,7 @@ recording zero.
 | --- | --- | --- |
 | Total, timer running, before the dim | C1 | |
 | Total, timer running, dimmed | C4 | |
-| Backlight | C1 - C4, with C2 and C3 for the curve between | 60/255 down to 12/255 |
+| Backlight | C1 - C4, with C2 and C3 for the curve below it | 60/255 down to 12/255 |
 | Panel and SPI | C4 - C5 | Includes the dimmed backlight and the once-a-second repaint |
 | SoC, Wi-Fi (the radio's share) | C5 - C6, and C4 - C7 | The radio in modem sleep, idle and timing |
 | SoC with the radio off, IMU, touch, rails | C6 | Not separable from each other without changing the board |
@@ -1379,16 +1383,23 @@ the bursts. Note the comparison either way.
 
 ### 5.7 Touch wake from deep sleep, fifty cycles (A47)
 
-Automatic deep sleep, and **Sleep now** on the menu, stay off until this has
-passed. It replaces the twenty-cycle check in 2.7.
+**Owner-reported result (28 December 2026): pass.** The owner reports that a
+touch wakes the cube from deep sleep reliably on their board. The cycles were
+not counted, so this is recorded as an owner-reported pass, not as fifty of
+fifty; no night, power source or enclosure detail was given. On that report
+deep sleep is on by default for a new cube. The protocol below still stands
+for anyone with another board or enclosure, and a counted run would replace
+this note.
+
+It replaces the twenty-cycle check in 2.7.
 
 *Set up.* Assemble the cube in its body as it will be used, with the glass in
 place and the cell fitted. Before the first cycle, work out how you will
 recover a cube that does not wake: RESET, or unplugging both USB and the cell.
 If neither can be reached with the cube closed, do the cycles with the body
-open enough to reach the cell's plug, and say so. On Settings, tick **Enable
-experimental touch-wake deep sleep** and save. End any session: **Sleep now**
-refuses with "End session first" while one is open.
+open enough to reach the cell's plug, and say so. On Settings, check that
+**Deep sleep when idle** is ticked (it is on a new cube) and save. End any
+session: **Sleep now** refuses with "End session first" while one is open.
 
 *Do, cycles 1 to 15: Sleep now, on USB, with the serial console open.*
 Long-press the glass, select **Sleep now**, press the middle. The glass goes
@@ -1431,14 +1442,22 @@ with no touch, and anything the waking touch did besides waking.
 *Pass.* Fifty of fifty, on the first or second touch, and the night. A single
 cycle that needed RESET or the cell unplugged is a fail, however many others
 passed: an owner cannot be asked to open the cube in the morning. If it fails,
-untick deep sleep and pick *Balanced* again to put the Advanced figures back.
-If it passes, put them back the same way, and leave deep sleep as you prefer.
+untick deep sleep, pick *Balanced* again to put the Advanced figures back, and
+report it: the default rests on this passing. If it passes, put them back the
+same way, and leave deep sleep as you prefer.
 
 ### 5.8 Can the dimmed timer be read across a desk? (A53)
 
-A finer version of 4.4 for one question: at each **A running timer, once
-untouched** level, does a running timer stay readable or dim to a glow? The
-answer decides how Settings describes each choice.
+**Owner-reported result (28 December 2026).** A timer brightness of 30/255 is
+"perfect for glancing" across the desk. The other cells of the grid were not
+recorded, nor the light or distance. On that report Balanced's timer level
+moved from 12 to 30, Longest battery's from 6 to 20, Brighter screen's from 20
+to 40 and Brightest's from 30 to 50, and Settings now describes 30 as the level
+read at a glance across a desk.
+
+A finer version of 4.4 for one question: at each timer brightness, does a
+running timer stay readable or dim to a glow? The answer decides how Settings
+describes each choice.
 
 *Set up.* The cube on your desk where it normally sits, on the open-ended side,
 with a timer running for a few minutes so the minutes are not all zeros. Three
@@ -1449,16 +1468,16 @@ window, without sun on the glass; and an evening lamp only. If someone else can
 read for you, their eyes are the better test, since you know what the timer
 should say.
 
-*Do.* For each preset (*Balanced*, then *Longest battery*) and each level, set
-the level on Settings, save, close the tab, and wait for the timer to dim
-(a minute on Balanced, 20 seconds on Longest battery). Then from each place,
+*Do.* Start from *Balanced* with **A running timer, once untouched** on *Dims
+to the timer level below*. For each level in the grid, set **Timer
+brightness** under **Advanced** (or *Stays at full brightness* for 60), save,
+close the tab, and wait a minute for the timer to dim. Then from each place,
 without moving closer, read the minutes aloud and check them against the
-glass close up.
+glass close up. Pick *Balanced* again at the end.
 
-On Balanced the levels are 12, 15, 30 and 60 out of 255; on Longest battery 6,
-7, 15 and 30. On Balanced, *Dims to a quarter* comes out barely brighter than
-*Dims to the timer level below*: if you cannot tell them apart, that is a
-finding.
+On Balanced, *Dims to a quarter* and *Dims to half* both come to 30/255, the
+same as the timer level, because neither may fall below it; that is why the
+grid sets the level by hand.
 
 *Record*, as one letter for each place: **G** read at a glance; **E** read
 with effort (leaning, squinting, more than a couple of seconds); **N** not
@@ -1467,15 +1486,12 @@ running at all (the ring's arc moving) where you could not read it.
 
 ```text
 Legibility (5.8)      Light: office / daylight / lamp    Reader: me / someone else
-Preset           Level                         60 cm   1.2 m   2.5 m   Running visible at 2.5 m?
-Balanced         Timer level below (12)        .       .       .       .
-Balanced         Quarter (15)                  .       .       .       .
-Balanced         Half (30)                     .       .       .       .
-Balanced         Full (60)                     .       .       .       .
-Longest battery  Timer level below (6)         .       .       .       .
-Longest battery  Quarter (7)                   .       .       .       .
-Longest battery  Half (15)                     .       .       .       .
-Longest battery  Full (30)                     .       .       .       .
+Timer brightness                    60 cm   1.2 m   2.5 m   Running visible at 2.5 m?
+12 (the old Balanced)               .       .       .       .
+20 (Longest battery)                .       .       .       .
+30 (Balanced)                       .       .       .       .
+40 (Brighter screen)                .       .       .       .
+60 (full, on Balanced)              .       .       .       .
 Lowest level read at a glance from your seat: ...
 Notes (glare, angle of the glass, side colour): ...
 ```
@@ -1513,7 +1529,7 @@ R5    Hidden tab        ... V             hh:mm       -              ... h ... m
 Gauge's own estimate seen during a run: ... at ... (time), actual remaining: ...
 
 Current (5.6), average mA over 10 minutes
-C1 timer, full ...     C2 quarter ...     C3 half ...     C4 timer level below ...
+C1 timer, full ...     C2 at 12 ...       C3 at 20 ...    C4 timer level below ...
 C5 standby off, Wi-Fi ...   C6 same, offline ...   C7 timer, offline ...
 C8 visible tab ...     C9 hidden tab ... (browser ...)     C10 deep sleep ... (or: below meter's range)
 Cross-check, same state both methods: USB ... mA, cell lead ... mA
@@ -1551,8 +1567,8 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M7 | Average current in each state, and the rows of the power table it gives | A meter (5.6) | HARDWARE_NOTES "Where the current goes", the hidden-tab cost (A03) |
 | M8 | Touch wakes out of fifty, in the body, and the night | The glass and the serial log (5.7) | Whether **Sleep now** can be a real off (A47) |
 | M9 | Smallest largest block with an HTTPS post open, and whether pages arrived whole beside it | Serial log of the spike build (3.9a) | Whether the webhook can offer `https://` (A04) |
-| M9 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
-| M6 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
+| M10 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
+| M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 
 ---
 
@@ -1563,7 +1579,7 @@ for each step, with a line of detail for anything not a pass.
 
 ```text
 Pomocube hardware test results
-Firmware: 0.13.0 (built from: ...)   Previous firmware: ...
+Firmware: ... (built from: ...)   Previous firmware: ...
 Date: ...   Board: Waveshare ESP32-S3-Touch-LCD-1.28   Cell: ... mAh, age ...
 Serial port shown as: ...   Browsers/phones used: ...
 
