@@ -683,6 +683,7 @@ void AppController::startProvisional(uint8_t side, uint32_t now) {
                           ? static_cast<uint32_t>(activity->workMinutes) * 60000UL
                           : 0;
   session_.startTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
+  session_.startedAtMs = now;
   session_.countsToCycle = activity->pomodoro;
   lastActivitySide_ = side;
   activityAt_ = now;
@@ -719,6 +720,7 @@ void AppController::startExtension(uint32_t now) {
   session_.colour = activity->colour;
   session_.targetMs = extensionTargetMs();
   session_.startTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
+  session_.startedAtMs = now;
   provisionalStartedAt_ = now;
   pendingSide_ = lastActivitySide_;
   // Movement is detected on its leading edge, and the same re-arm resumeSession()
@@ -743,8 +745,46 @@ void AppController::startBreak(uint16_t minutes, uint32_t now) {
   session_.colour = T_ACCENT_BREAK;
   session_.targetMs = static_cast<uint32_t>(constrain(minutes, 1, 240)) * 60000UL;
   session_.startTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
+  session_.startedAtMs = now;
   provisionalStartedAt_ = now;
   changeState(DeviceState::ActiveBreak);
+}
+
+// The clock arriving, or being corrected, while something is open. A start
+// stamped before the cube knew the date is zero, which every summary used to
+// skip - a whole morning offline vanished from today, the streak and the
+// charts - so it is worked out from millis() once the date is known. A start
+// read off a clock that has since been stepped moves with the step. Records
+// already written are left as they are. See backfilledStart().
+void AppController::updateClockWatch(uint32_t now) {
+  const int64_t epoch = static_cast<int64_t>(connectivity_->epochNow());
+  const int64_t step = clockStepSeconds(clockSeenEpoch_, clockSeenAt_, epoch, now);
+  const bool arrived = clockSeenEpoch_ <= 0 && epoch > 0;
+  clockSeenEpoch_ = epoch;
+  clockSeenAt_ = now;
+  if (!arrived && step == 0) return;
+  if (session_.valid) {
+    session_.startTimestamp = static_cast<time_t>(backfilledStart(
+        session_.startTimestamp, epoch, now, session_.startedAtMs, step));
+  }
+  if (focusSessionActive_) {
+    focusSessionStartTimestamp_ = static_cast<time_t>(backfilledStart(
+        focusSessionStartTimestamp_, epoch, now, focusSessionStartedAt_, step));
+  }
+  if (state_ == DeviceState::PomodoroComplete) {
+    overtimeStartTimestamp_ = static_cast<time_t>(backfilledStart(
+        overtimeStartTimestamp_, epoch, now, overtimeSince_, step));
+  }
+  if (state_ == DeviceState::IdleGuardPrompt) {
+    idleGuardSeenWall_ = static_cast<time_t>(backfilledStart(
+        idleGuardSeenWall_, epoch, now, idleGuardRaisedAt_ - idleGuardSinceMs_, step));
+    redraw_ = true;
+  }
+  Serial.printf("[time] clock %s: open starts brought into line\n",
+                arrived ? "arrived" : "stepped");
+  // A restart before the next routine checkpoint would otherwise recover the
+  // timer with the start it had before the clock was known.
+  if (checkpointHeld_) writeCheckpoint(now);
 }
 
 void AppController::discardProvisional() {
@@ -2066,11 +2106,24 @@ String AppController::menuDetail(uint8_t item) const {
       return String("On, ") + String(armed) +
              (armed == 1 ? " reminder" : " reminders");
     }
-    case 4:
+    case 4: {
       if (config_->data().offlineMode) return String("Radio off");
-      if (connectivity_->networkBackingOff()) return String("Retrying every 15m");
-      return connectivity_->wifiConnected() ? connectivity_->stationIp()
-                                            : String("Not connected");
+      if (connectivity_->wifiConnected()) return connectivity_->stationIp();
+      // Offline, the second row carries the MAC: it is what a campus or office
+      // device-registration page asks for, and the cube is most often offline
+      // at the moment someone needs it. Without separators, because the
+      // colon form is wider than this row at the circle's edge; the Device
+      // page has it in full. The first row says why it is offline - shown
+      // only during setup until now.
+      String mac = connectivity_->macAddress();
+      mac.replace(":", "");
+      String line = connectivity_->networkBackingOff()
+                        ? String("Retrying every 15m")
+                        : String(disconnectCauseShort(connectivity_->disconnectCause()));
+      line += " ";
+      line += mac;
+      return line;
+    }
     case 5: {
       // Percentage first, matching the Device page in the browser, and then the
       // figure the owner actually came here for. Volts have gone from this row
@@ -2138,7 +2191,15 @@ void AppController::activateMenuItem(uint32_t now) {
   // presses on a screen anyone holding the cube can open was never the right
   // confirmation for replacing two credentials and signing every browser out.
   // /security/regenerate asks for the word REGENERATE typed in full.
-  const bool needsConfirmation = menuItem_ == 0 || menuItem_ == 11;
+  //
+  // Wi-Fi status joined them when it turns offline mode ON. It is the entry an
+  // owner opens to read the cube's address, and setup used to send them to it -
+  // where the one press people make on an entry they are reading switched the
+  // radio off. Turning it back on, and "try now" during back-off, stay single.
+  const bool wifiGoingOff = menuItem_ == 4 && !c.offlineMode &&
+                            !connectivity_->networkBackingOff();
+  const bool needsConfirmation =
+      menuItem_ == 0 || menuItem_ == 11 || wifiGoingOff;
   if (needsConfirmation && menuArmedItem_ != menuItem_) {
     // Nothing to confirm if the action would refuse anyway; say that instead.
     if (menuItem_ == 0 && !focusSessionActive_) {
@@ -3903,6 +3964,8 @@ void AppController::renderMenu() {
           : (menuItem_ == 4 && !config_->data().offlineMode &&
              connectivity_->networkBackingOff())
               ? "Tap to try now"
+          : (menuItem_ == 4 && !config_->data().offlineMode)
+              ? (armed ? "Tap again: offline" : "Tap twice: offline")
           : (menuItem_ == 8 || menuItem_ == 9)
               ? (revealed ? "Tap to hide" : "Tap to show")
               : "Tap to change";
@@ -4073,6 +4136,10 @@ void AppController::loop(uint32_t now) {
   lastLoopAt_ = now;
 
   updateOrientation(now);
+  // Back-off's settled retry is the network's decision; the motion reading
+  // that feeds it is this side's.
+  connectivity_->noteMotion(orientation_.moving, now);
+  updateClockWatch(now);
   // Told after updateOrientation(), which can park a running timer in
   // MovingPaused, and before pollTouch(). The rims are armed on every screen
   // that holds a timer at rest - the running ones and a tap-paused one - and the
@@ -4102,6 +4169,16 @@ void AppController::loop(uint32_t now) {
   if (state_ == DeviceState::BootSetup && config_->isSetupComplete() &&
       elapsedMs(now, bootStartedAt_, 1800)) {
     changeState(DeviceState::ClockStandby);
+  }
+  // The setup password is on the second page, behind a Continue press. With
+  // touch not answering that was a dead end - the one credential the owner
+  // cannot get anywhere else, behind the one input that is broken - so the
+  // glass moves on by itself. The browser reaching the PIN moves it on again
+  // without a press, below.
+  if (state_ == DeviceState::BootSetup && onboardingPage_ == 0 &&
+      !hardware_->touchReady() && elapsedMs(now, bootStartedAt_, BOOT_TOUCH_GRACE_MS)) {
+    onboardingPage_ = 1;
+    redraw_ = true;
   }
   // The network page has done its job when the BROWSER arrives, not when the
   // phone associates. Association was the old trigger and it retired the

@@ -169,8 +169,11 @@
           A USB-C cable that carries data, not a charge-only one. The round display
           lights up once the cube has power.</li>
         <li><span class="said">Press Install Pomo Cube, then choose the cube's port.</span>
-          It appears as <b>USB JTAG/serial debug unit</b>, or as a plain serial
-          device: <b>COM3</b> and up on Windows, <b>/dev/cu.usbmodem&hellip;</b> on a Mac.</li>
+          The cube's USB-C socket goes through a CH343 USB-to-serial chip, so it is
+          offered as a serial port: <b>USB-Enhanced-SERIAL CH343</b> or <b>USB Serial
+          Device</b> (<b>COM3</b> and up) on Windows, <b>/dev/cu.usbmodem&hellip;</b> or
+          <b>/dev/cu.wchusbserial&hellip;</b> on a Mac. If several ports are offered,
+          unplug the cube and see which one disappears.</li>
         <li><span class="said">On a first installation, tick Erase device.</span>
           Then <b>Next</b>, and wait for <b>Installation complete!</b> Erasing clears
           settings and history. Leave it unticked to update a cube that is already
@@ -201,14 +204,18 @@
       <h2>Then set it up on the cube</h2>
       <ol class="steps">
         <li><span class="said">Join the cube's own network.</span>
-          It starts up as <b>POMO-CUBE-SETUP</b> and shows the password on the glass.</li>
+          It starts up as <b>POMO-CUBE-</b> and four letters or numbers of its own.
+          Tap <b>Continue</b> on the glass to see the network's name and password; if
+          the glass does not answer a tap, it shows them by itself after a few
+          seconds.</li>
         <li><span class="said">Open http://192.168.4.1/</span>
           if the page does not appear by itself, and enter the six-digit PIN the
           display is showing.</li>
         <li><span class="said">Choose your Wi-Fi, name sides 1 to 4, and rest each
           side on the desk once to calibrate.</span>
-          The cube then leaves its setup network and joins yours. Turn a numbered
-          face down and the timer starts.</li>
+          The cube then leaves its setup network and joins yours. The last page
+          names its new address, and your browser asks for the PIN once more there.
+          Turn a numbered face down and the timer starts.</li>
       </ol>
       <p class="note">The setup password and the PIN are only ever shown on the cube,
         and the history stays on it.</p>
@@ -233,6 +240,11 @@
           <dt>The setup network never appears</dt>
           <dd>It is 2.4 GHz, and so is the network the cube joins afterwards. A phone
             or laptop holding a 5 GHz-only band will not see it.</dd>
+          <dt>A university or office network</dt>
+          <dd>Networks that sign you in with a username, such as eduroam, will not
+            take the cube. Register it on your IT service's device or IoT network
+            instead: the cube's MAC address is on its <b>Device</b> page, and under
+            <b>Wi-Fi status</b> in its menu.</dd>
         </dl>
       </div>
     </details>

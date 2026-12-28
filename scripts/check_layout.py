@@ -50,6 +50,10 @@ SAMPLES = {
     # pixel budget given there - see FITTED below.
     "connectivity_->timeText()": "00:00",
     "connectivity_->dateText()": "WED 30 SEP",
+    # Normally POMO-CUBE- and four hex digits from the MAC (cubeSetupSsid() in
+    # CoreLogic.h), at most 170 px with A, the widest hex glyph. The fallback
+    # for a board whose MAC cannot be read, POMO-CUBE-SETUP, is wider at 175,
+    # so it is the one measured.
     "connectivity_->setupSsid()": "POMO-CUBE-SETUP",
     # Ten characters from the narrow alphabet in ConfigStore::generatePassword;
     # q is the widest glyph it can now produce.

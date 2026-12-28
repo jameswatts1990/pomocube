@@ -638,7 +638,7 @@ void ConfigStore::factoryDefaults() {
   config_.deepSleepEnabled = false;  // Opt in after touch-wake hardware test.
   applyTimerDimDefaults(config_);
   config_.darkMode = false;          // The paper ground is the product's default.
-  copyText(config_.timezone, sizeof(config_.timezone), "GMT0BST,M3.5.0/1,M10.5.0");
+  copyText(config_.timezone, sizeof(config_.timezone), FACTORY_TIMEZONE);
 
   // Off on a new cube for the same reason as on an upgraded one: the reminders
   // take the glass, so they are asked for rather than assumed.
