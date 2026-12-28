@@ -572,14 +572,12 @@ void AppController::refreshStandbyStats() {
   if (standbyStorageTrimmed_) {
     const time_t oldest = history_->oldestStart();
     if (oldest > 0) {
-      struct tm local{};
-      localtime_r(&oldest, &local);
-      // "3 Mar" rather than strftime's "03 Mar": the menu row is the
-      // tightest on the glass, and the figure reads as a date either way.
-      char month[6] = {};
-      strftime(month, sizeof(month), "%b", &local);
-      snprintf(standbyKeptFrom_, sizeof(standbyKeptFrom_), "%u %.3s",
-               static_cast<unsigned>(local.tm_mday % 32), month);
+      // "3 Mar", or "Mar 3" in month-day order: unpadded, because the menu
+      // row is the tightest on the glass and the figure reads as a date
+      // either way.
+      strlcpy(standbyKeptFrom_,
+              connectivity_->dateTextAt(oldest, DateStyle::Short).c_str(),
+              sizeof(standbyKeptFrom_));
     }
   }
   Serial.printf("[history] standby figures: summary scan %lu ms, storage %u%%\n",
@@ -3185,6 +3183,56 @@ void AppController::heroDigits(const String& text, int16_t y, uint16_t colour) {
   }
 }
 
+// A time of day, which on a 12-hour clock is two faces on one baseline. The
+// 24 pt face carries digits and the colon only (DESIGN.md 8), and widening it
+// for four letters would cost flash on every glyph for a marker that is read
+// once and needs no size: so the digits keep their face and "am" or "pm" sits
+// beside them in the 9 pt bold face. The pair is centred as a group, which
+// moves the digits a little left of where a 24-hour clock puts them - better
+// than a suffix hanging off a centred number and running at the bezel.
+//
+// The digits are placed glyph by glyph on the zero's baseline, as heroDigits()
+// places them, so the clock still holds still as it counts.
+void AppController::centredClock(const ClockText& clock, int16_t y, Text role,
+                                 uint16_t colour, int16_t safeRadius) {
+  const String digits(clock.digits);
+  if (clock.suffix[0] == '\0') {
+    centred(digits, y, role, colour, safeRadius);
+    return;
+  }
+  const String suffix(clock.suffix);
+  Arduino_GFX* d = hardware_->display();
+  const GFXfont* font = fontFor(role);
+  const uint16_t first = pgm_read_word(&font->first);
+  const GFXglyph* glyphs =
+      reinterpret_cast<const GFXglyph*>(pgm_read_ptr(&font->glyph));
+  const int16_t zeroOffset =
+      static_cast<int8_t>(pgm_read_byte(&glyphs['0' - first].yOffset));
+  const int16_t zeroHeight =
+      static_cast<int16_t>(pgm_read_byte(&glyphs['0' - first].height));
+  const int16_t baseline = y - zeroOffset;
+
+  const int16_t digitsWidth = advanceWidth(digits, role);
+  const int16_t width =
+      digitsWidth + T_CLOCK_SUFFIX_GAP + advanceWidth(suffix, Text::Eyebrow);
+  warnIfClipped(digits + " " + suffix, y, zeroHeight, width, safeRadius);
+
+  int16_t x = (240 - width) / 2;
+  d->setFont(font);
+  d->setTextSize(1);
+  d->setTextColor(colour);
+  for (size_t i = 0; i < digits.length(); ++i) {
+    const uint8_t c = static_cast<uint8_t>(digits[i]);
+    if (c < first || c > pgm_read_word(&font->last)) continue;
+    d->setCursor(x, baseline);
+    d->write(c);
+    x += static_cast<int16_t>(pgm_read_byte(&glyphs[c - first].xAdvance));
+  }
+  d->setFont(fontFor(Text::Eyebrow));
+  d->setCursor(x + T_CLOCK_SUFFIX_GAP, baseline);
+  d->print(suffix);
+}
+
 // The progress bar from the site: a full track with the completed part over it.
 //
 // The track uses fillArc across the whole circle, which needs no assumption
@@ -3698,13 +3746,22 @@ void AppController::renderClock(bool dimmed) {
   }
   // 101 rather than 103: the hero face carries no descenders, so a block
   // centred on its ink sits a shade low to the eye.
-  centred(connectivity_->timeText(), 101, Text::Hero, theme().text);
+  const ClockText clock = connectivity_->clockNow();
+  centredClock(clock, 101, Text::Hero, theme().text);
   // A session the battery closed says so here, in the streak's row, until
   // the cube is put on charge (B1). Danger text rather than muted: it is the
   // one line on this face reporting something that went wrong.
   const bool startRefused = !sessionStartAllowedNow();
   if (batteryClosedNotice_) {
     centred("Session closed: battery", 150, Text::Meta, theme().dangerText);
+  } else if (connectivity_->noKnownNetworkHere() && !config_->data().offlineMode) {
+    // A51. The setup network has come up because every saved network said it
+    // was not there: the cube has been carried somewhere new. Said in the
+    // streak's row while the setup network stands, and muted - nothing has
+    // gone wrong, and the open status mark above already says "offline". The
+    // network's name and password are one hold away, under Wi-Fi status and
+    // Wi-Fi password, where the menu entry repeats this line above them.
+    centred("No known network here", 150, Text::Meta, theme().muted);
   } else if (standbyStatsValid_) {
     centred(standbyStreakText_, 150, Text::Meta, theme().muted);
   }
@@ -4150,14 +4207,17 @@ void AppController::renderFace(uint32_t now) {
   // on. Keeping it to a literal row is also what lets check_layout.py measure it
   // - it skips a y it cannot read as a number, which is why the countdown's own
   // step-down goes unchecked.
-  const String faceElapsed =
-      standby ? connectivity_->timeText()
-              : durationText(session_.trackedMs / 1000UL);
   // Held to the ring budget on both screens even though standby has no ring
   // and the plainer 112 px to spend. The row is shared, so one number keeps the
   // two faces identical below the mouth - and it is the tighter of the two, so
   // nothing is lost but headroom neither figure needs.
-  centred(faceElapsed, 188, Text::Body, T_TEXT_ON_INK, T_SAFE_R_RING);
+  if (standby) {
+    const ClockText faceClock = connectivity_->clockNow();
+    centredClock(faceClock, 188, Text::Body, T_TEXT_ON_INK, T_SAFE_R_RING);
+  } else {
+    const String faceElapsed = durationText(session_.trackedMs / 1000UL);
+    centred(faceElapsed, 188, Text::Body, T_TEXT_ON_INK, T_SAFE_R_RING);
+  }
 }
 
 // A stroked curve, drawn as a run of overlapping discs rather than through
@@ -4430,12 +4490,10 @@ void AppController::renderIdleGuard() {
           84, Text::Title, theme().text);
   String idleGuardSeenText;
   if (idleGuardSeenWall_ > 0) {
-    struct tm local{};
-    localtime_r(&idleGuardSeenWall_, &local);
-    char hhmm[6];
-    strftime(hhmm, sizeof(hhmm), "%H:%M", &local);
+    // One face for the whole line, so "pm" stays in it rather than dropping to
+    // a smaller one: this is the 9 pt face already.
     idleGuardSeenText = "Last seen ";
-    idleGuardSeenText += hhmm;
+    idleGuardSeenText += connectivity_->clockTextAt(idleGuardSeenWall_);
   } else {
     idleGuardSeenText = "End keeps ";
     idleGuardSeenText +=
@@ -4541,6 +4599,12 @@ void AppController::renderMenu() {
   // own current value, without needing to be pressed for it.
   const String detail =
       menuMessage_.length() ? menuMessage_ : menuDetail(menuItem_);
+  // The Wi-Fi status entry's two states that draw more than its value.
+  const bool wifiEntryShown = menuItem_ == 4 && !menuMessage_.length() &&
+                              !config_->data().offlineMode;
+  const bool wifiAwayNow =
+      wifiEntryShown && connectivity_->noKnownNetworkHere();
+  const bool wifiOnlineNow = wifiEntryShown && connectivity_->wifiConnected();
   // The appearance entry shows its value as the mark this setting carries
   // everywhere else as well as the word - and only while it IS showing its own
   // value. A message standing in this row is about something that just
@@ -4555,12 +4619,31 @@ void AppController::renderMenu() {
     const String appearanceValue = detail;
     centredMarked(appearanceValue, 124, Text::Meta, theme().label,
                   config_->data().darkMode, T_SAFE_R_MENU);
+  } else if (wifiAwayNow) {
+    // A51: why the setup network is up, above the one detail of it a phone
+    // needs first - its name. The password is the next entry round the rim.
+    // Without the standby face's "here": inside the ring the row has 180 px
+    // and the full line needs 189.
+    centred("No known network", 124, Text::Meta, theme().label,
+            T_SAFE_R_MENU);
+    centred(connectivity_->setupSsid(), 142, Text::Meta, theme().text,
+            T_SAFE_R_MENU);
   } else if (detail.length()) {
     // 170, down from 200: the second line lands at y=142, where the circle
     // inside the rim allows 171 px. A budget the first row could take but the
     // second could not is how a wrapped value loses its tail.
     centredWrapped(detail, 124, Text::Meta, theme().label, 170, 18,
                    T_SAFE_R_MENU);
+    // A17, decided as a fixed line rather than a detector (PRODUCT_GUIDELINES,
+    // Wi-Fi status): a cube on a network that keeps its devices apart looks
+    // exactly like one that is fine, so the line stands whenever the address
+    // does. Only then - the address is one row, and the row under it is free.
+    if (wifiOnlineNow) {
+      // 167 px of the 168 the ring leaves at this row: the longer wordings
+      // ("Can't reach it?", "Not opening?") do not fit, and this one has to.
+      centred("Can't open? See Help", 142, Text::Meta, theme().muted,
+              T_SAFE_R_MENU);
+    }
   }
   // 180. It has come in twice: from 216, where the glass allows 58 px and the
   // line needs 90, then to 184 when the ring took the rows below it, and now up
@@ -4928,7 +5011,7 @@ void AppController::loop(uint32_t now) {
                          (onboardingPage_ == 1 ||
                           (onboardingPage_ == 0 &&
                            !hardware_->touchReady())));
-  // The standby face shows "%H:%M", so a plain one-second tick would repaint
+  // The standby face shows only hours and minutes, so a plain one-second tick would repaint
   // identical pixels 59 times a minute. Compare the text it would draw
   // instead. The comparison keeps its own timestamp because lastRenderAt_ only
   // advances when a frame is actually drawn: sampling against that would leave
@@ -4975,6 +5058,17 @@ void AppController::loop(uint32_t now) {
       lastMenuBatteryText_ = batteryText;
       redraw_ = true;
     }
+  }
+
+  // The network lines - the status mark, "No known network here" on standby,
+  // and the Wi-Fi status entry's rows - change when the radio does, not when a
+  // second ticks over, so they ask for their own repaint.
+  const uint8_t networkShown =
+      (connectivity_->wifiConnected() ? 1 : 0) |
+      (connectivity_->noKnownNetworkHere() ? 2 : 0);
+  if (networkShown != lastNetworkShown_) {
+    lastNetworkShown_ = networkShown;
+    redraw_ = true;
   }
 
   // The face carries its own tick rather than joining the animated screens at

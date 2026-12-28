@@ -69,8 +69,14 @@ class Connectivity {
   // reading taken before the first sync can never be mistaken for 1970.
   time_t epochNow() const { return timeValid() ? time(nullptr) : 0; }
   bool syncTimeNow();
+  // The owner's clock format and date order (A39) and week start (A40).
+  TimeLocale timeLocale() const;
+  ClockText clockNow() const;
+  ClockText clockAt(time_t when) const;
   String timeText() const;
+  String clockTextAt(time_t when) const;
   String dateText() const;
+  String dateTextAt(time_t when, DateStyle style) const;
   // A past moment, dated in full - see the note at the definition.
   String stampText(time_t when) const;
   String stationIp() const;
@@ -134,6 +140,16 @@ class Connectivity {
   bool networkBackingOff() const { return backoff_; }
   // Start a fresh recovery window now: setup network up, station retried.
   void retryNetworkNow();
+  // The setup network is up because the last whole attempt heard "not found"
+  // from every saved network: the cube has been carried somewhere none of them
+  // reaches. Not said for a refusal or a silence, which do not mean that.
+  // The saved network the station is on now, by slot.
+  bool joinedNetwork(uint8_t slot) const {
+    return wifiConnected() && attemptNetwork_ == slot;
+  }
+  bool noKnownNetworkHere() const {
+    return noKnownNetwork_ && !wifiConnected() && accessPointLive();
+  }
   WifiTrial wifiTrial() const { return trial_; }
   bool mdnsActive() const { return mdnsStarted_; }
   // What the open calibration panel is asking for, in the sketch loop's clock
@@ -253,8 +269,8 @@ class Connectivity {
   volatile uint8_t lastDisconnectReason_ = 0;
   // A trial of a network changed from the Device page, rather than at setup:
   // the old network stays saved until the new one has actually been joined.
-  // slot is 1 for the first network, 2 for the second. A second network saved
-  // in the same form waits in queued* until the first has its verdict.
+  // slot is the network's, 1..NETWORK_SLOTS. Others saved in the same form
+  // wait in queuedTrials_, in slot order, until the one before has its verdict.
   struct NetworkCandidate {
     uint8_t slot = 0;
     char ssid[33] = "";
@@ -263,7 +279,8 @@ class Connectivity {
   NetworkCandidate changeTrial_;
   // When the scheduled change trial starts, in the loop's clock; 0 for none.
   uint32_t changeTrialStartAt_ = 0;
-  NetworkCandidate queuedTrial_;
+  NetworkCandidate queuedTrials_[NETWORK_SLOTS - 1];
+  uint8_t queuedCount_ = 0;
   void beginChangeTrial(const NetworkCandidate& candidate);
   // The last change's outcome, for the Device page.
   NetworkCandidate lastChange_;
@@ -305,14 +322,33 @@ class Connectivity {
   uint32_t importMalformed_ = 0;
   bool mdnsStarted_ = false;
   bool ntpStarted_ = false;
-  // The station attempt under way: when it began and which network it is on.
-  // Each attempt tries the first network and then the second - see
-  // stationCandidate().
+  // The station attempt under way: when it began, the saved networks in the
+  // order it tries them (networkJoinOrder()), and the stage it has reached.
+  // Each network has a stage of its own - see stationStageOver().
   uint32_t attemptStartedAt_ = 0;
+  uint8_t joinOrder_[NETWORK_SLOTS] = {1, 0, 0, 0};
+  uint8_t joinCount_ = 1;
+  uint8_t stageIndex_ = 0;
+  uint32_t stageStartedAt_ = 0;
+  // The slot being tried, 1..NETWORK_SLOTS.
   uint8_t attemptNetwork_ = 1;
+  // Set from the event task: the network being tried refused or was not found,
+  // and, of those, not found alone.
   volatile bool attemptRefused_ = false;
+  volatile bool stageNotFound_ = false;
+  // Stages of this attempt that ended on "not found", and whether the last
+  // whole attempt was nothing but - the glass's "No known network here".
+  uint8_t stagesNotFound_ = 0;
+  bool noKnownNetwork_ = false;
+  // The slot last written to lastJoinedNetwork this connection, so a joined
+  // cube writes it once rather than on every pass.
+  bool joinNoted_ = false;
   void beginStationAttempt(uint32_t now);
+  void loadJoinOrder();
+  void startStage(uint32_t now);
+  void endStage();
   void stepStationAttempt(uint32_t now);
+  void noteJoined();
   // Back-off's settled retry: movement seen since the last attempt.
   bool carriedSinceAttempt_ = false;
   bool settled_ = true;
@@ -458,7 +494,7 @@ class Connectivity {
   void updateNetworkLifecycle(uint32_t now);
   void updateMdns();
   // 1 for the first saved network, 2 for the second.
-  void connectStation(uint8_t network = 1);
+  void connectStation(uint8_t slot = 1);
   void connectStationTo(const char* ssid, const char* password);
   // The one owner of the radio's power-save register. See the definition for
   // which states refuse modem sleep and why.

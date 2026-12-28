@@ -27,7 +27,7 @@ the nearest encodable colour and the hex comment beside it names the intent.
 | paper | `#f3f1eb` | ground of the calm screens |
 | surface | `#fbfaf6` | raised card, hairline button |
 | ink | `#141916` | text on paper; ground of the focused screens |
-| muted / muted-on-ink | `#525952` / `#aeb6af` | secondary text |
+| muted / muted-ink | `#525952` / `#aeb6af` | secondary text |
 | hairline / track | `#dedfd8` / `#e4e5df` | borders, unfilled ring |
 | apricot, lilac, coral, lime | `#ffce94` `#d8d0ff` `#ff826d` `#dfff72` | side accents, the defaults for sides 1 to 4 |
 | mint | `#c9efe1` | breaks: the recovery register, and no side's default |
@@ -52,6 +52,54 @@ set in it — so it carries a contrast floor the accents do not: at least 4.5:1
 against paper, against all four accent fills, and against the `#f0efe9` inset.
 The original `#6f756f` cleared none of those (3.86:1 on paper, 4.37:1 on lilac),
 which is why the token is darker than the rest of the palette's vintage.
+
+The two halves of that row are not interchangeable. The ink panels — the hero
+card, the live panel, the chart card, the gesture and cube cards on Help — are
+ink in both appearances, so they restate `--muted` as `--muted-ink` for their
+own subtree. Before they did, a caption class shared with the paper cards
+carried light `--muted` onto ink at 2.5:1, which is how the line under
+*Focused today* went faint in the light theme only. `scripts/check_theme.py`
+now measures every text role on paper, surface, the accent fills and each ink
+panel in both appearances, and fails anything under 4.5:1 for body text or
+3:1 for large text; the table it prints is the record.
+
+### 1a. One scale for space and type
+
+Space, type and corners are chosen from a scale, not typed as values. The sheet
+had drifted to 26 different margins, paddings and gaps, 25 font sizes and nine
+radii, and the drift showed: two cards side by side started their text on
+different lines because one was padded 18 px and the other 20, and nobody had
+decided that. A scale makes the difference between two values a decision.
+
+| Token | Steps |
+| --- | --- |
+| `--space-1` to `--space-7` | 4, 8, 12, 16, 24, 32, 48 px |
+| `--text-xs`, `-sm`, `-base`, `-lg`, `-xl`, `-2xl`, `-3xl`, `-4xl` | 13, 14, 15, 17, 20, 24, 32, 48 px, written in rem |
+| `--radius-sm`, `--radius-field`, `--radius`, `--radius-pill` | 8, 14, 24, 999 px |
+
+Space runs on a 4 px base and stops being linear after 16, because past there a
+4 px difference is not visible and two neighbouring steps would only read as a
+mistake. 16 px is `--stack`, the gap below every box (§2d), which keeps its name
+as an alias of `--space-4`.
+
+Type is in rem so that a reader's browser text size still reaches it; padding
+and radii stay in px, because they are geometry and should not grow with the
+text inside them. 13 px is the floor. The small tracked uppercase labels — table
+headers, eyebrows, status pills — were at 10 px, below every platform's minimum,
+and uppercase at that size loses the word shapes that make it readable. Body
+copy is 15 px, the body's own size, so `--text-base` changes nothing.
+
+The radii are four roles rather than four sizes: a small mark, a field, a card,
+and a pill. 14 px is already what a field and a tab in the bar (§2e) are drawn
+at; the steps in between are the drift the scale removes.
+
+The glass uses the same spacing steps as `T_SPACE_1` to `T_SPACE_7` in
+`Theme.h`, for the gaps between a pill's edge and its label and between rows.
+Its type is the five generated faces of §8 and is not on this scale: the panel's
+sizes are chosen against a 240 px circle, not a reading distance.
+
+Both web surfaces declare the whole scale. A literal in a margin, padding, gap,
+font size or radius that is not a step is a value someone has to justify.
 
 ### 2. Grounds follow the website's structure, never invert it
 
@@ -459,6 +507,20 @@ stack the web surfaces request. Five generated faces, roughly 12 KB of flash:
 | 9 pt bold | eyebrows and pill labels |
 | 9 pt regular | metadata and status |
 
+A 12-hour clock is the one time those two roles meet on a line. The digits stay
+in the 24 pt face and *am* or *pm* is set beside them in the 9 pt bold face, on
+the same baseline, 4 px after the last digit (`T_CLOCK_SUFFIX_GAP`), the pair
+centred as one group. The marker stays out of the 24 pt face because adding
+four letters to that face would cost flash on every glyph for something read
+once a glance and never needing size: the hour is what is read across the desk,
+and whether it is morning is rarely in doubt. Lowercase, without stops, as the
+help page and the CSV write it. The hour is not padded on a 12-hour clock
+(*9:05 am*) and always is on a 24-hour one (*09:05*), so the line narrows by a
+digit at one o'clock and widens again at ten; that is once an hour, not the
+once a second section 9 is about. `scripts/check_layout.py` measures *12:59 pm*
+on every row a clock is drawn. A date in either order uses the same
+characters, so *Wed 30 Sep* and *Wed Sep 30* fit the same rows.
+
 Headers are generated with `scripts/fontconvert.py` and checked with
 `scripts/verify_gfxfont.py`; a generated header is never hand-edited. The eyebrow's
 `letter-spacing:.14em` is applied per character, since GFXfont rendering has no
@@ -609,6 +671,16 @@ merely full from one that has begun forgetting. And it does not wait for a
 synchronised clock the way the two figures do, since a cube that has never
 reached a network is exactly the one whose owner has not seen the dashboard.
 
+One line may take the streak's row for a while, and it is muted rather than in
+the danger register: **No known network here**, while the setup network is up
+because every saved network answered "not found". Nothing has gone wrong - the
+cube has been carried somewhere new - and the open status mark above already
+says it is offline; the line says why, and is gone when a network is joined or
+the setup window closes. It used to be that the setup network simply appeared,
+and an owner at a new desk had no way to tell it from a fault without opening
+the menu. The menu's **Wi-Fi status** entry carries the same verdict, shortened
+to *No known network* to fit inside the ring, above the setup network's name.
+
 ### 14. Readouts are not buttons
 
 In the on-device menu, each entry shows its current value as you select it. Only
@@ -631,7 +703,12 @@ off from a lost network, retries now (*Tap to try now*). Offline, its value is
 the reason in a few words - *Network not found*, *Password refused* - over the
 MAC address as twelve hex digits: the colon form is wider than the second row
 allows at the circle's edge, and a MAC cut short by an ellipsis is worse than
-one without separators. **Wi-Fi password** and **Device PIN** show their values as the ring reaches
+one without separators. Online, its value is the address, and the row beneath
+holds a fixed muted line, *Can't open? See Help* - 167 px of the 168 the ring
+leaves there, which is why the longer wordings were set aside. It is not a
+verdict on this network: the cube cannot see client isolation from the inside,
+so the line stands whenever the address does and Help carries the answer.
+**Wi-Fi password** and **Device PIN** show their values as the ring reaches
 them, with no hint under them: turning to the entry is the asking, and a second
 tap to see it was one step more than the owner wanted.
 
@@ -1078,7 +1155,8 @@ showing a face on purpose, not a character.
 
 ## Where the tokens live
 
-- Device: `ESP32_S3_Pomodoro/Theme.h` (colour, radii, ring geometry, tracking).
+- Device: `ESP32_S3_Pomodoro/Theme.h` (colour, spacing steps, radii, ring
+  geometry, tracking).
   The roles that move between appearances are the `ThemePalette` there, resolved
   through `theme()`; everything else is a constant.
 - On-device site: CSS custom properties in the `STYLESHEET` literal in
@@ -1092,8 +1170,10 @@ showing a face on purpose, not a character.
 - Installer: CSS custom properties in `web/flash/index.html`. It is a
   pre-setup page with no device to ask, so it has no appearance setting and
   stays on the light palette; the tokens it shares are unaffected by §2b. It
-  declares only the tokens it uses, so a value there that has drifted from
-  `Connectivity.cpp` is a difference and not a leftover.
+  declares only the colours it uses, so a value there that has drifted from
+  `Connectivity.cpp` is a difference and not a leftover. The scale of §1a is
+  the exception and is declared whole on both, so either page can reach any
+  step.
 
   Two states are the installer's own. A **refusal** — a browser with no Web
   Serial, a page opened off `https://`, an installer script that never arrived

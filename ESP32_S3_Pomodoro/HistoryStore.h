@@ -283,13 +283,15 @@ class HistoryStore {
   bool importing() const { return importing_; }
   // dayStart is local midnight, supplied by the caller so the "Today" tile
   // and the daily-target bars on the same page share one day boundary.
-  String dashboardHtml(time_t now, time_t dayStart) const;
+  // weekStart is the first midnight of this week, by the owner's week start.
+  String dashboardHtml(time_t now, time_t dayStart, time_t weekStart) const;
   // The same session cards, each opening onto the individual timers that made
   // it up. Sessions are the unit an owner recognises - "this morning" - and the
   // timers inside one are the detail they go looking for afterwards, so the
   // detail is carried behind a disclosure rather than spent on the page by
   // default. since bounds the list to a day; 0 takes the whole file.
-  String sessionsHtml(time_t since, uint16_t limit, bool openFirst) const;
+  String sessionsHtml(time_t since, uint16_t limit, bool openFirst,
+                      const TimeLocale& locale) const;
 
   // Tracked work bucketed by calendar week or month, for the history charts.
   //
@@ -326,7 +328,7 @@ class HistoryStore {
     // attribute real work to the wrong week.
     bool valid = false;
   };
-  FocusBuckets focusBuckets(time_t now, bool monthly) const;
+  FocusBuckets focusBuckets(time_t now, bool monthly, const TimeLocale& locale) const;
   // All four sides in one pass, out[0] being side 1. This was once asked per
   // side, which meant four scans of the whole store to draw one row of target
   // rings - and since the store became a sequence of segments, four times the
@@ -340,10 +342,12 @@ class HistoryStore {
   // session with a note carries it.
   static String csvHeader();
   static String recordToCsv(const String& line, const FoldedRecord& record,
-                            const String& note, bool workOnly = false);
+                            const String& note, bool workOnly,
+                            const TimeLocale& locale);
+  // The local-time columns follow the owner's clock format and date order.
   // Every CSV row in store order; sink(row) returns false to stop.
   template <typename Sink>
-  void csvRows(bool workOnly, Sink&& sink) const {
+  void csvRows(bool workOnly, const TimeLocale& locale, Sink&& sink) const {
     uint32_t noteSession = 0;
     String noteText;
     forEachRecord([&](const String& line, const FoldedRecord& record) {
@@ -354,7 +358,7 @@ class HistoryStore {
         noteSession = sessionId;
         noteText = sessionId ? noteFor(sessionId) : String();
       }
-      const String csv = recordToCsv(line, record, noteText, workOnly);
+      const String csv = recordToCsv(line, record, noteText, workOnly, locale);
       return csv.length() == 0 || sink(csv);
     });
   }
@@ -369,7 +373,7 @@ class HistoryStore {
   static String summaryCsvHeader();
   using DaySummaryScratch = DaySummaryWork<24, 24>;
   template <typename Begin, typename Sink>
-  bool daySummaryCsv(Begin&& begin, Sink&& sink) const {
+  bool daySummaryCsv(const TimeLocale& locale, Begin&& begin, Sink&& sink) const {
     DaySummaryScratch* work = new (std::nothrow) DaySummaryScratch();
     if (work == nullptr) return false;
     begin();
@@ -409,11 +413,11 @@ class HistoryStore {
       });
     };
     buildDaySummary(*work, replay,
-                    [&](const DaySummaryRow& row) { sink(summaryRowCsv(row)); });
+                    [&](const DaySummaryRow& row) { sink(summaryRowCsv(row, locale)); });
     delete work;
     return true;
   }
-  String summaryRowCsv(const DaySummaryRow& row) const;
+  String summaryRowCsv(const DaySummaryRow& row, const TimeLocale& locale) const;
   static String jsonStringField(const String& line, const char* field);
   static int64_t jsonIntField(const String& line, const char* field, int64_t fallback = 0);
 

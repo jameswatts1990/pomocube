@@ -612,7 +612,326 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
        : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
        : current == 15 ? 16
-       : current == 16 ? 17 : current == 17 ? 18 : 0;
+       : current == 16 ? 17 : current == 17 ? 18 : current == 18 ? 19 : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Schema 19: the release's settings, stored ahead of the code that reads them
+// ---------------------------------------------------------------------------
+// One schema for every field this release needs, rather than one per feature:
+// ConfigStore migrates a step at a time, and seven small bumps would be seven
+// chances to strand a cube between them. Nothing reads these yet - the batches
+// that build each behaviour wire them up - so every default below is the cube
+// exactly as it behaved before the field existed.
+//
+// Kept here as one struct, appended whole to DeviceConfig, so that the defaults,
+// the migration and the range checks are host-tested on the very type the cube
+// stores. DeviceConfig itself cannot be: it lives behind Arduino.h.
+
+// The order the saved networks are tried in. Last-success first tries
+// lastJoinedNetwork before the rest, so a cube carried between home and office
+// spends its first stage on the network it most likely sits beside. By slot is
+// how the cube joined before it held four, and stays on offer on the Device
+// page for an owner who wants network 1 asked first every time. The one
+// default in this block that is not the old behaviour: B9 owns the behaviour
+// the field was stored for, and that behaviour is the point of it.
+constexpr uint8_t NETWORK_ORDER_BY_SLOT = 0;
+constexpr uint8_t NETWORK_ORDER_LAST_SUCCESS = 1;
+constexpr uint8_t NETWORK_SLOTS = 4;
+
+constexpr uint8_t CLOCK_FORMAT_24H = 0;
+constexpr uint8_t CLOCK_FORMAT_12H = 1;
+constexpr uint8_t DATE_ORDER_DAY_MONTH = 0;
+constexpr uint8_t DATE_ORDER_MONTH_DAY = 1;
+constexpr uint8_t WEEK_START_MONDAY = 0;
+constexpr uint8_t WEEK_START_SUNDAY = 1;
+
+// Times of day are stored as minutes since local midnight, 0..1439. A window
+// whose end is earlier than its start runs across midnight, which is the usual
+// shape of quiet hours; reading it is the behaviour batch's business.
+constexpr uint16_t MINUTES_PER_DAY = 24 * 60;
+constexpr uint16_t QUIET_START_DEFAULT = 22 * 60;            // 22:00
+constexpr uint16_t QUIET_END_DEFAULT = 7 * 60;               // 07:00
+constexpr uint16_t WORKDAY_START_DEFAULT = 9 * 60;           // 09:00
+constexpr uint16_t WORKDAY_END_DEFAULT = 17 * 60 + 30;       // 17:30
+
+// The idle guard: zero is off, anything else is held to this range. The floor
+// is low enough for the 15, 30 and 45 minute presets the form is to offer.
+constexpr uint16_t IDLE_GUARD_MIN_MINUTES = 15;
+constexpr uint16_t IDLE_GUARD_MAX_MINUTES = 480;
+
+// A new cube's hydration pre-fill. Every reminder still ships off; this is
+// only the figure already in the box when the owner ticks it. Not applied by
+// any migration - an existing owner's interval is theirs - and not written into
+// LIFE_SUPPORT_DEFAULT_MINUTES, which is what the schema-11 step has always
+// filled and must go on filling for a cube coming up from that far back.
+constexpr uint16_t HYDRATION_FIRST_BOOT_MINUTES = 30;
+
+constexpr uint16_t SSID_SIZE = 33;
+constexpr uint16_t WIFI_PASSWORD_SIZE = 65;
+
+struct Schema19Settings {
+  // Networks 3 and 4, tried after the two the cube already holds.
+  char wifiSsid3[SSID_SIZE];
+  char wifiPassword3[WIFI_PASSWORD_SIZE];
+  char wifiSsid4[SSID_SIZE];
+  char wifiPassword4[WIFI_PASSWORD_SIZE];
+  uint8_t networkJoinOrder;
+  // The slot (1..4) last joined, for last-success first; zero for none yet.
+  uint8_t lastJoinedNetwork;
+  uint8_t clockFormat;
+  uint8_t dateOrder;
+  uint8_t weekStart;
+  // An unanswered finish dims rather than pulses inside this window. Does
+  // nothing without a valid clock.
+  bool quietHoursEnabled;
+  uint16_t quietStartMinute;
+  uint16_t quietEndMinute;
+  // The once-a-minute finish pulse from the first minute rather than after
+  // two quiet ones.
+  bool insistentFinish;
+  // Larger text on the glass. Large names folds into it; the migration carries
+  // that flag over, and largeNames itself is left for the batch that retires it.
+  bool largerText;
+  // Screen off and no move-triggered network retry while the cube is carried
+  // with no session open. On: it only ever darkens a screen nobody is reading.
+  bool travelQuiet;
+  // Life-support reminders counted on wall time from the standby clock, inside
+  // working hours. Opt-in: it is the one mode that is not tracked work.
+  bool remindOutsideSessions;
+  uint16_t workdayStartMinute;
+  uint16_t workdayEndMinute;
+  // How long the screen break stands on the glass, apart from the other three,
+  // so that twenty seconds of looking away can be twenty seconds. 3..60 s.
+  uint16_t screenBreakShowSeconds;
+};
+
+constexpr bool validMinuteOfDay(uint16_t minute) {
+  return minute < MINUTES_PER_DAY;
+}
+
+constexpr uint16_t heldIdleGuardMinutes(uint16_t minutes) {
+  return minutes == 0                         ? 0
+         : minutes < IDLE_GUARD_MIN_MINUTES   ? IDLE_GUARD_MIN_MINUTES
+         : minutes > IDLE_GUARD_MAX_MINUTES   ? IDLE_GUARD_MAX_MINUTES
+                                              : minutes;
+}
+
+constexpr uint16_t heldScreenBreakShowSeconds(uint32_t seconds) {
+  return static_cast<uint16_t>(
+      seconds < LIFE_SHOW_MIN_SECONDS   ? LIFE_SHOW_MIN_SECONDS
+      : seconds > LIFE_SHOW_MAX_SECONDS ? LIFE_SHOW_MAX_SECONDS
+                                        : seconds);
+}
+
+// Every field as a new cube receives it.
+inline Schema19Settings schema19FirstBoot() {
+  Schema19Settings s;
+  memset(&s, 0, sizeof(s));
+  s.networkJoinOrder = NETWORK_ORDER_LAST_SUCCESS;
+  s.lastJoinedNetwork = 0;
+  s.clockFormat = CLOCK_FORMAT_24H;
+  s.dateOrder = DATE_ORDER_DAY_MONTH;
+  s.weekStart = WEEK_START_MONDAY;
+  s.quietHoursEnabled = false;
+  s.quietStartMinute = QUIET_START_DEFAULT;
+  s.quietEndMinute = QUIET_END_DEFAULT;
+  s.insistentFinish = false;
+  s.largerText = false;
+  s.travelQuiet = true;
+  s.remindOutsideSessions = false;
+  s.workdayStartMinute = WORKDAY_START_DEFAULT;
+  s.workdayEndMinute = WORKDAY_END_DEFAULT;
+  s.screenBreakShowSeconds = LIFE_SHOW_DEFAULT_SECONDS;
+  return s;
+}
+
+// Every field as a cube upgrading from schema 18 receives it: the first-boot
+// values, except where a schema-18 setting already said what the owner wanted.
+// Large names becomes larger text, and the screen break keeps standing as long
+// as every reminder stood before it had a length of its own.
+inline Schema19Settings schema19FromSchema18(bool largeNames,
+                                             uint32_t lifeSupportShowSeconds) {
+  Schema19Settings s = schema19FirstBoot();
+  s.largerText = largeNames;
+  s.screenBreakShowSeconds = heldScreenBreakShowSeconds(lifeSupportShowSeconds);
+  return s;
+}
+
+// Run on every load and every save. A value out of range is a corrupt or
+// half-written record rather than a choice, so it falls back to the field's
+// default rather than to the nearest legal value - a quiet-hours start of
+// 25:00 says nothing about which hour was meant.
+inline void validateSchema19(Schema19Settings& s) {
+  const Schema19Settings d = schema19FirstBoot();
+  s.wifiSsid3[sizeof(s.wifiSsid3) - 1] = '\0';
+  s.wifiPassword3[sizeof(s.wifiPassword3) - 1] = '\0';
+  s.wifiSsid4[sizeof(s.wifiSsid4) - 1] = '\0';
+  s.wifiPassword4[sizeof(s.wifiPassword4) - 1] = '\0';
+  if (s.networkJoinOrder > NETWORK_ORDER_LAST_SUCCESS) {
+    s.networkJoinOrder = d.networkJoinOrder;
+  }
+  if (s.lastJoinedNetwork > NETWORK_SLOTS) s.lastJoinedNetwork = 0;
+  if (s.clockFormat > CLOCK_FORMAT_12H) s.clockFormat = d.clockFormat;
+  if (s.dateOrder > DATE_ORDER_MONTH_DAY) s.dateOrder = d.dateOrder;
+  if (s.weekStart > WEEK_START_SUNDAY) s.weekStart = d.weekStart;
+  if (!validMinuteOfDay(s.quietStartMinute)) {
+    s.quietStartMinute = d.quietStartMinute;
+  }
+  if (!validMinuteOfDay(s.quietEndMinute)) s.quietEndMinute = d.quietEndMinute;
+  if (!validMinuteOfDay(s.workdayStartMinute)) {
+    s.workdayStartMinute = d.workdayStartMinute;
+  }
+  if (!validMinuteOfDay(s.workdayEndMinute)) {
+    s.workdayEndMinute = d.workdayEndMinute;
+  }
+  s.screenBreakShowSeconds = heldScreenBreakShowSeconds(s.screenBreakShowSeconds);
+}
+
+// ---------------------------------------------------------------------------
+// Clock and date wording (A39, A40)
+// ---------------------------------------------------------------------------
+// One formatter for a time of day and one for a date, and every surface - the
+// glass, the pages, the CSV - goes through them. Before this each surface
+// carried its own strftime pattern, and a setting honoured by four of them
+// and forgotten by the fifth is the bug this section exists to make
+// impossible.
+//
+// Months and weekdays are spelled here rather than taken from strftime's %b
+// and %a: the cube has one language, and a host test that compared against the
+// C library's locale would be testing the machine it ran on.
+struct TimeLocale {
+  uint8_t clockFormat = CLOCK_FORMAT_24H;
+  uint8_t dateOrder = DATE_ORDER_DAY_MONTH;
+  uint8_t weekStart = WEEK_START_MONDAY;
+};
+
+inline TimeLocale timeLocaleOf(const Schema19Settings& s) {
+  TimeLocale locale;
+  locale.clockFormat = s.clockFormat == CLOCK_FORMAT_12H ? CLOCK_FORMAT_12H
+                                                         : CLOCK_FORMAT_24H;
+  locale.dateOrder = s.dateOrder == DATE_ORDER_MONTH_DAY ? DATE_ORDER_MONTH_DAY
+                                                         : DATE_ORDER_DAY_MONTH;
+  locale.weekStart =
+      s.weekStart == WEEK_START_SUNDAY ? WEEK_START_SUNDAY : WEEK_START_MONDAY;
+  return locale;
+}
+
+// A time of day in two parts, because the glass draws them in two faces: the
+// 24 pt face carries the digits and the colon and nothing else (DESIGN.md 8),
+// so "pm" is set beside it in the 9 pt face. suffix is empty on a 24-hour
+// clock. The hour is not padded on a 12-hour clock - "9:05 am", as it is
+// written - and always is on a 24-hour one, where "09:05" is the convention.
+struct ClockText {
+  char digits[9];  // "13:05", "1:05", or with seconds "1:05:09"
+  char suffix[3];  // "am", "pm" or ""
+};
+
+inline ClockText clockText(uint8_t hour, uint8_t minute, uint8_t clockFormat,
+                           int8_t second = -1) {
+  ClockText out;
+  memset(&out, 0, sizeof(out));
+  hour = static_cast<uint8_t>(hour % 24);
+  minute = static_cast<uint8_t>(minute % 60);
+  unsigned shown = hour;
+  if (clockFormat == CLOCK_FORMAT_12H) {
+    // 00:xx is 12:xx am and 12:xx is 12:xx pm: there is no hour zero on a
+    // 12-hour clock, which is the case a modulo alone gets wrong.
+    shown = hour % 12 == 0 ? 12u : hour % 12u;
+    memcpy(out.suffix, hour < 12 ? "am" : "pm", 3);
+  }
+  const char* pattern = clockFormat == CLOCK_FORMAT_12H ? "%u:%02u" : "%02u:%02u";
+  int used = snprintf(out.digits, sizeof(out.digits), pattern, shown,
+                      static_cast<unsigned>(minute));
+  if (second >= 0 && used > 0 && static_cast<size_t>(used) < sizeof(out.digits)) {
+    snprintf(out.digits + used, sizeof(out.digits) - static_cast<size_t>(used),
+             ":%02u", static_cast<unsigned>(second % 60));
+  }
+  return out;
+}
+
+// The same time as one line, for anywhere both parts share a face: "13:05" or
+// "1:05 pm".
+inline void formatClock(uint8_t hour, uint8_t minute, uint8_t clockFormat,
+                        char* out, size_t size, int8_t second = -1) {
+  if (out == nullptr || size == 0) return;
+  const ClockText parts = clockText(hour, minute, clockFormat, second);
+  if (parts.suffix[0]) {
+    snprintf(out, size, "%s %s", parts.digits, parts.suffix);
+  } else {
+    snprintf(out, size, "%s", parts.digits);
+  }
+}
+
+inline const char* monthAbbrev(uint8_t month) {  // 1..12
+  static const char* const NAMES[12] = {"Jan", "Feb", "Mar", "Apr",
+                                        "May", "Jun", "Jul", "Aug",
+                                        "Sep", "Oct", "Nov", "Dec"};
+  return month >= 1 && month <= 12 ? NAMES[month - 1] : "";
+}
+
+inline const char* weekdayAbbrev(uint8_t weekday) {  // 0 = Sunday, as tm_wday
+  static const char* const NAMES[7] = {"Sun", "Mon", "Tue", "Wed",
+                                       "Thu", "Fri", "Sat"};
+  return weekday < 7 ? NAMES[weekday] : "";
+}
+
+// How a date is written. The day is never padded in words - "3 Mar", not
+// "03 Mar" - and always is in figures, where a column of them should line up.
+enum class DateStyle : uint8_t {
+  Short,    // "3 Mar"        / "Mar 3"
+  Weekday,  // "Tue 3 Mar"    / "Tue Mar 3"
+  Long,     // "3 Mar 2026"   / "Mar 3, 2026"
+  Numeric,  // "03/03/2026"   / "03/03/2026", day or month first
+};
+
+inline void formatDate(int32_t year, uint8_t month, uint8_t day,
+                       uint8_t weekday, uint8_t dateOrder, DateStyle style,
+                       char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const bool monthFirst = dateOrder == DATE_ORDER_MONTH_DAY;
+  const char* mon = monthAbbrev(month);
+  const unsigned d = day;
+  switch (style) {
+    case DateStyle::Short:
+      if (monthFirst) snprintf(out, size, "%s %u", mon, d);
+      else snprintf(out, size, "%u %s", d, mon);
+      return;
+    case DateStyle::Weekday:
+      if (monthFirst) snprintf(out, size, "%s %s %u", weekdayAbbrev(weekday), mon, d);
+      else snprintf(out, size, "%s %u %s", weekdayAbbrev(weekday), d, mon);
+      return;
+    case DateStyle::Long:
+      if (monthFirst) snprintf(out, size, "%s %u, %ld", mon, d, static_cast<long>(year));
+      else snprintf(out, size, "%u %s %ld", d, mon, static_cast<long>(year));
+      return;
+    case DateStyle::Numeric:
+      snprintf(out, size, "%02u/%02u/%04ld", monthFirst ? month : d,
+               monthFirst ? d : month, static_cast<long>(year));
+      return;
+  }
+  out[0] = '\0';
+}
+
+// Days since the start of the week the given weekday falls in. tm_wday counts
+// from Sunday, so on a Monday-start week a Sunday is six days in - the last day
+// of the week that began on Monday, not the first of the one starting tomorrow.
+constexpr uint8_t daysIntoWeek(uint8_t weekday, uint8_t weekStart) {
+  return static_cast<uint8_t>(weekStart == WEEK_START_SUNDAY
+                                  ? weekday % 7
+                                  : (weekday % 7 + 6) % 7);
+}
+static_assert(daysIntoWeek(0, WEEK_START_MONDAY) == 6 &&
+                  daysIntoWeek(1, WEEK_START_MONDAY) == 0 &&
+                  daysIntoWeek(0, WEEK_START_SUNDAY) == 0 &&
+                  daysIntoWeek(6, WEEK_START_SUNDAY) == 6,
+              "a Sunday ends a Monday week and starts a Sunday one");
+
+// The weekday of a civil day number (days since 1 January 1970, a Thursday),
+// tm_wday's convention. For the summary CSV, whose rows carry a day number and
+// no struct tm.
+constexpr uint8_t weekdayOfCivilDay(int32_t day) {
+  return static_cast<uint8_t>(((day % 7) + 7 + 4) % 7);
 }
 
 // ---------------------------------------------------------------------------
@@ -1474,20 +1793,19 @@ inline void awayWindowText(uint16_t seconds, char* out, size_t size) {
 // enough to associate. The cube's menu can start a fresh window at any time.
 constexpr uint32_t RECOVERY_WINDOW_MS = 10UL * 60UL * 1000UL;
 constexpr uint32_t RECOVERY_BACKOFF_MS = 15UL * 60UL * 1000UL;
-// A cold radio has to start, scan and associate. 45 s covers a slow router
-// and the core's own first retry with room to spare.
+// A cold radio has to start, scan and associate. 45 s covers two networks, a
+// slow router and the core's own first retry with room to spare; more networks
+// lengthen it by a stage each (recoveryAttemptMs()).
 constexpr uint32_t RECOVERY_ATTEMPT_MS = 45000UL;
 
 constexpr bool recoveryWindowOver(uint32_t sinceWindowStart, bool clientJoined) {
   return !clientJoined && sinceWindowStart >= RECOVERY_WINDOW_MS;
 }
 
-// During back-off: whether the radio should be on now, given how long ago the
-// last attempt began. The retry itself is due when this has been false for the
-// rest of the back-off period.
-constexpr bool recoveryAttemptRunning(uint32_t sinceAttempt) {
-  return sinceAttempt < RECOVERY_ATTEMPT_MS;
-}
+// During back-off the radio is on only while an attempt runs -
+// recoveryAttemptRunning(), beside the stage timings further down, since its
+// length now depends on how many networks there are to try. The retry itself
+// is due when that has been false for the rest of the back-off period.
 constexpr bool recoveryRetryDue(uint32_t sinceAttempt) {
   return sinceAttempt >= RECOVERY_BACKOFF_MS;
 }
@@ -1660,7 +1978,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(14) == 15 &&
                   nextConfigSchemaVersion(15) == 16 &&
                   nextConfigSchemaVersion(16) == 17 &&
-                  nextConfigSchemaVersion(17) == 18,
+                  nextConfigSchemaVersion(17) == 18 &&
+                  nextConfigSchemaVersion(18) == 19,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
@@ -4957,17 +5276,75 @@ constexpr int64_t backfilledStart(int64_t stored, int64_t nowEpoch, uint32_t now
 // ---------------------------------------------------------------------------
 // Which network an attempt is on
 // ---------------------------------------------------------------------------
-// Every attempt tries the first network and then the second, rather than one
-// per attempt: alternating meant a hybrid worker arriving at the office waited
-// for the attempt that happened to be the office's turn - thirty minutes in
-// back-off. The first network gets the first stage, or less if it has already
-// given a verdict (not found, password refused).
+// Every attempt tries every saved network in turn, rather than one per attempt:
+// alternating meant a hybrid worker arriving at the office waited for the
+// attempt that happened to be the office's turn - thirty minutes in back-off.
+// Each network gets a stage of up to fifteen seconds, or less once it has given
+// a verdict (not found, password refused), so four networks cost a minute at
+// most and a cube at a desk none of them reaches learns so in a few seconds each.
 constexpr uint32_t STATION_STAGE_MS = 15000UL;
 
-// 1 for the first network, 2 for the second.
-constexpr uint8_t stationCandidate(uint32_t sinceAttempt, bool hasSecond,
-                                   bool firstRefused) {
-  return (hasSecond && (firstRefused || sinceAttempt >= STATION_STAGE_MS)) ? 2 : 1;
+// A verdict that arrives this soon after a stage began is the network before
+// it being let go, not this one answering: a scan of every channel takes
+// longer than this before the driver can say "not found".
+constexpr uint32_t STATION_VERDICT_SETTLE_MS = 1000UL;
+
+constexpr bool stationVerdictCounts(uint32_t sinceStage) {
+  return sinceStage >= STATION_VERDICT_SETTLE_MS;
+}
+
+// Whether the network being tried has had its turn.
+constexpr bool stationStageOver(uint32_t sinceStage, bool refused) {
+  return sinceStage >= STATION_STAGE_MS ||
+         (refused && stationVerdictCounts(sinceStage));
+}
+
+// The saved networks in the order an attempt tries them: the one last joined
+// first when the owner keeps that order, then the rest by slot. Slots are
+// 1..NETWORK_SLOTS; `saved` is indexed by slot - 1. Returns how many were
+// written. A last-joined slot that has since been cleared is skipped rather
+// than tried empty.
+inline uint8_t networkJoinOrder(const bool saved[NETWORK_SLOTS], uint8_t order,
+                                uint8_t lastJoined,
+                                uint8_t out[NETWORK_SLOTS]) {
+  uint8_t count = 0;
+  const bool lead = order == NETWORK_ORDER_LAST_SUCCESS && lastJoined >= 1 &&
+                    lastJoined <= NETWORK_SLOTS && saved[lastJoined - 1];
+  if (lead) out[count++] = lastJoined;
+  for (uint8_t slot = 1; slot <= NETWORK_SLOTS; ++slot) {
+    if (!saved[slot - 1] || (lead && slot == lastJoined)) continue;
+    out[count++] = slot;
+  }
+  return count;
+}
+
+// How long one attempt runs in the recovery window before the next starts: a
+// stage for each network, and never less than the thirty seconds the cube has
+// always given its first network to reappear before raising the setup network.
+constexpr uint32_t stationAttemptMs(uint8_t networks) {
+  return (networks < 2 ? 2U : networks) * STATION_STAGE_MS;
+}
+
+// The back-off attempt, from a cold radio: every stage, plus the start-up the
+// single 45-second figure was sized for.
+constexpr uint32_t RECOVERY_RADIO_START_MS = RECOVERY_ATTEMPT_MS - 2 * STATION_STAGE_MS;
+constexpr uint32_t recoveryAttemptMs(uint8_t networks) {
+  return stationAttemptMs(networks) + RECOVERY_RADIO_START_MS;
+}
+constexpr bool recoveryAttemptRunning(uint32_t sinceAttempt, uint8_t networks) {
+  return sinceAttempt < recoveryAttemptMs(networks);
+}
+static_assert(recoveryAttemptMs(2) == RECOVERY_ATTEMPT_MS,
+              "two networks keep the attempt length the cube always had");
+static_assert(recoveryAttemptMs(NETWORK_SLOTS) < RECOVERY_BACKOFF_MS,
+              "a full sweep must end before the next one is due");
+
+// "No known network here": an attempt in which every saved network said it was
+// not there. A refusal or a silence is not that - the network may be here with
+// a changed password, or slow - so the glass only says it on the one verdict
+// that means it.
+constexpr bool noKnownNetworkHere(uint8_t stagesNotFound, uint8_t stages) {
+  return stages > 0 && stagesNotFound >= stages;
 }
 
 // A cube carried in from elsewhere during back-off should not wait out the

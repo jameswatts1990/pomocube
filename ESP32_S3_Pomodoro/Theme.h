@@ -265,9 +265,29 @@ static_assert(LIFE_ROW_1_Y + LIFE_TITLE_BOX < LIFE_ROW_2_Y,
 constexpr float T_ORBIT_PIP_DEGREES = 26.0f;
 constexpr int16_t T_PILL_RADIUS = 999;   // clamped to height/2, as border-radius:999px
 
+// The spacing scale (DESIGN.md 1a): the browser's --space-1 to --space-7, in
+// panel pixels. The glass is 240 px across rather than a page, so only the
+// lower steps fit between a pill's edge and its label or between two rows, but
+// they are the same steps, so a gap that looks deliberate in the browser is
+// spelled the same way here. Declared ahead of the drawing code that moves onto
+// them; a gap that is not one of these is a value someone has to justify.
+constexpr int16_t T_SPACE_1 = 4;
+constexpr int16_t T_SPACE_2 = 8;
+constexpr int16_t T_SPACE_3 = 12;
+constexpr int16_t T_SPACE_4 = 16;
+constexpr int16_t T_SPACE_5 = 24;
+constexpr int16_t T_SPACE_6 = 32;
+constexpr int16_t T_SPACE_7 = 48;
+
 // The site's .eyebrow is letter-spacing:.14em on a 0.72rem face. GFXfont
 // rendering has no tracking control, so it is applied per character.
 constexpr int16_t T_EYEBROW_TRACKING = 2;
+
+// The gap between a 12-hour clock's digits and its "am" or "pm". The marker is
+// set in the 9 pt bold face on the digits' baseline (DESIGN.md 8), and the pair
+// is centred as one group, so this is part of the width check_layout.py
+// measures against the chord.
+constexpr int16_t T_CLOCK_SUFFIX_GAP = 4;
 
 // ---------------------------------------------------------------------------
 // The appearance marks

@@ -394,8 +394,9 @@ below the row the letters occupy.
 `python scripts/check_theme.py` holds the last of those. A CSS custom property
 with no dark value is dropped by the browser silently, leaving the element on
 whatever it inherited, so the script requires every token to have a value on
-both grounds or an explicit reason not to, measures the dark text pairs against
-4.5:1, and checks that the hex the browser is handed quantises to the RGB565
+both grounds or an explicit reason not to, prints a contrast table for every
+text role on paper, the surfaces, the accent fills and each ink panel in both
+appearances - failing under 4.5:1 for body text and 3:1 for large - and checks that the hex the browser is handed quantises to the RGB565
 constant the panel is given.
 
 The four side accents are also the firmware's default activity colours, and the
@@ -534,6 +535,43 @@ side colour), read straight in through a frozen `DeviceConfigV16`; the
 migration sets every cube to the new 10-second default, since the old
 2.4-second notice was too short to catch. `validate()` holds it to 3-60.
 
+Schema 19 appends every setting this release adds, as one block:
+`Schema19Settings` in `CoreLogic.h`, stored as `DeviceConfig::s19`. It holds
+networks 3 and 4 and the join order (with the slot last joined), the clock
+format and date order, the week start, quiet hours, insistent finish, larger
+text, travel quiet, reminders outside a session with their working hours, and
+the screen break's own display time. It is one schema rather than one per
+feature, because `ConfigStore` migrates a step at a time and every step is a
+chance to strand a cube between two of them. If a later batch in this release
+needs a field, it is added to this block before that batch merges, never as
+schema 20. A schema-18 payload (712 bytes, frozen as `DeviceConfigV18`) is the
+new layout's prefix and is read straight in. The 18 -> 19 step replaces the
+whole block with `schema19FromSchema18()`: every field as the cube already
+behaved, except that *Large names* carries over as larger text and the screen
+break keeps the length every reminder had (`lifeSupportShowSeconds`). The
+batches that build each behaviour wire the block up. The networks batch (B9)
+reads networks 3 and 4, the join order and the slot last joined, and moved the
+join order's default - first boot, migration and the fallback for a corrupt
+value alike - from by-slot to last-joined-first, since that order is the
+behaviour the field was stored for. A cube that joins nothing new keeps by-slot
+behaviour in effect: with no slot recorded yet, the order is by slot.
+`lastJoinedNetwork` is written only when it changes, so a cube that lives on one
+network writes it once. The join loop itself is `networkJoinOrder()`,
+`stationStageOver()`, `stationAttemptMs()` and `recoveryAttemptMs()` in
+`CoreLogic.h`, with host tests.
+`validateSchema19()` runs on every load and save and puts an out-of-range value
+back on its default rather than the nearest legal one, since a quiet-hours
+start of 25:00 says nothing about which hour was meant. The idle guard's range
+(zero for off, otherwise 15-480 minutes) moved into `heldIdleGuardMinutes()`
+unchanged; it already admits 15, 30 and 45.
+
+Separately, a new cube's hydration reminder is pre-filled at 30 minutes
+(`HYDRATION_FIRST_BOOT_MINUTES`) instead of 60. No migration applies it, and
+`LIFE_SUPPORT_DEFAULT_MINUTES` keeps 60 because the schema-11 step fills from
+it. Until the named reminder rhythms are re-staggered, a fresh cube's reminders
+read as Custom rather than Regular in Settings. The defaults, the migration and
+the range checks are host-tested in `tests/core_logic_test.cpp`.
+
 Schema 15 appends the glass settings (the running timer's level, the switch
 wait, large names and the gentle-start sides). A schema-14 payload is the new
 layout's prefix and is read straight in through a frozen `DeviceConfigV14`;
@@ -583,13 +621,29 @@ drift.
 
 ## Tests and automated releases
 
+One command runs every check below and the host tests, carries on past a
+failure so the whole picture arrives at once, and exits non-zero if anything
+failed:
+
+```powershell
+.\scripts\verify_all.ps1
+```
+
+```bash
+scripts/verify_all.sh
+```
+
+Neither compiles the firmware; that still needs Arduino CLI with the core,
+libraries and FQBN pinned in `.github/workflows/verify.yml` (see [Arduino IDE
+requirements](#arduino-ide-requirements)).
+
 Design-layer checks, all pure Python and run in CI alongside the firmware build:
 
 - `python scripts/check_layout.py` measures every string the round display draws
   against the real generated font metrics and the chord available at its row.
 - `python scripts/check_theme.py` requires both appearances to be complete -
-  every CSS token valued on both grounds or explicitly exempt - measures the
-  dark text pairs against 4.5:1, rejects any rule that hardcodes its text
+  every CSS token valued on both grounds or explicitly exempt - measures every
+  text role on every ground in both appearances (4.5:1 body, 3:1 large), rejects any rule that hardcodes its text
   colour on a ground that moves, and checks the device and browser values for a
   shared token still describe one colour.
 - `python scripts/check_partitions.py` checks that `partitions.csv` is well
@@ -649,6 +703,33 @@ For a local release build, use the Arduino CLI bundled with Arduino IDE:
 It drops the four installer parts into `web/flash/firmware/` for a local test of
 the installer page. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.
+
+### README screenshots
+
+`docs/images/` is rebuilt from the real pages, not edited by hand, with
+`scripts/capture_screenshots.py` (Python Playwright, at device scale factor 2).
+Run it before each release, after any change to the web app's look.
+
+```bash
+pip install playwright
+python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
+```
+
+- **The installer** (`installer.png`) is captured from `web/flash/` through a
+  local server, so it needs no cube. Run with no arguments, the script does only
+  this one.
+- **The web app** (`web-dashboard.png`, `web-dashboard-phone.png`,
+  `web-history.png`, `web-help-gestures.png`, `web-help-screens.png`) comes from
+  a real cube: there is no host build of `Connectivity.cpp`. The script signs in
+  with the PIN (or `POMO_PIN`), captures, and signs out again. Prepare the cube
+  first - the example side names *Writing*, *Email*, *Reading* and *Admin*, a
+  week or so of history, and a work timer running so the live panel shows.
+- **The setup wizard** (`web-setup.png`) is only served before setup is
+  finished, so it needs `--setup` and a cube freshly installed with **Erase
+  device** ticked. On a set-up cube it is skipped with a note.
+- `--only dashboard,history` limits a run to some of the images. The script
+  uses the Chromium it finds (or `CHROMIUM`), honours `HTTPS_PROXY` for the
+  installer's CDN script, and always reaches the cube directly.
 
 ## The on-device site and memory
 
