@@ -542,6 +542,15 @@ current setting.
   certificates will come from the Mozilla root bundle compiled into each
   firmware release (kept current by updating the firmware), never from
   skipping verification, and it waits until that can be tested on a board.
+- **Desktop notices from the focus lock.** The cube makes no sound, so the
+  browser focus lock (set up from **Set up focus** on Today) is its second
+  channel. When the cube's phase changes to *Pomodoro complete* or *Break
+  over*, the lock raises one silent desktop notice - "Pomodoro complete:
+  *activity*" or "Break over" - and one for *Still on?*, which has a
+  ten-minute deadline. It is raised once per change, not on every check, and
+  never for the state the browser first finds the cube in. Turn it off with
+  **Tell me when a Pomodoro or a break is over** under More options in the
+  lock's settings; it is on by default.
 - **`POST /control`** with `action=pause|resume|end` and the control token (as
   `token=` or an `X-Pomo-Token` header) drives the timer from a phone shortcut
   or script. It answers **202** only for a command the glass will carry out,

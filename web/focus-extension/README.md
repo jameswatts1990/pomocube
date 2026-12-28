@@ -27,10 +27,18 @@ pause page. When it goes false, the rules come off.
 `phase` says what the cube is waiting on: `idle`, `starting`, `running`,
 `paused`, `asking` ("Still on?" is on the glass, and the timer ends in ten
 minutes without an answer), `complete` (a Pomodoro has finished and the glass
-is asking what next), `breakOver`, or `waiting`. The extension raises a desktop
-notice when it changes to `asking`, `complete` or `breakOver`, and sets a one-shot alarm for the moment
-a running countdown is due to end, so the notice lands with the cube rather than
-a poll later.
+is asking what next), `breakOver`, or `waiting`. The extension raises one
+desktop notice when the phase changes into `complete` ("Pomodoro complete:
+*activity*"), `breakOver` ("Break over") or `asking` ("Still on?"), and sets a
+one-shot alarm for the moment a running countdown is due to end, so the notice
+lands with the cube rather than a poll later. The cube is silent by design;
+this is the second channel for an owner who is looking at a screen rather than
+the glass, so the notices are silent too.
+
+A notice is raised on a *change*, not on every poll: the last phase is kept in
+session storage, which outlives the service worker sleeping, and polls that
+overlap (the heartbeat and the end-of-countdown alarm firing together) share one
+request. The phase the browser first finds the cube in is never announced.
 
 The **Focus link** page (`/focus`, linked from Today and Device) gives the link ready to paste, with a button that tests it. If
 `pomocube.local` will not resolve on a computer, or two cubes share a network,
