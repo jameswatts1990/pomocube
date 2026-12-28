@@ -46,7 +46,9 @@ Three things worth knowing about this table. **The radio is nearly all of it**:
 every other measure in this firmware together is worth less than putting the
 Wi-Fi into modem sleep. **The rows marked estimated are estimates** - they come
 from part sizes and typical figures, not from this board, and the runtime
-numbers inherit that uncertainty. And **the largest win is not here at all**:
+numbers inherit that uncertainty. The protocols that will replace them - four
+runtime runs, the current in each state, and what an open dashboard tab costs -
+are Part 5 of [HARDWARE_TEST_PLAN.md](HARDWARE_TEST_PLAN.md). And **the largest win is not here at all**:
 deep sleep is 6.9 uA against the 13 uA the battery divider itself draws, which
 is months of idle standby rather than a day of it. It stays off by default only
 because the touch-wake test below has never been run on a physical unit.
@@ -209,7 +211,8 @@ as an EXT0 active-low wake source. It deliberately does not issue the CST816S
 deep-sleep command, because that controller mode requires reset to wake.
 
 Touch interrupt pulse behavior during ESP32 deep sleep still needs validation
-on the physical board and enclosure. Therefore automatic deep sleep defaults to
+on the physical board and enclosure: fifty cycles in the body and one night,
+as `HARDWARE_TEST_PLAN.md` 5.7 sets out. Therefore automatic deep sleep defaults to
 **disabled**. When enabled, firmware refuses to sleep if INT is already low or
 the ESP sleep API rejects the wake source; it stays at screen off instead.
 Keep access to the physical RESET button until touch wake has been tested.

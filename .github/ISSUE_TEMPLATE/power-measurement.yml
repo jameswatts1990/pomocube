@@ -1,0 +1,87 @@
+name: Power or bench measurement
+description: Share a battery runtime, current draw, touch-wake or legibility result from a physical cube.
+title: "Measurement: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for measuring. The protocols are in Part 5 of `docs/HARDWARE_TEST_PLAN.md`; the run names below (R1, C4 and so on) are the ones used there. A partial result is welcome - one runtime run is still a figure nobody had before. Leave out anything you did not measure rather than estimating it.
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: As shown on the Device page or in the boot log.
+      placeholder: "0.15.0"
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      description: The SKU or revision if you know it (Waveshare also sells a -B variant).
+      placeholder: "Waveshare ESP32-S3-Touch-LCD-1.28"
+    validations:
+      required: true
+  - type: textarea
+    id: cell
+    attributes:
+      label: Cell
+      description: Make and model, capacity, whether it has a protection circuit, the plug, and roughly how many times it has been charged.
+      placeholder: "Brand X 1000 mAh LiPo, protected, MX1.25, about 5 charges"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What you measured
+      multiple: true
+      options:
+        - Runtime, Balanced with a timer (R1)
+        - Runtime, Longest battery with a timer (R2)
+        - Runtime, screen-off idle on Wi-Fi (R3)
+        - Runtime, offline idle (R4)
+        - Runtime, one hidden dashboard tab (R5)
+        - Current draw (5.6)
+        - Touch wake from deep sleep (5.7)
+        - Legibility of the dimmed timer (5.8)
+    validations:
+      required: true
+  - type: textarea
+    id: meter
+    attributes:
+      label: Meter and method
+      description: None for the runtime runs. Otherwise the meter's make and model, the range or AVG mode used, and whether it was a USB-C meter with the cell unplugged or a multimeter in the cell lead with USB unplugged.
+      placeholder: "None / USB-C inline meter (model), cell unplugged / multimeter (model), 10 A range, AVG mode"
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings
+      description: Whether the settings matched the list in 5.0, and anything that differed. The preset and the running-timer level matter most.
+      placeholder: "As 5.0, except ..."
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: Paste the filled-in template from 5.9, or the parts of it you ran. For runtime, give hours to the close and to dark, and every time you looked in.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: room
+    attributes:
+      label: Room temperature
+      placeholder: "about 20 °C"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Log lines, surprises, the browser for R5 or C9, the light for the legibility check.
+  - type: checkboxes
+    id: physical
+    attributes:
+      label: Confirmation
+      options:
+        - label: These figures were measured on a physical board, not modelled or estimated.
+          required: true

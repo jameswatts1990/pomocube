@@ -7,8 +7,11 @@ review (batches A to J) left for a board and the old README's
 
 The order is by risk. Part 1 is the owner's data, part 2 is anything that
 could lock the owner out, part 3 is timing, power and the network, part 4 is
-the look of the glass. Stop at the first failure in parts 1 and 2 and report
-it before going on; failures in parts 3 and 4 can be noted and passed over.
+the look of the glass. Part 5 is the bench measurements - battery runtime,
+current draw, touch wake and legibility - and can be run on its own, in
+elapsed time alongside everything else. Stop at the first failure in parts 1
+and 2 and report it before going on; failures in parts 3 and 4 can be noted
+and passed over.
 
 Each step says what to do, what should happen (quoting the firmware's own copy
 where there is one, in quotation marks or as a log line), and what to note if
@@ -80,7 +83,8 @@ the plan relies on them:
    second Wi-Fi network you can switch off (a phone hotspot will do); `curl`; a
    small HTTP listener for the webhook (anything that prints the requests it
    receives); a multimeter; and for the battery steps, a bench supply that can
-   be set between 3.3 and 4.2 V.
+   be set between 3.3 and 4.2 V. Part 5 lists its own: a laptop that can be
+   left on for the runtime runs, and a current meter for 5.6 only.
 
 ---
 
@@ -295,18 +299,13 @@ call with the old control token still works.
 ### 2.7 Touch wake from deep sleep (only if you will turn deep sleep on)
 
 Automatic deep sleep is off by default because GPIO5 touch wake is unverified
-on this board. Skip this step unless you mean to turn it on.
+on this board. The full check is now 5.7: fifty cycles with the cube in its
+body, on USB and on the cell, through **Sleep now** and automatic sleep, and
+one night. Run that rather than this step. **Sleep now** answers "Sleep
+disabled in settings" until **Enable experimental touch-wake deep sleep** is
+ticked on Settings.
 
-*Do.* With USB connected and the serial console open, use menu, **Sleep
-now**. Touch the glass to wake it. Repeat twenty times, at different points
-on the glass.
-
-*Expect.* Every touch wakes the cube. If the touch line is stuck the log says
-`[power] touch INT stuck low; refusing deep sleep` and the cube stays in dim
-standby instead.
-
-*If not.* Note how many of twenty woke it. If it does not wake, remove power
-to recover, and leave automatic deep sleep off.
+If it does not wake, remove power to recover, and leave deep sleep off.
 
 ---
 
@@ -618,7 +617,8 @@ dim level (12/255); the pastel side colours.
 marks are told apart.
 
 *If not.* Note which, in which light, and the brightness you had to raise it
-to.
+to. The timer levels have a finer check of their own, at three distances and
+on two presets, in 5.8.
 
 ### 4.5 Swipes and the rim
 
@@ -665,6 +665,474 @@ could read it (item 19).
 
 ---
 
+## Part 5. Bench measurements: power, wake and legibility
+
+Parts 1 to 4 ask whether something works. This part asks how much and how
+long, and its figures replace the word *estimated* in
+[HARDWARE_NOTES.md](HARDWARE_NOTES.md) "Where the current goes" and give the
+README its battery hours. It is written for firmware 0.15.0 or later and does
+not depend on the rest of the plan having been run, except 2.3 (offline mode
+comes back) before 5.4, and 4.1 (calibration) before anything that turns the
+cube.
+
+Four kinds of protocol are here, and they need different equipment:
+
+| | Needs | Runs |
+| --- | --- | --- |
+| Runtime, 5.1 to 5.5 | The cube, a charged cell, a laptop left on | One at a time, about a day each |
+| Current draw, 5.6 | An inline USB-C power meter, or a multimeter in the cell lead | About two hours in all |
+| Touch wake, 5.7 | The cube in its body, a serial console | An evening, plus one night |
+| Legibility, 5.8 | The cube on your desk, and ideally a second pair of eyes | Twenty minutes in each light |
+
+The runtime runs need no meter: the time is the measurement. The current-draw
+protocol is for whoever has one, the owner later or a contributor (5.9).
+
+### 5.0 Common set-up
+
+**Why the cell has to be on its own.** With USB plugged in, the cube runs from
+USB and a MOSFET takes the cell off the load (see "What is and is not verified
+about the board"). Anything measured with USB in, other than in 5.6's USB
+method, measures the USB supply, not the cell. Every runtime run is on the cell
+alone, which also means there is no serial log during it.
+
+**The cell.** A 1000 mAh single-cell lithium polymer pack with a protection
+circuit and an MX1.25 plug. Write down its make and model, what is printed on
+it, and roughly how many times it has been charged. The board has no protection
+of its own, so an unprotected cell is not to be used for runs that go to the
+end. Use the same cell for every run, so the runs compare with each other.
+
+**The settings, for every run unless the run says otherwise.** Note any you
+had to leave different.
+
+- Settings, **Screen and battery**: the preset the run names.
+  **A running timer, once untouched**: *Dims to the timer level below*.
+  **Enable experimental touch-wake deep sleep**: off.
+- Settings, **Life support breaks**: off. A reminder lights the glass on its
+  own schedule, and the runs should measure the cube left alone.
+- Settings: **Ask whether an open timer is still in use after**:
+  *Never*; **Suggest stepping away after one unbroken timer of**: *Never*.
+  Either would otherwise stop or interrupt a timer that runs all day.
+- Sides: one side with **Pomodoro countdown** unticked, so its timer is
+  open-ended and runs until something ends it. A Pomodoro would finish after
+  its work minutes and the run would turn into a test of the completion face.
+- Device, **Automation**: no webhook address.
+- The focus extension switched off in every browser, since it polls the cube.
+- No page of the web app left open anywhere, unless the run says so. Close the
+  tabs rather than leaving them in the background: 5.5 is the run that measures
+  what a background tab costs.
+
+**A full charge, without a meter.** The board has no charge-status line and
+the cube infers charging from the voltage, so the reliable sign of a full cell
+is time on the charger. The charger is set to 1 A, so a 1000 mAh cell from
+empty is in constant current for a little under an hour and then tapers.
+
+1. Fit the cell, plug USB in, and leave it at least three hours from flat, or
+   until Device has read 100 % for an hour, whichever is longer.
+2. Just before unplugging, open Device and note the volts line ("… V at the
+   cell"). Expect 4.15 V or more. Close the tab.
+3. Unplug USB. That moment is the start of the run: note the time to the
+   minute. Begin the run within five minutes.
+
+After every run, plug the cube back in at once. A protected cell that has cut
+out should not be left flat for days.
+
+**The laptop log.** For every run on Wi-Fi, a laptop on the same network pings
+the cube every two minutes and writes the time and the answer to a file. Use
+the cube's IP address from Device rather than `pomocube.local`, so that a name
+lookup failing is not mistaken for the cube going dark. A ping is answered by
+the radio stack without the web server, so it does not lift the CPU to
+160 MHz the way a page does; the cost is one reply every two minutes, which is
+small, and is the same in every run. Stop the laptop from sleeping for the
+length of the run and keep it on mains.
+
+macOS (prefix `caffeinate -i` keeps it awake; replace the address):
+
+```bash
+caffeinate -i sh -c 'while true; do if ping -c 1 -t 5 192.168.1.50 >/dev/null 2>&1; then s=up; else s=down; fi; echo "$(date "+%Y-%m-%d %H:%M:%S") $s" | tee -a cube-ping.log; sleep 120; done'
+```
+
+Linux (use `-w 5` rather than macOS's `-t 5`; set the power settings so it does
+not suspend):
+
+```bash
+while true; do if ping -c 1 -w 5 192.168.1.50 >/dev/null 2>&1; then s=up; else s=down; fi; echo "$(date '+%Y-%m-%d %H:%M:%S') $s" | tee -a cube-ping.log; sleep 120; done
+```
+
+Windows PowerShell (set **Sleep** to *Never* while plugged in):
+
+```powershell
+while ($true) { $up = Test-Connection -ComputerName 192.168.1.50 -Count 1 -Quiet; "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $(if ($up) {'up'} else {'down'})" | Tee-Object -FilePath cube-ping.log -Append; Start-Sleep -Seconds 120 }
+```
+
+A single *down* among *up*s is a ping lost to modem sleep and means nothing.
+The cube has gone dark at the first *down* of a run that never comes back up.
+
+**Two end points, and why.** Each runtime run reports two times from the
+unplug:
+
+- **To the close**: when the cube decided the cell was spent, at 3.45 V held
+  for a minute. With a timer running it is the end time of that session in
+  History, and standby then reads "Session closed: battery". This is the
+  figure an owner lives with, and the one the README quotes.
+- **To dark**: when the cube stopped answering at all, because the cell's
+  protection circuit cut it off or the board browned out. This comes from the
+  laptop log.
+
+The idle runs have no session for the close to end, so they report *to dark*
+only. Runs 5.1 and 5.2 give both, and the gap between them, as a fraction of
+the run, is what turns an idle *to dark* into an estimated *to close*. Report
+that estimate as derived, not measured.
+
+**Looking in during a run.** Every look costs something: a touch lights the
+glass, and a page lifts the CPU to 160 MHz for twelve seconds. Look as little
+as you can, and write down every time you did and what you did, so the result
+can carry it. Three or four looks over a day make no measurable difference;
+a tab left open does.
+
+**The room.** Note roughly how warm the room was. A cell gives less in the
+cold.
+
+### 5.1 Runtime, Balanced, with a timer running (R1)
+
+The README's headline figure.
+
+*Do.* Settings as in 5.0, **Screen and battery**: *Balanced*. Charge in full,
+start the laptop log, unplug, and start a session on the open-ended side.
+Leave the cube on the desk untouched. After a minute the timer dims to the
+Balanced timer level (12/255) and stays there; it never switches off on its
+own.
+
+*Expect.* Some time the next day, History shows the session ended and standby
+reads "Session closed: battery" and "Charge to start". The laptop log shows the
+cube answering for a while after that, then going dark.
+
+*Record.* Unplug time, start-of-session time, end-of-session time from History
+(*to the close*), the last *up* in the log (*to dark*), the volts read before
+unplugging, any looks, and the room. If you happened to see the cube's own
+estimate on the menu's **Battery status** during a look ("… % / about N
+hours"), note it and when: it shows how well the gauge's estimate matches
+what happened.
+
+*If not.* If the session ended for another reason (it shows in History as
+shorter, or the glass shows a question), note what was on the glass and which
+setting allowed it, then repeat the run. If the cube went dark *before*
+closing the session, it browned out above the 3.45 V line; that is a finding
+for 3.11 and is worth noting on its own.
+
+If time allows, run R1 a second time on another day. With one board, a repeat
+is the only way to know how much two runs of the same thing differ, and that
+is the error bar on every other figure in this part.
+
+### 5.2 Runtime, Longest battery, with a timer running (R2)
+
+*Do.* As 5.1, with **Screen and battery**: *Longest battery*. The timer dims
+after 20 seconds to 6/255.
+
+*Expect and record.* As 5.1. Longest battery changes only the backlight and the
+dim and off delays, so the difference from R1 is what the backlight costs on a
+running timer; if the radio dominates as HARDWARE_NOTES expects, the two will
+be close.
+
+### 5.3 Runtime, screen-off idle on Wi-Fi (R3)
+
+The cube left on a desk with no session open, the way it spends most nights
+and weekends.
+
+*Do.* Settings as in 5.0, *Balanced*. Charge, start the laptop log, unplug,
+and leave the cube on standby. On Balanced the clock dims after two minutes
+and the screen switches off after ten. Do not start a session.
+
+*Expect.* The cube answers pings for well over a day, then goes dark.
+
+*Record.* Unplug time, the last *up* (*to dark*), any looks, the room. A touch
+during the run lights the glass for up to ten minutes; note each one.
+
+*If not.* If the log shows a long stretch of *down* that later comes back *up*,
+the cube lost the network and found it again, which is a finding for 2.4.
+Note when, and use the final going-dark for the result.
+
+### 5.4 Runtime, offline idle (R4)
+
+The same as R3 with the radio off. The difference between R3 and R4 is the
+cost of staying on the network.
+
+*Do.* As 5.3, then on the cube: long-press, select **Wi-Fi status**, press the
+middle twice ("Tap twice: offline", "Tap again: offline"); the detail line
+reads "Radio off". Leave the cube alone.
+
+The laptop cannot see an offline cube, so this run is timed by looking.
+Choose a start time so that the end is likely to fall while you are awake: if
+R3 has been run, R4 should last longer than it did. Each look is one touch on
+the glass, which wakes the standby clock; long-press and select **Battery
+status** to read the cube's own figure, then leave it.
+
+*Expect.* The cube still wakes to a touch for longer than R3 lasted.
+
+*Record.* Unplug time; the time of every look and what **Battery status** said;
+the last look at which it woke and the first at which it did not. The result is
+*to dark, between* those two times. Afterwards, on charge, turn offline mode off
+again (one press on **Wi-Fi status**).
+
+*If not.* If the gap between the last two looks is more than two hours, say so:
+the result is then a range, not a figure, and is still worth having.
+
+### 5.5 Runtime, one hidden dashboard tab (R5, A03)
+
+What an open-but-forgotten dashboard costs. Run it on the cube as it is now,
+and again once the dashboard stops polling from a hidden tab (A02), noting the
+firmware version each time: the difference between the two is the gain A02
+was meant to make.
+
+*Do.* As 5.3, with one change: on the laptop that runs the log, sign in and
+open the dashboard, then open a second tab in the same window and leave that
+one in front for the whole run. Note the browser and its version: browsers slow
+the timers of a background tab by their own rules, so the answer is per
+browser.
+
+*Record.* As 5.3. The difference from R3 is the hidden tab's cost.
+
+### 5.6 Current draw for each row of the table
+
+For whoever has a meter. This turns HARDWARE_NOTES's modelled table into
+measured figures. A row in that table cannot be switched off on its own, so
+each is measured as the difference between two states of the cube that differ
+in that row and as little else as can be arranged.
+
+**Two ways to put a meter in.** Use one; if you can, cross-check one state
+with both.
+
+- *Inline USB-C meter, cell unplugged.* The meter goes between the USB supply
+  and the cube, and the cell is unplugged, or the meter would mostly be reading
+  the charger. Use the meter's running mAh total over ten minutes and divide by
+  one-sixth of an hour for the average: the radio's bursts make the live mA
+  figure jump, and the total averages them properly. The figure is at 5 V,
+  includes anything on the board powered from USB only, and passes through the
+  USB diode, so it is not exactly the cell's current; how close it is has not
+  been checked against the schematic (*unverified*), which is why the
+  cross-check matters. If the cube with no cell reads its battery as spent
+  ("Charge to start", or a session closes at once), this method cannot measure
+  the running states on this board: note that, and use the cell lead.
+- *Multimeter in the cell lead, USB unplugged.* Break one wire of an MX1.25
+  extension lead and bring both ends out to the meter, or use an inline adapter;
+  do not cut the cell's own lead. Use the meter's 10 A (or 400 mA) range, not
+  the microamp one: the radio draws a few hundred milliamps for a few
+  milliseconds at a time, and a high-resistance range drops enough voltage on
+  those peaks to brown the board out. A plain multimeter under-reads bursty
+  loads; if yours has an AVG or MIN/MAX mode, use it and note which. Otherwise
+  watch for thirty seconds and note the typical reading and the range it moves
+  over. Changing range breaks the circuit on most meters and will reset the
+  cube: clip a lead across the meter's terminals while switching, and take it
+  off afterwards.
+
+**Before each state:** settings as in 5.0, *Balanced*; no tab open except in
+C8 and C9; leave the
+cube two minutes in the state before measuring. The CPU drops to 80 MHz eight
+seconds after a touch and twelve after a page, and two minutes clears both.
+Then measure for ten minutes.
+
+| State | Set up | |
+| --- | --- | --- |
+| C1 | Timer running, **A running timer, once untouched**: *Stays at full brightness* (60/255) | The table's total, before the dim |
+| C2 | Timer running, *Dims to a quarter* (15/255 on Balanced) | |
+| C3 | Timer running, *Dims to half* (30/255) | |
+| C4 | Timer running, *Dims to the timer level below* (12/255) | The table's total, once dimmed |
+| C5 | No session, standby, screen off (wait the ten minutes), on Wi-Fi | |
+| C6 | As C5, with offline mode on | |
+| C7 | As C4, with offline mode on | |
+| C8 | As C5, with one dashboard tab open and in front | |
+| C9 | As C5, with one dashboard tab open behind another tab, ten minutes after it went behind | A03 |
+| C10 | Deep sleep (5.7's settings), only with the multimeter method | The board's floor |
+
+For C10, put the clip across the meter, wait until the cube is asleep, take
+the clip off, read, and put the clip back before touching the glass. A USB
+meter that reads in whole milliamps cannot see this state; say so rather than
+recording zero.
+
+**What each row of the table becomes.**
+
+| Row in HARDWARE_NOTES | From | Notes |
+| --- | --- | --- |
+| Total, timer running, before the dim | C1 | |
+| Total, timer running, dimmed | C4 | |
+| Backlight | C1 - C4, with C2 and C3 for the curve between | 60/255 down to 12/255 |
+| Panel and SPI | C4 - C5 | Includes the dimmed backlight and the once-a-second repaint |
+| SoC, Wi-Fi (the radio's share) | C5 - C6, and C4 - C7 | The radio in modem sleep, idle and timing |
+| SoC with the radio off, IMU, touch, rails | C6 | Not separable from each other without changing the board |
+| Rails, charger quiescent, divider | C10 at most | Whatever stays powered in deep sleep sits on this floor |
+| A visible dashboard | C8 - C5 | Includes the CPU held at 160 MHz by the five-second poll |
+| A hidden dashboard (A03) | C9 - C5 | Per browser |
+
+Say in the results which rows stayed estimates. The IMU, touch and rail rows
+will, unless someone measures the parts on a board with a lifted pin, which
+this plan does not ask for.
+
+*Check against the runtime runs.* If R1 has been run, 900 mAh (the table's 90 %
+of 1000 mAh) divided by C4's
+figure should come out near R1's hours *to the close*; if it is far off, either
+the cell holds much more or less than its label, or the meter is under-reading
+the bursts. Note the comparison either way.
+
+### 5.7 Touch wake from deep sleep, fifty cycles (A47)
+
+Automatic deep sleep, and **Sleep now** on the menu, stay off until this has
+passed. It replaces the twenty-cycle check in 2.7.
+
+*Set up.* Assemble the cube in its body as it will be used, with the glass in
+place and the cell fitted. Before the first cycle, work out how you will
+recover a cube that does not wake: RESET, or unplugging both USB and the cell.
+If neither can be reached with the cube closed, do the cycles with the body
+open enough to reach the cell's plug, and say so. On Settings, tick **Enable
+experimental touch-wake deep sleep** and save. End any session: **Sleep now**
+refuses with "End session first" while one is open.
+
+*Do, cycles 1 to 15: Sleep now, on USB, with the serial console open.*
+Long-press the glass, select **Sleep now**, press the middle. The glass goes
+dark. Wait the time the cycle calls for, then touch the glass at the place it
+calls for.
+
+| Cycles | Wait before touching | Where to touch |
+| --- | --- | --- |
+| 1 to 5, 16 to 20, 31 to 35, 46 to 50 | 10 seconds | Centre, then top, right, bottom, left rim in turn |
+| 6 to 10, 21 to 25, 36 to 40 | 1 minute | As above |
+| 11 to 15, 26 to 30, 41 to 45 | 5 minutes | As above |
+
+*Cycles 16 to 30: Sleep now, on the cell alone.* As above with USB unplugged.
+This is how the cube would be put to bed at night.
+
+*Cycles 31 to 50: automatic deep sleep, on the cell alone.* Under **Advanced**,
+set **Dim after** to 60, **Switch the screen off after** to 60 and **Deep sleep
+after** to 60, and save. With no session open, leave the cube untouched; about
+a minute later it goes to sleep. Count the wait in the table from when the
+glass went dark, then touch.
+
+*And once overnight.* Put the cube to sleep with **Sleep now** on the cell, at
+night. Before, note Device's volts line and the time; in the morning, touch it
+awake and note the standby clock against a phone, and Device's volts again.
+
+*Expect.* Every touch wakes the cube to the standby clock within a few
+seconds. On USB, the console shows `[boot] Pomocube v…` for each wake. The cube
+does not wake by itself while asleep. After the night, the volts have barely
+moved, History is intact, and the clock is no more than a minute or two out
+(the board has no 32 kHz crystal; 3.1).
+
+*Record, for each cycle.* Woke on the first touch; woke on the second touch;
+or did not wake. For a cycle that did not wake: the cycle number, the power
+source, how long it had slept, where it was touched, how you recovered it, and
+the console log if it was on USB. Also: any cycle where the glass said "Touch
+wake unavailable" or the log said `[power] touch INT stuck low; refusing deep
+sleep` (the cube refused to sleep, which is safe but is not a pass), any wake
+with no touch, and anything the waking touch did besides waking.
+
+*Pass.* Fifty of fifty, on the first or second touch, and the night. A single
+cycle that needed RESET or the cell unplugged is a fail, however many others
+passed: an owner cannot be asked to open the cube in the morning. If it fails,
+untick deep sleep and pick *Balanced* again to put the Advanced figures back.
+If it passes, put them back the same way, and leave deep sleep as you prefer.
+
+### 5.8 Can the dimmed timer be read across a desk? (A53)
+
+A finer version of 4.4 for one question: at each **A running timer, once
+untouched** level, does a running timer stay readable or dim to a glow? The
+answer decides how Settings describes each choice.
+
+*Set up.* The cube on your desk where it normally sits, on the open-ended side,
+with a timer running for a few minutes so the minutes are not all zeros. Three
+places to read from: your seat at arm's length (about 60 cm), across the desk
+(about 1.2 m), and a neighbouring seat or the doorway (about 2.5 m). Three
+lights, on different occasions: ordinary room or office light; daylight from a
+window, without sun on the glass; and an evening lamp only. If someone else can
+read for you, their eyes are the better test, since you know what the timer
+should say.
+
+*Do.* For each preset (*Balanced*, then *Longest battery*) and each level, set
+the level on Settings, save, close the tab, and wait for the timer to dim
+(a minute on Balanced, 20 seconds on Longest battery). Then from each place,
+without moving closer, read the minutes aloud and check them against the
+glass close up.
+
+On Balanced the levels are 12, 15, 30 and 60 out of 255; on Longest battery 6,
+7, 15 and 30. On Balanced, *Dims to a quarter* comes out barely brighter than
+*Dims to the timer level below*: if you cannot tell them apart, that is a
+finding.
+
+*Record*, as one letter for each place: **G** read at a glance; **E** read
+with effort (leaning, squinting, more than a couple of seconds); **N** not
+readable, or read wrong. Also note whether you could tell the timer was
+running at all (the ring's arc moving) where you could not read it.
+
+```text
+Legibility (5.8)      Light: office / daylight / lamp    Reader: me / someone else
+Preset           Level                         60 cm   1.2 m   2.5 m   Running visible at 2.5 m?
+Balanced         Timer level below (12)        .       .       .       .
+Balanced         Quarter (15)                  .       .       .       .
+Balanced         Half (30)                     .       .       .       .
+Balanced         Full (60)                     .       .       .       .
+Longest battery  Timer level below (6)         .       .       .       .
+Longest battery  Quarter (7)                   .       .       .       .
+Longest battery  Half (15)                     .       .       .       .
+Longest battery  Full (30)                     .       .       .       .
+Lowest level read at a glance from your seat: ...
+Notes (glare, angle of the glass, side colour): ...
+```
+
+### 5.9 Contributing a power measurement (A60)
+
+Every figure from one cell on one board is a sample of one. Anyone who has
+built a cube and run any of 5.1 to 5.8 can add theirs: open an issue with the
+**Power or bench measurement** form
+([`.github/ISSUE_TEMPLATE/power-measurement.yml`](../.github/ISSUE_TEMPLATE/power-measurement.yml)),
+or paste the template below into a session. A partial result is welcome: one
+runtime run, or three rows of 5.6, is still a figure nobody had before.
+
+What makes a figure usable: the firmware version, the cell's capacity and
+whether it is protected, which run it was with the settings as listed in 5.0,
+the meter and how it was connected, and every time you looked in.
+
+```text
+Pomocube bench measurement
+Firmware: ...                Board: Waveshare ESP32-S3-Touch-LCD-1.28 (SKU / -B if known: ...)
+Cell: make/model ...         Capacity ... mAh   Protected: yes/no   Plug: MX1.25   Charges so far: about ...
+Meter: none / USB-C inline (model ...) / multimeter (model ..., range ..., AVG mode: yes/no)
+Method (5.6): USB, cell unplugged / cell lead, USB unplugged
+Room: about ... °C           Date(s): ...
+Settings as 5.0: yes / no, these differed: ...
+
+Runtime (5.1 to 5.5)
+Run   Preset            Volts at unplug   Unplugged   To the close   To dark      Looks   Notes
+R1    Balanced, timer   ... V             hh:mm       ... h ... m    ... h ... m  ...     ...
+R1b   (repeat)          ... V             hh:mm       ... h ... m    ... h ... m  ...     ...
+R2    Longest, timer    ... V             hh:mm       ... h ... m    ... h ... m  ...     ...
+R3    Wi-Fi idle        ... V             hh:mm       -              ... h ... m  ...     ...
+R4    Offline idle      ... V             hh:mm       -              between ... and ... h   ...
+R5    Hidden tab        ... V             hh:mm       -              ... h ... m  ...     browser ..., firmware ...
+Gauge's own estimate seen during a run: ... at ... (time), actual remaining: ...
+
+Current (5.6), average mA over 10 minutes
+C1 timer, full ...     C2 quarter ...     C3 half ...     C4 timer level below ...
+C5 standby off, Wi-Fi ...   C6 same, offline ...   C7 timer, offline ...
+C8 visible tab ...     C9 hidden tab ... (browser ...)     C10 deep sleep ... (or: below meter's range)
+Cross-check, same state both methods: USB ... mA, cell lead ... mA
+900 mAh / C4 = ... h, against R1 to the close ... h
+
+Touch wake (5.7), in the body: yes/no (open enough to reach: ...)
+Cycles 1-15 (USB, Sleep now): woke ... of 15 (second touch: ...)
+Cycles 16-30 (cell, Sleep now): woke ... of 15 (second touch: ...)
+Cycles 31-50 (cell, automatic): woke ... of 20 (second touch: ...)
+Refused to sleep: ... times   Woke with no touch: ... times
+Night: volts ... -> ..., clock out by ..., History intact: yes/no
+Failures (cycle, power, slept for, where touched, recovered by): ...
+
+Legibility (5.8): paste the grid
+
+Anything else: ...
+```
+
+When results come back, HARDWARE_NOTES "Where the current goes" takes the
+measured figures in place of the estimates, with the cell and meter they came
+from, and the README's battery hours follow from 5.1 and 5.3.
+
+---
+
 ## Measurements later work depends on
 
 | | What | Where it is read | Needed by |
@@ -674,6 +1142,10 @@ could read it (item 19).
 | M3 | Largest block just after `/help` is served, and whether `/help` arrived whole | Device, Memory card after loading `/help` (3.9) | `/help` headroom, item 16 |
 | M4 | The 5 px gap between the cycle dots and "Complete" as seen | Completion face (4.2) | The eyebrow-row layout |
 | M5 | Cell voltage at the battery close, and time from 3450 mV to the close | Multimeter and the `[battery] … closing the session` line (3.11) | The 3.45 V line and the 60 s hold |
+| M6 | Hours from full to the close and to dark, for each runtime run | History and the laptop log (5.1 to 5.5) | README battery hours (A45), travel thresholds (B14) |
+| M7 | Average current in each state, and the rows of the power table it gives | A meter (5.6) | HARDWARE_NOTES "Where the current goes", the hidden-tab cost (A03) |
+| M8 | Touch wakes out of fifty, in the body, and the night | The glass and the serial log (5.7) | Whether **Sleep now** can be a real off (A47) |
+| M9 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 
 ---
 
@@ -703,7 +1175,7 @@ Part 2. Lock-out risks
 2.4 Setup network window:         ...  (phone auto-join held it open: yes/no)
 2.5 Network change trial:         ...
 2.6 New PIN / browsers:           ...
-2.7 Touch wake (if tested):       ... of 20
+2.7 Touch wake:                   see 5.7
 
 Part 3. Timing, power and network
 3.1 Time server / offline clock:  ...  (drift after a day: ...)
@@ -739,6 +1211,8 @@ M4 dots/Complete: looks right / too tight / too loose: ...
 M5 battery:       closed at ... mV (meter ... V), ... s after 3450 mV
                   bench: 4.10 V -> ... V, 3.85 -> ..., 3.70 -> ..., 3.45 -> ...
                   gauge stuck lines: ...
+
+Part 5. Bench measurements: paste the template in 5.9
 
 Log lines worth keeping (paste):
 ...
