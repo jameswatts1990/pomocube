@@ -1089,6 +1089,22 @@ end_utc_offset, amended, notes`
   timers. The JSON export keeps the original records and the corrections side by
   side, so nothing is lost by making one.
 
+### The week on paper
+
+**This week, ready to print**, under the charts on History, opens a page made
+for a supervisor or a timesheet. The page has the week's seven days, one column
+per activity, with each day's total, the week's totals and the completed
+Pomodoros, then the eight-week chart with its numbers. **Last week** on that
+page shows the one before. Print it from the **Print** button or the browser.
+The bar, the buttons and the footer stay off the paper. The table prints on
+white, and the chart keeps its dark card, so pale colours like lime still show
+as bars. The figures are tracked work, the same
+as the daily summary's: excluded timers are left out, trimmed ones count to
+their new end, a timer across midnight gives each day its own minutes, and the
+week starts on the day set in Settings. The address is
+`/history?print=week` (add `&week=last` for last week), so it can be
+bookmarked.
+
 ### Moving your history to a new cube
 
 **History → Move your history to a new cube** takes a **JSON** export back.

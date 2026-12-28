@@ -415,6 +415,7 @@ class Connectivity {
   void handleSaveSides();
   void handleSaveWifi();
   void handleHistory();
+  void handleHistoryPrintWeek();
   void handleJsonExport();
   void handleCsvExport();
   // Item 4: the file an invoice is built from (work rows only), and the

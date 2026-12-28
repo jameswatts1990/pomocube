@@ -406,6 +406,13 @@ class HistoryStore {
   // the day it started, in or out of the range with that day.
   bool daySummaryCsv(const TimeLocale& locale, Begin&& begin, Sink&& sink,
                      DayRange range = DayRange{}) const {
+    return daySummaryRows(
+        range, begin,
+        [&](const DaySummaryRow& row) { sink(summaryRowCsv(row, locale)); });
+  }
+  // The same rows before they are written as CSV, for the printable week.
+  template <typename Begin, typename Row>
+  bool daySummaryRows(DayRange range, Begin&& begin, Row&& onRow) const {
     DaySummaryScratch* work = new (std::nothrow) DaySummaryScratch();
     if (work == nullptr) return false;
     begin();
@@ -446,8 +453,7 @@ class HistoryStore {
         return true;
       });
     };
-    buildDaySummary(*work, replay,
-                    [&](const DaySummaryRow& row) { sink(summaryRowCsv(row, locale)); });
+    buildDaySummary(*work, replay, onRow);
     delete work;
     return true;
   }

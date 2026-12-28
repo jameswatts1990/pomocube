@@ -5288,6 +5288,55 @@ inline uint8_t seriesSlot(SeriesKey* keys, uint8_t capacity, uint8_t& count,
   return SERIES_NONE;
 }
 
+// The printable week (A16): seven local days across, one column per side and
+// name, filled from the daily summary's rows so it reads the same amended
+// history the summary CSV does. A row outside the week is ignored, and a day
+// the summary repeats (a late record past its limits) simply adds again, as
+// the CSV's figures do. Names past the column limit fold into their side's
+// first column, as the charts fold them, and only work with no column at all
+// is counted aside.
+struct WeekGrid {
+  static const uint8_t DAYS = 7;
+  static const uint8_t MAX_SERIES = 8;
+  int32_t firstDay = 0;  // Civil day number of the week's first day.
+  SeriesKey series[MAX_SERIES];
+  uint8_t seriesCount = 0;
+  uint32_t seconds[DAYS][MAX_SERIES] = {};
+  uint16_t pomodoros[DAYS] = {};
+  uint32_t unplacedSeconds = 0;
+};
+
+inline void weekGridAdd(WeekGrid& grid, int32_t day, uint8_t side,
+                        const char* name, uint32_t seconds, uint16_t pomodoros) {
+  const int32_t index = day - grid.firstDay;
+  if (index < 0 || index >= WeekGrid::DAYS) return;
+  grid.pomodoros[index] = static_cast<uint16_t>(grid.pomodoros[index] + pomodoros);
+  const uint8_t slot = seriesSlot(grid.series, WeekGrid::MAX_SERIES,
+                                  grid.seriesCount, side, name);
+  if (slot == SERIES_NONE) {
+    grid.unplacedSeconds += seconds;
+    return;
+  }
+  grid.seconds[index][slot] += seconds;
+}
+
+// Side order, and within a side the order the names first appeared, as the
+// history chart orders its series.
+inline void weekGridSort(WeekGrid& grid) {
+  for (uint8_t i = 1; i < grid.seriesCount; ++i) {
+    for (uint8_t j = i; j > 0 && grid.series[j - 1].side > grid.series[j].side; --j) {
+      const SeriesKey key = grid.series[j];
+      grid.series[j] = grid.series[j - 1];
+      grid.series[j - 1] = key;
+      for (uint8_t d = 0; d < WeekGrid::DAYS; ++d) {
+        const uint32_t value = grid.seconds[d][j];
+        grid.seconds[d][j] = grid.seconds[d][j - 1];
+        grid.seconds[d][j - 1] = value;
+      }
+    }
+  }
+}
+
 // Item 12: once the store has trimmed, the menu says how far back history now
 // goes rather than only that some of it has gone. keptFrom is a short date
 // ("3 Mar"); without one the older wording stands. "100% full, from 28 Sep"

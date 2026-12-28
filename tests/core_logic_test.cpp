@@ -475,6 +475,33 @@ int main() {
     assert(!summaryRange(SummaryPeriod::Custom, 2026, 12, "2026-11-31", "", range));
   }
 
+  // The printable week's grid (A16).
+  {
+    WeekGrid grid;
+    grid.firstDay = civilDayNumber(2026, 12, 21);
+    weekGridAdd(grid, grid.firstDay + 2, 3, "Email", 600, 0);
+    weekGridAdd(grid, grid.firstDay, 1, "Writing", 1500, 1);
+    weekGridAdd(grid, grid.firstDay + 2, 1, "Writing", 300, 0);
+    weekGridAdd(grid, grid.firstDay + 2, 1, "Writing", 60, 0);  // a repeated day adds
+    weekGridAdd(grid, grid.firstDay - 1, 1, "Writing", 999, 1); // the week before
+    weekGridAdd(grid, grid.firstDay + 7, 1, "Writing", 999, 1); // the week after
+    assert(grid.seriesCount == 2);
+    weekGridSort(grid);
+    assert(grid.series[0].side == 1 && strcmp(grid.series[0].name, "Writing") == 0);
+    assert(grid.series[1].side == 3);
+    assert(grid.seconds[0][0] == 1500 && grid.seconds[2][0] == 360);
+    assert(grid.seconds[2][1] == 600 && grid.seconds[0][1] == 0);
+    assert(grid.pomodoros[0] == 1 && grid.pomodoros[2] == 0);
+    // Past eight names, a side's further names fold into its first column.
+    WeekGrid full;
+    full.firstDay = 0;
+    const char* names[9] = {"a", "b", "c", "d", "e", "f", "g", "h", "i"};
+    for (uint8_t i = 0; i < 8; ++i) weekGridAdd(full, 0, 1 + i % 4, names[i], 60, 0);
+    weekGridAdd(full, 1, 2, names[8], 120, 0);
+    assert(full.seriesCount == 8 && full.unplacedSeconds == 0);
+    assert(full.seconds[1][1] == 120 && full.series[1].merged);
+  }
+
   // summary.json's per-side and week figures (A05) share the streak's days.
   {
     SideWorkTally tally;

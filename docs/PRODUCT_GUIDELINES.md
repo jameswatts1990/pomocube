@@ -1326,6 +1326,17 @@ in place — it never replaces the file with a partial copy.
 - This week, from the first midnight of the week by the owner's week start
 - Last 30 days
 
+The history page also offers the week on paper (`/history?print=week`, and
+`&week=last` for the one before): a table of the week's seven days by side and
+name, with day and week totals and the completed Pomodoros, then the eight-week
+chart with its numbers shown rather than folded. It has charts and tables
+only, no forms, session cards or exports, and is drawn in the light palette
+whatever the appearance, because paper is light. The table is built from the
+daily summary's rows, so it is the same amended history as the summary CSV and
+starts on the owner's week start. Printing any page hides the bar, the footer
+and the buttons. A card holding only a table prints as paper; a chart stays an
+ink card, because an accent bar needs a dark ground (DESIGN.md 4b).
+
 Today lists the day's sessions, not the most recent sessions whenever they
 happened — the page is "today" from its heading down. Each session is the unit
 the owner recognises, and opens onto the individual timers that made it up:

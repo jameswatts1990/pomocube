@@ -464,6 +464,11 @@ the same reason: an accent is a light value and needs a dark ground (§3). The
 type on them stays in the text tokens; a mark beside a word carries the
 identity, never the word itself.
 
+Paper does not change this. In print, a card that holds only a table turns
+white with a hairline rule, so a page is not a block of toner. A chart card
+stays ink and prints its colours exactly (`print-color-adjust: exact`), because
+the bars still need the ground.
+
 ### 5. One mark
 
 An ink disc carrying a lime ring whose top segment is open, haloed by translucent
