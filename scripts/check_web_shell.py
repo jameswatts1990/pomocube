@@ -25,6 +25,12 @@ So this checks the shape of the fix rather than the symptom:
      network set a cube that lost its clock with its battery (A15): the only
      page such a phone can open there before the PIN is the sign-in page, and
      nothing on hardware says when the offer has quietly gone missing.
+  6. History editing (B11): /history/exclude, /restore, /trim and /note are
+     POST routes that ask for a session and answer with a 303 back to the
+     page, and the functions that build the editable session list, the
+     amendment redirect and its notice use += throughout - the session list is
+     the largest fragment the history page carries, and the one an operator+
+     chain would empty.
 """
 
 import re
@@ -33,6 +39,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "ESP32_S3_Pomodoro" / "Connectivity.cpp"
+HISTORY = ROOT / "ESP32_S3_Pomodoro" / "HistoryStore.cpp"
+
+# Calls that return a String, so a + beside one is a String operator+.
+STRING_CALLS = ("String(", "escapeHtml(", "htmlEscape(", "durationLabel(",
+                "localTimeLabel(", "jsonStringField(", "noteFor(", "clockValue(")
 
 BACKSLASH = chr(92)
 
@@ -61,6 +72,48 @@ def literal_text(lines):
                     break
             i += 1
     return "".join(out)
+
+
+def code_only(lines):
+    """The code on these lines with comments dropped and every string literal
+    reduced to an empty one, so a '+' inside copy is not read as an operator."""
+    out = []
+    for line in lines:
+        i, text, in_string, escaped = 0, [], False, False
+        while i < len(line):
+            char = line[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif char == BACKSLASH:
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+                    text.append('"')
+            elif char == '"':
+                in_string = True
+                text.append('"')
+            elif char == "'" and line[i + 2:i + 3] == "'":
+                text.append("' '")  # a char literal such as '+'
+                i += 2
+            elif char == "/" and line[i + 1:i + 2] == "/":
+                break
+            else:
+                text.append(char)
+            i += 1
+        out.append("".join(text))
+    return "\n".join(out)
+
+
+def operator_plus_chains(lines):
+    """Statements in these lines that join Strings with a binary +."""
+    found = []
+    for statement in re.split(r"[;{}]", code_only(lines)):
+        if not re.search(r"(?<![+])\+(?![+=])", statement):
+            continue
+        if '""' in statement or any(call in statement for call in STRING_CALLS):
+            found.append(" ".join(statement.split())[:70])
+    return found
 
 
 def function_body(lines, signature):
@@ -181,6 +234,59 @@ def main():
         failures.append(
             "If-None-Match is not collected, so the sheet can never answer 304")
 
+    # ------------------------------------------------------ history editing
+    history_lines = HISTORY.read_text(encoding="utf-8").split("\n")
+    routes = {
+        "/history/exclude": "handleHistoryExclude",
+        "/history/restore": "handleHistoryRestore",
+        "/history/trim": "handleHistoryTrim",
+        "/history/note": "handleHistoryNote",
+    }
+    for route, handler in routes.items():
+        if 'server_.on("%s", HTTP_POST, [this]() { %s(); });' % (route, handler) not in source:
+            failures.append("%s is not routed as a POST to %s()" % (route, handler))
+        body = function_body(lines, "void Connectivity::%s(" % handler)
+        if body is None:
+            failures.append("%s() not found" % handler)
+            continue
+        text = code_only(body)
+        first = next((l.strip() for l in body[1:] if l.strip()), "")
+        if not first.startswith("if (!authenticated()) return requireLogin();"):
+            failures.append("%s() does not ask for a session before anything else" % handler)
+        if "amendRedirect(" not in text:
+            failures.append("%s() does not answer through amendRedirect()" % handler)
+        if "amendPlace(" not in text:
+            failures.append("%s() does not read its place through amendPlace()" % handler)
+    redirect = function_body(lines, "void Connectivity::amendRedirect(")
+    if redirect is None or "server_.send(303)" not in "\n".join(redirect):
+        failures.append("amendRedirect() does not answer with a 303 to the history page")
+    built = {
+        "Connectivity::amendPlace": function_body(lines, "bool Connectivity::amendPlace("),
+        "Connectivity::amendRedirect": redirect,
+        "Connectivity::amendNotice": function_body(lines, "String Connectivity::amendNotice("),
+        "HistoryStore::sessionsHtml": function_body(history_lines,
+                                                    "String HistoryStore::sessionsHtml("),
+    }
+    for handler in routes.values():
+        built["Connectivity::" + handler] = function_body(lines, "void Connectivity::%s(" % handler)
+    for name, body in built.items():
+        if body is None:
+            failures.append("%s() not found" % name)
+            continue
+        for chain in operator_plus_chains(body):
+            failures.append("%s() builds with String operator+: %s" % (name, chain))
+    sessions = built["HistoryStore::sessionsHtml"]
+    if sessions is not None:
+        sessions_text = "\n".join(sessions)
+        if "escapeHtml(note)" not in sessions_text:
+            failures.append("sessionsHtml() puts a session note on the page unescaped")
+        for route in routes:
+            if route.split("/")[-1] not in literal_text(sessions):
+                failures.append("sessionsHtml() offers no form for %s" % route)
+    history_page = function_body(lines, "void Connectivity::handleHistory(")
+    if history_page is None or "sessionsHtml(0, 20, false, timeLocale(), true," not in "\n".join(history_page):
+        failures.append("the history page no longer asks for the editable session list")
+
     if failures:
         for failure in failures:
             print("FAIL: %s" % failure)
@@ -191,6 +297,8 @@ def main():
     print("page shell %d bytes including the nav, streamed around the body"
           % len(shell))
     print("every page offers the browser's clock, the setup network's sign-in page included")
+    print("history editing: %d POST routes, each signed in, answered with a 303, "
+          "built with +=" % len(routes))
     print("the web shell holds together")
     return 0
 

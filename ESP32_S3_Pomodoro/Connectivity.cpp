@@ -1899,6 +1899,17 @@ static const char STYLESHEET[] =
          // side and let the palette resolve it.
          ".side-dot-1{background:var(--s1)}.side-dot-2{background:var(--s2)}.side-dot-3{background:var(--s3)}.side-dot-4{background:var(--s4)}.side-dot-break{background:var(--mint)}"
          ".timer-what .side-dot{margin-right:0;flex:none}"
+         // History editing (B11). The amend forms sit inside a timer row and a
+         // card, so they shed the card look every bare form is given; the row's
+         // own rule above is their frame. A button keeps a 44 px target (§7).
+         ".timer-amend,.session-note-form{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".timer-amend{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2)}"
+         ".timer-amend label{margin:0;font-size:var(--text-xs)}"
+         ".timer-amend input{width:auto;min-height:44px;margin-top:var(--space-1);padding:var(--space-2) var(--space-3)}"
+         ".timer-amend button,.session-note-form button{width:auto;min-height:44px;margin:0;padding:var(--space-2) var(--space-4);font-size:var(--text-sm)}"
+         ".timer-row.is-excluded .timer-what,.timer-row.is-excluded b{color:var(--muted);text-decoration:line-through}"
+         ".session-note{margin:var(--space-2) 0 0;font-size:var(--text-sm);overflow-wrap:anywhere}"
+         ".session-note-form{margin-top:var(--space-4)}.session-note-form label{margin-top:0}"
          // ------------------------------------------------------------------
          // The history charts
          // ------------------------------------------------------------------
@@ -5381,7 +5392,24 @@ void Connectivity::handleHistory() {
   }
   // role=alert rather than a bare paragraph: the outcome arrives on a fresh
   // page load, so a screen reader that is not told about it never reads it.
-  if (notice.length()) body += "<p class='error' role='alert'>" + notice + "</p>";
+  if (notice.length()) {
+    body += "<p class='error' role='alert'>";
+    body += notice;
+    body += "</p>";
+  }
+  // An amendment's outcome (B11), said on the page it was made from. Success
+  // is a status rather than an alert, in the register of the delete above.
+  if (server_.hasArg("amend")) {
+    bool ok = false;
+    const String said = amendNotice(server_.arg("amend"), server_.arg("at"), ok);
+    if (said.length()) {
+      body += ok ? "<p class='cal-live ready' role='status'>" : "<p class='error' role='alert'>";
+      body += said;
+      body += "</p>";
+    }
+  }
+  const long reopen = server_.arg("s").toInt();
+  const uint32_t openSession = reopen > 0 ? static_cast<uint32_t>(reopen) : 0;
   if (del == "done") {
     body += "<p class='cal-live ready' role='status'>Every stored session has been "
             "deleted from the cube.</p>";
@@ -5485,18 +5513,24 @@ void Connectivity::handleHistory() {
     body += "</section>";
   }
 
-  body += "<h2>Recent sessions</h2>" + history_->sessionsHtml(0, 20, false, timeLocale()) +
-          // "View all history" led here from the dashboard, so the page owed the
-          // reader the fact that it is also a window rather than the whole file.
-          "<p class='muted'>The twenty most recent sessions. Open one to see the "
-          "timers inside it, or export below for the full record the cube is holding.</p>"
-          // Export, import and delete are each folded away. They are the page's
-          // rarest errands and were its longest stretch: four headings and
-          // three forms under the sessions, more reading than the record above
-          // them. Each opens on its own when the owner has just used it, or
-          // when the storage banner is asking them to.
-          "<h2>Your data</h2><details class='fold'" + String(exportOpen ? " open" : "") +
-          "><summary>Export your history</summary><div class='fold-body'>"
+  // Each piece appended on its own: the session list is the largest fragment
+  // on the page, and a chain of operator+ around it would hold it twice and
+  // empty the lot on a failed reallocation.
+  body += "<h2>Recent sessions</h2>";
+  body += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession);
+  // "View all history" led here from the dashboard, so the page owed the
+  // reader the fact that it is also a window rather than the whole file.
+  body += "<p class='muted'>The twenty most recent sessions. Open one to see the "
+          "timers inside it, to exclude or trim one you forgot to stop, or to add a "
+          "note. Export below for the full record the cube is holding.</p>";
+  // Export, import and delete are each folded away. They are the page's
+  // rarest errands and were its longest stretch: four headings and three
+  // forms under the sessions, more reading than the record above them. Each
+  // opens on its own when the owner has just used it, or when the storage
+  // banner is asking them to.
+  body += "<h2>Your data</h2><details class='fold'";
+  if (exportOpen) body += " open";
+  body += "><summary>Export your history</summary><div class='fold-body'>"
           "<p class='muted'>Nothing here expires by date, but the cube's storage is finite: once it fills, the oldest sessions are deleted to make room for new ones, and this page says so well before that starts. An export is the only copy that neither expires nor outgrows the cube.</p>"
           "<p class='actions'><a class='button' href='/export.csv'>Export CSV</a><a class='button' href='/export.json'>Export JSON</a></p>"
           // Item 4. The two files built for an invoice rather than for a
@@ -5504,8 +5538,9 @@ void Connectivity::handleHistory() {
           // neither counts as an export for the delete form below.
           "<h3>For invoices and timesheets</h3><p class='muted'><b>Work only</b> has one row per stretch of work and nothing else, so the <code>duration_hours</code> column sums to the hours worked. <b>Daily summary</b> has one row per day and activity, keyed by name and side, so a renamed side keeps its clients apart. Both give exact minutes and hours to four places, the time zone of each row, and open cleanly in Excel. Neither is a backup: use the CSV or JSON above for that.</p>"
           "<p class='actions'><a class='button' href='/export-work.csv'>Work only</a><a class='button' href='/export-summary.csv'>Daily summary</a></p>"
-          "</div></details><details class='fold'" + String(importOpen ? " open" : "") +
-          "><summary>Move your history to a new cube</summary><div class='fold-body'>";
+          "</div></details><details class='fold'";
+  if (importOpen) body += " open";
+  body += "><summary>Move your history to a new cube</summary><div class='fold-body'>";
   if (history_->isEmpty()) {
     body += "<p class='muted'>Upload a <b>JSON</b> export to restore it here. "
             "Every record carries a checksum, so the cube verifies each one and "
@@ -7053,6 +7088,17 @@ void Connectivity::handleHelp() {
             "long without a pause. It works with life support breaks switched off.";
     faqEnd();
   }
+  // History editing (B11). The one place the owner learns that the history
+  // can be corrected at all: nothing on the glass says so.
+  faq("forgot", "I forgot to stop the timer");
+  tail += "Open the session on <a href='/history'>History</a> and find the timer "
+          "under <b>Each timer</b>. Type the time you really stopped into <b>New "
+          "end</b> and choose <b>Trim end</b>; a trim can only bring the end "
+          "earlier. To leave the timer out altogether, choose <b>Exclude</b>: it "
+          "stays listed, struck through, with <b>Restore</b> beside it. Neither "
+          "changes what was recorded, so both can be undone, and both travel "
+          "with a JSON export. <b>Add note</b> on the session says why.";
+  faqEnd();
   tail += "</section>";
 
   // ------------------------------------------------------------ the cube
@@ -7625,6 +7671,155 @@ void Connectivity::handleDeleteHistory() {
   }
   server_.sendHeader("Location", "/history?del=" + code);
   server_.send(303);
+}
+
+// ---------------------------------------------------------------------------
+// History editing (B11)
+// ---------------------------------------------------------------------------
+// Four small routes rather than one with an action field: each does one thing,
+// and a form that names its route is a form whose outcome can be said in one
+// sentence. Every one appends an amendment and never rewrites a record, so
+// every one can be undone from the row it changed.
+//
+// The place comes from a hidden field the page wrote, which makes it owner
+// input like any other: parsed strictly here, then matched against the
+// checksum of the line actually at that place before anything is written.
+
+bool Connectivity::amendPlace(HistoryStore::Place& place) {
+  const String token = server_.arg("p");
+  if (token.length() == 0 || token.length() > 30) return false;
+  return parseHistoryPlaceToken(token.c_str(), place.segment, place.offset, place.crc);
+}
+
+void Connectivity::amendRedirect(const char* code, const HistoryStore::Place& place,
+                                 HistoryStore::AmendResult result, const char* extra) {
+  const char* outcome = code;
+  if (result == HistoryStore::AmendResult::NotFound) outcome = "notfound";
+  else if (result == HistoryStore::AmendResult::Failed) outcome = "failed";
+  String location;
+  location.reserve(64);
+  location += "/history?amend=";
+  location += outcome;
+  if (extra && result == HistoryStore::AmendResult::Done) {
+    location += "&at=";
+    location += extra;
+  }
+  const uint32_t session = place.segment ? history_->sessionIdAt(place) : 0;
+  if (session) {
+    location += "&s=";
+    location += String(session);
+    location += "#session-";
+    location += String(session);
+  }
+  server_.sendHeader("Location", location);
+  server_.send(303);
+}
+
+void Connectivity::handleHistoryExclude() {
+  if (!authenticated()) return requireLogin();
+  HistoryStore::Place place;
+  if (!amendPlace(place)) return amendRedirect("notfound", place, HistoryStore::AmendResult::NotFound);
+  const HistoryStore::AmendResult result = history_->exclude(place);
+  amendRedirect(result == HistoryStore::AmendResult::Refused ? "refused" : "excluded", place,
+                result);
+}
+
+void Connectivity::handleHistoryRestore() {
+  if (!authenticated()) return requireLogin();
+  HistoryStore::Place place;
+  if (!amendPlace(place)) return amendRedirect("notfound", place, HistoryStore::AmendResult::NotFound);
+  const HistoryStore::AmendResult result = history_->restore(place);
+  amendRedirect(result == HistoryStore::AmendResult::Refused ? "refused" : "restored", place,
+                result);
+}
+
+void Connectivity::handleHistoryTrim() {
+  if (!authenticated()) return requireLogin();
+  HistoryStore::Place place;
+  if (!amendPlace(place)) return amendRedirect("notfound", place, HistoryStore::AmendResult::NotFound);
+  uint8_t hour = 0, minute = 0;
+  const String clock = server_.arg("until");
+  if (clock.length() > 8 || !parseClockInput(clock.c_str(), hour, minute)) {
+    // Not an amendment that failed but one that was never asked for properly;
+    // the page reopens on the row with the time field still there.
+    return amendRedirect("badtime", place, HistoryStore::AmendResult::Refused);
+  }
+  time_t until = 0;
+  const HistoryStore::AmendResult result = history_->trimTo(place, hour, minute, until);
+  char at[6];
+  snprintf(at, sizeof(at), "%02u:%02u", static_cast<unsigned>(hour),
+           static_cast<unsigned>(minute));
+  amendRedirect(result == HistoryStore::AmendResult::Refused ? "trimrange" : "trimmed", place,
+                result, at);
+}
+
+void Connectivity::handleHistoryNote() {
+  if (!authenticated()) return requireLogin();
+  HistoryStore::Place place;
+  if (!amendPlace(place)) return amendRedirect("notfound", place, HistoryStore::AmendResult::NotFound);
+  String text = server_.arg("note");
+  text.trim();
+  // Bounded again in note(), to characters rather than bytes; this only keeps
+  // a pasted essay from being carried any further than the handler.
+  if (text.length() > HISTORY_NOTE_MAX_BYTES) text.remove(HISTORY_NOTE_MAX_BYTES);
+  const uint32_t session = history_->sessionIdAt(place);
+  if (text.length() == 0 && session && history_->noteFor(session).length() == 0) {
+    // Clearing a note that is not there writes nothing, and says so.
+    return amendRedirect("noteempty", place, HistoryStore::AmendResult::Done);
+  }
+  const HistoryStore::AmendResult result = history_->note(place, text.c_str());
+  amendRedirect(result == HistoryStore::AmendResult::Refused
+                    ? "refused"
+                    : (text.length() ? "noted" : "unnoted"),
+                place, result);
+}
+
+String Connectivity::amendNotice(const String& code, const String& at, bool& ok) const {
+  ok = true;
+  if (code == "excluded") {
+    return "Timer excluded. It counts towards no total and no export now; "
+           "<b>Restore</b> on its row brings it back.";
+  }
+  if (code == "restored") {
+    return "Timer restored. It counts exactly as it was recorded again.";
+  }
+  if (code == "trimmed") {
+    uint8_t hour = 0, minute = 0;
+    String text = "Timer trimmed";
+    if (parseClockInput(at.c_str(), hour, minute)) {
+      char clock[12];
+      formatClock(hour, minute, timeLocale().clockFormat, clock, sizeof(clock));
+      text += " to end at ";
+      text += clock;
+    }
+    text += ". The minutes after that count towards nothing; <b>Restore end</b> "
+            "on its row puts them back.";
+    return text;
+  }
+  if (code == "noted") return "Note saved. It shows on the session and in the CSV exports.";
+  if (code == "unnoted") return "Note removed from the session.";
+  if (code == "noteempty") return "Nothing was saved: the note was empty.";
+  ok = false;
+  if (code == "badtime") {
+    return "Nothing was changed. Give the new end as a time of day, such as 17:00.";
+  }
+  if (code == "trimrange") {
+    return "Nothing was changed. A trim can only bring a timer's end earlier, to a "
+           "time after it started — type a time inside the timer.";
+  }
+  if (code == "refused") {
+    return "Nothing was changed. That change cannot be made to this record.";
+  }
+  if (code == "notfound") {
+    return "Nothing was changed. That record is not where this page last saw it — "
+           "the history has changed since the page was loaded. The list below is "
+           "current; try again from it.";
+  }
+  if (code == "failed") {
+    return "Nothing was changed: the cube could not write to its history. Try "
+           "again, and restart the cube from its menu if it keeps failing.";
+  }
+  return String();
 }
 
 String Connectivity::historyNotice(const String& code) {
@@ -8663,6 +8858,10 @@ void Connectivity::configureRoutes() {
   server_.on("/export-work.csv", HTTP_GET, [this]() { handleWorkCsvExport(); });
   server_.on("/export-summary.csv", HTTP_GET, [this]() { handleSummaryCsvExport(); });
   server_.on("/history/delete", HTTP_POST, [this]() { handleDeleteHistory(); });
+  server_.on("/history/exclude", HTTP_POST, [this]() { handleHistoryExclude(); });
+  server_.on("/history/restore", HTTP_POST, [this]() { handleHistoryRestore(); });
+  server_.on("/history/trim", HTTP_POST, [this]() { handleHistoryTrim(); });
+  server_.on("/history/note", HTTP_POST, [this]() { handleHistoryNote(); });
   // Four arguments: the completion handler and the upload handler. The upload
   // handler is called for every chunk and runs first, which is why the
   // authentication check lives there as well as here.

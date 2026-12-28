@@ -162,6 +162,14 @@ class HistoryStore {
   AmendResult exclude(const Place& timer);
   AmendResult restore(const Place& timer);
   AmendResult trim(const Place& timer, time_t until);
+  // Trim to a time of day, as the history page asks for it: the timer's own
+  // start and zone turn the clock into the new end (trimUntilFromClock).
+  // until is set only when the trim was written.
+  AmendResult trimTo(const Place& timer, uint8_t hour, uint8_t minute, time_t& until);
+  // The session a record at this place belongs to, or 0 if the line there is
+  // not the one the checksum names. The page an amendment came from reopens
+  // that session's card.
+  uint32_t sessionIdAt(const Place& place) const;
   // Empty text clears the session's note. The text is bounded to
   // HISTORY_NOTE_MAX_CHARS and made one line before it is stored.
   AmendResult note(const Place& session, const char* text);
@@ -294,8 +302,15 @@ class HistoryStore {
   // timers inside one are the detail they go looking for afterwards, so the
   // detail is carried behind a disclosure rather than spent on the page by
   // default. since bounds the list to a day; 0 takes the whole file.
+  //
+  // editable is the history page (B11): each timer row carries Exclude and,
+  // for a timer with an end, Trim end; an excluded timer stays listed, struck
+  // through, with Restore; each session card carries its note field. Without
+  // it, as on the dashboard, an excluded timer is simply not there.
+  // openSession arrives open - the card an amendment was just made on.
   String sessionsHtml(time_t since, uint16_t limit, bool openFirst,
-                      const TimeLocale& locale) const;
+                      const TimeLocale& locale, bool editable = false,
+                      uint32_t openSession = 0) const;
 
   // Tracked work bucketed by calendar week or month, for the history charts.
   //
@@ -441,6 +456,8 @@ class HistoryStore {
   AmendResult amend(HistoryAmendment amendment, const Place& place, const char* note);
   // The trimmed line at a place, read by seek. False if there is none.
   static bool lineAt(uint16_t index, uint32_t offset, String& out);
+  // The line at a place, only if it is the one the place's checksum names.
+  static bool lineMatching(const Place& place, String& line);
   static String escapeJson(const char* text);
   static String escapeHtml(const String& text);
   static String csvEscape(const String& text);
