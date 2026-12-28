@@ -127,6 +127,16 @@ data partition, used by LittleFS, is 2 MB at 0x610000. That holds well over a
 year of typical use before the oldest sessions start being deleted - see
 **History and storage** below for the arithmetic and what the cube shows.
 
+**"Sketch too big" at 1310720 bytes means the menu is on Default.** If a
+compile ends with `text section exceeds available space in board` and gives the
+maximum as 1310720 bytes, the firmware has not outgrown the cube. The core
+flashes the sketch's own table but checks the image against the limit of
+whichever scheme the menu shows, and Default allows only 1.2 MB. Set
+**Partition Scheme** to Huge APP and **Flash Size** to 16MB, then compile again.
+The maximum should read 3145728 bytes, with the firmware at roughly half of it.
+The IDE can reset these menus when the board or the core is changed, so check
+them first whenever a build that used to pass is refused.
+
 **Moving to this layout erases history once.** A cube on firmware 0.9.0 or
 earlier keeps its settings, Wi-Fi, PIN and calibration, but its history lived at
 the old partition's address and is not carried across. Export it as JSON from
@@ -1066,6 +1076,11 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   dark text pairs against 4.5:1, rejects any rule that hardcodes its text
   colour on a ground that moves, and checks the device and browser values for a
   shared token still describe one colour.
+- `python scripts/check_partitions.py` checks that `partitions.csv` is well
+  formed and that its app slots equal the Huge APP limit builds are checked
+  against. After a build, `--bin build/ESP32_S3_Pomodoro.ino.bin` also fails if
+  the image passes 85% of its slot, and `--boards <boards.txt>` reads the limit
+  from the installed core rather than the script's copy.
 - `python scripts/verify_gfxfont.py <header> ""` confirms a generated font
   header's glyph sizes add up to its bitmap array; pass characters instead of
   `""` to render them as ASCII art.

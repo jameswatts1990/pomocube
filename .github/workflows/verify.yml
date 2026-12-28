@@ -43,6 +43,12 @@ jobs:
             python scripts/verify_gfxfont.py "$header" "" | tee /tmp/font.log
             grep -q "^  OK:" /tmp/font.log
           done
+      # The core flashes the sketch's partitions.csv but checks the image
+      # against the Partition Scheme menu's limit, and never compares the two.
+      # A table and a limit that drift apart either refuse firmware that fits
+      # or pass firmware that overruns its slot.
+      - name: Check the partition table
+        run: python scripts/check_partitions.py
       - uses: arduino/setup-arduino-cli@v2
       - name: Install ESP32 core and libraries
         run: |
@@ -56,3 +62,10 @@ jobs:
           --fqbn esp32:esp32:esp32s3:UploadSpeed=115200,USBMode=hwcdc,CDCOnBoot=default,CPUFreq=160,FlashMode=qio,FlashSize=16M,PartitionScheme=huge_app,PSRAM=enabled,DebugLevel=none
           --build-path build
           ESP32_S3_Pomodoro
+      # Confirms the huge_app limit against the core actually installed, and
+      # fails while the image still has headroom rather than at the limit.
+      - name: Check the image against its app slot
+        run: >-
+          python scripts/check_partitions.py
+          --boards "$(arduino-cli config get directories.data)/packages/esp32/hardware/esp32/3.3.11/boards.txt"
+          --bin build/ESP32_S3_Pomodoro.ino.bin
