@@ -1968,17 +1968,24 @@ void Connectivity::handleDashboard() {
   // there is nothing to enlarge, and a page that dimmed itself around "The cube
   // is idle." would be shouting about nothing.
   const bool liveFace = liveFaceReady();
-  String body = "<main>";
+  // Three regions the dashboard script swaps in place when the timer changes
+  // phase (A9): the live panel, the strip that stands in for it, and the
+  // figures. Each is always present, empty when it has nothing to show, so
+  // the swap never has to work out where a region should go.
+  String body = "<main><div id='dash-top'>";
   if (liveFace) {
     body += "<div class='screen-dim' aria-hidden='true'></div>";
     body += livePanel();
   }
+  body += "</div>";
   body += "<div class='page-intro'><p class='eyebrow'>Your focus</p>"
           "<h1>Today, at a glance.</h1><p class='lede'>See where your attention went and what is worth protecting next.</p></div>";
+  body += "<div id='dash-strip'>";
   if (!liveFace) {
     body += "<p class='cal-live' id='live-strip' role='status' aria-live='polite'>" +
             liveStrip() + "</p>";
   }
+  body += "</div><div id='dash-figures'>";
   // Above the tiles, not below them: the tiles are what the page is for, and a
   // warning printed under them is read after the reader has decided they are
   // done. Below the intro, though - the banner is not the page's subject.
@@ -2054,10 +2061,14 @@ void Connectivity::handleDashboard() {
     body += "<div class='empty'>The cube's clock has not been set yet, so it cannot "
             "tell which sessions belong to today.</div>";
   }
-  body += "<p class='actions'><a class='button' href='/history'>View all history &rarr;</a></p>";
+  body += "<p class='actions'><a class='button' href='/history'>View all history &rarr;</a></p></div>";
   // /live touches no storage - see handleLive() - so the poll is cheap, and the
   // PAGE is reloaded only when a timer starts or stops, because that is the
-  // only moment the figures inside the shade change. Reloading on a schedule
+  // only moment the figures inside the shade change. Not reloaded, in fact:
+  // the page is fetched and its three regions swapped in place, so the
+  // reader's scroll position, an open session card and the keyboard focus
+  // outside them survive a pause or a finished Pomodoro (A9). Only a failed
+  // fetch falls back to a reload. Reloading on a schedule
   // instead would scan the history file on a timer for as long as any tab
   // stayed open.
   //
@@ -2068,12 +2079,13 @@ void Connectivity::handleDashboard() {
   // counting after the timer has ended is the one failure worth spending a
   // request on, and the original twenty when there is nothing counting.
   body += "<script>(function(){"
-          "const panel=document.getElementById('live-panel');"
-          "const strip=document.getElementById('live-strip');"
-          "if(!panel&&!strip)return;"
           "const el=function(id){return document.getElementById(id);};"
-          "const lead=el('live-lead'),figEl=el('live-figure'),hint=el('live-hint'),"
-          "nameEl=el('live-name'),clockEl=el('live-clock'),kindEl=el('live-kind');"
+          // Bound again after a swap, which replaces the nodes they name.
+          "let panel,strip,lead,figEl,hint,nameEl,clockEl,kindEl;"
+          "function bind(){panel=el('live-panel');strip=el('live-strip');"
+          "lead=el('live-lead');figEl=el('live-figure');hint=el('live-hint');"
+          "nameEl=el('live-name');clockEl=el('live-clock');kindEl=el('live-kind');}"
+          "bind();if(!panel&&!strip)return;"
           // Seeded with the object the panel above was built from, so the clock
           // is already ticking rather than holding its first value until the
           // first poll lands.
@@ -2142,6 +2154,18 @@ void Connectivity::handleDashboard() {
           "function halt(text){stale=true;"
           "if(strip){strip.textContent=text;strip.className='cal-live';return;}"
           "panel.classList.add('stale');set(hint,text);}"
+          // The swap. The figures always; the panel and strip only when the
+          // panel itself appears or leaves, since paint() keeps a standing one
+          // current on its own.
+          "async function refresh(face){try{"
+          "const r=await fetch(location.pathname,{cache:'no-store'});if(!r.ok)throw 0;"
+          "const doc=new DOMParser().parseFromString(await r.text(),'text/html');"
+          "const ids=face?['dash-top','dash-strip','dash-figures']:['dash-figures'];"
+          "ids.forEach(function(id){const a=el(id),b=doc.getElementById(id);"
+          "if(a&&b)a.innerHTML=b.innerHTML;});"
+          "if(face){document.body.classList.toggle('live-focus',!!el('live-panel'));"
+          "bind();faded=-1;shade();}"
+          "}catch(e){location.reload();}}"
           "function advance(){if(stale||!state||!state.timing)return;"
           "state.seconds=state.target>0?Math.max(0,state.seconds-1):state.seconds+1;"
           "paint();}"
@@ -2152,8 +2176,9 @@ void Connectivity::handleDashboard() {
           // face is in the key because the two forms of this element are chosen
           // server-side: the panel appearing or leaving is a different page.
           "const key=s.session+'|'+s.timing+'|'+s.face+'|'+s.name;"
-          "if(last!==null&&last!==key){location.reload();return;}"
+          "const swap=last!==null&&last!==key,faceSwap=swap&&state&&state.face!==s.face;"
           "last=key;state=s;stale=false;"
+          "if(swap)await refresh(faceSwap);"
           "if(panel)panel.classList.remove('stale');paint();"
           "}catch(e){halt('Lost contact with the cube. Reload to try again.');}"
           // Every second through a countdown's last minute, so the tab says Done
@@ -2176,8 +2201,8 @@ void Connectivity::handleDashboard() {
           //
           // Only the ramp lives here. What a ramp of 1 or 0 looks like is in
           // the CSS, which scales both the darkness and the blur by it.
-          "const dim=document.querySelector('.screen-dim');let faded=-1;"
-          "function shade(){if(!dim)return;"
+          "let faded=-1;"
+          "function shade(){const dim=document.querySelector('.screen-dim');if(!dim)return;"
           "const ramp=Math.max(0,1-window.scrollY/260);"
           "const step=Math.round(ramp*8)/8;"
           "if(step!==faded){faded=step;dim.style.setProperty('--dim-fade',step);}}"
@@ -3252,7 +3277,8 @@ void Connectivity::handleSides() {
     body += "<label>Colour<input type='color' name='colour" + n + "'" + aria + "colour' value='" +
             colourHex(a.colour) + "'></label>"
             "<p class='muted'>The cube's screen mixes colour in 16 bits, so the "
-            "swatch may settle on the nearest shade it can paint.</p>";
+            "swatch may settle on the nearest shade it can paint. A colour too dark "
+            "to read on the running timer is lightened until it does.</p>";
     body += "<label><input type='checkbox' name='enabled" + n + "'" + (a.enabled ? " checked" : "") + aria + "enabled'> Enabled</label>";
     // The checkbox owns the two fields below it, so it carries the wiring that
     // shows and hides them. aria-controls names what it governs for a reader
@@ -3272,7 +3298,14 @@ void Connectivity::handleSides() {
     body += "<div class='pomo-fields' id='pomo-fields-" + n + "'" +
             (a.pomodoro ? "" : " hidden") + ">";
     body += "<label>Work minutes<input type='number' min='1' max='240' step='1' name='work" + n + "'" + aria + "work minutes' value='" + String(a.workMinutes) + "'></label>";
-    body += "<label>Break minutes<input type='number' min='1' max='120' step='1' name='break" + n + "'" + aria + "break minutes' value='" + String(a.breakMinutes) + "'></label></div>";
+    body += "<label>Break minutes<input type='number' min='1' max='120' step='1' name='break" + n + "'" + aria + "break minutes' value='" + String(a.breakMinutes) + "'></label>";
+    // Inside the Pomodoro fields: an open timer has no length to ease into.
+    body += "<label><input type='checkbox' name='gentle" + n + "'";
+    if (sideFlag(c.gentleStartMask, i + 1)) body += " checked";
+    body += aria + "gentle start'> Gentle start</label>"
+            "<p class='muted'>The first Pomodoro of a session on this side runs 10 "
+            "minutes, and the finished face offers <b>+10 minutes</b> before the break "
+            "until you reach the full length.</p></div>";
     body += "<label>Daily target minutes<input type='number' min='1' max='1440' step='1' name='target" + n + "'" + aria + "daily target minutes' value='" + String(a.dailyTargetMinutes) + "'></label>"
             "<p class='muted'>1 to 1440. Sets the ring this side fills on your dashboard.</p></section>";
   }
@@ -3353,6 +3386,13 @@ void Connectivity::handleSaveSides() {
     c.activities[i].workMinutes = boundedArg(server_, "work" + n, c.activities[i].workMinutes, 1, 240);
     c.activities[i].breakMinutes = boundedArg(server_, "break" + n, c.activities[i].breakMinutes, 1, 120);
     c.activities[i].dailyTargetMinutes = boundedArg(server_, "target" + n, c.activities[i].dailyTargetMinutes, 1, 1440);
+    // Hidden with the Pomodoro fields but still posted, like the durations.
+    const uint8_t bit = static_cast<uint8_t>(1U << i);
+    if (server_.hasArg("gentle" + n)) {
+      c.gentleStartMask |= bit;
+    } else {
+      c.gentleStartMask &= static_cast<uint8_t>(~bit);
+    }
   }
   for (uint8_t i = 0; i < 4; ++i) {
     c.breakPresets[i] = boundedArg(server_, "preset" + String(i + 1),
@@ -3425,7 +3465,18 @@ void Connectivity::handleConfig() {
   body += String(c.longBreakMinutes);
   body += "'></label>"
           "<p class='muted'>On the Nth Pomodoro of a session the completion face offers "
-          "<b>Long break</b> in place of the usual one. The dots above it count the cycle.</p>";
+          "<b>Long break</b> in place of the usual one. The dots above it count the cycle. "
+          "Turned to the break side instead, the cube puts the long break first among its "
+          "choices; any break that long settles the cycle.</p>";
+  static const uint16_t SWITCH_VALUES[] = {0, 10, 30, SWITCH_WAIT_NEVER};
+  static const char* const SWITCH_NAMES[] = {"After the usual few seconds",
+                                             "After 10 seconds", "After 30 seconds",
+                                             "Only when I press Start"};
+  body += durationSelect("When a paused timer is set down on another side, switch",
+                         "switchWait", c.switchWaitSeconds, SWITCH_VALUES,
+                         SWITCH_NAMES, 4, "seconds");
+  body += "<p class='muted'>The glass counts the switch down with <b>Keep</b> beside it. "
+          "A longer wait, or none at all, gives time to read the glass and reach it.</p>";
   static const uint16_t GUARD_VALUES[] = {0, 30, 60, 90, 120, 240};
   static const char* const GUARD_NAMES[] = {"Never", "30 minutes", "1 hour",
                                             "90 minutes", "2 hours", "4 hours"};
@@ -3500,11 +3551,21 @@ void Connectivity::handleConfig() {
           "http://" + hostname_ + ".local/ and its IP all stop responding "
           "until someone taps the screen. Reading the dashboard counts as activity and "
           "defers sleep.</p>";
-  tail += "<label><input type='checkbox' name='keepBright'";
-  if (c.keepTimerBright) tail += " checked";
-  tail += "> Keep a running timer at full brightness</label>"
-          "<p class='muted'>For a cube read from across a room. It costs battery, "
-          "since the timer then never dims.</p>";
+  static const uint16_t LEVEL_VALUES[] = {TIMER_LEVEL_DIM, TIMER_LEVEL_QUARTER,
+                                          TIMER_LEVEL_HALF, TIMER_LEVEL_FULL};
+  static const char* const LEVEL_NAMES[] = {"Dims to the timer level below",
+                                            "Dims to a quarter", "Dims to half",
+                                            "Stays at full brightness"};
+  tail += durationSelect("A running timer, once untouched", "timerLevel",
+                         c.timerLevel, LEVEL_VALUES, LEVEL_NAMES, 4, "");
+  tail += "<p class='muted'>A quarter and half are of the active brightness, and never "
+          "darker than the timer level. For a cube read from across a room; the "
+          "brighter levels cost battery.</p>";
+  tail += "<label><input type='checkbox' name='largeNames'";
+  if (c.largeNames) tail += " checked";
+  tail += "> Large activity names on the running timer</label>"
+          "<p class='muted'>Sets the name above the time in the larger face, in its own "
+          "case, rather than in small capitals. A long name is shortened to fit.</p>";
   tail += power == PRESET_CUSTOM
               ? "<details class='advanced' open><summary>Advanced</summary>"
               : "<details class='advanced'><summary>Advanced</summary>";
@@ -3750,7 +3811,13 @@ void Connectivity::handleSaveConfig() {
   }
   c.deepSleepEnabled = server_.hasArg("deepSleep");
   c.turnStartsSession = server_.hasArg("turnStarts");
-  c.keepTimerBright = server_.hasArg("keepBright");
+  // The level replaces the old keep-bright box; validate() keeps that field
+  // in step with it.
+  c.timerLevel = boundedArg(server_, "timerLevel", c.timerLevel, TIMER_LEVEL_DIM,
+                            TIMER_LEVEL_FULL);
+  c.largeNames = server_.hasArg("largeNames");
+  c.switchWaitSeconds = boundedArg(server_, "switchWait", c.switchWaitSeconds, 0,
+                                   SWITCH_WAIT_NEVER);
   // ConfigStore::validate() has the final word on all four; these bounds only
   // keep an out-of-range post from reaching it.
   c.longBreakEvery = boundedArg(server_, "longEvery", c.longBreakEvery, 0, 8);
@@ -4830,7 +4897,8 @@ String Connectivity::helpCube() const {
   svg += "</g>";
   // An accent carries ink text and never paper (DESIGN.md 3), which is what
   // lets the numeral sit directly on the owner's own colour whatever they chose
-  // - readableGroundRgb565 keeps every storable side colour light enough for it.
+  // - readableAccentRgb565, applied in ConfigStore::validate(), holds every stored
+  // side colour light enough for it.
   for (uint8_t i = 0; i < 4; ++i) {
     svg += "<text x='" + n(NX[i]) + "' y='" + n(NY[i] + 9) +
            "' text-anchor='middle' fill='#141916' font-size='26'"
@@ -4869,6 +4937,19 @@ String Connectivity::helpCube() const {
          "that pose fixes every number below, and the printed inserts follow "
          "it. Whichever numbered face is on the desk is the one being timed."
          "</p><div class='cube-wrap'>" + svg + list + "</div></section>";
+}
+
+String Connectivity::handedOverText() const {
+  const DeviceConfig& c = config_->data();
+  String out = "Set down on another side, it ";
+  if (c.switchWaitSeconds == SWITCH_WAIT_NEVER) {
+    out += "asks rather than switching: Start switches, End saves the old timer.";
+    return out;
+  }
+  out += "switches there after ";
+  out += String(offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds) / 1000UL);
+  out += "s. Keep holds the old timer instead.";
+  return out;
 }
 
 String Connectivity::helpScreens() const {
@@ -4919,12 +5000,15 @@ String Connectivity::helpScreens() const {
   // Clock standby. The rows are renderClock()'s: the hairline at 117, the
   // status dot at 26, the date at 40, the day's figures at 70 and 150, the
   // clock at 101 and the start button at 174.
+  // The connection mark is drawStatusMark()'s: filled in the text colour on
+  // the network, an open ring with a stroke in the danger text off it (A1).
   out += helpScreen(
       "Clock standby",
-      "The time, the date, a connection dot, the day's work, and one button.",
+      "The time, the date, a connection mark - a dot when online, an open ring "
+      "with a stroke through it when not - the day's work, and one button.",
       disc + calm + "'/><circle cx='120' cy='120' r='117' fill='none' stroke='" +
           calmHair + "' stroke-width='1.5'/>"
-          "<circle cx='120' cy='26' r='4' fill='" + mint + "'/>" +
+          "<circle cx='120' cy='26' r='4' fill='" + calmText + "'/>" +
           sEyebrow("Wed 3 Sep", 40, calmMuted) +
           sMeta("2h 15m focused today", 70, calmMuted) +
           sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5") +
@@ -4940,6 +5024,40 @@ String Connectivity::helpScreens() const {
           sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5") +
           sMeta("Tap to pause", 172, mutedInk) +
           sMeta("hold for menu", 188, mutedInk));
+
+  // The large-name option: the same face with the name in the body face at
+  // 50, fitted to 130 px, where renderTimer() sets it.
+  if (config_->data().largeNames) {
+    out += helpScreen(
+        "Large names", "Your setting: the name in a larger face, above the time.",
+        disc + ink + "'/>" + sRing(0.62f, accent, trackInk) +
+            sText(name, 50, S_BODY, 17, accent) +
+            sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5"));
+  }
+
+  // Standby after the battery closed a session: the reason in the streak's
+  // row at 150 and "Charge to start" at 180 in place of the button, both in
+  // the danger text renderClock() uses. The open connection mark is drawn
+  // too, since a cube this flat has usually lost the network as well.
+  const String danger = colourHex(theme().dangerText);
+  String flat = disc;
+  flat += calm;
+  flat += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
+  flat += calmHair;
+  flat += "' stroke-width='1.5'/><circle cx='120' cy='26' r='5' fill='none' stroke='";
+  flat += danger;
+  flat += "' stroke-width='2'/><line x1='116' y1='30' x2='124' y2='22' stroke='";
+  flat += danger;
+  flat += "' stroke-width='2'/>";
+  flat += sEyebrow("Wed 3 Sep", 40, calmMuted);
+  flat += sText("21:07", 101, S_HERO, 34, calmText, "800", "-1.5");
+  flat += sMeta("Session closed: battery", 150, danger);
+  flat += sMeta("Charge to start", 180, danger);
+  out += helpScreen(
+      "Closed by the battery",
+      "The cell reached its cut-off, so the session was saved and closed. Put "
+      "it on charge to start another.",
+      flat);
 
   // The face. FACE_EYE_* and FACE_MOUTH_* verbatim, in the working posture -
   // 46 by 44 eyes over a 30 px mouth with 2 px of bow. The two halo passes the
@@ -4971,9 +5089,7 @@ String Connectivity::helpScreens() const {
           : String("Reading");
   out += helpScreen(
       "Handed over",
-      "Set down on another side, it switches there after " +
-          String(config_->data().provisionalSeconds) +
-          "s. Keep holds the old timer instead.",
+      handedOverText(),
       disc + ink + "'/>" + sRing(0.34f, accent, trackInk) + sEyebrow(name, 58, accent) +
           sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5") +
           sMeta(switchName + " in 3", 128, mutedInk) +
@@ -4988,13 +5104,24 @@ String Connectivity::helpScreens() const {
   out += helpScreen(
       "Pomodoro complete",
       "It waits. Take the break, or add five more minutes. Still working a "
-      "minute later? The lower pill becomes Keep +1m, and a press files the "
-      "whole minutes since the bell. The session waits up to 99 minutes for "
-      "it.",
-      disc + breath + "'/>" + sRing(1.0f, accent, trackInk) + sEyebrow("Pomodoro", 52, accent) +
-          sText("Complete", 78, S_TITLE, 25, onInk, "800", "-1") +
-          sPill(61, 118, 118, 36, "Start break", paper, ink, "") +
-          sPill(61, 162, 118, 36, "+5 minutes", breath, paper, mutedInk));
+      "minute later? Keep +1m joins +5 beside it, and a press files the whole "
+      "minutes since the bell. The session waits up to 99 minutes for it.",
+      disc + breath + "'/>" + sRing(1.0f, accent, trackInk) + sEyebrow("Pomodoro", 46, accent) +
+          sText("Complete", 68, S_TITLE, 25, onInk, "800", "-1") +
+          sPill(61, 106, 118, 32, "Start break", paper, ink, "") +
+          sPill(38, 144, 44, 30, "+5", breath, paper, mutedInk) +
+          sPill(88, 144, 114, 30, "Keep +1m", breath, paper, mutedInk));
+
+  // Gentle start's finished face: +10 minutes leads, the break steps down to
+  // the quieter row, at the rectangles renderCompletion() gives them.
+  out += helpScreen(
+      "Gentle start",
+      "A side set to start gently runs its first Pomodoro for ten minutes, then "
+      "offers ten more until you reach its full length.",
+      disc + breath + "'/>" + sRing(1.0f, accent, trackInk) + sEyebrow("Pomodoro", 46, accent) +
+          sText("Complete", 68, S_TITLE, 25, onInk, "800", "-1") +
+          sPill(57, 106, 126, 32, "+10 minutes", paper, ink, "") +
+          sPill(61, 144, 118, 30, "Start break", breath, paper, mutedInk));
 
   // Still on?: renderIdleGuard()'s rows - eyebrow at 52, the name at 84, the
   // last-seen line at 124 - and its two pills at 152, Yes in the hairline
@@ -5027,6 +5154,25 @@ String Connectivity::helpScreens() const {
   }
   breaks += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
   out += helpScreen("Break selector", "Rest the cube on its base. Four presets, or your own.", breaks);
+
+  // The same selector with a long break owed: the long break first, in the
+  // primary style, and the presets after it without repeating it
+  // (breakChoices() in CoreLogic.h decides the order for both).
+  if (c.longBreakEvery > 0) {
+    uint16_t owed[4];
+    breakChoices(c.breakPresets, true, c.longBreakMinutes, owed);
+    String longBreaks = disc + calm + "'/>" + sRing(0.0f, mint, trackCalm) +
+                        sEyebrow("Long break", 52, calmMuted);
+    longBreaks += sPill(PX[0], PY[0], 78, 38, String(owed[0]), primFill, primInk, "");
+    for (uint8_t i = 1; i < 4; ++i) {
+      longBreaks += sPill(PX[i], PY[i], 78, 38, String(owed[i]), mint, ink, "");
+    }
+    longBreaks += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
+    out += helpScreen("Long break due",
+                      "After the Pomodoros that earn one, the long break comes "
+                      "first. Any break that long starts the count again.",
+                      longBreaks);
+  }
 
   // The menu: the ring drawMenuRing() paints, from the same constants it
   // paints it with, so a band that moves or a segment count that changes takes
@@ -5074,7 +5220,8 @@ String Connectivity::helpScreens() const {
       String(T_MENU_SEGMENTS) +
           " entries around the rim. Tap to select, press the middle to act; "
           "an entry that acts says so under its value. The PIN and the setup "
-          "password read Hidden until you press the middle.",
+          "password read Hidden until you press the middle. Close, or a hold, "
+          "leaves.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
@@ -5083,7 +5230,7 @@ String Connectivity::helpScreens() const {
           sText("Brightness", 96, S_BODY, 17, calmText) +
           sMeta("Active 80%", 124, calmLabel) +
           sMeta("Tap to change", 162, calmMuted) +
-          sMeta("Hold to exit", 180, calmMuted));
+          sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine));
 
   return out + "</div>";
 }
@@ -5199,7 +5346,8 @@ void Connectivity::handleHelp() {
       "Hold", "Open the menu",
       "A long press, anywhere, on any screen - about two thirds of a second. "
       "End session, brightness, appearance, life support, status, sleep, PIN. "
-      "Hold again to close; holding never presses the entry in the middle.",
+      "Hold again, or tap <b>Close</b>, to leave; holding never presses the "
+      "entry in the middle.",
       "",
       gGlass() + gStandby() + gHold() +
           "<circle cx='130' cy='118' r='28' fill='none' stroke='#dfff72'"
@@ -5284,7 +5432,8 @@ void Connectivity::handleHelp() {
           "</b>, which is these numbers. Left alone for " +
           String(c.timerDimAfterSeconds) +
           " seconds, a running timer fades to " +
-          String((c.timerBrightness * 100 + 127) / 255) +
+          String((timerDimTarget(c.timerLevel, c.activeBrightness,
+                                 c.timerBrightness) * 100 + 127) / 255) +
           "% - still readable across a desk, and a touch brings it "
           "straight back. After " + String(c.dimAfterSeconds / 60) +
           " minutes with no timer at all the glass drops to the clock at " +
@@ -5330,8 +5479,11 @@ void Connectivity::handleHelp() {
           "<article><b>Battery</b><strong>A small battery means plug in"
           "</strong><p class='muted'>Below 20% a battery mark appears at the foot of "
           "the standby face, and a running timer's label "
-          "reads <b>Battery low</b>. Close to empty, the cube ends the session "
-          "itself while it still has the charge to save it.</p></article>"
+          "reads <b>Battery low</b>. Close to empty for a minute, the cube ends "
+          "the session itself while it still has the charge to save it, and the "
+          "clock says <b>Session closed: battery</b> until it is on charge. Until "
+          "then the Start session button reads <b>Charge to start</b>, and "
+          "turning the cube starts nothing.</p></article>"
           "<article><b>Restarts</b><strong>A running timer is not lost</strong>"
           "<p class='muted'>The cube notes the timer it is running once a "
           "minute. If the battery runs out or the cube restarts, the timer is "

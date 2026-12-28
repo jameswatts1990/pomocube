@@ -385,6 +385,8 @@ class Connectivity {
   // than a free function because two of them paint the calm ground, which
   // follows the appearance setting.
   String helpScreens() const;
+  // The hand-over figure's sentence, which quotes the owner's switch wait.
+  String handedOverText() const;
   String helpLifeSupport() const;
   void handleCalibration();
   void handleOrientation();

@@ -660,7 +660,7 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   **+5 minutes** runs five more minutes on the same activity instead of taking
   the break and comes back to the same prompt, as often as you like. Time spent
   looking at the prompt is not tracked against anything unless you ask: after a
-  minute the lower pill becomes **Keep +Nm**, counting up from the bell, and a
+  minute **Keep +Nm** joins **+5** in the lower row, counting up from the bell, and a
   press files those whole minutes as their own work record - started at the
   bell, not counted as a Pomodoro or towards the long-break cycle. The count
   then starts again from the press; history and the export give it the status
@@ -676,7 +676,9 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   35 - and only the first is a Pomodoro. An extension is written with the mode
   `extension`, so the dashboard and the exports never tally it as another
   finished Pomodoro.
-- The standby face carries the time, date, a connection dot, the **Start
+- The standby face carries the time, date, a connection mark (a filled dot on
+  the network, an open ring with a stroke through it off it, so the shape and
+  not only the colour says which), the **Start
   session** button and the day's two figures. It no longer prints the device
   PIN: that is on the onboarding page and under device-menu **Device PIN**, and
   the browser's sign-in page says where to find it. Revealed over a running
@@ -707,7 +709,8 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   clock are not on the cube: both are in the web app, on the Security and Device
   pages, which is also where you will find reminder intervals and side names. Ending a focus session records its full wall
   time, including time spent paused or waiting, and returns to the clock.
-  Long-press again to close the menu.
+  Long-press again, or tap **Close** at the foot of the middle, to close the
+  menu.
 - **End session** and **Restart** each take two presses: the first arms the
   entry and its readout line reads "Press again to confirm", the second acts,
   and the entry's own segment turns the pale red of the danger register while it
@@ -731,13 +734,30 @@ current setting.
 
 - **Turn to start** (on by default). From the standby clock, turning the cube
   onto an enabled activity side starts a session with no press. The side the
-  cube was resting on when standby began is the baseline and does not count,
-  and the break side starts nothing. A side turned past is discarded by the
-  usual provisional window.
+  cube was resting on when standby began is the baseline and does not count.
+  The break side and switched-off sides start nothing and do not move the
+  baseline, so turning to the break side and back starts nothing either. A side
+  turned past is discarded by the usual provisional window, and if the cube is
+  picked up before the timer a turn started has settled, the session that turn
+  opened closes with no record and setting the cube back down starts nothing.
+  Turning starts nothing while the battery is at its cut-off.
 - **Long breaks** (every 4 Pomodoros, 15 minutes, by default). Dots on the
   finished-Pomodoro face count the cycle; on the last one the primary button
   reads *Long break*. Only Pomodoros started from a side count - a +5 extension
-  does not. The count belongs to the session.
+  or a gentle start does not. The count belongs to the session. Turned to the
+  break side while a long break is owed, the selector puts the long break first,
+  in the primary style, under the eyebrow *Long break*; any break at least that
+  long, from any screen, starts the count again.
+- **Gentle start** (per side, off by default, on Sides under the Pomodoro
+  fields). The first Pomodoro of a session on that side runs 10 minutes, and the
+  finished face leads with **+10 minutes** and puts the break in the lower row,
+  until the run reaches the side's own length. The 10-minute timer is a
+  Pomodoro record that does not count towards the long-break cycle; each +10 is
+  an extension.
+- **Switch after** (the usual few seconds by default). How long a paused timer
+  set down on another side counts down before it switches there: the
+  provisional threshold, 10 seconds, 30 seconds, or only when **Start** is
+  pressed.
 - **Idle guard** (90 minutes by default). An open-ended timer that has seen no
   touch and no movement for this long asks *Still on* its activity and shows
   when you were last seen. *Yes* carries on. *End*, or ten minutes without an
@@ -749,7 +769,12 @@ current setting.
 - **Step away?** (off by default). One notice per open-ended timer that has run
   this long without a pause, worn as the stretch reminder. It is independent of
   the reminders' master switch.
-- **Keep the timer bright** (off by default) disables the running-timer dim.
+- **A running timer, once untouched** (under Screen and battery) dims to the
+  timer level, to a quarter or half of the active brightness, or stays at full
+  brightness. Schema 15 carried the old *Keep the timer bright* box over as
+  *Stays at full brightness*.
+- **Large activity names** (off by default) sets the running timer's name in
+  the larger face, in its own case.
 - A finished Pomodoro or break breathes for two minutes, then lifts the
   backlight to full for two seconds once a minute until it is answered.
 
@@ -1009,8 +1034,11 @@ against an attacker with physical flash access. Encrypted NVS would require a
 custom partition/security provisioning flow beyond this MVP.
 
 The dashboard polls `/live` every twenty seconds for what the cube is doing now,
-and reloads itself only when a timer starts or stops — the one moment the
-figures below the strip change. That endpoint reads no storage and is the single
+and refreshes its figures only when a timer starts or stops — the one moment
+they change. It no longer reloads to do it: it fetches the page and swaps the
+live panel and the figures in place, so the scroll position, an open session
+card and the keyboard focus survive a pause or a finished Pomodoro. A failed
+fetch falls back to a reload. That endpoint reads no storage and is the single
 authenticated route that does **not** defer deep sleep, so a dashboard left open
 in a tab cannot silently override the sleep setting the way every other page
 does.
@@ -1233,6 +1261,15 @@ pre-filled: a reminder takes the glass from whatever is on it, and a migration
 may not turn on a screen its owner never asked for. Unknown or structurally
 incompatible schemas intentionally return to factory defaults and first-time
 setup rather than interpreting unsafe bytes.
+
+Schema 15 appends the glass settings (the running timer's level, the switch
+wait, large names and the gentle-start sides). A schema-14 payload is the new
+layout's prefix and is read straight in through a frozen `DeviceConfigV14`;
+the migration carries *Keep the timer bright* over as the full level and
+leaves everything else as the cube behaved before. Side colours now have a
+floor: `ConfigStore::validate()` lightens a colour towards paper until ink
+text clears 4.5:1 on it, so a dark pick reads on the running timer. The four
+shipped colours already clear it.
 
 Schema 14 appends the habit settings (turn to start, long breaks, idle guard,
 step away, keep bright, offline mode), a second Wi-Fi network, the webhook
@@ -1462,6 +1499,25 @@ time-remaining estimate, and the low-battery warning and the automatic close
 at 3.45 V, which both stand down for a charging cell, could not fire. The card
 says the reading is inferred, for exactly this reason.
 
+**The automatic close waits for a reading that holds.** At 3.45 V or below,
+not charging, the cube ends the session only once the reading has stayed there
+for a minute, and the standby clock then says *Session closed: battery* until
+the cube goes on charge. While the reading is at or below that line, **Start
+session** reads *Charge to start* and turning the cube starts nothing. The
+stuck-filter reseed above is load-aware: it seeds from the highest sample
+refused during the stuck run rather than from the one that broke it, because
+under sustained radio load the breaking sample is itself loaded, and an aged
+cell could read critical that way while resting near 3.5 V.
+
+What is not verified against Waveshare's documentation: the wiki names GPIO1,
+the 200k/100k divider, the MX1.25 connector "for 3.7V Lithium battery" and the
+ETA6096 charger, but gives no cell capacity, no protection cut-off, no charge
+current or termination voltage, and no charge-status line to the ESP32, and
+says nothing about ADC attenuation or calibration. The 3.45 V critical line,
+the discharge curve, the 11 dB attenuation and the inferred charging all rest
+on generic single-cell lithium behaviour and the ESP32-S3's own documentation,
+not on the board's.
+
 One consequence to be aware of: a cube left on its charger after the charger
 has finished runs from the cell until the charger tops it up again, and it says
 so. The figure drifts down a few points and *charging* comes back when the
@@ -1543,6 +1599,14 @@ logged, on the device or in the browser.
 - **Turn to start.** From standby, turn the cube to each wall and confirm one
   session starts per deliberate turn, and that a knock on the desk does not
   start one. If it does, raise *Hold still this long* under the desk settings.
+  Turn to the break side and back and confirm nothing starts; tip onto another
+  side and lift straight back, and confirm the log says
+  `[session] turn-started timer discarded` and setting it down starts nothing.
+- **Battery close.** Run a session down to the cut-off (or on a bench supply,
+  under 3.45 V) and confirm it closes after a minute, not at once, that standby
+  says *Session closed: battery* and *Charge to start*, and that both clear on
+  charge. Watch the log under a long Wi-Fi outage for a `gauge stuck` reseed
+  and check the figure it reseeds to against a multimeter.
 - **Second network and offline mode.** Switch the primary access point off and
   confirm the cube joins the second within thirty seconds; toggle offline mode
   from the menu (two taps) and confirm the radio drops and comes back.

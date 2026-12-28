@@ -110,6 +110,30 @@ class AppController {
   // a stable reading, so the face the cube was already resting on when the
   // last session ended never starts the next one by itself.
   uint8_t standbyRestSide_ = 0;
+  // The session was opened by a turn, and the baseline that turn was measured
+  // from; and whether any timer in this session has established. Together they
+  // say when a turn-opened session holds nothing and closes unrecorded (T2).
+  bool sessionFromTurn_ = false;
+  bool sessionEstablishedAny_ = false;
+  uint8_t turnBaseline_ = 0;
+  // When the battery first read critical; zero while it does not. The guard
+  // waits BATTERY_CRITICAL_HOLD_MS from here before closing a session.
+  uint32_t batteryCriticalSince_ = 0;
+  // The battery closed the last session; standby says so until a charge.
+  bool batteryClosedNotice_ = false;
+  // The standby frame on the glass offers Start session (true) or says
+  // "Charge to start" (false). A render cache like shownDarkMode_.
+  bool shownStartAllowed_ = true;
+  // Gentle start (item 11): the session has used its one gentle start, the
+  // running timer belongs to a gentle run, and how many minutes that run has
+  // put in so far. The completion face offers +10 while the run is short of
+  // the side's own length.
+  bool gentleUsed_ = false;
+  bool gentleRun_ = false;
+  uint16_t gentleRunMinutes_ = 0;
+  // The finished timer was part of a gentle run still short of its length,
+  // so the completion face leads with +10 instead of the break.
+  bool completionGentle_ = false;
   // Pomodoros completed since the last long break, within this session.
   uint8_t pomodorosSinceLong_ = 0;
   // The last time the cube was seen moving. With lastInteractionAt_ it is the
@@ -340,7 +364,7 @@ class AppController {
   bool applySideRotation(uint8_t side);
   void beginCurrentSide(uint32_t now);
   void startProvisional(uint8_t side, uint32_t now);
-  void startExtension(uint32_t now);
+  void startExtension(uint32_t now, uint16_t minutes);
   void startBreak(uint16_t minutes, uint32_t now);
   void pauseSession();
   void resumeSession();
@@ -352,6 +376,11 @@ class AppController {
   void updateCheckpoint(uint32_t now);
   void updateBatteryGuard(uint32_t now);
   void updateTurnToStart(uint32_t now);
+  void closeEmptyTurnSession(uint32_t now);
+  bool sessionStartAllowedNow() const;
+  // The break selector's four minutes, in the order breakChoices() gives;
+  // returns the index of the long break or BREAK_CHOICE_NONE.
+  uint8_t breakChoiceMinutes(uint16_t out[4]) const;
   void applyRemoteCommand(uint32_t now);
   void updateIdleGuard(uint32_t now);
   // answered: End was pressed. Unanswered, the record is marked unconfirmed.
@@ -545,6 +574,8 @@ class AppController {
   // Seconds left before a movement-paused offer switches by itself, or 0 when
   // no switch is counting down.
   uint8_t offerCountdown(uint32_t now) const;
+  uint32_t offerWaitNowMs() const;
+  void drawStatusMark(int16_t x, int16_t y, bool online);
   // Records the band drawn by drawMenuRing(). A touch inside it answers
   // baseId + the index of the segment it landed in, counting clockwise from
   // twelve, so the ids stay contiguous the way the break presets' do.

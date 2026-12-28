@@ -3,6 +3,7 @@
 #include "FirmwareInfo.h"
 
 #include <esp_system.h>
+#include <stddef.h>
 #include <string.h>
 
 namespace {
@@ -195,6 +196,63 @@ static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV13),
 static_assert(sizeof(DeviceConfigV13) > sizeof(DeviceConfigV12),
               "every stored layout must have its own size");
 
+// Schema 14, frozen. The schema-15 fields were appended after controlToken,
+// so a schema-14 blob is this size and its bytes are the new layout's prefix:
+// begin() reads it straight into the front of the current struct.
+struct DeviceConfigV14 {
+  uint32_t version;
+  ActivityConfig activities[4];
+  uint16_t breakPresets[4];
+  uint16_t provisionalSeconds;
+  uint16_t stableOrientationMs;
+  uint16_t resumeWindowSeconds;
+  uint16_t sessionInactivityMinutes;
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  uint32_t dimAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+  bool deepSleepEnabled;
+  char timezone[65];
+  char wifiSsid[33];
+  char wifiPassword[65];
+  char devicePin[7];
+  char setupPassword[17];
+  int8_t sideAxis[5];
+  uint8_t sideRotation[5];
+  bool darkMode;
+  bool lifeSupportEnabled;
+  LifeSupportConfig lifeSupport[LIFE_SUPPORT_KINDS];
+  uint16_t manualLifeSupportColour;
+  char manualLifeSupportName[LIFE_SUPPORT_NAME_SIZE];
+  char focusToken[17];
+  uint8_t timerBrightness;
+  uint32_t timerDimAfterSeconds;
+  bool turnStartsSession;
+  bool keepTimerBright;
+  bool offlineMode;
+  uint8_t longBreakEvery;
+  uint16_t longBreakMinutes;
+  uint16_t idleGuardMinutes;
+  uint16_t hyperfocusMinutes;
+  char wifiSsid2[33];
+  char wifiPassword2[65];
+  char webhookUrl[129];
+  char controlToken[17];
+};
+static_assert(sizeof(DeviceConfigV14) == 700,
+              "the schema 14 payload is what is stored on existing cubes and "
+              "may not change size");
+static_assert(offsetof(DeviceConfig, controlToken) ==
+                  offsetof(DeviceConfigV14, controlToken) &&
+                  offsetof(DeviceConfig, timerLevel) >=
+                      offsetof(DeviceConfigV14, controlToken) + 17,
+              "schema 15 must only append, so a schema-14 blob is its prefix");
+static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV14),
+              "the current layout must stay distinguishable by size from the "
+              "one before it, since that is how begin() tells them apart");
+static_assert(sizeof(DeviceConfigV14) > sizeof(DeviceConfigV13),
+              "every stored layout must have its own size");
+
 void copyText(char* destination, size_t size, const char* source) {
   if (size == 0) return;
   strlcpy(destination, source ? source : "", size);
@@ -273,6 +331,15 @@ void applyHabitDefaults(DeviceConfig& config) {
   config.wifiSsid2[0] = '\0';
   config.wifiPassword2[0] = '\0';
   config.webhookUrl[0] = '\0';
+}
+
+// Schema 15's glass settings, as a new cube and an upgraded one receive them:
+// every one exactly as the cube behaved before it existed.
+void applyGlassDefaults(DeviceConfig& config) {
+  config.timerLevel = TIMER_LEVEL_DIM;
+  config.switchWaitSeconds = 0;
+  config.largeNames = false;
+  config.gentleStartMask = 0;
 }
 
 void applyDefaultOrientation(DeviceConfig& config) {
@@ -414,6 +481,11 @@ bool ConfigStore::begin() {
     memcpy(config_.manualLifeSupportName, old.manualLifeSupportName,
            sizeof(old.manualLifeSupportName));
     memcpy(config_.focusToken, old.focusToken, sizeof(old.focusToken));
+  }
+  else if (storedSize == sizeof(DeviceConfigV14)) {
+    // Schema 14 is the current layout's prefix (asserted above), so its bytes
+    // are read straight in; the schema-15 fields are the migration's.
+    preferences_.getBytes("config", &config_, sizeof(DeviceConfigV14));
   }
   else if (storedSize == sizeof(DeviceConfigV13)) {
     // Schema 13, field by field like the blocks above. The schema-14 fields
@@ -596,6 +668,14 @@ bool ConfigStore::migrate(DeviceConfig& config) {
       applyHabitDefaults(config);
       generatePassword(config.controlToken, 16);
     }
+    if (next == 15) {
+      // Schema 15 carries "keep the timer bright" over as the top of the new
+      // level, and arrives with every other glass setting as it was: the
+      // switch offer on its old wait, names at their old size, no gentle start.
+      applyGlassDefaults(config);
+      config.timerLevel =
+          config.keepTimerBright ? TIMER_LEVEL_FULL : TIMER_LEVEL_DIM;
+    }
     config.version = next;
   }
   Serial.printf("[config] migrated schema %lu -> %lu\n",
@@ -644,6 +724,7 @@ void ConfigStore::factoryDefaults() {
   // take the glass, so they are asked for rather than assumed.
   applyLifeSupportDefaults(config_);
   applyHabitDefaults(config_);
+  applyGlassDefaults(config_);
   applyDefaultOrientation(config_);
   regenerateSecurity();
 }
@@ -717,6 +798,21 @@ void ConfigStore::validate(DeviceConfig& c) {
   // Zero survives each of these: it is the "off" the form offers.
   if (c.longBreakEvery == 1 || c.longBreakEvery > 8) c.longBreakEvery = 4;
   c.longBreakMinutes = constrain(c.longBreakMinutes, 5, 60);
+  // A side colour has a floor, as the manual reminder's ground has (A4): it is
+  // the running name's colour on ink and the fill under ink text everywhere
+  // else, so a dark pick is lifted towards paper until ink reads on it.
+  for (uint8_t i = 0; i < 4; ++i) {
+    c.activities[i].colour =
+        readableAccentRgb565(c.activities[i].colour, T_INK, T_PAPER);
+  }
+  if (c.timerLevel > TIMER_LEVEL_FULL) c.timerLevel = TIMER_LEVEL_DIM;
+  c.keepTimerBright = c.timerLevel == TIMER_LEVEL_FULL;
+  // The form's three waits and "never"; anything else is the old default.
+  if (c.switchWaitSeconds != 0 && c.switchWaitSeconds != 10 &&
+      c.switchWaitSeconds != 30 && c.switchWaitSeconds != SWITCH_WAIT_NEVER) {
+    c.switchWaitSeconds = 0;
+  }
+  c.gentleStartMask &= 0x0F;
   if (c.idleGuardMinutes != 0) c.idleGuardMinutes = constrain(c.idleGuardMinutes, 15, 480);
   if (c.hyperfocusMinutes != 0) c.hyperfocusMinutes = constrain(c.hyperfocusMinutes, 30, 480);
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {

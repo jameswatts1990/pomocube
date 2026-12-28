@@ -145,6 +145,13 @@ constexpr uint16_t T_ACCENT_BREAK = T_MINT;
 // side is the same colour on the cube and in the browser. ConfigStore's schema
 // 8 migration moves cubes still holding the old primaries onto these.
 constexpr uint16_t T_SIDE_DEFAULTS[4] = {T_MINT, T_LILAC, T_CORAL, T_LIME};
+// The shipped accents already clear the floor ConfigStore::validate() holds
+// every side colour to (A4), so no owner on the defaults sees one repainted.
+static_assert(readableAccentRgb565(T_MINT, T_INK, T_PAPER) == T_MINT &&
+                  readableAccentRgb565(T_LILAC, T_INK, T_PAPER) == T_LILAC &&
+                  readableAccentRgb565(T_CORAL, T_INK, T_PAPER) == T_CORAL &&
+                  readableAccentRgb565(T_LIME, T_INK, T_PAPER) == T_LIME,
+              "a shipped side colour must already read on ink");
 
 // ---------------------------------------------------------------------------
 // The life-support register

@@ -107,6 +107,10 @@ SAMPLES = {
     # The end-session confirmation's consequence line, which quotes the tracked
     # time the same way and so gains its third pair at the same point.
     "endConfirmDigits": "00:00:00",
+    # The completion face's Keep pill, from overtimeKeepText(): whole minutes
+    # up to the 99-minute overtime cap. Without this entry the name fell back
+    # to the six-digit stand-in and under-measured the real label.
+    "keep": "Keep +99m",
     # "Still on?"'s line: "Last seen 00:00" with a clock, "End keeps" and
     # the kept figure without one. The second is the wider.
     "idleGuardSeenText": "End keeps 00:00:00",
@@ -117,6 +121,12 @@ SAMPLES = {
     "c.breakPresets[2]": "240",
     "c.breakPresets[3]": "240",
     "customBreakMinutes_": "240",
+    # The break selector's four, which are the presets or the long break
+    # (5-60), so the presets' bound is the wider.
+    "breakChoices[0]": "240",
+    "breakChoices[1]": "240",
+    "breakChoices[2]": "240",
+    "breakChoices[3]": "240",
     "remaining": "60",
     "calibrationSide_": "5",
     "calibrationResultSide_": "5",
