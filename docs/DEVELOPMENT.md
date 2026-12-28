@@ -647,6 +647,33 @@ It drops the four installer parts into `web/flash/firmware/` for a local test of
 the installer page. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.
 
+### README screenshots
+
+`docs/images/` is rebuilt from the real pages, not edited by hand, with
+`scripts/capture_screenshots.py` (Python Playwright, at device scale factor 2).
+Run it before each release, after any change to the web app's look.
+
+```bash
+pip install playwright
+python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
+```
+
+- **The installer** (`installer.png`) is captured from `web/flash/` through a
+  local server, so it needs no cube. Run with no arguments, the script does only
+  this one.
+- **The web app** (`web-dashboard.png`, `web-dashboard-phone.png`,
+  `web-history.png`, `web-help-gestures.png`, `web-help-screens.png`) comes from
+  a real cube: there is no host build of `Connectivity.cpp`. The script signs in
+  with the PIN (or `POMO_PIN`), captures, and signs out again. Prepare the cube
+  first - the example side names *Writing*, *Email*, *Reading* and *Admin*, a
+  week or so of history, and a work timer running so the live panel shows.
+- **The setup wizard** (`web-setup.png`) is only served before setup is
+  finished, so it needs `--setup` and a cube freshly installed with **Erase
+  device** ticked. On a set-up cube it is skipped with a note.
+- `--only dashboard,history` limits a run to some of the images. The script
+  uses the Chromium it finds (or `CHROMIUM`), honours `HTTPS_PROXY` for the
+  installer's CDN script, and always reaches the cube directly.
+
 ## The on-device site and memory
 
 The cube has no PSRAM, so every byte a page needs comes out of internal SRAM,
