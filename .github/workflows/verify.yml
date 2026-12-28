@@ -56,6 +56,11 @@ jobs:
           arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli lib install "GFX Library for Arduino@1.6.7"
           arduino-cli lib install "Adafruit GFX Library@1.12.6"
+      # USBMode=hwcdc is the core's default and has no effect on this board:
+      # Waveshare's schematic (ESP32-S3-Touch-LCD-1.28-Sch.pdf, Rev3) wires the
+      # USB-C data lines only to the CH343P bridge on UART0 (GPIO43/44), and
+      # leaves the native USB pins GPIO19/20 unconnected. CDCOnBoot must stay
+      # default (Disabled) so Serial is UART0, the port the connector reaches.
       - name: Compile ESP32-S3 sketch
         run: >-
           arduino-cli compile

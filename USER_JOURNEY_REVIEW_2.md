@@ -964,7 +964,8 @@ FQBN and flags in `.github/workflows/verify.yml`, plus `--warnings all`.
   configures a native USB peripheral that is not wired out. The wiki gives no
   Tools values for this board in text (its settings are in an image), and the
   schematic could not be read as text, so the flag was left as it is. Check
-  the schematic before changing it.
+  the schematic before changing it. *Settled by batch J below: GPIO19/20 are
+  not connected, and the flag stays.*
 
 **Item 8, finished (A6 and A8).** On top of main 3a25866. Compiled with
 Arduino CLI 1.6.1 and the FQBN in `verify.yml`: no errors, 1,618,450 B (51% of
@@ -1089,10 +1090,11 @@ owner's request (batch K compiles this round), and not run on a board.
    physical board" section and the README's hardware checks into one ordered
    checklist with a results template. First the SNTP callback and the heap
    with the longer help page.
-2. Settle the USB mode flag against the schematic (above).
+2. ~~Settle the USB mode flag against the schematic.~~ Done in batch J: the
+   flag has no effect on this board and stays `hwcdc`.
 3. Left over: the daily index (item 14, after the scan has been timed on a
-   board); the installer URL placeholder (item 7, needs the GitHub Pages
-   address); item 16, whose compile question is now answerable on this
+   board); the installer URL placeholder (item 7, U1, waits on hosting: see
+   batch J); item 16, whose compile question is now answerable on this
    machine and whose heap measurement needs a board (see the batch E notes).
 
 **Release 0.12.0.** `main` carries batches A to G, item 8's last parts and the
@@ -1104,6 +1106,60 @@ address is `pomocube.local` on every cube**: the per-cube address batch C
 added (`pomocube-xxxx.local`) was reverted at the owner's request before
 0.12.0 was cut, so there is no alias to drop. Only the setup network keeps the
 MAC suffix (`POMO-CUBE-XXXX`).
+
+**Batch J, board facts from the schematic.** On top of main 83b16e8. Docs
+only: no firmware change, not compiled (batch K compiles). Sources: Waveshare's
+wiki (<https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28>) and its two
+schematics,
+<https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.28/ESP32-S3-Touch-LCD-1.28-Sch.pdf>
+and `.../ESP32-S3-Touch-LCD-1.28_Rev3.pdf`. Both title blocks say Rev3 and
+they draw the same circuit (only the antenna matching differs). The first
+carries Altium's netlist as text, which is what settles each connection
+below rather than a reading of the drawing.
+- *USB mode, settled.* The USB-C D+ and D- go through R10/R11 (0 Ω) to the
+  CH343P's UD+/UD- and nowhere else; GPIO19 and GPIO20 (U4 pins 25 and 26)
+  are on no net. The CH343P's TXD/RXD reach U0RXD/U0TXD (GPIO44/43), and its
+  DTR/RTS drive EN and GPIO0 through an EMH4T2R pair (the automatic
+  download). So `USBMode` configures a peripheral that is not wired out and
+  has no effect. It stays `hwcdc`, the first entry of the core 3.3.11 menu
+  (`esp32s3.menu.USBMode.hwcdc`), so a fresh IDE matches the build. README's
+  table gains USB Mode and Upload Mode rows (both "the default"); the
+  "Reaching the serial console" section and a comment in `verify.yml` cite
+  the schematic. `release.yml` and `web-flasher.yml` use the same FQBN,
+  unchanged. `CDCOnBoot` must stay Disabled, as before.
+- *32 kHz crystal: none.* Only X1, 40 MHz. `XTAL_32K_P/N` (pins 21/22) are
+  GPIO15/16, brought out to the 12-pin GPIO header. Time kept through deep
+  sleep runs on the internal RC; drift still needs a board (README, "Time").
+- *Power switch: none.* Only BOOT (GPIO0) and RESET keys.
+- *Buzzer or motor: none fitted.* Q3/Q4 and P4/P5 are marked NC; their gates
+  would sit on GPIO5 (TP_INT) and GPIO4 (IMU_INT1).
+- *Battery.* The charger is an **ETA6098** on both schematics; the wiki's
+  text says ETA6096. ISET is 160 kΩ, which the schematic's own table maps to
+  **1 A**. STAT is on no net: no charge-status line. There is **no
+  protection IC** on the board: the cell goes straight to the charger, the
+  200k/100k divider (R13/R14, confirmed) and the power path, so any
+  over-discharge cut-off is the cell's own. Power path: USB through D1 to
+  VSYS; Q2 (AO3401) joins the cell to VSYS only without USB. That
+  contradicted the README's line that a cube on a finished charger "runs from
+  the cell"; corrected to say it runs from USB and only the idle cell's
+  resting voltage falls (needs a board). The "1000 mAh cell" in the power
+  model is now marked as an assumption: no capacity is documented.
+- *Still unverified.* Cell capacity, the charger's termination voltage (the
+  ETA6098 datasheet was not read), ADC attenuation, the OS port names (the
+  schematic names only the chip; the installer copy now says "usually" and
+  leads with the unplug test), and which SKU a unit is (Waveshare also sells
+  an `-B` variant, SKU 26959; no schematic is labelled for it).
+- *Installer address (U1).* The owner has not decided on hosting yet
+  (asked 2026-12-28). The README placeholder stays. With no git remote, CI
+  (`verify.yml`) never runs and `web-flasher.yml` never publishes, so the
+  installer has no address: **both wait on hosting**. When the project is on
+  GitHub, set Pages to GitHub Actions, run the workflow, and put its
+  `github-pages` URL on the README's two placeholder lines.
+- *Docs.* README (install, board settings, serial console, time, power, the
+  battery gauge), `HARDWARE_TEST_PLAN.md` ("What is and is not verified",
+  3.1, 3.11), `web/flash/index.html` (port copy), `verify.yml` (comment).
+- *For batch K.* Batch I also edits `HARDWARE_TEST_PLAN.md` near 3.1 and the
+  README's time section; expect small conflicts there and keep both.
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,
@@ -1156,8 +1212,8 @@ Nothing below was verified on hardware or against Waveshare's documentation in
 this pass. Each is a prediction from the code and must be flagged, not claimed.
 
 - **Installer and update.** The update parts preserve NVS and LittleFS on a
-  board with real history. Whether the USB-C is native USB or a CH343 bridge,
-  which decides the installer's port copy and the Windows driver (U2).
+  board with real history. The port name the computer shows for the CH343
+  (U2; the schematic settles that it is the CH343, not native USB).
 - **First boot.** Whether the touch controller ever fails to start (U3).
   Captive-portal behaviour on Android, iOS and Windows through the six-step
   wizard.
@@ -1172,11 +1228,12 @@ this pass. Each is a prediction from the code and must be flagged, not claimed.
   and whether a grown target ever takes a press meant for its neighbour or, on
   a paused timer, for the empty space that resumes (A5, A6).
 - **Clock.** Whether RTC time survives a software restart, watchdog or OTA
-  (decides how often D5 bites). Whether the board has a 32 kHz crystal, and how
-  far the clock drifts without NTP.
+  (decides how often D5 bites). How far the clock drifts without NTP (the
+  board has no 32 kHz crystal: batch J).
 - **Battery.** Sag under sustained Wi-Fi load on new and aged cells. Whether the
-  30 s reseed can reach 3,450 mV. The brown-out point. The ADC divider against
-  the schematic. Current draw of the continuous-listen setup network (N1's
+  30 s reseed can reach 3,450 mV. The brown-out point, and where a protected
+  cell cuts off (the board itself has no protection IC: batch J). The ADC
+  divider's real ratio (the schematic gives 200k/100k). Current draw of the continuous-listen setup network (N1's
   battery claim).
 - **Radio.** Whether AP plus station in recovery drops a phone when the station
   changes channel. Whether a saved phone auto-joins the setup network during an

@@ -20,8 +20,9 @@ workflow's run page shows it as the `github-pages` environment URL.
 Open it in desktop Chrome or Edge, connect the cube with a USB-C cable that
 carries data, and press **Install Pomo Cube**. The board reaches the computer
 through a CH343 USB-to-serial chip (Waveshare's wiki for the board:
-"uses the CH343P chip to convert USB to UART"), so the port is offered as a
-serial device - see [Reaching the serial console](#reaching-the-serial-console).
+"uses the CH343P chip to convert USB to UART"; its schematic wires the USB-C
+data lines to that chip and nowhere else), so the port is offered as a serial
+device - see [Reaching the serial console](#reaching-the-serial-console).
 
 ### A card for the box
 
@@ -129,6 +130,8 @@ Boards Manager URLs** if necessary:
 | --- | --- |
 | Board | ESP32S3 Dev Module |
 | USB CDC On Boot | Disabled |
+| USB Mode | Hardware CDC and JTAG (the default; it has no effect on this board) |
+| Upload Mode | UART0 / Hardware CDC (the default) |
 | CPU Frequency | 160MHz (WiFi) |
 | Flash Mode | QIO 80MHz |
 | Flash Size | 16MB (128Mb) |
@@ -170,11 +173,25 @@ depends on how this particular board is wired:
   this board is not what the Type-C connector reaches, so the console goes
   quiet. Other ESP32-S3 boards wire the connector to native USB and need it.
 
+Waveshare's schematic settles the wiring
+([ESP32-S3-Touch-LCD-1.28-Sch.pdf](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.28/ESP32-S3-Touch-LCD-1.28-Sch.pdf),
+"Rev3" in its title block, and the separate `_Rev3.pdf` beside it, which draws
+the same circuit). The connector's D+ and D- pass through two 0 Ω links to the
+CH343P's UD+ and UD- and go nowhere else; the ESP32-S3's native USB pins,
+GPIO19 and GPIO20, are not connected to anything. The CH343P's DTR and RTS
+drive EN and GPIO0 through a transistor pair, which is the automatic download
+circuit that lets an upload start without the buttons. So **USB Mode** has
+nothing to act on here: it configures a peripheral whose pins are not wired
+out. The build keeps it on Hardware CDC and JTAG (`USBMode=hwcdc`), the first
+entry in the ESP32 core's menu and what a fresh IDE shows, so the table stays
+"leave it on its default". The setting that matters is **USB CDC On Boot**.
+
 On Windows the bridge is listed as `USB-Enhanced-SERIAL CH343` with WCH's
 driver, or `USB Serial Device` with the one built in; on a Mac as
 `/dev/cu.usbmodem...` or, with WCH's driver, `/dev/cu.wchusbserial...`. *These
 names come from the CH343's usual behaviour and have not been checked on this
-board; Waveshare's pages say only "Select COM Port".*
+board; Waveshare's pages say only "Select COM Port", and the schematic names
+only the chip.*
 
 If Serial Monitor at 115200 baud shows nothing, this setting is the first thing
 to change. Confirm the console works before drawing any conclusion from a
@@ -399,7 +416,12 @@ The default UK time-zone string is
 `GMT0BST,M3.5.0/1,M10.5.0`. Change it for other regions. Until NTP has produced
 a valid time, the device displays **SYNC REQUIRED** and stores timestamp `0`
 rather than inventing a wall-clock time. The ESP32 RTC retains synchronised time
-through deep sleep, but not through complete battery/power loss.
+through deep sleep, but not through complete battery/power loss. The board
+has no 32.768 kHz crystal (the schematic fits only the 40 MHz one, and routes
+the chip's `XTAL_32K` pins out to the GPIO header as GPIO15 and GPIO16). Awake,
+the clock is counted from the 40 MHz crystal; through deep sleep ESP-IDF keeps
+it on the chip's internal RC oscillator, which drifts more than a 32 kHz
+crystal would. How far it drifts in a day without a time server needs a board.
 
 ### University and office networks
 
@@ -1446,8 +1468,10 @@ source workflow; PlatformIO is not introduced.
 
 ### Where the current goes
 
-The cube runs from a 1000 mAh cell. Modelled with a timer running, a station
-associated and the backlight at the shipped 60/255:
+The model assumes a 1000 mAh cell. *Waveshare names no capacity: the board
+takes any single 3.7 V lithium cell on its MX1.25 connector, so the runtime
+figures below scale with whichever cell is fitted.* Modelled with a timer
+running, a station associated and the backlight at the shipped 60/255:
 
 | | before | now | figure from |
 | --- | --- | --- | --- |
@@ -1596,19 +1620,41 @@ refused during the stuck run rather than from the one that broke it, because
 under sustained radio load the breaking sample is itself loaded, and an aged
 cell could read critical that way while resting near 3.5 V.
 
-What is not verified against Waveshare's documentation: the wiki names GPIO1,
-the 200k/100k divider, the MX1.25 connector "for 3.7V Lithium battery" and the
-ETA6096 charger, but gives no cell capacity, no protection cut-off, no charge
-current or termination voltage, and no charge-status line to the ESP32, and
-says nothing about ADC attenuation or calibration. The 3.45 V critical line,
-the discharge curve, the 11 dB attenuation and the inferred charging all rest
-on generic single-cell lithium behaviour and the ESP32-S3's own documentation,
-not on the board's.
+What Waveshare's documentation does and does not settle. The wiki names
+GPIO1, the 200k/100k divider and the MX1.25 connector "for 3.7V Lithium
+battery". The schematic
+([ESP32-S3-Touch-LCD-1.28-Sch.pdf](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.28/ESP32-S3-Touch-LCD-1.28-Sch.pdf))
+adds:
+
+- **The charger is an ETA6098**, not the ETA6096 the wiki's text names, with
+  its current-set resistor at 160 kΩ, which the schematic's own table gives as
+  **1 A**. A cell under 1000 mAh is then charged faster than 1C;
+  choose the cell with that in mind.
+- **No charge-status line.** The charger's STAT pin is not connected, so the
+  firmware's *charging* is inferred from the voltage, as described above.
+- **No protection on the board.** The cell connects straight to the charger,
+  the divider and the power path; there is no protection IC. Whatever stops a
+  deep discharge is in the cell's own pack, or nothing is. This is why the
+  3.45 V close matters: buy cells with a protection circuit.
+- **No power switch.** The only keys are BOOT and RESET. To remove power,
+  unplug USB and the cell.
+- **USB powers the cube while it is plugged in.** USB reaches the system rail
+  through a Schottky diode, and a P-channel MOSFET joins the cell to that rail
+  only when USB is absent.
+
+Still not in Waveshare's documentation: the cell capacity, the charger's
+termination voltage (the ETA6098 datasheet has not been read for this
+project), and anything about ADC attenuation or calibration. The 3.45 V
+critical line, the discharge curve, the 11 dB attenuation and the inferred
+charging all rest on generic single-cell lithium behaviour and the ESP32-S3's
+own documentation, not on the board's.
 
 One consequence to be aware of: a cube left on its charger after the charger
-has finished runs from the cell until the charger tops it up again, and it says
-so. The figure drifts down a few points and *charging* comes back when the
-top-up starts. That is what the cell is really doing.
+has finished reports a slowly falling figure until the charger tops the cell
+up again. Going by the schematic the cube itself runs from USB meanwhile, so
+what falls is the idle cell's resting voltage, not a load on it; *charging*
+comes back when the top-up starts. *How large the fall is, and how often the
+charger restarts, needs a board.*
 
 ## Deep-sleep limitation
 
