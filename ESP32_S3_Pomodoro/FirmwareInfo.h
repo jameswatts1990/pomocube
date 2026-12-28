@@ -9,4 +9,4 @@ constexpr char POMO_FIRMWARE_VERSION[] = "0.10.0";
 // names, so bookmarks keep working; drop the alias in the release after it
 // (Connectivity::updateMdns).
 constexpr char POMO_MDNS_HOSTNAME[] = "pomocube";
-constexpr uint32_t POMO_CONFIG_SCHEMA_VERSION = 15;
+constexpr uint32_t POMO_CONFIG_SCHEMA_VERSION = 16;
