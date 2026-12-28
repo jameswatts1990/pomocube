@@ -1227,7 +1227,7 @@ static const char STYLESHEET[] =
          // --on-invert is the text on anything filled with --ink, which is the
          // one pairing that cannot be expressed by the swap alone.
          ":root{color-scheme:light;--paper:#f3f1eb;--surface:#fbfaf6;--ink:#141916;--muted:#525952;"
-         "--line:#dedfd8;--lime:#dfff72;--lilac:#d8d0ff;--coral:#ff826d;--mint:#c9efe1;"
+         "--line:#dedfd8;--lime:#dfff72;--lilac:#d8d0ff;--coral:#ff826d;--mint:#c9efe1;--apricot:#ffce94;"
          "--ink-ground:#141916;--veil:#141916;--on-invert:#fff;--brand-disc:#141916;"
          "--card-bg:rgba(251,250,246,.86);--card-line:rgba(20,25,22,.07);"
          "--card-lift:rgba(255,255,255,.7);--bloom-1:rgba(216,208,255,.5);"
@@ -1522,7 +1522,7 @@ static const char STYLESHEET[] =
          "a:focus-visible,button:focus-visible,.button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #7769ef;outline-offset:2px}"
          "form>button,form>.button{margin-top:8px}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:11px 13px;border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
          ".setup-progress{display:flex;align-items:center;gap:6px;margin:0 0 34px}.setup-progress span{height:5px;flex:1;border-radius:9px;background:var(--step-track)}.setup-progress .done{background:var(--ink)}.back-link{display:inline-block;margin-bottom:24px;color:var(--muted);font-weight:700;text-decoration:none}"
-         ".activity-card{position:relative;padding-top:54px;overflow:hidden}.activity-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--mint))}.activity-card.side-2:before{background:var(--side-accent,var(--lilac))}.activity-card.side-3:before{background:var(--side-accent,var(--coral))}.activity-card.side-4:before{background:var(--side-accent,var(--lime))}.side-chip{position:absolute;top:18px;right:18px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-invert);font-size:.75rem;font-weight:850}"
+         ".activity-card{position:relative;padding-top:54px;overflow:hidden}.activity-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--apricot))}.activity-card.side-2:before{background:var(--side-accent,var(--lilac))}.activity-card.side-3:before{background:var(--side-accent,var(--coral))}.activity-card.side-4:before{background:var(--side-accent,var(--lime))}.side-chip{position:absolute;top:18px;right:18px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-invert);font-size:.75rem;font-weight:850}"
          // The 54 px above is room for the numbered side chip. A life-support
          // card takes the same accent bar and the same shape but carries no
          // chip - its heading is the reminder's name - so it closes the gap the
@@ -4455,10 +4455,10 @@ String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) 
   svg = "<svg class='chart-svg' viewBox='0 0 240 240' role='img' aria-label='Share of "
         "tracked time by side, with breaks counted together. The figures are in the "
         "list beside the chart.'>";
-  // Side 1 ships mint and a break IS mint, so on a default cube two of these
-  // five segments are the same colour by definition. The hatch is what tells
-  // them apart, and it keeps working in greyscale, on paper, and for a reader
-  // who cannot separate the two hues at all.
+  // A break is mint, and an owner may give a side mint, or a colour close to
+  // it - side 1 shipped mint until schema 16. The hatch is what tells the
+  // break apart whatever the sides are, and it keeps working in greyscale, on
+  // paper, and for a reader who cannot separate the two hues at all.
   svg += "<defs><pattern id='breakhatch' width='7' height='7' patternUnits='userSpaceOnUse' "
          "patternTransform='rotate(45)'><rect width='7' height='7' fill='" +
          colourHex(T_ACCENT_BREAK) + "'/><line x1='0' y1='0' x2='0' y2='7' stroke='#141916' "
@@ -5640,6 +5640,11 @@ void Connectivity::handleHelp() {
           "<p class='muted'>A Pomodoro counts down and fills its ring. An "
           "open-ended timer has no target, so its ring orbits a pip once a "
           "minute instead of filling.</p></article>"
+          "<article><b>Colours</b><strong>A break is always mint</strong>"
+          "<p class='muted'>Each side wears its own colour, set on <a "
+          "href='/sides'>Sides</a>, on the cube and here alike. No side ships "
+          "in mint, so a break never looks like work; if you choose mint for "
+          "one, the charts still hatch the break.</p></article>"
           "<article><b>Power</b><strong>The glass dims, the timer does "
           "not</strong>"
           "<p class='muted'>Your screen and battery choice is <b>" +
@@ -5676,8 +5681,10 @@ void Connectivity::handleHelp() {
           "ones.</p></article>"
           "<article><b>Touch</b><strong>Buttons are bigger than they "
           "look</strong>"
-          "<p class='muted'>Every button answers a little outside its edge, "
-          "and a press between two goes to the nearer one. A button darkens "
+          "<p class='muted'>Every button answers outside its edge, and the "
+          "slim ones furthest, to about 9 mm either way: the width of a "
+          "fingertip, with room for a shaky one. A press "
+          "between two goes to the nearer one. A button darkens "
           "or lightens the moment your finger lands, so you can see the press "
           "was felt; it acts when you lift. A press in the first quarter "
           "second of a new screen is ignored, so a nervous double tap cannot "

@@ -176,7 +176,8 @@ int main() {
   // The head of the chain, which is what makes an unknown schema a refusal
   // rather than an endless migration loop.
   assert(nextConfigSchemaVersion(14) == 15);
-  assert(nextConfigSchemaVersion(15) == 0);
+  assert(nextConfigSchemaVersion(15) == 16);
+  assert(nextConfigSchemaVersion(16) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -1108,6 +1109,47 @@ int main() {
     // finish inside the glass, which is what makes the travel achievable.
     assert(SWIPE_BAND_ROWS - 1 + SWIPE_MIN_TRAVEL_PX < 240);
     assert(240 - SWIPE_BAND_ROWS - SWIPE_MIN_TRAVEL_PX >= 0);
+  }
+
+  // Touch targets (A6). Every pill answers at least MIN_TARGET_PX on each
+  // axis, and never less than HIT_SLOP_PX beyond what it draws.
+  {
+    // The shallowest pill, 28 px, is lifted to the full 68 rather than 52.
+    assert(MIN_TARGET_PX == 68);
+    assert(28 + 2 * targetSlop(28) >= MIN_TARGET_PX);
+    assert(28 + 2 * targetSlop(28) <= MIN_TARGET_PX + 1);
+    // An odd shortfall rounds up, never down.
+    assert(29 + 2 * targetSlop(29) >= MIN_TARGET_PX);
+    // A side already large enough keeps the ordinary slop, no more.
+    assert(targetSlop(64) == HIT_SLOP_PX);
+    assert(targetSlop(120) == HIT_SLOP_PX);
+    assert(targetSlop(MIN_TARGET_PX - 2 * HIT_SLOP_PX) == HIT_SLOP_PX);
+
+    // Standby's Start session, 126 x 28 at (57, 174): the grown target reaches
+    // 20 px above and below, 12 px either side.
+    assert(inTarget(120, 174 - 20, 57, 174, 126, 28));
+    assert(!inTarget(120, 174 - 21, 57, 174, 126, 28));
+    assert(inTarget(120, 174 + 28 + 19, 57, 174, 126, 28));
+    assert(!inTarget(120, 174 + 28 + 20, 57, 174, 126, 28));
+    assert(inTarget(57 - 12, 188, 57, 174, 126, 28));
+    assert(!inTarget(57 - 13, 188, 57, 174, 126, 28));
+    // The corner of the grown target is in: the target is a rectangle, so a
+    // press off a pill's end cap is not judged more strictly than one above it.
+    assert(inTarget(57 - 12, 174 - 20, 57, 174, 126, 28));
+
+    // A narrow pill grows sideways as well: +5 is 44 wide.
+    assert(44 + 2 * targetSlop(44) >= MIN_TARGET_PX);
+    assert(inTarget(38 - 12, 159, 38, 144, 44, 30));
+
+    // The menu's Close, 64 x 28 at (88, 176), under the hint row: it reaches
+    // only the ordinary slop upwards, and the full growth downwards.
+    assert(inTarget(120, 176 - HIT_SLOP_PX, 88, 176, 64, 28, HIT_SLOP_PX));
+    assert(!inTarget(120, 176 - HIT_SLOP_PX - 1, 88, 176, 64, 28,
+                     HIT_SLOP_PX));
+    assert(inTarget(120, 176 + 28 + 19, 88, 176, 64, 28, HIT_SLOP_PX));
+    // A cap larger than the growth changes nothing.
+    assert(inTarget(120, 176 - 20, 88, 176, 64, 28, 40) &&
+           !inTarget(120, 176 - 21, 88, 176, 64, 28, 40));
   }
 
   // The offer a paused timer makes when the cube is set down on another face.
@@ -2623,6 +2665,21 @@ int main() {
       assert(readableAccentRgb565(T_SIDE_DEFAULTS[i], T_INK, T_PAPER) == T_SIDE_DEFAULTS[i]);
     }
     assert(readableAccentRgb565(lifted, T_INK, T_PAPER) == lifted);
+
+    // A8: side 1 no longer ships the break's mint, and no default is the
+    // break colour at all.
+    assert(T_SIDE_DEFAULTS[0] == T_APRICOT);
+    assert(hex24ToRgb565(0xFFCE94) == T_APRICOT);
+    for (uint8_t i = 0; i < 4; ++i) assert(T_SIDE_DEFAULTS[i] != T_ACCENT_BREAK);
+    // Schema 16 moves side 1 off mint only when mint is still the old default
+    // sitting on side 1. Mint chosen for another side, or any other colour on
+    // side 1, is the owner's and stays.
+    assert(sideColourForSchema16(0, T_MINT) == T_APRICOT);
+    assert(sideColourForSchema16(0, T_CORAL) == T_CORAL);
+    assert(sideColourForSchema16(0, 0x0010) == 0x0010);
+    assert(sideColourForSchema16(1, T_MINT) == T_MINT);
+    assert(sideColourForSchema16(3, T_MINT) == T_MINT);
+    assert(sideColourForSchema16(1, T_LILAC) == T_LILAC);
     for (uint32_t c = 0; c < 65536; c += 97) {
       const uint16_t r = readableAccentRgb565(static_cast<uint16_t>(c), T_INK, T_PAPER);
       assert(luminanceRgb565(r) >= minAccentLuminance(T_INK));

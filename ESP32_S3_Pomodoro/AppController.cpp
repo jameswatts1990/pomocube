@@ -2725,18 +2725,26 @@ uint8_t AppController::hitAt(uint16_t x, uint16_t y) const {
   if (ringHit_.segments != 0) {
     const int32_t dx = static_cast<int32_t>(x) - T_CENTRE;
     const int32_t dy = static_cast<int32_t>(y) - T_CENTRE;
-    switch (ringTouchZone(dx, dy, ringHit_.inner, ringHit_.outer)) {
+    const RingTouch zone =
+        ringTouchZone(dx, dy, ringHit_.inner, ringHit_.outer);
+    // A control drawn inside the middle - the menu's Close pill - keeps a
+    // grown target there, as it would anywhere else (A6), and the middle gives
+    // way to it: a press meant for Close that the middle took would act on the
+    // entry, while a press meant for the middle that Close took only leaves.
+    // It reaches down into the wedges' undershoot, short of the drawn band,
+    // where the alternative was selecting the bottom entry - without it the
+    // pill's lower half belonged to the ring and Close was 16 rows deep. It
+    // reaches up only the ordinary slop, because the line above it says what
+    // tapping the middle does and a finger may land on those words.
+    if (zone == RingTouch::Press ||
+        (zone == RingTouch::Band &&
+         ringTouchZone(dx, dy, T_MENU_RING_INNER, ringHit_.outer) ==
+             RingTouch::Press)) {
+      const uint8_t inner = nearestTarget(x, y, HIT_SLOP_PX);
+      if (inner != 0) return inner;
+    }
+    switch (zone) {
       case RingTouch::Press:
-        // A control drawn inside the middle keeps its own rectangle - the
-        // menu's Close pill - exactly, with no slop, so the middle's press
-        // is not narrowed by more than the pill it gives way to.
-        for (uint8_t i = 0; i < hitCount_; ++i) {
-          const Hit& hit = hits_[i];
-          if (rectDistanceSq(static_cast<int16_t>(x), static_cast<int16_t>(y),
-                             hit.x, hit.y, hit.width, hit.height) == 0) {
-            return hit.id;
-          }
-        }
         if (ringHit_.centreId != 0) return ringHit_.centreId;
         break;
       case RingTouch::Band:
@@ -2746,25 +2754,33 @@ uint8_t AppController::hitAt(uint16_t x, uint16_t y) const {
         break;
     }
   }
-  // The rectangles answer a little beyond what they draw - HIT_SLOP_PX on
-  // every side - and the nearest one wins, so a press that falls between two
-  // neighbouring pills goes to the one it was closer to rather than to nothing
-  // or to whichever happened to be listed first.
+  return nearestTarget(x, y);
+}
+
+// The rectangles answer beyond what they draw - at least HIT_SLOP_PX on every
+// side, and enough to make each axis MIN_TARGET_PX (inTarget(), host-tested) -
+// and where grown targets overlap the nearest drawn rectangle wins, so a press
+// that falls between two neighbouring pills goes to the one it was closer to
+// rather than to whichever happened to be listed first.
+uint8_t AppController::nearestTarget(uint16_t x, uint16_t y,
+                                     int16_t maxAbove) const {
+  const int16_t px = static_cast<int16_t>(x);
+  const int16_t py = static_cast<int16_t>(y);
   uint8_t best = 0;
-  int32_t bestDistance =
-      static_cast<int32_t>(HIT_SLOP_PX) * HIT_SLOP_PX + 1;
+  int32_t bestDistance = INT32_MAX;
   for (uint8_t i = 0; i < hitCount_; ++i) {
     const Hit& hit = hits_[i];
+    if (!inTarget(px, py, hit.x, hit.y, hit.width, hit.height, maxAbove)) {
+      continue;
+    }
     const int32_t distance =
-        rectDistanceSq(static_cast<int16_t>(x), static_cast<int16_t>(y),
-                       hit.x, hit.y, hit.width, hit.height);
+        rectDistanceSq(px, py, hit.x, hit.y, hit.width, hit.height);
     if (distance < bestDistance) {
       bestDistance = distance;
       best = hit.id;
     }
   }
-  if (best != 0) return best;
-  return 0;
+  return best;
 }
 
 const GFXfont* AppController::fontFor(Text role) const {

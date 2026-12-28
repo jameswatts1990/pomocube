@@ -919,7 +919,8 @@ change of palette is made once.
 | track / track on ink | `#e4e5df` / `#2b322d` | `0xE73B` / `0x2985` | unfilled progress ring |
 | ink surface | `#212821` | `0x2144` | raised card on ink, dark appearance only |
 | danger ink on ink | `#ff9e8c` | `0xFCF1` | a refusal set as text on a dark ground |
-| lime / lilac / coral / mint | `#dfff72` `#d8d0ff` `#ff826d` `#c9efe1` | `0xDFEE` `0xDE9F` `0xFC0D` `0xCF7C` | side accents |
+| apricot / lilac / coral / lime | `#ffce94` `#d8d0ff` `#ff826d` `#dfff72` | `0xFE72` `0xDE9F` `0xFC0D` `0xDFEE` | side 1 to 4 defaults |
+| mint | `#c9efe1` | `0xCF7C` | breaks, the recovery register |
 
 Three rules make the system work on both surfaces:
 
@@ -928,8 +929,8 @@ Three rules make the system work on both surfaces:
   timer and the completion screen are that hero card and sit on ink; standby,
   onboarding, the menu, break selection, and calibration are the page and sit on
   paper.
-- **The accents are fills, never text on paper.** Lime, lilac, coral, and mint
-  are within a few percent of the paper ground's luminance, so as text on
+- **The accents are fills, never text on paper.** Apricot, lilac, coral, lime
+  and mint are within a few percent of the paper ground's luminance, so as text on
   `#f3f1eb` they are close to invisible on the panel. On paper an accent may
   fill a pill, a chip, or the ring while text stays ink or muted; on ink the same
   accents may also carry text, because there they are the light value.

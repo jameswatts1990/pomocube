@@ -50,6 +50,7 @@ FIXED_BY_DESIGN = {
     "lilac": "a side accent, one colour per side everywhere",
     "coral": "a side accent, one colour per side everywhere",
     "mint": "a side accent, one colour per side everywhere",
+    "apricot": "a side accent, one colour per side everywhere",
     "radius": "geometry, not colour",
 }
 
@@ -70,6 +71,13 @@ FLOOR = 4.5
 # The device constants that have to agree with a dark CSS token, since both
 # surfaces are describing the same colour.
 SHARED = [("T_INK_SURFACE", "surface"), ("T_INK", "paper")]
+# And the side accents, which have no dark value: the same colour on both
+# grounds, so it is the light declaration the panel has to agree with. A side
+# default changed in Theme.h and not here, or the reverse, is a side that is
+# one colour on the glass and another in the browser.
+SHARED_LIGHT = [("T_LIME", "lime"), ("T_LILAC", "lilac"),
+                ("T_CORAL", "coral"), ("T_MINT", "mint"),
+                ("T_APRICOT", "apricot")]
 
 
 def css_source(path):
@@ -238,18 +246,20 @@ def main():
 
     # 6. The device's values must be the browser's values.
     theme = open(THEME, encoding="utf-8").read()
-    for name, token in SHARED:
+    pairs = [(n, t, dark) for n, t in SHARED] + \
+        [(n, t, light) for n, t in SHARED_LIGHT]
+    for name, token, palette in pairs:
         match = re.search(
             r"constexpr uint16_t %s = 0x([0-9A-Fa-f]{4})" % name, theme)
         if not match:
             problems.append("Theme.h no longer declares %s" % name)
             continue
         panel = int(match.group(1), 16)
-        page = channels(dark.get(token))
+        page = channels(palette.get(token))
         measured += 1
         if page is None:
             problems.append(
-                "--%s has no dark hex to compare %s against" % (token, name))
+                "--%s has no hex to compare %s against" % (token, name))
         elif to_rgb565(page) != panel:
             problems.append(
                 "--%s is #%02x%02x%02x, which the panel holds as 0x%04X, but "

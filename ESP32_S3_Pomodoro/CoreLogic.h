@@ -575,7 +575,8 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
   return current == 3 ? 4 : current == 4 ? 5 : current == 5 ? 6
        : current == 6 ? 7 : current == 7 ? 8 : current == 8 ? 9
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
-       : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15 : 0;
+       : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
+       : current == 15 ? 16 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -983,10 +984,49 @@ constexpr SwipeState classifySwipeAtLift(SwipeEdge edge, int16_t originX,
 
 // The distance outside a drawn rectangle that still selects it. A fingertip is
 // 60 px and the shallowest pill is 28, so a target exactly the size it is drawn
-// asks for an aim this glass cannot give; 12 px each side lifts every pill to
-// at least 52. Neighbouring pills sit 8 px apart, so the nearest rectangle wins
-// rather than the first one listed.
+// asks for an aim this glass cannot give. Every pill answers at least this far
+// beyond what it draws, and further where it is small (MIN_TARGET_PX).
+// Neighbouring pills sit 6 to 8 px apart, so the grown targets overlap and the
+// nearest drawn rectangle wins rather than the first one listed.
 constexpr int16_t HIT_SLOP_PX = 12;
+
+// The least a target answers on either axis (A6). 9 mm at 7.5 px/mm: the size
+// touch guidance converges on for a target pressed without looking (Microsoft
+// and Material both give about 9 mm; Apple's 44 pt is nearer 7, which is what
+// the old 52 px reached). It is a fingertip plus the roll a tremor adds, which
+// is the press the menu's Close pill was put there for. The drawn pills stay
+// as they are - the circle has no rows to spare - and the target grows instead.
+constexpr int16_t MIN_TARGET_PX = 68;
+
+// How far beyond one side of a drawn extent its target reaches: the ordinary
+// slop, or enough to make the extent MIN_TARGET_PX, rounded up.
+constexpr int16_t targetSlop(int16_t extent) {
+  return extent + 2 * HIT_SLOP_PX >= MIN_TARGET_PX
+             ? HIT_SLOP_PX
+             : static_cast<int16_t>((MIN_TARGET_PX - extent + 1) / 2);
+}
+
+// Whether a press falls inside a drawn rectangle's grown target. A rectangle,
+// not a rounded one: a press off a pill's end cap is judged no more strictly
+// than one above it. Where two targets overlap the caller picks the nearer
+// drawn rectangle with rectDistanceSq().
+//
+// maxAbove caps the reach upwards alone, for a control that sits under text a
+// finger may aim at for some other reason: the menu's Close pill, under the
+// line that says what tapping the middle does.
+constexpr bool inTarget(int16_t px, int16_t py, int16_t x, int16_t y,
+                        int16_t width, int16_t height,
+                        int16_t maxAbove = MIN_TARGET_PX) {
+  return px >= x - targetSlop(width) && px < x + width + targetSlop(width) &&
+         py >= y - (targetSlop(height) < maxAbove ? targetSlop(height)
+                                                  : maxAbove) &&
+         py < y + height + targetSlop(height);
+}
+
+static_assert(28 + 2 * targetSlop(28) >= MIN_TARGET_PX,
+              "the shallowest pill is a full target");
+static_assert(MIN_TARGET_PX <= 2 * FINGERTIP_PX,
+              "a target is a finger's width or so, not half the glass");
 
 // Squared distance from a point to a rectangle, 0 inside it.
 constexpr int32_t rectDistanceSq(int16_t px, int16_t py, int16_t x, int16_t y,
@@ -1578,7 +1618,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(11) == 12 &&
                   nextConfigSchemaVersion(12) == 13 &&
                   nextConfigSchemaVersion(13) == 14 &&
-                  nextConfigSchemaVersion(14) == 15,
+                  nextConfigSchemaVersion(14) == 15 &&
+                  nextConfigSchemaVersion(15) == 16,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
