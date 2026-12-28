@@ -1728,7 +1728,14 @@ static const char STYLESHEET[] =
          // outline, on everything focusable, keyboard focus only.
          "a:focus-visible,button:focus-visible,.button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #7769ef;outline-offset:2px}"
          "form>button,form>.button{margin-top:8px}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:11px 13px;border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
-         ".setup-progress{display:flex;align-items:center;gap:6px;margin:0 0 34px}.setup-progress span{height:5px;flex:1;border-radius:9px;background:var(--step-track)}.setup-progress .done{background:var(--ink)}.back-link{display:inline-block;margin-bottom:24px;color:var(--muted);font-weight:700;text-decoration:none}"
+         // Setup's head, on the scale. The back link is a fixed 24 px row, and
+         // step 1 - which has none - pads its title down by the row and its gap,
+         // so all six steps start their title on the same line and the page does
+         // not jump when Back appears. Padding rather than margin: a margin would
+         // collapse into the bar's and leave step 1 short by that much.
+         ".setup-progress{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-4)}.setup-progress span{height:5px;flex:1;border-radius:var(--radius-pill);background:var(--step-track)}.setup-progress .done{background:var(--ink)}"
+         ".back-link{display:block;width:fit-content;margin-bottom:var(--space-5);color:var(--muted);font-weight:700;line-height:var(--space-5);text-decoration:none}"
+         ".setup-progress+.page-intro{padding-top:var(--space-7)}"
          ".activity-card{position:relative;padding-top:var(--space-6);overflow:hidden}.activity-card:before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:var(--side-accent,var(--apricot))}.activity-card.side-2:before{background:var(--side-accent,var(--lilac))}.activity-card.side-3:before{background:var(--side-accent,var(--coral))}.activity-card.side-4:before{background:var(--side-accent,var(--lime))}.side-chip{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-invert);font-size:.75rem;font-weight:850}"
          // The chip used to float in the top corner over 54 px of padding held
          // open for it, which left every side card starting with an empty band
