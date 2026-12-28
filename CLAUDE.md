@@ -121,7 +121,7 @@ Run before calling any change done:
 ```powershell
 pwsh tests/run-tests.ps1              # host core-logic tests
 python tests/release_metadata_test.py # version/manifest agreement
-python scripts/check_layout.py        # every drawn string fits the circle
+python scripts/check_layout.py        # every drawn string fits, in both text sizes
 python scripts/check_theme.py         # light and dark are both complete
 python scripts/check_web_shell.py     # pages stream, the sheet stays cached
 python scripts/check_tokens.py        # spacing and type stay on the scale

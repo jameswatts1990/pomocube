@@ -7,6 +7,18 @@ mysteriously trimmed. That failure is invisible without hardware, so this reads
 the layout back out of AppController.cpp, measures each string against the real
 generated font metrics, and compares it with the chord available at that row.
 
+Fitting is not enough on its own. A line that fits with a pixel to spare can
+still sit hard against the ring or crowd the digits it describes, and on a
+desk-distance glass that reads as cramped rather than as designed. So two
+minimum gaps are measured as well: text to the progress ring, and any element
+to the timer digits on the same screen (DESIGN.md 6).
+
+Every screen is checked twice, once in each text size (DESIGN.md 8). Larger
+text resolves the metadata role and pill labels to the 12 pt face; a layout
+that cannot hold it passes its own geometry through sized(normal, larger), or
+draws a row with centredSecondary(), which the larger pass leaves out because
+the firmware does too.
+
 Run from the repository root:
     python scripts/check_layout.py
 """
@@ -24,11 +36,17 @@ CENTRE = 120
 ROLE_FONT = {
     "Text::Eyebrow": "FontNunitoBold9pt.h",
     "Text::Meta": "FontNunito9pt.h",
+    "Text::MetaStandard": "FontNunito9pt.h",  # the same face in both sizes
     "Text::Body": "FontNunitoBold12pt.h",
     "Text::Title": "FontNunitoBold18pt.h",
     "Text::Hero": "FontNunitoBold24pt.h",
 }
-PILL_FONT = "FontNunitoBold9pt.h"  # drawPill always labels in the eyebrow face.
+PILL_FONT = "FontNunitoBold9pt.h"  # drawPill labels in the eyebrow face...
+# ...unless larger text is on, when metadata and pill labels both take the
+# 12 pt face. Eyebrows keep theirs: they trim themselves to the row, and a
+# tracked capital at 12 pt would claim a row the circle does not have.
+LARGER_ROLE_FONT = dict(ROLE_FONT, **{"Text::Meta": "FontNunitoBold12pt.h"})
+LARGER_PILL_FONT = "FontNunitoBold12pt.h"
 # The menu's ring leaves a much smaller circle than the glass: T_SAFE_R_MENU
 # sits inside the hairline that closes the band's inner edge, and every row the
 # menu draws is measured against it. An argument this map cannot resolve falls
@@ -46,6 +64,14 @@ RADIUS = {"T_SAFE_R_PLAIN": 112, "T_SAFE_R_RING": 100, "T_SAFE_R_MENU": 92}
 # separately rather than being read as an ordinary centred() call.
 MARK_RADIUS = 11
 MARK_GAP = 6
+# The two minimum gaps (A38), both T_SPACE_3. Text inside the progress ring
+# keeps 12 px of clear glass between its farthest ink corner and T_RING_INNER -
+# the 6 px T_SAFE_R_RING leaves is enough not to be clipped, and not enough not
+# to look clipped. And nothing on a screen comes within 12 px, above or below,
+# of the timer digits that screen draws.
+RING_INNER = 106
+RING_TEXT_GAP = 12
+DIGITS_GAP = 12
 
 # Stand-ins for text only known at runtime, chosen as the widest realistic case.
 # A 24-character activity name is the configured maximum (ActivityConfig::name).
@@ -74,6 +100,8 @@ SAMPLES = {
     # "No focus this week" is the widest of the three wordings the row can
     # carry; "400 day streak" and "7 of last 7 days" both measure narrower.
     "standbyStreakText_": "No focus this week",
+    # Larger text's shorter wording of the day's figure, at its widest.
+    "standbyFocusShortText_": "24h 59m today",
     # The widest of the twelve labels. It became "Wi-Fi password" (171 px) when
     # "Regenerate PIN" left the glass for the browser, and at y=96 inside the
     # ring's r=92 there are 176 px - so this row is the tightest on the screen
@@ -88,8 +116,10 @@ SAMPLES = {
     # rather than truncating, so it is the widest sample that bounds it - and
     # the wrap is exactly why the figure has to be right: a line that no longer
     # fits does not vanish, it silently takes a second row and pushes the rest
-    # of the face down into the bezel.
-    "detail": "100% / About 89 minutes",
+    # of the face down into the bezel. Since A50 the estimate leads, which
+    # changes the order and not the width. The wrap itself is measured as a
+    # budget per row - see centredWrapped in check().
+    "detail": "About 89 minutes / 100%",
     # The appearance entry's own value, kept apart from "detail" above. That
     # stand-in is the widest line any of the twelve entries can show; the
     # marked row can only ever show one of these two words, so measuring it
@@ -281,167 +311,309 @@ def theme_value(name):
     return int(match.group(1))
 
 
+FUNCTION = re.compile(r"\b\w[\w:<>\*& ]*?AppController::(\w+)\([^;{]*?\)\s*(?:const\s*)?\{")
+# Split on the spaced colon: "Text::Title" carries two of its own.
+TERNARY = re.compile(r"(.+?)\?(.+?) : (.+)")
+
+
+def split_functions(flat):
+    """(name, body) for each AppController member in the flattened source."""
+    marks = [(m.start(), m.group(1)) for m in FUNCTION.finditer(flat)]
+    out = []
+    for i, (pos, name) in enumerate(marks):
+        end = marks[i + 1][0] if i + 1 < len(marks) else len(flat)
+        out.append((name, flat[pos:end]))
+    return out
+
+
+def resolve_sized(text, larger):
+    """sized(normal, larger) is how a layout says it differs between sizes."""
+    pick = 2 if larger else 1
+    text = re.sub(r"\bsized\( *(-?\d+) *, *(-?\d+) *\)",
+                  lambda m: m.group(pick), text)
+    # The string form, for a wording that only the larger face shortens.
+    lit = QUOTE + "[^" + QUOTE + "]*" + QUOTE
+    return re.sub(r"\bsized\( *(" + lit + r") *, *(" + lit + r") *\)",
+                  lambda m: m.group(pick), text)
+
+
+def variants(y_arg, role_arg):
+    """A row and role, or the two of a ternary pair such as the countdown's."""
+    y_t, r_t = TERNARY.fullmatch(y_arg), TERNARY.fullmatch(role_arg)
+    if y_t and r_t:
+        return [(y_t.group(2).strip(), r_t.group(2).strip()),
+                (y_t.group(3).strip(), r_t.group(3).strip())]
+    if y_t:
+        return [(y_t.group(2).strip(), role_arg), (y_t.group(3).strip(), role_arg)]
+    return [(y_arg, role_arg)]
+
+
+def ring_gap(top, height, width):
+    """Clear glass between a centred box's farthest ink corner and the ring."""
+    dy = max(abs(top - CENTRE), abs(top + height - 1 - CENTRE))
+    return RING_INNER - (dy * dy + (width / 2.0) ** 2) ** 0.5
+
+
+def check(flat, larger):
+    role_font = LARGER_ROLE_FONT if larger else ROLE_FONT
+    pill_font = LARGER_PILL_FONT if larger else PILL_FONT
+    size = "larger text" if larger else "standard text"
+    problems, checked, skipped, kept = [], 0, 0, []
+    flat = resolve_sized(flat, larger)
+
+    for function, body in split_functions(flat):
+        # Each element as (top, height, label); digits kept apart so the gap
+        # rule can compare every other element on the same screen with them.
+        boxes, digits = [], []
+
+        def fail(message):
+            problems.append("%s, %s: %s" % (function, size, message))
+
+        for call, args_text in re.findall(
+            r"\b(centredMarked|centredClock|centredEyebrow|centredSecondary|"
+            r"centredLarger|centredWrapped|centred|drawPill)"
+            r"\(([^;]*?)\);", body
+        ):
+            args = split_args(args_text)
+            if call in ("centredSecondary", "centredLarger"):
+                # centredSecondary is the row a layout gives up to hold larger
+                # text, and centredLarger the row drawn only under it. Each
+                # pass sees exactly the rows the firmware draws in that size.
+                if larger != (call == "centredLarger"):
+                    continue
+                call = "centred"
+                if len(args) > 2 and args[2] == "Text::Eyebrow":
+                    call = "centredEyebrow"
+                    args = args[:2] + args[3:]
+
+            # centredClock(clock, y, role, colour[, safeRadius]) draws whichever
+            # CLOCK_FORMS the owner's setting gives, as one centred group. The
+            # suffix is in the eyebrow face, which larger text leaves alone.
+            if call == "centredClock":
+                if len(args) < 4 or not re.fullmatch(r"-?\d+", args[1]) \
+                        or args[2] not in role_font:
+                    skipped += 1
+                    continue
+                y, font = int(args[1]), role_font[args[2]]
+                radius_arg = args[4] if len(args) > 4 else "T_SAFE_R_PLAIN"
+                radius = RADIUS.get(radius_arg, 112)
+                gap = theme_value("T_CLOCK_SUFFIX_GAP")
+                # The hero face's line is 34 rows tall, as heroDigits() reports it.
+                height = 34 if args[2] == "Text::Hero" else measure("0", font)[1]
+                for digits_text, suffix in CLOCK_FORMS:
+                    width = advance_width(digits_text, font)
+                    if suffix:
+                        width += gap + advance_width(suffix, role_font["Text::Eyebrow"])
+                    label = (digits_text + " " + suffix).strip()
+                    available = safe_width(y, height, radius)
+                    checked += 1
+                    if width > available:
+                        fail("centredClock %r needs %d px at y=%d (h %d, r %d) but "
+                             "%d px is visible"
+                             % (label, width, y, height, radius, available))
+                    if radius_arg == "T_SAFE_R_RING" and args[2] != "Text::Hero":
+                        gap_px = ring_gap(y, height, width)
+                        if gap_px < RING_TEXT_GAP:
+                            fail("%r at y=%d is %.1f px from the ring; the minimum "
+                                 "is %d" % (label, y, gap_px, RING_TEXT_GAP))
+                (digits if args[2] == "Text::Hero" else boxes).append(
+                    (y, height, "clock"))
+                continue
+
+            if call == "centredWrapped":
+                # centredWrapped(text, y, role, colour, budget, lineHeight[, r])
+                # breaks a line across two rows of at most budget px. Both rows
+                # must be that wide where they land, and the second must start
+                # below the first one's ink.
+                if len(args) < 6 or not all(
+                        re.fullmatch(r"-?\d+", a) for a in (args[1], args[4], args[5])):
+                    skipped += 1
+                    continue
+                role = args[2]
+                if role not in role_font:
+                    skipped += 1
+                    continue
+                y, budget, line = int(args[1]), int(args[4]), int(args[5])
+                radius_arg = args[6] if len(args) > 6 else "T_SAFE_R_PLAIN"
+                _w, height, _a = measure("Agy", role_font[role])
+                for row in (y, y + line):
+                    available = safe_width(row, height, RADIUS.get(radius_arg, 112))
+                    checked += 1
+                    if budget > available:
+                        fail("centredWrapped budget %d px at y=%d exceeds the %d px "
+                             "visible" % (budget, row, available))
+                if line < height:
+                    fail("centredWrapped rows %d px apart overlap %d px of text"
+                         % (line, height))
+                boxes.append((y, line + height, "wrapped"))
+                continue
+
+            if call == "centredMarked":
+                if len(args) < 5 or not re.fullmatch(r"-?\d+", args[1]):
+                    skipped += 1
+                    continue
+                role = args[2]
+                texts = sample(args[0])
+                if texts is None or role not in role_font:
+                    skipped += 1
+                    continue
+                y = int(args[1])
+                for text in texts:
+                    width, height, _adv = measure(text, role_font[role])
+                    span = width + 2 * MARK_RADIUS + MARK_GAP
+                    centre_y = y + height // 2
+                    top = min(y, centre_y - MARK_RADIUS)
+                    bottom = max(y + height - 1, centre_y + MARK_RADIUS)
+                    radius_arg = args[5] if len(args) > 5 else "T_SAFE_R_PLAIN"
+                    available = safe_width(top, bottom - top + 1,
+                                           RADIUS.get(radius_arg, 112))
+                    checked += 1
+                    boxes.append((top, bottom - top + 1, text))
+                    if span > available:
+                        fail("centredMarked %r plus its mark needs %d px at y=%d "
+                             "(rows %d..%d) but %d px is visible"
+                             % (text, span, y, top, bottom, available))
+                continue
+
+            if call == "drawPill":
+                if len(args) < 6 or not all(re.fullmatch(r"-?\d+", a) for a in args[:4]):
+                    skipped += 1
+                    continue
+                x, y, w, h = (int(a) for a in args[:4])
+                boxes.append((y, h, "pill"))
+                texts = sample(args[4])
+                if texts is None:
+                    skipped += 1
+                    continue
+                checked += 1
+                # Every form is checked against the pill; the widest stands for
+                # the label in the messages below.
+                text = max(texts, key=lambda t: measure(t, pill_font)[0])
+                width, _height, _adv = measure(text, pill_font)
+                # A third of the pill's height clear on each side of the label. A
+                # fully rounded pill's end caps curve in from there, so a label held
+                # only 4 px from the ends - the old rule - sat on the curve and read
+                # as overflowing even though every pixel of it was inside.
+                clearance = 2 * (h // 3)
+                if larger and width > w - clearance:
+                    # AppController::pillFont() keeps the 9 pt face for a label
+                    # its pill cannot hold at 12 pt, by this same rule. Listed,
+                    # so a pill that stops growing is a visible decision.
+                    text = max(texts, key=lambda t: measure(t, PILL_FONT)[0])
+                    width, _height, _adv = measure(text, PILL_FONT)
+                    kept.append("%s: %r in a %d px pill" % (function, text, w))
+                if width > w - clearance:
+                    fail("pill %r needs %d px of label plus %d px of clearance "
+                         "inside a %d px pill" % (text, width, clearance, w))
+                # drawPill's optional 9th argument is the radius it must stay
+                # inside. A screen that fills the progress ring passes the ring's
+                # inner bound, because a pill drawn over a filled ring is not
+                # clipped by the panel and so fails silently on hardware.
+                radius_arg = args[8] if len(args) > 8 else "T_SAFE_R_PLAIN"
+                available = safe_width(y, h, RADIUS.get(radius_arg, 112))
+                left, right = CENTRE - available // 2, CENTRE + available // 2
+                if x < left or x + w > right:
+                    fail("pill %r spans x %d..%d at y=%d, but the glass allows %d..%d"
+                         % (text, x, x + w, y, left, right))
+                continue
+
+            if len(args) < 3:
+                skipped += 1
+                continue
+            role_arg = args[2] if call != "centredEyebrow" else "Text::Eyebrow"
+            for y_arg, role in variants(args[1], role_arg):
+                if not re.fullmatch(r"-?\d+", y_arg):
+                    skipped += 1
+                    continue
+                y = int(y_arg)
+                budget = fitted_budget(args[0])
+                texts = sample(args[0])
+                if call == "centredEyebrow":
+                    font = role_font["Text::Eyebrow"]
+                    radius_arg = args[3] if len(args) > 3 else "T_SAFE_R_PLAIN"
+                    if texts is None or budget is not None:
+                        # centredEyebrow trims itself against the row it draws on,
+                        # so it cannot overflow; it still occupies its row.
+                        _w, height, _a = measure("AG", font)
+                        boxes.append((y, height, "eyebrow"))
+                        skipped += 1
+                        continue
+                else:
+                    if role not in role_font:
+                        skipped += 1
+                        continue
+                    font = role_font[role]
+                    radius_arg = args[4] if len(args) > 4 else "T_SAFE_R_PLAIN"
+                    if texts is None and budget is None:
+                        skipped += 1
+                        continue
+                    if budget is not None:
+                        _w, height, _a = measure("Ag", font)
+                        available = safe_width(y, 25, RADIUS.get(radius_arg, 112))
+                        checked += 1
+                        boxes.append((y, height, args[0]))
+                        if budget > available:
+                            fail("%s fitted budget %d px at y=%d exceeds the %d px visible"
+                                 % (call, budget, y, available))
+                        if radius_arg == "T_SAFE_R_RING":
+                            gap = ring_gap(y, height, budget)
+                            if gap < RING_TEXT_GAP:
+                                fail("%s fitted to %d px at y=%d is %.1f px from the "
+                                     "ring; the minimum is %d"
+                                     % (call, budget, y, gap, RING_TEXT_GAP))
+                        continue
+                is_digits = call != "centredEyebrow" and (
+                    role == "Text::Hero" or (TERNARY.fullmatch(args[2]) is not None
+                                             and "Text::Hero" in args[2]))
+
+                for text in texts:
+                    if call == "centredEyebrow":
+                        text = text.upper()
+                        width = advance_width(text, font) + 2 * max(0, len(text) - 1)
+                        _iw, height, _a = measure(text, font)
+                    elif role == "Text::Hero":
+                        width, height = advance_width(text, font), 34
+                    else:
+                        width, height, _a = measure(text, font)
+                    (digits if is_digits else boxes).append((y, height, text))
+
+                    radius = RADIUS.get(radius_arg, 112)
+                    available = safe_width(y, height, radius)
+                    checked += 1
+                    if width > available:
+                        fail("%s %r needs %d px at y=%d (h %d, r %d) but %d px is visible"
+                             % (call, text, width, y, height, radius, available))
+                    if radius_arg == "T_SAFE_R_RING" and role != "Text::Hero":
+                        gap = ring_gap(y, height, width)
+                        if gap < RING_TEXT_GAP:
+                            fail("%r at y=%d is %.1f px from the ring; the minimum is %d"
+                                 % (text, y, gap, RING_TEXT_GAP))
+
+        for d_top, d_height, d_text in digits:
+            for top, height, label in boxes:
+                if top >= d_top:
+                    gap = top - (d_top + d_height)
+                else:
+                    gap = d_top - (top + height)
+                if gap < DIGITS_GAP:
+                    fail("%r at y=%d is %d px from the digits %r at y=%d; the "
+                         "minimum is %d" % (label, top, gap, d_text, d_top, DIGITS_GAP))
+
+    return problems, checked, skipped, kept
+
+
 def main():
     source = open(SKETCH + "/AppController.cpp", encoding="utf-8").read()
     source = re.sub(r"\n\s*//[^\n]*", "", source)  # Drop comment lines.
     flat = re.sub(r"\s+", " ", source)
 
-    problems, checked, skipped = [], 0, 0
-
-    for call, args_text in re.findall(
-        r"\b(centredMarked|centredClock|centredEyebrow|centred|drawPill)\(([^;]*?)\);", flat
-    ):
-        args = split_args(args_text)
-
-        # centredClock(clock, y, role, colour[, safeRadius]) draws whichever
-        # CLOCK_FORMS the owner's setting gives, as one centred group.
-        if call == "centredClock":
-            if len(args) < 4 or not re.fullmatch(r"-?\d+", args[1]) \
-                    or args[2] not in ROLE_FONT:
-                skipped += 1
-                continue
-            y, font = int(args[1]), ROLE_FONT[args[2]]
-            radius = RADIUS.get(args[4] if len(args) > 4 else "T_SAFE_R_PLAIN", 112)
-            gap = theme_value("T_CLOCK_SUFFIX_GAP")
-            # The hero face's line is 34 rows tall, as heroDigits() reports it.
-            height = 34 if args[2] == "Text::Hero" else measure("0", font)[1]
-            for digits, suffix in CLOCK_FORMS:
-                width = advance_width(digits, font)
-                if suffix:
-                    width += gap + advance_width(suffix, ROLE_FONT["Text::Eyebrow"])
-                available = safe_width(y, height, radius)
-                checked += 1
-                if width > available:
-                    problems.append(
-                        "centredClock %r needs %d px at y=%d (h %d, r %d) but "
-                        "%d px is visible"
-                        % ((digits + " " + suffix).strip(), width, y, height,
-                           radius, available))
-            continue
-
-        # centredMarked(text, y, role, colour, moon[, safeRadius]) draws a sun
-        # or moon and a word as one centred group, so the box to compare
-        # against the chord is the pair's rather than the text's.
-        if call == "centredMarked":
-            if len(args) < 5 or not re.fullmatch(r"-?\d+", args[1]):
-                skipped += 1
-                continue
-            role = args[2]
-            texts = sample(args[0])
-            if texts is None or role not in ROLE_FONT:
-                skipped += 1
-                continue
-            y = int(args[1])
-            for text in texts:
-                width, height, _adv = measure(text, ROLE_FONT[role])
-                span = width + 2 * MARK_RADIUS + MARK_GAP
-                centre_y = y + height // 2
-                top = min(y, centre_y - MARK_RADIUS)
-                bottom = max(y + height - 1, centre_y + MARK_RADIUS)
-                radius_arg = args[5] if len(args) > 5 else "T_SAFE_R_PLAIN"
-                available = safe_width(top, bottom - top + 1,
-                                       RADIUS.get(radius_arg, 112))
-                checked += 1
-                if span > available:
-                    problems.append(
-                        "centredMarked %r plus its mark needs %d px at y=%d "
-                        "(rows %d..%d) but %d px is visible"
-                        % (text, span, y, top, bottom, available)
-                    )
-            continue
-
-        if call == "drawPill":
-            if len(args) < 6 or not all(re.fullmatch(r"-?\d+", a) for a in args[:4]):
-                skipped += 1
-                continue
-            x, y, w, h = (int(a) for a in args[:4])
-            texts = sample(args[4])
-            if texts is None:
-                skipped += 1
-                continue
-            checked += 1
-            # Every form is checked against the pill; the widest stands for the
-            # label in the messages below.
-            text = max(texts, key=lambda t: measure(t, PILL_FONT)[0])
-            width, _height, _adv = measure(text, PILL_FONT)
-            # A third of the pill's height clear on each side of the label. A
-            # fully rounded pill's end caps curve in from there, so a label held
-            # only 4 px from the ends - the old rule - sat on the curve and read
-            # as overflowing even though every pixel of it was inside.
-            clearance = 2 * (h // 3)
-            if width > w - clearance:
-                problems.append(
-                    "pill %r needs %d px of label plus %d px of clearance "
-                    "inside a %d px pill" % (text, width, clearance, w)
-                )
-            # drawPill's optional 9th argument is the radius it must stay
-            # inside. A screen that fills the progress ring passes the ring's
-            # inner bound, because a pill drawn over a filled ring is not
-            # clipped by the panel and so fails silently on hardware.
-            radius_arg = args[8] if len(args) > 8 else "T_SAFE_R_PLAIN"
-            available = safe_width(y, h, RADIUS.get(radius_arg, 112))
-            left, right = CENTRE - available // 2, CENTRE + available // 2
-            if x < left or x + w > right:
-                problems.append(
-                    "pill %r spans x %d..%d at y=%d, but the glass allows %d..%d"
-                    % (text, x, x + w, y, left, right)
-                )
-            continue
-
-        if len(args) < 3:
-            skipped += 1
-            continue
-        budget = fitted_budget(args[0])
-        texts = sample(args[0])
-        if (texts is None and budget is None) or not re.fullmatch(r"-?\d+", args[1]):
-            skipped += 1
-            continue
-        y = int(args[1])
-
-        if call == "centredEyebrow":
-            # centredEyebrow trims itself against the row it draws on, so it
-            # cannot overflow; only its callers passing literals are checked.
-            if budget is not None:
-                skipped += 1
-                continue
-        else:
-            role = args[2]
-            if role not in ROLE_FONT:
-                skipped += 1
-                continue
-            radius_arg = args[4] if len(args) > 4 else "T_SAFE_R_PLAIN"
-            if budget is not None:
-                available = safe_width(y, 25, RADIUS.get(radius_arg, 112))
-                checked += 1
-                if budget > available:
-                    problems.append(
-                        "%s fitted budget %d px at y=%d exceeds the %d px visible"
-                        % (call, budget, y, available)
-                    )
-                continue
-
-        for text in texts:
-            if call == "centredEyebrow":
-                font = ROLE_FONT["Text::Eyebrow"]
-                text = text.upper()
-                radius_arg = args[3] if len(args) > 3 else "T_SAFE_R_PLAIN"
-                width = advance_width(text, font) + 2 * max(0, len(text) - 1)
-                _iw, height, _a = measure(text, font)
-            else:
-                font = ROLE_FONT[role]
-                if role == "Text::Hero":
-                    width, height = advance_width(text, font), 34
-                else:
-                    width, height, _a = measure(text, font)
-
-            radius = RADIUS.get(radius_arg, 112)
-            available = safe_width(y, height, radius)
-            checked += 1
-            if width > available:
-                problems.append(
-                    "%s %r needs %d px at y=%d (h %d, r %d) but %d px is visible"
-                    % (call, text, width, y, height, radius, available)
-                )
+    problems, checked, skipped, kept = [], 0, 0, []
+    for larger in (False, True):
+        p, c, k, f = check(flat, larger)
+        problems += p
+        checked += c
+        skipped += k
+        kept += f
 
     # ------------------------------------------------------ life-support names
     # renderLifeSupport() draws its name from runtime values, so the loop above
@@ -486,7 +658,10 @@ def main():
                 "life-support name %r fits neither one title row (%d px) nor "
                 "two (%d px each)" % (name, one_row, two_row))
 
-    print("checked %d drawn elements (%d dynamic calls skipped)" % (checked, skipped))
+    print("checked %d drawn elements in both text sizes (%d dynamic calls skipped)"
+          % (checked, skipped))
+    for note in kept:
+        print("  larger text keeps the 9 pt label:", note)
     for problem in problems:
         print("  FAIL:", problem)
     if problems:
