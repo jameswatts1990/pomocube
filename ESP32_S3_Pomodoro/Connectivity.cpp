@@ -1729,6 +1729,10 @@ static const char STYLESHEET[] =
          ".ap-knob .ap-moon,.ap-row input[type=checkbox]:checked+.ap-track .ap-sun{display:none}"
          ".ap-row input[type=checkbox]:checked+.ap-track .ap-moon{display:block}"
          "button,.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border:0;border-radius:999px;padding:13px 20px;background:var(--ink);color:var(--on-invert);font-family:inherit;font-size:.92rem;font-weight:800;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 8px 20px rgba(20,25,22,.14)}button:hover,.button:hover{transform:translateY(-1px)}"
+         // The lift is for a button standing on its own. In a row of actions,
+         // a table or a fold, a button that rises nudges against its
+         // neighbours and the row looks loose under the pointer.
+         ".actions :is(button,.button):hover,table :is(button,.button):hover,details.fold :is(button,.button):hover{transform:none}"
          // input:focus above sets outline:0 and replaces the ring with a
          // box-shadow, which is invisible in forced-colours mode and was never
          // extended to buttons, links or the twelve checkboxes - so tabbing
