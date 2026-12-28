@@ -332,7 +332,23 @@ static_assert(offsetof(DeviceConfig, screenOffAfterSeconds) ==
               "schema 18 must only append, so a schema-16 blob is its prefix");
 static_assert(sizeof(DeviceConfigV16) > sizeof(DeviceConfigV15),
               "every stored layout must have its own size");
-static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV16),
+
+// Schema 18, frozen: schema 16 with the reminder duration appended. Schema 19
+// appended its block after it, so a schema-18 blob is the new layout's prefix.
+struct DeviceConfigV18 {
+  DeviceConfigV16 v16;
+  uint32_t lifeSupportShowSeconds;
+};
+static_assert(sizeof(DeviceConfigV18) == 712,
+              "the schema 18 payload is what is stored on existing cubes and "
+              "may not change size");
+static_assert(offsetof(DeviceConfig, lifeSupportShowSeconds) ==
+                      offsetof(DeviceConfigV18, lifeSupportShowSeconds) &&
+                  offsetof(DeviceConfig, s19) >= sizeof(DeviceConfigV18),
+              "schema 19 must only append, so a schema-18 blob is its prefix");
+static_assert(sizeof(DeviceConfigV18) > sizeof(DeviceConfigV16),
+              "every stored layout must have its own size");
+static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV18),
               "the current layout must stay distinguishable by size from the "
               "one before it, since that is how begin() tells them apart");
 
@@ -383,12 +399,14 @@ void applyLifeSupportDefaults(DeviceConfig& config) {
            sizeof(config.manualLifeSupportName), "Reminder");
 }
 
-// Twelve of 255 is roughly a twentieth of the backlight, and the figure is set
-// by what can still be read across a desk rather than by what draws least - a
-// timer nobody can see from their chair has stopped being a timer. A minute of
+// What schema 13 shipped, and only the schema-13 migration step calls it. It
+// stays 12 even though Balanced now dims to 30: the schema-16 step recognises
+// schema 15's Balanced by these exact figures and moves it to today's preset,
+// so filling the new level here would turn every such cube into Custom on the
+// way up. A new cube takes its level from POWER_PRESETS instead. A minute of
 // stillness before it falls: long enough that setting a session going and
 // watching the first digits change is never interrupted, short enough that the
-// twenty-four minutes nobody is looking at are spent dark.
+// twenty-four minutes nobody is looking at are spent dim.
 void applyTimerDimDefaults(DeviceConfig& config) {
   config.timerBrightness = 12;
   config.timerDimAfterSeconds = 60;
@@ -567,6 +585,11 @@ bool ConfigStore::begin() {
            sizeof(old.manualLifeSupportName));
     memcpy(config_.focusToken, old.focusToken, sizeof(old.focusToken));
   }
+  else if (storedSize == sizeof(DeviceConfigV18)) {
+    // Schema 18 is the current layout's prefix (asserted above), so its bytes
+    // are read straight in; the schema-19 block is the migration's.
+    preferences_.getBytes("config", &config_, sizeof(DeviceConfigV18));
+  }
   else if (storedSize == sizeof(DeviceConfigV16)) {
     // Schemas 16 and 17 are the current layout's prefix (asserted above), so
     // their bytes are read straight in; the reminder duration is schema 18's.
@@ -627,6 +650,15 @@ bool ConfigStore::begin() {
       preferences_.putUChar("calMask", 0);
       return save();
     }
+    migrated = true;
+  }
+  // A cube that took "Skip and use the standard layout" on earlier firmware
+  // stored the old factory map, which named the walls for a USB-C edge on side
+  // 4 and read the glass as the base. No real board can capture that map, so
+  // matching it means "skipped", never "measured", and the corrected map takes
+  // its place. A calibrated cube stored what its sensor read and is left alone.
+  if (isRetiredDefaultSideMap(config_.sideAxis)) {
+    applyDefaultOrientation(config_);
     migrated = true;
   }
   validate(config_);
@@ -807,6 +839,26 @@ bool ConfigStore::migrate(DeviceConfig& config) {
       // cube takes the new default: the old length was the complaint.
       config.lifeSupportShowSeconds = LIFE_SHOW_DEFAULT_SECONDS;
     }
+    if (next == 19) {
+      // Schema 19 appends the release's settings, every one as the cube
+      // already behaved: no new network, the 24-hour clock and Monday weeks it
+      // has always drawn, quiet hours and insistent finish off, reminders
+      // inside sessions only. Large names becomes larger text, and the screen
+      // break keeps the length every reminder had. The hydration interval is
+      // the owner's and is not touched; only a new cube's pre-fill moved.
+      config.s19 = schema19FromSchema18(config.largeNames,
+                                        config.lifeSupportShowSeconds);
+      // The presets' timer levels rose with this release (Balanced from 12 to
+      // 30, the level the owner's bench read at a glance across a desk). A
+      // named choice is not stored, so an owner still on one of schema 18's
+      // presets exactly would otherwise read Custom; they are moved to the
+      // same name. Figures anyone typed are not touched, and nothing but the
+      // timer level differs between the two lists.
+      const uint8_t preset = matchPowerPresetV18(powerSettingsOf(config));
+      if (preset != PRESET_CUSTOM) {
+        applyPowerPreset(config, POWER_PRESETS[preset]);
+      }
+    }
     config.version = next;
   }
   Serial.printf("[config] migrated schema %lu -> %lu\n",
@@ -845,7 +897,10 @@ void ConfigStore::factoryDefaults() {
   // Balanced, exactly: the middle of POWER_PRESETS is the shipped default, so
   // a cube that has never been configured reads as a name and not as Custom.
   applyPowerPreset(config_, POWER_PRESETS[1]);
-  config_.deepSleepEnabled = false;  // Opt in after touch-wake hardware test.
+  // On for a new cube now that touch wake has passed on the owner's board
+  // (HARDWARE_TEST_PLAN.md 5.7). Only here: an upgrading cube keeps whatever it
+  // had stored, and nothing sleeps while a timer runs.
+  config_.deepSleepEnabled = true;
   config_.darkMode = false;          // The paper ground is the product's default.
   copyText(config_.timezone, sizeof(config_.timezone), FACTORY_TIMEZONE);
 
@@ -854,6 +909,12 @@ void ConfigStore::factoryDefaults() {
   applyLifeSupportDefaults(config_);
   applyHabitDefaults(config_);
   applyGlassDefaults(config_);
+  config_.s19 = schema19FirstBoot();
+  // Thirty rather than the hour the schema-11 step fills (A62). Every reminder
+  // still ships off; only the figure already in the box moves, and only here,
+  // so an upgrading owner keeps whatever interval they had.
+  config_.lifeSupport[lifeSupportIndex(LifeSupportKind::Hydration)]
+      .intervalMinutes = HYDRATION_FIRST_BOOT_MINUTES;
   applyDefaultOrientation(config_);
   regenerateSecurity();
 }
@@ -943,6 +1004,7 @@ void ConfigStore::validate(DeviceConfig& c) {
   c.wifiSsid2[sizeof(c.wifiSsid2) - 1] = '\0';
   c.wifiPassword2[sizeof(c.wifiPassword2) - 1] = '\0';
   c.webhookUrl[sizeof(c.webhookUrl) - 1] = '\0';
+  validateSchema19(c.s19);
   // Only a plain-http URL is kept. The cube has no certificate store, and a
   // value that is not a URL at all would be retried on every phase change.
   if (strncmp(c.webhookUrl, "http://", 7) != 0) c.webhookUrl[0] = '\0';
@@ -964,7 +1026,7 @@ void ConfigStore::validate(DeviceConfig& c) {
     c.switchWaitSeconds = 0;
   }
   c.gentleStartMask &= 0x0F;
-  if (c.idleGuardMinutes != 0) c.idleGuardMinutes = constrain(c.idleGuardMinutes, 15, 480);
+  c.idleGuardMinutes = heldIdleGuardMinutes(c.idleGuardMinutes);
   if (c.hyperfocusMinutes != 0) c.hyperfocusMinutes = constrain(c.hyperfocusMinutes, 30, 480);
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     // Zero survives the clamp, deliberately: it is the manual reminder's "no

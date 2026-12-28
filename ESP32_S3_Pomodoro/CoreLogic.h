@@ -129,21 +129,100 @@ constexpr uint8_t completionBellBacklight(uint32_t sinceRungMs, uint8_t active) 
 // active level while the finish is fresh, and the dim level once it has
 // waited long enough to dim (AWAITING_DIM_MS), so a finish nobody has come
 // back to stops holding the backlight at full between rings.
+// ---------------------------------------------------------------------------
+// Pulse, dim or rest: what an unanswered finish does at a given minute
+// ---------------------------------------------------------------------------
+// Two owner settings bend the curve above, and they are decided here, in one
+// place, so the glass and the Help figure cannot disagree about them.
+//
+// Insistent finish (A19). The once-a-minute bell from the first minute rather
+// than after two calm ones, for an owner who looks away and stays away. The
+// calm minute that remains is the one in which a press of Keep or a glance
+// back is likeliest; ringing inside it would be ringing at someone already
+// there.
+//
+// Quiet hours (A43). Inside the owner's window an unanswered finish holds the
+// dim level instead of breathing and ringing, because a cube that pulses all
+// night in a shared room gets switched off for good. The opening bell still
+// rings: it is the finish itself, three seconds long, and whoever set a timer
+// at eleven at night is usually there to see it end. A window needs a clock to
+// mean anything, so without a valid one quiet hours do nothing at all and the
+// finish behaves as it always has - never the other way round, which would
+// silence a daytime finish on a cube that has lost its time.
+//
+// Rest is the calm stretch (the breath), Pulse the stretch that rings once a
+// minute, Dim the quiet-hours hold. The minute of day is local, or
+// MINUTE_OF_DAY_UNKNOWN when the cube has no clock.
+enum class FinishCue : uint8_t { Rest, Pulse, Dim };
+
+constexpr int16_t MINUTE_OF_DAY_UNKNOWN = -1;
+constexpr uint32_t COMPLETION_CALM_INSISTENT_MS = 60000UL;
+
+// A daily window of [start, end) in minutes since local midnight. An end
+// earlier than the start runs across midnight, which is the usual shape of
+// quiet hours. Equal ends are an empty window rather than the whole day: an
+// owner who has set both to the same minute has not described any hours.
+constexpr bool withinDailyWindow(uint16_t minute, uint16_t start,
+                                 uint16_t end) {
+  return start == end  ? false
+         : start < end ? (minute >= start && minute < end)
+                       : (minute >= start || minute < end);
+}
+
+// A window that is switched on, read against a clock that is valid. Both the
+// quiet hours and the working hours of a reminder outside a session ask this.
+constexpr bool dailyWindowNow(bool enabled, uint16_t start, uint16_t end,
+                              int16_t minuteOfDay) {
+  return enabled && minuteOfDay >= 0 &&
+         minuteOfDay < static_cast<int16_t>(24 * 60) &&
+         withinDailyWindow(static_cast<uint16_t>(minuteOfDay), start, end);
+}
+
+constexpr uint32_t finishCalmMs(bool insistent) {
+  return insistent ? COMPLETION_CALM_INSISTENT_MS : COMPLETION_CALM_MS;
+}
+
+constexpr FinishCue finishCue(uint32_t sinceAnsweredMs, bool insistent,
+                              bool quietEnabled, uint16_t quietStart,
+                              uint16_t quietEnd, int16_t minuteOfDay) {
+  return dailyWindowNow(quietEnabled, quietStart, quietEnd, minuteOfDay)
+             ? FinishCue::Dim
+         : sinceAnsweredMs < finishCalmMs(insistent) ? FinishCue::Rest
+                                                     : FinishCue::Pulse;
+}
+
+// The backlight for that cue. dim is the level a quiet-hours finish holds:
+// the timer's own dim level, which is the level the rest of the cube already
+// uses for a face someone may read across a dark room.
+constexpr uint8_t finishBacklight(uint32_t sinceBellMs,
+                                  uint32_t sinceAnsweredMs, FinishCue cue,
+                                  bool insistent, uint8_t active, uint8_t rest,
+                                  uint8_t dim) {
+  return sinceBellMs < COMPLETION_BELL_MS
+             ? completionBellBacklight(sinceBellMs, active)
+         : cue == FinishCue::Dim ? (dim < active ? dim : active)
+         : cue == FinishCue::Rest
+             ? (sinceAnsweredMs % COMPLETION_BREATH_MS <
+                        COMPLETION_BREATH_HIGH_MS
+                    ? active
+                    : completionLowBacklight(active))
+         : (sinceAnsweredMs - finishCalmMs(insistent)) %
+                       COMPLETION_FLASH_PERIOD_MS <
+                   COMPLETION_BELL_MS
+             ? completionBellBacklight((sinceAnsweredMs -
+                                        finishCalmMs(insistent)) %
+                                           COMPLETION_FLASH_PERIOD_MS,
+                                       active)
+             : rest;
+}
+
 constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
                                       uint32_t sinceAnsweredMs,
                                       uint8_t active, uint8_t rest) {
-  if (sinceBellMs < COMPLETION_BELL_MS) {
-    return completionBellBacklight(sinceBellMs, active);
-  }
-  if (sinceAnsweredMs < COMPLETION_CALM_MS) {
-    return sinceAnsweredMs % COMPLETION_BREATH_MS < COMPLETION_BREATH_HIGH_MS
-               ? active
-               : completionLowBacklight(active);
-  }
-  const uint32_t rung =
-      (sinceAnsweredMs - COMPLETION_CALM_MS) % COMPLETION_FLASH_PERIOD_MS;
-  return rung < COMPLETION_BELL_MS ? completionBellBacklight(rung, active)
-                                   : rest;
+  return finishBacklight(
+      sinceBellMs, sinceAnsweredMs,
+      finishCue(sinceAnsweredMs, false, false, 0, 0, MINUTE_OF_DAY_UNKNOWN),
+      false, active, rest, rest);
 }
 
 constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
@@ -187,9 +266,9 @@ constexpr uint32_t extensionTargetMs() {
 //
 // The declaration order below is the order everything uses - the stored array,
 // the browser's form, and the order two reminders falling due on the same pass
-// are shown in. With the default intervals that collision is routine rather
-// than exotic: a stretch at thirty minutes and a screen break at twenty coincide
-// every hour of tracked work, and the hourly drink falls due with them.
+// are shown in. The named rhythms are staggered so that collision does not
+// happen (LIFE_SUPPORT_STAGGER_MS below), but intervals the owner typed can
+// still meet, and the manual reminder is never staggered.
 enum class LifeSupportKind : uint8_t { Stretch, Hydration, Screen, Manual };
 constexpr uint8_t LIFE_SUPPORT_KINDS = 4;
 // No kind is due. Kept as a value rather than a separate flag so the "which one
@@ -208,7 +287,9 @@ constexpr uint8_t lifeSupportIndex(LifeSupportKind kind) {
 //
 // The three are the common workplace advice rather than a standard - the UK's
 // display screen rules ask for short, frequent breaks without fixing a number:
-// move every half hour, the 20-20-20 rule for eyes, a drink each hour.
+// move every half hour, the 20-20-20 rule for eyes, a drink each hour. This
+// table is what the schema-11 migration fills and must not move; a new cube's
+// drink is HYDRATION_FIRST_BOOT_MINUTES, half an hour, which is Regular.
 constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {30, 60,
                                                                       20, 0};
 constexpr uint16_t LIFE_SUPPORT_MAX_MINUTES = 240;
@@ -261,6 +342,51 @@ constexpr uint8_t firstDueLifeSupport(const bool* due) {
   return LIFE_SUPPORT_NONE;
 }
 
+// The stagger (A62). Intervals of 30, 30 and 20 minutes - the rhythm a new
+// cube ships with - share their multiples, so counted from the same zero the
+// three would fall due together every hour, and two of them every half hour.
+// No choice of round intervals avoids that for long, so instead each clock
+// starts a fixed lag behind the stretch's after every reset: the drink five
+// minutes behind, the screen break two and a half. A clock restarts when its
+// reminder comes due (advanceLifeSupport), and every clock advances on the
+// same tracked time, so the lag is a phase that holds for the whole session
+// rather than only for the first round.
+//
+// The figures were searched for, not picked: they are the smallest lags that
+// keep every pair of the three named rhythms at least two and a half minutes
+// apart for eight hours of work, which the host test checks. With the
+// Frequent rhythm's 15 and 20 minutes no lag does better than that. The cost
+// is that a drink falls due at 35 minutes of work rather than 30, once per
+// session. The manual reminder is the owner's and is not moved.
+constexpr uint32_t LIFE_SUPPORT_STAGGER_MS[LIFE_SUPPORT_KINDS] = {
+    0UL, 5UL * 60000UL, 150000UL, 0UL};
+constexpr uint32_t LIFE_SUPPORT_MIN_SEPARATION_MS = 150000UL;
+
+constexpr uint32_t lifeSupportStaggerMs(uint8_t index) {
+  return index < LIFE_SUPPORT_KINDS ? LIFE_SUPPORT_STAGGER_MS[index] : 0;
+}
+
+// Reminders outside a session (A63, the owner's decision D4). Opt-in, and the
+// one place the product counts wall time rather than tracked work: the
+// meetings and email an owner never starts a session for are exactly the hours
+// a stretch and a drink go missing, and with no timer there is no tracked work
+// to count. So the clocks advance on the loop's own time, but only on the
+// standby clock, only with no session open, and only inside the owner's
+// working hours - which need a valid clock, so a cube that has lost its time
+// counts nothing rather than reminding at three in the morning.
+constexpr bool remindersCountOutside(bool optedIn, bool sessionOpen,
+                                     bool onStandby, uint16_t workdayStart,
+                                     uint16_t workdayEnd,
+                                     int16_t minuteOfDay) {
+  return optedIn && !sessionOpen && onStandby &&
+         dailyWindowNow(true, workdayStart, workdayEnd, minuteOfDay);
+}
+
+// How much of a tick reaches a clock once its lag is paid off.
+constexpr uint32_t lifeSupportPastLag(uint32_t lagMs, uint32_t deltaMs) {
+  return deltaMs > lagMs ? deltaMs - lagMs : 0;
+}
+
 // ---------------------------------------------------------------------------
 // The pulse
 // ---------------------------------------------------------------------------
@@ -309,6 +435,16 @@ constexpr uint32_t lifeSupportShowMs(uint32_t seconds) {
                                                           : seconds;
   const uint32_t pulses = (held * 1000UL + LIFE_PULSE_MS / 2) / LIFE_PULSE_MS;
   return (pulses < 1 ? 1 : pulses) * LIFE_PULSE_MS;
+}
+
+// Which display time a notice stands for. The screen break has its own, so
+// that twenty seconds of looking away can be twenty seconds without holding a
+// drink or a stretch on the glass as long; the others share the owner's one.
+constexpr uint32_t lifeSupportShowSecondsFor(uint8_t index,
+                                             uint32_t sharedSeconds,
+                                             uint32_t screenSeconds) {
+  return index == static_cast<uint8_t>(LifeSupportKind::Screen) ? screenSeconds
+                                                                : sharedSeconds;
 }
 
 // The ground that step paints: ink at step 0, the colour itself at the top.
@@ -444,13 +580,44 @@ constexpr bool sideAxisPlausible(uint8_t side, int8_t axis) {
              : (side == POMO_BREAK_SIDE ? glassNormalAxis(axis) : false);
 }
 
-// Factory map for the numbering above, used until calibration measures the
-// real one. Only sides 2 and 4 are certain here: the panel's native rotation
-// is the reference pose, which pins -X up to the wall below the glass and +X
-// up to the wall above it. Whether +Y up is the left or the right wall depends
-// on the IMU's handedness relative to the glass, so if calibration reports
-// side 1 as "right", swap the Y entries here and in restingFaceText together.
+// How the board sits in the reference enclosure: its USB-C edge faces side 3,
+// the wall on the right. This is the mounting "Skip and use the standard
+// layout" assumes, confirmed on a built cube; any other mounting
+// needs calibrating.
+constexpr uint8_t POMO_USB_EDGE_SIDE = 3;
+
+// Factory map for the numbering above in that mounting, used until calibration
+// measures the real one. Derived from two facts, not guessed:
+//
+// - Waveshare's silkscreen beside the QMI8658 prints +X towards the USB-C edge,
+//   +Y towards the battery connector and Z out of the back of the board, the
+//   side facing the base. (The schematic says nothing about placement; the
+//   board photo on the wiki does.)
+// - rotationForAxis() is confirmed upright on all four walls of a real cube,
+//   which pins the panel's native bottom to +X and its native left to +Y. The
+//   silkscreen and the rotation agree, and a right-handed sensor then puts +Z
+//   towards the base.
+//
+// So with the USB-C edge on side 3, +X points at side 3 and +Y at side 4, and
+// the axis pointing up is the one leaving the opposite wall. The base reads -Z
+// up. The map before this one assumed the USB-C edge on side 4 and also had
+// the two Y walls the wrong way round, so its side 5 was the glass:
+// tests/core_logic_test.cpp builds the map from the geometry to keep it honest.
 constexpr int8_t defaultSideAxis(uint8_t side) {
+  return side == 1 ? 1
+       : side == 2 ? 2
+       : side == 3 ? -1
+       : side == 4 ? -2
+       : side == POMO_BREAK_SIDE ? -3
+       : 0;
+}
+
+// The factory map earlier firmware shipped (USB-C edge assumed on side 4,
+// with Y reversed and the base read as +Z). A real board cannot capture it -
+// its side 5 is the glass - so a stored map equal to it is a cube that took
+// "Skip and use the standard layout" on the old firmware, and ConfigStore
+// moves it onto the corrected map.
+constexpr int8_t retiredDefaultSideAxis(uint8_t side) {
   return side == 1 ? 2
        : side == 2 ? 1
        : side == 3 ? -2
@@ -459,20 +626,29 @@ constexpr int8_t defaultSideAxis(uint8_t side) {
        : 0;
 }
 
+inline bool isRetiredDefaultSideMap(const int8_t* sideAxis) {
+  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
+    if (sideAxis[side - 1] != retiredDefaultSideAxis(side)) return false;
+  }
+  return true;
+}
+
 // Where the resting face sits in the reference pose, given the axis measured
 // while the cube rests on it. This is what makes a capture checkable by eye:
 // ask for side 2 and the cube should answer "above". Any other answer means
-// the numeral on the desk is not the one the screen asked for.
+// the numeral on the desk is not the one the screen asked for - or the board
+// is not in the reference mounting. Read off defaultSideAxis() rather than
+// written out again, so the two cannot disagree.
 //
 // baseAxis is the calibrated side 5 axis, so the two Z directions are named
 // from what the cube actually measured rather than from an assumed sign.
 constexpr const char* restingFaceText(
     int8_t axis, int8_t baseAxis = defaultSideAxis(POMO_BREAK_SIDE)) {
   return axis == 0 ? "--"
-       : axis == 1 ? "above"
-       : axis == -1 ? "below"
-       : axis == 2 ? "left"
-       : axis == -2 ? "right"
+       : axis == defaultSideAxis(1) ? "left"
+       : axis == defaultSideAxis(2) ? "above"
+       : axis == defaultSideAxis(3) ? "right"
+       : axis == defaultSideAxis(4) ? "below"
        : axis == baseAxis ? "base"
        : "glass";
 }
@@ -492,13 +668,12 @@ constexpr const char* sideDescription(uint8_t side) {
 
 // True when a measured axis agrees with the factory map for that side, which
 // lets calibration tell the owner whether the face on the desk is the one the
-// numbering expects. Side 5 accepts either glass normal direction because only
-// the board mounting decides its sign.
+// numbering expects. Side 5 accepts either glass normal direction so that a
+// board mounted glass-out the other way still finishes calibrating.
 //
-// If sides 2 and 4 agree but 1 and 3 both disagree, this board reads Y the
-// other way round: swap the Y entries in defaultSideAxis() and restingFaceText()
-// together. Captures stay correct either way, because they store the measured
-// axis rather than the expected one.
+// If every wall disagrees by the same quarter or half turn, the board is not
+// in the reference mounting (POMO_USB_EDGE_SIDE). Captures stay correct either
+// way, because they store the measured axis rather than the expected one.
 constexpr bool axisMatchesNumbering(uint8_t side, int8_t axis) {
   return side == POMO_BREAK_SIDE ? glassNormalAxis(axis)
                                  : axis == defaultSideAxis(side);
@@ -568,9 +743,12 @@ constexpr bool offersSideStart(bool holdingTimer, bool stable,
 
 // Arduino_GFX rotation n turns what is drawn n * 90 degrees clockwise on the
 // glass, so the map below runs anticlockwise through the four upright axes to
-// cancel that out. Rotation 0 is the reference pose above, resting on side 4.
-// Side 5 (the base, screen facing up) has no gravity-defined "up", so it keeps
-// rotation 0, and so does side 6 with the screen face down.
+// cancel that out. Rotation 0 is the panel's native up: +X down, which is the
+// board's USB-C edge on the desk. This is a fact about the board, not the
+// enclosure - confirmed upright on all four walls of a real cube - so it holds
+// in any mounting. In the reference mounting that edge faces side 3, so side 4
+// is rotation 1. Side 5 (the base, screen facing up) has no gravity-defined
+// "up", so it keeps rotation 0, and so does side 6 with the screen face down.
 constexpr uint8_t rotationForAxis(int8_t axis) {
   return axis == 2 ? 3 : axis == -1 ? 0 : axis == -2 ? 1 : axis == 1 ? 2 : 0;
 }
@@ -612,7 +790,364 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
        : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
        : current == 15 ? 16
-       : current == 16 ? 17 : current == 17 ? 18 : 0;
+       : current == 16 ? 17 : current == 17 ? 18 : current == 18 ? 19 : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Schema 19: the release's settings, stored ahead of the code that reads them
+// ---------------------------------------------------------------------------
+// One schema for every field this release needs, rather than one per feature:
+// ConfigStore migrates a step at a time, and seven small bumps would be seven
+// chances to strand a cube between them. Nothing reads these yet - the batches
+// that build each behaviour wire them up - so every default below is the cube
+// exactly as it behaved before the field existed.
+//
+// Kept here as one struct, appended whole to DeviceConfig, so that the defaults,
+// the migration and the range checks are host-tested on the very type the cube
+// stores. DeviceConfig itself cannot be: it lives behind Arduino.h.
+
+// The order the saved networks are tried in. Last-success first tries
+// lastJoinedNetwork before the rest, so a cube carried between home and office
+// spends its first stage on the network it most likely sits beside. By slot is
+// how the cube joined before it held four, and stays on offer on the Device
+// page for an owner who wants network 1 asked first every time. The one
+// default in this block that is not the old behaviour: B9 owns the behaviour
+// the field was stored for, and that behaviour is the point of it.
+constexpr uint8_t NETWORK_ORDER_BY_SLOT = 0;
+constexpr uint8_t NETWORK_ORDER_LAST_SUCCESS = 1;
+constexpr uint8_t NETWORK_SLOTS = 4;
+
+constexpr uint8_t CLOCK_FORMAT_24H = 0;
+constexpr uint8_t CLOCK_FORMAT_12H = 1;
+constexpr uint8_t DATE_ORDER_DAY_MONTH = 0;
+constexpr uint8_t DATE_ORDER_MONTH_DAY = 1;
+constexpr uint8_t WEEK_START_MONDAY = 0;
+constexpr uint8_t WEEK_START_SUNDAY = 1;
+
+// Times of day are stored as minutes since local midnight, 0..1439. A window
+// whose end is earlier than its start runs across midnight, which is the usual
+// shape of quiet hours; reading it is the behaviour batch's business.
+constexpr uint16_t MINUTES_PER_DAY = 24 * 60;
+constexpr uint16_t QUIET_START_DEFAULT = 22 * 60;            // 22:00
+constexpr uint16_t QUIET_END_DEFAULT = 7 * 60;               // 07:00
+constexpr uint16_t WORKDAY_START_DEFAULT = 9 * 60;           // 09:00
+constexpr uint16_t WORKDAY_END_DEFAULT = 17 * 60 + 30;       // 17:30
+
+// The idle guard: zero is off, anything else is held to this range. The floor
+// is low enough for the 15, 30 and 45 minute presets the form is to offer.
+constexpr uint16_t IDLE_GUARD_MIN_MINUTES = 15;
+constexpr uint16_t IDLE_GUARD_MAX_MINUTES = 480;
+
+// A new cube's hydration pre-fill. Every reminder still ships off; this is
+// only the figure already in the box when the owner ticks it. Not applied by
+// any migration - an existing owner's interval is theirs - and not written into
+// LIFE_SUPPORT_DEFAULT_MINUTES, which is what the schema-11 step has always
+// filled and must go on filling for a cube coming up from that far back.
+constexpr uint16_t HYDRATION_FIRST_BOOT_MINUTES = 30;
+
+constexpr uint16_t SSID_SIZE = 33;
+constexpr uint16_t WIFI_PASSWORD_SIZE = 65;
+
+struct Schema19Settings {
+  // Networks 3 and 4, tried after the two the cube already holds.
+  char wifiSsid3[SSID_SIZE];
+  char wifiPassword3[WIFI_PASSWORD_SIZE];
+  char wifiSsid4[SSID_SIZE];
+  char wifiPassword4[WIFI_PASSWORD_SIZE];
+  uint8_t networkJoinOrder;
+  // The slot (1..4) last joined, for last-success first; zero for none yet.
+  uint8_t lastJoinedNetwork;
+  uint8_t clockFormat;
+  uint8_t dateOrder;
+  uint8_t weekStart;
+  // An unanswered finish dims rather than pulses inside this window. Does
+  // nothing without a valid clock.
+  bool quietHoursEnabled;
+  uint16_t quietStartMinute;
+  uint16_t quietEndMinute;
+  // The once-a-minute finish pulse from the first minute rather than after
+  // two quiet ones.
+  bool insistentFinish;
+  // Larger text on the glass. Large names folds into it; the migration carries
+  // that flag over, and largeNames itself is left for the batch that retires it.
+  bool largerText;
+  // Screen off and no move-triggered network retry while the cube is carried
+  // with no session open. On: it only ever darkens a screen nobody is reading.
+  bool travelQuiet;
+  // Life-support reminders counted on wall time from the standby clock, inside
+  // working hours. Opt-in: it is the one mode that is not tracked work.
+  bool remindOutsideSessions;
+  uint16_t workdayStartMinute;
+  uint16_t workdayEndMinute;
+  // How long the screen break stands on the glass, apart from the other three,
+  // so that twenty seconds of looking away can be twenty seconds. 3..60 s.
+  uint16_t screenBreakShowSeconds;
+};
+
+constexpr bool validMinuteOfDay(uint16_t minute) {
+  return minute < MINUTES_PER_DAY;
+}
+
+// A time of day as an <input type='time'> posts it, "HH:MM" (seconds, if a
+// browser adds them, are ignored), to minutes since midnight. That field's
+// value is always 24-hour whatever the browser shows, so this never reads a
+// 12-hour clock. Anything else - empty, out of range, stray text - answers
+// fallback, so a malformed post leaves the stored time where it was.
+inline uint16_t parseMinuteOfDay(const char* text, uint16_t fallback) {
+  if (!text) return fallback;
+  const char* p = text;
+  int fields[2] = {0, 0};
+  for (int f = 0; f < 2; ++f) {
+    if (*p < '0' || *p > '9') return fallback;
+    int value = 0;
+    int digits = 0;
+    while (*p >= '0' && *p <= '9' && digits < 3) {
+      value = value * 10 + (*p - '0');
+      ++p;
+      ++digits;
+    }
+    if (digits != 2) return fallback;
+    fields[f] = value;
+    if (f == 0) {
+      if (*p != ':') return fallback;
+      ++p;
+    }
+  }
+  if (*p != '\0' && *p != ':') return fallback;
+  if (fields[0] > 23 || fields[1] > 59) return fallback;
+  return static_cast<uint16_t>(fields[0] * 60 + fields[1]);
+}
+
+// The other direction, for the field's value attribute: always "HH:MM".
+inline void formatMinuteOfDay(uint16_t minute, char* out, size_t size) {
+  if (!out || size == 0) return;
+  const uint16_t held = minute < MINUTES_PER_DAY ? minute : 0;
+  snprintf(out, size, "%02u:%02u", static_cast<unsigned>(held / 60),
+           static_cast<unsigned>(held % 60));
+}
+
+constexpr uint16_t heldIdleGuardMinutes(uint16_t minutes) {
+  return minutes == 0                         ? 0
+         : minutes < IDLE_GUARD_MIN_MINUTES   ? IDLE_GUARD_MIN_MINUTES
+         : minutes > IDLE_GUARD_MAX_MINUTES   ? IDLE_GUARD_MAX_MINUTES
+                                              : minutes;
+}
+
+constexpr uint16_t heldScreenBreakShowSeconds(uint32_t seconds) {
+  return static_cast<uint16_t>(
+      seconds < LIFE_SHOW_MIN_SECONDS   ? LIFE_SHOW_MIN_SECONDS
+      : seconds > LIFE_SHOW_MAX_SECONDS ? LIFE_SHOW_MAX_SECONDS
+                                        : seconds);
+}
+
+// Every field as a new cube receives it.
+inline Schema19Settings schema19FirstBoot() {
+  Schema19Settings s;
+  memset(&s, 0, sizeof(s));
+  s.networkJoinOrder = NETWORK_ORDER_LAST_SUCCESS;
+  s.lastJoinedNetwork = 0;
+  s.clockFormat = CLOCK_FORMAT_24H;
+  s.dateOrder = DATE_ORDER_DAY_MONTH;
+  s.weekStart = WEEK_START_MONDAY;
+  s.quietHoursEnabled = false;
+  s.quietStartMinute = QUIET_START_DEFAULT;
+  s.quietEndMinute = QUIET_END_DEFAULT;
+  s.insistentFinish = false;
+  s.largerText = false;
+  s.travelQuiet = true;
+  s.remindOutsideSessions = false;
+  s.workdayStartMinute = WORKDAY_START_DEFAULT;
+  s.workdayEndMinute = WORKDAY_END_DEFAULT;
+  s.screenBreakShowSeconds = LIFE_SHOW_DEFAULT_SECONDS;
+  return s;
+}
+
+// Every field as a cube upgrading from schema 18 receives it: the first-boot
+// values, except where a schema-18 setting already said what the owner wanted.
+// Large names becomes larger text, and the screen break keeps standing as long
+// as every reminder stood before it had a length of its own.
+inline Schema19Settings schema19FromSchema18(bool largeNames,
+                                             uint32_t lifeSupportShowSeconds) {
+  Schema19Settings s = schema19FirstBoot();
+  s.largerText = largeNames;
+  s.screenBreakShowSeconds = heldScreenBreakShowSeconds(lifeSupportShowSeconds);
+  return s;
+}
+
+// Run on every load and every save. A value out of range is a corrupt or
+// half-written record rather than a choice, so it falls back to the field's
+// default rather than to the nearest legal value - a quiet-hours start of
+// 25:00 says nothing about which hour was meant.
+inline void validateSchema19(Schema19Settings& s) {
+  const Schema19Settings d = schema19FirstBoot();
+  s.wifiSsid3[sizeof(s.wifiSsid3) - 1] = '\0';
+  s.wifiPassword3[sizeof(s.wifiPassword3) - 1] = '\0';
+  s.wifiSsid4[sizeof(s.wifiSsid4) - 1] = '\0';
+  s.wifiPassword4[sizeof(s.wifiPassword4) - 1] = '\0';
+  if (s.networkJoinOrder > NETWORK_ORDER_LAST_SUCCESS) {
+    s.networkJoinOrder = d.networkJoinOrder;
+  }
+  if (s.lastJoinedNetwork > NETWORK_SLOTS) s.lastJoinedNetwork = 0;
+  if (s.clockFormat > CLOCK_FORMAT_12H) s.clockFormat = d.clockFormat;
+  if (s.dateOrder > DATE_ORDER_MONTH_DAY) s.dateOrder = d.dateOrder;
+  if (s.weekStart > WEEK_START_SUNDAY) s.weekStart = d.weekStart;
+  if (!validMinuteOfDay(s.quietStartMinute)) {
+    s.quietStartMinute = d.quietStartMinute;
+  }
+  if (!validMinuteOfDay(s.quietEndMinute)) s.quietEndMinute = d.quietEndMinute;
+  if (!validMinuteOfDay(s.workdayStartMinute)) {
+    s.workdayStartMinute = d.workdayStartMinute;
+  }
+  if (!validMinuteOfDay(s.workdayEndMinute)) {
+    s.workdayEndMinute = d.workdayEndMinute;
+  }
+  s.screenBreakShowSeconds = heldScreenBreakShowSeconds(s.screenBreakShowSeconds);
+}
+
+// ---------------------------------------------------------------------------
+// Clock and date wording (A39, A40)
+// ---------------------------------------------------------------------------
+// One formatter for a time of day and one for a date, and every surface - the
+// glass, the pages, the CSV - goes through them. Before this each surface
+// carried its own strftime pattern, and a setting honoured by four of them
+// and forgotten by the fifth is the bug this section exists to make
+// impossible.
+//
+// Months and weekdays are spelled here rather than taken from strftime's %b
+// and %a: the cube has one language, and a host test that compared against the
+// C library's locale would be testing the machine it ran on.
+struct TimeLocale {
+  uint8_t clockFormat = CLOCK_FORMAT_24H;
+  uint8_t dateOrder = DATE_ORDER_DAY_MONTH;
+  uint8_t weekStart = WEEK_START_MONDAY;
+};
+
+inline TimeLocale timeLocaleOf(const Schema19Settings& s) {
+  TimeLocale locale;
+  locale.clockFormat = s.clockFormat == CLOCK_FORMAT_12H ? CLOCK_FORMAT_12H
+                                                         : CLOCK_FORMAT_24H;
+  locale.dateOrder = s.dateOrder == DATE_ORDER_MONTH_DAY ? DATE_ORDER_MONTH_DAY
+                                                         : DATE_ORDER_DAY_MONTH;
+  locale.weekStart =
+      s.weekStart == WEEK_START_SUNDAY ? WEEK_START_SUNDAY : WEEK_START_MONDAY;
+  return locale;
+}
+
+// A time of day in two parts, because the glass draws them in two faces: the
+// 24 pt face carries the digits and the colon and nothing else (DESIGN.md 8),
+// so "pm" is set beside it in the 9 pt face. suffix is empty on a 24-hour
+// clock. The hour is not padded on a 12-hour clock - "9:05 am", as it is
+// written - and always is on a 24-hour one, where "09:05" is the convention.
+struct ClockText {
+  char digits[9];  // "13:05", "1:05", or with seconds "1:05:09"
+  char suffix[3];  // "am", "pm" or ""
+};
+
+inline ClockText clockText(uint8_t hour, uint8_t minute, uint8_t clockFormat,
+                           int8_t second = -1) {
+  ClockText out;
+  memset(&out, 0, sizeof(out));
+  hour = static_cast<uint8_t>(hour % 24);
+  minute = static_cast<uint8_t>(minute % 60);
+  unsigned shown = hour;
+  if (clockFormat == CLOCK_FORMAT_12H) {
+    // 00:xx is 12:xx am and 12:xx is 12:xx pm: there is no hour zero on a
+    // 12-hour clock, which is the case a modulo alone gets wrong.
+    shown = hour % 12 == 0 ? 12u : hour % 12u;
+    memcpy(out.suffix, hour < 12 ? "am" : "pm", 3);
+  }
+  const char* pattern = clockFormat == CLOCK_FORMAT_12H ? "%u:%02u" : "%02u:%02u";
+  int used = snprintf(out.digits, sizeof(out.digits), pattern, shown,
+                      static_cast<unsigned>(minute));
+  if (second >= 0 && used > 0 && static_cast<size_t>(used) < sizeof(out.digits)) {
+    snprintf(out.digits + used, sizeof(out.digits) - static_cast<size_t>(used),
+             ":%02u", static_cast<unsigned>(second % 60));
+  }
+  return out;
+}
+
+// The same time as one line, for anywhere both parts share a face: "13:05" or
+// "1:05 pm".
+inline void formatClock(uint8_t hour, uint8_t minute, uint8_t clockFormat,
+                        char* out, size_t size, int8_t second = -1) {
+  if (out == nullptr || size == 0) return;
+  const ClockText parts = clockText(hour, minute, clockFormat, second);
+  if (parts.suffix[0]) {
+    snprintf(out, size, "%s %s", parts.digits, parts.suffix);
+  } else {
+    snprintf(out, size, "%s", parts.digits);
+  }
+}
+
+inline const char* monthAbbrev(uint8_t month) {  // 1..12
+  static const char* const NAMES[12] = {"Jan", "Feb", "Mar", "Apr",
+                                        "May", "Jun", "Jul", "Aug",
+                                        "Sep", "Oct", "Nov", "Dec"};
+  return month >= 1 && month <= 12 ? NAMES[month - 1] : "";
+}
+
+inline const char* weekdayAbbrev(uint8_t weekday) {  // 0 = Sunday, as tm_wday
+  static const char* const NAMES[7] = {"Sun", "Mon", "Tue", "Wed",
+                                       "Thu", "Fri", "Sat"};
+  return weekday < 7 ? NAMES[weekday] : "";
+}
+
+// How a date is written. The day is never padded in words - "3 Mar", not
+// "03 Mar" - and always is in figures, where a column of them should line up.
+enum class DateStyle : uint8_t {
+  Short,    // "3 Mar"        / "Mar 3"
+  Weekday,  // "Tue 3 Mar"    / "Tue Mar 3"
+  Long,     // "3 Mar 2026"   / "Mar 3, 2026"
+  Numeric,  // "03/03/2026"   / "03/03/2026", day or month first
+};
+
+inline void formatDate(int32_t year, uint8_t month, uint8_t day,
+                       uint8_t weekday, uint8_t dateOrder, DateStyle style,
+                       char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const bool monthFirst = dateOrder == DATE_ORDER_MONTH_DAY;
+  const char* mon = monthAbbrev(month);
+  const unsigned d = day;
+  switch (style) {
+    case DateStyle::Short:
+      if (monthFirst) snprintf(out, size, "%s %u", mon, d);
+      else snprintf(out, size, "%u %s", d, mon);
+      return;
+    case DateStyle::Weekday:
+      if (monthFirst) snprintf(out, size, "%s %s %u", weekdayAbbrev(weekday), mon, d);
+      else snprintf(out, size, "%s %u %s", weekdayAbbrev(weekday), d, mon);
+      return;
+    case DateStyle::Long:
+      if (monthFirst) snprintf(out, size, "%s %u, %ld", mon, d, static_cast<long>(year));
+      else snprintf(out, size, "%u %s %ld", d, mon, static_cast<long>(year));
+      return;
+    case DateStyle::Numeric:
+      snprintf(out, size, "%02u/%02u/%04ld", monthFirst ? month : d,
+               monthFirst ? d : month, static_cast<long>(year));
+      return;
+  }
+  out[0] = '\0';
+}
+
+// Days since the start of the week the given weekday falls in. tm_wday counts
+// from Sunday, so on a Monday-start week a Sunday is six days in - the last day
+// of the week that began on Monday, not the first of the one starting tomorrow.
+constexpr uint8_t daysIntoWeek(uint8_t weekday, uint8_t weekStart) {
+  return static_cast<uint8_t>(weekStart == WEEK_START_SUNDAY
+                                  ? weekday % 7
+                                  : (weekday % 7 + 6) % 7);
+}
+static_assert(daysIntoWeek(0, WEEK_START_MONDAY) == 6 &&
+                  daysIntoWeek(1, WEEK_START_MONDAY) == 0 &&
+                  daysIntoWeek(0, WEEK_START_SUNDAY) == 0 &&
+                  daysIntoWeek(6, WEEK_START_SUNDAY) == 6,
+              "a Sunday ends a Monday week and starts a Sunday one");
+
+// The weekday of a civil day number (days since 1 January 1970, a Thursday),
+// tm_wday's convention. For the summary CSV, whose rows carry a day number and
+// no struct tm.
+constexpr uint8_t weekdayOfCivilDay(int32_t day) {
+  return static_cast<uint8_t>(((day % 7) + 7 + 4) % 7);
 }
 
 // ---------------------------------------------------------------------------
@@ -1449,6 +1984,37 @@ constexpr uint16_t streakLength(const uint32_t* daySeconds, uint16_t count,
   return days;
 }
 
+// summary.json's per-side figures (A05), tallied inside focusSummary()'s own
+// day-share callback so they come out of the pass that makes the streak and
+// the glass's "today": one fold, one set of day boundaries, and a side's
+// minutes can never disagree with the day they are part of. back is days
+// before today, as in daySeconds; weekBack is how many days of this week have
+// gone before today (daysIntoWeek()), so the week reaches back to its own
+// first day, Monday or Sunday as the owner chose. Sides outside 1-4 carry no
+// activity and are not tallied.
+struct SideWorkTally {
+  uint32_t today[4] = {0, 0, 0, 0};
+  uint32_t week[4] = {0, 0, 0, 0};
+};
+
+inline void tallySideWork(SideWorkTally& tally, int64_t side, int32_t back,
+                          uint8_t weekBack, uint32_t seconds) {
+  if (side < 1 || side > 4 || back < 0) return;
+  const uint8_t i = static_cast<uint8_t>(side - 1);
+  if (back == 0) tally.today[i] += seconds;
+  if (back <= static_cast<int32_t>(weekBack)) tally.week[i] += seconds;
+}
+
+// This week's tracked work from the same day array: today and the weekBack
+// days before it.
+inline uint32_t weekSecondsFromDays(const uint32_t* daySeconds, uint16_t count,
+                                    uint8_t weekBack) {
+  if (daySeconds == nullptr) return 0;
+  uint64_t total = 0;
+  for (uint16_t i = 0; i < count && i <= weekBack; ++i) total += daySeconds[i];
+  return total > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(total);
+}
+
 // Room for the widest line either helper below can produce.
 constexpr size_t STAT_TEXT_SIZE = 28;
 
@@ -1493,6 +2059,24 @@ inline void focusTodayText(uint32_t seconds, char* out, size_t size) {
   }
 }
 
+// The same figure in the shorter wording larger text uses. "focused today" at
+// 12 pt is wider than any row of the circle can give (256 px for the widest
+// day), so the larger face says "today" and leaves the rest to the eye: the
+// row it sits in is still the figure under the clock.
+inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const unsigned long minutes = seconds / 60UL;
+  if (minutes == 0) {
+    snprintf(out, size, "None yet today");
+  } else if (minutes < 60) {
+    snprintf(out, size, "%lum today", minutes);
+  } else if (minutes % 60 == 0) {
+    snprintf(out, size, "%luh today", minutes / 60);
+  } else {
+    snprintf(out, size, "%luh %lum today", minutes / 60, minutes % 60);
+  }
+}
+
 // The hand-over prompt names the window it is reporting. That window is the
 // configurable resumeWindowSeconds (30 s to 30 min), and the screen used to
 // assert "five minutes" regardless - so every cube whose owner had changed it
@@ -1531,20 +2115,19 @@ inline void awayWindowText(uint16_t seconds, char* out, size_t size) {
 // enough to associate. The cube's menu can start a fresh window at any time.
 constexpr uint32_t RECOVERY_WINDOW_MS = 10UL * 60UL * 1000UL;
 constexpr uint32_t RECOVERY_BACKOFF_MS = 15UL * 60UL * 1000UL;
-// A cold radio has to start, scan and associate. 45 s covers a slow router
-// and the core's own first retry with room to spare.
+// A cold radio has to start, scan and associate. 45 s covers two networks, a
+// slow router and the core's own first retry with room to spare; more networks
+// lengthen it by a stage each (recoveryAttemptMs()).
 constexpr uint32_t RECOVERY_ATTEMPT_MS = 45000UL;
 
 constexpr bool recoveryWindowOver(uint32_t sinceWindowStart, bool clientJoined) {
   return !clientJoined && sinceWindowStart >= RECOVERY_WINDOW_MS;
 }
 
-// During back-off: whether the radio should be on now, given how long ago the
-// last attempt began. The retry itself is due when this has been false for the
-// rest of the back-off period.
-constexpr bool recoveryAttemptRunning(uint32_t sinceAttempt) {
-  return sinceAttempt < RECOVERY_ATTEMPT_MS;
-}
+// During back-off the radio is on only while an attempt runs -
+// recoveryAttemptRunning(), beside the stage timings further down, since its
+// length now depends on how many networks there are to try. The retry itself
+// is due when that has been false for the rest of the back-off period.
 constexpr bool recoveryRetryDue(uint32_t sinceAttempt) {
   return sinceAttempt >= RECOVERY_BACKOFF_MS;
 }
@@ -1717,7 +2300,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(14) == 15 &&
                   nextConfigSchemaVersion(15) == 16 &&
                   nextConfigSchemaVersion(16) == 17 &&
-                  nextConfigSchemaVersion(17) == 18,
+                  nextConfigSchemaVersion(17) == 18 &&
+                  nextConfigSchemaVersion(18) == 19,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
@@ -1907,10 +2491,12 @@ static_assert(screenRotationForAxis(2, 1) == 3 && screenRotationForAxis(-1, 2) =
 static_assert(screenRotationForAxis(3, 2) == 2 && screenRotationForAxis(-3, 1) == 1 &&
                   screenRotationForAxis(0, 3) == 3,
               "flat and unreadable poses keep the turn they already had");
-static_assert(rotationForAxis(defaultSideAxis(4)) == 0,
-              "the reference pose rests on side 4 in the panel's native rotation");
-static_assert(rotationForAxis(defaultSideAxis(2)) == 2,
-              "side 2 is the wall opposite side 4, so it is a half turn away");
+static_assert(rotationForAxis(defaultSideAxis(POMO_USB_EDGE_SIDE)) == 0,
+              "resting on the USB-C edge is the panel's native rotation");
+static_assert(rotationForAxis(defaultSideAxis(4)) == 1 &&
+                  rotationForAxis(defaultSideAxis(1)) == 2 &&
+                  rotationForAxis(defaultSideAxis(2)) == 3,
+              "each wall round from side 3 is one more quarter turn");
 static_assert(sideAxisPlausible(1, defaultSideAxis(1)) &&
                   sideAxisPlausible(2, defaultSideAxis(2)) &&
                   sideAxisPlausible(3, defaultSideAxis(3)) &&
@@ -2331,6 +2917,16 @@ constexpr bool batteryLow(uint16_t millivolts, uint8_t percent, bool charging) {
          percent <= BATTERY_LOW_PERCENT;
 }
 
+// The standby face's battery mark (A50). Strictly below the low line rather
+// than at it: standby shows only what is worth seeing from across the desk
+// (DESIGN.md 13), and a mark that came up at exactly 20% would arrive with the
+// first reading under a fresh charge's long plateau, hours before it mattered.
+constexpr bool batteryMarkDue(uint16_t millivolts, uint8_t percent,
+                              bool charging) {
+  return batteryLow(millivolts, percent, charging) &&
+         percent < BATTERY_LOW_PERCENT;
+}
+
 constexpr bool batteryCritical(uint16_t millivolts, bool charging) {
   return !charging && millivolts >= BATTERY_READING_FLOOR_MV &&
          millivolts <= BATTERY_CRITICAL_MV;
@@ -2485,6 +3081,25 @@ inline void batteryRemainingText(uint16_t minutes, bool charging, char* out,
     snprintf(out, size, "About %u minutes", static_cast<unsigned>(minutes));
   } else {
     snprintf(out, size, "About %u hours", static_cast<unsigned>((minutes + 30U) / 60U));
+  }
+}
+
+// The Battery entry in the device menu (A50). Time left leads once there is an
+// estimate, because that is the figure the owner turned the ring to read; the
+// percentage follows for comparison with the browser's Device page. Without an
+// estimate - on charge, or still measuring the slope - the percentage is the
+// only figure there is, so it leads and the state follows it. Sized for the
+// widest remaining text plus " / 100%", so the format cannot truncate.
+constexpr size_t BATTERY_MENU_TEXT_SIZE = BATTERY_TEXT_SIZE + 8;
+inline void batteryMenuText(uint8_t percent, uint16_t minutes, bool charging,
+                            char* out, size_t size) {
+  if (!out || size == 0) return;
+  char remaining[BATTERY_TEXT_SIZE];
+  batteryRemainingText(minutes, charging, remaining, sizeof(remaining));
+  if (!charging && minutes > 0) {
+    snprintf(out, size, "%s / %u%%", remaining, static_cast<unsigned>(percent));
+  } else {
+    snprintf(out, size, "%u%% / %s", static_cast<unsigned>(percent), remaining);
   }
 }
 
@@ -2694,33 +3309,69 @@ struct PowerPreset {
   // 8 mA of a ~115 mA budget (docs/HARDWARE_NOTES.md, "Where the current goes"), and the cube's
   // own time-remaining figure is a measured slope that takes twenty minutes to
   // notice a change - so a preset quoting hours would be quoting the load it
-  // had just replaced.
+  // had just replaced. So each says what the glass looks like first - how a
+  // running timer dims and when the idle clock goes dark, the figures below -
+  // and only the direction of the battery cost after it (A53). Setup and
+  // Settings both print it. The timer levels rest on docs/HARDWARE_TEST_PLAN.md
+  // 5.8: on the owner's desk 30/255 reads at a glance from the chair, so
+  // Balanced dims to that and the others step either side of it.
   const char* effect;
   PowerSettings values;
 };
 
 constexpr uint8_t POWER_PRESET_COUNT = 4;
 
-// deepSleepEnabled is deliberately absent. It takes the cube off the network
-// and rests on a touch-wake path no physical unit has tested, so it stays an
-// opt-in the owner makes knowingly rather than one inherited from picking the
-// battery end of a list.
+// deepSleepEnabled is deliberately absent. It takes the cube off the network,
+// which is a different kind of choice from how bright the glass is, so picking
+// the battery end of a list never switches it on or off. A new cube ships with
+// it on (ConfigStore::factoryDefaults()); after that it is the owner's.
 //
 // The idle figures are the ones the owner notices. An idle clock used to hold
 // full brightness for fifteen minutes and then sit at the standby level for as
-// long as the battery lasted, because deep sleep - the only dark there was - is
-// opt-in. Each preset now dims a clock nobody is reading within minutes and
-// switches the glass off a few minutes after that; the cube itself stays awake,
-// on the network and listening for a touch or a lift.
+// long as the battery lasted. Each preset now dims a clock nobody is reading
+// within minutes and switches the glass off a few minutes after that; the cube
+// itself stays awake, on the network and listening for a touch or a lift,
+// until the deep-sleep delay - if deep sleep is on.
+//
+// The timer levels are set by legibility, not by what draws least. 30/255 is
+// the level the owner read at a glance across a desk (HARDWARE_TEST_PLAN.md
+// 5.8), and the backlight is linear in its duty: on the modelled 8 mA at 60,
+// each step of 10 is about 1.3 mA of a ~50 mA load. Longest battery's whole
+// glass runs at 30 already, so its timer goes to 20 - a visible step down,
+// still read at arm's length - rather than back to the old 6, a glow nobody
+// could read, which would save under 2 mA more (about 4% of the load).
+// Brighter screen and Brightest sit above Balanced at 40 and 50, the top of
+// the range, so the list still rises.
 constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
-    {"Longest battery", "Dimmest, and gives the screen up soonest.",
-     {30, 1, 6, 20, 60UL, 300UL, 900UL}},
-    {"Balanced", "Readable at arm's length, and dark when nobody is there.",
-     {60, 3, 12, 60, 120UL, 600UL, 3600UL}},
-    {"Brighter screen", "Easier to read across a room, and slower to dim.",
-     {120, 6, 20, 180, 300UL, 1800UL, 7200UL}},
-    {"Brightest", "As bright as the glass goes, and slowest to give it up.",
-     {200, 10, 30, 300, 900UL, 3600UL, 14400UL}},
+    {"Longest battery",
+     "A low glass throughout: the timer dims after 20 seconds to a level read "
+     "at arm's length, and the idle clock goes dark after five minutes. Lasts "
+     "longest on battery.",
+     {30, 1, 20, 20, 60UL, 300UL, 900UL}},
+    {"Balanced",
+     "The timer dims after a minute to a level still read at a glance across "
+     "a desk, and the idle clock goes dark after ten. A middle path for "
+     "battery.",
+     {60, 3, 30, 60, 120UL, 600UL, 3600UL}},
+    {"Brighter screen",
+     "The timer stays bright for three minutes, then dims to a level easier "
+     "to read across a room. Uses more battery.",
+     {120, 6, 40, 180, 300UL, 1800UL, 7200UL}},
+    {"Brightest",
+     "As bright as the glass goes: the timer stays bright for five minutes and "
+     "the idle clock for an hour. Uses the most battery.",
+     {200, 10, 50, 300, 900UL, 3600UL, 14400UL}},
+};
+
+// The list as schemas 16 to 18 shipped it, which differs from the one above
+// only in the timer levels (6, 12, 20 and 30). Schema 19 has not been in a
+// tagged release, so its migration step can still move an owner who picked a
+// name to the same name's new level; anything else keeps its figures.
+constexpr PowerSettings POWER_PRESETS_V18[POWER_PRESET_COUNT] = {
+    {30, 1, 6, 20, 60UL, 300UL, 900UL},
+    {60, 3, 12, 60, 120UL, 600UL, 3600UL},
+    {120, 6, 20, 180, 300UL, 1800UL, 7200UL},
+    {200, 10, 30, 300, 900UL, 3600UL, 14400UL},
 };
 
 // The list as schema 15 shipped it, kept only so that migration can tell an
@@ -2772,6 +3423,15 @@ constexpr bool powerSettingsEqual(const PowerSettings& a,
 constexpr uint8_t matchPowerPreset(const PowerSettings& current) {
   for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
     if (powerSettingsEqual(current, POWER_PRESETS[index].values)) return index;
+  }
+  return PRESET_CUSTOM;
+}
+
+// Which schema-16-to-18 preset a stored record is still on exactly, or
+// PRESET_CUSTOM. Only the schema-19 migration asks.
+constexpr uint8_t matchPowerPresetV18(const PowerSettings& stored) {
+  for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+    if (powerSettingsEqual(stored, POWER_PRESETS_V18[index])) return index;
   }
   return PRESET_CUSTOM;
 }
@@ -2832,7 +3492,11 @@ constexpr uint8_t REMINDER_CADENCE_COUNT = 3;
 
 constexpr ReminderCadence REMINDER_CADENCES[REMINDER_CADENCE_COUNT] = {
     {"Occasional", "Fewer interruptions.", {60, 90, 30}},
-    {"Regular", "Move every 30 minutes, eyes every 20, a drink each hour.", {30, 60, 20}},
+    // The shipped default: a new cube's intervals (HYDRATION_FIRST_BOOT_MINUTES
+    // moved the drink from an hour to half an hour). An owner still on the old
+    // Regular of 30, 60 and 20 keeps those figures and reads as Custom until a
+    // rhythm is picked; no migration moves an interval the owner holds.
+    {"Regular", "Move and drink every 30 minutes, eyes every 20. Never two at once.", {30, 30, 20}},
     {"Frequent", "More often, for long desk days.", {20, 30, 15}},
 };
 
@@ -2881,7 +3545,12 @@ constexpr bool presetChosen(long posted, long rendered, uint8_t count) {
 // not the start's: a timer across a clock change. Without it the CSV showed
 // such a timer's end an hour out. A version 4 line without "tzEnd" ended in
 // its start's zone; a version 3 line is derived (recordEndOffset below).
-constexpr uint8_t HISTORY_RECORD_VERSION = 4;
+//
+// Version 5 adds the amendment lines - exclude, restore, trim and note - that
+// make history amendable without rewriting it (see "History record version 5"
+// below). Timers and sessions are written exactly as in version 4, so every
+// reader of them is unchanged.
+constexpr uint8_t HISTORY_RECORD_VERSION = 5;
 
 // How a timer closed. Owner choices and the cube's own decisions are kept
 // apart, because a timesheet reads "interrupted" as something going wrong.
@@ -3112,6 +3781,1277 @@ constexpr bool recoveredTimerAlreadyRecorded(
          checkpointStart == recordStart && recordSeconds >= checkpointSeconds;
 }
 
+// ---------------------------------------------------------------------------
+// History record version 5: amendments (B4, decision D1)
+// ---------------------------------------------------------------------------
+//
+// History is append-only and amendable. A timer the owner forgot to stop is
+// not corrected by rewriting its line - the store never rewrites a record, and
+// a rewrite needs exactly the free space a full store does not have - but by
+// appending a second line that says what to make of the first:
+//
+//   exclude  the timer counts towards nothing from here on
+//   restore  the timer counts as it was recorded again, undoing both of these
+//   trim     the timer ended earlier than recorded; never later
+//   note     a short note on a session; the newest replaces any before it
+//
+// Each is a line like any other, sealed with the store's checksum, so a torn or
+// altered amendment is skipped exactly as a torn record is. The original line
+// is never touched: every amendment can be undone, and an export carries the
+// record and what was later decided about it as two separate lines.
+//
+// A target is named by its place in the store, which is fixed for the life of
+// the line: segments are numbered upwards and never reused, and a line never
+// moves within its file (repair() pads a damaged line rather than closing the
+// gap). The segment is written relative to the amendment's own - "segBack"
+// segments earlier, 0 being its own file - so the place survives an import,
+// which renumbers segments from 1 but keeps their spacing and every offset,
+// and an imported amendment is byte for byte the one exported, checksum
+// included. The target's own checksum rides along as "target", so a place
+// that no longer holds that line - a segment trimmed away, a line lost to
+// damage - names nothing rather than naming the wrong timer.
+//
+// None of the amendment lines carries "start", "end", "duration", "side" or
+// "kind". Firmware that predates them reads every figure from those fields, so
+// on a downgrade an amendment adds nothing to any total.
+
+static_assert(HISTORY_RECORD_VERSION == 5, "amendments are record version 5");
+
+inline uint32_t historyCrc32Update(uint32_t crc, const char* text, size_t length) {
+  for (size_t i = 0; i < length; ++i) {
+    crc ^= static_cast<uint8_t>(text[i]);
+    for (uint8_t bit = 0; bit < 8; ++bit) {
+      crc = (crc >> 1) ^ (0xEDB88320UL & (0U - (crc & 1U)));
+    }
+  }
+  return crc;
+}
+
+// The store's checksum: CRC-32 of the line without its crc field, closing
+// brace kept. One implementation, so a line the tests seal is a line the cube
+// accepts.
+inline uint32_t historyCrc32(const char* text, size_t length) {
+  return ~historyCrc32Update(0xFFFFFFFFUL, text, length);
+}
+
+// Where the line's ",\"crc\":\"" field starts. The last one: a field of that
+// shape inside owner text would be escaped, so only the real one is unquoted,
+// and the real one is always last.
+inline long historyCrcMarker(const char* line, size_t length) {
+  static const char MARKER[] = ",\"crc\":\"";
+  const size_t width = sizeof(MARKER) - 1;
+  if (line == nullptr || length < width) return -1;
+  for (size_t i = length - width + 1; i-- > 0;) {
+    if (memcmp(line + i, MARKER, width) == 0) return static_cast<long>(i);
+  }
+  return -1;
+}
+
+inline int8_t hexDigitValue(char c) {
+  if (c >= '0' && c <= '9') return static_cast<int8_t>(c - '0');
+  if (c >= 'A' && c <= 'F') return static_cast<int8_t>(c - 'A' + 10);
+  if (c >= 'a' && c <= 'f') return static_cast<int8_t>(c - 'a' + 10);
+  return -1;
+}
+
+inline bool parseHex8(const char* text, uint32_t& out) {
+  uint32_t value = 0;
+  for (uint8_t i = 0; i < 8; ++i) {
+    const int8_t digit = text ? hexDigitValue(text[i]) : -1;
+    if (digit < 0) return false;
+    value = (value << 4) | static_cast<uint32_t>(digit);
+  }
+  out = value;
+  return true;
+}
+
+// The checksum a line carries, read rather than recomputed. This is the
+// line's identity in an amendment's "target".
+inline bool historyLineCrc(const char* line, size_t length, uint32_t& out) {
+  const long marker = historyCrcMarker(line, length);
+  if (marker < 0) return false;
+  const size_t value = static_cast<size_t>(marker) + 8;
+  if (value + 8 > length) return false;
+  return parseHex8(line + value, out);
+}
+
+inline bool historyLineValid(const char* line, size_t length) {
+  if (line == nullptr || length < 2 || line[0] != '{' || line[length - 1] != '}') {
+    return false;
+  }
+  uint32_t expected = 0;
+  if (!historyLineCrc(line, length, expected)) return false;
+  // Exactly ,"crc":"XXXXXXXX"} to the end, as every writer leaves it. The
+  // reader this replaced checked the eight digits and the final brace but not
+  // the quote between them, so that byte could be anything.
+  const long marker = historyCrcMarker(line, length);
+  if (static_cast<size_t>(marker) + 18 != length || line[length - 2] != '"') return false;
+  uint32_t crc = historyCrc32Update(0xFFFFFFFFUL, line, static_cast<size_t>(marker));
+  crc = historyCrc32Update(crc, "}", 1);
+  return ~crc == expected;
+}
+
+// payload is a whole object with no crc yet. Writes it sealed, the crc field
+// before the closing brace. Returns the sealed length; 0 if it did not fit.
+inline size_t historySeal(const char* payload, size_t length, char* out, size_t size) {
+  if (payload == nullptr || out == nullptr || length < 2 ||
+      payload[length - 1] != '}') {
+    return 0;
+  }
+  const size_t sealed = length - 1 + 17 + 1;  // ,"crc":"XXXXXXXX"}
+  if (sealed + 1 > size) return 0;
+  const uint32_t crc = historyCrc32(payload, length);
+  memmove(out, payload, length - 1);
+  snprintf(out + length - 1, size - (length - 1), ",\"crc\":\"%08lX\"}",
+           static_cast<unsigned long>(crc));
+  return sealed;
+}
+
+// ---- Reading fields ---------------------------------------------------------
+//
+// The first `"key":` on the line that is really a key: the store writes
+// compact JSON, so a key's opening quote always follows '{' or ','. A quote
+// inside owner text is escaped, so `\"start\":` in an activity name cannot pass
+// for the field. Amendment lines go further and keep no quote in a note at
+// all (encodeHistoryNote).
+inline const char* jsonFieldValue(const char* line, const char* key) {
+  if (line == nullptr || key == nullptr) return nullptr;
+  const size_t keyLength = strlen(key);
+  for (const char* p = strchr(line, '"'); p != nullptr; p = strchr(p + 1, '"')) {
+    if (p > line && (p[-1] == '{' || p[-1] == ',') &&
+        strncmp(p + 1, key, keyLength) == 0 && p[1 + keyLength] == '"' &&
+        p[2 + keyLength] == ':') {
+      return p + 3 + keyLength;
+    }
+  }
+  return nullptr;
+}
+
+inline bool jsonFieldIntFound(const char* line, const char* key, int64_t& out) {
+  const char* value = jsonFieldValue(line, key);
+  if (value == nullptr) return false;
+  const char* end = value;
+  while ((*end >= '0' && *end <= '9') || *end == '-') ++end;
+  if (end == value) return false;
+  char digits[24];
+  const size_t length = static_cast<size_t>(end - value);
+  if (length >= sizeof(digits)) return false;
+  memcpy(digits, value, length);
+  digits[length] = '\0';
+  out = static_cast<int64_t>(strtoll(digits, nullptr, 10));
+  return true;
+}
+
+inline int64_t jsonFieldInt(const char* line, const char* key, int64_t fallback = 0) {
+  int64_t value = 0;
+  return jsonFieldIntFound(line, key, value) ? value : fallback;
+}
+
+// A string field's raw text, escapes kept, cut at size - 1. False if absent.
+inline bool jsonFieldText(const char* line, const char* key, char* out, size_t size) {
+  if (out == nullptr || size == 0) return false;
+  out[0] = '\0';
+  const char* value = jsonFieldValue(line, key);
+  if (value == nullptr || *value != '"') return false;
+  ++value;
+  size_t written = 0;
+  bool escaped = false;
+  for (; *value; ++value) {
+    if (!escaped && *value == '"') break;
+    escaped = !escaped && *value == '\\';
+    if (written + 1 < size) out[written++] = *value;
+  }
+  out[written] = '\0';
+  return true;
+}
+
+// ---- Record kinds -----------------------------------------------------------
+
+enum class HistoryRecordKind : uint8_t {
+  Activity,  // A timer. Version 1 lines carry no "record" and are timers.
+  Session,
+  Exclude,
+  Restore,
+  Trim,
+  Note,
+  Unknown,   // A kind from newer firmware: in no figure, and never a guess.
+};
+
+inline HistoryRecordKind historyRecordKind(const char* line) {
+  char value[12];
+  if (!jsonFieldText(line, "record", value, sizeof(value)) || value[0] == '\0' ||
+      strcmp(value, "activity") == 0) {
+    return HistoryRecordKind::Activity;
+  }
+  if (strcmp(value, "session") == 0) return HistoryRecordKind::Session;
+  if (strcmp(value, "exclude") == 0) return HistoryRecordKind::Exclude;
+  if (strcmp(value, "restore") == 0) return HistoryRecordKind::Restore;
+  if (strcmp(value, "trim") == 0) return HistoryRecordKind::Trim;
+  if (strcmp(value, "note") == 0) return HistoryRecordKind::Note;
+  return HistoryRecordKind::Unknown;
+}
+
+constexpr bool historyAmendmentKind(HistoryRecordKind kind) {
+  return kind == HistoryRecordKind::Exclude || kind == HistoryRecordKind::Restore ||
+         kind == HistoryRecordKind::Trim || kind == HistoryRecordKind::Note;
+}
+
+constexpr const char* historyRecordKindName(HistoryRecordKind kind) {
+  return kind == HistoryRecordKind::Activity  ? "activity"
+         : kind == HistoryRecordKind::Session ? "session"
+         : kind == HistoryRecordKind::Exclude ? "exclude"
+         : kind == HistoryRecordKind::Restore ? "restore"
+         : kind == HistoryRecordKind::Trim    ? "trim"
+         : kind == HistoryRecordKind::Note    ? "note"
+                                              : "";
+}
+
+// ---- Trim -------------------------------------------------------------------
+//
+// Earlier only. A later end would count time the cube never tracked, so it is
+// refused rather than clamped, here and again wherever a trim is read. A timer
+// written before the clock was set has no end to move.
+constexpr bool trimAllowed(int64_t start, int64_t end, int64_t until) {
+  return start > 0 && end > start && until >= start && until < end;
+}
+
+// The record holds a total and its two ends, not where its pauses fell, so
+// the seconds after the new end are taken to have all been tracked: the
+// smaller reading, and the one that can never count a paused minute as work.
+// For the timer left running by mistake - the case trim is for - it is exact.
+constexpr uint32_t trimmedSeconds(int64_t end, uint32_t duration, int64_t until) {
+  return end - until >= static_cast<int64_t>(duration)
+             ? 0
+             : static_cast<uint32_t>(duration - static_cast<uint32_t>(end - until));
+}
+
+// ---- Amending from a page (B11) ---------------------------------------------
+//
+// The history page names a record by one form field, "segment.offset.crc" -
+// the place an amendment is written against, and the checksum of the line the
+// owner was looking at. One token rather than three fields because every timer
+// row carries it, and the page holds up to twenty cards of twenty rows.
+//
+// The token arrives from a form, so it is read as hostile: decimal digits and
+// eight hex digits exactly, nothing before or after, segment 0 (no segment)
+// refused. A token that parses still names nothing until the store has found
+// that checksum at that place.
+
+inline size_t historyPlaceToken(uint16_t segment, uint32_t offset, uint32_t crc,
+                                char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  const int written = snprintf(out, size, "%u.%lu.%08lx", static_cast<unsigned>(segment),
+                               static_cast<unsigned long>(offset),
+                               static_cast<unsigned long>(crc));
+  if (written <= 0 || static_cast<size_t>(written) >= size) {
+    out[0] = '\0';
+    return 0;
+  }
+  return static_cast<size_t>(written);
+}
+
+inline bool parseHistoryPlaceToken(const char* text, uint16_t& segment, uint32_t& offset,
+                                   uint32_t& crc) {
+  if (text == nullptr) return false;
+  auto decimal = [&](const char*& p, uint64_t limit, uint64_t& value) {
+    value = 0;
+    const char* first = p;
+    while (*p >= '0' && *p <= '9') {
+      value = value * 10u + static_cast<uint64_t>(*p - '0');
+      if (value > limit || p - first >= 10) return false;
+      ++p;
+    }
+    return p != first;
+  };
+  const char* p = text;
+  uint64_t seg = 0, off = 0;
+  if (!decimal(p, UINT16_MAX, seg) || seg == 0 || *p++ != '.') return false;
+  if (!decimal(p, UINT32_MAX, off) || *p++ != '.') return false;
+  uint32_t value = 0;
+  if (!parseHex8(p, value) || p[8] != '\0') return false;
+  segment = static_cast<uint16_t>(seg);
+  offset = static_cast<uint32_t>(off);
+  crc = value;
+  return true;
+}
+
+// An <input type=time> value: "HH:MM", or "HH:MM:SS" from a browser that
+// shows seconds. Whatever the page displays, the value is always 24-hour.
+inline bool parseClockInput(const char* text, uint8_t& hour, uint8_t& minute) {
+  if (text == nullptr) return false;
+  auto two = [](const char* p, uint8_t limit, uint8_t& out) {
+    if (p[0] < '0' || p[0] > '9' || p[1] < '0' || p[1] > '9') return false;
+    out = static_cast<uint8_t>((p[0] - '0') * 10 + (p[1] - '0'));
+    return out <= limit;
+  };
+  uint8_t h = 0, m = 0, s = 0;
+  if (!two(text, 23, h) || text[2] != ':' || !two(text + 3, 59, m)) return false;
+  if (text[5] == ':') {
+    if (!two(text + 6, 59, s) || text[8] != '\0') return false;
+  } else if (text[5] != '\0') {
+    return false;
+  }
+  hour = h;
+  minute = m;
+  return true;
+}
+
+// The new end an owner means by a clock time: the first moment at that time
+// of day on or after the timer started, on the wall clock the timer was
+// written under (localStart is its start read that way, as localStartOf gives
+// it). A timer left running past midnight is trimmed to the next morning's
+// time if that is what follows its start. False for any time that is not
+// strictly inside the timer - trim only ever moves an end earlier.
+inline bool trimUntilFromClock(int64_t start, int64_t end, int64_t localStart,
+                               uint8_t hour, uint8_t minute, int64_t& until) {
+  if (start <= 0 || end <= start || hour > 23 || minute > 59) return false;
+  const int64_t offset = localStart - start;
+  int64_t day = localStart - (((localStart % 86400) + 86400) % 86400);
+  int64_t local = day + static_cast<int64_t>(hour) * 3600 + static_cast<int64_t>(minute) * 60;
+  if (local < localStart) local += 86400;
+  const int64_t candidate = local - offset;
+  if (!trimAllowed(start, end, candidate)) return false;
+  until = candidate;
+  return true;
+}
+
+// ---- Notes ------------------------------------------------------------------
+
+constexpr size_t HISTORY_NOTE_MAX_CHARS = 140;
+constexpr size_t HISTORY_NOTE_MAX_BYTES = HISTORY_NOTE_MAX_CHARS * 4;
+// Every character escaped to six bytes, the worst an encoded note can be.
+constexpr size_t HISTORY_NOTE_MAX_ENCODED = HISTORY_NOTE_MAX_CHARS * 6;
+
+// The length of the well-formed UTF-8 sequence at p, or 0. Overlong forms,
+// surrogates and anything past U+10FFFF are not well formed.
+inline uint8_t utf8SequenceLength(const char* p, size_t left) {
+  if (p == nullptr || left == 0) return 0;
+  const uint8_t lead = static_cast<uint8_t>(p[0]);
+  auto cont = [&](size_t i) {
+    return i < left && (static_cast<uint8_t>(p[i]) & 0xC0) == 0x80;
+  };
+  if (lead < 0x80) return 1;
+  if (lead >= 0xC2 && lead <= 0xDF) return cont(1) ? 2 : 0;
+  if (lead >= 0xE0 && lead <= 0xEF) {
+    if (!cont(1) || !cont(2)) return 0;
+    const uint8_t second = static_cast<uint8_t>(p[1]);
+    if (lead == 0xE0 && second < 0xA0) return 0;
+    if (lead == 0xED && second > 0x9F) return 0;
+    return 3;
+  }
+  if (lead >= 0xF0 && lead <= 0xF4) {
+    if (!cont(1) || !cont(2) || !cont(3)) return 0;
+    const uint8_t second = static_cast<uint8_t>(p[1]);
+    if (lead == 0xF0 && second < 0x90) return 0;
+    if (lead == 0xF4 && second > 0x8F) return 0;
+    return 4;
+  }
+  return 0;
+}
+
+// Owner text made fit to keep: one line (any run of control characters and
+// spaces becomes one space), no ill-formed bytes, no leading or trailing
+// space, and at most HISTORY_NOTE_MAX_CHARS characters, cut between
+// characters. Run on the way in and again on the way out, so a note that
+// arrived in an import is held to the same rule as one typed on this cube.
+inline size_t boundHistoryNote(const char* in, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  if (in == nullptr) {
+    out[0] = '\0';
+    return 0;
+  }
+  const size_t inLength = strlen(in);
+  size_t written = 0, chars = 0;
+  bool space = false;
+  for (size_t i = 0; i < inLength && chars < HISTORY_NOTE_MAX_CHARS;) {
+    const uint8_t c = static_cast<uint8_t>(in[i]);
+    if (c < 0x20 || c == 0x7F || c == ' ') {
+      space = written > 0;
+      ++i;
+      continue;
+    }
+    const uint8_t length = utf8SequenceLength(in + i, inLength - i);
+    if (length == 0) {
+      ++i;
+      continue;
+    }
+    const size_t need = length + (space ? 1u : 0u);
+    if (written + need + 1 > size) break;
+    if (space) {
+      if (chars + 1 >= HISTORY_NOTE_MAX_CHARS) break;
+      out[written++] = ' ';
+      ++chars;
+      space = false;
+    }
+    memmove(out + written, in + i, length);  // In place is allowed: out never passes in.
+    written += length;
+    ++chars;
+    i += length;
+  }
+  out[written] = '\0';
+  return written;
+}
+
+// Into the line. A quote or a backslash would let a note forge a field the
+// readers trust, so neither is ever written as itself; the markup characters
+// go the same way so the stored text is inert wherever it lands. Every page
+// and file still escapes the note for itself.
+inline size_t encodeHistoryNote(const char* text, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  out[0] = '\0';
+  size_t written = 0;
+  for (const char* p = text ? text : ""; *p; ++p) {
+    const char c = *p;
+    const bool escape = c == '"' || c == '\\' || c == '<' || c == '>' ||
+                        c == '&' || c == '\'';
+    const size_t need = escape ? 6 : 1;
+    if (written + need + 1 > size) return 0;
+    if (escape) {
+      snprintf(out + written, size - written, "\\u%04x", static_cast<unsigned>(c));
+    } else {
+      out[written] = c;
+    }
+    written += need;
+  }
+  out[written] = '\0';
+  return written;
+}
+
+// Out of the line: the field's raw text, from its first byte to its closing
+// quote, back to the owner's words and then bounded again. Only ASCII escapes
+// are honoured; anything else came from somewhere other than this firmware and
+// is dropped rather than guessed at. Decoded straight into out, which is then
+// bounded in place - the text only ever gets shorter - so a page reading a
+// note holds no second copy of it on the loop task's stack.
+inline size_t decodeHistoryNote(const char* raw, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  size_t written = 0;
+  for (const char* p = raw ? raw : ""; *p && *p != '"' && written + 1 < size; ++p) {
+    if (*p != '\\') {
+      out[written++] = *p;
+      continue;
+    }
+    ++p;
+    if (*p == '\0') break;
+    if (*p == 'u') {
+      uint32_t code = 0;
+      bool ok = true;
+      for (uint8_t i = 1; i <= 4; ++i) {
+        const int8_t digit = hexDigitValue(p[i]);
+        if (digit < 0) {
+          ok = false;
+          break;
+        }
+        code = (code << 4) | static_cast<uint32_t>(digit);
+      }
+      if (!ok) break;
+      p += 4;
+      if (code >= 0x20 && code < 0x7F) out[written++] = static_cast<char>(code);
+      else if (code < 0x20) out[written++] = ' ';
+    } else if (*p == 'n' || *p == 'r' || *p == 't') {
+      out[written++] = ' ';
+    } else {
+      out[written++] = *p;
+    }
+  }
+  out[written] = '\0';
+  return boundHistoryNote(out, out, size);
+}
+
+// Whether a note has anything left once bounded: an empty one clears.
+inline bool historyNoteHasText(const char* note) {
+  if (note == nullptr) return false;
+  const size_t length = strlen(note);
+  for (size_t i = 0; i < length;) {
+    const uint8_t c = static_cast<uint8_t>(note[i]);
+    if (c <= ' ' || c == 0x7F) {
+      ++i;
+      continue;
+    }
+    if (utf8SequenceLength(note + i, length - i)) return true;
+    ++i;
+  }
+  return false;
+}
+
+// ---- Amendment lines ----------------------------------------------------------
+
+struct HistoryAmendment {
+  HistoryRecordKind kind = HistoryRecordKind::Unknown;
+  uint16_t segBack = 0;   // Segments before the amendment's own; 0 is its own.
+  uint32_t offset = 0;    // The target line's byte offset in its segment.
+  uint32_t target = 0;    // The target line's checksum.
+  int64_t until = 0;      // Trim: the new end.
+  uint32_t sessionId = 0; // Note: the session it is written on.
+  bool hasText = false;   // Note: false clears the session's note.
+};
+
+// The line before it is sealed. The note is the owner's plain text, bounded
+// here whatever the caller did. Returns the payload length; 0 if refused.
+inline size_t formatHistoryAmendment(const HistoryAmendment& a, const char* note,
+                                     char* out, size_t size) {
+  if (out == nullptr || size == 0 || !historyAmendmentKind(a.kind)) return 0;
+  out[0] = '\0';
+  int length = snprintf(out, size,
+                        "{\"v\":%u,\"record\":\"%s\",\"segBack\":%u,\"offset\":%lu,"
+                        "\"target\":\"%08lX\"",
+                        static_cast<unsigned>(HISTORY_RECORD_VERSION),
+                        historyRecordKindName(a.kind), static_cast<unsigned>(a.segBack),
+                        static_cast<unsigned long>(a.offset),
+                        static_cast<unsigned long>(a.target));
+  if (length < 0 || static_cast<size_t>(length) >= size) return 0;
+  size_t used = static_cast<size_t>(length);
+  if (a.kind == HistoryRecordKind::Trim) {
+    if (a.until <= 0 || a.until > static_cast<int64_t>(UINT32_MAX)) return 0;
+    length = snprintf(out + used, size - used, ",\"until\":%lld",
+                      static_cast<long long>(a.until));
+    if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
+    used += static_cast<size_t>(length);
+  } else if (a.kind == HistoryRecordKind::Note) {
+    if (a.sessionId == 0) return 0;
+    length = snprintf(out + used, size - used, ",\"sessionId\":%lu,\"text\":\"",
+                      static_cast<unsigned long>(a.sessionId));
+    if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
+    used += static_cast<size_t>(length);
+    char bounded[HISTORY_NOTE_MAX_BYTES + 1];
+    if (boundHistoryNote(note, bounded, sizeof(bounded)) > 0) {
+      const size_t encoded = encodeHistoryNote(bounded, out + used, size - used);
+      if (encoded == 0) return 0;
+      used += encoded;
+    }
+    if (used + 2 > size) return 0;
+    out[used++] = '"';
+  }
+  if (used + 2 > size) return 0;
+  out[used++] = '}';
+  out[used] = '\0';
+  return used;
+}
+
+// Every field checked, not just found: a line with a valid checksum can still
+// have been written by hand.
+inline bool parseHistoryAmendment(const char* line, HistoryAmendment& out) {
+  out = HistoryAmendment{};
+  const HistoryRecordKind kind = historyRecordKind(line);
+  if (!historyAmendmentKind(kind)) return false;
+  int64_t segBack = 0, offset = 0;
+  if (!jsonFieldIntFound(line, "segBack", segBack) || segBack < 0 || segBack > 65535) {
+    return false;
+  }
+  if (!jsonFieldIntFound(line, "offset", offset) || offset < 0 || offset > 0x7FFFFFFFLL) {
+    return false;
+  }
+  char target[12];
+  if (!jsonFieldText(line, "target", target, sizeof(target)) || strlen(target) != 8 ||
+      !parseHex8(target, out.target)) {
+    return false;
+  }
+  out.kind = kind;
+  out.segBack = static_cast<uint16_t>(segBack);
+  out.offset = static_cast<uint32_t>(offset);
+  if (kind == HistoryRecordKind::Trim) {
+    if (!jsonFieldIntFound(line, "until", out.until) || out.until <= 0 ||
+        out.until > static_cast<int64_t>(UINT32_MAX)) {
+      return false;
+    }
+  } else if (kind == HistoryRecordKind::Note) {
+    int64_t session = 0;
+    if (!jsonFieldIntFound(line, "sessionId", session) || session <= 0 ||
+        session > static_cast<int64_t>(UINT32_MAX)) {
+      return false;
+    }
+    out.sessionId = static_cast<uint32_t>(session);
+    char first[2];
+    if (!jsonFieldText(line, "text", first, sizeof(first))) return false;
+    out.hasText = first[0] != '\0';
+  }
+  return true;
+}
+
+// A note line's text, back to the owner's words.
+inline size_t historyNoteText(const char* line, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  out[0] = '\0';
+  if (historyRecordKind(line) != HistoryRecordKind::Note) return 0;
+  const char* value = jsonFieldValue(line, "text");
+  if (value == nullptr || *value != '"') return 0;
+  return decodeHistoryNote(value + 1, out, size);
+}
+
+// Whether the line at the place an amendment names is the one it was written
+// about: the same checksum, the right kind of record, and for a trim an end
+// that really is earlier. Asked when an amendment is written and when one is
+// imported; a fold asks the checksum again as it passes, which is all a place
+// that has not moved needs.
+inline bool amendmentTargetMatches(const HistoryAmendment& a, const char* line,
+                                   size_t length) {
+  if (!historyLineValid(line, length)) return false;
+  uint32_t crc = 0;
+  if (!historyLineCrc(line, length, crc) || crc != a.target) return false;
+  const HistoryRecordKind kind = historyRecordKind(line);
+  switch (a.kind) {
+    case HistoryRecordKind::Exclude:
+    case HistoryRecordKind::Restore:
+      return kind == HistoryRecordKind::Activity;
+    case HistoryRecordKind::Trim:
+      return kind == HistoryRecordKind::Activity &&
+             trimAllowed(jsonFieldInt(line, "start"), jsonFieldInt(line, "end"), a.until);
+    case HistoryRecordKind::Note:
+      return kind == HistoryRecordKind::Session &&
+             jsonFieldInt(line, "sessionId") == static_cast<int64_t>(a.sessionId);
+    default:
+      return false;
+  }
+}
+
+// ---- What the amendments add up to --------------------------------------------
+//
+// Held in RAM rather than worked out per figure: the amendment comes after its
+// target, so a fold reading forwards has to know about it before it reaches
+// the target. Built in one pass and kept, so a figure still costs one read of
+// the store. Sized by what the owner has amended - nothing at all for a store
+// with no amendments - and grown on the heap, because a sum that quietly
+// ignored the amendment that would not fit is the one failure here that
+// nobody would see.
+
+constexpr uint8_t AMEND_EXCLUDED = 0x01;
+constexpr uint8_t AMEND_TRIMMED = 0x02;
+
+struct AmendmentEffect {
+  uint32_t offset = 0;
+  uint32_t target = 0;
+  uint32_t until = 0;
+  uint16_t segment = 0;
+  uint8_t flags = 0;
+};
+
+template <typename T>
+class HeapRun {
+ public:
+  HeapRun() = default;
+  HeapRun(const HeapRun&) = delete;
+  HeapRun& operator=(const HeapRun&) = delete;
+  ~HeapRun() { free(items_); }
+
+  uint16_t count() const { return count_; }
+  T& operator[](uint16_t i) { return items_[i]; }
+  const T& operator[](uint16_t i) const { return items_[i]; }
+
+  // Releases the memory too: an owner who restores everything gets it back.
+  void release() {
+    free(items_);
+    items_ = nullptr;
+    count_ = capacity_ = 0;
+  }
+
+  bool insertAt(uint16_t at, const T& value, uint16_t limit) {
+    if (count_ >= capacity_) {
+      if (capacity_ >= limit) return false;
+      uint32_t grown = capacity_ ? capacity_ * 2u : 8u;
+      if (grown > limit) grown = limit;
+      T* next = static_cast<T*>(realloc(items_, grown * sizeof(T)));
+      if (next == nullptr) return false;
+      items_ = next;
+      capacity_ = static_cast<uint16_t>(grown);
+    }
+    memmove(items_ + at + 1, items_ + at, (count_ - at) * sizeof(T));
+    items_[at] = value;
+    ++count_;
+    return true;
+  }
+
+  void eraseAt(uint16_t at) {
+    memmove(items_ + at, items_ + at + 1, (count_ - at - 1) * sizeof(T));
+    --count_;
+    if (count_ == 0) release();
+  }
+
+ private:
+  T* items_ = nullptr;
+  uint16_t count_ = 0;
+  uint16_t capacity_ = 0;
+};
+
+// The amended timers, sorted by place. Keyed on the checksum as well as the
+// place, so a line that is not the one an amendment named is never folded by
+// it.
+class AmendmentEffects {
+ public:
+  // Far past anything an owner would correct by hand - one a day for a decade
+  // - and 64 KB at the most.
+  static constexpr uint16_t LIMIT = 4096;
+
+  uint16_t count() const { return items_.count(); }
+  const AmendmentEffect& at(uint16_t i) const { return items_[i]; }
+  bool incomplete() const { return incomplete_; }
+  void clear() {
+    items_.release();
+    incomplete_ = false;
+  }
+
+  const AmendmentEffect* find(uint16_t segment, uint32_t offset, uint32_t target) const {
+    const uint16_t i = lowerBound(segment, offset, target);
+    if (i < items_.count() && same(items_[i], segment, offset, target)) return &items_[i];
+    return nullptr;
+  }
+
+  // In store order, so the newest amendment of a timer is the one that holds.
+  void apply(HistoryRecordKind kind, uint16_t segment, uint32_t offset, uint32_t target,
+             int64_t until) {
+    const uint16_t i = lowerBound(segment, offset, target);
+    const bool found = i < items_.count() && same(items_[i], segment, offset, target);
+    if (kind == HistoryRecordKind::Restore) {
+      if (found) items_.eraseAt(i);
+      return;
+    }
+    AmendmentEffect effect;
+    if (found) effect = items_[i];
+    effect.segment = segment;
+    effect.offset = offset;
+    effect.target = target;
+    if (kind == HistoryRecordKind::Exclude) {
+      effect.flags |= AMEND_EXCLUDED;
+    } else if (kind == HistoryRecordKind::Trim) {
+      effect.flags |= AMEND_TRIMMED;
+      effect.until = static_cast<uint32_t>(until);
+    } else {
+      return;
+    }
+    if (found) {
+      items_[i] = effect;
+    } else if (!items_.insertAt(i, effect, LIMIT)) {
+      incomplete_ = true;
+    }
+  }
+
+  // Targets in segments that are gone. Their amendments stay on disk until
+  // their own segment goes, naming nothing.
+  void dropBefore(uint16_t oldest) {
+    while (items_.count() && items_[0].segment < oldest) items_.eraseAt(0);
+  }
+
+ private:
+  static bool less(const AmendmentEffect& e, uint16_t segment, uint32_t offset,
+                   uint32_t target) {
+    if (e.segment != segment) return e.segment < segment;
+    if (e.offset != offset) return e.offset < offset;
+    return e.target < target;
+  }
+  static bool same(const AmendmentEffect& e, uint16_t segment, uint32_t offset,
+                   uint32_t target) {
+    return e.segment == segment && e.offset == offset && e.target == target;
+  }
+  uint16_t lowerBound(uint16_t segment, uint32_t offset, uint32_t target) const {
+    uint16_t low = 0, high = items_.count();
+    while (low < high) {
+      const uint16_t mid = static_cast<uint16_t>((low + high) / 2);
+      if (less(items_[mid], segment, offset, target)) low = static_cast<uint16_t>(mid + 1);
+      else high = mid;
+    }
+    return low;
+  }
+
+  HeapRun<AmendmentEffect> items_;
+  bool incomplete_ = false;
+};
+
+// Where each session's newest note line sits. The text stays on flash and is
+// read by place when a file asks for it, so a thousand notes cost twelve
+// bytes each here rather than their words.
+struct SessionNoteRef {
+  uint32_t sessionId = 0;
+  uint32_t offset = 0;         // The note line's own place.
+  uint16_t segment = 0;
+  uint16_t targetSegment = 0;  // Where the session record it names sits.
+};
+
+class SessionNotes {
+ public:
+  static constexpr uint16_t LIMIT = 8192;
+
+  uint16_t count() const { return items_.count(); }
+  bool incomplete() const { return incomplete_; }
+  void clear() {
+    items_.release();
+    incomplete_ = false;
+  }
+
+  const SessionNoteRef* find(uint32_t sessionId) const {
+    const uint16_t i = lowerBound(sessionId);
+    if (i < items_.count() && items_[i].sessionId == sessionId) return &items_[i];
+    return nullptr;
+  }
+
+  void set(const SessionNoteRef& note, bool hasText) {
+    const uint16_t i = lowerBound(note.sessionId);
+    const bool found = i < items_.count() && items_[i].sessionId == note.sessionId;
+    if (!hasText) {
+      if (found) items_.eraseAt(i);
+      return;
+    }
+    if (found) items_[i] = note;
+    else if (!items_.insertAt(i, note, LIMIT)) incomplete_ = true;
+  }
+
+  void dropBefore(uint16_t oldest) {
+    for (uint16_t i = 0; i < items_.count();) {
+      if (items_[i].segment < oldest || items_[i].targetSegment < oldest) items_.eraseAt(i);
+      else ++i;
+    }
+  }
+
+ private:
+  uint16_t lowerBound(uint32_t sessionId) const {
+    uint16_t low = 0, high = items_.count();
+    while (low < high) {
+      const uint16_t mid = static_cast<uint16_t>((low + high) / 2);
+      if (items_[mid].sessionId < sessionId) low = static_cast<uint16_t>(mid + 1);
+      else high = mid;
+    }
+    return low;
+  }
+
+  HeapRun<SessionNoteRef> items_;
+  bool incomplete_ = false;
+};
+
+struct AmendmentIndex {
+  AmendmentEffects effects;
+  SessionNotes notes;
+  // Amendments naming a place before the oldest segment the store still has.
+  uint32_t orphaned = 0;
+  void clear() {
+    effects.clear();
+    notes.clear();
+    orphaned = 0;
+  }
+  void dropBefore(uint16_t oldest) {
+    effects.dropBefore(oldest);
+    notes.dropBefore(oldest);
+  }
+  bool incomplete() const { return effects.incomplete() || notes.incomplete(); }
+};
+
+// One line into the index. segment and offset are the amendment line's own
+// place; oldest is the lowest segment the store still holds. Returns true if
+// the line was an amendment that names a place the store still has.
+inline bool applyAmendmentLine(AmendmentIndex& index, const char* line, uint16_t segment,
+                               uint32_t offset, uint16_t oldest) {
+  HistoryAmendment a;
+  if (!parseHistoryAmendment(line, a)) return false;
+  if (a.segBack > segment) {
+    ++index.orphaned;
+    return false;
+  }
+  const uint16_t targetSegment = static_cast<uint16_t>(segment - a.segBack);
+  // A target comes before the amendment written about it, always.
+  if (a.segBack == 0 && a.offset >= offset) return false;
+  if (targetSegment < oldest) {
+    ++index.orphaned;
+    return false;
+  }
+  if (a.kind == HistoryRecordKind::Note) {
+    SessionNoteRef note;
+    note.sessionId = a.sessionId;
+    note.segment = segment;
+    note.offset = offset;
+    note.targetSegment = targetSegment;
+    index.notes.set(note, a.hasText);
+  } else {
+    index.effects.apply(a.kind, targetSegment, a.offset, a.target, a.until);
+  }
+  return true;
+}
+
+// walk(visit) hands visit(line, text, length, segment, offset) every valid
+// line, oldest first; line is whatever the caller reads lines as, passed
+// through untouched.
+template <typename Walk>
+inline void buildAmendmentIndex(Walk&& walk, AmendmentIndex& index) {
+  index.clear();
+  bool first = true;
+  uint16_t oldest = 0;
+  walk([&](const auto&, const char* text, size_t, uint16_t segment, uint32_t offset) {
+    if (first) {
+      oldest = segment;
+      first = false;
+    }
+    applyAmendmentLine(index, text, segment, offset, oldest);
+    return true;
+  });
+}
+
+// A timer or a session as every figure should see it.
+struct FoldedRecord {
+  HistoryRecordKind kind = HistoryRecordKind::Activity;
+  uint16_t segment = 0;
+  uint32_t offset = 0;
+  int64_t start = 0;
+  int64_t end = 0;          // Amended.
+  uint32_t duration = 0;    // Amended: tracked seconds for a timer, wall for a session.
+  bool trimmed = false;
+};
+
+inline uint32_t recordSeconds(int64_t value) {
+  return value <= 0 ? 0u
+         : value > static_cast<int64_t>(UINT32_MAX) ? UINT32_MAX
+                                                    : static_cast<uint32_t>(value);
+}
+
+// The record a figure folds, or false for one that is in no figure: an
+// excluded timer, an amendment, a kind this firmware does not know.
+inline bool foldHistoryLine(const char* text, size_t length, uint16_t segment,
+                            uint32_t offset, const AmendmentIndex& index,
+                            FoldedRecord& out) {
+  out = FoldedRecord{};
+  out.kind = historyRecordKind(text);
+  if (out.kind != HistoryRecordKind::Activity && out.kind != HistoryRecordKind::Session) {
+    return false;
+  }
+  out.segment = segment;
+  out.offset = offset;
+  out.start = jsonFieldInt(text, "start");
+  out.end = jsonFieldInt(text, "end");
+  out.duration = recordSeconds(jsonFieldInt(text, "duration"));
+  if (out.kind != HistoryRecordKind::Activity || index.effects.count() == 0) return true;
+  uint32_t crc = 0;
+  if (!historyLineCrc(text, length, crc)) return true;
+  const AmendmentEffect* effect = index.effects.find(segment, offset, crc);
+  if (effect == nullptr) return true;
+  if (effect->flags & AMEND_EXCLUDED) return false;
+  if ((effect->flags & AMEND_TRIMMED) && trimAllowed(out.start, out.end, effect->until)) {
+    out.duration = trimmedSeconds(out.end, out.duration, effect->until);
+    out.end = effect->until;
+    out.trimmed = true;
+  }
+  return true;
+}
+
+// Every record a figure should see, oldest first, with fn(line, folded). The
+// walk is the same as buildAmendmentIndex's.
+template <typename Walk, typename Fn>
+inline void forEachFoldedRecord(Walk&& walk, const AmendmentIndex& index, Fn&& fn) {
+  walk([&](const auto& line, const char* text, size_t length, uint16_t segment,
+           uint32_t offset) -> bool {
+    FoldedRecord record;
+    if (!foldHistoryLine(text, length, segment, offset, index, record)) return true;
+    return fn(line, record);
+  });
+}
+
+// ---- Export and import keep every place -------------------------------------
+//
+// The JSON export is the store's own lines in order. Between them it says
+// where the next line sat - {"seg":S,"offset":O} - wherever that cannot be
+// worked out from the line before: the first line, the first of each segment,
+// and after a gap where a damaged line was skipped. A marker has no checksum
+// and is not a record; firmware from before version 5 refuses it as it would
+// any line without one, and writes nothing for it.
+//
+// The importer follows the markers: a new source segment starts a new import
+// segment the same distance on, and a gap is filled with a blank line of the
+// same length. Every line lands at the offset it had, so every amendment's
+// place still names its target with nothing rewritten.
+
+struct ExportCursor {
+  bool started = false;
+  uint16_t segment = 0;
+  uint32_t next = 0;
+  bool needsMarker(uint16_t lineSegment, uint32_t lineOffset) const {
+    return !started || lineSegment != segment || lineOffset != next;
+  }
+  // Lines are written with println, so each takes two bytes past its text.
+  void passed(uint16_t lineSegment, uint32_t lineOffset, size_t length) {
+    started = true;
+    segment = lineSegment;
+    next = lineOffset + static_cast<uint32_t>(length) + 2u;
+  }
+};
+
+inline size_t historyMarkerText(uint16_t segment, uint32_t offset, char* out, size_t size) {
+  if (out == nullptr || size == 0) return 0;
+  const int length = snprintf(out, size, "{\"seg\":%u,\"offset\":%lu}",
+                              static_cast<unsigned>(segment),
+                              static_cast<unsigned long>(offset));
+  return length < 0 || static_cast<size_t>(length) >= size ? 0
+                                                            : static_cast<size_t>(length);
+}
+
+// Exactly the shape historyMarkerText writes, and nothing else.
+inline bool parseHistoryMarker(const char* object, size_t length, uint16_t& segment,
+                               uint32_t& offset) {
+  if (object == nullptr || length < 20 || length > 40) return false;
+  unsigned long s = 0, o = 0;
+  int used = 0;
+  char copy[41];
+  memcpy(copy, object, length);
+  copy[length] = '\0';
+  if (sscanf(copy, "{\"seg\":%lu,\"offset\":%lu}%n", &s, &o, &used) != 2 ||
+      static_cast<size_t>(used) != length || s == 0 || s > 65535UL ||
+      o > 0x7FFFFFFFUL) {
+    return false;
+  }
+  char check[41];
+  if (historyMarkerText(static_cast<uint16_t>(s), static_cast<uint32_t>(o), check,
+                        sizeof(check)) != length ||
+      memcmp(check, copy, length) != 0) {
+    return false;
+  }
+  segment = static_cast<uint16_t>(s);
+  offset = static_cast<uint32_t>(o);
+  return true;
+}
+
+// Where the importer writes. A step is carried out in order: seal the open
+// segment and open sealTo (if not 0), then write pad bytes of filler.
+struct ImportPlacement {
+  struct Step {
+    uint16_t sealTo = 0;
+    uint32_t pad = 0;
+    bool full = false;
+  };
+
+  uint16_t index = 1;        // The import segment open now.
+  uint32_t bytes = 0;        // Bytes already in it.
+  bool positioned = false;   // The file has said where its lines sat.
+  uint16_t source = 0;       // The source segment that index stands for.
+  uint32_t lost = 0;         // Markers that could not be followed.
+
+  // A marker can only move forwards, by a bounded amount. Anything else is a
+  // file that was edited, and is not followed: the amendments after it then
+  // fail their check and are refused, which is the safe way to be wrong.
+  Step atMarker(uint16_t segment, uint32_t offset, uint32_t segmentBytes,
+                uint16_t maxIndex, uint8_t maxJump) {
+    Step step;
+    if (offset > 2u * segmentBytes) {
+      ++lost;
+      return step;
+    }
+    if (!positioned) {
+      positioned = true;
+      if (bytes > 0) {
+        if (index >= maxIndex) {
+          step.full = true;
+          return step;
+        }
+        step.sealTo = static_cast<uint16_t>(index + 1);
+        index = step.sealTo;
+        bytes = 0;
+      }
+      source = segment;
+      step.pad = offset;
+      bytes = offset;
+      return step;
+    }
+    if (segment > source) {
+      const uint32_t jump = static_cast<uint32_t>(segment - source);
+      const uint32_t to = index + (jump <= maxJump ? jump : 1u);
+      if (jump > maxJump) ++lost;
+      if (to > maxIndex) {
+        step.full = true;
+        return step;
+      }
+      step.sealTo = static_cast<uint16_t>(to);
+      index = step.sealTo;
+      source = segment;
+      step.pad = offset;
+      bytes = offset;
+      return step;
+    }
+    if (segment == source && offset >= bytes) {
+      step.pad = offset - bytes;
+      bytes = offset;
+      return step;
+    }
+    ++lost;
+    return step;
+  }
+
+  // Before a line. A file with no markers - every export before version 5 -
+  // is sealed by size exactly as the cube's own rotation seals. A marked file
+  // that runs on far past any real segment is sealed too, and its places
+  // given up.
+  Step beforeLine(uint32_t segmentBytes, uint16_t maxIndex) {
+    Step step;
+    const bool due = positioned ? bytes >= 2u * segmentBytes : bytes >= segmentBytes;
+    if (!due) return step;
+    if (index >= maxIndex) {
+      step.full = true;
+      return step;
+    }
+    if (positioned) {
+      ++lost;
+      ++source;
+    }
+    step.sealTo = static_cast<uint16_t>(index + 1);
+    index = step.sealTo;
+    bytes = 0;
+    return step;
+  }
+
+  void wrote(uint32_t count) { bytes += count; }
+};
+
+// A blank line of exactly `bytes`, for the place a refused or damaged line
+// held. Spaces and a line ending: every reader trims it to nothing and skips
+// it, and repair() does not count it as damage.
+constexpr char historyFillerChar(uint32_t bytes, uint32_t i) {
+  return bytes == 1 ? '\n' : i + 2 < bytes ? ' ' : i + 1 < bytes ? '\r' : '\n';
+}
+
+// repair() keeps every later line where it was. A damaged line is replaced by
+// filler of its own length - but only once a good line turns up after it. A
+// run of damage at the very end, a torn last append, is simply dropped: no
+// line follows it, so nothing moves.
+struct RepairPadding {
+  uint32_t pending = 0;
+  void damaged(uint32_t rawBytes) { pending += rawBytes; }
+  uint32_t beforeGoodLine() {
+    const uint32_t bytes = pending;
+    pending = 0;
+    return bytes;
+  }
+};
+
+// ---- The three things that write or carry amendments ----------------------
+//
+// Templates over the file operations, so the host tests drive the same code
+// the cube runs against an in-memory store rather than a copy of it.
+
+// An amendment ready to append: checked against the line at its target's
+// place, and addressed from the segment it is about to be written into.
+// Returns the payload length, unsealed; 0 if the target is not what the
+// caller thought it was or the change is not allowed (a later end, a session
+// excluded, a timer noted).
+inline size_t prepareHistoryAmendment(HistoryAmendment a, const char* note,
+                                      const char* targetLine, size_t targetLength,
+                                      uint16_t ownSegment, uint16_t targetSegment,
+                                      char* out, size_t size) {
+  if (targetSegment == 0 || targetSegment > ownSegment) return 0;
+  a.segBack = static_cast<uint16_t>(ownSegment - targetSegment);
+  if (a.kind == HistoryRecordKind::Note) a.hasText = historyNoteHasText(note);
+  if (!amendmentTargetMatches(a, targetLine, targetLength)) return 0;
+  return formatHistoryAmendment(a, note, out, size);
+}
+
+// The JSON export's objects in order: emit(text, length, isMarker). walk is as
+// for buildAmendmentIndex. emit returns false to stop.
+template <typename Walk, typename Emit>
+inline void exportHistoryObjects(Walk&& walk, Emit&& emit) {
+  ExportCursor cursor;
+  walk([&](const auto&, const char* text, size_t length, uint16_t segment,
+           uint32_t offset) -> bool {
+    if (cursor.needsMarker(segment, offset)) {
+      char marker[40];
+      const size_t markerLength = historyMarkerText(segment, offset, marker, sizeof(marker));
+      if (markerLength && !emit(marker, markerLength, true)) return false;
+    }
+    cursor.passed(segment, offset, length);
+    return emit(text, length, false);
+  });
+}
+
+struct ImportCounts {
+  uint32_t accepted = 0;
+  // Failed its checksum, or was not a record at all.
+  uint32_t rejected = 0;
+  // An amendment whose target is not in the file, or not where it says.
+  uint32_t unmatched = 0;
+  bool full = false;
+};
+
+// One object of an import. ops provides:
+//   bool seal(uint16_t index)   close the open segment and open this one
+//   bool pad(uint32_t bytes)    write that many bytes of filler
+//   bool room()                 whether the store is inside its budget
+//   bool write(text, length)    println the line
+//   bool readAt(uint16_t index, uint32_t offset, char* out, size_t size,
+//               size_t& length) the trimmed line at a place already written
+// Any false from seal, pad or write ends the import as full.
+template <typename Ops>
+inline void importHistoryObject(ImportPlacement& place, ImportCounts& counts,
+                                const char* object, size_t length,
+                                uint32_t segmentBytes, uint16_t maxIndex,
+                                uint8_t maxJump, Ops& ops) {
+  // Every byte the import writes is measured against the budget, filler
+  // included: a file of markers, or a long run of refused lines, would
+  // otherwise pad the partition to the last block, past the point where the
+  // cube can record or trim at all.
+  auto carryOut = [&](const ImportPlacement::Step& step) {
+    if (step.full || ((step.sealTo || step.pad) && !ops.room())) {
+      counts.full = true;
+      return false;
+    }
+    if (step.sealTo && !ops.seal(step.sealTo)) {
+      counts.full = true;
+      return false;
+    }
+    if (step.pad && !ops.pad(step.pad)) {
+      counts.full = true;
+      return false;
+    }
+    return true;
+  };
+  // A refused line still held a place in the file it came from, and later
+  // lines in its segment are addressed past it.
+  auto holdPlace = [&]() {
+    if (counts.full) return;
+    const uint32_t bytes = static_cast<uint32_t>(length) + 2u;
+    if (!ops.room() || !ops.pad(bytes)) {
+      counts.full = true;
+      return;
+    }
+    place.wrote(bytes);
+  };
+
+  uint16_t markerSegment = 0;
+  uint32_t markerOffset = 0;
+  if (parseHistoryMarker(object, length, markerSegment, markerOffset)) {
+    if (counts.full) return;
+    carryOut(place.atMarker(markerSegment, markerOffset, segmentBytes, maxIndex, maxJump));
+    return;
+  }
+  // The exported checksum is the only thing standing between the store and
+  // whatever a spreadsheet did on the way round, so it is checked before
+  // anything reaches the filesystem.
+  if (!historyLineValid(object, length)) {
+    ++counts.rejected;
+    if (place.positioned) holdPlace();
+    return;
+  }
+  if (counts.full) return;
+  if (!carryOut(place.beforeLine(segmentBytes, maxIndex))) return;
+  // Measured against the store's budget and refused rather than trimmed:
+  // trimming here would delete the beginning of the history being restored.
+  if (!ops.room()) {
+    counts.full = true;
+    return;
+  }
+  if (historyAmendmentKind(historyRecordKind(object))) {
+    HistoryAmendment a;
+    bool matched = parseHistoryAmendment(object, a) && a.segBack < place.index &&
+                   (a.segBack > 0 || a.offset < place.bytes);
+    if (matched) {
+      char target[512];
+      size_t targetLength = 0;
+      matched = ops.readAt(static_cast<uint16_t>(place.index - a.segBack), a.offset,
+                           target, sizeof(target), targetLength) &&
+                amendmentTargetMatches(a, target, targetLength);
+    }
+    if (!matched) {
+      ++counts.unmatched;
+      holdPlace();
+      return;
+    }
+  }
+  if (!ops.write(object, length)) {
+    counts.full = true;
+    return;
+  }
+  place.wrote(static_cast<uint32_t>(length) + 2u);
+  ++counts.accepted;
+}
+
 // One row of the per-day, per-activity summary export: what an accountant
 // pivots on, already pivoted. Keyed by day, side AND name, so renaming side 2
 // from "Client A" to "Client B" leaves A's hours under A (D10).
@@ -3125,6 +5065,22 @@ struct DaySummaryRow {
   uint16_t timers = 0;
   uint16_t unconfirmed = 0;
   uint16_t order = 0;  // First seen, so names on one side keep their order.
+  // The sessions with a note that gave this row work, by id: the text stays on
+  // flash until the row is written. A row with more than NOTES of them says so
+  // rather than dropping the rest silently.
+  static constexpr uint8_t NOTES = 4;
+  uint32_t noteSessions[NOTES] = {};
+  uint8_t noteCount = 0;
+  bool moreNotes = false;
+
+  void addNoteSession(uint32_t sessionId) {
+    if (sessionId == 0) return;
+    for (uint8_t i = 0; i < noteCount; ++i) {
+      if (noteSessions[i] == sessionId) return;
+    }
+    if (noteCount < NOTES) noteSessions[noteCount++] = sessionId;
+    else moreNotes = true;
+  }
 };
 
 // The table holds only a few days of rows. Records arrive nearly in day order
@@ -3173,10 +5129,11 @@ struct DaySummaryTable {
 
   // True when this started a row for a day already written out: the day will
   // appear twice in what was emitted.
+  // noteSession is the timer's session if that session has a note, else 0.
   template <typename Emit>
   bool add(int32_t day, uint8_t side, const char* name, uint32_t seconds,
            bool pomodoroCompleted, bool extension, bool unconfirmed,
-           Emit&& emit) {
+           uint32_t noteSession, Emit&& emit) {
     DaySummaryRow* row = nullptr;
     bool late = false;
     for (uint8_t i = 0; i < count; ++i) {
@@ -3207,6 +5164,7 @@ struct DaySummaryTable {
     if (pomodoroCompleted) ++row->pomodoros;
     if (extension) ++row->extensions;
     if (unconfirmed) ++row->unconfirmed;
+    row->addNoteSession(noteSession);
     ++row->timers;
     return late;
   }
@@ -3241,6 +5199,79 @@ struct DaySummaryTable {
 };
 
 // One timer's seconds on one local day, as the summary is fed them.
+// The daily summary's date range (A12): an invoice is a month, so the file can
+// be the month and nothing else. Days are civil day numbers, local, as the
+// summary's own rows are, and both ends are included.
+struct DayRange {
+  int32_t first = INT32_MIN;
+  int32_t last = INT32_MAX;
+  constexpr bool contains(int32_t day) const { return day >= first && day <= last; }
+  constexpr bool bounded() const { return first != INT32_MIN || last != INT32_MAX; }
+};
+
+enum class SummaryPeriod : uint8_t { All, ThisMonth, LastMonth, Custom };
+
+// YYYY-MM-DD, as an <input type="date"> sends it, and nothing looser: a date
+// that does not exist (31 April) is refused rather than rolled into May.
+inline bool parseIsoDay(const char* text, int32_t& day) {
+  if (text == nullptr || strlen(text) != 10 || text[4] != '-' || text[7] != '-') {
+    return false;
+  }
+  int32_t parts[3] = {0, 0, 0};
+  const uint8_t starts[3] = {0, 5, 8};
+  const uint8_t lengths[3] = {4, 2, 2};
+  for (uint8_t p = 0; p < 3; ++p) {
+    for (uint8_t i = 0; i < lengths[p]; ++i) {
+      const char c = text[starts[p] + i];
+      if (c < '0' || c > '9') return false;
+      parts[p] = parts[p] * 10 + (c - '0');
+    }
+  }
+  const int32_t year = parts[0], month = parts[1], dom = parts[2];
+  if (year < 1970 || month < 1 || month > 12 || dom < 1) return false;
+  const int32_t nextMonth = month == 12 ? civilDayNumber(year + 1, 1, 1)
+                                        : civilDayNumber(year, month + 1, 1);
+  const int32_t length = nextMonth - civilDayNumber(year, month, 1);
+  if (dom > length) return false;
+  day = civilDayNumber(year, month, dom);
+  return true;
+}
+
+// The range a period names, from today's local year and month (month 1-12).
+// Custom takes from and to as YYYY-MM-DD; either may be empty for an open
+// end. False for a custom range that does not parse or runs backwards, which
+// the page reports rather than exporting something the owner did not ask for.
+inline bool summaryRange(SummaryPeriod period, int32_t year, int32_t month,
+                         const char* from, const char* to, DayRange& out) {
+  out = DayRange{};
+  switch (period) {
+    case SummaryPeriod::All:
+      return true;
+    case SummaryPeriod::ThisMonth:
+    case SummaryPeriod::LastMonth: {
+      if (period == SummaryPeriod::LastMonth) {
+        month -= 1;
+        if (month == 0) {
+          month = 12;
+          year -= 1;
+        }
+      }
+      out.first = civilDayNumber(year, month, 1);
+      out.last = (month == 12 ? civilDayNumber(year + 1, 1, 1)
+                              : civilDayNumber(year, month + 1, 1)) - 1;
+      return true;
+    }
+    case SummaryPeriod::Custom: {
+      const bool hasFrom = from != nullptr && from[0] != '\0';
+      const bool hasTo = to != nullptr && to[0] != '\0';
+      if (hasFrom && !parseIsoDay(from, out.first)) return false;
+      if (hasTo && !parseIsoDay(to, out.last)) return false;
+      return out.first <= out.last;
+    }
+  }
+  return false;
+}
+
 struct DaySummaryShare {
   int32_t day;
   uint8_t side;
@@ -3249,6 +5280,7 @@ struct DaySummaryShare {
   bool pomodoroCompleted;
   bool extension;
   bool unconfirmed;
+  uint32_t noteSession;  // The timer's session, if it has a note; else 0.
 };
 
 // How many late days one export can hold back. A late day comes from a timer
@@ -3312,7 +5344,7 @@ inline uint8_t buildDaySummary(DaySummaryWork<N, H>& work, Replay&& replay,
   int32_t newestDay = INT32_MIN;
   replay([&](const DaySummaryShare& s) {
     if (work.table.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
-                       s.extension, s.unconfirmed, discard)) {
+                       s.extension, s.unconfirmed, s.noteSession, discard)) {
       work.noteLate(s.day);
     }
     if (s.day > newestDay) newestDay = s.day;
@@ -3329,7 +5361,7 @@ inline uint8_t buildDaySummary(DaySummaryWork<N, H>& work, Replay&& replay,
         return;
       }
       work.held.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
-                    s.extension, s.unconfirmed, discard);
+                    s.extension, s.unconfirmed, s.noteSession, discard);
     });
     ++passes;
   }
@@ -3344,7 +5376,7 @@ inline uint8_t buildDaySummary(DaySummaryWork<N, H>& work, Replay&& replay,
     if (s.day > newestDay) newestDay = s.day;
     if (!work.isLate(s.day)) {
       work.table.add(s.day, s.side, s.name, s.seconds, s.pomodoroCompleted,
-                     s.extension, s.unconfirmed, merged);
+                     s.extension, s.unconfirmed, s.noteSession, merged);
     }
     work.table.flushBefore(newestDay - 1, merged);
   });
@@ -3388,6 +5420,55 @@ inline uint8_t seriesSlot(SeriesKey* keys, uint8_t capacity, uint8_t& count,
     }
   }
   return SERIES_NONE;
+}
+
+// The printable week (A16): seven local days across, one column per side and
+// name, filled from the daily summary's rows so it reads the same amended
+// history the summary CSV does. A row outside the week is ignored, and a day
+// the summary repeats (a late record past its limits) simply adds again, as
+// the CSV's figures do. Names past the column limit fold into their side's
+// first column, as the charts fold them, and only work with no column at all
+// is counted aside.
+struct WeekGrid {
+  static const uint8_t DAYS = 7;
+  static const uint8_t MAX_SERIES = 8;
+  int32_t firstDay = 0;  // Civil day number of the week's first day.
+  SeriesKey series[MAX_SERIES];
+  uint8_t seriesCount = 0;
+  uint32_t seconds[DAYS][MAX_SERIES] = {};
+  uint16_t pomodoros[DAYS] = {};
+  uint32_t unplacedSeconds = 0;
+};
+
+inline void weekGridAdd(WeekGrid& grid, int32_t day, uint8_t side,
+                        const char* name, uint32_t seconds, uint16_t pomodoros) {
+  const int32_t index = day - grid.firstDay;
+  if (index < 0 || index >= WeekGrid::DAYS) return;
+  grid.pomodoros[index] = static_cast<uint16_t>(grid.pomodoros[index] + pomodoros);
+  const uint8_t slot = seriesSlot(grid.series, WeekGrid::MAX_SERIES,
+                                  grid.seriesCount, side, name);
+  if (slot == SERIES_NONE) {
+    grid.unplacedSeconds += seconds;
+    return;
+  }
+  grid.seconds[index][slot] += seconds;
+}
+
+// Side order, and within a side the order the names first appeared, as the
+// history chart orders its series.
+inline void weekGridSort(WeekGrid& grid) {
+  for (uint8_t i = 1; i < grid.seriesCount; ++i) {
+    for (uint8_t j = i; j > 0 && grid.series[j - 1].side > grid.series[j].side; --j) {
+      const SeriesKey key = grid.series[j];
+      grid.series[j] = grid.series[j - 1];
+      grid.series[j - 1] = key;
+      for (uint8_t d = 0; d < WeekGrid::DAYS; ++d) {
+        const uint32_t value = grid.seconds[d][j];
+        grid.seconds[d][j] = grid.seconds[d][j - 1];
+        grid.seconds[d][j - 1] = value;
+      }
+    }
+  }
 }
 
 // Item 12: once the store has trimmed, the menu says how far back history now
@@ -3809,17 +5890,75 @@ constexpr int64_t backfilledStart(int64_t stored, int64_t nowEpoch, uint32_t now
 // ---------------------------------------------------------------------------
 // Which network an attempt is on
 // ---------------------------------------------------------------------------
-// Every attempt tries the first network and then the second, rather than one
-// per attempt: alternating meant a hybrid worker arriving at the office waited
-// for the attempt that happened to be the office's turn - thirty minutes in
-// back-off. The first network gets the first stage, or less if it has already
-// given a verdict (not found, password refused).
+// Every attempt tries every saved network in turn, rather than one per attempt:
+// alternating meant a hybrid worker arriving at the office waited for the
+// attempt that happened to be the office's turn - thirty minutes in back-off.
+// Each network gets a stage of up to fifteen seconds, or less once it has given
+// a verdict (not found, password refused), so four networks cost a minute at
+// most and a cube at a desk none of them reaches learns so in a few seconds each.
 constexpr uint32_t STATION_STAGE_MS = 15000UL;
 
-// 1 for the first network, 2 for the second.
-constexpr uint8_t stationCandidate(uint32_t sinceAttempt, bool hasSecond,
-                                   bool firstRefused) {
-  return (hasSecond && (firstRefused || sinceAttempt >= STATION_STAGE_MS)) ? 2 : 1;
+// A verdict that arrives this soon after a stage began is the network before
+// it being let go, not this one answering: a scan of every channel takes
+// longer than this before the driver can say "not found".
+constexpr uint32_t STATION_VERDICT_SETTLE_MS = 1000UL;
+
+constexpr bool stationVerdictCounts(uint32_t sinceStage) {
+  return sinceStage >= STATION_VERDICT_SETTLE_MS;
+}
+
+// Whether the network being tried has had its turn.
+constexpr bool stationStageOver(uint32_t sinceStage, bool refused) {
+  return sinceStage >= STATION_STAGE_MS ||
+         (refused && stationVerdictCounts(sinceStage));
+}
+
+// The saved networks in the order an attempt tries them: the one last joined
+// first when the owner keeps that order, then the rest by slot. Slots are
+// 1..NETWORK_SLOTS; `saved` is indexed by slot - 1. Returns how many were
+// written. A last-joined slot that has since been cleared is skipped rather
+// than tried empty.
+inline uint8_t networkJoinOrder(const bool saved[NETWORK_SLOTS], uint8_t order,
+                                uint8_t lastJoined,
+                                uint8_t out[NETWORK_SLOTS]) {
+  uint8_t count = 0;
+  const bool lead = order == NETWORK_ORDER_LAST_SUCCESS && lastJoined >= 1 &&
+                    lastJoined <= NETWORK_SLOTS && saved[lastJoined - 1];
+  if (lead) out[count++] = lastJoined;
+  for (uint8_t slot = 1; slot <= NETWORK_SLOTS; ++slot) {
+    if (!saved[slot - 1] || (lead && slot == lastJoined)) continue;
+    out[count++] = slot;
+  }
+  return count;
+}
+
+// How long one attempt runs in the recovery window before the next starts: a
+// stage for each network, and never less than the thirty seconds the cube has
+// always given its first network to reappear before raising the setup network.
+constexpr uint32_t stationAttemptMs(uint8_t networks) {
+  return (networks < 2 ? 2U : networks) * STATION_STAGE_MS;
+}
+
+// The back-off attempt, from a cold radio: every stage, plus the start-up the
+// single 45-second figure was sized for.
+constexpr uint32_t RECOVERY_RADIO_START_MS = RECOVERY_ATTEMPT_MS - 2 * STATION_STAGE_MS;
+constexpr uint32_t recoveryAttemptMs(uint8_t networks) {
+  return stationAttemptMs(networks) + RECOVERY_RADIO_START_MS;
+}
+constexpr bool recoveryAttemptRunning(uint32_t sinceAttempt, uint8_t networks) {
+  return sinceAttempt < recoveryAttemptMs(networks);
+}
+static_assert(recoveryAttemptMs(2) == RECOVERY_ATTEMPT_MS,
+              "two networks keep the attempt length the cube always had");
+static_assert(recoveryAttemptMs(NETWORK_SLOTS) < RECOVERY_BACKOFF_MS,
+              "a full sweep must end before the next one is due");
+
+// "No known network here": an attempt in which every saved network said it was
+// not there. A refusal or a silence is not that - the network may be here with
+// a changed password, or slow - so the glass only says it on the one verdict
+// that means it.
+constexpr bool noKnownNetworkHere(uint8_t stagesNotFound, uint8_t stages) {
+  return stages > 0 && stagesNotFound >= stages;
 }
 
 // A cube carried in from elsewhere during back-off should not wait out the
@@ -3829,9 +5968,68 @@ constexpr uint8_t stationCandidate(uint32_t sinceAttempt, bool hasSecond,
 // not keep its radio cycling.
 constexpr uint32_t SETTLED_RETRY_GAP_MS = 60000UL;
 
+// A cube still travelling (travelStep() below) has not been set down on a new
+// desk, however still it is for the moment: a bus at a stop is not an arrival.
+// The retry waits for the travel to end, which is a minute of rest.
 constexpr bool settledRetryDue(bool backoffRadioIdle, bool carried, bool settled,
-                               uint32_t sinceAttempt) {
-  return backoffRadioIdle && carried && settled && sinceAttempt >= SETTLED_RETRY_GAP_MS;
+                               uint32_t sinceAttempt, bool travelling) {
+  return backoffRadioIdle && carried && settled && !travelling &&
+         sinceAttempt >= SETTLED_RETRY_GAP_MS;
+}
+
+// Travel quiet (A49). A cube in a bag is handled for the length of a commute,
+// and every rule that reads movement as a hand - motion wake, the settled
+// network retry, turn-to-start - reads the bag as a hand over and over. So
+// when movement has gone on for more than a minute with no session open, the
+// cube is travelling: nothing it feels lights the glass, starts a session or
+// sends the radio looking for a network, until it has rested for a minute.
+//
+// It is a condition those rules consult, not a state of the machine: what is
+// on the glass is still standby or screen off, and a touch is still a person.
+//
+// "More than a minute" has to survive the gaps in a gyro reading of a walk -
+// a step's dead point, a pause at a kerb - so a stillness shorter than
+// TRAVEL_GAP_MS does not break the run. It has to NOT survive the gaps in a
+// fidget: a cube picked up every twenty seconds on one desk rests fifteen
+// seconds between handlings, and that is a desk, not a journey. Once
+// travelling, only TRAVEL_REST_MS of stillness ends it, so a bus stop or a
+// bag set on a station bench for half a minute is still the journey.
+//
+// The three figures are first estimates, to be tuned against a real commute on
+// a board (HARDWARE_TEST_PLAN, travel quiet). The gyro threshold behind
+// "moving" is BoardHardware's 80 dps, which a bag on a lap may not reach.
+constexpr uint32_t TRAVEL_AFTER_MS = 60000UL;
+constexpr uint32_t TRAVEL_GAP_MS = 15000UL;
+constexpr uint32_t TRAVEL_REST_MS = 60000UL;
+
+struct TravelState {
+  bool travelling;
+  bool inRun;            // a run of movement, gaps under TRAVEL_GAP_MS bridged
+  uint32_t runStartedAt;
+  uint32_t lastMovedAt;
+};
+
+constexpr TravelState TRAVEL_IDLE = {false, false, 0, 0};
+
+// One pass. Off, without a sensor (moving reads true for ever there), or with a
+// session open, nothing is tracked: a session's own movement rules are the
+// ones that apply, and a run does not carry across one. Rollover-safe: every
+// comparison is an unsigned difference.
+constexpr TravelState travelStep(TravelState s, bool enabled,
+                                 bool sensorAvailable, bool sessionOpen,
+                                 bool moving, uint32_t now) {
+  if (!enabled || !sensorAvailable || sessionOpen) return TRAVEL_IDLE;
+  if (moving) {
+    const bool fresh = !s.inRun || now - s.lastMovedAt >= TRAVEL_GAP_MS;
+    const uint32_t start = fresh ? now : s.runStartedAt;
+    return TravelState{s.travelling || now - start >= TRAVEL_AFTER_MS, true,
+                       start, now};
+  }
+  if (s.travelling) {
+    return now - s.lastMovedAt >= TRAVEL_REST_MS ? TRAVEL_IDLE : s;
+  }
+  if (s.inRun && now - s.lastMovedAt >= TRAVEL_GAP_MS) return TRAVEL_IDLE;
+  return s;
 }
 
 // Why the station last lost or failed to reach its network, from the reason
@@ -4129,9 +6327,10 @@ constexpr bool sideFlag(uint8_t mask, uint8_t side) {
 // ---------------------------------------------------------------------------
 // Access and automation (batch E: items 9 and 20).
 
-// /control's three verbs. Connectivity.h names this RemoteCommand, the word the
-// rest of the firmware already used for it.
-enum class RemoteVerb : uint8_t { None, Pause, Resume, End };
+// /control's four verbs. Connectivity.h names this RemoteCommand, the word the
+// rest of the firmware already used for it. Start carries a side, which travels
+// beside the verb rather than inside it.
+enum class RemoteVerb : uint8_t { None, Pause, Resume, End, Start };
 
 // What the timer under any face is doing, as far as a remote verb cares.
 // Finished covers every face that waits on the owner after a timer stops -
@@ -4148,6 +6347,15 @@ struct RemoteGlass {
   bool asking = false;  // "Still on?" or "End this session?"
   bool sessionActive = false;
   RemoteTimer timer = RemoteTimer::None;
+  // What start needs and the other three do not. ready is false before setup
+  // has finished and on the screens that are not about timers at all
+  // (calibration, sleep). restingSide is the face the cube is settled on, 0
+  // while it moves, is unsettled, or is being carried. enabledSides is one bit
+  // per activity side, as sideFlag() reads it.
+  bool ready = true;
+  bool batteryCutOff = false;
+  uint8_t restingSide = 0;
+  uint8_t enabledSides = 0;
 };
 
 enum class RemoteVerdict : uint8_t {
@@ -4161,16 +6369,49 @@ enum class RemoteVerdict : uint8_t {
   Moving,
   NoSession,
   // Another command arrived on the same loop pass and has not been applied.
-  Busy
+  Busy,
+  // Start's own refusals, appended so the earlier codes keep their numbers.
+  NotReady,
+  SideDisabled,
+  BatteryLow,
+  TimerRunning,
+  OtherFace
 };
 
 // The one place a remote verb is judged. handleControl() answers from it, and
 // applyRemoteCommand() asks again before acting, so a 202 is only ever given
 // for a command the glass carries out and a command the glass has stopped
 // being able to carry out is dropped rather than left waiting.
-inline RemoteVerdict remoteVerdict(RemoteVerb verb, const RemoteGlass& glass) {
+//
+// Start begins an established timer on a side, the way a press on "Start
+// Writing?" does: the command is the decision, so there is no provisional wait.
+// It is a start and never a switch - a running or held timer is work the flash
+// has not been told about, and closing it is a choice the owner makes by ending
+// it first. And it starts only the face the cube is resting on. The cube's
+// faces are labelled, and resting a face down is what an activity is: a timer
+// for side 1 on a cube sitting on side 3 would show one name while the desk
+// shows another, and the next lift and landing on side 3 would offer to switch
+// away from a timer the owner had just asked for. So a script names the side
+// it means, and the cube refuses it, with the side it is on, when they differ.
+inline RemoteVerdict remoteVerdict(RemoteVerb verb, const RemoteGlass& glass,
+                                   uint8_t side = 0) {
   if (glass.menuOpen) return RemoteVerdict::MenuOpen;
   if (glass.asking) return RemoteVerdict::Asking;
+  if (verb == RemoteVerb::Start) {
+    if (!glass.ready) return RemoteVerdict::NotReady;
+    if (!sideFlag(glass.enabledSides, side)) return RemoteVerdict::SideDisabled;
+    if (glass.batteryCutOff) return RemoteVerdict::BatteryLow;
+    switch (glass.timer) {
+      case RemoteTimer::Moving: return RemoteVerdict::Moving;
+      case RemoteTimer::Starting: return RemoteVerdict::Starting;
+      case RemoteTimer::Running:
+      case RemoteTimer::Paused: return RemoteVerdict::TimerRunning;
+      default: break;
+    }
+    if (glass.restingSide == 0) return RemoteVerdict::Moving;
+    if (glass.restingSide != side) return RemoteVerdict::OtherFace;
+    return RemoteVerdict::Accept;
+  }
   switch (verb) {
     case RemoteVerb::Pause:
       switch (glass.timer) {
@@ -4208,6 +6449,11 @@ inline const char* remoteVerdictCode(RemoteVerdict verdict) {
     case RemoteVerdict::Moving: return "moving";
     case RemoteVerdict::NoSession: return "no-session";
     case RemoteVerdict::Busy: return "busy";
+    case RemoteVerdict::NotReady: return "not-ready";
+    case RemoteVerdict::SideDisabled: return "side-disabled";
+    case RemoteVerdict::BatteryLow: return "battery-low";
+    case RemoteVerdict::TimerRunning: return "timer-running";
+    case RemoteVerdict::OtherFace: return "other-face";
   }
   return "busy";
 }
@@ -4230,6 +6476,15 @@ inline const char* remoteVerdictText(RemoteVerdict verdict) {
     case RemoteVerdict::NoSession: return "No session is open.";
     case RemoteVerdict::Busy:
       return "Another command is being carried out. Try again.";
+    case RemoteVerdict::NotReady:
+      return "The cube is not on its timer screens. Finish what it shows first.";
+    case RemoteVerdict::SideDisabled: return "That side is switched off.";
+    case RemoteVerdict::BatteryLow:
+      return "The battery is too low to start. Put the cube on charge.";
+    case RemoteVerdict::TimerRunning:
+      return "A timer is already running. End it first.";
+    case RemoteVerdict::OtherFace:
+      return "The cube is resting on another side. Turn it, or start that side.";
   }
   return "Try again.";
 }
@@ -4449,4 +6704,67 @@ inline uint32_t fnv1a32(const char* data, size_t length) {
 // menu, so it collapses as before and the close goes ahead.
 constexpr bool motionKeepsMenu(bool menuOpen, bool liftClosesSession) {
   return menuOpen && !liftClosesSession;
+}
+
+// ---------------------------------------------------------------------------
+// The panel's own sleep: SLPIN, SLPOUT, and the frame owed after it
+// ---------------------------------------------------------------------------
+// The GC9A01 asks for 120 ms after SLPOUT before SLPIN may follow, and the
+// same after SLPIN before SLPOUT (datasheet 6.2.3 and 6.2.4).
+constexpr uint32_t PANEL_SLEEP_SETTLE_MS = 120;
+
+// A frame that reached GRAM while the panel was in Sleep In is not trusted
+// once it wakes. The touch that wakes a dark cube repaints on the same loop
+// pass, before SLPOUT has gone, and on the bench that frame came up with its
+// near-black ground tinted red-purple until the next repaint replaced it - on
+// the cell, from fully dark only, never from dim (which sends no SLPIN). A
+// repaint carries only an address window and pixels, never VCOM, gamma or
+// VREG, so the panel's analogue registers survived the sleep; what was wrong
+// was the frame. So the frame is sent again once SLPOUT has settled, and the
+// backlight waits for that rather than lighting whatever the wake left. See
+// docs/HARDWARE_NOTES.md, "Waking the panel".
+enum class PanelAction : uint8_t { None, SleepIn, SleepOut, ResendFrame };
+
+struct PanelSleep {
+  bool asleep = false;
+  bool frameOwed = false;
+  uint32_t changedAt = 0;
+};
+
+struct PanelStep {
+  PanelSleep next;
+  PanelAction action;
+  bool backlightAllowed;
+};
+
+// One pass of the sequence. wanted is whether the panel should be awake;
+// backlightDark is whether the fade has reached zero, without which SLPIN
+// shows as a flash of the panel's blank output on the way out. Unsigned
+// differences throughout, so a wake across the millis() rollover still waits.
+inline PanelStep panelSleepStep(PanelSleep s, bool wanted, bool backlightDark,
+                                uint32_t now) {
+  const bool settled = now - s.changedAt >= PANEL_SLEEP_SETTLE_MS;
+  PanelAction action = PanelAction::None;
+  if (!wanted && !s.asleep && backlightDark && settled) {
+    s.asleep = true;
+    s.frameOwed = false;
+    s.changedAt = now;
+    action = PanelAction::SleepIn;
+  } else if (wanted && s.asleep && settled) {
+    s.asleep = false;
+    s.frameOwed = true;
+    s.changedAt = now;
+    action = PanelAction::SleepOut;
+  } else if (wanted && !s.asleep && s.frameOwed && settled) {
+    // Settled covers the datasheet's 5 ms after SLPOUT in which no command
+    // may follow, as well as the 120 ms before the panel is scanning cleanly.
+    s.frameOwed = false;
+    action = PanelAction::ResendFrame;
+  }
+  // The pass that re-sends the frame keeps the glass dark too: the backlight
+  // rises on the next, behind a frame that was written to a waking panel.
+  const bool allowed =
+      !s.asleep && action != PanelAction::ResendFrame &&
+      (!wanted || (!s.frameOwed && now - s.changedAt >= PANEL_SLEEP_SETTLE_MS));
+  return PanelStep{s, action, allowed};
 }

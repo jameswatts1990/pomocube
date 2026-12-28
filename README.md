@@ -19,15 +19,18 @@ goes to the cloud.
 - **Only tracked time counts.** Pauses, time in your hand and idle time are
   never added to an activity.
 - **A round, glanceable display** that keeps text upright on every face, with
-  a progress ring, a clock you can check without stopping the timer, and a
-  light or dark look.
+  a progress ring, a clock you can check without stopping the timer, a
+  12- or 24-hour clock, larger text if you want it, and a light or dark look.
 - **A local dashboard** at `http://pomocube.local/`: what the cube is doing now,
   today's focus time and streak, daily targets, and weekly and monthly charts.
 - **History you own.** Sessions are stored on the cube, survive power cuts, and
   export as CSV (one ready for a spreadsheet or timesheet) or JSON, which a new
-  cube can import.
+  cube can import. Exclude or trim a timer that should not count, and add a
+  note to a session.
 - **Life support breaks** (optional): gentle reminders to stretch, drink water
-  and rest your eyes, counted in minutes worked rather than wall-clock time.
+  and rest your eyes, counted in minutes worked rather than wall-clock time,
+  with quiet hours when a finish waits silently.
+- **Up to four Wi-Fi networks**, for home, the office and anywhere between.
 - **Extras**: a browser extension that blocks distracting sites while you
   focus, a webhook, and a control link for phone shortcuts.
 - **Help built in.** The **Help** page in the web app draws every face, gesture
@@ -42,15 +45,18 @@ goes to the cloud.
 | | |
 | --- | --- |
 | Board | [Waveshare ESP32-S3-Touch-LCD-1.28](https://link.amazon/B0dndIC5O)\*: round 240×240 touch display with a built-in motion sensor ([Waveshare's documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28)) |
-| Enclosure | A 3D-printed cube with faces labelled 1 to 5 (see [Which side is which](#which-side-is-which)). The model will be on MakerWorld soon |
-| Battery (optional) | A single 3.7 V LiPo cell with a protection circuit and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug, no larger than a 103450 cell (50 × 34 × 10 mm). A PH 2.0 plug is too big for the board's socket. This [2000 mAh 103450 cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK fits; a 1000 mAh cell works too and leaves more room. The cube runs from USB without one. Battery life depends on the cell; it has not yet been measured on a board |
+| Enclosure | A 3D-printed cube with faces labelled 1 to 5, from the Pomocube model on MakerWorld. The board goes in with its USB-C edge towards side 3, the wall on the right (see [Which side is which](#which-side-is-which) and [Mounting the board](docs/USER_GUIDE.md#mounting-the-board)) |
+| Battery (optional) | A single 3.7 V LiPo cell **with a protection circuit** (the board has none) and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug. A PH 2.0 plug is too big for the board's socket. **1000 mAh is the one to get**, such as an 803040 cell (40 × 30 × 8 mm): the board charges at 1 A, so a smaller cell is charged harder than it should be. The largest that fits is a 103450 (50 × 34 × 10 mm), such as this [2000 mAh cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK. The cube runs from USB without one. Battery life depends on the cell: roughly 18 hours with a timer running on a 1000 mAh cell (an estimate from the [power model](docs/HARDWARE_NOTES.md#where-the-current-goes), not yet measured) |
 | Cable | A USB-C cable that carries data, not a charge-only one |
-| Computer | Desktop **Chrome** or **Edge**, for the one-off install. Safari, Firefox and iOS browsers cannot install it |
+| Computer | Desktop **Chrome** or **Edge**, for the one-off install. Safari, Firefox and iOS browsers cannot install it, but use the web app normally afterwards (see [No Chrome?](#no-chrome)) |
 | Wi-Fi | A **2.4 GHz** WPA2 network with a password. Networks that ask for a username (eduroam, most office Wi-Fi) need the cube registered on their device network instead (see [Troubleshooting](#troubleshooting)) |
 
 Before plugging a battery in, check that its red wire lines up with **+**
 on the board's battery socket. 1.25 mm plugs have no fixed polarity between
 sellers, and a reversed cell can damage the board.
+
+All in, a cube costs about £35 to build: around £20 for the board, £8 for
+a cell and £5 of filament for the body.
 
 \* The Amazon link is an affiliate link: as an Amazon Associate I earn from
 qualifying purchases, at no extra cost to you.
@@ -71,6 +77,14 @@ leave it unticked: your settings and history are kept.
   <img src="docs/images/installer.png" alt="The browser installer's three steps and its Install Pomocube button" width="560">
 </p>
 
+#### No Chrome?
+
+Only the install needs Chrome or Edge, because only they can reach a USB
+device from a web page. Borrow a computer that has one for a few minutes, or
+install one just for this and remove it afterwards. Once the cube is set up,
+its web app is an ordinary page: Safari, Firefox and phone browsers use it
+normally.
+
 ### 2. Connect to the cube
 
 1. Tap **Continue** on the display. It shows a Wi-Fi network called
@@ -88,11 +102,15 @@ leave it unticked: your settings and history are kept.
 The wizard takes a few minutes:
 
 1. **Network and time zone.** Choose your Wi-Fi. The cube tests the password
-   before moving on and tells you if it fails.
-2. **Your four sides.** Name them, for example *Writing*, *Email*, *Reading*
-   and *Admin*.
-3. **Screen and reminders.** Pick a brightness and battery balance. Reminders
-   stay off until you turn them on in **Settings**.
+   before moving on and tells you if it fails. The time zone, 12- or 24-hour
+   clock, date order and first day of the week are filled in from your
+   browser; check them.
+2. **How the cube keeps time.** Whether your sides count down in Pomodoros or
+   count up until you stop, whether a running timer stays readable across the
+   room, how bright the screen is against battery, and which reminders you
+   want.
+3. **Your four sides.** Name them, for example *Writing*, *Email*, *Reading*
+   and *Admin*. Each can still be a Pomodoro or a timer on its own.
 4. **Calibration.** The page asks for each numbered face in turn. Rest it on
    the desk, wait until the page says the cube is steady, and press
    **Capture**. The display follows along.
@@ -156,7 +174,7 @@ the cube's menu) on any device on the same network.
 - **Sides**: names, colours, timer lengths, targets and calibration.
 - **Settings**: screen and battery, how the cube reads the desk, focus habits
   and reminders.
-- **Device**: Wi-Fi, a second network, battery, memory, signed-in browsers,
+- **Device**: Wi-Fi and up to three more networks, battery, memory, signed-in browsers,
   PIN, and the links for the focus extension and automation.
 - **Help**: the illustrated guide and answers to common questions.
 
@@ -223,15 +241,18 @@ refused" or "timed out" separately.
   or IoT network. Look for "device registration" or "games consoles" on their
   pages. The cube's MAC address is on **Device**, and under **WiFi status** on
   the display. Such networks often keep devices apart, so a laptop may not reach
-  the cube there. Saving a phone hotspot as a second network gets around that.
+  the cube there. Saving a phone hotspot as another network gets around that;
+  the line *Can't open? See Help* under **WiFi status** points to the same
+  answer in the web app's Help.
 
 **`pomocube.local` doesn't open.** Some networks and devices do not
 support `.local` names. Use the IP address from **WiFi status** in the cube's
 menu instead. Two cubes on one network share the name, so reach the second by
 its IP.
 
-**My Wi-Fi went down.** After 30 seconds without your network, the cube brings
-back its setup network for ten minutes so you can reach it. After that it
+**My Wi-Fi went down.** After 30 seconds without any of its saved networks (up
+to a minute with four saved), the cube brings back its setup network for ten
+minutes so you can reach it. After that it
 retries every fifteen minutes, or straight away if you move the cube or tap
 **Wi-Fi** in the menu. Timers and history carry on regardless.
 
@@ -243,6 +264,20 @@ it. A new PIN can be made on the **Device** page.
 the time from the internet once on Wi-Fi, or from any browser that opens its
 pages. Check the time zone under **Settings → Appearance**.
 
+**SYNC REQUIRED, and no known network nearby.** After a flat battery somewhere
+the cube has no saved network, give it your phone's clock. If its setup
+network is not showing, open **WiFi status** in its menu and tap once when it
+reads *Tap to try now*. Join `POMO-CUBE-XXXX` from the phone
+with the password under **WiFi password**, and open `http://192.168.4.1/`. The
+sign-in page is enough; no PIN is needed for the clock. A clock set by a time
+server is never changed this way.
+
+**The cube says "No known network here".** None of its saved networks answered,
+so its setup network is up for ten minutes. Join it from a phone as above, sign
+in, and add this network on **Device**; the cube holds up to four. Otherwise
+leave it: timers and history carry on, and it looks again every fifteen minutes
+and whenever it is moved.
+
 **A side starts the wrong activity, or the text is upside down.** Calibrate
 again from **Sides → Orientation calibration**. If one side's result is
 highlighted, the wrong face was on the desk for that step: capture it again.
@@ -253,8 +288,10 @@ reads the desk**, choose **Ignores knocks**.
 **The battery runs down quickly.** Most of the power goes on Wi-Fi. Choose
 **Longest battery** under **Settings → Screen and battery**, or switch the
 radio off from the cube's menu (two taps on **Wi-Fi**) when you don't need the
-web app. Deep sleep is experimental and off by default; leave it off unless
-you can reach the RESET button. See [hardware notes](docs/HARDWARE_NOTES.md).
+web app. A new cube goes into deep sleep after an hour idle with no session
+open, which saves the most; tap the glass to wake it. If a tap ever fails to
+wake it, press RESET on the board, so keep RESET reachable. See
+[hardware notes](docs/HARDWARE_NOTES.md).
 
 **A page in the web app comes back blank.** Reload it. If it keeps happening,
 check the memory figure on **Device** and restart the cube from its menu.

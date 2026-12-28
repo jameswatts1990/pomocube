@@ -8,24 +8,40 @@ follow the [official Waveshare board documentation](https://docs.waveshare.com/E
 
 ### Where the current goes
 
+**Every figure in this section is modelled, not measured.** No voltage,
+current or runtime has yet been recorded on a board; Part 5 of
+[HARDWARE_TEST_PLAN.md](HARDWARE_TEST_PLAN.md) is how they will be.
+
 The model assumes a 1000 mAh cell. *Waveshare names no capacity: the board
 takes any single 3.7 V lithium cell on its MX1.25 connector, so the runtime
 figures below scale with whichever cell is fitted.* Modelled with a timer
-running, a station associated and the backlight at the shipped 60/255:
+running, a station associated and the backlight at the shipped 60/255, dimming
+to Balanced's timer level of 30/255:
 
-| | before | now | figure from |
+| Modelled | before | now | figure from |
 | --- | --- | --- | --- |
 | SoC, Wi-Fi | ~100 mA | ~39 mA | Espressif: RX listening, then modem sleep without DFS |
-| Backlight | ~8 mA | ~2 mA once dimmed | estimated - needs a meter |
+| Backlight | ~8 mA | ~4 mA once dimmed | estimated - needs a meter |
 | Panel and SPI | ~3 mA | ~3 mA | estimated |
 | IMU, 6DOF at 125 Hz | ~0.8 mA | ~0.8 mA | QMI8658 datasheet |
 | Touch controller | ~1 mA | ~1 mA | estimated |
 | Rails, charger quiescent, divider | ~2.5 mA | ~2.5 mA | estimated |
-| **Total** | **~115 mA** | **~48 mA** | |
-| **Runtime** at 90% usable | **~7.8 h** | **~19 h** | |
+| **Total** | **~115 mA** | **~50 mA** | |
+| **Runtime** at 90% usable, estimated | **~7.8 h** | **~18 h** | |
+
+**How the timer row was re-derived.** The table used to dim to 12/255, for
+~2 mA. The backlight's cost is its PWM duty and nothing else (DESIGN.md 15), so
+the row is taken as linear in the level from the ~8 mA estimate at 60/255:
+8 × 30 / 60 = 4 mA at the new 30/255, where 8 × 12 / 60 = 1.6 mA rounded to the
+old 2. That adds ~2 mA to the total, ~48 to ~50 mA, and 900 mAh (90% of
+1000 mAh) / 50 mA ≈ 18 hours, against ~19 before. The other presets follow
+the same line: Longest battery's 20/255 models at ~2.7 mA and Brighter
+screen's 40/255 at ~5.3 mA, each about half an hour either side of Balanced on
+this cell - smaller than the model's own uncertainty. The README's "roughly 18
+hours" is this figure, and is an estimate.
 
 Dropping the CPU from 240 to 160 MHz is expected to take another 10-15 mA off,
-for something in the region of 25 hours - but that figure is the least certain
+for something in the region of 24 hours - but that figure is the least certain
 in the table and is the one most worth putting a meter on.
 
 **The cube now idles at 80 MHz.** Once the radio is dozing, most of what the SoC
@@ -34,8 +50,8 @@ Espressif's modem-sleep figures for the S3 fall again from 160 to 80 MHz.
 Nothing the cube does unattended - one repaint a second, an IMU read every
 40 ms, a battery sample - needs more, so it runs at 80 MHz and goes back to
 160 MHz while a finger is on the glass and for 8 seconds after, for 12 seconds
-after any web request (longer than the dashboard's five-second poll, so an open
-tab holds it), and whenever the radio is listening continuously: the setup
+after any web request (longer than the dashboard's five-second poll, so a
+visible tab holds it; a hidden one stops polling and lets it drop), and whenever the radio is listening continuously: the setup
 access point, a scan, or an association. The main loop also yields 10 ms
 between passes instead of 2 ms unless a finger is down or the backlight is
 fading, which cuts the passes from about four hundred a second to under a
@@ -46,13 +62,15 @@ Three things worth knowing about this table. **The radio is nearly all of it**:
 every other measure in this firmware together is worth less than putting the
 Wi-Fi into modem sleep. **The rows marked estimated are estimates** - they come
 from part sizes and typical figures, not from this board, and the runtime
-numbers inherit that uncertainty. And **the largest win is not here at all**:
+numbers inherit that uncertainty. The protocols that will replace them - four
+runtime runs, the current in each state, and what an open dashboard tab costs -
+are Part 5 of [HARDWARE_TEST_PLAN.md](HARDWARE_TEST_PLAN.md). And **the largest win is not here at all**:
 deep sleep is 6.9 uA against the 13 uA the battery divider itself draws, which
-is months of idle standby rather than a day of it. It stays off by default only
-because the touch-wake test below has never been run on a physical unit.
-Until then **screen off** is the default dark: the backlight at zero and the
-GC9A01 sent SLPIN, which removes the backlight row from the table and some of
-the panel row, with the radio and CPU unchanged. How much of the panel row it
+is months of idle standby rather than a day of it. It is on by default for a
+new cube now that touch wake has passed on the owner's board (below). Before
+it, **screen off** is the first dark: the backlight at zero and the GC9A01
+sent SLPIN, which removes the backlight row from the table and some of the
+panel row, with the radio and CPU unchanged. How much of the panel row it
 saves has not been measured.
 
 ### What is not available
@@ -201,6 +219,59 @@ the ESP32 cannot see a computer on the cable either. *How large the resting
 fall is, how fast an unplugged full cell drops, and how often the charger
 restarts, needs a board* - `HARDWARE_TEST_PLAN.md` 3.12.
 
+## Waking the panel
+
+**Owner report.** Tapping a cube whose screen had gone fully dark brought
+the brightness back, but the near-black ground (`T_INK`, #141916) showed
+red-purple until the next repaint replaced it. It happened from screen off
+only, never from a dim. Only the dark areas were affected, and the cube was
+on the cell.
+
+**What the GC9A01 datasheet says** (GC9A01 Datasheet V1.0 Preliminary,
+LCD-DST-3014, §6.2.3 and §6.2.4, as Waveshare host it at
+<https://files.waveshare.com/upload/5/5e/GC9A01A.pdf>): Sleep In stops the
+DC/DC converter, the internal oscillator and panel scanning, while "MCU
+interface and memory are still working and the memory keeps its contents".
+Sleep Out restarts all three, shows a blank screen for two frames, "charge[s]
+offset voltage for LCD panel", and needs 5 ms before the next command and
+120 ms before Sleep In again. The datasheet does not say whether a frame
+written to GRAM *during* Sleep In comes back exactly as written.
+
+**What the report rules out.** A dim sends no SLPIN, so only the sleep path
+can be at fault. Hypotheses about the CPU moving from 80 to 160 MHz on touch
+do not fit: they would affect a dim as well, and on arduino-esp32 3.3.11 the
+S3's APB is fixed at 80 MHz (`calculateApb()` in `esp32-hal-cpu.c`). The
+panel's SPI clock is recomputed to the same 80 MHz divider by Arduino_GFX
+1.6.7's APB callback, and LEDC runs from the crystal (`LEDC_USE_XTAL_CLK`),
+not APB. Backlight bleed would not clear on a repaint. Neither would lost
+analogue settings (VCOM, gamma, VREG), because a repaint sends only an
+address window and pixels. So those registers survive the sleep, and what is
+wrong is the frame itself.
+
+**What the firmware did.** The touch that wakes a dark cube repaints on the
+same loop pass, and `updateBrightness()` only sends SLPOUT afterwards. So the
+wake face was written to GRAM while the panel was still in Sleep In, and the
+backlight was raised over it 120 ms after SLPOUT.
+
+**What it does now.** The firmware does not trust a frame written while the
+panel slept. Once SLPOUT has settled, the back buffer is sent to the panel
+again (or, on the unbuffered fallback, the app is asked to repaint), and the
+backlight may only rise on the pass after that. The sequence is
+`panelSleepStep()` in `CoreLogic.h`, with a host test. It costs one 57,600-pixel
+blit per wake, about 12 ms at 80 MHz SPI. The serial log marks each step:
+`[panel] <ms> SLPIN`, `[panel] <ms> SLPOUT` and
+`[panel] <ms> frame re-sent after wake (buffer)`.
+
+*Why the frame written during sleep comes back wrong is not documented, and
+this fix rests on the owner's observation that a fresh write clears it.* The
+cell is a plausible factor (a lower supply could leave the DC/DC start-up
+less settled at 120 ms), but that is unmeasured. If the tint still shows
+after the re-send, the next steps are to re-send later (for example 200 ms
+after SLPOUT), and then to leave the panel awake at screen off with only the
+backlight at zero. That last one is the safe fallback: it gives up the
+panel's sleep current, which has never been measured, and keeps true black.
+`HARDWARE_TEST_PLAN.md` 4.1a is the check.
+
 ## Deep-sleep limitation
 
 Waveshare connects CST816S INT to GPIO5, and GPIO5 is an RTC-capable ESP32-S3
@@ -208,11 +279,20 @@ pin. The firmware leaves CST816S automatic standby enabled and configures GPIO5
 as an EXT0 active-low wake source. It deliberately does not issue the CST816S
 deep-sleep command, because that controller mode requires reset to wake.
 
-Touch interrupt pulse behavior during ESP32 deep sleep still needs validation
-on the physical board and enclosure. Therefore automatic deep sleep defaults to
-**disabled**. When enabled, firmware refuses to sleep if INT is already low or
-the ESP sleep API rejects the wake source; it stays at screen off instead.
-Keep access to the physical RESET button until touch wake has been tested.
+**Touch wake has passed on the owner's board** (`HARDWARE_TEST_PLAN.md` 5.7,
+owner-reported on 28 December 2026). The owner reports that a touch woke the
+cube from deep sleep reliably; the cycles were not counted, so this is a
+reported pass rather than the plan's counted fifty. On that basis automatic
+deep sleep is **on by default for a new cube**. An upgrading cube keeps its
+stored setting, which for almost every cube is off. It never sleeps while a
+timer runs.
+
+The fallback stays. When enabled, firmware refuses to sleep if INT is already
+low or the ESP sleep API rejects the wake source; it stays at screen off
+instead, and **Sleep now** says *Touch wake unavailable*. A board or enclosure
+other than the owner's has not been tested: if a touch ever fails to wake a
+cube, press RESET (or unplug USB and the cell), then untick **Deep sleep when
+idle** in Settings. Keep RESET reachable in any enclosure.
 
 **Hold to sleep** sleeps on the lift, never at the end of its timer: with a
 finger on the glass the INT line is low and the refusal above would fire every

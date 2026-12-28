@@ -1,5 +1,103 @@
 # Release notes
 
+## 1.0.0
+
+The first full release, from a review of the cube by ten kinds of owner. It
+passes the host tests and the script checks, and CI compiles it. On a board,
+the owner has confirmed that touch wakes the cube from deep sleep, that the
+dimmed timer reads at a glance, and that the standard mounting puts the USB-C
+edge on side 3. The rest of `docs/HARDWARE_TEST_PLAN.md` - the upgrade from
+0.15.0 first among it, and true black on waking from dim - has not yet been
+run on a board. Battery runtime has not been measured: the hours given are
+estimates and say so.
+
+Settings move to schema 19. An upgraded cube keeps every setting and takes
+the defaults for the new ones; deep sleep stays as it was, and is on only for
+a new cube. History records move to version 5. Existing records are read as
+they are, and the corrections below are appended rather than written over.
+
+### Why the version moved
+
+1.0.0 rather than 0.16.0: every action the review planned has landed or been
+decided against, the settings and history formats are the ones this release
+means to keep, and the installer now publishes only on a release tag.
+
+### On the glass
+
+- A **12-hour clock**, day-first or month-first dates, and the week starting
+  on the day you choose. Set in the setup wizard or on Settings.
+- **Larger text** on the running faces, with the rows moved so nothing
+  crowds the rim.
+- A small battery mark on standby below 20%, beside the connection mark.
+- **Quiet hours**: an unanswered finish waits silently until they end.
+  **Insistent finish** flashes an unanswered finish every minute from the
+  first, and reminders can run **outside sessions** too, inside working hours.
+- **Stay dark while carried**: after a minute of movement with no session
+  open, the glass stays dark, a face it lands on starts nothing and it stops
+  looking for its network, until it has rested for a minute.
+- The dimmed timer drops to 30 of 255, the level confirmed on a board for a
+  glance across a desk.
+- Waking the screen re-sends the frame, so black is black rather than a red
+  purple.
+- The standard side map now assumes the USB-C edge on side 3, as a built cube
+  has it. A cube that was calibrated keeps its calibration.
+
+### Networks and set-up
+
+- **Four saved networks**, tried with the last one joined first. Where none
+  of them is in range, the standby face says **No known network here** while
+  the setup network is up, so the network where it is now can be added.
+- The setup network takes the browser's clock, so a cube with no internet
+  still knows the time.
+- The wizard asks about the cube's habits as its own step: count down in
+  Pomodoros or count up, keep a running timer readable across the room, and
+  the reminders. The clock format, date order and week start are preselected
+  from the browser's language.
+
+### History
+
+- **Exclude** a timer that should not count, **restore** it, **trim** its
+  end, and add a **note** to a session. Each is honoured in every total and
+  export, and survives an export and import.
+- The daily summary export takes this month, last month or two dates.
+- `/history?print=week` is the week on paper.
+- A rename warns that the old name's history stays under the old name.
+
+### In the web app
+
+- One scale for spacing, type and radii, held there by a CI check, and a
+  contrast table for both appearances.
+- The dashboard leads with the live panel, its hero ring is today against
+  your targets, and its figures count the timer that is running. It stops
+  asking the cube for updates while its tab is hidden.
+- Pages reflow at 320 px and follow the browser's own text size: the live
+  face and the rhythm dials are sized in `rem`, and the figure tiles stack
+  on the narrowest screens.
+- Help draws every gesture, screen and side, explains client isolation, and
+  has new sections on carrying the cube and on starting when starting is the
+  hard part.
+
+### Automation
+
+- `POST /control` can start a side from afar. The cube refuses, and says
+  why, when the menu is open, a question is on the glass, a timer is already
+  running or the side named is not the one on the desk.
+- `summary.json` gives today, this week, each side and the streak.
+- The user guide has recipes for every control command and read. A webhook
+  over HTTPS was measured and deferred; a local relay is documented instead.
+
+### In the box
+
+- `card.html` is now a two-sided quick start, nothing below 14 pt: set-up on
+  the front; the sides, the gestures and where the PIN is on the back.
+- The README names where to get a body, a cell with a protection circuit,
+  and what a build costs; the user guide says how to mount the board.
+- The installer and README give a path for a computer without Chrome.
+
+### Focus lock 0.5.0
+
+- One silent notice when a Pomodoro completes and when a break is over.
+
 ## 0.15.0
 
 Easier focus set-up. It passes the host tests and the script checks; it has

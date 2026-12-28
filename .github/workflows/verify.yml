@@ -14,6 +14,14 @@ jobs:
         run: python tests/release_metadata_test.py
       - name: Run host-side core tests
         run: g++ -std=c++17 -Wall -Wextra -Werror tests/core_logic_test.cpp -o /tmp/core_logic_test && /tmp/core_logic_test
+      # History is append-only and amendable (record version 5). These drive an
+      # in-memory store through the same fold, import and export code the cube
+      # runs - every amendment kind, a mixed v4/v5 store, a power cut at every
+      # byte of an append, and an export/import round trip - under the address
+      # and undefined-behaviour sanitisers, because the amendment index lives
+      # on the heap.
+      - name: Run history amendment tests
+        run: g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined tests/history_amendment_test.cpp -o /tmp/history_amendment_test && /tmp/history_amendment_test
       # Only the inscribed circle of the panel is visible, and the hardware
       # discards whatever falls outside it without complaint. This measures every
       # drawn string against the real generated font metrics, so a layout that
@@ -35,6 +43,11 @@ jobs:
       # String operator+ chain feeding a send, a shell reserve gone short.
       - name: Check the web shell
         run: python scripts/check_web_shell.py
+      # One scale for space and type (DESIGN.md 1a). A margin or a font size
+      # one step off is invisible in review and only shows when two cards sit
+      # side by side, so it fails here instead.
+      - name: Check the spacing and type scale
+        run: python scripts/check_tokens.py
       # A generated font header whose glyph sizes do not add up to its bitmap
       # array renders as noise from the first mismatched glyph onwards.
       - name: Check the generated font headers

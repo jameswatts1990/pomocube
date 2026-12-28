@@ -83,10 +83,10 @@ enum class DeviceState : uint8_t {
   DimStandby,
   // The glass dark and the panel asleep, with the cube itself awake: on the
   // network, counting nothing, and listening for a touch, a lift or a turn.
-  // It is the off that deep sleep could not safely be by default - deep sleep
-  // rests on a touch-wake path no physical unit has tested, and this one does
-  // not leave the loop at all. It stands in front of whatever screen went dark
-  // (screenOffReturnState_), which is the screen a wake brings back.
+  // It is the short off, before deep sleep's long one: it never leaves the
+  // loop, so the web app stays reachable and a wake costs no reboot. It stands
+  // in front of whatever screen went dark (screenOffReturnState_), which is
+  // the screen a wake brings back.
   ScreenOff,
   DeepSleep
 };
@@ -212,7 +212,7 @@ struct DeviceConfig {
   bool turnStartsSession;
   // The running timer keeps its active brightness rather than fading to
   // timerBrightness. For owners who use the ring as a visual timer across the
-  // room, where 5% reads as off.
+  // room, where the dim level reads as off.
   bool keepTimerBright;
   // The radio stays off: timers, history and the clock carry on, and the web
   // app is unreachable until it is switched back. Toggled from the menu.
@@ -267,7 +267,42 @@ struct DeviceConfig {
   // reads a schema-16/17 blob back as this layout's prefix. uint32_t so the
   // struct grows and the layouts stay apart by size.
   uint32_t lifeSupportShowSeconds;
+  // ---- Schema 19: every setting this release adds, as one appended block
+  // (Schema19Settings in CoreLogic.h, where its defaults and range checks are
+  // host-tested). ConfigStore reads a schema-18 blob back as this layout's
+  // prefix.
+  Schema19Settings s19;
 };
+
+// The four saved networks by slot, 1..NETWORK_SLOTS. Networks 1 and 2 predate
+// schema 19 and sit in the record where they always have; 3 and 4 live in its
+// appended block. Every loop over the networks goes through these, so nothing
+// else has to know the record is split.
+inline char* networkSsid(DeviceConfig& c, uint8_t slot) {
+  return slot == 1 ? c.wifiSsid
+         : slot == 2 ? c.wifiSsid2
+         : slot == 3 ? c.s19.wifiSsid3
+                     : c.s19.wifiSsid4;
+}
+inline char* networkPassword(DeviceConfig& c, uint8_t slot) {
+  return slot == 1 ? c.wifiPassword
+         : slot == 2 ? c.wifiPassword2
+         : slot == 3 ? c.s19.wifiPassword3
+                     : c.s19.wifiPassword4;
+}
+inline const char* networkSsid(const DeviceConfig& c, uint8_t slot) {
+  return networkSsid(const_cast<DeviceConfig&>(c), slot);
+}
+inline const char* networkPassword(const DeviceConfig& c, uint8_t slot) {
+  return networkPassword(const_cast<DeviceConfig&>(c), slot);
+}
+// Every array in the record is sized from the same two constants.
+static_assert(sizeof(DeviceConfig::wifiSsid) == SSID_SIZE &&
+                  sizeof(DeviceConfig::wifiSsid2) == SSID_SIZE,
+              "networks 1 and 2 are sized as 3 and 4 are");
+static_assert(sizeof(DeviceConfig::wifiPassword) == WIFI_PASSWORD_SIZE &&
+                  sizeof(DeviceConfig::wifiPassword2) == WIFI_PASSWORD_SIZE,
+              "networks 1 and 2 are sized as 3 and 4 are");
 
 // The bridge between the stored record and the named groups in CoreLogic.h.
 // CoreLogic.h cannot see DeviceConfig - this file includes it rather than the
@@ -287,7 +322,7 @@ inline PowerSettings powerSettingsOf(const DeviceConfig& c) {
 
 // deepSleepEnabled is not written here, and that is deliberate: see the note on
 // POWER_PRESETS. Picking the battery end of a list may not take the cube off
-// the network on a wake path no physical unit has tested.
+// the network, nor picking the bright end put it back on.
 inline void applyPowerPreset(DeviceConfig& c, const PowerPreset& preset) {
   c.activeBrightness = preset.values.activeBrightness;
   c.standbyBrightness = preset.values.standbyBrightness;

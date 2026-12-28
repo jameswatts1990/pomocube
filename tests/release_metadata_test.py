@@ -110,7 +110,8 @@ assert "web/flash/card.html" in flasher, "The flasher workflow does not publish 
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 installer = re.search(r"\*\*`https://([^`]+?)/?`\*\*", readme)
 assert installer, "README no longer states the installer address in bold"
-card = (ROOT / "web" / "flash" / "card.html").read_text(encoding="utf-8")
+# <wbr> marks where the printed address may break; it is not part of it.
+card = (ROOT / "web" / "flash" / "card.html").read_text(encoding="utf-8").replace("<wbr>", "")
 assert installer.group(1) in card, "The box card does not carry the README's installer address"
 
 print(f"Release metadata is consistent for firmware v{version}.")

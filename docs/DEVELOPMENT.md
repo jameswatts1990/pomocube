@@ -53,9 +53,9 @@ and copy in [DESIGN.md](DESIGN.md), power and battery research in
 - Wi-Fi modem sleep whenever the cube is simply associated, full attention while
   a phone is being provisioned
 - Configurable active/timer/standby brightness, dim and sleep delays; the glass
-  dims during a running timer and wakes on a touch. Experimental touch-only
-  deep-sleep wake (off by default - while asleep the cube leaves the network
-  entirely)
+  dims during a running timer and wakes on a touch. Touch-only deep-sleep
+  wake (on for a new cube, kept as stored on an upgrade - while asleep the
+  cube leaves the network entirely)
 - A light or dark appearance, set on the cube or in the browser and applied to
   both, with the usual sun and moon marks on the glass and on a switch in the
   browser (light by default; the running timer is dark either way)
@@ -73,7 +73,7 @@ this repository's GitHub Pages site:
 
 The source is at `https://github.com/jameswatts1990/pomocube`. The installer
 goes live once the repository's Pages source is set to **GitHub Actions** and
-the workflow has run on `main`; the run page shows the same address as the
+the workflow has run for a `v*` tag (or by hand); the run page shows the same address as the
 `github-pages` environment URL.
 
 Open it in desktop Chrome or Edge, connect the cube with a USB-C cable that
@@ -85,25 +85,35 @@ device - see [Reaching the serial console](#reaching-the-serial-console).
 
 Printed on a card in the box, because the first thing a new owner needs is an
 address and nothing on the cube can give it to them before it has firmware.
-`web/flash/card.html` is the same text as a self-contained A6 page, published
-beside the installer at `https://jameswatts1990.github.io/pomocube/card.html`;
-print it at 100% with margins set to none. Change the words here, in the
-README and in the card together:
+`web/flash/card.html` is the same text as a self-contained page of two A6
+faces, published beside the installer at
+`https://jameswatts1990.github.io/pomocube/card.html`; print it at 100% with
+margins set to none, double-sided on the long edge. Nothing on it is below
+14 pt. Change the words here, in the README and in the card together, and the
+back's gestures with `/help`:
 
-> **Pomocube - start here**
-> 1. On a computer, open `https://jameswatts1990.github.io/pomocube/` in
->    Chrome or Edge, connect the cube with the USB-C cable, and press
+> **Start here** (front)
+> 1. In Chrome or Edge on a computer, open
+>    `jameswatts1990.github.io/pomocube`. Plug in the cube by USB-C and press
 >    **Install Pomocube**.
-> 2. Tap **Continue** on the glass. Join the Wi-Fi network it names
->    (`POMO-CUBE-` and four characters) with the password it shows.
-> 3. Open `http://192.168.4.1/` if the setup page does not appear, and enter
->    the PIN from the glass.
-> 4. At the end, rejoin your own Wi-Fi and open the address the last page
->    gives you. Your browser asks for the PIN once more there.
+> 2. Tap **Continue** on the glass. Join the `POMO-CUBE-` Wi-Fi it names, with
+>    the password it shows.
+> 3. Enter the PIN from the glass. No page? Open `192.168.4.1`
+> 4. Rejoin your own Wi-Fi and open `pomocube.local`
 >
-> University or office Wi-Fi with a username? Register the cube's MAC address
-> (shown on the glass under **WiFi status**) on the IT service's device
-> network instead.
+> Office Wi-Fi with a username? See **WiFi status** on the cube's menu for
+> its MAC address.
+>
+> **Every day** (back)
+>
+> Rest a side on the desk: **1 to 4** your activities; **5, base** a break;
+> **Lift it** pauses the timer; **Glass down** pauses tracking.
+>
+> Touch the glass: **Tap** start, pause, resume; **Hold** the menu;
+> **Swipe down** the clock; **Swipe up** end the session; **Swipe across**
+> the face.
+>
+> PIN: hold, then **Device PIN**. More at `pomocube.local/help`
 
 ## Arduino IDE requirements
 
@@ -309,15 +319,38 @@ calibration result should answer `left`; the summary appears once all five are
 captured and flags any side whose measured position is not the one its numeral
 implies.
 
-Two directions are certain because they follow from the panel's native rotation:
-resting on side 4 is rotation 0 and resting on side 2 is a half turn from it.
-Whether +Y up is the left wall or the right wall depends on the IMU's handedness
-relative to the glass, which cannot be derived from source. So:
+The standard layout is built from two facts about the board, neither of which
+depends on the enclosure:
 
-- **Sides 2 and 4 agree, 1 and 3 both disagree**: this board reads Y the other
-  way round. Swap the two Y entries in `defaultSideAxis()` and `restingFaceText()`
-  in `CoreLogic.h` together. Captures themselves stay correct either way, because
-  they store the axis that was measured, not the one that was expected.
+- Waveshare's silkscreen beside the QMI8658 (on the back of the board, in the
+  interface photo on the wiki) prints **+X towards the USB-C edge**, **+Y
+  towards the battery connector** and **Z out of the back**.
+- `rotationForAxis()` turns the text upright on all four walls of a built
+  cube, which puts the panel's native bottom at +X and its native left at +Y.
+  That agrees with the silkscreen, and a right-handed sensor then has +Z
+  pointing at the base, so resting on the base reads **-Z** up.
+
+The enclosure decides the rest: the reference mounting puts the USB-C edge on
+side 3 (`POMO_USB_EDGE_SIDE`), so +X points at side 3 and +Y at side 4, giving
+`1: +X, 2: +Y, 3: -X, 4: -Y, 5: -Z` as the axis pointing up. Resting on side 3
+is the panel's native rotation; side 4 is a quarter turn from it.
+`tests/core_logic_test.cpp` rebuilds that map and each wall's screen turn from
+the geometry alone and checks both against `defaultSideAxis()` and
+`rotationForAxis()`.
+
+The map shipped before this was `1: +Y, 2: +X, 3: -Y, 4: -X, 5: +Z`. It assumed
+the USB-C edge on side 4 and also had Y the wrong way round, which no board can
+produce: on a real cube it swapped sides 1 and 2 and sides 3 and 4, and took
+screen-down for the base. A stored map equal to it can therefore only come from
+**Skip and use the standard layout**, and `ConfigStore::begin()` replaces it
+with the corrected one (`isRetiredDefaultSideMap()`). Calibrated cubes are not
+touched, because a capture stores what the sensor measured.
+
+Reading the summary:
+
+- **Every wall is out by the same quarter or half turn**: the board is not in
+  the reference mounting. Captures are still correct; only the standard layout
+  would be wrong for that build.
 - **A single side disagrees**: the wrong numeral was on the desk. Recapture it.
 
 Captures always record the measured axis, so an amber row is a labelling
@@ -394,8 +427,9 @@ below the row the letters occupy.
 `python scripts/check_theme.py` holds the last of those. A CSS custom property
 with no dark value is dropped by the browser silently, leaving the element on
 whatever it inherited, so the script requires every token to have a value on
-both grounds or an explicit reason not to, measures the dark text pairs against
-4.5:1, and checks that the hex the browser is handed quantises to the RGB565
+both grounds or an explicit reason not to, prints a contrast table for every
+text role on paper, the surfaces, the accent fills and each ink panel in both
+appearances - failing under 4.5:1 for body text and 3:1 for large - and checks that the hex the browser is handed quantises to the RGB565
 constant the panel is given.
 
 The four side accents are also the firmware's default activity colours, and the
@@ -474,7 +508,24 @@ them over Serial.
 `python scripts/check_layout.py` reads the layout back out of
 `AppController.cpp`, measures every string against the real generated font
 metrics, and fails if anything does not fit. Run it after moving anything on
-screen.
+screen. It also holds two minimum gaps (DESIGN.md 6): 12 px between text and
+the progress ring, and 12 px between anything and the digits drawn in the same
+render function.
+
+It checks every screen twice, at the standard size and under **Larger text**
+(DESIGN.md 8). A layout that differs between the two says so where it is drawn,
+so the script can read both without following branches:
+
+- `sized(standard, larger)` - a row, a rectangle or a literal wording;
+- `centredSecondary(...)` - a row drawn only at the standard size;
+- `centredLarger(...)` - a row drawn only under larger text.
+
+A branch on `largerText()` around ordinary calls is invisible to the script and
+will be checked in both sizes, which usually fails one of them; use the forms
+above. Pill labels follow `pillFont()`, which keeps the 9 pt face where the pill
+cannot hold the 12 pt label with a third of its height clear each side. The
+script applies the same rule and prints each label it kept, so a pill that stops
+growing shows up in CI output rather than only on the glass.
 
 Touch targets come from the same geometry: `drawPill()` records the rectangle it
 drew and `handleTouch()` tests against those rectangles, so a tap can only
@@ -534,6 +585,61 @@ side colour), read straight in through a frozen `DeviceConfigV16`; the
 migration sets every cube to the new 10-second default, since the old
 2.4-second notice was too short to catch. `validate()` holds it to 3-60.
 
+Schema 19 appends every setting this release adds, as one block:
+`Schema19Settings` in `CoreLogic.h`, stored as `DeviceConfig::s19`. It holds
+networks 3 and 4 and the join order (with the slot last joined), the clock
+format and date order, the week start, quiet hours, insistent finish, larger
+text, travel quiet, reminders outside a session with their working hours, and
+the screen break's own display time. It is one schema rather than one per
+feature, because `ConfigStore` migrates a step at a time and every step is a
+chance to strand a cube between two of them. If a later batch in this release
+needs a field, it is added to this block before that batch merges, never as
+schema 20. A schema-18 payload (712 bytes, frozen as `DeviceConfigV18`) is the
+new layout's prefix and is read straight in. The 18 -> 19 step replaces the
+whole block with `schema19FromSchema18()`: every field as the cube already
+behaved, except that *Large names* carries over as larger text and the screen
+break keeps the length every reminder had (`lifeSupportShowSeconds`). The
+batches that build each behaviour wire the block up. The networks batch (B9)
+reads networks 3 and 4, the join order and the slot last joined, and moved the
+join order's default - first boot, migration and the fallback for a corrupt
+value alike - from by-slot to last-joined-first, since that order is the
+behaviour the field was stored for. A cube that joins nothing new keeps by-slot
+behaviour in effect: with no slot recorded yet, the order is by slot.
+`lastJoinedNetwork` is written only when it changes, so a cube that lives on one
+network writes it once. The join loop itself is `networkJoinOrder()`,
+`stationStageOver()`, `stationAttemptMs()` and `recoveryAttemptMs()` in
+`CoreLogic.h`, with host tests.
+`validateSchema19()` runs on every load and save and puts an out-of-range value
+back on its default rather than the nearest legal one, since a quiet-hours
+start of 25:00 says nothing about which hour was meant. The idle guard's range
+(zero for off, otherwise 15-480 minutes) moved into `heldIdleGuardMinutes()`
+unchanged; it already admits 15, 30 and 45.
+
+The 18 -> 19 step also moves the screen-and-battery presets' timer levels.
+They rose in this release (Longest battery 6 -> 20, Balanced 12 -> 30,
+Brighter screen 20 -> 40, Brightest 30 -> 50), with 30 the level the owner's
+bench read at a glance across a desk. A named choice is not stored, so a cube
+still exactly on one of schema 18's four presets (`POWER_PRESETS_V18`,
+`matchPowerPresetV18()`) is moved to the same name; a cube with any figure of
+its own, a timer level of 12 included, keeps every figure. Only the timer
+level differs between the two lists. `applyTimerDimDefaults()`, which only the
+12 -> 13 step calls, still fills 12: the 15 -> 16 step recognises schema 15's
+Balanced by that figure, and moves it straight to today's preset.
+
+Deep sleep is on for a new cube (`factoryDefaults()`), now that touch wake has
+passed on the owner's board. No migration touches `deepSleepEnabled`: an
+upgrading cube keeps what it had stored, which for nearly all is off.
+
+Separately, a new cube's hydration reminder is pre-filled at 30 minutes
+(`HYDRATION_FIRST_BOOT_MINUTES`) instead of 60. No migration applies it, and
+`LIFE_SUPPORT_DEFAULT_MINUTES` keeps 60 because the schema-11 step fills from
+it. B8 re-staggered the named rhythms around it: *Regular* is now 30, 30 and 20
+minutes, a new cube's intervals exactly, so it reads Regular; a cube on the old
+Regular (30, 60, 20) keeps its figures and reads Custom. The clocks are also
+phase-staggered (`LIFE_SUPPORT_STAGGER_MS`) so the three never fall due
+together. The defaults, the migration and
+the range checks are host-tested in `tests/core_logic_test.cpp`.
+
 Schema 15 appends the glass settings (the running timer's level, the switch
 wait, large names and the gentle-start sides). A schema-14 payload is the new
 layout's prefix and is read straight in through a frozen `DeviceConfigV14`;
@@ -552,8 +658,24 @@ stored. Turn to start and the idle guard arrive on, because both make a
 session do what it already looked like it should; nothing visible changes until
 the cube is turned or left alone.
 
-History records are versioned separately from the settings schema. Version 3
-(this release) adds the record's zone (`tz`, minutes east of UTC), the
+History records are versioned separately from the settings schema. Version 5
+makes history amendable without rewriting it: four new line kinds - `exclude`,
+`restore`, `trim` and `note` - each sealed with the store's CRC like any record,
+naming its target by place (`segBack` segments before its own, `offset` bytes
+in) and by the target's own CRC (`target`). Timer and session lines are
+unchanged from version 4. The parsing, the fold every figure reads through
+(`forEachFoldedRecord`), the export's place markers (`{"seg":S,"offset":O}`
+between lines wherever the next place cannot be worked out from the last) and
+the import that follows them all live in `CoreLogic.h`, and
+`tests/history_amendment_test.cpp` drives them against an in-memory segmented
+store. Two consequences for anything that writes the store: a line must never
+move, so `repair()` pads a damaged line with blank space instead of closing
+the gap; and an amendment line must never carry `start`, `end`, `duration`,
+`side` or `kind`, so firmware older than version 5 adds nothing for it on a
+downgrade (its session list does show each one as a legacy card). Only one
+batch per release may bump `HISTORY_RECORD_VERSION`.
+
+Version 3 adds the record's zone (`tz`, minutes east of UTC), the
 `extension` mode, the `ended` and `kept` statuses and the `unconfirmed` mark.
 Every reader still takes versions 1 and 2, and the CRC covers the new fields
 like any other, so an export from this firmware imports cleanly and one from
@@ -567,15 +689,36 @@ drift.
 
 ## Tests and automated releases
 
+One command runs every check below and the host tests, carries on past a
+failure so the whole picture arrives at once, and exits non-zero if anything
+failed:
+
+```powershell
+.\scripts\verify_all.ps1
+```
+
+```bash
+scripts/verify_all.sh
+```
+
+Neither compiles the firmware; that still needs Arduino CLI with the core,
+libraries and FQBN pinned in `.github/workflows/verify.yml` (see [Arduino IDE
+requirements](#arduino-ide-requirements)).
+
 Design-layer checks, all pure Python and run in CI alongside the firmware build:
 
 - `python scripts/check_layout.py` measures every string the round display draws
-  against the real generated font metrics and the chord available at its row.
+  against the real generated font metrics and the chord available at its row,
+  holds the ring and digit gaps, and does both in each text size.
 - `python scripts/check_theme.py` requires both appearances to be complete -
-  every CSS token valued on both grounds or explicitly exempt - measures the
-  dark text pairs against 4.5:1, rejects any rule that hardcodes its text
+  every CSS token valued on both grounds or explicitly exempt - measures every
+  text role on every ground in both appearances (4.5:1 body, 3:1 large), rejects any rule that hardcodes its text
   colour on a ground that moves, and checks the device and browser values for a
   shared token still describe one colour.
+- `python scripts/check_tokens.py` fails any margin, padding, gap or font size
+  in the device stylesheet or the installer that is not a step of the scale in
+  `docs/DESIGN.md` 1a, so a value one step off cannot slip in unnoticed.
+  clamp() display type, `em` sizes and fractions of the live face are exempt.
 - `python scripts/check_partitions.py` checks that `partitions.csv` is well
   formed and that its app slots equal the Huge APP limit builds are checked
   against. After a build, `--bin build/ESP32_S3_Pomodoro.ino.bin` also fails if
@@ -586,9 +729,12 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   `""` to render them as ASCII art.
 
 Hardware-independent timer, orientation, calibration, migration, and
-`millis()` rollover logic lives in `ESP32_S3_Pomodoro/CoreLogic.h`. Compile-time
-assertions run with every Arduino build. On a computer with `g++` or `clang++`,
-run:
+`millis()` rollover logic lives in `ESP32_S3_Pomodoro/CoreLogic.h`, and so does
+the history amendment logic (record version 5). Compile-time assertions run
+with every Arduino build. `tests/run-tests.ps1` builds and runs both host suites,
+`tests/core_logic_test.cpp` and `tests/history_amendment_test.cpp`; CI runs the
+second under the address and undefined-behaviour sanitisers. On a computer with
+`g++` or `clang++`, run:
 
 ```powershell
 .\tests\run-tests.ps1
@@ -604,9 +750,11 @@ esptool at 0x0 (it replaces everything), and `-app.bin`, for an update at
 installer part could reach a data partition. GitHub Pages must be configured to use **GitHub
 Actions** before the installer is published.
 
-`web-flasher.yml` publishes on a push to `main` or to `master`, so a repository
-created locally and one created on GitHub both publish without being renamed
-first. It runs `release_metadata_test.py` before the build rather than after:
+`web-flasher.yml` publishes when a `v*` release tag is pushed, or when it is run
+by hand from the Actions tab. It used to publish on every push to `main`, which
+put each merged batch of a release in front of owners before the release was
+finished, under the previous version number.
+It runs `release_metadata_test.py` before the build rather than after:
 the installer page states a firmware version and asks for the image by name, and
 a page that has drifted from either would deploy successfully and then fail in
 the owner's browser. The installer is deliberately one self-contained file — the
@@ -630,6 +778,33 @@ For a local release build, use the Arduino CLI bundled with Arduino IDE:
 It drops the four installer parts into `web/flash/firmware/` for a local test of
 the installer page. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.
+
+### README screenshots
+
+`docs/images/` is rebuilt from the real pages, not edited by hand, with
+`scripts/capture_screenshots.py` (Python Playwright, at device scale factor 2).
+Run it before each release, after any change to the web app's look.
+
+```bash
+pip install playwright
+python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
+```
+
+- **The installer** (`installer.png`) is captured from `web/flash/` through a
+  local server, so it needs no cube. Run with no arguments, the script does only
+  this one.
+- **The web app** (`web-dashboard.png`, `web-dashboard-phone.png`,
+  `web-history.png`, `web-help-gestures.png`, `web-help-screens.png`) comes from
+  a real cube: there is no host build of `Connectivity.cpp`. The script signs in
+  with the PIN (or `POMO_PIN`), captures, and signs out again. Prepare the cube
+  first - the example side names *Writing*, *Email*, *Reading* and *Admin*, a
+  week or so of history, and a work timer running so the live panel shows.
+- **The setup wizard** (`web-setup.png`) is only served before setup is
+  finished, so it needs `--setup` and a cube freshly installed with **Erase
+  device** ticked. On a set-up cube it is skipped with a note.
+- `--only dashboard,history` limits a run to some of the images. The script
+  uses the Chromium it finds (or `CHROMIUM`), honours `HTTPS_PROXY` for the
+  installer's CDN script, and always reaches the cube directly.
 
 ## The on-device site and memory
 
@@ -658,3 +833,40 @@ always get it, and failed silently: Arduino's `String operator+` empties the
 whole accumulated temporary when a reallocation fails rather than truncating it,
 so those pages arrived carrying nothing but their footer timestamp. Nothing was
 logged, on the device or in the browser.
+
+### HTTPS for the webhook: measured, not shipped (A04)
+
+The webhook stays `http://`. An owner whose service is `https://` runs the small
+relay in the user guide ("Sending to an https:// address"). The decision was
+taken by measuring as much as can be measured without a board.
+
+The spike changed `webhookTask()` to post through `NetworkClientSecure` when
+the address starts `https://`. It verified the server against the Mozilla root
+bundle already compiled into the core (`_binary_x509_crt_bundle_start`, from
+`libmbedtls.a`), never with `setInsecure()`. It raised the task's stack from
+6144 to 8192 bytes and let `validate()` and `/automation` accept `https://`. It
+also logged `ESP.getMaxAllocHeap()` before the post and with the connection
+open.
+
+| What | Figure | How it was found |
+| --- | --- | --- |
+| Flash | +71,712 B (1,722,734 to 1,794,446; 57% of the slot) | Compiled, core 3.3.11, CI's FQBN |
+| Static RAM | +0 B | Compiled |
+| The root bundle itself | 68,983 B (`x509_crt_bundle_length`) | `nm` on the core's `libmbedtls.a` |
+| Heap per connection | about 40 to 45 KB, of which two contiguous blocks of about 16.7 KB | Worked out from the core's sdkconfig: `MBEDTLS_SSL_MAX_CONTENT_LEN=16384` for both directions (no asymmetric lengths, no variable buffers), `MBEDTLS_INTERNAL_MEM_ALLOC`, `MBEDTLS_SSL_KEEP_PEER_CERTIFICATE`. Not measured |
+
+Flash is no obstacle. The heap is the problem. The cube has no PSRAM in use,
+and a post runs on its own task while the loop may be streaming Help, which
+alone reserves a 27 KB body and holds its tail beside it, or Settings. Two 16.7
+KB blocks taken out of the same internal heap at that moment are what
+`check_web_shell.py` exists to stop: a page that cannot get its block arrives
+as a bare footer, with nothing in the log. The bench plan has never recorded
+the largest free block with Wi-Fi up (M2) or after `/help` (M3). Without those
+figures there is no margin to show that TLS fits, so the relay is what ships.
+
+To reopen the decision, rebuild the spike as described above and run bench
+step 3.9a. It is worth building only if the smallest "with the connection
+open" figure stays above the largest page body, about 30 KB, while Help and
+Settings load and a post is in flight. Reducing
+`MBEDTLS_SSL_MAX_CONTENT_LEN` needs a custom core build, which this project
+does not ask of an owner.

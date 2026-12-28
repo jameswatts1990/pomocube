@@ -46,6 +46,15 @@ struct LiveTimer {
   // and nothing is paused - and that is the one moment the owner most needs to
   // hear about away from the glass.
   const char* phase = "idle";
+  // What the running timer will add to history when it closes, so the day's
+  // figures under the panel count it now rather than jumping by its whole
+  // length when it ends. Zero for a timer still inside its provisional window,
+  // which may yet be thrown away, and once the timer has been written.
+  uint32_t trackedSeconds = 0;
+  uint8_t side = 0;  // 1-4 for a side's work; anything else counts on no ring
+  // When the open session began, for the wall-time tiles. Zero with no session
+  // or an unset clock.
+  time_t sessionStart = 0;
 };
 
 // The outcome of actually trying the credentials the owner typed, rather than
@@ -69,8 +78,14 @@ class Connectivity {
   // reading taken before the first sync can never be mistaken for 1970.
   time_t epochNow() const { return timeValid() ? time(nullptr) : 0; }
   bool syncTimeNow();
+  // The owner's clock format and date order (A39) and week start (A40).
+  TimeLocale timeLocale() const;
+  ClockText clockNow() const;
+  ClockText clockAt(time_t when) const;
   String timeText() const;
+  String clockTextAt(time_t when) const;
   String dateText() const;
+  String dateTextAt(time_t when, DateStyle style) const;
   // A past moment, dated in full - see the note at the definition.
   String stampText(time_t when) const;
   String stationIp() const;
@@ -91,7 +106,7 @@ class Connectivity {
   ClockSource clockSource() const { return clockSource_; }
   // Told every loop pass by AppController, which owns the motion reading. A
   // cube carried and set down during back-off looks for a network at once.
-  void noteMotion(bool moving, uint32_t now);
+  void noteMotion(bool moving, bool travelling, uint32_t now);
   String setupPassword() const;
   bool accessPointReady() const { return apReady_; }
   // apReady_ records that configuration succeeded; WiFi.AP.started() reads
@@ -118,9 +133,12 @@ class Connectivity {
   void setDeviceState(const String& state) { deviceState_ = state; }
   // Also where a phase change is noticed and handed to the webhook.
   void setLiveTimer(const LiveTimer& live);
-  RemoteCommand takeRemoteCommand() {
+  // side is the side a Start names, and 0 for the other verbs.
+  RemoteCommand takeRemoteCommand(uint8_t& side) {
     const RemoteCommand command = remoteCommand_;
+    side = remoteCommandSide_;
     remoteCommand_ = RemoteCommand::None;
+    remoteCommandSide_ = 0;
     return command;
   }
   // What the glass could do with a remote verb, as of AppController's last
@@ -134,6 +152,16 @@ class Connectivity {
   bool networkBackingOff() const { return backoff_; }
   // Start a fresh recovery window now: setup network up, station retried.
   void retryNetworkNow();
+  // The setup network is up because the last whole attempt heard "not found"
+  // from every saved network: the cube has been carried somewhere none of them
+  // reaches. Not said for a refusal or a silence, which do not mean that.
+  // The saved network the station is on now, by slot.
+  bool joinedNetwork(uint8_t slot) const {
+    return wifiConnected() && attemptNetwork_ == slot;
+  }
+  bool noKnownNetworkHere() const {
+    return noKnownNetwork_ && !wifiConnected() && accessPointLive();
+  }
   WifiTrial wifiTrial() const { return trial_; }
   bool mdnsActive() const { return mdnsStarted_; }
   // What the open calibration panel is asking for, in the sketch loop's clock
@@ -253,8 +281,8 @@ class Connectivity {
   volatile uint8_t lastDisconnectReason_ = 0;
   // A trial of a network changed from the Device page, rather than at setup:
   // the old network stays saved until the new one has actually been joined.
-  // slot is 1 for the first network, 2 for the second. A second network saved
-  // in the same form waits in queued* until the first has its verdict.
+  // slot is the network's, 1..NETWORK_SLOTS. Others saved in the same form
+  // wait in queuedTrials_, in slot order, until the one before has its verdict.
   struct NetworkCandidate {
     uint8_t slot = 0;
     char ssid[33] = "";
@@ -263,7 +291,8 @@ class Connectivity {
   NetworkCandidate changeTrial_;
   // When the scheduled change trial starts, in the loop's clock; 0 for none.
   uint32_t changeTrialStartAt_ = 0;
-  NetworkCandidate queuedTrial_;
+  NetworkCandidate queuedTrials_[NETWORK_SLOTS - 1];
+  uint8_t queuedCount_ = 0;
   void beginChangeTrial(const NetworkCandidate& candidate);
   // The last change's outcome, for the Device page.
   NetworkCandidate lastChange_;
@@ -305,17 +334,37 @@ class Connectivity {
   uint32_t importMalformed_ = 0;
   bool mdnsStarted_ = false;
   bool ntpStarted_ = false;
-  // The station attempt under way: when it began and which network it is on.
-  // Each attempt tries the first network and then the second - see
-  // stationCandidate().
+  // The station attempt under way: when it began, the saved networks in the
+  // order it tries them (networkJoinOrder()), and the stage it has reached.
+  // Each network has a stage of its own - see stationStageOver().
   uint32_t attemptStartedAt_ = 0;
+  uint8_t joinOrder_[NETWORK_SLOTS] = {1, 0, 0, 0};
+  uint8_t joinCount_ = 1;
+  uint8_t stageIndex_ = 0;
+  uint32_t stageStartedAt_ = 0;
+  // The slot being tried, 1..NETWORK_SLOTS.
   uint8_t attemptNetwork_ = 1;
+  // Set from the event task: the network being tried refused or was not found,
+  // and, of those, not found alone.
   volatile bool attemptRefused_ = false;
+  volatile bool stageNotFound_ = false;
+  // Stages of this attempt that ended on "not found", and whether the last
+  // whole attempt was nothing but - the glass's "No known network here".
+  uint8_t stagesNotFound_ = 0;
+  bool noKnownNetwork_ = false;
+  // The slot last written to lastJoinedNetwork this connection, so a joined
+  // cube writes it once rather than on every pass.
+  bool joinNoted_ = false;
   void beginStationAttempt(uint32_t now);
+  void loadJoinOrder();
+  void startStage(uint32_t now);
+  void endStage();
   void stepStationAttempt(uint32_t now);
+  void noteJoined();
   // Back-off's settled retry: movement seen since the last attempt.
   bool carriedSinceAttempt_ = false;
   bool settled_ = true;
+  bool travelling_ = false;
   bool radioOff_ = false;
   // Recovery bookkeeping, all in the sketch loop's millis() domain.
   bool recoveryStarted_ = false;
@@ -325,6 +374,7 @@ class Connectivity {
   uint32_t backoffAttemptAt_ = 0;
   void enterBackoffIdle();
   RemoteCommand remoteCommand_ = RemoteCommand::None;
+  uint8_t remoteCommandSide_ = 0;
   // The webhook's delivery bookkeeping, all on the sketch loop. delivered_ is
   // the last phase a post of which was answered 2xx; attempted_ the last one
   // tried, at attemptAt_, with its HTTP result (negative: no answer). Both
@@ -374,6 +424,7 @@ class Connectivity {
   void handleSaveSides();
   void handleSaveWifi();
   void handleHistory();
+  void handleHistoryPrintWeek();
   void handleJsonExport();
   void handleCsvExport();
   // Item 4: the file an invoice is built from (work rows only), and the
@@ -390,6 +441,19 @@ class Connectivity {
   // form.
   String lastExportText() const;
   void handleDeleteHistory();
+  // History editing (B11). Each appends one amendment through HistoryStore -
+  // the record itself is never touched - and answers with a 303 back to the
+  // history page, carrying a code that says what was done and the session to
+  // reopen, so the outcome and the row it changed arrive together.
+  void handleHistoryExclude();
+  void handleHistoryRestore();
+  void handleHistoryTrim();
+  void handleHistoryNote();
+  // The place a form names, read from its p field. False for anything that is
+  // not a well-formed token.
+  bool amendPlace(HistoryStore::Place& place);
+  void amendRedirect(const char* code, const HistoryStore::Place& place,
+                     HistoryStore::AmendResult result, const char* extra = nullptr);
   // The help page. Every figure on it is built from the constants the firmware
   // draws with - the swipe bands from SWIPE_BAND_ROWS, the face from the FACE_*
   // geometry, the screens from the pill rectangles and text rows the render
@@ -428,6 +492,9 @@ class Connectivity {
   // product reminders with their switches and intervals.
   String setupReminders() const;
   String helpLifeSupport() const;
+  // An unanswered finish minute by minute - usual, insistent, quiet hours -
+  // sampled from finishCue() so the figure moves when the curve does.
+  String helpFinishCurve() const;
   void handleCalibration();
   void handleOrientation();
   void noteCalibrationPrompt(uint8_t side);
@@ -439,6 +506,7 @@ class Connectivity {
   void signOutEveryBrowser();
   void handleLive();
   void handleFocusJson();
+  void handleSummaryJson();
   void handleFocus();
   // The focus guide's figures. Unauthenticated, like the icon: fixed drawings
   // with no owner data in them.
@@ -458,7 +526,7 @@ class Connectivity {
   void updateNetworkLifecycle(uint32_t now);
   void updateMdns();
   // 1 for the first saved network, 2 for the second.
-  void connectStation(uint8_t network = 1);
+  void connectStation(uint8_t slot = 1);
   void connectStationTo(const char* ssid, const char* password);
   // The one owner of the radio's power-save register. See the definition for
   // which states refuse modem sleep and why.
@@ -538,6 +606,9 @@ class Connectivity {
   static String colourHex(uint16_t colour);
   static String htmlEscape(const String& text);
   static String historyNotice(const String& code);
+  // What an amendment did, in words, or what stopped it. ok says which, so
+  // the page can set it as a status rather than an alert.
+  String amendNotice(const String& code, const String& at, bool& ok) const;
   // The two halves of an import. The upload handler is called once per chunk of
   // the file and runs BEFORE the completion handler, so authentication and the
   // decision to accept the import both have to be made in it - by the time the
@@ -547,7 +618,7 @@ class Connectivity {
   // Counts travel in the query string rather than in a member, so the outcome
   // survives a refresh instead of quietly becoming a different sentence.
   static String importNotice(const String& code, uint32_t accepted,
-                             uint32_t bad);
+                             uint32_t bad, uint32_t unmatched = 0);
   // Extracts whole {...} objects from the upload stream. The export is one long
   // line rather than one record per line, and a chunk boundary falls wherever
   // the browser puts it, so records are framed by counting braces rather than
@@ -579,6 +650,8 @@ class Connectivity {
                          long minimum, long maximum);
   String randomToken() const;
   String liveJson() const;
+  // The open session's wall time so far, or zero without a session or a clock.
+  uint32_t liveWallSeconds() const;
   String focusJson() const;
   String liveStrip() const;
   // A timer with digits on it, whether or not those digits are moving. This is
