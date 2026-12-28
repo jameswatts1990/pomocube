@@ -137,7 +137,7 @@ String durationText(uint32_t seconds) {
 // ---------------------------------------------------------------------------
 // Drawn from primitives rather than set as glyphs, for the same reason the menu
 // chevron is: the generated faces carry text, and a character borrowed from one
-// to stand for a monitor reads as punctuation at this size. Each is built to fit
+// to stand for an eye or a drop reads as punctuation at this size. Each is built to fit
 // a 56 px box centred on the point it is given, which is what lets the notice
 // place all four at one coordinate and lets the shapes be judged against each
 // other rather than against their own bounding boxes.
@@ -145,23 +145,40 @@ String durationText(uint32_t seconds) {
 // One colour each, and it is always paper: the ground under them is the thing
 // that moves (see lifePulseTone), so an icon that took the reminder's colour
 // would vanish at the top of every pulse.
-void drawDropIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour) {
-  // The classic drop: a circle with a point pulled out of the top. The
-  // triangle's base and the circle's widest row are both 30 px across and meet
-  // two pixels apart, so the join reads as one silhouette.
-  d->fillTriangle(cx, cy - 26, cx - 15, cy + 4, cx + 15, cy + 4, colour);
-  d->fillCircle(cx, cy + 6, 15, colour);
+//
+// tone is the colour actually under the icon this frame, not the ground's
+// role: the drop's highlight and the eye's pupil are holes, the pulse showing
+// through, so they have to be painted in what is on screen rather than T_INK.
+void drawDropIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour,
+                  uint16_t tone) {
+  // A circle with a point pulled out of the top, the point's sides running
+  // along the circle's tangents (apex 34 px above the centre of a 17 px
+  // circle meets it 60 degrees round, 15 px out and 8 up) so there is no
+  // shoulder at the join - the old drop's base sat across the circle and left
+  // one. The highlight is a short curved cut low on the left, the way light
+  // sits in a drop, with round ends so it reads as a gleam and not a notch.
+  d->fillTriangle(cx, cy - 27, cx - 15, cy - 1, cx + 15, cy - 1, colour);
+  d->fillCircle(cx, cy + 7, 17, colour);
+  d->fillArc(cx, cy + 7, 12, 8, 100, 160, tone);
+  d->fillCircle(cx - 2, cy + 17, 2, tone);
+  d->fillCircle(cx - 9, cy + 10, 2, tone);
 }
 
-// tone, not the ground's ROLE: the glass of the monitor is the pulse showing
-// through the bezel, so it has to be painted in the colour actually on screen
-// this frame rather than in T_INK.
-void drawMonitorIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour,
-                     uint16_t tone) {
-  d->fillRoundRect(cx - 26, cy - 22, 52, 38, 5, colour);
-  d->fillRoundRect(cx - 21, cy - 17, 42, 28, 3, tone);
-  d->fillRect(cx - 4, cy + 16, 8, 7, colour);
-  d->fillRoundRect(cx - 15, cy + 23, 30, 5, 2, colour);
+// An eye, for the 20-20-20 rule: the break is for the eyes, not the screen,
+// and a monitor said "screen" while reading as a box at this size. Each lid is
+// a slice of a ring centred off the other side of the eye, cut exactly where
+// the two rings cross, so they meet at the corners; a dot on each corner
+// rounds the join. The pupil is cut in the ground's tone.
+void drawEyeIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour,
+                 uint16_t tone) {
+  // Rings of mid-radius 29 centred 19 px above and below: they cross at
+  // asin(19/29) = 40.9 degrees either side of vertical, 22 px out.
+  d->fillArc(cx, cy + 19, 32, 26, 220.9f, 319.1f, colour);  // upper lid
+  d->fillArc(cx, cy - 19, 32, 26, 40.9f, 139.1f, colour);   // lower lid
+  d->fillCircle(cx - 22, cy, 3, colour);
+  d->fillCircle(cx + 22, cy, 3, colour);
+  d->fillCircle(cx, cy, 10, colour);                        // iris
+  d->fillCircle(cx, cy, 4, tone);                           // pupil
 }
 
 // A limb: a line with width and round ends, which the panel has no primitive
@@ -185,19 +202,21 @@ void fillThickLine(Arduino_GFX* d, int16_t x0, int16_t y0, int16_t x1,
   d->fillCircle(x1, y1, half, colour);
 }
 
-// Someone standing up with their arms out, rather than the flexed arm this
-// started as. The arm was the obvious mark and it does not survive the size:
-// rendered at 56 px it is a bicep-shaped blob, and three attempts at it read as
-// a thumb, a pawn and a comma. The figure says the same thing - get up, open
-// out - in a silhouette that is legible at arm's length, which is the only test
-// this icon has to pass.
+// Someone reaching up with both arms, rather than the flexed arm this started
+// as. The arm was the obvious mark and it does not survive the size: rendered
+// at 56 px it is a bicep-shaped blob, and three attempts at it read as a thumb,
+// a pawn and a comma. A figure with its arms out level read as a star jump;
+// arms raised high in a V, hands above the head, is the stretch. The head sits
+// low between the arms with a clear gap each side, and the limbs share one
+// weight so no part of the figure looks heavier than the rest. Side bends and
+// yoga poses were tried and turn into knots at this size.
 void drawStretchIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour) {
-  d->fillCircle(cx, cy - 22, 8, colour);                       // head
-  fillThickLine(d, cx, cy - 11, cx, cy + 12, 6, colour);       // torso
-  fillThickLine(d, cx, cy - 6, cx - 21, cy - 20, 5, colour);   // arms, raised
-  fillThickLine(d, cx, cy - 6, cx + 21, cy - 20, 5, colour);
-  fillThickLine(d, cx - 2, cy + 12, cx - 11, cy + 27, 5, colour);  // legs
-  fillThickLine(d, cx + 2, cy + 12, cx + 11, cy + 27, 5, colour);
+  d->fillCircle(cx, cy - 15, 6, colour);                          // head
+  fillThickLine(d, cx, cy - 3, cx, cy + 11, 5, colour);           // torso
+  fillThickLine(d, cx - 4, cy - 3, cx - 21, cy - 26, 4, colour);  // arms, up
+  fillThickLine(d, cx + 4, cy - 3, cx + 21, cy - 26, 4, colour);
+  fillThickLine(d, cx - 1, cy + 11, cx - 9, cy + 27, 4, colour);  // legs
+  fillThickLine(d, cx + 1, cy + 11, cx + 9, cy + 27, 4, colour);
 }
 
 // The manual reminder's, and deliberately generic: its subject is whatever the
@@ -1952,10 +1971,9 @@ void AppController::updateLifeSupport(uint32_t now) {
     return;
   }
   // A beat of the timer between two notices. With the shipped intervals this is
-  // routine rather than defensive: hydration at ten minutes and a screen break
-  // at twenty fall due together every twenty minutes of tracked work, and
-  // without the gap they would read as one four-second flash that changed its
-  // mind about what it wanted.
+  // routine rather than defensive: the stretch, the drink and the screen break
+  // all fall due together every hour of tracked work, and without the gap they
+  // would read as one flash that changed its mind about what it wanted.
   if (lifeSupportLastAt_ != 0 &&
       !elapsedMs(now, lifeSupportLastAt_, LIFE_SUPPORT_GAP_MS)) {
     return;
@@ -2924,18 +2942,26 @@ uint8_t AppController::hitAt(uint16_t x, uint16_t y) const {
   if (ringHit_.segments != 0) {
     const int32_t dx = static_cast<int32_t>(x) - T_CENTRE;
     const int32_t dy = static_cast<int32_t>(y) - T_CENTRE;
-    switch (ringTouchZone(dx, dy, ringHit_.inner, ringHit_.outer)) {
+    const RingTouch zone =
+        ringTouchZone(dx, dy, ringHit_.inner, ringHit_.outer);
+    // A control drawn inside the middle - the menu's Close pill - keeps a
+    // grown target there, as it would anywhere else (A6), and the middle gives
+    // way to it: a press meant for Close that the middle took would act on the
+    // entry, while a press meant for the middle that Close took only leaves.
+    // It reaches down into the wedges' undershoot, short of the drawn band,
+    // where the alternative was selecting the bottom entry - without it the
+    // pill's lower half belonged to the ring and Close was 16 rows deep. It
+    // reaches up only the ordinary slop, because the line above it says what
+    // tapping the middle does and a finger may land on those words.
+    if (zone == RingTouch::Press ||
+        (zone == RingTouch::Band &&
+         ringTouchZone(dx, dy, T_MENU_RING_INNER, ringHit_.outer) ==
+             RingTouch::Press)) {
+      const uint8_t inner = nearestTarget(x, y, HIT_SLOP_PX);
+      if (inner != 0) return inner;
+    }
+    switch (zone) {
       case RingTouch::Press:
-        // A control drawn inside the middle keeps its own rectangle - the
-        // menu's Close pill - exactly, with no slop, so the middle's press
-        // is not narrowed by more than the pill it gives way to.
-        for (uint8_t i = 0; i < hitCount_; ++i) {
-          const Hit& hit = hits_[i];
-          if (rectDistanceSq(static_cast<int16_t>(x), static_cast<int16_t>(y),
-                             hit.x, hit.y, hit.width, hit.height) == 0) {
-            return hit.id;
-          }
-        }
         if (ringHit_.centreId != 0) return ringHit_.centreId;
         break;
       case RingTouch::Band:
@@ -2945,25 +2971,33 @@ uint8_t AppController::hitAt(uint16_t x, uint16_t y) const {
         break;
     }
   }
-  // The rectangles answer a little beyond what they draw - HIT_SLOP_PX on
-  // every side - and the nearest one wins, so a press that falls between two
-  // neighbouring pills goes to the one it was closer to rather than to nothing
-  // or to whichever happened to be listed first.
+  return nearestTarget(x, y);
+}
+
+// The rectangles answer beyond what they draw - at least HIT_SLOP_PX on every
+// side, and enough to make each axis MIN_TARGET_PX (inTarget(), host-tested) -
+// and where grown targets overlap the nearest drawn rectangle wins, so a press
+// that falls between two neighbouring pills goes to the one it was closer to
+// rather than to whichever happened to be listed first.
+uint8_t AppController::nearestTarget(uint16_t x, uint16_t y,
+                                     int16_t maxAbove) const {
+  const int16_t px = static_cast<int16_t>(x);
+  const int16_t py = static_cast<int16_t>(y);
   uint8_t best = 0;
-  int32_t bestDistance =
-      static_cast<int32_t>(HIT_SLOP_PX) * HIT_SLOP_PX + 1;
+  int32_t bestDistance = INT32_MAX;
   for (uint8_t i = 0; i < hitCount_; ++i) {
     const Hit& hit = hits_[i];
+    if (!inTarget(px, py, hit.x, hit.y, hit.width, hit.height, maxAbove)) {
+      continue;
+    }
     const int32_t distance =
-        rectDistanceSq(static_cast<int16_t>(x), static_cast<int16_t>(y),
-                       hit.x, hit.y, hit.width, hit.height);
+        rectDistanceSq(px, py, hit.x, hit.y, hit.width, hit.height);
     if (distance < bestDistance) {
       bestDistance = distance;
       best = hit.id;
     }
   }
-  if (best != 0) return best;
-  return 0;
+  return best;
 }
 
 const GFXfont* AppController::fontFor(Text role) const {
@@ -4365,12 +4399,12 @@ void AppController::drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy,
       drawStretchIcon(d, cx, cy, colour);
       break;
     case LifeSupportKind::Hydration:
-      drawDropIcon(d, cx, cy, colour);
+      // The drop's highlight and the eye's pupil are the pulse showing
+      // through, so both are handed the tone actually painted this frame.
+      drawDropIcon(d, cx, cy, colour, groundTone_);
       break;
     case LifeSupportKind::Screen:
-      // The monitor's glass is the pulse showing through its bezel, so it is
-      // handed the tone actually painted this frame rather than T_INK.
-      drawMonitorIcon(d, cx, cy, colour, groundTone_);
+      drawEyeIcon(d, cx, cy, colour, groundTone_);
       break;
     case LifeSupportKind::Manual:
       drawBellIcon(d, cx, cy, colour);

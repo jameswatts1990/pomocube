@@ -766,6 +766,15 @@ bool ConfigStore::migrate(DeviceConfig& config) {
             migratedScreenOffSeconds(config.dimAfterSeconds);
       }
     }
+    if (next == 17) {
+      // Schema 17 gives side 1 a default of its own (A8): it shipped mint,
+      // the break's colour. The stored layout is unchanged; only a side 1
+      // still on mint moves, the same reading schema 8 took of a colour.
+      for (uint8_t i = 0; i < 4; ++i) {
+        config.activities[i].colour =
+            sideColourForSchema17(i, config.activities[i].colour);
+      }
+    }
     config.version = next;
   }
   Serial.printf("[config] migrated schema %lu -> %lu\n",
@@ -779,7 +788,7 @@ void ConfigStore::factoryDefaults() {
   config_.version = POMO_CONFIG_SCHEMA_VERSION;
 
   const char* names[] = {"Deep Work", "Admin", "Learning", "Creative"};
-  // Mint, lilac, coral, lime - the same four accents .activity-card.side-N
+  // Apricot, lilac, coral, lime - the same four accents .activity-card.side-N
   // paints in the browser, so a side is one colour across both surfaces.
   const uint16_t* colours = T_SIDE_DEFAULTS;
   for (uint8_t i = 0; i < 4; ++i) {

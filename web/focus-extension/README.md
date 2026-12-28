@@ -13,7 +13,7 @@ It is deliberately easy to switch off — it is friction, not a cage.
 The cube's firmware serves a small read-only endpoint:
 
 ```
-GET http://pomocube-xxxx.local/focus.json?token=…
+GET http://pomocube.local/focus.json?token=…
 { "focus": true, "active": true, "timing": true, "paused": false,
   "break": false, "kind": "pomodoro", "phase": "running", "endsInSec": 1200,
   "activity": "Deep work" }
@@ -32,12 +32,9 @@ notice when it changes to `asking`, `complete` or `breakOver`, and sets a one-sh
 a running countdown is due to end, so the notice lands with the cube rather than
 a poll later.
 
-Every cube has a name of its own, `pomocube-` and four letters or digits taken
-from its network hardware (the setup network is `POMO-CUBE-` and the same four).
-The Device page's **Focus link** card gives the link with that name already in
-it. Firmware that ships the per-cube names also answers to the old shared
-`pomocube.local` for one release, so a link saved before then keeps working
-until the next update; paste the new one from the card before that.
+The Device page's **Focus link** card gives the link ready to paste. If
+`pomocube.local` will not resolve on a computer, or two cubes share a network,
+use the numeric-address version from the same card.
 
 Polling, not pushing, because the cube's HTTP server can't hold a live push open
 to every watcher. A Manifest V3 service worker sleeps after ~30 s, so the
@@ -135,7 +132,7 @@ The focus link only reads. To act on the timer, POST to the cube's `/control`
 route with the separate control token from the Device page:
 
 ```
-curl -X POST "http://pomocube-xxxx.local/control" -d action=pause -d token=YOURTOKEN
+curl -X POST "http://pomocube.local/control" -d action=pause -d token=YOURTOKEN
 ```
 
 `action` is `pause`, `resume` or `end`. The cube answers **202** with

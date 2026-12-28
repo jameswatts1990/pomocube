@@ -188,8 +188,8 @@ constexpr uint32_t extensionTargetMs() {
 // The declaration order below is the order everything uses - the stored array,
 // the browser's form, and the order two reminders falling due on the same pass
 // are shown in. With the default intervals that collision is routine rather
-// than exotic: hydration at ten minutes and a screen break at twenty coincide
-// every twenty minutes of tracked work.
+// than exotic: a stretch at thirty minutes and a screen break at twenty coincide
+// every hour of tracked work, and the hourly drink falls due with them.
 enum class LifeSupportKind : uint8_t { Stretch, Hydration, Screen, Manual };
 constexpr uint8_t LIFE_SUPPORT_KINDS = 4;
 // No kind is due. Kept as a value rather than a separate flag so the "which one
@@ -205,7 +205,11 @@ constexpr uint8_t lifeSupportIndex(LifeSupportKind kind) {
 // what "not set yet" means everywhere below, so a manual reminder switched on
 // before it has been given one stays quiet rather than firing at some invented
 // cadence.
-constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {60, 10,
+//
+// The three are the common workplace advice rather than a standard - the UK's
+// display screen rules ask for short, frequent breaks without fixing a number:
+// move every half hour, the 20-20-20 rule for eyes, a drink each hour.
+constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {30, 60,
                                                                       20, 0};
 constexpr uint16_t LIFE_SUPPORT_MAX_MINUTES = 240;
 // The manual reminder's name, bounded to what the 18 pt face can hold on a row
@@ -587,7 +591,8 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
        : current == 6 ? 7 : current == 7 ? 8 : current == 8 ? 9
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
        : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
-       : current == 15 ? 16 : 0;
+       : current == 15 ? 16
+       : current == 16 ? 17 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -995,10 +1000,49 @@ constexpr SwipeState classifySwipeAtLift(SwipeEdge edge, int16_t originX,
 
 // The distance outside a drawn rectangle that still selects it. A fingertip is
 // 60 px and the shallowest pill is 28, so a target exactly the size it is drawn
-// asks for an aim this glass cannot give; 12 px each side lifts every pill to
-// at least 52. Neighbouring pills sit 8 px apart, so the nearest rectangle wins
-// rather than the first one listed.
+// asks for an aim this glass cannot give. Every pill answers at least this far
+// beyond what it draws, and further where it is small (MIN_TARGET_PX).
+// Neighbouring pills sit 6 to 8 px apart, so the grown targets overlap and the
+// nearest drawn rectangle wins rather than the first one listed.
 constexpr int16_t HIT_SLOP_PX = 12;
+
+// The least a target answers on either axis (A6). 9 mm at 7.5 px/mm: the size
+// touch guidance converges on for a target pressed without looking (Microsoft
+// and Material both give about 9 mm; Apple's 44 pt is nearer 7, which is what
+// the old 52 px reached). It is a fingertip plus the roll a tremor adds, which
+// is the press the menu's Close pill was put there for. The drawn pills stay
+// as they are - the circle has no rows to spare - and the target grows instead.
+constexpr int16_t MIN_TARGET_PX = 68;
+
+// How far beyond one side of a drawn extent its target reaches: the ordinary
+// slop, or enough to make the extent MIN_TARGET_PX, rounded up.
+constexpr int16_t targetSlop(int16_t extent) {
+  return extent + 2 * HIT_SLOP_PX >= MIN_TARGET_PX
+             ? HIT_SLOP_PX
+             : static_cast<int16_t>((MIN_TARGET_PX - extent + 1) / 2);
+}
+
+// Whether a press falls inside a drawn rectangle's grown target. A rectangle,
+// not a rounded one: a press off a pill's end cap is judged no more strictly
+// than one above it. Where two targets overlap the caller picks the nearer
+// drawn rectangle with rectDistanceSq().
+//
+// maxAbove caps the reach upwards alone, for a control that sits under text a
+// finger may aim at for some other reason: the menu's Close pill, under the
+// line that says what tapping the middle does.
+constexpr bool inTarget(int16_t px, int16_t py, int16_t x, int16_t y,
+                        int16_t width, int16_t height,
+                        int16_t maxAbove = MIN_TARGET_PX) {
+  return px >= x - targetSlop(width) && px < x + width + targetSlop(width) &&
+         py >= y - (targetSlop(height) < maxAbove ? targetSlop(height)
+                                                  : maxAbove) &&
+         py < y + height + targetSlop(height);
+}
+
+static_assert(28 + 2 * targetSlop(28) >= MIN_TARGET_PX,
+              "the shallowest pill is a full target");
+static_assert(MIN_TARGET_PX <= 2 * FINGERTIP_PX,
+              "a target is a finger's width or so, not half the glass");
 
 // Squared distance from a point to a rectangle, 0 inside it.
 constexpr int32_t rectDistanceSq(int16_t px, int16_t py, int16_t x, int16_t y,
@@ -1336,7 +1380,10 @@ constexpr size_t STAT_TEXT_SIZE = 28;
 // began drawing the same face - a second implementation in JavaScript is
 // unavoidable, since the browser formats its own local ticks between polls, but
 // a third one in C++ was not. Both surfaces now format from here.
-constexpr size_t TIMER_DIGITS_SIZE = 12;
+// Sized for the widest uint32_t can give, 1193046:59:59, not the widest a
+// session reaches: a smaller buffer would be correct in practice but trips
+// -Wformat-truncation in the firmware build.
+constexpr size_t TIMER_DIGITS_SIZE = 16;
 
 inline void timerDigitsText(uint32_t seconds, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
@@ -1591,7 +1638,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(12) == 13 &&
                   nextConfigSchemaVersion(13) == 14 &&
                   nextConfigSchemaVersion(14) == 15 &&
-                  nextConfigSchemaVersion(15) == 16,
+                  nextConfigSchemaVersion(15) == 16 &&
+                  nextConfigSchemaVersion(16) == 17,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
@@ -2670,9 +2718,9 @@ struct ReminderCadence {
 constexpr uint8_t REMINDER_CADENCE_COUNT = 3;
 
 constexpr ReminderCadence REMINDER_CADENCES[REMINDER_CADENCE_COUNT] = {
-    {"Occasional", "A light touch, for a day of long sittings.", {90, 20, 40}},
-    {"Regular", "The shipped rhythm.", {60, 10, 20}},
-    {"Frequent", "Close attention, for a day at the desk.", {30, 5, 10}},
+    {"Occasional", "Fewer interruptions.", {60, 90, 30}},
+    {"Regular", "Move every 30 minutes, eyes every 20, a drink each hour.", {30, 60, 20}},
+    {"Frequent", "More often, for long desk days.", {20, 30, 15}},
 };
 
 constexpr uint8_t matchReminderCadence(const uint16_t* intervalMinutes) {
@@ -3069,7 +3117,9 @@ inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
 // the value move the clock on their own - and name cities rather than the
 // abbreviations, because "UTC+1 · Paris, Berlin" is answerable at setup while
 // "CET-1CEST,M3.5.0,M10.5.0/3" is not. Anything outside the list is still
-// reachable through the custom option, which takes a raw POSIX string.
+// reachable through the custom option, which takes a raw POSIX string. Every
+// offset in use has a row, part-hour ones included (Marquesas, Eucla, Lord
+// Howe, Chatham), so only a zone with unusual rules needs the custom option.
 //
 // Here rather than in Connectivity.cpp so the host tests can hold the table to
 // the rules it claims: Mexico City was once listed under US daylight saving,
@@ -3078,17 +3128,20 @@ inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
 // `iana` lists the browser zone names (Intl's timeZone) each entry stands for,
 // space-separated, so first-time setup can preselect the owner's zone. Only
 // zones whose rules newlib can express are listed: tzdata's strings for Cairo
-// and Jerusalem use transition hours past 24, which newlib's tzset() is not
-// documented to accept, so those zones go through the custom option.
+// and Jerusalem use transition hours past 24, and Santiago's exactly 24, which
+// newlib's tzset() is not documented to accept, so those zones go through the
+// custom option.
 struct TimezoneChoice {
   const char* label;
   const char* posix;
   const char* iana;
 };
 constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
+    {"UTC-12 · Baker Island (no daylight saving)", "<-12>12", "Etc/GMT+12"},
     {"UTC-11 · Pago Pago, Niue (SST)", "SST11",
      "Pacific/Pago_Pago Pacific/Midway Pacific/Niue"},
     {"UTC-10 · Honolulu (HST)", "HST10", "Pacific/Honolulu"},
+    {"UTC-9:30 · Marquesas Islands", "<-0930>9:30", "Pacific/Marquesas"},
     {"UTC-9 · Anchorage (AKST/AKDT)", "AKST9AKDT,M3.2.0,M11.1.0",
      "America/Anchorage America/Juneau America/Sitka America/Nome"},
     {"UTC-8 · Los Angeles, Vancouver (PST/PDT)", "PST8PDT,M3.2.0,M11.1.0",
@@ -3116,6 +3169,8 @@ constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
      "America/St_Johns"},
     {"UTC-3 · São Paulo, Buenos Aires", "<-03>3",
      "America/Sao_Paulo America/Argentina/Buenos_Aires America/Montevideo"},
+    {"UTC-2 · South Georgia, Fernando de Noronha", "<-02>2",
+     "Atlantic/South_Georgia America/Noronha"},
     {"UTC-1 · Cape Verde (no daylight saving)", "<-01>1",
      "Atlantic/Cape_Verde"},
     {"UTC-1 · Azores", "<-01>1<+00>,M3.5.0/0,M10.5.0/1", "Atlantic/Azores"},
@@ -3158,6 +3213,7 @@ constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
     {"UTC+8 · Singapore, Hong Kong, Beijing, Perth", "<+08>-8",
      "Asia/Singapore Asia/Hong_Kong Asia/Shanghai Asia/Taipei Asia/Manila "
      "Asia/Kuala_Lumpur Australia/Perth"},
+    {"UTC+8:45 · Eucla", "<+0845>-8:45", "Australia/Eucla"},
     {"UTC+9 · Tokyo, Seoul", "<+09>-9", "Asia/Tokyo Asia/Seoul"},
     {"UTC+9:30 · Darwin (ACST, no daylight saving)", "ACST-9:30",
      "Australia/Darwin"},
@@ -3168,10 +3224,19 @@ constexpr TimezoneChoice TIMEZONE_CHOICES[] = {
     {"UTC+10 · Sydney, Melbourne (AEST/AEDT)", "AEST-10AEDT,M10.1.0,M4.1.0/3",
      "Australia/Sydney Australia/Melbourne Australia/Canberra "
      "Australia/Hobart"},
+    {"UTC+10:30 · Lord Howe Island", "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0",
+     "Australia/Lord_Howe"},
+    {"UTC+11 · Nouméa, Solomon Islands", "<+11>-11",
+     "Pacific/Noumea Pacific/Guadalcanal Pacific/Efate"},
+    {"UTC+12 · Fiji, Kamchatka, Marshall Islands", "<+12>-12",
+     "Pacific/Fiji Asia/Kamchatka Pacific/Majuro Pacific/Tarawa"},
     {"UTC+12 · Auckland (NZST/NZDT)", "NZST-12NZDT,M9.5.0,M4.1.0/3",
      "Pacific/Auckland"},
+    {"UTC+12:45 · Chatham Islands",
+     "<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45", "Pacific/Chatham"},
     {"UTC+13 · Tonga, Samoa (no daylight saving)", "<+13>-13",
      "Pacific/Tongatapu Pacific/Apia Pacific/Fakaofo"},
+    {"UTC+14 · Kiritimati", "<+14>-14", "Pacific/Kiritimati"},
 };
 // The zone a new cube starts in. First-time setup offers the browser's own
 // zone in its place while this is still what is saved.
@@ -3413,16 +3478,16 @@ constexpr const char* disconnectCauseShort(DisconnectCause cause) {
 }
 
 // ---------------------------------------------------------------------------
-// The cube's own name
+// The setup network's name
 // ---------------------------------------------------------------------------
-// Every cube used to call itself POMO-CUBE-SETUP and pomocube.local, so two in
-// one office answered to the same name and whichever won the mDNS race took
-// the other's dashboard. The suffix is the last two bytes of the station MAC:
-// fixed for the board, printed on the Device page beside the MAC itself, and
-// short enough to read off the glass.
+// Every cube used to call its setup network POMO-CUBE-SETUP, so two being set
+// up in one room were indistinguishable. The suffix is the last two bytes of
+// the station MAC: fixed for the board, printed on the Device page beside the
+// MAC itself, and short enough to read off the glass. The web address is not
+// suffixed: it stays pomocube.local on every cube, which the owner preferred
+// to a name per board.
 constexpr size_t CUBE_SUFFIX_SIZE = 5;       // "A1B2" and the terminator
 constexpr size_t CUBE_SETUP_SSID_SIZE = 15;  // "POMO-CUBE-A1B2"
-constexpr size_t CUBE_HOSTNAME_SIZE = 14;    // "pomocube-a1b2"
 
 inline void cubeNameSuffix(const uint8_t* mac, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
@@ -3437,17 +3502,6 @@ inline void cubeNameSuffix(const uint8_t* mac, char* out, size_t size) {
 inline void cubeSetupSsid(const char* suffix, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
   snprintf(out, size, "POMO-CUBE-%s", suffix ? suffix : "");
-}
-
-// Lower case: a hostname is case-insensitive, and the lower-case form is the
-// one people type into an address bar.
-inline void cubeHostname(const char* prefix, const char* suffix, char* out,
-                         size_t size) {
-  if (out == nullptr || size == 0) return;
-  snprintf(out, size, "%s-%s", prefix ? prefix : "", suffix ? suffix : "");
-  for (char* cursor = out; *cursor; ++cursor) {
-    if (*cursor >= 'A' && *cursor <= 'Z') *cursor = static_cast<char>(*cursor - 'A' + 'a');
-  }
 }
 
 constexpr size_t MAC_TEXT_SIZE = 18;

@@ -1,0 +1,165 @@
+# Release notes
+
+## 0.12.0
+
+This release puts everything since 0.10.0 on `main` together: the five batches
+of 0.11.0, the screen going dark when nobody is there, the setup explainer, and
+the last two parts of item 8. It compiles
+with ESP32 core 3.3.11 and passes the host tests and the script checks, but it
+has not yet been run on a board. `HARDWARE_TEST_PLAN.md` is the checklist.
+
+Settings move to schema 17: 16 gives the glass an off, 17 moves side 1's
+colour. Both are carried over on first boot from 0.10.0 or 0.11.0.
+
+### Before you flash
+
+- The web address is still `http://pomocube.local/` on every cube, so
+  bookmarks and the focus extension need no change. (0.11.0's notes described
+  a name per cube; that was reverted before either release reached a board.)
+  The setup network now carries four characters of the board's MAC,
+  `POMO-CUBE-XXXX`, in place of `POMO-CUBE-SETUP`.
+
+### The glass dims, then goes dark
+
+With no timer running, the clock now dims within minutes and the screen
+switches off after a while longer, as the power choice says. A running timer
+never goes dark. A touch, a lift or a turn brings the screen back, and the
+touch that wakes it does nothing else. Owners on a named power choice move to
+its new figures; figures you typed are kept.
+
+### Targets a finger can find
+
+Every button on the glass now answers at least 9 mm (68 px) each way, up from
+about 7 mm. The buttons are drawn the same size; the area around them that
+counts as a press is larger, and a press between two still goes to the nearer.
+The menu's **Close** no longer loses its lower half to the ring around it.
+
+### Side 1 is not a break
+
+Side 1 used to ship in mint, the colour of every break, so on a new cube the
+two looked the same. It now ships apricot. A cube whose side 1 is still mint
+moves to apricot on the update; a colour you chose is left alone, and a break
+is always mint.
+
+### Setup explains its choices
+
+First-time setup opens with an animated welcome, lists every UTC offset
+(part-hour zones included) and preselects yours from the browser, shows what a
+Pomodoro side and a timer side do before you choose, and puts the three
+reminders on switches with their intervals beside them. The reminder icons
+(stretch, water, screen break) are redrawn on the cube and on the web.
+
+## 0.11.0
+
+This release gathers the five batches of work from the second user-journey
+review (`USER_JOURNEY_REVIEW_2.md`). It compiles cleanly with ESP32 core 3.3.11
+and has passed the host tests and the script checks, but it has not yet been
+run on a board. Read "Before you flash" below first.
+
+Settings move to schema 15 and history records to format 3. Both are carried
+over on first boot, and older records are still read. The focus extension moves
+to 0.3.0.
+
+### Before you flash
+
+- The web address is still `http://pomocube.local/`, so bookmarks and the
+  focus extension need no change. The setup network now carries four
+  characters of the board's MAC, `POMO-CUBE-XXXX`, in place of
+  `POMO-CUBE-SETUP`.
+- Signed-in browsers carry over only if setup was complete before the update.
+  A factory reset now signs every browser out, as it always should have.
+- Every item below still needs checking on a real cube. The review's
+  "Needs a board" lists say what to try for each batch.
+
+### The computer hears every wait
+
+When the cube asks "Still on?", it now tells the computer: the live feed, the
+focus feed and the webhook all report an `asking` phase, the extension shows a
+notification, and the dashboard says so in its tab title. The webhook remembers
+the last phase it actually delivered, sends it again after a failure or a
+restart, and Device shows the last attempt with a **Send now** button.
+
+### Honest idle time and overtime
+
+"Still on?" shows when you were last seen. If you press End, or leave the
+question unanswered, the timer closes at your last touch or movement rather than
+at the moment it asked, and the record's end time agrees. An unanswered close is
+marked as not confirmed. On the completion face, overtime is no longer cut short
+by the session timeout. Keep files whole minutes, so the pill and the record
+match, and a press in the first second after "+5 minutes" turns into Keep is
+ignored. Both "+5" and Keep now stand side by side once Keep is offered.
+
+### Export an accountant can use
+
+The CSV gives exact seconds, minutes, and hours to four places, the UTC offset
+of each record, and a byte-order mark so spreadsheets read accented names
+correctly. Two new exports sit beside the full one: a work-only CSV and a
+summary of each day by activity. Extensions are no longer counted as Pomodoros.
+Records say `ended` or `kept` when you made the choice and `interrupted` only
+when something else did. Charts are keyed by side and name, so renaming a side
+no longer merges its history.
+
+Timers that cross midnight are split between the two days for today's figure and
+the streak, and past days stay where they fell when you change time zone. If a
+record could not be saved after a finish, the cube retries, and it no longer
+records a recovered timer twice. The storage warning offers **Export now** and
+gives the date of the last export, and after old history is trimmed the menu
+says how far back it goes.
+
+### Time and networks away from home
+
+The time zone is installed at boot, so offline clocks and records are right.
+Mexico City and the Azores are corrected and fourteen zones added. Setup
+suggests your browser's zone. A clock that only a browser has set can be
+corrected by a later browser, while a network clock cannot be overridden. A
+timer started before the clock was known gets its start time filled in once it
+is.
+
+Each connection attempt tries both saved networks, and a cube carried in
+back-off tries again as soon as it is set down. A new network on Device is
+tried before it replaces the old one, which is kept if the new one fails. Device
+and the menu say why the cube is offline. The setup-saved page gives the cube's
+name, address and PIN, and warns that you will sign in a second time.
+
+The README gains a section on installing from the browser and a card for the
+box. The installer address is still a placeholder until the project has a
+GitHub Pages address. There is a new help section on university and office
+networks, with the cube's MAC address on Device and in the menu.
+
+### The glass
+
+The break side offers a long break first when one is owed and resets the cycle.
+Turn-to-start ignores the break side and disabled sides, and a session opened
+by a turn that never established a timer closes without leaving a record.
+
+Side colours have a floor so they stay readable. The status dot has a shape as
+well as a colour. Large activity names are an option. The timer's brightness is
+a level rather than on or off. The menu has a **Close** pill and closes itself
+after a minute untouched. The switch offer can wait longer or not at all. Boot
+errors use a readable colour. The dashboard updates in place when the phase
+changes instead of reloading.
+
+A new gentle start setting runs the first Pomodoro on a side for ten minutes
+and offers **+10 minutes** in place of a break. When the battery closes a
+session the cube now says so, and it will not start a new session at critical
+charge.
+
+### Shared desks and automation
+
+After three wrong PINs, each further try waits longer, up to five minutes, and
+the wait is shown. A revealed password on the menu hides after 30 seconds. Device
+lists the signed-in browsers and can sign each one out, and **New PIN only**
+changes the PIN without touching the setup password or the focus link.
+
+`/control` now answers `409` with a reason when the glass cannot act on a
+command, for example while the menu is open or a question is on the glass,
+instead of accepting it and doing nothing. No stale command is kept waiting. The
+focus extension says plainly when the cube cannot be reached and whether the
+focus lock is off.
+
+### Not in this release
+
+The daily history index waits until the summary scan has been timed on a board.
+HTTPS webhooks with a shared secret wait on a heap measurement. Touch target
+sizes and the colour difference between the break side and side 1 are
+unchanged.

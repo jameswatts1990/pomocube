@@ -177,7 +177,8 @@ int main() {
   // rather than an endless migration loop.
   assert(nextConfigSchemaVersion(14) == 15);
   assert(nextConfigSchemaVersion(15) == 16);
-  assert(nextConfigSchemaVersion(16) == 0);
+  assert(nextConfigSchemaVersion(16) == 17);
+  assert(nextConfigSchemaVersion(17) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -1111,6 +1112,47 @@ int main() {
     assert(240 - SWIPE_BAND_ROWS - SWIPE_MIN_TRAVEL_PX >= 0);
   }
 
+  // Touch targets (A6). Every pill answers at least MIN_TARGET_PX on each
+  // axis, and never less than HIT_SLOP_PX beyond what it draws.
+  {
+    // The shallowest pill, 28 px, is lifted to the full 68 rather than 52.
+    assert(MIN_TARGET_PX == 68);
+    assert(28 + 2 * targetSlop(28) >= MIN_TARGET_PX);
+    assert(28 + 2 * targetSlop(28) <= MIN_TARGET_PX + 1);
+    // An odd shortfall rounds up, never down.
+    assert(29 + 2 * targetSlop(29) >= MIN_TARGET_PX);
+    // A side already large enough keeps the ordinary slop, no more.
+    assert(targetSlop(64) == HIT_SLOP_PX);
+    assert(targetSlop(120) == HIT_SLOP_PX);
+    assert(targetSlop(MIN_TARGET_PX - 2 * HIT_SLOP_PX) == HIT_SLOP_PX);
+
+    // Standby's Start session, 126 x 28 at (57, 174): the grown target reaches
+    // 20 px above and below, 12 px either side.
+    assert(inTarget(120, 174 - 20, 57, 174, 126, 28));
+    assert(!inTarget(120, 174 - 21, 57, 174, 126, 28));
+    assert(inTarget(120, 174 + 28 + 19, 57, 174, 126, 28));
+    assert(!inTarget(120, 174 + 28 + 20, 57, 174, 126, 28));
+    assert(inTarget(57 - 12, 188, 57, 174, 126, 28));
+    assert(!inTarget(57 - 13, 188, 57, 174, 126, 28));
+    // The corner of the grown target is in: the target is a rectangle, so a
+    // press off a pill's end cap is not judged more strictly than one above it.
+    assert(inTarget(57 - 12, 174 - 20, 57, 174, 126, 28));
+
+    // A narrow pill grows sideways as well: +5 is 44 wide.
+    assert(44 + 2 * targetSlop(44) >= MIN_TARGET_PX);
+    assert(inTarget(38 - 12, 159, 38, 144, 44, 30));
+
+    // The menu's Close, 64 x 28 at (88, 176), under the hint row: it reaches
+    // only the ordinary slop upwards, and the full growth downwards.
+    assert(inTarget(120, 176 - HIT_SLOP_PX, 88, 176, 64, 28, HIT_SLOP_PX));
+    assert(!inTarget(120, 176 - HIT_SLOP_PX - 1, 88, 176, 64, 28,
+                     HIT_SLOP_PX));
+    assert(inTarget(120, 176 + 28 + 19, 88, 176, 64, 28, HIT_SLOP_PX));
+    // A cap larger than the growth changes nothing.
+    assert(inTarget(120, 176 - 20, 88, 176, 64, 28, 40) &&
+           !inTarget(120, 176 - 21, 88, 176, 64, 28, 40));
+  }
+
   // The offer a paused timer makes when the cube is set down on another face.
   // Arguments: holdingTimer, stable, restingSide, timerSide, restingSideEnabled.
   {
@@ -1227,12 +1269,12 @@ int main() {
     assert(lifeSupportDue(10UL * 60000UL, 10));
     assert(!lifeSupportDue(10UL * 60000UL - 1UL, 10));
 
-    // The shipped intervals are the ones the product promises: an hour, ten
-    // minutes, twenty minutes, and nothing at all for the owner's own.
+    // The shipped intervals are the ones the product promises: half an hour,
+    // an hour, twenty minutes, and nothing at all for the owner's own.
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
-               LifeSupportKind::Stretch)] == 60);
+               LifeSupportKind::Stretch)] == 30);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
-               LifeSupportKind::Hydration)] == 10);
+               LifeSupportKind::Hydration)] == 60);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
                LifeSupportKind::Screen)] == 20);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
@@ -2531,6 +2573,31 @@ int main() {
            azoresOffsets.daylightEast == 0);
     const int capeVerde = timezoneChoiceForIana("Atlantic/Cape_Verde");
     assert(capeVerde >= 0 && !posixZoneOffsets(TIMEZONE_CHOICES[capeVerde].posix).daylight);
+    // Every offset in use has a row, part-hour ones included (the setup
+    // explainer's list), with daylight saving where the zone keeps it.
+    {
+      const int lordHowe = timezoneChoiceForIana("Australia/Lord_Howe");
+      assert(lordHowe >= 0);
+      const ZoneOffsets z = posixZoneOffsets(TIMEZONE_CHOICES[lordHowe].posix);
+      assert(z.standardEast == 630 && z.daylight && z.daylightEast == 660);
+      const int chatham = timezoneChoiceForIana("Pacific/Chatham");
+      assert(chatham >= 0);
+      const ZoneOffsets c = posixZoneOffsets(TIMEZONE_CHOICES[chatham].posix);
+      assert(c.standardEast == 765 && c.daylightEast == 825);
+      const int marquesas = timezoneChoiceForIana("Pacific/Marquesas");
+      assert(marquesas >= 0 &&
+             posixZoneOffsets(TIMEZONE_CHOICES[marquesas].posix).standardEast == -570);
+      const int eucla = timezoneChoiceForIana("Australia/Eucla");
+      assert(eucla >= 0 &&
+             posixZoneOffsets(TIMEZONE_CHOICES[eucla].posix).standardEast == 525);
+      const int kiritimati = timezoneChoiceForIana("Pacific/Kiritimati");
+      assert(kiritimati >= 0 &&
+             posixZoneOffsets(TIMEZONE_CHOICES[kiritimati].posix).standardEast == 840);
+      assert(timezoneChoiceForIana("Etc/GMT+12") >= 0);
+      assert(timezoneChoiceForIana("Atlantic/South_Georgia") >= 0);
+      assert(timezoneChoiceForIana("Pacific/Noumea") >= 0);
+      assert(timezoneChoiceForIana("Pacific/Fiji") >= 0);
+    }
     // No browser zone is claimed by two entries.
     for (size_t a = 0; a < TIMEZONE_CHOICE_COUNT; ++a) {
       const char* cursor = TIMEZONE_CHOICES[a].iana;
@@ -2614,7 +2681,7 @@ int main() {
     assert(strcmp(disconnectCauseShort(DisconnectCause::NotFound), "Network not found") == 0);
   }
 
-  // A name of its own (N5).
+  // A setup network of its own (N5). The web address stays pomocube.local.
   {
     const uint8_t mac[6] = {0x24, 0x58, 0x7C, 0xA1, 0x0B, 0xE2};
     char suffix[CUBE_SUFFIX_SIZE];
@@ -2623,9 +2690,6 @@ int main() {
     char ssid[CUBE_SETUP_SSID_SIZE];
     cubeSetupSsid(suffix, ssid, sizeof(ssid));
     assert(strcmp(ssid, "POMO-CUBE-0BE2") == 0);
-    char host[CUBE_HOSTNAME_SIZE];
-    cubeHostname("pomocube", suffix, host, sizeof(host));
-    assert(strcmp(host, "pomocube-0be2") == 0);
     char text[MAC_TEXT_SIZE];
     macText(mac, text, sizeof(text));
     assert(strcmp(text, "24:58:7C:A1:0B:E2") == 0);
@@ -2710,6 +2774,21 @@ int main() {
       assert(readableAccentRgb565(T_SIDE_DEFAULTS[i], T_INK, T_PAPER) == T_SIDE_DEFAULTS[i]);
     }
     assert(readableAccentRgb565(lifted, T_INK, T_PAPER) == lifted);
+
+    // A8: side 1 no longer ships the break's mint, and no default is the
+    // break colour at all.
+    assert(T_SIDE_DEFAULTS[0] == T_APRICOT);
+    assert(hex24ToRgb565(0xFFCE94) == T_APRICOT);
+    for (uint8_t i = 0; i < 4; ++i) assert(T_SIDE_DEFAULTS[i] != T_ACCENT_BREAK);
+    // Schema 17 moves side 1 off mint only when mint is still the old default
+    // sitting on side 1. Mint chosen for another side, or any other colour on
+    // side 1, is the owner's and stays.
+    assert(sideColourForSchema17(0, T_MINT) == T_APRICOT);
+    assert(sideColourForSchema17(0, T_CORAL) == T_CORAL);
+    assert(sideColourForSchema17(0, 0x0010) == 0x0010);
+    assert(sideColourForSchema17(1, T_MINT) == T_MINT);
+    assert(sideColourForSchema17(3, T_MINT) == T_MINT);
+    assert(sideColourForSchema17(1, T_LILAC) == T_LILAC);
     for (uint32_t c = 0; c < 65536; c += 97) {
       const uint16_t r = readableAccentRgb565(static_cast<uint16_t>(c), T_INK, T_PAPER);
       assert(luminanceRgb565(r) >= minAccentLuminance(T_INK));

@@ -75,9 +75,8 @@ class Connectivity {
   String stampText(time_t when) const;
   String stationIp() const;
   String setupSsid() const { return setupSsid_; }
-  // This cube's own name on a network, pomocube-xxxx, unique to the board. See
-  // cubeHostname() in CoreLogic.h; the shared "pomocube" answers as an alias
-  // for one release.
+  // The cube's name on a network: pomocube, as in http://pomocube.local/. The
+  // same on every cube, by the owner's choice - see the note in begin().
   String hostname() const { return hostname_; }
   // The station MAC, AA:BB:CC:DD:EE:FF, read from efuse so it is right before
   // the station interface exists - which is when a campus registration form
@@ -209,9 +208,6 @@ class Connectivity {
   // Installs the saved zone for localtime(). configTzTime() does this when
   // NTP is asked, but a cube restarted offline never asks, and ran on UTC.
   void installTimezone();
-  // The shared name, answered as well as hostname_ for one release so an
-  // owner's bookmark survives the move to per-cube names.
-  bool mdnsAliasAdded_ = false;
   SessionTable sessions_{};
   void loadSessions();
   void saveSessions();
@@ -422,6 +418,15 @@ class Connectivity {
   String helpScreens() const;
   // The hand-over figure's sentence, which quotes the owner's switch wait.
   String handedOverText() const;
+  // The two kinds of side, drawn the way helpScreens() draws a running timer,
+  // for the setup step where each side is told which it is.
+  String setupTimerKinds() const;
+  // Setup's opening figure: the cube with its four sides lighting in turn,
+  // each naming the owner's activity on the glass.
+  String setupWelcome() const;
+  // Setup's reminders: the notice shown over a running timer, then the three
+  // product reminders with their switches and intervals.
+  String setupReminders() const;
   String helpLifeSupport() const;
   void handleCalibration();
   void handleOrientation();

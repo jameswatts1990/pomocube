@@ -489,8 +489,8 @@ P3 freelancer, P4 ADHD, P5 hybrid. Cost: S (a day or two), M (a week), L
 impact against cost and risk. Every friction-log ID now sits in exactly one
 item; items 20 and 21 hold the ones the first draft left loose.
 
-Status: **done** (built, host-tested and passing the script suite, but not
-yet compiled or run on a board),
+Status: **done** (built, host-tested, passing the script suite and compiled
+for 0.11.0, but not yet run on a board),
 **partial** (see the hand-off notes), **todo**.
 
 | # | Item | Type | P1 | P2 | P3 | P4 | P5 | Cost | Risk | Batch | Status |
@@ -502,14 +502,14 @@ yet compiled or run on a board),
 | 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | done |
 | 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | done |
 | 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | partial |
-| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. The menu timeout came with batch E (item 9). Not done: A6 (target size) and A8 (break vs side 1) were not changed. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | partial |
+| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. The menu timeout came with batch E (item 9). A6 (targets of at least 68 px, 9 mm) and A8 (side 1 ships apricot, schema 17) came last; see the hand-off notes. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | done |
 | 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | done |
 | 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | done |
 | 11 | **Gentle start.** A side setting that starts at 10 minutes and offers +10 instead of a break. | feature | 0 | 1 | 0 | 3 | 0 | M | L | D | done |
 | 12 | **Storage honesty.** The storage mark offers "export now" and the date of the last export. After a trim, the menu says how far back history goes. Fixes D12, D13. | fix | 1 | 1 | 2 | 1 | 1 | S | L | B | done |
 | 13 | **Battery honesty.** Say why a session closed. Refuse a new session at critical. Make the sag reseed load-aware. Fixes B1 and the ageing-cell risk. | fix | 1 | 1 | 1 | 1 | 1 | S | M | D | done |
 | 14 | **History off the render path.** A small daily summary index, so standby and the dashboard do not scan the whole store. Measure first. | feature | 1 | 1 | 1 | 1 | 1 | M | M | B | partial |
-| 15 | **Unique cube names.** `POMO-CUBE-XXXX` and `pomocube-xxxx.local`, keeping the old name as an alias for one release. Fixes N5. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | done |
+| 15 | **Unique cube names.** `POMO-CUBE-XXXX` for the setup network. The per-cube web address (`pomocube-xxxx.local`) was built and then reverted at the owner's request: every cube stays `pomocube.local`, so two cubes on one network still contend for it. Fixes N5 for setup only. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | partial |
 | 16 | **HTTPS webhook with a shared secret**, so Slack, Teams and cloud automations work without a relay. Certificates decided, build deferred: see the batch E notes. | feature | 2 | 0 | 0 | 0 | 2 | L | M | E | todo |
 | 17 | **Night-owl days.** Split a timer's minutes across midnight for today and the streak. Keep past days where they fell when the owner changes time zone, by storing the offset with each record. Fixes D11 and the re-bucketing gap. | feature | 0 | 2 | 1 | 1 | 0 | M | M | B | done |
 | 18 | **A cube for a desk, not a person.** Per-person profiles on one cube for households and hot desks. Fixes P4. | direction | 0 | 1 | 0 | 0 | 2 | L | H | — | todo |
@@ -724,12 +724,15 @@ Not compiled (no Arduino CLI on this machine) and not run on a board.
   this cube's MAC; README has "University and office networks". The MAC is its
   own card on Device and sits under the reason on the glass's Wi-Fi status,
   without colons (the colon form is too wide for the row).
-- *Item 15.* `POMO-CUBE-XXXX` and `pomocube-xxxx` from the last two MAC bytes
-  (`cubeNameSuffix()` and friends, host-tested), used for the AP, DHCP and
-  mDNS; every page uses `Connectivity::hostname()`. `pomocube.local` is added
-  as an mDNS alias through ESP-IDF's `mdns_delegate_hostname_add()`, the API
-  this change is least sure compiles; Device notes the alias. Remove it in the
-  release after the one that ships this (`FirmwareInfo.h` says so).
+- *Item 15.* `POMO-CUBE-XXXX` from the last two MAC bytes
+  (`cubeNameSuffix()`, host-tested) names the setup network. Batch C also
+  made the web address `pomocube-xxxx.local` with `pomocube.local` as an
+  alias; **the owner preferred one name to remember, so that part was
+  reverted before 0.11.0 shipped** (branch `keep-pomocube-local`). Every cube
+  is `pomocube.local` for mDNS and DHCP again, `cubeHostname()` and the alias
+  are gone, and every page still reads the name through
+  `Connectivity::hostname()`. Two cubes on one network still contend for the
+  name (N5); the second is reached by its IP, which Device shows.
 - *Left over.* (a) The installer URL (U1). (b) The focus extension's options
   page and README still show `pomocube.local`; they work through the alias, but
   should change in batch E before the alias goes. (c) The firmware version was
@@ -789,7 +792,7 @@ board. Settings schema 15.
   (A7). Boot errors use `theme().dangerText` (A10). The dashboard swaps
   `#dash-top`, `#dash-strip` and `#dash-figures` in place from a fetch of the
   page instead of reloading; a failed fetch reloads (A9). The menu timeout is
-  left to batch E. A6 and A8 are unchanged.
+  left to batch E. A6 and A8 were unchanged here (see "Item 8, finished" below).
 - *Item 11.* `gentleStartMask` (bit per side, on Sides inside the Pomodoro
   fields). The first Pomodoro of a session on that side runs
   `GENTLE_START_MINUTES` (10) and does not count to the cycle; the completion
@@ -926,16 +929,114 @@ minute untouched closes the menu. E's menu timeout sits beside D's Close
 pill, and item 8's row now credits it to E. The host tests and the script
 suite pass on each merge. None of it has been compiled.
 
+**Compiled, release 0.11.0.** `main` compiled with Arduino CLI 1.6.1, ESP32
+core 3.3.11, GFX Library for Arduino 1.6.7 and Adafruit GFX 1.12.6, with the
+FQBN and flags in `.github/workflows/verify.yml`, plus `--warnings all`.
+- *No compile errors.* The three suspects all compile and link as written:
+  batch C's `mdns_delegate_hostname_add()` alias, batch C's
+  `sntp_set_time_sync_notification_cb()`, and batch E's mbedTLS SHA-256 and
+  session-table code. Whether the alias resolves and the SNTP callback fires
+  after `configTzTime()` is still a board question.
+- *Four warnings fixed, in sketch code.* `powerSettingsOf()` casts
+  `timerDimAfterSeconds` to the preset's `uint16_t` (validated to 15-900, so
+  nothing changes). `TIMER_DIGITS_SIZE` went from 12 to 16 for
+  `-Wformat-truncation`: output is identical below 1000 hours, and past that the
+  digits are now shown in full instead of cut off. That is the only behaviour
+  change, and it is out of reach in practice. The probe-request counter is
+  incremented as `x = x + 1` (C++20 deprecates `++` on a volatile), and an
+  unused `CENTRE` in `focusDonutChart()` is gone.
+- *One warning left, not ours.* GFX Library for Arduino 1.6.7's
+  `Arduino_GFX::flush(bool)` hides `Print::flush()` (`-Woverloaded-virtual`).
+  It is inside the library and harmless to the sketch.
+- *Size.* The app image is 1,618,192 bytes, 51% of the 3,145,728 byte
+  `huge_app` slot (`check_partitions.py` budget 85%). Global variables take
+  56,876 bytes (17%) of 327,680, leaving 270,804 for locals.
+- *Version.* `FirmwareInfo.h`, the installer manifest and page say 0.11.0, the
+  release. Release notes are in `RELEASE_NOTES.md`. (The per-cube web address
+  and its alias were reverted after this compile; recompile before flashing.)
+- *USB mode, flagged, not changed.* The workflow builds with `USBMode=hwcdc`.
+  Waveshare's wiki says the USB-C port goes through the CH343P bridge to UART0
+  (GPIO43/44) "for firmware flashing and log printing", and does not say the
+  native USB pins (GPIO19/20) reach the connector. With `CDCOnBoot=default`,
+  `Serial` is UART0, which is the bridge, so the flag looks harmless: it only
+  configures a native USB peripheral that is not wired out. The wiki gives no
+  Tools values for this board in text (its settings are in an image), and the
+  schematic could not be read as text, so the flag was left as it is. Check
+  the schematic before changing it.
+
+**Item 8, finished (A6 and A8).** On top of main 3a25866. Compiled with
+Arduino CLI 1.6.1 and the FQBN in `verify.yml`: no errors, 1,618,450 B (51% of
+the huge_app slot), globals 56,876 B. The only warnings are the ones batch F's
+branch already fixes (AppTypes.h narrowing, volatile `++`); none come from this
+change. Not run on a board.
+- *A6, touch targets.* Rather than redraw any pill (the circle has no rows to
+  spare, and every `/help` figure is built from the same rectangles), each
+  target grows: at least `HIT_SLOP_PX` beyond what is drawn, and on a short
+  axis as far as it takes to reach `MIN_TARGET_PX`, 68 px or 9 mm at 7.5 px/mm
+  (`targetSlop()`, `inTarget()` in `CoreLogic.h`, host-tested, failed first).
+  The review's sources cite no target-size guidance, so the figure is the
+  ~9 mm that Microsoft's and Material's touch guidance give; Apple's 44 pt is
+  about 7 mm, which is what the old 52 px reached. Every 28 px pill (standby's
+  *Start session*, the stepper's and onboarding's *Back*, *Next*, the menu's
+  *Close*) is now 68 px tall to touch, the 30 and 32 px prompt pills likewise.
+  Overlapping targets go to the nearer drawn rectangle, as before.
+  `hitAt()` moved its rectangle search into `nearestTarget()`.
+- *The menu's Close.* The ring's middle gives way to it (a press meant for
+  Close that the middle took would act; the reverse only leaves). It now also
+  reaches into the wedges' undershoot below it, short of the drawn band: the
+  touched ring used to take its lower half, which left Close 16 rows deep. It
+  reaches only 12 px upwards, because the hint row above says what tapping the
+  middle does. About 50 x 88 px in all.
+- *A side effect to watch.* On the paused timer a tap on empty space resumes,
+  and **End** (immediate) is now 6 px taller each way to touch. The menu's hint
+  row is untouched; standby's empty space does nothing either way.
+- *A8, side 1.* Side 1 ships apricot, `T_APRICOT` 0xFE72, `#ffce94`: exactly
+  encodable, 12:1 under ink, ΔE76 40 or more from lime, lilac, coral and the
+  break's mint. Settings schema **17** (renumbered from 16 at the 0.12.0 merge, which
+  the screen-off change on `main` had taken) changes no layout; its step moves side 1
+  only while it is still mint (`sideColourForSchema17()`, `Theme.h`,
+  host-tested; failed first). Mint on any other side, or any other colour on
+  side 1, stays. Theme.h asserts no default is the break colour.
+  `scripts/check_theme.py` now also holds every side accent's CSS value to its
+  Theme.h constant (it checked only two dark tokens before), so a default
+  changed on one surface and not the other fails. The site declares
+  `--apricot` and `.activity-card` falls back to it for side 1. The installer
+  declares only lime and lilac, the two it draws, and draws no side, so it is
+  unchanged. The donut's hatch stays: an owner may still choose mint.
+- *Help.* The Touch article gives the 9 mm, and a new *Colours* article says a
+  break is always mint and no side ships in it. The help figures draw pills,
+  not targets, and read side colours from the live settings, so they still
+  match the glass.
+- *Docs.* `DESIGN.md` §1, §3, §4, §4a and §7, `PRODUCT_GUIDELINES.md` (touch,
+  accents) and the README's palette table, edited in place (the first two are
+  local files in the main checkout).
+- *Item 7.* The installer URL is still the placeholder: the GitHub Pages
+  address was not given.
+- *Needs a board.* Upgrade a cube on schema 15 with side 1 still mint and one
+  with side 1 changed; press each grown target at its edges, the menu's Close
+  from below, and a paused timer's empty space near End.
+
 **Next, in order.**
-1. Compile `main` with the FQBN and flags in `.github/workflows/verify.yml`,
-   then run the five batches' "needs a board" lists. Of everything merged,
-   the mDNS alias call from batch C is the line most likely not to compile.
-2. Left over: the daily index (item 14, after the scan has been timed on a
+1. Flash the release to a board and work through `HARDWARE_TEST_PLAN.md`,
+   which gathers the five batches' "needs a board" lists, the "Needs a
+   physical board" section and the README's hardware checks into one ordered
+   checklist with a results template. First the SNTP callback and the heap
+   with the longer help page.
+2. Settle the USB mode flag against the schematic (above).
+3. Left over: the daily index (item 14, after the scan has been timed on a
    board); the installer URL placeholder (item 7, needs the GitHub Pages
-   address); A6 and A8 (item 8); item 16, which waits on a compile and a heap
-   measurement (see the batch E notes); and a version bump for the release
-   that ships all of this, which also starts the `pomocube.local` alias's one
-   release.
+   address); item 16, whose compile question is now answerable on this
+   machine and whose heap measurement needs a board (see the batch E notes).
+
+**Release 0.12.0.** `main` carries batches A to G, item 8's last parts and the
+setup explainer (`claude/setup-timer-explainer`), merged with its time zones
+moved into batch C's tested table in `CoreLogic.h`, and `main`'s screen-off
+change (schema 16), with item 8's side colour step moved to 17. Settings schema
+17, `RELEASE_NOTES.md` and `HARDWARE_TEST_PLAN.md` moved to 0.12.0. **The web
+address is `pomocube.local` on every cube**: the per-cube address batch C
+added (`pomocube-xxxx.local`) was reverted at the owner's request before
+0.12.0 was cut, so there is no alias to drop. Only the setup network keeps the
+MAC suffix (`POMO-CUBE-XXXX`).
 
 **Still deferred, with notes.**
 - *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,
@@ -999,8 +1100,10 @@ this pass. Each is a prediction from the code and must be flagged, not claimed.
   backlight PWM is perceptually linear. Visibility of the completion flash from
   a monitor's distance. On-panel contrast of the status dot and pastel sides
   under office glare (A1, A3, A8).
-- **Touch.** Accuracy near the rim. Whether the 52 px effective targets and the
-  20 px long-press slop work for tremor (A5, A6).
+- **Touch.** Accuracy near the rim. Whether the 68 px effective targets (the
+  menu's Close: about 50 px tall) and the 20 px long-press slop work for tremor,
+  and whether a grown target ever takes a press meant for its neighbour or, on
+  a paused timer, for the empty space that resumes (A5, A6).
 - **Clock.** Whether RTC time survives a software restart, watchdog or OTA
   (decides how often D5 bites). Whether the board has a 32 kHz crystal, and how
   far the clock drifts without NTP.

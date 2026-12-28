@@ -623,6 +623,8 @@ class AppController {
   void addRingHit(int16_t inner, int16_t outer, uint8_t segments,
                   uint8_t baseId, uint8_t centreId);
   uint8_t hitAt(uint16_t x, uint16_t y) const;
+  uint8_t nearestTarget(uint16_t x, uint16_t y,
+                        int16_t maxAbove = MIN_TARGET_PX) const;
   void renderBoot();
   void renderClock(bool dimmed);
   void renderConfirmation();

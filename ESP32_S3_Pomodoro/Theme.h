@@ -43,6 +43,11 @@ constexpr uint16_t T_LIME = 0xDFEE;   // #dfff72
 constexpr uint16_t T_LILAC = 0xDE9F;  // #d8d0ff
 constexpr uint16_t T_CORAL = 0xFC0D;  // #ff826d
 constexpr uint16_t T_MINT = 0xCF7C;   // #c9efe1
+// Side 1's default (A8). Mint was both side 1 and the break, so on a default
+// cube the break segment and side 1 were one colour and only the hatch told
+// them apart. Apricot is the fifth light value: ΔE 40 or more from each of
+// the other four and from the break, exactly encodable, and 12:1 under ink.
+constexpr uint16_t T_APRICOT = 0xFE72;  // #ffce94
 
 constexpr uint16_t T_DANGER_FILL = 0xFF1B;  // #ffe3df
 constexpr uint16_t T_DANGER_INK = 0x8943;   // #8d281e
@@ -143,11 +148,28 @@ constexpr uint16_t T_ACCENT_BREAK = T_MINT;
 
 // The default activity colours, matching .activity-card.side-N on the web so a
 // side is the same colour on the cube and in the browser. ConfigStore's schema
-// 8 migration moves cubes still holding the old primaries onto these.
-constexpr uint16_t T_SIDE_DEFAULTS[4] = {T_MINT, T_LILAC, T_CORAL, T_LIME};
+// 8 migration moves cubes still holding the old primaries onto these, and its
+// schema 17 migration moves side 1 off mint (sideColourForSchema17()).
+constexpr uint16_t T_SIDE_DEFAULTS[4] = {T_APRICOT, T_LILAC, T_CORAL, T_LIME};
+static_assert(T_SIDE_DEFAULTS[0] != T_ACCENT_BREAK &&
+                  T_SIDE_DEFAULTS[1] != T_ACCENT_BREAK &&
+                  T_SIDE_DEFAULTS[2] != T_ACCENT_BREAK &&
+                  T_SIDE_DEFAULTS[3] != T_ACCENT_BREAK,
+              "no side ships the break's colour (A8)");
+
+// Schema 17: side 1 still on mint is still on the old default, so it takes the
+// new one. Only side 1, and only mint - the colour the old default actually
+// was. An owner who picked mint for side 1 cannot be told apart from one who
+// never looked, and is moved too; an owner who picked it for any other side
+// is not, and nor is any other colour on side 1.
+constexpr uint16_t sideColourForSchema17(uint8_t index, uint16_t colour) {
+  return index == 0 && colour == T_MINT ? T_APRICOT : colour;
+}
+
 // The shipped accents already clear the floor ConfigStore::validate() holds
 // every side colour to (A4), so no owner on the defaults sees one repainted.
-static_assert(readableAccentRgb565(T_MINT, T_INK, T_PAPER) == T_MINT &&
+static_assert(readableAccentRgb565(T_APRICOT, T_INK, T_PAPER) == T_APRICOT &&
+                  readableAccentRgb565(T_MINT, T_INK, T_PAPER) == T_MINT &&
                   readableAccentRgb565(T_LILAC, T_INK, T_PAPER) == T_LILAC &&
                   readableAccentRgb565(T_CORAL, T_INK, T_PAPER) == T_CORAL &&
                   readableAccentRgb565(T_LIME, T_INK, T_PAPER) == T_LIME,
