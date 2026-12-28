@@ -176,7 +176,8 @@ int main() {
   // The head of the chain, which is what makes an unknown schema a refusal
   // rather than an endless migration loop.
   assert(nextConfigSchemaVersion(14) == 15);
-  assert(nextConfigSchemaVersion(15) == 0);
+  assert(nextConfigSchemaVersion(15) == 16);
+  assert(nextConfigSchemaVersion(16) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -1923,50 +1924,130 @@ int main() {
   }
 
   // -------------------------------------------------------------------------
-  // Screen brightness
+  // Screen power
   // -------------------------------------------------------------------------
   {
+    using C = ScreenContext;
+    using P = ScreenPhase;
+    const uint32_t timerDim = 60000UL;
+    const uint32_t idleDim = 120000UL;
+    const uint32_t off = 600000UL;
+
+    // A timer that has just been touched stays where the owner set it, and
+    // falls to the timer level once the wait is up - and never goes dark,
+    // however long nobody looks: counting is its job.
+    assert(screenPhase(C::Timing, 0, timerDim, idleDim, off) == P::Full);
+    assert(screenPhase(C::Timing, timerDim - 1, timerDim, idleDim, off) ==
+           P::Full);
+    assert(screenPhase(C::Timing, timerDim, timerDim, idleDim, off) == P::Dim);
+    assert(screenPhase(C::Timing, off * 100, timerDim, idleDim, off) ==
+           P::Dim);
+    // "Stays at full brightness" is passed as a wait that never arrives.
+    assert(screenPhase(C::Timing, off * 100, UINT32_MAX, idleDim, off) ==
+           P::Full);
+
+    // The idle clock is the case this exists for: full, dim, then dark. It
+    // used to stop at dim for as long as the battery lasted.
+    assert(screenPhase(C::Idle, idleDim - 1, timerDim, idleDim, off) ==
+           P::Full);
+    assert(screenPhase(C::Idle, idleDim, timerDim, idleDim, off) == P::Dim);
+    assert(screenPhase(C::Idle, off - 1, timerDim, idleDim, off) == P::Dim);
+    assert(screenPhase(C::Idle, off, timerDim, idleDim, off) == P::Off);
+    // Zero is never.
+    assert(screenPhase(C::Idle, off * 100, timerDim, idleDim, 0) == P::Dim);
+    // A held timer keeps the idle clock's rhythm.
+    assert(screenPhase(C::Paused, idleDim, timerDim, idleDim, off) == P::Dim);
+    assert(screenPhase(C::Paused, off, timerDim, idleDim, off) == P::Off);
+
+    // An unanswered finish holds the glass far longer than the clock does,
+    // whatever the owner set: the product's floor, lengthened but never
+    // shortened by their own delays.
+    assert(screenPhase(C::Awaiting, AWAITING_DIM_MS - 1, timerDim, idleDim,
+                       off) == P::Full);
+    assert(screenPhase(C::Awaiting, AWAITING_DIM_MS, timerDim, idleDim, off) ==
+           P::Dim);
+    assert(screenPhase(C::Awaiting, AWAITING_OFF_MS - 1, timerDim, idleDim,
+                       off) == P::Dim);
+    assert(screenPhase(C::Awaiting, AWAITING_OFF_MS, timerDim, idleDim, off) ==
+           P::Off);
+    assert(screenPhase(C::Awaiting, AWAITING_OFF_MS, timerDim, idleDim,
+                       AWAITING_OFF_MS * 2) == P::Dim);
+    assert(screenPhase(C::Awaiting, AWAITING_OFF_MS * 9, timerDim, idleDim,
+                       0) == P::Dim);
+    assert(screenPhase(C::Awaiting, AWAITING_DIM_MS, timerDim,
+                       AWAITING_DIM_MS * 2, 0) == P::Full);
+
+    // A pull is never dimmed under the finger that made it, but one left over
+    // a held timer goes dark with the timer.
+    assert(screenPhase(C::Raised, off - 1, timerDim, idleDim, off) == P::Full);
+    assert(screenPhase(C::Raised, off, timerDim, idleDim, off) == P::Off);
+
+    // A screen that raised itself to be seen outranks every timeout, and so
+    // does one someone is working through.
+    assert(screenPhase(C::Attention, UINT32_MAX, timerDim, idleDim, off) ==
+           P::Full);
+    assert(screenPhase(C::Held, UINT32_MAX, timerDim, idleDim, off) ==
+           P::Full);
+
+    // The phase is read off an unsigned difference, so a stamp taken just
+    // before the millis() rollover still reads as moments ago.
+    const uint32_t stamp = UINT32_MAX - 500UL;
+    const uint32_t now = 1000UL;
+    assert(screenPhase(C::Idle, now - stamp, timerDim, idleDim, off) ==
+           P::Full);
+
     const uint8_t active = 60;
     const uint8_t timer = 12;
     const uint8_t standby = 3;
-    const uint32_t after = 60000;
-
-    // A timer that has just been touched stays where the owner set it, and
-    // falls to the timer level once the wait is up. This is the whole change:
-    // before it, both of these returned 60 for twenty-five minutes.
-    assert(intendedBrightness(false, false, true, 0, after, active, timer,
-                              standby) == active);
-    assert(intendedBrightness(false, false, true, after - 1, after, active,
-                              timer, standby) == active);
-    assert(intendedBrightness(false, false, true, after, after, active, timer,
-                              standby) == timer);
-
-    // Nothing dims a screen that is not timing - standby has its own path.
-    assert(intendedBrightness(false, false, false, after * 10, after, active,
-                              timer, standby) == active);
-    assert(intendedBrightness(false, true, false, 0, after, active, timer,
-                              standby) == standby);
-
-    // A screen that raised itself to be seen outranks both timeouts. A
-    // reminder over a running, long-dimmed timer is the case that matters:
-    // it interrupts precisely in order to be looked at.
-    assert(intendedBrightness(true, false, true, after * 10, after, active,
-                              timer, standby) == active);
-    assert(intendedBrightness(true, true, true, after * 10, after, active,
-                              timer, standby) == active);
+    assert(phaseBrightness(C::Idle, P::Full, active, timer, standby) == active);
+    assert(phaseBrightness(C::Idle, P::Dim, active, timer, standby) == standby);
+    assert(phaseBrightness(C::Idle, P::Off, active, timer, standby) == 0);
+    // A held timer and a finish dim to the timer level, which is set for
+    // reading across a desk, not to the standby level, which reads as off.
+    assert(phaseBrightness(C::Paused, P::Dim, active, timer, standby) == timer);
+    assert(phaseBrightness(C::Awaiting, P::Dim, active, timer, standby) ==
+           timer);
+    assert(phaseBrightness(C::Timing, P::Dim, active, timer, standby) == timer);
 
     // The dim may never be brighter than the owner's own active level, or a
     // cube set dark for a dark room would raise its backlight to save power.
-    assert(intendedBrightness(false, false, true, after, after, 10, timer,
-                              standby) == 10);
-
+    assert(phaseBrightness(C::Timing, P::Dim, 10, timer, standby) == 10);
     // Standby carried the same risk and not the same clamp. Its range tops out
     // at 50 against an active floor of 10, so this pair - both legal, both
     // reachable from the form - used to make the glass five times brighter at
     // the moment it was supposed to settle.
-    assert(intendedBrightness(false, true, false, 0, after, 10, timer, 50) ==
-           10);
-    assert(intendedBrightness(false, true, false, 0, after, 60, timer, 3) == 3);
+    assert(phaseBrightness(C::Idle, P::Dim, 10, timer, 50) == 10);
+
+    // A finish that has waited long enough to dim rings its bell up from the
+    // dim level, and still rings it to full.
+    const uint32_t late = COMPLETION_CALM_MS + COMPLETION_BELL_MS;
+    assert(completionBacklight(late, late, active, timer) == timer);
+    assert(completionBacklight(late, late, active) == active);
+    assert(completionBacklight(COMPLETION_CALM_MS, COMPLETION_CALM_MS, active,
+                               timer) == 255);
+
+    // A knock is a spike; a lift lasts. A settled new side is a hand.
+    assert(!motionWakes(true, true, MOTION_WAKE_MS - 1, false, 0, 1));
+    assert(motionWakes(true, true, MOTION_WAKE_MS, false, 0, 1));
+    assert(!motionWakes(true, false, 0, true, 1, 1));
+    assert(motionWakes(true, false, 0, true, 2, 1));
+    assert(!motionWakes(true, false, 0, false, 2, 1));
+    assert(!motionWakes(true, false, 0, true, 0, 1));
+    // No sensor reads as moving for ever, and must not hold the glass lit.
+    assert(!motionWakes(false, true, UINT32_MAX, true, 2, 1));
+
+    // A cube on an older layout keeps its own proportion, within a day.
+    assert(migratedScreenOffSeconds(900UL) == 3600UL);
+    assert(migratedScreenOffSeconds(86400UL) == 86400UL);
+    // Schema 15's own presets are recognised so they can be moved by name, and
+    // its shipped default is the Balanced one.
+    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+      assert(matchPowerPresetV15(POWER_PRESETS_V15[index]) == index);
+    }
+    const PowerSettingsV15 shippedV15 = {60, 3, 12, 60, 900UL, 3600UL};
+    assert(matchPowerPresetV15(shippedV15) == 1);
+    const PowerSettingsV15 typedV15 = {60, 3, 12, 60, 901UL, 3600UL};
+    assert(matchPowerPresetV15(typedV15) == PRESET_CUSTOM);
   }
 
   // -------------------------------------------------------------------------
@@ -1990,7 +2071,7 @@ int main() {
     // never been configured reads as Balanced rather than as Custom. These are
     // ConfigStore::factoryDefaults(); if that file moves a default, this fails
     // rather than the owner quietly losing the name for their settings.
-    const PowerSettings shippedPower = {60, 3, 12, 60, 900UL, 3600UL};
+    const PowerSettings shippedPower = {60, 3, 12, 60, 120UL, 600UL, 3600UL};
     assert(matchPowerPreset(shippedPower) == 1);
     const DeskSettings shippedDesk = {3, 800};
     assert(matchDeskPreset(shippedDesk) == 1);
@@ -2018,9 +2099,15 @@ int main() {
       // validate() raises the sleep delay to the dim delay whenever it is set
       // below it, so a preset that broke this would not survive its own save.
       assert(v.deepSleepAfterSeconds >= v.dimAfterSeconds);
+      // The off delay sits between the dim and the sleep, as validate()
+      // holds it: zero, or no sooner than the dim and no later than a day.
+      assert(v.screenOffAfterSeconds == 0 ||
+             (v.screenOffAfterSeconds >= v.dimAfterSeconds &&
+              v.screenOffAfterSeconds <= 86400UL));
+      assert(v.deepSleepAfterSeconds >= v.screenOffAfterSeconds);
       assert(v.deepSleepAfterSeconds <= 604800UL);
       // And neither dim may outrank the level it is dimming from, or
-      // intendedBrightness() clamps it and the preset stops matching.
+      // phaseBrightness() clamps it and the preset stops matching.
       assert(v.standbyBrightness < v.activeBrightness);
       assert(v.timerBrightness < v.activeBrightness);
     }
@@ -2648,6 +2735,28 @@ int main() {
     assert(!offerSwitchDue(UINT32_MAX, 999999UL));
     assert(offerSwitchDue(3000UL, 3000UL));
     assert(!offerSwitchDue(3000UL, 2999UL));
+  }
+
+  // A finished screen left in the hand comes back when the cube lands on the
+  // side it waits on, and only then.
+  {
+    assert(owedPromptSide(OwedPrompt::PomodoroComplete, 2) == 2);
+    assert(owedPromptSide(OwedPrompt::BreakComplete, 2) == POMO_BREAK_SIDE);
+    assert(owedPromptSide(OwedPrompt::None, 2) == 0);
+    // Lifted from Writing's finished screen and set back on Writing.
+    assert(landsOnOwedPrompt(OwedPrompt::PomodoroComplete, 2, 2));
+    // Lifted and set on the base: the break side's own flow, not the prompt.
+    assert(!landsOnOwedPrompt(OwedPrompt::PomodoroComplete, 2, POMO_BREAK_SIDE));
+    // Another activity is a real answer.
+    assert(!landsOnOwedPrompt(OwedPrompt::PomodoroComplete, 2, 3));
+    // A finished break set back on the base waits again.
+    assert(landsOnOwedPrompt(OwedPrompt::BreakComplete, POMO_BREAK_SIDE,
+                             POMO_BREAK_SIDE));
+    assert(!landsOnOwedPrompt(OwedPrompt::BreakComplete, POMO_BREAK_SIDE, 1));
+    // Nothing owed, nothing restored - the ordinary landing on any side.
+    assert(!landsOnOwedPrompt(OwedPrompt::None, 0, 0));
+    assert(!landsOnOwedPrompt(OwedPrompt::None, 2, 2));
+    assert(!landsOnOwedPrompt(OwedPrompt::PomodoroComplete, 0, 0));
   }
 
   // Batch D, item 11: gentle start.

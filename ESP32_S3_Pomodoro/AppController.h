@@ -75,6 +75,16 @@ class AppController {
   // still, so this is what asks for its repaint. Zero while it reads +5.
   uint32_t shownKeepKey_ = 0;
   DeviceState dimReturnState_ = DeviceState::ClockStandby;
+  // The screen ScreenOff is standing in front of, and the one a wake brings
+  // back. Never a face over a timer: those are collapsed on the way in, which
+  // keeps effectiveState() one hop deep.
+  DeviceState screenOffReturnState_ = DeviceState::ClockStandby;
+  // The resting side when the glass last went dim or dark, and when a run of
+  // movement began - motionWakes()'s evidence that a hand, not a knock, moved
+  // the cube.
+  uint8_t darkSide_ = 0;
+  uint32_t motionStartedAt_ = 0;
+  bool motionSeen_ = false;
   // The timer the revealed clock is standing in front of, so a tap can hand the
   // glass back to the screen the owner pulled it down over. Held rather than
   // recomputed from the session, because a face has to know what it is covering
@@ -232,6 +242,16 @@ class AppController {
   uint8_t overtimeSide_ = 0;
   char overtimeName_[25]{};
   void keepOvertime(uint32_t now);
+  // A finished screen the cube was turned away from without an answer, and the
+  // side it waits on - see OwedPrompt in CoreLogic.h. Cleared by changeState()
+  // on any state that answers it. The gentle run is held with it because the
+  // provisional timer that took the cube away from the prompt resets it, and the
+  // prompt's "ten more" depends on it.
+  OwedPrompt owedPrompt_ = OwedPrompt::None;
+  uint8_t owedSide_ = 0;
+  bool owedGentleRun_ = false;
+  void leaveOwedPrompt(OwedPrompt prompt);
+  void returnToOwedPrompt();
   // ---------------------------------------------------------------------
   // The life-support reminders
   // ---------------------------------------------------------------------
@@ -357,10 +377,21 @@ class AppController {
   uint8_t lifeSupportArmedCount() const;
   void handleTouch(const TouchEvent& touch, uint32_t now);
   void updatePower(uint32_t now);
-  // Whether what is on the glass raised itself to be seen, and so outranks the
-  // timer dim underneath it. Reads state_ rather than effectiveState() - see
-  // the definition.
-  bool screenDemandsAttention() const;
+  // What the screen on the glass is for, which is what decides how long it is
+  // held lit (screenPhase() in CoreLogic.h). Reads state_ rather than
+  // effectiveState() - see the definition.
+  ScreenContext screenContext() const;
+  // Puts the glass dark in front of the current screen, and brings that screen
+  // back. wakeScreen() answers whether there was anything to wake, so a touch
+  // or a lift that woke the glass can be spent on that alone.
+  void enterScreenOff();
+  bool wakeScreen(uint32_t now);
+  // A lift or a turn while the glass is dim or dark, outside a session.
+  void updateMotionWake(uint32_t now);
+  // changeState()'s body. changeState() keeps a dark glass dark through the
+  // transitions nobody is there to see - a held session closing by itself -
+  // and wakeScreen() is the one caller that must get past that.
+  void enterState(DeviceState state);
   bool setPanelRotation(uint8_t rotation);
   void followGravityRotation();
   bool applySideRotation(uint8_t side);

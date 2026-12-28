@@ -124,9 +124,14 @@ constexpr uint8_t completionBellBacklight(uint32_t sinceRungMs, uint8_t active) 
 // sinceBellMs runs from the moment the timer ended; sinceAnsweredMs from the
 // later of that and the last press that left the screen standing (Keep).
 // Both are unsigned differences, so the phase survives the millis() rollover.
+//
+// rest is the level the glass holds between the once-a-minute bells: the
+// active level while the finish is fresh, and the dim level once it has
+// waited long enough to dim (AWAITING_DIM_MS), so a finish nobody has come
+// back to stops holding the backlight at full between rings.
 constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
                                       uint32_t sinceAnsweredMs,
-                                      uint8_t active) {
+                                      uint8_t active, uint8_t rest) {
   if (sinceBellMs < COMPLETION_BELL_MS) {
     return completionBellBacklight(sinceBellMs, active);
   }
@@ -138,7 +143,13 @@ constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
   const uint32_t rung =
       (sinceAnsweredMs - COMPLETION_CALM_MS) % COMPLETION_FLASH_PERIOD_MS;
   return rung < COMPLETION_BELL_MS ? completionBellBacklight(rung, active)
-                                   : active;
+                                   : rest;
+}
+
+constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
+                                      uint32_t sinceAnsweredMs,
+                                      uint8_t active) {
+  return completionBacklight(sinceBellMs, sinceAnsweredMs, active, active);
 }
 
 // The cycle dots on Pomodoro complete, in the row the eyebrow would hold. They
@@ -575,7 +586,8 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
   return current == 3 ? 4 : current == 4 ? 5 : current == 5 ? 6
        : current == 6 ? 7 : current == 7 ? 8 : current == 8 ? 9
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
-       : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15 : 0;
+       : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
+       : current == 15 ? 16 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -1578,7 +1590,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(11) == 12 &&
                   nextConfigSchemaVersion(12) == 13 &&
                   nextConfigSchemaVersion(13) == 14 &&
-                  nextConfigSchemaVersion(14) == 15,
+                  nextConfigSchemaVersion(14) == 15 &&
+                  nextConfigSchemaVersion(15) == 16,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
@@ -2315,42 +2328,115 @@ inline void batteryRemainingText(uint16_t minutes, bool charging, char* out,
 }
 
 // ---------------------------------------------------------------------------
-// Screen brightness
+// Screen power
 // ---------------------------------------------------------------------------
 // One derivation rather than a flag. The backlight level used to be pushed from
 // whichever transition happened to know about it, and updatePower() returned
 // early for the whole of a running timer - so a Pomodoro held the glass at full
 // brightness for twenty-five minutes whether or not anyone was looking at it.
-//
-// Adding a timerDimmed_ boolean would have meant clearing it from the three
-// places that already stamp lastInteractionAt_, and one missed clear leaves the
-// cube dim for the rest of the session. Deriving the level instead leaves
+// Deriving the phase from the screen and the time since the last touch leaves
 // nothing to go stale: setBrightness() only moves the fade target, so this can
 // be recomputed and handed over on every pass.
+//
+// The screens are grouped by what they are FOR, because that is what decides
+// how long the glass should hold them. One "dim after" used to cover the idle
+// clock, a paused timer and an unanswered finish alike, and no single figure
+// suits all three: fifteen minutes was far too long for a clock nobody was
+// reading and the right order for a finish nobody had seen yet.
 //
 // Worth stating where someone will find it: on this panel the backlight costs
 // what its PWM duty costs and nothing else. Drawing a darker screen saves no
 // power whatever, so the dim has to be a duty change - see DESIGN.md.
-constexpr uint8_t intendedBrightness(bool demandsAttention, bool dimStandby,
-                                     bool timing, uint32_t sinceInteractionMs,
-                                     uint32_t timerDimAfterMs, uint8_t active,
-                                     uint8_t timerLevel, uint8_t standby) {
-  // A screen that raised itself to be seen outranks every timeout underneath
-  // it. This is why the caller passes the raw state and not the effective one:
-  // a reminder standing in front of a running timer is still a running timer to
-  // effectiveState(), and would inherit the very dim it exists to interrupt.
-  if (demandsAttention) return active;
-  // Never brighter than the owner's own active level, on either dim path.
-  // Someone who has set the cube to 10 has already said what their room needs,
-  // and a dim that read 12 would raise the backlight in the name of saving
-  // power. Standby carried the same risk and not the same clamp: its range
-  // tops out at 50 against an active floor of 10, so a cube set dark for a dark
-  // room got FIVE TIMES brighter at the moment it was supposed to settle.
-  if (dimStandby) return standby < active ? standby : active;
-  if (timing && sinceInteractionMs >= timerDimAfterMs) {
-    return timerLevel < active ? timerLevel : active;
-  }
-  return active;
+enum class ScreenContext : uint8_t {
+  Idle,      // The standby clock and its start question: nothing is held.
+  Timing,    // A timer counting. Its job is to be read across the desk.
+  Paused,    // A timer held by a tap or a lift, waiting to be picked back up.
+  Awaiting,  // A finish, a timer ended, the break picker: owed an answer.
+  Raised,    // The glance or the end question, pulled up over a held timer.
+  Attention, // Raised by the cube to be seen, or over a running timer.
+  Held       // Setup, calibration and the menu: someone is working through it.
+};
+
+enum class ScreenPhase : uint8_t { Full, Dim, Off };
+
+// An unanswered finish holds full brightness well past the two minutes of its
+// breathing, and stays lit at the dim level long after that, because it is the
+// one screen that carries news. Fixed here rather than offered: they are the
+// product's promise that a finish is not missed, and the owner's own off delay
+// can only lengthen the second, never shorten it.
+constexpr uint32_t AWAITING_DIM_MS = 5UL * 60UL * 1000UL;
+constexpr uint32_t AWAITING_OFF_MS = 30UL * 60UL * 1000UL;
+
+// offMs of zero is "never". Every delay is compared against an unsigned
+// difference of millis() stamps, so the phase survives the rollover.
+constexpr ScreenPhase screenPhase(ScreenContext context, uint32_t sinceMs,
+                                  uint32_t timerDimMs, uint32_t idleDimMs,
+                                  uint32_t offMs) {
+  return context == ScreenContext::Timing
+             ? (sinceMs >= timerDimMs ? ScreenPhase::Dim : ScreenPhase::Full)
+         : context == ScreenContext::Idle || context == ScreenContext::Paused
+             ? (offMs != 0 && sinceMs >= offMs ? ScreenPhase::Off
+                : sinceMs >= idleDimMs         ? ScreenPhase::Dim
+                                               : ScreenPhase::Full)
+         : context == ScreenContext::Awaiting
+             ? (offMs != 0 &&
+                        sinceMs >= (offMs > AWAITING_OFF_MS ? offMs
+                                                            : AWAITING_OFF_MS)
+                    ? ScreenPhase::Off
+                : sinceMs >= (idleDimMs > AWAITING_DIM_MS ? idleDimMs
+                                                          : AWAITING_DIM_MS)
+                    ? ScreenPhase::Dim
+                    : ScreenPhase::Full)
+         // Asked for by a deliberate pull, so it is never dimmed under the
+         // person who pulled it - but a pull left standing over a held timer
+         // is not someone reading, and it goes dark with the timer it covers.
+         : context == ScreenContext::Raised
+             ? (offMs != 0 && sinceMs >= offMs ? ScreenPhase::Off
+                                               : ScreenPhase::Full)
+             : ScreenPhase::Full;
+}
+
+// What each phase puts on the backlight. timerDim is timerDimTarget()'s answer
+// for the owner's running-timer level, and it serves a held timer and an
+// unanswered finish too: all three are faces someone may read across a desk,
+// where the standby level (chosen for a clock nobody is reading) reads as off.
+//
+// Never brighter than the owner's own active level, on either dim path.
+// Someone who has set the cube to 10 has already said what their room needs,
+// and a dim that read 12 would raise the backlight in the name of saving power.
+// Standby carried that risk once and not the clamp: its range tops out at 50
+// against an active floor of 10, so a cube set dark for a dark room got FIVE
+// TIMES brighter at the moment it was supposed to settle.
+constexpr uint8_t phaseBrightness(ScreenContext context, ScreenPhase phase,
+                                  uint8_t active, uint8_t timerDim,
+                                  uint8_t standby) {
+  return phase == ScreenPhase::Off    ? 0
+         : phase == ScreenPhase::Full ? active
+         : context == ScreenContext::Idle
+             ? (standby < active ? standby : active)
+             : (timerDim < active ? timerDim : active);
+}
+
+// Whether the cube being handled should light a dim or dark glass. A knock on
+// the desk is a gyro spike of a few tens of milliseconds, so movement has to
+// last before it counts; a settled new side always counts, because it is the
+// one thing on the desk that only a hand can do. No sensor, no wake: without
+// the IMU, moving reads true for ever and would hold the glass lit.
+constexpr uint32_t MOTION_WAKE_MS = 250;
+
+constexpr bool motionWakes(bool sensorAvailable, bool moving,
+                           uint32_t movingForMs, bool stable, uint8_t side,
+                           uint8_t darkSide) {
+  return sensorAvailable &&
+         ((moving && movingForMs >= MOTION_WAKE_MS) ||
+          (!moving && stable && side != 0 && side != darkSide));
+}
+
+// What a cube on an older layout is given for the off delay it never had. Four
+// times the dim delay keeps the owner's own proportion: someone who chose a
+// slow dim is given a slow dark, and a day's ceiling keeps it in range.
+constexpr uint32_t migratedScreenOffSeconds(uint32_t dimAfterSeconds) {
+  return dimAfterSeconds * 4UL > 86400UL ? 86400UL : dimAfterSeconds * 4UL;
 }
 
 // ---------------------------------------------------------------------------
@@ -2371,7 +2457,7 @@ constexpr uint8_t intendedBrightness(bool demandsAttention, bool dimStandby,
 // they were set up with. Below 80 every one of them would move.
 //
 // Derived from the raw inputs on every pass, in the manner of
-// intendedBrightness(), so there is no "boosted" flag to forget to clear.
+// screenPhase(), so there is no "boosted" flag to forget to clear.
 constexpr uint32_t CPU_MHZ_FAST = 160;  // the FQBN's CPUFreq, so boot is unchanged
 constexpr uint32_t CPU_MHZ_THRIFTY = 80;
 constexpr uint32_t CPU_TOUCH_HOLD_MS = 8000;
@@ -2435,6 +2521,9 @@ struct PowerSettings {
   uint8_t timerBrightness;
   uint16_t timerDimAfterSeconds;
   uint32_t dimAfterSeconds;
+  // Zero is never. Otherwise at least dimAfterSeconds, which validate() and
+  // the form both hold it to.
+  uint32_t screenOffAfterSeconds;
   uint32_t deepSleepAfterSeconds;
 };
 
@@ -2455,16 +2544,58 @@ constexpr uint8_t POWER_PRESET_COUNT = 4;
 // and rests on a touch-wake path no physical unit has tested, so it stays an
 // opt-in the owner makes knowingly rather than one inherited from picking the
 // battery end of a list.
+//
+// The idle figures are the ones the owner notices. An idle clock used to hold
+// full brightness for fifteen minutes and then sit at the standby level for as
+// long as the battery lasted, because deep sleep - the only dark there was - is
+// opt-in. Each preset now dims a clock nobody is reading within minutes and
+// switches the glass off a few minutes after that; the cube itself stays awake,
+// on the network and listening for a touch or a lift.
 constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
     {"Longest battery", "Dimmest, and gives the screen up soonest.",
-     {30, 1, 6, 20, 120UL, 900UL}},
+     {30, 1, 6, 20, 60UL, 300UL, 900UL}},
     {"Balanced", "Readable at arm's length, and dark when nobody is there.",
-     {60, 3, 12, 60, 900UL, 3600UL}},
+     {60, 3, 12, 60, 120UL, 600UL, 3600UL}},
     {"Brighter screen", "Easier to read across a room, and slower to dim.",
-     {120, 6, 20, 180, 1800UL, 7200UL}},
+     {120, 6, 20, 180, 300UL, 1800UL, 7200UL}},
     {"Brightest", "As bright as the glass goes, and slowest to give it up.",
-     {200, 10, 30, 300, 3600UL, 14400UL}},
+     {200, 10, 30, 300, 900UL, 3600UL, 14400UL}},
 };
+
+// The list as schema 15 shipped it, kept only so that migration can tell an
+// owner who picked a name from one who typed numbers. A cube still on one of
+// these is moved to the preset of the same name; anything else keeps its
+// figures and is given an off delay in proportion (migratedScreenOffSeconds).
+struct PowerSettingsV15 {
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  uint8_t timerBrightness;
+  uint16_t timerDimAfterSeconds;
+  uint32_t dimAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+};
+
+constexpr PowerSettingsV15 POWER_PRESETS_V15[POWER_PRESET_COUNT] = {
+    {30, 1, 6, 20, 120UL, 900UL},
+    {60, 3, 12, 60, 900UL, 3600UL},
+    {120, 6, 20, 180, 1800UL, 7200UL},
+    {200, 10, 30, 300, 3600UL, 14400UL},
+};
+
+constexpr uint8_t matchPowerPresetV15(const PowerSettingsV15& v) {
+  for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
+    const PowerSettingsV15& p = POWER_PRESETS_V15[index];
+    if (v.activeBrightness == p.activeBrightness &&
+        v.standbyBrightness == p.standbyBrightness &&
+        v.timerBrightness == p.timerBrightness &&
+        v.timerDimAfterSeconds == p.timerDimAfterSeconds &&
+        v.dimAfterSeconds == p.dimAfterSeconds &&
+        v.deepSleepAfterSeconds == p.deepSleepAfterSeconds) {
+      return index;
+    }
+  }
+  return PRESET_CUSTOM;
+}
 
 constexpr bool powerSettingsEqual(const PowerSettings& a,
                                   const PowerSettings& b) {
@@ -2473,6 +2604,7 @@ constexpr bool powerSettingsEqual(const PowerSettings& a,
          a.timerBrightness == b.timerBrightness &&
          a.timerDimAfterSeconds == b.timerDimAfterSeconds &&
          a.dimAfterSeconds == b.dimAfterSeconds &&
+         a.screenOffAfterSeconds == b.screenOffAfterSeconds &&
          a.deepSleepAfterSeconds == b.deepSleepAfterSeconds;
 }
 
@@ -3485,6 +3617,32 @@ constexpr uint8_t offerCountdownSeconds(uint32_t waitMs, uint32_t restedMs) {
 
 constexpr bool offerSwitchDue(uint32_t waitMs, uint32_t restedMs) {
   return waitMs != UINT32_MAX && restedMs >= waitMs;
+}
+
+// A finished screen the cube was turned away from without being answered.
+// "Stable" means one axis has led for under a second with the gyro quiet, and a
+// cube held still in the hand to read the glass meets that easily - glass-up it
+// reads as the break side. So the turn rules on the finished screens fire in the
+// air, and the cube used to forget it had been waiting: set back down on the
+// side it had just finished, it read the landing as a fresh choice of that
+// activity and started its timer again, with the break owed dropped.
+//
+// The prompt is therefore remembered until something actually answers it - a
+// break, more time, another timer past its provisional window, the end of the
+// session - and a landing on the side it waits on puts it back.
+enum class OwedPrompt : uint8_t { None, PomodoroComplete, BreakComplete };
+
+// The side a finished screen waits on: the activity that finished, or the break
+// side for a finished break.
+constexpr uint8_t owedPromptSide(OwedPrompt owed, uint8_t activitySide) {
+  return owed == OwedPrompt::PomodoroComplete ? activitySide
+         : owed == OwedPrompt::BreakComplete  ? POMO_BREAK_SIDE
+                                              : 0;
+}
+
+constexpr bool landsOnOwedPrompt(OwedPrompt owed, uint8_t owedSide,
+                                 uint8_t landedSide) {
+  return owed != OwedPrompt::None && owedSide != 0 && landedSide == owedSide;
 }
 
 // Gentle start (item 11). A side with it set starts its first Pomodoro of a
