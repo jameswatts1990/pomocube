@@ -624,14 +624,14 @@ value line already makes in words. The band selects; the middle acts; a readout
 is finished being useful the moment it is selected.
 
 Two entries that were readouts are now actions, and each says so in the line
-under its value. **Wi-Fi status** turns offline mode on with two presses
+under its value. **WiFi status** turns offline mode on with two presses
 (*Tap twice: offline*, then *Tap again: offline*, armed in the danger fill as
 Restart is) and off with one (*Tap to change*), or, while the cube is backing
 off from a lost network, retries now (*Tap to try now*). Offline, its value is
 the reason in a few words - *Network not found*, *Password refused* - over the
 MAC address as twelve hex digits: the colon form is wider than the second row
 allows at the circle's edge, and a MAC cut short by an ellipsis is worse than
-one without separators. **Wi-Fi password** and **Device PIN** show their values as the ring reaches
+one without separators. **WiFi password** and **Device PIN** show their values as the ring reaches
 them, with no hint under them: turning to the entry is the asking, and a second
 tap to see it was one step more than the owner wanted.
 
@@ -682,6 +682,17 @@ from twelve with entry zero centred on twelve. The band is the same annulus a
 running timer fills with progress, so the cube has one rim and one card rather
 than a second geometry for its one list.
 
+The order is **Sleep now** at twelve, then End session, Screen, Appearance,
+Life support, WiFi status, WiFi password, Battery status, Storage, Device PIN,
+About and Restart. Sleep has the top because the hold that opens the menu can
+carry on into sleep, and that timer has to start somewhere the eye already is:
+it fills clockwise from Sleep's own segment. The two network entries are
+neighbours. On the glass they are written **WiFi** without the hyphen - a
+deliberate exception to the product's *Wi-Fi*, made because "Wi-Fi password"
+took 171 of the 174 px the name row has inside the ring. The order and the
+labels are `MenuEntry` and `menuLabel()` in `CoreLogic.h`, pinned entry by
+entry by a host test, and every switch in the firmware reads them by name.
+
 Twelve segments, not the fourteen the list started with. Regenerating the PIN
 and syncing the clock went to the browser, and the two entries were worth more
 to the ring as width than they were as shortcuts: a segment is now 55 px of arc
@@ -718,7 +729,7 @@ selected" cost the same second tap and only one of them looks broken.
 
 What it costs is small and worth stating: the ends of the longest names are
 drawn out at r 89, inside the wedges, so a tap on the last few pixels of
-**Wi-Fi password** selects a neighbour rather than pressing. The name is a label
+**WiFi password** selects a neighbour rather than pressing. The name is a label
 and not a button, and 136 px of it still presses.
 
 Icons stay upright, never rotated to follow the band: a mark turned with its
@@ -739,6 +750,13 @@ its value at 124 — with one change forced by the band: *Hold to exit* moves fr
 Wrapped values drop from a 200 px budget to 170, which is what the second line
 at y 142 can hold. *Hold to exit* has since become a **Close** pill, 64 by 28
 at (88, 176), hairline: a press for anyone who cannot hold.
+
+All three rows have since moved up 4 px - name 92, value 120 (second line 138),
+action hint 158 - because at 162 the hint's descenders reached y 177 and sat on
+the Close pill's top edge. The stack moved together so the gaps between name,
+value and hint stay as they were; the name row at 92 has 174 px, and **WiFi
+password** is its widest label. `check_layout.py` now also fails any menu row
+whose box overlaps a pill drawn on the same screen.
 
 The completion face moved up (the cycle dots in the eyebrow's row at
 `CYCLE_DOT_Y` 58, or the eyebrow at 46 with long breaks off, *Complete* 68,

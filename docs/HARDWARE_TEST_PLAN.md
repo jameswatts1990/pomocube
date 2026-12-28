@@ -231,9 +231,9 @@ the cube alone.
 
 ### 2.3 Offline mode on, off, and across a restart
 
-*Do.* Menu, **Wi-Fi status**. Tap once, then once more. Confirm the web app is
+*Do.* Menu, **WiFi status**. Tap once, then once more. Confirm the web app is
 unreachable. Restart the cube (menu, **Restart**, two taps). Then menu,
-**Wi-Fi status**, one tap.
+**WiFi status**, one tap.
 
 *Expect.* The hint reads "Tap twice: offline", then "Tap again: offline";
 after the second tap the detail line reads "Radio off" and the log says
@@ -248,15 +248,15 @@ which loses data: report this before going on.
 ### 2.4 The setup network as a way back
 
 *Do.* With the cube on your network, switch the access point off (or move the
-cube out of range). Watch the log and the menu's **Wi-Fi status** for ten
+cube out of range). Watch the log and the menu's **WiFi status** for ten
 minutes. Then join `POMO-CUBE-XXXX` from a phone (XXXX from the last two bytes
 of the cube's MAC) and leave the phone on it.
 
 *Expect.* The setup network appears while the cube is looking for the lost
 one. With nobody joined, after ten minutes the log says `[network] recovery
-window over: radio off, retrying every 15 min` and Wi-Fi status reads
+window over: radio off, retrying every 15 min` and WiFi status reads
 "Retrying every 15m" with the MAC. With the phone joined, the window does not
-close. Tapping Wi-Fi status during back-off says "Tap to try now", then
+close. Tapping WiFi status during back-off says "Tap to try now", then
 "Trying now". Switching the access point back on brings `[network] home
 network back`.
 

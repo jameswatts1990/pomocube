@@ -2708,7 +2708,7 @@ void Connectivity::handleSetup() {
             "comes back for ten minutes so you can fix it from a phone. After that "
             "the cube switches its radio off and tries home Wi-Fi every fifteen "
             "minutes, and at once when it is moved and set down. While it waits, "
-            "a tap on <b>Wi-Fi status</b> in its menu tries again straight away "
+            "a tap on <b>WiFi status</b> in its menu tries again straight away "
             "and brings the setup network back for another ten minutes.</p>"
             "<button>Save and continue &rarr;</button></form>"
             "<script>(function(){const list=document.getElementById('wifi-network');"
@@ -3219,7 +3219,7 @@ void Connectivity::handleSetupComplete() {
     body += String(config_->data().devicePin);
     body += "</b>. Your browser treats the new address as a different site.</p>"
             "<p class='muted'>If neither address opens, long-press the glass to "
-            "open the cube's menu: <b>Wi-Fi status</b> shows its address. Read it "
+            "open the cube's menu: <b>WiFi status</b> shows its address. Read it "
             "without pressing - a press there switches the radio off after a "
             "second tap.</p></main>";
     server_.sendHeader("Cache-Control", "no-store");
@@ -3301,7 +3301,7 @@ void Connectivity::handleStatus() {
   body += "<article><b>Wi-Fi MAC address</b><strong>";
   body += macText_;
   body += "</strong><span class='metric-note'>What a device-registration page "
-          "asks for. Also under Wi-Fi status in the cube's menu.</span></article>";
+          "asks for. Also under WiFi status in the cube's menu.</span></article>";
   body += "<article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>";
   body += "<article><b>Firmware</b><strong>v" + String(POMO_FIRMWARE_VERSION) + " / schema " +
           String(POMO_CONFIG_SCHEMA_VERSION) + "</strong></article>";
@@ -3507,7 +3507,7 @@ void Connectivity::handleStatus() {
           // to leave the reader able to find the new credentials on the glass
           // with no browser to help them.
           "the new one. Long-press the cube and read the new pair from <b>Device PIN</b> and "
-          "<b>Wi-Fi password</b> in its menu.</p>"
+          "<b>WiFi password</b> in its menu.</p>"
           "<label>Type REGENERATE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='REGENERATE' title='Type REGENERATE in capitals'></label>"
           "<button class='danger'>Regenerate PIN and AP password</button></form>"
           // P3. Ahead of the full regeneration in what it costs, so it is the
@@ -4333,7 +4333,7 @@ void Connectivity::handleSaveWifi() {
                   "</b> using the password <b>" + htmlEscape(setupPassword()) +
                   "</b>, then open <b>http://192.168.4.1/</b>.</p>"
                   "<p class='muted'>The cube shows the same password under "
-                  "<b>Wi-Fi password</b> in its own menu — long-press the glass.</p></main>";
+                  "<b>WiFi password</b> in its own menu — long-press the glass.</p></main>";
     server_.sendHeader("Cache-Control", "no-store");
     server_.sendHeader("Connection", "close");
     sendPage(200, "Wi-Fi cleared", body);
@@ -4408,7 +4408,7 @@ void Connectivity::handleSaveWifi() {
           "network is a different one from this browser's, the cube stays on "
           "it once joined: move this device there and open <b>http://";
   body += hostname_;
-  body += ".local/</b>, or the address under <b>Wi-Fi status</b> in the cube's "
+  body += ".local/</b>, or the address under <b>WiFi status</b> in the cube's "
           "menu.</p><p class='actions'><a class='button' href='/status#wifi'>"
           "Back to device</a></p>"
           "<script>(function(){const live=document.getElementById('trial-live');"
@@ -5617,9 +5617,10 @@ String Connectivity::helpScreens() const {
   // fourteen segments as a dash pattern - a dash per entry, a gap per parting -
   // and a second one over it draws the selected segment alone.
   //
-  // Brightness is the entry shown, as it was before the ring, and it is drawn
-  // where Brightness actually sits rather than rotated up to twelve: the dial
-  // does not turn, the fill moves round it. That is what dashoffset says here.
+  // Screen is the entry shown, and it is drawn where Screen actually sits
+  // (MENU_SCREEN in CoreLogic.h) rather than rotated up to twelve: the dial
+  // does not turn, the fill moves round it. That is what dashoffset says here,
+  // so a reorder of the ring moves this figure's fill with it.
   const float menuMid = static_cast<float>(T_MENU_ICON_R);
   const float menuArc = 2.0f * 3.14159265f * menuMid;
   const float menuSeg = menuArc / static_cast<float>(T_MENU_SEGMENTS);
@@ -5639,17 +5640,18 @@ String Connectivity::helpScreens() const {
       "<circle cx='120' cy='120' r='" + n(static_cast<int>(menuMid)) +
       "' fill='none' stroke='" + calmText + "' stroke-width='" + n(menuBand) +
       "' stroke-dasharray='" + String(menuDash, 1) + " " +
-      String(menuArc, 1) + "' stroke-dashoffset='" + String(-menuSeg, 1) +
+      String(menuArc, 1) + "' stroke-dashoffset='" +
+      String(-menuSeg * static_cast<float>(MENU_SCREEN), 1) +
       "' transform='rotate(" + menuRotate + ")'/>";
   // The brightness mark, at the centre of its own segment: a disc with one half
   // filled, which is what drawMenuIcon() paints there. The ground shows through
   // the filled half because the segment under it is filled, so the mark is set
   // in the calm ground rather than in ink - the one icon on this page that has
   // to know what it is standing on.
-  const int brightX =
-      120 + static_cast<int>(menuMid * sinf(T_MENU_SEGMENT_DEGREES * DEG_TO_RAD));
-  const int brightY =
-      120 - static_cast<int>(menuMid * cosf(T_MENU_SEGMENT_DEGREES * DEG_TO_RAD));
+  const float screenAngle =
+      static_cast<float>(MENU_SCREEN) * T_MENU_SEGMENT_DEGREES * DEG_TO_RAD;
+  const int brightX = 120 + static_cast<int>(menuMid * sinf(screenAngle));
+  const int brightY = 120 - static_cast<int>(menuMid * cosf(screenAngle));
   out += helpScreen(
       "The device menu",
       // The count comes from the constant the ring is drawn from, so an entry
@@ -5664,9 +5666,9 @@ String Connectivity::helpScreens() const {
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
           "<path d='M" + n(brightX) + " " + n(brightY - 7) + " A7 7 0 0 1 " +
           n(brightX) + " " + n(brightY + 7) + " Z' fill='" + calm + "'/>" +
-          sText("Brightness", 96, S_BODY, 17, calmText) +
-          sMeta("Active 80%", 124, calmLabel) +
-          sMeta("Tap to change", 162, calmMuted) +
+          sText(menuLabel(MENU_SCREEN), 92, S_BODY, 17, calmText) +
+          sMeta("Balanced 60/255", 120, calmLabel) +
+          sMeta("Tap to change", 158, calmMuted) +
           sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine));
 
   return out + "</div>";
@@ -6270,7 +6272,7 @@ void Connectivity::handleHelp() {
   faq("", "What happens when Wi-Fi drops?");
   tail += "The setup network comes up for ten minutes so a phone can fix things. "
           "Then the radio rests and the cube retries every fifteen minutes, and "
-          "at once after it has been moved. Tap <b>Wi-Fi status</b> in the menu "
+          "at once after it has been moved. Tap <b>WiFi status</b> in the menu "
           "to try now.";
   faqEnd();
   faq("", "Can I save a second network?");
@@ -6279,7 +6281,7 @@ void Connectivity::handleHelp() {
           "so a wrong password keeps the old one.";
   faqEnd();
   faq("", "How do I switch the radio off?");
-  tail += "Tap <b>Wi-Fi status</b> in the cube's menu twice. One tap brings it "
+  tail += "Tap <b>WiFi status</b> in the cube's menu twice. One tap brings it "
           "back. Timers and history carry on; this app is unreachable meanwhile.";
   faqEnd();
   faq("campus", "Will it join campus or office Wi-Fi?");

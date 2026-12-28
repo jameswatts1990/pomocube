@@ -622,17 +622,26 @@ asks to end the session resumed the timer instead.
 
 A long press opens a menu containing:
 
+- Sleep now
 - End session
 - Screen
 - Appearance
 - Life support
-- Wi-Fi status
+- WiFi status
+- WiFi password
 - Battery status
-- Sleep now
-- Wi-Fi password
+- Storage
 - Device PIN
 - About
 - Restart
+
+Sleep now sits at twelve o'clock because the hold that opens the menu can carry
+on into sleep (see *Hold to sleep* below), and the timer that shows it starts on
+Sleep's own segment. The two network entries are neighbours, and are written
+**WiFi** without a hyphen on the glass only: it is what lets **WiFi password**
+fit the name row inside the ring. With nothing running the menu opens on
+**Sleep now**; with a session running it opens on **Screen**, so the first stray
+press in the middle never arms anything that stops the timer.
 
 Two things are deliberately not on this list, and the reasoning is the same
 reasoning that keeps side names and reminder intervals in the browser: the glass
@@ -737,7 +746,7 @@ An entry that acts says so in a muted line under its value - *Tap to change*,
 *Tap to sleep*, *Tap twice to end*, *Tap again to end* once armed - and a
 readout carries no such line. Nothing on the glass said the middle was a button.
 
-**Wi-Fi status** is an action as well as the place the owner reads the cube's
+**WiFi status** is an action as well as the place the owner reads the cube's
 address. Turning offline mode on takes two presses, the first arming it
 (*Tap twice: offline*, then *Tap again: offline*), because setup sends owners
 here to read the address and one press must not switch the radio off. Turning
@@ -748,7 +757,7 @@ backing off from a lost network it reads *Retrying every 15m* over the MAC, and
 the press becomes *Tap to try now* instead, which retries at once and raises
 the setup network for a fresh ten-minute window.
 
-**Wi-Fi password** and **Device PIN** show their values as soon as the ring
+**WiFi password** and **Device PIN** show their values as soon as the ring
 reaches them; there is no tap to reveal them. The menu closes after a minute
 without a touch, back to the screen it opened over (`menuTimeoutAction()`), so
 a cube walked away from does not keep a credential on the glass.

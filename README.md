@@ -148,7 +148,7 @@ When a Pomodoro ends, the screen pulses and waits. Choose **Start break** or
 
 ### The web app
 
-Open `http://pomocube.local/` (or the IP address shown under **Wi-Fi status** in
+Open `http://pomocube.local/` (or the IP address shown under **WiFi status** in
 the cube's menu) on any device on the same network.
 
 - **Today**: what's running, today's figures, targets and charts.
@@ -221,12 +221,12 @@ refused" or "timed out" separately.
   password) is not supported.
 - *University or office Wi-Fi*: register the cube on your IT service's device
   or IoT network. Look for "device registration" or "games consoles" on their
-  pages. The cube's MAC address is on **Device**, and under **Wi-Fi status** on
+  pages. The cube's MAC address is on **Device**, and under **WiFi status** on
   the display. Such networks often keep devices apart, so a laptop may not reach
   the cube there. Saving a phone hotspot as a second network gets around that.
 
 **`pomocube.local` doesn't open.** Some networks and devices do not
-support `.local` names. Use the IP address from **Wi-Fi status** in the cube's
+support `.local` names. Use the IP address from **WiFi status** in the cube's
 menu instead. Two cubes on one network share the name, so reach the second by
 its IP.
 
@@ -236,7 +236,7 @@ retries every fifteen minutes, or straight away if you move the cube or tap
 **Wi-Fi** in the menu. Timers and history carry on regardless.
 
 **I don't know the PIN or setup password.** Both are in the cube's menu: long
-press, then **Device PIN** or **Wi-Fi password**, and tap the middle to reveal
+press, then **Device PIN** or **WiFi password**, and tap the middle to reveal
 it. A new PIN can be made on the **Device** page.
 
 **The clock reads SYNC REQUIRED.** The cube has not set its clock yet. It gets

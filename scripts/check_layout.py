@@ -66,11 +66,11 @@ SAMPLES = {
     # "No focus this week" is the widest of the three wordings the row can
     # carry; "400 day streak" and "7 of last 7 days" both measure narrower.
     "standbyStreakText_": "No focus this week",
-    # The widest of the twelve labels. It became "Wi-Fi password" (171 px) when
-    # "Regenerate PIN" left the glass for the browser, and at y=96 inside the
-    # ring's r=92 there are 176 px - so this row is the tightest on the screen
-    # and the figure has to be the real widest, not the previous one.
-    "MENU_LABELS[menuItem_]": "Wi-Fi password",
+    # The widest of the twelve labels (menuLabel() in CoreLogic.h). It was
+    # "Wi-Fi password" at 171 px; the menu now writes WiFi without the hyphen
+    # in its two network labels to buy back room on the name row, which inside
+    # the ring's r=92 is the tightest row on the screen.
+    "menuLabel(menuItem_)": "WiFi password",
     # The widest menu readout, and it moved when the battery row started
     # quoting time remaining instead of volts. At 207 px it beats both the
     # previous holder, "Sleep disabled in settings" (199), and the storage
@@ -429,6 +429,54 @@ def main():
                 "life-support name %r fits neither one title row (%d px) nor "
                 "two (%d px each)" % (name, one_row, two_row))
 
+    # ------------------------------------------------- text sitting on a pill
+    # The panel draws a row over a pill without complaint, so a hint whose
+    # descenders reach a button's top edge looks merely crowded on the glass
+    # and is never reported. The menu's hint did exactly that for as long as
+    # it sat at 162 over the Close pill at 176. Within each render function,
+    # every centred() row whose box can be measured is checked against every
+    # drawPill() rectangle drawn by the same function.
+    #
+    # Only the functions named here. Most renderers draw a pill on one branch
+    # and a row in the same place on another - the boot screen's Continue
+    # against its retry line, the break selector's pills against its custom
+    # figure - and a static pass cannot tell branches apart, so checked
+    # everywhere this reports forty overlaps that never share a frame. A
+    # function joins this list once every row and pill in it is drawn together.
+    PILL_OVERLAP_CHECKED = {"renderMenu"}
+    overlaps = 0
+    for body in re.split(r"\n(?=[A-Za-z][^\n]*\bAppController::\w+\()", source):
+        name = re.match(r"[^\n]*AppController::(\w+)\(", body)
+        name = name.group(1) if name else "?"
+        if name not in PILL_OVERLAP_CHECKED:
+            continue
+        body_flat = re.sub(r"\s+", " ", body)
+        rows, pills = [], []
+        for call, args_text in re.findall(r"\b(centred|drawPill)\(([^;]*?)\);", body_flat):
+            args = split_args(args_text)
+            if call == "drawPill":
+                if len(args) >= 5 and all(re.fullmatch(r"-?\d+", a) for a in args[:4]):
+                    x, y, w, h = (int(a) for a in args[:4])
+                    pills.append((x, y, w, h, args[4]))
+                continue
+            if len(args) < 3 or not re.fullmatch(r"-?\d+", args[1]):
+                continue
+            if args[2] not in ROLE_FONT or args[2] == "Text::Hero":
+                continue
+            text = sample(args[0])
+            if text is None:
+                continue
+            width, height, _a = measure(text, ROLE_FONT[args[2]])
+            y = int(args[1])
+            rows.append((CENTRE - width // 2, y, width, height, text))
+        for rx, ry, rw, rh, text in rows:
+            for px, py, pw, ph, label in pills:
+                if ry < py + ph and py < ry + rh and rx < px + pw and px < rx + rw:
+                    overlaps += 1
+                    problems.append(
+                        "%s: %r (rows %d..%d) overlaps pill %s at %d..%d"
+                        % (name, text, ry, ry + rh - 1, label, py, py + ph - 1)
+                    )
     print("checked %d drawn elements (%d dynamic calls skipped)" % (checked, skipped))
     for problem in problems:
         print("  FAIL:", problem)

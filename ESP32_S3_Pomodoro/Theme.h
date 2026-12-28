@@ -348,7 +348,7 @@ constexpr int16_t T_MENU_ICON_BOX = 20;  // every icon is built to fit this box
 // The middle keeps 144 px - 19 mm of a 32 mm panel - so "press the middle" has
 // lost nothing by this. What it does cost: the ends of the longest entry names
 // are drawn out at r 89, inside the wedges, so a tap on the last few pixels of
-// "Wi-Fi password" selects a neighbour rather than pressing. The name is a
+// "WiFi password" selects a neighbour rather than pressing. The name is a
 // label and not a button, and the middle of it - 136 px of it - still presses.
 constexpr int16_t T_MENU_TOUCH_INNER =
     T_MENU_RING_INNER - (T_MENU_RING_OUTER - T_MENU_RING_INNER);

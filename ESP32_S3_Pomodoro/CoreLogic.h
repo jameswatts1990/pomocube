@@ -754,6 +754,63 @@ inline uint8_t ringSegmentIndex(int32_t dx, int32_t dy, uint8_t segments) {
 }
 
 // ---------------------------------------------------------------------------
+// The device menu's entries, by where they sit on the ring
+// ---------------------------------------------------------------------------
+// Named, because the ring has been reordered and every switch that reads an
+// entry used to read it by number. Moving Sleep to twelve o'clock changed what
+// eight of those numbers meant; one `case 7` left behind would have put the
+// cube to sleep from Storage. With names, the order is stated here once and
+// nowhere else.
+//
+// Sleep sits at twelve because the hold-to-sleep timer starts there: the
+// sweep begins on Sleep's own segment and runs clockwise round the ring. The
+// two WiFi entries sit side by side, since an owner reading the address is
+// usually about to need the setup password or has just used it.
+enum MenuEntry : uint8_t {
+  MENU_SLEEP = 0,
+  MENU_END_SESSION,
+  MENU_SCREEN,
+  MENU_APPEARANCE,
+  MENU_LIFE_SUPPORT,
+  MENU_WIFI_STATUS,
+  MENU_WIFI_PASSWORD,
+  MENU_BATTERY,
+  MENU_STORAGE,
+  MENU_DEVICE_PIN,
+  MENU_ABOUT,
+  MENU_RESTART,
+  MENU_ENTRY_COUNT
+};
+
+// "WiFi" without the hyphen, in these two labels only: at y 92 the menu's
+// name row has 174 px inside the ring, and "Wi-Fi password" took 171 of them.
+// Elsewhere - the browser, the guides - the product still writes Wi-Fi.
+constexpr const char* menuLabel(uint8_t entry) {
+  return entry == MENU_SLEEP           ? "Sleep now"
+         : entry == MENU_END_SESSION   ? "End session"
+         : entry == MENU_SCREEN        ? "Screen"
+         : entry == MENU_APPEARANCE    ? "Appearance"
+         : entry == MENU_LIFE_SUPPORT  ? "Life support"
+         : entry == MENU_WIFI_STATUS   ? "WiFi status"
+         : entry == MENU_WIFI_PASSWORD ? "WiFi password"
+         : entry == MENU_BATTERY       ? "Battery status"
+         : entry == MENU_STORAGE       ? "Storage"
+         : entry == MENU_DEVICE_PIN    ? "Device PIN"
+         : entry == MENU_ABOUT         ? "About"
+         : entry == MENU_RESTART       ? "Restart"
+                                       : "";
+}
+
+// Where the menu opens. On Sleep when nothing is running - it is at twelve,
+// where the eye lands, and it is what the hold that opened the menu leads to.
+// With a session running, on Screen: two places clockwise of Sleep and one of
+// End session, so the first stray press in the middle changes the brightness
+// rather than arming anything that stops the timer.
+constexpr uint8_t menuOpeningEntry(bool sessionActive) {
+  return sessionActive ? MENU_SCREEN : MENU_SLEEP;
+}
+
+// ---------------------------------------------------------------------------
 // Panel rotation and touch
 // ---------------------------------------------------------------------------
 // The UI is drawn into an unrotated back buffer and the turn lives in the
@@ -4300,6 +4357,70 @@ enum class MenuTimeout : uint8_t { None, Close };
 inline MenuTimeout menuTimeoutAction(uint32_t sinceTouchMs) {
   return sinceTouchMs >= MENU_CLOSE_MS ? MenuTimeout::Close : MenuTimeout::None;
 }
+
+// ---------------------------------------------------------------------------
+// Hold to sleep
+// ---------------------------------------------------------------------------
+// The long press that opens the menu can carry on into sleep. Every figure
+// here is measured from the moment the menu opened (LONG_PRESS_MS into the
+// hold), and the caller passes `now - openedAt` so the subtraction is the
+// rollover-safe one.
+//
+// The grace is what keeps the gesture from being found by accident: anyone
+// slow to lift after opening the menu would otherwise see a countdown begin.
+// 0.8 s past the 0.7 s that opened the menu is past any hold that was only
+// meant to open it.
+constexpr uint32_t SLEEP_HOLD_GRACE_MS = 800;
+// The timer itself, as a sweep round the ring from Sleep's segment at twelve.
+constexpr uint32_t SLEEP_HOLD_SWEEP_MS = 3000;
+// After the lift, before enterDeepSleep(). It refuses while the touch INT line
+// is low, and a finger that has only just left the glass can still hold it
+// there; waited out without blocking, in the hold's own state.
+constexpr uint32_t SLEEP_HOLD_SETTLE_MS = 150;
+// How many steps the sweep is drawn in: a frame each ~83 ms, smooth enough to
+// read as a timer and far fewer frames than the loop could produce.
+constexpr uint8_t SLEEP_HOLD_STEPS = 36;
+
+enum class SleepHoldPhase : uint8_t { Grace, Sweeping, Full };
+
+constexpr SleepHoldPhase sleepHoldPhase(uint32_t sinceOpenMs) {
+  return sinceOpenMs < SLEEP_HOLD_GRACE_MS ? SleepHoldPhase::Grace
+         : sinceOpenMs < SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS
+             ? SleepHoldPhase::Sweeping
+             : SleepHoldPhase::Full;
+}
+
+// How much of the ring is filled, in sweep steps: 0 through the grace, and
+// SLEEP_HOLD_STEPS once full. Also the hold's frame key - a step that moves
+// is the only reason the face needs repainting.
+constexpr uint8_t sleepHoldSteps(uint32_t sinceOpenMs) {
+  return sinceOpenMs < SLEEP_HOLD_GRACE_MS ? 0
+         : sinceOpenMs >= SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS
+             ? SLEEP_HOLD_STEPS
+             : static_cast<uint8_t>(
+                   (static_cast<uint64_t>(sinceOpenMs - SLEEP_HOLD_GRACE_MS) *
+                    SLEEP_HOLD_STEPS) /
+                   SLEEP_HOLD_SWEEP_MS);
+}
+
+// The figure in the middle while the ring fills: whole seconds left, rounded
+// up, so it reads 3, 2, 1 and never 0 while the timer is still running.
+constexpr uint8_t sleepHoldSecondsLeft(uint32_t sinceOpenMs) {
+  return sinceOpenMs >= SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS
+             ? 0
+             : static_cast<uint8_t>(
+                   (SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS -
+                    (sinceOpenMs < SLEEP_HOLD_GRACE_MS ? SLEEP_HOLD_GRACE_MS
+                                                       : sinceOpenMs) +
+                    999UL) /
+                   1000UL);
+}
+
+static_assert(sleepHoldSecondsLeft(SLEEP_HOLD_GRACE_MS) == 3,
+              "the sleep timer starts on a whole three");
+static_assert(sleepHoldSteps(SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS) ==
+                  SLEEP_HOLD_STEPS,
+              "a full sweep fills every step");
 
 // The stylesheet's cache key: FNV-1a over its bytes, as eight hex digits.
 // The sheet is served immutable, so its URL has to change whenever a byte of

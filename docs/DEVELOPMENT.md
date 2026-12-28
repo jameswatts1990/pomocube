@@ -102,7 +102,7 @@ README and in the card together:
 >    gives you. Your browser asks for the PIN once more there.
 >
 > University or office Wi-Fi with a username? Register the cube's MAC address
-> (shown on the glass under **Wi-Fi status**) on the IT service's device
+> (shown on the glass under **WiFi status**) on the IT service's device
 > network instead.
 
 ## Arduino IDE requirements

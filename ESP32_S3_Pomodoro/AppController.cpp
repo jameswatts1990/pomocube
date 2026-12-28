@@ -16,7 +16,7 @@
 #include <math.h>
 
 namespace {
-constexpr uint8_t MENU_ITEMS = 12;
+constexpr uint8_t MENU_ITEMS = MENU_ENTRY_COUNT;
 // One entry per thing, rather than a "Configuration" item that printed a
 // password and a PIN together on a line too narrow to hold both.
 //
@@ -53,10 +53,10 @@ constexpr uint8_t MENU_ITEMS = 12;
 // What the ring gets back for them is width: twelve segments of 30 degrees
 // rather than fourteen of 25.7. An entry that is one tap away is worth more
 // than an entry that is one tap away and harder to hit.
-const char* MENU_LABELS[MENU_ITEMS] = {
-    "End session", "Screen", "Appearance", "Life support",
-    "Wi-Fi status", "Battery status", "Storage", "Sleep now",
-    "Wi-Fi password", "Device PIN", "About", "Restart"};
+//
+// The order itself - Sleep at twelve, the two WiFi entries side by side - and
+// the labels live in CoreLogic.h as MenuEntry and menuLabel(), where a host
+// test pins each one to its position. Every switch below reads those names.
 
 // The ring draws one segment per entry, and the help page draws the same ring
 // from the same constant. An entry added here without the ring growing to
@@ -64,10 +64,6 @@ const char* MENU_LABELS[MENU_ITEMS] = {
 static_assert(MENU_ITEMS == T_MENU_SEGMENTS,
               "the menu ring must carry exactly one segment per entry");
 
-// The one entry whose value is a mark as well as a word, named so renderMenu()
-// can recognise it without restating the position. The switches in menuDetail()
-// and activateMenuItem() still read as indices into the list above.
-constexpr uint8_t MENU_APPEARANCE = 2;
 
 // Identifiers for the drawn touch targets. Hit testing compares against the
 // rectangles the renderer recorded, so these are the only link between what a
@@ -234,7 +230,7 @@ void drawBellIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour) {
 // ---------------------------------------------------------------------------
 // The menu icons
 // ---------------------------------------------------------------------------
-// One per entry in MENU_LABELS, each built to fit T_MENU_ICON_BOX centred on
+// One per MenuEntry (CoreLogic.h), each built to fit T_MENU_ICON_BOX centred on
 // the point it is given - the contract the four reminders above keep, and what
 // lets twelve marks be judged against each other rather than each against its
 // own bounding box. Drawn from primitives for the same reason those are: the
@@ -266,10 +262,10 @@ void drawBellIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour) {
 void drawMenuIcon(Arduino_GFX* d, uint8_t item, int16_t cx, int16_t cy,
                   uint16_t colour, uint16_t behind, bool moon) {
   switch (item) {
-    case 0:  // End session: a stop square, and the only solid mark in the ring.
+    case MENU_END_SESSION:  // End session: a stop square, and the only solid mark in the ring.
       d->fillRoundRect(cx - 6, cy - 6, 12, 12, 2, colour);
       break;
-    case 1: {  // Brightness: a disc with one half filled.
+    case MENU_SCREEN: {  // Screen: a disc with one half filled.
       d->drawCircle(cx, cy, 7, colour);
       d->drawCircle(cx, cy, 6, colour);
       // Scanned rather than filled as a shape: the panel has no half-disc
@@ -282,7 +278,7 @@ void drawMenuIcon(Arduino_GFX* d, uint8_t item, int16_t cx, int16_t cy,
       }
       break;
     }
-    case 2:  // Appearance: its own value, at icon scale.
+    case MENU_APPEARANCE:  // Appearance: its own value, at icon scale.
       if (moon) {
         d->fillCircle(cx, cy, 8, colour);
         d->fillCircle(cx + 4, cy - 4, 7, behind);
@@ -302,19 +298,19 @@ void drawMenuIcon(Arduino_GFX* d, uint8_t item, int16_t cx, int16_t cy,
         }
       }
       break;
-    case 3:  // Life support: a pulse trace, the register's own figure.
+    case MENU_LIFE_SUPPORT:  // Life support: a pulse trace, the register's own figure.
       fillThickLine(d, cx - 9, cy, cx - 5, cy, 1, colour);
       fillThickLine(d, cx - 5, cy, cx - 2, cy - 6, 1, colour);
       fillThickLine(d, cx - 2, cy - 6, cx + 1, cy + 5, 1, colour);
       fillThickLine(d, cx + 1, cy + 5, cx + 4, cy, 1, colour);
       fillThickLine(d, cx + 4, cy, cx + 9, cy, 1, colour);
       break;
-    case 4:  // Wi-Fi status: two arcs off a dot. Three does not survive 20 px.
+    case MENU_WIFI_STATUS:  // WiFi status: two arcs off a dot. Three does not survive 20 px.
       d->fillCircle(cx, cy + 6, 2, colour);
       d->fillArc(cx, cy + 6, 6, 4, 225.0f, 315.0f, colour);
       d->fillArc(cx, cy + 6, 11, 9, 225.0f, 315.0f, colour);
       break;
-    case 5:  // Battery status: a shell, a cap, and a fixed charge.
+    case MENU_BATTERY:  // Battery status: a shell, a cap, and a fixed charge.
       d->drawRoundRect(cx - 10, cy - 6, 17, 12, 3, colour);
       d->drawRoundRect(cx - 9, cy - 5, 15, 10, 2, colour);
       d->fillRect(cx + 8, cy - 3, 3, 6, colour);
@@ -324,7 +320,7 @@ void drawMenuIcon(Arduino_GFX* d, uint8_t item, int16_t cx, int16_t cy,
       // moves while nothing was pressed reads as something happening.
       d->fillRoundRect(cx - 7, cy - 3, 8, 6, 1, colour);
       break;
-    case 6:  // Storage: a drum with its platters, axis-aligned.
+    case MENU_STORAGE:  // Storage: a drum with its platters, axis-aligned.
       // Three flat ellipses were the obvious drawing of this and do not
       // survive the panel: at rx 8, ry 3 the midpoint ellipse leaves four
       // short arcs with a gap at each end, and the stack rendered as an
@@ -334,30 +330,30 @@ void drawMenuIcon(Arduino_GFX* d, uint8_t item, int16_t cx, int16_t cy,
       d->drawFastHLine(cx - 8, cy - 3, 16, colour);
       d->drawFastHLine(cx - 8, cy + 3, 16, colour);
       break;
-    case 7:  // Sleep now: the standby ring, its gap holding the stroke.
+    case MENU_SLEEP:  // Sleep now: the standby ring, its gap holding the stroke.
       d->fillArc(cx, cy, 8, 6, 315.0f, 225.0f, colour);
       fillThickLine(d, cx, cy - 10, cx, cy - 3, 1, colour);
       break;
-    case 8:  // Wi-Fi password: a key, bow to the left, two teeth down.
+    case MENU_WIFI_PASSWORD:  // WiFi password: a key, bow to the left, two teeth down.
       d->drawCircle(cx - 6, cy, 4, colour);
       d->drawCircle(cx - 6, cy, 3, colour);
       fillThickLine(d, cx - 2, cy, cx + 9, cy, 1, colour);
       fillThickLine(d, cx + 4, cy, cx + 4, cy + 4, 1, colour);
       fillThickLine(d, cx + 8, cy, cx + 8, cy + 3, 1, colour);
       break;
-    case 9:  // Device PIN: a pad, and four digits entered.
+    case MENU_DEVICE_PIN:  // Device PIN: a pad, and four digits entered.
       d->drawRoundRect(cx - 10, cy - 7, 20, 14, 3, colour);
       for (int16_t i = 0; i < 4; ++i) {
         d->fillRect(cx - 7 + i * 4, cy - 1, 3, 3, colour);
       }
       break;
-    case 10:  // About: the information mark.
+    case MENU_ABOUT:  // About: the information mark.
       d->drawCircle(cx, cy, 8, colour);
       d->drawCircle(cx, cy, 7, colour);
       d->fillRect(cx - 1, cy - 5, 2, 2, colour);
       d->fillRect(cx - 1, cy - 1, 2, 6, colour);
       break;
-    case 11:  // Restart: a ring that comes back round, with a head on it.
+    case MENU_RESTART:  // Restart: a ring that comes back round, with a head on it.
       d->fillArc(cx, cy, 8, 6, 340.0f, 270.0f, colour);
       d->fillTriangle(cx - 2, cy - 12, cx - 2, cy - 3, cx + 5, cy - 8, colour);
       break;
@@ -2161,7 +2157,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     if (menuReturnState_ == DeviceState::IdleGuardPrompt) {
       menuReturnState_ = idleGuardReturnState_;
     }
-    menuItem_ = focusSessionActive_ ? 1 : 0;
+    menuItem_ = menuOpeningEntry(focusSessionActive_);
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
     changeState(DeviceState::DeviceMenu);
@@ -2462,9 +2458,9 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
 // readouts, and making someone press a readout to see it was busywork.
 String AppController::menuDetail(uint8_t item) const {
   switch (item) {
-    case 0:
+    case MENU_END_SESSION:
       return focusSessionActive_ ? "Session running" : "No session";
-    case 1: {
+    case MENU_SCREEN: {
       // The name the browser uses for the same group, so the two surfaces say
       // the same word. The level stays beside it: this is the one entry an
       // owner reads to check the glass, and a name alone would be less than it
@@ -2476,12 +2472,12 @@ String AppController::menuDetail(uint8_t item) const {
                  ? "Custom " + level
                  : String(POWER_PRESETS[preset].name) + " " + level;
     }
-    case 2:
+    case MENU_APPEARANCE:
       // The appearance the cube is in, not the one a press would move it to.
       // Every other entry on this screen prints its current value, and one
       // that printed its opposite would read as a label rather than a state.
       return config_->data().darkMode ? "Dark" : "Light";
-    case 3: {
+    case MENU_LIFE_SUPPORT: {
       // Two facts, because either alone is misleading: the switch, and how many
       // reminders would actually run under it. A cube reading "On" with nothing
       // set up would be promising something that never arrives, and one reading
@@ -2493,7 +2489,7 @@ String AppController::menuDetail(uint8_t item) const {
       return String("On, ") + String(armed) +
              (armed == 1 ? " reminder" : " reminders");
     }
-    case 4: {
+    case MENU_WIFI_STATUS: {
       if (config_->data().offlineMode) return String("Radio off");
       if (connectivity_->wifiConnected()) return connectivity_->stationIp();
       // Offline, the second row carries the MAC: it is what a campus or office
@@ -2511,7 +2507,7 @@ String AppController::menuDetail(uint8_t item) const {
       line += mac;
       return line;
     }
-    case 5: {
+    case MENU_BATTERY: {
       // Percentage first, matching the Device page in the browser, and then the
       // figure the owner actually came here for. Volts have gone from this row
       // and stayed on the Device page: they are a diagnostic, they cost the
@@ -2525,7 +2521,7 @@ String AppController::menuDetail(uint8_t item) const {
                            sizeof(remaining));
       return String(cell.percent) + "% / " + remaining;
     }
-    case 6:
+    case MENU_STORAGE:
       // Where the mark on the standby face turns back into words. It takes no
       // press - there is nothing here the cube can do about it, since the copy
       // that survives a full store has to be taken in a browser - so this is a
@@ -2542,22 +2538,22 @@ String AppController::menuDetail(uint8_t item) const {
                         standbyKeptFrom_, text, sizeof(text));
         return String(text);
       }
-    case 7:
+    case MENU_SLEEP:
       return config_->data().deepSleepEnabled ? "Ready" : "Disabled in settings";
-    case 8:
+    case MENU_WIFI_PASSWORD:
       // Named "Wi-Fi password" beside "Wi-Fi status", which is the home
       // network - two different networks under one word. The value says which
       // one it belongs to, since the label has no room to.
       return connectivity_->setupPassword() + " (setup)";
-    case 9:
+    case MENU_DEVICE_PIN:
       // Still the only route to the PIN on the glass: the entry that REPLACED
       // it went to the browser, and this is what an owner needs to sign in
       // there and do it. Shown as the ring reaches it: the owner asked for it
       // by turning there, and a second tap to see it was one step too many.
       return String(config_->data().devicePin);
-    case 10:
+    case MENU_ABOUT:
       return String("v") + POMO_FIRMWARE_VERSION;
-    case 11:
+    case MENU_RESTART:
       return String("Restarts the cube");
     default:
       return String();
@@ -2582,13 +2578,13 @@ void AppController::activateMenuItem(uint32_t now) {
   // owner opens to read the cube's address, and setup used to send them to it -
   // where the one press people make on an entry they are reading switched the
   // radio off. Turning it back on, and "try now" during back-off, stay single.
-  const bool wifiGoingOff = menuItem_ == 4 && !c.offlineMode &&
+  const bool wifiGoingOff = menuItem_ == MENU_WIFI_STATUS && !c.offlineMode &&
                             !connectivity_->networkBackingOff();
   const bool needsConfirmation =
-      menuItem_ == 0 || menuItem_ == 11 || wifiGoingOff;
+      menuItem_ == MENU_END_SESSION || menuItem_ == MENU_RESTART || wifiGoingOff;
   if (needsConfirmation && menuArmedItem_ != menuItem_) {
     // Nothing to confirm if the action would refuse anyway; say that instead.
-    if (menuItem_ == 0 && !focusSessionActive_) {
+    if (menuItem_ == MENU_END_SESSION && !focusSessionActive_) {
       menuMessage_ = "No session to end";
       return;
     }
@@ -2598,11 +2594,11 @@ void AppController::activateMenuItem(uint32_t now) {
   }
   menuArmedItem_ = 0xFF;
   switch (menuItem_) {
-    case 0:
+    case MENU_END_SESSION:
       if (focusSessionActive_) endFocusSession(now);
       else menuMessage_ = "No session to end";
       break;
-    case 1: {
+    case MENU_SCREEN: {
       // The four named points the browser offers, not a step of thirty counts.
       // The old cycle moved active brightness alone and by an amount no preset
       // uses, so one press left the settings page reading Custom - and it could
@@ -2618,7 +2614,7 @@ void AppController::activateMenuItem(uint32_t now) {
       if (!config_->save()) menuMessage_ = "Not saved";
       break;
     }
-    case 2:
+    case MENU_APPEARANCE:
       // save() points Theme.h's palette at the new value, so the repaint the
       // press has already asked for lands in the appearance it just chose.
       // Nothing else needs telling - which is the whole argument for keeping
@@ -2626,7 +2622,7 @@ void AppController::activateMenuItem(uint32_t now) {
       c.darkMode = !c.darkMode;
       if (!config_->save()) menuMessage_ = "Not saved";
       break;
-    case 3:
+    case MENU_LIFE_SUPPORT:
       // The master switch, and nothing else: this entry is for the owner who
       // wants the next hour left alone, so it takes one press and no
       // confirmation - it interrupts nothing and destroys nothing, and pressing
@@ -2645,7 +2641,7 @@ void AppController::activateMenuItem(uint32_t now) {
       // the same session starts the intervals again rather than delivering an
       // hour-old reminder the moment it is allowed to.
       break;
-    case 4:
+    case MENU_WIFI_STATUS:
       // Offline mode. One press each way and no confirmation: it destroys
       // nothing, and the radio comes back on the press that asks for it. The
       // web app is unreachable while it is off, which is why the switch lives
@@ -2662,7 +2658,7 @@ void AppController::activateMenuItem(uint32_t now) {
       c.offlineMode = !c.offlineMode;
       if (!config_->save()) menuMessage_ = "Not saved";
       break;
-    case 7:
+    case MENU_SLEEP:
       if (!c.deepSleepEnabled) {
         // Without this the default-off setting is no safeguard at all: the
         // menu entry took the cube off the network regardless, and only a
@@ -2679,9 +2675,9 @@ void AppController::activateMenuItem(uint32_t now) {
         }
       }
       break;
-    // 5, 6, 8, 9 and 10 are readouts. menuDetail() is already showing them, so a
+    // Battery, Storage, WiFi password, Device PIN and About are readouts. menuDetail() is already showing them, so a
     // press has nothing left to do.
-    case 11:
+    case MENU_RESTART:
       // Closed properly rather than left to the checkpoint, which could only
       // vouch for the last whole minute of the timer.
       endFocusSession(now, false);
@@ -4532,11 +4528,15 @@ void AppController::renderMenu() {
   // about how many there were.
   drawMenuRing(menuItem_);
 
-  // 96, 124 and the exit row are the layout this screen has always had; only
-  // the last of them moved, and it moved because the ring took the rows below
-  // it. Everything inside the rim is measured against T_SAFE_R_MENU now: the
-  // glass is no longer the bound, the band is.
-  centred(MENU_LABELS[menuItem_], 96, Text::Body, theme().text, T_SAFE_R_MENU);
+  // 92, 120 and 158: the rows this screen has always had, every one lifted
+  // 4 px. At 162 the hint's ink ran to y 177 and its descenders sat on the
+  // Close pill's top edge at 176; at 158 they stop at 173. The whole stack
+  // moved rather than the hint alone so the gaps between the rows - which are
+  // what make name, value and hint read as one entry - stay as they were.
+  // Everything inside the rim is measured against T_SAFE_R_MENU: the glass is
+  // no longer the bound, the band is. The name row is the tight one - at 92
+  // there are 174 px, and "WiFi password" is the widest label.
+  centred(menuLabel(menuItem_), 92, Text::Body, theme().text, T_SAFE_R_MENU);
   // The result of an action wins while it stands; otherwise the item shows its
   // own current value, without needing to be pressed for it.
   const String detail =
@@ -4553,19 +4553,15 @@ void AppController::renderMenu() {
     // above cannot reach. scripts/check_layout.py keys its stand-in on the
     // name, so the name is how the real bound gets stated.
     const String appearanceValue = detail;
-    centredMarked(appearanceValue, 124, Text::Meta, theme().label,
+    centredMarked(appearanceValue, 120, Text::Meta, theme().label,
                   config_->data().darkMode, T_SAFE_R_MENU);
   } else if (detail.length()) {
-    // 170, down from 200: the second line lands at y=142, where the circle
-    // inside the rim allows 171 px. A budget the first row could take but the
+    // 170, down from 200: the second line lands at y=138, where the circle
+    // inside the rim allows 170 px. A budget the first row could take but the
     // second could not is how a wrapped value loses its tail.
-    centredWrapped(detail, 124, Text::Meta, theme().label, 170, 18,
+    centredWrapped(detail, 120, Text::Meta, theme().label, 170, 18,
                    T_SAFE_R_MENU);
   }
-  // 180. It has come in twice: from 216, where the glass allows 58 px and the
-  // line needs 90, then to 184 when the ring took the rows below it, and now up
-  // another four for the air underneath - at 184 the descenders sat close
-  // enough to the band to read as crowding it.
   // What the middle does, for the entries that do something. Nothing on the
   // glass said the middle was a button; a readout carries no line here, which
   // is how the two kinds of entry are told apart. Named locals, so
@@ -4573,22 +4569,23 @@ void AppController::renderMenu() {
   if (!menuMessage_.length()) {
     const bool armed = menuArmedItem_ == menuItem_;
     const bool action =
-        (menuItem_ == 0 && focusSessionActive_) || menuItem_ == 1 ||
-        menuItem_ == MENU_APPEARANCE || menuItem_ == 3 || menuItem_ == 4 ||
-        menuItem_ == 7 || menuItem_ == 11;
+        (menuItem_ == MENU_END_SESSION && focusSessionActive_) ||
+        menuItem_ == MENU_SCREEN || menuItem_ == MENU_APPEARANCE ||
+        menuItem_ == MENU_LIFE_SUPPORT || menuItem_ == MENU_WIFI_STATUS ||
+        menuItem_ == MENU_SLEEP || menuItem_ == MENU_RESTART;
     if (action) {
       const String menuHint =
-          menuItem_ == 0    ? (armed ? "Tap again to end" : "Tap twice to end")
-          : menuItem_ == 11 ? (armed ? "Tap again: restart"
+          menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
+          : menuItem_ == MENU_RESTART ? (armed ? "Tap again: restart"
                                      : "Tap twice: restart")
-          : menuItem_ == 7  ? "Tap to sleep"
-          : (menuItem_ == 4 && !config_->data().offlineMode &&
+          : menuItem_ == MENU_SLEEP ? "Tap to sleep"
+          : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
              connectivity_->networkBackingOff())
               ? "Tap to try now"
-          : (menuItem_ == 4 && !config_->data().offlineMode)
+          : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode)
               ? (armed ? "Tap again: offline" : "Tap twice: offline")
               : "Tap to change";
-      centred(menuHint, 162, Text::Meta, theme().muted, T_SAFE_R_MENU);
+      centred(menuHint, 158, Text::Meta, theme().muted, T_SAFE_R_MENU);
     }
   }
   // A press to leave, as well as the hold (A5). The hold is 700 ms inside
@@ -4967,10 +4964,10 @@ void AppController::loop(uint32_t now) {
   // renderMenu() itself checks before drawing menuDetail() at all: a message
   // ("Saved", say) occupies the row instead, and ticking underneath one would
   // pointlessly recompute text nobody is looking at.
-  if (state_ == DeviceState::DeviceMenu && menuItem_ == 5 &&
+  if (state_ == DeviceState::DeviceMenu && menuItem_ == MENU_BATTERY &&
       !menuMessage_.length() && elapsedMs(now, lastMenuBatteryCheckAt_, 1000)) {
     lastMenuBatteryCheckAt_ = now;
-    const String batteryText = menuDetail(5);
+    const String batteryText = menuDetail(MENU_BATTERY);
     if (batteryText != lastMenuBatteryText_) {
       lastMenuBatteryText_ = batteryText;
       redraw_ = true;
