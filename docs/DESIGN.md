@@ -357,7 +357,11 @@ beside a long one. Setup stays at 860 px, because a form read top to bottom does
 not get easier for being wide.
 
 On a phone the footer alone clears the fixed nav; main used to as well, and the
-page ended in two nav-heights of nothing.
+page ended in two nav-heights of nothing. The clearance is the bar's height and
+offset, `--space-4` of air, and `env(safe-area-inset-bottom)`; the bar itself
+sits above that inset, and the page is drawn with `viewport-fit=cover` so the
+inset is measured at all. Without it, a home-screen app drew the bar over the
+home indicator and the last line of the page under the bar.
 
 ### 2e. One navigation bar, on every width
 

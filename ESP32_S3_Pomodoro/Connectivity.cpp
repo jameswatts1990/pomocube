@@ -1403,7 +1403,10 @@ static const char STYLESHEET[] =
          "--halo:rgba(243,241,235,.12);--navbar:rgba(33,40,33,.95);"
          "--shadow:0 18px 48px rgba(0,0,0,.5)}"
          "*{box-sizing:border-box}html{background:var(--paper);scroll-behavior:smooth}"
-         "body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 ui-rounded,'SF Pro Rounded','Avenir Next',Avenir,system-ui,sans-serif;-webkit-font-smoothing:antialiased}"
+         // With the page drawn to the edges (viewport-fit=cover), a phone on its
+         // side would put the first letters of every line under the notch. The
+         // insets are zero everywhere else.
+         "body{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 ui-rounded,'SF Pro Rounded','Avenir Next',Avenir,system-ui,sans-serif;-webkit-font-smoothing:antialiased}"
          "body:before{content:'';position:fixed;z-index:-1;inset:-20vh -20vw auto;height:55vh;background:radial-gradient(circle at 80% 20%,var(--bloom-1),transparent 45%),radial-gradient(circle at 15% 10%,var(--bloom-2),transparent 40%)}"
          "h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2rem,9vw,4rem);line-height:.98;letter-spacing:-.055em;margin-bottom:18px}"
          "h2{font-size:1.35rem;letter-spacing:-.03em;margin:34px 0 14px}h3{font-size:1rem;margin:24px 0 10px}"
@@ -1757,8 +1760,12 @@ static const char STYLESHEET[] =
          ".session-list{display:grid;gap:14px}.session-card{margin:0;padding:var(--card-pad);overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.session-head h3{margin:0;font-size:1.2rem;letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:4px}.session-total{margin:22px 0 0;font-size:2.55rem}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 14px}.session-split div{padding:12px;border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.08em}.session-split strong{font-size:1rem}.session-breakdown{border-top:1px solid var(--line);padding-top:8px}.breakdown-row{display:flex;justify-content:space-between;gap:15px;padding:8px 2px}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:10px 0 0;color:var(--muted);font-size:.8rem}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
          ".empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:9px}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The footer alone clears the phone's fixed nav. Main used to as well, so
-         // a phone page ended in two nav-heights of nothing.
-         "footer{max-width:1320px;margin:auto;padding:0 16px 96px;color:var(--muted);font-size:.75rem}"
+         // a phone page ended in two nav-heights of nothing. The clearance is
+         // the bar (68 px with its 13 px labels) and its 10 px offset, then
+         // --space-4 of air, plus the home indicator's inset - the bar sits
+         // above that inset too, so without it the last line of the page was
+         // under the bar on exactly the phones that have one.
+         "footer{max-width:1320px;margin:auto;padding:0 var(--space-4) calc(var(--space-7) + var(--space-6) + var(--space-4) + env(safe-area-inset-bottom));color:var(--muted);font-size:.75rem}"
          // ------------------------------------------------------------------
          // One gap below every box
          // ------------------------------------------------------------------
@@ -2080,7 +2087,7 @@ static const char STYLESHEET[] =
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
          "@media(min-width:720px) and (max-width:900px){nav a{padding:8px 9px;gap:5px}}"
-         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:6px;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:2px;padding:7px 1px;border-radius:15px;letter-spacing:-.01em}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:28px 0 12px}}"
+         "@media(max-width:719px){.live-panel{--face:min(240px,64vw);grid-template-columns:1fr;justify-items:center;gap:22px;text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:12px 18px}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:6px;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{flex-direction:column;gap:2px;padding:7px 1px;border-radius:15px;letter-spacing:-.01em}.nav-icon{font-size:1rem}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.session-total{font-size:2.25rem}.session-split{gap:6px}.session-split div{padding:10px 8px}.session-split strong{font-size:.9rem}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 10px;padding:15px;border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:15px;padding:7px 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:88px}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:5px}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start}.chart-table table,.chart-table tbody{display:table;width:100%}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:8px 9px;text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:28px 0 12px}}"
     ;
 
 // ---------------------------------------------------------------------------
@@ -2103,7 +2110,10 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   html = "<!doctype html><html lang='en'";
   if (dark) html += " data-theme='dark'";
   html += "><head><meta charset='utf-8'>"
-          "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+          // viewport-fit=cover, so the safe-area insets the sheet clears the
+          // phone's tab bar by are real numbers rather than zero: a home-screen
+          // app otherwise draws its fixed bar over the home indicator.
+          "<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
           "<meta name='theme-color' content='";
   // The browser's own chrome around the page - the address bar on a phone, the
   // tab strip on a desktop - reads this. Left at paper it framed a dark page in
