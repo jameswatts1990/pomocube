@@ -2164,7 +2164,6 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     menuItem_ = focusSessionActive_ ? 1 : 0;
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
-    menuRevealedItem_ = 0xFF;
     changeState(DeviceState::DeviceMenu);
     return;
   }
@@ -2441,8 +2440,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
           // not stand under a different entry's name.
           menuMessage_ = "";
           menuArmedItem_ = 0xFF;
-          menuRevealedItem_ = 0xFF;
-        }
+              }
       } else if (pressed == HIT_MENU_SELECT) {
         activateMenuItem(now);
       } else if (pressed == HIT_MENU_CLOSE) {
@@ -2550,13 +2548,12 @@ String AppController::menuDetail(uint8_t item) const {
       // Named "Wi-Fi password" beside "Wi-Fi status", which is the home
       // network - two different networks under one word. The value says which
       // one it belongs to, since the label has no room to.
-      if (menuRevealedItem_ != 8) return String("Hidden");
       return connectivity_->setupPassword() + " (setup)";
     case 9:
       // Still the only route to the PIN on the glass: the entry that REPLACED
       // it went to the browser, and this is what an owner needs to sign in
-      // there and do it. Behind a tap, so passing it on the ring is not enough.
-      if (menuRevealedItem_ != 9) return String("Hidden");
+      // there and do it. Shown as the ring reaches it: the owner asked for it
+      // by turning there, and a second tap to see it was one step too many.
       return String(config_->data().devicePin);
     case 10:
       return String("v") + POMO_FIRMWARE_VERSION;
@@ -2682,13 +2679,7 @@ void AppController::activateMenuItem(uint32_t now) {
         }
       }
       break;
-    case 8:
-    case 9:
-      // A press shows the credential and a second press hides it again.
-      // Leaving the entry or the menu hides it as well.
-      menuRevealedItem_ = menuRevealedItem_ == menuItem_ ? 0xFF : menuItem_;
-      break;
-    // 5, 6 and 10 are readouts. menuDetail() is already showing them, so a
+    // 5, 6, 8, 9 and 10 are readouts. menuDetail() is already showing them, so a
     // press has nothing left to do.
     case 11:
       // Closed properly rather than left to the checkpoint, which could only
@@ -2890,15 +2881,10 @@ void AppController::updatePower(uint32_t now) {
 // long press does; a timer behind it has been running all along.
 void AppController::updateMenuTimeout(uint32_t now) {
   if (state_ != DeviceState::DeviceMenu) return;
-  switch (menuTimeoutAction(now - lastInteractionAt_, menuRevealedItem_ != 0xFF)) {
+  switch (menuTimeoutAction(now - lastInteractionAt_)) {
     case MenuTimeout::None:
       return;
-    case MenuTimeout::HideCredential:
-      menuRevealedItem_ = 0xFF;
-      redraw_ = true;
-      return;
     case MenuTimeout::Close:
-      menuRevealedItem_ = 0xFF;
       menuArmedItem_ = 0xFF;
       menuMessage_ = "";
       changeState(menuReturnState_);
@@ -4589,9 +4575,8 @@ void AppController::renderMenu() {
     const bool action =
         (menuItem_ == 0 && focusSessionActive_) || menuItem_ == 1 ||
         menuItem_ == MENU_APPEARANCE || menuItem_ == 3 || menuItem_ == 4 ||
-        menuItem_ == 7 || menuItem_ == 8 || menuItem_ == 9 || menuItem_ == 11;
+        menuItem_ == 7 || menuItem_ == 11;
     if (action) {
-      const bool revealed = menuRevealedItem_ == menuItem_;
       const String menuHint =
           menuItem_ == 0    ? (armed ? "Tap again to end" : "Tap twice to end")
           : menuItem_ == 11 ? (armed ? "Tap again: restart"
@@ -4602,8 +4587,6 @@ void AppController::renderMenu() {
               ? "Tap to try now"
           : (menuItem_ == 4 && !config_->data().offlineMode)
               ? (armed ? "Tap again: offline" : "Tap twice: offline")
-          : (menuItem_ == 8 || menuItem_ == 9)
-              ? (revealed ? "Tap to hide" : "Tap to show")
               : "Tap to change";
       centred(menuHint, 162, Text::Meta, theme().muted, T_SAFE_R_MENU);
     }
@@ -4641,7 +4624,7 @@ void AppController::renderBoot() {
 
   if (onboardingPage_ == 0) {
     drawBrandMark(T_CENTRE, 66);
-    centred("Pomo Cube", 104, Text::Title, theme().text);
+    centred("Pomocube", 104, Text::Title, theme().text);
     if (hardware_->touchReady()) {
       centred("Make focus feel tangible", 140, Text::Meta, theme().muted);
       drawPill(72, 168, 96, 36, "Continue", Pill::Primary, HIT_BOOT_NEXT);

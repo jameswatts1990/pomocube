@@ -1,6 +1,6 @@
-# Smart Pomodoro Cube Product Guidelines
+# Pomocube Product Guidelines
 
-These guidelines define the MVP firmware and product behaviour for the Smart Pomodoro Cube in the conventional Arduino IDE project at `ESP32_S3_Pomodoro`.
+These guidelines define the MVP firmware and product behaviour for the Pomocube in the conventional Arduino IDE project at `ESP32_S3_Pomodoro`.
 
 Do not use PlatformIO. The project must remain a conventional Arduino IDE sketch and may use multiple `.ino`, `.h`, and `.cpp` files inside the sketch folder for maintainability.
 
@@ -748,13 +748,10 @@ backing off from a lost network it reads *Retrying every 15m* over the MAC, and
 the press becomes *Tap to try now* instead, which retries at once and raises
 the setup network for a fresh ten-minute window.
 
-**Wi-Fi password** and **Device PIN** read *Hidden* until the middle is
-pressed (*Tap to show*), and a second press hides them (*Tap to hide*).
-Selecting another entry or leaving the menu hides them as well, and so do
-thirty seconds without a touch. The menu itself closes after a minute without
-a touch, back to the screen it opened over (`menuTimeoutAction()`). Turning the
-ring past them on a desk must not put a credential on the glass that nobody
-asked to see, and a cube walked away from must not keep one there.
+**Wi-Fi password** and **Device PIN** show their values as soon as the ring
+reaches them; there is no tap to reveal them. The menu closes after a minute
+without a touch, back to the screen it opened over (`menuTimeoutAction()`), so
+a cube walked away from does not keep a credential on the glass.
 
 ## Power Behaviour
 

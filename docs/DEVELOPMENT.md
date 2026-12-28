@@ -77,7 +77,7 @@ the workflow has run on `main`; the run page shows the same address as the
 `github-pages` environment URL.
 
 Open it in desktop Chrome or Edge, connect the cube with a USB-C cable that
-carries data, and press **Install Pomo Cube**. The board reaches the computer
+carries data, and press **Install Pomocube**. The board reaches the computer
 through a CH343 USB-to-serial chip (Waveshare's wiki for the board:
 "uses the CH343P chip to convert USB to UART"; its schematic wires the USB-C
 data lines to that chip and nowhere else), so the port is offered as a serial
@@ -90,10 +90,10 @@ beside the installer at `https://jameswatts1990.github.io/pomocube/card.html`;
 print it at 100% with margins set to none. Change the words here, in the
 README and in the card together:
 
-> **Pomo Cube - start here**
+> **Pomocube - start here**
 > 1. On a computer, open `https://jameswatts1990.github.io/pomocube/` in
 >    Chrome or Edge, connect the cube with the USB-C cable, and press
->    **Install Pomo Cube**.
+>    **Install Pomocube**.
 > 2. Tap **Continue** on the glass. Join the Wi-Fi network it names
 >    (`POMO-CUBE-` and four characters) with the password it shows.
 > 3. Open `http://192.168.4.1/` if the setup page does not appear, and enter
@@ -242,7 +242,7 @@ update endpoint on the device.
 4. Open Serial Monitor at 115200 baud for concise hardware/state diagnostics.
 
 If automatic upload fails, hold **BOOT**, tap **RESET**, release **BOOT**, and
-upload again. For the first Pomo Cube installation—and after changing partition
+upload again. For the first Pomocube installation—and after changing partition
 schemes—use **Tools > Erase All Flash Before Sketch Upload > Enabled** once.
 This is deliberately a first-install action because it erases settings and
 history. Set it back to Disabled for ordinary firmware upgrades: left on, it

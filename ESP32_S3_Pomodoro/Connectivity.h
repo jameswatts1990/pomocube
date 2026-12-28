@@ -491,6 +491,7 @@ class Connectivity {
   // The stylesheet, out of the page and cached for the life of the firmware
   // version. Unauthenticated by design - see the definition.
   void handleStylesheet();
+  static const char* stylesheetKey();
   void handleIcon();
   void handleClock();
   void handleControl();

@@ -2054,6 +2054,24 @@ constexpr bool batteryChargingInferred(uint16_t filteredMillivolts,
 // - the charge current's own IR drop plus the surface charge leaving.
 constexpr uint16_t BATTERY_CHARGE_END_DROP_MV = 30;
 
+// Once a charge has carried the cell to full, the rule above can no longer
+// tell the cable coming out from the charger finishing. Both make the reading
+// fall, and the second is the commoner: a cube left on its charger stops being
+// pushed, the idle cell relaxes 30 mV over the next stretch, and the glass said
+// "not charging" to an owner looking at the cable plugged into it.
+//
+// What separates them is speed. Unplugged, the cell takes the whole load at
+// once and the reading drops within a minute or two - through the 64-second
+// filter, most of the step shows inside five minutes. Resting on a finished
+// charger it drifts. So at full a charge ends on a fall of the same 30 mV, but
+// measured from the highest reading of the last five minutes, not of the whole
+// charge; and in any case once the cell is below 4100 mV, which no cell held
+// on a charger at full sits under for long, and which keeps a cube that was
+// unplugged too gently to show the step from calling itself charging for more
+// than the top few per cent. Hardware-dependent - see HARDWARE_TEST_PLAN.md.
+constexpr uint32_t BATTERY_CHARGE_UNPLUG_WINDOW_MS = 300000UL;
+constexpr uint16_t BATTERY_CHARGE_HOLD_FLOOR_MV = 4100;
+
 struct BatteryChargeState {
   bool charging = false;
   // The lowest the cell has been seen at while discharging, and when. A rise is
@@ -2064,6 +2082,10 @@ struct BatteryChargeState {
   uint32_t referenceAt = 0;
   // The highest it has reached on the current charge.
   uint16_t peakMv = 0;
+  // The highest of the recent readings, and when it was taken: the unplug
+  // window's reference once the cell is full.
+  uint16_t recentPeakMv = 0;
+  uint32_t recentPeakAt = 0;
   // Whether the float rule may still speak. It exists for a cube that boots
   // already sitting on a charger at full, where there is no rise left to see.
   // After a charge has been seen to end, a cell that came off charge full sits
@@ -2078,14 +2100,25 @@ inline void batteryChargeSeed(BatteryChargeState& state, uint16_t millivolts,
   state.referenceMv = millivolts;
   state.referenceAt = now;
   state.peakMv = millivolts;
+  state.recentPeakMv = millivolts;
+  state.recentPeakAt = now;
 }
 
 inline bool batteryChargeStep(BatteryChargeState& state,
                               uint16_t filteredMillivolts, uint32_t now) {
   if (state.charging) {
     if (filteredMillivolts > state.peakMv) state.peakMv = filteredMillivolts;
-    if (static_cast<uint32_t>(filteredMillivolts) + BATTERY_CHARGE_END_DROP_MV <=
-        state.peakMv) {
+    if (filteredMillivolts >= state.recentPeakMv ||
+        now - state.recentPeakAt >= BATTERY_CHARGE_UNPLUG_WINDOW_MS) {
+      state.recentPeakMv = filteredMillivolts;
+      state.recentPeakAt = now;
+    }
+    const bool full = state.peakMv >= BATTERY_CHARGE_FLOAT_MV;
+    const uint16_t from = full ? state.recentPeakMv : state.peakMv;
+    const bool fell =
+        static_cast<uint32_t>(filteredMillivolts) + BATTERY_CHARGE_END_DROP_MV <= from;
+    const bool belowHold = full && filteredMillivolts < BATTERY_CHARGE_HOLD_FLOOR_MV;
+    if (fell || belowHold) {
       state.charging = false;
       state.floatArmed = false;
       // The new low starts here, so the next charge is measured from where
@@ -2107,6 +2140,8 @@ inline bool batteryChargeStep(BatteryChargeState& state,
   if (rose || atFloat) {
     state.charging = true;
     state.peakMv = filteredMillivolts;
+    state.recentPeakMv = filteredMillivolts;
+    state.recentPeakAt = now;
   }
   return state.charging;
 }
@@ -4254,21 +4289,31 @@ inline void browserLabel(const char* userAgent, char* out, size_t size) {
   }
 }
 
-// The device menu lets go of the glass (P2, and A5's timeout). A credential
-// shown from Device PIN or Wi-Fi password is hidden after thirty untouched
-// seconds; the menu itself closes after a minute, back to the screen it
-// opened over. Past both, closing also hides.
-constexpr uint32_t MENU_REVEAL_HIDE_MS = 30000UL;
+// The device menu lets go of the glass (P2, and A5's timeout): after a minute
+// untouched it closes, back to the screen it opened over. Device PIN and Wi-Fi
+// password are read as the ring reaches them, so this is also what takes a
+// credential off a cube left on the desk with the menu open.
 constexpr uint32_t MENU_CLOSE_MS = 60000UL;
 
-enum class MenuTimeout : uint8_t { None, HideCredential, Close };
+enum class MenuTimeout : uint8_t { None, Close };
 
-inline MenuTimeout menuTimeoutAction(uint32_t sinceTouchMs, bool credentialShown) {
-  if (sinceTouchMs >= MENU_CLOSE_MS) return MenuTimeout::Close;
-  if (credentialShown && sinceTouchMs >= MENU_REVEAL_HIDE_MS) {
-    return MenuTimeout::HideCredential;
+inline MenuTimeout menuTimeoutAction(uint32_t sinceTouchMs) {
+  return sinceTouchMs >= MENU_CLOSE_MS ? MenuTimeout::Close : MenuTimeout::None;
+}
+
+// The stylesheet's cache key: FNV-1a over its bytes, as eight hex digits.
+// The sheet is served immutable, so its URL has to change whenever a byte of
+// it does. Keyed on the firmware version alone it did not, for a build whose
+// sheet changed while its version stood still - and the browser kept the old
+// file for a year. A page marked dark with a sheet that had never heard of
+// dark stayed light, with nothing anywhere saying why.
+inline uint32_t fnv1a32(const char* data, size_t length) {
+  uint32_t hash = 2166136261UL;
+  for (size_t i = 0; i < length; ++i) {
+    hash ^= static_cast<uint8_t>(data[i]);
+    hash *= 16777619UL;
   }
-  return MenuTimeout::None;
+  return hash;
 }
 
 // Whether a face standing over a running timer survives the cube being moved.
