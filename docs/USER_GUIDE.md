@@ -236,8 +236,10 @@ moves to the new version of that choice, which dims an idle clock in minutes
 rather than a quarter of an hour. Figures you typed yourself are kept, and the
 screen switches off after four times your dim delay.
 
-Two things are deliberately outside the choices. **Deep sleep** is its own
+Three things are deliberately outside the choices. **Deep sleep** is its own
 switch, because it is the only setting that takes the cube off the network.
+**Stay dark while carried** (on) holds the glass dark in a bag; see
+[Carrying the cube](#carrying-the-cube).
 **Time zone** and **Dark appearance** sit together under Appearance, since both
 answer how the glass reads in the room it is standing in.
 

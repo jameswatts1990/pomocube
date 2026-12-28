@@ -462,6 +462,32 @@ and setting it down starts nothing.
 *If not.* Note which movement started what. If knocks start sessions, raise
 *Hold still this long* under the desk settings and note the value that works.
 
+### 3.7a Travel quiet: a real commute (A49)
+
+The rule is host-tested on synthetic movement; whether a bag on a body
+actually reads as movement is not. The gyro threshold behind "moving" is
+80 dps, and a bag on a lap or a seat may sit under it for long stretches.
+
+*Do.* With **Stay dark while carried** on (the default) and no session open,
+put the cube in a bag with the serial console on a laptop, or with the glass
+facing a window you can see. Walk for two minutes, sit for a while, walk
+again, then set the cube on a desk on a different side from the one it left
+on. Repeat once with the Wi-Fi switched off at the router, so the cube is in
+back-off. Separately, on one desk, pick the cube up for five seconds every
+twenty seconds for five minutes.
+
+*Expect.* About a minute into the walk: `[power] travelling: glass held dark`,
+and the glass dark if it was lit. Nothing lights it, no `[session] turned to
+side` line, and no `[network] set down after moving` while travelling, even
+at stops. A minute after setting it down: `[power] rested a minute: travel
+over`, then (in back-off) `[network] set down after moving: retrying now`. The
+glass stays dark until touched, lifted or turned, and the side it was set down
+on starts nothing. The desk fidget never logs `travelling`.
+
+*If not.* Note how long into the walk the line came, or that it never did,
+and the longest still stretches you can recall (sitting, a bus stop). Those
+are what TRAVEL_GAP_MS and TRAVEL_REST_MS in `CoreLogic.h` are tuned from.
+
 ### 3.8 "Still on?", Keep and overtime
 
 *Do.* Let a timer run untouched until "Still on?" asks; answer End once and
@@ -1239,6 +1265,7 @@ Part 3. Timing, power and network
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...
 3.7 Turn to start / knocks:       ...  (hold-still value if changed: ...)
+3.7a Travel quiet:                ...  (travelling after ... s; retry after rest: yes/no; fidget: ...)
 3.8 Still on? / Keep:             ...
 3.9 Pages complete:               ...
 3.10 80 MHz / a day associated:   ...

@@ -3941,9 +3941,68 @@ constexpr uint8_t stationCandidate(uint32_t sinceAttempt, bool hasSecond,
 // not keep its radio cycling.
 constexpr uint32_t SETTLED_RETRY_GAP_MS = 60000UL;
 
+// A cube still travelling (travelStep() below) has not been set down on a new
+// desk, however still it is for the moment: a bus at a stop is not an arrival.
+// The retry waits for the travel to end, which is a minute of rest.
 constexpr bool settledRetryDue(bool backoffRadioIdle, bool carried, bool settled,
-                               uint32_t sinceAttempt) {
-  return backoffRadioIdle && carried && settled && sinceAttempt >= SETTLED_RETRY_GAP_MS;
+                               uint32_t sinceAttempt, bool travelling) {
+  return backoffRadioIdle && carried && settled && !travelling &&
+         sinceAttempt >= SETTLED_RETRY_GAP_MS;
+}
+
+// Travel quiet (A49). A cube in a bag is handled for the length of a commute,
+// and every rule that reads movement as a hand - motion wake, the settled
+// network retry, turn-to-start - reads the bag as a hand over and over. So
+// when movement has gone on for more than a minute with no session open, the
+// cube is travelling: nothing it feels lights the glass, starts a session or
+// sends the radio looking for a network, until it has rested for a minute.
+//
+// It is a condition those rules consult, not a state of the machine: what is
+// on the glass is still standby or screen off, and a touch is still a person.
+//
+// "More than a minute" has to survive the gaps in a gyro reading of a walk -
+// a step's dead point, a pause at a kerb - so a stillness shorter than
+// TRAVEL_GAP_MS does not break the run. It has to NOT survive the gaps in a
+// fidget: a cube picked up every twenty seconds on one desk rests fifteen
+// seconds between handlings, and that is a desk, not a journey. Once
+// travelling, only TRAVEL_REST_MS of stillness ends it, so a bus stop or a
+// bag set on a station bench for half a minute is still the journey.
+//
+// The three figures are first estimates, to be tuned against a real commute on
+// a board (HARDWARE_TEST_PLAN, travel quiet). The gyro threshold behind
+// "moving" is BoardHardware's 80 dps, which a bag on a lap may not reach.
+constexpr uint32_t TRAVEL_AFTER_MS = 60000UL;
+constexpr uint32_t TRAVEL_GAP_MS = 15000UL;
+constexpr uint32_t TRAVEL_REST_MS = 60000UL;
+
+struct TravelState {
+  bool travelling;
+  bool inRun;            // a run of movement, gaps under TRAVEL_GAP_MS bridged
+  uint32_t runStartedAt;
+  uint32_t lastMovedAt;
+};
+
+constexpr TravelState TRAVEL_IDLE = {false, false, 0, 0};
+
+// One pass. Off, without a sensor (moving reads true for ever there), or with a
+// session open, nothing is tracked: a session's own movement rules are the
+// ones that apply, and a run does not carry across one. Rollover-safe: every
+// comparison is an unsigned difference.
+constexpr TravelState travelStep(TravelState s, bool enabled,
+                                 bool sensorAvailable, bool sessionOpen,
+                                 bool moving, uint32_t now) {
+  if (!enabled || !sensorAvailable || sessionOpen) return TRAVEL_IDLE;
+  if (moving) {
+    const bool fresh = !s.inRun || now - s.lastMovedAt >= TRAVEL_GAP_MS;
+    const uint32_t start = fresh ? now : s.runStartedAt;
+    return TravelState{s.travelling || now - start >= TRAVEL_AFTER_MS, true,
+                       start, now};
+  }
+  if (s.travelling) {
+    return now - s.lastMovedAt >= TRAVEL_REST_MS ? TRAVEL_IDLE : s;
+  }
+  if (s.inRun && now - s.lastMovedAt >= TRAVEL_GAP_MS) return TRAVEL_IDLE;
+  return s;
 }
 
 // Why the station last lost or failed to reach its network, from the reason

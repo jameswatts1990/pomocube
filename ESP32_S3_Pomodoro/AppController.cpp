@@ -1194,6 +1194,14 @@ bool AppController::sessionStartAllowedNow() const {
 void AppController::updateTurnToStart(uint32_t now) {
   if (!config_->data().turnStartsSession || !config_->isSetupComplete()) return;
   if (!orientation_.sensorAvailable || !orientation_.stable) return;
+  // A cube travelling lands on whichever face the bag leaves it on, and that is
+  // not a turn. The baseline is unset for the journey, so the face the cube
+  // first rests on afterwards is where the owner left it, as on entering
+  // standby; the turn that starts something is the one made after.
+  if (travel_.travelling) {
+    standbyRestSide_ = 0;
+    return;
+  }
   const uint8_t side = orientation_.side;
   const ActivityConfig* activity = activityForSide(side);
   const bool startable =
@@ -1586,6 +1594,7 @@ void AppController::startOfferedSide(uint32_t now) {
 
 void AppController::updateOrientation(uint32_t now) {
   orientation_ = hardware_->pollOrientation(now, config_->data());
+  updateTravel(now);
   updateMotionWake(now);
   const bool effectivelyMoving = !orientation_.sensorAvailable ||
                                  orientation_.moving ||
@@ -2758,6 +2767,26 @@ bool AppController::wakeScreen(uint32_t now) {
   return true;
 }
 
+// The step itself is pure and host-tested; what is here is the one thing the
+// rule does to the glass on its own account. A lit idle clock carried out of
+// the room goes dark when the journey is recognised rather than ten minutes
+// later: nobody reads a clock in a bag. Only the idle clock - the menu, setup
+// and calibration are someone at the cube, and with a session open the rule
+// does not apply at all.
+void AppController::updateTravel(uint32_t now) {
+  const bool wasTravelling = travel_.travelling;
+  travel_ = travelStep(travel_, config_->data().s19.travelQuiet,
+                       orientation_.sensorAvailable, focusSessionActive_,
+                       orientation_.moving, now);
+  if (travel_.travelling == wasTravelling) return;
+  Serial.println(travel_.travelling ? "[power] travelling: glass held dark"
+                                    : "[power] rested a minute: travel over");
+  if (travel_.travelling && (state_ == DeviceState::ClockStandby ||
+                             state_ == DeviceState::DimStandby)) {
+    enterScreenOff();
+  }
+}
+
 void AppController::updateMotionWake(uint32_t now) {
   const bool moving = orientation_.sensorAvailable && orientation_.moving;
   if (moving && !motionSeen_) motionStartedAt_ = now;
@@ -2768,6 +2797,15 @@ void AppController::updateMotionWake(uint32_t now) {
     lastInteractionAt_ = now;
   }
   if (focusSessionActive_ && state_ != DeviceState::ScreenOff) return;
+  // A bag is not a hand, however long it handles the cube (travelStep()). The
+  // dark side follows the journey, or the face the bag left the cube on would
+  // read as a settled turn - and light the glass - the moment travel ended.
+  if (travel_.travelling) {
+    if (orientation_.stable && orientation_.side != 0) {
+      darkSide_ = orientation_.side;
+    }
+    return;
+  }
   const bool idleDark = state_ == DeviceState::DimStandby ||
                         state_ == DeviceState::ScreenOff;
   if (!idleDark && state_ != DeviceState::ClockStandby) return;
@@ -4781,7 +4819,7 @@ void AppController::loop(uint32_t now) {
   updateOrientation(now);
   // Back-off's settled retry is the network's decision; the motion reading
   // that feeds it is this side's.
-  connectivity_->noteMotion(orientation_.moving, now);
+  connectivity_->noteMotion(orientation_.moving, travel_.travelling, now);
   updateClockWatch(now);
   // Told after updateOrientation(), which can park a running timer in
   // MovingPaused, and before pollTouch(). The rims are armed on every screen
