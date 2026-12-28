@@ -567,6 +567,22 @@ drift.
 
 ## Tests and automated releases
 
+One command runs every check below and the host tests, carries on past a
+failure so the whole picture arrives at once, and exits non-zero if anything
+failed:
+
+```powershell
+.\scripts\verify_all.ps1
+```
+
+```bash
+scripts/verify_all.sh
+```
+
+Neither compiles the firmware; that still needs Arduino CLI with the core,
+libraries and FQBN pinned in `.github/workflows/verify.yml` (see [Arduino IDE
+requirements](#arduino-ide-requirements)).
+
 Design-layer checks, all pure Python and run in CI alongside the firmware build:
 
 - `python scripts/check_layout.py` measures every string the round display draws

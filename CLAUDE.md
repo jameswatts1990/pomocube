@@ -128,6 +128,9 @@ python scripts/check_partitions.py    # app slots match the huge_app limit
 python scripts/verify_gfxfont.py ESP32_S3_Pomodoro/FontNunitoBold24pt.h ""
 ```
 
+`scripts/verify_all.ps1` (or `scripts/verify_all.sh`) runs all seven, checking
+every generated font header as CI does, and prints one summary.
+
 Then compile with Arduino CLI, ESP32 core 3.3.11, GFX Library for Arduino 1.6.7,
 Adafruit GFX 1.12.6, FQBN and flags exactly as in `.github/workflows/verify.yml`.
 If a compiler is unavailable, say so explicitly rather than implying the build
