@@ -1360,7 +1360,7 @@ inline void awayWindowText(uint16_t seconds, char* out, size_t size) {
   }
   const unsigned minutes = seconds / 60U;
   if (seconds % 60U != 0) {
-    snprintf(out, size, "%u minutes", minutes);
+    snprintf(out, size, "%u minute%s", minutes, minutes == 1 ? "" : "s");
     return;
   }
   static const char* const SPELLED[] = {"",     "one",  "two",  "three",
@@ -2034,13 +2034,40 @@ constexpr bool longBreakDue(uint8_t completedSinceLong, uint8_t every) {
 
 // The idle guard watches an open-ended timer, which has no target to end it,
 // for the evening it was left running on an empty desk. Zero minutes is off.
-// The question then stands for IDLE_GUARD_ANSWER_MS; unanswered, the timer is
-// closed at the moment the question was raised, not at the moment the cube
-// gave up waiting, because the wait is exactly the time nobody worked.
+// The question then stands for IDLE_GUARD_ANSWER_MS; unanswered, or answered
+// End, the timer is closed at the last touch or movement - see
+// idleGuardKeptMs() - because the stretch before the question and the wait
+// after it are both time nobody worked.
 constexpr uint32_t IDLE_GUARD_ANSWER_MS = 10UL * 60000UL;
 
 constexpr bool idleGuardDue(uint32_t sinceActivityMs, uint16_t minutes) {
   return minutes > 0 && sinceActivityMs >= static_cast<uint32_t>(minutes) * 60000UL;
+}
+
+// What an idle-closed timer keeps: the tracked time as it stood at the last
+// touch or movement. The question used to keep everything up to the moment it
+// was raised, which billed the whole untouched stretch before it - a lunch, an
+// afternoon - as work. Clamped at zero; finishSession() then discards a timer
+// that keeps less than the provisional window, as it would any other.
+constexpr uint32_t idleGuardKeptMs(uint32_t trackedMs, uint32_t sinceActivityMs) {
+  return trackedMs > sinceActivityMs ? trackedMs - sinceActivityMs : 0;
+}
+
+// The webhook remembers the phase it last DELIVERED, not the last it saw. It
+// used to record a phase before posting it, so a post skipped while the radio
+// was off, dropped behind one still in flight, or refused by the far end was
+// never sent again, and a lamp could say "in focus" all evening. A phase is
+// due when it differs from the delivered one: at once if it has not been tried
+// yet, otherwise once the retry interval has passed since the last try. At
+// boot nothing has been delivered, so the first phase goes out as soon as the
+// network allows - a restart mid-session no longer leaves the lamp stale.
+constexpr uint32_t WEBHOOK_RETRY_MS = 30000UL;
+
+inline bool webhookPostDue(const char* phase, const char* delivered,
+                           const char* attempted, uint32_t sinceAttemptMs) {
+  if (phase == nullptr || delivered == nullptr || attempted == nullptr) return false;
+  if (strcmp(phase, delivered) == 0) return false;
+  return strcmp(phase, attempted) != 0 || sinceAttemptMs >= WEBHOOK_RETRY_MS;
 }
 
 // The completion face breathes quietly for its first two minutes, which is
@@ -2070,8 +2097,31 @@ constexpr bool overtimeOffered(uint32_t sinceBell) {
   return sinceBell >= OVERTIME_OFFER_MS;
 }
 
+// Whole minutes, because that is what the pill offers: "Keep +12m" used to
+// file up to 59 s more than it said. The caller carries the remainder over
+// into the next count rather than dropping it.
 constexpr uint32_t overtimeKeptSeconds(uint32_t sinceBell) {
-  return (sinceBell < OVERTIME_MAX_MS ? sinceBell : OVERTIME_MAX_MS) / 1000UL;
+  return (sinceBell < OVERTIME_MAX_MS ? sinceBell : OVERTIME_MAX_MS) / 60000UL * 60UL;
+}
+
+// The lower pill changes job at OVERTIME_OFFER_MS, in the same rectangle, so a
+// press aimed at "+5 minutes" can land on Keep. For one second after the swap
+// a press there is ignored rather than taken as the new answer.
+constexpr uint32_t OVERTIME_SWAP_GUARD_MS = 1000UL;
+
+constexpr bool overtimeSwapGuard(uint32_t sinceBell) {
+  return sinceBell >= OVERTIME_OFFER_MS &&
+         sinceBell - OVERTIME_OFFER_MS < OVERTIME_SWAP_GUARD_MS;
+}
+
+// The session inactivity timeout counts from the bell on the completion face,
+// and at the default 30 minutes it ended the session - and with it the
+// overtime nobody had pressed Keep on yet - long before the 99-minute cap. The
+// hyperfocus day the feature exists for is exactly the one where nobody looks
+// up at minute 30. So while the face is offering overtime the timeout is at
+// least the cap; anywhere else the owner's setting stands.
+constexpr uint32_t sessionIdleTimeoutMs(uint32_t baseMs, bool overtimeOpen) {
+  return overtimeOpen && baseMs < OVERTIME_MAX_MS ? OVERTIME_MAX_MS : baseMs;
 }
 
 inline void overtimeKeepText(uint32_t sinceBell, char* out, size_t size) {

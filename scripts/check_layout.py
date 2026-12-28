@@ -101,6 +101,9 @@ SAMPLES = {
     # The end-session confirmation's consequence line, which quotes the tracked
     # time the same way and so gains its third pair at the same point.
     "endConfirmDigits": "00:00:00",
+    # "Still on?"'s line: "Last seen 00:00" with a clock, "End keeps" and
+    # the kept figure without one. The second is the wider.
+    "idleGuardSeenText": "End keeps 00:00:00",
     # Bounded by the web form: presets and custom breaks 1-240, provisional
     # threshold 2-60, sides 1-5, onboarding pages 1-3, battery 0-100.
     "c.breakPresets[0]": "240",

@@ -25,9 +25,10 @@ installs `declarativeNetRequest` rules that redirect your blocklist to a calm
 pause page. When it goes false, the rules come off.
 
 `phase` says what the cube is waiting on: `idle`, `starting`, `running`,
-`paused`, `complete` (a Pomodoro has finished and the glass is asking what
-next), `breakOver`, or `waiting`. The extension raises a desktop notice when it
-changes to `complete` or `breakOver`, and sets a one-shot alarm for the moment
+`paused`, `asking` ("Still on?" is on the glass, and the timer ends in ten
+minutes without an answer), `complete` (a Pomodoro has finished and the glass
+is asking what next), `breakOver`, or `waiting`. The extension raises a desktop
+notice when it changes to `asking`, `complete` or `breakOver`, and sets a one-shot alarm for the moment
 a running countdown is due to end, so the notice lands with the cube rather than
 a poll later.
 

@@ -1,0 +1,727 @@
+# Pomo Cube user-journey review 2 (firmware 0.10.0, settings schema 14)
+
+Scope: whether the five people from the first review would trust the cube,
+reach for it without thinking, and recommend it. It follows
+`USER_JOURNEY_REVIEW.md` (written against 0.8.0) and does not repeat its
+findings, except to say whether a fix holds.
+
+Method: the code at `3108c84` on main, read rather than the docs: `AppController`,
+`Connectivity`, `HistoryStore`, `ConfigStore`, `BoardHardware`, `CoreLogic.h`,
+the installer and the focus extension. Published sources were used for how
+these people work. No board was used. Anything about feel, light, battery or
+radio is a prediction from the code and is listed under "Needs a physical board".
+
+One pure-logic bug was found and fixed with a failing-then-passing host test
+(`awayWindowText`, see "Stress-test results"). Nothing else in firmware
+behaviour was changed.
+
+---
+
+## The verdict
+
+The first review said the cube asked too often, went quiet when it mattered and
+lost trust at the edges. 0.10.0 fixes the first theme almost completely and
+the third substantially: turning from standby starts work, a flat battery no
+longer loses a timer, updates keep history, and browsers stay signed in. It is
+now a cube that does the right thing at the moments the owner is looking at it.
+
+What stops it being one people recommend is **the moments they are not
+looking**. The new habits each have a seam where the cube is wrong and says
+nothing:
+
+1. **The question nobody hears.** "Still on?" is invisible to the browser, the
+   extension and the webhook (the phase stays `running`), and ten minutes later
+   it ends the session. The webhook itself goes stale after any outage and never
+   corrects itself. A lamp can say "in focus" all evening.
+2. **Honest time is only half honest.** The idle guard rewinds to the question,
+   so the 90 untouched minutes before it are still billed. Overtime is lost
+   wholesale past the 30-minute session timeout, which is exactly the
+   hyperfocus case it was built for. The +5 extension is counted as a
+   Pomodoro. The CSV rounds every row up or down to two places and mixes record
+   types in one column.
+3. **The physical gesture and the pill disagree.** Taking a break by turning the
+   cube to the break side (the product's own idea) skips the long break and
+   never resets the cycle. Turning to the break side and back starts a session.
+
+None of these is large. Most are small fixes in code that already exists. Fixed
+together, they would move the cube from "works when I watch it" to "I stopped
+checking it", which is the point at which the people below recommend a tool.
+
+### Do the first review's fixes hold?
+
+| First-review item | Holds? | Note |
+|---|---|---|
+| B1 installer keeps data | Yes, in code | Installer parts stop short of NVS and LittleFS; the metadata test guards it. Needs a board with history on it. |
+| B2 timer survives power loss | Yes | Minute checkpoint, closed as interrupted at boot. Edge: a failed NVS save after `finishSession` re-records the old timer (friction log D9). |
+| B3 OTA-capable layout | Yes | Two 3 MB slots, history 2 MB. |
+| Turn to start | Mostly | Two defects in the baseline (stress test 1). |
+| Completion reaches the computer | Mostly | `complete` and `breakOver` reach tab and extension; the idle question and reminders do not. |
+| Completion escalates | Yes | `completionFlashing`. |
+| Keep the timer bright | Yes | All or nothing; no middle level (A3). |
+| Overtime | Partly | Unreachable past the session timeout (stress test 2). |
+| Idle guard | Partly | Still bills the idle stretch; the rule's own wording overstates it. |
+| Long breaks and dots | Partly | Ignored on the break side (stress test 3). |
+| Clock from the browser | Mostly | Cannot be corrected; zone not installed after a restart offline (D5, D6). |
+| Two networks, offline mode, recovery window | Mostly | Offline is not applied while no network is saved; back-off is slow for commuters. |
+| PIN behind a tap | Mostly | The menu never times out, so a revealed PIN stays up. |
+| Browser sessions persist | Yes | Retired correctly on a new PIN (stress test 5). |
+| Spreadsheet-ready CSV, `switched` | Partly | Local time and decimal hours added; see "Data trust". |
+| Webhook and `/control` | Partly | Stale after outages; `/control` says 202 to ignored commands. |
+| Gentler streak | Yes | "5 of last 7 days" below three. |
+| Gentle-start mode, weekly recap | Not built | Not deferred either; gentle start stays in the backlog. |
+
+---
+
+## Personas: what they bought it for, and a day with 0.10.0
+
+Each persona has the outcome they are paying for, what makes them abandon a
+focus tool in the first month, and what makes them recommend it. The day is
+condensed to the findings. Codes in brackets refer to the friction log.
+
+A pattern across all five: people stop self-tracking because collecting the data
+costs too much, because they doubt its quality, or because what it shows makes
+them uncomfortable (Epstein et al., CHI 2016 [S1]). Lapsing and resuming are
+normal phases rather than failure (Epstein et al., UbiComp 2015 [S2]). The
+cube's job is to be cheap to feed, honest, and kind about gaps.
+
+### 1. Remote knowledge worker
+
+**Outcome bought:** an honest number for deep work, and a day that defends
+itself against interruptions. Microsoft telemetry puts interruptions at about
+one every two minutes in a working day [S3]. Feedback framed around distraction
+improves productivity but raises stress, and an ambient display helps people
+stay engaged [S4].
+
+**Abandons when** the numbers stop matching their sense of the day, or the
+tool needs feeding. **Recommends when** it runs itself and their status follows
+it without thought.
+
+- *Unboxing.* No installer address anywhere in the README; the Pages URL exists
+  only in the workflow (U1). A first flash needs desktop Chrome or Edge.
+  The setup flow is good once reached (`handleSetup*`); the PIN is entered twice
+  across two origins, unannounced (U5).
+- *Day one, 09:00.* Turns the cube to side 4. `updateTurnToStart` begins the
+  session and the provisional timer in one move. **Delight:** this is the
+  promise kept.
+- *09:25.* The Pomodoro completes. The extension notifies on `complete`
+  (`background.js`), the tab title says Done, the glass flashes from minute two.
+  **Delight.**
+- *11:00.* Open-ended "Writing" timer, no touch for 90 minutes. "Still on
+  Writing?" appears on the glass (`updateIdleGuard`), but `/live` still says
+  `running` (`livePhase`), so the extension says nothing. Ten minutes later the
+  session ends (`closeIdleTimer`). The owner discovers at 13:00 that nothing
+  since 12:40 counted (S1, S2).
+- *Bad day.* The router reboots at 14:00 while a Home Assistant lamp follows
+  the webhook. The session ends during the outage; `idle` is never sent
+  (`setLiveTimer` advances `webhookPhase_` before `postWebhook` gives up). The
+  lamp says "in focus" until the next session (W1).
+- *Month three.* The store is fine for years at this rate. The dashboard
+  reloads the page on every phase change, which loses scroll and focus (A9).
+
+### 2. University student
+
+**Outcome bought:** a term-time habit, especially through exam season, and the
+long-break rhythm a "Pomodoro" cube promises. Learning analytics show work
+clustering before deadlines, with steady study tracking better results [S5].
+Fixed Pomodoro breaks are no better than self-chosen ones for productivity and
+fatigue rises faster, so flexibility is legitimate [S6]. A broken streak lowers
+repeat behaviour, less so when the break can be repaired or blamed on outside
+factors [S7], and a single missed day does not materially harm habit
+formation [S8].
+
+**Abandons when** setup stalls on campus Wi-Fi, or when a holiday gap makes
+the cube scold. **Recommends when** it survives the holidays kindly and looks
+good on the desk.
+
+- *Unboxing.* A gift, so the flasher is probably not the buyer (U1). Campus
+  networks are eduroam (802.1X). Universities route devices that cannot use it
+  to an IoT network registered by MAC address or a per-device password
+  ([S9], [S10]). The cube has no help for this route, though it prints its MAC
+  (N8).
+- *First session.* Offline mode is a sensible fallback, but if no network was
+  ever saved, offline mode is not applied while provisioning continues
+  (`updateNetworkLifecycle`, Connectivity.cpp:577), the setup network keeps
+  beaconing, and the menu says "Radio off" (N1).
+- *A normal day.* Four Pomodoros. On the fourth the student turns the cube to
+  the break side, as the product teaches. `BreakDurationSelection` offers 5, 15
+  and 30 and knows nothing of the long break; `pomodorosSinceLong_` is reset only
+  by the pill (AppController.cpp:1937). The dots stay full and every later
+  completion reads *Long break* (H1).
+- *A late night.* A Pomodoro started at 23:40 files under the day it started,
+  so at 00:30 the glass says "No focus yet today" (D11).
+- *Bad day.* A flat battery in offline mode: no NTP and no browser to set the
+  clock, so every record until the radio is back has start 0. Those records are
+  invisible to today, the streak and the charts (D7).
+- *Week two.* "3 of last 7 days" reads well. **Delight.**
+- *Month three.* Exam term at about 18 records a day fills the store in roughly
+  15 months, so it outlasts a degree year. Fine.
+
+### 3. Freelancer billing time
+
+**Outcome bought:** billable hours they can put on an invoice without
+re-checking. Commercial trackers keep raw and rounded hours side by side and
+treat rounding as a view rather than an edit [S11], [S12]. Six-minute (0.1 h)
+increments are common but set per engagement [S13]. Forgotten timers are the
+standard accuracy failure, answered in the category by asking on return whether
+to keep, discard or split the idle time [S14]. UK self-employed records must be
+kept at least five years after the filing deadline [S15], so exports outlive
+the device.
+
+**Abandons when** one invoice is wrong because of the tool. **Recommends
+when** the export goes straight to the accountant.
+
+- *Setup.* Four sides, four clients. Renaming side 2 from "Client A" to
+  "Client B" relabels eight weeks of A's hours as B in the charts
+  (`focusBuckets` buckets by side, names from current config) (D10).
+  The CSV keeps the old name, but `activity_id` is the side number, so a pivot
+  on id merges the two (D10).
+- *A normal day.* Open-ended timer on Client A; lunch at 12:00 without touching
+  the cube. At 13:30 "Still on Client A?" appears. Unanswered, the timer closes
+  at 13:30 with 12:00 to 13:30 billed (`closeIdleTimer` restores
+  `idleGuardTrackedMs_`, the value at the question). The product rule says "the
+  unattended stretch is not counted"; only the last ten minutes are left out
+  (I1). A one-hour lunch never raises the question at all.
+- *End of month.* The CSV:
+  - `duration_hours` is rounded to two places per row
+    (`String(duration / 3600.0, 2)`), so 100 Pomodoros sum to 42.00 h against
+    41.67 h (D1).
+  - Session rows (wall time) and their own work and break rows share the
+    duration column, so a plain SUM double-counts (D2).
+  - A +5 extension is written as a completed Pomodoro (`startExtension` sets
+    `pomodoro = true`) (D3).
+  - Kept overtime and a swipe-ended open timer both read `interrupted` (D4).
+  - There is no time-zone column and no UTF-8 BOM (D8).
+- *Bad day.* Forgetting to turn the cube between clients cannot be fixed (corrections
+  remain deferred; see the note under the backlog).
+
+### 4. ADHD and other neurodivergent users
+
+**Outcome bought:** getting started, and not losing the good days. Timing
+differences in ADHD are well evidenced in meta-analysis, though not a core
+symptom [S16]. Hyperfocus is reported more often by adults with more ADHD
+symptoms [S17]. Evidence for visual timers and body doubling is thin but
+plausible and low-risk ([S18], [S19]). Adults with ADHD ask for tools that are
+adaptive rather than rigid [S20]. Shame around "failure" is widely described
+(rejection sensitivity is not a DSM diagnosis) [S21]; the link to streak copy is
+an inference.
+
+**Abandons when** the tool punishes them for the way their attention works,
+or when novelty fades and setup friction returns. **Recommends when** it
+catches the hyperfocus day rather than erasing it.
+
+- *First session.* One turn starts work. **Delight**, and the biggest single
+  improvement for this group.
+- *Hyperfocus.* The Pomodoro ends at 10:25. The face breathes, then flashes from
+  10:27; at 10:26 "+5 minutes" has already become "Keep +1m". The owner looks
+  up at 11:05. The session ended at 10:55 on the inactivity timeout
+  (`updateFocusSession`, 30 minutes by default) and the overtime was never
+  written: standby shows the clock and nothing says 40 minutes were lost (O1).
+  The thing built for this person stops at 30 minutes.
+- *Still on?* An open-ended timer with deep focus and no touch for 90 minutes
+  gets a question the computer never hears and ends the session ten minutes
+  later (I2).
+- *Visual timer.* The running timer dims to 12 of 255 after a minute unless
+  "Keep bright" is on; the only alternative is full brightness (A3).
+- *Starting small.* Gentle-start mode (begin at 10 minutes, offer +10) was not
+  built.
+- *Week two.* Streak copy is kind ("No focus this week" is the floor). **Delight.**
+
+### 5. Hybrid office worker
+
+**Outcome bought:** being visibly in focus to colleagues, and a cube that just
+works in both places. A desk busy-light cut interruptions by 46% across 449
+workers, with little effect on important ones [S22]. Managed browsers can
+forbid developer mode and so unpacked extensions [S23], and Chrome now asks
+before a page reaches a local-network address [S24]. Guest and corporate Wi-Fi
+often isolate clients and filter mDNS [S25].
+
+**Abandons when** the office makes the cube useless (no network, no
+dashboard, battery flat by Thursday). **Recommends when** colleagues can see
+"in focus" and it keeps time in both places without fiddling.
+
+- *Monday, home.* Fine.
+- *Tuesday, commute.* Carried for 40 minutes while on. The recovery window
+  passes, back-off starts, and retries come every 15 minutes, alternating
+  networks, so the office network is tried about every 30 minutes (N3). Until
+  then the dashboard and webhook are dead unless the owner knows "Try now"
+  sits behind the Wi-Fi status entry.
+- *Office.* Two cubes on one floor share `POMO-CUBE-SETUP` and `pomocube.local`
+  (`FirmwareInfo.h`) (N5). A colleague can reveal the PIN from the menu, which
+  never times out (P2), and try PINs over the LAN without limit (P1).
+- *Status.* The webhook is plain `http://` only, so Slack or Teams status needs a
+  local relay (W3). Slack's API can set status text and do-not-disturb, but only
+  with a user token [S26].
+- *Bad day.* The lamp is stale after an outage (W1). The extension fails open
+  with only a badge (N9).
+
+---
+
+## Friction log
+
+Hurts: **B** blocks, **A** annoys, **M** mild. How often: D daily, W weekly,
+M monthly, O once, R rare.
+
+### Silent failures and the computer
+
+| ID | Expected | What happens | Where | Hurts | Often |
+|---|---|---|---|---|---|
+| I2 | The browser hears "Still on?" | Phase stays `running`; no notice, no webhook; session ends ten minutes later | `livePhase`, `updateIdleGuard` | A | D |
+| W1 | Lamp follows the cube | `webhookPhase_` is advanced before the post; a skipped or dropped post is never resent | `Connectivity::setLiveTimer` | A | W |
+| W2 | Lamp right after a restart | `webhookPhase_` starts `idle`; a reboot mid-session posts nothing | `Connectivity.h` | A | R |
+| W4 | Webhook failure visible | HTTP status goes to serial only; no last-delivery line, no test button | `webhookTask` | A | W |
+| W5 | `/control` tells the truth | 202 for commands then ignored (menu open, reminder, prompt); single slot overwrites | `handleControl`, `applyRemoteCommand` | M | W |
+| N1 | Offline mode turns the radio off | Not applied while provisioning; setup network keeps beaconing; menu says "Radio off" | Connectivity.cpp:577, AppController.cpp:2034 | A | D |
+| N9 | Focus lock still protects | Unreachable cube unblocks with only a "!" badge | `background.js` | A | W |
+| B1 | Told why a session closed | Critical battery closes to standby with no reason on the glass | `updateBatteryGuard` | M | R |
+
+### Honest time
+
+| ID | Expected | What happens | Where | Hurts | Often |
+|---|---|---|---|---|---|
+| I1 | Lunch is not billed | Rewind goes to the question, not to the last touch; 90 idle minutes stay | `closeIdleTimer` | A | W |
+| I3 | Record times add up | Idle-closed record ends ten minutes after start plus duration | `finishSession` stamps `time(nullptr)` | M | W |
+| O1 | Overtime kept | Session auto-ends at 30 min on the completion face; overtime never written | `updateFocusSession` | A | W |
+| O2 | +5 after a minute | "+5 minutes" becomes "Keep +1m" in the same rectangle; press can land on the swap | `renderPomodoroComplete` | M | W |
+| O3 | Pill and record agree | Pill floors to minutes; record files up to 59 s more | `overtimeKeepText` | M | W |
+| H1 | Break side honours the long break | Selector ignores it; cycle never reset | `BreakDurationSelection`, AppController.cpp:1937 | A | D |
+| T1 | Break and back does nothing | Baseline moves to the break side; return starts a session | `updateTurnToStart` | A | W |
+| T2 | Tip and set back does nothing | Session starts, provisional is discarded on lift, timer starts on the original face when set down | `updateTurnToStart`, `updateOrientation` | A | R |
+
+### Data trust
+
+| ID | Expected | What happens | Where | Hurts | Often |
+|---|---|---|---|---|---|
+| D1 | Hours sum correctly | Two-place rounding per row; 25 min reads 0.42 h | `jsonLineToCsv` | A | D |
+| D2 | One column to SUM | Session wall time and its own timers share it | CSV header | B for an accountant | D |
+| D3 | +5 is an extension | Written as a completed Pomodoro; dashboard tallies it | `startExtension` | A | W |
+| D4 | Status means something | Kept overtime and ended open timers read `interrupted`; ending from pause reads `completed` | `keepOvertime`, `endFocusSession` | M | D |
+| D5 | Local time after a restart | Zone installed only by NTP or `/clock`; offline restart runs in UTC | `syncTimeNow`, `handleClock` | A | W offline |
+| D6 | Fix a wrong clock | `/clock` refuses once set; without NTP the first browser wins for good | `handleClock` | A | R |
+| D7 | Records before the clock count | Start 0 is never back-filled; skipped by today, streak, charts | `finishSession`, `focusSummary` | A | O, and after each flat battery offline |
+| D8 | CSV opens cleanly abroad | No offset column; no BOM; names cut mid-character at 24 bytes | `jsonLineToCsv` | A | M |
+| D9 | No double record | Failed checkpoint save after a finish re-records the old timer at boot | `writeCheckpoint` | M | R |
+| D10 | Rename keeps history | Charts use current names by side; `activity_id` is the side | `focusBuckets`, dashboard | A | M |
+| D11 | Night work counts tonight | Whole timer files under its start day | `focusSummary` | M | W students |
+| D12 | Export prompt is true | Any start-0 record keeps "N added since your last export" for ever; "taken" date is the newest record's start | `recordsAfter`, `exportedThrough` | M | M |
+| D13 | Aborted export is not marked | Marked regardless of stream failure | `handleCsvExport` | M | R |
+| D14 | Time zones right | Mexico City given US DST; Azores given none | Connectivity.cpp:58, :62 | A | D for them |
+
+### Network and setup
+
+| ID | Expected | What happens | Where | Hurts | Often |
+|---|---|---|---|---|---|
+| U1 | Find the installer | README never gives its address | README, `web-flasher.yml` | B | O |
+| U2 | Installer port name matches | Copy names native USB; README mentions a possible CH343 bridge | `web/flash/index.html` | B if wrong | O |
+| U3 | Password on the glass at first boot | Only after a tap; touch failure is a dead end | `renderBoot` | B rare | O |
+| U4 | "Choose Wi-Fi status" | One tap on that entry turns offline mode on | Setup-saved copy, AppController.cpp:2166 | A | O |
+| U5 | One sign-in | Second sign-in on the new origin is unannounced; only `pomocube.local` offered | Setup-saved page | A | O |
+| U6 | Time zone from the browser | Defaults to London; several zones missing | `timezoneField` | A | O |
+| N3 | Online soon after arriving | Back-off retries every 15 min, alternating networks | `updateNetworkLifecycle` | A | D hybrid |
+| N4 | Second network checked | Saved untested; a wrong new primary has no rollback | `handleSaveWifi` | A | R |
+| N5 | My cube is mine | Fixed setup SSID and hostname for every cube | `FirmwareInfo.h` | A | R, certain in offices |
+| N6 | Know why it is offline | Disconnect reason shown only during setup | Device page, menu | A | R |
+| N7 | Setup copy true | "Setup network returns whenever Wi-Fi is unavailable"; "about every 30 seconds" | Connectivity.cpp:2238, :2749 | M | R |
+| N8 | Campus Wi-Fi route | No help for IoT-network registration | `/help`, README | A | O students |
+
+### Accessibility and shared desks
+
+| ID | Expected | What happens | Where | Hurts | Often |
+|---|---|---|---|---|---|
+| A1 | Status dot readable | Colour only; mint on paper 1.11:1 | `renderClock` | A | D |
+| A2 | Running name readable | Smallest face, 13 px cap height, in the side colour | `renderTimer` | A | D |
+| A3 | Dim but readable | 12/255 or full; timer level capped at 50 | `applyTimerDimDefaults` | A | D |
+| A4 | Any side colour is safe | No floor; dark colours vanish on ink | `handleSaveSides` | A | O |
+| A5 | Get out of the menu | Long press only (700 ms within 20 px); no timeout | `CoreLogic.h` touch constants | B for tremor | D |
+| A6 | Targets big enough | 28 px pills, 52 px with slop (6.9 mm) | `renderClock` and others | A | D |
+| A7 | Moved timer waits for me | Auto-switches after 3 s unless Keep is hit | `offerCountdown` | A | W |
+| A8 | Break vs side 1 | Both mint by default | `Theme.h` | M | D |
+| A9 | Dashboard keeps my place | Full reload on each phase change | dashboard script | A | D |
+| A10 | Boot errors readable | Coral text on paper, 2.20:1 | `renderBoot` | A | R |
+| P1 | PIN cannot be guessed | No throttle on `/login` | `handleLogin` | A | latent |
+| P2 | Revealed PIN hides again | Menu never dims or times out | `updatePower` early return | A | M |
+| P3 | Revoke one browser | No list; only full regeneration (four credentials) | Device page | M | M |
+| P4 | Households | One history, one streak | design | A | D households |
+
+---
+
+## New gaps the first review missed
+
+**Silent failures.** The cube is now wrong without saying so in five places:
+the idle question (I2), the webhook after any outage (W1, W2), offline mode
+before a network is saved (N1), local time after an offline restart (D5), and a
+battery close (B1). The common fix is a rule worth adding to `CLAUDE.md`:
+*whenever the cube is waiting on the owner or has stopped doing something, the
+phase says so*. That needs one new phase (`asking`) and a webhook that tracks
+what it last *delivered*, not what it last *saw*.
+
+**Data trust.** History matches what happened except at the edges of the new
+features: the idle stretch (I1), extensions (D3), status labels (D4), and the
+two-place rounding (D1). Corrections are still deferred. Note that editing the
+exported JSON to correct a record breaks its CRC on import, so an owner has
+no sanctioned way to fix a known-wrong record. That is new evidence for the
+deferral, reported here rather than re-proposed. To an accountant the CSV is
+close but not usable as it stands: mixed record types in one SUM column, no
+offset, side-number ids. The category convention is exact minutes plus decimal
+hours, with rounding left to the reader [S11], [S12].
+
+**Accessibility.** The web app is in good shape (labels, focus ring, `rem`
+type, chart tables). The glass is not: a colour-only status dot, the activity
+name in the smallest face, an all-or-nothing brightness, a long-press-only menu
+with no timeout, and 3 s auto-switching. There is no non-visual cue at all,
+which makes the I2 gap worse for low-vision owners.
+
+**Shared desks and households.** Possession is admin: the menu reveals the PIN,
+the PIN has no rate limit over plain HTTP, and the menu never times out.
+Turn-to-start lets a partner or cleaner start a 25-minute Pomodoro that records
+for nobody (T1, T2). Two cubes collide on name and hostname (N5).
+
+**Travel, time zones and DST.** DST arithmetic is correct throughout
+(`localtime_r`, `mktime` with `tm_isdst = -1`). The gaps are elsewhere: a zone
+that is not installed after an offline restart (D5), two wrong table entries
+(D14), no offset in the CSV, and past days re-bucketing when the zone changes.
+
+**The long tail.**
+- *Storage.* The 2 MB store is trimmed at 85%: about 8,300 records. That is about
+  10 months for a heavy Pomodoro user, 15 for a student and three to four years
+  for a light user. Once trimmed, the store stays at target for good and each
+  trim drops about a week silently.
+- *Full-store scans.* `refreshStandbyStats` scans the whole store on the main
+  loop at every return to standby. On a near-full store this could freeze the
+  glass for seconds. That conflicts with "never block the main loop" and needs
+  measuring.
+- *NVS wear.* Wear from the checkpoint is negligible (decades).
+- *Ageing battery.* An aged cell under sustained radio load can reseed the
+  filter below 3,450 mV after 30 s and close a session while the resting voltage
+  is still around 3.5 to 3.6 V.
+
+**The first ten minutes.** The setup flow on the device is careful. The failures
+come before it: no installer URL (U1), port copy that may not match the board
+(U2), and "the password is on the glass" when it appears only after a tap (U3).
+After it come the unannounced second sign-in (U5) and an instruction that
+toggles offline mode (U4).
+
+---
+
+## Stress-test results
+
+1. **Turn to start on a knock.** A knock on the resting face never fires: the
+   side must change and hold for `stableOrientationMs`
+   (`BoardHardware::pollOrientation`). Two real defects:
+   - The baseline follows every stable side, including the break side and
+     disabled sides, so standby on 3, turned to 5 and back to 3, starts a
+     session on 3. The rule says the resting side is the baseline (T1).
+   - Set down on another face, then back: the session starts on the other face,
+     lifting discards the provisional but leaves the session open, and setting
+     it back down calls `startProvisional` on the original face, so a timer
+     runs where the cube began (T2). A Pomodoro side then records 25 minutes
+     for nobody, and the idle guard does not cover Pomodoros.
+   - Neither is in `CoreLogic.h`. A `turnToStartSide(baseline, side, enabled)`
+     helper would make both testable.
+2. **"Still on?" and overtime with pauses.** Pauses are handled: the guard only
+   runs on an established open-ended work timer, and resume re-arms movement.
+   The defects:
+   - The rewind keeps the idle stretch (I1).
+   - The record's end is stamped ten minutes after the duration ends (I3).
+   - The phase stays `running` (I2).
+   - The guard arrives on by default for upgraded owners. The comment in
+     `applyHabitDefaults` says none of the habits "takes the glass from a running
+     timer", which is untrue for this one.
+   - Overtime is bounded by the session inactivity timeout, not by its 99-minute
+     cap, and a Keep press does not reset that clock, so Keep at 29 minutes is
+     followed by an auto-end a minute later (O1).
+3. **A long break owed when the session ends.** The count resetting with the
+   session is as specified. The defect is the other route: the break side never
+   consults or clears the count (H1). The cycle is not checkpointed, which is
+   consistent with a restart closing the session.
+4. **Recovery back-off while offline mode is toggled.** Clean in both
+   directions: offline clears the back-off flags and turns the radio off;
+   leaving it reconnects and opens a fresh window. "Try now" is ignored while the
+   radio is off, but the entry toggles offline mode instead, which is the right
+   press. Defects: offline mode is not applied while provisioning (N1), and the
+   alternating back-off means 30 minutes per network (N3).
+5. **Persisted sessions after a PIN change.** Holds. Hashes are salted with the
+   PIN and `regenerateSecurity` clears the table. Edges:
+   - A session issued while the clock was unset never expires on the cube.
+   - A clock stepped backwards wraps the age subtraction and expires sessions.
+   - Login overwrites slots round-robin even when one is free.
+   - A factory reset on an unsupported schema keeps the `pomosess` namespace, so
+     the glass believes a browser is signed in.
+6. **The webhook during back-off.** Every post is skipped while the radio is off,
+   and because the phase is recorded before the skip, the final phase is never
+   delivered once Wi-Fi returns (W1). The same happens when a post is dropped
+   because one is in flight (up to 6 s).
+
+**Host tests.** One pure-logic bug in `CoreLogic.h` was found and fixed:
+`awayWindowText` wrote "1 minutes" for any window of 61 to 119 seconds. The
+settings form offers whole minutes only, but `/settings/save` accepts 30 to
+1800. The new assertions in `tests/core_logic_test.cpp` failed before the
+one-line fix and pass after. The other defects above live in `AppController`,
+`Connectivity` and `HistoryStore`. Each would become host-testable after a small
+extraction:
+- turn-to-start baseline (T1, T2)
+- the webhook phase still owed (W1)
+- session age with a backward clock, and login slot choice
+- CSV hours formatting (D1)
+- extension counting (D3)
+
+Those extractions change firmware code and belong to the build pass, not this
+one.
+
+Verification after the change:
+- host tests pass
+- `release_metadata_test.py` passes
+- `check_layout.py` passes
+- `check_theme.py` passes
+- `check_web_shell.py` passes
+- `verify_gfxfont.py` passes
+
+Arduino CLI is not installed on this machine, so the firmware was **not
+compiled** here. Hardware upload and physical testing remain required.
+
+---
+
+## Ranked backlog
+
+Impact is satisfaction impact per persona, 0 to 3: P1 remote, P2 student,
+P3 freelancer, P4 ADHD, P5 hybrid. Cost: S (a day or two), M (a week), L
+(more). Risk is the chance of regressing something that works. Type: **fix**
+(small fix), **feature**, **direction** (direction change). Ranked by total
+impact against cost and risk. Every friction-log ID now sits in exactly one
+item; items 20 and 21 hold the ones the first draft left loose.
+
+Status: **done** (built, host-tested and passing the script suite, but not
+yet compiled or run on a board),
+**partial** (see the hand-off notes), **todo**.
+
+| # | Item | Type | P1 | P2 | P3 | P4 | P5 | Cost | Risk | Batch | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | **The computer hears every wait.** An `asking` phase for "Still on?" in `/live`, `/focus.json` and the webhook, with an extension notification and dashboard copy. The webhook tracks the last phase *delivered*, resends on reconnect and at boot, retries a failure, and Device shows the last delivery with a send-now button. Fixes I2, W1, W2, W4. | fix | 3 | 1 | 2 | 3 | 3 | S | L | A | done |
+| 2 | **Honest idle time.** "Still on?" shows when the owner was last seen; End, and an unanswered question, close the timer at the last touch or movement rather than at the question. The record's end time is the last-seen time, so start plus duration agrees with it. Corrects the misleading comment in `applyHabitDefaults`. Fixes I1, I3. Not done: flagging the record as unconfirmed, which needs a history field (do it with item 4). | feature | 2 | 0 | 3 | 2 | 1 | S | M | A | partial |
+| 3 | **Overtime outlives the timeout.** On the completion face the session inactivity timeout does not fire before the overtime cap; Keep resets the inactivity clock; Keep files whole minutes, so the pill and the record agree, and the remainder carries into the next count; a press in the first second after "+5 minutes" turns into Keep is ignored. Fixes O1, O2, O3. Not done: "+5 minutes" stays hidden once Keep is offered (it returns for a minute after each Keep). | feature | 1 | 1 | 2 | 3 | 1 | M | M | A | partial |
+| 4 | **Accountant-ready export.** Exact minutes plus four-place hours. A work-only CSV, and a per-day per-activity summary. An offset column and a BOM. Extensions not counted as Pomodoros. Statuses `kept` and `ended` instead of `interrupted` for owner choices. An `unconfirmed` mark for idle-closed timers (item 2). Charts keyed by name and side. Fixes D1 to D4, D8, D10. | feature | 2 | 1 | 3 | 1 | 1 | M | L | B | todo |
+| 5 | **Time and network away from home.** Install the zone at boot. Fix Mexico City and the Azores. Take the zone from the browser at setup. Back-fill an open timer's start when the clock arrives. Let a later browser correct a clock that was only ever set by a browser. Retry at once when the cube settles after being carried in back-off. Try both networks per attempt. Test the second network when it is saved and keep the old primary until a new one connects. Show the IP on Setup saved. Show the disconnect reason. Apply offline mode even while provisioning. Correct the setup copy. Fixes D5, D6, D7, D14, N1, N3, N4, N6, N7, U5, U6. | fix | 1 | 2 | 1 | 1 | 3 | M | M | C | todo |
+| 6 | **The break side and turn-to-start keep their promises.** The break selector offers the owed long break first and resets the cycle. The turn baseline ignores break and disabled sides. A session started by a turn whose timer never established closes without writing. Fixes H1, T1, T2. | fix | 1 | 3 | 1 | 2 | 1 | S | L | D | todo |
+| 7 | **First ten minutes.** Installer URL in the README and on a card in the box. Port copy checked against Waveshare. "Password after a tap". Setup-saved says a second sign-in follows and gives the IP. The Wi-Fi status entry asks before going offline. Fixes U1 to U5. | fix | 2 | 2 | 1 | 2 | 1 | S | L | C | todo |
+| 8 | **A glass everyone can read.** A floor on side colours (as reminders already have). A shape on the status dot. A large-name option. A timer brightness level instead of on/off. Tap-to-exit and a timeout for the menu. A slower auto-switch option. Boot errors in a readable colour. The dashboard updates in place on a phase change rather than reloading. Fixes A1 to A10. | feature | 1 | 1 | 1 | 3 | 1 | M | M | D | todo |
+| 9 | **Shared-desk safety.** Back-off after failed PINs. The menu times out and hides a revealed credential. A list of signed-in browsers with sign-out. A PIN-only regenerate. Fixes P1 to P3 and the session edges in stress test 5. | fix | 1 | 1 | 1 | 0 | 2 | S | L | E | todo |
+| 10 | **Campus network route.** A `/help` section and README note on campus IoT networks, with the MAC shown on Device and in the menu. Fixes N8. New evidence; this is not WPA2-Enterprise. | fix | 0 | 3 | 0 | 0 | 1 | S | L | C | todo |
+| 11 | **Gentle start.** A side setting that starts at 10 minutes and offers +10 instead of a break. | feature | 0 | 1 | 0 | 3 | 0 | M | L | D | todo |
+| 12 | **Storage honesty.** The storage mark offers "export now" and the date of the last export. After a trim, the menu says how far back history goes. Fixes D12, D13. | fix | 1 | 1 | 2 | 1 | 1 | S | L | B | todo |
+| 13 | **Battery honesty.** Say why a session closed. Refuse a new session at critical. Make the sag reseed load-aware. Fixes B1 and the ageing-cell risk. | fix | 1 | 1 | 1 | 1 | 1 | S | M | D | todo |
+| 14 | **History off the render path.** A small daily summary index, so standby and the dashboard do not scan the whole store. Measure first. | feature | 1 | 1 | 1 | 1 | 1 | M | M | B | todo |
+| 15 | **Unique cube names.** `POMO-CUBE-XXXX` and `pomocube-xxxx.local`, keeping the old name as an alias for one release. Fixes N5. | feature | 0 | 1 | 0 | 0 | 2 | M | M | C | todo |
+| 16 | **HTTPS webhook with a shared secret**, so Slack, Teams and cloud automations work without a relay. | feature | 2 | 0 | 0 | 0 | 2 | L | M | E | todo |
+| 17 | **Night-owl days.** Split a timer's minutes across midnight for today and the streak. Keep past days where they fell when the owner changes time zone, by storing the offset with each record. Fixes D11 and the re-bucketing gap. | feature | 0 | 2 | 1 | 1 | 0 | M | M | B | todo |
+| 18 | **A cube for a desk, not a person.** Per-person profiles on one cube for households and hot desks. Fixes P4. | direction | 0 | 1 | 0 | 0 | 2 | L | H | — | todo |
+| 19 | **Presence as a product.** A "do not disturb" face meant to be read by others: full-field colour, large text, always bright while running, as a busy-light [S22]. Depends on where the glass faces on a desk, which needs a board. | direction | 1 | 0 | 0 | 0 | 3 | M | M | — | todo |
+| 20 | **Automation that tells the truth.** `/control` answers 409 with a reason when the glass cannot act on a command (menu open, reminder, prompt, nothing running) instead of 202, and keeps no stale command queued. The extension says "cube unreachable, focus lock off" in its popup and notification rather than a "!" badge only. Fixes W5, N9. | fix | 2 | 1 | 1 | 1 | 2 | S | L | E | todo |
+| 21 | **Record once.** If the checkpoint write after a finish fails, retry it before the next loop pass, and at boot skip a recovered timer whose start and side match the newest record. Fixes D9. | fix | 1 | 1 | 1 | 1 | 1 | S | M | B | todo |
+
+### Batches, by the files they touch
+
+Work in a batch shares files, so one session should take a whole batch; two
+batches can run in parallel only where the file lists do not overlap.
+
+- **A - the running session and what it reports** (items 1, 2, 3).
+  `AppController.cpp/.h` (idle guard, completion face, `livePhase`,
+  `updateFocusSession`), `Connectivity.cpp/.h` (webhook, Device page, dashboard
+  script), `CoreLogic.h`, `web/focus-extension/background.js`. Built in this
+  pass; see the hand-off notes.
+- **B - history and export** (items 4, 12, 14, 17, 21, and item 2's
+  unconfirmed mark). `HistoryStore.cpp/.h` (`jsonLineToCsv`, `focusSummary`,
+  `focusBuckets`, `recordsAfter`, the record format), `Connectivity.cpp`
+  (`handleCsvExport`, dashboard charts), `AppController.cpp` (`startExtension`,
+  `keepOvertime`, `endFocusSession` statuses, `writeCheckpoint`). A record
+  format change needs a version bump and a reader for the old lines.
+- **C - network, time and setup** (items 5, 7, 10, 15).
+  `Connectivity.cpp/.h` (`updateNetworkLifecycle`, `handleSaveWifi`,
+  `syncTimeNow`, `handleClock`, the zone table near line 58, `timezoneField`,
+  setup-saved copy), `ConfigStore.cpp`, `FirmwareInfo.h`, `README.md`,
+  `web/flash/index.html`. Overlaps batch A only in `Connectivity.cpp`, in
+  different functions.
+- **D - the glass** (items 6, 8, 11, 13). `AppController.cpp` (turn-to-start,
+  break selector, render functions, menu), `BoardHardware.cpp`, `Theme.h`,
+  `CoreLogic.h`; `scripts/check_layout.py` must keep passing. Overlaps batch A
+  in `AppController.cpp`, so start it after A lands.
+- **E - access and automation** (items 9, 16, 20). `Connectivity.cpp`
+  (`handleLogin`, sessions table, `handleControl`, webhook transport),
+  `AppController.cpp` (menu timeout, `applyRemoteCommand`),
+  `web/focus-extension/`.
+
+### Hand-off notes
+
+How to pick up: read `CLAUDE.md`, then this section, then the item's row.
+Every batch ends with the `CLAUDE.md` verification suite; Arduino CLI was not
+installed on the machine used for this pass, so nothing here has been
+compiled. Batch A has not been compiled or run on a board either.
+
+**Batch A, as built (uncommitted at the end of this pass).**
+- *Item 1.* `AppController::livePhase()` returns `asking` while "Still on?"
+  stands (opening the menu answers the question, so the menu never stands
+  over it). The webhook now remembers the phase it last *delivered* (a 2xx),
+  not the last it saw: `Connectivity::updateWebhook()` runs from `loop()` and
+  posts `live_` whenever its phase differs from `webhookDelivered_` - at once
+  on a change, every `WEBHOOK_RETRY_MS` (30 s) after a failure - using
+  `webhookPostDue()` in `CoreLogic.h` (host-tested). The post task now only
+  hands back an HTTP status through an atomic; the bookkeeping stays on the
+  loop. At boot nothing has been delivered, so the current phase goes out once
+  Wi-Fi is up. Saving a new address clears the record. Device > Automation
+  shows the last attempt, how long ago and its result, with a **Send now**
+  button (`POST /automation/resend`, signed-in only). The extension notifies
+  on `asking`; the dashboard tab title and hint say so. Docs: README,
+  PRODUCT_GUIDELINES (Automation), the extension README, `/help`.
+- *Item 2.* `updateIdleGuard()` stores how long the cube had been untouched
+  (`idleGuardSinceMs_`) and the wall-clock moment (`idleGuardSeenWall_`).
+  The question shows *Last seen HH:MM*, or *End keeps H:MM:SS* without a
+  clock (`check_layout.py` measures it as `idleGuardSeenText`). End and the
+  unanswered close keep `idleGuardKeptMs()` (host-tested), discard the timer
+  if that is under the provisional window, and back-date the record's end
+  stamp to the last-seen moment through `finishEndBackdateSeconds_`. Yes keeps
+  everything. `/help` gains a "Still on?" figure; the settings and help copy,
+  PRODUCT_GUIDELINES, README and DESIGN are updated. The misleading comment in
+  `applyHabitDefaults` is corrected.
+- *Item 3.* `sessionIdleTimeoutMs()` keeps the completion face from timing
+  the session out before `OVERTIME_MAX_MS`. `keepOvertime()` files whole
+  minutes (`overtimeKeptSeconds()` now floors to a minute), carries the
+  part-minute into the next count and resets `focusSessionIdleStartedAt_`.
+  `overtimeSwapGuard()` ignores a Keep press in the first second after the
+  pill changes job. All three host-tested.
+- *Left over from batch A.* (a) The unconfirmed mark on idle-closed records
+  needs a history field: do it in batch B. (b) "+5 minutes" is hidden while
+  Keep is offered; it comes back for a minute after each Keep. Showing both
+  needs a layout `check_layout.py` accepts. (c) A restart while "Still on?"
+  stands recovers the checkpoint, which still holds the idle stretch; a
+  checkpoint written at the question could carry the kept figure instead.
+  (d) The firmware version was not bumped; do it in the release that ships
+  this batch (`FirmwareInfo.h` and the manifest, guarded by
+  `tests/release_metadata_test.py`).
+- *Verification.* Host tests, `release_metadata_test.py`, `check_layout.py`,
+  `check_theme.py`, `check_web_shell.py`, `check_partitions.py` and
+  `verify_gfxfont.py` pass. **Not compiled** (no Arduino CLI here) and not run
+  on a board. Compile first, with the FQBN and flags in
+  `.github/workflows/verify.yml`.
+- *Needs a board.* The webhook retry under a real outage and after a restart;
+  the new "Still on?" line at 13 px; that the one-second guard does not
+  swallow a deliberate Keep.
+
+**Next, in order.** Batch B (item 4 leads it) and batch C (item 5 leads it)
+touch different functions and can run as two sessions in parallel. Batch D
+waits for A to be committed, because both edit `AppController.cpp`.
+
+**Still deferred, with notes.**
+- *Corrections to past history.* Not re-proposed. Items 2 and 4 reduce the need,
+  but the JSON CRC blocks even hand edits.
+- *WPA2-Enterprise.* Not re-proposed; item 10 is the cheaper route the evidence
+  points to.
+- *More than one project per side.* Not re-proposed; item 4's name-keyed charts
+  remove the worst symptom.
+- *Extension store publishing.* Still needs the owner's account. Note that
+  managed laptops may block it either way [S23].
+
+### Top five across all five niches
+
+1. **The computer hears every wait** (item 1). It is cheap, it touches every
+   persona, and it closes the largest class of silent failure.
+2. **Honest idle time** (item 2). It turns the idle guard from a lunch-billing
+   machine into the keep, discard or split choice the category has trained
+   people to expect [S14].
+3. **Overtime outlives the timeout** (item 3). This is the feature built for
+   hyperfocus, finished.
+4. **Accountant-ready export** (item 4). It is what makes the cube billable,
+   and it removes three wrong numbers from the dashboard.
+5. **Time and network away from home** (item 5). The hybrid worker's whole week,
+   the student's offline term and every traveller's clock.
+
+Do-anyway small fixes alongside them: items 6, 7, 9 and 10, each a day or two
+with low risk.
+
+### The single change per niche
+
+- **Remote knowledge worker:** item 1. Status and notifications that never lie
+  about what the cube is doing.
+- **University student:** item 6. The break side honours the long break, so the
+  Pomodoro rhythm works through the physical gesture.
+- **Freelancer:** item 2. No unattended stretch reaches an invoice without the
+  owner saying so.
+- **ADHD and neurodivergent users:** item 3. The good day is kept, however long
+  it ran past the bell.
+- **Hybrid office worker:** item 5. Online within a minute of arriving, without
+  touching the menu.
+
+Each of these changes behaviour, so each needs a `PRODUCT_GUIDELINES.md` entry
+first and a `/help` figure after, as `CLAUDE.md` requires.
+
+---
+
+## Needs a physical board
+
+Nothing below was verified on hardware or against Waveshare's documentation in
+this pass. Each is a prediction from the code and must be flagged, not claimed.
+
+- **Installer and update.** The update parts preserve NVS and LittleFS on a
+  board with real history. Whether the USB-C is native USB or a CH343 bridge,
+  which decides the installer's port copy and the Windows driver (U2).
+- **First boot.** Whether the touch controller ever fails to start (U3).
+  Captive-portal behaviour on Android, iOS and Windows through the six-step
+  wizard.
+- **Orientation.** Whether turn-to-start fires on desk knocks or cube tips at the
+  default stability time and the 80 °/s gyro threshold (T1, T2).
+- **Light.** Readability of 12/255 across a desk and in daylight. Whether the
+  backlight PWM is perceptually linear. Visibility of the completion flash from
+  a monitor's distance. On-panel contrast of the status dot and pastel sides
+  under office glare (A1, A3, A8).
+- **Touch.** Accuracy near the rim. Whether the 52 px effective targets and the
+  20 px long-press slop work for tremor (A5, A6).
+- **Clock.** Whether RTC time survives a software restart, watchdog or OTA
+  (decides how often D5 bites). Whether the board has a 32 kHz crystal, and how
+  far the clock drifts without NTP.
+- **Battery.** Sag under sustained Wi-Fi load on new and aged cells. Whether the
+  30 s reseed can reach 3,450 mV. The brown-out point. The ADC divider against
+  the schematic. Current draw of the continuous-listen setup network (N1's
+  battery claim).
+- **Radio.** Whether AP plus station in recovery drops a phone when the station
+  changes channel. Whether a saved phone auto-joins the setup network during an
+  outage and holds the window open indefinitely. mDNS resolution on Android,
+  Windows, ChromeOS and in the extension's service worker. What ESP-IDF mDNS
+  does on a hostname clash (N5). Chrome's local-network prompt for the
+  extension and dashboard [S24].
+- **Storage.** Scan time of `focusSummary` and the dashboard on a near-full store
+  (item 14). Whether a power cut mid-append leaves only a torn final line that
+  `repair()` catches.
+- **Sound and vibration.** Whether the board has a buzzer or vibration motor. Not
+  checked against Waveshare's documentation, so no non-visual cue is proposed.
+- **Presence.** Which way the glass faces when the cube rests on each side, and
+  whether colleagues could read it (item 19).
+
+---
+
+## Sources
+
+Where only a search snippet or abstract was available, the entry says so.
+
+- [S1] Epstein et al., "Beyond abandonment to next steps", CHI 2016. https://escholarship.org/content/qt0655n3p4/qt0655n3p4.pdf
+- [S2] Epstein et al., "A lived informatics model of personal informatics", UbiComp 2015. https://my.eng.utah.edu/~cs5540/au16/readings/PersonalInformatics-Epstein2015.pdf
+- [S3] Microsoft Work Trend Index, "Breaking down the infinite workday", 2025. https://microsoft.com/en-us/worklab/work-trend-index/breaking-down-infinite-workday
+- [S4] Kim et al., "TimeAware", CHI 2016. https://terpconnect.umd.edu/~choe/download/CHI-2016-Kim-TimeAware.pdf
+- [S5] Learning-analytics studies of procrastination and steady study (abstracts only). https://link.springer.com/article/10.1186/s40561-023-00243-z and https://par.nsf.gov/servlets/purl/10216069
+- [S6] Pomodoro, Flowtime and self-chosen breaks in 94 students, Behavioral Sciences 2025. https://www.mdpi.com/2076-328X/15/7/861
+- [S7] Silverman and Barasch on broken streaks, Journal of Consumer Research 2023 (via INSEAD Knowledge). https://knowledge.insead.edu/marketing/consumer-streaks-are-motivating-key-keeping-them-alive
+- [S8] Lally et al. on habit formation (UCL news). https://www.ucl.ac.uk/news/2009/aug/how-long-does-it-take-form-habit
+- [S9] University of Cambridge, UniOfCam-IoT. https://help.uis.cam.ac.uk/service/wifi/connect-to-unicam-iot-wifi
+- [S10] University of Bath, UoB-IoT. https://www.bath.ac.uk/guides/connecting-to-uob-iot-if-you-cannot-connect-to-eduroam/
+- [S11] Clockify, time rounding. https://clockify.me/help/track-time-and-expenses/time-rounding
+- [S12] Harvest, detailed time export (snippet only). https://support.getharvest.com/hc/en-us/articles/360048687171
+- [S13] Billing increments (snippets only). https://natlawreview.com/article/what-are-attorney-billing-increments
+- [S14] Idle detection in time trackers (snippet only). https://toggl.com/blog/automate-time-tracking-toggl
+- [S15] GOV.UK, how long to keep self-employed records (snippet only). https://www.gov.uk/self-employed-records/how-long-to-keep-your-records
+- [S16] Marx et al., timing in ADHD, meta-analysis, JAACAP 2021. https://eprints.soton.ac.uk/456003/
+- [S17] Hyperfocus and ADHD symptoms in adults. https://pubmed.ncbi.nlm.nih.gov/30267329/
+- [S18] Time-skill training with time-assistive devices, randomised trial in children. https://link.springer.com/article/10.1007/s00787-017-1052-5
+- [S19] Body doubling in virtual reality, preprint 2025. https://arxiv.org/abs/2509.12153
+- [S20] Interview study of adults with ADHD and their tools, preprint. https://arxiv.org/abs/2603.17258
+- [S21] Understood.org on rejection sensitivity. https://www.understood.org/en/articles/adhd-and-coping-with-rejection
+- [S22] Züger et al., "FlowLight", CHI 2017. https://boyangcs.github.io/CHI17FlowLight.pdf
+- [S23] Chromium policy for extension developer mode. https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/policy/extension_developer_mode_policy_handler.cc
+- [S24] Chrome, local network access. https://developer.chrome.com/blog/local-network-access
+- [S25] Meraki, wireless client isolation. https://documentation.meraki.com/MR/Operate_and_Maintain/How_Tos/Firewall_and_Traffic_Shaping/Wireless_Client_Isolation
+- [S26] Slack API, `users.profile.set`. https://docs.slack.dev/reference/methods/users.profile.set/

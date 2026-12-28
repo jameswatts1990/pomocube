@@ -758,23 +758,32 @@ void AppController::discardProvisional() {
 // face stays where it is with the count started again, because what usually
 // follows is still the break.
 void AppController::keepOvertime(uint32_t now) {
-  const uint32_t seconds = overtimeKeptSeconds(now - overtimeSince_);
+  const uint32_t sinceBell = now - overtimeSince_;
+  const uint32_t seconds = overtimeKeptSeconds(sinceBell);
   if (seconds == 0) return;
+  // The part-minute the pill did not show stays on the count for the next
+  // Keep, unless the cap is what stopped it.
+  const uint32_t carriedMs =
+      sinceBell < OVERTIME_MAX_MS ? sinceBell - seconds * 1000UL : 0;
   SessionRecord record{};
   record.focusSessionId = focusSessionId_;
   record.id = overtimeSide_;
   strlcpy(record.activityName, overtimeName_, sizeof(record.activityName));
   record.side = overtimeSide_;
   record.startTimestamp = overtimeStartTimestamp_;
-  record.endTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
+  record.endTimestamp =
+      connectivity_->timeValid() ? time(nullptr) - static_cast<time_t>(carriedMs / 1000UL) : 0;
   record.durationSeconds = seconds;
   record.kind = SessionKind::Work;
   record.pomodoro = false;
   record.completed = false;
   record.switched = false;
   if (!history_->append(record)) Serial.println("[history] failed to append overtime");
-  overtimeSince_ = now;
+  overtimeSince_ = now - carriedMs;
   overtimeStartTimestamp_ = record.endTimestamp;
+  // A press is someone at the desk, so the session's inactivity clock starts
+  // again too: Keep at minute 29 used to be followed by an auto-end at 30.
+  focusSessionIdleStartedAt_ = now;
   // Someone pressed the glass, so the unanswered-finish flash has its answer:
   // the calm two minutes start again rather than lifting the backlight at the
   // person who just touched it.
@@ -795,7 +804,10 @@ void AppController::finishSession(bool completed, bool switched) {
   strlcpy(record.activityName, session_.name, sizeof(record.activityName));
   record.side = session_.side;
   record.startTimestamp = session_.startTimestamp;
-  record.endTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
+  record.endTimestamp = connectivity_->timeValid()
+                            ? time(nullptr) - static_cast<time_t>(finishEndBackdateSeconds_)
+                            : 0;
+  finishEndBackdateSeconds_ = 0;
   record.durationSeconds = session_.trackedMs / 1000UL;
   record.kind = session_.kind;
   record.pomodoro = session_.pomodoro;
@@ -903,8 +915,15 @@ void AppController::updateCheckpoint(uint32_t now) {
 // The word /live and /focus.json carry for what the cube is waiting on. Read
 // from the state behind any overlay - the glance, the end question, a reminder -
 // because those stand in front of a timer without changing what it is doing.
+//
+// "Still on?" is the exception. It stands over a running timer too, but it is
+// the cube waiting on the owner, and the session ends if nobody answers - so a
+// browser, the extension and the webhook have to hear it rather than go on
+// reporting "running" until the timer vanishes ten minutes later. (Opening
+// the menu answers the question, so the menu never stands over it.)
 const char* AppController::livePhase() const {
   if (!focusSessionActive_) return "idle";
+  if (state_ == DeviceState::IdleGuardPrompt) return "asking";
   switch (effectiveState()) {
     case DeviceState::ProvisionalActivity: return "starting";
     case DeviceState::ActivePomodoro:
@@ -1019,17 +1038,31 @@ void AppController::updateIdleGuard(uint32_t now) {
   if (!idleGuardDue(since, config_->data().idleGuardMinutes)) return;
   idleGuardRaisedAt_ = now;
   idleGuardTrackedMs_ = session_.trackedMs;
+  idleGuardSinceMs_ = since;
+  idleGuardSeenWall_ =
+      connectivity_->timeValid() ? time(nullptr) - static_cast<time_t>(since / 1000UL) : 0;
   idleGuardReturnState_ = state_;
   changeState(DeviceState::IdleGuardPrompt);
 }
 
-// The timer is written as it stood when the question was raised, and the
-// session closes with it: an owner who has walked away is not coming back to
-// this session, and one who pressed End has said so.
+// The timer is written as it stood when the owner was last seen - the last
+// touch or movement before the question - and the session closes with it: an
+// owner who has walked away is not coming back to this session, and one who
+// pressed End has said so. Nothing between the last sighting and now is work.
+// A timer that keeps less than the provisional window is discarded, as it
+// would be anywhere else: it was started and walked away from.
 void AppController::closeIdleTimer(uint32_t now) {
-  if (session_.valid) session_.trackedMs = idleGuardTrackedMs_;
+  if (session_.valid) {
+    session_.trackedMs = idleGuardKeptMs(idleGuardTrackedMs_, idleGuardSinceMs_);
+    if (session_.trackedMs < config_->data().provisionalSeconds * 1000UL) {
+      session_.established = false;
+    }
+    const uint32_t lastSeenAt = idleGuardRaisedAt_ - idleGuardSinceMs_;
+    finishEndBackdateSeconds_ = (now - lastSeenAt) / 1000UL;
+  }
   state_ = idleGuardReturnState_;
   endFocusSession(now, true);
+  finishEndBackdateSeconds_ = 0;
 }
 
 // One unbroken open-ended run past the owner's limit gets one notice, worn as a
@@ -1068,8 +1101,9 @@ void AppController::updateFocusSession(uint32_t now) {
     focusSessionIdleStartedAt_ = now;
     return;
   }
-  const uint32_t timeoutMs =
-      static_cast<uint32_t>(config_->data().sessionInactivityMinutes) * 60000UL;
+  const uint32_t timeoutMs = sessionIdleTimeoutMs(
+      static_cast<uint32_t>(config_->data().sessionInactivityMinutes) * 60000UL,
+      effectiveState() == DeviceState::PomodoroComplete);
   if (elapsedMs(now, focusSessionIdleStartedAt_, timeoutMs)) {
     endFocusSession(now, true);
   }
@@ -1941,7 +1975,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         startBreak(activity ? activity->breakMinutes : 5, now);
       } else if (pressed == HIT_ADD_FIVE) {
         startExtension(now);
-      } else if (pressed == HIT_KEEP_OVERTIME) {
+      } else if (pressed == HIT_KEEP_OVERTIME &&
+                 !overtimeSwapGuard(now - overtimeSince_)) {
         keepOvertime(now);
         redraw_ = true;
       }
@@ -3698,14 +3733,32 @@ void AppController::renderLifeSupport(uint32_t now) {
 }
 
 // The start and end faces' layout, so the answer is where the hand expects it.
+//
+// The line under the name says when the owner was last seen rather than how
+// long the timer has run, because that moment is what End will keep: the
+// timer up to it, nothing after it. Without a clock there is no moment to
+// name, so it gives the figure End keeps instead - a static line, where "idle
+// for" would need a repaint every second to stay true.
 void AppController::renderIdleGuard() {
   clear(theme().groundCalm);
   centredEyebrow("Still on", 52, theme().muted);
   centred(fitted(session_.valid ? String(session_.name) : String("this"), 184,
                  Text::Title),
           84, Text::Title, theme().text);
-  const String idleGuardDigits = durationText(idleGuardTrackedMs_ / 1000UL);
-  centred(idleGuardDigits + " so far", 124, Text::Meta, theme().muted);
+  String idleGuardSeenText;
+  if (idleGuardSeenWall_ > 0) {
+    struct tm local{};
+    localtime_r(&idleGuardSeenWall_, &local);
+    char hhmm[6];
+    strftime(hhmm, sizeof(hhmm), "%H:%M", &local);
+    idleGuardSeenText = "Last seen ";
+    idleGuardSeenText += hhmm;
+  } else {
+    idleGuardSeenText = "End keeps ";
+    idleGuardSeenText +=
+        durationText(idleGuardKeptMs(idleGuardTrackedMs_, idleGuardSinceMs_) / 1000UL);
+  }
+  centred(idleGuardSeenText, 124, Text::Meta, theme().muted);
   drawPill(36, 152, 80, 36, "Yes", Pill::Hairline, HIT_CANCEL);
   drawPill(124, 152, 80, 36, "End", Pill::Danger, HIT_CONFIRM);
 }

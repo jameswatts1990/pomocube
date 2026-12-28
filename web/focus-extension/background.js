@@ -144,6 +144,13 @@ async function announcePhase(data, settings) {
   } else if (phase === 'breakOver') {
     title = 'Break over';
     message = 'Turn the cube to what you are working on next.';
+  } else if (phase === 'asking') {
+    // "Still on?" ends the timer if nobody answers, so this is the one notice
+    // that has a deadline: an owner at the computer can answer it in time.
+    title = 'Still on?';
+    message = (data.activity ? 'The cube is asking whether you are still on ' +
+      data.activity + '. ' : 'The cube is asking whether you are still working. ') +
+      'Answer on the cube within ten minutes, or the timer ends at when you were last seen.';
   } else {
     // Any other change retires a notice that is no longer true.
     chrome.notifications.clear(NOTICE_ID);

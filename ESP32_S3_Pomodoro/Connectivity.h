@@ -39,7 +39,7 @@ struct LiveTimer {
   // stopped drawing.
   String offer;
   // What the cube is waiting on, in one word a consumer can switch on: idle,
-  // starting, running, paused, complete, breakOver or waiting. The flags above
+  // starting, running, paused, asking, complete, breakOver or waiting. The flags above
   // cannot say "a Pomodoro has just finished" - the timer is no longer timing
   // and nothing is paused - and that is the one moment the owner most needs to
   // hear about away from the glass.
@@ -236,8 +236,17 @@ class Connectivity {
   uint32_t backoffAttemptAt_ = 0;
   void enterBackoffIdle();
   RemoteCommand remoteCommand_ = RemoteCommand::None;
-  // The last phase the webhook was told about, so it hears changes only.
-  const char* webhookPhase_ = "idle";
+  // The webhook's delivery bookkeeping, all on the sketch loop. delivered_ is
+  // the last phase a post of which was answered 2xx; attempted_ the last one
+  // tried, at attemptAt_, with its HTTP result (negative: no answer). Both
+  // start empty, so the first phase after boot is always sent. See
+  // webhookPostDue() in CoreLogic.h.
+  char webhookDelivered_[12] = "";
+  char webhookAttempted_[12] = "";
+  uint32_t webhookAttemptAt_ = 0;
+  int webhookLastStatus_ = 0;
+  bool webhookAwaiting_ = false;
+  void updateWebhook(uint32_t now);
   uint8_t calibrationSide_ = 0;
   uint32_t calibrationSeenAt_ = 0;
   uint8_t calibrationResultSide_ = 0;
@@ -363,6 +372,7 @@ class Connectivity {
   void handleClock();
   void handleControl();
   void handleSaveAutomation();
+  void handleResendWebhook();
   void postWebhook(const LiveTimer& live);
   void handleWebManifest();
   // Takes the request path rather than reading it back off the server:

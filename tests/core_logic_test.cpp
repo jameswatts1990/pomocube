@@ -390,11 +390,25 @@ int main() {
     static_assert(RECOVERY_ATTEMPT_MS < RECOVERY_BACKOFF_MS,
                   "an attempt must end before the next one is due");
 
-    // Overtime is offered after a minute, kept to the second, and capped.
+    // Overtime is offered after a minute, kept in the whole minutes the pill
+    // shows - 2m 05s on the glass reads "Keep +2m" and must file 120 s, not
+    // 125 - and capped.
     assert(!overtimeOffered(OVERTIME_OFFER_MS - 1));
     assert(overtimeOffered(OVERTIME_OFFER_MS));
-    assert(overtimeKeptSeconds(125000) == 125);
+    assert(overtimeKeptSeconds(125000) == 120);
+    assert(overtimeKeptSeconds(59999) == 0);
     assert(overtimeKeptSeconds(OVERTIME_MAX_MS * 4) == OVERTIME_MAX_MS / 1000UL);
+    // A press in the first second after "+5 minutes" becomes Keep was aimed
+    // at "+5 minutes", so the new job ignores it.
+    assert(!overtimeSwapGuard(OVERTIME_OFFER_MS - 1));
+    assert(overtimeSwapGuard(OVERTIME_OFFER_MS));
+    assert(overtimeSwapGuard(OVERTIME_OFFER_MS + OVERTIME_SWAP_GUARD_MS - 1));
+    assert(!overtimeSwapGuard(OVERTIME_OFFER_MS + OVERTIME_SWAP_GUARD_MS));
+    // The completion face does not time the session out before overtime has
+    // run to its cap; elsewhere the owner's timeout stands.
+    assert(sessionIdleTimeoutMs(30UL * 60000UL, true) == OVERTIME_MAX_MS);
+    assert(sessionIdleTimeoutMs(30UL * 60000UL, false) == 30UL * 60000UL);
+    assert(sessionIdleTimeoutMs(120UL * 60000UL, true) == 120UL * 60000UL);
     {
       char keep[16] = {};
       overtimeKeepText(12UL * 60000UL + 59000UL, keep, sizeof(keep));
@@ -518,6 +532,13 @@ int main() {
     // reading as seconds or inventing "four and a half".
     awayWindowText(270, text, sizeof(text));
     assert(strcmp(text, "4 minutes") == 0);
+    // The same rounding below two minutes must still agree in number. The
+    // settings form offers whole minutes only, but /settings/save accepts any
+    // value from 30 to 1800, so 90 s is reachable and read "1 minutes".
+    awayWindowText(90, text, sizeof(text));
+    assert(strcmp(text, "1 minute") == 0);
+    awayWindowText(119, text, sizeof(text));
+    assert(strcmp(text, "1 minute") == 0);
   }
   // -------------------------------------------------------------------------
   // Colour blending
@@ -1672,6 +1693,20 @@ int main() {
     assert(!idleGuardDue(UINT32_MAX, 0));
     assert(!idleGuardDue(90UL * 60000UL - 1UL, 90));
     assert(idleGuardDue(90UL * 60000UL, 90));
+    // "Still on?" keeps the timer as it stood at the last touch or movement:
+    // the 90 minutes nobody touched the cube are not work.
+    assert(idleGuardKeptMs(150UL * 60000UL, 90UL * 60000UL) == 60UL * 60000UL);
+    assert(idleGuardKeptMs(60UL * 60000UL, 90UL * 60000UL) == 0);
+    assert(idleGuardKeptMs(0, 0) == 0);
+    // The webhook posts a phase until one post of it is answered: at once on a
+    // change, then every WEBHOOK_RETRY_MS after a failure, never again after
+    // a success.
+    assert(webhookPostDue("running", "", "", 0));
+    assert(!webhookPostDue("running", "running", "running", 0));
+    assert(!webhookPostDue("running", "idle", "running", WEBHOOK_RETRY_MS - 1));
+    assert(webhookPostDue("running", "idle", "running", WEBHOOK_RETRY_MS));
+    assert(webhookPostDue("complete", "idle", "running", 0));
+    assert(!webhookPostDue(nullptr, "", "", WEBHOOK_RETRY_MS));
     assert(!hyperfocusDue(UINT32_MAX, 0));
     assert(hyperfocusDue(120UL * 60000UL, 120));
     // The completion face is calm for two minutes, then flashes once a minute.

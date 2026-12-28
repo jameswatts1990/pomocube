@@ -525,6 +525,7 @@ void Connectivity::loop(uint32_t now) {
   }
   updateMdns();
   if (wifiConnected() && !ntpStarted_) syncTimeNow();
+  updateWebhook(now);
   // The second history pass that used to run here is gone with the age limit.
   // It existed because a prune needs to know the date, so it could not be done
   // at boot before NTP had answered; a repair only needs the checksums, and
@@ -1991,6 +1992,7 @@ void Connectivity::handleDashboard() {
           "function title(s){let t=base;"
           "if(s.phase==='complete')t='Done \\u00b7 '+s.name;"
           "else if(s.phase==='breakOver')t='Break over \\u00b7 Pomo';"
+          "else if(s.phase==='asking')t='Still on? \\u00b7 Pomo';"
           "else if(s.timing)t=digits(s.seconds)+' \\u00b7 '+(s['break']?'Break':s.name);"
           "if(document.title!==t)document.title=t;}"
           "function paint(){if(!state)return;const s=state;title(s);"
@@ -2011,7 +2013,9 @@ void Connectivity::handleDashboard() {
           "panel.style.setProperty('--live-spin',(s.seconds%60)*6);}"
           "set(lead,s['break']?'On a break.':('Working on '+s.name+'.'));"
           "set(figEl,(s.paused?'Paused '+String.fromCharCode(183)+' ':'')+figure(s));"
-          "set(hint,s.paused&&s.offer"
+          "set(hint,s.phase==='asking'"
+          "?('The cube is asking whether you are still on '+s.name+'. Answer it there, or it ends the timer at when you were last seen.')"
+          ":s.paused&&s.offer"
           "?('The cube is asking whether to start '+s.offer+'. Answer it there.')"
           ":(s.paused?'Tap Resume on the cube, or end the timer there.'"
           ":'Tap the cube to pause, or hold it for the menu.'));}"
@@ -2766,15 +2770,56 @@ void Connectivity::handleStatus() {
             "under 128 characters.</p>";
   } else if (automation == "failed") {
     body += "<p class='error' role='alert'>The cube could not store the webhook. Try again.</p>";
+  } else if (automation == "resent") {
+    body += "<p class='muted' role='status'>The current phase will be sent again now.</p>";
   }
   body += "<form method='post' action='/automation'>"
           "<label>Webhook address<input name='webhook' maxlength='128' placeholder='http://192.168.1.20:8123/api/webhook/pomo' value='";
   body += htmlEscape(c.webhookUrl);
   body += "'></label><p class='muted'>Optional. On every change of phase - running, "
-          "paused, complete, break over, idle - the cube sends a short JSON POST here: "
+          "paused, asking, complete, break over, idle - the cube sends a short JSON POST here: "
           "<code>{\"phase\":\"complete\",\"activity\":\"Writing\",\"seconds\":1500,\"target\":1500}</code>. "
           "Plain http only, on your own network: a Home Assistant webhook, a lamp, a "
-          "status light. Leave blank for none.</p><button>Save webhook</button></form>"
+          "status light. Leave blank for none. A post that fails is tried again every "
+          "30 seconds until one is answered, and the cube sends its phase once Wi-Fi "
+          "returns or after a restart.</p><button>Save webhook</button></form>";
+  // The last delivery, so a lamp that is wrong can be told from one that was
+  // never reached. The result is the far end's HTTP status, or that nothing
+  // answered.
+  if (c.webhookUrl[0] != '\0') {
+    body += "<p class='muted' role='status'>";
+    if (webhookAttempted_[0] == '\0') {
+      body += "Nothing sent yet";
+      body += wifiConnected() ? "." : ": the cube is offline.";
+    } else {
+      body += "Last sent: <b>";
+      body += webhookAttempted_;
+      body += "</b>, ";
+      const uint32_t minutesAgo = (loopNow_ - webhookAttemptAt_) / 60000UL;
+      if (minutesAgo == 0) {
+        body += "under a minute ago, ";
+      } else {
+        body += String(minutesAgo);
+        body += " min ago, ";
+      }
+      if (webhookAwaiting_) {
+        body += "waiting for an answer.";
+      } else if (webhookLastStatus_ >= 200 && webhookLastStatus_ < 300) {
+        body += "delivered (HTTP ";
+        body += String(webhookLastStatus_);
+        body += ").";
+      } else if (webhookLastStatus_ > 0) {
+        body += "refused (HTTP ";
+        body += String(webhookLastStatus_);
+        body += "). Trying again every 30 seconds.";
+      } else {
+        body += "no answer. Trying again every 30 seconds.";
+      }
+    }
+    body += "</p><form method='post' action='/automation/resend'>"
+            "<button>Send now</button></form>";
+  }
+  body += ""
           "<p class='muted'>To pause, resume or end from a phone shortcut or a script, "
           "POST to <b>http://";
   body += POMO_MDNS_HOSTNAME;
@@ -3079,9 +3124,10 @@ void Connectivity::handleConfig() {
   body += durationSelect("Ask whether an open timer is still in use after", "idleGuard",
                          c.idleGuardMinutes, GUARD_VALUES, GUARD_NAMES, 6, "minutes");
   body += "<p class='muted'>For timers with no end. If nobody has touched or moved the "
-          "cube for this long, it asks <b>Still on</b> the activity. Left unanswered for "
-          "ten minutes, the timer is saved as it stood when the question appeared and "
-          "the session closes, so an evening away is not counted as work.</p>";
+          "cube for this long, it asks <b>Still on</b> the activity and says when you were "
+          "last seen. <b>End</b>, or ten minutes without an answer, saves the timer as it "
+          "stood at that moment and closes the session, so an evening away is not counted "
+          "as work. <b>Yes</b> keeps all of it.</p>";
   static const uint16_t HYPER_VALUES[] = {0, 60, 90, 120, 180};
   static const char* const HYPER_NAMES[] = {"Never", "1 hour", "90 minutes",
                                             "2 hours", "3 hours"};
@@ -4498,11 +4544,30 @@ String Connectivity::helpScreens() const {
       "Pomodoro complete",
       "It waits. Take the break, or add five more minutes. Still working a "
       "minute later? The lower pill becomes Keep +1m, and a press files the "
-      "time since the bell.",
+      "whole minutes since the bell. The session waits up to 99 minutes for "
+      "it.",
       disc + breath + "'/>" + sRing(1.0f, accent, trackInk) + sEyebrow("Pomodoro", 52, accent) +
           sText("Complete", 78, S_TITLE, 25, onInk, "800", "-1") +
           sPill(61, 118, 118, 36, "Start break", paper, ink, "") +
           sPill(61, 162, 118, 36, "+5 minutes", breath, paper, mutedInk));
+
+  // Still on?: renderIdleGuard()'s rows - eyebrow at 52, the name at 84, the
+  // last-seen line at 124 - and its two pills at 152, Yes in the hairline
+  // style and End in the danger one, on the calm ground.
+  String stillOn = disc;
+  stillOn += calm;
+  stillOn += "'/>";
+  stillOn += sEyebrow("Still on", 52, calmMuted);
+  stillOn += sText(name, 84, S_TITLE, 25, calmText, "800", "-1");
+  stillOn += sMeta("Last seen 12:04", 124, calmMuted);
+  stillOn += sPill(36, 152, 80, 36, "Yes", hairFill, hairInk, hairLine);
+  stillOn += sPill(124, 152, 80, 36, "End", colourHex(T_DANGER_FILL),
+                   colourHex(T_DANGER_INK), "");
+  out += helpScreen(
+      "Still on?",
+      "A timer with no end, untouched for a while. Yes keeps it all; End keeps "
+      "it up to when you were last seen.",
+      stillOn);
 
   // The break selector, at renderBreakSelection()'s four preset rectangles and
   // the custom pill under them, carrying the owner's own preset minutes.
@@ -4866,10 +4931,12 @@ void Connectivity::handleHelp() {
     tail += " quiet minutes";
   }
   tail += "</strong><p class='muted'>A timer with no end asks <b>Still on</b> "
-          "its activity when nobody has touched or moved the cube for a while. "
-          "<b>Yes</b> carries on. <b>End</b>, or ten minutes without an answer, "
-          "saves the timer as it stood when the question appeared and closes "
-          "the session.</p></article>";
+          "its activity when nobody has touched or moved the cube for a while, "
+          "and shows when you were last seen. <b>Yes</b> carries on and keeps "
+          "the whole stretch. <b>End</b>, or ten minutes without an answer, "
+          "saves the timer as it stood when you were last seen and closes the "
+          "session. A browser, the extension and the webhook hear "
+          "<b>asking</b> while the question stands.</p></article>";
   tail += "<article><b>Step away?</b><strong>";
   if (c.hyperfocusMinutes == 0) {
     tail += "Off";
@@ -4901,7 +4968,8 @@ void Connectivity::handleHelp() {
           "there tries now and brings the setup network back.</p></article>";
   tail += "<article><b>Automation</b><strong>A webhook and a control token"
           "</strong><p class='muted'>The cube can POST each change of phase to "
-          "an address on your network, and accepts pause, resume and end from "
+          "an address on your network, and keeps trying until one is answered, "
+          "so a lamp catches up after an outage or a restart. It accepts pause, resume and end from "
           "a phone shortcut or script that holds its control token. Both are on "
           "<a href='/status#automation'>Device</a>.</p></article></div>";
 
@@ -5808,6 +5876,9 @@ void Connectivity::handleSaveAutomation() {
     return;
   }
   strlcpy(c.webhookUrl, url.c_str(), sizeof(c.webhookUrl));
+  // A new address has been told nothing yet.
+  webhookDelivered_[0] = '\0';
+  webhookAttempted_[0] = '\0';
   const bool saved = config_->save();
   server_.sendHeader("Location", saved ? "/status?automation=saved#automation"
                                        : "/status?automation=failed#automation");
@@ -5846,8 +5917,11 @@ void Connectivity::handleControl() {
 namespace {
 // One request in flight at a time, on its own task, so a slow or dead endpoint
 // costs the main loop nothing. A phase change that arrives while one is still
-// going is dropped and logged: the next change carries the current state anyway.
+// going waits for it: updateWebhook() sends whatever is current once the task
+// has reported, so nothing is dropped. The task hands back only an int; the
+// phase bookkeeping stays on the loop.
 std::atomic<bool> webhookBusy{false};
+std::atomic<int> webhookStatus{0};
 struct WebhookJob {
   char url[129];
   char body[200];
@@ -5858,13 +5932,15 @@ void webhookTask(void*) {
   HTTPClient http;
   http.setConnectTimeout(3000);
   http.setTimeout(3000);
+  int status = -1;
   if (http.begin(webhookJob.url)) {
     http.addHeader("Content-Type", "application/json");
-    const int status = http.POST(reinterpret_cast<uint8_t*>(webhookJob.body),
-                                 strlen(webhookJob.body));
+    status = http.POST(reinterpret_cast<uint8_t*>(webhookJob.body),
+                       strlen(webhookJob.body));
     Serial.printf("[webhook] %s -> %d\n", webhookJob.body, status);
     http.end();
   }
+  webhookStatus.store(status);
   webhookBusy.store(false);
   vTaskDelete(nullptr);
 }
@@ -5872,19 +5948,37 @@ void webhookTask(void*) {
 
 void Connectivity::setLiveTimer(const LiveTimer& live) {
   live_ = live;
-  if (live.phase == nullptr || strcmp(live.phase, webhookPhase_) == 0) return;
-  webhookPhase_ = live.phase;
-  postWebhook(live);
+}
+
+// Called every loop pass. First collects the answer to the last post, then
+// sends the current phase if it has not been delivered: at once when it is
+// new, every WEBHOOK_RETRY_MS while it keeps failing. A phase that changes
+// twice while the radio is off is sent once, as whatever it is by then - a
+// lamp wants the present, not the history.
+void Connectivity::updateWebhook(uint32_t now) {
+  if (webhookAwaiting_) {
+    if (webhookBusy.load()) return;
+    webhookAwaiting_ = false;
+    webhookLastStatus_ = webhookStatus.load();
+    if (webhookLastStatus_ >= 200 && webhookLastStatus_ < 300) {
+      strlcpy(webhookDelivered_, webhookAttempted_, sizeof(webhookDelivered_));
+    }
+  }
+  if (config_->data().webhookUrl[0] == '\0' || !wifiConnected()) return;
+  if (!webhookPostDue(live_.phase, webhookDelivered_, webhookAttempted_,
+                      now - webhookAttemptAt_)) {
+    return;
+  }
+  postWebhook(live_);
+  strlcpy(webhookAttempted_, live_.phase, sizeof(webhookAttempted_));
+  webhookAttemptAt_ = now;
 }
 
 void Connectivity::postWebhook(const LiveTimer& live) {
   const DeviceConfig& c = config_->data();
-  if (c.webhookUrl[0] == '\0' || !wifiConnected()) return;
   bool expected = false;
-  if (!webhookBusy.compare_exchange_strong(expected, true)) {
-    Serial.println("[webhook] previous request still running; change dropped");
-    return;
-  }
+  if (!webhookBusy.compare_exchange_strong(expected, true)) return;
+  webhookStatus.store(-1);
   strlcpy(webhookJob.url, c.webhookUrl, sizeof(webhookJob.url));
   // The activity name is the owner's own text: escaped, and fitted to the
   // buffer by snprintf rather than trusted to fit.
@@ -5893,10 +5987,21 @@ void Connectivity::postWebhook(const LiveTimer& live) {
            "{\"phase\":\"%s\",\"activity\":\"%s\",\"seconds\":%lu,\"target\":%lu}",
            live.phase, name.c_str(), static_cast<unsigned long>(live.seconds),
            static_cast<unsigned long>(live.targetSeconds));
+  webhookAwaiting_ = true;
   if (xTaskCreate(webhookTask, "webhook", 6144, nullptr, 1, nullptr) != pdPASS) {
     webhookBusy.store(false);
     Serial.println("[webhook] could not start the request task");
   }
+}
+
+// Forgets what was delivered, so the next loop pass sends the current phase
+// again. For the owner testing a lamp, or one whose automation lost its state.
+void Connectivity::handleResendWebhook() {
+  if (!authenticated()) return requireLogin();
+  webhookDelivered_[0] = '\0';
+  webhookAttempted_[0] = '\0';
+  server_.sendHeader("Location", "/status?automation=resent#automation");
+  server_.send(303);
 }
 
 void Connectivity::handleFocusJson() {
@@ -6014,6 +6119,7 @@ void Connectivity::configureRoutes() {
   server_.on("/clock", HTTP_POST, [this]() { handleClock(); });
   server_.on("/control", HTTP_POST, [this]() { handleControl(); });
   server_.on("/automation", HTTP_POST, [this]() { handleSaveAutomation(); });
+  server_.on("/automation/resend", HTTP_POST, [this]() { handleResendWebhook(); });
   server_.on("/setup/network-check", HTTP_GET, [this]() { handleNetworkCheck(); });
   server_.on("/sync", HTTP_POST, [this]() {
     if (!authenticated()) return requireLogin();

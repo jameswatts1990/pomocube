@@ -106,6 +106,16 @@ class AppController {
   uint32_t activityAt_ = 0;
   uint32_t idleGuardRaisedAt_ = 0;
   uint32_t idleGuardTrackedMs_ = 0;
+  // How long the cube had gone untouched and unmoved when the question was
+  // raised, and the wall-clock moment that was (0 without a clock). Together
+  // they are "last seen", which is where End and the unanswered close cut the
+  // timer.
+  uint32_t idleGuardSinceMs_ = 0;
+  time_t idleGuardSeenWall_ = 0;
+  // Seconds finishSession() takes off the record's end stamp, once. Set only
+  // by an idle close, so the record ends when the owner was last seen and its
+  // start plus duration agrees with its end.
+  uint32_t finishEndBackdateSeconds_ = 0;
   DeviceState idleGuardReturnState_ = DeviceState::ActiveOpenEndedTimer;
   bool wasMoving_ = true;
   bool pausedHadSession_ = false;

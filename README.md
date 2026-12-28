@@ -556,10 +556,11 @@ bump so already-calibrated cubes re-derive their stored rotations on update.
   the break and comes back to the same prompt, as often as you like. Time spent
   looking at the prompt is not tracked against anything unless you ask: after a
   minute the lower pill becomes **Keep +Nm**, counting up from the bell, and a
-  press files that time as its own work record - started at the bell, not
-  counted as a Pomodoro or towards the long-break cycle. The count then starts
-  again from the press. Taking the break or turning to another side leaves the
-  overtime unrecorded, and it is capped at 99 minutes. Work never restarts
+  press files those whole minutes as their own work record - started at the
+  bell, not counted as a Pomodoro or towards the long-break cycle. The count
+  then starts again from the press. Taking the break or turning to another side
+  leaves the overtime unrecorded, and it is capped at 99 minutes; the session
+  does not time out under it before then. Work never restarts
   automatically after a break.
 - The finished timer is written to history the moment it reaches its target,
   before the prompt appears, so nothing is lost if the cube is reset while it is
@@ -630,9 +631,10 @@ current setting.
   reads *Long break*. Only Pomodoros started from a side count - a +5 extension
   does not. The count belongs to the session.
 - **Idle guard** (90 minutes by default). An open-ended timer that has seen no
-  touch and no movement for this long asks *Still on* its activity. *Yes*
-  carries on. *End*, or ten minutes without an answer, saves the timer as it
-  stood when the question appeared and closes the session.
+  touch and no movement for this long asks *Still on* its activity and shows
+  when you were last seen. *Yes* carries on. *End*, or ten minutes without an
+  answer, saves the timer as it stood when you were last seen and closes the
+  session. Browsers, the extension and the webhook hear the phase `asking`.
 - **Step away?** (off by default). One notice per open-ended timer that has run
   this long without a pause, worn as the stretch reminder. It is independent of
   the reminders' master switch.
@@ -651,11 +653,13 @@ current setting.
   Station retries, about every 30 seconds, alternate between the two, always
   starting from the first.
 - **Webhook.** An optional `http://` address on Device receives a JSON POST on
-  each change of phase (`idle`, `starting`, `running`, `paused`, `complete`,
-  `breakOver`, `waiting`), with the activity name, seconds and target. The
-  request runs on its own FreeRTOS task with three-second timeouts, so a dead
-  endpoint never holds up the loop; a change that arrives while one is still in
-  flight is dropped and logged. HTTPS is not offered - it would need a
+  each change of phase (`idle`, `starting`, `running`, `paused`, `asking`,
+  `complete`, `breakOver`, `waiting`), with the activity name, seconds and
+  target. The request runs on its own FreeRTOS task with three-second timeouts,
+  so a dead endpoint never holds up the loop. The cube keeps posting the
+  current phase until one post is answered 2xx - every 30 seconds while it
+  fails, and again once Wi-Fi returns or after a restart - and Device shows the
+  last attempt with a Send now button. HTTPS is not offered - it would need a
   certificate store this device has no way to keep current.
 - **`POST /control`** with `action=pause|resume|end` and the control token (as
   `token=` or an `X-Pomo-Token` header) drives the timer from a phone shortcut
@@ -1356,7 +1360,10 @@ logged, on the device or in the browser.
   confirm the cube joins the second within a minute or two; toggle offline mode
   from the menu and confirm the radio drops and comes back.
 - **Webhook.** Point it at a listener and confirm one POST per phase change,
-  and that an unreachable address costs the glass nothing.
+  and that an unreachable address costs the glass nothing. Stop the listener,
+  change phase, start it again, and confirm the current phase arrives within
+  30 seconds; restart the cube mid-session and confirm the phase is posted once
+  Wi-Fi is up. Leave an open timer for the idle guard and confirm `asking`.
 - **Leave the cube associated for a day** with modem sleep on. Some access
   points are aggressive about timing out a sleeping station; the reconnect path
   should recover it, but this is the change most likely to behave differently on
