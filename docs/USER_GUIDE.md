@@ -483,7 +483,11 @@ wrong activity.
   not only the colour says which), the **Start
   session** button and the day's two figures. It no longer prints the device
   PIN: that is on the onboarding page and under device-menu **Device PIN**, and
-  the browser's sign-in page says where to find it. Revealed over a running
+  the browser's sign-in page says where to find it. Below 20% battery a small
+  battery mark appears beside the connection mark at the top, in the same red,
+  and stays until the cube is charging; device-menu **Battery** then leads with
+  the time left, such as *About 3 hours / 64%*, or with the percentage while
+  there is no estimate yet (*64% / Estimating*, *64% / Charging*). Revealed over a running
   timer by the swipe, the same face swaps the button — which would be a false
   offer while a timer runs — for the timer's chip, and changes nothing else.
 - An open-ended timer's ring orbits a short arc once a minute instead of
@@ -580,8 +584,19 @@ current setting.
   timer level, to a quarter or half of the active brightness, or stays at full
   brightness. Schema 15 carried the old *Keep the timer bright* box over as
   *Stays at full brightness*.
-- **Large activity names** (off by default) sets the running timer's name in
-  the larger face, in its own case.
+- **Larger text on the glass** (off by default) sets notes and button labels
+  on the cube in the larger face, and puts the running timer's name above the
+  time in its own case rather than in small capitals. It replaces *Large
+  activity names*; if that was on, Larger text starts on. Nothing is made
+  smaller to fit: where a screen has no room for a second line at the larger
+  size it leaves that line out - *hold for menu* on a running timer, the day's
+  figure above the standby clock - and a few lines use a shorter wording, such
+  as *Turn to a side* or *Pull for clock*. Two buttons keep the smaller label
+  because the circle has no room for a wider pair: **Resume** beside **End** on
+  a paused timer, and **Keep +Nm** beside **+5** on a finished Pomodoro. In the
+  device menu the hint under an entry is left out, and a double-tap entry says
+  *Tap again* in place of its value once it is waiting for the second tap.
+  `/help` draws the larger face.
 - A finished Pomodoro or break flashes the backlight to full three times, swings
   slowly between dim and your brightness for two minutes, then flashes three
   times once a minute until it is answered. `/help` draws it minute by minute.
@@ -616,8 +631,8 @@ as for anyone who finds starting hard every day.
   under the Pomodoro fields on **Sides**.
 - **A timer you can read without reaching for it.** Under **Settings → Screen
   and battery**, *A running timer, once untouched* can be set to *Stays at full
-  brightness*, and **Large activity names** under Focus rhythm sets the name in
-  the larger face. A glance from across the desk is then enough to remember
+  brightness*, and **Larger text on the glass** under Screen and battery sets
+  the name above the time in the larger face. A glance from across the desk is then enough to remember
   what you sat down to do.
 - **The face view.** If a countdown feels like a deadline, drag across the
   middle of the glass or double tap: the digits become two eyes, a mouth and

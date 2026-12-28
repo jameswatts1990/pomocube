@@ -104,7 +104,13 @@ Implement explicit states rather than scattered Boolean flags:
 - In standby, display the time, the date, a Wi-Fi status mark (a filled dot
   online, an open ring with a stroke offline), the day's tracked
   work, the current streak, and a Start Session button. Battery and network
-  detail belong in the device menu and the web app, not on the standby face.
+  detail belong in the device menu and the web app, not on the standby face;
+  the one exception is a battery mark beside the Wi-Fi mark while the cell is
+  below 20% and not charging. Under larger text the standby face shows the
+  day's work in a shorter wording below the clock and leaves out the streak.
+- The device menu's Battery entry leads with the estimated time left once
+  there is one, then the percentage; without an estimate it leads with the
+  percentage and says *Estimating* or *Charging*.
 - The standby figures count work only, never breaks and never session wall time.
   A timer that runs across midnight gives each local day the minutes that fell
   on it (taken as running from its start), so work after midnight counts
@@ -334,7 +340,12 @@ defaults given here.
 - **Switch after** (the provisional threshold). How long the switch offer on a
   paused timer counts down: the threshold, 10 s, 30 s, or never - then the offer
   stands as Start and End until pressed.
-- **Large names** (off). The running timer's name in the body face, own case.
+- **Larger text** (off). Metadata and pill labels on the glass in the 12 pt
+  face, and the running timer's name in the body face, own case. Replaces
+  *Large names*, which the schema 19 migration carries over. A layout that
+  cannot hold the larger face gives up its secondary row rather than shrinking
+  anything; a pill label its pill cannot hold at 12 pt keeps the 9 pt face.
+  `check_layout.py` checks every screen in both sizes (DESIGN.md 8).
 - **Gentle start** (per side, off). The first Pomodoro of a session on that
   side runs 10 minutes and does not count towards the long-break cycle; its
   finished face leads with **+10 minutes** (an extension) and moves the break
