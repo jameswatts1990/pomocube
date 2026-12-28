@@ -41,12 +41,19 @@ goes to the cloud.
 
 | | |
 | --- | --- |
-| Board | [Waveshare ESP32-S3-Touch-LCD-1.28](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28): round 240×240 touch display with a built-in motion sensor |
-| Enclosure | A cube with faces labelled 1 to 5 (see [Which side is which](#which-side-is-which)) |
-| Battery (optional) | A single 3.7 V lithium cell with an MX1.25 connector. The cube runs from USB without one. Battery life depends on the cell; it has not yet been measured on a board |
+| Board | [Waveshare ESP32-S3-Touch-LCD-1.28](https://link.amazon/B0dndIC5O)\*: round 240×240 touch display with a built-in motion sensor ([Waveshare's documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28)) |
+| Enclosure | A 3D-printed cube with faces labelled 1 to 5 (see [Which side is which](#which-side-is-which)). The model will be on MakerWorld soon |
+| Battery (optional) | A single 3.7 V LiPo cell with a protection circuit and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug, no larger than a 103450 cell (50 × 34 × 10 mm). A PH 2.0 plug is too big for the board's socket. This [2000 mAh 103450 cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK fits; a 1000 mAh cell works too and leaves more room. The cube runs from USB without one. Battery life depends on the cell; it has not yet been measured on a board |
 | Cable | A USB-C cable that carries data, not a charge-only one |
 | Computer | Desktop **Chrome** or **Edge**, for the one-off install. Safari, Firefox and iOS browsers cannot install it |
 | Wi-Fi | A **2.4 GHz** WPA2 network with a password. Networks that ask for a username (eduroam, most office Wi-Fi) need the cube registered on their device network instead (see [Troubleshooting](#troubleshooting)) |
+
+Before plugging a battery in, check that its red wire lines up with **+**
+on the board's battery socket. 1.25 mm plugs have no fixed polarity between
+sellers, and a reversed cell can damage the board.
+
+\* The Amazon link is an affiliate link: as an Amazon Associate I earn from
+qualifying purchases, at no extra cost to you.
 
 ## Getting set up
 
@@ -164,11 +171,28 @@ It works on a phone too, and can be added to the home screen.
 </p>
 
 The full reference, covering every setting, reminder, export column and
-automation option, is in the [user guide](docs/USER_GUIDE.md). To block
-distracting sites and notifications while you focus, press **Set up focus**
-at the foot of the Today page: it has guides for a computer, an iPhone and an
-NFC tag. The [focus lock's README](web/focus-extension/README.md) covers the
-details.
+automation option, is in the [user guide](docs/USER_GUIDE.md).
+
+### The focus lock (optional)
+
+The focus lock blocks distracting sites in your browser while a work timer
+is running, and lets them back when the timer ends, pauses or you take a
+break. It works in desktop **Chrome** and **Edge**.
+
+1. Download [`focus-lock.zip`](https://jameswatts1990.github.io/pomocube/focus-lock.zip)
+   from the installer site and unzip it.
+2. Go to `chrome://extensions` (or `edge://extensions`) and turn on
+   **Developer mode**.
+3. Press **Load unpacked** and choose the unzipped folder.
+4. The lock's settings open by themselves. In the web app, press **Set up
+   focus** at the foot of the Today page, copy the **focus link**, paste it
+   into the lock, check the list of sites and press **Save**, then **Allow**.
+
+The same **Set up focus** page has illustrated guides for silencing an
+iPhone with a Shortcut or an NFC tag. Managed work laptops often refuse
+extensions loaded this way; use it on a personal machine or ask IT to allow
+it. The [focus lock's README](web/focus-extension/README.md) covers the
+settings, permissions and Android recipes.
 
 ## Troubleshooting
 
