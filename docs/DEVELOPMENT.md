@@ -779,6 +779,16 @@ the cube's own access point, and without that field ESP Web Tools spends ten
 seconds after a successful install waiting for a handshake that never comes,
 which reads as a failure.
 
+The page walks the owner through every window ESP Web Tools shows - its menu,
+**Erase device**, **Confirm Installation**, the progress and **Installation
+complete!** - with a drawn figure of each (DESIGN.md 21a). With no Improv the
+dialog asks about erasing on every install, update or not, so the page tells
+an updating owner to leave the box unticked at the moment they meet it. The
+figures copy the wording of esp-web-tools 10.4.0, the pinned version: moving
+the pin means opening each window against the new version and redrawing any
+that changed. `release_metadata_test.py` checks that the version drawn in
+**Confirm Installation** is the release's.
+
 For a local release build, use the Arduino CLI bundled with Arduino IDE:
 
 ```powershell
