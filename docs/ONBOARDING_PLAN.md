@@ -484,3 +484,49 @@ Review:
   reaches `showPreview()` after setup. `showPreview()` already refuses
   anything but an idle clock, which is the rule M6's `previewVerdict()` has to
   state and test.
+
+### M6: Show on the cube from Help (done)
+
+- `previewVerdict()` in `CoreLogic.h`, host-tested, beside `remoteVerdict()`.
+  A preview is accepted only over the idle clock: setup finished (or
+  practising), no menu, no session or timer open, and the glass on the clock,
+  dimmed or dark over it, the summary or another preview. Each refusal has one
+  sentence for the page.
+- `POST /show` (signed in; the session cookie is `SameSite=Lax`, so another
+  site cannot post it) takes one word from a fixed list and answers from the
+  glass as `AppController` last described it (`setPreviewGlass()`), with 202
+  or 409 and the sentence. `AppController::updatePreviewRequest()` judges it
+  again before showing, as `/control` does, so a glass that moved on in
+  between drops the request.
+- *Pomodoro complete*, the *Break selector* and *Session ended* on `/help`
+  carry the button. Each preview is drawn by the real render function, fed side
+  1's colour and the figures the help card uses.
+
+Review:
+- **Changed from the plan:** the plan offered the button on "each screen
+  card". Only screens that stand without a timer behind them are offered,
+  because a preview never stands in front of one (M5's decision). The running
+  timer, the lift, the switch, the glance and the questions all need a live
+  session, and faking one would mean a pretend timer in the real state, which
+  is the risk the verdict exists to rule out. *Saved* was considered and
+  dropped: it has no card of its own on Help.
+- **Changed from the plan:** the button sits inside the card's caption. The
+  cards are a three-row subgrid, and a fourth child broke the row (caught in
+  Chromium).
+- **Effect on M5 (applied):** the preview request moved out of
+  `updatePractice()` into `updatePreviewRequest()`, and practice's finish now
+  passes through the same verdict. The rule is written once: practice asks
+  with `ready` true because `practice_` is set, and Help asks with `ready`
+  true because setup is done.
+- **Effect on M1–M4:** none. The strip and the dashboard card do not carry the
+  button. A strip frame is read for order, not inspected, and the dashboard
+  card is shown exactly when the owner is about to use the real thing.
+
+## Overall
+
+All six milestones are in. Everything compiles, and `verify_all` passes after
+each one. None of it has run on a board yet: the hardware test plan's 4.6a to
+4.6e cover the lessons, the summary on every route, the setup preview, the
+practice and Show on the cube. The plan's "Needs a physical board" list still
+stands, with one addition: whether a phone that locks during practice comes
+back inside the minute often enough for the keep-alive to feel right.

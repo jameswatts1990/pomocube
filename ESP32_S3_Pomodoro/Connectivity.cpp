@@ -2070,6 +2070,7 @@ static const char STYLESHEET[] =
          // Setup's practice: the next thing to do, above the strip it walks.
          ".practice-now{margin:var(--space-4) 0 0;padding:var(--space-3) var(--space-4);border-left:6px solid var(--lime);border-radius:12px;background:var(--surface);font-size:var(--text-lg)}"
          ".practice-now p{margin:0}"
+         ".show-on-cube{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0}.show-on-cube button{min-height:0;padding:var(--space-1) var(--space-3);font-size:var(--text-xs)}"
          ".practice-extra{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-4) 0 0}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
@@ -6523,7 +6524,7 @@ String Connectivity::helpGesture(const char* eyebrow, const char* title,
 }
 
 String Connectivity::helpScreen(const char* title, const String& body,
-                                const String& art) {
+                                const String& art, const char* show) {
   // Accumulated with += rather than returned as one operator+ chain: a failed
   // reallocation inside operator+ empties the whole temporary instead of
   // truncating it, and seven of these make up the screens section.
@@ -6536,6 +6537,14 @@ String Connectivity::helpScreen(const char* title, const String& body,
   out += title;
   out += "</b><p>";
   out += body;
+  // Inside the caption rather than after it: the card is a three-row subgrid
+  // (title, figure, caption) shared across its row, and a fourth child would
+  // fall out of it.
+  if (show) {
+    out += "<span class='show-on-cube'><button type='button' class='secondary' data-show='";
+    out += show;
+    out += "'>Show on the cube</button><span aria-live='polite'></span></span>";
+  }
   out += "</p></article>";
   return out;
 }
@@ -7006,7 +7015,7 @@ String Connectivity::helpScreens() const {
       "Pomodoro complete",
       "It waits, pulsing. The dots count towards a long break. Take the "
       "break, or add five more minutes.",
-      complete);
+      complete, "finish");
 
   // Gentle start's finished face: +10 minutes leads, the break steps down to
   // the quieter row, at the rectangles renderCompletion() gives them.
@@ -7052,7 +7061,7 @@ String Connectivity::helpScreens() const {
                     ink, "");
   }
   breaks += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
-  out += helpScreen("Break selector", "Rest the cube on its base. Four presets, or your own.", breaks);
+  out += helpScreen("Break selector", "Rest the cube on its base. Four presets, or your own.", breaks, "breaks");
 
   // The same selector with a long break owed: the long break first, in the
   // primary style, and the presets after it without repeating it
@@ -7091,7 +7100,7 @@ String Connectivity::helpScreens() const {
         "Session ended",
         "What you focused, out of how long the session was open. The clock "
         "returns after 15 seconds, or at a tap.",
-        summary);
+        summary, "summary");
   }
 
   // The menu: the ring drawMenuRing() paints, from the same constants it
@@ -7152,7 +7161,23 @@ String Connectivity::helpScreens() const {
           sMeta("Tap to change", 158, calmMuted) +
           sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine));
 
-  return out + "</div>";
+  out += "</div>";
+  // Show on the cube: the cards that carry a button post its screen to /show
+  // and print the cube's one-sentence answer beside it. The answer is set as
+  // textContent, and the request names a screen from a fixed list the device
+  // checks again; nothing on the page reaches the glass but that word.
+  out += "<script>(function(){"
+         "document.addEventListener('click',function(ev){"
+         "var b=ev.target.closest&&ev.target.closest('[data-show]');if(!b)return;"
+         "var note=b.nextElementSibling;var x=new XMLHttpRequest();"
+         "x.open('POST','/show');"
+         "x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
+         "x.onload=function(){var m='';try{m=JSON.parse(x.responseText).message||'';}catch(e){}"
+         "if(note)note.textContent=m||'The cube did not answer.';};"
+         "x.onerror=function(){if(note)note.textContent='The cube did not answer.';};"
+         "x.send('screen='+encodeURIComponent(b.dataset.show));});"
+         "})();</script>";
+  return out;
 }
 
 namespace {
@@ -7811,7 +7836,7 @@ void Connectivity::handleHelp() {
   // Measured against the finished page rather than guessed. The figures are
   // most of it, and String growth on a device with a few hundred kilobytes of
   // heap is not free - the same reason page() reserves for the stylesheet.
-  body.reserve(27648);
+  body.reserve(28672);
   body = helpSprite();
   body += helpCube();
 
@@ -9292,6 +9317,38 @@ void Connectivity::handleSetupPractice() {
   server_.send(200, "application/json", out);
 }
 
+// A help card's Show on the cube: the screen it draws, on the glass for
+// SCREEN_PREVIEW_MS. Signed in like every other write - the session cookie is
+// SameSite=Lax, so another site cannot post it - and judged by previewVerdict()
+// against the glass as AppController last described it, so a refusal says why
+// instead of being accepted and quietly dropped. Only the fixed screens in
+// PreviewScreen can be named; nothing the browser sends is drawn.
+void Connectivity::handleShowOnCube() {
+  if (!authenticated()) return requireLogin();
+  const String asked = server_.arg("screen");
+  PreviewScreen screen = PreviewScreen::None;
+  if (asked == "finish") screen = PreviewScreen::Finish;
+  else if (asked == "breaks") screen = PreviewScreen::Breaks;
+  else if (asked == "summary") screen = PreviewScreen::Summary;
+  server_.sendHeader("Cache-Control", "no-store");
+  if (screen == PreviewScreen::None) {
+    server_.send(400, "application/json", "{\"error\":\"unknown screen\"}");
+    return;
+  }
+  const PreviewVerdict verdict = previewVerdict(previewGlass_);
+  String body = "{\"shown\":";
+  body += verdict == PreviewVerdict::Accept ? "true" : "false";
+  body += ",\"message\":\"";
+  body += previewVerdictText(verdict);
+  body += "\"}";
+  if (verdict != PreviewVerdict::Accept) {
+    server_.send(409, "application/json", body);
+    return;
+  }
+  previewRequest_ = screen;
+  server_.send(202, "application/json", body);
+}
+
 CalibrationPrompt Connectivity::calibrationPrompt(uint32_t now) const {
   CalibrationPrompt prompt;
   if (calibrationSide_ != 0 &&
@@ -10127,6 +10184,7 @@ void Connectivity::configureRoutes() {
   server_.on("/setup/complete", HTTP_POST, [this]() { handleSetupComplete(); });
   server_.on("/setup/preview", HTTP_POST, [this]() { handleSetupPreview(); });
   server_.on("/setup/practice", HTTP_POST, [this]() { handleSetupPractice(); });
+  server_.on("/show", HTTP_POST, [this]() { handleShowOnCube(); });
   server_.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server_.on("/config", HTTP_GET, [this]() { handleConfig(); });
   server_.on("/save", HTTP_POST, [this]() { handleSaveConfig(); });

@@ -412,6 +412,8 @@ class AppController {
   void abandonPractice(uint32_t now);
   void notePractice(PracticeEvent event);
   void showPreview(PreviewScreen screen, uint32_t now);
+  void updatePreviewRequest(uint32_t now);
+  PreviewGlass previewGlass() const;
   void updateSession(uint32_t now, uint32_t delta);
   // The four clocks, advanced by the same delta the tracked timer took. Called
   // from updateSession() rather than from loop() so there is one place that

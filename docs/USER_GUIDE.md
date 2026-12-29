@@ -482,6 +482,12 @@ wrong activity.
   the one still running. **Help** opens with the whole sequence drawn as a
   strip of the screens you will meet, and the dashboard shows the same strip
   until your first timer is saved.
+- **Show on the cube.** On **Help**, *Pomodoro complete*, the *Break
+  selector* and *Session ended* each have a button that puts that screen on
+  the glass for ten seconds, so you can see the real thing without waiting
+  for it. It works only while the cube is showing its clock with no session
+  open; otherwise the page says why. Tap the glass to bring the clock back
+  sooner. Nothing is started or saved.
 - Everything below is drawn, with your own sides on it, under **Help** in the web
   app. Read it there if you would rather see the gestures than read about them.
 - Swipe down from the top of the glass while a timer runs to see the clock

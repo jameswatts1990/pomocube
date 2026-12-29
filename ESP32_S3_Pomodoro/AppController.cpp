@@ -1957,8 +1957,6 @@ void AppController::updateOrientation(uint32_t now) {
 // once setup is finished (practiceLive() is false then).
 void AppController::updatePractice(uint32_t now) {
   const bool live = connectivity_->practiceLive(now);
-  // Taken whatever happens, so a request cannot wait for a later practice.
-  const PreviewScreen asked = connectivity_->takePreviewRequest();
   if (!practice_) {
     if (!live || state_ != DeviceState::BootSetup) return;
     Serial.println("[practice] started");
@@ -1974,11 +1972,7 @@ void AppController::updatePractice(uint32_t now) {
     changeState(DeviceState::ClockStandby);
     return;
   }
-  if (!live) {
-    abandonPractice(now);
-    return;
-  }
-  if (asked != PreviewScreen::None) showPreview(asked, now);
+  if (!live) abandonPractice(now);
 }
 
 // Practice over: by the page leaving its step, finishing setup, or the poll
@@ -2019,27 +2013,59 @@ void AppController::notePractice(PracticeEvent event) {
   Serial.printf("[practice] stage %u\n", static_cast<unsigned>(practiceStage_));
 }
 
+// What a screen shown from the browser would cover, for previewVerdict().
+PreviewGlass AppController::previewGlass() const {
+  PreviewGlass glass;
+  glass.ready = (config_->isSetupComplete() || practice_) &&
+                state_ != DeviceState::BootSetup &&
+                state_ != DeviceState::Calibrating &&
+                state_ != DeviceState::DeepSleep;
+  glass.menuOpen = menuOnGlass();
+  glass.sessionOpen = focusSessionActive_ || session_.valid;
+  glass.onClock = state_ == DeviceState::ClockStandby ||
+                  state_ == DeviceState::DimStandby ||
+                  state_ == DeviceState::SessionSummary ||
+                  state_ == DeviceState::ScreenPreview ||
+                  (state_ == DeviceState::ScreenOff &&
+                   screenOffReturnState_ == DeviceState::ClockStandby);
+  return glass;
+}
+
+// A screen asked for from the browser - a help card's Show on the cube, or
+// practice's finish - judged again here, since the glass may have moved on
+// since the request was answered, and dropped if it no longer may be shown.
+void AppController::updatePreviewRequest(uint32_t now) {
+  const PreviewScreen asked = connectivity_->takePreviewRequest();
+  if (asked != PreviewScreen::None) showPreview(asked, now);
+  // Described after acting, for the next request's answer.
+  connectivity_->setPreviewGlass(previewGlass());
+}
+
 // A screen the owner asked to see rather than reached. Only over the clock
-// with nothing open: a preview never stands in front of a timer, so there is
-// no count for it to hide and nothing for it to hand back but the clock. The
-// render functions draw from the members a real finish sets, which nothing
-// reads while no session is open, so they are set here to side 1's.
+// with nothing open (previewVerdict()): a preview never stands in front of a
+// timer, so there is no count for it to hide and nothing for it to hand back
+// but the clock. The render functions draw from the members a real screen
+// sets, which nothing reads while no session is open, so they are set here to
+// side 1's and to the figures the help page draws.
 void AppController::showPreview(PreviewScreen screen, uint32_t now) {
-  const bool idle =
-      !focusSessionActive_ && !session_.valid &&
-      (state_ == DeviceState::ClockStandby ||
-       state_ == DeviceState::DimStandby ||
-       state_ == DeviceState::SessionSummary ||
-       state_ == DeviceState::ScreenPreview ||
-       (state_ == DeviceState::ScreenOff &&
-        screenOffReturnState_ == DeviceState::ClockStandby));
-  if (!idle) return;
+  if (previewVerdict(previewGlass()) != PreviewVerdict::Accept) {
+    Serial.println("[preview] dropped: the glass is not on the clock");
+    return;
+  }
+  const ActivityConfig& first = config_->data().activities[0];
   switch (screen) {
     case PreviewScreen::Finish:
-      completionColour_ = config_->data().activities[0].colour;
+      completionColour_ = first.colour;
       completionGentle_ = false;
       // The bell has only just gone, so the face offers +5 and not Keep.
       overtimeSince_ = now;
+      break;
+    case PreviewScreen::Breaks:
+      customBreakMode_ = false;
+      break;
+    case PreviewScreen::Summary:
+      summaryWorkSeconds_ = 102UL * 60UL;
+      summaryWallSeconds_ = 125UL * 60UL;
       break;
     case PreviewScreen::None:
       return;
@@ -2056,6 +2082,12 @@ void AppController::renderPreviewScreen(uint32_t now) {
   switch (previewScreen_) {
     case PreviewScreen::Finish:
       renderCompletion(now);
+      break;
+    case PreviewScreen::Breaks:
+      renderBreakSelection();
+      break;
+    case PreviewScreen::Summary:
+      renderSessionSummary();
       break;
     case PreviewScreen::None:
       renderClock(false);
@@ -5911,6 +5943,7 @@ void AppController::loop(uint32_t now) {
   // After the calibration link, which hands the glass back to BootSetup when
   // step 5's poll lapses: practice waits for that before taking it.
   updatePractice(now);
+  updatePreviewRequest(now);
   // Unbuffered, a panel that has just left Sleep In needs the face drawn to it
   // again; buffered, BoardHardware re-sends the back buffer itself. See
   // panelSleepStep() in CoreLogic.h.

@@ -1335,6 +1335,14 @@ from 720 px it wraps three across. Setup's practice lights the stage reached
 (lime ring, the number on a lime disc) and ticks the ones behind it: lime as a
 fill and an outline, never as text on paper (§3).
 
+**A drawing can be checked against the object.** Three screen cards -
+Pomodoro complete, the break selector and Session ended - carry a small
+secondary **Show on the cube** button under their caption, which puts the
+real screen on the glass for ten seconds. It sits inside the caption because
+the cards share a three-row subgrid. Its answer is one sentence beside it in
+the caption's muted size, never a banner: the page has not changed, only the
+glass. Only screens that stand without a timer behind them are offered.
+
 ### 21a. The focus guides draw other people's screens
 
 `/focus` teaches set-up on a browser and an iPhone, which the firmware owns no

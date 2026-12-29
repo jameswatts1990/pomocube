@@ -4412,5 +4412,25 @@ int main() {
     assert(PRACTICE_KEEPALIVE_MS > 1500 * 10);
   }
 
+  // A screen shown from the browser stands only over the idle clock, and
+  // the refusals come in the order the owner can do something about them.
+  {
+    PreviewGlass glass;
+    assert(previewVerdict(glass) == PreviewVerdict::NotReady);
+    glass.ready = true;
+    assert(previewVerdict(glass) == PreviewVerdict::Elsewhere);
+    glass.onClock = true;
+    assert(previewVerdict(glass) == PreviewVerdict::Accept);
+    glass.sessionOpen = true;
+    assert(previewVerdict(glass) == PreviewVerdict::SessionOpen);
+    glass.menuOpen = true;
+    assert(previewVerdict(glass) == PreviewVerdict::MenuOpen);
+    glass.ready = false;
+    assert(previewVerdict(glass) == PreviewVerdict::NotReady);
+    assert(std::string(previewVerdictText(PreviewVerdict::Accept)).find("ten") !=
+           std::string::npos);
+    assert(SCREEN_PREVIEW_MS == 10000);
+  }
+
   return 0;
 }

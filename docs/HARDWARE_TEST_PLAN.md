@@ -1265,6 +1265,21 @@ more in real use and then go.
 *If not.* Note the frame the page was on, what the glass showed, and the
 serial log's `[practice]` lines.
 
+### 4.6e Show on the cube from Help
+
+*Do.* With the cube on its clock and no session open, press **Show on the
+cube** on *Pomodoro complete*, then on the *Break selector*, then on *Session
+ended*, tapping the glass between them. Then start a session and press one
+again; open the cube's menu and press one again.
+
+*Expect.* Each screen appears within a second, in side 1's colour and name,
+and the clock returns after ten seconds or at a tap; pressing its pills does
+nothing but bring the clock back. With a session open the page says *A session
+is open…* and the timer is untouched; with the menu open it says the menu is
+open. History is unchanged.
+
+*If not.* Note the screen, what the glass showed, and the page's sentence.
+
 ### 4.7 Week-long impressions
 
 Not pass-or-fail; note them in the template when you have them. A life-support

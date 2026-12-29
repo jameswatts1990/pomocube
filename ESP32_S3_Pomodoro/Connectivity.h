@@ -190,7 +190,10 @@ class Connectivity {
   // like the calibration prompt; see PRACTICE_KEEPALIVE_MS. Leaving the step,
   // in either direction, or finishing setup ends it at once.
   bool practiceLive(uint32_t now) const;
-  // A screen the practice step asked to see, handed over once.
+  // What a screen shown from the browser would cover, as AppController last
+  // described it; see previewVerdict().
+  void setPreviewGlass(const PreviewGlass& glass) { previewGlass_ = glass; }
+  // A screen a help card or the practice step asked to see, handed over once.
   PreviewScreen takePreviewRequest() {
     const PreviewScreen asked = previewRequest_;
     previewRequest_ = PreviewScreen::None;
@@ -429,6 +432,7 @@ class Connectivity {
   bool practiceAsked_ = false;
   uint32_t practiceSeenAt_ = 0;
   PreviewScreen previewRequest_ = PreviewScreen::None;
+  PreviewGlass previewGlass_{};
   static constexpr uint32_t CALIBRATION_RESULT_MS = 1800;
 
   void configureRoutes();
@@ -505,8 +509,10 @@ class Connectivity {
   // body is a String, not a const char*, because a caption may be computed -
   // the menu's counts its own entries from T_MENU_SEGMENTS so a segment added
   // or removed cannot leave the sentence behind.
+  // show names a PreviewScreen /show accepts; the card then carries a Show on
+  // the cube button for it.
   static String helpScreen(const char* title, const String& body,
-                           const String& art);
+                           const String& art, const char* show = nullptr);
   // The cube in the reference pose the numbering is defined from, carrying the
   // owner's own side names and colours - so the page that explains the sides is
   // the page that says which of theirs is which.
@@ -537,6 +543,7 @@ class Connectivity {
   void noteCalibrationPrompt(uint8_t side);
   void handleSetupPreview();
   void handleSetupPractice();
+  void handleShowOnCube();
   String practiceStep() const;
   void handleRegenerateSecurity();
   // A new PIN alone: every browser signed out, the setup password and both

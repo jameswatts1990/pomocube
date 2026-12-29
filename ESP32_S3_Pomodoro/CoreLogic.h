@@ -7086,3 +7086,49 @@ constexpr uint32_t PRACTICE_KEEPALIVE_MS = 60000;
 // How long a screen shown on request - the finish, during practice - holds
 // the glass before handing it back.
 constexpr uint32_t SCREEN_PREVIEW_MS = 10000;
+
+// ---------------------------------------------------------------------------
+// Showing a screen on the cube from the browser
+// ---------------------------------------------------------------------------
+// The help page's screen cards, and setup's practice, can put a screen on the
+// glass for SCREEN_PREVIEW_MS. It is a write to the glass from the network, so
+// it is judged in one place, like /control's verbs: the browser's answer comes
+// from here, and AppController asks again before showing anything.
+//
+// A preview only ever stands over the idle clock. Over a timer it would hide
+// the count; over an open session, a finished screen or a question it would
+// stand where the owner is owed an answer; over the menu, someone is at the
+// cube. So the rule is not "what is safe to cover" but "is there nothing to
+// cover".
+struct PreviewGlass {
+  // Setup finished (or practising), and not on the setup, calibration or sleep
+  // screens.
+  bool ready = false;
+  bool menuOpen = false;
+  bool sessionOpen = false;  // a session, or any timer, open
+  // The clock, dimmed or lit, the summary card or another preview, or a dark
+  // glass over the clock: the screens with nothing on them to lose.
+  bool onClock = false;
+};
+
+enum class PreviewVerdict : uint8_t { Accept, NotReady, MenuOpen, SessionOpen, Elsewhere };
+
+constexpr PreviewVerdict previewVerdict(const PreviewGlass& glass) {
+  return !glass.ready      ? PreviewVerdict::NotReady
+         : glass.menuOpen  ? PreviewVerdict::MenuOpen
+         : glass.sessionOpen ? PreviewVerdict::SessionOpen
+         : !glass.onClock  ? PreviewVerdict::Elsewhere
+                           : PreviewVerdict::Accept;
+}
+
+inline const char* previewVerdictText(PreviewVerdict verdict) {
+  switch (verdict) {
+    case PreviewVerdict::Accept: return "On the cube for ten seconds.";
+    case PreviewVerdict::NotReady: return "The cube is not on its clock yet.";
+    case PreviewVerdict::MenuOpen: return "The cube's menu is open. Close it first.";
+    case PreviewVerdict::SessionOpen:
+      return "A session is open. Screens are shown only over the clock.";
+    case PreviewVerdict::Elsewhere: return "The cube is showing something else. Try again from the clock.";
+  }
+  return "The cube is not on its clock yet.";
+}

@@ -1404,6 +1404,17 @@ on the site whose subject is the device rather than the data.
   them left the owner to assemble it alone. The strip is one figure,
   `sessionStrip()`, also shown on the dashboard until the first record and,
   in a line, on the card in the box.
+- Pomodoro complete, the break selector and Session ended carry **Show on the
+  cube**, which puts the real screen on the glass for ten seconds
+  (`SCREEN_PREVIEW_MS`) in side 1's colour and name. It is a write to the glass
+  from the network, so it is signed in like every other write, names a screen
+  from a fixed list (`POST /show`), and is judged by `previewVerdict()`
+  (host-tested): only over the idle clock - never over a timer, an open
+  session, a question or the menu. A refusal comes back as one sentence beside
+  the button. On the glass it is `ScreenPreview`: its pills answer nothing, and
+  a tap, a turn or the ten seconds give the clock back. The screens that need a
+  running timer behind them are not offered, because a preview never stands
+  in front of one.
 - What is neither a gesture nor a screen is stated once and briefly: that
   only tracked time counts, that a Pomodoro counts down where an open-ended
   timer counts up, and that nothing dims or sleeps while a timer runs.
