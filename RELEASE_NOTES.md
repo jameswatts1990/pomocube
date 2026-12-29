@@ -27,6 +27,13 @@ It has not been compiled here or run on a board.
   **Recalibrate** and **Continue** were touching on the last setup step. On
   Sides, the Capture button and *Start again* each sat in a box inside the
   calibration card.
+- **The history store keeps about a tenth more.** Segments were sealed once
+  they passed 48 KB, so every one ran a few hundred bytes into a thirteenth
+  4 KB flash block and occupied it whole. They are now sealed just short of
+  twelve blocks (`HISTORY_SEGMENT_BYTES` in `CoreLogic.h`, with a host test),
+  which lifts the history the 2 MB partition holds from about 1.55 MB to about
+  1.7 MB. Segments written by earlier firmware keep their extra block until
+  they are deleted in turn. Exports from either size import as before.
 
 ## 1.1.0
 

@@ -4637,5 +4637,36 @@ int main() {
     assert(SCREEN_PREVIEW_MS == 10000);
   }
 
+  // History segments are sealed inside twelve LittleFS blocks, whatever line
+  // crosses the threshold. At 48 KB exactly every segment spilled a few
+  // hundred bytes into a thirteenth block, which the partition paid for whole.
+  {
+    const uint32_t capacity = littlefsFileCapacity(HISTORY_SEGMENT_BLOCKS,
+                                                   LITTLEFS_BLOCK_BYTES);
+    assert(capacity == 49076);
+    // The old threshold could not fit: its crossing line always overflowed.
+    assert(48u * 1024u > capacity);
+    // A sealed segment is threshold - 1 plus one line at the most.
+    for (uint32_t line : {139u, 222u, 237u, HISTORY_LINE_MAX_BYTES}) {
+      uint32_t size = 0;
+      while (size < HISTORY_SEGMENT_BYTES) size += line;
+      assert(size <= capacity);
+    }
+    // The longest note the cube can write, with the store's checksum and both
+    // line endings, stays inside the bound the threshold leaves.
+    std::string longNote(HISTORY_NOTE_MAX_CHARS, '"');
+    HistoryAmendment note;
+    note.kind = HistoryRecordKind::Note;
+    note.segBack = 65535;
+    note.offset = UINT32_MAX;
+    note.target = UINT32_MAX;
+    note.sessionId = UINT32_MAX;
+    char payload[HISTORY_AMENDMENT_PAYLOAD_MAX];
+    const size_t length = formatHistoryAmendment(note, longNote.c_str(), payload,
+                                                 sizeof(payload));
+    assert(length > HISTORY_NOTE_MAX_CHARS);
+    assert(length + 17 + 4 <= HISTORY_LINE_MAX_BYTES);
+  }
+
   return 0;
 }
