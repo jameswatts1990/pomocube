@@ -952,6 +952,61 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
   uses the Chromium it finds (or `CHROMIUM`), honours `HTTPS_PROXY` for the
   installer's CDN script, and always reaches the cube directly.
 
+### The marks' art
+
+`ESP32_S3_Pomodoro/MarkArt.h` is generated, like the font headers, and never
+edited by hand. `scripts/markart.py` draws every mark in code, renders it at
+112 px against the ink ground (eight-times supersampled, then box-filtered),
+lets each mark choose 15 colours by k-means, then cuts all of their choices
+down to one shared pool - 32 colours for the crystals, 15 for the cairns,
+merged by Ward's criterion in Lab - from which each mark takes its 16-entry
+RGB565 palette with index 0 fixed to ink. It then applies a light ordered
+dither and run-length packs each row. The pool exists because the glass's
+indexed canvas never gives a colour slot back (DESIGN.md §10). It also writes the same
+drawings as SVG to `docs/images/marks/` and a review sheet,
+`docs/images/marks/sheet.png`: each mark large, and below it the glass bitmap
+decoded from the packed runs and enlarged, so what is reviewed is what ships.
+
+```bash
+pip install numpy pillow
+python scripts/markart.py
+python scripts/verify_markart.py
+```
+
+Only whoever changes the art needs numpy and Pillow. `verify_markart.py` uses
+the standard library and runs in CI: every mark must decode to exactly
+112 x 112 with no run crossing a row, keep index 0 as ink, stay inside the fit
+circle, and carry the names `CoreLogic.h` gives the ladders; across all of
+them the palettes may use no more than `MARK_COLOUR_POOL` colours. The host tests
+decode every mark with `MarkRunReader`, the decoder the glass uses.
+
+The web's copy of the SVGs is `ESP32_S3_Pomodoro/MarkSprite.h`, also generated
+and never edited by hand. `scripts/marksprite.py` (standard library only;
+`markart.py` runs it after writing the SVGs) stacks the fifteen files into one
+SVG, names each mark's square with a `<view>`, gzips it at level 9 with no
+timestamp so the same drawings always make the same bytes, and writes the bytes
+with their FNV-1a key. About 259 KB of SVG becomes about 45 KB of flash.
+`/marks.svg?v=KEY` sends those bytes as they are with `Content-Encoding: gzip`,
+immutable, and a page shows one mark as `<img src="/marks.svg?v=KEY#halite">`.
+`verify_markart.py` inflates the header and fails unless it is exactly the
+sprite the committed SVGs make, with the right key, ids and size, so an SVG
+changed without regenerating the sprite fails CI.
+
+```bash
+python scripts/marksprite.py   # after an SVG changed without markart.py
+```
+
+### The marks ledger
+
+`/marks` on the history partition holds what trimmed segments contributed to
+the marks, the best streak, and the newest segment folded in
+(`throughSegment`). One text line, version-tagged, with an FNV-1a check;
+anything that fails it reads as no ledger. `rotateAndTrim()` writes it, through
+a temporary file and a rename, before deleting each segment, and the summary
+scan skips every segment at or below `throughSegment`, so a power cut between
+the write and the delete cannot count a segment twice. `clear()` removes it.
+No settings migration is involved.
+
 ## The on-device site and memory
 
 The cube has no PSRAM, so every byte a page needs comes out of internal SRAM,

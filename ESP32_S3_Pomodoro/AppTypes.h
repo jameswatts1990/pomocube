@@ -417,6 +417,10 @@ inline void applyReminderCadence(DeviceConfig& c,
 // that can both come from one band, because the views they move between sit
 // either side of the one on the glass - the two rim gestures each have a single
 // direction that means anything and refuse the other outright.
+// MiddleUp and MiddleDown are the same band's upright pair, offered only on the
+// Marks views, where they browse the ladder. They are not SwipeUp and SwipeDown:
+// those name the rims, and a drag up the middle of a Marks view must never be
+// read as the push that ends a session.
 enum class TouchGesture : uint8_t {
   None,
   Tap,
@@ -425,6 +429,8 @@ enum class TouchGesture : uint8_t {
   SwipeUp,
   SwipeLeft,
   SwipeRight,
+  MiddleUp,
+  MiddleDown,
   DoubleTap
 };
 

@@ -47,10 +47,14 @@ class BoardHardware {
   // One call for all three bands: they are armed by the same screens today, and
   // passing them together is what stops a future divergence from being a silent
   // one - a setter left uncalled would simply never fire its gesture.
-  void setSwipeArmed(bool fromTop, bool fromBottom, bool sideways) {
+  // `upright` adds the middle band's second axis, for the Marks views; it
+  // means nothing unless `sideways` arms the band itself.
+  void setSwipeArmed(bool fromTop, bool fromBottom, bool sideways,
+                     bool upright) {
     swipeTopArmed_ = fromTop;
     swipeBottomArmed_ = fromBottom;
     swipeSideArmed_ = sideways;
+    swipeUprightArmed_ = sideways && upright;
   }
   // Whether the picture follows a finger on an armed band. On, the driver
   // recognises a swipe at the lift rather than mid-drag (swipeCommitsAtLift()),
@@ -211,6 +215,7 @@ class BoardHardware {
   bool swipeTopArmed_ = false;
   bool swipeBottomArmed_ = false;
   bool swipeSideArmed_ = false;
+  bool swipeUprightArmed_ = false;
   // The first tap of a possible double, held until DOUBLE_TAP_MS passes or a
   // second press lands near it.
   bool doubleTapArmed_ = false;

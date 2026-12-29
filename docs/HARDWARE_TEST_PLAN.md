@@ -1233,7 +1233,7 @@ Wi-Fi check on step 2, which says how to come back.
 *Do.* In **Settings → Appearance** choose **12-hour**, **Month first** and
 **Sunday**, and save. Look at the standby clock between 12:00 and 12:59 in the
 afternoon if you can (the widest time), and again after one o'clock; drag the
-standby face sideways to the face view; leave a timer with no end untouched
+standby face sideways to the face view and on to both marks views; leave a timer with no end untouched
 until "Still on?" asks; on a cube whose storage has trimmed, open the menu's
 storage entry. Then open the dashboard, History (weekly) and Help.
 
@@ -1291,6 +1291,74 @@ segments appear clockwise from the top in under a fifth of a second.
 *If not.* Note which slide stuttered, tore or left marks behind, the frame time
 it printed, and whether a short drag ever went through or a long one ever
 fell back.
+### 4.5e The four views and the marks
+
+*Do.* On a running Pomodoro, drag left across the middle three times, then once
+more; drag right the other way round; double tap from the face, then from a
+marks view. On each marks view drag up and down from the middle several times,
+including past both ends, and then swipe down from the top rim and up from the
+bottom rim. Repeat the sideways drags on standby, and tap a marks view there.
+On a cube with marks earned but never viewed, restart it before opening a marks
+view; then open one, restart again, and look at the dots. Browse a ladder with
+the glass dimming towards its timeout, and with a reminder due.
+
+*Expect.* The timer, the face, the hour marks and the Pomodoro marks in that
+order, coming back round to the timer; the filled dot follows, and the dots do
+not move between views. A double tap goes timer to face, and from a marks view
+straight to the timer. An upright drag in the middle moves one mark and never
+turns the view, and a drag past either end does nothing; the rim swipes still
+open the clock and raise *End this session?*. On standby a tap on a marks view
+brings the clock back. The art is clean against the ink - no speckle in the
+dark corners, no colour cast across the rest of the glass after many marks have
+been browsed (the colour table, DESIGN.md §10) - and the next mark is a dim
+shape with a line of what is left. A mark not yet seen lights its dot in
+apricot on every view, survives the first restart, goes out once its view is
+opened and stays out after the second. The ring keeps moving on a marks view.
+
+*If not.* Note the view, the gesture, what happened instead, and whether a
+drag up or down was ever taken as a rim swipe or as a view change.
+
+### 4.5f The earned-mark line
+
+*Do.* With history close below a mark (9 h 55 min tracked, or 24 completed
+Pomodoros - a test history or a short Pomodoro length gets there), finish a
+Pomodoro that crosses it; then end a counting timer
+that crosses an hour mark, in both appearances and in both text sizes. Press
+Keep on a Pomodoro complete that is a minute short of an hour mark. Separately,
+restart the cube and finish a timer that crosses a mark before standby has
+ever been shown.
+
+*Expect.* *New mark* under the pills on Pomodoro complete, in apricot, and
+under *or tap to go again* on Saved - apricot on ink, the text colour on paper;
+under larger text, in the larger face in place of that line. A record that
+crosses both ladders reads *New marks* (*New mark* on Pomodoro complete under
+larger text). The Keep adds the line when it crosses. The dot lights as the
+line appears. After a restart with no scan yet, no false line - a cube with
+earned marks must never announce them again as new.
+
+*If not.* Note the screen, the appearance, the text size and the counts in
+`summary.json` before and after.
+
+### 4.5g The marks on the web
+
+*Do.* On a cube with marks on both ladders, open Today and History in a
+desktop browser and on a phone, in both appearances; reload each twice with the
+browser's network panel open. Exclude, from History, a timer that a mark
+depended on, and reload. Open `/marks.svg?v=` with the key from a page's
+source, signed out.
+
+*Expect.* On History, both ladders: earned marks in colour with their dates,
+the next dimmed with the distance left, later marks fainter with their names
+and thresholds, counts from 1,000 written with a comma - the same marks and the
+same next mark the glass shows. On Today, the two next
+marks in rings, and the ring's share matching the distance. The sprite is
+fetched once, gzipped (about 45 KB on the wire), and served from the cache on
+every later load with no request to the cube; signed out it still loads. After
+the exclusion, that mark is back as the next on both pages and on the glass.
+Pages load in about the time they did before the marks; note the time if not.
+
+*If not.* Note the page, the browser, what was drawn, the response headers for
+`/marks.svg`, and whether the cube's serial log shows a restart.
 
 ### 4.5a The menu over a moving cube, and reminder length
 

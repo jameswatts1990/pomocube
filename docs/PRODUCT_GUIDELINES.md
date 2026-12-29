@@ -61,7 +61,7 @@ different things.
 - **A long press is 700 ms of stillness**, measured by the firmware rather than
   left to the touch controller's unconfigured default.
 - **A double tap** is two taps within 260 ms and a fingertip of each other. It
-  is armed only where it means something - the face view, below - because it
+  is armed only where it means something - the four views, below - because it
   holds a single tap back by that window.
 - **A press is acknowledged on contact.** The pill under the finger is redrawn
   in its opposite register at once: the cube has no sound or vibration, so this
@@ -268,6 +268,8 @@ no target to fill towards, and a filling ring reads as one nearing completion.
   "Pomodoro" eyebrow, filled for the Pomodoros done.
 - Show “Pomodoro complete.”
 - Offer Start break and +5 minutes.
+- If the Pomodoro just written crossed a mark, say so in one line beneath the
+  buttons. See Marks.
 - Start break uses that activity's configured break duration.
 - +5 minutes runs five more minutes on the same activity instead of taking the
   break, and returns to this prompt when they are up. It may be taken any
@@ -611,22 +613,30 @@ held at rest.
 
 ## The Face View
 
-A running timer has two views, and so does clock standby. A sideways drag
-anywhere across the middle of the glass turns between them.
+A running timer has four views, and so does clock standby: the timer or the
+clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways
+drag anywhere across the middle of the glass steps between them.
 
-It is offered from four screens: the three running timers, and standby. The two
-rim gestures stay on the timers alone — standby has no session to end, and the
-downward pull exists to reveal the standby face over a running timer, so
-offering it here would reveal standby over standby. That is the first time the
-three bands have been armed separately, and it is why `setSwipeArmed()` takes
-them as three arguments rather than one.
+They are offered from four screens: the three running timers, and standby. The
+two rim gestures stay on the timers alone — standby has no session to end, and
+the downward pull exists to reveal the standby face over a running timer, so
+offering it here would reveal standby over standby. That is why the bands are
+armed separately, and why `setSwipeArmed()` takes them as separate arguments.
 
-- **A double tap does it too**, and is the more dependable route: a drag across
-  a 32 mm glass has little room to be recognised in. On these four screens a
-  single tap therefore waits 260 ms after the lift in case a second follows.
-- **Either direction does it.** There are two views and no third, so a side is
-  not a destination, and a rule about which way round they sit is one the screen
-  cannot show.
+- **The views sit in a line and wrap.** A drag leftwards steps forward, as a
+  page turns; rightwards steps back. Past the last view the next drag comes
+  home, so no drag is ever refused and an owner who only ever swipes one way
+  still reaches every view.
+- **Four dots at the foot of the glass** say which view is showing, on every
+  view of these four screens: the current one filled, the rest in the ring's
+  track colour. On a timer they sit inside the ring, below the face's elapsed
+  line; standby's sit nearer the rim, below its storage mark. A ladder holding a
+  mark the owner has not yet seen lights its dot (see Marks).
+- **A double tap** opens the face from the timer, and from any other view goes
+  straight back to the timer or the clock — the way home, rather than a count of
+  steps. It is the more dependable gesture: a drag across a 32 mm glass has
+  little room to be recognised in. On these four screens a single tap therefore
+  waits 260 ms after the lift in case a second follows.
 - The face view keeps what the timer view keeps and in the same places: the ring
   around the edge, still filling, and the activity name on the row the timer
   view already puts it on — so the drag holds the name still and changes only
@@ -642,9 +652,19 @@ them as three arguments rather than one.
   ground's luminance, so a glow there would be a smudge, but a rim is a fill,
   which is what an accent may be on paper. Work is narrowed and level; a break
   lowers the lids and opens the mouth into a curve.
-- In light the timer and its face are on different grounds, so the drag moves
-  the whole screen; in dark it holds the ring and the name still and moves only
-  what is inside the ring.
+- **Every step slides with the finger**, as every swipe does: the view leaving
+  and the view arriving drawn side by side at the finger's offset, settling on
+  whichever side of halfway it is let go. Which view arrives is chosen by the
+  direction, and chosen again if the finger turns back across its start. A
+  flick or a double tap slides from nothing. In light the timer and its face
+  are on different grounds, so the drag moves the whole screen; in dark,
+  between the timer and the face, it holds the ring and the name still and
+  moves only what is inside the ring. A Marks view draws no name and fills the
+  band the name would be held in, so a slide to or from one moves the whole
+  screen in both appearances.
+- **An upright drag on a Marks view does not slide.** It browses the ladder in
+  place (see Marks), so the picture follows only a drag whose larger travel is
+  sideways (`swipeFollowed()`).
 - **It blinks rarely and it is never on a beat.** No two blinks fall closer than
   25 seconds, and the gap above that floor varies — roughly 28 to 42 seconds in
   practice. A face on a desk that blinks every few seconds reads as agitated,
@@ -655,8 +675,8 @@ them as three arguments rather than one.
   move with them, so the movement stays about the eyes rather than the head.
 - **The view belongs to the screen, not to the cube.** Any departure at all — a
   pause, a completion, the menu, the end of the session, standby dimming — hands
-  the glass back to the digits. A completed Pomodoro draws pills, and a face must
-  never be left standing over them.
+  the glass back to the digits. A completed Pomodoro draws pills, and a face or
+  a mark must never be left standing over them.
 - The choice is not remembered across timers. Whether it should be, and whether
   per activity, is open.
 
@@ -679,9 +699,9 @@ longest in front of the owner, so it is the screen the face is most for.
   far and returns to centre less often than a timing face does. The eyes are
   round rather than capsules. It is one character in three postures, not three
   characters.
-- **A tap anywhere hands the clock back**, because this is the one standby view
-  that draws no control: the Start Session button is on the clock face and there
-  is nothing here to press or to miss. That is also what keeps the button one
+- **A tap anywhere hands the clock back**, on the face and on both Marks views,
+  because they draw no control: the Start Session button is on the clock face
+  and there is nothing here to press or to miss. That is also what keeps the button one
   tap from wherever standby has been left, rather than behind a drag the owner
   has to remember the direction of.
 
@@ -1437,7 +1457,7 @@ Provide pages for:
 ## Help
 
 The running faces teach the two swipes for a few seconds at a time until each
-has been used once, and say nothing of the face view; the long press is the one
+has been used once, and say nothing of the other views; the long press is the one
 instruction they carry for good. The help page is where all of them are taught
 in full, and it is the one page
 on the site whose subject is the device rather than the data.
@@ -1476,7 +1496,8 @@ on the site whose subject is the device rather than the data.
   in front of one.
 - What is neither a gesture nor a screen is stated once and briefly: that
   only tracked time counts, that a Pomodoro counts down where an open-ended
-  timer counts up, and that nothing dims or sleeps while a timer runs.
+  timer counts up, that nothing dims or sleeps while a timer runs, and what the
+  marks are - the two ladders, read from the firmware's own tables.
 - A new gesture, screen, side, or reminder is not complete until this page draws
   it.
 
@@ -1484,6 +1505,120 @@ A side's work and break minutes are read only by the Pomodoro countdown. With
 the countdown switched off they are not shown, because a field nothing consults
 is worse than no field; the stored values survive and return unchanged when it
 is switched back on.
+
+## Marks
+
+Marks are milestones the owner earns and keeps, drawn as pictures on the glass
+and in the web app. There are two ladders, and nothing else earns a mark:
+
+| Ladder | Marks | Earned at |
+| --- | --- | --- |
+| Hours of tracked work - crystals of the cubic system | Halite, Fluorite, Galena, Pyrite, Spinel, Garnet, Diamond, Gold | 10, 25, 50, 100, 250, 500, 1,000 and 2,500 hours |
+| Completed Pomodoros - a cairn that gains a stone at each step | Cairn of three to Cairn of nine | 10, 50, 100, 250, 500, 1,000 and 2,500 Pomodoros |
+
+- **Hours count tracked work only**, by the rule the standby figures use:
+  breaks, pauses, waiting at a prompt and overtime nobody filed never count;
+  overtime counts once Keep files it.
+- **A Pomodoro is a completed work countdown in Pomodoro mode**, as the
+  dashboard tallies it. A Pomodoro stopped early, an extension, an open-ended
+  timer and a break are not Pomodoros.
+- **A mark is a reading of the record, not a trophy kept apart from it.** The
+  totals come out of the same amended pass as every other figure, so a timer
+  the owner excludes is in none of them and can take back a mark it alone
+  carried. Time that was not tracked is not counted, even after it has been
+  marked.
+- **Each mark is dated** by the record that crossed its line. A mark crossed by
+  a record written before the clock was set is earned with no date, and says
+  so rather than inventing one.
+- **Trimmed history is carried forward.** When the store deletes its oldest
+  segment to make room, what that segment contributed to the totals, and the
+  date of any mark it crossed, is written to a small ledger first (`/marks`,
+  beside the export mark), so a full store does not forget a mark. A cube that
+  had already trimmed before the ledger existed counts from its oldest record,
+  and says so (`partial`). Deleting history deletes the ledger with it: the
+  marks start again, as the streak and the totals do.
+- **Streaks are encouraged and stay forgiving.** The standby row is unchanged.
+  The best streak the cube has seen is kept - the longest run in the 400-day
+  streak window, or the longest the cube has remembered, whichever is longer -
+  and written only when a run beats it. Streaks earn no mark.
+- `summary.json` carries the lifetime totals, the best streak, and each
+  ladder's earned marks with their dates and the distance to the next.
+
+### On the glass
+
+Each ladder has a view of its own on every screen that offers the face: the
+three running timers and standby, third and fourth in the line of views (see
+The Face View).
+
+- **One mark at a time, opening on the latest.** Below the art, its name, and
+  the day it was earned - or "Date unknown" for a mark crossed before the clock
+  was set. A ladder with nothing earned opens on its first mark.
+- **An upright drag browses**, starting between the two rim bands: up for older
+  marks, down for newer ones. One more drag down from the latest shows the next
+  mark to earn as a dim silhouette, its name muted, with the distance to go -
+  whole hours rounded up, minutes in the last hour, or Pomodoros. A drag past
+  either end does nothing. Drags that start in the top or bottom band keep their
+  rim meaning on a timer, so the glance and the end-session question are as far
+  away as ever. The upright axis is armed only on the Marks views; everywhere
+  else an upright drag across the middle does nothing, as it always has.
+- **A track beside the art** has one dot per entry, newest at the top as the
+  ladder climbs: the entry showing filled, the marks earned muted, the next mark
+  a ring. One entry draws no track.
+- **The ring keeps filling** around the Marks views on a timer, as it does
+  around the face; standby has none. The views are ink in both appearances, like
+  the face, because the art is lit on dark.
+- **A new mark lights its ladder's dot**, in apricot, on every view of the
+  four screens, until that ladder's view is opened. The count seen is kept in
+  NVS, so a restart does not light it again; a mark taken back and earned again
+  lights it again. A cube that holds marks when it first learns of them lights
+  both dots once. Beyond that dot, one line: nothing on the glass
+  congratulates.
+- **The finished screen notes a mark.** When the record written as a timer
+  finishes crosses a mark, Pomodoro complete and Saved carry one line, "New
+  mark", or "New marks" when it crossed two. It does not name the mark: no row
+  there is wide enough, and the Marks views show which. Larger text keeps the
+  singular on Pomodoro complete. A Keep filed from Pomodoro complete is tracked
+  work, so it can add the line too. The count is added as the record is
+  written, by the rule the scan uses (`tallyMarkRecord()` in CoreLogic.h), and
+  only once the marks have been read from the store since boot, so a cube that
+  has not yet scanned never announces marks earned long ago. A record the store
+  failed to write earns nothing. Other endings - switching, an idle guard's
+  close - write their records without a finished screen and are shown only by
+  the dot.
+- **The marks are rebuilt after every record written**, on the next way into a
+  screen that can show them, so a mark earned mid-session reaches the glass at
+  the next timer rather than at the next standby.
+- **No instruction line.** The track says there is more above or below, the
+  dots say there are other views, and `/help` says how to reach both.
+
+### On the web
+
+- **History carries the shelf**: both ladders in full, after the charts, on an
+  ink card. An earned mark is drawn in colour with its threshold and the day it
+  was crossed ("Date unknown" where the record had no clock). The next mark is
+  the same drawing dimmed, with what is left - "136 hours to go", "13 Pomodoros
+  to go", the noun the glass has no room for. The marks after it are shown too,
+  dimmed further, with their names and thresholds: the glass stops at the next
+  mark because it shows one at a time, and the shelf is where the whole climb is
+  seen. Each ladder's heading carries its total. A partial total says so
+  beneath the shelf.
+- **The web groups thousands** - "1,000 hours", "2,500 Pomodoros", "1,364
+  hours to go" - in the shelf, on Today and in the help page's answer. The glass
+  writes "1500" bare, because its rows cannot spare the width.
+- **Today carries the next mark on each ladder**, in the ring the day's targets
+  use, filling across the step being climbed rather than the whole ladder
+  (`markProgressPermille()`), so it is never a sliver on the way to 2,500 hours.
+  A complete ladder shows its last mark in colour, full. A link leads to the
+  shelf.
+- **Both read the summary pass the glass reads**, with amendments applied, on
+  each load - one more pass over the store for each page, which is fetched when
+  a timer starts or stops and never on a schedule.
+- **The art is one sprite**, the SVGs `scripts/markart.py` writes, gzipped into
+  flash and served as stored from `/marks.svg`, versioned by its own hash and
+  cached for good. Each mark is an `<img>` of one named view of it, so a page
+  downloads the art once however many marks it shows. Unauthenticated, like the
+  stylesheet: it is fixed art and carries nothing of the owner's.
+- The help page's *What are marks?* points to both.
 
 ## Diagnostics
 

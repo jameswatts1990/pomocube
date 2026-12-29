@@ -827,7 +827,9 @@ wording, *2h 15m today*, in place of the streak. **Start session** becomes
 The rows the two figures keep are unchanged; the caution mark below moved from
 204 to 212 to clear a control 28 px deep, which also brings it nearer to a true
 mirror of the status dot - 92 px below the centre against the dot's 94 above -
-and stops the glance chip painting over the top third of it.
+and stops the glance chip painting over the top third of it. The four view dots
+(see Marks) sit below it at 226, which is why standby's dots are not on the
+timers' row.
 
 The rim is the day's targets, not decoration. Between `T_DAY_RIM_INNER` (114)
 and `T_DAY_RIM_OUTER` (118) - outside the text area, which ends at 112, and
@@ -1445,6 +1447,133 @@ own name in bold, the time it takes in the eyebrow, and nothing the owner does
 not need to finish. A figure is an illustration, so its caption says where the
 real screen may differ.
 
+## Marks
+
+The art for the marks is drawn by `scripts/markart.py` - in code, as scenes of
+filled shapes - and nowhere else. One scene becomes both the web's SVG and the
+glass's bitmap, so the two surfaces show one drawing rather than two drawings
+of the same idea.
+
+- **Why crystals and cairns.** The cube is the product's one object, and the
+  minerals on the hour ladder are the ones that grow as cubes or in the same
+  crystal system - halite and pyrite as cubes, galena as cubes with cut
+  corners, spinel, diamond and gold as octahedra, garnet as the rhombic
+  dodecahedron. Pomodoros are a cairn: the walker's mark that each passer adds
+  a stone to. Stone n is the same stone in every cairn, so each mark is the
+  last with one stone laid on top. Nothing is a jewel for its own sake.
+- **One light.** Every mark is lit from the upper left and in front, the
+  direction the face's glow already implies. Crystals are true polyhedra -
+  projected, back-face culled, shaded per facet - with a gradient across each
+  facet towards the light, a fine light edge on every visible edge, and a
+  single glint. Glassy minerals show their far faces faintly through the near
+  ones; metals keep their colour into the highlight. Stones are domed slabs
+  seen from a little above: a lit upper surface, a flank falling into shadow,
+  a contact shadow where the next stone presses, a small sheen.
+- **Art colour is illustration, not interface.** The minerals and stones carry
+  their own material colours, kept near the palette (pyrite and gold from
+  apricot, fluorite from lilac, spinel and garnet from coral) so no mark looks
+  like a fifth side. Art never carries text, and never carries meaning by colour
+  alone: the name is always beside it. `check_theme.py` does not police the art.
+- **Two stone families.** The cairns alternate cool slate and warm sandstone
+  under a chalk cap. At 112 px it is the alternation that separates one stone
+  from the next, and 16 colours can shade two families well where nine
+  unrelated stone colours would band every one of them.
+- **On the glass**, a mark is 112 px square on ink, anti-aliased against ink and
+  cut to 16 colours with a light ordered dither - regular, so it reads as
+  texture rather than the crawl error diffusion leaves at this size. The view
+  is ink in both appearances, like the face, because the art is lit on dark.
+- **The next mark is the same art dimmed** into four tones of the ground, each
+  colour taking the tone its lightness falls in (`markSilhouetteColour()`), so a
+  mark not yet earned costs no second image and the silhouette reads as form
+  rather than material.
+- **One pool of colours for every mark.** The glass draws through an indexed
+  canvas that never gives a colour slot back (§10), so fifteen marks choosing
+  their own sixteen would spend almost the whole table. The marks choose from a
+  pool instead - 32 colours for the crystals and 15 for the cairns, merged by
+  Ward's criterion in Lab so a lone saturated colour survives rather than being
+  averaged into grey - and the silhouettes spend four more. `verify_markart.py`
+  fails if the pool grows past `MARK_COLOUR_POOL`, and a host test holds the
+  silhouettes to their four tones.
+- **Inside the circle.** Every mark is fitted inside radius 45 of its 100-unit
+  box, so it can sit in a round tile on the web or on the glass without touching
+  the edge; `verify_markart.py` checks the packed bitmaps against it.
+
+### The shelf on the web
+
+The marks on the web are the same drawings, from the same scenes, at whatever
+size the page wants, so nothing on the web is a second rendering of the glass's
+bitmaps.
+
+- **On ink.** The shelf is an ink card in both appearances, for the reason the
+  charts are (§4b): the art is lit on dark. On Today, where the cards are
+  paper, each mark sits on a small ink disc of its own.
+- **Places, not slots.** Each ladder is a row of places that wraps: a ladder to
+  a row on a desktop, three to a row on a phone. Under each, the name in the
+  body weight, then the threshold and the day in muted extra-small type.
+- **The next mark is dimmed, not hidden**, as the glass dims it: a CSS filter
+  on the same image (greyscale, darker, flatter), so it costs no second
+  drawing. Its name is muted. Later marks are the same again at half opacity,
+  with their names and thresholds, so the next stands out from the climb beyond
+  it by strength alone, and its distance line is the only extra word.
+- **Thousands are grouped on the web** (*1,000 hours*), where there is room;
+  the glass's rows are measured for *1500* and stay bare
+  (`groupThousands()` in CoreLogic.h).
+- **The ring on Today is in the text colour.** It is the day's-target ring,
+  because it is progress towards a target, but an accent there would read as a
+  fifth side, and apricot is side 1's default. The art's own colour is the only
+  colour in it.
+- **No congratulation.** A new mark appears on the shelf in colour with its
+  date, and that is all.
+
+### The views around the face
+
+Every screen that offers the face offers four views in a line: the timer or the
+clock, the face, the hour marks, the Pomodoro marks. Four dots at the foot of
+the glass say which is up - the current one filled in the ground's text colour
+at 3 px, the others 2 px in the ring's track colour, 10 px apart. They sit at
+212 on a timer, inside the ring and below the face's elapsed line, and at 226 on
+standby, below the storage mark, so swiping never moves them. A ladder with a
+mark not yet seen lights its dot in apricot at the larger size. Apricot carries
+no text there and needs no contrast of its own on ink; on standby's paper ground
+it would be a smudge, so there it is ringed in the text colour as well.
+
+A Marks view is ink in both appearances, with the ring filling round it on a
+timer as it does round the face:
+
+- **The art** at 112 px, its box from row 28, so its drawn circle sits high and
+  clear of the ring.
+- **Its name** at 142 in the body face - *Cairn of seven* is the widest at
+  153 px - in the text colour, or muted for the next mark.
+- **One line** at 166 in the meta face: the date earned in the owner's date
+  order with its year, or for the next mark the distance to go. Larger text takes
+  the short forms - the date without its year, *h left* for *hours to go* -
+  because *1500 h to go* is 4 px wider than the row.
+- **A track** of one dot per entry, a column at x 196 centred on the art, 7 px
+  apart, newest at the top as the ladder climbs: the entry showing filled, the
+  rest muted, the next mark a ring.
+- **No eyebrow.** Inside the ring the row above the art holds 98 px, and
+  POMODOROS in tracked capitals needs 134. The art, and the dot's place in the
+  row of four, say which ladder this is. The Pomodoro distance is a bare count,
+  *19 to go*, for the same want of room.
+
+When the record a finished timer writes crosses a mark, the screen it finishes
+on says so in one line - *New mark*, or *New marks* for two - and goes no
+further. It names nothing: *New mark: Cairn of seven* needs 199 px and the
+widest row free there holds 141.
+
+- **Pomodoro complete** puts it at 180 in the meta face, below the pills that
+  end at 174, in apricot - the colour of the dot that has just lit. The row
+  holds 120 px, or 110 under larger text, which is *New mark* exactly; so larger
+  text keeps the singular.
+- **Saved** puts it at 182, under *or tap to go again*; larger text gives that
+  line up, and the mark takes its row at 174 in the 12 pt face, under that line. Saved's ground
+  is the calm one, paper in the light appearance, where an accent may not carry
+  text, so there the line is in the text colour; on ink it is apricot.
+
+`check_layout.py` measures the name and both forms of the line against every
+mark's name and the widest date and distance each ladder can show; static
+assertions in `Theme.h` hold the dots, the track and the art's circle inside
+the ring.
 The installer follows the same rule for the two screens it does not own: the
 browser's list of serial ports and the ESP Web Tools dialog. Neither can be
 captured - the port list is the browser's own window, and the dialog only

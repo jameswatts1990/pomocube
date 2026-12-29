@@ -29,9 +29,19 @@ constexpr float ACCEL_ALPHA = 0.25f;
 
 // The band the finger started in names the gesture: down from the top, up from
 // the bottom, and either way across the middle - which is the one band whose
-// direction has to be read, from the origin the classifier approved.
-TouchGesture swipeGestureFor(SwipeEdge edge, uint16_t originX, uint16_t x) {
+// direction has to be read, from the origin the classifier approved. On the
+// Marks views the middle also reads upright, and middleDragUpright() is the
+// same test the classifier judged the drag by, so the two cannot disagree on
+// which axis it was.
+TouchGesture swipeGestureFor(SwipeEdge edge, bool uprightArmed,
+                             uint16_t originX, uint16_t originY, uint16_t x,
+                             uint16_t y) {
   if (edge == SwipeEdge::Middle) {
+    if (middleDragUpright(uprightArmed, static_cast<int16_t>(originX),
+                          static_cast<int16_t>(originY),
+                          static_cast<int16_t>(x), static_cast<int16_t>(y))) {
+      return y < originY ? TouchGesture::MiddleUp : TouchGesture::MiddleDown;
+    }
     return swipeWentRight(static_cast<int16_t>(originX),
                           static_cast<int16_t>(x))
                ? TouchGesture::SwipeRight
@@ -406,8 +416,14 @@ void BoardHardware::finishContact(uint32_t now) {
     // Followed, a slow drag has to cross the whole fingertip, because every
     // report between was read and the last point is the true one; a flick
     // keeps the half-travel rule either way (swipeCommitsAtLift()).
+    // An upright drag on a Marks view was never followed (swipeFollowed()),
+    // so it is judged at the lift the way every unfollowed drag is.
     const SwipeState lift =
-        swipeFollow_
+        swipeFollowed(swipeFollow_, swipeUprightArmed_,
+                      static_cast<int16_t>(contactOriginX_),
+                      static_cast<int16_t>(contactOriginY_),
+                      static_cast<int16_t>(contactLastX_),
+                      static_cast<int16_t>(contactLastY_))
             ? swipeCommitsAtLift(contactEdge_,
                                  static_cast<int16_t>(contactOriginX_),
                                  static_cast<int16_t>(contactOriginY_),
@@ -418,12 +434,14 @@ void BoardHardware::finishContact(uint32_t now) {
                                   static_cast<int16_t>(contactOriginX_),
                                   static_cast<int16_t>(contactOriginY_),
                                   static_cast<int16_t>(contactLastX_),
-                                  static_cast<int16_t>(contactLastY_));
+                                  static_cast<int16_t>(contactLastY_),
+                                  swipeUprightArmed_);
     if (swipeEdgeArmed(contactEdge_) && rotation_ == contactRotation_ &&
         lift == SwipeState::Recognised) {
       if (wasSecond) flushHeldTap();
-      queueGesture(swipeGestureFor(contactEdge_, contactOriginX_,
-                                   contactLastX_),
+      queueGesture(swipeGestureFor(contactEdge_, swipeUprightArmed_,
+                                   contactOriginX_, contactOriginY_,
+                                   contactLastX_, contactLastY_),
                    contactLastX_, contactLastY_, contactStartedAt_);
       return;
     }
@@ -657,7 +675,10 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
   // so "press, then pull" is the gesture as surely as one smooth flick.
   // Followed, the drag is only watched for giving up: the lift decides.
   const SwipeState swipe =
-      swipeFollow_
+      swipeFollowed(swipeFollow_, swipeUprightArmed_,
+                    static_cast<int16_t>(contactOriginX_),
+                    static_cast<int16_t>(contactOriginY_),
+                    static_cast<int16_t>(x), static_cast<int16_t>(y))
           ? classifySwipeFollowing(contactEdge_,
                                    static_cast<int16_t>(contactOriginX_),
                                    static_cast<int16_t>(contactOriginY_),
@@ -666,7 +687,7 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
           : classifySwipe(contactEdge_, static_cast<int16_t>(contactOriginX_),
                           static_cast<int16_t>(contactOriginY_),
                           static_cast<int16_t>(x), static_cast<int16_t>(y),
-                          now - contactMovedAt_);
+                          now - contactMovedAt_, swipeUprightArmed_);
   switch (swipe) {
     case SwipeState::Recognised:
       contact_ = Contact::Spent;
@@ -674,8 +695,9 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
         secondContact_ = false;
         flushHeldTap();
       }
-      queueGesture(swipeGestureFor(contactEdge_, contactOriginX_, x), x, y,
-                   contactStartedAt_);
+      queueGesture(swipeGestureFor(contactEdge_, swipeUprightArmed_,
+                                   contactOriginX_, contactOriginY_, x, y),
+                   x, y, contactStartedAt_);
       break;
     case SwipeState::Abandoned:
       cancelContact();
@@ -689,6 +711,15 @@ DragSample BoardHardware::drag() const {
   DragSample sample;
   if (contact_ != Contact::Pending || !contactMoved_ ||
       !swipeEdgeArmed(contactEdge_) || rotation_ != contactRotation_) {
+    return sample;
+  }
+  // An upright drag on a Marks view browses in place; there is nothing for a
+  // slide to follow (swipeFollowed()).
+  if (!swipeFollowed(true, swipeUprightArmed_,
+                     static_cast<int16_t>(contactOriginX_),
+                     static_cast<int16_t>(contactOriginY_),
+                     static_cast<int16_t>(contactLastX_),
+                     static_cast<int16_t>(contactLastY_))) {
     return sample;
   }
   sample.active = true;

@@ -63,6 +63,10 @@ jobs:
             python scripts/verify_gfxfont.py "$header" "" | tee /tmp/font.log
             grep -q "^  OK:" /tmp/font.log
           done
+      # A mark's art is drawn by drawIndexedBitmap() from packed runs; a run
+      # that crosses a row shears the image and nothing complains.
+      - name: Check the generated mark art
+        run: python scripts/verify_markart.py
       # The core flashes the sketch's partitions.csv but checks the image
       # against the Partition Scheme menu's limit, and never compares the two.
       # A table and a limit that drift apart either refuse firmware that fits

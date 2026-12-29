@@ -14,6 +14,7 @@
 #include "FontNunitoBold12pt.h"
 #include "FontNunitoBold18pt.h"
 #include "FontNunitoBold24pt.h"
+#include "MarkArt.h"
 #include <math.h>
 
 namespace {
@@ -385,6 +386,7 @@ void AppController::begin(ConfigStore& config, HistoryStore& history,
   history_ = &history;
   hardware_ = &hardware;
   connectivity_ = &connectivity;
+  marksSeen_ = history_->marksSeen();
   bootStartedAt_ = lastLoopAt_ = lastInteractionAt_ = millis();
   // The only push left outside updatePower(), and only because nothing has
   // derived a level yet: the first loop pass has not run. Every other site that
@@ -518,11 +520,12 @@ void AppController::enterState(DeviceState state) {
   }
   state_ = state;
   lastStateChangeAt_ = lastLoopAt_;
-  // The face belongs to the timer that was running, not to the cube. Every way
+  // The views belong to the timer that was running, not to the cube. Every way
   // out of a running timer - a pause, a completion, the menu, the end of the
   // session - arrives here, so clearing it once here is what guarantees a face
-  // can never be left standing over a screen that has grown pills under it.
-  faceView_ = false;
+  // or a mark can never be left standing over a screen that has grown pills
+  // under it.
+  view_ = GlassView::Main;
   redraw_ = true;
   lastRenderedSecond_ = UINT32_MAX;
   if (connectivity_) connectivity_->setDeviceState(stateName());
@@ -538,11 +541,18 @@ void AppController::enterState(DeviceState state) {
   // began would be missing from them. The scan costs no tracked time, because
   // updateSession() credits the whole of `delta` however long the pass took.
   //
+  // The marks ride on the same scan, and go stale the moment a record is
+  // written. A focus session can run timer after timer without passing through
+  // standby, so a screen that offers the Marks views rebuilds them on the way in
+  // when a write has happened since - one scan per finished timer, at a
+  // transition, which is the cost the glance already pays on every pull.
+  //
   // The menu gathers them too, for its Today entry: opened over a running
   // session it would otherwise quote the day as it stood when that session
   // began.
   if (state == DeviceState::ClockStandby ||
-      state == DeviceState::TimerGlance || state == DeviceState::DeviceMenu) {
+      state == DeviceState::TimerGlance || state == DeviceState::DeviceMenu ||
+      (marksStale_ && viewsAvailable())) {
     refreshStandbyStats();
   }
   // A screen that is waiting to be answered restarts the dim clock, which
@@ -584,7 +594,27 @@ void AppController::refreshStandbyStats() {
   const HistoryStore::FocusSummary summary =
       history_->focusSummary(connectivity_->epochNow());
   const uint32_t scanUs = micros() - scanStartedUs;
+  // A longer run than the ledger holds is kept now, while the window still
+  // shows it: the window is 400 days and the cube may outlive it.
+  if (summary.valid) history_->rememberBestStreak(summary.bestStreakDays);
   standbyStatsValid_ = summary.valid;
+  // The marks do not wait for the clock: focusSummary() tallies them on an
+  // unset clock too, and a mark crossed before the clock was set is earned with
+  // no date rather than not earned.
+  marks_ = summary.marks;
+  marksStale_ = false;
+  marksLoaded_ = true;
+  // A mark taken back - an amendment, or history deleted - lowers the count
+  // seen with it, so earning it again lights the dot again.
+  const HistoryStore::MarksSeen before = marksSeen_;
+  marksSeen_.hours = markSeenAfterRefresh(
+      hourMarksEarned(marks_.workSeconds), marksSeen_.hours);
+  marksSeen_.pomodoros = markSeenAfterRefresh(
+      pomodoroMarksEarned(marks_.pomodoros), marksSeen_.pomodoros);
+  if (before.hours != marksSeen_.hours ||
+      before.pomodoros != marksSeen_.pomodoros) {
+    history_->saveMarksSeen(marksSeen_);
+  }
   standbyTodaySeconds_ = summary.todaySeconds;
   for (uint8_t i = 0; i < 4; ++i) {
     standbySideSeconds_[i] = summary.sides.today[i];
@@ -708,13 +738,13 @@ bool AppController::swipeGesturesAvailable() const {
          state_ == DeviceState::ManualPaused;
 }
 
-// The sideways drag reaches a second view, and standby has one too: a clock
-// face with nothing running behind it is the emptiest screen the cube draws and
+// The sideways drag reaches the other three views, and standby has them too: a
+// clock face with nothing running behind it is the emptiest screen the cube draws and
 // the one that spends the longest in front of the owner. The two rim gestures
 // stay off it - there is no session to end, and the glance exists to reveal this
 // very face over a running timer, so offering it here would reveal standby over
 // standby.
-bool AppController::faceViewAvailable() const {
+bool AppController::viewsAvailable() const {
   return state_ == DeviceState::ActivePomodoro ||
          state_ == DeviceState::ActiveOpenEndedTimer ||
          state_ == DeviceState::ActiveBreak ||
@@ -1016,9 +1046,22 @@ void AppController::keepOvertime(uint32_t now) {
   // The owner pressed Keep: their choice, not a timer that was cut short (D4).
   record.outcome = TimerOutcome::Kept;
   // Practice writes nothing; the summary card adds it up from RAM instead.
+  // It earns no mark either: a mark is a reading of the record.
   if (practice_) {
     practiceWorkSeconds_ += seconds;
-  } else if (!history_->append(record)) {
+  } else if (history_->append(record)) {
+    // Filed time is tracked work, so a Keep can cross an hour mark, and the
+    // completion screen it was pressed on says so.
+    if (marksLoaded_) {
+      screenMarks_ = static_cast<uint8_t>(
+          screenMarks_ + tallyMarkRecord(marks_, true, false, seconds,
+                                         record.startTimestamp,
+                                         record.endTimestamp)
+                             .total());
+    }
+    redraw_ = true;
+    marksStale_ = true;
+  } else {
     Log.println("[history] failed to append overtime");
   }
   overtimeSince_ = now - carriedMs;
@@ -1033,6 +1076,7 @@ void AppController::keepOvertime(uint32_t now) {
 }
 
 void AppController::finishSession(TimerOutcome outcome) {
+  lastFinishMarks_ = MarksCrossed{};
   const bool unconfirmed = finishUnconfirmed_;
   finishUnconfirmed_ = false;
   if (!session_.valid) return;
@@ -1060,7 +1104,23 @@ void AppController::finishSession(TimerOutcome outcome) {
   record.unconfirmed = unconfirmed;
   if (practice_) {
     if (record.kind == SessionKind::Work) practiceWorkSeconds_ += record.durationSeconds;
-  } else if (!history_->append(record)) {
+  } else if (history_->append(record)) {
+    // Added to marks_ at once, by the rule the scan uses, so the finished
+    // screen can say a mark was earned and the dots light without a scan on
+    // the way to it. The scan that follows on the next way into the views
+    // rebuilds marks_ from the store regardless. Only what reached flash is
+    // counted: a mark the store does not hold is not earned, and practice
+    // writes nothing.
+    if (marksLoaded_) {
+      const bool work = record.kind == SessionKind::Work;
+      lastFinishMarks_ = tallyMarkRecord(
+          marks_, work,
+          work && record.pomodoro && !record.extension &&
+              record.outcome == TimerOutcome::Completed,
+          record.durationSeconds, record.startTimestamp, record.endTimestamp);
+    }
+    marksStale_ = true;
+  } else {
     Log.println("[history] failed to append timer");
   }
   session_ = RuntimeSession{};
@@ -1650,6 +1710,7 @@ void AppController::endPausedTimer() {
   // stopped short never reached one. The owner's choice, not an interruption
   // (D4); a Pomodoro ended early still tallies as stopped early.
   finishSession(TimerOutcome::Ended);
+  screenMarks_ = lastFinishMarks_.total();
   pausedHadSession_ = false;
   decisionRequired_ = false;
   pendingSide_ = 0;
@@ -2178,6 +2239,7 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
     // long as they like - and a brown-out, a watchdog or a restart from the browser
     // during it must not be able to destroy work that is already finished.
     finishSession(TimerOutcome::Completed);
+    screenMarks_ = lastFinishMarks_.total();
     // Stamped from the loop's now, not from a fresh millis() inside
     // changeState(): updatePower(now) runs a few statements later, and a stamp
     // even a millisecond ahead would make the bell's elapsed time underflow.
@@ -2429,6 +2491,16 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // else that finger does means anything. A slide that is only settling owns
   // nothing - a new press lands it at once on the screen it was heading for,
   // drawn there and then so the press is judged against what it can see.
+  // An upright drag on a Marks view is the exception: it browses in place and
+  // was never the slide's (swipeFollowed()), so a slide begun on the first
+  // sideways pixels of it is dropped and the drag is dispatched below.
+  if (slide_.phase == SlidePhase::Following &&
+      (touch.gesture == TouchGesture::MiddleUp ||
+       touch.gesture == TouchGesture::MiddleDown)) {
+    slide_ = Slide{};
+    hardware_->setAnimating(false);
+    redraw_ = true;
+  }
   if (slide_.phase == SlidePhase::Following) {
     if (touch.cancelled) {
       settleSlide(0, now);
@@ -2437,6 +2509,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
           (touch.gesture == TouchGesture::SwipeLeft ||
            touch.gesture == TouchGesture::SwipeRight)) {
         slide_.rightwards = touch.gesture == TouchGesture::SwipeRight;
+        aimSlide(glassViewAfter(view_, !slide_.rightwards), now);
         settleSlide(SLIDE_SPAN, now);
       } else if ((slide_.edge == SwipeEdge::Top &&
                   touch.gesture == TouchGesture::SwipeDown) ||
@@ -2581,21 +2654,47 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     return;
   }
 
-  // Turn the running timer between its two views. Either direction does it:
-  // there are two views and no third, so a side is not a destination, and asking
-  // the owner to remember which way round they sit would be inventing a rule the
-  // screen cannot show. Placed with the other two gestures and ahead of the
-  // stale-frame guard for the same reason - it reads no hit rectangles, so there
-  // is no drawn control it could be dispatched against.
-  // A double tap does the same, and is the more dependable of the two: a drag
-  // across a 32 mm glass has little room to be recognised in, and a double tap
-  // is the gesture every watch owner tries first.
+  // Step along the four views (glassViewAfter() in CoreLogic.h): a drag
+  // leftwards forward, as a page turns, rightwards back, wrapping at both ends.
+  // Placed with the other gestures and ahead of the stale-frame guard for the
+  // same reason - it reads no hit rectangles, so there is no drawn control it
+  // could be dispatched against.
+  // A double tap opens the face from the timer, and from any other view goes
+  // straight home. It is the more dependable gesture: a drag across a 32 mm
+  // glass has little room to be recognised in, and a double tap is the gesture
+  // every watch owner tries first.
   if ((touch.gesture == TouchGesture::SwipeLeft ||
        touch.gesture == TouchGesture::SwipeRight ||
        touch.gesture == TouchGesture::DoubleTap) &&
-      faceViewAvailable()) {
+      viewsAvailable()) {
+    // Slid, where there is a back buffer: from nothing, for a flick or a
+    // double tap that arrived whole (slideFromGesture()).
     if (slideFromGesture(touch.gesture, now)) return;
-    toggleFaceView(now, false);
+    openView(touch.gesture == TouchGesture::DoubleTap
+                 ? glassViewOnDoubleTap(view_)
+                 : glassViewAfter(view_,
+                                  touch.gesture == TouchGesture::SwipeLeft),
+             now);
+    return;
+  }
+
+  // Browse the ladder a Marks view shows: up to older marks, down to newer and
+  // then the next to earn. The driver only offers the upright drag while a
+  // Marks view is up, and the test is repeated so the branch stands on its own.
+  if ((touch.gesture == TouchGesture::MiddleUp ||
+       touch.gesture == TouchGesture::MiddleDown) &&
+      viewsAvailable() && glassViewShowsMarks(view_)) {
+    const bool hours = view_ == GlassView::HourMarks;
+    const uint8_t earned = hours ? hourMarksEarned(marks_.workSeconds)
+                                 : pomodoroMarksEarned(marks_.pomodoros);
+    const uint8_t entry = markEntryAfterDrag(
+        markEntry_,
+        markEntries(earned, hours ? HOUR_MARK_COUNT : POMODORO_MARK_COUNT),
+        touch.gesture == TouchGesture::MiddleUp);
+    if (entry != markEntry_) {
+      markEntry_ = entry;
+      redraw_ = true;
+    }
     return;
   }
 
@@ -2652,14 +2751,13 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       // nothing, which is what a screen the cube wears for hours should do.
       if (pressed == HIT_START_SESSION) {
         changeState(DeviceState::StartSessionConfirmation);
-      } else if (faceView_) {
-        // Except in the sideways view, which draws no control at all: the sprite
-        // has nothing to press and no start button to miss, so a touch anywhere
-        // hands the glass back to the clock - the same forgiveness the glance
-        // below is given, and what keeps the button one tap away from wherever
-        // standby has been left.
-        faceView_ = false;
-        redraw_ = true;
+      } else if (view_ != GlassView::Main) {
+        // Except in the other views, which draw no control at all: the face and
+        // the marks have nothing to press and no start button to miss, so a
+        // touch anywhere hands the glass back to the clock - the same
+        // forgiveness the glance below is given, and what keeps the button one
+        // tap away from wherever standby has been left.
+        openView(GlassView::Main, now);
       }
       break;
     case DeviceState::TimerGlance:
@@ -4790,11 +4888,16 @@ void AppController::renderProvisional(uint32_t now, uint16_t colour) {
 // The running timer is the ink hero card: the site gives the number that matters
 // most a dark surface on a paper page, and on the cube that number is this one.
 void AppController::renderTimer(uint32_t now) {
-  // The second view, if the sideways drag put it up. Tested against the call
-  // that arms the gesture rather than against the flag alone: changeState()
-  // clears the flag on every departure, and this is the belt to that brace.
-  if (faceView_ && faceViewAvailable()) {
+  // Another view, if the sideways drag put one up. Tested against the call
+  // that arms the gesture rather than against view_ alone: changeState()
+  // resets it on every departure, and this is the belt to that brace.
+  if (showingView(GlassView::Face)) {
     renderFace(now);
+    return;
+  }
+  if (showingView(GlassView::HourMarks) ||
+      showingView(GlassView::PomodoroMarks)) {
+    renderMarks(view_ == GlassView::HourMarks);
     return;
   }
   clear(T_GROUND_FOCUS);
@@ -5190,6 +5293,206 @@ void AppController::renderFace(uint32_t now) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The views around the face
+// ---------------------------------------------------------------------------
+// One way into every view, so what a view needs on arrival is set in one place:
+// the face's clocks start, and a Marks view opens on its latest mark and puts
+// its dot out.
+void AppController::openView(GlassView view, uint32_t now, bool keepFaceClock) {
+  if (view == view_) return;
+  view_ = view;
+  if (view == GlassView::Face && !keepFaceClock) faceOpenedAt_ = now;
+  if (glassViewShowsMarks(view)) {
+    markEntry_ = markOpeningEntry(view == GlassView::HourMarks
+                                      ? hourMarksEarned(marks_.workSeconds)
+                                      : pomodoroMarksEarned(marks_.pomodoros));
+    noteMarksSeen(view);
+  }
+  redraw_ = true;
+}
+
+// Opening a ladder's view is seeing its marks. Written only when the count
+// moves, which is once per mark earned.
+void AppController::noteMarksSeen(GlassView view) {
+  const HistoryStore::MarksSeen before = marksSeen_;
+  if (view == GlassView::HourMarks) {
+    marksSeen_.hours = hourMarksEarned(marks_.workSeconds);
+  } else if (view == GlassView::PomodoroMarks) {
+    marksSeen_.pomodoros = pomodoroMarksEarned(marks_.pomodoros);
+  }
+  if (before.hours != marksSeen_.hours ||
+      before.pomodoros != marksSeen_.pomodoros) {
+    history_->saveMarksSeen(marksSeen_);
+  }
+}
+
+// Which view is up, and that there are others. The one showing is filled in
+// the ground's text colour; the rest are the ring's own track colour, quiet
+// enough not to compete with the timer they sit under. A ladder holding a mark
+// the owner has not yet seen lights its dot in apricot until its view is opened
+// - the one signal that a mark has been earned, and deliberately no more than a
+// dot: nothing on the glass congratulates.
+//
+// Apricot carries no text and needs no contrast of its own on ink. On a paper
+// ground it would be a smudge (Theme.h bars accents from carrying meaning
+// there), so on paper the lit dot is ringed in the text colour as well.
+void AppController::drawViewDots(uint16_t ground) {
+  Arduino_GFX* d = hardware_->display();
+  const bool onInk = ground == T_INK;
+  const uint16_t current = onInk ? T_TEXT_ON_INK : theme().text;
+  const uint16_t quiet = onInk ? T_TRACK_INK : T_TRACK;
+  const int16_t y = state_ == DeviceState::ClockStandby ? T_VIEW_DOTS_Y_PLAIN
+                                                        : T_VIEW_DOTS_Y_RING;
+  const bool lit[GLASS_VIEW_COUNT] = {
+      false, false,
+      markUnseen(hourMarksEarned(marks_.workSeconds), marksSeen_.hours),
+      markUnseen(pomodoroMarksEarned(marks_.pomodoros), marksSeen_.pomodoros)};
+  for (uint8_t i = 0; i < GLASS_VIEW_COUNT; ++i) {
+    const int16_t x = static_cast<int16_t>(
+        T_CENTRE + (2 * i - (GLASS_VIEW_COUNT - 1)) * T_VIEW_DOT_GAP / 2);
+    if (static_cast<uint8_t>(view_) == i) {
+      d->fillCircle(x, y, T_VIEW_DOT_R_CURRENT, current);
+    } else if (lit[i]) {
+      d->fillCircle(x, y, T_VIEW_DOT_R_CURRENT, T_APRICOT);
+      if (!onInk) d->drawCircle(x, y, T_VIEW_DOT_R_CURRENT, current);
+    } else {
+      d->fillCircle(x, y, T_VIEW_DOT_R, quiet);
+    }
+  }
+}
+
+// A column of dots right of the art, newest at the top so it reads the way the
+// ladder climbs: the entry showing filled, the marks earned in the muted tone,
+// and the next to earn as a ring - not yet filled in. One entry has nothing to
+// drag to and draws no track.
+void AppController::drawMarkTrack(uint8_t entry, uint8_t entries,
+                                  uint8_t earned) {
+  if (entries < 2) return;
+  Arduino_GFX* d = hardware_->display();
+  const int16_t top = static_cast<int16_t>(
+      T_MARK_ART_CY - (entries - 1) * T_MARK_TRACK_GAP / 2);
+  for (uint8_t i = 0; i < entries; ++i) {
+    const uint8_t e = static_cast<uint8_t>(entries - 1 - i);
+    const int16_t y = static_cast<int16_t>(top + i * T_MARK_TRACK_GAP);
+    if (e == entry) {
+      d->fillCircle(T_MARK_TRACK_X, y, T_VIEW_DOT_R_CURRENT, T_TEXT_ON_INK);
+    } else if (markEntryIsNext(e, earned)) {
+      d->drawCircle(T_MARK_TRACK_X, y, T_VIEW_DOT_R, T_MUTED_ON_INK);
+    } else {
+      d->fillCircle(T_MARK_TRACK_X, y, T_VIEW_DOT_R, T_MUTED_ON_INK);
+    }
+  }
+}
+
+// The art, a row at a time through MarkRunReader - the decoder the host tests
+// and verify_markart.py hold to the same rules - and onto the glass as runs of
+// one colour. Ink runs are skipped: the view is cleared to ink, which is index
+// 0, so the empty corners cost nothing. A damaged row stops the drawing where
+// it is rather than shearing everything below it.
+//
+// The 16 colours come from the pool every mark shares (MARK_COLOUR_POOL), and a
+// silhouette's from MARK_SILHOUETTE_TONES, so however many marks are browsed
+// the indexed canvas spends at most those slots, once.
+void AppController::drawMarkArt(const MarkArt& art, bool silhouette, int16_t x,
+                                int16_t y) {
+  Arduino_GFX* d = hardware_->display();
+  uint16_t colours[16];
+  for (uint8_t i = 0; i < 16; ++i) {
+    const uint16_t c = pgm_read_word(&art.palette[i]);
+    colours[i] = silhouette ? markSilhouetteColour(c, T_INK, T_PAPER) : c;
+  }
+  MarkRunReader reader(art.runs, art.runBytes);
+  uint8_t row[MARK_ART_PX];
+  for (uint16_t r = 0; r < MARK_ART_PX; ++r) {
+    if (!reader.nextRow(row, MARK_ART_PX)) return;
+    uint16_t start = 0;
+    while (start < MARK_ART_PX) {
+      uint16_t end = start + 1;
+      while (end < MARK_ART_PX && row[end] == row[start]) ++end;
+      if (row[start]) {
+        d->drawFastHLine(static_cast<int16_t>(x + start),
+                         static_cast<int16_t>(y + r),
+                         static_cast<int16_t>(end - start), colours[row[start]]);
+      }
+      start = end;
+    }
+  }
+}
+
+// A ladder, one entry at a time: the art, its name, and one line - the day it
+// was earned, or for the next mark the distance still to go. Ink in both
+// appearances, like the face, because the art is lit on dark; on a timer the
+// ring keeps filling around it exactly as it does around the face, so the
+// owner browsing marks has not stopped watching the time.
+//
+// No instruction line. The track beside the art says there is more above or
+// below, the dots say there are other views, and /help says how to reach both.
+void AppController::renderMarks(bool hours, int16_t entryOverride) {
+  const bool standby = state_ == DeviceState::ClockStandby;
+  clear(T_INK);
+  if (!standby) {
+    const uint16_t colour = session_.valid ? session_.colour : T_MINT;
+    if (session_.valid && session_.targetMs == 0) {
+      drawOrbitPip(orbitPhase(session_.trackedMs), colour);
+    } else {
+      drawRing(progress(), colour);
+    }
+  }
+
+  const uint8_t earned = hours ? hourMarksEarned(marks_.workSeconds)
+                               : pomodoroMarksEarned(marks_.pomodoros);
+  const uint8_t entries =
+      markEntries(earned, hours ? HOUR_MARK_COUNT : POMODORO_MARK_COUNT);
+  const uint8_t wanted =
+      entryOverride >= 0 ? static_cast<uint8_t>(entryOverride) : markEntry_;
+  const uint8_t entry = wanted < entries ? wanted
+                                             : static_cast<uint8_t>(entries - 1);
+  const MarkArt& art = hours ? HOUR_MARK_ART[entry] : POMODORO_MARK_ART[entry];
+  const bool next = markEntryIsNext(entry, earned);
+
+  drawMarkArt(art, next, static_cast<int16_t>(T_CENTRE - MARK_ART_PX / 2),
+              T_MARK_ART_Y);
+  drawMarkTrack(entry, entries, earned);
+
+  // Rows 142 and 166, held to the ring's budget on standby too, as the face
+  // holds its elapsed line: one layout for both families of views. Named
+  // locals, so check_layout.py measures every name and every form of the line.
+  const String markName = art.name;
+  centred(markName, 142, Text::Body, next ? T_MUTED_ON_INK : T_TEXT_ON_INK,
+          T_SAFE_R_RING);
+
+  // The line under it. Larger text takes the short forms: the year goes from a
+  // date, "hours" becomes "h". "Date unknown" is a mark crossed before the
+  // clock was ever set - earned, with no day to name rather than an invented
+  // one.
+  char markDetail[24] = "";
+  char markDetailShort[24] = "";
+  if (next) {
+    markDistanceText(hours, marks_.workSeconds, marks_.pomodoros, false,
+                     markDetail, sizeof(markDetail));
+    markDistanceText(hours, marks_.workSeconds, marks_.pomodoros, true,
+                     markDetailShort, sizeof(markDetailShort));
+  } else {
+    const int64_t at = hours ? marks_.hourAt[entry] : marks_.pomodoroAt[entry];
+    if (at > 0) {
+      strlcpy(markDetail,
+              connectivity_->dateTextAt(static_cast<time_t>(at),
+                                        DateStyle::Long).c_str(),
+              sizeof(markDetail));
+      strlcpy(markDetailShort,
+              connectivity_->dateTextAt(static_cast<time_t>(at),
+                                        DateStyle::Short).c_str(),
+              sizeof(markDetailShort));
+    } else {
+      strlcpy(markDetail, "Date unknown", sizeof(markDetail));
+      strlcpy(markDetailShort, "Undated", sizeof(markDetailShort));
+    }
+  }
+  centred(sized(markDetail, markDetailShort), 166, Text::Meta, T_MUTED_ON_INK,
+          T_SAFE_R_RING);
+}
+
 // A stroked curve, drawn as a run of overlapping discs rather than through
 // fillArc. Two reasons: the partial ring in drawRing() already avoids fillArc
 // for a sub-360 sweep, and discs give the ends the round cap a lit segment has
@@ -5229,13 +5532,27 @@ void AppController::raiseEndQuestion() {
   changeState(DeviceState::EndSessionConfirmation);
 }
 
-// keepFaceClock: a slide set the face's clock running when it began to bring
-// the face in, so the face it lands on is the one the owner watched arrive
-// rather than one that restarts its gaze on the last frame.
-void AppController::toggleFaceView(uint32_t now, bool keepFaceClock) {
-  faceView_ = !faceView_;
-  if (faceView_ && !keepFaceClock) faceOpenedAt_ = now;
-  redraw_ = true;
+// Which renderer draws a view in a slide. The first view is the screen's own:
+// the clock over standby, the digits over a timer.
+AppController::SlideView AppController::slideViewOf(GlassView view) const {
+  switch (view) {
+    case GlassView::Face: return SlideView::Face;
+    case GlassView::HourMarks: return SlideView::HourMarks;
+    case GlassView::PomodoroMarks: return SlideView::PomodoroMarks;
+    case GlassView::Main: break;
+  }
+  return state_ == DeviceState::ClockStandby ? SlideView::Clock
+                                             : SlideView::TimerBody;
+}
+
+// Points a middle slide at the view it would land on. The face's clock starts
+// as the face begins to arrive, so it is already looking by the time it lands
+// (openView()'s keepFaceClock).
+void AppController::aimSlide(GlassView target, uint32_t now) {
+  if (slide_.toView == target && slide_.to == slideViewOf(target)) return;
+  slide_.toView = target;
+  slide_.to = slideViewOf(target);
+  if (target == GlassView::Face) faceOpenedAt_ = now;
 }
 
 bool AppController::slideOffered() const {
@@ -5248,17 +5565,19 @@ void AppController::beginSlide(SwipeEdge edge, bool rightwards, uint32_t now) {
   slide_.edge = edge;
   slide_.rightwards = rightwards;
   slide_.origin = state_;
-  // Whichever view is up is the one that moves away. Over standby the pair is
-  // the clock and the idle face; over a timer it is the digits and the face,
-  // and the two rims bring their own screen in over whichever of those it is.
-  const bool standby = state_ == DeviceState::ClockStandby;
-  const SlideView home = standby ? SlideView::Clock : SlideView::TimerBody;
-  slide_.from = faceView_ ? SlideView::Face : home;
-  slide_.to = edge == SwipeEdge::Top      ? SlideView::Glance
-              : edge == SwipeEdge::Bottom ? SlideView::EndConfirm
-              : faceView_                 ? home
-                                          : SlideView::Face;
-  if (slide_.to == SlideView::Face) faceOpenedAt_ = now;
+  // Whichever view is up is the one that moves away. Across the middle the
+  // view arriving is the next or the one before (glassViewAfter()) - a finger
+  // moving left turns forward, as a page does - and the two rims bring their
+  // own screen in over whichever view is up.
+  slide_.from = slideViewOf(view_);
+  if (edge == SwipeEdge::Top) {
+    slide_.to = SlideView::Glance;
+  } else if (edge == SwipeEdge::Bottom) {
+    slide_.to = SlideView::EndConfirm;
+  } else {
+    slide_.to = SlideView::TimerBody;  // aimed just below
+    aimSlide(glassViewAfter(view_, !rightwards), now);
+  }
   // The press may have lit a pill on its way into the drag; the slide redraws
   // the whole glass, and the screen it lands on is drawn fresh.
   pressedHit_ = HIT_NONE;
@@ -5273,11 +5592,14 @@ bool AppController::slideFromGesture(TouchGesture gesture, uint32_t now) {
   const SwipeEdge edge = gesture == TouchGesture::SwipeDown ? SwipeEdge::Top
                          : gesture == TouchGesture::SwipeUp ? SwipeEdge::Bottom
                                                             : SwipeEdge::Middle;
-  // A double tap has no direction of its own: the face comes in from the
-  // right and goes back out to it, which is the way a left swipe moves.
-  const bool rightwards = gesture == TouchGesture::SwipeRight ||
-                          (gesture == TouchGesture::DoubleTap && faceView_);
+  // A double tap has no direction of its own. Opening the face it moves the way
+  // a left swipe does, the face coming in from the right; going home from any
+  // later view it moves back the other way, as the views behind it lie.
+  const bool home = gesture == TouchGesture::DoubleTap &&
+                    glassViewOnDoubleTap(view_) == GlassView::Main;
+  const bool rightwards = gesture == TouchGesture::SwipeRight || home;
   beginSlide(edge, rightwards, now);
+  if (gesture == TouchGesture::DoubleTap) aimSlide(glassViewOnDoubleTap(view_), now);
   settleSlide(SLIDE_SPAN, now);
   return true;
 }
@@ -5295,6 +5617,7 @@ void AppController::finishSlide(uint32_t now, bool drawNow) {
   const bool commit = slide_.phase == SlidePhase::Settling &&
                       slide_.settleTo == SLIDE_SPAN;
   const SwipeEdge edge = slide_.edge;
+  const GlassView toView = slide_.toView;
   if (slide_.frames) {
     Log.printf("[slide] %u frames, %lu us each\n", slide_.frames,
                   static_cast<unsigned long>(slide_.frameUs / slide_.frames));
@@ -5308,7 +5631,7 @@ void AppController::finishSlide(uint32_t now, bool drawNow) {
     } else if (edge == SwipeEdge::Bottom) {
       raiseEndQuestion();
     } else {
-      toggleFaceView(now, true);
+      openView(toView, now, true);
     }
   }
   redraw_ = true;
@@ -5348,7 +5671,10 @@ void AppController::updateSlide(uint32_t now) {
       if (slide_.edge == SwipeEdge::Middle) {
         // Back across the start and the other view comes in from the other
         // side, exactly as the swipe would read if lifted there.
-        slide_.rightwards = travel >= 0;
+        if (slide_.rightwards != (travel >= 0)) {
+          slide_.rightwards = travel >= 0;
+          aimSlide(glassViewAfter(view_, !slide_.rightwards), now);
+        }
         slide_.offset = slideOffsetForTravel(
             static_cast<int16_t>(travel < 0 ? -travel : travel));
       } else {
@@ -5402,9 +5728,15 @@ void AppController::renderSlide(uint32_t now) {
   // In light the face is on paper, and holding an ink ring still round a paper
   // middle would land on a frame whose ring and ground both change at once;
   // the whole screen slides instead, as it does over standby.
+  // Never with a Marks view in the pair: it draws no name, and its art fills
+  // the band the held name is cleared into.
+  const bool marksInPair = slide_.from == SlideView::HourMarks ||
+                           slide_.from == SlideView::PomodoroMarks ||
+                           slide_.to == SlideView::HourMarks ||
+                           slide_.to == SlideView::PomodoroMarks;
   const bool held = slide_.edge == SwipeEdge::Middle &&
                     state_ != DeviceState::ClockStandby &&
-                    theme().groundCalm == T_GROUND_FOCUS;
+                    theme().groundCalm == T_GROUND_FOCUS && !marksInPair;
   if (held) {
     clear(T_GROUND_FOCUS);
     canvas->setClipRadius(static_cast<int16_t>(T_RING_INNER - 1));
@@ -5413,7 +5745,7 @@ void AppController::renderSlide(uint32_t now) {
   canvas->setShift(fromX, fromY);
   drawSlideView(slide_.from, now);
   canvas->setShift(toX, toY);
-  drawSlideView(slide_.to, now);
+  drawSlideView(slide_.to, now, true);
   skipRim_ = false;
   if (held) {
     // Both views drew the name in this band, each at its own shift; nothing
@@ -5432,18 +5764,30 @@ void AppController::renderSlide(uint32_t now) {
   slide_.frameUs += micros() - started;
 }
 
-void AppController::drawSlideView(SlideView view, uint32_t now) {
+void AppController::drawSlideView(SlideView view, uint32_t now, bool arriving) {
   switch (view) {
     case SlideView::TimerBody: {
-      // renderTimer() hands over to the face whenever faceView_ is set, and
-      // the slide needs the digits whichever view is up.
-      const bool face = faceView_;
-      faceView_ = false;
+      // renderTimer() hands over to whichever other view is up, and the slide
+      // needs the digits whichever that is.
+      const GlassView shown = view_;
+      view_ = GlassView::Main;
       renderTimer(now);
-      faceView_ = face;
+      view_ = shown;
       break;
     }
     case SlideView::Face: renderFace(now); break;
+    case SlideView::HourMarks:
+    case SlideView::PomodoroMarks: {
+      // Arriving, a ladder shows the entry it will open on (openView()); the
+      // one leaving shows the entry the owner was browsing.
+      const bool hours = view == SlideView::HourMarks;
+      renderMarks(hours,
+                  arriving ? static_cast<int16_t>(markOpeningEntry(
+                                 hours ? hourMarksEarned(marks_.workSeconds)
+                                       : pomodoroMarksEarned(marks_.pomodoros)))
+                           : -1);
+      break;
+    }
     case SlideView::Clock: renderClock(false); break;
     case SlideView::Glance: {
       // The glance is the standby face with the timer's chip in its button
@@ -5506,6 +5850,17 @@ void AppController::renderTimerEnded() {
     centredSecondary("or tap to go again", 166, Text::Meta, theme().muted,
                      T_SAFE_R_RING);
   }
+  // The timer just saved crossed a mark (see renderCompletion()). Below the
+  // pair at 182; under larger text the second line is given up and the first
+  // is set in the 12 pt face, so this goes under it at 174, clear of its
+  // descenders. Apricot on ink, the lit dot's colour; on paper an accent may
+  // not carry text, so it is the text colour there.
+  if (screenMarks_) {
+    const char* markLine = screenMarks_ > 1 ? "New marks" : "New mark";
+    const uint16_t markColour = ground_ == T_INK ? T_APRICOT : theme().text;
+    centredSecondary(markLine, 182, Text::Meta, markColour, T_SAFE_R_RING);
+    centredLarger(markLine, 174, Text::Meta, markColour, T_SAFE_R_RING);
+  }
 }
 
 // Completion stays on ink, the same hero surface the timer used, and holds
@@ -5547,6 +5902,20 @@ void AppController::renderCompletion(uint32_t now) {
     centredEyebrow("Pomodoro", 50, colour, T_SAFE_R_RING);
   }
   centred("Complete", 68, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+
+  // The Pomodoro just written - or a Keep filed since - crossed a mark. One
+  // line under the pills, in apricot, the colour of the dot that now lights on
+  // the views; and no more than that, because nothing on the glass
+  // congratulates. It names no mark: at 180 the ring leaves 120 px, and
+  // "New mark: Cairn of seven" needs 199. The Marks views show which.
+  // Under larger text the row holds 110 px, which is "New mark" exactly, so the
+  // plural is the standard size's alone.
+  if (screenMarks_) {
+    const char* markLine = screenMarks_ > 1 ? "New marks" : "New mark";
+    const char* markLineShort = "New mark";
+    centred(sized(markLine, markLineShort), 180, Text::Meta, T_APRICOT,
+            T_SAFE_R_RING);
+  }
 
   // Stacked: the break - the thing a finished Pomodoro is usually followed
   // by - first and in the primary style, with the extension underneath it as
@@ -6280,11 +6649,14 @@ void AppController::render(uint32_t now) {
     case DeviceState::BootSetup: renderBoot(); break;
     case DeviceState::ClockStandby:
       // The same handover the running timer makes, on the one other screen that
-      // offers the drag. Tested against faceViewAvailable() rather than against
+      // offers the drag. Tested against viewsAvailable() rather than against
       // the flag alone for the reason renderTimer() is: changeState() clears the
       // flag on every departure, and this is the belt to that brace.
-      if (faceView_ && faceViewAvailable()) {
+      if (showingView(GlassView::Face)) {
         renderFace(now);
+      } else if (showingView(GlassView::HourMarks) ||
+                 showingView(GlassView::PomodoroMarks)) {
+        renderMarks(view_ == GlassView::HourMarks);
       } else {
         renderClock(false);
       }
@@ -6322,6 +6694,9 @@ void AppController::render(uint32_t now) {
     case DeviceState::SleepHold: renderSleepHold(now); break;
     case DeviceState::DeepSleep: renderSleeping(); break;
   }
+  // The dots, on every screen that has views and on all four of them - drawn
+  // here once rather than by four renderers that would each have to remember.
+  if (viewsAvailable()) drawViewDots(ground_);
   // A frame that changes register - paper to ink or back - goes out under the
   // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
   // the ground the eye sees; BoardHardware decides whether the glass is in a
@@ -6353,12 +6728,14 @@ void AppController::loop(uint32_t now) {
   // Told after updateOrientation(), which can park a running timer in
   // MovingPaused, and before pollTouch(). The rims are armed on every screen
   // that holds a timer at rest - the running ones and a tap-paused one - and the
-  // middle wherever the face view can be reached, which a double tap reaches as
+  // middle wherever the views can be reached, which a double tap reaches as
   // well. A band that is not armed still recognises a drag; it produces nothing,
   // because a swipe is never a tap.
   const bool rims = swipeGesturesAvailable();
-  hardware_->setSwipeArmed(rims, rims, faceViewAvailable());
-  hardware_->setDoubleTapArmed(faceViewAvailable());
+  // The middle's upright axis only while a Marks view is up, where it browses.
+  hardware_->setSwipeArmed(rims, rims, viewsAvailable(),
+                           glassViewShowsMarks(view_));
+  hardware_->setDoubleTapArmed(viewsAvailable());
   TouchEvent touch = hardware_->pollTouch(now);
   handleTouch(touch, now);
   updateSlide(now);
@@ -6634,7 +7011,7 @@ void AppController::loop(uint32_t now) {
   // quarter-second boundary, and a face sitting on standby for an hour costs a
   // frame per fixation instead of fourteen thousand. loop() does not block, so
   // this is sampled far faster than either edge it is watching for.
-  const uint32_t faceKey = (faceView_ && faceViewAvailable())
+  const uint32_t faceKey = showingView(GlassView::Face)
                                ? faceFrameKey(now - faceOpenedAt_)
                                : 0;
 

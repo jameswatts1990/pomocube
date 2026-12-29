@@ -632,6 +632,14 @@ class Connectivity {
   // version. Unauthenticated by design - see the definition.
   void handleStylesheet();
   static const char* stylesheetKey();
+  // The marks' SVGs as one gzipped sprite, served as stored (MarkSprite.h), and
+  // the pieces of page that show them: the shelf on History and the next marks
+  // on Today. Both read the summary pass, the one the glass reads.
+  void handleMarkSprite();
+  static String markImage(uint8_t spriteIndex, bool next, uint16_t px);
+  String markDistance(bool hours, const MarkTally& marks) const;
+  String marksShelfHtml(const HistoryStore::FocusSummary& summary) const;
+  String marksNextHtml(const HistoryStore::FocusSummary& summary) const;
   void handleIcon();
   void handleClock();
   void handleControl();

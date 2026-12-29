@@ -10,6 +10,10 @@ constexpr const char* TEMP_PATH = "/history.tmp";
 // not named like a segment - segments() matches h#####.jsonl and nothing else,
 // so this can never be walked as history or trimmed as a segment.
 constexpr const char* EXPORT_MARK_PATH = "/exported";
+// The marks ledger, written whole to the temporary name and renamed over, so a
+// power cut leaves the old ledger or the new one and never half of either.
+constexpr const char* MARK_LEDGER_PATH = "/marks";
+constexpr const char* MARK_LEDGER_TEMP_PATH = "/marks.tmp";
 
 // How large the active file grows before it is sealed and a fresh one started.
 // This is the granularity of forgetting: a store at its limit drops one whole
@@ -185,6 +189,9 @@ bool HistoryStore::begin() {
     return false;
   }
   // Recover a completed repair file if power failed between replacing files.
+  if (!LittleFS.exists(MARK_LEDGER_PATH) && LittleFS.exists(MARK_LEDGER_TEMP_PATH)) {
+    LittleFS.rename(MARK_LEDGER_TEMP_PATH, MARK_LEDGER_PATH);
+  }
   if (!LittleFS.exists(HISTORY_PATH) && LittleFS.exists(TEMP_PATH)) {
     LittleFS.rename(TEMP_PATH, HISTORY_PATH);
   }
@@ -386,6 +393,9 @@ void HistoryStore::rotateAndTrim() {
   if (total == 0) return;
   list = segments();
   uint8_t at = 0;
+  // Read once, and only if something is about to go.
+  MarkLedger ledger;
+  bool ledgerRead = false;
   // at + 1 < count: at least one sealed segment always survives. Partly so the
   // store still holds something beyond the file being written, and partly
   // because the numbering is the only record of how much has been forgotten -
@@ -396,6 +406,20 @@ void HistoryStore::rotateAndTrim() {
          static_cast<uint64_t>(LittleFS.usedBytes()) * 100ULL /
                  static_cast<uint64_t>(total) > TRIM_TARGET_PERCENT) {
     const uint16_t oldest = list.index[at];
+    // Carried before the delete, never after: a segment counted twice is
+    // prevented by throughSegment, a segment deleted uncounted could not be.
+    if (!ledgerRead) {
+      ledger = markLedger();
+      ledgerRead = true;
+    }
+    if (oldest > ledger.throughSegment) {
+      carrySegment(oldest, ledger);
+      ledger.throughSegment = oldest;
+      if (!saveMarkLedger(ledger)) {
+        Log.println("[history] could not carry the marks forward; keeping the segment");
+        break;
+      }
+    }
     if (!LittleFS.remove(segmentPath(oldest))) break;
     Log.printf("[history] trimmed segment %u to make room\n",
                   static_cast<unsigned>(oldest));
@@ -836,6 +860,10 @@ bool HistoryStore::clear() {
   // would tell the next delete that records recorded after this point had
   // already been exported.
   LittleFS.remove(EXPORT_MARK_PATH);
+  // The marks ledger is part of the history it describes: a deleted history
+  // starts its marks again, as it starts its streak and its totals.
+  LittleFS.remove(MARK_LEDGER_PATH);
+  LittleFS.remove(MARK_LEDGER_TEMP_PATH);
   LittleFS.remove(HISTORY_PATH);
   File file = LittleFS.open(HISTORY_PATH, FILE_WRITE);
   if (!file) return false;
@@ -1714,17 +1742,81 @@ uint32_t HistoryStore::workSecondsForSession(uint32_t sessionId) const {
 // Only work records count. Parent session records carry wall time with pauses
 // and idle inside it, and breaks are recovery, not focus: counting either here
 // would put time on the glass that was never tracked against an activity.
+MarkLedger HistoryStore::markLedger() const {
+  MarkLedger ledger;
+  File file = LittleFS.open(MARK_LEDGER_PATH, FILE_READ);
+  if (file) {
+    const String text = file.readStringUntil('\n');
+    file.close();
+    if (parseMarkLedger(text.c_str(), ledger)) return ledger;
+  }
+  // No ledger, or one that fails its check. If the store has already trimmed,
+  // what went before was never carried, and the figures say so rather than
+  // passing off the oldest surviving record as the first.
+  const SegmentList list = segments();
+  ledger = MarkLedger{};
+  ledger.partial = list.count > 0 && list.index[0] > 1;
+  if (ledger.partial) ledger.throughSegment = static_cast<uint16_t>(list.index[0] - 1);
+  return ledger;
+}
+
+bool HistoryStore::saveMarkLedger(const MarkLedger& ledger) {
+  char text[MARK_LEDGER_TEXT_SIZE];
+  if (!markLedgerText(ledger, text, sizeof(text))) return false;
+  File file = LittleFS.open(MARK_LEDGER_TEMP_PATH, FILE_WRITE);
+  if (!file) return false;
+  const size_t length = strlen(text);
+  const bool written = file.print(text) == length;
+  file.flush();
+  file.close();
+  if (!written) {
+    LittleFS.remove(MARK_LEDGER_TEMP_PATH);
+    return false;
+  }
+  // LittleFS renames over an existing file atomically. The remove-then-rename
+  // fallback has a window with only the temporary file, which begin() closes.
+  if (LittleFS.rename(MARK_LEDGER_TEMP_PATH, MARK_LEDGER_PATH)) return true;
+  LittleFS.remove(MARK_LEDGER_PATH);
+  return LittleFS.rename(MARK_LEDGER_TEMP_PATH, MARK_LEDGER_PATH);
+}
+
+void HistoryStore::rememberBestStreak(uint16_t days) {
+  if (days == 0) return;
+  MarkLedger ledger = markLedger();
+  if (days <= ledger.bestStreak) return;
+  ledger.bestStreak = days;
+  saveMarkLedger(ledger);
+}
+
+void HistoryStore::carrySegment(uint16_t index, MarkLedger& ledger) const {
+  const AmendmentIndex& amended = amendments();
+  readLinesAt(segmentPath(index), index, [&](const String& line, uint16_t segment,
+                                            uint32_t offset) {
+    FoldedRecord record;
+    if (foldHistoryLine(line.c_str(), line.length(), segment, offset, amended, record)) {
+      tallyMarkLine(ledger.carried, line.c_str(), record);
+    }
+    return true;
+  });
+}
+
 HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now,
                                                      uint8_t weekStart) const {
   FocusSummary summary;
-  if (now <= 0) return summary;
+  // The marks need no clock - a total is a total - so the pass runs either
+  // way, and only the day figures wait for a date.
+  const MarkLedger ledger = markLedger();
+  summary.marks = markTallyFrom(ledger);
+  summary.marksPartial = ledger.partial;
+  summary.bestStreakDays = ledger.bestStreak;
+  const bool dated = now > 0;
 
   struct tm local{};
-  localtime_r(&now, &local);
+  if (dated) localtime_r(&now, &local);
   const int32_t today =
-      civilDayNumber(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+      dated ? civilDayNumber(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday) : 0;
   const uint8_t weekBack =
-      daysIntoWeek(static_cast<uint8_t>(local.tm_wday), weekStart);
+      dated ? daysIntoWeek(static_cast<uint8_t>(local.tm_wday), weekStart) : 0;
 
   // Indexed by days before today. Seconds rather than a "did anything happen"
   // flag, because the streak has a per-day floor to clear.
@@ -1740,6 +1832,12 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now,
   // dashboard agree about a timer the owner excluded or trimmed.
   forEachRecord([&](const String& line, const FoldedRecord& record) {
     if (record.kind != HistoryRecordKind::Activity) return true;
+    // A segment the ledger already carries (see throughSegment) is skipped
+    // for the marks only: the day figures still read whatever is on disk.
+    if (record.segment > ledger.throughSegment) {
+      tallyMarkLine(summary.marks, line.c_str(), record);
+    }
+    if (!dated) return true;
     if (jsonStringField(line, "kind") != "work") return true;
     const int64_t start = record.start;
     if (start <= 0) return true;
@@ -1758,11 +1856,14 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now,
                          });
     return true;
   });
+  if (!dated) return summary;
 
   summary.weekSeconds = weekSecondsFromDays(daySeconds, STREAK_WINDOW_DAYS, weekBack);
   summary.todaySeconds = daySeconds[0];
   summary.streakDays = streakLength(daySeconds, STREAK_WINDOW_DAYS);
   summary.weekDays = daysWithFocus(daySeconds, STREAK_WINDOW_DAYS);
+  const uint16_t windowBest = longestStreak(daySeconds, STREAK_WINDOW_DAYS);
+  if (windowBest > summary.bestStreakDays) summary.bestStreakDays = windowBest;
   summary.valid = true;
   return summary;
 }
@@ -2017,7 +2118,31 @@ String HistoryStore::summaryRowCsv(const DaySummaryRow& row, const TimeLocale& l
 namespace {
 const char* const CHECKPOINT_NAMESPACE = "pomockpt";
 const char* const CHECKPOINT_KEY = "open";
+const char* const MARKS_SEEN_KEY = "seen";
 }  // namespace
+
+HistoryStore::MarksSeen HistoryStore::marksSeen() const {
+  MarksSeen seen;
+  Preferences prefs;
+  if (!prefs.begin(CHECKPOINT_NAMESPACE, true)) return seen;
+  const uint16_t packed = prefs.getUShort(MARKS_SEEN_KEY, 0);
+  prefs.end();
+  // Bounded rather than trusted: a count past the ladder would hide a dot
+  // that should light.
+  seen.hours = static_cast<uint8_t>(packed & 0xFF);
+  seen.pomodoros = static_cast<uint8_t>(packed >> 8);
+  if (seen.hours > HOUR_MARK_COUNT) seen.hours = HOUR_MARK_COUNT;
+  if (seen.pomodoros > POMODORO_MARK_COUNT) seen.pomodoros = POMODORO_MARK_COUNT;
+  return seen;
+}
+
+void HistoryStore::saveMarksSeen(const MarksSeen& seen) {
+  Preferences prefs;
+  if (!prefs.begin(CHECKPOINT_NAMESPACE, false)) return;
+  prefs.putUShort(MARKS_SEEN_KEY,
+                  static_cast<uint16_t>(seen.hours | (seen.pomodoros << 8)));
+  prefs.end();
+}
 
 bool HistoryStore::saveCheckpoint(const TimerCheckpoint& checkpoint) {
   Preferences prefs;

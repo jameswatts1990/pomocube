@@ -79,6 +79,18 @@ struct GlassRenderTest {
     }
   }
 
+  // Lifetime totals for the Marks views, dated so an earned mark shows the
+  // widest date the glass writes. Seen counts stay at nought, so the dots of
+  // any ladder with a mark are lit.
+  static void marks(Rig& r, uint64_t workSeconds, uint32_t pomodoros) {
+    MarkTally t;
+    t.addWork(static_cast<uint32_t>(workSeconds > UINT32_MAX ? UINT32_MAX : workSeconds), 1790726400);
+    for (uint32_t i = 0; i < pomodoros; ++i) t.addPomodoro(1790726400);
+    r.app.marks_ = t;
+    r.app.marksStale_ = false;
+    r.app.marksLoaded_ = true;
+  }
+
   static void paused(Rig& r, uint8_t restingSide) {
     session(r, "Writing", 25, 400);
     r.app.orientation_.stable = true;
@@ -161,12 +173,20 @@ struct GlassRenderTest {
            r.hardware.battery_.percent = 8;
            learnAll(r);
            r.app.state_ = S::ActivePomodoro; }},
-        {"face view", [](Rig& r) { session(r, "Writing", 25, 86399); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
-        {"face view, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }, true},
-        {"face view on standby", [](Rig& r) { r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
+        {"face view", [](Rig& r) { session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
+        {"face view, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }, true},
+        {"face view on standby", [](Rig& r) { r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
         // The face follows the appearance, so it is drawn in dark as well.
-        {"face view, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 86399); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
-        {"face view on standby, dark", [](Rig& r) { dark(r); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
+        {"face view, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
+        {"face view on standby, dark", [](Rig& r) { dark(r); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
+        // The Marks views: an earned mark with the widest name and the widest
+        // date, and the next mark with the longest distance each ladder shows,
+        // on a timer and on standby, lit dots and all.
+        {"hour marks, earned", [](Rig& r) { marks(r, 1500ull * 3600u, 2400); session(r, "Writing", 25, 400); r.app.view_ = GlassView::HourMarks; r.app.markEntry_ = 6; r.app.state_ = S::ActivePomodoro; }},
+        {"hour marks, next", [](Rig& r) { marks(r, 1000ull * 3600u, 1000); session(r, "Writing", 25, 400); r.app.view_ = GlassView::HourMarks; r.app.markEntry_ = 7; r.app.state_ = S::ActivePomodoro; }},
+        {"Pomodoro marks, earned", [](Rig& r) { marks(r, 10ull * 3600u, 500); r.app.view_ = GlassView::PomodoroMarks; r.app.markEntry_ = 4; r.app.state_ = S::ClockStandby; }},
+        {"Pomodoro marks, next, dark", [](Rig& r) { dark(r); marks(r, 0, 1000); session(r, "Writing", 0, 36000, false); r.app.view_ = GlassView::PomodoroMarks; r.app.markEntry_ = 6; r.app.state_ = S::ActiveOpenEndedTimer; }},
+        {"Pomodoro marks, nothing earned", [](Rig& r) { marks(r, 0, 0); r.app.view_ = GlassView::PomodoroMarks; r.app.markEntry_ = 0; r.app.state_ = S::ClockStandby; }},
         {"paused by tap", [](Rig& r) { paused(r, 1); r.app.state_ = S::ManualPaused; }},
         {"paused in the hand", [](Rig& r) { paused(r, 1); r.app.state_ = S::MovingPaused; }},
         {"paused on a side that is off", [](Rig& r) { paused(r, 2); r.config.data().activities[1].enabled = false; r.app.state_ = S::ManualPaused; }},
@@ -186,6 +206,12 @@ struct GlassRenderTest {
         {"timer ended", [](Rig& r) { strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; r.app.state_ = S::TimerEnded; }},
         {"Pomodoro complete", [](Rig& r) { session(r, "Writing", 25, 1500); r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; }},
         {"Pomodoro complete, keep offered", [](Rig& r) { session(r, "Writing", 25, 1500); r.app.overtimeSince_ = g_millis - 99 * 60000UL; r.app.state_ = S::PomodoroComplete; }},
+        // The earned-mark line, singular and plural, on both finish screens.
+        {"Pomodoro complete, new mark", [](Rig& r) { session(r, "Writing", 25, 1500); r.app.screenMarks_ = 1; r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; }},
+        {"Pomodoro complete, new marks, keep offered", [](Rig& r) { session(r, "Writing", 25, 1500); r.app.screenMarks_ = 2; r.app.overtimeSince_ = g_millis - 99 * 60000UL; r.app.state_ = S::PomodoroComplete; }},
+        {"timer ended, new marks", [](Rig& r) { learnAll(r); strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; r.app.screenMarks_ = 2; r.app.state_ = S::TimerEnded; }},
+        {"timer ended, new mark, dark", [](Rig& r) { dark(r); learnAll(r); strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; r.app.screenMarks_ = 1; r.app.state_ = S::TimerEnded; }},
+        {"timer ended, session still open, new mark", [](Rig& r) { strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; r.app.screenMarks_ = 1; g_millis = 4001; r.app.state_ = S::TimerEnded; }},
         {"Pomodoro complete, gentle run", [](Rig& r) { session(r, "Writing", 25, 1500); r.app.completionGentle_ = true; r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; }},
         {"break length", [](Rig& r) { r.app.state_ = S::BreakDurationSelection; }},
         {"break length, custom", [](Rig& r) { r.app.customBreakMode_ = true; r.app.customBreakMinutes_ = 240; r.app.state_ = S::BreakDurationSelection; }},

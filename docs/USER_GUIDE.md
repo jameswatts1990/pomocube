@@ -546,15 +546,25 @@ wrong activity.
   by itself - after the inactivity timeout or on a flat battery - goes straight
   to the clock.
 - Every swipe follows your finger. Drag slowly and the clock, the end question
-  or the face moves with you; let go before it is halfway and it slides back, so
-  a slow drag is a way to peek without changing anything. A quick flick goes
-  all the way.
-- Drag across the middle, or double tap, on a running timer or on standby to
-  turn to the face view and back. The face follows your appearance: on ink in
-  dark, and on paper in light, drawn in ink with the activity's colour round
-  its eyes. In dark the ring and the activity's name stay still while the face
-  slides in inside the ring; in light the whole screen slides. On those screens a single tap waits a quarter
-  of a second after you lift, in case a second one follows. No gesture is a wake
+  or the next view moves with you; let go before it is halfway and it slides
+  back, so a slow drag is a way to peek without changing anything. A quick flick
+  goes all the way.
+- Drag across the middle on a running timer or on standby to step through four
+  views: the timer or the clock, the face, your hour marks and your Pomodoro
+  marks. Drag left for the next view and right for the one before; past the last
+  you come back round. Four dots at the foot of the glass show which view is up.
+  Double tap to open the face, or from any later view to go straight back to the
+  timer. The face follows your appearance: on ink in dark, and on paper in
+  light, drawn in ink with the activity's colour round its eyes. Sliding between
+  the timer and the face in dark, the ring and the activity's name stay still
+  while the face slides in inside the ring; otherwise the whole screen slides.
+  The marks views are on ink in both appearances. On those screens a single tap
+  waits a quarter of a second after you lift, in case a second one follows.
+- On a marks view, drag up or down from the middle to browse: up for older
+  marks, down for newer ones, and once more down from your latest for the next
+  mark, dimmed, with how far there is to go. That drag does not slide; the mark
+  changes in place. A drag from the very top or bottom of the glass still opens
+  the clock or ends the session. No gesture is a wake
   gesture: the first press after the cube wakes is consumed as the wake.
 - Picking up the cube pauses tracking, and the paused screen keeps the timer in
   front of you: the activity name, the figure frozen where it stopped, and the
@@ -778,8 +788,18 @@ as for anyone who finds starting hard every day.
   what you sat down to do.
 - **The face view.** If a countdown feels like a deadline, drag across the
   middle of the glass or double tap: the digits become two eyes, a mouth and
-  the time put in so far. The timer runs exactly as before; tap to get the
-  digits back.
+  the time put in so far. The timer runs exactly as before; double tap to get
+  the digits back.
+- **Marks.** Every milestone of tracked work earns a crystal, and every run of
+  completed Pomodoros adds a stone to a cairn - the ladders are on the help page
+  under *What are marks?*. Drag past the face to see them. When you earn one,
+  the screen your timer finishes on says **New mark**, and its dot at the foot
+  of the glass lights until you look. In the web app, **Today** shows the next mark on
+  each ladder in a ring that fills as you get closer, and **History** has the
+  whole shelf: every mark you have earned, with the day you earned it, the next
+  one dimmed with what is left, and the rest fainter still, so you can see the
+  whole climb. Excluding a timer from History takes its time out of your marks
+  too, so a mark it alone carried goes back on the shelf as the next one.
 - **Quieter notifications.** The **focus link** (**Set up focus** at the foot
   of **Today**) lets a computer block distracting sites for as long as a work
   timer runs, and an iPhone turn on a Focus, which silences notifications, until
@@ -899,13 +919,20 @@ as for anyone who finds starting hard every day.
   `{"valid":true,"todaySeconds":5400,"todayMinutes":90,"weekSeconds":18000,
   "weekMinutes":300,"weekStart":"monday","streakDays":4,"focusDaysLast7":5,
   "sides":[{"side":1,"name":"Writing","enabled":true,"todaySeconds":3600,
-  "weekSeconds":12000,"dailyTargetMinutes":120,"dailyTargetOn":true},…]}`.
-  `dailyTargetOn` is false for a side whose target is switched off on Sides. The figures are tracked
+  "weekSeconds":12000,"dailyTargetMinutes":120,"dailyTargetOn":true},…],
+  "lifetimeWorkSeconds":412200,"completedPomodoros":231,"bestStreakDays":12,
+  "marks":{"partial":false,"hours":{"earned":[{"name":"Halite","at":1767000000},…],
+  "next":"Spinel","secondsToNext":487800},"pomodoros":{…,"next":"Cairn of six",
+  "pomodorosToNext":19}}}`. `dailyTargetOn` is false for a side whose target is
+  switched off on Sides. The figures are tracked
   work only, as on the glass: breaks, pauses and movement are not in them, an
   excluded timer is not counted and a trimmed one counts to its new end. A
   timer across midnight gives each day its own minutes, and the week starts on
   the day set in Settings. Without a clock there is no today, so `valid` is
-  `false` and the figures are 0. It carries no history rows, notes or times of
+  `false` and the day figures are 0. The lifetime totals and marks are there
+  either way: each mark's `at` is when it was earned, or 0 if the record that
+  earned it had no clock, and `partial` is true on a cube that had trimmed old
+  history before it began keeping lifetime totals. It carries no history rows, notes or times of
   day; those stay behind the PIN. The clock glance and a
   reminder do not refuse a command: they are put away, as picking the cube up
   would. A refused command is never kept for later, and one that the glass

@@ -18,7 +18,7 @@ class BoardHardware {
   void flushDisplay() {}
   TouchEvent pollTouch(uint32_t) { return TouchEvent{}; }
   void setDoubleTapArmed(bool) {}
-  void setSwipeArmed(bool, bool, bool) {}
+  void setSwipeArmed(bool, bool, bool, bool = false) {}
   bool touchHeld() const { return false; }
   bool longPressHeld() const { return false; }
   bool fingerOnGlass() const { return false; }

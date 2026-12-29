@@ -2,6 +2,7 @@
 #include "DiagnosticLog.h"
 #include "FirmwareInfo.h"
 #include "FocusGuide.h"
+#include "MarkSprite.h"
 #include "Theme.h"
 
 #include <ESPmDNS.h>
@@ -2011,6 +2012,28 @@ static const char STYLESHEET[] =
          // same reason: the accent is a light value, so it needs a dark ground.
          ".chart-card{overflow:hidden;padding:var(--card-pad);border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
          ".chart-card .eyebrow{color:#aeb6af;margin-bottom:var(--space-1)}"
+         // The marks' shelf, an ink card for the art's sake (DESIGN.md "Marks"):
+         // each ladder a heading with its total, then a grid of places that
+         // wraps at any width - a ladder to a row on a desktop, three places
+         // to a row on a phone. The next mark is the earned drawing dimmed, as
+         // the glass dims it, so it costs no second image; a later mark is the
+         // same again at half strength, so the next stands out from the climb
+         // beyond it without a word saying so.
+         ".shelf-title{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-4);margin:var(--space-5) 0 0;font-size:var(--text-base)}"
+         ".shelf-title b{color:var(--muted);font-variant-numeric:tabular-nums}"
+         ".shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:var(--space-4) var(--space-2);margin:var(--space-3) 0 0;padding:0;list-style:none}"
+         ".shelf li{display:grid;justify-items:center;align-content:start;min-width:0;text-align:center}"
+         ".shelf .mark-art{width:min(96px,100%);height:auto;aspect-ratio:1;margin-bottom:var(--space-2)}"
+         ".shelf b{font-size:var(--text-sm)}.shelf span{color:var(--muted);font-size:var(--text-xs)}"
+         ".shelf-next b,.shelf-later b{color:var(--muted)}"
+         ".shelf-later .mark-art{opacity:.5}"
+         ".mark-next{filter:grayscale(1) brightness(.45) contrast(.7)}"
+         // Today's next marks: the day's-target card and ring, with the ring in
+         // the text colour - an accent would read as a fifth side - round the
+         // mark on its own small ink disc, since the art needs the dark ground.
+         ".mark-dial{--side-accent:var(--ink)}"
+         ".mark-dial .mark-art{position:relative;z-index:1;width:64px;height:64px;border-radius:50%;background:var(--ink-ground)}"
+         "@media(min-width:720px){.rhythm.marks-next{grid-template-columns:repeat(2,minmax(0,1fr))}}"
          ".chart-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}"
          ".chart-head h2{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}"
          ".chart-sub{margin:var(--space-2) 0 0;color:#aeb6af;font-size:var(--text-xs);max-width:34rem}"
@@ -2492,6 +2515,192 @@ void Connectivity::handleStylesheet() {
   server_.sendContent(STYLESHEET, sizeof(STYLESHEET) - 1);
 }
 
+// The marks' sprite, sent exactly as MarkSprite.h stores it: gzipped, with the
+// encoding declared, so the cube never inflates 250 KB of SVG to send it and
+// the browser does the work. Every browser this site supports accepts gzip, so
+// Accept-Encoding is not consulted; an <img> that somehow could not would show
+// the alt text, and every mark has its name beside it. Unauthenticated for the
+// stylesheet's reason - fixed art, no owner data - and immutable for the same
+// reason too: the key in the URL is the bytes' own hash, so a firmware with new
+// drawings asks for a new file.
+void Connectivity::handleMarkSprite() {
+  const String tag = String("\"") + MARK_SPRITE_KEY + "\"";
+  if (server_.header("If-None-Match") == tag) {
+    server_.send(304, "image/svg+xml", "");
+    return;
+  }
+  server_.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+  server_.sendHeader("ETag", tag);
+  server_.sendHeader("Content-Encoding", "gzip");
+  server_.setContentLength(sizeof(MARK_SPRITE_GZ));
+  server_.send(200, "image/svg+xml", "");
+  // By pointer, out of flash, as the stylesheet is: no heap copy of 45 KB.
+  server_.sendContent(reinterpret_cast<const char*>(MARK_SPRITE_GZ),
+                      sizeof(MARK_SPRITE_GZ));
+}
+
+// One mark from the sprite, by its SVG <view>. Every <img> on a page names the
+// same URL, so the sprite is fetched once however many marks are shown. alt is
+// empty because the name is always written beside it (DESIGN.md "Marks": art
+// never carries meaning alone). The next mark is the same drawing dimmed, as on
+// the glass, by the class rather than a second image.
+String Connectivity::markImage(uint8_t spriteIndex, bool next, uint16_t px) {
+  String html;
+  html.reserve(96);
+  html += "<img class='mark-art";
+  if (next) html += " mark-next";
+  html += "' src='/marks.svg?v=";
+  html += MARK_SPRITE_KEY;
+  html += '#';
+  html += MARK_SPRITE_IDS[spriteIndex < MARK_SPRITE_COUNT ? spriteIndex : 0];
+  html += "' width='";
+  html += px;
+  html += "' height='";
+  html += px;
+  html += "' alt='' decoding='async'>";
+  return html;
+}
+
+// What is left to the next mark, in words the web has room for
+// (markDistanceWebText): the count grouped, and the Pomodoros given the noun
+// the glass has to leave off. Empty once a ladder is complete.
+String Connectivity::markDistance(bool hours, const MarkTally& marks) const {
+  char text[40];
+  if (!markDistanceWebText(hours, marks.workSeconds, marks.pomodoros, text,
+                           sizeof(text))) {
+    return String();
+  }
+  return String(text);
+}
+
+// The shelf: both ladders in full, on an ink card because the art is lit on
+// dark (DESIGN.md 4b and "Marks"). Earned marks in colour with the day each was
+// crossed; the next mark dimmed, with what is left; the marks after it dimmed
+// further, with their names and thresholds, so the whole climb is in view. The
+// glass stops at the next mark because it shows one at a time; a shelf is for
+// seeing the ladder, and the owner chose to see all of it.
+String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) const {
+  const MarkTally& m = summary.marks;
+  String html;
+  html.reserve(6144);
+  html += "<section class='chart-card marks-card' id='marks'><div class='chart-head'><div>"
+          "<p class='eyebrow'>What the hours have built</p><h2>Marks</h2>"
+          "<p class='chart-sub'>Tracked work earns a crystal at each milestone, and "
+          "completed Pomodoros build a cairn a stone at a time. They are read from "
+          "your history, so a timer you exclude is taken out of them too.</p>"
+          "</div></div>";
+  for (uint8_t ladder = 0; ladder < 2; ++ladder) {
+    const bool hours = ladder == 0;
+    const uint8_t count = hours ? HOUR_MARK_COUNT : POMODORO_MARK_COUNT;
+    const uint8_t earned =
+        hours ? hourMarksEarned(m.workSeconds) : pomodoroMarksEarned(m.pomodoros);
+    html += "<h3 class='shelf-title'>";
+    html += hours ? "Hours of tracked work" : "Completed Pomodoros";
+    html += "<b>";
+    char total[24];
+    groupThousands(hours ? m.workSeconds / 3600u : m.pomodoros, total, sizeof(total));
+    html += total;
+    if (hours) html += " h";
+    html += "</b></h3><ol class='shelf'>";
+    for (uint8_t i = 0; i < count; ++i) {
+      const uint32_t threshold = hours ? HOUR_MARK_HOURS[i] : POMODORO_MARK_COUNTS[i];
+      char grouped[16];
+      groupThousands(threshold, grouped, sizeof(grouped));
+      String at = grouped;
+      at += hours ? " hours" : " Pomodoros";
+      const uint8_t sprite = static_cast<uint8_t>(hours ? i : HOUR_MARK_COUNT + i);
+      const char* name = hours ? HOUR_MARK_NAMES[i] : POMODORO_MARK_NAMES[i];
+      if (i < earned) {
+        const int64_t when = hours ? m.hourAt[i] : m.pomodoroAt[i];
+        html += "<li>";
+        html += markImage(sprite, false, 96);
+        html += "<b>";
+        html += name;
+        html += "</b><span>";
+        html += at;
+        html += "</span><span>";
+        // An undated mark was crossed before the clock was ever set, or in
+        // history trimmed before totals were carried: earned, with no day to
+        // name rather than an invented one - the glass's wording.
+        html += when > 0 ? dateTextAt(static_cast<time_t>(when), DateStyle::Long)
+                         : String("Date unknown");
+        html += "</span></li>";
+      } else if (i == earned) {
+        html += "<li class='shelf-next'>";
+        html += markImage(sprite, true, 96);
+        html += "<b>";
+        html += name;
+        html += "</b><span>";
+        html += at;
+        html += "</span><span>";
+        html += markDistance(hours, m);
+        html += "</span></li>";
+      } else {
+        html += "<li class='shelf-later'>";
+        html += markImage(sprite, true, 96);
+        html += "<b>";
+        html += name;
+        html += "</b><span>";
+        html += at;
+        html += "</span></li>";
+      }
+    }
+    html += "</ol>";
+  }
+  if (summary.marksPartial) {
+    html += "<p class='chart-sub'>The cube trimmed its oldest records before it "
+            "began carrying totals forward, so these count from the oldest record "
+            "it still holds.</p>";
+  }
+  html += "</section>";
+  return html;
+}
+
+// Today's view of the marks: the next one on each ladder, inside a ring that
+// fills across the step being climbed (markProgressPermille) - the ring the
+// day's targets beside it already use for progress towards a target. In the
+// text colour rather than an accent, because an accent there would read as a
+// fifth side. A complete ladder shows its last mark in colour, full.
+String Connectivity::marksNextHtml(const HistoryStore::FocusSummary& summary) const {
+  const MarkTally& m = summary.marks;
+  String html;
+  html.reserve(1792);
+  html += "<h2>Next marks</h2><div class='rhythm marks-next'>";
+  for (uint8_t ladder = 0; ladder < 2; ++ladder) {
+    const bool hours = ladder == 0;
+    const uint8_t count = hours ? HOUR_MARK_COUNT : POMODORO_MARK_COUNT;
+    const uint8_t earned =
+        hours ? hourMarksEarned(m.workSeconds) : pomodoroMarksEarned(m.pomodoros);
+    const bool complete = earned >= count;
+    const uint8_t index = complete ? static_cast<uint8_t>(count - 1) : earned;
+    const uint16_t permille = markProgressPermille(hours, m.workSeconds, m.pomodoros);
+    const uint32_t percent = permille / 10u;
+    const char* name = hours ? HOUR_MARK_NAMES[index] : POMODORO_MARK_NAMES[index];
+    html += "<article class='rhythm-card'><div class='rhythm-dial mark-dial' style='--fill:";
+    html += permille * 360u / 1000u;
+    html += "' role='progressbar' aria-valuemin='0' aria-valuemax='100' aria-valuenow='";
+    html += percent;
+    html += "' aria-label='";
+    html += hours ? "Towards the next hour mark" : "Towards the next Pomodoro mark";
+    html += "'>";
+    html += markImage(static_cast<uint8_t>(hours ? index : HOUR_MARK_COUNT + index),
+                      !complete, 64);
+    html += "</div><b>";
+    html += hours ? "Hours" : "Pomodoros";
+    html += "</b><span class='rhythm-name'>";
+    html += name;
+    html += "</span><span class='rhythm-figure'>";
+    if (complete) {
+      html += hours ? "Every hour mark earned" : "Every Pomodoro mark earned";
+    } else {
+      html += markDistance(hours, m);
+    }
+    html += "</span></article>";
+  }
+  html += "</div><p class='muted'><a href='/history#marks'>All your marks &rarr;</a></p>";
+  return html;
+}
+
 // The stored RGB565 as the 24-bit hex CSS and <input type=color> both expect.
 // CoreLogic owns the conversion so the cube and the browser cannot disagree
 // about what a colour is, and so the round trip is covered by the host tests.
@@ -2812,6 +3021,14 @@ void Connectivity::handleDashboard() {
   // recognises - "this morning" - and which timers made it up is the question
   // they ask second, so it is answered one disclosure away rather than spent on
   // the page by default. The newest is what they came to read, so it is open.
+  // Between the day's targets and its sessions: the other thing the day's work
+  // is climbing towards. One more pass over the store, on a page that is
+  // fetched when a timer starts or stops and not on a schedule.
+  {
+    const HistoryStore::FocusSummary marks =
+        history_->focusSummary(now, timeLocale().weekStart);
+    body += marksNextHtml(marks);
+  }
   body += "<h2>Today's sessions</h2>";
   if (now > 0) {
     body += history_->sessionsHtml(localMidnight, 8, true, timeLocale());
@@ -6632,6 +6849,14 @@ void Connectivity::handleHistory() {
     body += "</section>";
   }
 
+  // The shelf, after the charts: the same record read over the cube's whole
+  // life rather than a window of it. Needs no clock - a total is a total.
+  {
+    const HistoryStore::FocusSummary marks =
+        history_->focusSummary(now, timeLocale().weekStart);
+    body += marksShelfHtml(marks);
+  }
+
   // A16: the week on paper, for a supervisor or a timesheet.
   if (buckets.valid) {
     body += "<p class='actions'><a class='button secondary' href='/history?print=week'>"
@@ -6850,9 +7075,8 @@ String gTrail(int x, int fromY, int toY) {
          " L" + n(x + 17) + " " + n(base) + " Z' fill='" + G_LIME + "'/>";
 }
 
-// Two heads on one line, because both directions are the gesture: there are two
-// views and no third, so a side is not a destination and a rule about which way
-// round they sit is one the screen cannot show.
+// Two heads on one line, because both directions are the gesture: the four views
+// wrap at both ends, so either way reaches every one of them.
 String gSweep(int y, int left, int right) {
   return "<line x1='" + n(left + 21) + "' y1='" + n(y) + "' x2='" +
          n(right - 21) + "' y2='" + n(y) + "' stroke='" + G_LIME +
@@ -6862,6 +7086,18 @@ String gSweep(int y, int left, int right) {
          "'/><path d='M" + n(right - 21) + " " + n(y - 17) + " L" + n(right) +
          " " + n(y) + " L" + n(right - 21) + " " + n(y + 17) + " Z' fill='" +
          G_LIME + "'/>";
+}
+
+// The same two heads, upright: a Marks view browses its ladder both ways.
+String gSweepUpright(int x, int top, int bottom) {
+  return "<line x1='" + n(x) + "' y1='" + n(top + 21) + "' x2='" + n(x) +
+         "' y2='" + n(bottom - 21) + "' stroke='" + G_LIME +
+         "' stroke-width='7' stroke-linecap='round'/>"
+         "<path d='M" + n(x - 17) + " " + n(top + 21) + " L" + n(x) + " " +
+         n(top) + " L" + n(x + 17) + " " + n(top + 21) + " Z' fill='" + G_LIME +
+         "'/><path d='M" + n(x - 17) + " " + n(bottom - 21) + " L" + n(x) +
+         " " + n(bottom) + " L" + n(x + 17) + " " + n(bottom - 21) +
+         " Z' fill='" + G_LIME + "'/>";
 }
 
 // Contact, as rings leaving the point rather than as a star: the mark has to
@@ -7230,6 +7466,128 @@ String sRing(float progress, const String& accent, const String& track) {
   return out;
 }
 
+// drawViewDots(): four dots on T_VIEW_DOTS_Y_RING inside a timer's ring or
+// T_VIEW_DOTS_Y_PLAIN on standby, the view showing filled in the text colour,
+// the rest in the track colour, and `lit` - a ladder with a mark not yet seen
+// - in apricot, ringed in the text colour on a paper ground as the glass rings
+// it. -1 lights none.
+String sViewDots(int current, bool standby, const String& text,
+                 const String& track, bool paperGround, int lit = -1,
+                 const String& litFill = String()) {
+  const int y = standby ? T_VIEW_DOTS_Y_PLAIN : T_VIEW_DOTS_Y_RING;
+  String out;
+  for (int i = 0; i < GLASS_VIEW_COUNT; ++i) {
+    const int x = T_CENTRE + (2 * i - (GLASS_VIEW_COUNT - 1)) * T_VIEW_DOT_GAP / 2;
+    out += "<circle cx='";
+    out += String(x);
+    out += "' cy='";
+    out += String(y);
+    out += "' r='";
+    if (i == current) {
+      out += String(T_VIEW_DOT_R_CURRENT);
+      out += "' fill='";
+      out += text;
+      out += "'/>";
+    } else if (i == lit) {
+      out += String(T_VIEW_DOT_R_CURRENT);
+      out += "' fill='";
+      out += litFill;
+      out += paperGround ? "' stroke='" + text + "' stroke-width='1'/>" : "'/>";
+    } else {
+      out += String(T_VIEW_DOT_R);
+      out += "' fill='";
+      out += track;
+      out += "'/>";
+    }
+  }
+  return out;
+}
+
+// A Marks view's art, as a picture rather than the glass's bitmap: spinel's
+// octahedron in four lit facets, or a cairn of `stones` alternating slate and
+// sandstone, inside the circle the art keeps (45 of 100 of MARK_ART_PX) around
+// T_MARK_ART_CY. The bitmaps are 26 KB of flash this page has no business
+// copying; the shape is what tells the owner what the view is. A silhouette is
+// the same shape in the ground's own dim tones.
+String sMarkArt(bool cairn, bool silhouette, int stones = 7) {
+  const int cy = T_MARK_ART_CY;
+  String out;
+  if (cairn) {
+    const char* lit[2] = {"#8a959e", "#c9a77f"};
+    const char* dim[2] = {"#323933", "#2a312c"};
+    int y = cy + 38;
+    for (int i = 0; i < stones; ++i) {
+      const int rx = 34 - i * 25 / (stones > 1 ? stones - 1 : 1);
+      const int ry = 9 - i * 3 / (stones > 1 ? stones - 1 : 1);
+      out += "<ellipse cx='120' cy='";
+      out += String(y);
+      out += "' rx='";
+      out += String(rx);
+      out += "' ry='";
+      out += String(ry);
+      out += "' fill='";
+      out += silhouette ? dim[i % 2] : lit[i % 2];
+      out += "'/>";
+      y -= 2 * ry - 2;
+    }
+    return out;
+  }
+  const char* faces[4] = {"#ff9aac", "#e8506c", "#a92a46", "#7a1c34"};
+  const char* dim[4] = {"#3a413b", "#323933", "#2a312c", "#252b26"};
+  const int pts[4][6] = {{120, cy - 46, 76, cy - 2, 112, cy + 8},
+                         {120, cy - 46, 112, cy + 8, 162, cy - 4},
+                         {76, cy - 2, 112, cy + 8, 120, cy + 46},
+                         {112, cy + 8, 162, cy - 4, 120, cy + 46}};
+  for (int f = 0; f < 4; ++f) {
+    out += "<polygon points='";
+    for (int k = 0; k < 6; k += 2) {
+      out += String(pts[f][k]);
+      out += ",";
+      out += String(pts[f][k + 1]);
+      out += k < 4 ? " " : "";
+    }
+    out += "' fill='";
+    out += silhouette ? dim[f] : faces[f];
+    out += "'/>";
+  }
+  return out;
+}
+
+// drawMarkTrack(): one dot per entry right of the art, newest at the top, the
+// entry showing filled and the next mark to earn a ring.
+String sMarkTrack(int entry, int entries, int earned, const String& on,
+                  const String& muted) {
+  String out;
+  const int top = T_MARK_ART_CY - (entries - 1) * T_MARK_TRACK_GAP / 2;
+  for (int i = 0; i < entries; ++i) {
+    const int e = entries - 1 - i;
+    out += "<circle cx='";
+    out += String(T_MARK_TRACK_X);
+    out += "' cy='";
+    out += String(top + i * T_MARK_TRACK_GAP);
+    if (e == entry) {
+      out += "' r='";
+      out += String(T_VIEW_DOT_R_CURRENT);
+      out += "' fill='";
+      out += on;
+      out += "'/>";
+    } else if (e >= earned) {
+      out += "' r='";
+      out += String(T_VIEW_DOT_R);
+      out += "' fill='none' stroke='";
+      out += muted;
+      out += "' stroke-width='1'/>";
+    } else {
+      out += "' r='";
+      out += String(T_VIEW_DOT_R);
+      out += "' fill='";
+      out += muted;
+      out += "'/>";
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 String Connectivity::helpCube() const {
@@ -7410,6 +7768,8 @@ String Connectivity::helpScreens() const {
     standby += sClock(9, 24, 101, calmText, locale.clockFormat);
     standby += sMeta("3 day streak", 150, calmMuted);
     standby += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+    standby += sViewDots(0, true, calmText, trackCalm, !calmIsInk, 2,
+                         colourHex(T_APRICOT));
     out += helpScreen(
         "Clock standby",
         "The time, the date, the day's work, a connection mark and one button. "
@@ -7437,6 +7797,7 @@ String Connectivity::helpScreens() const {
     away += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
     away += sMeta("No known network here", 150, calmMuted);
     away += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+    away += sViewDots(0, true, calmText, trackCalm, !calmIsInk);
     out += helpScreen(
         "No known network here",
         "None of the saved networks answered, so the setup network is up for "
@@ -7466,7 +7827,8 @@ String Connectivity::helpScreens() const {
           sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5") +
           sEyebrow("Pomodoro", 136, mutedInk) +
           sMeta("Tap to pause", 156, mutedInk) +
-          sMeta("hold for menu", 172, mutedInk));
+          sMeta("hold for menu", 172, mutedInk) +
+          sViewDots(0, false, onInk, trackInk, false));
 
   // Larger text: the same face as renderTimer() draws it with the setting on -
   // the name in the body face at 54, fitted to 130 px, "Tap to pause" in the
@@ -7481,6 +7843,7 @@ String Connectivity::helpScreens() const {
     larger += sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5");
     larger += sEyebrow("Pomodoro", 136, mutedInk);
     larger += sText("Tap to pause", 156, S_BODY, 17, mutedInk);
+    larger += sViewDots(0, false, onInk, trackInk, false);
     out += helpScreen(
         "Larger text",
         config_->data().s19.largerText
@@ -7518,6 +7881,7 @@ String Connectivity::helpScreens() const {
     battery += sText("16:40", 101, S_HERO, 34, calmText, "800", "-1.5");
     battery += sMeta("3 day streak", 150, calmMuted);
     battery += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+    battery += sViewDots(0, true, calmText, trackCalm, !calmIsInk);
     out += helpScreen(
         "Battery low",
         "Below 20%, a small battery joins the connection mark at the top. The "
@@ -7543,6 +7907,7 @@ String Connectivity::helpScreens() const {
   flat += sClock(21, 7, 101, calmText, locale.clockFormat);
   flat += sMeta("Session closed: battery", 150, danger);
   flat += sMeta("Charge to start", 180, danger);
+  flat += sViewDots(0, true, calmText, trackCalm, !calmIsInk);
   out += helpScreen(
       "Closed by the battery",
       "The cell ran down, so the session was saved and closed. Charge it to "
@@ -7620,7 +7985,46 @@ String Connectivity::helpScreens() const {
     facePass(face, FACE_GLOW_INNER, accent, "1");
   }
   facePass(face, 0, faceCore, "1");
+  face += sViewDots(1, false, calmIsInk ? onInk : calmText, trackCalm, !calmIsInk);
   out += helpScreen("The face", "The same timer, showing the time put in. It blinks.", face);
+
+  // The two Marks views, from renderMarks()'s rows: the art in its box from
+  // T_MARK_ART_Y, the name at 142, the line at 166, the track beside the art
+  // and the dots at the foot. An earned mark on the hour ladder, and the next
+  // mark on the Pomodoro ladder as the dimmed silhouette it is drawn as.
+  {
+    String earned = disc;
+    earned += ink;
+    earned += "'/>";
+    earned += sRing(0.62f, accent, trackInk);
+    earned += sMarkArt(false, false);
+    earned += sMarkTrack(4, 6, 5, onInk, mutedInk);
+    earned += sText("Spinel", 142, S_BODY, 17, onInk);
+    earned += sMeta(locale.dateOrder == DATE_ORDER_MONTH_DAY ? "Oct 12, 2026"
+                                                             : "12 Oct 2026",
+                    166, mutedInk);
+    earned += sViewDots(2, false, onInk, trackInk, false, 3,
+                          colourHex(T_APRICOT));
+    out += helpScreen(
+        "Hour marks",
+        "A mark for every milestone of tracked work, with the day you earned "
+        "it. Drag up for older marks. A lit dot is a mark you have not seen.",
+        earned);
+    String next = disc;
+    next += ink;
+    next += "'/>";
+    next += sRing(0.62f, accent, trackInk);
+    next += sMarkArt(true, true);
+    next += sMarkTrack(4, 5, 4, onInk, mutedInk);
+    next += sText("Cairn of seven", 142, S_BODY, 17, mutedInk);
+    next += sMeta("19 to go", 166, mutedInk);
+    next += sViewDots(3, false, onInk, trackInk, false);
+    out += helpScreen(
+        "The next mark",
+        "Drag down past your latest mark to see the next one, dimmed, and how "
+        "many more Pomodoros it needs.",
+        next);
+  }
 
   // The hand-over: the paused timer's own ring and digits, the countdown at
   // 134 - 12 px under the digits - and the two pills renderTimer() draws
@@ -7680,12 +8084,16 @@ String Connectivity::helpScreens() const {
   complete += sPill(61, 106, 118, 32, "Start break", paper, ink, "");
   complete += sPill(38, 144, 44, 30, "+5", ink, paper, mutedInk);
   complete += sPill(88, 144, 114, 30, "Keep +1m", ink, paper, mutedInk);
+  // The earned-mark line under the pills, at renderCompletion()'s row and in
+  // its apricot - drawn here as though this Pomodoro crossed one.
+  complete += sMeta("New mark", 180, colourHex(T_APRICOT));
   gentle += sPill(57, 106, 126, 32, "+10 minutes", paper, ink, "");
   gentle += sPill(61, 144, 118, 30, "Start break", ink, paper, mutedInk);
   out += helpScreen(
       "Pomodoro complete",
       "It waits, pulsing. The dots count towards a long break. Take the "
-      "break, or add five more minutes.",
+      "break, or add five more minutes. If the Pomodoro earned a mark, a "
+      "line underneath says so; the Marks views show which.",
       complete, "finish");
 
   // Gentle start's finished face: +10 minutes leads, the break steps down to
@@ -8581,7 +8989,9 @@ void Connectivity::handleHelp() {
   // Measured against the finished page rather than guessed. The figures are
   // most of it, and String growth on a device with a few hundred kilobytes of
   // heap is not free - the same reason page() reserves for the stylesheet.
-  body.reserve(28672);
+  // Raised by 7 KB for the marks: the view dots on seven screens, the two
+  // Marks screens and the browse card. An estimate, not a measurement.
+  body.reserve(35840);
   body = helpSprite();
   body += helpCube();
 
@@ -8653,15 +9063,29 @@ void Connectivity::handleHelp() {
           gTrail(178, 190, 44) + gHand(118, 196));
 
   body += helpGesture(
-      "Drag across", "Turn to the face",
-      "Across the middle either way, or double tap. The face slides in with "
-      "your finger, inside the ring, and slides back if you let go before "
-      "halfway: two eyes, a mouth and the time put in. Standby has a face "
-      "too; tap to get the clock back.",
+      "Drag across", "Change the view",
+      "Across the middle. Four views in a line: the timer or the clock, the "
+      "face, your hour marks and your Pomodoro marks. Drag left for the next, "
+      "right for the one before; each slides in with your finger and slides "
+      "back if you let go before halfway. The dots at the foot say where you "
+      "are. Double tap for the face, or from further along straight back. On "
+      "standby a tap brings the clock back.",
       "Running timers and standby",
       gGlass() + gRing(accent) +
           gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +
           gSweep(G_CY, 38, 222) + gHand(104, G_CY));
+
+  // Upright in the same band. The rim bands keep their own gestures on a
+  // timer, so the travel is drawn inside the middle band it has to start in.
+  body += helpGesture(
+      "Drag up or down", "Browse your marks",
+      "From the middle of a marks view. Up for older marks, down for newer "
+      "ones and then the next to earn, dimmed, with how far there is to go.",
+      "Hour and Pomodoro marks",
+      gGlass() + gRing(accent) +
+          gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +
+          gSweepUpright(G_CX, G_TOP + G_BAND + 6, G_TOP + 2 * G_R - G_BAND - 6) +
+          gHand(G_CX + 6, G_CY + 20));
 
   body += helpGesture(
       "Turn it over", "Choose an activity",
@@ -8709,7 +9133,8 @@ void Connectivity::handleHelp() {
   // page that arrived as a bare footer timestamp. See sendSplitPage().
   String tail;
   // Grown by the finish figure and the reminder lines beside it (B8), and
-  // the readable-timer answer (B12), and the lessons on the glass.
+  // the readable-timer answer (B12), the lessons on the glass, and what the
+  // marks are.
   tail.reserve(15360);
   // A question per row, the answer one tap down. These were eleven, then six,
   // then nine cards of equal height in three grids, and the longest answer set
@@ -8746,6 +9171,35 @@ void Connectivity::handleHelp() {
   tail += "Only tracked time. Moving the cube, pauses and time spent at a prompt "
           "count for nothing. A session's wall time may include them; your totals "
           "never do.";
+  faqEnd();
+  // The ladders from CoreLogic.h's own tables, so a mark that moves takes its
+  // answer with it.
+  faq("marks", "What are marks?");
+  tail += "Milestones you keep. Hours of tracked work earn crystals: ";
+  for (uint8_t i = 0; i < HOUR_MARK_COUNT; ++i) {
+    tail += HOUR_MARK_NAMES[i];
+    tail += " at ";
+    char hoursText[12];
+    groupThousands(HOUR_MARK_HOURS[i], hoursText, sizeof(hoursText));
+    tail += hoursText;
+    tail += i + 1 < HOUR_MARK_COUNT ? ", " : " hours. ";
+  }
+  tail += "Completed Pomodoros build a cairn a stone at a time, from ";
+  tail += String(POMODORO_MARK_COUNTS[0]);
+  tail += " Pomodoros to ";
+  {
+    char lastText[12];
+    groupThousands(POMODORO_MARK_COUNTS[POMODORO_MARK_COUNT - 1], lastText,
+                   sizeof(lastText));
+    tail += lastText;
+  }
+  tail += ". When a Pomodoro or a timer earns one, the screen it finishes on "
+          "says <b>New mark</b>, and the Marks views' dot lights until you have "
+          "looked. Drag across the glass past the face to see them; <b>Today</b> shows "
+          "the next of each, and <a href='/history#marks'>History</a> the whole "
+          "shelf. They count what "
+          "your totals count, so a timer you exclude from History is taken out "
+          "of them too.";
   faqEnd();
   faq("", "What is the difference between a Pomodoro and a timer?");
   tail += "A Pomodoro counts down its work minutes, fills its ring and offers a "
@@ -10762,6 +11216,64 @@ void Connectivity::handleFocusJson() {
   server_.send(200, "application/json", focusJson());
 }
 
+// The marks (see "Marks" in CoreLogic.h): lifetime totals, the best streak,
+// and each ladder's earned marks with the moment each was crossed - 0 where
+// the record had no clock or the mark was crossed in trimmed history before
+// totals were carried. partial says the totals start at the oldest record the
+// cube still holds. Every value is a number or one of the fixed names, so
+// nothing here needs escaping.
+static void appendLadderJson(String& json, const char* key, uint8_t earned, uint8_t count,
+                             const char* const* names, const int64_t* at, uint32_t toNext,
+                             const char* toNextKey) {
+  json += ",\"";
+  json += key;
+  json += "\":{\"earned\":[";
+  for (uint8_t i = 0; i < earned; ++i) {
+    if (i) json += ',';
+    json += "{\"name\":\"";
+    json += names[i];
+    json += "\",\"at\":";
+    char when[24];
+    snprintf(when, sizeof(when), "%lld", static_cast<long long>(at[i]));
+    json += when;
+    json += '}';
+  }
+  json += "],\"next\":";
+  if (earned < count) {
+    json += '"';
+    json += names[earned];
+    json += '"';
+  } else {
+    json += "null";
+  }
+  json += ",\"";
+  json += toNextKey;
+  json += "\":";
+  json += toNext;
+  json += '}';
+}
+
+static void appendMarksJson(String& json, const HistoryStore::FocusSummary& summary) {
+  const MarkTally& m = summary.marks;
+  json += ",\"lifetimeWorkSeconds\":";
+  char work[24];
+  snprintf(work, sizeof(work), "%llu", static_cast<unsigned long long>(m.workSeconds));
+  json += work;
+  json += ",\"completedPomodoros\":";
+  json += m.pomodoros;
+  json += ",\"bestStreakDays\":";
+  json += summary.bestStreakDays;
+  json += ",\"marks\":{\"partial\":";
+  json += summary.marksPartial ? "true" : "false";
+  appendLadderJson(json, "hours", hourMarksEarned(m.workSeconds), HOUR_MARK_COUNT,
+                   HOUR_MARK_NAMES, m.hourAt, secondsToNextHourMark(m.workSeconds),
+                   "secondsToNext");
+  appendLadderJson(json, "pomodoros", pomodoroMarksEarned(m.pomodoros), POMODORO_MARK_COUNT,
+                   POMODORO_MARK_NAMES, m.pomodoroAt, pomodorosToNextMark(m.pomodoros),
+                   "pomodorosToNext");
+  json += '}';
+}
+
 // Totals for a status bar, a Home Assistant sensor or a script (A05): today's
 // tracked work, this week's from the owner's week start, each side's share of
 // both, and the streak. Behind the read-only focus token, because it says no
@@ -10785,7 +11297,7 @@ void Connectivity::handleSummaryJson() {
   const HistoryStore::FocusSummary summary =
       history_->focusSummary(epochNow(), weekStart);
   String json;
-  json.reserve(640);
+  json.reserve(1100);
   json += "{\"valid\":";
   json += summary.valid ? "true" : "false";
   json += ",\"todaySeconds\":";
@@ -10826,7 +11338,9 @@ void Connectivity::handleSummaryJson() {
                 : "true";
     json += '}';
   }
-  json += "]}";
+  json += ']';
+  appendMarksJson(json, summary);
+  json += '}';
   server_.send(200, "application/json", json);
 }
 
@@ -10973,6 +11487,7 @@ void Connectivity::configureRoutes() {
   server_.on("/icon.svg", HTTP_GET, [this]() { handleIcon(); });
   server_.on("/app.webmanifest", HTTP_GET, [this]() { handleWebManifest(); });
   server_.on("/style.css", HTTP_GET, [this]() { handleStylesheet(); });
+  server_.on("/marks.svg", HTTP_GET, [this]() { handleMarkSprite(); });
   server_.on("/setup", HTTP_GET, [this]() { handleSetup(); });
   server_.on("/wifi-scan", HTTP_GET, [this]() { handleWifiScan(); });
   server_.on("/setup/network", HTTP_POST, [this]() { handleSetupNetwork(); });
