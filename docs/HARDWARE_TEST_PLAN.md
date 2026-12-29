@@ -1,7 +1,8 @@
-# Pomocube hardware test plan (firmware 1.0.1)
+# Pomocube hardware test plan (firmware 1.1.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.0.1. 1.0.1 adds one step, 3.7b, for the finished
+through after flashing 1.1.0. 1.1.0 adds two steps: 2.7b, glass down to sleep,
+and 4.3c2, the larger-text rows that moved. 1.0.1 added 3.7b, for the finished
 screens' set-down rule; the rest is as 1.0.0 left it. It began as everything the second user-journey
 review (batches A to J, firmware 0.13.0) left for a board and the old README's
 "Hardware-dependent checks still required", with the duplicates merged, and

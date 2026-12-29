@@ -1,5 +1,50 @@
 # Release notes
 
+## 1.1.0
+
+Glass down to sleep, and a pass over **Larger text** that leaves nothing cut,
+clipped or crowded on the glass. It passes the host tests and the script
+checks. It has not been compiled with the pinned core in this pass, nor run on
+a board: `docs/HARDWARE_TEST_PLAN.md` 2.7b and 4.3c2 are the steps for it.
+
+Settings stay on schema 19 and history on record version 5, so the upgrade
+moves nothing.
+
+### On the glass
+
+- **Glass down to sleep.** With no session open, resting the cube on its glass
+  for three seconds puts it to sleep by the same path as **Sleep now**. With a
+  session open it never sleeps: the glass only goes dark over the paused timer,
+  and lifting the cube wakes it. `/help` draws it.
+- **The away line gives figures.** *Away over five minutes* is now *Away over
+  5 min*. The written-out wording ran past the row at some windows even at the
+  standard size (*seven minutes* needed 201 px of 190).
+- **Larger text** no longer runs anything off the glass or cuts a value short:
+  - the away line reads *Away 5 min*, and calibration names a side briefly -
+    *above the glass* for *the wall above the glass*;
+  - the menu's value row keeps the smaller face for a value that would not go
+    whole at 12 pt, so an address such as 192.168.100.200, the MAC address and
+    the battery estimate are never cut to *..*;
+  - rows that met at 12 pt are moved apart: standby's battery and network
+    notices and *Charge to start*, the questions on **Ready to start?** and
+    **End this session?**, the setup address, the network under *None known*,
+    and *Ends session* on hold to sleep;
+  - the running and ten-second faces set the activity name in the body face,
+    fitted to its row.
+- At the standard size *will be saved* on **End this session?** moves two rows
+  down, clear of the question.
+
+### For developers
+
+- `tests/glass_render_test.py` compiles the unchanged `AppController.cpp` on
+  the host against stand-ins for the board, draws every screen in both text
+  sizes, and fails on a `[ui]` clipping warning, ink past the glass, two lines
+  touching, text on a pill it does not label, or a value cut with *..*. CI and
+  `scripts/verify_all` run it.
+- `scripts/check_layout.py` samples the lines built at runtime (the away line
+  at every window, each side's wording) and fails a menu value the row would
+  cut.
+
 ## 1.0.1
 
 A polish release: the menu ring merged after 1.0.0, a fix for the finished
