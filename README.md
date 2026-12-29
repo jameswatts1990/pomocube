@@ -69,12 +69,14 @@ Open the installer in Chrome or Edge:
 
 **`https://jameswatts1990.github.io/pomocube/`**
 
-Connect the cube, press **Install Pomocube** and choose its serial port. On a
-first install, tick **Erase device**. To update a cube that is already set up,
-leave it unticked: your settings and history are kept.
+Connect the cube, press **Install Pomocube** and choose its serial port. The
+page shows each window you will see, with the button to press. On a first
+install, tick **Erase device**. To update a cube that is already set up, leave
+it unticked: your settings and history are kept, and the cube restarts by
+itself when it is done.
 
 <p align="center">
-  <img src="docs/images/installer.png" alt="The browser installer's three steps and its Install Pomocube button" width="560">
+  <img src="docs/images/installer.png" alt="The browser installer: a new cube or an update, the first two install steps and the Install Pomocube button" width="560">
 </p>
 
 #### No Chrome?
@@ -114,14 +116,17 @@ The wizard takes a few minutes:
 4. **Calibration.** The page asks for each numbered face in turn. Rest it on
    the desk, wait until the page says the cube is steady, and press
    **Capture**. The display follows along.
-5. **Finish.** Rejoin your normal Wi-Fi and open the address on the last page,
+5. **Try a session.** A minute of practice with the cube in your hand: the
+   page says what to do next and moves on when the cube sees you do it.
+   Nothing is saved, and you can skip it.
+6. **Finish.** Rejoin your normal Wi-Fi and open the address on the last page,
    usually `http://pomocube.local/`. Your browser asks for the PIN once more.
 
 ### 4. Start focusing
 
 Rest the cube on the side you want to work on. After a few seconds the timer
-starts. Before your first session, it is worth a minute on the **Help** page in
-the web app.
+starts. The **Help** page in the web app draws a whole session, start to
+finish, if you skipped the practice or want a reminder.
 
 ## Using the cube
 
@@ -222,8 +227,8 @@ If it still doesn't appear, hold **BOOT**, tap **RESET**, release **BOOT**, and
 press Install again.
 
 **The display stays dark after installing.** Tap **RESET** once. If it stays
-dark, open **Logs & Console** in the installer at 115200 baud: the boot line
-says what the firmware found.
+dark, open **Logs & Console** in the installer window: the first lines say
+what the firmware found when it started.
 
 **I can't see the `POMO-CUBE-` network.** It is 2.4 GHz only. Make sure your
 phone or laptop isn't limited to 5 GHz. If the display doesn't respond to a

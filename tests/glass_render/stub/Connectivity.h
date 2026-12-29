@@ -7,7 +7,7 @@
 #include "CoreLogic.h"
 #include "HistoryStore.h"
 using RemoteCommand = RemoteVerb;
-struct LiveTimer { bool sessionActive = false, timing = false, paused = false, onBreak = false, countdown = false, pomodoro = false; uint32_t seconds = 0, targetSeconds = 0; uint16_t colour = 0; String activity; String offer; const char* phase = "idle"; uint32_t trackedSeconds = 0; uint8_t side = 0; time_t sessionStart = 0; };
+struct LiveTimer { bool sessionActive = false, timing = false, paused = false, onBreak = false, countdown = false, pomodoro = false; uint32_t seconds = 0, targetSeconds = 0; uint16_t colour = 0; String activity; String offer; const char* phase = "idle"; uint32_t trackedSeconds = 0; uint8_t side = 0; time_t sessionStart = 0; int8_t practiceStage = -1; };
 class Connectivity {
  public:
   bool apLive = true, signedIn = false, joined = false, wifi = true, noKnown = false, backoff = false, clock12 = false;
@@ -43,4 +43,10 @@ class Connectivity {
   String timeText() const { return "23:59"; }
   bool timeValid() const { return true; }
   bool wifiConnected() const { return wifi; }
+  SetupPreview preview;
+  SetupPreview setupPreview(uint32_t) const { return preview; }
+  void clearSetupPreview() { preview = SetupPreview{}; }
+  bool practiceLive(uint32_t) const { return false; }
+  PreviewScreen takePreviewRequest() { return PreviewScreen::None; }
+  void setPreviewGlass(const PreviewGlass&) {}
 };

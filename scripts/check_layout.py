@@ -141,7 +141,7 @@ SAMPLES = {
     # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
     "sleepHoldDigits": "3",
     # The menu's action hint, at its widest wording.
-    "menuHint": "Tap twice: offline",
+    "menuHint": "Tap twice to sleep",
     # The Today entry's second line (todayMenuText() in CoreLogic.h), every
     # wording it has; "Target not met yet" and "4 of 4 targets met" are the
     # widest.
@@ -165,6 +165,12 @@ SAMPLES = {
     # The end-session confirmation's consequence line, which quotes the tracked
     # time the same way and so gains its third pair at the same point.
     "endConfirmDigits": "00:00:00",
+    # The session summary's figure and the wall-time line under it, from
+    # spanText() and sessionSpanText(): "99h 59m" is wider than any day a
+    # session can stand open under the 24-hour inactivity ceiling.
+    "summaryWork": "99h 59m",
+    "summarySpan": "in a 99h 59m session",
+    "summarySpanShort": "in 99h 59m",
     # The completion face's Keep pill, from overtimeKeepText(): whole minutes
     # up to the 99-minute overtime cap. Without this entry the name fell back
     # to the six-digit stand-in and under-measured the real label.

@@ -10,6 +10,7 @@ class HistoryStore {
   bool appendFocusSession(const FocusSessionRecord&) { return true; }
   bool saveCheckpoint(const TimerCheckpoint&) { return true; }
   void clearCheckpoint() {}
+  uint32_t workSecondsForSession(uint32_t) const { return 0; }
   StorageUsage usage() const { return usage_; }
   time_t oldestStart() const { return 0; }
   FocusSummary focusSummary(time_t, uint8_t = 0) const { return summary_; }
