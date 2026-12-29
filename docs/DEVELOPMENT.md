@@ -58,7 +58,8 @@ and copy in [DESIGN.md](DESIGN.md), power and battery research in
   cube leaves the network entirely)
 - A light or dark appearance, set on the cube or in the browser and applied to
   both, with the usual sun and moon marks on the glass and on a switch in the
-  browser (light by default; the running timer is dark either way)
+  browser (dark on a new cube, kept as stored on an upgrade; the running
+  timer is dark either way)
 - Life support breaks: four opt-in reminders - stretch, hydration, screen and
   one of your own - pulsed over a running timer for ten seconds (adjustable in
   Settings) and then gone, on intervals of tracked work, touching neither the

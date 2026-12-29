@@ -118,20 +118,25 @@ Implement explicit states rather than scattered Boolean flags:
 
 ## Focus Sessions
 
-- In standby, display the time, the date, a Wi-Fi status mark (a filled dot
-  online, an open ring with a stroke offline), the day's tracked
+- In standby, display the time, the date, a Wi-Fi status mark (the Wi-Fi fan
+  online, its arcs lit for the signal strength; offline, the arcs greyed and
+  a small red cross in place of the dot), the day's tracked
   work, the current streak, and a Start Session button. Battery and network
   detail belong in the device menu and the web app, not on the standby face;
   the one exception is a battery mark beside the Wi-Fi mark while the cell is
   below 20% and not charging. Under larger text the standby face shows the
   day's work in a shorter wording below the clock and leaves out the streak.
-- The standby face's rim is the day's target. A turn is the sum of the daily
-  targets of the counted sides - enabled, with their target switched on - and
-  each counted side owns a stretch of it in proportion to its own target, in
-  side order clockwise from twelve. Each stretch fills from its start in that
-  side's colour with the side's tracked work today, and stops at its end: work
-  past one side's target is not lent to the next, so a closed rim means every
-  target was met. The rim waits for a set clock, as the two figures do, and
+- The standby face's rim is the day's target. Each counted side - enabled,
+  with its target switched on - owns the quarter of the rim beside its own
+  wall: the wall above the glass as the screen is drawn takes the quarter
+  centred on twelve, and the others follow it round, so the colour sits next
+  to the face that earns it whichever wall the cube stands on (1.2.1; before,
+  the stretches were in proportion to the targets, in side order from
+  twelve). Each quarter fills clockwise from its start in that side's colour
+  with the side's tracked work today against its own target, and stops at its
+  end: work past one side's target is not lent to the next, so a closed
+  quarter means that side's target was met. A side not counted leaves its
+  quarter as bare track. The rim waits for a set clock, as the two figures do, and
   with no side counted it is the plain hairline. It is a 4 px band between
   114 and 118 px from the centre, outside the text area, so nothing else on the
   face moves for it.
@@ -595,7 +600,7 @@ in the hand, where a pull is as likely to be a grip. Offering it on the paused
 face as well is what lets the swipes mean the same thing wherever a timer is
 held at rest.
 
-- The face is the standby face — the time, the date, the Wi-Fi status dot and the
+- The face is the standby face — the time, the date, the Wi-Fi mark and the
   day's two figures, in the rows standby draws them in — carrying one addition in
   the row the **Start session** button occupies: a small chip in the activity
   colour showing the same digits the timer face was showing.
@@ -809,7 +814,7 @@ settle count's *Tap to cancel* is not one of these: it is always shown. The
 While either rim lesson is unlearned, a running timer's bright face also
 **bounces once each way** a moment after it arrives - down to show a sliver of
 the clock, up to show a sliver of the end question, twice - at most every two
-minutes, and never under a finger (`DESIGN.md` 21b). The bounce never commits
+minutes, and never under a finger (`DESIGN.md` 21c). The bounce never commits
 and never changes the count. Every face whose rims are armed carries a short
 **grabber** bar in each band for good.
 
@@ -1219,8 +1224,10 @@ in `CoreLogic.h`, under host test:
   pages nobody is waiting on. Provisioning is the exception: a phone being set
   up feels every pause, so the setup access point stays at full attention.
 - Offer a light or dark appearance, settable both on the cube and in the
-  browser, applying to the cube's screens and the web app alike. Light is the
-  default, and a cube upgrading from an earlier configuration stays on it.
+  browser, applying to the cube's screens and the web app alike. Dark is the
+  default on a new cube (1.2.1). A cube upgrading keeps the appearance it had
+  stored: a stored light may be the owner's choice or the old default, and the
+  two cannot be told apart.
 - Present it with the sun and moon the rest of the world already uses for this
   setting, on both surfaces, and always beside the word rather than instead of
   it. The convention is worth borrowing; it is not worth losing a plain
@@ -1631,6 +1638,11 @@ The Face View).
   mark because it shows one at a time, and the shelf is where the whole climb is
   seen. Each ladder's heading carries its total. A partial total says so
   beneath the shelf.
+- **The shelf starts closed.** It is a fold: closed, it shows the card's
+  introduction and, beside it, the latest mark on each ladder with the day it
+  was crossed - or, where none is earned yet, the first mark dimmed with what
+  is left. Opening it shows both ladders in full. Links to the shelf from
+  Today and Help carry `?marks=open`, so they arrive with it open.
 - **The web groups thousands** - "1,000 hours", "2,500 Pomodoros", "1,364
   hours to go" - in the shelf, on Today and in the help page's answer. The glass
   writes "1500" bare, because its rows cannot spare the width.
@@ -1638,7 +1650,7 @@ The Face View).
   use, filling across the step being climbed rather than the whole ladder
   (`markProgressPermille()`), so it is never a sliver on the way to 2,500 hours.
   A complete ladder shows its last mark in colour, full. A link leads to the
-  shelf.
+  shelf, opened.
 - **Both read the summary pass the glass reads**, with amendments applied, on
   each load - one more pass over the store for each page, which is fetched when
   a timer starts or stops and never on a schedule.
@@ -1835,6 +1847,17 @@ each named as an open timer, a Pomodoro, a Pomodoro stopped early, or a break,
 because a duration alone cannot tell one from another. The most recent session
 of the day is open; the rest are closed. A disclosure that needs no script is
 preferred, so the list works before any JavaScript runs.
+
+History's own list is the twenty most recent sessions, grouped by the local
+day each began on, under a heading that carries that day's ring: the work of
+every timer that fell on the day, shared across midnight as everywhere else,
+against the daily targets as they are set now - the reading the standby rim
+makes, since the record holds no past targets. A closed session leads with its
+work, not its wall time, because time that was not tracked is not counted: the
+session's length and its paused or idle minutes are said under the work as
+context. An automatic ending is named on the card; an ordinary one is not, as
+it is not news. The dashboard's Today uses the same rows without the day
+heading, being one day already.
 
 History reports the same record as charts: tracked work per activity per
 calendar week or month, and the split of tracked time across the activities and

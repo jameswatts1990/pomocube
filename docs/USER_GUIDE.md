@@ -325,7 +325,8 @@ timer runs. A cube upgraded from earlier firmware keeps the setting it had.
 If a tap ever fails to wake it, press RESET on the board.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
-**Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
+A new cube starts in the dark appearance; one upgraded from earlier firmware
+keeps the one it had. **Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
 format, the date order and the day a week starts sit together under
 Appearance, since all of them answer how the glass reads in the room it is
 standing in.
@@ -343,9 +344,10 @@ iPhone or anything else that can read it.
 **Daily targets** sit at the foot of each side's card on **Sides**. The ring at
 the top of the page is the day those targets add up to, one slot per side in
 its colour, and it changes as you edit, before you save. On each card, the
-round **−** and **+** either side of the minutes box step the target by one
-Pomodoro - that side's work length - or by 15 minutes on a side with
-Pomodoro off; the box still takes any number you type. The small ring beside
+buttons either side of the minutes box step the target: on a Pomodoro side
+they are round **−** and **+** and step by one Pomodoro - that side's work
+length; on a side with Pomodoro off they read **−15** and **+15**. The box
+still takes any number you type. The small ring beside
 it is that side's share of the day's total target. Untick **On** to leave a
 side out of the day altogether: its minutes are kept, but the dashboard, the
 rim on the glass and the **Today** menu entry stop counting it. **Save sides**
@@ -462,11 +464,12 @@ wrong activity.
   session wall time that carries pauses inside it sits underneath, labelled. The
   ring beside it fills towards the sum of the daily targets of the sides that are
   switched on, and reads 100% once the day's targets add up. The glass carries
-  the same targets round its rim on standby: each counted side owns a slot of
-  the circle in proportion to its target, in side order clockwise from twelve,
-  and the slot fills in that side's colour as you work. A side that passes its
-  target fills its slot and stops - extra time on one side never spills into
-  the next. With no target switched on the rim is the plain hairline. A
+  the same targets round its rim on standby: each counted side owns the
+  quarter of the rim beside its own wall - the wall above the glass at the
+  top, whichever way the cube stands - and the quarter fills clockwise in that
+  side's colour as you work towards its target. A side that passes its target
+  fills its quarter and stops - extra time on one side never spills into the
+  next. With no target switched on the rim is the plain hairline. A
   day counts once it holds a minute of work. A run of three days or more reads as
   a streak (*3 day streak*), and it holds until a whole day passes without any,
   so it still reads that first thing in the morning. Below three days, or after
@@ -632,13 +635,14 @@ wrong activity.
   35 - and only the first is a Pomodoro. An extension is written with the mode
   `extension`, so the dashboard and the exports never tally it as another
   finished Pomodoro.
-- The standby face carries the time, date, a connection mark (a filled dot on
-  the network, an open ring with a stroke through it off it, so the shape and
-  not only the colour says which), the **Start
+- The standby face carries the time, date, a Wi-Fi mark (the usual Wi-Fi fan
+  on the network, with more of its arcs lit the stronger the signal; off it,
+  the arcs go grey and a small red cross takes the place of the dot, so the
+  shape and not only the colour says which), the **Start
   session** button and the day's two figures. It no longer prints the device
   PIN: that is on the onboarding page and under device-menu **Device PIN**, and
   the browser's sign-in page says where to find it. Below 20% battery a small
-  battery mark appears beside the connection mark at the top, in the same red,
+  battery mark appears beside the Wi-Fi mark at the top, in the same red,
   and stays until the cube is charging; device-menu **Battery** then leads with
   the time left, such as *About 3 hours / 64%*, or with the percentage while
   there is no estimate yet (*64% / Estimating*, *64% / Charging*). Revealed over a running
@@ -808,7 +812,8 @@ as for anyone who finds starting hard every day.
   the screen your timer finishes on says **New mark**, and its dot at the foot
   of the glass lights until you look. In the web app, **Today** shows the next mark on
   each ladder in a ring that fills as you get closer, and **History** has the
-  whole shelf: every mark you have earned, with the day you earned it, the next
+  whole shelf. It starts closed, showing your latest mark on each ladder; open
+  it to see every mark you have earned, with the day you earned it, the next
   one dimmed with what is left, and the rest fainter still, so you can see the
   whole climb. Excluding a timer from History takes its time out of your marks
   too, so a mark it alone carried goes back on the shelf as the next one.
@@ -1246,6 +1251,26 @@ same bargain the side colours make with the panel's 16-bit colour.
 
 ## Your history
 
+### Recent sessions
+
+**History** lists your twenty most recent sessions, newest first, grouped by
+day. Each day's heading carries the same ring as the rim of the standby face:
+each side with a daily target owns a share of the circle and fills it in its
+own colour, and beside it the day's work against those targets, for example
+*39 min of 2 h · 1 of 3 targets met so far*. Past days are measured against
+your targets as they are set now, because the history records the work and
+not what a target was on the day. With no target switched on, the heading
+gives the day's work alone.
+
+Each session reads in one line: when it ran, the sides it touched, and its
+work in large type with the session's whole length under it. The strip below
+is the session from start to end - each timer where it ran in its side's
+colour, breaks in mint, and paused or idle time as the hatched gaps between
+them. A session closed for you, by the idle guard or after a power cut, says
+*Ended automatically*. A session with under a minute of work keeps its place
+in a slimmer row. Open **Details** for the time on each activity, each timer
+on its own row, and the correction and note controls below.
+
 ### History and storage
 
 **Nothing expires by date, and recording never stops.** There is no age limit.
@@ -1317,7 +1342,7 @@ its own controls:
 - **Exclude** leaves the timer out of every total, chart, standby figure and
   CSV. It stays on the page, struck through and marked *excluded*, with
   **Restore** beside it, so a mis-tap costs nothing. The session's own card
-  counts it as excluded and leaves its minutes out of Work and Break.
+  counts it as excluded and leaves its minutes out of its work and breaks.
 
 Each session card also has an **Add note** field, up to 140 characters on one
 line. The note shows on the closed card under its summary line, and in the

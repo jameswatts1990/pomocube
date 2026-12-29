@@ -265,8 +265,11 @@ constexpr int16_t T_VIEW_DOT_R = 2;          // the views not showing
 constexpr int16_t T_VIEW_DOT_R_CURRENT = 3;  // the one showing, and a lit one
 constexpr int16_t T_VIEW_DOT_GAP = 10;       // centre to centre
 constexpr int16_t T_VIEW_DOTS_Y_RING = 212;
-constexpr int16_t T_VIEW_DOTS_Y_PLAIN = 226;
-// The rim grabbers (DESIGN.md 21b): a short bar in each rim band of a timer that
+// 224 rather than 226 (1.2.1): at 226 the larger dots came within 5 px of the
+// day rim's inner edge at 234 and read as resting on it; 224 gives them 7.
+// The storage mark above shrank to make the room - see T_STORAGE_MARK_Y.
+constexpr int16_t T_VIEW_DOTS_Y_PLAIN = 224;
+// The rim grabbers (DESIGN.md 21c): a short bar in each rim band of a timer that
 // can be pulled, as the Watch marks an edge that pulls. The bottom one sits
 // above the view dots rather than below them - below, the ring leaves 4 px -
 // and the top one mirrors it about the centre, so the pair reads as one rule
@@ -294,6 +297,20 @@ static_assert(T_VIEW_DOTS_HALF <=
                                     T_CENTRE,
                                 T_SAFE_R_PLAIN),
               "standby's view dots stay on the glass");
+
+// Standby's storage mark: a triangle centred here, T_STORAGE_MARK_RISE tall.
+// It sits between the start button's last row (201) and the view dots, and
+// keeps one clear row from each.
+constexpr int16_t T_STORAGE_MARK_Y = 211;
+constexpr int16_t T_STORAGE_MARK_RISE = 16;
+static_assert(T_STORAGE_MARK_Y - T_STORAGE_MARK_RISE / 2 > 174 + 28,
+              "the storage mark clears the start button");
+static_assert(T_STORAGE_MARK_Y + T_STORAGE_MARK_RISE / 2 <
+                  T_VIEW_DOTS_Y_PLAIN - T_VIEW_DOT_R_CURRENT - 1,
+              "the storage mark clears standby's view dots");
+static_assert(T_VIEW_DOTS_Y_PLAIN + T_VIEW_DOT_R_CURRENT + 6 <
+                  T_CENTRE + T_DAY_RIM_INNER,
+              "standby's view dots keep clear glass above the day rim");
 
 // A Marks view: the art high, its name and one line under it, and the track
 // beside it. The art is MARK_ART_PX square with its drawing inside radius 45 of

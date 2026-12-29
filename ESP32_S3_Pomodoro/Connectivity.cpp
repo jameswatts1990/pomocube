@@ -563,6 +563,20 @@ void Connectivity::loop(uint32_t now) {
     sessionsDatedAt_ = now;
     dateSessions();
   }
+  // Every three seconds, and at once when the link comes or goes so the mark
+  // never shows arcs over a dropped network. A sample is one cached read from
+  // the driver; the pace is for the glass, which repaints when the level
+  // changes and should not do it at the rate RSSI wanders.
+  {
+    const bool connected = wifiConnected();
+    if (connected != (signalBars_ != 0) ||
+        elapsedMs(now, lastSignalAt_, 3000)) {
+      lastSignalAt_ = now;
+      signalBars_ = wifiSignalBars(
+          connected, connected ? static_cast<int32_t>(WiFi.RSSI()) : 0,
+          signalBars_);
+    }
+  }
   updateMdns();
   if (wifiConnected() && !ntpStarted_) syncTimeNow();
   if (ntpAnswered.exchange(false)) {
@@ -1384,7 +1398,7 @@ static const char STYLESHEET[] =
          "--bloom-2:rgba(201,239,225,.65);--field-bg:#fff;--field-line:#d5d8d1;"
          "--hover-bg:#fff;--label:#4f5650;--inset:#f0efe9;--track:#e4e5df;"
          "--step-track:#dcddd7;--dash:#cdd0c8;--chip-bg:#e7e9e3;--chip-ink:#4e554f;"
-         "--legacy:#f6f4ee;--halo:rgba(20,25,22,.08);--navbar:rgba(20,25,22,.94);"
+         "--halo:rgba(20,25,22,.08);--navbar:rgba(20,25,22,.94);"
          "--shadow:0 18px 48px rgba(26,34,29,.08);--muted-ink:#aeb6af}"
          // One scale for space and type (DESIGN.md 1a). Space steps by 4 px
          // up to 16 and widens after it, so neighbouring steps stay far
@@ -1414,7 +1428,7 @@ static const char STYLESHEET[] =
          "--bloom-1:rgba(216,208,255,.13);--bloom-2:rgba(201,239,225,.11);"
          "--field-bg:#212821;--field-line:#39413a;--hover-bg:#212821;--label:#aeb6af;"
          "--inset:#1b211d;--track:#2b322d;--step-track:#2b322d;--dash:#39413a;"
-         "--chip-bg:#262d27;--chip-ink:#aeb6af;--legacy:#1b211d;"
+         "--chip-bg:#262d27;--chip-ink:#aeb6af;"
          "--halo:rgba(243,241,235,.12);--navbar:rgba(33,40,33,.95);"
          "--shadow:0 18px 48px rgba(0,0,0,.5)}"
          "*{box-sizing:border-box}html{background:var(--paper);scroll-behavior:smooth}"
@@ -1850,8 +1864,7 @@ static const char STYLESHEET[] =
          ".cal-skip{margin:0 0 var(--space-5)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
          ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto var(--space-5)}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto var(--space-6);border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs)}"
          ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
-         ".status-pill{display:inline-flex;padding:var(--space-1) var(--space-2);border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-xs);font-weight:800;text-transform:capitalize}"
-         ".session-list{display:grid;gap:var(--space-4)}.session-card{margin:0;padding:var(--card-pad);overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head h3{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:var(--space-1)}.session-total{margin:var(--space-5) 0 0;font-size:var(--text-3xl)}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2);margin:var(--space-5) 0 var(--space-4)}.session-split div{padding:var(--space-3);border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.08em}.session-split strong{font-size:var(--text-lg)}.session-breakdown{border-top:1px solid var(--line);padding-top:var(--space-2)}.breakdown-row{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) var(--space-1)}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
+         ".session-list{display:grid}.session-card{margin:0;padding:0;overflow:hidden;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}.session-list>.session-card:first-child{border-top:0}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head :is(h3,h4){margin:0;font-size:var(--text-lg);font-variant-numeric:tabular-nums}.session-sides{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-sm)}.session-sides span{display:inline-flex;align-items:center}.session-lead{flex:none;margin:0;text-align:right}.session-lead strong{display:block;font-size:var(--text-2xl);line-height:1.1;font-variant-numeric:tabular-nums}.session-lead span{color:var(--muted);font-size:var(--text-xs)}.session-breakdown{border-top:1px solid var(--line);padding-top:var(--space-2)}.breakdown-row{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) var(--space-1)}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}.legacy-session{padding:var(--space-4) 0}"
          ".empty{padding:var(--space-6);text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The footer alone clears the phone's fixed nav. Main used to as well, so
          // a phone page ended in two nav-heights of nothing. The clearance is
@@ -1952,18 +1965,36 @@ static const char STYLESHEET[] =
          // which arrives at a different size and side in every browser - the
          // chevron on .session-more is drawn instead, so it can sit with the
          // word it belongs to.
-         "details.session-card{padding:0}details.session-card>summary{padding:var(--card-pad);border-radius:var(--radius);cursor:pointer;list-style:none}"
+         "details.session-card>summary{padding:var(--space-4) 0;cursor:pointer;list-style:none}"
          "details.session-card>summary::-webkit-details-marker{display:none}"
          "details.session-card>summary:hover .session-more{color:var(--ink)}"
-         ".session-shape{margin:var(--space-4) 0 0;color:var(--muted);font-size:var(--text-xs);font-weight:750}"
-         ".session-more{display:inline-flex;align-items:center;gap:var(--space-2);margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
+         ".session-shape{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-3);margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs);font-weight:750}"
+         ".session-flag{padding:0 var(--space-2);border-radius:var(--radius-pill);background:var(--chip-bg);color:var(--ink);font-weight:800}"
+         // The session's span, each timer where it ran in its side's colour and
+         // the time between them as hatched track: idle time seen as an absence
+         // rather than read as a number. A strip, not a ring - a ring is a
+         // target filling (DESIGN.md 6), and a session has none. A timer of a
+         // few seconds still shows as a sliver rather than vanishing.
+         ".session-strip{position:relative;height:var(--space-3);margin:var(--space-3) 0 0;overflow:hidden;border-radius:var(--radius-pill);background:repeating-linear-gradient(135deg,var(--track) 0 4px,var(--inset) 4px 6px)}"
+         ".session-strip i{position:absolute;top:0;bottom:0;left:var(--a,0);width:max(3px,var(--w,0));border-radius:var(--radius-pill)}"
+         // A session with under a minute of work keeps its row, slimmer.
+         "details.session-card.is-short>summary{padding:var(--space-2) 0}.is-short .session-head :is(h3,h4){font-size:var(--text-base)}.is-short .session-lead strong{font-size:var(--text-lg)}.is-short .session-strip{height:var(--space-1);margin-top:var(--space-2)}.is-short .session-shape{margin-top:var(--space-2)}"
+         // A day of the history list: one card, its heading the day's ring and
+         // its words, the sessions under it divided by hairlines. The ring is
+         // the glass's rim, slot for slot (DESIGN.md 13).
+         ".session-day{padding-top:0;padding-bottom:0}"
+         ".day-head{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-4) 0;border-bottom:1px solid var(--line)}"
+         ".day-head h3{margin:0;font-size:var(--text-xl)}.day-head p{margin:0;color:var(--muted);font-size:var(--text-sm)}.day-head b{color:var(--ink)}"
+         ".day-head-ring{flex:none;width:56px;height:56px}.day-head-ring circle{fill:none;stroke:var(--track);stroke-width:8;transform:rotate(-90deg);transform-origin:28px 28px}"
+         ".day-head-ring .day-head-ring-1{stroke:var(--s1)}.day-head-ring .day-head-ring-2{stroke:var(--s2)}.day-head-ring .day-head-ring-3{stroke:var(--s3)}.day-head-ring .day-head-ring-4{stroke:var(--s4)}"
+         ".session-more{display:inline-flex;align-items:center;gap:var(--space-2);margin-top:var(--space-3);color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          // A chevron's nudge is a transform, not a margin: it is optical alignment of
          // a rotated square against a line of capitals, not space between things.
          ".session-more:after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}"
          "details[open]>summary .session-more:after{transform:translateY(1px) rotate(-135deg)}"
-         ".session-detail{margin:0 var(--card-pad);padding:0 0 var(--card-pad);border-top:1px solid var(--line)}"
+         ".session-detail{margin:0;padding:0 0 var(--space-4);border-top:1px solid var(--line)}"
          ".session-detail .eyebrow{margin:var(--space-4) 0 var(--space-2)}"
-         "details.session-card .session-breakdown{margin:0;padding-top:0;border-top:0}"
+         "details.session-card .session-breakdown{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0;padding:0;border:0}details.session-card .breakdown-row{gap:var(--space-3);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--inset)}"
          ".timer-list{margin:0;padding:0;list-style:none}"
          // Four columns, because the four things a row answers are a fixed set:
          // when, what, what KIND of timer, and how long. The name is the only
@@ -2012,21 +2043,70 @@ static const char STYLESHEET[] =
          // same reason: the accent is a light value, so it needs a dark ground.
          ".chart-card{overflow:hidden;padding:var(--card-pad);border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
          ".chart-card .eyebrow{color:#aeb6af;margin-bottom:var(--space-1)}"
-         // The marks' shelf, an ink card for the art's sake (DESIGN.md "Marks"):
-         // each ladder a heading with its total, then a grid of places that
-         // wraps at any width - a ladder to a row on a desktop, three places
-         // to a row on a phone. The next mark is the earned drawing dimmed, as
-         // the glass dims it, so it costs no second image; a later mark is the
-         // same again at half strength, so the next stands out from the climb
-         // beyond it without a word saying so.
+         // The marks' shelf, an ink card for the art's sake (DESIGN.md "Marks"),
+         // with a faint light from the upper right - the art's own light, so the
+         // card reads as a case the marks are lit in rather than a flat panel.
+         // Closed, the summary is the card's introduction with the latest mark
+         // on each ladder beside it, each on a disc ringed the way Today rings
+         // progress; open, each ladder is a heading with its total, then a grid
+         // of places that wraps at any width - a ladder to a row on a desktop,
+         // three places to a row on a phone. The next mark is the earned drawing
+         // dimmed, as the glass dims it, so it costs no second image, and it
+         // wears Today's ring filling towards it; a later mark is the same again
+         // at half strength, so the next stands out from the climb beyond it
+         // without a word saying so.
+         ".marks-card{background:radial-gradient(90% 140% at 100% 0,rgba(255,255,255,.07),transparent 60%),var(--ink-ground);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),var(--shadow)}"
+         ".marks-case>summary{display:grid;gap:var(--space-5);cursor:pointer;list-style:none}"
+         ".marks-case>summary::-webkit-details-marker{display:none}"
+         ".marks-case>summary:focus-visible{outline:2px solid #fff;outline-offset:var(--space-2);border-radius:var(--radius)}"
+         "@media(min-width:900px){.marks-case>summary{grid-template-columns:minmax(0,1fr) auto;align-items:center}}"
+         ".marks-latest{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4) var(--space-5)}"
+         ".medal{display:flex;align-items:center;gap:var(--space-3);min-width:0}"
+         // Two stacked discs rather than a masked ring, as .rhythm-dial, so a
+         // browser without mask-image still draws a ring rather than a blot.
+         ".medal-disc,.shelf-art{position:relative;isolation:isolate;display:grid;place-items:center;border-radius:50%}"
+         ".medal-disc{flex:none;width:72px;height:72px;transition:transform .4s cubic-bezier(.2,.8,.2,1),box-shadow .4s}"
+         ".medal-disc:before,.medal-disc:after,.shelf-next .shelf-art:before,.shelf-next .shelf-art:after{content:'';position:absolute;z-index:-1;border-radius:50%}"
+         ".medal-disc:before,.shelf-next .shelf-art:before{inset:0;background:rgba(255,255,255,.12);background:conic-gradient(rgba(255,255,255,.85) 0 calc(var(--fill,0) * 1deg),rgba(255,255,255,.12) 0)}"
+         ".medal-disc:after{inset:3px;background:radial-gradient(circle at 35% 30%,#2b332d,var(--ink-ground) 72%)}"
+         ".shelf-next .shelf-art:after{inset:2px;background:var(--ink-ground)}"
+         ".medal:not(.medal-next) .medal-disc{box-shadow:0 0 32px -8px rgba(255,255,255,.4)}"
+         ".medal-disc .mark-art{width:56px;height:56px}"
+         ".medal-text{display:grid;min-width:0}"
+         ".medal-text small,.medal-text span{color:var(--muted);font-size:var(--text-xs);font-weight:700}"
+         ".marks-toggle{display:grid;place-items:center;flex:none;width:40px;height:40px;margin-left:auto;border:1px solid rgba(255,255,255,.18);border-radius:50%;transition:background-color .2s,border-color .2s,transform .4s cubic-bezier(.2,.8,.2,1)}"
+         ".marks-toggle:after{content:'';width:8px;height:8px;border-right:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-2px) rotate(45deg)}"
+         ".marks-case[open] .marks-toggle{transform:rotate(180deg)}"
+         ".marks-case>summary:hover .marks-toggle{background-color:rgba(255,255,255,.08);border-color:rgba(255,255,255,.36)}"
+         ".marks-case>summary:hover .medal-disc{transform:translateY(-2px) scale(1.05)}"
+         ".marks-case>summary:hover .medal:not(.medal-next) .medal-disc{box-shadow:0 0 40px -6px rgba(255,255,255,.5)}"
+         ".marks-body{margin-top:var(--space-2)}"
          ".shelf-title{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-4);margin:var(--space-5) 0 0;font-size:var(--text-base)}"
          ".shelf-title b{color:var(--muted);font-variant-numeric:tabular-nums}"
-         ".shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:var(--space-4) var(--space-2);margin:var(--space-3) 0 0;padding:0;list-style:none}"
-         ".shelf li{display:grid;justify-items:center;align-content:start;min-width:0;text-align:center}"
-         ".shelf .mark-art{width:min(96px,100%);height:auto;aspect-ratio:1;margin-bottom:var(--space-2)}"
+         ".shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:var(--space-2);margin:var(--space-3) 0 0;padding:0;list-style:none}"
+         // Each place lifts under the pointer into a pool of light, the art
+         // drawing forward inside it; an earned mark catches a glint across it,
+         // blended so it lights the mineral and leaves the ink ground alone.
+         ".shelf li{position:relative;isolation:isolate;display:grid;justify-items:center;align-content:start;min-width:0;padding:var(--space-3) var(--space-1);border-radius:var(--radius);text-align:center;transition:transform .4s cubic-bezier(.2,.8,.2,1)}"
+         ".shelf li:before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:radial-gradient(60% 50% at 50% 35%,rgba(255,255,255,.1),transparent 70%);opacity:0;transition:opacity .3s}"
+         ".shelf li:hover{transform:translateY(-4px)}.shelf li:hover:before{opacity:1}"
+         ".shelf-art{width:min(96px,100%);aspect-ratio:1;margin-bottom:var(--space-2)}"
+         ".shelf .mark-art{display:block;width:100%;height:auto;aspect-ratio:1;transition:transform .5s cubic-bezier(.2,.8,.2,1),filter .4s,opacity .3s}"
+         ".shelf li:hover .mark-art{transform:scale(1.08)}"
+         ".shelf-earned .mark-art{filter:drop-shadow(0 6px 12px rgba(0,0,0,.45))}"
+         ".shelf-earned:hover .mark-art{filter:drop-shadow(0 0 16px rgba(255,255,255,.25))}"
+         ".shelf-earned .shelf-art:after{content:'';position:absolute;inset:0;border-radius:50%;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.7) 50%,transparent 60%) 150% 0/250% 100% no-repeat;mix-blend-mode:overlay;opacity:0;pointer-events:none}"
+         ".shelf-earned:hover .shelf-art:after{animation:glint .9s ease-out}"
+         "@keyframes glint{from{opacity:1;background-position:150% 0}to{opacity:1;background-position:-50% 0}}"
+         ".shelf-next .mark-art{width:84%}"
          ".shelf b{font-size:var(--text-sm)}.shelf span{color:var(--muted);font-size:var(--text-xs)}"
          ".shelf-next b,.shelf-later b{color:var(--muted)}"
-         ".shelf-later .mark-art{opacity:.5}"
+         ".shelf-later .mark-art{opacity:.5}.shelf-later:hover .mark-art{opacity:.8}"
+         // Opening lays the places out left to right, each a beat after the last.
+         "@keyframes placed{from{opacity:0;transform:translateY(8px)}}"
+         ".marks-case[open] .shelf li{animation:placed .5s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i,0) * 40ms)}"
+         ".marks-case[open] .shelf-title{animation:placed .4s ease-out backwards}"
+         "@media(prefers-reduced-motion:reduce){.marks-case *{animation:none!important;transition:none!important}.shelf li:hover,.shelf li:hover .mark-art,.marks-case>summary:hover .medal-disc{transform:none}}"
          ".mark-next{filter:grayscale(1) brightness(.45) contrast(.7)}"
          // Today's next marks: the day's-target card and ring, with the ring in
          // the text colour - an accent would read as a fifth side - round the
@@ -2035,7 +2115,7 @@ static const char STYLESHEET[] =
          ".mark-dial .mark-art{position:relative;z-index:1;width:64px;height:64px;border-radius:50%;background:var(--ink-ground)}"
          "@media(min-width:720px){.rhythm.marks-next{grid-template-columns:repeat(2,minmax(0,1fr))}}"
          ".chart-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}"
-         ".chart-head h2{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}"
+         ".chart-head h2,.marks-intro h2{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}"
          ".chart-sub{margin:var(--space-2) 0 0;color:#aeb6af;font-size:var(--text-xs);max-width:34rem}"
          ".chart-svg{display:block;width:100%;height:auto;margin-top:var(--space-5)}"
          // A 720-unit drawing scaled into a 290-px phone shrinks its axis type to
@@ -2082,9 +2162,12 @@ static const char STYLESHEET[] =
 ".side-grid .side-5{grid-column:1/-1}"
          ".side-note{margin:var(--space-4) 0 0;color:var(--muted);font-size:var(--text-xs)}"
          // The daily target (schema 20): the day's ring above the cards, and
-         // each card's minutes between two steps. The steps wear the brand
-         // mark - the ink disc and the lime ring - because a step is one
-         // Pomodoro, and that ring is the product's own drawing of one.
+         // each card's minutes between two steps. On a Pomodoro side the steps
+         // wear the brand mark - the ink disc and the lime ring - because a
+         // step is one Pomodoro, and that ring is the product's own drawing of
+         // one. On an open-ended side a step is just 15 minutes, so it says so
+         // in words instead. The ring's sign is drawn as bars, not a glyph: a
+         // font's minus and plus sit on its baseline, not in the ring's middle.
          ".day-target{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-5);align-items:center;margin:var(--space-4) 0}"
          ".day-target h2{margin:0 0 var(--space-1)}.day-target p{margin:0}.day-target p+p{margin-top:var(--space-2);font-size:var(--text-xs)}"
          ".day-ring{position:relative;isolation:isolate;display:grid;place-items:center;width:7rem;height:7rem;border-radius:50%;background:var(--track)}"
@@ -2095,8 +2178,12 @@ static const char STYLESHEET[] =
          ".target-title{color:var(--label);font-size:var(--text-xs);font-weight:750;letter-spacing:.02em}"
          ".side-form .target-switch{display:flex;align-items:center;margin:0;color:var(--ink);font-size:var(--text-sm);font-weight:700}"
          ".target-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-3);align-items:center;margin-top:var(--space-2)}"
-         ".side-form .target-step{display:grid;place-items:center;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;background:var(--brand-disc);color:var(--lime);box-shadow:0 0 0 3px rgba(223,255,114,.5);font-size:var(--text-xl);font-weight:800}"
-         ".target-step span{display:grid;place-items:center;width:30px;height:30px;border:3px solid var(--lime);border-radius:50%;line-height:1}"
+         ".side-form .target-step{display:grid;place-items:center;min-width:56px;height:48px;min-height:48px;padding:0 var(--space-3);border-radius:var(--radius-pill);box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line);font-size:var(--text-sm);font-weight:800;font-variant-numeric:tabular-nums}"
+         ".target-step .step-ring{display:none;position:relative;width:30px;height:30px;border:3px solid var(--lime);border-radius:50%}"
+         ".target-step .step-ring:before,.target-step[data-dir='1'] .step-ring:after{content:'';position:absolute;left:50%;top:50%;width:12px;height:3px;border-radius:2px;background:var(--lime);transform:translate(-50%,-50%)}"
+         ".target-step[data-dir='1'] .step-ring:after{width:3px;height:12px}"
+         ".side-form .is-pomo .target-step{width:48px;min-width:48px;padding:0;border:0;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 3px rgba(223,255,114,.5)}"
+         ".is-pomo .target-step .step-ring{display:block}.is-pomo .target-step .step-word{display:none}"
          ".side-form .target-step:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}"
          ".target-field{position:relative;margin:0}.target-field input{margin:0;padding-right:var(--space-7);text-align:center;font-variant-numeric:tabular-nums}"
          ".target-field span{position:absolute;right:var(--space-4);top:50%;transform:translateY(-50%);color:var(--muted);font-size:var(--text-sm);font-weight:700}"
@@ -2257,13 +2344,13 @@ static const char STYLESHEET[] =
          ".screen-grid:not(.kinds) .screen{grid-row:auto;grid-template-rows:auto auto;grid-template-columns:96px minmax(0,1fr);column-gap:var(--space-4);align-items:center;text-align:left}"
          ".screen-grid:not(.kinds) .screen svg{grid-row:1/3;margin:0}"
          ".screen-grid:not(.kinds) .screen b{align-self:end}}"
-         "@media(min-width:720px){main{padding:var(--space-7) var(--space-5) var(--space-7)}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:var(--space-6);min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:var(--space-6)}.donut-wrap .chart-legend{display:grid;gap:var(--space-3)}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:var(--space-4) var(--space-5) var(--space-4) var(--space-4);gap:var(--space-4)}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:var(--space-6)}.life-row,.help-tabs,.reminders{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4)}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 var(--space-5) var(--space-6)}}"
+         "@media(min-width:720px){main{padding:var(--space-7) var(--space-5) var(--space-7)}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:var(--space-6);min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:var(--space-6)}.donut-wrap .chart-legend{display:grid;gap:var(--space-3)}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:var(--space-4) var(--space-5) var(--space-4) var(--space-4);gap:var(--space-4)}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:var(--space-6)}.life-row,.help-tabs,.reminders{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4)}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 var(--space-5) var(--space-6)}}"
          // The side grid stays two across however wide the window. Four cards
          // in three columns left side 4 alone on a row of its own with side 5
          // spanning beneath it, so the four sides read as three plus a stray.
          // Four screens across only once a card is wide enough to hold its
          // caption in three lines; between 720 and 1100 they are two across.
-         "@media(min-width:1100px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
+         "@media(min-width:1100px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}"
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
          "@media(min-width:720px) and (max-width:900px){nav a{padding:var(--space-2) var(--space-2);gap:var(--space-1)}}"
@@ -2271,7 +2358,7 @@ static const char STYLESHEET[] =
          // each 137 px: the labels take three lines and "155 / 15 m" puts its
          // unit on a line of its own. One across reads as a list instead.
          "@media(max-width:359px){.metrics{grid-template-columns:1fr}}"
-         "@media(max-width:719px){.live-panel{--face:min(15rem,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-1);padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{min-width:0;flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em;text-align:center;overflow-wrap:anywhere}.nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.session-split{gap:var(--space-2)}.session-split div{padding:var(--space-3) var(--space-2)}.session-split strong{font-size:var(--text-sm)}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:min(5.5rem,28vw)}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start;white-space:normal}.chart-table table{display:table;width:100%}.chart-table tbody{display:table-row-group}.chart-table tfoot{display:table-footer-group}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
+         "@media(max-width:719px){.live-panel{--face:min(15rem,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-1);padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{min-width:0;flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em;text-align:center;overflow-wrap:anywhere}.nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:min(5.5rem,28vw)}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start;white-space:normal}.chart-table table{display:table;width:100%}.chart-table tbody{display:table-row-group}.chart-table tfoot{display:table-footer-group}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
          // Paper (A16). Whatever page is printed loses the bar, the footer and
          // its buttons; the printable week is built to need nothing else. A
          // card holding only a table turns to paper with a rule round it,
@@ -2579,16 +2666,61 @@ String Connectivity::markDistance(bool hours, const MarkTally& marks) const {
 // further, with their names and thresholds, so the whole climb is in view. The
 // glass stops at the next mark because it shows one at a time; a shelf is for
 // seeing the ladder, and the owner chose to see all of it.
-String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) const {
+//
+// It is a <details>, closed unless asked for (?marks=open, which Today's and
+// Help's links carry), because the shelf is taller than every chart above it
+// and most visits to History are for the charts. Closed, the summary still
+// answers the question a glance asks - where each ladder stands - with the
+// latest mark on each, or the next where none is earned yet. No script: the
+// browser opens and closes it.
+String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary,
+                                    bool open) const {
   const MarkTally& m = summary.marks;
   String html;
-  html.reserve(6144);
-  html += "<section class='chart-card marks-card' id='marks'><div class='chart-head'><div>"
+  html.reserve(7168);
+  html += "<section class='chart-card marks-card' id='marks'><details class='marks-case'";
+  if (open) html += " open";
+  html += "><summary><div class='marks-intro'>"
           "<p class='eyebrow'>What the hours have built</p><h2>Marks</h2>"
           "<p class='chart-sub'>Tracked work earns a crystal at each milestone, and "
           "completed Pomodoros build a cairn a stone at a time. They are read from "
           "your history, so a timer you exclude is taken out of them too.</p>"
-          "</div></div>";
+          "</div><div class='marks-latest'>";
+  // Where each ladder stands. An earned mark wears a solid ring - the target
+  // met, DESIGN.md 6 - and a ladder with nothing earned shows its first mark
+  // dimmed inside a ring filling towards it, as Today does.
+  for (uint8_t ladder = 0; ladder < 2; ++ladder) {
+    const bool hours = ladder == 0;
+    const uint8_t earned =
+        hours ? hourMarksEarned(m.workSeconds) : pomodoroMarksEarned(m.pomodoros);
+    const bool any = earned > 0;
+    const uint8_t index = any ? static_cast<uint8_t>(earned - 1) : 0;
+    const uint16_t fill =
+        any ? 360u : markProgressPermille(hours, m.workSeconds, m.pomodoros) * 360u / 1000u;
+    html += "<div class='medal";
+    if (!any) html += " medal-next";
+    html += "' style='--fill:";
+    html += fill;
+    html += "'><span class='medal-disc'>";
+    html += markImage(static_cast<uint8_t>(hours ? index : HOUR_MARK_COUNT + index),
+                      !any, 56);
+    html += "</span><span class='medal-text'><small>";
+    html += hours ? (any ? "Latest crystal" : "First crystal")
+                  : (any ? "Latest cairn" : "First cairn");
+    html += "</small><b>";
+    html += hours ? HOUR_MARK_NAMES[index] : POMODORO_MARK_NAMES[index];
+    html += "</b><span>";
+    if (any) {
+      const int64_t when = hours ? m.hourAt[index] : m.pomodoroAt[index];
+      html += when > 0 ? dateTextAt(static_cast<time_t>(when), DateStyle::Long)
+                       : String("Date unknown");
+    } else {
+      html += markDistance(hours, m);
+    }
+    html += "</span></span></div>";
+  }
+  html += "<span class='marks-toggle' aria-hidden='true'></span></div></summary>"
+          "<div class='marks-body'>";
   for (uint8_t ladder = 0; ladder < 2; ++ladder) {
     const bool hours = ladder == 0;
     const uint8_t count = hours ? HOUR_MARK_COUNT : POMODORO_MARK_COUNT;
@@ -2610,40 +2742,39 @@ String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) c
       at += hours ? " hours" : " Pomodoros";
       const uint8_t sprite = static_cast<uint8_t>(hours ? i : HOUR_MARK_COUNT + i);
       const char* name = hours ? HOUR_MARK_NAMES[i] : POMODORO_MARK_NAMES[i];
+      // --i staggers the places in as the case opens, left to right.
+      html += "<li style='--i:";
+      html += i;
+      if (i == earned) {
+        html += ";--fill:";
+        html += markProgressPermille(hours, m.workSeconds, m.pomodoros) * 360u / 1000u;
+      }
+      html += "'";
+      if (i == earned) html += " class='shelf-next'";
+      else if (i > earned) html += " class='shelf-later'";
+      else html += " class='shelf-earned'";
+      html += "><span class='shelf-art'>";
+      html += markImage(sprite, i >= earned, 96);
+      html += "</span><b>";
+      html += name;
+      html += "</b><span>";
+      html += at;
+      html += "</span>";
       if (i < earned) {
         const int64_t when = hours ? m.hourAt[i] : m.pomodoroAt[i];
-        html += "<li>";
-        html += markImage(sprite, false, 96);
-        html += "<b>";
-        html += name;
-        html += "</b><span>";
-        html += at;
-        html += "</span><span>";
+        html += "<span>";
         // An undated mark was crossed before the clock was ever set, or in
         // history trimmed before totals were carried: earned, with no day to
         // name rather than an invented one - the glass's wording.
         html += when > 0 ? dateTextAt(static_cast<time_t>(when), DateStyle::Long)
                          : String("Date unknown");
-        html += "</span></li>";
+        html += "</span>";
       } else if (i == earned) {
-        html += "<li class='shelf-next'>";
-        html += markImage(sprite, true, 96);
-        html += "<b>";
-        html += name;
-        html += "</b><span>";
-        html += at;
-        html += "</span><span>";
+        html += "<span>";
         html += markDistance(hours, m);
-        html += "</span></li>";
-      } else {
-        html += "<li class='shelf-later'>";
-        html += markImage(sprite, true, 96);
-        html += "<b>";
-        html += name;
-        html += "</b><span>";
-        html += at;
-        html += "</span></li>";
+        html += "</span>";
       }
+      html += "</li>";
     }
     html += "</ol>";
   }
@@ -2652,7 +2783,7 @@ String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) c
             "began carrying totals forward, so these count from the oldest record "
             "it still holds.</p>";
   }
-  html += "</section>";
+  html += "</div></details></section>";
   return html;
 }
 
@@ -2697,7 +2828,7 @@ String Connectivity::marksNextHtml(const HistoryStore::FocusSummary& summary) co
     }
     html += "</span></article>";
   }
-  html += "</div><p class='muted'><a href='/history#marks'>All your marks &rarr;</a></p>";
+  html += "</div><p class='muted'><a href='/history?marks=open#marks'>All your marks &rarr;</a></p>";
   return html;
 }
 
@@ -4942,7 +5073,7 @@ static const char SIDES_TARGET_SCRIPT[] =
     "dial.style.setProperty('--fill',Math.round(pc*3.6));"
     "pct.textContent=c?pc:'-';if(c){var sm=document.createElement('small');sm.textContent='%';pct.appendChild(sm);}"
     "box.querySelector('.target-share-say').textContent=c?\"of the day's total target\":(f('enabled'+n).checked?'Not counted: target off':'Not counted: side off');"
-    "var p=f('pomo'+n);box.querySelector('.target-note').textContent=p&&p.checked?'Each step is one Pomodoro, '+s+' min.':'Each step is '+s+' min.';"
+    "var p=f('pomo'+n);box.classList.toggle('is-pomo',!!(p&&p.checked));box.querySelector('.target-note').textContent=p&&p.checked?'Each step is one Pomodoro, '+s+' min.':'Each step is '+s+' min.';"
     "var bs=box.querySelectorAll('.target-step');for(var i=0;i<bs.length;i++){var d=+bs[i].dataset.dir;"
     "bs[i].disabled=!on;bs[i].title=(d<0?'-':'+')+s+' min';"
     "bs[i].setAttribute('aria-label','Side '+n+' target '+s+' minutes '+(d<0?'less':'more'));}"
@@ -4955,7 +5086,9 @@ static const char SIDES_TARGET_SCRIPT[] =
 
 // The day's total target, at the top of the Sides page: one ring, a slot per
 // counted side in that side's colour and in proportion to its target, in side
-// order from twelve - the slots the standby rim fills on the glass. Drawn here
+// order from twelve. This is the plan, so it shows the shares; the standby rim
+// on the glass is the day against it, and gives each side the quarter beside
+// its own wall instead (dayRing() in CoreLogic.h). Drawn here
 // from the stored settings, so it is right with no script at all; the script
 // below redraws it from the fields as the owner types, before anything is
 // saved.
@@ -5024,8 +5157,11 @@ String Connectivity::dayTargetPanel() const {
 // One side's daily target: the minutes as free text between a Pomodoro less
 // and a Pomodoro more, the switch, and the side's share of the day's total.
 // The step is the side's own work minutes while it runs Pomodoros, and 15
-// minutes while it is open-ended; the buttons carry the brand mark's ring
-// rather than a word, and say the step in their names and in the line below.
+// minutes while it is open-ended. A Pomodoro side's buttons carry the brand
+// mark's ring rather than a word; an open-ended side's say -15 and +15. Both
+// are in the markup and the card's is-pomo class picks one, so the script
+// can swap them as the Pomodoro box is ticked. The buttons say the step in
+// their names and in the line below.
 // The buttons are the script's - type='button', so with no script they are
 // inert and the field still takes a number.
 String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
@@ -5039,7 +5175,9 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
       counted ? targetSharePercent(a.dailyTargetMinutes, dayTotal) : 0;
   String out;
   out.reserve(1500);
-  out += "<div class='side-target' data-side='";
+  out += "<div class='side-target";
+  if (a.pomodoro) out += " is-pomo";
+  out += "' data-side='";
   out += n;
   out += "'><input type='hidden' name='targetShown";
   out += n;
@@ -5059,7 +5197,8 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   out += String(step);
   out += " minutes less' title='-";
   out += String(step);
-  out += " min'><span aria-hidden='true'>&minus;</span></button>"
+  out += " min'><span class='step-ring' aria-hidden='true'></span>"
+         "<span class='step-word' aria-hidden='true'>&minus;15</span></button>"
          "<label class='target-field'><input type='number' min='1' max='1440' "
          "step='1' inputmode='numeric' name='target";
   out += n;
@@ -5076,7 +5215,8 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   out += String(step);
   out += " minutes more' title='+";
   out += String(step);
-  out += " min'><span aria-hidden='true'>+</span></button></div>"
+  out += " min'><span class='step-ring' aria-hidden='true'></span>"
+         "<span class='step-word' aria-hidden='true'>+15</span></button></div>"
          "<p class='muted target-note' id='target-step-";
   out += n;
   out += "'>";
@@ -6854,7 +6994,7 @@ void Connectivity::handleHistory() {
   {
     const HistoryStore::FocusSummary marks =
         history_->focusSummary(now, timeLocale().weekStart);
-    body += marksShelfHtml(marks);
+    body += marksShelfHtml(marks, server_.arg("marks") == "open");
   }
 
   // A16: the week on paper, for a supervisor or a timesheet.
@@ -6865,13 +7005,30 @@ void Connectivity::handleHistory() {
   // Each piece appended on its own: the session list is the largest fragment
   // on the page, and a chain of operator+ around it would hold it twice and
   // empty the lot on a failed reallocation.
+  // "View history" led here from the dashboard, so the page owes the reader
+  // the fact that it is also a window rather than the whole file - said
+  // before the list now, so it is read before twenty sessions rather than
+  // after them. The rings are today's targets laid over every day, as the
+  // glass lays them; the history does not record what a target was.
   body += "<h2>Recent sessions</h2>";
-  body += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession);
-  // "View history" led here from the dashboard, so the page owed the
-  // reader the fact that it is also a window rather than the whole file.
-  body += "<p class='muted'>The twenty most recent sessions. Open one to see the "
-          "timers inside it, to exclude or trim one you forgot to stop, or to add a "
+  body += "<p class='muted'>The twenty most recent sessions, newest first, with "
+          "each day's work against your daily targets as they are set now. Open "
+          "a session to exclude or trim a timer you forgot to stop, or to add a "
           "note. Export below for the full record the cube is holding.</p>";
+  {
+    HistoryStore::SessionDays days;
+    days.now = now;
+    for (uint8_t i = 0; i < 4; ++i) {
+      const ActivityConfig& activity = config_->data().activities[i];
+      days.targetMinutes[i] = activity.dailyTargetMinutes;
+      if (dailyTargetCounted(activity.enabled, config_->data().dailyTargetOffMask,
+                             i + 1)) {
+        days.countedMask |= static_cast<uint8_t>(1U << i);
+      }
+    }
+    body += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession,
+                                   &days);
+  }
   // Export, import and delete are each folded away. They are the page's
   // rarest errands and were its longest stretch: four headings and three
   // forms under the sessions, more reading than the record above them. Each
@@ -7051,7 +7208,7 @@ String gRing(const String& accent) {
          " transform='rotate(-90 130 118)'/>";
 }
 
-// renderTimer()'s grabbers (DESIGN.md 21b) at the figure's scale, from the
+// renderTimer()'s grabbers (DESIGN.md 21c) at the figure's scale, from the
 // firmware's own rows, so a grabber that moves on the glass moves here too.
 String gGrabbers() {
   const float k = 2.0f * G_R / 240.0f;
@@ -7467,7 +7624,8 @@ String sPill(int x, int y, int w, int h, const String& label, const String& fill
 // The track is handed in already resolved rather than chosen here, because the
 // rule that chooses it needs colourHex() and the palette - see helpScreens().
 // drawDayRim()'s rim: the band between T_DAY_RIM_INNER and T_DAY_RIM_OUTER,
-// each counted side's slot filled in its own colour from the slot's start.
+// each counted side's quarter filled in its own colour from the quarter's
+// start, drawn in the reference pose: side 2's wall above the glass.
 // Built from dayRing() itself, so the figure is the firmware's arithmetic.
 String sDayRim(const DayRing& ring, const String colours[4],
                const String& track) {
@@ -7491,14 +7649,76 @@ String sDayRim(const DayRing& ring, const String colours[4],
     out += colours[i];
     out += "' stroke-width='";
     out += String(width, 0);
+    // Turned to the quarter's start rather than dash-offset to it: the quarter
+    // at twelve starts before it, and an offset dash would fall off the path's
+    // start instead of wrapping.
     out += "' stroke-dasharray='";
     out += String(lit, 1);
     out += ' ';
     out += String(circumference, 1);
-    out += "' stroke-dashoffset='";
-    out += String(-ring.start[i] * circumference, 1);
-    out += "' transform='rotate(-90 120 120)'/>";
+    out += "' transform='rotate(";
+    out += String(ring.start[i] * 360.0f - 90.0f, 1);
+    out += " 120 120)'/>";
   }
+  return out;
+}
+
+// drawStatusMark()'s Wi-Fi fan, centred on (x, y): a dot and two arcs about a
+// point 5 px below y, the arcs 90 degrees wide. Online, the first `bars` of the
+// three are lit and the rest are in the track colour; offline (bars 0) both
+// arcs are in the track colour and the dot is a small cross in the danger text.
+String sWifiMark(int x, int y, uint8_t bars, const String& lit,
+                 const String& unlit, const String& off) {
+  const int by = y + 5;
+  String out;
+  const float radii[2] = {5.5f, 9.5f};
+  for (uint8_t i = 0; i < 2; ++i) {
+    const float d = radii[i] * 0.7071f;
+    out += "<path d='M";
+    out += String(x - d, 1);
+    out += ' ';
+    out += String(by - d, 1);
+    out += " A";
+    out += String(radii[i], 1);
+    out += ' ';
+    out += String(radii[i], 1);
+    out += " 0 0 1 ";
+    out += String(x + d, 1);
+    out += ' ';
+    out += String(by - d, 1);
+    out += "' fill='none' stroke-width='2' stroke='";
+    out += bars >= i + 2 ? lit : unlit;
+    out += "'/>";
+  }
+  if (bars != 0) {
+    out += "<circle cx='";
+    out += String(x);
+    out += "' cy='";
+    out += String(by - 1);
+    out += "' r='1.5' fill='";
+    out += lit;
+    out += "'/>";
+    return out;
+  }
+  out += "<path d='M";
+  out += String(x - 2);
+  out += ' ';
+  out += String(by - 4);
+  out += " L";
+  out += String(x + 2);
+  out += ' ';
+  out += String(by);
+  out += " M";
+  out += String(x + 2);
+  out += ' ';
+  out += String(by - 4);
+  out += " L";
+  out += String(x - 2);
+  out += ' ';
+  out += String(by);
+  out += "' stroke-width='2' stroke='";
+  out += off;
+  out += "'/>";
   return out;
 }
 
@@ -7792,10 +8012,11 @@ String Connectivity::helpScreens() const {
   String out = "<div class='screen-grid'>";
 
   // Clock standby. The rows are renderClock()'s: the day ring from 114 to 118,
-  // the status dot at 26, the date at 40, the day's figures at 70 and 150,
+  // the Wi-Fi mark at 26, the date at 40, the day's figures at 70 and 150,
   // the clock at 101 and the start button at 174.
-  // The connection mark is drawStatusMark()'s: filled in the text colour on
-  // the network, an open ring with a stroke in the danger text off it (A1).
+  // The Wi-Fi mark is drawStatusMark()'s: the fan in the text colour on the
+  // network, all three parts lit here; off it, the arcs in the track colour
+  // and a cross in the danger text for the dot (A1).
   //
   // The day ring is drawn from the owner's own targets and colours, with an
   // example day's work against them: most of the first counted side, a little
@@ -7831,9 +8052,8 @@ String Connectivity::helpScreens() const {
       standby += calmHair;
       standby += "' stroke-width='1.5'/>";
     }
-    standby += "<circle cx='120' cy='26' r='4' fill='";
-    standby += calmText;
-    standby += "'/>";
+    standby += sWifiMark(120, 26, 3, calmText, trackCalm,
+                         colourHex(theme().dangerText));
     standby += sEyebrow(figureDate, 40, calmMuted);
     standby += sMeta("2h 15m focused today", 70, calmMuted);
     standby += sClock(9, 24, 101, calmText, locale.clockFormat);
@@ -7843,9 +8063,11 @@ String Connectivity::helpScreens() const {
                          colourHex(T_APRICOT));
     out += helpScreen(
         "Clock standby",
-        "The time, the date, the day's work, a connection mark and one button. "
-        "The rim is the day's target: each side fills its own stretch in its "
-        "colour, and a closed rim means every target is met.",
+        "The time, the date, the day's work, a Wi-Fi mark whose lit arcs show "
+        "the signal, and one button. "
+        "The rim is the day's target: each side fills the quarter beside its "
+        "own wall in its colour, and a closed quarter means that side's "
+        "target is met.",
         standby);
   }
 
@@ -7858,11 +8080,8 @@ String Connectivity::helpScreens() const {
     away += calm;
     away += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
     away += calmHair;
-    away += "' stroke-width='1.5'/><circle cx='120' cy='26' r='5' fill='none' stroke='";
-    away += danger;
-    away += "' stroke-width='2'/><line x1='116' y1='30' x2='124' y2='22' stroke='";
-    away += danger;
-    away += "' stroke-width='2'/>";
+    away += "' stroke-width='1.5'/>";
+    away += sWifiMark(120, 26, 0, calmText, trackCalm, danger);
     away += sEyebrow("Wed 3 Sep", 40, calmMuted);
     away += sMeta("2h 15m focused today", 70, calmMuted);
     away += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
@@ -7974,8 +8193,8 @@ String Connectivity::helpScreens() const {
   }
 
   // Standby with the cell below 20%: drawBatteryMark() beside the status mark
-  // in the row at 26, the pair centred together - the dot steps to 110 and the
-  // battery sits at 131 - in the danger text both marks use. The outline is
+  // in the row at 26, the pair centred together - the Wi-Fi mark steps to 109,
+  // shown with two arcs lit, and the battery sits at 131. The outline is
   // the two 1 px rectangles the device draws, as one 2 px stroke.
   {
     const String low = colourHex(theme().dangerText);
@@ -7983,9 +8202,9 @@ String Connectivity::helpScreens() const {
     battery += calm;
     battery += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
     battery += calmHair;
-    battery += "' stroke-width='1.5'/><circle cx='110' cy='26' r='4' fill='";
-    battery += calmText;
-    battery += "'/><rect x='124' y='22' width='12' height='8' fill='none' stroke='";
+    battery += "' stroke-width='1.5'/>";
+    battery += sWifiMark(109, 26, 2, calmText, trackCalm, low);
+    battery += "<rect x='124' y='22' width='12' height='8' fill='none' stroke='";
     battery += low;
     battery += "' stroke-width='2'/><rect x='137' y='24' width='2' height='4' fill='";
     battery += low;
@@ -8000,25 +8219,22 @@ String Connectivity::helpScreens() const {
     battery += sViewDots(0, true, calmText, trackCalm, !calmIsInk);
     out += helpScreen(
         "Battery low",
-        "Below 20%, a small battery joins the connection mark at the top. The "
+        "Below 20%, a small battery joins the Wi-Fi mark at the top. The "
         "menu's Battery entry says how long is left.",
         battery);
   }
 
   // Standby after the battery closed a session: the reason in the streak's
   // row at 150 and "Charge to start" at 180 in place of the button, both in
-  // the danger text renderClock() uses. The open connection mark is drawn
+  // the danger text renderClock() uses. The offline Wi-Fi mark is drawn
   // too, since a cube this flat has usually lost the network as well.
   const String danger = colourHex(theme().dangerText);
   String flat = disc;
   flat += calm;
   flat += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
   flat += calmHair;
-  flat += "' stroke-width='1.5'/><circle cx='120' cy='26' r='5' fill='none' stroke='";
-  flat += danger;
-  flat += "' stroke-width='2'/><line x1='116' y1='30' x2='124' y2='22' stroke='";
-  flat += danger;
-  flat += "' stroke-width='2'/>";
+  flat += "' stroke-width='1.5'/>";
+  flat += sWifiMark(120, 26, 0, calmText, trackCalm, danger);
   flat += sEyebrow(figureDate, 40, calmMuted);
   flat += sClock(21, 7, 101, calmText, locale.clockFormat);
   flat += sMeta("Session closed: battery", 150, danger);
@@ -8664,9 +8880,8 @@ String Connectivity::sessionStrip(int8_t current) const {
 
   // 0. Standby, renderClock()'s rows.
   frames[0].art = calmDisc;
-  frames[0].art += "<circle cx='120' cy='26' r='4' fill='";
-  frames[0].art += calmText;
-  frames[0].art += "'/>";
+  frames[0].art += sWifiMark(120, 26, 3, calmText, trackCalm,
+                             colourHex(theme().dangerText));
   frames[0].art += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
   frames[0].art += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
   frames[0].title = "Start";
@@ -9347,7 +9562,7 @@ void Connectivity::handleHelp() {
   tail += ". When a Pomodoro or a timer earns one, the screen it finishes on "
           "says <b>New mark</b>, and the Marks views' dot lights until you have "
           "looked. Drag across the glass past the face to see them; <b>Today</b> shows "
-          "the next of each, and <a href='/history#marks'>History</a> the whole "
+          "the next of each, and <a href='/history?marks=open#marks'>History</a> the whole "
           "shelf. They count what "
           "your totals count, so a timer you exclude from History is taken out "
           "of them too.";
@@ -9622,7 +9837,7 @@ void Connectivity::handleHelp() {
           "switch the radio off.";
   faqEnd();
   faq("", "What does the battery mark mean?");
-  tail += "Below 20% a small battery appears beside the connection mark at the "
+  tail += "Below 20% a small battery appears beside the Wi-Fi mark at the "
           "top of the standby face, and a running timer reads <b>Battery "
           "low</b>. The menu's <b>Battery</b> entry leads with the time left "
           "once the cube has an estimate. Near empty, the cube saves and ends "

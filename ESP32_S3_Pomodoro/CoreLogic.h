@@ -1852,7 +1852,7 @@ constexpr int16_t slideSettleOffset(int16_t from, int16_t to, uint32_t elapsed,
   return static_cast<int16_t>(from + (to - from) * eased / 1024);
 }
 
-// The rim hint (DESIGN.md 21b). Until both rim gestures are learned, a running
+// The rim hint (DESIGN.md 21c). Until both rim gestures are learned, a running
 // timer face that has just arrived bounces once each way - a short dip that
 // shows a sliver of the clock above it, then a short lift that shows a sliver
 // of the end question below, twice - using the slide's own two pictures, so
@@ -2456,6 +2456,42 @@ inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
 }
 
 // ---------------------------------------------------------------------------
+// The Wi-Fi mark's bars (1.2.1)
+// ---------------------------------------------------------------------------
+// Standby's connection mark is the usual Wi-Fi fan: a dot and two arcs. Online,
+// how many of the three are lit says how well the cube hears its network -
+// worth knowing on a desk at the edge of a router's reach, where the dashboard
+// will be slow before it is gone. Zero is offline, which draws its own shape.
+//
+// The thresholds are the conventional ones for 2.4 GHz: -60 dBm and better is a
+// strong link, -72 still a usable one. A level is left only once the reading
+// is WIFI_BARS_HYSTERESIS_DB past its threshold, because RSSI wanders a few dB
+// from one sample to the next and a mark that flickered between two and three
+// arcs on the calm face would be the only thing on it moving.
+constexpr int32_t WIFI_BARS_STRONG_DBM = -60;
+constexpr int32_t WIFI_BARS_FAIR_DBM = -72;
+constexpr int32_t WIFI_BARS_HYSTERESIS_DB = 4;
+
+constexpr uint8_t wifiBarsFor(int32_t rssi) {
+  return rssi >= WIFI_BARS_STRONG_DBM ? 3 : rssi >= WIFI_BARS_FAIR_DBM ? 2 : 1;
+}
+
+// shown is the level on the glass now (0 when offline or unknown). A reading
+// of 0 dBm or above is the driver's "no reading", not a perfect link.
+inline uint8_t wifiSignalBars(bool connected, int32_t rssi, uint8_t shown) {
+  if (!connected) return 0;
+  if (rssi >= 0) return shown >= 1 && shown <= 3 ? shown : 1;
+  if (shown < 1 || shown > 3) return wifiBarsFor(rssi);
+  // Up only when a reading H dB weaker would still earn the higher level, and
+  // down only when one H dB stronger would still fall short of the current.
+  const uint8_t up = wifiBarsFor(rssi - WIFI_BARS_HYSTERESIS_DB);
+  if (up > shown) return up;
+  const uint8_t down = wifiBarsFor(rssi + WIFI_BARS_HYSTERESIS_DB);
+  if (down < shown) return down;
+  return shown;
+}
+
+// ---------------------------------------------------------------------------
 // The day ring: today's work against the daily targets (schema 20)
 // ---------------------------------------------------------------------------
 // The standby rim, the menu's Today entry and the Sides page all read the day
@@ -2466,17 +2502,24 @@ inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
 // target is off has asked to be left out of the day; counting either would
 // keep the ring from ever closing.
 //
-// The ring is the sum of the counted targets. Each counted side owns a fixed
-// slot of it, in side order and in proportion to its own target - the slots
-// the Sides page's ring draws as the owner sets the minutes - and fills its
-// slot from the start with its own work today, capped at the slot's end. Work
-// past one side's target does not spill into the next side's slot: a closed
-// ring says every target was met, which is the meaning DESIGN.md 6 gives a
-// filled ring, and a slot that borrowed from its neighbour would say it of a
-// side that has not been touched.
+// Each counted side owns the quarter of the ring beside its own wall - side 2's
+// at twelve in the reference pose, side 3's at three, side 4's at six and side
+// 1's at nine - and fills it clockwise from the quarter's start with its work
+// today against its own target, capped at the quarter's end. Quarters rather
+// than slots in proportion to the targets (as before 1.2.1), because the
+// colour then sits next to the face that earns it: a glance at the orange
+// stretch is a glance at the orange wall. The proportions are the Sides page's
+// to show. Work past one side's target does not spill into the next quarter: a
+// closed quarter says that side's target was met, which is the meaning
+// DESIGN.md 6 gives a filled ring. A side not counted leaves its quarter as bare track.
 //
-// Fractions of a whole turn, from twelve clockwise. filled == start is a slot
-// with nothing in it yet.
+// topSide is the side whose wall is above the glass as the screen is drawn -
+// sideAtGlassTop() works it out from the panel's turn - so the quarters stay
+// beside their walls whichever wall the cube stands on.
+//
+// Fractions of a whole turn, from twelve clockwise. The quarter at twelve
+// starts before it, at -0.125. filled == start is a quarter with nothing in it
+// yet.
 struct DayRing {
   uint8_t counted = 0;       // sides with a target in the day
   uint8_t met = 0;           // of those, sides at or past their target
@@ -2495,34 +2538,54 @@ constexpr bool dailyTargetCounted(bool enabled, uint32_t offMask,
          ((offMask >> (side - 1)) & 1U) == 0;
 }
 
+// The four walls clockwise round the glass from the top in the reference pose:
+// 2 above, 3 right, 4 below, 1 left. A side's place in that cycle.
+constexpr uint8_t wallClockPlace(uint8_t side) {
+  return side == 2 ? 0 : side == 3 ? 1 : side == 4 ? 2 : 3;
+}
+
+constexpr uint8_t oppositeWall(uint8_t side) {
+  return side == 1 ? 3 : side == 3 ? 1 : side == 2 ? 4 : 2;
+}
+
+// The wall above the glass as the screen is drawn at this turn. The wall the
+// cube stands on is the one whose calibrated turn is the panel's turn now, and
+// the top is the wall opposite it. A turn no wall owns, or one two walls claim
+// (a cube calibrated badly, or not yet), falls back to the reference pose.
+inline uint8_t sideAtGlassTop(const uint8_t sideRotation[4], uint8_t rotation) {
+  uint8_t below = 0;
+  for (uint8_t side = 1; side <= 4; ++side) {
+    if ((sideRotation[side - 1] & 0x03) != (rotation & 0x03)) continue;
+    if (below != 0) return 2;
+    below = side;
+  }
+  return below == 0 ? 2 : oppositeWall(below);
+}
+
 inline DayRing dayRing(const uint32_t todaySeconds[4],
-                       const uint16_t targetMinutes[4], uint8_t countedMask) {
+                       const uint16_t targetMinutes[4], uint8_t countedMask,
+                       uint8_t topSide = 2) {
   DayRing ring;
+  if (topSide < 1 || topSide > 4) topSide = 2;
   for (uint8_t i = 0; i < 4; ++i) {
     if (((countedMask >> i) & 1U) == 0 || targetMinutes[i] == 0) continue;
     ++ring.counted;
     ring.targetMinutes += targetMinutes[i];
     ring.countedSeconds += todaySeconds[i];
-    if (todaySeconds[i] >= static_cast<uint32_t>(targetMinutes[i]) * 60UL) {
-      ++ring.met;
-    }
-  }
-  if (ring.targetMinutes == 0) return ring;
-  const float whole = static_cast<float>(ring.targetMinutes) * 60.0f;
-  uint32_t before = 0;  // minutes of the slots ahead of this one
-  for (uint8_t i = 0; i < 4; ++i) {
-    if (((countedMask >> i) & 1U) == 0 || targetMinutes[i] == 0) continue;
     const uint32_t slotSeconds = static_cast<uint32_t>(targetMinutes[i]) * 60UL;
-    const uint32_t done =
-        todaySeconds[i] < slotSeconds ? todaySeconds[i] : slotSeconds;
-    ring.start[i] = before * 60.0f / whole;
-    before += targetMinutes[i];
-    // The last slot ends on the whole turn exactly, so rounding cannot leave a
-    // hairline of track showing on a ring whose every target is met.
-    ring.end[i] = before == ring.targetMinutes ? 1.0f : before * 60.0f / whole;
-    ring.filled[i] = done == slotSeconds
-                         ? ring.end[i]
-                         : ring.start[i] + done / whole;
+    const bool met = todaySeconds[i] >= slotSeconds;
+    if (met) ++ring.met;
+    const uint8_t place = static_cast<uint8_t>(
+        (wallClockPlace(static_cast<uint8_t>(i + 1)) + 4 -
+         wallClockPlace(topSide)) & 0x03);
+    ring.start[i] = place * 0.25f - 0.125f;
+    ring.end[i] = ring.start[i] + 0.25f;
+    // Met is the quarter's end exactly, so rounding cannot leave a hairline of
+    // track showing on a ring whose every target is met.
+    ring.filled[i] =
+        met ? ring.end[i]
+            : ring.start[i] + 0.25f * static_cast<float>(todaySeconds[i]) /
+                                  static_cast<float>(slotSeconds);
   }
   return ring;
 }
@@ -2579,6 +2642,114 @@ inline void todayMenuText(const DayRing& ring, uint32_t allSeconds,
              static_cast<unsigned>(ring.met),
              static_cast<unsigned>(ring.counted));
   }
+}
+
+// The history page's day heading says the same thing as the Today entry, in a
+// sentence's lower case because it follows the day's figure after a dot. A
+// past day is over, so its unmet target is "not met" rather than "not met
+// yet"; today's still has time, and says so.
+inline void dayTargetsText(const DayRing& ring, bool today, char* out,
+                           size_t size) {
+  if (out == nullptr || size == 0) return;
+  out[0] = '\0';
+  if (ring.counted == 0) return;
+  if (ring.counted == 1) {
+    snprintf(out, size, "%s", ring.met ? "target met"
+                              : today  ? "target not met yet"
+                                       : "target not met");
+  } else if (ring.met == ring.counted) {
+    snprintf(out, size, "all %u targets met", static_cast<unsigned>(ring.counted));
+  } else {
+    snprintf(out, size, "%u of %u targets met%s", static_cast<unsigned>(ring.met),
+             static_cast<unsigned>(ring.counted), today ? " so far" : "");
+  }
+}
+
+// A session's strip on the history page: its span from start to end, with
+// each timer where it ran. Sessions get a strip rather than a ring because a
+// ring is a target filling (DESIGN.md 6) and a session has no target - a
+// session ring would read "finished" at its end whatever happened in it.
+//
+// The timers are kept as they stream past, before the session record that
+// gives the span arrives, so they are held as absolute times and placed only
+// once the span is known. The array is fixed: sixteen is eight Pomodoros and
+// their breaks, four hours of the commonest shape, and past that the two
+// neighbours whose joined span is shortest are merged - the least visible
+// change to the drawing - taking the kind of the longer. Nothing is dropped,
+// so the strip's ends stay where the session's first and last timers were.
+constexpr uint8_t SESSION_STRIP_MAX = 16;
+constexpr uint8_t STRIP_BREAK = 0;  // kind for a break; 1 to 4 are sides
+
+struct StripSegment {
+  int64_t start = 0;
+  uint32_t duration = 0;
+  uint8_t kind = STRIP_BREAK;
+};
+
+struct SessionStrip {
+  uint8_t count = 0;
+  StripSegment segment[SESSION_STRIP_MAX];
+};
+
+inline void addStripSegment(SessionStrip& strip, int64_t start,
+                            uint32_t duration, uint8_t kind) {
+  if (start <= 0 || duration == 0) return;  // Nowhere to draw it.
+  if (strip.count == SESSION_STRIP_MAX) {
+    uint8_t best = 0;
+    int64_t bestSpan = INT64_MAX;
+    for (uint8_t i = 0; i + 1 < strip.count; ++i) {
+      const StripSegment& a = strip.segment[i];
+      const StripSegment& b = strip.segment[i + 1];
+      const int64_t from = a.start < b.start ? a.start : b.start;
+      const int64_t aEnd = a.start + a.duration, bEnd = b.start + b.duration;
+      const int64_t span = (aEnd > bEnd ? aEnd : bEnd) - from;
+      if (span < bestSpan) {
+        bestSpan = span;
+        best = i;
+      }
+    }
+    StripSegment& a = strip.segment[best];
+    const StripSegment& b = strip.segment[best + 1];
+    const int64_t from = a.start < b.start ? a.start : b.start;
+    const int64_t aEnd = a.start + a.duration, bEnd = b.start + b.duration;
+    const int64_t to = aEnd > bEnd ? aEnd : bEnd;
+    if (b.duration > a.duration) a.kind = b.kind;
+    a.start = from;
+    a.duration = static_cast<uint32_t>(to - from);
+    for (uint8_t i = best + 1; i + 1 < strip.count; ++i) {
+      strip.segment[i] = strip.segment[i + 1];
+    }
+    --strip.count;
+  }
+  StripSegment& added = strip.segment[strip.count++];
+  added.start = start;
+  added.duration = duration;
+  added.kind = kind;
+}
+
+// Where a segment sits along its session, in thousandths of the span, clamped
+// to it: a recovered timer can be stamped a second either side of its session.
+struct StripSpan {
+  uint16_t left = 0;
+  uint16_t width = 0;
+};
+
+inline StripSpan stripSpan(int64_t sessionStart, uint32_t sessionDuration,
+                           const StripSegment& segment) {
+  StripSpan span;
+  if (sessionStart <= 0 || sessionDuration == 0) return span;
+  const int64_t end = sessionStart + sessionDuration;
+  int64_t from = segment.start, to = segment.start + segment.duration;
+  if (from < sessionStart) from = sessionStart;
+  if (to > end) to = end;
+  if (to <= from) return span;
+  span.left = static_cast<uint16_t>((from - sessionStart) * 1000 / sessionDuration);
+  // From the rounded ends rather than the rounded length, so two timers that
+  // touch are drawn touching.
+  const uint16_t right =
+      static_cast<uint16_t>((to - sessionStart) * 1000 / sessionDuration);
+  span.width = right > span.left ? static_cast<uint16_t>(right - span.left) : 1;
+  return span;
 }
 
 // The hand-over prompt names the window it is reporting. That window is the

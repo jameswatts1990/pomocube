@@ -113,7 +113,7 @@ class AppController {
   // sample it last took, so each 40 ms reading is integrated exactly once.
   NudgeTracker nudge_;
   uint32_t nudgeSampleAt_ = 0;
-  // The rim hint (DESIGN.md 21b): when the bright timer face arrived (zero
+  // The rim hint (DESIGN.md 21c): when the bright timer face arrived (zero
   // while it is not up), the step under way (PEEK_HINT_STEPS when none), when
   // the last step ended, and when a hint last played.
   uint32_t peekFaceSince_ = 0;
@@ -860,7 +860,7 @@ class AppController {
   // no switch is counting down.
   uint8_t offerCountdown(uint32_t now) const;
   uint32_t offerWaitNowMs() const;
-  void drawStatusMark(int16_t x, int16_t y, bool online);
+  void drawStatusMark(int16_t x, int16_t y, uint8_t bars, bool onInk);
   // Records the band drawn by drawMenuRing(). A touch inside it answers
   // baseId + the index of the segment it landed in, counting clockwise from
   // twelve, so the ids stay contiguous the way the break presets' do.

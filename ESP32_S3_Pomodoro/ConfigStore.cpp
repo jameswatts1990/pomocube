@@ -941,7 +941,11 @@ void ConfigStore::factoryDefaults() {
   // (HARDWARE_TEST_PLAN.md 5.7). Only here: an upgrading cube keeps whatever it
   // had stored, and nothing sleeps while a timer runs.
   config_.deepSleepEnabled = true;
-  config_.darkMode = false;          // The paper ground is the product's default.
+  // Dark on a new cube (1.2.1). Only here, as with sleep above: an upgrading
+  // cube keeps the appearance it had stored, because a stored light is as
+  // likely to be the owner's choice as the old default, and the two cannot
+  // be told apart.
+  config_.darkMode = true;
   copyText(config_.timezone, sizeof(config_.timezone), FACTORY_TIMEZONE);
 
   // Off on a new cube for the same reason as on an upgraded one: the reminders
