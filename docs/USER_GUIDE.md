@@ -341,9 +341,10 @@ iPhone or anything else that can read it.
 **Daily targets** sit at the foot of each side's card on **Sides**. The ring at
 the top of the page is the day those targets add up to, one slot per side in
 its colour, and it changes as you edit, before you save. On each card, the
-round **−** and **+** either side of the minutes box step the target by one
-Pomodoro - that side's work length - or by 15 minutes on a side with
-Pomodoro off; the box still takes any number you type. The small ring beside
+buttons either side of the minutes box step the target: on a Pomodoro side
+they are round **−** and **+** and step by one Pomodoro - that side's work
+length; on a side with Pomodoro off they read **−15** and **+15**. The box
+still takes any number you type. The small ring beside
 it is that side's share of the day's total target. Untick **On** to leave a
 side out of the day altogether: its minutes are kept, but the dashboard, the
 rim on the glass and the **Today** menu entry stop counting it. **Save sides**

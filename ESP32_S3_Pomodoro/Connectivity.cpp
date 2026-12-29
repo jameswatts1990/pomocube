@@ -2082,9 +2082,12 @@ static const char STYLESHEET[] =
 ".side-grid .side-5{grid-column:1/-1}"
          ".side-note{margin:var(--space-4) 0 0;color:var(--muted);font-size:var(--text-xs)}"
          // The daily target (schema 20): the day's ring above the cards, and
-         // each card's minutes between two steps. The steps wear the brand
-         // mark - the ink disc and the lime ring - because a step is one
-         // Pomodoro, and that ring is the product's own drawing of one.
+         // each card's minutes between two steps. On a Pomodoro side the steps
+         // wear the brand mark - the ink disc and the lime ring - because a
+         // step is one Pomodoro, and that ring is the product's own drawing of
+         // one. On an open-ended side a step is just 15 minutes, so it says so
+         // in words instead. The ring's sign is drawn as bars, not a glyph: a
+         // font's minus and plus sit on its baseline, not in the ring's middle.
          ".day-target{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-5);align-items:center;margin:var(--space-4) 0}"
          ".day-target h2{margin:0 0 var(--space-1)}.day-target p{margin:0}.day-target p+p{margin-top:var(--space-2);font-size:var(--text-xs)}"
          ".day-ring{position:relative;isolation:isolate;display:grid;place-items:center;width:7rem;height:7rem;border-radius:50%;background:var(--track)}"
@@ -2095,8 +2098,12 @@ static const char STYLESHEET[] =
          ".target-title{color:var(--label);font-size:var(--text-xs);font-weight:750;letter-spacing:.02em}"
          ".side-form .target-switch{display:flex;align-items:center;margin:0;color:var(--ink);font-size:var(--text-sm);font-weight:700}"
          ".target-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-3);align-items:center;margin-top:var(--space-2)}"
-         ".side-form .target-step{display:grid;place-items:center;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;background:var(--brand-disc);color:var(--lime);box-shadow:0 0 0 3px rgba(223,255,114,.5);font-size:var(--text-xl);font-weight:800}"
-         ".target-step span{display:grid;place-items:center;width:30px;height:30px;border:3px solid var(--lime);border-radius:50%;line-height:1}"
+         ".side-form .target-step{display:grid;place-items:center;min-width:56px;height:48px;min-height:48px;padding:0 var(--space-3);border-radius:var(--radius-pill);box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line);font-size:var(--text-sm);font-weight:800;font-variant-numeric:tabular-nums}"
+         ".target-step .step-ring{display:none;position:relative;width:30px;height:30px;border:3px solid var(--lime);border-radius:50%}"
+         ".target-step .step-ring:before,.target-step[data-dir='1'] .step-ring:after{content:'';position:absolute;left:50%;top:50%;width:12px;height:3px;border-radius:2px;background:var(--lime);transform:translate(-50%,-50%)}"
+         ".target-step[data-dir='1'] .step-ring:after{width:3px;height:12px}"
+         ".side-form .is-pomo .target-step{width:48px;min-width:48px;padding:0;border:0;border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 3px rgba(223,255,114,.5)}"
+         ".is-pomo .target-step .step-ring{display:block}.is-pomo .target-step .step-word{display:none}"
          ".side-form .target-step:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}"
          ".target-field{position:relative;margin:0}.target-field input{margin:0;padding-right:var(--space-7);text-align:center;font-variant-numeric:tabular-nums}"
          ".target-field span{position:absolute;right:var(--space-4);top:50%;transform:translateY(-50%);color:var(--muted);font-size:var(--text-sm);font-weight:700}"
@@ -4942,7 +4949,7 @@ static const char SIDES_TARGET_SCRIPT[] =
     "dial.style.setProperty('--fill',Math.round(pc*3.6));"
     "pct.textContent=c?pc:'-';if(c){var sm=document.createElement('small');sm.textContent='%';pct.appendChild(sm);}"
     "box.querySelector('.target-share-say').textContent=c?\"of the day's total target\":(f('enabled'+n).checked?'Not counted: target off':'Not counted: side off');"
-    "var p=f('pomo'+n);box.querySelector('.target-note').textContent=p&&p.checked?'Each step is one Pomodoro, '+s+' min.':'Each step is '+s+' min.';"
+    "var p=f('pomo'+n);box.classList.toggle('is-pomo',!!(p&&p.checked));box.querySelector('.target-note').textContent=p&&p.checked?'Each step is one Pomodoro, '+s+' min.':'Each step is '+s+' min.';"
     "var bs=box.querySelectorAll('.target-step');for(var i=0;i<bs.length;i++){var d=+bs[i].dataset.dir;"
     "bs[i].disabled=!on;bs[i].title=(d<0?'-':'+')+s+' min';"
     "bs[i].setAttribute('aria-label','Side '+n+' target '+s+' minutes '+(d<0?'less':'more'));}"
@@ -5024,8 +5031,11 @@ String Connectivity::dayTargetPanel() const {
 // One side's daily target: the minutes as free text between a Pomodoro less
 // and a Pomodoro more, the switch, and the side's share of the day's total.
 // The step is the side's own work minutes while it runs Pomodoros, and 15
-// minutes while it is open-ended; the buttons carry the brand mark's ring
-// rather than a word, and say the step in their names and in the line below.
+// minutes while it is open-ended. A Pomodoro side's buttons carry the brand
+// mark's ring rather than a word; an open-ended side's say -15 and +15. Both
+// are in the markup and the card's is-pomo class picks one, so the script
+// can swap them as the Pomodoro box is ticked. The buttons say the step in
+// their names and in the line below.
 // The buttons are the script's - type='button', so with no script they are
 // inert and the field still takes a number.
 String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
@@ -5039,7 +5049,9 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
       counted ? targetSharePercent(a.dailyTargetMinutes, dayTotal) : 0;
   String out;
   out.reserve(1500);
-  out += "<div class='side-target' data-side='";
+  out += "<div class='side-target";
+  if (a.pomodoro) out += " is-pomo";
+  out += "' data-side='";
   out += n;
   out += "'><input type='hidden' name='targetShown";
   out += n;
@@ -5059,7 +5071,8 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   out += String(step);
   out += " minutes less' title='-";
   out += String(step);
-  out += " min'><span aria-hidden='true'>&minus;</span></button>"
+  out += " min'><span class='step-ring' aria-hidden='true'></span>"
+         "<span class='step-word' aria-hidden='true'>&minus;15</span></button>"
          "<label class='target-field'><input type='number' min='1' max='1440' "
          "step='1' inputmode='numeric' name='target";
   out += n;
@@ -5076,7 +5089,8 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   out += String(step);
   out += " minutes more' title='+";
   out += String(step);
-  out += " min'><span aria-hidden='true'>+</span></button></div>"
+  out += " min'><span class='step-ring' aria-hidden='true'></span>"
+         "<span class='step-word' aria-hidden='true'>+15</span></button></div>"
          "<p class='muted target-note' id='target-step-";
   out += n;
   out += "'>";
