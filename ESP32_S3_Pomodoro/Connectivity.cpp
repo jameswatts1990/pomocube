@@ -7467,16 +7467,19 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Swipe down", "Look at the clock",
-      "From the top quarter. The clock appears with the timer's digits in a "
-      "chip; nothing stops. Tap to go back.",
+      "From the top quarter. The clock slides down with your finger; let go "
+      "before it is halfway and it slides back up, so a slow pull is a peek. "
+      "Past halfway it stays, with the timer's digits in a chip; nothing "
+      "stops. Tap to go back.",
       "Running and paused timers",
       gGlass() + gRing(accent) + gBand(G_TOP, G_BAND, false, true) +
           gTrail(178, 46, 198) + gHand(104, 42));
 
   body += helpGesture(
       "Swipe up", "End the session",
-      "From the bottom quarter. It asks first and says what would be saved; "
-      "the timer runs on behind the question.",
+      "From the bottom quarter. The question rises with your finger and "
+      "falls back if you let go before halfway. Past that it asks first and "
+      "says what would be saved; the timer runs on behind the question.",
       "Running and paused timers",
       gGlass() + gRing(accent) +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
@@ -7484,9 +7487,10 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Drag across", "Turn to the face",
-      "Across the middle either way, or double tap. The countdown becomes two "
-      "eyes, a mouth and the time put in. Standby has a face too; tap to get "
-      "the clock back.",
+      "Across the middle either way, or double tap. The face slides in with "
+      "your finger, inside the ring, and slides back if you let go before "
+      "halfway: two eyes, a mouth and the time put in. Standby has a face "
+      "too; tap to get the clock back.",
       "Running timers and standby",
       gGlass() + gRing(accent) +
           gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +

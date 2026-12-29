@@ -405,6 +405,19 @@ struct TouchEvent {
   uint32_t pressedAt = 0;
 };
 
+// A finger the driver is following across an armed band: past the slop, not
+// yet lifted, not abandoned. The slide reads it every pass rather than through
+// the event queue, because it wants where the finger IS, not each report it
+// passed through on the way.
+struct DragSample {
+  bool active = false;
+  SwipeEdge edge = SwipeEdge::None;
+  int16_t originX = 0;
+  int16_t originY = 0;
+  int16_t x = 0;
+  int16_t y = 0;
+};
+
 struct OrientationSample {
   bool sensorAvailable = false;
   bool moving = true;

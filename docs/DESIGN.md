@@ -1015,6 +1015,13 @@ value and hint stay as they were; the name row at 92 has 174 px, and **WiFi
 password** is its widest label. `check_layout.py` now also fails any menu row
 whose box overlaps a pill drawn on the same screen.
 
+**The deal.** When the long press opens the menu, the ring deals itself in,
+segment by segment, clockwise from twelve over 180 ms (`MENU_DEAL_MS`) - the
+direction the sleep timer is about to fill it if the hold carries on. Every
+wedge answers a touch from the first frame and the three rows are there from it
+too; only the paint of the segments arrives in order. Opening the menu any
+other way, or returning to it, draws it whole.
+
 **The sleep timer** is the same ring doing a different job. Every segment drops
 its icon and goes back to the track, then fills with ink clockwise from Sleep
 now's segment at twelve, a third of a segment at a time (36 steps over three
@@ -1408,7 +1415,38 @@ showing a face on purpose, not a character.
   fourteen thousand a four-a-second animation would have.
 - The name row is shared with the timer view at `y = 58` exactly, so the drag
   between them moves everything except the one word that says what is being
-  timed.
+  timed. The slide now makes that literal: over a timer the two views move
+  inside a clip at r 105, just inside the ring, and the ring and the name are
+  drawn once, still, on top. Over standby the clock and the idle face slide
+  whole, since they share no ground.
+
+### The slide
+
+A swipe used to arrive as a cut the moment it was recognised, so the gesture
+taught nothing about where the other view was - and the running faces do not
+advertise their swipes. Now the picture follows the finger once it is past the
+slop, at two pixels per pixel of travel, and the lift decides (`SLIDE_*`,
+`swipeCommitsAtLift()` in `CoreLogic.h`):
+
+- **Middle**: the other view comes in from the side the finger is moving
+  towards; drag back across the start and it comes from the other side.
+- **Top**: the glance's clock face drops in from above and pushes the timer
+  down ahead of it.
+- **Bottom**: *End this session?* rises from below and pushes the timer up.
+
+A slow drag commits only past a full fingertip of travel, where the two views
+share the glass exactly; short of that it settles back, so a peek is free. A
+flick keeps the half-fingertip rule it had. Release eases out over up to
+240 ms, cubic, so a let-go reads as the view being released rather than thrown.
+A flick or a double tap the loop could not follow still slides, from nothing.
+
+It costs no palette slot - it moves pixels, never mixes them - and nothing while
+idle. Each frame is two ordinary renders into the one back buffer, each shifted
+underneath by `SlideCanvas`, and one blit; the offset comes from the finger or
+the clock rather than a frame count, so a slower board shows a coarser slide,
+never a late one. The ring is skipped inside the moving layers and drawn once,
+because a partial ring is up to 721 lines. The landing frame is not also dipped
+(§10): the eye has already watched the new ground arrive.
 
 ## Where the tokens live
 

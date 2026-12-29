@@ -3,11 +3,16 @@
 #include <Arduino_GFX_Library.h>
 #include <Wire.h>
 #include "AppTypes.h"
+#include "SlideCanvas.h"
 
 class BoardHardware {
  public:
   bool begin();
   Arduino_GFX* display() { return display_; }
+  // The back buffer, for the slide to shift and clip. Null on a unit that was
+  // too short of heap for one and draws straight to the panel, where a slide
+  // would show every half-drawn layer - the slide is simply not offered there.
+  SlideCanvas* slideCanvas() { return canvas_; }
   void flushDisplay();
   // Hands back the oldest touch event, sampling the controller first.
   TouchEvent pollTouch(uint32_t now);
@@ -47,6 +52,15 @@ class BoardHardware {
     swipeBottomArmed_ = fromBottom;
     swipeSideArmed_ = sideways;
   }
+  // Whether the picture follows a finger on an armed band. On, the driver
+  // recognises a swipe at the lift rather than mid-drag (swipeCommitsAtLift()),
+  // so the slide can show the drag and settle back from one that falls short.
+  // Off - no back buffer - it keeps the mid-drag rule it always had.
+  void setSwipeFollow(bool follow) { swipeFollow_ = follow; }
+  DragSample drag() const;
+  // A slide is settling with no finger on the glass, so the loop must keep
+  // turning quickly for its frames. See busy().
+  void setAnimating(bool animating) { animating_ = animating; }
   OrientationSample pollOrientation(uint32_t now, const DeviceConfig& config);
   void setRotation(uint8_t rotation);
   uint8_t rotation() const { return rotation_; }
@@ -94,16 +108,20 @@ class BoardHardware {
   void setCpuMhz(uint32_t mhz);
   // Something the driver is tracking needs the loop turning quickly: a finger
   // on the glass, a first tap waiting to learn whether it is a double, a report
-  // not yet read, or a backlight fade or reveal under way. See loopDelayMs().
+  // not yet read, a backlight fade or reveal under way, or a slide settling.
+  // See loopDelayMs().
   bool busy() const {
     return contact_ != Contact::None || heldTap_ || touchInterruptPending_ ||
-           brightness_ != brightnessTarget_ || reveal_ != Reveal::None;
+           brightness_ != brightnessTarget_ || reveal_ != Reveal::None ||
+           animating_;
   }
 
  private:
   Arduino_DataBus* bus_ = nullptr;
   Arduino_GC9A01* panel_ = nullptr;
-  Arduino_Canvas_Indexed* canvas_ = nullptr;
+  SlideCanvas* canvas_ = nullptr;
+  bool swipeFollow_ = false;
+  bool animating_ = false;
   Arduino_GFX* display_ = nullptr;
   bool touchAvailable_ = false;
   bool imuAvailable_ = false;

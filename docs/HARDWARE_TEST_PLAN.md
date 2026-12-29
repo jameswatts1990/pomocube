@@ -1142,6 +1142,25 @@ firm swipe does not trip the movement test and pause the timer.
 *If not.* Note how many of how many were recognised, which was mistaken for
 which, and whether the timer went to moving or paused.
 
+### 4.5d The slide and the menu deal (measurement M12)
+
+*Do.* With the serial monitor open, on a running Pomodoro: drag slowly across
+the middle about a fingertip and a half, then let go. Drag a short way and let
+go. Do the same from the top rim and from the bottom rim. Flick each one. Then
+on standby, drag across. Last, hold to open the menu.
+
+*Expect.* Each slow drag moves the picture with the finger and carries on to
+the other view once let go past halfway; a short drag slides back and changes
+nothing. On the timer, the ring and the activity's name do not move while the
+face slides inside the ring. Flicks slide all the way without hesitation. Each
+slide prints `[slide] N frames, U us each`: record U for each kind - under
+about 40 000 us reads as smooth; over 60 000 reads as stepped. The menu's
+segments appear clockwise from the top in under a fifth of a second.
+
+*If not.* Note which slide stuttered, tore or left marks behind, the frame time
+it printed, and whether a short drag ever went through or a long one ever
+fell back.
+
 ### 4.5a The menu over a moving cube, and reminder length
 
 *Do.* Open the menu over a running timer, pick the cube up and set it down on
@@ -1708,6 +1727,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M9 | Smallest largest block with an HTTPS post open, and whether pages arrived whole beside it | Serial log of the spike build (3.9a) | Whether the webhook can offer `https://` (A04) |
 | M10 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 | M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
+| M12 | Microseconds per slide frame, for the middle, top and bottom slides and the standby face | `[slide] N frames, U us each` (4.5d) | Whether the slide's gain and settle time suit the board's frame rate |
 
 ---
 

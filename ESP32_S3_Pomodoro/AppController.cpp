@@ -78,6 +78,15 @@ static_assert(MENU_ITEMS == T_MENU_SEGMENTS,
 // was meant for the screen before, most often as the second half of a double
 // tap on the control that replaced it.
 constexpr uint32_t TAP_SETTLE_MS = 250;
+// The rows a slide over a timer clears before drawing the one still copy of
+// the activity's name: the eyebrow at 58 and the larger-text name at 54, with
+// their descenders, and nothing else either view draws. The digits below start
+// at 75 at the earliest (88, less half the hero face), and the face's eyes and
+// their glow at 91.
+constexpr int16_t SLIDE_NAME_BAND_TOP = 42;
+constexpr int16_t SLIDE_NAME_BAND_H = 28;
+static_assert(SLIDE_NAME_BAND_TOP + SLIDE_NAME_BAND_H <= 72,
+              "the name band must stay clear of the digits");
 // The custom break stepper's hold: a pause before it repeats, so a tap stays
 // one step, then a step every interval.
 constexpr uint32_t REPEAT_DELAY_MS = 400;
@@ -2236,6 +2245,36 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     if (wakeScreen(now)) return;
   }
 
+  // A slide owns the finger it is following: the driver's verdict at the lift
+  // either carries it on to the other view or lets it settle back, and nothing
+  // else that finger does means anything. A slide that is only settling owns
+  // nothing - a new press lands it at once on the screen it was heading for,
+  // drawn there and then so the press is judged against what it can see.
+  if (slide_.phase == SlidePhase::Following) {
+    if (touch.cancelled) {
+      settleSlide(0, now);
+    } else if (touch.gesture != TouchGesture::None) {
+      if (slide_.edge == SwipeEdge::Middle &&
+          (touch.gesture == TouchGesture::SwipeLeft ||
+           touch.gesture == TouchGesture::SwipeRight)) {
+        slide_.rightwards = touch.gesture == TouchGesture::SwipeRight;
+        settleSlide(SLIDE_SPAN, now);
+      } else if ((slide_.edge == SwipeEdge::Top &&
+                  touch.gesture == TouchGesture::SwipeDown) ||
+                 (slide_.edge == SwipeEdge::Bottom &&
+                  touch.gesture == TouchGesture::SwipeUp)) {
+        settleSlide(SLIDE_SPAN, now);
+      } else {
+        settleSlide(0, now);
+      }
+    }
+    return;
+  }
+  if (slide_.phase == SlidePhase::Settling &&
+      (touch.pressed || touch.gesture != TouchGesture::None)) {
+    finishSlide(now, true);
+  }
+
   // The finger arrived. Nothing acts yet - every tap is delivered on the lift -
   // but the pill under it shows that it was felt, and the custom break stepper
   // starts its hold.
@@ -2323,6 +2362,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     // The same finger may carry on into the sleep timer; updateSleepHold()
     // watches it from here.
     menuOpenedAt_ = now;
+    menuDealAt_ = slideOffered() ? now : 0;
     menuHoldLive_ = true;
     sleepHoldLifted_ = false;
     changeState(DeviceState::DeviceMenu);
@@ -2335,9 +2375,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // The driver only offers this while swipeGesturesAvailable() armed it, and
   // the test is repeated rather than assumed so the branch stands on its own.
   if (touch.gesture == TouchGesture::SwipeDown && swipeGesturesAvailable()) {
-    learnedGlance_ = true;
-    glanceReturnState_ = state_;
-    changeState(DeviceState::TimerGlance);
+    if (slideFromGesture(touch.gesture, now)) return;
+    openGlance();
     return;
   }
 
@@ -2354,9 +2393,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // swipeGesturesAvailable() armed it, and the test is repeated rather than
   // assumed so the branch stands on its own.
   if (touch.gesture == TouchGesture::SwipeUp && swipeGesturesAvailable()) {
-    learnedEndSwipe_ = true;
-    endConfirmReturnState_ = state_;
-    changeState(DeviceState::EndSessionConfirmation);
+    if (slideFromGesture(touch.gesture, now)) return;
+    raiseEndQuestion();
     return;
   }
 
@@ -2373,9 +2411,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
        touch.gesture == TouchGesture::SwipeRight ||
        touch.gesture == TouchGesture::DoubleTap) &&
       faceViewAvailable()) {
-    faceView_ = !faceView_;
-    if (faceView_) faceOpenedAt_ = now;
-    redraw_ = true;
+    if (slideFromGesture(touch.gesture, now)) return;
+    toggleFaceView(now, false);
     return;
   }
 
@@ -3669,6 +3706,7 @@ void AppController::centredClock(const ClockText& clock, int16_t y, Text role,
 // still starts at twelve and still runs clockwise; half-degree steps keep its
 // outer edge solid at this radius.
 void AppController::drawRing(float fraction, uint16_t colour) {
+  if (skipRim_) return;
   Arduino_GFX* d = hardware_->display();
   fraction = constrain(fraction, 0.0f, 1.0f);
   d->fillArc(T_CENTRE, T_CENTRE, T_RING_OUTER, T_RING_INNER, 0, 360,
@@ -3702,6 +3740,7 @@ void AppController::drawRing(float fraction, uint16_t colour) {
 // fillArc, so both marks land on the panel by the identical arithmetic - and a
 // 26 degree arc is 52 lines, not the 721 a full sweep costs.
 void AppController::drawOrbitPip(float phase, uint16_t colour) {
+  if (skipRim_) return;
   Arduino_GFX* d = hardware_->display();
   d->fillArc(T_CENTRE, T_CENTRE, T_RING_OUTER, T_RING_INNER, 0, 360,
              ground_ == T_INK ? T_TRACK_INK : T_TRACK);
@@ -3833,7 +3872,12 @@ void AppController::drawMoonMark(int16_t cx, int16_t cy, uint16_t colour) {
 void AppController::drawMenuRing(uint8_t selected) {
   Arduino_GFX* d = hardware_->display();
   const uint16_t track = ground_ == T_INK ? T_TRACK_INK : T_TRACK;
-  for (uint8_t i = 0; i < MENU_ITEMS; ++i) {
+  // Dealt in clockwise from twelve after a long press (MENU_DEAL_MS); the
+  // wedges below are all live from the first frame regardless.
+  const uint8_t dealt =
+      menuDealAt_ != 0 ? menuDealtSegments(lastLoopAt_ - menuDealAt_, MENU_ITEMS)
+                       : MENU_ITEMS;
+  for (uint8_t i = 0; i < dealt; ++i) {
     const bool chosen = i == selected;
     const bool armed = menuArmedItem_ == i;
     // Selected swaps the ground and its ink, which is the strongest step this
@@ -4761,6 +4805,265 @@ void AppController::drawMouthArc(const FaceExpression& face, int16_t grow,
   }
 }
 
+// ---------------------------------------------------------------------------
+// The slide
+// ---------------------------------------------------------------------------
+// The three swipes' actions, shared by the slide that lands on them and by the
+// instant path a unit with no back buffer keeps.
+void AppController::openGlance() {
+  learnedGlance_ = true;
+  glanceReturnState_ = state_;
+  changeState(DeviceState::TimerGlance);
+}
+
+void AppController::raiseEndQuestion() {
+  learnedEndSwipe_ = true;
+  endConfirmReturnState_ = state_;
+  changeState(DeviceState::EndSessionConfirmation);
+}
+
+// keepFaceClock: a slide set the face's clock running when it began to bring
+// the face in, so the face it lands on is the one the owner watched arrive
+// rather than one that restarts its gaze on the last frame.
+void AppController::toggleFaceView(uint32_t now, bool keepFaceClock) {
+  faceView_ = !faceView_;
+  if (faceView_ && !keepFaceClock) faceOpenedAt_ = now;
+  redraw_ = true;
+}
+
+bool AppController::slideOffered() const {
+  return hardware_->slideCanvas() != nullptr;
+}
+
+void AppController::beginSlide(SwipeEdge edge, bool rightwards, uint32_t now) {
+  slide_ = Slide{};
+  slide_.phase = SlidePhase::Following;
+  slide_.edge = edge;
+  slide_.rightwards = rightwards;
+  slide_.origin = state_;
+  // Whichever view is up is the one that moves away. Over standby the pair is
+  // the clock and the idle face; over a timer it is the digits and the face,
+  // and the two rims bring their own screen in over whichever of those it is.
+  const bool standby = state_ == DeviceState::ClockStandby;
+  const SlideView home = standby ? SlideView::Clock : SlideView::TimerBody;
+  slide_.from = faceView_ ? SlideView::Face : home;
+  slide_.to = edge == SwipeEdge::Top      ? SlideView::Glance
+              : edge == SwipeEdge::Bottom ? SlideView::EndConfirm
+              : faceView_                 ? home
+                                          : SlideView::Face;
+  if (slide_.to == SlideView::Face) faceOpenedAt_ = now;
+  // The press may have lit a pill on its way into the drag; the slide redraws
+  // the whole glass, and the screen it lands on is drawn fresh.
+  pressedHit_ = HIT_NONE;
+  repeatHit_ = HIT_NONE;
+}
+
+// A swipe that arrived whole - a flick quicker than the loop could follow, or a
+// double tap - still slides, from nothing, rather than cutting. False where
+// there is no back buffer, and the caller acts at once as it always did.
+bool AppController::slideFromGesture(TouchGesture gesture, uint32_t now) {
+  if (!slideOffered()) return false;
+  const SwipeEdge edge = gesture == TouchGesture::SwipeDown ? SwipeEdge::Top
+                         : gesture == TouchGesture::SwipeUp ? SwipeEdge::Bottom
+                                                            : SwipeEdge::Middle;
+  // A double tap has no direction of its own: the face comes in from the
+  // right and goes back out to it, which is the way a left swipe moves.
+  const bool rightwards = gesture == TouchGesture::SwipeRight ||
+                          (gesture == TouchGesture::DoubleTap && faceView_);
+  beginSlide(edge, rightwards, now);
+  settleSlide(SLIDE_SPAN, now);
+  return true;
+}
+
+void AppController::settleSlide(int16_t to, uint32_t now) {
+  slide_.phase = SlidePhase::Settling;
+  slide_.settleFrom = slide_.offset;
+  slide_.settleTo = to;
+  slide_.settleAt = now;
+  slide_.settleMs = slideSettleMs(slide_.offset, to);
+  hardware_->setAnimating(true);
+}
+
+void AppController::finishSlide(uint32_t now, bool drawNow) {
+  const bool commit = slide_.phase == SlidePhase::Settling &&
+                      slide_.settleTo == SLIDE_SPAN;
+  const SwipeEdge edge = slide_.edge;
+  if (slide_.frames) {
+    Serial.printf("[slide] %u frames, %lu us each\n", slide_.frames,
+                  static_cast<unsigned long>(slide_.frameUs / slide_.frames));
+  }
+  slide_ = Slide{};
+  hardware_->setAnimating(false);
+  if (commit) {
+    suppressDip_ = true;
+    if (edge == SwipeEdge::Top) {
+      openGlance();
+    } else if (edge == SwipeEdge::Bottom) {
+      raiseEndQuestion();
+    } else {
+      toggleFaceView(now, true);
+    }
+  }
+  redraw_ = true;
+  if (drawNow) {
+    render(now);
+    redraw_ = false;
+    lastRenderAt_ = now;
+  }
+}
+
+// Once a pass, after handleTouch(). Starts a slide under a finger the driver
+// is following, moves it with that finger, runs a settle, and lands it.
+void AppController::updateSlide(uint32_t now) {
+  const bool offered = slideOffered();
+  hardware_->setSwipeFollow(offered);
+  if (!offered) return;
+
+  // The screen changed underneath: whatever the slide was heading for may no
+  // longer exist. It stops where it stands and the new screen is drawn.
+  if (slide_.phase != SlidePhase::Idle && state_ != slide_.origin) {
+    slide_ = Slide{};
+    hardware_->setAnimating(false);
+    redraw_ = true;
+    return;
+  }
+
+  const DragSample drag = hardware_->drag();
+  if (slide_.phase == SlidePhase::Idle && drag.active) {
+    beginSlide(drag.edge, drag.x >= drag.originX, now);
+  }
+
+  if (slide_.phase == SlidePhase::Following) {
+    if (drag.active) {
+      slide_.liftedAt = 0;
+      const int16_t travel = swipeTravel(drag.edge, drag.originX, drag.originY,
+                                         drag.x, drag.y);
+      if (slide_.edge == SwipeEdge::Middle) {
+        // Back across the start and the other view comes in from the other
+        // side, exactly as the swipe would read if lifted there.
+        slide_.rightwards = travel >= 0;
+        slide_.offset = slideOffsetForTravel(
+            static_cast<int16_t>(travel < 0 ? -travel : travel));
+      } else {
+        slide_.offset = slideOffsetForTravel(travel);
+      }
+    } else if (slide_.liftedAt == 0) {
+      slide_.liftedAt = now;
+    } else if (elapsedMs(now, slide_.liftedAt, 500)) {
+      settleSlide(0, now);
+    }
+  }
+
+  if (slide_.phase == SlidePhase::Settling) {
+    const uint32_t elapsed = now - slide_.settleAt;
+    slide_.offset = slideSettleOffset(slide_.settleFrom, slide_.settleTo,
+                                      elapsed, slide_.settleMs);
+    if (elapsed >= slide_.settleMs) finishSlide(now, false);
+  }
+}
+
+// One frame of a slide: the view leaving and the view arriving, each drawn by
+// its own renderer at its own shift, then blitted together. Two renders and a
+// blit is the whole cost; the offset is a time or a finger, never a frame
+// count, so a slower frame makes the slide coarser rather than late.
+void AppController::renderSlide(uint32_t now) {
+  const uint32_t started = micros();
+  SlideCanvas* canvas = hardware_->slideCanvas();
+  const int16_t o = slide_.offset;
+  int16_t fromX = 0, fromY = 0, toX = 0, toY = 0;
+  if (slide_.edge == SwipeEdge::Middle) {
+    const int16_t dir = slide_.rightwards ? 1 : -1;
+    fromX = static_cast<int16_t>(dir * o);
+    toX = static_cast<int16_t>(fromX - dir * SLIDE_SPAN);
+  } else if (slide_.edge == SwipeEdge::Top) {
+    // The clock comes down from above and pushes the timer down ahead of it.
+    fromY = o;
+    toY = static_cast<int16_t>(o - SLIDE_SPAN);
+  } else {
+    // The question rises from below and pushes the timer up.
+    fromY = static_cast<int16_t>(-o);
+    toY = static_cast<int16_t>(SLIDE_SPAN - o);
+  }
+
+  // Over a timer the two views share the ring and the activity's name, and
+  // those hold still: only what is inside the ring moves, clipped to it. That
+  // is the promise the name row at y 58 was put there to keep (DESIGN.md "The
+  // face") - the drag moves everything except the word that says what is being
+  // timed - and it keeps the ring, which is the timer, out of the gesture.
+  const bool held = slide_.edge == SwipeEdge::Middle &&
+                    state_ != DeviceState::ClockStandby;
+  if (held) {
+    clear(T_GROUND_FOCUS);
+    canvas->setClipRadius(static_cast<int16_t>(T_RING_INNER - 1));
+    skipRim_ = true;
+  }
+  canvas->setShift(fromX, fromY);
+  drawSlideView(slide_.from, now);
+  canvas->setShift(toX, toY);
+  drawSlideView(slide_.to, now);
+  skipRim_ = false;
+  if (held) {
+    // Both views drew the name in this band, each at its own shift; nothing
+    // else either draws reaches it. Cleared inside the ring, then the one
+    // still copy goes on top.
+    canvas->setShift(0, 0);
+    hardware_->display()->fillRect(0, SLIDE_NAME_BAND_TOP, PANEL_MAX + 1,
+                                   SLIDE_NAME_BAND_H, T_GROUND_FOCUS);
+    canvas->resetSlide();
+    drawHeldRim();
+  }
+  canvas->resetSlide();
+  hardware_->flushDisplay();
+  slide_.shown = o;
+  ++slide_.frames;
+  slide_.frameUs += micros() - started;
+}
+
+void AppController::drawSlideView(SlideView view, uint32_t now) {
+  switch (view) {
+    case SlideView::TimerBody: {
+      // renderTimer() hands over to the face whenever faceView_ is set, and
+      // the slide needs the digits whichever view is up.
+      const bool face = faceView_;
+      faceView_ = false;
+      renderTimer(now);
+      faceView_ = face;
+      break;
+    }
+    case SlideView::Face: renderFace(now); break;
+    case SlideView::Clock: renderClock(false); break;
+    case SlideView::Glance: {
+      // The glance is the standby face with the timer's chip in its button
+      // row, and renderClock() chooses the chip by the state it is in. The
+      // state is borrowed for the one call and handed straight back: the slide
+      // has not changed anything yet, and will not unless it lands.
+      const DeviceState actual = state_;
+      state_ = DeviceState::TimerGlance;
+      renderClock(false);
+      state_ = actual;
+      break;
+    }
+    case SlideView::EndConfirm: renderEndConfirmation(); break;
+  }
+}
+
+// The ring and the name exactly as renderTimer() draws them, for the slide
+// that holds them still.
+void AppController::drawHeldRim() {
+  const uint16_t colour = session_.valid ? session_.colour : T_MINT;
+  if (session_.valid && session_.targetMs == 0) {
+    drawOrbitPip(orbitPhase(session_.trackedMs), colour);
+  } else {
+    drawRing(progress(), colour);
+  }
+  if (largerText()) {
+    centred(fitted(session_.name, 130, Text::Body), 54, Text::Body, colour,
+            T_SAFE_R_RING);
+  } else {
+    centredEyebrow(session_.name, 58, colour, T_SAFE_R_RING);
+  }
+}
+
 void AppController::renderTimerEnded() {
   clear(theme().groundCalm);
   drawRing(1.0f, T_MINT);
@@ -5504,8 +5807,11 @@ void AppController::render(uint32_t now) {
   // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
   // the ground the eye sees; BoardHardware decides whether the glass is in a
   // state to dip at all. The boot screen has its own reveal and is left out.
-  if (state_ != DeviceState::BootSetup && state_ != DeviceState::ScreenOff &&
-      groundDipWanted(shownGround_, groundTone_)) {
+  if (suppressDip_) {
+    suppressDip_ = false;
+  } else if (state_ != DeviceState::BootSetup &&
+             state_ != DeviceState::ScreenOff &&
+             groundDipWanted(shownGround_, groundTone_)) {
     hardware_->dipNextFrame();
   }
   shownGround_ = groundTone_;
@@ -5536,6 +5842,7 @@ void AppController::loop(uint32_t now) {
   hardware_->setDoubleTapArmed(faceViewAvailable());
   TouchEvent touch = hardware_->pollTouch(now);
   handleTouch(touch, now);
+  updateSlide(now);
   updateRepeat(now);
   // After handleTouch(), which is where the long press opens the menu this
   // carries on from.
@@ -5773,8 +6080,24 @@ void AppController::loop(uint32_t now) {
                                ? faceFrameKey(now - faceOpenedAt_)
                                : 0;
 
+  // A slide draws its own frames, and only when the picture has moved; what
+  // the loop would otherwise have drawn waits for it to land, which is at most
+  // SLIDE_SETTLE_MS once the finger has gone.
+  if (slide_.phase != SlidePhase::Idle) {
+    if (slide_.offset != slide_.shown) renderSlide(now);
+    return;
+  }
+  // The menu ring dealing itself in draws on every pass until it is whole,
+  // the way the slide does: the deal is time-based, so the board's own frame
+  // rate decides how many steps it shows.
+  const bool dealing = state_ == DeviceState::DeviceMenu && menuDealAt_ != 0;
+  if (dealing && elapsedMs(now, menuDealAt_, MENU_DEAL_MS)) {
+    menuDealAt_ = 0;
+    redraw_ = true;
+  }
+
   if (redraw_ || shownSecond != lastRenderedSecond_ ||
-      faceKey != lastFaceKey_ ||
+      faceKey != lastFaceKey_ || (dealing && menuDealAt_ != 0) ||
       (animated && elapsedMs(now, lastRenderAt_, 250)) || standbyTick) {
     render(now);
     redraw_ = false;
