@@ -6354,6 +6354,26 @@ String gTurn(const String& c1, const String& c2, const String& c3,
          "</g><circle cx='130' cy='191' r='46' fill='#0b0f0d'/>";
 }
 
+// The second gesture that is not a touch: the cube seen side-on, lying on its
+// glass. The glass is drawn as the dark strip against the desk rather than
+// hidden, because the whole point of the card is which face is down; the turn
+// that put it there is the lime arc gTurn() uses, so the two cards read as
+// the same kind of move.
+String gGlassDown() {
+  return "<path d='M52 132 Q130 40 208 132' fill='none' stroke='" +
+         String(G_LIME) + "' stroke-width='8' stroke-linecap='round'/>"
+         "<path d='M222 144 L192 138 L212 116 Z' fill='" + String(G_LIME) +
+         "'/>"
+         "<rect x='20' y='278' width='220' height='6' rx='3' fill='#2b322d'/>"
+         "<rect x='70' y='158' width='120' height='120' rx='12' fill='#39413a'"
+         " stroke='#0b0f0d' stroke-width='3'/>"
+         "<rect x='82' y='264' width='96' height='12' rx='6' fill='#0b0f0d'/>"
+         "<text x='130' y='226' text-anchor='middle' fill='#f3f1eb'"
+         " font-size='26' font-weight='850'>6</text>"
+         "<text x='130' y='252' text-anchor='middle' fill='#aeb6af'"
+         " font-size='12' font-weight='800'>DOWN</text>";
+}
+
 }  // namespace
 
 String Connectivity::helpSprite() {
@@ -6578,9 +6598,8 @@ String Connectivity::helpCube() const {
   svg += "<rect x='68' y='68' width='124' height='124' rx='16' fill='#161c18'/>"
          "<circle cx='130' cy='130' r='54' fill='#0b0f0d'/>"
          // Side 6 is named on the figure rather than left out. The glass is a
-         // face like the others and the one an owner will eventually rest the
-         // cube on by accident; a diagram that skipped it would leave that
-         // pause looking like a fault.
+         // face like the others, and resting on it is how the cube is put to
+         // sleep; a diagram that skipped it would leave that face unexplained.
          "<text x='130' y='172' text-anchor='middle' fill='#4a524b'"
          " font-size='15' font-weight='800'>6</text></svg>";
 
@@ -6599,7 +6618,7 @@ String Connectivity::helpCube() const {
           "'>5</i><em>Break</em><small>" + String(sideDescription(POMO_BREAK_SIDE)) +
           "</small></li>"
           "<li><i style='--side-accent:#39413a;color:#f3f1eb'>6</i><em>Not a side"
-          "</em><small>face down pauses tracking</small></li></ul>";
+          "</em><small>face down pauses, then sleeps</small></li></ul>";
 
   return "<section class='cube-card'><p class='eyebrow'>The cube</p>"
          "<h2>Six faces. Rest one on the desk.</h2>"
@@ -7450,6 +7469,27 @@ void Connectivity::handleHelp() {
           " unless you press Keep.",
       "Any time in a session",
       gTurn(sideAccent(1), sideAccent(2), sideAccent(3), sideAccent(4)));
+
+  // Side 6 on the desk. The wait quoted is the one the cube actually keeps:
+  // the orientation settle the owner set, then GLASS_DOWN_SLEEP_MS on top.
+  {
+    String downText = "Rest the cube on its glass for about ";
+    downText += String((c.stableOrientationMs + GLASS_DOWN_SLEEP_MS + 500UL) /
+                       1000UL);
+    downText += " seconds. ";
+    if (c.deepSleepEnabled) {
+      downText += "With no session open it goes to sleep, as <b>Sleep now</b>"
+                  " does; turn it back over and tap the glass to wake it.";
+    } else {
+      downText += "With no session open the glass goes dark and the cube "
+                  "stays on the network, because <b>Deep sleep when idle</b> "
+                  "is off in <a href='/config#screen'>Settings</a>.";
+    }
+    downText += " With a session open the timer pauses and the glass goes "
+                "dark instead; pick the cube up to carry on.";
+    body += helpGesture("Lay it face down", "Put the cube to sleep", downText,
+                        "Any time outside setup", gGlassDown());
+  }
 
   body += "</div>";
 

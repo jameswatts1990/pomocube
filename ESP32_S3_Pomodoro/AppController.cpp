@@ -2923,6 +2923,86 @@ void AppController::updateTravel(uint32_t now) {
   }
 }
 
+// Glass down to sleep; the rule and its reasons are with glassDownStep() in
+// CoreLogic.h. Side 6 matches no calibrated side, so orientation_.side is 0
+// here and orientation_.stable false - the rest is read from the debounced axis
+// instead, against the calibrated base's opposite.
+void AppController::updateGlassDown(uint32_t now) {
+  const DeviceConfig& c = config_->data();
+  const bool onGlass = orientation_.sensorAvailable && !orientation_.moving &&
+                       hardware_->currentAxisStable() &&
+                       restsOnGlass(hardware_->currentDominantAxis(),
+                                    c.sideAxis[POMO_BREAK_SIDE - 1]);
+  if (!onGlass) {
+    glassDownResting_ = false;
+    glassDownDone_ = GlassDownStep::None;
+    return;
+  }
+  if (!glassDownResting_) {
+    glassDownResting_ = true;
+    glassDownSince_ = now;
+  }
+  // Waited out rather than refused, so the rest acts once they are done. Setup
+  // and calibration turn the cube on purpose; the sleep hold has its own end;
+  // a reminder and the idle-guard question neither dim nor sleep while up.
+  if (state_ == DeviceState::BootSetup || state_ == DeviceState::Calibrating ||
+      state_ == DeviceState::SleepHold ||
+      state_ == DeviceState::LifeSupportReminder ||
+      state_ == DeviceState::IdleGuardPrompt ||
+      state_ == DeviceState::DeepSleep) {
+    return;
+  }
+  const bool sessionOpen = focusSessionActive_ || activeTimer();
+  const bool dark = state_ == DeviceState::ScreenOff;
+  const GlassDownStep step = glassDownStep(
+      true, elapsedMs(now, glassDownSince_, GLASS_DOWN_SLEEP_MS), sessionOpen,
+      dark, glassDownDone_);
+  if (step == GlassDownStep::None) return;
+  // The menu over a session is someone at the cube, and it closes itself after
+  // a minute untouched; the rest darkens the timer underneath once it has. A
+  // timer still counting - one started from the browser onto a cube already
+  // face down, which never saw the movement edge that pauses - is never
+  // darkened: a running timer's glass does not go off (Power Behaviour).
+  if (step == GlassDownStep::Darken &&
+      (menuOnGlass() || effectiveTimingState())) {
+    return;
+  }
+  glassDownDone_ = step;
+
+  if (step == GlassDownStep::Darken) {
+    // The timer is already paused - side 6 matches no side - and stays held
+    // behind the dark glass; a lift wakes it as it wakes any screen off.
+    Serial.println("[power] glass down: session held, glass dark");
+    enterScreenOff();
+    return;
+  }
+
+  Serial.println("[power] glass down: sleeping");
+  // No session is open, so the menu can only be over a calm screen. Closed
+  // first, so neither a wake from screen off nor a refusal brings back a menu
+  // with an arm standing in it.
+  if (state_ == DeviceState::DeviceMenu) {
+    menuArmedItem_ = 0xFF;
+    menuMessage_ = "";
+    changeState(menuReturnState_);
+  }
+  if (state_ != DeviceState::ScreenOff) enterScreenOff();
+  // With deep sleep switched off the owner has chosen to keep the cube on the
+  // network, and screen off is the sleep that keeps it there.
+  if (!c.deepSleepEnabled) return;
+  const DeviceState back = screenOffReturnState_;
+  enterState(DeviceState::DeepSleep);
+  render(now);
+  if (!hardware_->enterDeepSleep()) {
+    // Refused: the touch line was low - a glass resting on something
+    // conductive can hold it there - or the wake source would not arm. The
+    // documented fallback: stay at screen off rather than sleep.
+    screenOffReturnState_ = back;
+    enterState(DeviceState::ScreenOff);
+    lastInteractionAt_ = now;
+  }
+}
+
 void AppController::updateMotionWake(uint32_t now) {
   const bool moving = orientation_.sensorAvailable && orientation_.moving;
   if (moving && !motionSeen_) motionStartedAt_ = now;
@@ -5461,6 +5541,9 @@ void AppController::loop(uint32_t now) {
   updateIdleGuard(now);
   applyRemoteCommand(now);
   updateFocusSession(now);
+  // After updateFocusSession(), so a held session that closes on its timeout
+  // this pass lets a cube still lying on its glass sleep on the same pass.
+  updateGlassDown(now);
   updateBatteryGuard(now);
   updateCheckpoint(now);
   updateCalibrationLink(now);

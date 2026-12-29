@@ -4261,5 +4261,35 @@ int main() {
     assert(p.action == PanelAction::SleepOut);
   }
 
+  // Glass down to sleep. Outside a session the settled rest sleeps; with one
+  // open it only darkens, once, and goes on to sleep if the session closes
+  // while the cube still lies on its glass. Nothing is ever asked twice.
+  {
+    using G = GlassDownStep;
+    assert(glassDownStep(false, true, false, false, G::None) == G::None);
+    assert(glassDownStep(true, false, false, false, G::None) == G::None);
+    assert(glassDownStep(true, true, false, false, G::None) == G::Sleep);
+    assert(glassDownStep(true, true, false, true, G::None) == G::Sleep);
+    // A refused sleep is the end of this rest: no retry at the loop rate.
+    assert(glassDownStep(true, true, false, true, G::Sleep) == G::None);
+    // A session open: darken, once, and never sleep.
+    assert(glassDownStep(true, true, true, false, G::None) == G::Darken);
+    assert(glassDownStep(true, true, true, false, G::Darken) == G::None);
+    assert(glassDownStep(true, true, true, true, G::None) == G::None);
+    // The held session closes on its timeout with the cube still face down.
+    assert(glassDownStep(true, true, false, true, G::Darken) == G::Sleep);
+
+    // The glass is read from the calibrated base, in either mounting, and
+    // the factory map's glass is the axis restingFaceText() calls "glass".
+    const int8_t base = defaultSideAxis(POMO_BREAK_SIDE);
+    assert(restsOnGlass(static_cast<int8_t>(-base), base));
+    assert(!restsOnGlass(base, base));
+    assert(std::string(restingFaceText(static_cast<int8_t>(-base), base)) ==
+           "glass");
+    for (uint8_t side = 1; side <= POMO_ACTIVITY_SIDES; ++side) {
+      assert(!restsOnGlass(defaultSideAxis(side), base));
+    }
+  }
+
   return 0;
 }

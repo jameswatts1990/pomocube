@@ -6725,6 +6725,62 @@ static_assert(sleepHoldSteps(SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS) ==
                   SLEEP_HOLD_STEPS,
               "a full sweep fills every step");
 
+// ---------------------------------------------------------------------------
+// Glass down to sleep
+// ---------------------------------------------------------------------------
+// Side 6 is never an activity, so resting the cube on its glass has always
+// matched no side and paused tracking. It is also the one pose in which nobody
+// can be reading the screen, and the most natural way to say "I'm done" to a
+// cube: turn it over. So a rest on the glass that lasts GLASS_DOWN_SLEEP_MS
+// puts the cube to sleep, through the same refusals Sleep now has.
+//
+// A session open on the cube changes what the rest may do, not whether it is
+// noticed. The cube never sleeps with a session open (PRODUCT_GUIDELINES.md,
+// power behaviour), and the glass-down pause is the pause the owner already
+// knows; so with a session open the rest only darkens the glass, and the timer
+// waits behind it. If the held session later closes on its inactivity timeout
+// with the cube still face down, the same rest goes on to sleep.
+//
+// Long enough that a cube rolled across the glass on its way to another face,
+// or set down glass-first for a moment, does not sleep; short enough that it
+// has gone to sleep by the time the hand that turned it has left. Counted from
+// the rest settling (BoardHardware's own stableOrientationMs debounce), not
+// from the first sample.
+constexpr uint32_t GLASS_DOWN_SLEEP_MS = 3000;
+
+// What a rest on the glass has done so far, kept by the caller for as long as
+// the rest lasts, so each step is taken once: a refused sleep is not retried at
+// the loop rate (enterDeepSleep() spends a 15 ms settle each time it asks), and
+// a woken glass is not darkened again while the cube still lies on it.
+enum class GlassDownStep : uint8_t { None, Darken, Sleep };
+
+// The glass's own axis, read from the calibrated base rather than assumed: it
+// is the base's opposite. Calibration lets side 5 take either Z sign, so the
+// glass is whichever one the base is not, and an uncalibrated map (axis 0)
+// names no glass at all.
+constexpr bool restsOnGlass(int8_t axis, int8_t baseAxis) {
+  return glassNormalAxis(baseAxis) && axis == static_cast<int8_t>(-baseAxis);
+}
+
+// The next thing a settled rest on the glass should do, or None. `settled`
+// already includes GLASS_DOWN_SLEEP_MS; `done` is what this rest has already
+// done. Sleep is the end of the line whether it was granted or refused.
+constexpr GlassDownStep glassDownStep(bool onGlass, bool settled,
+                                      bool sessionOpen, bool glassDark,
+                                      GlassDownStep done) {
+  return !onGlass || !settled || done == GlassDownStep::Sleep
+             ? GlassDownStep::None
+         : !sessionOpen                ? GlassDownStep::Sleep
+         : done == GlassDownStep::Darken || glassDark ? GlassDownStep::None
+                                                      : GlassDownStep::Darken;
+}
+
+static_assert(restsOnGlass(3, -3) && restsOnGlass(-3, 3),
+              "the glass is the base's opposite, whichever Z sign it took");
+static_assert(!restsOnGlass(-3, -3) && !restsOnGlass(3, 0) &&
+                  !restsOnGlass(1, -1),
+              "the base, an uncalibrated map and a wall are not the glass");
+
 // The stylesheet's cache key: FNV-1a over its bytes, as eight hex digits.
 // The sheet is served immutable, so its URL has to change whenever a byte of
 // it does. Keyed on the firmware version alone it did not, for a build whose
