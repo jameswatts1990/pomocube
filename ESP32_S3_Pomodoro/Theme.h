@@ -238,6 +238,56 @@ constexpr int16_t T_RING_INNER = 106;  // 10 px, echoing the site's 9 px bar
 constexpr int16_t T_SAFE_R_PLAIN = 112;  // 4 px inside the glass edge
 constexpr int16_t T_SAFE_R_RING = 100;   // 6 px inside the ring
 
+// The four views' dots (drawViewDots()), and the Marks views (renderMarks()).
+//
+// The dots sit at the foot of every view. On a timer that is inside the ring,
+// below the face's elapsed line; standby has no ring, and its own foot holds
+// the storage mark at 212, so its dots sit lower, nearer the rim. Swiping never
+// moves them: a timer's four views share one row and standby's four another.
+constexpr int16_t T_VIEW_DOT_R = 2;          // the views not showing
+constexpr int16_t T_VIEW_DOT_R_CURRENT = 3;  // the one showing, and a lit one
+constexpr int16_t T_VIEW_DOT_GAP = 10;       // centre to centre
+constexpr int16_t T_VIEW_DOTS_Y_RING = 212;
+constexpr int16_t T_VIEW_DOTS_Y_PLAIN = 226;
+// The outer dots' farthest corners, which must clear the ring on a timer and
+// the glass edge on standby.
+constexpr int16_t T_VIEW_DOTS_HALF =
+    (GLASS_VIEW_COUNT - 1) * T_VIEW_DOT_GAP / 2 + T_VIEW_DOT_R_CURRENT;
+static_assert(T_VIEW_DOTS_HALF <=
+                  safeHalfWidth(T_VIEW_DOTS_Y_RING + T_VIEW_DOT_R_CURRENT -
+                                    T_CENTRE,
+                                T_SAFE_R_RING),
+              "a timer's view dots stay inside the ring");
+static_assert(T_VIEW_DOTS_HALF <=
+                  safeHalfWidth(T_VIEW_DOTS_Y_PLAIN + T_VIEW_DOT_R_CURRENT -
+                                    T_CENTRE,
+                                T_SAFE_R_PLAIN),
+              "standby's view dots stay on the glass");
+
+// A Marks view: the art high, its name and one line under it, and the track
+// beside it. The art is MARK_ART_PX square with its drawing inside radius 45 of
+// 100, so the box's corners are empty ground and only that circle has to clear
+// the ring. There is no eyebrow naming the ladder: inside the ring the row above
+// the art holds 98 px, and POMODOROS in tracked capitals needs 134.
+constexpr int16_t T_MARK_ART_Y = 28;  // top of the box; x centres it
+constexpr int16_t T_MARK_ART_CY = T_MARK_ART_Y + 56;
+// The track: one dot per entry, newest at the top, in a column right of the
+// art. Seven pixels apart, so eight entries span 49 px about the art's centre.
+constexpr int16_t T_MARK_TRACK_X = 196;
+constexpr int16_t T_MARK_TRACK_GAP = 7;
+// The top dot of the longest track clears the ring by its own radius and more.
+static_assert((T_MARK_TRACK_X - T_CENTRE) * (T_MARK_TRACK_X - T_CENTRE) +
+                      (T_MARK_ART_CY - 7 * T_MARK_TRACK_GAP / 2 -
+                       T_VIEW_DOT_R_CURRENT - T_CENTRE) *
+                          (T_MARK_ART_CY - 7 * T_MARK_TRACK_GAP / 2 -
+                           T_VIEW_DOT_R_CURRENT - T_CENTRE) <=
+                  T_SAFE_R_RING * T_SAFE_R_RING,
+              "the mark track stays inside the ring");
+// And the drawing itself: its circle, 45 of 100 of the box, around the box's
+// centre, inside the ring.
+static_assert((T_CENTRE - T_MARK_ART_CY) + 51 <= T_SAFE_R_RING,
+              "the mark's drawing stays inside the ring");
+
 // The life-support notice (renderLifeSupport()). Rows are the top of the text
 // box, as centred() takes them; 25 px is the 18 pt face's cap-to-baseline box.
 // One row under the icon where the name fits, two rows with the icon lifted

@@ -9,6 +9,9 @@ and fails if any mark
 
 - does not decode to exactly MARK_ART_PX rows of MARK_ART_PX pixels,
 - has a palette that is not 16 entries with index 0 the ink ground,
+- or, across all of them, uses more distinct colours than MARK_COLOUR_POOL -
+  the glass's indexed canvas never gives a colour slot back, so this is the
+  most the marks may ever spend of its 255,
 - draws anything outside the circle scripts/markart.py fits it to,
 - or is out of step with the ladder names in CoreLogic.h.
 
@@ -56,6 +59,13 @@ def main() -> int:
     declared = {k: int(n) for k, n in re.findall(r"MARK_RUNS_(\w+)\[(\d+)\]", text)}
 
     failures = []
+    pool_m = re.search(r"MARK_COLOUR_POOL\s*=\s*(\d+)", text)
+    pool = set(c for pal in palettes.values() for c in pal)
+    if not pool_m:
+        failures.append("MARK_COLOUR_POOL missing")
+    elif len(pool) > int(pool_m.group(1)):
+        failures.append(f"the marks use {len(pool)} colours, more than "
+                        f"MARK_COLOUR_POOL {pool_m.group(1)}")
     limit = FIT_RADIUS / 100.0 * px + TOLERANCE_PX
     centre = px / 2.0
     for key, data in runs.items():
@@ -102,7 +112,7 @@ def main() -> int:
         return 1
     total = sum(len(d) for d in runs.values())
     print(f"MarkArt.h: {len(runs)} marks decode to {px} x {px}, inside the circle, "
-          f"{total} bytes of runs")
+          f"{len(pool)} colours, {total} bytes of runs")
     return 0
 
 

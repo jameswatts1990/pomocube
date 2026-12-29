@@ -144,6 +144,26 @@ SAMPLES = {
     # entry is load-bearing: without it sample() falls back to a six-character
     # numeric stand-in and under-measures the real worst case by 6 px.
     "glanceDigits": "00:00:00",
+    # A Marks view's name row: every mark's name, since the art chooses which.
+    # "Cairn of seven" is the widest at 153 px in the body face.
+    "markName": [
+        "Halite", "Fluorite", "Galena", "Pyrite", "Spinel", "Garnet",
+        "Diamond", "Gold", "Cairn of three", "Cairn of four", "Cairn of five",
+        "Cairn of six", "Cairn of seven", "Cairn of eight", "Cairn of nine",
+    ],
+    # The line under it (markDistanceText() in CoreLogic.h, and the earned
+    # date): the widest date in both orders, the undated wording, and the
+    # longest distance each ladder can show - 1,500 hours or Pomodoros, from the
+    # 1,000 mark to the 2,500.
+    "markDetail": [
+        "30 Sep 2026", "Sep 30, 2026", "Date unknown",
+        "1500 hours to go", "59 minutes to go", "1500 to go",
+    ],
+    # The same line under larger text.
+    "markDetailShort": [
+        "30 Sep", "Sep 30", "Undated", "1500 h left", "59 min left",
+        "1500 to go",
+    ],
     # The end-session confirmation's consequence line, which quotes the tracked
     # time the same way and so gains its third pair at the same point.
     "endConfirmDigits": "00:00:00",
@@ -335,7 +355,11 @@ def resolve_sized(text, larger):
                   lambda m: m.group(pick), text)
     # The string form, for a wording that only the larger face shortens.
     lit = QUOTE + "[^" + QUOTE + "]*" + QUOTE
-    return re.sub(r"\bsized\( *(" + lit + r") *, *(" + lit + r") *\)",
+    text = re.sub(r"\bsized\( *(" + lit + r") *, *(" + lit + r") *\)",
+                  lambda m: m.group(pick), text)
+    # And two named locals, each resolved through SAMPLES - a runtime line
+    # whose larger form is a different wording, such as a Marks view's.
+    return re.sub(r"\bsized\( *([A-Za-z_]\w*) *, *([A-Za-z_]\w*) *\)",
                   lambda m: m.group(pick), text)
 
 

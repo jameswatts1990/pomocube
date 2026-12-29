@@ -1491,8 +1491,8 @@ enum class SwipeState : uint8_t { Watching, Recognised, Abandoned };
 
 // Where the finger started, and so which way it has to travel to mean
 // anything: a pull down from the top reveals the clock, a push up from the
-// bottom ends the session, and a drag either way across the middle turns the
-// running timer between its two views.
+// bottom ends the session, and a drag either way across the middle steps along
+// the four views (GlassView, at the end of this file).
 //
 // Middle is not a rim, and is named for where the contact begins like the other
 // two rather than for an edge it does not have. It is the band the other two
@@ -1551,7 +1551,7 @@ constexpr SwipeEdge swipeEdgeAt(int16_t y) {
 //
 // The middle band turns that ninety degrees and drops the sign: travel is along
 // x, the wander it tolerates is along y, and BOTH directions are the gesture,
-// because the two views it moves between sit either side of the one on screen.
+// because the views it steps between sit either side of the one on screen.
 // Which direction it was is not this function's answer - it reports only that
 // the contact qualified - so the caller reads it off the same origin, and
 // swipeGestureFor() below is the one place that does.
@@ -1559,23 +1559,42 @@ constexpr bool swipeIsHorizontal(SwipeEdge edge) {
   return edge == SwipeEdge::Middle;
 }
 
+// The middle band has a second axis on the marks views, which browse their
+// ladder with an upright drag. Which axis a drag is on is read from its own
+// travel so far - the larger component - and the drift cap is what keeps that
+// honest: a recognised drag has travelled SWIPE_MIN_TRAVEL_PX along one axis and
+// at most SWIPE_MAX_DRIFT_PX along the other, so it cannot be recognised on both,
+// and a diagonal one exceeds the cap on whichever axis it is judged against.
+// Off unless asked for, so every screen that only turns views reads a drag
+// exactly as it always did.
+constexpr bool middleDragUpright(bool uprightArmed, int16_t originX,
+                                 int16_t originY, int16_t x, int16_t y) {
+  return uprightArmed &&
+         (y - originY < 0 ? originY - y : y - originY) >
+             (x - originX < 0 ? originX - x : x - originX);
+}
+
 constexpr SwipeState classifySwipe(SwipeEdge edge, int16_t originX,
                                    int16_t originY, int16_t x, int16_t y,
-                                   uint32_t heldMs) {
+                                   uint32_t heldMs, bool uprightArmed = false) {
   // The axis the gesture is measured along, and the one it merely tolerates.
-  const int16_t along = swipeIsHorizontal(edge)
-                            ? static_cast<int16_t>(x - originX)
+  // An upright middle drag is measured as the rims are, along y.
+  const bool horizontal =
+      swipeIsHorizontal(edge) &&
+      !middleDragUpright(uprightArmed, originX, originY, x, y);
+  const bool unsignedTravel = swipeIsHorizontal(edge);
+  const int16_t along = horizontal ? static_cast<int16_t>(x - originX)
                         : edge == SwipeEdge::Bottom
                             ? static_cast<int16_t>(originY - y)
                             : static_cast<int16_t>(y - originY);
-  const int16_t wander = swipeIsHorizontal(edge)
-                             ? static_cast<int16_t>(y - originY)
-                             : static_cast<int16_t>(x - originX);
-  // Unsigned for the middle, because a drag to either side is the gesture; the
-  // rim bands keep the signed value, where travelling back out is a refusal.
+  const int16_t wander = horizontal ? static_cast<int16_t>(y - originY)
+                                    : static_cast<int16_t>(x - originX);
+  // Unsigned for the middle, because a drag either way is the gesture on both
+  // of its axes; the rim bands keep the signed value, where travelling back out
+  // is a refusal.
   const int16_t travel =
-      swipeIsHorizontal(edge) ? (along < 0 ? static_cast<int16_t>(-along) : along)
-                              : along;
+      unsignedTravel ? (along < 0 ? static_cast<int16_t>(-along) : along)
+                     : along;
   return edge == SwipeEdge::None                           ? SwipeState::Abandoned
          : swipeEdgeAt(originY) != edge                    ? SwipeState::Abandoned
          : heldMs >= SWIPE_MAX_MS                          ? SwipeState::Abandoned
@@ -1646,16 +1665,20 @@ constexpr bool beyondSlop(int16_t originX, int16_t originY, int16_t x,
 // and the caller drops it rather than turning it into a tap.
 constexpr SwipeState classifySwipeAtLift(SwipeEdge edge, int16_t originX,
                                          int16_t originY, int16_t x,
-                                         int16_t y) {
-  return classifySwipe(edge, originX, originY,
-                       swipeIsHorizontal(edge)
-                           ? static_cast<int16_t>(
-                                 originX + 2 * (x - originX))
-                           : x,
-                       swipeIsHorizontal(edge)
-                           ? y
-                           : static_cast<int16_t>(originY + 2 * (y - originY)),
-                       0) == SwipeState::Recognised
+                                         int16_t y, bool uprightArmed = false) {
+  // Doubled along the axis the drag is on, and only that one: doubling the
+  // wander too would refuse a flick for drift it never had.
+  return classifySwipe(
+             edge, originX, originY,
+             swipeIsHorizontal(edge) &&
+                     !middleDragUpright(uprightArmed, originX, originY, x, y)
+                 ? static_cast<int16_t>(originX + 2 * (x - originX))
+                 : x,
+             swipeIsHorizontal(edge) &&
+                     !middleDragUpright(uprightArmed, originX, originY, x, y)
+                 ? y
+                 : static_cast<int16_t>(originY + 2 * (y - originY)),
+             0, uprightArmed) == SwipeState::Recognised
              ? SwipeState::Recognised
              : SwipeState::Abandoned;
 }
@@ -7182,16 +7205,167 @@ struct MarkRunReader {
   bool finished() const { return at == length; }
 };
 
-// The palette a mark not yet earned is drawn in: the same art, every colour
-// pulled most of the way towards the ink ground, so the next mark shows as a
-// dim silhouette of itself and needs no second image. Index 0, the ground,
-// stays exactly ink. RGB565 in and out.
-inline uint16_t markSilhouetteColour(uint16_t colour, uint16_t ink, uint8_t keepPercent = 22) {
-  auto channel = [&](uint16_t c, uint8_t shift, uint16_t mask) {
-    const uint32_t v = (c >> shift) & mask;
-    const uint32_t g = (ink >> shift) & mask;
-    return static_cast<uint16_t>(((g * (100u - keepPercent) + v * keepPercent + 50u) / 100u) & mask);
-  };
-  return static_cast<uint16_t>((channel(colour, 11, 0x1F) << 11) |
-                               (channel(colour, 5, 0x3F) << 5) | channel(colour, 0, 0x1F));
+// The palette a mark not yet earned is drawn in: the same art in four dim
+// tones of the ground, picked by how light each colour is, so the next mark
+// shows as a silhouette of itself and needs no second image. Index 0, the
+// ground, stays exactly ink.
+//
+// Four fixed tones rather than every colour pulled towards ink: the indexed
+// canvas never gives a colour slot back (DESIGN.md 10), and dimming each of the
+// marks' 47 colours would spend up to 47 more. These spend four, once. Lightness
+// rather than hue is what survives - which is the point of a silhouette: it is
+// the form that says what is coming, not the material.
+constexpr uint8_t MARK_SILHOUETTE_TONES = 4;
+constexpr float MARK_SILHOUETTE_MIX[MARK_SILHOUETTE_TONES] = {0.08f, 0.13f,
+                                                              0.19f, 0.26f};
+
+constexpr uint8_t markSilhouetteTone(uint16_t colour) {
+  // Rec. 601 weights on the 8-bit expansion of each channel.
+  return static_cast<uint8_t>(
+      ((77u * (((colour >> 11) & 0x1F) * 255u / 31u) +
+        150u * (((colour >> 5) & 0x3F) * 255u / 63u) +
+        29u * ((colour & 0x1F) * 255u / 31u)) >> 8) *
+      MARK_SILHOUETTE_TONES / 256u);
+}
+
+constexpr uint16_t markSilhouetteColour(uint16_t colour, uint16_t ink,
+                                        uint16_t light) {
+  return colour == ink
+             ? ink
+             : mixRgb565(ink, light,
+                         MARK_SILHOUETTE_MIX[markSilhouetteTone(colour)]);
+}
+
+// ---------------------------------------------------------------------------
+// The four views
+// ---------------------------------------------------------------------------
+// Every screen that offers the face offers four views in a line: the timer or
+// the clock, the face, the hour marks, the Pomodoro marks. A sideways drag
+// steps along them - leftwards forward, as a page turns, rightwards back - and
+// wraps at either end, so no drag is ever refused and the owner who only ever
+// swipes one way still reaches every view. The ladders are two views rather
+// than one because they count different things, and one view switching ladder
+// on an upright drag would leave the drag nothing to browse with.
+enum class GlassView : uint8_t { Main, Face, HourMarks, PomodoroMarks };
+constexpr uint8_t GLASS_VIEW_COUNT = 4;
+
+constexpr GlassView glassViewAfter(GlassView view, bool forward) {
+  return static_cast<GlassView>(
+      (static_cast<uint8_t>(view) + (forward ? 1 : GLASS_VIEW_COUNT - 1)) %
+      GLASS_VIEW_COUNT);
+}
+
+// A double tap is the dependable way between the first two views - a drag
+// across a 32 mm glass has little room to be recognised in - and from anywhere
+// further along it is the way home: straight back to the timer or the clock,
+// rather than a step the owner has to count.
+constexpr GlassView glassViewOnDoubleTap(GlassView view) {
+  return view == GlassView::Main ? GlassView::Face : GlassView::Main;
+}
+
+constexpr bool glassViewShowsMarks(GlassView view) {
+  return view == GlassView::HourMarks || view == GlassView::PomodoroMarks;
+}
+
+static_assert(glassViewAfter(GlassView::Main, true) == GlassView::Face &&
+                  glassViewAfter(GlassView::PomodoroMarks, true) ==
+                      GlassView::Main &&
+                  glassViewAfter(GlassView::Main, false) ==
+                      GlassView::PomodoroMarks &&
+                  glassViewAfter(GlassView::HourMarks, false) ==
+                      GlassView::Face,
+              "four views in a line, wrapping at both ends");
+static_assert(glassViewOnDoubleTap(GlassView::Main) == GlassView::Face &&
+                  glassViewOnDoubleTap(GlassView::Face) == GlassView::Main &&
+                  glassViewOnDoubleTap(GlassView::PomodoroMarks) ==
+                      GlassView::Main,
+              "a double tap opens the face, and from anywhere else goes home");
+
+// ---------------------------------------------------------------------------
+// Browsing a ladder
+// ---------------------------------------------------------------------------
+// A Marks view shows one entry at a time. The entries are the marks earned,
+// oldest first, then - while the ladder has one left - the next mark to earn,
+// drawn as a silhouette. The view opens on the latest mark earned, or on the
+// silhouette when none is. An upright drag moves one entry: up to older, down
+// to newer, which puts the next mark above the latest - higher up the ladder,
+// where it is. A drag past either end does nothing; there is nothing there to
+// wrap to that would not read as the ladder starting again.
+constexpr uint8_t markEntries(uint8_t earned, uint8_t ladderCount) {
+  return earned < ladderCount ? static_cast<uint8_t>(earned + 1) : ladderCount;
+}
+
+constexpr uint8_t markOpeningEntry(uint8_t earned) {
+  return earned ? static_cast<uint8_t>(earned - 1) : 0;
+}
+
+constexpr uint8_t markEntryAfterDrag(uint8_t entry, uint8_t entries,
+                                     bool towardsOlder) {
+  return towardsOlder ? (entry ? static_cast<uint8_t>(entry - 1) : 0)
+         : entry + 1 < entries ? static_cast<uint8_t>(entry + 1)
+         : entry;
+}
+
+// Whether the entry is a mark still to earn. Its index is the ladder's index,
+// so the same art draws both.
+constexpr bool markEntryIsNext(uint8_t entry, uint8_t earned) {
+  return entry >= earned;
+}
+
+static_assert(markEntries(0, 8) == 1 && markEntries(3, 8) == 4 &&
+                  markEntries(8, 8) == 8,
+              "earned marks, and the next while one is left");
+static_assert(markOpeningEntry(0) == 0 && markOpeningEntry(3) == 2,
+              "opens on the latest mark, or the silhouette when none");
+static_assert(markEntryAfterDrag(2, 4, false) == 3 &&
+                  markEntryAfterDrag(3, 4, false) == 3 &&
+                  markEntryAfterDrag(0, 4, true) == 0 &&
+                  markEntryAfterDrag(2, 4, true) == 1,
+              "down to newer, up to older, still at either end");
+
+// A mark is unseen until its ladder's view has been opened since it was earned.
+// The count seen is kept, not the marks: a mark taken back by an amendment and
+// earned again is new again, so a refresh that finds fewer earned than seen
+// lowers the seen count to match (markSeenAfterRefresh) rather than letting the
+// old count hide the next one.
+constexpr bool markUnseen(uint8_t earned, uint8_t seen) { return earned > seen; }
+
+constexpr uint8_t markSeenAfterRefresh(uint8_t earned, uint8_t seen) {
+  return seen > earned ? earned : seen;
+}
+
+static_assert(markUnseen(3, 2) && !markUnseen(3, 3) && !markUnseen(2, 3) &&
+                  markSeenAfterRefresh(2, 3) == 2 &&
+                  markSeenAfterRefresh(4, 3) == 3,
+              "a mark lights its dot until its view is opened");
+
+// The silhouette's line: how far there is to go. Hours in whole hours rounded
+// up, so the line never reads "0 hours" while a mark is still unearned, and in
+// minutes for the last hour. Pomodoros are counted as they are: the line has no
+// room for the word, and the cairn above it and /help say what is counted. The
+// short forms are for larger text, where "1500 h to go" is wider than the row.
+// Returns false, writing nothing useful, when there is no next mark.
+inline bool markDistanceText(bool hours, uint64_t workSeconds,
+                             uint32_t pomodoros, bool shortForm, char* out,
+                             size_t size) {
+  if (!out || size == 0) return false;
+  out[0] = '\0';
+  if (hours) {
+    const uint64_t left = secondsToNextHourMark(workSeconds);
+    if (!left) return false;
+    if (left < 3600u) {
+      const unsigned minutes = static_cast<unsigned>((left + 59u) / 60u);
+      snprintf(out, size, shortForm ? "%u min left" : "%u minutes to go",
+               minutes);
+    } else {
+      const unsigned long whole =
+          static_cast<unsigned long>((left + 3599u) / 3600u);
+      snprintf(out, size, shortForm ? "%lu h left" : "%lu hours to go", whole);
+    }
+    return true;
+  }
+  const uint32_t left = pomodorosToNextMark(pomodoros);
+  if (!left) return false;
+  snprintf(out, size, "%lu to go", static_cast<unsigned long>(left));
+  return true;
 }

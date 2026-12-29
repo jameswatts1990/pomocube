@@ -6,6 +6,10 @@
 #include "HistoryStore.h"
 #include "Theme.h"
 
+// MarkArt.h holds the marks' art as data; only AppController.cpp includes it,
+// so the art is compiled into one translation unit.
+struct MarkArt;
+
 class AppController {
  public:
   void begin(ConfigStore& config, HistoryStore& history,
@@ -208,13 +212,26 @@ class AppController {
   // and it is not looking at the glass.
   uint32_t lastLiveSecond_ = UINT32_MAX;
   bool redraw_ = true;
-  // Which of the running timer's two views is up. Not a DeviceState: the timer
-  // underneath is unchanged and must keep running, completing and being paused
-  // exactly as it does on the other view - a state of its own would have to
-  // duplicate every one of those transitions. Cleared by changeState(), so any
-  // departure at all - a pause, a completion, the menu - hands the glass back
-  // to the digits rather than leaving a face on a screen that has grown pills.
-  bool faceView_ = false;
+  // Which of the four views is up (GlassView in CoreLogic.h). Not a
+  // DeviceState: the timer underneath is unchanged and must keep running,
+  // completing and being paused exactly as it does on the other views - a state
+  // of its own would have to duplicate every one of those transitions. Cleared
+  // by changeState(), so any departure at all - a pause, a completion, the menu
+  // - hands the glass back to the digits rather than leaving a face or a mark on
+  // a screen that has grown pills.
+  GlassView view_ = GlassView::Main;
+  // The entry a Marks view is showing (markEntries() in CoreLogic.h). Set when
+  // the view opens, so each visit starts on the latest mark.
+  uint8_t markEntry_ = 0;
+  // The lifetime totals and the date each mark was crossed, from the same scan
+  // that feeds standby's figures. Stale once a record is written, and rebuilt on
+  // the next way into a screen that can show them, so a mark earned mid-session
+  // reaches the glass at the next timer rather than at the next standby.
+  MarkTally marks_{};
+  bool marksStale_ = true;
+  // How many marks of each ladder the owner has had on the glass. A dot lights
+  // for a ladder holding more than this, and goes out when its view opens.
+  HistoryStore::MarksSeen marksSeen_{};
   // When the face went up. The blink and the gaze are pure functions of time
   // SINCE THEN rather than of millis(), so the view opens with its eyes open and
   // looking at you instead of a third of the way through someone else's
@@ -525,11 +542,15 @@ class AppController {
   // drawn control in either band. Splitting the test would invite a second
   // answer to a question that has one.
   bool swipeGesturesAvailable() const;
-  // Which screens offer the sideways drag. A superset of the two rim gestures:
-  // standby has a second view worth reaching but nothing to end and no clock to
-  // reveal over itself, so the three bands are no longer armed together. That
-  // divergence is why setSwipeArmed() takes them as three arguments.
-  bool faceViewAvailable() const;
+  // Which screens offer the four views. A superset of the two rim gestures:
+  // standby has views worth reaching but nothing to end and no clock to reveal
+  // over itself, so the bands are no longer armed together. That divergence is
+  // why setSwipeArmed() takes them as separate arguments.
+  bool viewsAvailable() const;
+  // A view other than the timer or the clock, on a screen that offers one.
+  bool showingView(GlassView view) const {
+    return view_ == view && viewsAvailable();
+  }
   // A timer that has earned its place in history and has not been written yet -
   // the owner's work, not the cube's guess about what they are doing. It is what
   // makes the ink timer face the right thing to draw on a paused screen, and
@@ -730,6 +751,17 @@ class AppController {
   void renderTimer(uint32_t now);
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);
+  void renderMarks(bool hours);
+  // The four dots at the foot of every view, the current one filled and a
+  // ladder with an unseen mark lit. y is the row: inside the ring on a timer,
+  // nearer the rim on standby, which has none.
+  void drawViewDots(uint16_t ground);
+  // The one-entry track beside a Marks view's art: which entry is up, and that
+  // there are others above or below it to drag to.
+  void drawMarkTrack(uint8_t entry, uint8_t entries, uint8_t earned);
+  void drawMarkArt(const MarkArt& art, bool silhouette, int16_t x, int16_t y);
+  void openView(GlassView view, uint32_t now);
+  void noteMarksSeen(GlassView view);
   void drawMouthArc(const FaceExpression& face, int16_t grow, uint16_t colour);
   void renderMoving();
   void renderTimerEnded();

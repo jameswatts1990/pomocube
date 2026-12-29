@@ -42,6 +42,9 @@ SVG_DIR = ROOT / "docs" / "images" / "marks"
 ART_PX = 112          # MARK_ART_PX on the glass
 SUPERSAMPLE = 8       # rendered at 896 px and box-filtered down
 COLOURS = 16          # palette entries per mark; index 0 is always the ink ground
+POOL_HOURS = 32       # the crystals' share of the shared pool
+POOL_POMODOROS = 15   # the cairns' share: one family of stones
+POOL = 1 + POOL_HOURS + POOL_POMODOROS  # ink included (MARK_COLOUR_POOL)
 INK = (0x14, 0x19, 0x16)
 # Everything a mark draws stays inside this radius of the 100-unit box's centre,
 # so a mark set in a round tile, or in the glass's own circle, never touches
@@ -693,43 +696,135 @@ def to_linearish(c):
     return c * np.array([0.30, 0.59, 0.11], np.float32) ** 0.5
 
 
-def quantise(img: Image.Image, dither=0.55):
-    """16 colours, index 0 exactly the ink ground.
+CHANNEL_WEIGHT = np.array([0.30, 0.59, 0.11], np.float32) ** 0.5
 
-    The palette comes from k-means over the drawing's own pixels (the empty
-    ground excluded, edge pixels weighted in), snapped to RGB565 - what the
-    panel can show - so the preview is what the glass draws. Pixels are then
-    matched with a light ordered dither: enough to break a facet's gradient
-    into steps finer than 16 colours allow, and regular, so it reads as
-    texture on the glass rather than the crawling noise error diffusion
-    leaves at this size."""
-    a = np.asarray(img, np.float32)
-    flat = a.reshape(-1, 3)
-    ground = np.all(np.abs(flat - np.array(INK, np.float32)) < 1.5, axis=1)
-    cols, counts = np.unique(flat[~ground].round(), axis=0, return_counts=True)
-    w = counts.astype(np.float32)
-    x = to_linearish(cols)
-    k = COLOURS - 1
-    # Seed from the brightness-sorted cumulative weight, so seeds spread over
-    # the drawing's whole tonal range rather than clustering in its commonest.
+
+def kmeans(x, w, k, rounds=40):
+    """Weighted k-means in to_linearish() space, seeded from the brightness-
+    sorted cumulative weight so the seeds spread over the whole tonal range
+    rather than clustering in its commonest tone."""
     order = np.argsort(x.sum(axis=1))
     cum = np.cumsum(w[order]) / w.sum()
-    centres = np.array([x[order][np.searchsorted(cum, (i + 0.5) / k)] for i in range(k)])
-    for _ in range(40):
+    centres = np.array([x[order][min(len(x) - 1, np.searchsorted(cum, (i + 0.5) / k))]
+                        for i in range(k)])
+    for _ in range(rounds):
         d = ((x[:, None, :] - centres[None, :, :]) ** 2).sum(-1)
         lab = d.argmin(1)
         for j in range(k):
             m = lab == j
             if m.any():
                 centres[j] = (x[m] * w[m, None]).sum(0) / w[m].sum()
-    rgb = np.clip(centres / (np.array([0.30, 0.59, 0.11], np.float32) ** 0.5), 0, 255)
-    palette = [INK] + [from565(rgb565(tuple(int(v + 0.5) for v in c))) for c in rgb]
-    pal = np.array(palette, np.float32)
+    return centres
 
+
+def drawn_colours(img: Image.Image):
+    """The drawing's own colours and how often each occurs, the empty ground
+    left out."""
+    flat = np.asarray(img, np.float32).reshape(-1, 3)
+    ground = np.all(np.abs(flat - np.array(INK, np.float32)) < 1.5, axis=1)
+    cols, counts = np.unique(flat[~ground].round(), axis=0, return_counts=True)
+    return cols, counts.astype(np.float32)
+
+
+def mark_centres(img: Image.Image):
+    """The 15 colours this mark would choose for itself, with their weights."""
+    cols, w = drawn_colours(img)
+    x = to_linearish(cols)
+    centres = kmeans(x, w, COLOURS - 1)
+    lab = ((x[:, None, :] - centres[None, :, :]) ** 2).sum(-1).argmin(1)
+    weight = np.array([w[lab == j].sum() for j in range(len(centres))], np.float32)
+    return centres, weight / weight.sum()
+
+
+def from_linearish(x):
+    rgb = np.clip(x / CHANNEL_WEIGHT, 0, 255)
+    return [from565(rgb565(tuple(int(v + 0.5) for v in c))) for c in rgb]
+
+
+def to_lab(rgb):
+    """CIELAB, for judging which of two colours the eye would miss least. The
+    pool is cut here rather than in to_linearish(): that space underweights
+    blue and red, and lilac and garnet are the colours it then gives away."""
+    c = np.asarray(rgb, np.float64) / 255.0
+    c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+    xyz = c @ np.array([[0.4124, 0.2126, 0.0193], [0.3576, 0.7152, 0.1192],
+                        [0.1805, 0.0722, 0.9505]])
+    xyz /= np.array([0.9505, 1.0, 1.089])
+    f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]),
+                     200 * (f[..., 1] - f[..., 2])], -1)
+
+
+def shared_pool(per_mark, size):
+    """One set of colours for a ladder's marks.
+
+    The glass draws through Arduino_Canvas_Indexed, which gives each distinct
+    RGB565 value a slot of 255 and never gives one back; past that, every colour
+    on the device is coarsened. Fifteen marks choosing 15 colours each would
+    spend 225 slots - the whole table - so the marks choose from a shared pool
+    instead. Each ladder has its own share: the cairns are seven marks built
+    from the same stones, and pooled with the crystals their sandstone outvoted
+    gold and pyrite into one tan.
+
+    Within a ladder, every colour any mark asked for starts as its own entry,
+    and the two whose merging costs least - Ward's criterion, the weighted
+    squared distance in Lab - are merged until the share is reached. Merging
+    rather than k-means, because k-means averages a lone saturated colour into
+    its grey neighbours, and a lone saturated colour is what makes fluorite
+    fluorite."""
+    rgb = np.concatenate([np.array(from_linearish(c), np.float64) for c, _ in per_mark])
+    w = np.concatenate([wt for _, wt in per_mark]).astype(np.float64)
+    lab = list(to_lab(rgb))
+    col = list(rgb)
+    wt = list(w)
+    while len(lab) > size:
+        best, pair = None, None
+        n = len(lab)
+        L = np.array(lab)
+        W = np.array(wt)
+        d = ((L[:, None, :] - L[None, :, :]) ** 2).sum(-1)
+        cost = d * (W[:, None] * W[None, :]) / (W[:, None] + W[None, :])
+        cost[np.diag_indices(n)] = np.inf
+        i, j = np.unravel_index(np.argmin(cost), cost.shape)
+        a, b = wt[i], wt[j]
+        col[i] = (col[i] * a + col[j] * b) / (a + b)
+        lab[i] = to_lab(col[i])
+        wt[i] = a + b
+        for lst in (lab, col, wt):
+            del lst[j]
+    pool = []
+    for c in col:
+        c = from565(rgb565(tuple(int(v + 0.5) for v in c)))
+        if c not in pool and c != from565(rgb565(INK)):
+            pool.append(c)
+    return pool
+
+
+def palette_from_pool(centres, pool):
+    """A mark's 16 entries: ink, then the pool colour nearest each colour the
+    mark wanted, distinct and in pool order. Fewer than 16 is padded with ink,
+    which costs nothing - it is already a slot."""
+    pl = to_lab(np.array(pool, np.float64))
+    want = to_lab(np.array(from_linearish(centres), np.float64))
+    picks = sorted({int(((pl - c) ** 2).sum(1).argmin()) for c in want})
+    palette = [INK] + [pool[i] for i in picks]
+    return palette + [INK] * (COLOURS - len(palette))
+
+
+def dither_to(img: Image.Image, palette, dither=0.55):
+    """Each pixel matched to the palette with a light ordered dither: enough to
+    break a facet's gradient into steps finer than 16 colours allow, and
+    regular, so it reads as texture on the glass rather than the crawling noise
+    error diffusion leaves at this size. Dithered along each pixel's own spread
+    to its two nearest entries."""
+    a = np.asarray(img, np.float32)
     h, wd, _ = a.shape
-    thr = np.tile(BAYER4, (h // 4 + 1, wd // 4 + 1))[:h, :wd]
-    # Dither along each pixel's own spread to its two nearest entries.
     px = a.reshape(-1, 3)
+    ground = np.all(np.abs(px - np.array(INK, np.float32)) < 1.5, axis=1)
+    # Padding entries repeat ink; only the first ink may be matched.
+    live = [0] + [i for i, c in enumerate(palette) if i and c != INK]
+    pal = np.array([palette[i] for i in live], np.float32)
+    thr = np.tile(BAYER4, (h // 4 + 1, wd // 4 + 1))[:h, :wd]
     d = ((to_linearish(px)[:, None, :] - to_linearish(pal)[None, :, :]) ** 2).sum(-1)
     near = np.argsort(d, axis=1)[:, :2]
     c0, c1 = pal[near[:, 0]], pal[near[:, 1]]
@@ -737,9 +832,9 @@ def quantise(img: Image.Image, dither=0.55):
     t = ((px - c0) * seg).sum(1) / np.maximum((seg * seg).sum(1), 1e-6)
     t = np.clip(t, 0, 1)
     pick = np.where(t + thr.reshape(-1) * dither > 0.5, near[:, 1], near[:, 0])
-    arr = pick.reshape(h, wd).astype(np.uint8)
+    arr = np.array(live, np.uint8)[pick].reshape(h, wd)
     arr[ground.reshape(h, wd)] = 0
-    return arr, palette
+    return arr
 
 
 def pack_runs(arr):
@@ -852,11 +947,13 @@ def write_header(marks):
         "//",
         "// The marks' art, one entry per mark in CoreLogic.h's ladder order. Each mark",
         "// is MARK_ART_PX square, drawn against the ink ground and cut to 16 colours",
-        "// (index 0 is ink), its rows run-length packed: one byte per run, the run's",
+        "// (index 0 is ink) chosen from one pool shared by every mark, so the glass's",
+        "// indexed canvas spends at most MARK_COLOUR_POOL slots on all of them. Rows",
+        "// are run-length packed: one byte per run, the run's",
         "// length less one in the high nibble and its colour index in the low. A row",
         "// never continues into the next, so a row decodes on its own into a",
-        "// MARK_ART_PX-byte buffer and goes to drawIndexedBitmap() as it is - the",
-        "// glass never holds the whole image. MarkRunReader in CoreLogic.h decodes it.",
+        "// buffer, or straight to the glass as horizontal runs - the glass never",
+        "// holds the whole image. MarkRunReader in CoreLogic.h decodes it.",
         "//",
         "// The web's SVGs of the same drawings are in docs/images/marks/; they are not",
         "// in flash yet, because nothing on the device serves them yet.",
@@ -868,6 +965,7 @@ def write_header(marks):
         "#endif",
         "",
         f"constexpr uint16_t MARK_ART_PX = {ART_PX};",
+        f"constexpr uint8_t MARK_COLOUR_POOL = {POOL};",
         "",
         "struct MarkArt {",
         "  const char* name;",
@@ -946,19 +1044,30 @@ def main():
     args = ap.parse_args()
 
     SVG_DIR.mkdir(parents=True, exist_ok=True)
-    marks = []
+    drawn = []
     for ladder, cairns in ((HOURS, False), (POMODOROS, True)):
         for key, name, fn in ladder:
             sc = build(fn, cairns)
             rgb, alpha = render(sc, ART_PX)
-            arr, palette = quantise(on_ground(rgb, alpha))
-            runs = pack_runs(arr)
-            svg = svg_text(sc, key)
-            hrgb, halpha = render(sc, 448, 2)
-            marks.append((key, name, arr, palette, runs, svg, on_ground(hrgb, halpha)))
-            if not args.sheet_only:
-                (SVG_DIR / f"{key.lower()}.svg").write_text(svg, encoding="utf-8")
-            print(f"{name:15s} {len(runs):5d} bytes on the glass, {len(svg):6d} of SVG")
+            img = on_ground(rgb, alpha)
+            drawn.append((key, name, sc, img, mark_centres(img)))
+    hours = shared_pool([d[4] for d in drawn[:len(HOURS)]], POOL_HOURS)
+    cairns = shared_pool([d[4] for d in drawn[len(HOURS):]], POOL_POMODOROS)
+    pool = hours + [c for c in cairns if c not in hours]
+    marks = []
+    for i, (key, name, sc, img, (centres, _)) in enumerate(drawn):
+        palette = palette_from_pool(centres, hours if i < len(HOURS) else cairns)
+        arr = dither_to(img, palette)
+        runs = pack_runs(arr)
+        svg = svg_text(sc, key)
+        hrgb, halpha = render(sc, 448, 2)
+        marks.append((key, name, arr, palette, runs, svg, on_ground(hrgb, halpha)))
+        if not args.sheet_only:
+            (SVG_DIR / f"{key.lower()}.svg").write_text(svg, encoding="utf-8")
+        used = len({c for c in palette})
+        print(f"{name:15s} {len(runs):5d} bytes on the glass, {used:2d} colours, "
+              f"{len(svg):6d} of SVG")
+    print(f"{len(pool) + 1} colours across every mark")
     sheet(marks, args.sheet)
     if not args.sheet_only:
         runs, _ = write_header([m[:6] for m in marks])

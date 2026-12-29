@@ -159,7 +159,9 @@ display uses.
 | Turn to another side | switch activity after a short countdown |
 | Swipe down from the top | check the clock without stopping the timer |
 | Swipe up from the bottom | end the session (it asks first) |
-| Double tap | switch between the timer and the face view |
+| Drag across the middle | step through the timer, the face and your marks |
+| Double tap | open the face, or go straight back to the timer |
+| Drag up or down on a mark | browse older and newer marks |
 | Long press | open the menu: brightness, appearance, Wi-Fi, PIN, battery and more |
 
 When a Pomodoro ends, the screen pulses and waits. Choose **Start break** or

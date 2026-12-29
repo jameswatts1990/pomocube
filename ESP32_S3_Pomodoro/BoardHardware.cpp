@@ -27,9 +27,19 @@ constexpr float ACCEL_ALPHA = 0.25f;
 
 // The band the finger started in names the gesture: down from the top, up from
 // the bottom, and either way across the middle - which is the one band whose
-// direction has to be read, from the origin the classifier approved.
-TouchGesture swipeGestureFor(SwipeEdge edge, uint16_t originX, uint16_t x) {
+// direction has to be read, from the origin the classifier approved. On the
+// Marks views the middle also reads upright, and middleDragUpright() is the
+// same test the classifier judged the drag by, so the two cannot disagree on
+// which axis it was.
+TouchGesture swipeGestureFor(SwipeEdge edge, bool uprightArmed,
+                             uint16_t originX, uint16_t originY, uint16_t x,
+                             uint16_t y) {
   if (edge == SwipeEdge::Middle) {
+    if (middleDragUpright(uprightArmed, static_cast<int16_t>(originX),
+                          static_cast<int16_t>(originY),
+                          static_cast<int16_t>(x), static_cast<int16_t>(y))) {
+      return y < originY ? TouchGesture::MiddleUp : TouchGesture::MiddleDown;
+    }
     return swipeWentRight(static_cast<int16_t>(originX),
                           static_cast<int16_t>(x))
                ? TouchGesture::SwipeRight
@@ -380,11 +390,12 @@ void BoardHardware::finishContact(uint32_t now) {
                             static_cast<int16_t>(contactOriginX_),
                             static_cast<int16_t>(contactOriginY_),
                             static_cast<int16_t>(contactLastX_),
-                            static_cast<int16_t>(contactLastY_)) ==
-            SwipeState::Recognised) {
+                            static_cast<int16_t>(contactLastY_),
+                            swipeUprightArmed_) == SwipeState::Recognised) {
       if (wasSecond) flushHeldTap();
-      queueGesture(swipeGestureFor(contactEdge_, contactOriginX_,
-                                   contactLastX_),
+      queueGesture(swipeGestureFor(contactEdge_, swipeUprightArmed_,
+                                   contactOriginX_, contactOriginY_,
+                                   contactLastX_, contactLastY_),
                    contactLastX_, contactLastY_, contactStartedAt_);
       return;
     }
@@ -619,15 +630,16 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
   switch (classifySwipe(contactEdge_, static_cast<int16_t>(contactOriginX_),
                         static_cast<int16_t>(contactOriginY_),
                         static_cast<int16_t>(x), static_cast<int16_t>(y),
-                        now - contactMovedAt_)) {
+                        now - contactMovedAt_, swipeUprightArmed_)) {
     case SwipeState::Recognised:
       contact_ = Contact::Spent;
       if (secondContact_) {
         secondContact_ = false;
         flushHeldTap();
       }
-      queueGesture(swipeGestureFor(contactEdge_, contactOriginX_, x), x, y,
-                   contactStartedAt_);
+      queueGesture(swipeGestureFor(contactEdge_, swipeUprightArmed_,
+                                   contactOriginX_, contactOriginY_, x, y),
+                   x, y, contactStartedAt_);
       break;
     case SwipeState::Abandoned:
       cancelContact();

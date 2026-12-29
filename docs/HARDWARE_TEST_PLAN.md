@@ -1110,7 +1110,7 @@ Wi-Fi check on step 2, which says how to come back.
 *Do.* In **Settings → Appearance** choose **12-hour**, **Month first** and
 **Sunday**, and save. Look at the standby clock between 12:00 and 12:59 in the
 afternoon if you can (the widest time), and again after one o'clock; drag the
-standby face sideways to the face view; leave a timer with no end untouched
+standby face sideways to the face view and on to both marks views; leave a timer with no end untouched
 until "Still on?" asks; on a cube whose storage has trimmed, open the menu's
 storage entry. Then open the dashboard, History (weekly) and Help.
 
@@ -1149,6 +1149,33 @@ firm swipe does not trip the movement test and pause the timer.
 
 *If not.* Note how many of how many were recognised, which was mistaken for
 which, and whether the timer went to moving or paused.
+
+### 4.5c The four views and the marks
+
+*Do.* On a running Pomodoro, drag left across the middle three times, then once
+more; drag right the other way round; double tap from the face, then from a
+marks view. On each marks view drag up and down from the middle several times,
+including past both ends, and then swipe down from the top rim and up from the
+bottom rim. Repeat the sideways drags on standby, and tap a marks view there.
+On a cube with marks earned but never viewed, restart it before opening a marks
+view; then open one, restart again, and look at the dots. Browse a ladder with
+the glass dimming towards its timeout, and with a reminder due.
+
+*Expect.* The timer, the face, the hour marks and the Pomodoro marks in that
+order, coming back round to the timer; the filled dot follows, and the dots do
+not move between views. A double tap goes timer to face, and from a marks view
+straight to the timer. An upright drag in the middle moves one mark and never
+turns the view, and a drag past either end does nothing; the rim swipes still
+open the clock and raise *End this session?*. On standby a tap on a marks view
+brings the clock back. The art is clean against the ink - no speckle in the
+dark corners, no colour cast across the rest of the glass after many marks have
+been browsed (the colour table, DESIGN.md §10) - and the next mark is a dim
+shape with a line of what is left. A mark not yet seen lights its dot in
+apricot on every view, survives the first restart, goes out once its view is
+opened and stays out after the second. The ring keeps moving on a marks view.
+
+*If not.* Note the view, the gesture, what happened instead, and whether a
+drag up or down was ever taken as a rim swipe or as a view change.
 
 ### 4.5a The menu over a moving cube, and reminder length
 

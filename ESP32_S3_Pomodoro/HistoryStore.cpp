@@ -2100,7 +2100,31 @@ String HistoryStore::summaryRowCsv(const DaySummaryRow& row, const TimeLocale& l
 namespace {
 const char* const CHECKPOINT_NAMESPACE = "pomockpt";
 const char* const CHECKPOINT_KEY = "open";
+const char* const MARKS_SEEN_KEY = "seen";
 }  // namespace
+
+HistoryStore::MarksSeen HistoryStore::marksSeen() const {
+  MarksSeen seen;
+  Preferences prefs;
+  if (!prefs.begin(CHECKPOINT_NAMESPACE, true)) return seen;
+  const uint16_t packed = prefs.getUShort(MARKS_SEEN_KEY, 0);
+  prefs.end();
+  // Bounded rather than trusted: a count past the ladder would hide a dot
+  // that should light.
+  seen.hours = static_cast<uint8_t>(packed & 0xFF);
+  seen.pomodoros = static_cast<uint8_t>(packed >> 8);
+  if (seen.hours > HOUR_MARK_COUNT) seen.hours = HOUR_MARK_COUNT;
+  if (seen.pomodoros > POMODORO_MARK_COUNT) seen.pomodoros = POMODORO_MARK_COUNT;
+  return seen;
+}
+
+void HistoryStore::saveMarksSeen(const MarksSeen& seen) {
+  Preferences prefs;
+  if (!prefs.begin(CHECKPOINT_NAMESPACE, false)) return;
+  prefs.putUShort(MARKS_SEEN_KEY,
+                  static_cast<uint16_t>(seen.hours | (seen.pomodoros << 8)));
+  prefs.end();
+}
 
 bool HistoryStore::saveCheckpoint(const TimerCheckpoint& checkpoint) {
   Preferences prefs;

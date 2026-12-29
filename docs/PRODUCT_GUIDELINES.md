@@ -61,7 +61,7 @@ different things.
 - **A long press is 700 ms of stillness**, measured by the firmware rather than
   left to the touch controller's unconfigured default.
 - **A double tap** is two taps within 260 ms and a fingertip of each other. It
-  is armed only where it means something - the face view, below - because it
+  is armed only where it means something - the four views, below - because it
   holds a single tap back by that window.
 - **A press is acknowledged on contact.** The pill under the finger is redrawn
   in its opposite register at once: the cube has no sound or vibration, so this
@@ -579,22 +579,30 @@ held at rest.
 
 ## The Face View
 
-A running timer has two views, and so does clock standby. A sideways drag
-anywhere across the middle of the glass turns between them.
+A running timer has four views, and so does clock standby: the timer or the
+clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways
+drag anywhere across the middle of the glass steps between them.
 
-It is offered from four screens: the three running timers, and standby. The two
-rim gestures stay on the timers alone — standby has no session to end, and the
-downward pull exists to reveal the standby face over a running timer, so
-offering it here would reveal standby over standby. That is the first time the
-three bands have been armed separately, and it is why `setSwipeArmed()` takes
-them as three arguments rather than one.
+They are offered from four screens: the three running timers, and standby. The
+two rim gestures stay on the timers alone — standby has no session to end, and
+the downward pull exists to reveal the standby face over a running timer, so
+offering it here would reveal standby over standby. That is why the bands are
+armed separately, and why `setSwipeArmed()` takes them as separate arguments.
 
-- **A double tap does it too**, and is the more dependable route: a drag across
-  a 32 mm glass has little room to be recognised in. On these four screens a
-  single tap therefore waits 260 ms after the lift in case a second follows.
-- **Either direction does it.** There are two views and no third, so a side is
-  not a destination, and a rule about which way round they sit is one the screen
-  cannot show.
+- **The views sit in a line and wrap.** A drag leftwards steps forward, as a
+  page turns; rightwards steps back. Past the last view the next drag comes
+  home, so no drag is ever refused and an owner who only ever swipes one way
+  still reaches every view.
+- **Four dots at the foot of the glass** say which view is showing, on every
+  view of these four screens: the current one filled, the rest in the ring's
+  track colour. On a timer they sit inside the ring, below the face's elapsed
+  line; standby's sit nearer the rim, below its storage mark. A ladder holding a
+  mark the owner has not yet seen lights its dot (see Marks).
+- **A double tap** opens the face from the timer, and from any other view goes
+  straight back to the timer or the clock — the way home, rather than a count of
+  steps. It is the more dependable gesture: a drag across a 32 mm glass has
+  little room to be recognised in. On these four screens a single tap therefore
+  waits 260 ms after the lift in case a second follows.
 - The face view keeps what the timer view keeps and in the same places: the ring
   around the edge, still filling, and the activity name on the row the timer
   view already puts it on — so the drag holds the name still and changes only
@@ -616,8 +624,8 @@ them as three arguments rather than one.
   move with them, so the movement stays about the eyes rather than the head.
 - **The view belongs to the screen, not to the cube.** Any departure at all — a
   pause, a completion, the menu, the end of the session, standby dimming — hands
-  the glass back to the digits. A completed Pomodoro draws pills, and a face must
-  never be left standing over them.
+  the glass back to the digits. A completed Pomodoro draws pills, and a face or
+  a mark must never be left standing over them.
 - The choice is not remembered across timers. Whether it should be, and whether
   per activity, is open.
 
@@ -643,9 +651,9 @@ longest in front of the owner, so it is the screen the face is most for.
   far and returns to centre less often than a timing face does. The eyes are
   round rather than capsules. It is one character in three postures, not three
   characters.
-- **A tap anywhere hands the clock back**, because this is the one standby view
-  that draws no control: the Start Session button is on the clock face and there
-  is nothing here to press or to miss. That is also what keeps the button one
+- **A tap anywhere hands the clock back**, on the face and on both Marks views,
+  because they draw no control: the Start Session button is on the clock face
+  and there is nothing here to press or to miss. That is also what keeps the button one
   tap from wherever standby has been left, rather than behind a drag the owner
   has to remember the direction of.
 
@@ -1264,7 +1272,7 @@ Provide pages for:
 ## Help
 
 The running faces teach the two swipes for a few seconds at a time until each
-has been used once, and say nothing of the face view; the long press is the one
+has been used once, and say nothing of the other views; the long press is the one
 instruction they carry for good. The help page is where all of them are taught
 in full, and it is the one page
 on the site whose subject is the device rather than the data.
@@ -1284,8 +1292,9 @@ on the site whose subject is the device rather than the data.
   send the owner to press a screen that cannot answer.
 - What is neither a gesture nor a screen is stated once and briefly: that a
   session holds many timers, that only tracked time counts, that a Pomodoro
-  counts down where an open-ended timer counts up, and that nothing dims or
-  sleeps while a timer runs.
+  counts down where an open-ended timer counts up, that nothing dims or
+  sleeps while a timer runs, and what the marks are - the two ladders, read
+  from the firmware's own tables.
 - A new gesture, screen, side, or reminder is not complete until this page draws
   it.
 
@@ -1332,18 +1341,40 @@ and in the web app. There are two ladders, and nothing else earns a mark:
 - `summary.json` carries the lifetime totals, the best streak, and each
   ladder's earned marks with their dates and the distance to the next.
 
-### On the glass (being built)
+### On the glass
 
-The marks have views of their own on every screen that offers the face: the
-three running timers and standby. A sideways drag steps along four views in a
-line - the timer or the clock, the face, the hour marks, the Pomodoro marks -
-and back; three or four small dots at the foot of the glass say which view is
-showing. A view shows one mark at a time, opening on the latest: a vertical
-swipe that starts between the rim bands moves to older marks (up) or newer ones
-(down), and one more swipe down from the latest shows the next mark to earn as
-a dim silhouette with the distance to go. Swipes that start in the top or
-bottom band keep their rim meaning on a timer. Until this lands, the Face View
-section above describes the glass as it is: two views and no third.
+Each ladder has a view of its own on every screen that offers the face: the
+three running timers and standby, third and fourth in the line of views (see
+The Face View).
+
+- **One mark at a time, opening on the latest.** Below the art, its name, and
+  the day it was earned - or "Date unknown" for a mark crossed before the clock
+  was set. A ladder with nothing earned opens on its first mark.
+- **An upright drag browses**, starting between the two rim bands: up for older
+  marks, down for newer ones. One more drag down from the latest shows the next
+  mark to earn as a dim silhouette, its name muted, with the distance to go -
+  whole hours rounded up, minutes in the last hour, or Pomodoros. A drag past
+  either end does nothing. Drags that start in the top or bottom band keep their
+  rim meaning on a timer, so the glance and the end-session question are as far
+  away as ever. The upright axis is armed only on the Marks views; everywhere
+  else an upright drag across the middle does nothing, as it always has.
+- **A track beside the art** has one dot per entry, newest at the top as the
+  ladder climbs: the entry showing filled, the marks earned muted, the next mark
+  a ring. One entry draws no track.
+- **The ring keeps filling** around the Marks views on a timer, as it does
+  around the face; standby has none. The views are ink in both appearances, like
+  the face, because the art is lit on dark.
+- **A new mark lights its ladder's dot**, in apricot, on every view of the
+  four screens, until that ladder's view is opened. The count seen is kept in
+  NVS, so a restart does not light it again; a mark taken back and earned again
+  lights it again. A cube that holds marks when it first learns of them lights
+  both dots once. That dot is the whole announcement: nothing on the glass
+  congratulates.
+- **The marks are rebuilt after every record written**, on the next way into a
+  screen that can show them, so a mark earned mid-session reaches the glass at
+  the next timer rather than at the next standby.
+- **No instruction line.** The track says there is more above or below, the
+  dots say there are other views, and `/help` says how to reach both.
 
 ## History and Storage
 

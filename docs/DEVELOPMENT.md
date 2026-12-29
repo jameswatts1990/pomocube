@@ -821,8 +821,12 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
 `ESP32_S3_Pomodoro/MarkArt.h` is generated, like the font headers, and never
 edited by hand. `scripts/markart.py` draws every mark in code, renders it at
 112 px against the ink ground (eight-times supersampled, then box-filtered),
-picks a 16-colour RGB565 palette by k-means with index 0 fixed to ink, applies
-a light ordered dither and run-length packs each row. It also writes the same
+lets each mark choose 15 colours by k-means, then cuts all of their choices
+down to one shared pool - 32 colours for the crystals, 15 for the cairns,
+merged by Ward's criterion in Lab - from which each mark takes its 16-entry
+RGB565 palette with index 0 fixed to ink. It then applies a light ordered
+dither and run-length packs each row. The pool exists because the glass's
+indexed canvas never gives a colour slot back (DESIGN.md §10). It also writes the same
 drawings as SVG to `docs/images/marks/` and a review sheet,
 `docs/images/marks/sheet.png`: each mark large, and below it the glass bitmap
 decoded from the packed runs and enlarged, so what is reviewed is what ships.
@@ -836,7 +840,8 @@ python scripts/verify_markart.py
 Only whoever changes the art needs numpy and Pillow. `verify_markart.py` uses
 the standard library and runs in CI: every mark must decode to exactly
 112 x 112 with no run crossing a row, keep index 0 as ink, stay inside the fit
-circle, and carry the names `CoreLogic.h` gives the ladders. The host tests
+circle, and carry the names `CoreLogic.h` gives the ladders; across all of
+them the palettes may use no more than `MARK_COLOUR_POOL` colours. The host tests
 decode every mark with `MarkRunReader`, the decoder the glass uses.
 
 The SVGs are not in flash yet: about 250 KB uncompressed, which the web

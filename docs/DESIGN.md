@@ -782,7 +782,9 @@ wording, *2h 15m today*, in place of the streak. **Start session** becomes
 The rows the two figures keep are unchanged; the caution mark below moved from
 204 to 212 to clear a control 28 px deep, which also brings it nearer to a true
 mirror of the status dot - 92 px below the centre against the dot's 94 above -
-and stops the glance chip painting over the top third of it.
+and stops the glance chip painting over the top third of it. The four view dots
+(see Marks) sit below it at 226, which is why standby's dots are not on the
+timers' row.
 
 The one thing that may take a place on this face is the timer standing behind it.
 When the clock is revealed over a running timer, the **Start session** button -
@@ -1358,12 +1360,57 @@ of the same idea.
   cut to 16 colours with a light ordered dither - regular, so it reads as
   texture rather than the crawl error diffusion leaves at this size. The view
   is ink in both appearances, like the face, because the art is lit on dark.
-- **The next mark is the same art dimmed**, every palette entry pulled most of
-  the way to ink (`markSilhouetteColour()`), so a mark not yet earned costs no
-  second image.
+- **The next mark is the same art dimmed** into four tones of the ground, each
+  colour taking the tone its lightness falls in (`markSilhouetteColour()`), so a
+  mark not yet earned costs no second image and the silhouette reads as form
+  rather than material.
+- **One pool of colours for every mark.** The glass draws through an indexed
+  canvas that never gives a colour slot back (§10), so fifteen marks choosing
+  their own sixteen would spend almost the whole table. The marks choose from a
+  pool instead - 32 colours for the crystals and 15 for the cairns, merged by
+  Ward's criterion in Lab so a lone saturated colour survives rather than being
+  averaged into grey - and the silhouettes spend four more. `verify_markart.py`
+  fails if the pool grows past `MARK_COLOUR_POOL`, and a host test holds the
+  silhouettes to their four tones.
 - **Inside the circle.** Every mark is fitted inside radius 45 of its 100-unit
   box, so it can sit in a round tile on the web or on the glass without touching
   the edge; `verify_markart.py` checks the packed bitmaps against it.
+
+### The views around the face
+
+Every screen that offers the face offers four views in a line: the timer or the
+clock, the face, the hour marks, the Pomodoro marks. Four dots at the foot of
+the glass say which is up - the current one filled in the ground's text colour
+at 3 px, the others 2 px in the ring's track colour, 10 px apart. They sit at
+212 on a timer, inside the ring and below the face's elapsed line, and at 226 on
+standby, below the storage mark, so swiping never moves them. A ladder with a
+mark not yet seen lights its dot in apricot at the larger size. Apricot carries
+no text there and needs no contrast of its own on ink; on standby's paper ground
+it would be a smudge, so there it is ringed in the text colour as well.
+
+A Marks view is ink in both appearances, with the ring filling round it on a
+timer as it does round the face:
+
+- **The art** at 112 px, its box from row 28, so its drawn circle sits high and
+  clear of the ring.
+- **Its name** at 142 in the body face - *Cairn of seven* is the widest at
+  153 px - in the text colour, or muted for the next mark.
+- **One line** at 166 in the meta face: the date earned in the owner's date
+  order with its year, or for the next mark the distance to go. Larger text takes
+  the short forms - the date without its year, *h left* for *hours to go* -
+  because *1500 h to go* is 4 px wider than the row.
+- **A track** of one dot per entry, a column at x 196 centred on the art, 7 px
+  apart, newest at the top as the ladder climbs: the entry showing filled, the
+  rest muted, the next mark a ring.
+- **No eyebrow.** Inside the ring the row above the art holds 98 px, and
+  POMODOROS in tracked capitals needs 134. The art, and the dot's place in the
+  row of four, say which ladder this is. The Pomodoro distance is a bare count,
+  *19 to go*, for the same want of room.
+
+`check_layout.py` measures the name and both forms of the line against every
+mark's name and the widest date and distance each ladder can show; static
+assertions in `Theme.h` hold the dots, the track and the art's circle inside
+the ring.
 
 ## The face
 

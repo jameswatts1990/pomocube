@@ -1030,6 +1030,52 @@ int main() {
     assert(classifySwipe(SwipeEdge::Bottom, 120, 120, 120, 120 - travel, 200) ==
            SwipeState::Abandoned);
 
+    // The marks views arm the middle band's upright axis as well. Then an
+    // upright drag either way is the gesture, judged by the same travel and
+    // drift, and the sideways drag is unchanged; a diagonal is still neither.
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120, 120 + travel, 200,
+                         true) == SwipeState::Recognised);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120, 120 - travel, 200,
+                         true) == SwipeState::Recognised);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 + travel, 120, 200,
+                         true) == SwipeState::Recognised);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 + SWIPE_MAX_DRIFT_PX,
+                         120 + travel, 200, true) == SwipeState::Recognised);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120,
+                         120 + SWIPE_MAX_DRIFT_PX + 1, 120 + travel, 200,
+                         true) == SwipeState::Abandoned);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120 + travel,
+                         120 + travel, 200, true) == SwipeState::Abandoned);
+    assert(classifySwipe(SwipeEdge::Middle, 120, 120, 120, 120 + travel - 1,
+                         200, true) == SwipeState::Watching);
+    assert(middleDragUpright(true, 120, 120, 125, 60) &&
+           !middleDragUpright(false, 120, 120, 125, 60) &&
+           !middleDragUpright(true, 120, 120, 60, 125));
+    // A rim origin is still not the middle, on either axis.
+    assert(classifySwipe(SwipeEdge::Middle, 120, 20, 120, 20 + travel, 200,
+                         true) == SwipeState::Abandoned);
+    // At the lift, half the travel on the axis the drag is on is enough, and
+    // the wander is not doubled with it.
+    assert(classifySwipeAtLift(SwipeEdge::Middle, 120, 120, 120 + 10,
+                               120 - travel / 2, true) ==
+           SwipeState::Recognised);
+    assert(classifySwipeAtLift(SwipeEdge::Middle, 120, 120, 120,
+                               120 - travel / 2, false) ==
+           SwipeState::Abandoned);
+    // Never Recognised on both axes from one drag: the sweep below, upright.
+    for (int16_t dx = -100; dx <= 100; dx += 5) {
+      for (int16_t dy = -100; dy <= 100; dy += 5) {
+        const int16_t ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+        const SwipeState state = classifySwipe(
+            SwipeEdge::Middle, 120, 120, static_cast<int16_t>(120 + dx),
+            static_cast<int16_t>(120 + dy), 200, true);
+        if (state == SwipeState::Recognised) {
+          assert((ax >= travel && ay <= SWIPE_MAX_DRIFT_PX) ||
+                 (ay >= travel && ax <= SWIPE_MAX_DRIFT_PX));
+        }
+      }
+    }
+
     // The same sweep the two rims get: only ever one of the three answers, and
     // never Recognised without the full sideways travel and a bounded wander.
     for (int16_t oy = 0; oy < 240; oy += 7) {
@@ -4463,10 +4509,73 @@ int main() {
     const uint8_t exact[] = {0x92, 0x93};  // 10 of 2, 10 of 3
     MarkRunReader good(exact, sizeof(exact));
     assert(good.nextRow(row, 20) && row[0] == 2 && row[9] == 2 && row[10] == 3 && good.finished());
-    // The silhouette keeps the ground and dims the rest towards it.
-    assert(markSilhouetteColour(T_INK, T_INK) == T_INK);
-    const uint16_t paper = 0xF79D, dim = markSilhouetteColour(paper, T_INK);
-    assert(dim != paper && (dim >> 11) < (paper >> 11) && (dim >> 11) >= (T_INK >> 11));
+    // The silhouette keeps the ground, and spends four tones on everything
+    // else, lighter colours taking lighter tones.
+    assert(markSilhouetteColour(T_INK, T_INK, T_PAPER) == T_INK);
+    assert(markSilhouetteTone(0x0000) == 0 && markSilhouetteTone(0xFFFF) == 3);
+    const uint16_t dim = markSilhouetteColour(T_PAPER, T_INK, T_PAPER);
+    assert(dim != T_PAPER && (dim >> 11) < (T_PAPER >> 11) &&
+           (dim >> 11) >= (T_INK >> 11));
+    assert(markSilhouetteColour(0x2104, T_INK, T_PAPER) !=
+           markSilhouetteColour(0xC618, T_INK, T_PAPER));
+    // Every mark's silhouette, together, spends no more than the four tones.
+    uint16_t tones[16];
+    uint8_t toneCount = 0;
+    auto collect = [&](const MarkArt& art) {
+      for (uint8_t i = 0; i < 16; ++i) {
+        const uint16_t c = markSilhouetteColour(art.palette[i], T_INK, T_PAPER);
+        if (c == T_INK) continue;
+        bool seen = false;
+        for (uint8_t j = 0; j < toneCount; ++j) seen = seen || tones[j] == c;
+        if (!seen) tones[toneCount++] = c;
+      }
+    };
+    for (const MarkArt& art : HOUR_MARK_ART) collect(art);
+    for (const MarkArt& art : POMODORO_MARK_ART) collect(art);
+    assert(toneCount <= MARK_SILHOUETTE_TONES);
+  }
+
+  // ---------------------------------------------------------------------
+  // The Marks views
+  // ---------------------------------------------------------------------
+  {
+    char line[24];
+    // 412,200 s is 114.5 hours; Spinel is at 250, so 135.5 left, read as 136.
+    assert(markDistanceText(true, 412200ull, 0, false, line, sizeof(line)) &&
+           strcmp(line, "136 hours to go") == 0);
+    assert(markDistanceText(true, 412200ull, 0, true, line, sizeof(line)) &&
+           strcmp(line, "136 h left") == 0);
+    // The last hour is counted in minutes, rounded up, never "0 hours".
+    assert(markDistanceText(true, 10ull * 3600u - 61u, 0, false, line,
+                            sizeof(line)) &&
+           strcmp(line, "2 minutes to go") == 0);
+    assert(markDistanceText(false, 0, 231, false, line, sizeof(line)) &&
+           strcmp(line, "19 to go") == 0);
+    // A finished ladder has no next mark and says nothing.
+    assert(!markDistanceText(true, 2500ull * 3600u, 0, false, line,
+                             sizeof(line)) &&
+           line[0] == '\0');
+    assert(!markDistanceText(false, 0, 2500, false, line, sizeof(line)));
+    // Every form fits the buffer the glass gives it, at the longest distances
+    // the ladders allow.
+    assert(markDistanceText(true, 1000ull * 3600u, 0, false, line,
+                            sizeof(line)) &&
+           strcmp(line, "1500 hours to go") == 0);
+    assert(markDistanceText(false, 0, 1000, false, line, sizeof(line)) &&
+           strcmp(line, "1500 to go") == 0);
+    // Browsing: the entries a ladder shows, walked from the opening entry.
+    uint8_t at = markOpeningEntry(3);
+    const uint8_t entries = markEntries(3, HOUR_MARK_COUNT);
+    assert(!markEntryIsNext(at, 3));
+    at = markEntryAfterDrag(at, entries, false);
+    assert(markEntryIsNext(at, 3) && at == 3);
+    at = markEntryAfterDrag(at, entries, false);
+    assert(at == 3);
+    for (int i = 0; i < 5; ++i) at = markEntryAfterDrag(at, entries, true);
+    assert(at == 0);
+    // Nothing earned: the one entry is the first mark's silhouette.
+    assert(markEntries(0, POMODORO_MARK_COUNT) == 1 &&
+           markEntryIsNext(markOpeningEntry(0), 0));
   }
 
   return 0;

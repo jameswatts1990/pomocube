@@ -476,9 +476,17 @@ wrong activity.
   in the device menu — the running timer is closed and recorded, then the cube
   returns to standby. Only the two buttons answer; a press on empty space does
   nothing. The gesture is offered from the same screens as the clock glance.
-- Drag across the middle, or double tap, on a running timer or on standby to
-  turn to the face view and back. On those screens a single tap waits a quarter
-  of a second after you lift, in case a second one follows. No gesture is a wake
+- Drag across the middle on a running timer or on standby to step through four
+  views: the timer or the clock, the face, your hour marks and your Pomodoro
+  marks. Drag left for the next view and right for the one before; past the last
+  you come back round. Four dots at the foot of the glass show which view is up.
+  Double tap to open the face, or from any later view to go straight back to the
+  timer. On those screens a single tap waits a quarter of a second after you
+  lift, in case a second one follows.
+- On a marks view, drag up or down from the middle to browse: up for older
+  marks, down for newer ones, and once more down from your latest for the next
+  mark, dimmed, with how far there is to go. A drag from the very top or bottom
+  of the glass still opens the clock or ends the session. No gesture is a wake
   gesture: the first press after the cube wakes is consumed as the wake.
 - Picking up the cube pauses tracking, and the paused screen keeps the timer in
   front of you: the activity name, the figure frozen where it stopped, and the
@@ -707,8 +715,12 @@ as for anyone who finds starting hard every day.
   what you sat down to do.
 - **The face view.** If a countdown feels like a deadline, drag across the
   middle of the glass or double tap: the digits become two eyes, a mouth and
-  the time put in so far. The timer runs exactly as before; tap to get the
-  digits back.
+  the time put in so far. The timer runs exactly as before; double tap to get
+  the digits back.
+- **Marks.** Every milestone of tracked work earns a crystal, and every run of
+  completed Pomodoros adds a stone to a cairn - the ladders are on the help page
+  under *What are marks?*. Drag past the face to see them. When you earn one,
+  its dot at the foot of the glass lights until you look.
 - **Quieter notifications.** The **focus link** (**Set up focus** at the foot
   of **Today**) lets a computer block distracting sites for as long as a work
   timer runs, and an iPhone turn on a Focus, which silences notifications, until

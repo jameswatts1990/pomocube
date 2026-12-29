@@ -397,6 +397,19 @@ class HistoryStore {
   // Keeps a new best streak. Writes only when days beats the stored best, so a
   // streak costs at most one small write a day.
   void rememberBestStreak(uint16_t days);
+  // How many of each ladder's marks the owner has had on the glass, which is
+  // what lights a Marks view's dot until it is opened (markUnseen() in
+  // CoreLogic.h). In NVS beside the checkpoint rather than in the ledger: it is
+  // written when the owner looks, not when history moves, and a write per look
+  // to a LittleFS file that also guards trimmed history would be the wrong
+  // trade. A missing key reads as nothing seen, so a cube that already holds
+  // marks when it first learns of them lights both dots once.
+  struct MarksSeen {
+    uint8_t hours = 0;
+    uint8_t pomodoros = 0;
+  };
+  MarksSeen marksSeen() const;
+  void saveMarksSeen(const MarksSeen& seen);
 
   // weekStart is WEEK_START_MONDAY or WEEK_START_SUNDAY, for the week figures
   // summary.json reads; the glass reads only today, the streak and weekDays,
