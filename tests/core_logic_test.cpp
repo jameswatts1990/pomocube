@@ -15,6 +15,11 @@ int main() {
   // millis() subtraction must remain correct across the 32-bit rollover.
   assert(!elapsedMs(3U, UINT32_MAX - 5U, 10U));
   assert(elapsedMs(4U, UINT32_MAX - 5U, 10U));
+  // A stamp taken after the pass's now reads as just begun, not as finished.
+  assert(elapsedSince(1000U, 1040U) == 0U);
+  assert(elapsedSince(1040U, 1000U) == 40U);
+  assert(elapsedSince(4U, UINT32_MAX - 5U) == 10U);
+  assert(elapsedSince(UINT32_MAX - 5U, 4U) == 0U);
 
   // Countdown display rounds partial seconds up and clamps at completion.
   assert(timerDisplaySeconds(0, 1500) == 2);

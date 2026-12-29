@@ -12,6 +12,18 @@ constexpr bool elapsedMs(uint32_t now, uint32_t since, uint32_t interval) {
   return static_cast<uint32_t>(now - since) >= interval;
 }
 
+// How long since `since`, or zero if `since` is later than `now`. A loop pass
+// reads millis() once at the top, and a stamp taken with millis() further down
+// the same pass - the backlight's reveal and dip start at the flush - is
+// LATER than that now. Plain now - since then wraps to four billion ms, and
+// the 1.4 s boot reveal was judged finished on its first pass: the glass came
+// up at full brightness on every boot and wake, and the ground dip never
+// showed. Rollover-safe for any span under 24 days.
+constexpr uint32_t elapsedSince(uint32_t now, uint32_t since) {
+  return static_cast<int32_t>(now - since) < 0 ? 0U
+                                                : static_cast<uint32_t>(now - since);
+}
+
 constexpr uint32_t timerDisplaySeconds(uint32_t trackedMs,
                                        uint32_t targetMs) {
   if (targetMs == 0) return trackedMs / 1000UL;

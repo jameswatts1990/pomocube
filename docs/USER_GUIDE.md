@@ -589,8 +589,9 @@ wrong activity.
   time, including time spent paused or waiting, and returns to the clock.
   Long-press again, or tap **Close** at the foot of the middle, to close the
   menu.
-- **End session** and **Restart** each take two presses: the first arms the
-  entry and its readout line reads "Press again to confirm", the second acts,
+- **Sleep now**, **End session** and **Restart** each take two presses: the
+  first arms the entry and the line under it reads *Tap again to sleep*, *Tap
+  again to end* or *Tap again: restart*, the second acts,
   and the entry's own segment turns the pale red of the danger register while it
   is armed. Selecting another entry, or leaving the menu,
   disarms it. While a focus session is running the menu opens on **Screen**

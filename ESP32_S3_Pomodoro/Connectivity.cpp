@@ -1803,7 +1803,15 @@ static const char STYLESHEET[] =
          // the height of a heading. It now leads the card's header row, the
          // number, the name and where the face sits read as one line, and the
          // card starts with what it is about.
-         ".cal-redo{margin:0;padding:0;border:0;background:none;box-shadow:none}"
+         // Every form in the calibration panel is a control inside a card, not a
+         // card of its own. Only Recalibrate had been flattened, so on Sides the
+         // Capture button and "Wrong side? Start again" each sat in a second
+         // box inside the calibration card. In setup, .setup form flattens them
+         // anyway, and the one gap that mattered was missing: Recalibrate is a
+         // form with no margin, Continue a link with none, and the two pills
+         // touched.
+         ".cal-redo,.cal-skip,.cal-step form,.cal-restart{padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".cal-redo,.cal-step form{margin:0}.cal-step form>button,.cal-redo>button{margin-top:0}.cal-redo+.button{margin-top:var(--space-3)}"
          ".cal-track{display:flex;gap:var(--space-2);margin:0 0 var(--space-4);padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:var(--text-xs);font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
          ".cal-step{margin:0 0 var(--space-4)}.cal-step h3{margin:var(--space-2) 0 var(--space-3);font-size:var(--text-2xl);letter-spacing:-.03em}.cal-live{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-3);border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
          // Every action says what it did (DESIGN.md 16), and the sentence that
@@ -2096,7 +2104,7 @@ static const char STYLESHEET[] =
          // Setup's spacing, set once. Notes under a field or a group, the gap
          // above the step's button, and the boxes the steps stack, so no line
          // of text sits hard against the edge of the box above it.
-         ".setup form p.muted,.setup .choice p.muted{margin:var(--space-3) 0 0}.setup form>button{margin-top:var(--space-6)}.setup form>button.link-button,.setup .cal-skip button{margin-top:0}.setup .error{margin:0 0 var(--space-4)}"
+         ".setup form p.muted,.setup .choice p.muted{margin:var(--space-3) 0 0}.setup form>button{margin-top:var(--space-6)}.setup form>button.link-button,.setup .cal-skip button,.setup .cal-step button,.setup .cal-redo button{margin-top:0}.setup .error{margin:0 0 var(--space-4)}"
          ".setup .grid{margin:var(--space-4) 0}.setup .actions{margin:var(--space-5) 0 0}.setup .cal-live{margin:0 0 var(--space-3)}.setup .cal-mirror{margin:var(--space-3) 0 var(--space-4)}"
          ".setup-h2{margin:var(--space-6) 0 var(--space-1);font-size:var(--text-lg)}.setup .choice{margin:var(--space-6) 0 0}.setup .choice legend{margin-bottom:var(--space-1);color:var(--ink);font-size:var(--text-lg);font-weight:800;letter-spacing:-.03em}"
          // Step 3's reminders. The figure and its caption share one card; the
@@ -7072,7 +7080,8 @@ String Connectivity::helpScreens() const {
       // that arrives or leaves cannot leave this sentence behind.
       String(T_MENU_SEGMENTS) +
           " entries around the rim, Sleep now at the top. Tap to select, "
-          "press the middle to act.",
+          "press the middle to act. Sleep now, End session and Restart take "
+          "two presses: the first turns the entry red, the second acts.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"

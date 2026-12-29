@@ -2782,14 +2782,24 @@ void AppController::activateMenuItem(uint32_t now) {
   // owner opens to read the cube's address, and setup used to send them to it -
   // where the one press people make on an entry they are reading switched the
   // radio off. Turning it back on, and "try now" during back-off, stay single.
+  //
+  // Sleep now joined them too. Asleep, the cube is off the network and dark,
+  // and only a tap on the glass brings it back - so a stray press while
+  // turning round the ring cost the owner a trip to the cube, and a browser
+  // that had been reading it lost it without a word.
   const bool wifiGoingOff = menuItem_ == MENU_WIFI_STATUS && !c.offlineMode &&
                             !connectivity_->networkBackingOff();
   const bool needsConfirmation =
-      menuItem_ == MENU_END_SESSION || menuItem_ == MENU_RESTART || wifiGoingOff;
+      menuItem_ == MENU_END_SESSION || menuItem_ == MENU_RESTART ||
+      menuItem_ == MENU_SLEEP || wifiGoingOff;
   if (needsConfirmation && menuArmedItem_ != menuItem_) {
     // Nothing to confirm if the action would refuse anyway; say that instead.
     if (menuItem_ == MENU_END_SESSION && !focusSessionActive_) {
       menuMessage_ = "No session to end";
+      return;
+    }
+    if (menuItem_ == MENU_SLEEP && sleepRefusal()) {
+      menuMessage_ = sleepRefusal();
       return;
     }
     menuArmedItem_ = menuItem_;
@@ -3285,17 +3295,21 @@ void AppController::updateSleepHold(uint32_t now) {
 }
 
 // Sleep now's own checks, shared by the entry and the hold.
+// Why Sleep now would not act, or nullptr if it would. Asked before the entry
+// arms as well as when it acts, so a first tap that could only be refused says
+// so at once rather than arming the segment for a second tap that refuses.
+const char* AppController::sleepRefusal() const {
+  // Without this the default-off setting is no safeguard at all: the menu
+  // entry took the cube off the network regardless, and only a physical tap
+  // brings it back.
+  if (!config_->data().deepSleepEnabled) return "Sleep disabled in settings";
+  if (activeTimer() || focusSessionActive_) return "End session first";
+  return nullptr;
+}
+
 void AppController::sleepFromMenu(uint32_t now) {
-  const DeviceConfig& c = config_->data();
-  if (!c.deepSleepEnabled) {
-    // Without this the default-off setting is no safeguard at all: the menu
-    // entry took the cube off the network regardless, and only a physical tap
-    // brings it back.
-    menuMessage_ = "Sleep disabled in settings";
-    return;
-  }
-  if (activeTimer() || focusSessionActive_) {
-    menuMessage_ = "End session first";
+  if (const char* refusal = sleepRefusal()) {
+    menuMessage_ = refusal;
     return;
   }
   changeState(DeviceState::DeepSleep);
@@ -5506,6 +5520,7 @@ void AppController::renderMenu() {
   const bool armedLarger =
       largerText() && !menuMessage_.length() && menuArmedItem_ == menuItem_ &&
       (menuItem_ == MENU_END_SESSION || menuItem_ == MENU_RESTART ||
+       menuItem_ == MENU_SLEEP ||
        (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
         !connectivity_->networkBackingOff()));
   // The appearance entry shows its value as the mark this setting carries
@@ -5563,6 +5578,8 @@ void AppController::renderMenu() {
                              ? String("Tap again to end")
                          : menuItem_ == MENU_RESTART
                              ? String("Tap again: restart")
+                         : menuItem_ == MENU_SLEEP
+                             ? String("Tap again to sleep")
                                             : String("Tap again: offline");
     if (largerText() &&
         !wrapsWhole(shown, Text::Meta, T_MENU_VALUE_BUDGET_LARGER)) {
@@ -5603,7 +5620,8 @@ void AppController::renderMenu() {
           menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
           : menuItem_ == MENU_RESTART ? (armed ? "Tap again: restart"
                                      : "Tap twice: restart")
-          : menuItem_ == MENU_SLEEP ? "Tap to sleep"
+          : menuItem_ == MENU_SLEEP ? (armed ? "Tap again to sleep"
+                                   : "Tap twice to sleep")
           : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
              connectivity_->networkBackingOff())
               ? "Tap to try now"
