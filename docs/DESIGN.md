@@ -829,6 +829,30 @@ The rows the two figures keep are unchanged; the caution mark below moved from
 mirror of the status dot - 92 px below the centre against the dot's 94 above -
 and stops the glance chip painting over the top third of it.
 
+The rim is the day's targets, not decoration. Between `T_DAY_RIM_INNER` (114)
+and `T_DAY_RIM_OUTER` (118) - outside the text area, which ends at 112, and
+inside the panel's edge - each side with its target switched on owns a fixed
+slot of the circle in proportion to its target, in side order clockwise from
+twelve, over the track colour. The slot fills in the side's own colour as its
+work comes in and stops at its end: a side past its target does not eat into
+its neighbour, so a full ring means every target met and nothing else.
+Fixed slots rather than one ring filling towards the total, because the total
+alone hides which activity is behind; side colours rather than the accent,
+because the colours are how the cube already names a side. Nothing is written
+on the rim and nothing on it answers a touch; the figures stay in words above
+and below the clock, and the Today menu entry gives the sum. With no target
+switched on, or before the clock is set, the rim is the old 1 px hairline at
+117. `dayRing()` in `CoreLogic.h` lays the slots out, host-tested; the pale
+sides on paper (lilac above all) are a bench check.
+
+The menu's last entry, **Today**, is the rim in words: *3h 10m of 5h 30m*, with
+*2 of 3 targets met* on the muted row below - dropped under larger text and
+whenever the value takes both rows. Its icon is the rim in miniature, a thin
+ring with its first quarter thick and a centre dot, fixed rather than live:
+a 20 px drawing that changed with the day would be noise. Restart gave up the
+segment; a restart is rare, loses nothing the browser cannot redo, and the
+two-press guard it needed sat on the one entry that read nothing.
+
 The one thing that may take a place on this face is the timer standing behind it.
 When the clock is revealed over a running timer, the **Start session** button -
 which would be a false offer while one runs - gives up its row to a small
@@ -890,7 +914,7 @@ is finished being useful the moment it is selected.
 Two entries that were readouts are now actions, and each says so in the line
 under its value. **WiFi status** turns offline mode on with two presses
 (*Tap twice: offline*, then *Tap again: offline*, armed in the danger fill as
-Restart is) and off with one (*Tap to change*), or, while the cube is backing
+End session is) and off with one (*Tap to change*), or, while the cube is backing
 off from a lost network, retries now (*Tap to try now*). Offline, its value is
 the reason in a few words - *Network not found*, *Password refused* - over the
 MAC address as twelve hex digits: the colon form is wider than the second row
@@ -965,7 +989,7 @@ than a second geometry for its one list.
 
 The order is **End session** at twelve, then Sleep now, Screen, Appearance,
 Life support, WiFi status, WiFi password, Battery status, Storage, Device PIN,
-About and Restart. End session has the top because it is the entry reached for
+About and Today. End session has the top because it is the entry reached for
 most while a session runs; Sleep sits one clockwise of it. The hold-to-sleep
 timer fills the whole ring from twelve, so it needs no particular entry there.
 The two network entries are
@@ -1074,8 +1098,8 @@ carry. The value takes the 12 pt face and wraps to a second line at 142, 158 px
 wide, which is what the ring leaves there; the hint row at 158 is given up,
 because no hint fits it at 12 pt. The one hint that cannot go unsaid is the
 armed state of a double-tap entry - the first tap otherwise changes nothing
-visible - so under larger text *Tap again to sleep*, *Tap again to end*,
-*Tap again: restart* and *Tap again: offline* take the value row while the entry is armed. **Close**
+visible - so under larger text *Tap again to sleep*, *Tap again to end* and
+*Tap again: offline* take the value row while the entry is armed. **Close**
 widens to 78 px for its 12 pt label. No entry is added for the gestures: they
 are taught on `/help` and the printed card, not in the ring.
 

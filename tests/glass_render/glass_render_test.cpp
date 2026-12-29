@@ -97,6 +97,16 @@ struct GlassRenderTest {
            strcpy(r.app.standbyStreakText_, "No focus this week");
            strcpy(r.app.standbyFocusShortText_, "24h 59m today");
            r.app.state_ = S::ClockStandby; }},
+        {"standby, day ring", [](Rig& r) {
+           r.app.standbyStatsValid_ = true;
+           strcpy(r.app.standbyFocusText_, "24h 59m focused today");
+           strcpy(r.app.standbyStreakText_, "No focus this week");
+           strcpy(r.app.standbyFocusShortText_, "24h 59m today");
+           r.config.data().dailyTargetOffMask = 0x08;
+           r.app.standbySideSeconds_[0] = 3600;
+           r.app.standbySideSeconds_[1] = 600;
+           r.app.standbySideSeconds_[2] = 7200;
+           r.app.state_ = S::ClockStandby; }},
         {"standby, no known network", [](Rig& r) { r.net.noKnown = true; r.net.wifi = false; r.app.state_ = S::ClockStandby; }},
         {"standby, closed by the battery", [](Rig& r) { r.app.batteryClosedNotice_ = true; r.app.state_ = S::ClockStandby; }},
         {"standby, charge to start", [](Rig& r) {
@@ -247,7 +257,7 @@ struct GlassRenderTest {
       }
     }
     // The menu's double-tap entries, armed.
-    for (uint8_t item : {MENU_END_SESSION, MENU_RESTART, MENU_WIFI_STATUS}) {
+    for (uint8_t item : {MENU_END_SESSION, MENU_WIFI_STATUS}) {
       list.push_back({"menu " + std::to_string(item) + ", armed", [item](Rig& r) {
         r.app.focusSessionActive_ = true;
         r.app.menuItem_ = item;
@@ -255,6 +265,23 @@ struct GlassRenderTest {
         r.app.state_ = S::DeviceMenu;
       }});
     }
+    // Today, with the day counted: the widest value the row can be asked for,
+    // with its met line under it, and the day with no targets at all.
+    list.push_back({"menu, today, widest", [](Rig& r) {
+      for (auto& a : r.config.data().activities) a.dailyTargetMinutes = 1439;
+      r.app.standbyStatsValid_ = true;
+      r.app.standbySideSeconds_[0] = 86340;
+      r.app.standbyTodaySeconds_ = 86340;
+      r.app.menuItem_ = MENU_TODAY;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, today, no targets", [](Rig& r) {
+      r.config.data().dailyTargetOffMask = 0x0F;
+      r.app.standbyStatsValid_ = true;
+      r.app.standbyTodaySeconds_ = 86340;
+      r.app.menuItem_ = MENU_TODAY;
+      r.app.state_ = S::DeviceMenu;
+    }});
     // WiFi status, which carries the two values that must never be cut: the
     // address, at every width a home or office network hands out, and offline,
     // the reason and the MAC.

@@ -338,6 +338,17 @@ presets, and orientation calibration are all on **Sides**. **Set up focus**,
 at the foot of **Today**, opens the focus link's setup guides for a computer, an
 iPhone or anything else that can read it.
 
+**Daily targets** sit at the foot of each side's card on **Sides**. The ring at
+the top of the page is the day those targets add up to, one slot per side in
+its colour, and it changes as you edit, before you save. On each card, the
+round **−** and **+** either side of the minutes box step the target by one
+Pomodoro - that side's work length - or by 15 minutes on a side with
+Pomodoro off; the box still takes any number you type. The small ring beside
+it is that side's share of the day's total target. Untick **On** to leave a
+side out of the day altogether: its minutes are kept, but the dashboard, the
+rim on the glass and the **Today** menu entry stop counting it. **Save sides**
+saves the targets with everything else on the page.
+
 The cube's own **Screen** menu entry cycles the same three brightness choices,
 and its line names the one in force.
 
@@ -448,7 +459,12 @@ wrong activity.
   is the same figure by the same rule, so the glass and the browser agree; the
   session wall time that carries pauses inside it sits underneath, labelled. The
   ring beside it fills towards the sum of the daily targets of the sides that are
-  switched on, and reads 100% once the day's targets add up. A
+  switched on, and reads 100% once the day's targets add up. The glass carries
+  the same targets round its rim on standby: each counted side owns a slot of
+  the circle in proportion to its target, in side order clockwise from twelve,
+  and the slot fills in that side's colour as you work. A side that passes its
+  target fills its slot and stops - extra time on one side never spills into
+  the next. With no target switched on the rim is the plain hairline. A
   day counts once it holds a minute of work. A run of three days or more reads as
   a streak (*3 day streak*), and it holds until a whole day passes without any,
   so it still reads that first thing in the morning. Below three days, or after
@@ -617,7 +633,7 @@ wrong activity.
 - Long-press the display for the menu. Clockwise from the top: **End session**,
   **Sleep now**, **Screen**, **Appearance**, **Life support**, **WiFi status**,
   **WiFi password**, **Battery status**, **Storage**, **Device PIN**, **About**
-  and **Restart**. It opens on **Sleep now**, or on **Screen** while a session
+  and **Today**. It opens on **Sleep now**, or on **Screen** while a session
   is running. Keep holding after the menu opens and, after a moment, the ring
   empties and fills again from the top over three seconds; let
   go once it is full and the cube sleeps. A running session is ended and saved
@@ -626,8 +642,12 @@ wrong activity.
   sleep turned on in Settings. The two credentials
   show as soon as you turn to them. The menu closes after a minute
   without a touch, back to whatever it opened over, so a cube left with its
-  menu up on a shared desk does not keep it there. Restart closes a
-  running session properly before it restarts. **Appearance** sits beside brightness
+  menu up on a shared desk does not keep it there. **Today** reads the day
+  against your targets - *3h 10m of 5h 30m* and *2 of 3 targets met* - from
+  the counted sides only. Restarting is no longer on the cube: it is under
+  **Restart** on the **Device** page, which closes a running session properly
+  first, and the board's RESET key still does it where your case leaves the
+  key reachable. **Appearance** sits beside brightness
   because it answers the same question - how the glass should look in the room
   it is in - and a press toggles it, taking effect on that repaint. Its line
   prints a sun and **Light** or a moon and **Dark**, the marks this setting
@@ -645,9 +665,9 @@ wrong activity.
   time, including time spent paused or waiting, and returns to the clock.
   Long-press again, or tap **Close** at the foot of the middle, to close the
   menu.
-- **Sleep now**, **End session** and **Restart** each take two presses: the
-  first arms the entry and the line under it reads *Tap again to sleep*, *Tap
-  again to end* or *Tap again: restart*, the second acts,
+- **Sleep now** and **End session** each take two presses: the first arms
+  the entry and the line under it reads *Tap again to sleep* or *Tap again to
+  end*, the second acts,
   and the entry's own segment turns the pale red of the danger register while it
   is armed. Selecting another entry, or leaving the menu,
   disarms it. While a focus session is running the menu opens on **Screen**
@@ -770,7 +790,7 @@ as for anyone who finds starting hard every day.
 ### Offline mode, more networks, and automation
 
 - **Offline mode.** The Wi-Fi entry in the device menu is an action: two taps
-  switch the radio off (the first arms it, as Restart does, because this is the
+  switch the radio off (the first arms it, as End session does, because this is the
   entry people open to read the cube's address), and one tap brings it back.
   Timers and history are unaffected; the web app is unreachable while the
   radio is off, which is why the switch is on the cube. It applies whenever
@@ -879,7 +899,8 @@ as for anyone who finds starting hard every day.
   `{"valid":true,"todaySeconds":5400,"todayMinutes":90,"weekSeconds":18000,
   "weekMinutes":300,"weekStart":"monday","streakDays":4,"focusDaysLast7":5,
   "sides":[{"side":1,"name":"Writing","enabled":true,"todaySeconds":3600,
-  "weekSeconds":12000,"dailyTargetMinutes":120},…]}`. The figures are tracked
+  "weekSeconds":12000,"dailyTargetMinutes":120,"dailyTargetOn":true},…]}`.
+  `dailyTargetOn` is false for a side whose target is switched off on Sides. The figures are tracked
   work only, as on the glass: breaks, pauses and movement are not in them, an
   excluded timer is not counted and a trimmed one counts to its new end. A
   timer across midnight gives each day its own minutes, and the week starts on

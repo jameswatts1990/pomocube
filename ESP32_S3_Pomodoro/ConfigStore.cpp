@@ -349,7 +349,21 @@ static_assert(offsetof(DeviceConfig, lifeSupportShowSeconds) ==
               "schema 19 must only append, so a schema-18 blob is its prefix");
 static_assert(sizeof(DeviceConfigV18) > sizeof(DeviceConfigV16),
               "every stored layout must have its own size");
-static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV18),
+
+// Schema 19, frozen: schema 18 with the release block appended. Schema 20
+// appended the daily-target switches after it, so a schema-19 blob is the new
+// layout's prefix.
+struct DeviceConfigV19 {
+  DeviceConfigV18 v18;
+  Schema19Settings s19;
+};
+static_assert(offsetof(DeviceConfig, s19) == offsetof(DeviceConfigV19, s19) &&
+                  offsetof(DeviceConfig, dailyTargetOffMask) >=
+                      sizeof(DeviceConfigV19),
+              "schema 20 must only append, so a schema-19 blob is its prefix");
+static_assert(sizeof(DeviceConfigV19) > sizeof(DeviceConfigV18),
+              "every stored layout must have its own size");
+static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV19),
               "the current layout must stay distinguishable by size from the "
               "one before it, since that is how begin() tells them apart");
 
@@ -597,6 +611,11 @@ bool ConfigStore::begin() {
     memcpy(config_.manualLifeSupportName, old.manualLifeSupportName,
            sizeof(old.manualLifeSupportName));
     memcpy(config_.focusToken, old.focusToken, sizeof(old.focusToken));
+  }
+  else if (storedSize == sizeof(DeviceConfigV19)) {
+    // Schema 19 is the current layout's prefix (asserted above), so its bytes
+    // are read straight in; the daily-target switches are schema 20's.
+    preferences_.getBytes("config", &config_, sizeof(DeviceConfigV19));
   }
   else if (storedSize == sizeof(DeviceConfigV18)) {
     // Schema 18 is the current layout's prefix (asserted above), so its bytes
@@ -874,6 +893,12 @@ bool ConfigStore::migrate(DeviceConfig& config) {
         applyPowerSettings(config, legacyPowerPresetValues(preset));
       }
     }
+    if (next == 20) {
+      // Schema 20 lets a side go without a daily target. Every target arrives
+      // switched on, as every cube has counted until now; the minutes are not
+      // touched.
+      config.dailyTargetOffMask = 0;
+    }
     config.version = next;
   }
   Log.printf("[config] migrated schema %lu -> %lu\n",
@@ -1041,6 +1066,7 @@ void ConfigStore::validate(DeviceConfig& c) {
     c.switchWaitSeconds = 0;
   }
   c.gentleStartMask &= 0x0F;
+  c.dailyTargetOffMask &= 0x0FU;
   c.idleGuardMinutes = heldIdleGuardMinutes(c.idleGuardMinutes);
   if (c.hyperfocusMinutes != 0) c.hyperfocusMinutes = constrain(c.hyperfocusMinutes, 30, 480);
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {

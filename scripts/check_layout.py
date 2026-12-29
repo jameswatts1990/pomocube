@@ -142,6 +142,12 @@ SAMPLES = {
     "sleepHoldDigits": "3",
     # The menu's action hint, at its widest wording.
     "menuHint": "Tap twice to sleep",
+    # The Today entry's second line (todayMenuText() in CoreLogic.h), every
+    # wording it has; "Target not met yet" and "4 of 4 targets met" are the
+    # widest.
+    "todayMet": ["Target met", "Target not met yet", "No daily targets"]
+                + ["%d of %d targets met" % (m, n) for n in range(2, 5)
+                   for m in range(0, n + 1)],
     "status": "100%  Setup AP",
     "elapsed": "00:00",
     # The face view shows time PUT IN rather than time left, so unlike the
@@ -798,8 +804,11 @@ def main():
     widest_hex = max("0123456789ABCDEF",
                      key=lambda c: advance_width(c, ROLE_FONT["Text::Meta"]))
     mac = widest_hex * 12
+    # Today's value at its widest (core_logic_test.cpp asserts the wording):
+    # almost a day of work against four sides of a day's target each.
     menu_values = (["192.168.100.200", "255.255.255.255", SAMPLES["detail"],
-                    "100% full, oldest deleted", "100% full, from 30 May"]
+                    "100% full, oldest deleted", "100% full, from 30 May",
+                    "23h 59m of 95h 56m", "23h 59m today"]
                    + [cause + " " + mac
                       for cause in core_strings("disconnectCauseShort")]
                    + ["Retrying every 15m " + mac])

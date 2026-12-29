@@ -363,9 +363,14 @@ void drawMenuIcon(Arduino_GFX* d, uint8_t item, int16_t cx, int16_t cy,
       d->fillRect(cx - 1, cy - 5, 2, 2, colour);
       d->fillRect(cx - 1, cy - 1, 2, 6, colour);
       break;
-    case MENU_RESTART:  // Restart: a ring that comes back round, with a head on it.
-      d->fillArc(cx, cy, 8, 6, 340.0f, 270.0f, colour);
-      d->fillTriangle(cx - 2, cy - 12, cx - 2, cy - 3, cx + 5, cy - 8, colour);
+    case MENU_TODAY:  // Today: the standby rim in miniature - a thin ring,
+                      // its first quarter thickened, and the clock's centre.
+      // Fixed at a quarter, NOT the live day, for the reason the battery mark
+      // is fixed: the value row states the figure, and a mark that moved on its
+      // own would be a second, rounder statement of it.
+      d->fillArc(cx, cy, 8, 7, 0.0f, 360.0f, colour);
+      d->fillArc(cx, cy, 9, 5, 270.0f, 360.0f, colour);
+      d->fillCircle(cx, cy, 2, colour);
       break;
     default:
       break;
@@ -532,8 +537,12 @@ void AppController::enterState(DeviceState state) {
   // however long the session has been running - every timer finished since it
   // began would be missing from them. The scan costs no tracked time, because
   // updateSession() credits the whole of `delta` however long the pass took.
+  //
+  // The menu gathers them too, for its Today entry: opened over a running
+  // session it would otherwise quote the day as it stood when that session
+  // began.
   if (state == DeviceState::ClockStandby ||
-      state == DeviceState::TimerGlance) {
+      state == DeviceState::TimerGlance || state == DeviceState::DeviceMenu) {
     refreshStandbyStats();
   }
   // A screen that is waiting to be answered restarts the dim clock, which
@@ -576,6 +585,10 @@ void AppController::refreshStandbyStats() {
       history_->focusSummary(connectivity_->epochNow());
   const uint32_t scanUs = micros() - scanStartedUs;
   standbyStatsValid_ = summary.valid;
+  standbyTodaySeconds_ = summary.todaySeconds;
+  for (uint8_t i = 0; i < 4; ++i) {
+    standbySideSeconds_[i] = summary.sides.today[i];
+  }
   focusTodayText(summary.todaySeconds, standbyFocusText_,
                  sizeof(standbyFocusText_));
   focusStreakText(summary.streakDays, summary.weekDays, standbyStreakText_,
@@ -2162,7 +2175,7 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
     }
     // The record is written here, at the moment the target is met, and not
     // deferred until the owner answers the prompt. The prompt can stand for as
-    // long as they like - and a brown-out, a watchdog or the menu's Restart
+    // long as they like - and a brown-out, a watchdog or a restart from the browser
     // during it must not be able to destroy work that is already finished.
     finishSession(TimerOutcome::Completed);
     // Stamped from the loop's now, not from a fresh millis() inside
@@ -2815,9 +2828,9 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
           pressed < HIT_MENU_SEGMENT + MENU_ITEMS) {
         const uint8_t chosen = static_cast<uint8_t>(pressed - HIT_MENU_SEGMENT);
         // A tap on the segment already selected does nothing. The middle is
-        // the press, and letting the rim act as well would put End session,
-        // Regenerate PIN and Restart one stray touch from arming - on the ring
-        // those three sit next to their neighbours rather than behind a scroll.
+        // the press, and letting the rim act as well would put End session
+        // and the offline switch one stray touch from arming - on the ring
+        // they sit next to their neighbours rather than behind a scroll.
         if (chosen != menuItem_) {
           menuItem_ = chosen;
           // Selecting away disarms and clears the last result, exactly as
@@ -2944,8 +2957,18 @@ String AppController::menuDetail(uint8_t item) const {
       return String(config_->data().devicePin);
     case MENU_ABOUT:
       return String("v") + POMO_FIRMWARE_VERSION;
-    case MENU_RESTART:
-      return String("Restarts the cube");
+    case MENU_TODAY: {
+      // The standby rim in words, for the owner who cannot read an arc and for
+      // the Pomodoro sides, whose own ring is the Pomodoro's. A readout: there
+      // is nothing for a press to do. Without a set clock there is no today to
+      // count, as on the standby face.
+      if (!standbyStatsValid_) return String("Clock not set");
+      char value[TODAY_TEXT_SIZE] = {};
+      char hint[TODAY_TEXT_SIZE] = {};
+      todayMenuText(dayRingNow(), standbyTodaySeconds_, value, sizeof(value),
+                    hint, sizeof(hint));
+      return String(value);
+    }
     default:
       return String();
   }
@@ -2953,14 +2976,15 @@ String AppController::menuDetail(uint8_t item) const {
 
 void AppController::activateMenuItem(uint32_t now) {
   DeviceConfig& c = config_->data();
-  // Two entries change something the owner cannot undo from this screen:
-  // ending a session writes it to history, and Restart drops whatever is on the
-  // glass. Each used to act on the first press of the largest target on the
-  // screen. They now arm on the first press and act on the second, with
+  // One entry changes something the owner cannot undo from this screen:
+  // ending a session writes it to history. Restart was the second, and its
+  // segment is Today's now; restarting is the browser's (Device). Each used
+  // to act on the first press of the largest target on the screen. End session
+  // now arms on the first press and acts on the second, with
   // menuDetail() saying so in the line under the label and the segment itself
   // taking the danger fill; selecting another entry or leaving the menu disarms.
   //
-  // Regenerating the PIN was the third, and it is now the browser's: two
+  // Regenerating the PIN went the same way, to the browser: two
   // presses on a screen anyone holding the cube can open was never the right
   // confirmation for replacing two credentials and signing every browser out.
   // /security/regenerate asks for the word REGENERATE typed in full.
@@ -2977,8 +3001,8 @@ void AppController::activateMenuItem(uint32_t now) {
   const bool wifiGoingOff = menuItem_ == MENU_WIFI_STATUS && !c.offlineMode &&
                             !connectivity_->networkBackingOff();
   const bool needsConfirmation =
-      menuItem_ == MENU_END_SESSION || menuItem_ == MENU_RESTART ||
-      menuItem_ == MENU_SLEEP || wifiGoingOff;
+      menuItem_ == MENU_END_SESSION || menuItem_ == MENU_SLEEP ||
+      wifiGoingOff;
   if (needsConfirmation && menuArmedItem_ != menuItem_) {
     // Nothing to confirm if the action would refuse anyway; say that instead.
     if (menuItem_ == MENU_END_SESSION && !focusSessionActive_) {
@@ -3062,14 +3086,8 @@ void AppController::activateMenuItem(uint32_t now) {
     case MENU_SLEEP:
       sleepFromMenu(now);
       break;
-    // Battery, Storage, WiFi password, Device PIN and About are readouts. menuDetail() is already showing them, so a
+    // Battery, Storage, WiFi password, Device PIN, About and Today are readouts. menuDetail() is already showing them, so a
     // press has nothing left to do.
-    case MENU_RESTART:
-      // Closed properly rather than left to the checkpoint, which could only
-      // vouch for the last whole minute of the timer.
-      endFocusSession(now, false);
-      ESP.restart();
-      break;
     default:
       break;
   }
@@ -4423,12 +4441,61 @@ uint32_t AppController::offerWaitNowMs() const {
 // competing for the same one. They are omitted entirely until the clock has
 // been set, because "no focus yet today" from a cube that does not know what
 // day it is would be a claim rather than a reading.
+DayRing AppController::dayRingNow() const {
+  const DeviceConfig& c = config_->data();
+  uint16_t targets[4];
+  uint8_t counted = 0;
+  for (uint8_t i = 0; i < 4; ++i) {
+    targets[i] = c.activities[i].dailyTargetMinutes;
+    if (dailyTargetCounted(c.activities[i].enabled, c.dailyTargetOffMask,
+                           i + 1)) {
+      counted |= static_cast<uint8_t>(1U << i);
+    }
+  }
+  return dayRing(standbySideSeconds_, targets, counted);
+}
+
+// The standby rim, and what it is for. It used to be a 1 px hairline that
+// measured nothing, on the one face the owner reads from across the desk -
+// while the day's targets were set in the browser and shown nowhere on the
+// glass. Now the rim is the day: a turn is the sum of the counted targets,
+// each side owns a slot of it in proportion to its own target, in side order
+// from twelve, and fills its slot in its own colour as the day's work comes
+// in. A closed rim means every target was met.
+//
+// The side colour is a FILL here, never text, which is how DESIGN.md lets an
+// accent onto paper. The pale accents sit close to paper's luminance, so on the
+// light face the slots read by hue against the track rather than by contrast;
+// HARDWARE_TEST_PLAN has the bench check for it.
+//
+// No ring until the clock is set, for the reason the two figures wait: a day
+// counted from an unsynced clock is a claim, not a reading. No ring either
+// with nothing counted, where the hairline it replaced comes back.
+void AppController::drawDayRim() {
+  Arduino_GFX* d = hardware_->display();
+  const DayRing ring = standbyStatsValid_ ? dayRingNow() : DayRing{};
+  if (ring.counted == 0) {
+    // One hairline ring instead of the old pair of grey circles, echoing the
+    // 1 px card borders the site uses at rgba(20,25,22,.07).
+    d->drawCircle(T_CENTRE, T_CENTRE, 117, theme().hairline);
+    return;
+  }
+  d->fillArc(T_CENTRE, T_CENTRE, T_DAY_RIM_OUTER, T_DAY_RIM_INNER, 0, 360,
+             theme().groundCalm == T_INK ? T_TRACK_INK : T_TRACK);
+  const DeviceConfig& c = config_->data();
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (ring.filled[i] <= ring.start[i]) continue;
+    d->fillArc(T_CENTRE, T_CENTRE, T_DAY_RIM_OUTER, T_DAY_RIM_INNER,
+               ring.start[i] * 360.0f + T_ARC_ZERO_OFFSET_DEGREES,
+               ring.filled[i] * 360.0f + T_ARC_ZERO_OFFSET_DEGREES,
+               c.activities[i].colour);
+  }
+}
+
 void AppController::renderClock(bool dimmed) {
   clear(theme().groundCalm);
-  Arduino_GFX* d = hardware_->display();
-  // One hairline ring instead of the old pair of grey circles, echoing the
-  // 1 px card borders the site uses at rgba(20,25,22,.07).
-  d->drawCircle(T_CENTRE, T_CENTRE, 117, theme().hairline);
+  // The rim is the day: see drawDayRim().
+  drawDayRim();
   // Connection state as a mark whose SHAPE carries it (A1): a filled dot when
   // the cube is on the network, an open ring with a stroke through it when it
   // is not. Mint on paper measured 1.11:1, so the colour alone said nothing to
@@ -5823,7 +5890,7 @@ void AppController::renderMenu() {
   // nothing visible.
   const bool armedLarger =
       largerText() && !menuMessage_.length() && menuArmedItem_ == menuItem_ &&
-      (menuItem_ == MENU_END_SESSION || menuItem_ == MENU_RESTART ||
+      (menuItem_ == MENU_END_SESSION ||
        menuItem_ == MENU_SLEEP ||
        (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
         !connectivity_->networkBackingOff()));
@@ -5880,8 +5947,6 @@ void AppController::renderMenu() {
     const String shown = !armedLarger       ? detail
                          : menuItem_ == MENU_END_SESSION
                              ? String("Tap again to end")
-                         : menuItem_ == MENU_RESTART
-                             ? String("Tap again: restart")
                          : menuItem_ == MENU_SLEEP
                              ? String("Tap again to sleep")
                                             : String("Tap again: offline");
@@ -5901,6 +5966,21 @@ void AppController::renderMenu() {
     // does. Only then - the address is one row, and the row under it is free.
     // Given up under larger text, where it is 60 px too wide for the row; the
     // help page carries the same advice.
+    // Today's second line, how many of the counted targets are met, in the
+    // same muted row and given up under larger text for the same reason - and
+    // given up as well when the value took both rows, which only a day with
+    // tens of hours on both sides of "of" asks for.
+    if (menuItem_ == MENU_TODAY && !menuMessage_.length() &&
+        standbyStatsValid_ && !largerText() &&
+        advanceWidth(detail, Text::Meta) <= T_MENU_VALUE_BUDGET) {
+      char todayValue[TODAY_TEXT_SIZE] = {};
+      char todayHint[TODAY_TEXT_SIZE] = {};
+      todayMenuText(dayRingNow(), standbyTodaySeconds_, todayValue,
+                    sizeof(todayValue), todayHint, sizeof(todayHint));
+      const String todayMet = todayHint;
+      centredSecondary(todayMet, 138, Text::Meta, theme().muted,
+                       T_SAFE_R_MENU);
+    }
     if (wifiOnlineNow && !armedLarger) {
       // 167 px: the longer wordings ("Can't reach it?", "Not opening?") do
       // not fit the row, and this one has to.
@@ -5918,12 +5998,10 @@ void AppController::renderMenu() {
         (menuItem_ == MENU_END_SESSION && focusSessionActive_) ||
         menuItem_ == MENU_SCREEN || menuItem_ == MENU_APPEARANCE ||
         menuItem_ == MENU_LIFE_SUPPORT || menuItem_ == MENU_WIFI_STATUS ||
-        menuItem_ == MENU_SLEEP || menuItem_ == MENU_RESTART;
+        menuItem_ == MENU_SLEEP;
     if (action) {
       const String menuHint =
           menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
-          : menuItem_ == MENU_RESTART ? (armed ? "Tap again: restart"
-                                     : "Tap twice: restart")
           : menuItem_ == MENU_SLEEP ? (armed ? "Tap again to sleep"
                                    : "Tap twice to sleep")
           : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
@@ -6312,6 +6390,15 @@ void AppController::loop(uint32_t now) {
   updateHyperfocus(now);
   updateIdleGuard(now);
   applyRemoteCommand(now);
+  if (connectivity_->restartDue(now)) {
+    // Restart, asked for in the browser now that its menu segment is Today's.
+    // Closed properly rather than left to the checkpoint, which could only
+    // vouch for the last whole minute of the timer - exactly as the menu entry
+    // did.
+    Log.println("[control] restart from the browser");
+    endFocusSession(now, false);
+    ESP.restart();
+  }
   updateFocusSession(now);
   // After updateFocusSession(), so a held session that closes on its timeout
   // this pass lets a cube still lying on its glass sleep on the same pass.
