@@ -1390,9 +1390,12 @@ bitmaps.
   body weight, then the threshold and the day in muted extra-small type.
 - **The next mark is dimmed, not hidden**, as the glass dims it: a CSS filter
   on the same image (greyscale, darker, flatter), so it costs no second
-  drawing. Its name is muted. Later marks are dashed empty circles at 60% of
-  the place, carrying only their thresholds; what they look like is kept for
-  the day they are earned.
+  drawing. Its name is muted. Later marks are the same again at half opacity,
+  with their names and thresholds, so the next stands out from the climb beyond
+  it by strength alone, and its distance line is the only extra word.
+- **Thousands are grouped on the web** (*1,000 hours*), where there is room;
+  the glass's rows are measured for *1500* and stay bare
+  (`groupThousands()` in CoreLogic.h).
 - **The ring on Today is in the text colour.** It is the day's-target ring,
   because it is progress towards a target, but an accent there would read as a
   fifth side, and apricot is side 1's default. The art's own colour is the only

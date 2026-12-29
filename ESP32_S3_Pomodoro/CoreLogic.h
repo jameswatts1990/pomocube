@@ -7012,6 +7012,50 @@ inline uint32_t pomodorosToNextMark(uint32_t pomodoros) {
   return next >= POMODORO_MARK_COUNT ? 0u : POMODORO_MARK_COUNTS[next] - pomodoros;
 }
 
+// A count with its thousands grouped by commas - "1,000", "2,500" - for the
+// web, which has the width for them. The glass writes "1500" bare: its rows
+// cannot spare the comma, and a figure there is read at a glance, not compared.
+inline void groupThousands(uint64_t value, char* out, size_t size) {
+  if (!out || size == 0) return;
+  char digits[24];
+  snprintf(digits, sizeof(digits), "%llu", static_cast<unsigned long long>(value));
+  const size_t n = strlen(digits);
+  size_t o = 0;
+  for (size_t i = 0; i < n && o + 1 < size; ++i) {
+    if (i && (n - i) % 3 == 0) {
+      if (o + 2 >= size) break;
+      out[o++] = ',';
+    }
+    out[o++] = digits[i];
+  }
+  out[o] = '\0';
+}
+
+// The web's distance to the next mark: markDistanceText()'s rounding - whole
+// hours rounded up, minutes for the last hour - with the count grouped and the
+// Pomodoros given their noun. False once the ladder is complete.
+inline bool markDistanceWebText(bool hours, uint64_t workSeconds,
+                                uint32_t pomodoros, char* out, size_t size) {
+  if (!out || size == 0) return false;
+  out[0] = '\0';
+  char count[24];
+  if (hours) {
+    const uint64_t left = secondsToNextHourMark(workSeconds);
+    if (!left) return false;
+    const bool minutes = left < 3600u;
+    const uint64_t n = minutes ? (left + 59u) / 60u : (left + 3599u) / 3600u;
+    groupThousands(n, count, sizeof(count));
+    snprintf(out, size, "%s %s to go", count,
+             minutes ? (n == 1 ? "minute" : "minutes") : (n == 1 ? "hour" : "hours"));
+    return true;
+  }
+  const uint32_t left = pomodorosToNextMark(pomodoros);
+  if (!left) return false;
+  groupThousands(left, count, sizeof(count));
+  snprintf(out, size, "%s %s to go", count, left == 1 ? "Pomodoro" : "Pomodoros");
+  return true;
+}
+
 // How far a ladder has come from its last mark towards its next, in
 // thousandths: the dashboard's ring round the next mark. It measures the step
 // being climbed, not the whole ladder, so the ring is never a sliver on the way

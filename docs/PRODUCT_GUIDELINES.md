@@ -1396,10 +1396,14 @@ The Face View).
   ink card. An earned mark is drawn in colour with its threshold and the day it
   was crossed ("Date unknown" where the record had no clock). The next mark is
   the same drawing dimmed, with what is left - "136 hours to go", "13 Pomodoros
-  to go", the noun the glass has no room for. The marks after it are empty
-  places carrying only their thresholds: as on the glass, nothing past the next
-  mark is shown before it is earned. Each ladder's heading carries its total.
-  A partial total says so beneath the shelf.
+  to go", the noun the glass has no room for. The marks after it are shown too,
+  dimmed further, with their names and thresholds: the glass stops at the next
+  mark because it shows one at a time, and the shelf is where the whole climb is
+  seen. Each ladder's heading carries its total. A partial total says so
+  beneath the shelf.
+- **The web groups thousands** - "1,000 hours", "2,500 Pomodoros", "1,364
+  hours to go" - in the shelf, on Today and in the help page's answer. The glass
+  writes "1500" bare, because its rows cannot spare the width.
 - **Today carries the next mark on each ladder**, in the ring the day's targets
   use, filling across the step being climbed rather than the whole ladder
   (`markProgressPermille()`), so it is never a sliver on the way to 2,500 hours.

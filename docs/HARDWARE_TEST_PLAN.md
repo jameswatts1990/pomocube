@@ -1207,8 +1207,9 @@ depended on, and reload. Open `/marks.svg?v=` with the key from a page's
 source, signed out.
 
 *Expect.* On History, both ladders: earned marks in colour with their dates,
-the next dimmed with the distance left, later places empty with thresholds -
-the same marks and the same next mark the glass shows. On Today, the two next
+the next dimmed with the distance left, later marks fainter with their names
+and thresholds, counts from 1,000 written with a comma - the same marks and the
+same next mark the glass shows. On Today, the two next
 marks in rings, and the ring's share matching the distance. The sprite is
 fetched once, gzipped (about 45 KB on the wire), and served from the cache on
 every later load with no request to the cube; signed out it still loads. After

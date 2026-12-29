@@ -4613,5 +4613,27 @@ int main() {
     assert(markProgressPermille(false, 0, 2500) == 1000);
   }
 
+  // The web's grouped counts and distances.
+  {
+    char t[32];
+    groupThousands(0, t, sizeof(t));        assert(strcmp(t, "0") == 0);
+    groupThousands(999, t, sizeof(t));      assert(strcmp(t, "999") == 0);
+    groupThousands(1000, t, sizeof(t));     assert(strcmp(t, "1,000") == 0);
+    groupThousands(2500, t, sizeof(t));     assert(strcmp(t, "2,500") == 0);
+    groupThousands(1234567, t, sizeof(t));  assert(strcmp(t, "1,234,567") == 0);
+    groupThousands(1234567, t, 6);          assert(strcmp(t, "1,234") == 0);
+    assert(markDistanceWebText(true, 1000ull * 3600u - 1u, 0, t, sizeof(t)) &&
+           strcmp(t, "1 minute to go") == 0);
+    assert(markDistanceWebText(true, 0, 0, t, sizeof(t)) &&
+           strcmp(t, "10 hours to go") == 0);
+    assert(markDistanceWebText(true, 1000ull * 3600u, 0, t, sizeof(t)) &&
+           strcmp(t, "1,500 hours to go") == 0);
+    assert(markDistanceWebText(false, 0, 999, t, sizeof(t)) &&
+           strcmp(t, "1 Pomodoro to go") == 0);
+    assert(markDistanceWebText(false, 0, 1000, t, sizeof(t)) &&
+           strcmp(t, "1,500 Pomodoros to go") == 0);
+    assert(!markDistanceWebText(false, 0, 2500, t, sizeof(t)));
+  }
+
   return 0;
 }

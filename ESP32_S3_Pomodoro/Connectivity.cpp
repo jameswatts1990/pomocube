@@ -1954,17 +1954,17 @@ static const char STYLESHEET[] =
          // each ladder a heading with its total, then a grid of places that
          // wraps at any width - a ladder to a row on a desktop, three places
          // to a row on a phone. The next mark is the earned drawing dimmed, as
-         // the glass dims it, so it costs no second image; a later mark is an
-         // empty dashed place, shrunk inside its box so the names stay on one
-         // line across the row.
+         // the glass dims it, so it costs no second image; a later mark is the
+         // same again at half strength, so the next stands out from the climb
+         // beyond it without a word saying so.
          ".shelf-title{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-4);margin:var(--space-5) 0 0;font-size:var(--text-base)}"
          ".shelf-title b{color:var(--muted);font-variant-numeric:tabular-nums}"
          ".shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:var(--space-4) var(--space-2);margin:var(--space-3) 0 0;padding:0;list-style:none}"
          ".shelf li{display:grid;justify-items:center;align-content:start;min-width:0;text-align:center}"
-         ".shelf .mark-art,.shelf-later i{width:min(96px,100%);height:auto;aspect-ratio:1;margin-bottom:var(--space-2)}"
+         ".shelf .mark-art{width:min(96px,100%);height:auto;aspect-ratio:1;margin-bottom:var(--space-2)}"
          ".shelf b{font-size:var(--text-sm)}.shelf span{color:var(--muted);font-size:var(--text-xs)}"
          ".shelf-next b,.shelf-later b{color:var(--muted)}"
-         ".shelf-later i{display:block;box-sizing:border-box;border:2px dashed var(--muted);border-radius:50%;opacity:.45;transform:scale(.6)}"
+         ".shelf-later .mark-art{opacity:.5}"
          ".mark-next{filter:grayscale(1) brightness(.45) contrast(.7)}"
          // Today's next marks: the day's-target card and ring, with the ring in
          // the text colour - an accent would read as a fifth side - round the
@@ -2439,32 +2439,24 @@ String Connectivity::markImage(uint8_t spriteIndex, bool next, uint16_t px) {
   return html;
 }
 
-// What is left to the next mark, in words the web has room for: the glass's
-// own phrase for hours (markDistanceText), and the Pomodoros counted with their
-// noun, which the glass has to leave off. Empty once a ladder is complete.
+// What is left to the next mark, in words the web has room for
+// (markDistanceWebText): the count grouped, and the Pomodoros given the noun
+// the glass has to leave off. Empty once a ladder is complete.
 String Connectivity::markDistance(bool hours, const MarkTally& marks) const {
-  if (hours) {
-    char text[24];
-    if (!markDistanceText(true, marks.workSeconds, marks.pomodoros, false, text,
-                          sizeof(text))) {
-      return String();
-    }
-    return String(text);
+  char text[40];
+  if (!markDistanceWebText(hours, marks.workSeconds, marks.pomodoros, text,
+                           sizeof(text))) {
+    return String();
   }
-  const uint32_t left = pomodorosToNextMark(marks.pomodoros);
-  if (!left) return String();
-  String text;
-  text += left;
-  text += left == 1 ? " Pomodoro to go" : " Pomodoros to go";
-  return text;
+  return String(text);
 }
 
 // The shelf: both ladders in full, on an ink card because the art is lit on
 // dark (DESIGN.md 4b and "Marks"). Earned marks in colour with the day each was
-// crossed; the next mark dimmed, with what is left; the marks after it are
-// empty places with only their thresholds. The glass shows nothing past the
-// next mark, and neither does this: what a later mark looks like is kept for
-// the day it is earned.
+// crossed; the next mark dimmed, with what is left; the marks after it dimmed
+// further, with their names and thresholds, so the whole climb is in view. The
+// glass stops at the next mark because it shows one at a time; a shelf is for
+// seeing the ladder, and the owner chose to see all of it.
 String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) const {
   const MarkTally& m = summary.marks;
   String html;
@@ -2483,17 +2475,16 @@ String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) c
     html += "<h3 class='shelf-title'>";
     html += hours ? "Hours of tracked work" : "Completed Pomodoros";
     html += "<b>";
-    if (hours) {
-      html += static_cast<unsigned long>(m.workSeconds / 3600u);
-      html += " h";
-    } else {
-      html += m.pomodoros;
-    }
+    char total[24];
+    groupThousands(hours ? m.workSeconds / 3600u : m.pomodoros, total, sizeof(total));
+    html += total;
+    if (hours) html += " h";
     html += "</b></h3><ol class='shelf'>";
     for (uint8_t i = 0; i < count; ++i) {
       const uint32_t threshold = hours ? HOUR_MARK_HOURS[i] : POMODORO_MARK_COUNTS[i];
-      String at;
-      at += threshold;
+      char grouped[16];
+      groupThousands(threshold, grouped, sizeof(grouped));
+      String at = grouped;
       at += hours ? " hours" : " Pomodoros";
       const uint8_t sprite = static_cast<uint8_t>(hours ? i : HOUR_MARK_COUNT + i);
       const char* name = hours ? HOUR_MARK_NAMES[i] : POMODORO_MARK_NAMES[i];
@@ -2523,11 +2514,13 @@ String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) c
         html += markDistance(hours, m);
         html += "</span></li>";
       } else {
-        // Its threshold alone. The circle is labelled, so a reader who
-        // cannot see that it is empty hears what it is.
-        html += "<li class='shelf-later'><i role='img' aria-label='A later mark'></i><b>";
+        html += "<li class='shelf-later'>";
+        html += markImage(sprite, true, 96);
+        html += "<b>";
+        html += name;
+        html += "</b><span>";
         html += at;
-        html += "</b></li>";
+        html += "</span></li>";
       }
     }
     html += "</ol>";
@@ -7981,13 +7974,20 @@ void Connectivity::handleHelp() {
   for (uint8_t i = 0; i < HOUR_MARK_COUNT; ++i) {
     tail += HOUR_MARK_NAMES[i];
     tail += " at ";
-    tail += String(HOUR_MARK_HOURS[i]);
+    char hoursText[12];
+    groupThousands(HOUR_MARK_HOURS[i], hoursText, sizeof(hoursText));
+    tail += hoursText;
     tail += i + 1 < HOUR_MARK_COUNT ? ", " : " hours. ";
   }
   tail += "Completed Pomodoros build a cairn a stone at a time, from ";
   tail += String(POMODORO_MARK_COUNTS[0]);
   tail += " Pomodoros to ";
-  tail += String(POMODORO_MARK_COUNTS[POMODORO_MARK_COUNT - 1]);
+  {
+    char lastText[12];
+    groupThousands(POMODORO_MARK_COUNTS[POMODORO_MARK_COUNT - 1], lastText,
+                   sizeof(lastText));
+    tail += lastText;
+  }
   tail += ". When a Pomodoro or a timer earns one, the screen it finishes on "
           "says <b>New mark</b>, and the Marks views' dot lights until you have "
           "looked. Drag across the glass past the face to see them; <b>Today</b> shows "
