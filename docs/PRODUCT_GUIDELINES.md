@@ -76,6 +76,16 @@ different things.
 - The touch controller is sampled on both sides of the web server's turn as well
   as once a pass, and a swipe whose last reading was only half way along when
   the finger lifted is still recognised.
+- **A swipe follows the finger and the lift decides.** Past the slop on an armed
+  band, the picture moves with the finger (two pixels for each of its own): the
+  face in from the side, the clock down from the top, the end question up from
+  the bottom. A flick - lifted within 400 ms of its first movement - keeps the
+  half-a-fingertip rule above; a slower drag must cross a whole fingertip, which
+  is where the two views share the glass, and short of that it settles back. A
+  partial drag is a peek and changes nothing. The screen changes once, when the
+  slide lands; anything else that changes the screen first - a finish, a
+  reminder, the cube lifted - ends the slide where it stands. A unit without a
+  back buffer keeps the old mid-drag rule and cuts.
 
 ## Device State Machine
 
@@ -544,6 +554,11 @@ recorded that they were meant to agree.
   holds that page for 2.4 s from boot before the clock, so the reveal finishes
   and the mark stands for a second. A screen turned off mid-reveal fades out
   from wherever the rise had got to.
+- A frame that changes register - a paper screen to an ink one, or back - is
+  flushed under the ground dip: the backlight drops to about 72% lightness and
+  rises back over 180 ms (`groundDipDuty()`). It only lowers the light, is
+  skipped below brightness 64 and while any fade or reveal is running, and
+  never applies between two screens on the same ground.
 
 ## Timer Glance
 
@@ -903,6 +918,15 @@ a session is running the menu opens with the selection one entry past **End
 session**, because the press target sits in the middle of the glass, exactly
 where the running-timer screen has been teaching the owner that a tap is safe.
 
+**Sleep now** arms the same way, for a different reason: it is not
+irreversible, but asleep the cube is dark and off the network until someone
+taps the glass, and with nothing running the menu opens on it, so the press
+that follows the long press would otherwise put the cube to sleep. Its hint
+reads *Tap twice to sleep*, then *Tap again to sleep*. A first press that could
+only be refused - sleep off in Settings, a session open - says why at once
+rather than arming. Hold to sleep is unchanged: the hold and its three-second
+ring are already the confirmation.
+
 Opening the menu never changes the screen it was opened from, and closing it
 never presses anything inside it. Both follow from taps being delivered on the
 lift (see Touch): a hold produces only its long press. Before that change,
@@ -925,7 +949,7 @@ the hold does; it is the way out for anyone who cannot hold 700 ms within
 slop. The menu timeout is batch E's.
 
 An entry that acts says so in a muted line under its value - *Tap to change*,
-*Tap to sleep*, *Tap twice to end*, *Tap again to end* once armed - and a
+*Tap twice to sleep*, *Tap twice to end*, *Tap again to end* once armed - and a
 readout carries no such line. Nothing on the glass said the middle was a button.
 
 **WiFi status** is an action as well as the place the owner reads the cube's

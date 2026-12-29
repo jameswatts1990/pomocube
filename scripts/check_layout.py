@@ -126,10 +126,22 @@ SAMPLES = {
     # against the other would fail a line that fits on a screen that never
     # draws it. "Light" is the wider of the pair at 38 px against 34.
     "appearanceValue": "Light",
+    # The away prompt (1.1.0), in each size: awayWindowShortText() gives
+    # "N sec" from 30 to 59 and "N min" from 1 to 30. Every form is listed, so
+    # the widest digits are measured whichever they are. These had no stand-in
+    # before, and at 12 pt the old sentence ran off both sides of the glass.
+    "awayLine": ["Away over %d sec" % n for n in range(30, 60)]
+                + ["Away over %d min" % n for n in range(1, 31)],
+    "awayLineShort": ["Away %d sec" % n for n in range(30, 60)]
+                     + ["Away %d min" % n for n in range(1, 31)],
+    # The calibration face's side, read from CoreLogic.h below so a reworded
+    # side is measured as written - see core_strings().
+    "sideText": [],
+    "sideTextShort": [],
     # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
     "sleepHoldDigits": "3",
     # The menu's action hint, at its widest wording.
-    "menuHint": "Tap twice: restart",
+    "menuHint": "Tap twice to sleep",
     "status": "100%  Setup AP",
     "elapsed": "00:00",
     # The face view shows time PUT IN rather than time left, so unlike the
@@ -190,6 +202,33 @@ def load_font(path):
         r"\{\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\s*\}", block
     )
     return first, [tuple(int(v) for v in r) for r in rows]
+
+
+def core_strings(function):
+    """Every string literal returned by a constexpr helper in CoreLogic.h."""
+    core = open(SKETCH + "/CoreLogic.h", encoding="utf-8").read()
+    body = re.search(r"constexpr const char\* " + function + r"\(.*?\n\}",
+                     core, re.S)
+    if not body:
+        raise SystemExit("CoreLogic.h has no " + function)
+    return [t for t in QUOTED.findall(body.group(0)) if t]
+
+
+SAMPLES["sideText"] = core_strings("sideDescription")
+SAMPLES["sideTextShort"] = core_strings("sideDescriptionShort")
+
+
+def wraps_whole(text, font_file, budget):
+    """Mirror of AppController::wrapsWhole(): one row, or two broken at the last
+    space whose head fits, with the tail fitting too. Anything else is what
+    fitted() trims, and a trimmed address cannot be typed into a browser."""
+    if advance_width(text, font_file) <= budget:
+        return True
+    split = -1
+    for i, ch in enumerate(text):
+        if ch == " " and advance_width(text[:i], font_file) <= budget:
+            split = i
+    return split >= 0 and advance_width(text[split + 1:], font_file) <= budget
 
 
 FONTS = {}
@@ -453,6 +492,13 @@ def check(flat, larger):
                 if line < height:
                     fail("centredWrapped rows %d px apart overlap %d px of text"
                          % (line, height))
+                # Measuring the budget says nothing about the words in it: a
+                # value with no space to break at is cut short by fitted(), and
+                # the glass reads "192.168.10.1.." with nothing in the log.
+                for text in sample(args[0]) or []:
+                    if not wraps_whole(text, role_font[role], budget):
+                        fail("centredWrapped would cut %r: it does not go whole "
+                             "into two rows of %d px" % (text, budget))
                 boxes.append((y, line + height, "wrapped"))
                 continue
 
@@ -679,6 +725,11 @@ def main():
     source = open(SKETCH + "/AppController.cpp", encoding="utf-8").read()
     source = re.sub(r"\n\s*//[^\n]*", "", source)  # Drop comment lines.
     flat = re.sub(r"\s+", " ", source)
+    # The menu value row's geometry is named in Theme.h, for the rule below; the
+    # loop above needs the numbers to measure the two calls that use it.
+    for name in ("T_MENU_VALUE_BUDGET_LARGER", "T_MENU_VALUE_LINE_LARGER",
+                 "T_MENU_VALUE_BUDGET", "T_MENU_VALUE_LINE"):
+        flat = re.sub(r"\b" + name + r"\b", str(theme_value(name)), flat)
 
     problems, checked, skipped, kept = [], 0, 0, []
     for larger in (False, True):
@@ -731,12 +782,44 @@ def main():
                 "life-support name %r fits neither one title row (%d px) nor "
                 "two (%d px each)" % (name, one_row, two_row))
 
+    # ---------------------------------------------------------- menu value row
+    # The menu's value row holds whatever an entry reports, so its worst cases
+    # are runtime values the call cannot name: the station address, and offline
+    # the reason with the MAC. Neither has a space to break at. Under larger
+    # text renderMenu() draws a value the 12 pt pair cannot hold whole in the
+    # 9 pt face and the standard pair instead; this applies the same rule to
+    # every realistic value, and fails if the firmware stops applying it.
+    render_menu = dict(split_functions(flat)).get("renderMenu", "")
+    if "wrapsWhole(shown, Text::Meta, %d)" % theme_value(
+            "T_MENU_VALUE_BUDGET_LARGER") not in render_menu \
+            or "centredWrapped(shown, 120, Text::MetaStandard" not in render_menu:
+        problems.append("renderMenu no longer keeps the 9 pt face for a value "
+                        "the 12 pt one would cut")
+    widest_hex = max("0123456789ABCDEF",
+                     key=lambda c: advance_width(c, ROLE_FONT["Text::Meta"]))
+    mac = widest_hex * 12
+    menu_values = (["192.168.100.200", "255.255.255.255", SAMPLES["detail"],
+                    "100% full, oldest deleted", "100% full, from 30 May"]
+                   + [cause + " " + mac
+                      for cause in core_strings("disconnectCauseShort")]
+                   + ["Retrying every 15m " + mac])
+    standard = (ROLE_FONT["Text::Meta"], theme_value("T_MENU_VALUE_BUDGET"))
+    larger_pair = (LARGER_ROLE_FONT["Text::Meta"],
+                   theme_value("T_MENU_VALUE_BUDGET_LARGER"))
+    for value in menu_values:
+        checked += 2
+        if not wraps_whole(value, *standard):
+            problems.append("menu value %r is cut at 9 pt in %d px" %
+                            ((value,) + standard[1:]))
+        elif not wraps_whole(value, *larger_pair):
+            kept.append("renderMenu: %r in the 9 pt face" % value)
+
     for larger in (False, True):
         problems += pill_overlaps(flat, larger)
     print("checked %d drawn elements in both text sizes (%d dynamic calls skipped)"
           % (checked, skipped))
     for note in kept:
-        print("  larger text keeps the 9 pt label:", note)
+        print("  larger text keeps the 9 pt face:", note)
     for problem in problems:
         print("  FAIL:", problem)
     if problems:

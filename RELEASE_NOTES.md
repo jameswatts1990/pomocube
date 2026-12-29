@@ -2,8 +2,56 @@
 
 ## Unreleased
 
+Not yet given a version number. It passes the host tests and the script checks.
+It has not been compiled here or run on a board.
+
+- **The boot fade now actually plays.** The 1.4 s fade-in from 1.1.0 timed
+  itself from a moment later in the loop pass than the clock it was compared
+  against, so it counted as finished on its first pass. The glass came up at
+  full brightness on every start and every wake from deep sleep. The ground
+  dip had the same fault, so it never showed either. Both now time from the
+  flush (`elapsedSince()` in `CoreLogic.h`, with a host test).
+- **Sleep now takes two presses.** The menu opens on it when nothing is
+  running, so a stray press after the long press put the cube to sleep. Like
+  **End session** and **Restart**, the first press arms it (*Tap twice to
+  sleep*, then *Tap again to sleep*), and a press that would be refused says
+  why at once. Hold to sleep is unchanged.
+- **Setup step 5 and Sides: the calibration buttons are spaced again.**
+  **Recalibrate** and **Continue** were touching on the last setup step. On
+  Sides, the Capture button and *Start again* each sat in a box inside the
+  calibration card.
+
+## 1.1.0
+
+Glass down to sleep, swipes that follow the finger, a boot and wake that come
+up out of the dark, and a pass over **Larger text** that leaves nothing cut,
+clipped or crowded on the glass. It passes the host tests and the script
+checks, and compiles with the pinned core. It has not been run on a board:
+`docs/HARDWARE_TEST_PLAN.md` 2.7b, 4.1a, 4.3c2, 4.5b, 4.5c and 4.5d are the
+steps for it.
+
+Settings stay on schema 19 and history on record version 5, so the upgrade
+moves nothing.
+
 ### On the glass
 
+- **Glass down to sleep.** With no session open, resting the cube on its glass
+  for three seconds puts it to sleep by the same path as **Sleep now**. With a
+  session open it never sleeps: the glass only goes dark over the paused timer,
+  and lifting the cube wakes it. `/help` draws it.
+- **Swipes slide rather than cut.** Past the slop the picture follows the
+  finger: the face in from the side, the clock down from the top, the end
+  question up from the bottom. A flick still needs half a fingertip, a slow
+  drag a whole one, and a drag short of that settles back - a free peek. Over
+  a timer only the inside of the ring moves. The menu deals its ring in
+  clockwise from twelve over 180 ms.
+- **A change of ground dips the light.** A frame that swaps a paper screen for
+  an ink one, or back, arrives under a short dip of the backlight rather than
+  a hard cut.
+- **The boot page fades in.** The brand mark is drawn with the backlight off
+  and rises over 1.4 s; a set-up cube holds the page for 2.4 s rather than
+  1.8 s so the mark is seen lit. The backlight now steps in 12 bits, so the
+  dark end of the fade has no visible steps.
 - **Waking from deep sleep no longer lights a black screen first.** A tap on
   a sleeping cube restarts it, and the glass used to come up straight after
   the panel was reset, over plain black, for as long as the rest of the start
@@ -13,6 +61,41 @@
   `docs/HARDWARE_TEST_PLAN.md` 4.1a is the check. The serial log now times
   each wake (`[panel] ... init done`, `first face sent`, `backlight may
   rise`) so a tint that survives can be traced to the wake that showed it.
+- **The away line gives figures.** *Away over five minutes* is now *Away over
+  5 min*. The written-out wording ran past the row at some windows even at the
+  standard size (*seven minutes* needed 201 px of 190).
+- **Larger text** no longer runs anything off the glass or cuts a value short:
+  - the away line reads *Away 5 min*, and calibration names a side briefly -
+    *above the glass* for *the wall above the glass*;
+  - the menu's value row keeps the smaller face for a value that would not go
+    whole at 12 pt, so an address such as 192.168.100.200, the MAC address and
+    the battery estimate are never cut to *..*;
+  - rows that met at 12 pt are moved apart: standby's battery and network
+    notices and *Charge to start*, the questions on **Ready to start?** and
+    **End this session?**, the setup address, the network under *None known*,
+    and *Ends session* on hold to sleep;
+  - the running and ten-second faces set the activity name in the body face,
+    fitted to its row.
+- At the standard size *will be saved* on **End this session?** moves two rows
+  down, clear of the question.
+
+### In the web app
+
+- Buttons ease their hover lift and sink while pressed, a live panel that
+  loses the cube fades rather than snapping grey, a status sentence after
+  saving drops in, and a corrected history card is tinted once. All of it is
+  off under reduced motion.
+
+### For developers
+
+- `tests/glass_render_test.py` compiles the unchanged `AppController.cpp` on
+  the host against stand-ins for the board, draws every screen in both text
+  sizes, and fails on a `[ui]` clipping warning, ink past the glass, two lines
+  touching, text on a pill it does not label, or a value cut with *..*. CI and
+  `scripts/verify_all` run it.
+- `scripts/check_layout.py` samples the lines built at runtime (the away line
+  at every window, each side's wording) and fails a menu value the row would
+  cut.
 
 ## 1.0.1
 

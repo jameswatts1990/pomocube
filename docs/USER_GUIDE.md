@@ -523,8 +523,13 @@ wrong activity.
   session from here just as it would from the clock. A session the cube closes
   by itself - after the inactivity timeout or on a flat battery - goes straight
   to the clock.
+- Every swipe follows your finger. Drag slowly and the clock, the end question
+  or the face moves with you; let go before it is halfway and it slides back, so
+  a slow drag is a way to peek without changing anything. A quick flick goes
+  all the way.
 - Drag across the middle, or double tap, on a running timer or on standby to
-  turn to the face view and back. On those screens a single tap waits a quarter
+  turn to the face view and back. On a timer the ring and the activity's name
+  stay still while the face slides in inside the ring. On those screens a single tap waits a quarter
   of a second after you lift, in case a second one follows. No gesture is a wake
   gesture: the first press after the cube wakes is consumed as the wake.
 - Picking up the cube pauses tracking, and the paused screen keeps the timer in
@@ -631,8 +636,9 @@ wrong activity.
   time, including time spent paused or waiting, and returns to the clock.
   Long-press again, or tap **Close** at the foot of the middle, to close the
   menu.
-- **End session** and **Restart** each take two presses: the first arms the
-  entry and its readout line reads "Press again to confirm", the second acts,
+- **Sleep now**, **End session** and **Restart** each take two presses: the
+  first arms the entry and the line under it reads *Tap again to sleep*, *Tap
+  again to end* or *Tap again: restart*, the second acts,
   and the entry's own segment turns the pale red of the danger register while it
   is armed. Selecting another entry, or leaving the menu,
   disarms it. While a focus session is running the menu opens on **Screen**

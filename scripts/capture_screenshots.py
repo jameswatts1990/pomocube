@@ -160,9 +160,12 @@ def capture_installer(browser, written):
                   " (%s); the capture shows the page without it" % error.__class__.__name__,
                   file=sys.stderr)
         page.wait_for_timeout(300)
-        # The hero and the Install card: the three steps and the button.
+        # The hero, the choice between a new cube and an update, and the
+        # Install card down to its button. The figures below it are the
+        # page's own business; the README only has to show where to start.
         bottom = page.evaluate(
-            "document.querySelector('section.card').getBoundingClientRect().bottom + scrollY + 10")
+            "document.querySelector('esp-web-install-button').closest('li')"
+            ".getBoundingClientRect().bottom + scrollY + 10")
         path = OUT / "installer.png"
         page.screenshot(path=str(path), full_page=True,
                         clip={"x": 0, "y": 0, "width": INSTALLER["width"], "height": bottom})
