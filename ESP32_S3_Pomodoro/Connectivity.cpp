@@ -2012,21 +2012,70 @@ static const char STYLESHEET[] =
          // same reason: the accent is a light value, so it needs a dark ground.
          ".chart-card{overflow:hidden;padding:var(--card-pad);border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
          ".chart-card .eyebrow{color:#aeb6af;margin-bottom:var(--space-1)}"
-         // The marks' shelf, an ink card for the art's sake (DESIGN.md "Marks"):
-         // each ladder a heading with its total, then a grid of places that
-         // wraps at any width - a ladder to a row on a desktop, three places
-         // to a row on a phone. The next mark is the earned drawing dimmed, as
-         // the glass dims it, so it costs no second image; a later mark is the
-         // same again at half strength, so the next stands out from the climb
-         // beyond it without a word saying so.
+         // The marks' shelf, an ink card for the art's sake (DESIGN.md "Marks"),
+         // with a faint light from the upper right - the art's own light, so the
+         // card reads as a case the marks are lit in rather than a flat panel.
+         // Closed, the summary is the card's introduction with the latest mark
+         // on each ladder beside it, each on a disc ringed the way Today rings
+         // progress; open, each ladder is a heading with its total, then a grid
+         // of places that wraps at any width - a ladder to a row on a desktop,
+         // three places to a row on a phone. The next mark is the earned drawing
+         // dimmed, as the glass dims it, so it costs no second image, and it
+         // wears Today's ring filling towards it; a later mark is the same again
+         // at half strength, so the next stands out from the climb beyond it
+         // without a word saying so.
+         ".marks-card{background:radial-gradient(90% 140% at 100% 0,rgba(255,255,255,.07),transparent 60%),var(--ink-ground);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),var(--shadow)}"
+         ".marks-case>summary{display:grid;gap:var(--space-5);cursor:pointer;list-style:none}"
+         ".marks-case>summary::-webkit-details-marker{display:none}"
+         ".marks-case>summary:focus-visible{outline:2px solid #fff;outline-offset:var(--space-2);border-radius:var(--radius)}"
+         "@media(min-width:900px){.marks-case>summary{grid-template-columns:minmax(0,1fr) auto;align-items:center}}"
+         ".marks-latest{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4) var(--space-5)}"
+         ".medal{display:flex;align-items:center;gap:var(--space-3);min-width:0}"
+         // Two stacked discs rather than a masked ring, as .rhythm-dial, so a
+         // browser without mask-image still draws a ring rather than a blot.
+         ".medal-disc,.shelf-art{position:relative;isolation:isolate;display:grid;place-items:center;border-radius:50%}"
+         ".medal-disc{flex:none;width:72px;height:72px;transition:transform .4s cubic-bezier(.2,.8,.2,1),box-shadow .4s}"
+         ".medal-disc:before,.medal-disc:after,.shelf-next .shelf-art:before,.shelf-next .shelf-art:after{content:'';position:absolute;z-index:-1;border-radius:50%}"
+         ".medal-disc:before,.shelf-next .shelf-art:before{inset:0;background:rgba(255,255,255,.12);background:conic-gradient(rgba(255,255,255,.85) 0 calc(var(--fill,0) * 1deg),rgba(255,255,255,.12) 0)}"
+         ".medal-disc:after{inset:3px;background:radial-gradient(circle at 35% 30%,#2b332d,var(--ink-ground) 72%)}"
+         ".shelf-next .shelf-art:after{inset:2px;background:var(--ink-ground)}"
+         ".medal:not(.medal-next) .medal-disc{box-shadow:0 0 32px -8px rgba(255,255,255,.4)}"
+         ".medal-disc .mark-art{width:56px;height:56px}"
+         ".medal-text{display:grid;min-width:0}"
+         ".medal-text small,.medal-text span{color:var(--muted);font-size:var(--text-xs);font-weight:700}"
+         ".marks-toggle{display:grid;place-items:center;flex:none;width:40px;height:40px;margin-left:auto;border:1px solid rgba(255,255,255,.18);border-radius:50%;transition:background-color .2s,border-color .2s,transform .4s cubic-bezier(.2,.8,.2,1)}"
+         ".marks-toggle:after{content:'';width:8px;height:8px;border-right:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-2px) rotate(45deg)}"
+         ".marks-case[open] .marks-toggle{transform:rotate(180deg)}"
+         ".marks-case>summary:hover .marks-toggle{background-color:rgba(255,255,255,.08);border-color:rgba(255,255,255,.36)}"
+         ".marks-case>summary:hover .medal-disc{transform:translateY(-2px) scale(1.05)}"
+         ".marks-case>summary:hover .medal:not(.medal-next) .medal-disc{box-shadow:0 0 40px -6px rgba(255,255,255,.5)}"
+         ".marks-body{margin-top:var(--space-2)}"
          ".shelf-title{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-4);margin:var(--space-5) 0 0;font-size:var(--text-base)}"
          ".shelf-title b{color:var(--muted);font-variant-numeric:tabular-nums}"
-         ".shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:var(--space-4) var(--space-2);margin:var(--space-3) 0 0;padding:0;list-style:none}"
-         ".shelf li{display:grid;justify-items:center;align-content:start;min-width:0;text-align:center}"
-         ".shelf .mark-art{width:min(96px,100%);height:auto;aspect-ratio:1;margin-bottom:var(--space-2)}"
+         ".shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:var(--space-2);margin:var(--space-3) 0 0;padding:0;list-style:none}"
+         // Each place lifts under the pointer into a pool of light, the art
+         // drawing forward inside it; an earned mark catches a glint across it,
+         // blended so it lights the mineral and leaves the ink ground alone.
+         ".shelf li{position:relative;isolation:isolate;display:grid;justify-items:center;align-content:start;min-width:0;padding:var(--space-3) var(--space-1);border-radius:var(--radius);text-align:center;transition:transform .4s cubic-bezier(.2,.8,.2,1)}"
+         ".shelf li:before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:radial-gradient(60% 50% at 50% 35%,rgba(255,255,255,.1),transparent 70%);opacity:0;transition:opacity .3s}"
+         ".shelf li:hover{transform:translateY(-4px)}.shelf li:hover:before{opacity:1}"
+         ".shelf-art{width:min(96px,100%);aspect-ratio:1;margin-bottom:var(--space-2)}"
+         ".shelf .mark-art{display:block;width:100%;height:auto;aspect-ratio:1;transition:transform .5s cubic-bezier(.2,.8,.2,1),filter .4s,opacity .3s}"
+         ".shelf li:hover .mark-art{transform:scale(1.08)}"
+         ".shelf-earned .mark-art{filter:drop-shadow(0 6px 12px rgba(0,0,0,.45))}"
+         ".shelf-earned:hover .mark-art{filter:drop-shadow(0 0 16px rgba(255,255,255,.25))}"
+         ".shelf-earned .shelf-art:after{content:'';position:absolute;inset:0;border-radius:50%;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.7) 50%,transparent 60%) 150% 0/250% 100% no-repeat;mix-blend-mode:overlay;opacity:0;pointer-events:none}"
+         ".shelf-earned:hover .shelf-art:after{animation:glint .9s ease-out}"
+         "@keyframes glint{from{opacity:1;background-position:150% 0}to{opacity:1;background-position:-50% 0}}"
+         ".shelf-next .mark-art{width:84%}"
          ".shelf b{font-size:var(--text-sm)}.shelf span{color:var(--muted);font-size:var(--text-xs)}"
          ".shelf-next b,.shelf-later b{color:var(--muted)}"
-         ".shelf-later .mark-art{opacity:.5}"
+         ".shelf-later .mark-art{opacity:.5}.shelf-later:hover .mark-art{opacity:.8}"
+         // Opening lays the places out left to right, each a beat after the last.
+         "@keyframes placed{from{opacity:0;transform:translateY(8px)}}"
+         ".marks-case[open] .shelf li{animation:placed .5s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i,0) * 40ms)}"
+         ".marks-case[open] .shelf-title{animation:placed .4s ease-out backwards}"
+         "@media(prefers-reduced-motion:reduce){.marks-case *{animation:none!important;transition:none!important}.shelf li:hover,.shelf li:hover .mark-art,.marks-case>summary:hover .medal-disc{transform:none}}"
          ".mark-next{filter:grayscale(1) brightness(.45) contrast(.7)}"
          // Today's next marks: the day's-target card and ring, with the ring in
          // the text colour - an accent would read as a fifth side - round the
@@ -2035,7 +2084,7 @@ static const char STYLESHEET[] =
          ".mark-dial .mark-art{position:relative;z-index:1;width:64px;height:64px;border-radius:50%;background:var(--ink-ground)}"
          "@media(min-width:720px){.rhythm.marks-next{grid-template-columns:repeat(2,minmax(0,1fr))}}"
          ".chart-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}"
-         ".chart-head h2{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}"
+         ".chart-head h2,.marks-intro h2{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}"
          ".chart-sub{margin:var(--space-2) 0 0;color:#aeb6af;font-size:var(--text-xs);max-width:34rem}"
          ".chart-svg{display:block;width:100%;height:auto;margin-top:var(--space-5)}"
          // A 720-unit drawing scaled into a 290-px phone shrinks its axis type to
@@ -2579,16 +2628,61 @@ String Connectivity::markDistance(bool hours, const MarkTally& marks) const {
 // further, with their names and thresholds, so the whole climb is in view. The
 // glass stops at the next mark because it shows one at a time; a shelf is for
 // seeing the ladder, and the owner chose to see all of it.
-String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) const {
+//
+// It is a <details>, closed unless asked for (?marks=open, which Today's and
+// Help's links carry), because the shelf is taller than every chart above it
+// and most visits to History are for the charts. Closed, the summary still
+// answers the question a glance asks - where each ladder stands - with the
+// latest mark on each, or the next where none is earned yet. No script: the
+// browser opens and closes it.
+String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary,
+                                    bool open) const {
   const MarkTally& m = summary.marks;
   String html;
-  html.reserve(6144);
-  html += "<section class='chart-card marks-card' id='marks'><div class='chart-head'><div>"
+  html.reserve(7168);
+  html += "<section class='chart-card marks-card' id='marks'><details class='marks-case'";
+  if (open) html += " open";
+  html += "><summary><div class='marks-intro'>"
           "<p class='eyebrow'>What the hours have built</p><h2>Marks</h2>"
           "<p class='chart-sub'>Tracked work earns a crystal at each milestone, and "
           "completed Pomodoros build a cairn a stone at a time. They are read from "
           "your history, so a timer you exclude is taken out of them too.</p>"
-          "</div></div>";
+          "</div><div class='marks-latest'>";
+  // Where each ladder stands. An earned mark wears a solid ring - the target
+  // met, DESIGN.md 6 - and a ladder with nothing earned shows its first mark
+  // dimmed inside a ring filling towards it, as Today does.
+  for (uint8_t ladder = 0; ladder < 2; ++ladder) {
+    const bool hours = ladder == 0;
+    const uint8_t earned =
+        hours ? hourMarksEarned(m.workSeconds) : pomodoroMarksEarned(m.pomodoros);
+    const bool any = earned > 0;
+    const uint8_t index = any ? static_cast<uint8_t>(earned - 1) : 0;
+    const uint16_t fill =
+        any ? 360u : markProgressPermille(hours, m.workSeconds, m.pomodoros) * 360u / 1000u;
+    html += "<div class='medal";
+    if (!any) html += " medal-next";
+    html += "' style='--fill:";
+    html += fill;
+    html += "'><span class='medal-disc'>";
+    html += markImage(static_cast<uint8_t>(hours ? index : HOUR_MARK_COUNT + index),
+                      !any, 56);
+    html += "</span><span class='medal-text'><small>";
+    html += hours ? (any ? "Latest crystal" : "First crystal")
+                  : (any ? "Latest cairn" : "First cairn");
+    html += "</small><b>";
+    html += hours ? HOUR_MARK_NAMES[index] : POMODORO_MARK_NAMES[index];
+    html += "</b><span>";
+    if (any) {
+      const int64_t when = hours ? m.hourAt[index] : m.pomodoroAt[index];
+      html += when > 0 ? dateTextAt(static_cast<time_t>(when), DateStyle::Long)
+                       : String("Date unknown");
+    } else {
+      html += markDistance(hours, m);
+    }
+    html += "</span></span></div>";
+  }
+  html += "<span class='marks-toggle' aria-hidden='true'></span></div></summary>"
+          "<div class='marks-body'>";
   for (uint8_t ladder = 0; ladder < 2; ++ladder) {
     const bool hours = ladder == 0;
     const uint8_t count = hours ? HOUR_MARK_COUNT : POMODORO_MARK_COUNT;
@@ -2610,40 +2704,39 @@ String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) c
       at += hours ? " hours" : " Pomodoros";
       const uint8_t sprite = static_cast<uint8_t>(hours ? i : HOUR_MARK_COUNT + i);
       const char* name = hours ? HOUR_MARK_NAMES[i] : POMODORO_MARK_NAMES[i];
+      // --i staggers the places in as the case opens, left to right.
+      html += "<li style='--i:";
+      html += i;
+      if (i == earned) {
+        html += ";--fill:";
+        html += markProgressPermille(hours, m.workSeconds, m.pomodoros) * 360u / 1000u;
+      }
+      html += "'";
+      if (i == earned) html += " class='shelf-next'";
+      else if (i > earned) html += " class='shelf-later'";
+      else html += " class='shelf-earned'";
+      html += "><span class='shelf-art'>";
+      html += markImage(sprite, i >= earned, 96);
+      html += "</span><b>";
+      html += name;
+      html += "</b><span>";
+      html += at;
+      html += "</span>";
       if (i < earned) {
         const int64_t when = hours ? m.hourAt[i] : m.pomodoroAt[i];
-        html += "<li>";
-        html += markImage(sprite, false, 96);
-        html += "<b>";
-        html += name;
-        html += "</b><span>";
-        html += at;
-        html += "</span><span>";
+        html += "<span>";
         // An undated mark was crossed before the clock was ever set, or in
         // history trimmed before totals were carried: earned, with no day to
         // name rather than an invented one - the glass's wording.
         html += when > 0 ? dateTextAt(static_cast<time_t>(when), DateStyle::Long)
                          : String("Date unknown");
-        html += "</span></li>";
+        html += "</span>";
       } else if (i == earned) {
-        html += "<li class='shelf-next'>";
-        html += markImage(sprite, true, 96);
-        html += "<b>";
-        html += name;
-        html += "</b><span>";
-        html += at;
-        html += "</span><span>";
+        html += "<span>";
         html += markDistance(hours, m);
-        html += "</span></li>";
-      } else {
-        html += "<li class='shelf-later'>";
-        html += markImage(sprite, true, 96);
-        html += "<b>";
-        html += name;
-        html += "</b><span>";
-        html += at;
-        html += "</span></li>";
+        html += "</span>";
       }
+      html += "</li>";
     }
     html += "</ol>";
   }
@@ -2652,7 +2745,7 @@ String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) c
             "began carrying totals forward, so these count from the oldest record "
             "it still holds.</p>";
   }
-  html += "</section>";
+  html += "</div></details></section>";
   return html;
 }
 
@@ -2697,7 +2790,7 @@ String Connectivity::marksNextHtml(const HistoryStore::FocusSummary& summary) co
     }
     html += "</span></article>";
   }
-  html += "</div><p class='muted'><a href='/history#marks'>All your marks &rarr;</a></p>";
+  html += "</div><p class='muted'><a href='/history?marks=open#marks'>All your marks &rarr;</a></p>";
   return html;
 }
 
@@ -6854,7 +6947,7 @@ void Connectivity::handleHistory() {
   {
     const HistoryStore::FocusSummary marks =
         history_->focusSummary(now, timeLocale().weekStart);
-    body += marksShelfHtml(marks);
+    body += marksShelfHtml(marks, server_.arg("marks") == "open");
   }
 
   // A16: the week on paper, for a supervisor or a timesheet.
@@ -9196,7 +9289,7 @@ void Connectivity::handleHelp() {
   tail += ". When a Pomodoro or a timer earns one, the screen it finishes on "
           "says <b>New mark</b>, and the Marks views' dot lights until you have "
           "looked. Drag across the glass past the face to see them; <b>Today</b> shows "
-          "the next of each, and <a href='/history#marks'>History</a> the whole "
+          "the next of each, and <a href='/history?marks=open#marks'>History</a> the whole "
           "shelf. They count what "
           "your totals count, so a timer you exclude from History is taken out "
           "of them too.";

@@ -1522,6 +1522,19 @@ bitmaps.
   because it is progress towards a target, but an accent there would read as a
   fifth side, and apricot is side 1's default. The art's own colour is the only
   colour in it.
+- **A case that opens.** The shelf is a fold, closed by default. Its summary
+  is the card's introduction with the latest mark on each ladder to its right,
+  on a 72 px disc: a solid ring in white for a mark earned (the target met,
+  §6), or a ring filling towards the first mark where none is earned yet, with
+  its name and the date or distance beside it. A round chevron button closes
+  the row. Opened, the places are laid in left to right, a beat apart. The
+  next mark on the shelf wears the same filling ring.
+- **Light, not colour, for the finish.** The card carries a faint light from
+  the upper right, the art's own light, and a hairline at its top edge. Under
+  the pointer a place lifts into a pool of light and its art draws forward; an
+  earned mark catches a glint, blended in overlay so it lights the mineral and
+  leaves the ink alone; a later mark brightens a little. No accent colour is
+  used, so nothing reads as a fifth side. All of it stops under reduced motion.
 - **No congratulation.** A new mark appears on the shelf in colour with its
   date, and that is all.
 
