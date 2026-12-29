@@ -890,8 +890,7 @@ class AppController {
   // through its own pulse.
   void renderLifeSupport(uint32_t now);
   void renderIdleGuard();
-  void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy,
-                           uint16_t colour);
+  void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy);
   void renderMenu();
   void renderSleepHold(uint32_t now);
   void renderSleeping();

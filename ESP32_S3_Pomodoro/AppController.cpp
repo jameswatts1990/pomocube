@@ -14,6 +14,7 @@
 #include "FontNunitoBold12pt.h"
 #include "FontNunitoBold18pt.h"
 #include "FontNunitoBold24pt.h"
+#include "LifeArt.h"
 #include "MarkArt.h"
 #include <math.h>
 
@@ -140,54 +141,8 @@ String durationText(uint32_t seconds) {
 }
 
 // ---------------------------------------------------------------------------
-// The life-support icons
+// Thick lines
 // ---------------------------------------------------------------------------
-// Drawn from primitives rather than set as glyphs, for the same reason the menu
-// chevron is: the generated faces carry text, and a character borrowed from one
-// to stand for an eye or a drop reads as punctuation at this size. Each is built to fit
-// a 56 px box centred on the point it is given, which is what lets the notice
-// place all four at one coordinate and lets the shapes be judged against each
-// other rather than against their own bounding boxes.
-//
-// One colour each, and it is always paper: the ground under them is the thing
-// that moves (see lifePulseTone), so an icon that took the reminder's colour
-// would vanish at the top of every pulse.
-//
-// tone is the colour actually under the icon this frame, not the ground's
-// role: the drop's highlight and the eye's pupil are holes, the pulse showing
-// through, so they have to be painted in what is on screen rather than T_INK.
-void drawDropIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour,
-                  uint16_t tone) {
-  // A circle with a point pulled out of the top, the point's sides running
-  // along the circle's tangents (apex 34 px above the centre of a 17 px
-  // circle meets it 60 degrees round, 15 px out and 8 up) so there is no
-  // shoulder at the join - the old drop's base sat across the circle and left
-  // one. The highlight is a short curved cut low on the left, the way light
-  // sits in a drop, with round ends so it reads as a gleam and not a notch.
-  d->fillTriangle(cx, cy - 27, cx - 15, cy - 1, cx + 15, cy - 1, colour);
-  d->fillCircle(cx, cy + 7, 17, colour);
-  d->fillArc(cx, cy + 7, 12, 8, 100, 160, tone);
-  d->fillCircle(cx - 2, cy + 17, 2, tone);
-  d->fillCircle(cx - 9, cy + 10, 2, tone);
-}
-
-// An eye, for the 20-20-20 rule: the break is for the eyes, not the screen,
-// and a monitor said "screen" while reading as a box at this size. Each lid is
-// a slice of a ring centred off the other side of the eye, cut exactly where
-// the two rings cross, so they meet at the corners; a dot on each corner
-// rounds the join. The pupil is cut in the ground's tone.
-void drawEyeIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour,
-                 uint16_t tone) {
-  // Rings of mid-radius 29 centred 19 px above and below: they cross at
-  // asin(19/29) = 40.9 degrees either side of vertical, 22 px out.
-  d->fillArc(cx, cy + 19, 32, 26, 220.9f, 319.1f, colour);  // upper lid
-  d->fillArc(cx, cy - 19, 32, 26, 40.9f, 139.1f, colour);   // lower lid
-  d->fillCircle(cx - 22, cy, 3, colour);
-  d->fillCircle(cx + 22, cy, 3, colour);
-  d->fillCircle(cx, cy, 10, colour);                        // iris
-  d->fillCircle(cx, cy, 4, tone);                           // pupil
-}
-
 // A limb: a line with width and round ends, which the panel has no primitive
 // for. The quad is two triangles about the perpendicular, and the two circles
 // are the caps - without them a joint between two limbs at an angle shows the
@@ -209,44 +164,16 @@ void fillThickLine(Arduino_GFX* d, int16_t x0, int16_t y0, int16_t x1,
   d->fillCircle(x1, y1, half, colour);
 }
 
-// Someone reaching up with both arms, rather than the flexed arm this started
-// as. The arm was the obvious mark and it does not survive the size: rendered
-// at 56 px it is a bicep-shaped blob, and three attempts at it read as a thumb,
-// a pawn and a comma. A figure with its arms out level read as a star jump;
-// arms raised high in a V, hands above the head, is the stretch. The head sits
-// low between the arms with a clear gap each side, and the limbs share one
-// weight so no part of the figure looks heavier than the rest. Side bends and
-// yoga poses were tried and turn into knots at this size.
-void drawStretchIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour) {
-  d->fillCircle(cx, cy - 15, 6, colour);                          // head
-  fillThickLine(d, cx, cy - 3, cx, cy + 11, 5, colour);           // torso
-  fillThickLine(d, cx - 4, cy - 3, cx - 21, cy - 26, 4, colour);  // arms, up
-  fillThickLine(d, cx + 4, cy - 3, cx + 21, cy - 26, 4, colour);
-  fillThickLine(d, cx - 1, cy + 11, cx - 9, cy + 27, 4, colour);  // legs
-  fillThickLine(d, cx + 1, cy + 11, cx + 9, cy + 27, 4, colour);
-}
-
-// The manual reminder's, and deliberately generic: its subject is whatever the
-// owner named it, so the mark cannot describe the activity and says "you asked
-// to be reminded" instead. Not the product's own mark, which is one shape at
-// three sizes and means the product (DESIGN.md 5).
-void drawBellIcon(Arduino_GFX* d, int16_t cx, int16_t cy, uint16_t colour) {
-  d->fillRect(cx - 2, cy - 24, 4, 7, colour);                        // crown
-  d->fillTriangle(cx - 19, cy + 13, cx + 19, cy + 13, cx, cy - 12, colour);
-  d->fillCircle(cx, cy - 4, 13, colour);                             // dome
-  d->fillRoundRect(cx - 21, cy + 11, 42, 5, 2, colour);              // rim
-  d->fillCircle(cx, cy + 21, 5, colour);                             // clapper
-}
-
 // ---------------------------------------------------------------------------
 // The menu icons
 // ---------------------------------------------------------------------------
 // One per MenuEntry (CoreLogic.h), each built to fit T_MENU_ICON_BOX centred on
-// the point it is given - the contract the four reminders above keep, and what
-// lets twelve marks be judged against each other rather than each against its
-// own bounding box. Drawn from primitives for the same reason those are: the
-// generated faces carry latin and digits, and a character borrowed from one to
-// stand for a key reads as punctuation at 20 px.
+// the point it is given - the contract the reminders' flat icons kept before
+// they became lit art (LifeArt.h), and what lets twelve marks be judged against
+// each other rather than each against its own bounding box. Drawn from
+// primitives rather than set as glyphs: the generated faces carry latin and
+// digits, and a character borrowed from one to stand for a key reads as
+// punctuation at 20 px.
 //
 // These are held to a lower bar than a reminder's icon, deliberately. A
 // reminder fills the glass with one mark and a word and has to be understood
@@ -6039,7 +5966,7 @@ void AppController::renderBreakComplete() {
 }
 
 // A life-support notice: the whole ground going from ink to the reminder's
-// colour and back once, with an icon and a name in paper on top of it.
+// colour and back, with the reminder's lit icon and its name in paper on top.
 //
 // It reaches all the way to the colour: this one is trying to reach someone who
 // is looking at their work, and has two seconds to do it in. The finished
@@ -6082,13 +6009,11 @@ void AppController::renderLifeSupport(uint32_t now) {
     return split;
   };
   if (advanceWidth(name, Text::Title) <= LIFE_ONE_ROW_BUDGET) {
-    drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y,
-                        T_TEXT_ON_INK);
+    drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y);
     centred(name, LIFE_NAME_Y, Text::Title, T_TEXT_ON_INK);
     return;
   }
-  drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y_TWO_ROWS,
-                      T_TEXT_ON_INK);
+  drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y_TWO_ROWS);
   const int titleSplit = splitAt(Text::Title, LIFE_TWO_ROW_BUDGET);
   if (titleSplit >= 0) {
     centred(name.substring(0, titleSplit), LIFE_ROW_1_Y, Text::Title,
@@ -6136,25 +6061,46 @@ void AppController::renderIdleGuard() {
            "End", Pill::Danger, HIT_CONFIRM);
 }
 
-void AppController::drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy,
-                                        uint16_t colour) {
-  if (index >= LIFE_SUPPORT_KINDS) return;
+// The reminder's icon: lit art from LifeArt.h, the marks' route
+// (scripts/lifeart.py draws both), decoded a row at a time through the same
+// MarkRunReader and put down as runs of one colour.
+//
+// The art is a shade map, coloured here through lifeArtColour() from the
+// reminder's ground and the tone the pulse is painting this frame, which is
+// why it cannot be a picture: the ground moves under it, and the manual
+// reminder's ground is whatever the owner chose. Index 0 is skipped, so the
+// pulse shows through round the figure and through the eye's pupil, and the
+// half-covered edge pixels are halved with groundTone_ - the edge is soft at
+// every step of the pulse without an alpha channel.
+//
+// The icon is LIFE_ART_PX square, centred on the point given, as the flat icons
+// were in their 56 px box; LIFE_ICON_Y_TWO_ROWS's assertion in Theme.h holds
+// it clear of a wrapped name.
+void AppController::drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy) {
+  if (index >= LIFE_SUPPORT_KINDS || index >= LIFE_SUPPORT_ART_COUNT) return;
+  const LifeArt& art = LIFE_SUPPORT_ART[index];
+  uint16_t colours[16];
+  for (uint8_t i = 0; i < 16; ++i) {
+    colours[i] = lifeArtColour(i, lifeSupportGround_, groundTone_, T_PAPER);
+  }
   Arduino_GFX* d = hardware_->display();
-  switch (static_cast<LifeSupportKind>(index)) {
-    case LifeSupportKind::Stretch:
-      drawStretchIcon(d, cx, cy, colour);
-      break;
-    case LifeSupportKind::Hydration:
-      // The drop's highlight and the eye's pupil are the pulse showing
-      // through, so both are handed the tone actually painted this frame.
-      drawDropIcon(d, cx, cy, colour, groundTone_);
-      break;
-    case LifeSupportKind::Screen:
-      drawEyeIcon(d, cx, cy, colour, groundTone_);
-      break;
-    case LifeSupportKind::Manual:
-      drawBellIcon(d, cx, cy, colour);
-      break;
+  const int16_t x = static_cast<int16_t>(cx - LIFE_ART_PX / 2);
+  const int16_t y = static_cast<int16_t>(cy - LIFE_ART_PX / 2);
+  MarkRunReader reader(art.runs, art.runBytes);
+  uint8_t row[LIFE_ART_PX];
+  for (uint16_t r = 0; r < LIFE_ART_PX; ++r) {
+    if (!reader.nextRow(row, LIFE_ART_PX)) return;
+    uint16_t start = 0;
+    while (start < LIFE_ART_PX) {
+      uint16_t end = start + 1;
+      while (end < LIFE_ART_PX && row[end] == row[start]) ++end;
+      if (row[start]) {
+        d->drawFastHLine(static_cast<int16_t>(x + start),
+                         static_cast<int16_t>(y + r),
+                         static_cast<int16_t>(end - start), colours[row[start]]);
+      }
+      start = end;
+    }
   }
 }
 

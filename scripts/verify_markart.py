@@ -20,6 +20,15 @@ to exactly the sprite scripts/marksprite.py makes from docs/images/marks/, or
 its key, its ids or its declared size disagree with it. A stale sprite would
 show the web an older drawing than the glass, and nothing on either would say.
 
+The life-support icons (LifeArt.h, from scripts/lifeart.py) take the same
+route and get the same checks, against their own rules: each decodes to
+exactly LIFE_ART_PX square, uses only the indices lifeArtColour() in
+CoreLogic.h knows (0, the LIFE_ART_LEVELS shades, the two edges), leaves its
+outer ring of pixels bare so the pulse shows round it, comes in
+LifeSupportKind's order; and its web template holds only the tokens
+Connectivity::appendLifeArt() fills - a shade level, the ground, an id - so a
+template the server would serve half-filled fails here instead.
+
 Standard library only, so CI needs nothing installed. scripts/markart.py,
 which writes the header, needs numpy and Pillow; this does not.
 """
@@ -37,6 +46,7 @@ import marksprite  # noqa: E402  (standard library only, like this script)
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADER = ROOT / "ESP32_S3_Pomodoro" / "MarkArt.h"
+LIFE_HEADER = ROOT / "ESP32_S3_Pomodoro" / "LifeArt.h"
 CORE = ROOT / "ESP32_S3_Pomodoro" / "CoreLogic.h"
 INK_565 = 0x10C2
 # markart.py fits every drawing inside radius 45 of a 100-unit box. Anti-aliased
@@ -87,6 +97,81 @@ def sprite_failures(core: str) -> list[str]:
     if len(marksprite.POMODORO_KEYS) != len(names(core, "POMODORO_MARK_NAMES")):
         out.append("marksprite.py has a different number of cairns from CoreLogic.h")
     return out
+
+
+def core_int(core: str, name: str) -> int | None:
+    m = re.search(rf"constexpr uint8_t {name} = (\d+);", core)
+    return int(m.group(1)) if m else None
+
+
+def decode(data: list[int], px: int) -> tuple[list[list[int]] | None, str]:
+    rows, row = [], []
+    for b in data:
+        n, v = (b >> 4) + 1, b & 15
+        if len(rows) >= px or len(row) + n > px:
+            return None, f"a run crosses the end of row {len(rows)}"
+        row += [v] * n
+        if len(row) == px:
+            rows.append(row)
+            row = []
+    if len(rows) != px or row:
+        return None, f"decodes to {len(rows)} rows and {len(row)} pixels, not {px} x {px}"
+    return rows, ""
+
+
+def life_failures(core: str) -> tuple[list[str], str]:
+    if not LIFE_HEADER.exists():
+        return ["LifeArt.h is missing: run scripts/lifeart.py"], ""
+    text = LIFE_HEADER.read_text(encoding="utf-8")
+    out = []
+    px_m = re.search(r"LIFE_ART_PX\s*=\s*(\d+)", text)
+    levels = core_int(core, "LIFE_ART_LEVELS")
+    edge_dark = core_int(core, "LIFE_ART_EDGE_DARK")
+    if not px_m or levels is None or edge_dark is None:
+        return ["LIFE_ART_PX, LIFE_ART_LEVELS or LIFE_ART_EDGE_DARK missing"], ""
+    px = int(px_m.group(1))
+    declared = {k: int(n) for k, n in re.findall(r"LIFE_ART_RUNS_(\w+)\[(\d+)\]", text)}
+    runs = {k: [int(v, 16) for v in re.findall(r"0x([0-9a-fA-F]{2})", body)]
+            for k, _, body in re.findall(r"LIFE_ART_RUNS_(\w+)\[(\d+)\] PROGMEM = \{(.*?)\};",
+                                         text, re.S)}
+    svgs = {k: "".join(re.findall(r'"([^"]*)"', body))
+            for k, body in re.findall(r"LIFE_ART_SVG_(\w+)\[\] PROGMEM =(.*?);\n", text, re.S)}
+    m = re.search(r"LIFE_SUPPORT_ART\[\] = \{(.*?)\};", text, re.S)
+    table = re.findall(r'\{"([^"]+)"', m.group(1)) if m else []
+    kinds = re.search(r"enum class LifeSupportKind : uint8_t \{([^}]*)\}", core)
+    want = [k.strip().lower() for k in kinds.group(1).split(",")] if kinds else []
+    want = ["hydration" if k == "hydration" else k for k in want]
+    if table != want:
+        out.append(f"LIFE_SUPPORT_ART is {table}, not LifeSupportKind's {want}")
+    for key, data in runs.items():
+        if len(data) != declared[key]:
+            out.append(f"{key}: {len(data)} run bytes, declared {declared[key]}")
+        rows, why = decode(data, px)
+        if rows is None:
+            out.append(f"{key}: {why}")
+            continue
+        if max(max(r) for r in rows) > edge_dark:
+            out.append(f"{key}: an index past LIFE_ART_EDGE_DARK {edge_dark}")
+        ring = rows[0] + rows[-1] + [r[0] for r in rows] + [r[-1] for r in rows]
+        if any(ring):
+            out.append(f"{key}: draws on the outermost pixels of its box")
+        if not any(levels in r for r in rows):
+            out.append(f"{key}: never reaches the top shade, so has no glint")
+        svg = svgs.get(key)
+        if svg is None:
+            out.append(f"{key}: no LIFE_ART_SVG_{key}")
+            continue
+        stray = re.sub(r"~[0-%dg]|@\d+" % (levels - 1), "", svg)
+        if "~" in stray or "@" in stray:
+            out.append(f"{key}: the web template has a token appendLifeArt() cannot fill")
+        if "\\" in svg or '"' in svg:
+            out.append(f"{key}: the web template needs escaping")
+        ids = set(re.findall(r"id='(@\d+)'", svg))
+        refs = set(re.findall(r"url\(#(@\d+)\)", svg))
+        if refs - ids:
+            out.append(f"{key}: the web template refers to {sorted(refs - ids)} it never defines")
+    total = sum(len(d) for d in runs.values())
+    return out, f"LifeArt.h: {len(runs)} icons decode to {px} x {px}, {total} bytes of runs"
 
 
 def main() -> int:
@@ -152,15 +237,18 @@ def main() -> int:
             failures.append(f"{table} names {art} do not match {array} in CoreLogic.h")
 
     failures += sprite_failures(core)
+    life, life_summary = life_failures(core)
+    failures += life
 
     if failures:
-        print("MarkArt.h failed:")
+        print("MarkArt.h or LifeArt.h failed:")
         for f in failures:
             print("  " + f)
         return 1
     total = sum(len(d) for d in runs.values())
     print(f"MarkArt.h: {len(runs)} marks decode to {px} x {px}, inside the circle, "
           f"{len(pool)} colours, {total} bytes of runs; the sprite matches the SVGs")
+    print(life_summary + "; every template token is one appendLifeArt() fills")
     return 0
 
 

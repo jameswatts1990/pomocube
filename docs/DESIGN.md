@@ -1317,15 +1317,16 @@ are wider than that in 18 pt — the glass read *Screen..* — so
 **The register is four deep grounds, and it is the only part of the palette that
 is.** The four accents are light values that fill a pill or a ring and may carry
 text only on ink (§3). These are chosen the other way round: dark enough that
-the icon and the name — always paper — clear 4.5:1 on them, light enough that
+the name — always paper — clears 4.5:1 on them, and the lit half of the icon
+3:1, light enough that
 the step up from ink reads as a flash across a desk. That puts all four within a
 few percent of one luminance.
 
 | Reminder | Value | Mark |
 | --- | --- | --- |
-| Stretch | `#b54500` burnt orange | a figure with its arms up |
-| Hydration | `#0055ff` water blue | a drop |
-| Screen | `#007942` jade | a monitor, its glass showing the pulse through the bezel |
+| Stretch | `#b54500` burnt orange | a figure reaching up, its limbs tapering to the wrist |
+| Hydration | `#0055ff` water blue | a drop of water, lit like glass |
+| Screen | `#007942` jade | an eye, its pupil the pulse showing through |
 | Manual | `#9400ff` violet, and the owner's to change | a bell |
 
 These three are the one part of the palette the browser does **not** declare as
@@ -1350,18 +1351,51 @@ stating: two thirds of the colour space is too light to be left alone, and a
 colour picked at near-black produces a notice that is legible and barely pulses,
 which is the honest outcome of asking for a black flash.
 
-**The icons are primitives, not glyphs.** The generated faces carry text, and a
-character borrowed to stand for a monitor reads as punctuation at 56 px. Each
-mark is built from circles, rounded rectangles and triangles to fit one 56 px
-box, so the notice places all four at one coordinate. `fillThickLine()` — a line
-with width and round caps, which the panel has no primitive for — is what draws
-a limb.
+**The icons are lit art, drawn the way the marks are.** `scripts/lifeart.py`
+draws each as a small scene of filled shapes under the marks' one light, from
+the upper left, using `markart.py`'s own renderer. One scene becomes both the
+glass's bitmap (`LifeArt.h`) and the web's SVG, so the notice, the setup cards,
+the reminders in Settings and `/help` show one drawing. Each is 64 px square,
+centred where the 56 px flat icons were.
+
+The ground is what made them harder than the marks. A mark sits on ink; a
+reminder's icon sits on a ground that pulses, and the manual reminder's ground
+is the owner's colour. So the art is stored as a *shade map* - a level per
+pixel, no colours - and coloured at the moment it is drawn, through
+`lifeArtShade()` in `CoreLogic.h`:
+
+- **The ramp** runs from the reminder's own colour pulled most of the way to
+  paper, through paper at four fifths, to white at the glint. The shadows carry
+  the hue, which keeps the four apart at a glance and follows whatever colour
+  the owner picks; the lit side is the paper the flat icons were. The lit half
+  holds 3:1 against every tone of the pulse on all four built-in grounds, and a
+  host test measures it.
+- **Edges** about half covered are stored as a light or a dark edge and halved
+  with the tone the pulse is painting that frame, so an edge is soft at every
+  step without an alpha channel. Index 0 is never painted, so the pulse shows
+  round the figure and through the eye's pupil.
+- **What it costs.** About 3 KB of flash for the four on the glass. On the
+  indexed canvas (§10), nine shades per reminder and two edges per pulse tone:
+  59 slots for the four built-in reminders, spent once, and about nine more
+  each time the owner settles on a new colour for their own. Storing the icons
+  as full RGB565 was rejected for this reason more than for flash: one shaded
+  icon holds hundreds of colours and would spend the table on its own.
+- **The web** gets a template rather than an image: every colour in the SVG is
+  a level token, filled by `Connectivity::appendLifeArt()` through the same
+  ramp, so the browser shows the colours the glass shows.
 
 The stretch mark is a figure rather than the flexed arm it started as, and the
 reason is worth recording: the arm does not survive the size. Three geometries
 of it were rendered at 56 px and read as a thumb, a chess pawn and a comma. A
 mark that has to be decoded is not a mark, and the figure says the same thing —
-get up, open out — in a silhouette that is legible at arm's length.
+get up, open out — in a silhouette that is legible at arm's length. Lit, the
+first version of the figure read oddly: limbs of one weight melting into the
+torso, ball hands that looked like knobs, the head sunk between the arms. The
+limbs now taper from shoulder to a soft point at the wrist, the torso is wider
+at the shoulders than the hips, a dark seam parts it from each limb where they
+cross, and the head sits clear above the shoulders. A pictogram with gaps
+between the parts, arms straight up, and a side bend were tried beside it; the
+side bend knots at this size, as it did as flat shapes.
 
 **What the face does not carry is as decided as what it does.** No ring: there
 is no target, and a filled ring means one was reached (§6). No chip of the

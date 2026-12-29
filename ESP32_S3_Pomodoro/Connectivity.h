@@ -684,6 +684,11 @@ class Connectivity {
   static String setupFailurePage(const String& heading, const String& detail,
                                  const String& backHref, const String& backLabel);
   static String colourHex(uint16_t colour);
+  // A reminder's lit icon as SVG for a 100-unit box, coloured from its ground
+  // (see the definition). tag keeps the ids of several copies on one page
+  // apart.
+  static void appendLifeArt(String& out, uint8_t kind, uint16_t ground,
+                            char tag);
   static String htmlEscape(const String& text);
   static String historyNotice(const String& code);
   // What an amendment did, in words, or what stopped it. ok says which, so

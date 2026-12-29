@@ -266,6 +266,10 @@ struct GlassRenderTest {
     for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
       list.push_back({"life support " + std::to_string(i), [i](Rig& r) {
         r.app.lifeSupportShowing_ = i;
+        // The ground raiseLifeSupport() sets, which the icon is tinted from.
+        r.app.lifeSupportGround_ = lifeSupportColour(
+            static_cast<LifeSupportKind>(i),
+            r.config.data().manualLifeSupportColour);
         strncpy(r.app.lifeSupportName_, r.app.lifeSupportLabel(i).c_str(),
                 sizeof(r.app.lifeSupportName_) - 1);
         r.app.lifeSupportShownAt_ = g_millis;

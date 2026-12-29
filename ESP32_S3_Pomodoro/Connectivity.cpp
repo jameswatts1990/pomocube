@@ -2,6 +2,7 @@
 #include "DiagnosticLog.h"
 #include "FirmwareInfo.h"
 #include "FocusGuide.h"
+#include "LifeArt.h"
 #include "MarkSprite.h"
 #include "Theme.h"
 
@@ -1755,7 +1756,7 @@ static const char STYLESHEET[] =
          // inside a card. The dot carries the colour the glass pulses in.
          ".reminders{display:grid;gap:0 var(--space-6);margin-top:var(--space-4)}"
          ".reminder{min-width:0;padding:var(--space-4) 0;border-top:1px solid var(--line)}"
-         ".reminder h3{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-1)}.reminder h3 .side-dot{margin:0}"
+         ".reminder h3{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-1)}.reminder h3 .side-dot{margin:0}.reminder h3 .rem-mini{flex:none;width:28px;height:auto}"
          ".fold-body{padding:0 var(--card-pad) var(--card-pad)}.fold-body h3{margin:var(--space-4) 0 var(--space-2)}"
          ".fold-body form{margin:0;padding:0;border:0;background:none;box-shadow:none}"
          "details.advanced{margin:var(--space-4) 0 0}"
@@ -2840,6 +2841,50 @@ String Connectivity::colourHex(uint16_t colour) {
   snprintf(output, sizeof(output), "#%06lX",
            static_cast<unsigned long>(rgb565ToHex24(colour)));
   return String(output);
+}
+
+// A reminder's icon for the web: the scene the glass draws (LifeArt.h, from
+// scripts/lifeart.py), as defs and shapes for a 100-unit box that the caller
+// sets in its own <svg> at whatever transform it needs. The template's colours
+// are shade-level tokens, filled through lifeArtShade() from the reminder's
+// ground exactly as the glass fills them, so the browser shows the colours the
+// glass shows - the owner's colour for the manual reminder included - and its
+// ids carry an @ replaced by tag and the kind, so several icons on one page
+// keep their gradients apart.
+//
+// Streamed into out a run at a time, the way pages are built (CLAUDE.md): the
+// template sits in flash and only the finished fragment is ever in the heap.
+void Connectivity::appendLifeArt(String& out, uint8_t kind, uint16_t ground,
+                                 char tag) {
+  if (kind >= LIFE_SUPPORT_ART_COUNT) return;
+  char prefix[5] = {'l', tag, static_cast<char>('0' + kind), '-', '\0'};
+  char run[65];
+  size_t used = 0;
+  auto flush = [&]() {
+    run[used] = '\0';
+    out += run;
+    used = 0;
+  };
+  for (const char* s = LIFE_SUPPORT_ART[kind].svg;; ++s) {
+    const char ch = static_cast<char>(pgm_read_byte(s));
+    if (ch == '\0') break;
+    if (ch == '~') {
+      flush();
+      const char level = static_cast<char>(pgm_read_byte(s + 1));
+      if (level == '\0') break;
+      ++s;
+      out += colourHex(level == 'g' ? ground
+                                    : lifeArtShade(static_cast<uint8_t>(level - '0'),
+                                                   ground, T_PAPER));
+    } else if (ch == '@') {
+      flush();
+      out += prefix;
+    } else {
+      run[used++] = ch;
+      if (used == sizeof(run) - 1) flush();
+    }
+  }
+  flush();
 }
 
 String Connectivity::htmlEscape(const String& text) {
@@ -5909,13 +5954,23 @@ void Connectivity::appendLifeSupportFold(String& out, bool open) const {
     String aria = " aria-label='";
     aria += htmlEscape(title);
     aria += " ";
+    const uint16_t ground = lifeSupportColour(kind, c.manualLifeSupportColour);
     out += "<div class='reminder' role='group' aria-labelledby='life";
     out += n;
     out += "-title' style='--side-accent:";
-    out += colourHex(lifeSupportColour(kind, c.manualLifeSupportColour));
+    out += colourHex(ground);
+    // The reminder's own icon on its ground, where a side card has its dot:
+    // the same art the glass and the setup cards draw, so the reminder looks
+    // the same wherever it is named. Drawn from the saved colour, as the
+    // glass will draw it - the swatch below shows a new pick before it is.
     out += "'><h3 id='life";
     out += n;
-    out += "-title'><span class='side-dot' aria-hidden='true'></span>";
+    out += "-title'><svg class='rem-mini' viewBox='0 0 56 62' aria-hidden='true'>"
+           "<rect width='56' height='62' rx='15' fill='";
+    out += colourHex(ground);
+    out += "'/><g transform='translate(0 3) scale(.56)'>";
+    appendLifeArt(out, i, ground, 's');
+    out += "</g></svg>";
     out += htmlEscape(title);
     out += "</h3><p class='muted'>";
     out += WHAT[i];
@@ -8551,40 +8606,6 @@ String Connectivity::helpScreens() const {
 
 namespace {
 
-// The icons AppController draws, at the coordinates it draws them, on the
-// ground it draws them on. A 56 px box centred on (28,31) in a 56 by 62
-// viewBox - the extra six rows are the stretch figure's, which reaches from
-// cy-30 to cy+31 and is the only one of the four that is not square.
-//
-// One colour each and it is always paper, because on the glass the GROUND is
-// what moves: an icon that took the reminder's colour would vanish at the top
-// of every pulse. Where the panel paints a hole in the ground's tone - the
-// drop's highlight, the eye's pupil - the SVG cuts a real one with evenodd, so
-// whatever card or glass the icon sits on shows through without being told.
-constexpr const char* LIFE_ART[LIFE_SUPPORT_KINDS] = {
-    // Stretch: arms raised in a V with the head clear between them.
-    "<circle cx='28' cy='16' r='6'/>"
-    "<g stroke='#f3f1eb' stroke-linecap='round' fill='none'>"
-    "<path d='M28 28 L28 42' stroke-width='10'/>"
-    "<path d='M24 28 L7 5 M32 28 L49 5 M27 42 L19 58 M29 42 L37 58' "
-    "stroke-width='8'/></g>",
-    // Hydration: a circle with a point along its tangents, and a curved
-    // highlight low on the left with round ends.
-    "<path fill-rule='evenodd' d='M28 4 L13 30 A17 17 0 1 0 43 30 Z"
-    "M25.92 49.82 A12 12 0 0 1 16.72 42.1 A2 2 0 0 1 20.48 40.74"
-    "A8 8 0 0 0 26.61 45.88 A2 2 0 0 1 25.92 49.82 Z'/>",
-    // Screen: an eye, for the 20-20-20 rule. Two lid arcs meeting at round
-    // corners, the iris, and the pupil cut through.
-    "<path d='M6.08 31 A29 29 0 0 1 49.92 31 A29 29 0 0 1 6.08 31 Z' "
-    "stroke='#f3f1eb' stroke-width='6' stroke-linejoin='round' fill='none'/>"
-    "<path fill-rule='evenodd' d='M18 31 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0 Z"
-    "M24 31 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 Z'/>",
-    // Manual: a bell, deliberately generic. Its subject is whatever the owner
-    // named it, so the mark says "you asked to be reminded" and nothing more.
-    "<rect x='26' y='7' width='4' height='7'/>"
-    "<path d='M9 44 L47 44 L28 19 Z'/><circle cx='28' cy='27' r='13'/>"
-    "<rect x='7' y='42' width='42' height='5' rx='2'/>"
-    "<circle cx='28' cy='52' r='5'/>"};
 constexpr const char* LIFE_WHAT[LIFE_SUPPORT_KINDS] = {
     "Stand up and stretch.", "Drink some water.",
     // The 20-20-20 rule in the units an owner here uses: twenty feet is about
@@ -9086,8 +9107,16 @@ String Connectivity::setupReminders() const {
     art += String(i);
     art += "' opacity='0'><circle cx='120' cy='120' r='120' fill='";
     art += ground;
-    art += "'/><g fill='#f3f1eb' transform='translate(84 49) scale(1.3)'>";
-    art += LIFE_ART[i];
+    // The icon's box as renderLifeSupport() places it: LIFE_ART_PX square,
+    // centred on row LIFE_ICON_Y.
+    art += "'/><g transform='translate(";
+    art += String(T_CENTRE - LIFE_ART_PX / 2);
+    art += " ";
+    art += String(LIFE_ICON_Y - LIFE_ART_PX / 2);
+    art += ") scale(";
+    art += String(LIFE_ART_PX / 100.0f, 2);
+    art += ")'>";
+    appendLifeArt(art, i, lifeSupportColour(kind, c.manualLifeSupportColour), 'g');
     art += "</g>";
     art += sText(lifeSupportName(kind), 152, 26, 19, onInk, "800", "-.5");
     art += "</g>";
@@ -9132,8 +9161,9 @@ String Connectivity::setupReminders() const {
     out += "'><div class='rem-top'><svg class='rem-icon' viewBox='0 0 56 62' aria-hidden='true'>"
            "<rect width='56' height='62' rx='18' fill='";
     out += ground;
-    out += "'/><g fill='#f3f1eb' transform='translate(9 10) scale(.68)'>";
-    out += LIFE_ART[i];
+    // 44 units of art centred in the 56 by 62 card.
+    out += "'/><g transform='translate(6 9) scale(.44)'>";
+    appendLifeArt(out, i, lifeSupportColour(kind, c.manualLifeSupportColour), 'c');
     out += "</g></svg><label class='ap-row side-switch'><input type='checkbox' role='switch' name='life";
     out += idx;
     out += "' aria-label='";
@@ -9163,16 +9193,24 @@ String Connectivity::helpLifeSupport() const {
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     const LifeSupportKind kind = static_cast<LifeSupportKind>(i);
     const bool manual = kind == LifeSupportKind::Manual;
-    const String ground = colourHex(lifeSupportColour(kind, c.manualLifeSupportColour));
+    const uint16_t ground = lifeSupportColour(kind, c.manualLifeSupportColour);
     const String title = manual ? String(c.manualLifeSupportName)
                                 : String(lifeSupportName(kind));
+    // The icon at the size the glass draws it against the name, LIFE_ART_PX
+    // to the 240 px face: 56 units of art, centred in the 56 by 62 tile.
     out += "<article class='life-item'><svg viewBox='0 0 56 62' aria-hidden='true'>"
-           "<rect width='56' height='62' rx='15' fill='" + ground + "'/>"
-           "<g fill='#f3f1eb'>" + String(LIFE_ART[i]) + "</g>";
-    out += "</svg><div><b>" + htmlEscape(title) + "</b><span>" +
-           String(LIFE_WHAT[i]) + "</span></div></article>";
+           "<rect width='56' height='62' rx='15' fill='";
+    out += colourHex(ground);
+    out += "'/><g transform='translate(0 3) scale(.56)'>";
+    appendLifeArt(out, i, ground, 'h');
+    out += "</g></svg><div><b>";
+    out += htmlEscape(title);
+    out += "</b><span>";
+    out += LIFE_WHAT[i];
+    out += "</span></div></article>";
   }
-  return out + "</div>";
+  out += "</div>";
+  return out;
 }
 
 void Connectivity::handleHelp() {

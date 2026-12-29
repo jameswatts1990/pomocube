@@ -31,7 +31,7 @@ HERE = ROOT / "tests" / "glass_render"
 # the network, the history store - is a stand-in from stub/.
 SKETCH_FILES = ["AppController.cpp", "AppController.h", "AppTypes.h",
                 "CoreLogic.h", "Theme.h", "FirmwareInfo.h", "ConfigStore.h",
-                "ConfigStore.cpp", "MarkArt.h"]
+                "ConfigStore.cpp", "MarkArt.h", "LifeArt.h"]
 
 
 def compiler():
