@@ -11,6 +11,13 @@ It has not been compiled here or run on a board.
   full brightness on every start and every wake from deep sleep. The ground
   dip had the same fault, so it never showed either. Both now time from the
   flush (`elapsedSince()` in `CoreLogic.h`, with a host test).
+- **Waking from screen off: the panel no longer sleeps.** On 1.1.0 the
+  blacks still came up red when a fully dark cube was tapped back to its face,
+  even with the frame sent again after the panel woke. A dim has never shown
+  it, and a dim leaves the panel running, so screen off is now a dim taken to
+  zero: the backlight goes out and the panel stays awake. It may cost a little
+  standby current, which has not been measured. Not yet run on a board:
+  `docs/HARDWARE_TEST_PLAN.md` 4.1a is the check.
 - **Sleep now takes two presses.** The menu opens on it when nothing is
   running, so a stray press after the long press put the cube to sleep. Like
   **End session** and **Restart**, the first press arms it (*Tap twice to

@@ -1081,7 +1081,8 @@ in `CoreLogic.h`, under host test:
   The idle clock is the one that matters most: it used to hold full brightness
   for fifteen minutes and then sit at the standby level for as long as the
   battery lasted, because deep sleep — the only dark there was — was opt-in.
-- **Screen off** is the backlight at zero and the panel in its own sleep, with
+- **Screen off** is the backlight at zero, with the panel left running (its
+  own sleep turned the blacks red on waking; `docs/HARDWARE_NOTES.md`) and
   the cube awake: on the network, its web app reachable, and listening. It
   stands in front of the screen that went dark, and a wake brings that screen
   back. It is the short off, before deep sleep's long one: it never leaves the

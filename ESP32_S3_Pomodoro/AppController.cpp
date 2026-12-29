@@ -3334,7 +3334,7 @@ void AppController::updatePower(uint32_t now) {
                         c.standbyBrightness));
   }
   hardware_->setBrightness(level);
-  hardware_->setPanelAwake(!dark);
+  hardware_->setPanelAwake(panelWantedAwake(dark));
   hardware_->setCpuMhz(intendedCpuMhz(
       connectivity_->radioListening(), hardware_->busy(),
       now - lastInteractionAt_, now - connectivity_->lastRequestAt()));

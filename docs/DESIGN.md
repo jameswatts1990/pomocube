@@ -1103,9 +1103,9 @@ the duty cycle, so painting the timer face in a darker register would cost the
 same and only make it harder to read. Do not confuse this panel with an OLED.
 
 The same holds for going dark. **Screen off** draws nothing: the backlight fades
-to zero over its usual 900 ms and only then is the panel put to sleep, so the
-glass never flashes on the way out, and a wake holds the backlight dark for the
-panel's 120 ms before fading the screen back in over 250 ms. A paused timer and
+to zero over its usual 900 ms, so the glass never flashes on the way out, and a
+wake fades the screen back in over 250 ms. The panel itself stays running
+underneath: putting it to sleep turned the near-black ground red on waking. A paused timer and
 an unanswered finish dim *in place*, at the timer level, on their own faces;
 only the idle clock has a dim screen of its own. In the help page the dark
 glass is drawn as a plain black disc with no rim, because that is what it is.

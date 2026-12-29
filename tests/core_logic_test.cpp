@@ -4349,6 +4349,15 @@ int main() {
     assert(p.action == PanelAction::None);
     p = panelSleepStep(r, true, true, PANEL_SLEEP_SETTLE_MS - 11U);
     assert(p.action == PanelAction::SleepOut);
+
+    // Screen off no longer sleeps the panel: a dark glass still wants it
+    // awake, so the sequence above never sends SLPIN and a wake from off is
+    // lit at once, like a wake from dim.
+    static_assert(!PANEL_SLEEPS_AT_SCREEN_OFF, "screen off keeps the panel awake");
+    static_assert(panelWantedAwake(false) && panelWantedAwake(true), "");
+    PanelSleep o;
+    p = panelSleepStep(o, panelWantedAwake(true), true, 50000);
+    assert(p.action == PanelAction::None && !p.next.asleep && p.backlightAllowed);
   }
 
   // Glass down to sleep. Outside a session the settled rest sleeps; with one
