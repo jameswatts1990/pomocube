@@ -535,6 +535,75 @@ constexpr uint16_t lifePulseTone(uint16_t ink, uint16_t colour, uint8_t step) {
 }
 
 // ---------------------------------------------------------------------------
+// The life-support icons' colours
+// ---------------------------------------------------------------------------
+// The icons are lit art drawn by scripts/lifeart.py (LifeArt.h), and they are
+// stored as shade maps rather than pictures: a level per pixel, coloured here
+// at the moment of drawing. Two reasons. The manual reminder's ground is the
+// owner's choice, so no colour baked at build time could match it; and the
+// ground under every icon pulses, so an edge anti-aliased against one tone
+// would show a fringe on the other three. The glass and the web both colour
+// through lifeArtShade(), so the two surfaces cannot drift.
+//
+// The ramp runs from the ground pulled most of the way to paper, through paper
+// at four fifths, to white at the glint: the shadows carry the reminder's hue,
+// which is what keeps the four apart at a glance, and the lit side is the
+// paper the flat icons were, so the notice reads as it always did from across
+// a desk. scripts/lifeart.py reads these three numbers to draw the art, so
+// they are written as plain literals.
+constexpr uint8_t LIFE_ART_LEVELS = 9;
+constexpr uint8_t LIFE_ART_EDGE_LIGHT = 10;
+constexpr uint8_t LIFE_ART_EDGE_DARK = 11;
+static_assert(LIFE_ART_EDGE_LIGHT == LIFE_ART_LEVELS + 1 &&
+                  LIFE_ART_EDGE_DARK == LIFE_ART_LEVELS + 2 &&
+                  LIFE_ART_EDGE_DARK < 16,
+              "an icon's indices are 0, the levels, then the two edges, in "
+              "one nibble");
+// The shade each kind of edge pixel stands for before it is halved with the
+// tone under it.
+constexpr uint8_t LIFE_ART_EDGE_LIGHT_SHADE = 7;
+constexpr uint8_t LIFE_ART_EDGE_DARK_SHADE = 2;
+// How far the deepest shade is pulled from the ground towards paper, and where
+// on the ramp paper itself falls.
+constexpr float LIFE_ART_SHADOW_MIX = 0.38f;
+constexpr float LIFE_ART_PAPER_AT = 0.82f;
+
+constexpr uint16_t lifeArtShade(uint8_t level, uint16_t ground,
+                                uint16_t paper) {
+  const float t = level >= LIFE_ART_LEVELS - 1
+                      ? 1.0f
+                      : static_cast<float>(level) /
+                            static_cast<float>(LIFE_ART_LEVELS - 1);
+  return t < LIFE_ART_PAPER_AT
+             ? mixRgb565(mixRgb565(ground, paper, LIFE_ART_SHADOW_MIX), paper,
+                         t / LIFE_ART_PAPER_AT)
+             : mixRgb565(paper, 0xFFFF,
+                         (t - LIFE_ART_PAPER_AT) / (1.0f - LIFE_ART_PAPER_AT));
+}
+
+// The colour an icon's index takes this frame. tone is what is actually on the
+// glass under the icon (the pulse's current step), which index 0 leaves alone
+// and the two edges are halved with.
+//
+// What it costs the indexed canvas, which never gives a slot back (DESIGN.md
+// 10): nine shades per reminder, and two edges per pulse tone - about sixty
+// for the four built-in reminders, spent once, and nine or so more each time
+// the owner settles on a new colour for their own.
+constexpr uint16_t lifeArtColour(uint8_t index, uint16_t ground, uint16_t tone,
+                                 uint16_t paper) {
+  return index == 0 ? tone
+         : index <= LIFE_ART_LEVELS
+             ? lifeArtShade(static_cast<uint8_t>(index - 1), ground, paper)
+         : index == LIFE_ART_EDGE_LIGHT
+             ? mixRgb565(lifeArtShade(LIFE_ART_EDGE_LIGHT_SHADE, ground, paper),
+                         tone, 0.5f)
+         : index == LIFE_ART_EDGE_DARK
+             ? mixRgb565(lifeArtShade(LIFE_ART_EDGE_DARK_SHADE, ground, paper),
+                         tone, 0.5f)
+             : tone;
+}
+
+// ---------------------------------------------------------------------------
 // Relative luminance, in integers
 // ---------------------------------------------------------------------------
 // The sRGB transfer function applied to each channel at its own bit depth and

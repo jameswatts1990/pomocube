@@ -1,6 +1,7 @@
 #include "../ESP32_S3_Pomodoro/CoreLogic.h"
 
 #include "../ESP32_S3_Pomodoro/Theme.h"
+#include "../ESP32_S3_Pomodoro/LifeArt.h"
 #include "../ESP32_S3_Pomodoro/MarkArt.h"
 
 #include <assert.h>
@@ -4900,6 +4901,105 @@ int main() {
     // Every name fits the glass buffers the renderer will copy them into.
     for (const char* name : HOUR_MARK_NAMES) assert(strlen(name) < 16);
     for (const char* name : POMODORO_MARK_NAMES) assert(strlen(name) < 16);
+  }
+
+  // ---- Life-support art -------------------------------------------------------
+  {
+    // The generated icons are in LifeSupportKind order, one each.
+    static_assert(LIFE_SUPPORT_ART_COUNT == LIFE_SUPPORT_KINDS,
+                  "one icon per reminder");
+    const char* order[LIFE_SUPPORT_KINDS] = {"stretch", "hydration", "screen",
+                                             "manual"};
+    for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
+      assert(strcmp(LIFE_SUPPORT_ART[i].name, order[i]) == 0);
+    }
+    // Each decodes to exactly LIFE_ART_PX rows through the marks' reader, uses
+    // only the indices lifeArtColour() knows, leaves its corners bare so the
+    // pulse shows round it, and draws its glint (the top level) somewhere.
+    for (const LifeArt& art : LIFE_SUPPORT_ART) {
+      MarkRunReader reader(art.runs, art.runBytes);
+      uint8_t row[LIFE_ART_PX];
+      bool glint = false;
+      for (uint16_t y = 0; y < LIFE_ART_PX; ++y) {
+        assert(reader.nextRow(row, LIFE_ART_PX));
+        for (uint16_t x = 0; x < LIFE_ART_PX; ++x) {
+          assert(row[x] <= LIFE_ART_EDGE_DARK);
+          if (row[x] == LIFE_ART_LEVELS) glint = true;
+        }
+        if (y == 0 || y == LIFE_ART_PX - 1) {
+          assert(row[0] == 0 && row[LIFE_ART_PX - 1] == 0);
+        }
+      }
+      assert(reader.finished());
+      assert(glint);
+    }
+
+    auto contrast = [](uint16_t a, uint16_t b) {
+      const double la = luminanceRgb565(a) + LUMINANCE_FLARE;
+      const double lb = luminanceRgb565(b) + LUMINANCE_FLARE;
+      return la > lb ? la / lb : lb / la;
+    };
+    // The ramp climbs: every level at least as light as the one below, the
+    // deepest lighter than the ground it is pulled from, paper inside it and
+    // white at its top - for the built-in grounds and for any colour an owner
+    // can pick, once readableGroundRgb565() has made it a ground.
+    for (uint32_t raw = 0; raw <= 0xFFFF; raw += 7) {
+      const uint16_t ground =
+          readableGroundRgb565(static_cast<uint16_t>(raw), T_INK, T_PAPER);
+      uint32_t previous = 0;
+      for (uint8_t level = 0; level < LIFE_ART_LEVELS; ++level) {
+        const uint32_t l = luminanceRgb565(lifeArtShade(level, ground, T_PAPER));
+        assert(l + 64 >= previous);  // a channel's truncation, no more
+        previous = l;
+      }
+      assert(luminanceRgb565(lifeArtShade(0, ground, T_PAPER)) >
+             luminanceRgb565(ground));
+      assert(lifeArtShade(LIFE_ART_LEVELS - 1, ground, T_PAPER) == 0xFFFF);
+    }
+    // The lit half of every icon - the levels from the middle up, which carry
+    // the silhouette from across a desk - holds the 3:1 WCAG asks of a
+    // graphic against every tone of the pulse, on every built-in ground.
+    const uint16_t shipped[4] = {T_LIFE_STRETCH, T_LIFE_HYDRATION,
+                                 T_LIFE_SCREEN, T_LIFE_MANUAL_DEFAULT};
+    double worst = 100.0;
+    for (uint16_t ground : shipped) {
+      for (uint8_t level = LIFE_ART_LEVELS / 2; level < LIFE_ART_LEVELS; ++level) {
+        for (uint8_t step = 0; step < LIFE_PULSE_STEPS; ++step) {
+          const double ratio = contrast(lifeArtShade(level, ground, T_PAPER),
+                                        lifePulseTone(T_INK, ground, step));
+          if (ratio < worst) worst = ratio;
+        }
+      }
+    }
+    assert(worst >= 3.0);
+    // Index 0 is the tone itself, and an edge is its shade halved with it.
+    const uint16_t tone = lifePulseTone(T_INK, T_LIFE_SCREEN, 2);
+    assert(lifeArtColour(0, T_LIFE_SCREEN, tone, T_PAPER) == tone);
+    assert(lifeArtColour(1, T_LIFE_SCREEN, tone, T_PAPER) ==
+           lifeArtShade(0, T_LIFE_SCREEN, T_PAPER));
+    assert(lifeArtColour(LIFE_ART_EDGE_LIGHT, T_LIFE_SCREEN, tone, T_PAPER) ==
+           mixRgb565(lifeArtShade(LIFE_ART_EDGE_LIGHT_SHADE, T_LIFE_SCREEN,
+                                  T_PAPER),
+                     tone, 0.5f));
+    assert(lifeArtColour(LIFE_ART_EDGE_DARK, T_LIFE_SCREEN, tone, T_PAPER) ==
+           mixRgb565(lifeArtShade(LIFE_ART_EDGE_DARK_SHADE, T_LIFE_SCREEN,
+                                  T_PAPER),
+                     tone, 0.5f));
+    // What one reminder spends of the indexed canvas across a pulse: nine
+    // shades and two edges per tone, the ink tone's edges shared by all four.
+    std::vector<uint16_t> seen;
+    for (uint16_t ground : shipped) {
+      for (uint8_t step = 0; step < LIFE_PULSE_STEPS; ++step) {
+        for (uint8_t i = 1; i <= LIFE_ART_EDGE_DARK; ++i) {
+          const uint16_t c = lifeArtColour(
+              i, ground, lifePulseTone(T_INK, ground, step), T_PAPER);
+          bool known = false;
+          for (uint16_t s : seen) known = known || s == c;
+          if (!known) seen.push_back(c);
+        }
+      }
+    }
+    assert(seen.size() <= 64);
   }
 
   // ---- Mark art ---------------------------------------------------------------

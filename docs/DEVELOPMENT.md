@@ -1023,6 +1023,37 @@ changed without regenerating the sprite fails CI.
 python scripts/marksprite.py   # after an SVG changed without markart.py
 ```
 
+### The life-support icons' art
+
+`ESP32_S3_Pomodoro/LifeArt.h` is generated the same way and never edited by
+hand. `scripts/lifeart.py` draws the four reminder icons in code with
+`markart.py`'s renderer, at 64 px, as shade maps rather than pictures: each
+pixel is 0 (not painted), one of `LIFE_ART_LEVELS` shades, or a light or dark
+half-covered edge. The glass colours them through `lifeArtColour()` in
+`CoreLogic.h` from the reminder's ground and the pulse's current tone, so the
+art needs no palette of its own and follows the owner's colour for the manual
+reminder. `lifeart.py` reads the level and edge indices from `CoreLogic.h`, so
+the two cannot disagree. The same scenes go into the header as SVG templates
+for the web, written with real circles, ellipses and arcs rather than sampled
+polygons, because they are inlined into pages rather than served cached; every
+colour is a level token (`~0` to `~8`, `~g` for the ground) and every id
+starts with `@`, which `Connectivity::appendLifeArt()` fills in. It also writes
+a review sheet, `docs/images/life-art-sheet.png`: each icon decoded from its
+runs, on ink and at the top of its pulse.
+
+```bash
+python scripts/lifeart.py
+python scripts/verify_markart.py
+```
+
+`verify_markart.py` checks `LifeArt.h` too: every icon decodes to exactly
+64 x 64, uses only the indices `lifeArtColour()` knows, leaves its outermost
+pixels bare, reaches its top shade, comes in `LifeSupportKind` order, and its
+template holds only tokens `appendLifeArt()` fills and refers only to ids it
+defines. The host tests decode the icons with `MarkRunReader`, check the ramp
+climbs for every ground an owner can pick, and measure the lit half against
+every tone of the pulse.
+
 ### The marks ledger
 
 `/marks` on the history partition holds what trimmed segments contributed to
