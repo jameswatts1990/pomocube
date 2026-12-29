@@ -7027,3 +7027,20 @@ inline void sessionSpanText(uint32_t wallSeconds, char* out, size_t size,
   spanText(wallSeconds, span, sizeof(span));
   snprintf(out, size, brief ? "in %s" : "in a %s session", span);
 }
+
+// ---------------------------------------------------------------------------
+// The setup preview's clock
+// ---------------------------------------------------------------------------
+// The glass runs a previewed side fast, as the browser's figure does: a
+// countdown fills in ten seconds and holds full for two, and a count-up gains
+// a minute - one turn of the orbit pip - every four seconds.
+constexpr uint32_t SETUP_PREVIEW_FILL_MS = 10000;
+constexpr uint32_t SETUP_PREVIEW_CYCLE_MS = 12000;
+constexpr uint32_t SETUP_PREVIEW_SPEED = 15;
+
+constexpr float setupPreviewFill(uint32_t ranMs) {
+  return (ranMs % SETUP_PREVIEW_CYCLE_MS) >= SETUP_PREVIEW_FILL_MS
+             ? 1.0f
+             : static_cast<float>(ranMs % SETUP_PREVIEW_CYCLE_MS) /
+                   static_cast<float>(SETUP_PREVIEW_FILL_MS);
+}

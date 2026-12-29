@@ -381,3 +381,34 @@ Review:
   `workSecondsForSession()` will find no records in practice, because nothing
   is written before setup completes. Practice therefore keeps its own
   in-memory figure for the card, and M5 has to provide it.
+
+### M4: the glass follows setup (done)
+
+- `POST /setup/preview` (authenticated, refused once setup is finished)
+  takes a side, a timing answer or a Pomodoro switch, work minutes and a
+  name. Values are bounded as the real save bounds them, the name goes
+  through `utf8Copy()`, and nothing is stored.
+- `SetupPreview` lives in `Connectivity` for `SETUP_PREVIEW_MS` (30 s).
+  `renderSetupPreview()` draws `renderTimer()`'s face from it, sped up by
+  `setupPreviewFill()` and `SETUP_PREVIEW_SPEED` (host-tested against the
+  orbit period), with *Preview* under the kind.
+- Step 3's radios and step 4's fields post it (debounced 250 ms on step 4).
+  The scripts were exercised in Chromium against a mock form.
+
+Review:
+- **Changed from the plan:** colour is not previewed from the page, because
+  setup has no colour field (colours are set on Sides). The side's stored
+  colour is used.
+- **Changed from the plan:** the animation restarts only when the side or its
+  kind changes, not on every keystroke (`startedAt`). Typing a name does not
+  reset the ring.
+- **Effect on M1–M3:** none. The preview is setup-only, so `/help` (shown
+  after setup) has nothing new to draw. The face it previews is the running
+  timer that the strip's frame 3 and the help card already show.
+- **Effect on M5:** the practice step needs the glass to run real states
+  before setup is complete. The preview shows the cheap version works: the
+  glass can follow the browser while in `BootSetup` and draw a timer face
+  there. M5 must make sure a preview cannot be left showing during practice.
+  Practice is step 6, after calibration has taken the glass, so in practice
+  the preview has already lapsed. To be safe, the practice start will clear
+  it.

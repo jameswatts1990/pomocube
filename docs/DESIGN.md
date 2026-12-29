@@ -1089,7 +1089,11 @@ things: the cube keeps the setup password up until the browser puts the PIN
 prompt on screen, and shows the PIN from that moment. Association is not
 arrival - a phone can be on the network with its captive window still closed, or
 with the passphrase typed wrong - so the join is answered in place, on the page
-that carries the password, rather than by moving off it.
+that carries the password, rather than by moving off it. Later in setup the
+glass answers the browser in the other direction: a timing chosen on step 3,
+or a side being named on step 4, runs on the glass as it is chosen, labelled
+*Preview*, so the owner judges a side by the object it will be on rather
+than by a drawing of it.
 
 A correction to the history is answered the same way. Exclude, Trim end,
 Restore and a saved note each return to the history page with a sentence that

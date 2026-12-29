@@ -1163,8 +1163,17 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   of their own because they are the owner's activities rather than the cube's
   habits.
 - Keep first-time orientation calibration exclusively in the web setup flow;
-  the round display should only show connection details and wait for browser
-  setup to complete.
+  the round display shows connection details and otherwise follows the
+  browser rather than running a setup of its own.
+- While steps 3 and 4 are being answered, the glass previews the choice: step
+  3's timing question runs side 1 counting down or up as a row is picked, and
+  step 4 runs whichever side's card is being edited, in that side's colour and
+  with the name as typed. The page posts `/setup/preview` (fire and forget,
+  bounded and escaped like the real save, refused once setup is finished);
+  nothing is stored. The preview runs at the browser figure's speed (a
+  countdown fills in ten seconds, a count-up gains a minute every four),
+  reads *Preview* under the kind, and gives the glass back to the PIN page
+  30 seconds after the last change (`SETUP_PREVIEW_MS`).
 - The on-device setup pages follow the browser, not the radio. The network page
   keeps the setup network name and password on the glass until a browser has
   been shown the PIN prompt, and hands over to the PIN page at that moment. A

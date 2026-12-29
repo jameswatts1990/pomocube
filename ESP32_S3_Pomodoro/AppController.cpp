@@ -5380,7 +5380,51 @@ void AppController::drawStatusMark(int16_t x, int16_t y, bool online) {
 // Onboarding, on paper. The brand mark replaces the old two-line POMO / CUBE
 // wordmark set in white and red, which shared nothing with the installer page
 // the owner has just come from.
+// What setup is choosing, run on the glass as it will run: renderTimer()'s
+// face - ring or orbiting pip, the name at 58, the figure at 88, the kind at
+// 136 - fed by the page rather than a session, and sped up the way the
+// browser's own figure is (setupTimerKinds()), so the difference between a
+// countdown and a count-up shows in a few seconds rather than twenty-five
+// minutes. The row under the kind says it is a preview: nothing is timing.
+void AppController::renderSetupPreview(const SetupPreview& preview,
+                                       uint32_t now) {
+  clear(T_GROUND_FOCUS);
+  const uint16_t colour = preview.colour;
+  const uint32_t ran = now - preview.startedAt;
+  uint32_t shown = 0;
+  if (preview.pomodoro) {
+    // Fills in ten seconds, holds full for two, starts again.
+    const float filled = setupPreviewFill(ran);
+    drawRing(filled, colour);
+    shown = static_cast<uint32_t>(preview.workMinutes * 60UL * (1.0f - filled));
+  } else {
+    // A minute of count every four seconds: one turn of the pip.
+    const uint32_t counted = ran * SETUP_PREVIEW_SPEED;
+    drawOrbitPip(orbitPhase(counted), colour);
+    shown = counted / 1000UL;
+  }
+  centredEyebrow(String(preview.name), 58, colour, T_SAFE_R_RING);
+  const String elapsed = durationText(shown);
+  centred(elapsed, elapsed.length() > 5 ? 94 : 88,
+          elapsed.length() > 5 ? Text::Title : Text::Hero, T_TEXT_ON_INK,
+          T_SAFE_R_RING);
+  if (preview.pomodoro) {
+    centredEyebrow("Pomodoro", 136, T_MUTED_ON_INK, T_SAFE_R_RING);
+  } else {
+    centredEyebrow("Open timer", 136, T_MUTED_ON_INK, T_SAFE_R_RING);
+  }
+  centred("Preview", 156, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+}
+
 void AppController::renderBoot() {
+  // A setup page choosing a side has the glass until it stops sending: the
+  // owner is looking at the cube to see the choice, not to reread the PIN,
+  // which comes back by itself SETUP_PREVIEW_MS after the last change.
+  const SetupPreview preview = connectivity_->setupPreview(lastLoopAt_);
+  if (preview.side != 0) {
+    renderSetupPreview(preview, lastLoopAt_);
+    return;
+  }
   clear(theme().groundCalm);
   Arduino_GFX* d = hardware_->display();
   d->drawCircle(T_CENTRE, T_CENTRE, 117, theme().hairline);
@@ -5804,6 +5848,8 @@ void AppController::loop(uint32_t now) {
   }
   const bool animated = state_ == DeviceState::ProvisionalActivity ||
                         state_ == DeviceState::LifeSupportReminder ||
+                        (state_ == DeviceState::BootSetup &&
+                         connectivity_->setupPreview(now).side != 0) ||
                         (state_ == DeviceState::BootSetup &&
                          (onboardingPage_ == 1 ||
                           (onboardingPage_ == 0 &&

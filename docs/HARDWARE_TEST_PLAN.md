@@ -1223,6 +1223,21 @@ to the clock. The figure matches the dashboard's session row.
 
 *If not.* Note the route, the figures shown and the history's.
 
+### 4.6c The glass previews setup's choices
+
+*Do.* In first-time setup, on step 3 pick *Count down*, then *Count up*, then
+*Some of each*. On step 4, type a long name into side 2, switch its Pomodoro
+off and on, and change its work minutes. Then stop touching the page for 30
+seconds.
+
+*Expect.* Each choice appears on the glass within a second: side 1 filling
+for a countdown, an orbiting pip counting up for a count-up; side 2 in its own
+colour with the name as typed, switching between the two as the switch moves.
+*Preview* under the kind. The PIN page returns 30 seconds after the last
+change. The page stays responsive while the soft-AP serves it.
+
+*If not.* Note the step, the change, and how long the glass took.
+
 ### 4.7 Week-long impressions
 
 Not pass-or-fail; note them in the template when you have them. A life-support

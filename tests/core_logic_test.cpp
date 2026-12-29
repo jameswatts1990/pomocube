@@ -4379,5 +4379,16 @@ int main() {
     assert(SESSION_SUMMARY_MS == 15000);
   }
 
+  // The setup preview's clock: ten seconds to fill, two held full, again.
+  {
+    assert(setupPreviewFill(0) == 0.0f);
+    assert(setupPreviewFill(5000) == 0.5f);
+    assert(setupPreviewFill(10000) == 1.0f);
+    assert(setupPreviewFill(11999) == 1.0f);
+    assert(setupPreviewFill(12000) == 0.0f);
+    // A minute of count-up is one turn of the pip, every four seconds.
+    assert(4000UL * SETUP_PREVIEW_SPEED == ORBIT_PERIOD_MS);
+  }
+
   return 0;
 }

@@ -727,6 +727,7 @@ class AppController {
   uint8_t nearestTarget(uint16_t x, uint16_t y,
                         int16_t maxAbove = MIN_TARGET_PX) const;
   void renderBoot();
+  void renderSetupPreview(const SetupPreview& preview, uint32_t now);
   void renderClock(bool dimmed);
   void renderConfirmation();
   void renderEndConfirmation();

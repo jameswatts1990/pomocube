@@ -53,6 +53,13 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    The clock (12- or 24-hour), the date order and the week start beneath it are
    preselected from the browser's language in the same way.
 
+   While you answer the habits and name the sides, the glass shows your
+   choice running: side 1 counting down or up as you pick, then each side in
+   its own colour as you type its name. It runs fast, a Pomodoro filling in
+   ten seconds, and says *Preview*: nothing is timed or saved until you press
+   **Save and continue**. The PIN comes back on the glass half a minute after
+   your last change.
+
    The habits step asks three questions and then the reminders:
    - **Count down in Pomodoros, or count up until you stop?** Your answer is
      set on all four sides; *Some of each* leaves the choice to each side's

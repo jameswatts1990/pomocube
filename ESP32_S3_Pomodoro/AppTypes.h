@@ -119,6 +119,21 @@ struct CalibrationPrompt {
   bool resultSaved = false;
 };
 
+// What a setup page is choosing, for the glass to show while it is chosen:
+// a side as it would run, before anything is saved. Steps 3 and 4 send it as
+// the owner picks a kind of timer or types a side's name. side is 0 when no
+// page has sent one lately (SETUP_PREVIEW_MS).
+struct SetupPreview {
+  uint8_t side = 0;
+  bool pomodoro = true;
+  uint16_t workMinutes = 25;
+  uint16_t colour = 0;
+  char name[25] = {0};
+  // When this side and kind first went up, so the animation starts from its
+  // beginning when the choice changes and not when a letter is typed.
+  uint32_t startedAt = 0;
+};
+
 struct ActivityConfig {
   char name[25];
   uint16_t colour;

@@ -3338,9 +3338,17 @@ void Connectivity::handleSetup() {
     body += "<h2 class='setup-h2'>Reminders</h2>";
     body += setupReminders();
     body += "<button>Save and continue &rarr;</button></form>";
+    // The glass shows the answer as it is chosen (handleSetupPreview()):
+    // side 1, counting the way the row just picked says. Fire and forget - a
+    // phone that has dropped off the setup network loses only the preview.
+    body += "<script>(function(){"
+            "document.querySelectorAll('input[name=timing]').forEach(function(r){"
+            "r.addEventListener('change',function(){"
+            "fetch('/setup/preview',{method:'POST',body:new URLSearchParams({side:'1',timing:r.value})})"
+            ".catch(function(){});});});})();</script>";
   } else if (step == 4) {
     body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later on Sides.</p></div>"
-            "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own.</p>";
+            "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own. The cube shows the side you are editing.</p>";
     body += "<form class='setup-sides' method='post' action='/setup/activities'>";
     for (uint8_t i = 0; i < 4; ++i) {
       const ActivityConfig& a = c.activities[i];
@@ -3364,6 +3372,20 @@ void Connectivity::handleSetup() {
               "<p class='muted pomo-off'>Counts up, with no target or break.</p></section>";
     }
     body += "<button>Save and continue &rarr;</button></form>";
+    // The side being edited, on the glass, in its own colour and as it would
+    // count: the card the owner is typing into is the side they see running.
+    // Sent a quarter second after the last keystroke rather than on each.
+    body += "<script>(function(){const form=document.querySelector('.setup-sides');"
+            "if(!form)return;let timer=0;"
+            "function send(n){const v=function(k){const e=form.elements[k+n];return e?e:null;};"
+            "const name=v('name'),pomo=v('pomo'),work=v('work');"
+            "const body=new URLSearchParams({side:n,timing:'3',"
+            "name:name?name.value:'',pomo:pomo&&pomo.checked?'1':'0',work:work?work.value:''});"
+            "fetch('/setup/preview',{method:'POST',body:body}).catch(function(){});}"
+            "function later(e){const m=/(\\d)$/.exec(e.target.name||'');if(!m)return;"
+            "clearTimeout(timer);timer=setTimeout(function(){send(m[1]);},250);}"
+            "form.addEventListener('input',later);form.addEventListener('change',later);"
+            "form.addEventListener('focusin',later);})();</script>";
   } else if (step == 5) {
     body += "<div class='page-intro'><h1>Show the cube which side is which.</h1><p class='lede'>Put each numbered side on the desk when asked. There are five.</p></div>";
     noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
@@ -9087,6 +9109,53 @@ void Connectivity::noteCalibrationPrompt(uint8_t side) {
   calibrationSeenAt_ = loopNow_;
 }
 
+// Steps 3 and 4 tell the glass what is being chosen, so the owner sees the
+// side run as it will before saving it. Nothing here is stored: the preview
+// lives in RAM for SETUP_PREVIEW_MS and the step's own form is still what
+// saves. Every value is bounded as the real save bounds it, and the name goes
+// through the same character-boundary copy, because it is the owner's input
+// and the glass is about to draw it.
+void Connectivity::handleSetupPreview() {
+  if (!authenticated()) return requireLogin();
+  if (config_->isSetupComplete()) {
+    server_.send(409, "text/plain", "setup is finished");
+    return;
+  }
+  const DeviceConfig& c = config_->data();
+  SetupPreview next;
+  next.side = boundedArg(server_, "side", 1, 1, 4);
+  const ActivityConfig& a = c.activities[next.side - 1];
+  // The step-3 question sends only the kind: 0 counts down, 1 counts up, and
+  // 2, "Some of each", shows side 1 as its own switch has it.
+  const uint8_t timing = boundedArg(server_, "timing", 3, 0, 3);
+  next.pomodoro = timing == 0 ? true
+                  : timing == 1 ? false
+                  : server_.hasArg("pomo") ? server_.arg("pomo") == "1"
+                                           : a.pomodoro;
+  next.workMinutes = boundedArg(server_, "work", a.workMinutes, 1, 240);
+  next.colour = a.colour;
+  String name = server_.arg("name");
+  name.trim();
+  utf8Copy(next.name, name.length() ? name.c_str() : a.name, sizeof(next.name));
+  next.startedAt = preview_.side == next.side && preview_.pomodoro == next.pomodoro &&
+                           previewSeenAt_ != 0 &&
+                           !elapsedMs(loopNow_, previewSeenAt_, SETUP_PREVIEW_MS)
+                       ? preview_.startedAt
+                       : loopNow_;
+  preview_ = next;
+  previewSeenAt_ = loopNow_;
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.send(204);
+}
+
+SetupPreview Connectivity::setupPreview(uint32_t now) const {
+  if (preview_.side == 0 || previewSeenAt_ == 0 || config_->isSetupComplete() ||
+      elapsedMs(now, previewSeenAt_, SETUP_PREVIEW_MS)) {
+    return SetupPreview{};
+  }
+  return preview_;
+}
+
 CalibrationPrompt Connectivity::calibrationPrompt(uint32_t now) const {
   CalibrationPrompt prompt;
   if (calibrationSide_ != 0 &&
@@ -9920,6 +9989,7 @@ void Connectivity::configureRoutes() {
   server_.on("/setup/activities", HTTP_POST, [this]() { handleSetupActivities(); });
   server_.on("/setup/preferences", HTTP_POST, [this]() { handleSetupPreferences(); });
   server_.on("/setup/complete", HTTP_POST, [this]() { handleSetupComplete(); });
+  server_.on("/setup/preview", HTTP_POST, [this]() { handleSetupPreview(); });
   server_.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server_.on("/config", HTTP_GET, [this]() { handleConfig(); });
   server_.on("/save", HTTP_POST, [this]() { handleSaveConfig(); });

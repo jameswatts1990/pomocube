@@ -172,6 +172,9 @@ class Connectivity {
   // what keeps this alive: close the tab and the prompt lapses on its own, so
   // the screen never asks for a side nobody is waiting on.
   CalibrationPrompt calibrationPrompt(uint32_t now) const;
+  // The side a setup page is previewing, if one was sent in the last
+  // SETUP_PREVIEW_MS; side 0 otherwise. Only before setup has finished.
+  SetupPreview setupPreview(uint32_t now) const;
   // millis() stamp of the last authenticated HTTP request. AppController folds
   // this into the deep-sleep idle timer, so reading the dashboard counts as
   // activity - without it the cube can drop off the network mid-page.
@@ -397,6 +400,11 @@ class Connectivity {
   // Comfortably longer than the panel's poll interval, so a slow reply or a
   // dropped packet does not blink the screen back to the clock mid-capture.
   static constexpr uint32_t CALIBRATION_PROMPT_MS = 4000;
+  // Long enough to read the preview after the last change; short enough that
+  // a page left open on step 3 does not hide the PIN for the rest of setup.
+  static constexpr uint32_t SETUP_PREVIEW_MS = 30000;
+  SetupPreview preview_;
+  uint32_t previewSeenAt_ = 0;
   static constexpr uint32_t CALIBRATION_RESULT_MS = 1800;
 
   void configureRoutes();
@@ -503,6 +511,7 @@ class Connectivity {
   void handleCalibration();
   void handleOrientation();
   void noteCalibrationPrompt(uint8_t side);
+  void handleSetupPreview();
   void handleRegenerateSecurity();
   // A new PIN alone: every browser signed out, the setup password and both
   // tokens kept, so the focus lock and phone shortcuts carry on.
