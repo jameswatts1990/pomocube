@@ -55,14 +55,12 @@ class AppController {
   // The stepper being held on the custom break screen, and when the next step
   // of its repeat is due. While one is held the press it began with is spent:
   // its lift steps nothing and its long press opens no menu.
+  // Which line Saved or Break over last drew in its second row (-1 none yet).
+  int8_t lastSessionHintShown_ = -1;
   uint8_t repeatHit_ = 0;
   uint32_t repeatNextAt_ = 0;
   uint8_t repeatCount_ = 0;
   bool repeatFired_ = false;
-  // Whether this boot's owner has used each rim gesture yet. Until both have
-  // been, the running face's last row takes turns teaching them.
-  bool learnedGlance_ = false;
-  bool learnedEndSwipe_ = false;
   // The face a movement-paused timer is being offered against, and since when
   // it has been resting there. The offer switches by itself once the cube has
   // rested on that face for the provisional threshold; Keep stops it.

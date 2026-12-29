@@ -302,3 +302,43 @@ Review:
 - **Effect on M5:** the practice reuses `sessionStrip(stage)`, so its stages
   are the strip's. Stage 5 (the finish) cannot happen live, and the plan
   already covers it with a preview button.
+
+### M2: lessons on the glass (done)
+
+- `Lesson`, `noteLessonUse()`, `lessonLearned()` and `initialLessons()` in
+  `CoreLogic.h`, with host tests: two bits a lesson, saturating at two.
+- `ConfigStore` keeps the word as its own NVS key, `taught`, beside
+  `setupDone` and `focusUsed`, and writes it only when a count moves.
+- Six lessons: *Turn a side down to start* (standby), *Lift to cancel* (the
+  settle), *Set it back to resume* (a lifted timer), *Session still open*
+  (Saved and Break over), and the two swipe hints, which now survive a
+  restart instead of returning every boot.
+- `/help` lists each line under *Worth knowing* and says whether it is still
+  showing on this cube.
+
+Review:
+- **Changed from the plan:** no settings-schema bump. Lessons are a fact
+  about the cube's history, not a setting, so they follow `focusUsed`'s
+  pattern: a separate key, set on first boot to "all learned" if setup was
+  already done and to "none" if it was not. It is written straight away, so
+  a new cube finishing setup is never mistaken for an old one at its next
+  boot.
+- **Changed from the plan:** the Saved eyebrow could not hold "Saved ·
+  session open" inside the ring at row 52. Instead, the second row takes turns
+  every four seconds, the pattern the swipe hints already use. Break over got
+  the same line. Under larger text that row is given up, as it already was.
+- **Changed from the plan:** every lesson retires after two uses (your
+  decision), replacing the plan's mix of one, two and three.
+- **Effect on M1:** none needed. The strip draws a practised owner's glass,
+  without the lessons, which is right for a picture of what the screens are.
+  The wording on the glass and in the strip agree ("Lift … nothing is kept"
+  and "Lift to cancel"; "Set it back … carries on" and "Set it back to
+  resume").
+- **Effect on M3:** the session summary is where a session visibly closes, so
+  `Lesson::SessionOpen` is still counted in `endFocusSession()`, which every
+  route into the summary passes through.
+- **Effect on M5:** practice uses count as real uses. Each practice step is
+  one genuine use, so after practice a line shows once more for real and then
+  goes. The exception is *Turn a side down to start*, which practice will
+  usually retire (the first stage and the switch both establish timers). That
+  is intended, because practice has just taught exactly that.

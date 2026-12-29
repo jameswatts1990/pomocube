@@ -1837,6 +1837,7 @@ static const char STYLESHEET[] =
          ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}"
          // The dashboard before its first record: the session strip, carded.
          ".first-run{border-left:6px solid var(--lime)}.first-run h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.first-run>p{margin:0}"
+         ".lesson-list{margin:var(--space-2) 0 0;padding-left:var(--space-5)}.lesson-list li{margin:0 0 var(--space-1)}"
          ".secondary{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The focus guides: steps beside their figure, the figure dropping
          // under the steps on a phone. A phone figure is held to phone width
@@ -7781,8 +7782,8 @@ void Connectivity::handleHelp() {
   // page that arrived as a bare footer timestamp. See sendSplitPage().
   String tail;
   // Grown by the finish figure and the reminder lines beside it (B8), and
-  // the readable-timer answer (B12).
-  tail.reserve(14600);
+  // the readable-timer answer (B12), and the lessons on the glass.
+  tail.reserve(15360);
   // A question per row, the answer one tap down. These were eleven, then six,
   // then nine cards of equal height in three grids, and the longest answer set
   // the height of its whole row: the page was mostly gaps, and an owner looking
@@ -7962,6 +7963,36 @@ void Connectivity::handleHelp() {
           "between two goes to the nearer. A menu entry reaches inward past the "
           "segment you see, so a tap that falls short still picks it. A button "
           "changes shade as your finger lands and acts when you lift.";
+  faqEnd();
+  // The lines the glass teaches a new owner (Lesson, CoreLogic.h). Named
+  // here, each with whether it is still showing, so an owner who wonders
+  // where one went - or why a friend's cube says something theirs does not -
+  // has the answer. A line nothing on the cube explains is a line that reads
+  // as a fault the day it disappears.
+  faq("lessons", "Why did a line on the glass go away?");
+  {
+    struct Taught { Lesson lesson; const char* line; const char* where; };
+    static const Taught TAUGHT[] = {
+        {Lesson::TurnToStart, "Turn a side down to start", "on standby"},
+        {Lesson::LiftToCancel, "Lift to cancel", "while a timer starts"},
+        {Lesson::SetBack, "Set it back to resume", "on a timer you pick up"},
+        {Lesson::SessionOpen, "Session still open", "on Saved and Break over"},
+        {Lesson::Glance, "Pull down for clock", "on a running timer"},
+        {Lesson::EndSwipe, "Push up to end", "on a running timer"},
+    };
+    tail += "While you are new to the cube, a few screens say one thing more. "
+            "Each line goes for good once you have done what it says twice, "
+            "and a restart does not bring it back.</p><ul class='lesson-list'>";
+    for (const Taught& t : TAUGHT) {
+      tail += "<li><b>";
+      tail += t.line;
+      tail += "</b> ";
+      tail += t.where;
+      tail += config_->lessonLearned(t.lesson) ? " - learned" : " - still showing";
+      tail += "</li>";
+    }
+    tail += "</ul><p>";
+  }
   faqEnd();
   faq("", "Why did a quick double tap do nothing?");
   tail += "A press in the first quarter second of a new screen is ignored, so a "

@@ -1190,6 +1190,23 @@ reloading, and the scroll position is kept.
 
 *If not.* Note whether the page reloaded or jumped.
 
+### 4.6a Lessons on the glass retire, and stay retired
+
+*Do.* On a cube fresh from setup: look at standby; turn a side down and lift
+it inside the settle; turn it down again and let it run; lift it and set it
+back, twice; end the session from the Saved screen, twice; pull down and push
+up twice each. Then restart the cube, and separately let it deep-sleep and
+wake it. Repeat the first look on a cube upgraded from earlier firmware.
+
+*Expect.* Standby says *Turn a side down to start* until two timers have
+started; *Lift to cancel* shows under the settle count until two settles; a
+lifted timer says *Set it back to resume* until it has been set back twice;
+Saved and Break over alternate *Session still open* every four seconds until
+two sessions are ended; the swipe hints go after two uses each. None comes
+back after the restart or the wake. The upgraded cube shows none of them.
+
+*If not.* Note which line, and whether it returned after a restart or a wake.
+
 ### 4.7 Week-long impressions
 
 Not pass-or-fail; note them in the template when you have them. A life-support

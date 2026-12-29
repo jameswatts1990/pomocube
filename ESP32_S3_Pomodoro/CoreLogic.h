@@ -6922,3 +6922,67 @@ inline PanelStep panelSleepStep(PanelSleep s, bool wanted, bool backlightDark,
       (!wanted || (!s.frameOwed && now - s.changedAt >= PANEL_SLEEP_SETTLE_MS));
   return PanelStep{s, action, allowed};
 }
+
+// ---------------------------------------------------------------------------
+// Lessons the glass teaches, and when each retires
+// ---------------------------------------------------------------------------
+// A handful of screens carry a line for a new owner - "Lift to cancel" under
+// the settle count, "Set it back to resume" on a lifted timer - that a
+// practised one does not need. Each retires once its lesson has been used
+// twice, and the count is kept in NVS beside setupDone, so a restart or a
+// wake from deep sleep does not start teaching again. The swipe hints used to
+// live in two per-boot flags, which put them back on the glass every morning.
+//
+// Two bits a lesson, saturating at LESSON_USES, in one 16-bit word.
+enum class Lesson : uint8_t {
+  TurnToStart = 0,  // standby: "Turn a side down to start"
+  LiftToCancel,     // the settle count: "Lift to cancel"
+  SetBack,          // a lifted timer: "Set it back to resume"
+  SessionOpen,      // Saved and Break over: "Session still open"
+  Glance,           // the running face: "Pull down for clock"
+  EndSwipe,         // the running face: "Push up to end"
+};
+constexpr uint8_t LESSON_COUNT = 6;
+constexpr uint8_t LESSON_USES = 2;
+
+constexpr uint8_t lessonUses(uint16_t taught, Lesson lesson) {
+  return static_cast<uint8_t>((taught >> (2U * static_cast<uint8_t>(lesson))) & 0x3U);
+}
+
+constexpr bool lessonLearned(uint16_t taught, Lesson lesson) {
+  return lessonUses(taught, lesson) >= LESSON_USES;
+}
+
+// One more use, saturating. Returns the word unchanged once learned, which is
+// what lets the caller write NVS only when the value actually moves.
+constexpr uint16_t noteLessonUse(uint16_t taught, Lesson lesson) {
+  return lessonLearned(taught, lesson)
+             ? taught
+             : static_cast<uint16_t>(
+                   (taught & ~(0x3U << (2U * static_cast<uint8_t>(lesson)))) |
+                   ((lessonUses(taught, lesson) + 1U)
+                    << (2U * static_cast<uint8_t>(lesson))));
+}
+
+// Every lesson learned: what a cube already set up before lessons were kept
+// is given, so an owner of a year does not meet a beginner's line.
+constexpr uint16_t allLessonsLearned() {
+  uint16_t taught = 0;
+  for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+    taught = static_cast<uint16_t>(taught | (LESSON_USES << (2U * i)));
+  }
+  return taught;
+}
+
+// The value a cube starts from when no lessons have been stored: a cube that
+// is still in setup has everything to learn; one already set up has nothing.
+constexpr uint16_t initialLessons(bool setupComplete) {
+  return setupComplete ? allLessonsLearned() : 0;
+}
+
+// Which line a finished screen's second row shows: until SessionOpen is
+// learned it takes turns, four seconds apiece, with the line it normally
+// carries - the running face's swipe hints borrow their row the same way.
+constexpr bool showSessionOpenHint(uint16_t taught, uint32_t now) {
+  return !lessonLearned(taught, Lesson::SessionOpen) && (now / 4000UL) % 2 == 1;
+}

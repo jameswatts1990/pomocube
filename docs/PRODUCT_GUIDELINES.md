@@ -695,11 +695,39 @@ asks to end the session resumed the timer instead.
   to history first, then the standby face returns, the brightness goes back to
   its active setting, and a further timer needs Start Session again.
 - The running faces teach both rim gestures until they have been used. Their
-  rows carry **Tap to pause** and **hold for menu**; until this boot's owner has
-  pulled down and pushed up once each, the first row takes turns, four seconds
+  rows carry **Tap to pause** and **hold for menu**; until the owner has pulled
+  down and pushed up twice each, the first row takes turns, four seconds
   apiece, with **Pull down for clock** and **Push up to end**. A third line would
   crowd a face whose subject is the figure in the middle, so the hint borrows a
-  row rather than adding one, and stops once it has done its job.
+  row rather than adding one, and stops once it has done its job. It is one of
+  the lessons below, so it is not taught again after a restart.
+
+## Lessons on the Glass
+
+A few screens carry a line for a new owner that a practised one does not need.
+Each borrows a row the screen already has, says the one thing that screen
+leaves unsaid, and retires for good once its lesson has been used twice.
+
+| Screen | Line | Used when |
+| --- | --- | --- |
+| Standby, no session, turn to start on | *Turn a side down to start*, in the streak's row | a work timer is established |
+| The settle count | *Lift to cancel*, under the count | a settle is seen through or lifted out of |
+| A timer lifted | *Set it back to resume*, in place of *Paused* | a lifted timer resumes by being set back |
+| Saved, Break over | *Session still open*, taking turns with the second row | a session is ended |
+| A running timer | *Pull down for clock*, *Push up to end* | that swipe is used |
+
+- The counts are kept in NVS beside `setupDone`, as `taught`: two bits a
+  lesson, saturating at two (`Lesson` in `CoreLogic.h`, host-tested), written
+  only when a count moves - at most twelve writes in the cube's life.
+- A cube set up on firmware from before lessons were kept starts with all of
+  them learned, so an owner of a year does not meet a beginner's line. A cube
+  still in setup, and one whose settings were reset for an unsupported schema,
+  starts with none.
+- Under larger text the settle's line and the finished screens' second row are
+  the rows given up, as their neighbours already are; the other lines take a
+  shorter wording.
+- The help page names every line under *Worth knowing*, so an owner who wonders
+  where one went can find it.
 
 ## On-Device Menu
 

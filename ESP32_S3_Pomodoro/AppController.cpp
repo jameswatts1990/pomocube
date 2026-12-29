@@ -1057,6 +1057,8 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   focusSessionActive_ = false;
   focusSessionIdle_ = false;
   focusSessionId_ = 0;
+  // A session closed is a session the owner has now seen open and shut.
+  config_->noteLesson(Lesson::SessionOpen);
   pomodorosSinceLong_ = 0;
   pausedHadSession_ = false;
   decisionRequired_ = false;
@@ -1711,10 +1713,13 @@ void AppController::updateOrientation(uint32_t now) {
       pausedHadSession_ = true;
     } else if (turnStartedSessionAbandoned(sessionFromTurn_,
                                            sessionEstablishedAny_)) {
+      // A lift inside the settle is the other way to use "Lift to cancel".
+      if (session_.valid) config_->noteLesson(Lesson::LiftToCancel);
       closeEmptyTurnSession(now);
       wasMoving_ = effectivelyMoving;
       return;
     } else {
+      if (session_.valid) config_->noteLesson(Lesson::LiftToCancel);
       discardProvisional();
       pausedHadSession_ = false;
     }
@@ -1774,6 +1779,7 @@ void AppController::updateOrientation(uint32_t now) {
           redraw_ = true;
         }
       } else {
+        config_->noteLesson(Lesson::SetBack);
         resumeSession();
       }
     } else if (landsOnOwedPrompt(owedPrompt_, owedSide_, orientation_.side)) {
@@ -1960,6 +1966,10 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
       session_.established = true;
       sessionEstablishedAny_ = true;
       if (gentleRun_) gentleUsed_ = true;
+      // The settle has been seen through, and a side turned down has started
+      // something: one use each of the two lessons that teach exactly that.
+      config_->noteLesson(Lesson::LiftToCancel);
+      if (session_.kind == SessionKind::Work) config_->noteLesson(Lesson::TurnToStart);
       changeState(activeStateForSession());
     }
   }
@@ -2335,7 +2345,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // The driver only offers this while swipeGesturesAvailable() armed it, and
   // the test is repeated rather than assumed so the branch stands on its own.
   if (touch.gesture == TouchGesture::SwipeDown && swipeGesturesAvailable()) {
-    learnedGlance_ = true;
+    config_->noteLesson(Lesson::Glance);
     glanceReturnState_ = state_;
     changeState(DeviceState::TimerGlance);
     return;
@@ -2354,7 +2364,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // swipeGesturesAvailable() armed it, and the test is repeated rather than
   // assumed so the branch stands on its own.
   if (touch.gesture == TouchGesture::SwipeUp && swipeGesturesAvailable()) {
-    learnedEndSwipe_ = true;
+    config_->noteLesson(Lesson::EndSwipe);
     endConfirmReturnState_ = state_;
     changeState(DeviceState::EndSessionConfirmation);
     return;
@@ -4214,6 +4224,15 @@ void AppController::renderClock(bool dimmed) {
     // 12 pt, and even "No known network" is 4 px over this row.
     centred(sized("No known network here", "Unknown network"), 150, Text::Meta,
             theme().muted);
+  } else if (state_ == DeviceState::ClockStandby && !focusSessionActive_ &&
+             config_->data().turnStartsSession &&
+             !config_->lessonLearned(Lesson::TurnToStart)) {
+    // A new owner's first standby. The streak row has nothing to report on a
+    // cube that has never timed anything - "No focus this week", on day one,
+    // reads as a verdict - and the one thing worth knowing is that the button
+    // is not the only way in. Retires after two timers (Lesson::TurnToStart).
+    centred(sized("Turn a side down to start", "Turn a side down"), 150,
+            Text::Meta, theme().muted);
   } else if (standbyStatsValid_) {
     centredSecondary(standbyStreakText_, 150, Text::Meta, theme().muted);
     centredLarger(standbyFocusShortText_, 150, Text::Meta, theme().muted);
@@ -4395,6 +4414,14 @@ void AppController::renderProvisional(uint32_t now, uint16_t colour) {
   const uint32_t remaining = config_->data().provisionalSeconds - elapsedSeconds;
   centred(String("in ") + String(remaining), 138, Text::Body,
           T_MUTED_ON_INK, T_SAFE_R_RING);
+  // The consequence of the next few seconds, which nothing else on the glass
+  // says: a lift now discards the timer rather than pausing it. Retires after
+  // two settles seen through or cancelled (Lesson::LiftToCancel), and is the
+  // row given up under larger text.
+  if (!config_->lessonLearned(Lesson::LiftToCancel)) {
+    centredSecondary("Lift to cancel", 164, Text::Meta, T_MUTED_ON_INK,
+                     T_SAFE_R_RING);
+  }
 }
 
 // The running timer is the ink hero card: the site gives the number that matters
@@ -4508,6 +4535,14 @@ void AppController::renderTimer(uint32_t now) {
     if (orientation_.stable && orientation_.side != session_.side) {
       centred("That side is off", 134, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
+    } else if (state_ == DeviceState::MovingPaused &&
+               !config_->lessonLearned(Lesson::SetBack)) {
+      // Lifted, a timer offers Keep and End and says nothing of the third
+      // answer, which is the one most owners want: put it down again. Until
+      // that has been done twice (Lesson::SetBack) the row says so in place
+      // of the bare "Paused".
+      centred(sized("Set it back to resume", "Put it back"), 134,
+              Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
     } else {
       centredEyebrow("Paused", 134, T_CORAL, T_SAFE_R_RING);
     }
@@ -4549,22 +4584,26 @@ void AppController::renderTimer(uint32_t now) {
                        (session_.pomodoro ? "Pomodoro" : "Open timer")),
                    136, T_MUTED_ON_INK, T_SAFE_R_RING);
   }
-  // Until this boot's owner has used both rim gestures, the first row takes
-  // turns teaching them, four seconds each, and then goes back to saying only
-  // what a tap does. The running face is the one place the gestures work, so it
-  // is the one place they can be learned without a browser.
+  // Until the owner has used each rim gesture twice (Lesson, CoreLogic.h -
+  // kept across restarts, so a wake from deep sleep does not start again),
+  // the first row takes turns teaching them, four seconds each, and then goes
+  // back to saying only what a tap does. The running face is the one place the
+  // gestures work, so it is the one place they can be learned without a
+  // browser.
   //
   // Under larger text the hints are worded shorter - at 12 pt "Pull down for
   // clock" needs 211 px and this row inside the ring has 164 - and "hold for
   // menu" is the row the face gives up (A52). The hold still opens the menu;
   // the help page says so.
-  const uint8_t hint = (learnedGlance_ && learnedEndSwipe_)
+  const bool learnedGlance = config_->lessonLearned(Lesson::Glance);
+  const bool learnedEndSwipe = config_->lessonLearned(Lesson::EndSwipe);
+  const uint8_t hint = (learnedGlance && learnedEndSwipe)
                            ? 0
                            : static_cast<uint8_t>((now / 4000UL) % 3);
-  if (hint == 1 && !learnedGlance_) {
+  if (hint == 1 && !learnedGlance) {
     centred(sized("Pull down for clock", "Pull for clock"), 156, Text::Meta,
             T_MUTED_ON_INK, T_SAFE_R_RING);
-  } else if (hint == 2 && !learnedEndSwipe_) {
+  } else if (hint == 2 && !learnedEndSwipe) {
     centred(sized("Push up to end", "Push to end"), 156, Text::Meta,
             T_MUTED_ON_INK, T_SAFE_R_RING);
   } else {
@@ -4780,8 +4819,16 @@ void AppController::renderTimerEnded() {
   // larger text the first is worded shorter and the second is given up (A52).
   centred(sized("Turn to another side", "Turn to a side"), 150, Text::Meta,
           theme().muted, T_SAFE_R_RING);
-  centredSecondary("or tap to go again", 166, Text::Meta, theme().muted,
-                   T_SAFE_R_RING);
+  // "Saved" on its own reads as the end of something, and what has ended is
+  // only the timer: the session is still open. Until two sessions have been
+  // closed (Lesson::SessionOpen) the second row takes turns saying so.
+  if (showSessionOpenHint(config_->lessons(), lastLoopAt_)) {
+    centredSecondary("Session still open", 166, Text::Meta, theme().muted,
+                     T_SAFE_R_RING);
+  } else {
+    centredSecondary("or tap to go again", 166, Text::Meta, theme().muted,
+                     T_SAFE_R_RING);
+  }
 }
 
 // Completion stays on ink, the same hero surface the timer used, and holds
@@ -4938,8 +4985,13 @@ void AppController::renderBreakComplete() {
   // row given up the same way (A52).
   centred(sized("Turn to an activity", "Turn to a side"), 140, Text::Meta,
           theme().muted, T_SAFE_R_RING);
-  centredSecondary("or tap to rest again", 156, Text::Meta, theme().muted,
-                   T_SAFE_R_RING);
+  if (showSessionOpenHint(config_->lessons(), lastLoopAt_)) {
+    centredSecondary("Session still open", 156, Text::Meta, theme().muted,
+                     T_SAFE_R_RING);
+  } else {
+    centredSecondary("or tap to rest again", 156, Text::Meta, theme().muted,
+                     T_SAFE_R_RING);
+  }
 }
 
 // A life-support notice: the whole ground going from ink to the reminder's
@@ -5752,6 +5804,18 @@ void AppController::loop(uint32_t now) {
   if (networkShown != lastNetworkShown_) {
     lastNetworkShown_ = networkShown;
     redraw_ = true;
+  }
+
+  // Saved and Break over hold still, so the four-second turns their second
+  // row takes while Lesson::SessionOpen is unlearned ask for their own repaint
+  // - one every four seconds, and none at all once the lesson has retired.
+  if (state_ == DeviceState::TimerEnded ||
+      state_ == DeviceState::BreakComplete) {
+    const int8_t hintShown = showSessionOpenHint(config_->lessons(), now) ? 1 : 0;
+    if (hintShown != lastSessionHintShown_) {
+      lastSessionHintShown_ = hintShown;
+      redraw_ = true;
+    }
   }
 
   // The face carries its own tick rather than joining the animated screens at

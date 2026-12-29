@@ -470,9 +470,14 @@ wrong activity.
   the time; tap anywhere to go back to it. The swipe is offered from running
   work, open-ended and break timers and from a tap-paused timer: not from a
   provisional timer, which is still settling, and not from a timer paused by
-  being picked up. Until you have used each swipe once, a running timer takes
+  being picked up. Until you have used each swipe twice, a running timer takes
   turns showing *Pull down for clock* and *Push up to end* in place of *Tap to
   pause*.
+- **Lines for a new owner.** While you are new to the cube a few screens say
+  one thing more: *Turn a side down to start* on standby, *Lift to cancel* while
+  a timer is starting, *Set it back to resume* when you pick a timer up, and
+  *Session still open* on the Saved and Break over screens. Each goes for good
+  once you have done what it says twice, and a restart does not bring it back.
 - Swipe up from the bottom of the glass while a timer runs to end the whole
   focus session. The swipe asks rather than ends: it raises *End this session?*
   with **Cancel** and **End**, and states the tracked time that ending would

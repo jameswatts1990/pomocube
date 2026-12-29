@@ -4328,5 +4328,35 @@ int main() {
     }
   }
 
+  // Lessons: two uses each, saturating, and each lesson in its own bits.
+  {
+    uint16_t t = 0;
+    assert(!lessonLearned(t, Lesson::Glance));
+    t = noteLessonUse(t, Lesson::Glance);
+    assert(lessonUses(t, Lesson::Glance) == 1 && !lessonLearned(t, Lesson::Glance));
+    t = noteLessonUse(t, Lesson::Glance);
+    assert(lessonLearned(t, Lesson::Glance));
+    // Saturates: a third use leaves the word alone, so NVS is not written.
+    assert(noteLessonUse(t, Lesson::Glance) == t);
+    // Neighbours untouched.
+    for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+      const Lesson l = static_cast<Lesson>(i);
+      if (l != Lesson::Glance) assert(lessonUses(t, l) == 0);
+    }
+    const uint16_t all = allLessonsLearned();
+    for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+      assert(lessonLearned(all, static_cast<Lesson>(i)));
+      assert(noteLessonUse(all, static_cast<Lesson>(i)) == all);
+    }
+    assert(all == 0x0AAA);
+    assert(initialLessons(false) == 0);
+    assert(initialLessons(true) == all);
+    // The finished screens alternate until learned, and never after.
+    assert(!showSessionOpenHint(0, 0) && showSessionOpenHint(0, 4000));
+    assert(!showSessionOpenHint(0, 8000));
+    uint16_t open = noteLessonUse(noteLessonUse(0, Lesson::SessionOpen), Lesson::SessionOpen);
+    assert(!showSessionOpenHint(open, 4000));
+  }
+
   return 0;
 }

@@ -461,6 +461,18 @@ bool ConfigStore::begin() {
   bool migrated = false;
   setupComplete_ = preferences_.getBool("setupDone", false);
   focusLinkUsed_ = preferences_.getBool("focusUsed", false);
+  // No lessons stored is either a cube still in setup, which has everything
+  // to learn, or one set up on firmware from before lessons were kept, whose
+  // owner has been using it and should not meet a beginner's line. Written
+  // straight away either way, so the second case is decided once: left
+  // unwritten, a new cube finishing setup would be read as the old kind at
+  // its next boot and lose every lesson it had not yet given.
+  if (preferences_.isKey("taught")) {
+    taught_ = preferences_.getUShort("taught", 0);
+  } else {
+    taught_ = initialLessons(setupComplete_);
+    preferences_.putUShort("taught", taught_);
+  }
   calibrationMask_ = preferences_.getUChar("calMask", 0);
   const size_t storedSize = preferences_.getBytesLength("config");
   if (storedSize == sizeof(config_)) {
@@ -648,6 +660,8 @@ bool ConfigStore::begin() {
       calibrationMask_ = 0;
       preferences_.putBool("setupDone", false);
       preferences_.putUChar("calMask", 0);
+      taught_ = initialLessons(false);
+      preferences_.putUShort("taught", taught_);
       return save();
     }
     migrated = true;
@@ -1097,6 +1111,15 @@ void ConfigStore::markFocusLinkUsed() {
   if (focusLinkUsed_) return;
   focusLinkUsed_ = true;
   preferences_.putBool("focusUsed", true);
+}
+
+// Written only when the count moves, which is at most LESSON_USES times a
+// lesson: noteLessonUse() returns the word unchanged once a lesson is learned.
+void ConfigStore::noteLesson(Lesson lesson) {
+  const uint16_t next = noteLessonUse(taught_, lesson);
+  if (next == taught_) return;
+  taught_ = next;
+  preferences_.putUShort("taught", taught_);
 }
 
 bool ConfigStore::sideCalibrated(uint8_t side) const {
