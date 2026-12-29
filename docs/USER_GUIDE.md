@@ -1193,27 +1193,36 @@ Once the store is full, the cube deletes your oldest sessions to make room for
 new ones — so the history is a rolling window whose length depends on how much
 you use it, not on a number of days.
 
-A completed timer costs about 215 bytes and a focus-session summary about 145,
+A completed timer costs about 220 bytes and a focus-session summary about 140,
 CRC and line ending included. The store is kept below 85% of the 2 MB
-partition, which works out roughly as:
+partition, and after the file system's own overhead that leaves room for about
+1.7 MB of history. That works out roughly as:
 
 | Daily use | Per day | Window before the oldest go |
 | --- | --- | --- |
-| 4 timers, 4 breaks, 1 session | ~1.8 KB | ~2.5 years |
-| 8 timers, 8 breaks, 2 sessions | ~3.7 KB | ~15 months |
-| 14 timers, 13 breaks, 3 sessions | ~6.2 KB | ~9 months |
+| 4 timers, 4 breaks, 1 session | ~1.9 KB | ~2.4 years |
+| 8 timers, 8 breaks, 2 sessions | ~3.8 KB | ~14 months |
+| 14 timers, 13 breaks, 3 sessions | ~6.4 KB | ~8½ months |
 
-Treat those as approximate: the partition also carries the active file's
-headroom and LittleFS's own overhead.
+Treat those as approximate: long activity names and session notes make a day
+cost a little more, and the file being written takes some room of its own.
 
-**How the deletion works.** History is written as a sequence of 48 KB segment
-files rather than one long file. The active file is sealed and renumbered when
+**How the deletion works.** History is written as a sequence of segment
+files of just under 47 KB rather than one long file. The active file is sealed and renumbered when
 it reaches that size, and when the store is over its budget the oldest sealed
 segment is unlinked whole. That is deliberate: a store that has just run out of
 room has nowhere to rewrite itself into, so deleting individual records is not
 available at the one moment it would be needed. Unlinking a file needs no free
 space, is atomic, and survives a power cut. The cost is granularity — roughly
-6% of the history goes at a time rather than one record.
+3% of the history goes at a time rather than one record.
+
+The segment size is not a round number because it is sized to the flash. The
+file system stores files in 4 KB blocks, and a segment is sealed just short of
+filling twelve of them, so no segment spills a few hundred bytes into a
+thirteenth block it would then occupy whole. Cubes on firmware up to 1.1.0 sealed at
+48 KB exactly, which always spilled; their older segments keep the extra block
+until they are deleted in turn, so the longer window arrives as old history
+rolls off.
 
 **What you see.** At **80% used**, before anything has been deleted, the
 dashboard and history page warn that the oldest sessions will start going and

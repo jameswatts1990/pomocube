@@ -12,10 +12,12 @@ constexpr const char* EXPORT_MARK_PATH = "/exported";
 
 // How large the active file grows before it is sealed and a fresh one started.
 // This is the granularity of forgetting: a store at its limit drops one whole
-// segment, so 48 KB against the 896 KB partition loses roughly six per cent of
-// the history at a time. Larger segments forget in bigger and more noticeable
-// steps; smaller ones multiply the files every read path has to open.
-constexpr uint32_t SEGMENT_BYTES = 48UL * 1024UL;
+// segment, so a segment of just under 47 KB against the 2 MB partition loses
+// roughly three per cent of the history at a time. Larger segments forget in
+// bigger and more noticeable steps; smaller ones multiply the files every read
+// path has to open. The exact figure is set by LittleFS's block layout, not
+// chosen: see HISTORY_SEGMENT_BYTES in CoreLogic.h.
+constexpr uint32_t SEGMENT_BYTES = HISTORY_SEGMENT_BYTES;
 
 // The share of the partition the store is kept below. What sits above it is not
 // spare: the active file may grow by another SEGMENT_BYTES before the next
@@ -49,7 +51,7 @@ static_assert(SEGMENT_INDEX_LIMIT <= UINT16_MAX,
               "the segment index is a uint16_t in SegmentList, segmentPath() "
               "and ImportPlacement::index; a limit above 65535 cannot be represented and "
               "would wrap onto an existing segment's name");
-// A segment is about 230 records, so this is still some centuries of daily use -
+// A segment is about 215 records, so this is still some centuries of daily use -
 // and reaching it means having written 65535 * 48 KB, past the flash's own life.
 // Rotation stopping here is a safe end rather than a wrap, because the active
 // file simply keeps growing and trimming still works on everything below it.
@@ -894,7 +896,7 @@ HistoryStore::AmendResult HistoryStore::amend(HistoryAmendment amendment,
   amendment.target = place.crc;
   // On the heap: a note's line can approach a kilobyte, and this runs inside a
   // web handler on the loop task's stack.
-  const size_t size = HISTORY_NOTE_MAX_ENCODED + 200;
+  const size_t size = HISTORY_AMENDMENT_PAYLOAD_MAX;
   char* payload = new (std::nothrow) char[size];
   if (payload == nullptr) return AmendResult::Failed;
   const size_t length = prepareHistoryAmendment(

@@ -4406,6 +4406,71 @@ constexpr size_t HISTORY_NOTE_MAX_CHARS = 140;
 constexpr size_t HISTORY_NOTE_MAX_BYTES = HISTORY_NOTE_MAX_CHARS * 4;
 // Every character escaped to six bytes, the worst an encoded note can be.
 constexpr size_t HISTORY_NOTE_MAX_ENCODED = HISTORY_NOTE_MAX_CHARS * 6;
+// The buffer an amendment is prepared in, terminator included: the note at its
+// worst plus every other field an amendment carries.
+constexpr size_t HISTORY_AMENDMENT_PAYLOAD_MAX = HISTORY_NOTE_MAX_ENCODED + 200;
+
+// ---- Segment size -------------------------------------------------------------
+//
+// The longest line an append can write. The amendment payload is the longest
+// thing the cube writes, and an imported record is bounded below it (1 KB in
+// Connectivity::importFeed). To that the store adds ,"crc":"XXXXXXXX" (17
+// bytes), its own line ending, and the line ending that closes a torn line
+// before it (two each).
+constexpr uint32_t HISTORY_LINE_MAX_BYTES =
+    static_cast<uint32_t>(HISTORY_AMENDMENT_PAYLOAD_MAX) - 1u + 17u + 4u;
+
+// LittleFS on this core erases and allocates in the flash's 4 KB sectors.
+constexpr uint32_t LITTLEFS_BLOCK_BYTES = 4096;
+
+// How many bytes of file data `blocks` blocks can hold. LittleFS keeps a file
+// as a CTZ skip-list: block n of the file, counting from 0, opens with
+// ctz(n) + 1 four-byte pointers back to earlier blocks, and block 0 with none.
+// So twelve blocks hold not 49152 bytes but 49076, and a file that is exactly
+// 48 KB already needs a thirteenth.
+constexpr uint32_t littlefsFileCapacity(uint32_t blocks, uint32_t blockBytes) {
+  uint32_t data = 0;
+  for (uint32_t n = 0; n < blocks; ++n) {
+    uint32_t pointers = 0;
+    if (n > 0) {
+      uint32_t m = n;
+      while ((m & 1u) == 0) {
+        ++pointers;
+        m >>= 1;
+      }
+      ++pointers;
+    }
+    data += blockBytes - pointers * 4u;
+  }
+  return data;
+}
+
+// A segment is sealed once the active file reaches HISTORY_SEGMENT_BYTES, which
+// it can pass by at most one line. Up to 1.1.0 the threshold was 48 KB
+// exactly, which meant every sealed segment ran a few hundred bytes into a
+// thirteenth block: 4 KB of flash out of every 52 was spent holding the line
+// that crossed the threshold. Leaving one longest line's room below twelve
+// blocks seals every segment inside them, so the same partition keeps about a
+// tenth more history.
+constexpr uint32_t HISTORY_SEGMENT_BLOCKS = 12;
+constexpr uint32_t HISTORY_SEGMENT_BYTES =
+    littlefsFileCapacity(HISTORY_SEGMENT_BLOCKS, LITTLEFS_BLOCK_BYTES) -
+    HISTORY_LINE_MAX_BYTES + 1u;
+
+static_assert(littlefsFileCapacity(1, 4096) == 4096 &&
+                  littlefsFileCapacity(2, 4096) == 4096 + 4092 &&
+                  littlefsFileCapacity(4, 4096) == 4096 * 4 - 4 * (1 + 2 + 1) &&
+                  littlefsFileCapacity(12, 4096) == 49076,
+              "LittleFS CTZ capacity: block n carries ctz(n) + 1 pointers");
+// The line that crosses the threshold starts at most one byte below it.
+static_assert(HISTORY_SEGMENT_BYTES - 1u + HISTORY_LINE_MAX_BYTES <=
+                  littlefsFileCapacity(HISTORY_SEGMENT_BLOCKS, LITTLEFS_BLOCK_BYTES),
+              "a sealed segment must fit its blocks with the longest line included");
+// Marked imports accept offsets up to twice the segment size. Exports from
+// firmware that sealed at 48 KB carry offsets up to 48 KB plus one line, and
+// must still be followed.
+static_assert(2u * HISTORY_SEGMENT_BYTES > 48u * 1024u + HISTORY_LINE_MAX_BYTES,
+              "older exports' segment offsets must stay inside the import's bound");
 
 // The length of the well-formed UTF-8 sequence at p, or 0. Overlong forms,
 // surrogates and anything past U+10FFFF are not well formed.

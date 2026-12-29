@@ -220,8 +220,13 @@ keeps NVS where it always was (0x9000), so settings survive, and adds a second
 3 MB app slot so over-the-air updates remain possible later without another
 change of layout - changing a partition table is itself a wipe of whatever it
 moves, so it had to be settled before the first unit shipped. The SPIFFS-labelled
-data partition, used by LittleFS, is 2 MB at 0x610000. That holds well over a
-year of typical use before the oldest sessions start being deleted - see
+data partition, used by LittleFS, is 2 MB at 0x610000. That holds about
+1.7 MB of history - well over a year of typical use - before the oldest
+sessions start being deleted. History segments are sealed at
+`HISTORY_SEGMENT_BYTES` (`CoreLogic.h`), worked out from LittleFS's CTZ block
+layout so that a sealed segment, the line that crossed the threshold included,
+fits twelve 4 KB blocks exactly; a host test and static assertions hold that
+against the longest line the store can write. See
 **History and storage** below for the arithmetic and what the cube shows.
 
 **"Sketch too big" at 1310720 bytes means the menu is on Default.** If a
