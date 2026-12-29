@@ -638,7 +638,7 @@ class Connectivity {
   void handleMarkSprite();
   static String markImage(uint8_t spriteIndex, bool next, uint16_t px);
   String markDistance(bool hours, const MarkTally& marks) const;
-  String marksShelfHtml(const HistoryStore::FocusSummary& summary) const;
+  String marksShelfHtml(const HistoryStore::FocusSummary& summary, bool open) const;
   String marksNextHtml(const HistoryStore::FocusSummary& summary) const;
   void handleIcon();
   void handleClock();

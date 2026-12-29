@@ -1602,6 +1602,11 @@ The Face View).
   mark because it shows one at a time, and the shelf is where the whole climb is
   seen. Each ladder's heading carries its total. A partial total says so
   beneath the shelf.
+- **The shelf starts closed.** It is a fold: closed, it shows the card's
+  introduction and, beside it, the latest mark on each ladder with the day it
+  was crossed - or, where none is earned yet, the first mark dimmed with what
+  is left. Opening it shows both ladders in full. Links to the shelf from
+  Today and Help carry `?marks=open`, so they arrive with it open.
 - **The web groups thousands** - "1,000 hours", "2,500 Pomodoros", "1,364
   hours to go" - in the shelf, on Today and in the help page's answer. The glass
   writes "1500" bare, because its rows cannot spare the width.
@@ -1609,7 +1614,7 @@ The Face View).
   use, filling across the step being climbed rather than the whole ladder
   (`markProgressPermille()`), so it is never a sliver on the way to 2,500 hours.
   A complete ladder shows its last mark in colour, full. A link leads to the
-  shelf.
+  shelf, opened.
 - **Both read the summary pass the glass reads**, with amendments applied, on
   each load - one more pass over the store for each page, which is fetched when
   a timer starts or stops and never on a schedule.
