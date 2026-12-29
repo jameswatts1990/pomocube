@@ -6,7 +6,7 @@
 
 class BoardHardware {
  public:
-  bool begin(const DeviceConfig& config);
+  bool begin();
   Arduino_GFX* display() { return display_; }
   void flushDisplay();
   // Hands back the oldest touch event, sampling the controller first.
@@ -53,6 +53,11 @@ class BoardHardware {
   void setBrightness(uint8_t brightness);
   void setBrightnessImmediate(uint8_t brightness);
   void updateBrightness(uint32_t now);
+  // Holds the backlight dark until the next frame reaches the glass, then
+  // brings it up to the current target along bootRevealDuty() rather than the
+  // ordinary fade. Asked for once, by the boot screen; see BOOT_REVEAL_MS in
+  // CoreLogic.h for the curve and why it is the backlight that moves.
+  void revealNextFrame();
   // Whether the panel itself should be awake. Asking for it asleep waits for
   // the backlight to finish fading to black before the GC9A01 is sent SLPIN,
   // and asking for it back holds the backlight dark until the panel has had
@@ -84,10 +89,10 @@ class BoardHardware {
   void setCpuMhz(uint32_t mhz);
   // Something the driver is tracking needs the loop turning quickly: a finger
   // on the glass, a first tap waiting to learn whether it is a double, a report
-  // not yet read, or a backlight fade under way. See loopDelayMs().
+  // not yet read, or a backlight fade or reveal under way. See loopDelayMs().
   bool busy() const {
     return contact_ != Contact::None || heldTap_ || touchInterruptPending_ ||
-           brightness_ != brightnessTarget_;
+           brightness_ != brightnessTarget_ || reveal_ != Reveal::None;
   }
 
  private:
@@ -103,8 +108,21 @@ class BoardHardware {
   uint8_t brightnessTarget_ = 0;
   uint32_t cpuMhz_ = 0;
   uint32_t lastBrightnessStepAt_ = 0;
+  // The duty actually on the pin, at BACKLIGHT_DUTY_BITS. brightness_ is the
+  // 0-255 level the ordinary fade works in; the reveal works below it.
+  uint16_t backlightDuty_ = 0;
+  enum class Reveal : uint8_t { None, AwaitingFrame, Rising };
+  Reveal reveal_ = Reveal::None;
+  // When the reveal was asked for while it awaits a frame, and when that frame
+  // was flushed once it is rising.
+  uint32_t revealAt_ = 0;
+  void writeBacklight(uint16_t duty);
   bool panelWanted_ = true;
   PanelSleep panelSleep_;
+  // For the serial log only: the wake timings in updatePanel() and
+  // flushDisplay(). Nothing reads them to decide anything.
+  bool faceSent_ = false;
+  bool backlightAllowed_ = false;
   bool repaintRequested_ = false;
   // Sends SLPIN or SLPOUT once the panel's own timing allows it, and answers
   // whether the backlight may be lit. See setPanelAwake().

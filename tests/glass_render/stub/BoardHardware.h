@@ -28,4 +28,5 @@ class BoardHardware {
   void setCpuMhz(uint32_t) {}
   void setPanelAwake(bool) {}
   bool touchReady() const { return touchReady_; }
+  void revealNextFrame() {}
 };

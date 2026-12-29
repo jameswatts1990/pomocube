@@ -2,10 +2,11 @@
 
 ## 1.1.0
 
-Glass down to sleep, and a pass over **Larger text** that leaves nothing cut,
-clipped or crowded on the glass. It passes the host tests and the script
-checks. It has not been compiled with the pinned core in this pass, nor run on
-a board: `docs/HARDWARE_TEST_PLAN.md` 2.7b and 4.3c2 are the steps for it.
+Glass down to sleep, a boot and wake that come up out of the dark, and a pass
+over **Larger text** that leaves nothing cut, clipped or crowded on the glass.
+It passes the host tests and the script checks, and compiles with the pinned
+core. It has not been run on a board: `docs/HARDWARE_TEST_PLAN.md` 2.7b, 4.1a,
+4.3c2 and 4.5b are the steps for it.
 
 Settings stay on schema 19 and history on record version 5, so the upgrade
 moves nothing.
@@ -16,6 +17,19 @@ moves nothing.
   for three seconds puts it to sleep by the same path as **Sleep now**. With a
   session open it never sleeps: the glass only goes dark over the paused timer,
   and lifting the cube wakes it. `/help` draws it.
+- **The boot page fades in.** The brand mark is drawn with the backlight off
+  and rises over 1.4 s; a set-up cube holds the page for 2.4 s rather than
+  1.8 s so the mark is seen lit. The backlight now steps in 12 bits, so the
+  dark end of the fade has no visible steps.
+- **Waking from deep sleep no longer lights a black screen first.** A tap on
+  a sleeping cube restarts it, and the glass used to come up straight after
+  the panel was reset, over plain black, for as long as the rest of the start
+  took. It now stays dark until the boot page has been drawn, then fades it
+  up out of the dark. This follows a report of the blacks showing red for a
+  few seconds on waking a dark cube; it has not yet been run on a board, and
+  `docs/HARDWARE_TEST_PLAN.md` 4.1a is the check. The serial log now times
+  each wake (`[panel] ... init done`, `first face sent`, `backlight may
+  rise`) so a tint that survives can be traced to the wake that showed it.
 - **The away line gives figures.** *Away over five minutes* is now *Away over
   5 min*. The written-out wording ran past the row at some windows even at the
   standard size (*seven minutes* needed 201 px of 190).

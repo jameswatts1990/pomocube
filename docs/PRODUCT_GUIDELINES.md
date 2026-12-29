@@ -536,6 +536,12 @@ recorded that they were meant to agree.
   assigns each distinct RGB565 value a slot in a 256-entry palette that is never
   reset, so a smooth fade degrades colour fidelity across the whole device once
   it overflows. Quantise to a small fixed number of steps.
+- The boot page is the one exception that is smooth, because it moves the
+  backlight and not the paint: the page is drawn with the backlight off and
+  rises to the active level over 1.4 s along `bootRevealDuty()`. A set-up cube
+  holds that page for 2.4 s from boot before the clock, so the reveal finishes
+  and the mark stands for a second. A screen turned off mid-reveal fades out
+  from wherever the rise had got to.
 
 ## Timer Glance
 

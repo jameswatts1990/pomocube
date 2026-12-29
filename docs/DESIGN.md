@@ -684,6 +684,16 @@ Where an animation only needs to say "look", prefer the backlight to paint. A
 duty change costs no palette slots and no frames; the finished screens (§11)
 hold a still picture and move the backlight instead.
 
+The same goes for the one fade that has to be smooth: the brand mark at boot.
+The onboarding page is drawn whole with the backlight off and then rises out of
+the dark over 1.4 s (`BOOT_REVEAL_MS`), eased in time and cubed into duty so the
+rise is even in *lightness* rather than in PWM counts - a linear ramp looks
+like a jump out of black and a long plateau. The backlight runs at 12 bits
+rather than 8 for it, since the bottom of that curve lives below 1/255. It plays
+on every boot, because a set-up cube shows the same page on its way to the
+clock, and that page now stands for 2.4 s rather than 1.8 s so the mark is seen
+lit before it goes.
+
 ### 11. Quiet notification
 
 Visual only. No sound, no vibration. A cube that beeps is a cube that gets put
