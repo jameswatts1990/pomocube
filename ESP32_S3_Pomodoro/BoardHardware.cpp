@@ -237,7 +237,8 @@ bool BoardHardware::beginImu() {
   return ok;
 }
 
-bool BoardHardware::readImu(float& ax, float& ay, float& az, float& gyroDps) {
+bool BoardHardware::readImu(float& ax, float& ay, float& az, float& gx,
+                            float& gy, float& gz) {
   uint8_t raw[12];
   if (!i2cRead(imuAddress_, QMI_AX_L, raw, sizeof(raw))) return false;
   const int16_t values[6] = {
@@ -250,10 +251,9 @@ bool BoardHardware::readImu(float& ax, float& ay, float& az, float& gyroDps) {
   ax = values[0] / 16384.0f;
   ay = values[1] / 16384.0f;
   az = values[2] / 16384.0f;
-  const float gx = values[3] / 128.0f;
-  const float gy = values[4] / 128.0f;
-  const float gz = values[5] / 128.0f;
-  gyroDps = sqrtf(gx * gx + gy * gy + gz * gz);
+  gx = values[3] / 128.0f;
+  gy = values[4] / 128.0f;
+  gz = values[5] / 128.0f;
   return true;
 }
 
@@ -271,8 +271,8 @@ OrientationSample BoardHardware::pollOrientation(uint32_t now,
   }
   lastImuRead_ = now;
 
-  float ax, ay, az, gyro;
-  if (!readImu(ax, ay, az, gyro)) {
+  float ax, ay, az, gx, gy, gz;
+  if (!readImu(ax, ay, az, gx, gy, gz)) {
     orientation_.sensorAvailable = false;
     orientation_.moving = true;
     orientation_.stable = false;
@@ -296,13 +296,22 @@ OrientationSample BoardHardware::pollOrientation(uint32_t now,
   orientation_.ax = filteredAx_;
   orientation_.ay = filteredAy_;
   orientation_.az = filteredAz_;
+  const float gyro = sqrtf(gx * gx + gy * gy + gz * gz);
   orientation_.gyroDps = gyro;
+  // Against the filtered gravity, which is steady through a turn on the desk
+  // where the raw reading would carry the turn's own small acceleration.
+  const GyroSplit split = splitGyro(gx, gy, gz, filteredAx_, filteredAy_,
+                                    filteredAz_);
+  orientation_.yawDps = split.yawDps;
+  orientation_.tiltDps = split.tiltDps;
+  orientation_.sampledAt = now;
 
   const float magnitude = sqrtf(filteredAx_ * filteredAx_ +
                                 filteredAy_ * filteredAy_ +
                                 filteredAz_ * filteredAz_);
   const bool gravityReadable = isfinite(magnitude) && magnitude > 0.12f;
-  orientation_.moving = !gravityReadable || gyro > 80.0f;
+  orientation_.moving =
+      !gravityReadable || (yawIsNotMovement_ ? split.tiltDps : gyro) > 80.0f;
   if (orientation_.moving) {
     orientation_.stable = false;
     orientation_.side = 0;

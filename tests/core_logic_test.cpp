@@ -2499,6 +2499,175 @@ int main() {
     assert(screenPhase(C::Raised, off - 1, timerDim, idleDim, off) == P::Full);
     assert(screenPhase(C::Raised, off, timerDim, idleDim, off) == P::Off);
 
+    // The dim face (DESIGN.md 10a): a dimmed, settled timer on its own view,
+    // and nothing else - not a paused one, not the face or the marks, not a
+    // timer still counting itself in.
+    assert(dimTimerFaceWanted(C::Timing, P::Dim, false, true));
+    assert(!dimTimerFaceWanted(C::Timing, P::Full, false, true));
+    assert(!dimTimerFaceWanted(C::Timing, P::Dim, true, true));
+    assert(!dimTimerFaceWanted(C::Timing, P::Dim, false, false));
+    assert(!dimTimerFaceWanted(C::Paused, P::Dim, false, true));
+    assert(!dimTimerFaceWanted(C::Awaiting, P::Dim, false, true));
+    // A countdown rounds up, so the whole first minute of a 25-minute timer
+    // reads 25 and its last 59 seconds read 1, never 0 with time left.
+    assert(dimFaceMinutes(1500, true) == 25);
+    assert(dimFaceMinutes(1499, true) == 25);
+    assert(dimFaceMinutes(1441, true) == 25);
+    assert(dimFaceMinutes(1440, true) == 24);
+    assert(dimFaceMinutes(59, true) == 1);
+    assert(dimFaceMinutes(1, true) == 1);
+    assert(dimFaceMinutes(0, true) == 0);
+    // Time put in rounds down: a minute is shown once it has been worked.
+    assert(dimFaceMinutes(59, false) == 0);
+    assert(dimFaceMinutes(60, false) == 1);
+    assert(dimFaceMinutes(3599, false) == 59);
+    // The menu nudge (DESIGN.md 14c). Gravity straight up the z axis: a spin
+    // about z is all yaw, a roll about x all tilt, and the split keeps the
+    // total.
+    {
+      const GyroSplit spin = splitGyro(0, 0, 40, 0, 0, 1);
+      assert(fabsf(spin.yawDps - 40) < 0.01f && spin.tiltDps < 0.01f);
+      const GyroSplit roll = splitGyro(90, 0, 0, 0, 0, 1);
+      assert(fabsf(roll.yawDps) < 0.01f && fabsf(roll.tiltDps - 90) < 0.01f);
+      const GyroSplit both = splitGyro(30, 0, 40, 0, 0, 0.98f);
+      assert(fabsf(both.yawDps - 40) < 0.01f &&
+             fabsf(both.tiltDps - 30) < 0.01f);
+      // On another wall the vertical is another axis; a 1 g scale error moves
+      // nothing because only the direction of gravity is used.
+      const GyroSplit wall = splitGyro(0, -25, 0, 0, -1.07f, 0);
+      assert(fabsf(wall.yawDps - 25) < 0.01f);
+      // No gravity to turn about: all tilt, never a phantom yaw.
+      const GyroSplit falling = splitGyro(0, 0, 40, 0, 0, 0.01f);
+      assert(falling.yawDps == 0 && fabsf(falling.tiltDps - 40) < 0.01f);
+    }
+    {
+      // A clockwise nudge (negative yaw) of 15 degrees over 0.3 s and back
+      // home over the same: one step forward, none on the way back.
+      NudgeTracker t;
+      int forward = 0, back = 0;
+      for (int i = 0; i < 8; ++i) {
+        const int8_t s = stepNudge(t, -50.0f, 40);
+        forward += s > 0;
+        back += s < 0;
+      }
+      for (int i = 0; i < 8; ++i) {
+        const int8_t s = stepNudge(t, 50.0f, 40);
+        forward += s > 0;
+        back += s < 0;
+      }
+      assert(forward == 1 && back == 0);
+      // Back home it is armed again at once: the next nudge the other way
+      // steps back.
+      for (int i = 0; i < 8; ++i) back += stepNudge(t, 50.0f, 40) < 0;
+      assert(back == 1);
+    }
+    {
+      // A turn left where it was re-arms after NUDGE_SETTLE_MS of stillness,
+      // and only then.
+      NudgeTracker t;
+      int steps = 0;
+      for (int i = 0; i < 8; ++i) steps += stepNudge(t, -50.0f, 40) != 0;
+      assert(steps == 1);
+      for (uint32_t ms = 0; ms + 40 < NUDGE_SETTLE_MS; ms += 40) {
+        stepNudge(t, 0.0f, 40);
+      }
+      for (int i = 0; i < 8; ++i) steps += stepNudge(t, -50.0f, 40) != 0;
+      assert(steps == 1);  // still the same nudge
+      NudgeTracker u;
+      steps = 0;
+      for (int i = 0; i < 8; ++i) steps += stepNudge(u, -50.0f, 40) != 0;
+      for (uint32_t ms = 0; ms <= NUDGE_SETTLE_MS; ms += 40) {
+        stepNudge(u, 0.0f, 40);
+      }
+      for (int i = 0; i < 8; ++i) steps += stepNudge(u, -50.0f, 40) != 0;
+      assert(steps == 2);
+    }
+    {
+      // The gyro's own bias, under the deadband, never adds up to a step
+      // however long the menu stands; nor does a knock that turns 5 degrees.
+      NudgeTracker t;
+      for (int i = 0; i < 60 * 25; ++i) assert(stepNudge(t, 4.0f, 40) == 0);
+      for (int i = 0; i < 2; ++i) assert(stepNudge(t, 60.0f, 40) == 0);
+      for (int i = 0; i < 20; ++i) assert(stepNudge(t, 0.0f, 40) == 0);
+      assert(t.degrees == 0);
+    }
+    // Each finish its own light (DESIGN.md 11a): work rings three pulses, a
+    // break one long swell, the same three seconds, so the reminder ring and
+    // everything after the bell are phased as before.
+    {
+      const uint8_t active = 128;
+      const uint8_t low = completionLowBacklight(active);
+      int workRises = 0, breakRises = 0;
+      uint8_t lastWork = low, lastBreak = low;
+      for (uint32_t t = 0; t < COMPLETION_BELL_MS; t += 50) {
+        const uint8_t w = completionBellBacklight(t, active, FinishKind::Work);
+        const uint8_t b = completionBellBacklight(t, active, FinishKind::Break);
+        workRises += w == 255 && lastWork != 255;
+        breakRises += b == 255 && lastBreak != 255;
+        lastWork = w;
+        lastBreak = b;
+      }
+      assert(workRises == COMPLETION_PULSES && breakRises == 1);
+      assert(completionBellBacklight(COMPLETION_SWELL_HIGH_MS - 1, active,
+                                     FinishKind::Break) == 255);
+      assert(completionBellBacklight(COMPLETION_SWELL_HIGH_MS, active,
+                                     FinishKind::Break) == low);
+      // The default is the work bell, which every older caller meant.
+      for (uint32_t t = 0; t < COMPLETION_BELL_MS; t += 50) {
+        assert(completionBellBacklight(t, active) ==
+               completionBellBacklight(t, active, FinishKind::Work));
+      }
+      // The once-a-minute ring repeats each finish's own shape.
+      const uint32_t ring = COMPLETION_CALM_MS;
+      assert(finishBacklight(ring + COMPLETION_SWELL_HIGH_MS - 1, ring +
+                                 COMPLETION_SWELL_HIGH_MS - 1,
+                             FinishCue::Pulse, false, active, active, active,
+                             FinishKind::Break) == 255);
+      assert(finishBacklight(ring + COMPLETION_PULSE_HIGH_MS, ring +
+                                 COMPLETION_PULSE_HIGH_MS,
+                             FinishCue::Pulse, false, active, active, active,
+                             FinishKind::Work) == low);
+      // And the breath between is the same for both.
+      for (uint32_t t = COMPLETION_BELL_MS; t < COMPLETION_CALM_MS; t += 700) {
+        assert(finishBacklight(t, t, FinishCue::Rest, false, active, active,
+                               active, FinishKind::Break) ==
+               finishBacklight(t, t, FinishCue::Rest, false, active, active,
+                               active, FinishKind::Work));
+      }
+    }
+    // The rim hint (DESIGN.md 21b): both ways, twice, top first.
+    assert(peekHintEdge(0) == SwipeEdge::Top);
+    assert(peekHintEdge(1) == SwipeEdge::Bottom);
+    assert(peekHintEdge(2) == SwipeEdge::Top);
+    assert(peekHintEdge(PEEK_HINT_STEPS - 1) == SwipeEdge::Bottom);
+    // Not before the face has stood a moment, not while both rims are
+    // learned, and not again inside the gap.
+    assert(!peekHintDue(true, PEEK_HINT_DELAY_MS - 1, UINT32_MAX));
+    assert(peekHintDue(true, PEEK_HINT_DELAY_MS, UINT32_MAX));
+    assert(!peekHintDue(false, PEEK_HINT_DELAY_MS, UINT32_MAX));
+    assert(!peekHintDue(true, PEEK_HINT_DELAY_MS, PEEK_HINT_GAP_MS - 1));
+    assert(peekHintDue(true, PEEK_HINT_DELAY_MS, PEEK_HINT_GAP_MS));
+    // The short look: a pickup and a tap both bring the choices up, and a
+    // cube with no sensor never waits for a pickup it cannot sense.
+    assert(!completionShowsChoices(false, true, false));
+    assert(completionShowsChoices(false, true, true));
+    assert(completionShowsChoices(true, true, false));
+    assert(completionShowsChoices(false, false, false));
+    // A press from before the pills were up was aimed at the short look,
+    // across the millis() wrap as well.
+    assert(pressPredates(1000, 1000, 250));
+    assert(pressPredates(1249, 1000, 250));
+    assert(!pressPredates(1250, 1000, 250));
+    assert(pressPredates(900, 1000, 250));
+    assert(!pressPredates(200, UINT32_MAX - 100, 250));
+    assert(pressPredates(100, UINT32_MAX - 100, 250));
+    // A bounce small enough to stay a hint and never reach the commit point.
+    static_assert(PEEK_HINT_PX > 0 && PEEK_HINT_PX < SLIDE_SPAN / 4,
+                  "the hint peeks; it never threatens to commit");
+    // Three digits is the row's measured width.
+    assert(dimFaceMinutes(1000UL * 60UL, false) == DIM_FACE_MINUTES_MAX);
+    assert(dimFaceMinutes(UINT32_MAX, true) == DIM_FACE_MINUTES_MAX);
+
     // A screen that raised itself to be seen outranks every timeout, and so
     // does one someone is working through.
     assert(screenPhase(C::Attention, UINT32_MAX, timerDim, idleDim, off) ==

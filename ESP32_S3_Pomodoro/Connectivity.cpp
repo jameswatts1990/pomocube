@@ -7051,6 +7051,27 @@ String gRing(const String& accent) {
          " transform='rotate(-90 130 118)'/>";
 }
 
+// renderTimer()'s grabbers (DESIGN.md 21b) at the figure's scale, from the
+// firmware's own rows, so a grabber that moves on the glass moves here too.
+String gGrabbers() {
+  const float k = 2.0f * G_R / 240.0f;
+  String out;
+  for (const int16_t row : {T_GRABBER_TOP_Y, T_GRABBER_BOTTOM_Y}) {
+    out += "<rect x='";
+    out += String(G_CX - T_GRABBER_W * k / 2.0f, 1);
+    out += "' y='";
+    out += String(G_TOP + row * k, 1);
+    out += "' width='";
+    out += String(T_GRABBER_W * k, 1);
+    out += "' height='";
+    out += String(T_GRABBER_H * k, 1);
+    out += "' rx='";
+    out += String(T_GRABBER_H * k / 2.0f, 1);
+    out += "' fill='#aeb6af'/>";
+  }
+  return out;
+}
+
 // The hand, placed by its fingertip: one translate to the contact point and one
 // rotation about it. That is how a finger meets a screen, and it means a
 // gesture is positioned by the only coordinate it has - where the press lands.
@@ -7235,6 +7256,35 @@ String gGlassDown() {
          " font-size='26' font-weight='850'>6</text>"
          "<text x='130' y='252' text-anchor='middle' fill='#aeb6af'"
          " font-size='12' font-weight='800'>DOWN</text>";
+}
+
+// The menu nudge (DESIGN.md 14c), seen from above: the cube on the desk with
+// its glass towards the reader, drawn again turned to NUDGE_STEP_DEGREES each
+// way - the turn that steps - and an arc over it. Built from the firmware's
+// own threshold, so a step that moves takes its drawing with it.
+String gNudge() {
+  const String step = String(NUDGE_STEP_DEGREES, 0);
+  String out = "<g fill='none' stroke='#aeb6af' stroke-width='2'"
+               " stroke-dasharray='5 5'>";
+  for (const char* sign : {"-", ""}) {
+    out += "<rect x='70' y='110' width='120' height='120' rx='12'"
+           " transform='rotate(";
+    out += sign;
+    out += step;
+    out += " 130 170)'/>";
+  }
+  out += "</g><rect x='70' y='110' width='120' height='120' rx='12'"
+         " fill='#39413a' stroke='#0b0f0d' stroke-width='3'/>"
+         "<rect x='86' y='222' width='88' height='10' rx='5' fill='#f3f1eb'/>"
+         "<path d='M62 84 Q130 40 198 84' fill='none' stroke='";
+  out += G_LIME;
+  out += "' stroke-width='8' stroke-linecap='round'/><path d='M212 94 L184 90"
+         " L202 68 Z' fill='";
+  out += G_LIME;
+  out += "'/><path d='M48 94 L76 90 L58 68 Z' fill='";
+  out += G_LIME;
+  out += "'/>";
+  return out;
 }
 
 }  // namespace
@@ -7462,6 +7512,27 @@ String sRing(float progress, const String& accent, const String& track) {
            "' stroke-width='10' stroke-linecap='round' stroke-dasharray='" +
            String(lit, 0) + " " + String(circumference - lit, 0) +
            "' transform='rotate(-90 120 120)'/>";
+  }
+  return out;
+}
+
+// drawGrabbers(): a bar in each rim band, from Theme.h's rows.
+String sGrabbers(const String& fill) {
+  String out;
+  for (const int16_t row : {T_GRABBER_TOP_Y, T_GRABBER_BOTTOM_Y}) {
+    out += "<rect x='";
+    out += String(T_CENTRE - T_GRABBER_W / 2);
+    out += "' y='";
+    out += String(row);
+    out += "' width='";
+    out += String(T_GRABBER_W);
+    out += "' height='";
+    out += String(T_GRABBER_H);
+    out += "' rx='";
+    out += String(T_GRABBER_H / 2);
+    out += "' fill='";
+    out += fill;
+    out += "'/>";
   }
   return out;
 }
@@ -7820,15 +7891,59 @@ String Connectivity::helpScreens() const {
   // A running Pomodoro: renderTimer()'s ring, the name at 58 in the activity
   // colour, the digits at 88, the kind at 136 and the two instruction rows at
   // 156 and 172 - a row higher than they were, to keep 12 px from the ring.
-  out += helpScreen(
-      "A running timer", "The ring fills towards the target. Tap to pause.",
-      disc + ink + "'/>" + sRing(0.62f, accent, trackInk) +
-          sEyebrow(name, 58, accent) +
-          sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5") +
-          sEyebrow("Pomodoro", 136, mutedInk) +
-          sMeta("Tap to pause", 156, mutedInk) +
-          sMeta("hold for menu", 172, mutedInk) +
-          sViewDots(0, false, onInk, trackInk, false));
+  // Built with += (CLAUDE.md), not the operator+ chain it used to be.
+  String running = disc;
+  running += ink;
+  running += "'/>";
+  running += sRing(0.62f, accent, trackInk);
+  running += sEyebrow(name, 58, accent);
+  running += sText("18:42", 88, S_HERO, 34, onInk, "800", "-1.5");
+  running += sEyebrow("Pomodoro", 136, mutedInk);
+  running += sMeta("Tap to pause", 156, mutedInk);
+  running += sMeta("hold for menu", 172, mutedInk);
+  running += sViewDots(0, false, onInk, trackInk, false);
+  running += sGrabbers(mutedInk);
+  out += helpScreen("A running timer",
+                    "The ring fills towards the target. Tap to pause.",
+                    running);
+
+  // The same timer dimmed (DESIGN.md 10a): renderDimTimer()'s band from
+  // T_DIM_RING_INNER to T_RING_OUTER, the name kept at 58, the whole minutes
+  // at 88 - 18:42 left reads 19, as dimFaceMinutes() rounds a countdown up -
+  // and the unit at 134. No hints and no view dots: a touch only wakes it.
+  {
+    const float dimR = (T_DIM_RING_INNER + T_RING_OUTER) / 2.0f;
+    const float dimC = 2.0f * 3.14159265f * dimR;
+    const float dimLit = dimC * 0.62f;
+    String dim = disc;
+    dim += ink;
+    dim += "'/><circle cx='120' cy='120' r='";
+    dim += String(dimR, 1);
+    dim += "' fill='none' stroke='";
+    dim += trackInk;
+    dim += "' stroke-width='";
+    dim += String(T_RING_OUTER - T_DIM_RING_INNER);
+    dim += "'/><circle cx='120' cy='120' r='";
+    dim += String(dimR, 1);
+    dim += "' fill='none' stroke='";
+    dim += accent;
+    dim += "' stroke-width='";
+    dim += String(T_RING_OUTER - T_DIM_RING_INNER);
+    dim += "' stroke-dasharray='";
+    dim += String(dimLit, 0);
+    dim += " ";
+    dim += String(dimC - dimLit, 0);
+    dim += "' transform='rotate(-90 120 120)'/>";
+    dim += sEyebrow(name, 58, accent);
+    dim += sText(String(dimFaceMinutes(18UL * 60UL + 42UL, true)), 88, S_HERO,
+                 34, onInk, "800", "-1.5");
+    dim += sMeta("min left", 134, mutedInk);
+    out += helpScreen(
+        "Dimmed",
+        "When the timer dims, it rests: whole minutes, a thin ring, "
+        "no hints. A touch only wakes it, so it never pauses by accident.",
+        dim);
+  }
 
   // Larger text: the same face as renderTimer() draws it with the setting on -
   // the name in the body face at 54, fitted to 130 px, "Tap to pause" in the
@@ -7844,6 +7959,7 @@ String Connectivity::helpScreens() const {
     larger += sEyebrow("Pomodoro", 136, mutedInk);
     larger += sText("Tap to pause", 156, S_BODY, 17, mutedInk);
     larger += sViewDots(0, false, onInk, trackInk, false);
+    larger += sGrabbers(mutedInk);
     out += helpScreen(
         "Larger text",
         config_->data().s19.largerText
@@ -8078,6 +8194,12 @@ String Connectivity::helpScreens() const {
       complete += sEyebrow("Pomodoro", 50, accent);
     }
   }
+  // The short look shares the ring and the dots, and draws its rows where
+  // renderCompletion() puts them before anyone has come to the cube.
+  String shortLook = complete;
+  shortLook += sText("Complete", 78, S_TITLE, 25, onInk, "800", "-1");
+  shortLook += sText(name, 114, S_BODY, 17, accent);
+  shortLook += sMeta("Tap or lift for choices", 140, mutedInk);
   complete += sText("Complete", 68, S_TITLE, 25, onInk, "800", "-1");
   // Gentle start's face shares everything above the pills.
   String gentle = complete;
@@ -8090,10 +8212,19 @@ String Connectivity::helpScreens() const {
   gentle += sPill(57, 106, 126, 32, "+10 minutes", paper, ink, "");
   gentle += sPill(61, 144, 118, 30, "Start break", ink, paper, mutedInk);
   out += helpScreen(
+      "Finished, from across the room",
+      "A finished Pomodoro first says only that it is done, and what was "
+      "done, large enough to read from your chair. Pick the cube up or tap "
+      "it - either works - and the choices appear. That first tap only "
+      "brings them up; it never starts anything.",
+      shortLook, nullptr);
+  out += helpScreen(
       "Pomodoro complete",
-      "It waits, pulsing. The dots count towards a long break. Take the "
-      "break, or add five more minutes. If the Pomodoro earned a mark, a "
-      "line underneath says so; the Marks views show which.",
+      "It waits, and the glass flashes three times - work done. A finished "
+      "break swells once instead, so you can tell them apart across the "
+      "room. The dots count towards a long break. Take the break, or add "
+      "five more minutes. If the Pomodoro earned a mark, a line underneath "
+      "says so; the Marks views show which.",
       complete, "finish");
 
   // Gentle start's finished face: +10 minutes leads, the break steps down to
@@ -9011,9 +9142,12 @@ void Connectivity::handleHelp() {
   body += helpGesture(
       "Tap", "Pause the timer",
       "The figure and ring freeze where they stopped. Tap anywhere off the "
-      "buttons to resume.",
+      "buttons to resume. Once the timer has dimmed, the first tap only "
+      "brings the full face back.",
       "Any running timer",
       gGlass() + gRing(accent) + gRipple() + gHand(G_CX, G_CY));
+  // The dim face's wake (DESIGN.md 10a) is said here rather than given a card:
+  // it is the same tap, answered with the bright face instead of the pause.
 
   body += helpGesture(
       "Hold", "Open the menu",
@@ -9026,6 +9160,20 @@ void Connectivity::handleHelp() {
           "<circle cx='130' cy='118' r='28' fill='none' stroke='#dfff72'"
           " stroke-width='7' opacity='.95'/>" +
           gHand(G_CX, G_CY));
+
+  // The menu nudge (DESIGN.md 14c). Its threshold is quoted from the firmware.
+  {
+    String nudgeText = "With the menu open, turn the whole cube on the desk "
+                       "by about ";
+    nudgeText += String(NUDGE_STEP_DEGREES, 0);
+    nudgeText += " degrees and back, keeping the glass towards you. Clockwise, "
+                 "seen from above, selects the next entry round the ring; "
+                 "anticlockwise the one before. One turn is one step, and "
+                 "turning on the desk never pauses the timer behind the menu. "
+                 "Tap the middle to act, as ever.";
+    body += helpGesture("Nudge", "Step through the menu", nudgeText,
+                        "The menu, cube on the desk", gNudge());
+  }
 
   // The hold carried on. Its figure and its numbers come from the firmware's
   // own constants, so a grace or a sweep that changes takes this card with it.
@@ -9044,21 +9192,24 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Swipe down", "Look at the clock",
-      "From the top quarter. The clock slides down with your finger; let go "
-      "before it is halfway and it slides back up, so a slow pull is a peek. "
-      "Past halfway it stays, with the timer's digits in a chip; nothing "
-      "stops. Tap to go back.",
+      "From the top quarter, where the short bar is. The clock slides down "
+      "with your finger; let go before it is halfway and it slides back up, "
+      "so a slow pull is a peek. Past halfway it stays, with the timer's "
+      "digits in a chip; nothing stops. Tap to go back. Until you have used "
+      "both pulls, a new timer bounces once each way to show you.",
       "Running and paused timers",
-      gGlass() + gRing(accent) + gBand(G_TOP, G_BAND, false, true) +
+      gGlass() + gRing(accent) + gGrabbers() +
+          gBand(G_TOP, G_BAND, false, true) +
           gTrail(178, 46, 198) + gHand(104, 42));
 
   body += helpGesture(
       "Swipe up", "End the session",
-      "From the bottom quarter. The question rises with your finger and "
-      "falls back if you let go before halfway. Past that it asks first and "
-      "says what would be saved; the timer runs on behind the question.",
+      "From the bottom quarter, where the other bar is. The question rises "
+      "with your finger and falls back if you let go before halfway. Past "
+      "that it asks first and says what would be saved; the timer runs on "
+      "behind the question.",
       "Running and paused timers",
-      gGlass() + gRing(accent) +
+      gGlass() + gRing(accent) + gGrabbers() +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
           gTrail(178, 190, 44) + gHand(118, 196));
 
@@ -9370,7 +9521,11 @@ void Connectivity::handleHelp() {
       tail += config_->lessonLearned(t.lesson) ? " - learned" : " - still showing";
       tail += "</li>";
     }
-    tail += "</ul><p>";
+    tail += "</ul><p>Until both pulls are learned, a running timer also "
+            "bounces once each way a moment after it appears - down to show "
+            "the clock above it, up to show the question below - at most "
+            "every two minutes. The short bars at the top and bottom of a "
+            "timer stay for good: they mark where the pulls start.";
   }
   faqEnd();
   faq("", "Why did a quick double tap do nothing?");

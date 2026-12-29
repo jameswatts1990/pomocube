@@ -66,6 +66,14 @@ constexpr uint8_t MENU_ITEMS = MENU_ENTRY_COUNT;
 static_assert(MENU_ITEMS == T_MENU_SEGMENTS,
               "the menu ring must carry exactly one segment per entry");
 
+// A grabber outside its band would mark glass that does not pull.
+static_assert(topBandContains(T_GRABBER_TOP_Y) &&
+                  topBandContains(T_GRABBER_TOP_Y + T_GRABBER_H - 1),
+              "the top grabber sits in the top swipe band");
+static_assert(T_GRABBER_BOTTOM_Y >= static_cast<int16_t>(PANEL_MAX) + 1 -
+                                        SWIPE_BAND_ROWS,
+              "the bottom grabber sits in the bottom swipe band");
+
 
 // Identifiers for the drawn touch targets. Hit testing compares against the
 // rectangles the renderer recorded, so these are the only link between what a
@@ -1667,6 +1675,9 @@ void AppController::returnToOwedPrompt() {
   if (owed == OwedPrompt::PomodoroComplete) {
     lastActivitySide_ = side;
     gentleRun_ = owedGentleRun_;
+    // Coming back to it is coming to it: the short look was had the first time.
+    completionLong_ = true;
+    completionLongAt_ = millis();
   }
   applySideRotation(side);
   Log.printf("[state] returned to the finished screen on side %u\n", side);
@@ -1748,6 +1759,7 @@ void AppController::updateOrientation(uint32_t now) {
   orientation_ = hardware_->pollOrientation(now, config_->data());
   updateTravel(now);
   updateMotionWake(now);
+  updateCompletionLook(now);
   const bool effectivelyMoving = !orientation_.sensorAvailable ||
                                  orientation_.moving ||
                                  !orientation_.stable;
@@ -2073,6 +2085,9 @@ void AppController::showPreview(PreviewScreen screen, uint32_t now) {
     case PreviewScreen::Finish:
       completionColour_ = first.colour;
       completionGentle_ = false;
+      // The long look: the card it answers draws the pills. A finish left on
+      // its short look would otherwise lend it that face, and a stale name.
+      completionLong_ = true;
       // The bell has only just gone, so the face offers +5 and not Keep.
       overtimeSince_ = now;
       break;
@@ -2250,6 +2265,7 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
       completionColour_ = colour;
       overtimeSince_ = now;
       overtimeStartTimestamp_ = connectivity_->timeValid() ? time(nullptr) : 0;
+      completionLong_ = false;
       changeState(DeviceState::PomodoroComplete);
     }
   }
@@ -2484,6 +2500,29 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     // A dark glass the same way, and for a stronger reason: the finger landed
     // on a screen the owner could not see, so nothing it touched was meant.
     if (wakeScreen(now)) return;
+    // And a dimmed timer (DESIGN.md 10a), for the reason the Watch's resting
+    // face gives: it draws no control and no hint, so a touch on it is someone
+    // asking to see the timer, not to pause it. It used to pause it - the tap
+    // landed on the bright face's "Tap to pause", which was unreadable at the
+    // timer level. Everything that finger goes on to do is spent as well, its
+    // drag and its hold included, keyed on its press time so a later finger
+    // is never caught.
+    if (dimWakeFinger_ &&
+        static_cast<int32_t>(touch.pressedAt - dimWakePressAt_) <= 0) {
+      if (touch.gesture != TouchGesture::None) dimWakeFinger_ = false;
+      return;
+    }
+    if (timerDimmed_ && touch.pressed) {
+      dimWakeFinger_ = true;
+      dimWakePressAt_ = touch.pressedAt;
+      redraw_ = true;
+      return;
+    }
+  }
+  if (dimWakeFinger_ && touch.cancelled &&
+      static_cast<int32_t>(touch.pressedAt - dimWakePressAt_) <= 0) {
+    dimWakeFinger_ = false;
+    return;
   }
 
   // A slide owns the finger it is following: the driver's verdict at the lift
@@ -2717,6 +2756,15 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // picture the owner aimed at is not the one those rectangles came from.
   if (redraw_) return;
 
+  // The long look's pills arrive without a state change, so the guard above
+  // cannot see them; a press from before they were up was aimed at the short
+  // look, which had none.
+  if (state_ == DeviceState::PomodoroComplete && completionLong_ &&
+      pressPredates(touch.pressedAt, completionLongAt_, TAP_SETTLE_MS)) {
+    if (highlighted) redraw_ = true;
+    return;
+  }
+
   // Which control was pressed, according to the frame currently on the glass.
   // Zero means empty space, and most screens treat that as "no action" rather
   // than guessing - the exception is ManualPaused, where a tap anywhere that is
@@ -2884,6 +2932,13 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       beginCurrentSide(now);
       break;
     case DeviceState::PomodoroComplete:
+      // A tap anywhere on the short look is what a pickup is: it brings the
+      // choices up, and chooses nothing.
+      if (!completionShowsChoices(completionLong_,
+                                  orientation_.sensorAvailable, false)) {
+        revealCompletion(now);
+        break;
+      }
       if (pressed == HIT_START_BREAK && longBreakOwed()) {
         startBreak(config_->data().longBreakMinutes, now);
       } else if (pressed == HIT_START_BREAK) {
@@ -3421,6 +3476,16 @@ void AppController::updatePower(uint32_t now) {
   if (state_ == DeviceState::DimStandby && phase == ScreenPhase::Full) {
     phase = ScreenPhase::Dim;
   }
+  // The dim face is a phase of the running timer, not a state: the timer is
+  // unchanged underneath it, and every departure - a pause, a finish, the menu
+  // - takes it away by leaving the Timing context.
+  const bool dimFace = dimTimerFaceWanted(
+      context, phase, state_ == DeviceState::ProvisionalActivity,
+      view_ == GlassView::Main);
+  if (dimFace != timerDimmed_) {
+    timerDimmed_ = dimFace;
+    redraw_ = true;
+  }
   uint8_t level = phaseBrightness(
       context, phase, c.activeBrightness,
       timerDimTarget(c.timerLevel, c.activeBrightness, c.timerBrightness),
@@ -3448,7 +3513,9 @@ void AppController::updatePower(uint32_t now) {
         phaseBrightness(context, ScreenPhase::Dim, c.activeBrightness,
                         timerDimTarget(c.timerLevel, c.activeBrightness,
                                        c.timerBrightness),
-                        c.standbyBrightness));
+                        c.standbyBrightness),
+        state_ == DeviceState::BreakComplete ? FinishKind::Break
+                                             : FinishKind::Work);
   }
   hardware_->setBrightness(level);
   hardware_->setPanelAwake(panelWantedAwake(dark));
@@ -3504,6 +3571,90 @@ void AppController::updatePower(uint32_t now) {
 // Before updatePower()'s early return, which holds every other screen while
 // the menu is up. A close goes back to the screen the menu opened over, as the
 // long press does; a timer behind it has been running all along.
+// The rim hint (DESIGN.md 21b; the schedule is peekHintDue() in CoreLogic.h).
+// Played through the slide, so it needs the back buffer a slide needs; a unit
+// without one keeps the text hints alone. Only over a running timer's own
+// bright face - a paused face is in someone's hand or waiting on them, and the
+// dim face offers nothing to pull until it is woken.
+void AppController::updatePeekHint(uint32_t now) {
+  const bool running = state_ == DeviceState::ActivePomodoro ||
+                       state_ == DeviceState::ActiveOpenEndedTimer ||
+                       state_ == DeviceState::ActiveBreak;
+  const bool faceUp = running && slideOffered() && swipeGesturesAvailable() &&
+                      view_ == GlassView::Main && !timerDimmed_;
+  if (!faceUp) {
+    peekFaceSince_ = 0;
+    if (slide_.phase == SlidePhase::Idle) peekStep_ = PEEK_HINT_STEPS;
+    return;
+  }
+  if (peekFaceSince_ == 0) peekFaceSince_ = now | 1U;
+  if (slide_.phase != SlidePhase::Idle) return;
+  if (peekStep_ < PEEK_HINT_STEPS) {
+    // A touch since the hint began is the owner at the glass: the rest of the
+    // hint would only be in their way.
+    if (static_cast<int32_t>(lastInteractionAt_ - peekLastAt_) > 0) {
+      peekStep_ = PEEK_HINT_STEPS;
+      return;
+    }
+    if (!elapsedMs(now, peekStepEndedAt_, PEEK_HINT_PAUSE_MS)) return;
+  } else {
+    const bool unlearned = !config_->lessonLearned(Lesson::Glance) ||
+                           !config_->lessonLearned(Lesson::EndSwipe);
+    const uint32_t sinceLast = peekEverPlayed_ ? now - peekLastAt_ : UINT32_MAX;
+    if (hardware_->drag().active ||
+        !elapsedMs(now, lastInteractionAt_, PEEK_HINT_DELAY_MS) ||
+        !peekHintDue(unlearned, now - peekFaceSince_, sinceLast)) {
+      return;
+    }
+    peekEverPlayed_ = true;
+    peekLastAt_ = now;
+    peekStep_ = 0;
+  }
+  beginSlide(peekHintEdge(peekStep_), false, now);
+  slide_.hint = true;
+  settleSlide(PEEK_HINT_PX, now);
+}
+
+// The grabbers (DESIGN.md 21b), in the muted text colour so they read as a
+// mark on the face rather than a control: what they mark is the band, and the
+// band is a quarter of the glass deep.
+void AppController::drawGrabbers() {
+  Arduino_GFX* d = hardware_->display();
+  const int16_t x = T_CENTRE - T_GRABBER_W / 2;
+  d->fillRoundRect(x, T_GRABBER_TOP_Y, T_GRABBER_W, T_GRABBER_H,
+                   T_GRABBER_H / 2, T_MUTED_ON_INK);
+  d->fillRoundRect(x, T_GRABBER_BOTTOM_Y, T_GRABBER_W, T_GRABBER_H,
+                   T_GRABBER_H / 2, T_MUTED_ON_INK);
+}
+
+// The cube as its own crown (DESIGN.md 14c; the rule is stepNudge() in
+// CoreLogic.h). Only on the menu, only with the cube resting on a side - a cube
+// in the hand is tilting, and what it is doing is not a nudge - and only one
+// step per turn. A step is a selection exactly as a tap on the rim is: it
+// disarms and clears the last result, and it counts as someone at the cube.
+void AppController::updateMenuNudge() {
+  const bool resting = orientation_.sensorAvailable && !orientation_.moving &&
+                       orientation_.dominantAxis != 0;
+  if (state_ != DeviceState::DeviceMenu || !resting) {
+    nudge_ = NudgeTracker{};
+    nudgeSampleAt_ = orientation_.sampledAt;
+    return;
+  }
+  if (orientation_.sampledAt == nudgeSampleAt_) return;
+  // Bounded, so a loop pass held up by the web server reads as one late
+  // sample rather than a long one whose small rate adds up to a step.
+  uint32_t dt = orientation_.sampledAt - nudgeSampleAt_;
+  if (dt > 120) dt = 120;
+  nudgeSampleAt_ = orientation_.sampledAt;
+  const int8_t step = stepNudge(nudge_, orientation_.yawDps, dt);
+  if (step == 0) return;
+  menuItem_ = static_cast<uint8_t>((menuItem_ + MENU_ITEMS + step) % MENU_ITEMS);
+  menuMessage_ = "";
+  menuArmedItem_ = 0xFF;
+  lastInteractionAt_ = orientation_.sampledAt;
+  redraw_ = true;
+}
+
 void AppController::updateMenuTimeout(uint32_t now) {
   if (state_ != DeviceState::DeviceMenu) return;
   switch (menuTimeoutAction(now - lastInteractionAt_)) {
@@ -4027,11 +4178,17 @@ void AppController::centredClock(const ClockText& clock, int16_t y, Text role,
 // still starts at twelve and still runs clockwise; half-degree steps keep its
 // outer edge solid at this radius.
 void AppController::drawRing(float fraction, uint16_t colour) {
+  drawRingBand(fraction, colour, T_RING_INNER, T_RING_OUTER,
+               ground_ == T_INK ? T_TRACK_INK : T_TRACK);
+}
+
+void AppController::drawRingBand(float fraction, uint16_t colour,
+                                 int16_t inner, int16_t outer,
+                                 uint16_t track) {
   if (skipRim_) return;
   Arduino_GFX* d = hardware_->display();
   fraction = constrain(fraction, 0.0f, 1.0f);
-  d->fillArc(T_CENTRE, T_CENTRE, T_RING_OUTER, T_RING_INNER, 0, 360,
-             ground_ == T_INK ? T_TRACK_INK : T_TRACK);
+  d->fillArc(T_CENTRE, T_CENTRE, outer, inner, 0, 360, track);
   if (fraction <= 0.0f) return;
   // A full ring is the same primitive as the track underneath it, and drawing
   // it that way rather than sweeping 721 radial lines matters twice over. The
@@ -4041,7 +4198,7 @@ void AppController::drawRing(float fraction, uint16_t colour) {
   // still and let the eye rest on it. It also drops 721 drawLine calls from a
   // frame the completion screen repaints four times a second.
   if (fraction >= 1.0f) {
-    d->fillArc(T_CENTRE, T_CENTRE, T_RING_OUTER, T_RING_INNER, 0, 360, colour);
+    d->fillArc(T_CENTRE, T_CENTRE, outer, inner, 0, 360, colour);
     return;
   }
   const float sweep = fraction * 360.0f;
@@ -4049,10 +4206,10 @@ void AppController::drawRing(float fraction, uint16_t colour) {
     const float angle = (degrees - 90.0f) * DEG_TO_RAD;
     const float dx = cosf(angle);
     const float dy = sinf(angle);
-    d->drawLine(T_CENTRE + static_cast<int16_t>(dx * T_RING_INNER),
-                T_CENTRE + static_cast<int16_t>(dy * T_RING_INNER),
-                T_CENTRE + static_cast<int16_t>(dx * T_RING_OUTER),
-                T_CENTRE + static_cast<int16_t>(dy * T_RING_OUTER), colour);
+    d->drawLine(T_CENTRE + static_cast<int16_t>(dx * inner),
+                T_CENTRE + static_cast<int16_t>(dy * inner),
+                T_CENTRE + static_cast<int16_t>(dx * outer),
+                T_CENTRE + static_cast<int16_t>(dy * outer), colour);
   }
 }
 
@@ -4907,6 +5064,11 @@ void AppController::renderTimer(uint32_t now) {
     renderProvisional(now, colour);
     return;
   }
+  if (timerDimmed_ && state_ != DeviceState::ManualPaused &&
+      state_ != DeviceState::MovingPaused) {
+    renderDimTimer();
+    return;
+  }
 
   // An open-ended timer has no target, so it orbits a pip instead of filling a
   // ring. Filling one swept a full circle every hour, which at 59 minutes was
@@ -4918,6 +5080,8 @@ void AppController::renderTimer(uint32_t now) {
   } else {
     drawRing(progress(), colour);
   }
+  // Wherever the rims can be pulled, the face says so (DESIGN.md 21b).
+  if (swipeGesturesAvailable()) drawGrabbers();
   // Larger text sets the name in the body face, its own case, for an owner who
   // cannot read 13 px capitals across a desk (A2) - the setting Large names
   // used to be on its own, folded into larger text (A52). It sits a little
@@ -5086,6 +5250,65 @@ void AppController::renderTimer(uint32_t now) {
   }
   centredSecondary("hold for menu", 172, Text::Meta, T_MUTED_ON_INK,
                    T_SAFE_R_RING);
+}
+
+// The running timer, dimmed (DESIGN.md 10a). The Watch learned that a resting
+// screen should be a quieter drawing rather than the same drawing in less
+// light, and the timer level is exactly that rest: 24 minutes of a Pomodoro
+// nobody is looking at. So the rows that ask for a finger - Tap to pause, hold
+// for menu, the view dots - go, because a touch here only wakes the face; the
+// seconds go, because nobody reads them across a desk and they cost a frame
+// each; and the ring keeps its place at a third of its weight. The name and
+// the figure stay in the rows the bright face draws them in, so the wake
+// changes what is around them rather than moving them.
+//
+// An open-ended timer draws no ring at all here. Its pip orbits once a minute,
+// and a face repainted once a minute would show it standing still in the same
+// place for ever - a mark that says "stopped" over a timer that is running.
+void AppController::renderDimTimer() {
+  const uint16_t colour = session_.valid ? session_.colour : T_MINT;
+  const bool countdown = session_.valid && session_.targetMs > 0;
+  if (countdown) {
+    drawRingBand(progress(), colour, T_DIM_RING_INNER, T_RING_OUTER,
+                 T_TRACK_INK);
+  }
+  if (largerText()) {
+    centred(fitted(session_.name, 130, Text::Body), 54, Text::Body, colour,
+            T_SAFE_R_RING);
+  } else {
+    centredEyebrow(session_.name, 58, colour, T_SAFE_R_RING);
+  }
+  const String dimMinutes(dimFaceMinutes(displaySeconds(), countdown));
+  centred(dimMinutes, 88, Text::Hero, T_TEXT_ON_INK, T_SAFE_R_RING);
+  if (countdown) {
+    centred("min left", 134, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+  } else {
+    centred("min so far", 134, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+  }
+  // The one warning the running face carries stays on this one, which is the
+  // face left up for half an hour at a time - in the row under the unit, as
+  // the bright face puts it under the digits.
+  if (batteryLowNow() && session_.established) {
+    centredEyebrow("Battery low", 156, T_CORAL, T_SAFE_R_RING);
+  }
+}
+
+// The short look becomes the long one when someone comes to the cube. A pickup
+// is the cube moving; a tap is handled in handleTouch(). Either is someone
+// there, so it keeps the face lit as a touch would.
+void AppController::updateCompletionLook(uint32_t now) {
+  if (state_ != DeviceState::PomodoroComplete || completionLong_) return;
+  if (completionShowsChoices(false, orientation_.sensorAvailable,
+                             orientation_.moving)) {
+    revealCompletion(now);
+  }
+}
+
+void AppController::revealCompletion(uint32_t now) {
+  completionLong_ = true;
+  completionLongAt_ = now;
+  lastInteractionAt_ = now;
+  redraw_ = true;
 }
 
 void AppController::renderMoving() {
@@ -5659,7 +5882,9 @@ void AppController::updateSlide(uint32_t now) {
   }
 
   const DragSample drag = hardware_->drag();
-  if (slide_.phase == SlidePhase::Idle && drag.active) {
+  // Not the finger that woke a dimmed timer, which is spent on the wake; its
+  // swipe arrives at the lift and handleTouch() drops it there.
+  if (slide_.phase == SlidePhase::Idle && drag.active && !dimWakeFinger_) {
     beginSlide(drag.edge, drag.x >= drag.originX, now);
   }
 
@@ -5691,7 +5916,18 @@ void AppController::updateSlide(uint32_t now) {
     const uint32_t elapsed = now - slide_.settleAt;
     slide_.offset = slideSettleOffset(slide_.settleFrom, slide_.settleTo,
                                       elapsed, slide_.settleMs);
-    if (elapsed >= slide_.settleMs) finishSlide(now, false);
+    if (elapsed >= slide_.settleMs) {
+      // A rim hint turns round at the top of its bounce rather than landing.
+      if (slide_.hint && slide_.settleTo != 0) {
+        settleSlide(0, now);
+      } else {
+        if (slide_.hint) {
+          peekStepEndedAt_ = now;
+          ++peekStep_;
+        }
+        finishSlide(now, false);
+      }
+    }
   }
 }
 
@@ -5900,6 +6136,22 @@ void AppController::renderCompletion(uint32_t now) {
     }
   } else {
     centredEyebrow("Pomodoro", 50, colour, T_SAFE_R_RING);
+  }
+  // The short look: what finished and that it did, large enough to read
+  // from the chair, and nothing to press (DESIGN.md 11b). The rows sit lower
+  // than the long look's, centred in the space the pills will take.
+  if (!completionShowsChoices(completionLong_, orientation_.sensorAvailable,
+                              false)) {
+    centred("Complete", 78, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+    centred(fitted(overtimeName_, sized(150, 140), Text::Body), 114,
+            Text::Body, colour, T_SAFE_R_RING);
+    centred(sized("Tap or lift for choices", "Tap for choices"), 140,
+            Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+    if (screenMarks_) {
+      centred(sized(screenMarks_ > 1 ? "New marks" : "New mark", "New mark"),
+              180, Text::Meta, T_APRICOT, T_SAFE_R_RING);
+    }
+    return;
   }
   centred("Complete", 68, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
 
@@ -6696,7 +6948,8 @@ void AppController::render(uint32_t now) {
   }
   // The dots, on every screen that has views and on all four of them - drawn
   // here once rather than by four renderers that would each have to remember.
-  if (viewsAvailable()) drawViewDots(ground_);
+  // Not on the dim face, which offers nothing to swipe to until it is woken.
+  if (viewsAvailable() && !timerDimmed_) drawViewDots(ground_);
   // A frame that changes register - paper to ink or back - goes out under the
   // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
   // the ground the eye sees; BoardHardware decides whether the glass is in a
@@ -6720,7 +6973,11 @@ void AppController::loop(uint32_t now) {
   const uint32_t delta = now - lastLoopAt_;
   lastLoopAt_ = now;
 
+  // Before the IMU is read: while the menu is up, a turn on the desk is a
+  // nudge rather than a lift (DESIGN.md 14c).
+  hardware_->setYawIsNotMovement(state_ == DeviceState::DeviceMenu);
   updateOrientation(now);
+  updateMenuNudge();
   // Back-off's settled retry is the network's decision; the motion reading
   // that feeds it is this side's.
   connectivity_->noteMotion(orientation_.moving, travel_.travelling, now);
@@ -6739,6 +6996,7 @@ void AppController::loop(uint32_t now) {
   TouchEvent touch = hardware_->pollTouch(now);
   handleTouch(touch, now);
   updateSlide(now);
+  updatePeekHint(now);
   updateRepeat(now);
   // After handleTouch(), which is where the long press opens the menu this
   // carries on from.
@@ -7031,13 +7289,20 @@ void AppController::loop(uint32_t now) {
     redraw_ = true;
   }
 
-  if (redraw_ || shownSecond != lastRenderedSecond_ ||
+  // The dim face shows whole minutes, so it is repainted when the minute it
+  // draws changes rather than every second (DESIGN.md 10a). The live snapshot
+  // above still goes out each second: the browser is not dimmed.
+  const uint32_t renderSecond =
+      timerDimmed_
+          ? dimFaceMinutes(shownSecond, session_.valid && session_.targetMs > 0)
+          : shownSecond;
+  if (redraw_ || renderSecond != lastRenderedSecond_ ||
       faceKey != lastFaceKey_ || (dealing && menuDealAt_ != 0) ||
       (animated && elapsedMs(now, lastRenderAt_, 250)) || standbyTick) {
     render(now);
     redraw_ = false;
     lastRenderAt_ = now;
-    lastRenderedSecond_ = shownSecond;
+    lastRenderedSecond_ = renderSecond;
     lastFaceKey_ = faceKey;
   }
 }

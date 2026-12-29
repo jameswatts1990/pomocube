@@ -1079,6 +1079,12 @@ the flashes after two minutes are visible from a monitor's distance.
 by how much (a close photo helps). Note whether the bell or flashes went
 unnoticed.
 
+*Then.* Let a break run out and watch the Break over screen from your seat
+without reading it. It should swell once - up, holding about a second and a
+half, then down - where the Pomodoro flashed three times, and the difference
+should be clear from the corner of an eye. If the two looked alike, note it:
+the swell is `COMPLETION_SWELL_HIGH_MS` in `CoreLogic.h`.
+
 ### 4.3 The new rows and pills
 
 *Do.* Look at: "Still on?" and its "Last seen" line (13 px text); the
@@ -1413,6 +1419,90 @@ not dip at all.
 *If not.* Note which cut flickered, flashed brighter, or looked like a
 blackout, and at which brightness. The floor is `GROUND_DIP_FLOOR_LIGHTNESS`
 and the length `GROUND_DIP_MS` in `CoreLogic.h`.
+
+### 4.5h The dimmed timer face
+
+*Do.* Start a Pomodoro and leave it untouched until it dims (a minute on
+*Balanced*). Read it from your seat and from across the desk. Watch it across a
+minute boundary. Then tap the middle of the dimmed glass once, and wait for it
+to dim again. Then start an open timer and let that dim too. Repeat once with
+larger text on, and once below 20% battery if you can.
+
+*Expect.* Dimmed, the glass shows the activity name, the whole minutes left
+with *min left* under them, and a thin ring at the rim; no *Tap to pause*, no
+*hold for menu*, no dots. The figure changes once a minute and the ring creeps
+on with it. The tap brings the full face back at full brightness and does not
+pause the timer; a second tap then pauses it as usual. The open timer reads
+*min so far* and shows no ring when dimmed. Under larger text the name is in
+the larger face; on a low cell *Battery low* sits under the unit.
+
+*If not.* Note what was still drawn, whether the tap paused the timer, and
+whether the minutes read across the desk. The rows are `renderDimTimer()`'s in
+`AppController.cpp`; the ring is `T_DIM_RING_INNER` in `Theme.h`.
+
+### 4.5i The menu nudge (unverified on the board)
+
+*Do.* Start a timer and open the menu with a long press. With the cube resting
+on its side and the glass towards you, turn the whole cube on the desk by
+about a finger's width at the corner (10 to 15 degrees) and back, once
+clockwise seen from above, then once anticlockwise. Then turn it and leave it
+turned, wait a second, and turn it again the same way. Leave the menu open for
+a minute without touching the cube. Knock the desk beside it. Finally lift the
+cube with the menu up.
+
+*Expect.* Each out-and-back turn moves the selection exactly one entry,
+clockwise for a clockwise turn; the turn back moves nothing. The
+turned-and-left case steps twice in all. Nothing steps on its own over the
+minute or from the knock. The timer behind the menu never pauses for a turn on
+the desk (close the menu and check the figure carried on), and lifting the
+cube still pauses it.
+
+*If not.* If the direction is backwards, note it: the switch is
+`NUDGE_FORWARD_YAW_SIGN` in `CoreLogic.h`. If a turn needs to be bigger or
+smaller to step, note roughly how far you turned; the threshold is
+`NUDGE_STEP_DEGREES` and the stillness deadband `NUDGE_DEADBAND_DPS`. If a turn
+paused the timer, note it: the exemption is `setYawIsNotMovement()` in
+`BoardHardware`.
+
+### 4.5j The grabbers and the rim bounce
+
+*Do.* On a cube whose rim lessons are not yet learned (a fresh setup, or
+compare with a friend's), start a timer and watch the glass for the first few
+seconds after it starts counting. Let it dim, then tap to wake it. Pull down
+for the clock and tap back. Then touch the glass in the middle of a bounce.
+Finally use each pull twice and start a new timer.
+
+*Expect.* A short bar sits in the top and bottom band of the running and
+tap-paused faces, clear of the ring and the view dots. About a second after
+the timer starts, the face dips a little to show a line of the clock, lifts a
+little to show a line of the end question, and does both again, then stands
+still; the count never pauses. Waking from dim within two minutes does not
+bounce again. A touch mid-bounce lands it at once. Once both pulls are
+learned no bounce plays, and the bars stay.
+
+*If not.* Note whether the bounce read as a fault (a flicker or a jump) rather
+than a hint, and whether the bars looked like buttons. The depth and timing are
+`PEEK_HINT_*` in `CoreLogic.h`; the bars are `T_GRABBER_*` in `Theme.h`.
+
+### 4.5k Short look, then long look
+
+*Do.* Let a short countdown finish with the cube resting and untouched. Read
+the glass from a couple of metres away. Then pick the cube up. Repeat, but tap
+the glass instead of lifting it - tap where the Start break pill will appear.
+Repeat once more, touching the glass and keeping the finger down while lifting
+the cube, then lift the finger over where Start break appears.
+
+*Expect.* The finish shows "Complete", the activity's name in its colour and
+"Tap or lift for choices", with no pills, and the bell rings as before. Lifting
+the cube brings the pills up at once. A tap does the same and nothing else: no
+break starts, even when the tap was over Start break. The finger held through
+the lift starts nothing either. Turning the cube to another activity from the
+short look still starts that activity.
+
+*If not.* Note whether an ordinary lift failed to open it (the threshold is the
+movement one, gyro above 80 dps), or whether a knock on the desk opened it
+unasked. The rows are in `renderCompletion()`; the rules are
+`completionShowsChoices()` and `pressPredates()` in `CoreLogic.h`.
 
 ### 4.6 The dashboard updates in place
 
@@ -1907,7 +1997,8 @@ to 40 and Brightest's from 30 to 50, and Settings now describes 30 as the level
 read at a glance across a desk.
 
 A finer version of 4.4 for one question: at each timer brightness, does a
-running timer stay readable or dim to a glow? The answer decides how Settings
+running timer stay readable or dim to a glow? Since the dimmed timer got its own
+face (4.5h) the figure read here is whole minutes in the same hero digits. The answer decides how Settings
 describes each choice.
 
 *Set up.* The cube on your desk where it normally sits, on the open-ended side,

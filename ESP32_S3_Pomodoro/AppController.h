@@ -99,6 +99,28 @@ class AppController {
   // The Keep pill's minute, as last drawn: the completion face is otherwise
   // still, so this is what asks for its repaint. Zero while it reads +5.
   uint32_t shownKeepKey_ = 0;
+  // A running timer wearing the dim face (DESIGN.md 10a), recomputed by
+  // updatePower() on every pass from the same phase that sets the backlight,
+  // so the face and the level cannot disagree.
+  bool timerDimmed_ = false;
+  // The finger that woke a dimmed timer is spent on the wake, as the finger
+  // that wakes dim standby is: the face it pressed was not the one it would
+  // have acted on. Held as that finger's press time, so a later finger is
+  // never mistaken for it.
+  bool dimWakeFinger_ = false;
+  uint32_t dimWakePressAt_ = 0;
+  // The menu nudge (DESIGN.md 14c): the turn gathered so far, and the IMU
+  // sample it last took, so each 40 ms reading is integrated exactly once.
+  NudgeTracker nudge_;
+  uint32_t nudgeSampleAt_ = 0;
+  // The rim hint (DESIGN.md 21b): when the bright timer face arrived (zero
+  // while it is not up), the step under way (PEEK_HINT_STEPS when none), when
+  // the last step ended, and when a hint last played.
+  uint32_t peekFaceSince_ = 0;
+  uint8_t peekStep_ = PEEK_HINT_STEPS;
+  uint32_t peekStepEndedAt_ = 0;
+  uint32_t peekLastAt_ = 0;
+  bool peekEverPlayed_ = false;
   DeviceState dimReturnState_ = DeviceState::ClockStandby;
   // The screen ScreenOff is standing in front of, and the one a wake brings
   // back. Never a face over a timer: those are collapsed on the way in, which
@@ -165,6 +187,10 @@ class AppController {
   // The finished timer was part of a gentle run still short of its length,
   // so the completion face leads with +10 instead of the break.
   bool completionGentle_ = false;
+  // The completion face's long look: its pills are up. Cleared at each new
+  // finish, set by a pickup or a tap - completionShowsChoices() in CoreLogic.h.
+  bool completionLong_ = true;
+  uint32_t completionLongAt_ = 0;
   // Pomodoros completed since the last long break, within this session.
   uint8_t pomodorosSinceLong_ = 0;
   // The last time the cube was seen moving. With lastInteractionAt_ it is the
@@ -301,6 +327,9 @@ class AppController {
     // When the finger left a slide that is still following, waiting on the
     // driver's verdict; a guard, so a verdict that never comes settles back.
     uint32_t liftedAt = 0;
+    // A rim hint's bounce (peekHintEdge()): settling out to PEEK_HINT_PX turns
+    // round and settles home instead of landing, and never commits.
+    bool hint = false;
     // For the bench (HARDWARE_TEST_PLAN.md 4.5d): frames drawn, and their cost.
     uint16_t frames = 0;
     uint32_t frameUs = 0;
@@ -782,6 +811,10 @@ class AppController {
                      bool moon, int16_t safeRadius = T_SAFE_R_PLAIN);
   void drawStepDots(int16_t y, uint8_t step, uint8_t total);
   void drawRing(float fraction, uint16_t colour);
+  // drawRing()'s sweep between any two radii, for the dim face's thinner cut
+  // of the same band.
+  void drawRingBand(float fraction, uint16_t colour, int16_t inner,
+                    int16_t outer, uint16_t track);
   // The open-ended timer's mark: a fixed-length arc whose START moves, rather
   // than a fixed start whose length grows. phase is 0..1 of one revolution.
   void drawOrbitPip(float phase, uint16_t colour);
@@ -848,6 +881,12 @@ class AppController {
   void renderEndConfirmation();
   void renderSessionSummary();
   void renderTimer(uint32_t now);
+  void renderDimTimer();
+  void updateCompletionLook(uint32_t now);
+  void revealCompletion(uint32_t now);
+  void updateMenuNudge();
+  void updatePeekHint(uint32_t now);
+  void drawGrabbers();
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);
   // entry: -1 for the entry being browsed; a slide bringing a Marks view in
