@@ -988,6 +988,26 @@ second tap acts.
 
 *If not.* Note the screen, the size, and what was clipped, crowded or missing.
 
+### 4.3c2 Larger text on the rows that moved in 1.1.0
+
+*Do.* With **Larger text** on: set the resume window to 7 minutes, start a
+timer, pause it, lift the cube for longer than that and set it back on the
+same side. Run **Calibrate sides** and stop on each side in turn. Open the menu
+on **WiFi status** while joined, with the cube's address showing, and on
+**Battery** while it is not charging. Look at standby while the battery is low
+and after a session was closed by the battery, and at **Ready to start?**,
+**End this session?** and the hold-to-sleep screen. Then turn **Larger text**
+off and look at **End this session?** once more.
+
+*Expect.* The away line reads *Away 7 min* (*Away over 7 min* at the standard
+size) and sits inside the ring. Calibration names each side briefly - *on your
+left*, *above the glass* - and nothing runs off the glass. The address and the
+battery estimate are whole, in the smaller face where they would not fit the
+larger one. No two lines touch anywhere, and *will be saved* sits clear of the
+question at the standard size.
+
+*If not.* Note the screen, the size, and the line that was cut or crowded.
+
 ### 4.3d Touch targets under larger text
 
 *Do.* With **Larger text** on, repeat 4.3a. Then press each re-sized pill near

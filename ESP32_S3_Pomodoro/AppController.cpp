@@ -3859,6 +3859,20 @@ String AppController::fitted(const String& text, int16_t budget,
 // Draws a string across up to two centred rows, breaking at the last space that
 // fits. Used for the menu status line, where the configuration item prints a
 // password and a PIN together and a single row cannot hold the widest case.
+// Whether centredWrapped() would draw the text whole, on one row or two, with
+// nothing cut. A word wider than the budget, or a tail that needs a third row,
+// is what fitted() would otherwise trim.
+bool AppController::wrapsWhole(const String& text, Text role,
+                               int16_t budget) const {
+  if (advanceWidth(text, role) <= budget) return true;
+  int split = -1;
+  for (int i = 0; i < static_cast<int>(text.length()); ++i) {
+    if (text[i] != ' ') continue;
+    if (advanceWidth(text.substring(0, i), role) <= budget) split = i;
+  }
+  return split >= 0 && advanceWidth(text.substring(split + 1), role) <= budget;
+}
+
 void AppController::centredWrapped(const String& text, int16_t y, Text role,
                                    uint16_t colour, int16_t budget,
                                    int16_t lineHeight, int16_t safeRadius) {
@@ -4117,8 +4131,8 @@ void AppController::renderClock(bool dimmed) {
   // one line on this face reporting something that went wrong.
   const bool startRefused = !sessionStartAllowedNow();
   if (batteryClosedNotice_) {
-    centred(sized("Session closed: battery", "Closed: battery"), 150,
-            Text::Meta, theme().dangerText);
+    centred(sized("Session closed: battery", "Closed: battery"),
+            sized(150, 147), Text::Meta, theme().dangerText);
   } else if (connectivity_->noKnownNetworkHere() && !config_->data().offlineMode) {
     // A51. The setup network has come up because every saved network said it
     // was not there: the cube has been carried somewhere new. Said in the
@@ -4128,11 +4142,14 @@ void AppController::renderClock(bool dimmed) {
     // WiFi password, where the menu entry repeats this line above them.
     // "Unknown network" under larger text: the full line needs 263 px at
     // 12 pt, and even "No known network" is 4 px over this row.
-    centred(sized("No known network here", "Unknown network"), 150, Text::Meta,
-            theme().muted);
+    centred(sized("No known network here", "Unknown network"), sized(150, 147),
+            Text::Meta, theme().muted);
   } else if (standbyStatsValid_) {
     centredSecondary(standbyStreakText_, 150, Text::Meta, theme().muted);
-    centredLarger(standbyFocusShortText_, 150, Text::Meta, theme().muted);
+    // 147 rather than 150 under larger text: the closest row the digits rule
+    // allows, so a 12 pt "Charge to start" under it keeps clear glass between
+    // this row's descenders and its capitals. The two rows touched at 150.
+    centredLarger(standbyFocusShortText_, 147, Text::Meta, theme().muted);
   }
   // The storage mark, below the button and opposite the status dot at the top.
   // It does not wait for a valid clock the way the two figures do: a cube that
@@ -4192,8 +4209,9 @@ void AppController::renderClock(bool dimmed) {
     // No button while the cell is at its cut-off: a session started now would
     // be closed by the guard within the minute (item 13). The row says what
     // would bring the button back instead.
-    // Ten rows higher under larger text, where the chord holds the 12 pt line.
-    centred("Charge to start", sized(180, 170), Text::Meta, theme().dangerText);
+    // Six rows higher under larger text, where the chord still holds the
+    // 12 pt line (164 px of 168) and the row above it ends at 167.
+    centred("Charge to start", sized(180, 174), Text::Meta, theme().dangerText);
   } else if (!dimmed) {
     // The one action on the face, and now a target rather than the whole glass.
     // "Tap to start" was true of every pixel, including the pixels a hold on its
@@ -4229,15 +4247,16 @@ void AppController::renderClock(bool dimmed) {
   }
 }
 
-// Under larger text the question rises ten rows and the pair becomes two 93 by
-// 30 pills at 148, the shallowest and highest pair whose Cancel holds its
-// 12 pt label with a third of the pill's height clear each side. The end face
-// below uses the same rows, so the two bookends still match rectangle for
-// rectangle in either size.
+// Under larger text the question rises twelve rows, keeping the standard
+// face's 32 px between its two lines - at 30 the y of "Ready to" reached into
+// "start?" - and the pair becomes two 93 by 30 pills at 148, the shallowest
+// and highest pair whose Cancel holds its 12 pt label with a third of the
+// pill's height clear each side. The end face below uses the same rows, so the
+// two bookends still match rectangle for rectangle in either size.
 void AppController::renderConfirmation() {
   clear(theme().groundCalm);
   centredEyebrow("Focus session", sized(52, 46), theme().muted);
-  centred("Ready to", sized(76, 66), Text::Title, theme().text);
+  centred("Ready to", sized(76, 64), Text::Title, theme().text);
   centred("start?", sized(108, 96), Text::Title, theme().text);
   drawPill(sized(36, 24), sized(152, 148), sized(80, 93), sized(36, 30),
            "Cancel", Pill::Hairline, HIT_CANCEL);
@@ -4259,7 +4278,7 @@ void AppController::renderConfirmation() {
 void AppController::renderEndConfirmation() {
   clear(theme().groundCalm);
   centredEyebrow("Focus session", sized(52, 46), theme().muted);
-  centred("End this", sized(76, 66), Text::Title, theme().text);
+  centred("End this", sized(76, 64), Text::Title, theme().text);
   centred("session?", sized(108, 96), Text::Title, theme().text);
   // The consequence, in the row the start face leaves empty. The figure is the
   // tracked time - see sessionSavedSeconds() - and the line is omitted rather
@@ -4273,11 +4292,12 @@ void AppController::renderEndConfirmation() {
   //
   // Under larger text the line says "saved" for "will be saved": the full
   // wording needs 244 px at 12 pt, and the consequence is the one row this face
-  // may not give up.
+  // may not give up. At standard size it sits at 134, not 132: at 132 the 9 pt
+  // digits met the foot of the question with no clear row between them.
   if (session_.valid) {
     const String endConfirmDigits = durationText(sessionSavedSeconds());
     centred(endConfirmDigits + sized(" will be saved", " saved"),
-            sized(132, 124), Text::Meta, theme().muted);
+            sized(134, 124), Text::Meta, theme().muted);
   }
   // Hairline left, Danger right: the same hand as every other pair on the
   // device, safe answer first. Danger rather than Primary because this is the
@@ -4299,8 +4319,16 @@ void AppController::renderProvisional(uint32_t now, uint16_t colour) {
   const float provisional = constrain((now - provisionalStartedAt_) /
       (config_->data().provisionalSeconds * 1000.0f), 0.0f, 1.0f);
   drawRing(provisional, colour);
-  centredEyebrow(pendingSide_ == 5 ? "Break side" : String(session_.name), 62,
-                 colour, T_SAFE_R_RING);
+  // The name as the running face will carry it a few seconds from now, in
+  // either size, so establishing the timer changes nothing but the digits.
+  const String provisionalName =
+      pendingSide_ == 5 ? String("Break side") : String(session_.name);
+  if (largerText()) {
+    centred(fitted(provisionalName, 130, Text::Body), 54, Text::Body, colour,
+            T_SAFE_R_RING);
+  } else {
+    centredEyebrow(provisionalName, 62, colour, T_SAFE_R_RING);
+  }
   // "Starting" rather than the "Settling" this used to say, which read as a
   // calibration or a fault to anyone who had not designed it.
   centred("Starting", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
@@ -4409,12 +4437,18 @@ void AppController::renderTimer(uint32_t now) {
     if (decisionRequired_) {
       // The away prompt, which only ever stands on the face the timer belongs
       // to. The window it reports is configurable from 30 seconds to 30
-      // minutes, so the sentence is built from the configured value.
+      // minutes, so the line is built from the configured value - abbreviated,
+      // and without "over" under larger text, because the full sentence ran
+      // off both sides of the glass at 12 pt; see awayWindowShortText().
       char window[STAT_TEXT_SIZE];
-      awayWindowText(config_->data().resumeWindowSeconds, window,
-                     sizeof(window));
-      centred(String("Away over ") + window, 134, Text::Meta, T_MUTED_ON_INK,
-              T_SAFE_R_RING);
+      awayWindowShortText(config_->data().resumeWindowSeconds, window,
+                          sizeof(window));
+      const String awayLine = String("Away over ") + window;
+      const String awayLineShort = String("Away ") + window;
+      centredSecondary(awayLine, 134, Text::Meta, T_MUTED_ON_INK,
+                       T_SAFE_R_RING);
+      centredLarger(awayLineShort, 134, Text::Meta, T_MUTED_ON_INK,
+                    T_SAFE_R_RING);
       drawPill(sized(66, 54), sized(152, 158), sized(108, 132), sized(32, 28),
                "New timer", Pill::Primary, HIT_CLOSE_START);
       return;
@@ -4586,9 +4620,16 @@ void AppController::renderFace(uint32_t now) {
       drawRing(progress(), colour);
     }
     // fitted() because an owner's name runs to 24 characters and this row, with
-    // the ring up, holds 157 px of them.
-    centredEyebrow(fitted(session_.name, 157, Text::Eyebrow), 58, colour,
-                   T_SAFE_R_RING);
+    // the ring up, holds 157 px of them. Under larger text, renderTimer()'s
+    // body-face name at 54, so the sideways drag still holds it still - the
+    // eyebrow here used to change the name's size and case mid-swipe.
+    if (largerText()) {
+      centred(fitted(session_.name, 130, Text::Body), 54, Text::Body, colour,
+              T_SAFE_R_RING);
+    } else {
+      centredEyebrow(fitted(session_.name, 157, Text::Eyebrow), 58, colour,
+                     T_SAFE_R_RING);
+    }
   }
 
   // Both clocks run from the moment the view opened, not from millis().
@@ -5015,8 +5056,13 @@ void AppController::renderCalibration() {
 
   centred("Side " + String(calibrationSide_), 62, Text::Title,
           theme().text);
-  centred(String(sideDescription(calibrationSide_)), 100, Text::Meta,
-          theme().muted);
+  // Without "the wall" under larger text: at 12 pt the full description needs
+  // up to 279 px and this row leaves 220, so five of the six ran off the glass.
+  // Named locals, so check_layout.py measures the widest of each.
+  const String sideText = sideDescription(calibrationSide_);
+  const String sideTextShort = sideDescriptionShort(calibrationSide_);
+  centredSecondary(sideText, 100, Text::Meta, theme().muted);
+  centredLarger(sideTextShort, 100, Text::Meta, theme().muted);
 
   // Only the kind of face is judged, wall against base, and by the same rule
   // the capture itself applies: which numeral sits where is the thing being
@@ -5102,8 +5148,9 @@ void AppController::renderMenu() {
     // does not grow (Text::MetaStandard).
     centred(sized("No known network", "None known"), 120, Text::Meta,
             theme().label, T_SAFE_R_MENU);
-    centred(connectivity_->setupSsid(), 138, Text::MetaStandard, theme().text,
-            T_SAFE_R_MENU);
+    // Three rows lower under larger text, below the 12 pt reason's ink.
+    centred(connectivity_->setupSsid(), sized(138, 141), Text::MetaStandard,
+            theme().text, T_SAFE_R_MENU);
   } else if (detail.length()) {
     // 170, down from 200: the second line lands at y=138, where the circle
     // inside the rim allows 170 px. A budget the first row could take but the
@@ -5113,17 +5160,33 @@ void AppController::renderMenu() {
     // where the ring leaves 168, which check_layout.py found once it began
     // measuring the wrap.
     //
-    // Under larger text the second line drops to 142 and narrows to 158 px,
+    // Under larger text the second line drops to 144 and narrows to 158 px,
     // which is what the ring leaves at that row for the 12 pt face, and an
-    // armed entry shows its "Tap again" here (see armedLarger above).
+    // armed entry shows its "Tap again" here (see armedLarger above). 144
+    // rather than 142: at 22 px apart the first line's descenders ended a
+    // pixel above the second line's capitals.
+    //
+    // A value the 12 pt face cannot hold whole keeps the 9 pt face and the
+    // standard rows instead, the way a pill keeps its label (pillFont()). An
+    // address has no space to break at, so at 12 pt "192.168.10.123" and the
+    // offline MAC were cut with ".." - and they are the two values on the
+    // device that exist to be typed into something else.
     const String shown = !armedLarger       ? detail
                          : menuItem_ == MENU_END_SESSION
                              ? String("Tap again to end")
                          : menuItem_ == MENU_RESTART
                              ? String("Tap again: restart")
                                             : String("Tap again: offline");
-    centredWrapped(shown, 120, Text::Meta, theme().label, sized(168, 158),
-                   sized(18, 22), T_SAFE_R_MENU);
+    if (largerText() &&
+        !wrapsWhole(shown, Text::Meta, T_MENU_VALUE_BUDGET_LARGER)) {
+      centredWrapped(shown, 120, Text::MetaStandard, theme().label,
+                     T_MENU_VALUE_BUDGET, T_MENU_VALUE_LINE, T_SAFE_R_MENU);
+    } else {
+      centredWrapped(shown, 120, Text::Meta, theme().label,
+                     sized(T_MENU_VALUE_BUDGET, T_MENU_VALUE_BUDGET_LARGER),
+                     sized(T_MENU_VALUE_LINE, T_MENU_VALUE_LINE_LARGER),
+                     T_SAFE_R_MENU);
+    }
     // A17, decided as a fixed line rather than a detector (PRODUCT_GUIDELINES,
     // WiFi status): a cube on a network that keeps its devices apart looks
     // exactly like one that is fine, so the line stands whenever the address
@@ -5266,9 +5329,11 @@ void AppController::renderBoot() {
       // point. Kept alongside the password rather than replacing it, because a
       // captive window that never opens and a passphrase typed wrong look
       // identical from here, and only one of them wants the address.
+      // Two rows higher under larger text, where the 12 pt digits would
+      // otherwise end a pixel above Next.
       if (joined) {
-        centred(sized("Open 192.168.4.1", "192.168.4.1"), 174, Text::Meta,
-                theme().text);
+        centred(sized("Open 192.168.4.1", "192.168.4.1"), sized(174, 172),
+                Text::Meta, theme().text);
       }
     }
     drawPill(84, 192, 72, 28, "Next", Pill::Primary, HIT_BOOT_NEXT);
@@ -5338,10 +5403,11 @@ void AppController::renderSleepHold(uint32_t now) {
             T_SAFE_R_MENU);
     // The cost, stated for as long as the owner can still decline it - so it
     // is shortened under larger text rather than given up: at 12 pt the full
-    // wording needs 177 px and the row leaves 162.
+    // wording needs 177 px and the row leaves 162. Six rows lower at that size,
+    // because the 12 pt "Let go to cancel" runs to 148 and its g sat on the E.
     if (focusSessionActive_) {
-      centred(sized("Ends the session", "Ends session"), 146, Text::Meta,
-              theme().dangerText, T_SAFE_R_MENU);
+      centred(sized("Ends the session", "Ends session"), sized(146, 152),
+              Text::Meta, theme().dangerText, T_SAFE_R_MENU);
     }
     return;
   }
@@ -5351,8 +5417,8 @@ void AppController::renderSleepHold(uint32_t now) {
   // On its own line, as it was through the sweep: "Let go to end and sleep"
   // is 182 px, and the row allows 178.
   if (focusSessionActive_) {
-    centred(sized("Ends the session", "Ends session"), 146, Text::Meta,
-            theme().dangerText, T_SAFE_R_MENU);
+    centred(sized("Ends the session", "Ends session"), sized(146, 152),
+            Text::Meta, theme().dangerText, T_SAFE_R_MENU);
   }
 }
 

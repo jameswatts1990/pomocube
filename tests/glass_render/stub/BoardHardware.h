@@ -1,0 +1,31 @@
+#pragma once
+// Host stand-in for BoardHardware: the display is the test's frame, and every
+// sensor reads whatever the scenario set. Only what AppController calls is
+// here, so a new call there fails to compile until it is added - deliberately.
+#include <Arduino_GFX_Library.h>
+#include "AppTypes.h"
+class BoardHardware {
+ public:
+  Arduino_GFX gfx; BatteryReading battery_{}; bool touchReady_ = true;
+  Arduino_GFX* display() { return &gfx; }
+  void flushDisplay() {}
+  TouchEvent pollTouch(uint32_t) { return TouchEvent{}; }
+  void setDoubleTapArmed(bool) {}
+  void setSwipeArmed(bool, bool, bool) {}
+  bool touchHeld() const { return false; }
+  bool longPressHeld() const { return false; }
+  bool fingerOnGlass() const { return false; }
+  bool takeRepaintRequest() { return false; }
+  OrientationSample pollOrientation(uint32_t, const DeviceConfig&) { return OrientationSample{}; }
+  void setRotation(uint8_t) {}
+  uint8_t rotation() const { return 0; }
+  void setBrightness(uint8_t) {}
+  const BatteryReading& battery() const { return battery_; }
+  bool busy() const { return false; }
+  bool currentAxisStable() const { return true; }
+  int8_t currentDominantAxis() const { return 3; }
+  bool enterDeepSleep() { return false; }
+  void setCpuMhz(uint32_t) {}
+  void setPanelAwake(bool) {}
+  bool touchReady() const { return touchReady_; }
+};

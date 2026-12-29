@@ -675,38 +675,31 @@ int main() {
   // -------------------------------------------------------------------------
   // The prompt used to assert "five minutes" while the window it reported came
   // from resumeWindowSeconds, which the owner can set anywhere from 30 s to
-  // 30 min. Both ends of that range, and the default, have to read as English.
+  // 30 min. Both ends of that range, and the default, have to read correctly,
+  // and the widest form is the one check_layout.py measures.
   {
     char text[STAT_TEXT_SIZE];
-    awayWindowText(30, text, sizeof(text));
-    assert(strcmp(text, "30 seconds") == 0);
-    awayWindowText(59, text, sizeof(text));
-    assert(strcmp(text, "59 seconds") == 0);
-    awayWindowText(60, text, sizeof(text));
-    assert(strcmp(text, "one minute") == 0);
-    // The shipped default, and the wording the screen carried hardcoded.
-    awayWindowText(300, text, sizeof(text));
-    assert(strcmp(text, "five minutes") == 0);
-    awayWindowText(600, text, sizeof(text));
-    assert(strcmp(text, "ten minutes") == 0);
-    // Past ten the numeral is used rather than inventing more spelled words.
-    awayWindowText(660, text, sizeof(text));
-    assert(strcmp(text, "11 minutes") == 0);
-    // The widest string this can produce, which is what the row must fit.
-    awayWindowText(1800, text, sizeof(text));
-    assert(strcmp(text, "30 minutes") == 0);
-    // A value with a remainder rounds down to whole minutes rather than
-    // reading as seconds or inventing "four and a half".
-    awayWindowText(270, text, sizeof(text));
-    assert(strcmp(text, "4 minutes") == 0);
-    // The same rounding below two minutes must still agree in number. The
-    // settings form offers whole minutes only, but /settings/save accepts any
-    // value from 30 to 1800, so 90 s is reachable and read "1 minutes".
-    awayWindowText(90, text, sizeof(text));
-    assert(strcmp(text, "1 minute") == 0);
-    awayWindowText(119, text, sizeof(text));
-    assert(strcmp(text, "1 minute") == 0);
+    awayWindowShortText(30, text, sizeof(text));
+    assert(strcmp(text, "30 sec") == 0);
+    awayWindowShortText(59, text, sizeof(text));
+    assert(strcmp(text, "59 sec") == 0);
+    awayWindowShortText(60, text, sizeof(text));
+    assert(strcmp(text, "1 min") == 0);
+    awayWindowShortText(300, text, sizeof(text));  // the shipped default
+    assert(strcmp(text, "5 min") == 0);
+    awayWindowShortText(1800, text, sizeof(text));
+    assert(strcmp(text, "30 min") == 0);
+    // A remainder rounds down rather than reading as seconds.
+    awayWindowShortText(270, text, sizeof(text));
+    assert(strcmp(text, "4 min") == 0);
+    awayWindowShortText(119, text, sizeof(text));
+    assert(strcmp(text, "1 min") == 0);
   }
+  // Larger text's calibration wording names the same face, without "the wall".
+  assert(strcmp(sideDescriptionShort(4), "below the glass") == 0);
+  assert(strcmp(sideDescriptionShort(POMO_BREAK_SIDE), "behind the glass") == 0);
+  assert(strcmp(sideDescriptionShort(POMO_GLASS_SIDE),
+                sideDescription(POMO_GLASS_SIDE)) == 0);
   // -------------------------------------------------------------------------
   // Colour blending
   // -------------------------------------------------------------------------

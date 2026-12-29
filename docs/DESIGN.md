@@ -146,7 +146,7 @@ differs by what can honestly be pressed:
 | tap-paused, resting on a side that can be started | *Start Writing?* | **Start** · **End** |
 | set down on a side that can be started | *Writing in 3* | **Keep** · **Start** |
 | resting on a side switched off | That side is off | **Keep** · **End** |
-| back on its own side past the resume window | Away over five minutes | **New timer** |
+| back on its own side past the resume window | Away over 5 min | **New timer** |
 
 Inside the ring a pair of pills has 156 px, which is why the danger answer is
 **End** rather than **End timer**: the longer label fitted only by running into
@@ -155,6 +155,11 @@ pills at 152, 32 px tall. Under larger text (§8) the pills drop to 158 and
 28 px and each is as wide as its 12 pt label needs; **Resume** keeps its 9 pt
 label there, because beside **End** the row has 152 px and the pair would need
 166.
+
+The away line gives the resume window in figures - *Away over 5 min*, *Away
+over 45 sec*, whole minutes rounded down - and under larger text drops the
+*over*. Written out, *Away over seven minutes* needed 201 px at 9 pt where the
+row has 190, and every wording ran off the glass at 12 pt.
 
 `renderMoving()` keeps the paper ground and is now only the empty face — the
 cube with nothing to lose, waiting to be told what to track. A screen with a
@@ -627,7 +632,11 @@ up its secondary row - *hold for menu*, *or tap to go again*, the day's figure
 above the clock - and a primary line too wide for the circle at 12 pt takes a
 shorter wording: *Turn to a side* for *Turn to another side*, *Pull for clock*
 for *Pull down for clock*, *Unknown network* for *No known network here*,
-*00:00:00 saved* for *will be saved*. One line does not grow at all: the setup
+*00:00:00 saved* for *will be saved*, *Away 5 min* for *Away over 5 min*, and
+in calibration *above the glass* for *the wall above the glass*
+(`sideDescriptionShort()`). Rows that meet at 12 pt move rather than overlap:
+the larger layout's rows are its own, given with `sized()`, never the standard
+rows with a taller face dropped in. One line does not grow at all: the setup
 network's name under the menu's **WiFi status**, which needs 228 px at 12 pt
 where the ring leaves 166, and which can be neither given up nor reworded
 because it is typed into a phone (`Text::MetaStandard`). Pills are
@@ -637,11 +646,23 @@ re-sized where the circle has room; a label whose pill still cannot hold the
 **Resume** beside **End** on the paused face and **Keep +Nm** beside **+5** on
 the completion face.
 
+The menu's value row is the other place the 9 pt face stays. Under larger text
+it wraps at 158 px into rows 24 px apart; a value that cannot go whole into
+those rows - an address such as *192.168.100.200*, a MAC address, the battery
+estimate - is set at 9 pt in the standard rows instead (`wrapsWhole()`), since
+an address cut to *192.168.10.1..* cannot be typed into a browser. Activity
+names are the one thing still fitted with *..*: they are the owner's own and
+the eyebrow and title rows have a width.
+
 In code a layout says how it differs between the sizes at the call site:
 `sized(standard, larger)` for a row, a rectangle or a wording, and
 `centredSecondary()` / `centredLarger()` for a row drawn in only one of them.
 `check_layout.py` reads both layouts out of the same lines and checks every
-screen in both sizes. The eyebrow's
+screen in both sizes. It reads one call at a time, so `tests/glass_render_test.py`
+also draws every screen through the real `AppController.cpp` on the host, in
+both sizes, and fails a frame with ink past the glass, two lines touching with
+no clear pixel between them, text touching a pill it does not label, a value
+cut with *..*, or a `[ui]` clipping warning from the firmware itself. The eyebrow's
 `letter-spacing:.14em` is applied per character, since GFXfont rendering has no
 tracking control.
 
