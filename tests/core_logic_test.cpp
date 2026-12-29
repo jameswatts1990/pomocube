@@ -772,6 +772,78 @@ int main() {
       ring = dayRing(long_day, most, 0x0F);
       todayMenuText(ring, 86340, value, sizeof(value), hint, sizeof(hint));
       assert(strcmp(value, "23h 59m of 95h 56m") == 0);
+
+      // The history page's day heading: a past day is over, today is not.
+      char said[40];
+      ring = dayRing(worked, targets, 0x07);
+      dayTargetsText(ring, true, said, sizeof(said));
+      assert(strcmp(said, "1 of 3 targets met so far") == 0);
+      dayTargetsText(ring, false, said, sizeof(said));
+      assert(strcmp(said, "1 of 3 targets met") == 0);
+      ring = dayRing(full, odd, 0x0F);
+      dayTargetsText(ring, true, said, sizeof(said));
+      assert(strcmp(said, "all 4 targets met") == 0);
+      ring = dayRing(worked, targets, 0x02);
+      dayTargetsText(ring, true, said, sizeof(said));
+      assert(strcmp(said, "target not met yet") == 0);
+      dayTargetsText(ring, false, said, sizeof(said));
+      assert(strcmp(said, "target not met") == 0);
+      ring = dayRing(worked, targets, 0x00);
+      dayTargetsText(ring, false, said, sizeof(said));
+      assert(said[0] == '\0');
+    }
+
+    // A session's strip: timers placed along the session's span.
+    {
+      const int64_t t0 = 1767000000;
+      SessionStrip strip;
+      addStripSegment(strip, t0, 540, 1);
+      addStripSegment(strip, t0 + 600, 660, 1);
+      addStripSegment(strip, 0, 300, 2);       // no clock: nowhere to draw it
+      addStripSegment(strip, t0 + 1320, 0, 3); // nothing to draw
+      assert(strip.count == 2);
+
+      // A 46-minute session: the first timer from 0 to 540 of 2760 seconds.
+      StripSpan span = stripSpan(t0, 2760, strip.segment[0]);
+      assert(span.left == 0 && span.width == 195);
+      span = stripSpan(t0, 2760, strip.segment[1]);
+      assert(span.left == 217 && span.width == 456 - 217);
+      // Clamped to the session at both ends, and nothing outside it at all.
+      StripSegment early;
+      early.start = t0 - 60;
+      early.duration = 120;
+      span = stripSpan(t0, 2760, early);
+      assert(span.left == 0 && span.width == 21);
+      early.start = t0 + 3000;
+      span = stripSpan(t0, 2760, early);
+      assert(span.width == 0);
+      // A session with no span, or no clock, draws nothing.
+      assert(stripSpan(t0, 0, strip.segment[0]).width == 0);
+      assert(stripSpan(0, 2760, strip.segment[0]).width == 0);
+      // A sliver keeps a width the stylesheet can widen to be seen.
+      StripSegment sliver;
+      sliver.start = t0 + 100;
+      sliver.duration = 1;
+      assert(stripSpan(t0, 7200, sliver).width == 1);
+
+      // Past the cap, the shortest joined pair merges and nothing is lost
+      // from either end. Eight Pomodoros and their breaks fill it; one more
+      // timer merges a pair rather than dropping the newest.
+      SessionStrip full;
+      int64_t at = t0;
+      for (uint8_t i = 0; i < SESSION_STRIP_MAX; ++i) {
+        const bool work = i % 2 == 0;
+        addStripSegment(full, at, work ? 1500 : 300, work ? 1 : STRIP_BREAK);
+        at += work ? 1500 : 300;
+      }
+      assert(full.count == SESSION_STRIP_MAX);
+      addStripSegment(full, at, 600, 2);
+      assert(full.count == SESSION_STRIP_MAX);
+      assert(full.segment[0].start == t0);
+      const StripSegment& last = full.segment[SESSION_STRIP_MAX - 1];
+      assert(last.start == at && last.duration == 600 && last.kind == 2);
+      // The first pair (1500 + 300) is the shortest span; the work wins.
+      assert(full.segment[0].duration == 1800 && full.segment[0].kind == 1);
     }
 
     focusStreakText(0, 0, text, sizeof(text));

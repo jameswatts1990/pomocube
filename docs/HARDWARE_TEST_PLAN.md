@@ -251,6 +251,21 @@ building if the figure on a near-full store is more than a frame or two.
 storage percentage anyway; that is still useful. If the line never appears,
 note it.
 
+### 1.5a The session list by day, on a full page
+
+*Do.* With at least twenty sessions in the history, several of them long
+Pomodoro runs with breaks, open **History** on a phone and on a computer, in
+both appearances. Note the free heap the Device page reports before and after.
+
+*Expect.* **Recent sessions** arrives whole: every day under its heading with
+its ring, every session with its strip, and the Export section below it. The
+rings agree with the standby rim for today. A pale side (lilac above all) is
+still visible as a strip segment and a ring slot on paper.
+
+*If not.* A page that ends after the heading with nothing below, or a list cut
+short, is the heap refusing the page - note the free heap and how many
+sessions and timers the history holds.
+
 ### 1.6 The menu's storage line after a trim
 
 *Only if 1.5 filled the store far enough to trim.* The log says `[history]

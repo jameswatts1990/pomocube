@@ -1456,6 +1456,38 @@ own name in bold, the time it takes in the eyebrow, and nothing the owner does
 not need to finish. A figure is an illustration, so its caption says where the
 real screen may differ.
 
+### 21b. The session list reads as the day it was
+
+The history page's sessions were cards that led with the least useful number -
+wall time, idle minutes included - under the title *Focus session* on every
+one, with three equal tiles for work, break and idle whatever their size, a
+grey *Ended* pill on every card, and no colour until a card was opened. Now:
+
+- **Days, each one card, under the day's ring.** The heading is *Today*,
+  *Yesterday* or the date, then the day's work against its targets in the
+  Today entry's words (`dayTargetsText()`), beside a 56 px ring from
+  `dayRing()` - the glass's rim, slot for slot, so a closed ring means every
+  target met here too. No target counted, no ring, and the line gives the
+  day's work alone. The ring is `aria-hidden`; the line is what it says.
+- **A session is a row, and its heading is its span**, *15:57 – 16:43*, with
+  the sides it touched as dots and names beneath. Work leads on the right at
+  `--text-2xl`, *work, of 46 min* under it in muted.
+- **A session gets a strip, not a ring.** A ring is a target filling (§6) and
+  a session has no target; a ring that closed at every session's end would
+  say *finished* about all of them. The strip is the session's span: each
+  timer where it ran, in its side's colour (§4), breaks in mint, and the time
+  between as hatched track - idle seen as an absence, not read as a number.
+  Placement is `stripSpan()` and the sixteen-segment cap `addStripSegment()`,
+  both host-tested. A sliver keeps 3 px so a short timer is still there.
+- **Only news is flagged.** *Ended automatically* sits in a neutral chip on
+  the cards the idle guard or a recovery closed; an ordinary ending says
+  nothing.
+- **Small sessions stay, smaller.** Under a minute of work is a slimmer row
+  with a thinner strip: still listed and editable, no longer level with the
+  sessions that hold the work.
+
+The dashboard's Today uses the same rows inside one card with no heading.
+
 ## Marks
 
 The art for the marks is drawn by `scripts/markart.py` - in code, as scenes of

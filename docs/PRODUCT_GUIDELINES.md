@@ -1819,6 +1819,17 @@ because a duration alone cannot tell one from another. The most recent session
 of the day is open; the rest are closed. A disclosure that needs no script is
 preferred, so the list works before any JavaScript runs.
 
+History's own list is the twenty most recent sessions, grouped by the local
+day each began on, under a heading that carries that day's ring: the work of
+every timer that fell on the day, shared across midnight as everywhere else,
+against the daily targets as they are set now - the reading the standby rim
+makes, since the record holds no past targets. A closed session leads with its
+work, not its wall time, because time that was not tracked is not counted: the
+session's length and its paused or idle minutes are said under the work as
+context. An automatic ending is named on the card; an ordinary one is not, as
+it is not news. The dashboard's Today uses the same rows without the day
+heading, being one day already.
+
 History reports the same record as charts: tracked work per activity per
 calendar week or month, and the split of tracked time across the activities and
 breaks. An activity is a side under a name: a renamed side keeps its old hours
