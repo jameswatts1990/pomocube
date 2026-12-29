@@ -86,6 +86,9 @@ class Connectivity {
   void begin(ConfigStore& config, HistoryStore& history, BoardHardware& hardware);
   void loop(uint32_t now);
   bool wifiConnected() const { return WiFi.status() == WL_CONNECTED; }
+  // The Wi-Fi mark's lit arcs, 0 offline and 1 to 3 online: wifiSignalBars()
+  // in CoreLogic.h, sampled every few seconds in loop().
+  uint8_t signalBars() const { return signalBars_; }
   bool timeValid() const;
   // The clock as the stores should see it: zero until NTP has answered, so a
   // reading taken before the first sync can never be mistaken for 1970.
@@ -357,6 +360,8 @@ class Connectivity {
   wifi_ps_type_t radioPowerSave_ = WIFI_PS_NONE;
   bool radioPowerSaveApplied_ = false;
   uint32_t lastRadioPolicyAt_ = 0;
+  uint32_t lastSignalAt_ = 0;
+  uint8_t signalBars_ = 0;
   // Import upload state, carried across the chunks of one request. The framing
   // itself lives in CoreLogic.h so the host tests can drive it directly - a
   // record split across a chunk boundary inside a quoted activity name is not

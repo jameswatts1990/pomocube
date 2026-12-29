@@ -323,7 +323,8 @@ timer runs. A cube upgraded from earlier firmware keeps the setting it had.
 If a tap ever fails to wake it, press RESET on the board.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
-**Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
+A new cube starts in the dark appearance; one upgraded from earlier firmware
+keeps the one it had. **Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
 format, the date order and the day a week starts sit together under
 Appearance, since all of them answer how the glass reads in the room it is
 standing in.
@@ -341,9 +342,10 @@ iPhone or anything else that can read it.
 **Daily targets** sit at the foot of each side's card on **Sides**. The ring at
 the top of the page is the day those targets add up to, one slot per side in
 its colour, and it changes as you edit, before you save. On each card, the
-round **−** and **+** either side of the minutes box step the target by one
-Pomodoro - that side's work length - or by 15 minutes on a side with
-Pomodoro off; the box still takes any number you type. The small ring beside
+buttons either side of the minutes box step the target: on a Pomodoro side
+they are round **−** and **+** and step by one Pomodoro - that side's work
+length; on a side with Pomodoro off they read **−15** and **+15**. The box
+still takes any number you type. The small ring beside
 it is that side's share of the day's total target. Untick **On** to leave a
 side out of the day altogether: its minutes are kept, but the dashboard, the
 rim on the glass and the **Today** menu entry stop counting it. **Save sides**
@@ -460,11 +462,12 @@ wrong activity.
   session wall time that carries pauses inside it sits underneath, labelled. The
   ring beside it fills towards the sum of the daily targets of the sides that are
   switched on, and reads 100% once the day's targets add up. The glass carries
-  the same targets round its rim on standby: each counted side owns a slot of
-  the circle in proportion to its target, in side order clockwise from twelve,
-  and the slot fills in that side's colour as you work. A side that passes its
-  target fills its slot and stops - extra time on one side never spills into
-  the next. With no target switched on the rim is the plain hairline. A
+  the same targets round its rim on standby: each counted side owns the
+  quarter of the rim beside its own wall - the wall above the glass at the
+  top, whichever way the cube stands - and the quarter fills clockwise in that
+  side's colour as you work towards its target. A side that passes its target
+  fills its quarter and stops - extra time on one side never spills into the
+  next. With no target switched on the rim is the plain hairline. A
   day counts once it holds a minute of work. A run of three days or more reads as
   a streak (*3 day streak*), and it holds until a whole day passes without any,
   so it still reads that first thing in the morning. Below three days, or after
@@ -624,13 +627,14 @@ wrong activity.
   35 - and only the first is a Pomodoro. An extension is written with the mode
   `extension`, so the dashboard and the exports never tally it as another
   finished Pomodoro.
-- The standby face carries the time, date, a connection mark (a filled dot on
-  the network, an open ring with a stroke through it off it, so the shape and
-  not only the colour says which), the **Start
+- The standby face carries the time, date, a Wi-Fi mark (the usual Wi-Fi fan
+  on the network, with more of its arcs lit the stronger the signal; off it,
+  the arcs go grey and a small red cross takes the place of the dot, so the
+  shape and not only the colour says which), the **Start
   session** button and the day's two figures. It no longer prints the device
   PIN: that is on the onboarding page and under device-menu **Device PIN**, and
   the browser's sign-in page says where to find it. Below 20% battery a small
-  battery mark appears beside the connection mark at the top, in the same red,
+  battery mark appears beside the Wi-Fi mark at the top, in the same red,
   and stays until the cube is charging; device-menu **Battery** then leads with
   the time left, such as *About 3 hours / 64%*, or with the percentage while
   there is no estimate yet (*64% / Estimating*, *64% / Charging*). Revealed over a running

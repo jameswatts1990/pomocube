@@ -2392,6 +2392,42 @@ inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
 }
 
 // ---------------------------------------------------------------------------
+// The Wi-Fi mark's bars (1.2.1)
+// ---------------------------------------------------------------------------
+// Standby's connection mark is the usual Wi-Fi fan: a dot and two arcs. Online,
+// how many of the three are lit says how well the cube hears its network -
+// worth knowing on a desk at the edge of a router's reach, where the dashboard
+// will be slow before it is gone. Zero is offline, which draws its own shape.
+//
+// The thresholds are the conventional ones for 2.4 GHz: -60 dBm and better is a
+// strong link, -72 still a usable one. A level is left only once the reading
+// is WIFI_BARS_HYSTERESIS_DB past its threshold, because RSSI wanders a few dB
+// from one sample to the next and a mark that flickered between two and three
+// arcs on the calm face would be the only thing on it moving.
+constexpr int32_t WIFI_BARS_STRONG_DBM = -60;
+constexpr int32_t WIFI_BARS_FAIR_DBM = -72;
+constexpr int32_t WIFI_BARS_HYSTERESIS_DB = 4;
+
+constexpr uint8_t wifiBarsFor(int32_t rssi) {
+  return rssi >= WIFI_BARS_STRONG_DBM ? 3 : rssi >= WIFI_BARS_FAIR_DBM ? 2 : 1;
+}
+
+// shown is the level on the glass now (0 when offline or unknown). A reading
+// of 0 dBm or above is the driver's "no reading", not a perfect link.
+inline uint8_t wifiSignalBars(bool connected, int32_t rssi, uint8_t shown) {
+  if (!connected) return 0;
+  if (rssi >= 0) return shown >= 1 && shown <= 3 ? shown : 1;
+  if (shown < 1 || shown > 3) return wifiBarsFor(rssi);
+  // Up only when a reading H dB weaker would still earn the higher level, and
+  // down only when one H dB stronger would still fall short of the current.
+  const uint8_t up = wifiBarsFor(rssi - WIFI_BARS_HYSTERESIS_DB);
+  if (up > shown) return up;
+  const uint8_t down = wifiBarsFor(rssi + WIFI_BARS_HYSTERESIS_DB);
+  if (down < shown) return down;
+  return shown;
+}
+
+// ---------------------------------------------------------------------------
 // The day ring: today's work against the daily targets (schema 20)
 // ---------------------------------------------------------------------------
 // The standby rim, the menu's Today entry and the Sides page all read the day
@@ -2402,17 +2438,24 @@ inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
 // target is off has asked to be left out of the day; counting either would
 // keep the ring from ever closing.
 //
-// The ring is the sum of the counted targets. Each counted side owns a fixed
-// slot of it, in side order and in proportion to its own target - the slots
-// the Sides page's ring draws as the owner sets the minutes - and fills its
-// slot from the start with its own work today, capped at the slot's end. Work
-// past one side's target does not spill into the next side's slot: a closed
-// ring says every target was met, which is the meaning DESIGN.md 6 gives a
-// filled ring, and a slot that borrowed from its neighbour would say it of a
-// side that has not been touched.
+// Each counted side owns the quarter of the ring beside its own wall - side 2's
+// at twelve in the reference pose, side 3's at three, side 4's at six and side
+// 1's at nine - and fills it clockwise from the quarter's start with its work
+// today against its own target, capped at the quarter's end. Quarters rather
+// than slots in proportion to the targets (as before 1.2.1), because the
+// colour then sits next to the face that earns it: a glance at the orange
+// stretch is a glance at the orange wall. The proportions are the Sides page's
+// to show. Work past one side's target does not spill into the next quarter: a
+// closed quarter says that side's target was met, which is the meaning
+// DESIGN.md 6 gives a filled ring. A side not counted leaves its quarter as bare track.
 //
-// Fractions of a whole turn, from twelve clockwise. filled == start is a slot
-// with nothing in it yet.
+// topSide is the side whose wall is above the glass as the screen is drawn -
+// sideAtGlassTop() works it out from the panel's turn - so the quarters stay
+// beside their walls whichever wall the cube stands on.
+//
+// Fractions of a whole turn, from twelve clockwise. The quarter at twelve
+// starts before it, at -0.125. filled == start is a quarter with nothing in it
+// yet.
 struct DayRing {
   uint8_t counted = 0;       // sides with a target in the day
   uint8_t met = 0;           // of those, sides at or past their target
@@ -2431,34 +2474,54 @@ constexpr bool dailyTargetCounted(bool enabled, uint32_t offMask,
          ((offMask >> (side - 1)) & 1U) == 0;
 }
 
+// The four walls clockwise round the glass from the top in the reference pose:
+// 2 above, 3 right, 4 below, 1 left. A side's place in that cycle.
+constexpr uint8_t wallClockPlace(uint8_t side) {
+  return side == 2 ? 0 : side == 3 ? 1 : side == 4 ? 2 : 3;
+}
+
+constexpr uint8_t oppositeWall(uint8_t side) {
+  return side == 1 ? 3 : side == 3 ? 1 : side == 2 ? 4 : 2;
+}
+
+// The wall above the glass as the screen is drawn at this turn. The wall the
+// cube stands on is the one whose calibrated turn is the panel's turn now, and
+// the top is the wall opposite it. A turn no wall owns, or one two walls claim
+// (a cube calibrated badly, or not yet), falls back to the reference pose.
+inline uint8_t sideAtGlassTop(const uint8_t sideRotation[4], uint8_t rotation) {
+  uint8_t below = 0;
+  for (uint8_t side = 1; side <= 4; ++side) {
+    if ((sideRotation[side - 1] & 0x03) != (rotation & 0x03)) continue;
+    if (below != 0) return 2;
+    below = side;
+  }
+  return below == 0 ? 2 : oppositeWall(below);
+}
+
 inline DayRing dayRing(const uint32_t todaySeconds[4],
-                       const uint16_t targetMinutes[4], uint8_t countedMask) {
+                       const uint16_t targetMinutes[4], uint8_t countedMask,
+                       uint8_t topSide = 2) {
   DayRing ring;
+  if (topSide < 1 || topSide > 4) topSide = 2;
   for (uint8_t i = 0; i < 4; ++i) {
     if (((countedMask >> i) & 1U) == 0 || targetMinutes[i] == 0) continue;
     ++ring.counted;
     ring.targetMinutes += targetMinutes[i];
     ring.countedSeconds += todaySeconds[i];
-    if (todaySeconds[i] >= static_cast<uint32_t>(targetMinutes[i]) * 60UL) {
-      ++ring.met;
-    }
-  }
-  if (ring.targetMinutes == 0) return ring;
-  const float whole = static_cast<float>(ring.targetMinutes) * 60.0f;
-  uint32_t before = 0;  // minutes of the slots ahead of this one
-  for (uint8_t i = 0; i < 4; ++i) {
-    if (((countedMask >> i) & 1U) == 0 || targetMinutes[i] == 0) continue;
     const uint32_t slotSeconds = static_cast<uint32_t>(targetMinutes[i]) * 60UL;
-    const uint32_t done =
-        todaySeconds[i] < slotSeconds ? todaySeconds[i] : slotSeconds;
-    ring.start[i] = before * 60.0f / whole;
-    before += targetMinutes[i];
-    // The last slot ends on the whole turn exactly, so rounding cannot leave a
-    // hairline of track showing on a ring whose every target is met.
-    ring.end[i] = before == ring.targetMinutes ? 1.0f : before * 60.0f / whole;
-    ring.filled[i] = done == slotSeconds
-                         ? ring.end[i]
-                         : ring.start[i] + done / whole;
+    const bool met = todaySeconds[i] >= slotSeconds;
+    if (met) ++ring.met;
+    const uint8_t place = static_cast<uint8_t>(
+        (wallClockPlace(static_cast<uint8_t>(i + 1)) + 4 -
+         wallClockPlace(topSide)) & 0x03);
+    ring.start[i] = place * 0.25f - 0.125f;
+    ring.end[i] = ring.start[i] + 0.25f;
+    // Met is the quarter's end exactly, so rounding cannot leave a hairline of
+    // track showing on a ring whose every target is met.
+    ring.filled[i] =
+        met ? ring.end[i]
+            : ring.start[i] + 0.25f * static_cast<float>(todaySeconds[i]) /
+                                  static_cast<float>(slotSeconds);
   }
   return ring;
 }

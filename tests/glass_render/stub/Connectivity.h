@@ -43,6 +43,8 @@ class Connectivity {
   String timeText() const { return "23:59"; }
   bool timeValid() const { return true; }
   bool wifiConnected() const { return wifi; }
+  uint8_t bars = 3;
+  uint8_t signalBars() const { return wifi ? bars : 0; }
   SetupPreview preview;
   SetupPreview setupPreview(uint32_t) const { return preview; }
   void clearSetupPreview() { preview = SetupPreview{}; }

@@ -272,7 +272,7 @@ space below it.
 The owner may set the cube and the dashboard to a dark appearance. It is one
 setting, stored on the device (`DeviceConfig::darkMode`), offered as
 **Appearance** in the device menu and as **Dark appearance** in the browser's
-settings, and light is the default.
+settings. A new cube starts dark; one upgrading keeps what it had stored.
 
 It is also the one setting in this product that arrives with a convention
 already attached, so it uses it: **a sun for light and a moon for dark**, on
@@ -460,9 +460,15 @@ four shipped accents already clear it, which Theme.h asserts.
 
 ### 4a. Identity is never carried by colour alone
 
-The standby status mark is the glass's case of this rule: a filled dot in the
-text colour online, an open ring with a stroke through it in the danger text
-offline (A1). Boot errors take the danger text too, not coral, which measured
+The standby status mark is the glass's case of this rule: the Wi-Fi fan - a dot
+and two arcs, 15 by 11 px on row 26 - in the text colour online, with the arcs
+the signal does not earn in the track colour; offline, both arcs in the track
+colour and a small cross in the danger text where the dot was (A1; a dot and an
+open ring before 1.2.1). A stroke through the whole fan was tried and, at this
+size, merged with the arcs. The lit
+arcs follow `wifiSignalBars()` in `CoreLogic.h`: -60 dBm and better lights all
+three, -72 two, anything weaker one, with 4 dB of hysteresis so the calm face
+does not flicker between two levels. Boot errors take the danger text too, not coral, which measured
 2.2:1 on paper (A10).
 
 The four accents are chosen for their place on a paper page, not for telling
@@ -792,7 +798,7 @@ to rest again* after a break.
 
 ### 13. The standby face shows only what you'd want from across the desk
 
-Time, date, a Wi-Fi status dot, Start Session, and the day's two figures: work
+Time, date, a Wi-Fi mark, Start Session, and the day's two figures: work
 tracked today and the streak behind it. The streak row is named as a streak
 only from three days; below that, or after a gap, it reports the week -
 *5 of last 7 days* - and with nothing this week, *No focus this week*. That
@@ -825,22 +831,25 @@ wording, *2h 15m today*, in place of the streak. **Start session** becomes
 **Start**, in the glance chip's larger 120 px rectangle.
 
 The rows the two figures keep are unchanged; the caution mark below moved from
-204 to 212 to clear a control 28 px deep, which also brings it nearer to a true
-mirror of the status dot - 92 px below the centre against the dot's 94 above -
-and stops the glance chip painting over the top third of it. The four view dots
-(see Marks) sit below it at 226, which is why standby's dots are not on the
-timers' row.
+204 to clear a control 28 px deep, which stops the glance chip painting over
+the top third of it. It is a 20 by 16 triangle centred on 211, one clear row
+under the button. The four view dots (see Marks) sit below it at 224, one
+clear row under the mark and 7 px above the day rim, which is why standby's
+dots are not on the timers' row.
 
 The rim is the day's targets, not decoration. Between `T_DAY_RIM_INNER` (114)
 and `T_DAY_RIM_OUTER` (118) - outside the text area, which ends at 112, and
-inside the panel's edge - each side with its target switched on owns a fixed
-slot of the circle in proportion to its target, in side order clockwise from
-twelve, over the track colour. The slot fills in the side's own colour as its
-work comes in and stops at its end: a side past its target does not eat into
-its neighbour, so a full ring means every target met and nothing else.
-Fixed slots rather than one ring filling towards the total, because the total
-alone hides which activity is behind; side colours rather than the accent,
-because the colours are how the cube already names a side. Nothing is written
+inside the panel's edge - each side with its target switched on owns the
+quarter of the circle beside its own wall, over the track colour: the wall
+above the glass as drawn is centred on twelve, and the rest follow it round
+(`sideAtGlassTop()` reads that wall from the panel's turn). The quarter fills
+clockwise in the side's own colour as its work against its own target comes in
+and stops at its end: a side past its target does not eat into its neighbour,
+so a closed quarter means that target met and nothing else. Quarters by the
+walls rather than slots in proportion to the targets, because the colour then
+sits beside the face that earns it - the proportions are the Sides page's
+ring to show; side colours rather than the accent, because the colours are how
+the cube already names a side. Nothing is written
 on the rim and nothing on it answers a touch; the figures stay in words above
 and below the clock, and the Today menu entry gives the sum. With no target
 switched on, or before the clock is set, the rim is the old 1 px hairline at
@@ -1544,7 +1553,7 @@ Every screen that offers the face offers four views in a line: the timer or the
 clock, the face, the hour marks, the Pomodoro marks. Four dots at the foot of
 the glass say which is up - the current one filled in the ground's text colour
 at 3 px, the others 2 px in the ring's track colour, 10 px apart. They sit at
-212 on a timer, inside the ring and below the face's elapsed line, and at 226 on
+212 on a timer, inside the ring and below the face's elapsed line, and at 224 on
 standby, below the storage mark, so swiping never moves them. A ladder with a
 mark not yet seen lights its dot in apricot at the larger size. Apricot carries
 no text there and needs no contrast of its own on ink; on standby's paper ground
@@ -1643,8 +1652,9 @@ drawing recoloured:
   accent; standby has no activity, so it is the ground's own text value — paper
   on ink in dark, ink on paper in light with a grey rim a quarter of the way
   to ink (`FACE_RIM_STANDBY_MIX`). That says something true: the cube wears a
-  colour only while keeping that colour's time. On paper the Wi-Fi dot is the
-  standby clock's own status mark, since mint and coral vanish there.
+  colour only while keeping that colour's time. The Wi-Fi mark is the standby
+  clock's, in mint and coral on ink; on paper it takes the clock's own text
+  and danger colours, since mint and coral vanish there.
 - **A blink is the eye at 4 px.** The same rounded rect, a few rows tall, so
   nothing new is drawn for it and nothing new can be clipped by it. It is placed
   at a hashed offset inside a fixed 35-second slot, which is the floor (25 s)
