@@ -377,6 +377,10 @@ void AppController::begin(ConfigStore& config, HistoryStore& history,
   // cycling the menu's brightness entry - has gone, because updatePower() now
   // recomputes the level on every pass and would have overwritten them anyway.
   hardware_->setBrightness(config_->data().activeBrightness);
+  // The brand mark is the first thing the cube ever shows, and it rises out of
+  // the dark rather than arriving at full. Every boot, not only the first: a
+  // set-up cube shows the same page on its way to the clock.
+  hardware_->revealNextFrame();
   changeState(DeviceState::BootSetup);
 }
 
@@ -5552,8 +5556,10 @@ void AppController::loop(uint32_t now) {
   // panelSleepStep() in CoreLogic.h.
   if (hardware_->takeRepaintRequest()) redraw_ = true;
 
+  // Long enough for the reveal to finish and the mark to be seen standing for
+  // a second; it was 1.8 s, which would cut it off barely lit.
   if (state_ == DeviceState::BootSetup && config_->isSetupComplete() &&
-      elapsedMs(now, bootStartedAt_, 1800)) {
+      elapsedMs(now, bootStartedAt_, BOOT_REVEAL_MS + 1000UL)) {
     changeState(DeviceState::ClockStandby);
   }
   // The setup password is on the second page, behind a Continue press. With

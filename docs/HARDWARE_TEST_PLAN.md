@@ -1156,6 +1156,22 @@ uncut, clear of the icon.
 *If not.* Note whether the menu closed, whether the timer resumed, and which
 reminder was cut or overlapped its icon.
 
+### 4.5b The boot reveal
+
+*Do.* Restart the cube (menu, Restart, or unplug and replug with the battery
+off) in a dim room, at the shipped brightness and again at the lowest preset.
+Watch the glass from the moment it is powered.
+
+*Expect.* The glass stays dark, then the brand mark page rises out of black
+over about a second and a half: no flash of noise or of a black but lit panel
+first, no visible steps at the dark end, and no jump at the end where it meets
+the ordinary level. A set-up cube then stands on the lit page for about a
+second before the clock.
+
+*If not.* Note whether the start looked stepped or late (the backlight driver
+not following small duties - see `HARDWARE_NOTES.md`), whether the end jumped,
+and at which brightness.
+
 ### 4.6 The dashboard updates in place
 
 *Do.* Scroll down the dashboard, then pause a timer on the cube; later, let a

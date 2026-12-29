@@ -732,6 +732,43 @@ int main() {
   }
 
   // -------------------------------------------------------------------------
+  // The boot reveal
+  // -------------------------------------------------------------------------
+  {
+    // The ordinary levels keep their order and both ends at twelve bits.
+    for (uint16_t level = 1; level <= 255; ++level) {
+      assert(backlightDuty(static_cast<uint8_t>(level)) >
+             backlightDuty(static_cast<uint8_t>(level - 1)));
+    }
+    // The reveal never steps backwards, ends exactly on its target at every
+    // level an owner can set, and leaves black gently: the first tenth of the
+    // time lights less than a thousandth of the way.
+    for (uint16_t level = 1; level <= 255; ++level) {
+      const uint16_t target = backlightDuty(static_cast<uint8_t>(level));
+      uint16_t previous = 0;
+      for (uint32_t t = 0; t <= BOOT_REVEAL_MS; t += 7) {
+        const uint16_t duty = bootRevealDuty(t, BOOT_REVEAL_MS, target);
+        assert(duty >= previous && duty <= target);
+        previous = duty;
+      }
+      assert(bootRevealDuty(BOOT_REVEAL_MS, BOOT_REVEAL_MS, target) == target);
+      assert(bootRevealDuty(BOOT_REVEAL_MS / 10, BOOT_REVEAL_MS, target) * 1000U <=
+             target);
+    }
+    // Past the end, and with no duration, it simply holds the target.
+    assert(bootRevealDuty(UINT32_MAX, BOOT_REVEAL_MS, 3000) == 3000);
+    assert(bootRevealDuty(0, 0, 3000) == 3000);
+    // The step each pass can take stays small at the loop's slowest busy
+    // cadence, so no frame of the rise is a visible jump.
+    const uint16_t full = BACKLIGHT_DUTY_MAX;
+    for (uint32_t t = 10; t <= BOOT_REVEAL_MS; t += 10) {
+      const uint16_t step = bootRevealDuty(t, BOOT_REVEAL_MS, full) -
+                            bootRevealDuty(t - 10, BOOT_REVEAL_MS, full);
+      assert(step <= full / 40);
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // The finished screens' backlight
   // -------------------------------------------------------------------------
   {

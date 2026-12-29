@@ -91,6 +91,14 @@ with. If anything ever takes the CPU lower, the backlight is the thing to check
 first: LEDC derives its clock from APB by default, so the PWM frequency would
 move with it unless the timer is bound to `LEDC_USE_XTAL_CLK`.
 
+The backlight PWM runs at 5 kHz with 12-bit duty (`BACKLIGHT_DUTY_BITS`),
+raised from 8 bits for the boot reveal's dark end. That needs a 20.48 MHz timer
+clock against the 80 MHz APB, which allows up to 13 bits at this frequency. The 0-255 levels in settings map onto it end to end, so every
+ordinary level lights the glass as it did. Not yet confirmed on the bench: that
+the backlight driver follows duties this small cleanly rather than cutting in
+at some minimum on-time, which would show as the reveal starting late or with
+a small step (`HARDWARE_TEST_PLAN.md` 4.5b).
+
 ### The battery gauge
 
 Waveshare bring the cell out on a 200k/100k divider to GPIO1 and document the
