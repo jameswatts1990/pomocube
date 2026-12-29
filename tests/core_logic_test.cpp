@@ -748,6 +748,79 @@ int main() {
       assert(bootRevealDuty(BOOT_REVEAL_MS / 10, BOOT_REVEAL_MS, target) * 1000U <=
              target);
     }
+    // The slide: a settle never overshoots either end and never steps back,
+    // in either direction and from any starting point.
+    for (int16_t from = 0; from <= SLIDE_SPAN; from += 12) {
+      for (int16_t to : {static_cast<int16_t>(0), SLIDE_SPAN}) {
+        const uint32_t ms = slideSettleMs(from, to);
+        assert(ms >= SLIDE_MIN_MS && ms <= SLIDE_SETTLE_MS);
+        int16_t previous = from;
+        for (uint32_t t = 0; t <= ms; ++t) {
+          const int16_t at = slideSettleOffset(from, to, t, ms);
+          assert(at >= 0 && at <= SLIDE_SPAN);
+          assert(to >= from ? at >= previous : at <= previous);
+          previous = at;
+        }
+        assert(slideSettleOffset(from, to, ms, ms) == to);
+      }
+    }
+    // Following never recognises mid-drag, however far, and never times out;
+    // it still gives up on drift and on a rim drag backing out.
+    assert(classifySwipeFollowing(SwipeEdge::Middle, 120, 120, 230, 120) ==
+           SwipeState::Watching);
+    assert(classifySwipeFollowing(SwipeEdge::Middle, 120, 120, 200, 200) ==
+           SwipeState::Abandoned);
+    assert(classifySwipeFollowing(SwipeEdge::Top, 120, 20, 120, 200) ==
+           SwipeState::Watching);
+    assert(classifySwipeFollowing(SwipeEdge::Bottom, 120, 220, 120, 239 + 70) ==
+           SwipeState::Abandoned);
+    // At the lift a slow drag needs the whole fingertip, and a flick half of
+    // it, in both directions across the middle and inwards from either rim.
+    for (int16_t sign : {static_cast<int16_t>(-1), static_cast<int16_t>(1)}) {
+      const int16_t half = static_cast<int16_t>(sign * SWIPE_MIN_TRAVEL_PX / 2);
+      const int16_t full = static_cast<int16_t>(sign * SWIPE_MIN_TRAVEL_PX);
+      assert(swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 120 + half, 120, 50) ==
+             SwipeState::Recognised);
+      assert(swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 120 + half, 120, 2000) ==
+             SwipeState::Abandoned);
+      assert(swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 120 + full, 120, 2000) ==
+             SwipeState::Recognised);
+    }
+    assert(swipeCommitsAtLift(SwipeEdge::Top, 120, 20, 120, 80, 2000) ==
+           SwipeState::Recognised);
+    assert(swipeCommitsAtLift(SwipeEdge::Bottom, 120, 220, 120, 160, 2000) ==
+           SwipeState::Recognised);
+    assert(swipeCommitsAtLift(SwipeEdge::Bottom, 120, 220, 120, 200, 2000) ==
+           SwipeState::Abandoned);
+    assert(swipeTravel(SwipeEdge::Bottom, 120, 220, 120, 160) == 60 &&
+           swipeTravel(SwipeEdge::Top, 120, 20, 120, 80) == 60 &&
+           swipeTravel(SwipeEdge::Middle, 120, 120, 60, 120) == -60);
+    // The menu deal only ever adds segments, and always shows twelve's first.
+    for (uint32_t t = 0, previous = 0; t <= MENU_DEAL_MS + 10; ++t) {
+      const uint8_t dealt = menuDealtSegments(t, 12);
+      assert(dealt >= 1 && dealt <= 12 && dealt >= previous);
+      previous = dealt;
+    }
+    // The ground dip never rises above the owner's level, never steps back
+    // down once it is rising, and ends exactly where it started from.
+    for (uint16_t level = GROUND_DIP_MIN_LEVEL; level <= 255; ++level) {
+      const uint16_t target = backlightDuty(static_cast<uint8_t>(level));
+      uint16_t previous = 0;
+      for (uint32_t t = 0; t <= GROUND_DIP_MS; t += 3) {
+        const uint16_t duty = groundDipDuty(t, target);
+        assert(duty >= previous && duty <= target);
+        previous = duty;
+      }
+      assert(groundDipDuty(GROUND_DIP_MS, target) == target);
+      // Never deeper than a third of the duty: a dip, not a blackout.
+      assert(groundDipDuty(0, target) * 3U >= target);
+    }
+    // Paper and the accents are light; ink, ink surface and the life-support
+    // grounds are dark - so only a change between those two families dips.
+    assert(groundIsLight(T_PAPER) && groundIsLight(T_SURFACE));
+    assert(!groundIsLight(T_INK));
+    assert(groundDipWanted(T_PAPER, T_INK) && groundDipWanted(T_INK, T_PAPER));
+    assert(!groundDipWanted(T_PAPER, T_SURFACE) && !groundDipWanted(T_INK, T_INK));
     // Past the end, and with no duration, it simply holds the target.
     assert(bootRevealDuty(UINT32_MAX, BOOT_REVEAL_MS, 3000) == 3000);
     assert(bootRevealDuty(0, 0, 3000) == 3000);

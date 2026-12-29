@@ -76,6 +76,16 @@ different things.
 - The touch controller is sampled on both sides of the web server's turn as well
   as once a pass, and a swipe whose last reading was only half way along when
   the finger lifted is still recognised.
+- **A swipe follows the finger and the lift decides.** Past the slop on an armed
+  band, the picture moves with the finger (two pixels for each of its own): the
+  face in from the side, the clock down from the top, the end question up from
+  the bottom. A flick - lifted within 400 ms of its first movement - keeps the
+  half-a-fingertip rule above; a slower drag must cross a whole fingertip, which
+  is where the two views share the glass, and short of that it settles back. A
+  partial drag is a peek and changes nothing. The screen changes once, when the
+  slide lands; anything else that changes the screen first - a finish, a
+  reminder, the cube lifted - ends the slide where it stands. A unit without a
+  back buffer keeps the old mid-drag rule and cuts.
 
 ## Device State Machine
 
@@ -542,6 +552,11 @@ recorded that they were meant to agree.
   holds that page for 2.4 s from boot before the clock, so the reveal finishes
   and the mark stands for a second. A screen turned off mid-reveal fades out
   from wherever the rise had got to.
+- A frame that changes register - a paper screen to an ink one, or back - is
+  flushed under the ground dip: the backlight drops to about 72% lightness and
+  rises back over 180 ms (`groundDipDuty()`). It only lowers the light, is
+  skipped below brightness 64 and while any fade or reveal is running, and
+  never applies between two screens on the same ground.
 
 ## Timer Glance
 

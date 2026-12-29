@@ -25,6 +25,7 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
   - `CoreLogic.h` — hardware-independent logic, shared with the host tests
   - `Theme.h` — the palette and geometry, shared with the web surfaces
   - `FocusGuide.h` — the fixed guides and figures on `/focus`, streamed from flash
+  - `SlideCanvas.h` — the back buffer, able to shift and clip a whole screen for the slide
   - `Font*.h` — generated GFXfont headers, never hand-edited
 - `web/flash/` — the browser installer and the printable box card
 - `web/focus-extension/` — the optional browser focus lock
