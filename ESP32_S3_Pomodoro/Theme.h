@@ -245,6 +245,13 @@ constexpr int16_t T_SAFE_R_RING = 100;   // 6 px inside the ring
 // 2 px inside the glass.
 constexpr int16_t T_DAY_RIM_OUTER = 118;
 constexpr int16_t T_DAY_RIM_INNER = 114;
+// The dimmed timer face's ring (DESIGN.md 10a): the outer 3 px of the running
+// face's own band, so the dim face keeps the rim where the bright one draws it
+// and gives up its weight rather than its place. A ring that moved inwards
+// would read as a second mark, not the same one resting.
+constexpr int16_t T_DIM_RING_INNER = 113;
+static_assert(T_DIM_RING_INNER > T_RING_INNER && T_DIM_RING_INNER < T_RING_OUTER,
+              "the dim ring is a thinner cut of the running ring's band");
 static_assert(T_DAY_RIM_INNER > T_SAFE_R_PLAIN + 1 && T_DAY_RIM_OUTER < 120,
               "the day ring sits between the text budget and the glass edge");
 
@@ -262,6 +269,20 @@ constexpr int16_t T_VIEW_DOTS_Y_RING = 212;
 // day rim's inner edge at 234 and read as resting on it; 224 gives them 7.
 // The storage mark above shrank to make the room - see T_STORAGE_MARK_Y.
 constexpr int16_t T_VIEW_DOTS_Y_PLAIN = 224;
+// The rim grabbers (DESIGN.md 21c): a short bar in each rim band of a timer that
+// can be pulled, as the Watch marks an edge that pulls. The bottom one sits
+// above the view dots rather than below them - below, the ring leaves 4 px -
+// and the top one mirrors it about the centre, so the pair reads as one rule
+// rather than two placements.
+constexpr int16_t T_GRABBER_W = 28;
+constexpr int16_t T_GRABBER_H = 4;
+constexpr int16_t T_GRABBER_BOTTOM_Y = 198;
+constexpr int16_t T_GRABBER_TOP_Y = 2 * T_CENTRE - T_GRABBER_BOTTOM_Y - T_GRABBER_H;
+static_assert(T_GRABBER_BOTTOM_Y + T_GRABBER_H + 6 <=
+                  T_VIEW_DOTS_Y_RING - T_VIEW_DOT_R_CURRENT,
+              "the bottom grabber keeps clear of the view dots");
+static_assert(T_GRABBER_TOP_Y >= T_CENTRE - T_RING_INNER + 12,
+              "the top grabber keeps the text gap from the ring");
 // The outer dots' farthest corners, which must clear the ring on a timer and
 // the glass edge on standby.
 constexpr int16_t T_VIEW_DOTS_HALF =

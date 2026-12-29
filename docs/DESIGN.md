@@ -721,6 +721,43 @@ failing, and a dim glass is not bright enough for the cut to be harsh. It
 never rises above the level it started from, draws nothing, and takes no
 palette slot.
 
+### 10a. A dimmed timer is a quieter face, not a darker one
+
+The Watch's always-on display taught this one: a screen at rest is drawn again
+for rest, not shown in less light. A running timer falls to the timer level
+after a minute untouched (*Balanced*), and for most of a Pomodoro that is the
+face on the desk. It used to be the bright face with the backlight turned
+down - seconds ticking, *Tap to pause* and *hold for menu* asking for a finger
+in 13 px text that nobody could read at that level, and the view dots under
+them.
+
+So the dimmed timer draws its own face, `renderDimTimer()`:
+
+- **The name stays** in the row the bright face draws it in (58, or 54 in the
+  body face under larger text), in the activity colour.
+- **Whole minutes** take the digits' row at 88 in the hero face, and a muted
+  unit line at 134 says which way they run: *min left* for a countdown, *min
+  so far* for an open timer. A countdown rounds up and time put in rounds down
+  (`dimFaceMinutes()`), so the last minute of a Pomodoro reads 1, never 0
+  with time left on it.
+- **The ring keeps its place and gives up its weight**: the outer 3 px of the
+  band, `T_DIM_RING_INNER` to `T_RING_OUTER`, over the ink track. An open timer
+  draws no ring here. Its pip turns once a minute, so on a face repainted once
+  a minute it would stand still in one place - a mark that says stopped, over
+  a timer that is running.
+- **Nothing that asks for a finger**: no hints, no kind eyebrow, no view dots.
+  *Battery low* is the one line that stays, at 156, since this is the face
+  left up for half an hour at a time.
+- **Repainted once a minute**, when the figure changes. The browser's live
+  snapshot still goes out each second.
+
+A touch on it only wakes it, as a touch on dim standby only wakes the clock:
+the finger that lands is spent on the wake, its drag and its hold included,
+and the bright face is back before it lifts. It used to pause the timer,
+through a *Tap to pause* the owner could not read. The face view and the marks
+keep their own drawings when the timer dims behind them; the dim face is only
+ever the timer's own view.
+
 ### 11. Quiet notification
 
 Visual only. No sound, no vibration. A cube that beeps is a cube that gets put
@@ -737,7 +774,7 @@ Three phases, all `COMPLETION_*` in `CoreLogic.h` and under host test:
 
 - **The bell.** For the first three seconds, three pulses: 400 ms at full, then
   the low level, every second. This is the finish itself, meant for the corner
-  of an eye.
+  of an eye. Break over rings one long swell in its place (11a).
 - **The breath.** Until two minutes pass unanswered, a 3 s swing between the low
   level and the owner's own active brightness - never above it, since that level
   was set for the room. 1.2 s high, 1.8 s low.
@@ -773,6 +810,51 @@ y 84 and *Last seen HH:MM* at 124 (*End keeps* and the kept figure when there
 is no clock), with **Yes** and **End** as a pair of pills at
 y 152. It does not breathe or flash; it is a question for someone who may have
 gone, and it answers itself after ten minutes.
+
+### 11a. Each finish has its own light
+
+The Watch gives each kind of event its own tap pattern, so the wrist knows what
+happened before the eyes do. The cube's only voice is the backlight, and both
+finished screens used to ring the same bell. Now they ring differently
+(`completionBellBacklight()`, `FinishKind`):
+
+- **Work done** (Pomodoro complete) keeps the bell owners already know: three
+  400 ms pulses, one a second.
+- **Break over** rings once: a long swell, high for the first half of the bell
+  (`COMPLETION_SWELL_HIGH_MS`) and then down.
+
+They differ in count, not speed. `BoardHardware` fades up over 250 ms and down
+over 900 ms, so any pattern quicker than the bell already is would blur into a
+flicker; three against one survives the fade and reads from the corner of an
+eye. Both bells are three seconds long, so the breath, the once-a-minute ring
+(which repeats the same shape), insistent finish and quiet hours are all phased
+exactly as before.
+
+### 11b. Short look, then long look
+
+A Watch notification is a short look first - what happened, and from whom -
+and becomes the long look, with its buttons, only if the wrist stays up. The
+completion face is first seen from across a room, where its pills are only
+clutter, so Pomodoro complete now opens on a short look
+(`completionShowsChoices()`):
+
+- **Short look.** The ring and the cycle dots (or the eyebrow) as before;
+  "Complete" lower, at 78; the activity's name in its colour in the 12 pt face
+  at 114; "Tap or lift for choices" in muted meta at 140 ("Tap for choices"
+  under larger text); the earned-mark line at 180 as on the long look. No pill
+  and no hit rectangle.
+- **Long look.** The face as it was (§11), every pill in its old rectangle.
+- **What opens it.** A pickup and a tap mean the same thing. The cube
+  moving opens it, and so does a tap anywhere - which only opens it, and
+  chooses nothing. A press that began before the pills were up is dropped
+  (`pressPredates()`), so a finger already down as the cube was lifted cannot
+  land on a pill it never saw.
+- Returning to a finished screen left on the way out, and Show on the cube from
+  Help, go straight to the long look. A cube without a working sensor has no
+  pickup to wait for and skips the short look.
+
+Break over keeps its one face: it has no pills to hide, and a tap on it is
+already an answer.
 
 ### 12. Calm copy
 
@@ -1113,6 +1195,36 @@ visible - so under larger text *Tap again to sleep*, *Tap again to end* and
 *Tap again: offline* take the value row while the entry is armed. **Close**
 widens to 78 px for its 12 pt label. No entry is added for the gestures: they
 are taught on `/help` and the printed card, not in the ring.
+
+### 14c. The cube is its own crown
+
+The Digital Crown's lesson: turning something physical beats aiming at a small
+target on a small round glass. The menu is twelve 30° segments in a 22 px band,
+and the cube is already the thing the owner turns. So with the menu open and
+the cube resting on a side, a turn of the whole cube on the desk - about
+`NUDGE_STEP_DEGREES` (10°) and back, the glass still facing the owner - steps
+the selection one entry: clockwise seen from above to the next entry clockwise
+round the ring, anticlockwise to the one before. A tap on the rim still
+selects and the middle still acts; the nudge only adds a way to reach an entry
+without aiming at it.
+
+- **One turn, one step.** The step lands on the way out (`stepNudge()` in
+  `CoreLogic.h`); the turn back home steps nothing. A turn left where it ended
+  re-arms after half a second still.
+- **A turn on the desk is not a lift.** The gyro is split against gravity
+  (`splitGyro()`): the part about the vertical is the turn, the rest is tipping.
+  While the menu is up the movement test reads tipping alone, so the side stays
+  stable and the timer behind the menu does not pause for a nudge. Lifting the
+  cube still pauses it, as before.
+- **Still means still.** Below a 6 °/s deadband the cube counts as still and an
+  unstepped turn is forgotten, so the gyro's own bias never adds up to a step
+  while the menu stands open, and a knock on the desk turns too little to count.
+- **A step is a selection**, exactly as a tap on the rim is: it clears the last
+  result, disarms an armed entry, and keeps the menu from closing on its own.
+
+Not verified on the board: the threshold, the deadband, and which way feels
+forward are bench questions (`HARDWARE_TEST_PLAN.md` 4.5i), and
+`NUDGE_FORWARD_YAW_SIGN` is the one switch if forward turns out backwards.
 
 ### 15. Never interrupt a running timer
 
@@ -1487,6 +1599,28 @@ grey *Ended* pill on every card, and no colour until a card was opened. Now:
   sessions that hold the work.
 
 The dashboard's Today uses the same rows inside one card with no heading.
+
+### 21c. An edge that pulls is marked
+
+watchOS 10 moved Control Center off a swipe from the edge because people never
+found it there. The cube's two rim pulls - down for the clock, up to end - had
+the same problem: the running face carries the timer, not a third instruction,
+and the text hints retire after two uses each. So the edges say it in a mark:
+
+- **The grabbers.** A 28 x 4 px bar in each rim band of every timer face whose
+  rims are armed (running and tap-paused), in the muted text colour
+  (`T_GRABBER_*`, `drawGrabbers()`). The bottom one sits at 198, above the view
+  dots, because below them the ring leaves 4 px; the top one mirrors it about
+  the centre at 38. They stay for good: a mark costs the face no row and needs
+  no reading. Not on the dim face (10a), which offers nothing to pull.
+- **The bounce.** Until both rim lessons are learned, a running timer's bright
+  face bounces once each way a moment after it arrives - 14 px down, showing a
+  sliver of the clock that a pull would bring, then 14 px up, showing a sliver
+  of the end question, and the same again (`peekHintDue()`, `PEEK_HINT_*`). It
+  is the slide itself, settling out and back without committing, so what peeks
+  in is exactly what the pull brings. At most every two minutes, never under a
+  finger, and any touch ends it where it stands. A unit without a back buffer
+  cannot slide and keeps the text hints alone.
 
 ## Marks
 

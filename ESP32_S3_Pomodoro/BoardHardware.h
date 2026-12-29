@@ -24,6 +24,10 @@ class BoardHardware {
   // Whether the screen up gives a double tap a meaning. While armed, a tap is
   // held for DOUBLE_TAP_MS after its lift in case a second one follows.
   void setDoubleTapArmed(bool armed) { doubleTapArmed_ = armed; }
+  // While the menu is up a turn on the desk is a nudge, not a lift
+  // (DESIGN.md 14c): the movement test reads tilt alone, so the side stays
+  // stable and nothing behind the menu pauses for it.
+  void setYawIsNotMovement(bool exempt) { yawIsNotMovement_ = exempt; }
   // A finger is down and has not moved: what a press-and-hold repeat on a
   // stepper needs to know between reports.
   // A long press does not end it: the stepper's hold outlasts that threshold.
@@ -219,6 +223,7 @@ class BoardHardware {
   // The first tap of a possible double, held until DOUBLE_TAP_MS passes or a
   // second press lands near it.
   bool doubleTapArmed_ = false;
+  bool yawIsNotMovement_ = false;
   bool heldTap_ = false;
   uint16_t heldTapX_ = 0;
   uint16_t heldTapY_ = 0;
@@ -300,7 +305,8 @@ class BoardHardware {
   void queueGesture(TouchGesture gesture, uint16_t x, uint16_t y,
                     uint32_t pressedAt);
   bool beginImu();
-  bool readImu(float& ax, float& ay, float& az, float& gyroDps);
+  bool readImu(float& ax, float& ay, float& az, float& gx, float& gy,
+               float& gz);
   uint8_t sideForAxis(int8_t axis, const DeviceConfig& config) const;
   void transformTouch(uint16_t rawX, uint16_t rawY, uint16_t& x, uint16_t& y) const;
 };

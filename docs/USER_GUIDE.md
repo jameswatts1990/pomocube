@@ -297,7 +297,9 @@ is why upgrading needs no migration for it.
 On **Balanced**, with nothing running, the clock dims after 2 minutes and the
 screen switches off after 10. A running timer dims after a minute, to 30 of
 255 - a level that still reads at a glance across a desk - and never switches
-off. A paused timer dims on its own face and switches off with the clock. A
+off. Dimmed, it shows a quieter face: the activity, the whole minutes left (or
+put in, on an open timer) and a thin ring, with the hints gone. A touch on the
+dimmed timer only brings the full face back; it does not pause it. A paused timer dims on its own face and switches off with the clock. A
 finished Pomodoro stays bright for 5 minutes and lit for at least half an
 hour. A touch, picking the cube up or turning it to another side brings
 the screen back, and the touch that wakes it does nothing else. With the
@@ -523,9 +525,11 @@ wrong activity.
   the time; tap anywhere to go back to it. The swipe is offered from running
   work, open-ended and break timers and from a tap-paused timer: not from a
   provisional timer, which is still settling, and not from a timer paused by
-  being picked up. Until you have used each swipe twice, a running timer takes
-  turns showing *Pull down for clock* and *Push up to end* in place of *Tap to
-  pause*.
+  being picked up. The short bars at the top and bottom of a timer mark where
+  the two pulls start. Until you have used each swipe twice, a running timer
+  takes turns showing *Pull down for clock* and *Push up to end* in place of
+  *Tap to pause*, and bounces once each way a moment after it appears - down to
+  show the clock, up to show the question - at most every two minutes.
 - **Lines for a new owner.** While you are new to the cube a few screens say
   one thing more: *Set it back to resume* when you pick a timer up, and
   *Session still open* on the Saved and Break over screens. Each goes for good
@@ -605,8 +609,12 @@ wrong activity.
   it. A tap does the same thing again - another timer on that side, or another
   break.
 - A completed Pomodoro never rolls into the break by itself. The screen fills
-  the ring in the activity colour, pulses the backlight to catch your eye, and
-  waits —
+  the ring in the activity colour, flashes the backlight three times to catch
+  your eye (a finished break swells once instead, so you can tell which it is
+  from across the room), and at first shows only **Complete** and the
+  activity's name, big enough to read from your chair. Pick the cube up or tap
+  it (either does the same) and the choices appear; that first tap never
+  starts anything. It then waits —
   for as long as you leave it — offering **Start break** and **+5 minutes**.
   **+5 minutes** runs five more minutes on the same activity instead of taking
   the break and comes back to the same prompt, as often as you like. Time spent
@@ -648,7 +656,11 @@ wrong activity.
   **Sleep now**, **Screen**, **Appearance**, **Life support**, **WiFi status**,
   **WiFi password**, **Battery status**, **Storage**, **Device PIN**, **About**
   and **Today**. It opens on **Sleep now**, or on **Screen** while a session
-  is running. Keep holding after the menu opens and, after a moment, the ring
+  is running. Tap an entry on the rim to select it, or, with the cube on the
+  desk, turn the whole cube a little and back - clockwise seen from above for
+  the next entry, anticlockwise for the one before; turning on the desk does
+  not pause the timer behind the menu. Keep holding after the menu opens and,
+  after a moment, the ring
   empties and fills again from the top over three seconds; let
   go once it is full and the cube sleeps. A running session is ended and saved
   first, and the glass says so in red while the ring fills. Let go sooner, or

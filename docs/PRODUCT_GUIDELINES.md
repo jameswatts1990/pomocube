@@ -267,8 +267,16 @@ no target to fill towards, and a filling ring reads as one nearing completion.
 - Fill the circular progress ring solid in the activity colour on a still ink
   ground, and catch the eye with the backlight: three pulses to full brightness
   at the finish, a slow swing between dim and the owner's brightness for two
-  minutes, then three pulses once a minute until answered. Break over does the
-  same. See the Visual Design System.
+  minutes, then three pulses once a minute until answered. Break over keeps the
+  same rhythm but rings one long swell where work rings three pulses, so the
+  two finishes are told apart before either is read (`DESIGN.md` 11a). See the
+  Visual Design System.
+- Pomodoro complete opens on a short look - "Complete", the activity's name,
+  and how to see the choices - and puts the pills up once the owner comes to
+  the cube. Picking it up and tapping it do exactly the same thing: either
+  shows the choices, and the tap that does it starts nothing. Coming back to a
+  finished screen left on the way out shows the choices at once (`DESIGN.md`
+  11b).
 - When long breaks are on, show the cycle as a row of dots in place of the
   "Pomodoro" eyebrow, filled for the Pomodoros done.
 - Show “Pomodoro complete.”
@@ -803,6 +811,13 @@ settle count's *Tap to cancel* is not one of these: it is always shown. The
 | Saved, Break over | *Session still open*, taking turns with the second row | a session is ended |
 | A running timer | *Pull down for clock*, *Push up to end* | that swipe is used |
 
+While either rim lesson is unlearned, a running timer's bright face also
+**bounces once each way** a moment after it arrives - down to show a sliver of
+the clock, up to show a sliver of the end question, twice - at most every two
+minutes, and never under a finger (`DESIGN.md` 21c). The bounce never commits
+and never changes the count. Every face whose rims are armed carries a short
+**grabber** bar in each band for good.
+
 - The counts are kept in NVS beside `setupDone`, as `taught`: two bits a
   lesson, saturating at two (`Lesson` in `CoreLogic.h`, host-tested), written
   only when a count moves - at most twelve writes in the cube's life.
@@ -883,6 +898,13 @@ there. The two network entries are neighbours, and are written
 fit the name row inside the ring. With nothing running the menu opens on
 **Sleep now**; with a session running it opens on **Screen**, so the first stray
 press in the middle never arms anything that stops the timer.
+
+With the menu open and the cube resting on a side, **a small turn of the whole
+cube on the desk steps the selection** one entry - clockwise seen from above to
+the next, anticlockwise to the one before (`DESIGN.md` 14c). One turn is one
+step, out and back. While the menu is up, turning on the desk is not movement:
+only tipping the cube counts, so a nudge never pauses the timer behind the menu
+and lifting the cube still does.
 
 Three things are deliberately not on this list, and the reasoning is the same
 reasoning that keeps side names and reminder intervals in the browser: the glass
@@ -1120,6 +1142,13 @@ in `CoreLogic.h`, under host test:
   raises to be seen: a reminder, a completion, the glance, the end-session
   question, the menu. A screen that interrupted the owner may never arrive
   already dimmed.
+- **A dimmed running timer wears its own face** (`DESIGN.md` 10a): the name,
+  whole minutes and a thin ring, with no hints and no view dots, repainted once
+  a minute. It is a phase of the running timer, not a state: the timer is
+  unchanged underneath, and leaving the Timing context in any way - a pause, a
+  finish, the menu - takes it away. A touch on it **only wakes it**, as on dim
+  standby: the whole finger is spent on the wake, so a tap never pauses a timer
+  through a face that did not offer to.
 - Hold each screen lit for as long as what it is for deserves, not for one
   shared delay. With the Balanced defaults:
 

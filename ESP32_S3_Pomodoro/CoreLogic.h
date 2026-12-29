@@ -177,8 +177,23 @@ constexpr uint8_t completionLowBacklight(uint8_t active) {
                                             : active;
 }
 
-constexpr uint8_t completionBellBacklight(uint32_t sinceRungMs, uint8_t active) {
-  return sinceRungMs % COMPLETION_PULSE_MS < COMPLETION_PULSE_HIGH_MS
+// Two bells, one for each finish (DESIGN.md 11a). The Watch gives each kind of
+// event its own tap, so it is known before it is read; the cube's only voice
+// is the backlight, and both finished screens used to ring the same three
+// pulses. Work done keeps them - the bell owners already know. Break over
+// rings once, a long swell: high for half the bell and then down. They differ
+// in COUNT rather than in speed, because BoardHardware's fades (250 ms up,
+// 900 ms down) would blur any pattern quicker than the pulses already are;
+// three against one survives the fade and reads from the corner of an eye.
+// Same length, so everything phased from the end of the bell is unchanged.
+enum class FinishKind : uint8_t { Work, Break };
+constexpr uint32_t COMPLETION_SWELL_HIGH_MS = COMPLETION_BELL_MS / 2;
+
+constexpr uint8_t completionBellBacklight(uint32_t sinceRungMs, uint8_t active,
+                                          FinishKind kind = FinishKind::Work) {
+  return (kind == FinishKind::Break
+              ? sinceRungMs % COMPLETION_BELL_MS < COMPLETION_SWELL_HIGH_MS
+              : sinceRungMs % COMPLETION_PULSE_MS < COMPLETION_PULSE_HIGH_MS)
              ? 255
              : completionLowBacklight(active);
 }
@@ -259,9 +274,10 @@ constexpr FinishCue finishCue(uint32_t sinceAnsweredMs, bool insistent,
 constexpr uint8_t finishBacklight(uint32_t sinceBellMs,
                                   uint32_t sinceAnsweredMs, FinishCue cue,
                                   bool insistent, uint8_t active, uint8_t rest,
-                                  uint8_t dim) {
+                                  uint8_t dim,
+                                  FinishKind kind = FinishKind::Work) {
   return sinceBellMs < COMPLETION_BELL_MS
-             ? completionBellBacklight(sinceBellMs, active)
+             ? completionBellBacklight(sinceBellMs, active, kind)
          : cue == FinishCue::Dim ? (dim < active ? dim : active)
          : cue == FinishCue::Rest
              ? (sinceAnsweredMs % COMPLETION_BREATH_MS <
@@ -274,7 +290,7 @@ constexpr uint8_t finishBacklight(uint32_t sinceBellMs,
              ? completionBellBacklight((sinceAnsweredMs -
                                         finishCalmMs(insistent)) %
                                            COMPLETION_FLASH_PERIOD_MS,
-                                       active)
+                                       active, kind)
              : rest;
 }
 
@@ -1834,6 +1850,54 @@ constexpr int16_t slideSettleOffset(int16_t from, int16_t to, uint32_t elapsed,
   const int64_t u = 1024 - t;
   const int64_t eased = 1024 - u * u * u / (1024 * 1024);
   return static_cast<int16_t>(from + (to - from) * eased / 1024);
+}
+
+// The rim hint (DESIGN.md 21c). Until both rim gestures are learned, a running
+// timer face that has just arrived bounces once each way - a short dip that
+// shows a sliver of the clock above it, then a short lift that shows a sliver
+// of the end question below, twice - using the slide's own two pictures, so
+// what peeks in is exactly what a pull would bring. It plays when the face
+// arrives bright (a new timer, a wake from dim, a return from the glance), a
+// moment after, so the face is seen standing first, and not again for a
+// while: a hint that played every time the glass was looked at would be the
+// cube fidgeting. Any touch ends it where it stands.
+constexpr int16_t PEEK_HINT_PX = 14;
+constexpr uint32_t PEEK_HINT_DELAY_MS = 700;
+constexpr uint32_t PEEK_HINT_PAUSE_MS = 140;
+constexpr uint32_t PEEK_HINT_GAP_MS = 2UL * 60UL * 1000UL;
+// Top, bottom, top, bottom: each step is one out-and-back.
+constexpr uint8_t PEEK_HINT_STEPS = 4;
+constexpr SwipeEdge peekHintEdge(uint8_t step) {
+  return step % 2 == 0 ? SwipeEdge::Top : SwipeEdge::Bottom;
+}
+// Whether a face that arrived `sinceArrivedMs` ago, with the last hint
+// `sinceLastMs` ago (UINT32_MAX for never), should start one now.
+constexpr bool peekHintDue(bool unlearned, uint32_t sinceArrivedMs,
+                           uint32_t sinceLastMs) {
+  return unlearned && sinceArrivedMs >= PEEK_HINT_DELAY_MS &&
+         sinceLastMs >= PEEK_HINT_GAP_MS;
+}
+
+// A finished Pomodoro is first seen across a room, so it says only that it is
+// done and what was done - the short look - and puts its choices up once
+// someone comes to it: a pickup or a tap, which mean the same here (DESIGN.md
+// 11b). Without a sensor there is no pickup to wait for, and a face that
+// could be answered only by first touching it to see the answers would be one
+// press longer for nothing, so the choices are up from the start.
+constexpr bool completionShowsChoices(bool revealed, bool sensorAvailable,
+                                      bool moving) {
+  return revealed || !sensorAvailable || moving;
+}
+
+// A press that began before a frame had been up for settleMs was aimed at the
+// frame before it. The state-change guard in handleTouch() asks this of a new
+// screen; the long look asks it of the pills it has just put up, which arrive
+// without a state change - a finger already down as the cube was lifted must
+// not land on a pill it never saw.
+constexpr bool pressPredates(uint32_t pressedAt, uint32_t shownAt,
+                             uint32_t settleMs) {
+  return static_cast<int32_t>(pressedAt - shownAt) <
+         static_cast<int32_t>(settleMs);
 }
 
 // The along-axis travel the slide follows, signed the way classifySwipe() signs
@@ -3775,6 +3839,35 @@ constexpr ScreenPhase screenPhase(ScreenContext context, uint32_t sinceMs,
              ? (offMs != 0 && sinceMs >= offMs ? ScreenPhase::Off
                                                : ScreenPhase::Full)
              : ScreenPhase::Full;
+}
+
+// The dimmed timer face (DESIGN.md 10a) counts whole minutes, as the Watch's
+// always-on face drops its seconds: at the timer level nobody reads a second
+// hand across a desk, and a figure that changes once a minute costs one frame a
+// minute rather than sixty. A countdown rounds up, so the last minute reads 1
+// rather than 0 while there is still time on it and 25 is shown for the whole
+// first minute of a 25-minute timer; time put in rounds down, so a minute is
+// shown once it has been worked. Capped at three digits, which is all the
+// face's row was measured for (check_layout.py) and more than the idle guard
+// lets an open timer reach.
+constexpr uint32_t DIM_FACE_MINUTES_MAX = 999;
+constexpr uint32_t dimFaceMinutesUncapped(uint32_t seconds, bool countdown) {
+  return countdown ? seconds / 60UL + (seconds % 60UL != 0 ? 1UL : 0UL)
+                   : seconds / 60UL;
+}
+constexpr uint32_t dimFaceMinutes(uint32_t seconds, bool countdown) {
+  return dimFaceMinutesUncapped(seconds, countdown) > DIM_FACE_MINUTES_MAX
+             ? DIM_FACE_MINUTES_MAX
+             : dimFaceMinutesUncapped(seconds, countdown);
+}
+
+// Whether a running timer wears the dim face. Only while it is dimmed, only on
+// the timer's own view - the face and the marks keep theirs - and never while
+// it is still settling, whose countdown is the reason to look at it.
+constexpr bool dimTimerFaceWanted(ScreenContext context, ScreenPhase phase,
+                                  bool provisional, bool mainView) {
+  return context == ScreenContext::Timing && phase == ScreenPhase::Dim &&
+         !provisional && mainView;
 }
 
 // What each phase puts on the backlight. timerDim is timerDimTarget()'s answer
@@ -7443,6 +7536,89 @@ inline uint32_t fnv1a32(const char* data, size_t length) {
 // brightness with the cube in their hand lost the menu to the first nudge. It
 // stays, and the timer pauses behind it - movement still counts nothing.
 constexpr bool motionKeepsMenu(bool menuOpen) { return menuOpen; }
+
+// The cube as its own crown (DESIGN.md 14c). The Watch's lesson is that turning
+// something physical beats aiming at a small target on a small round glass,
+// and the menu ring is twelve 30 degree segments in a 22 px band. The cube is
+// already the thing the owner turns, so while the menu is up, a small turn of
+// the whole cube on the desk - its glass still facing them - steps one entry.
+//
+// The gyro is split against gravity: the part about the vertical is the turn on
+// the desk (yaw), and the rest is the cube tipping (tilt). Only tilt can change
+// which side is down, so while the menu is up the movement pause reads tilt
+// alone, and a turn on the desk is not a lift. The accelerometer at rest reads
+// the reaction to gravity, so its unit vector points up and a positive yaw is
+// anticlockwise seen from above. NOT VERIFIED ON THE BOARD: that the
+// QMI8658's gyro axes share the accelerometer's handedness is the datasheet's
+// claim, and which way a turn feels like "forward" is a bench question
+// (HARDWARE_TEST_PLAN.md 4.5i). NUDGE_FORWARD_YAW_SIGN is the one switch.
+struct GyroSplit {
+  float yawDps = 0;   // signed, about the vertical
+  float tiltDps = 0;  // unsigned, everything else
+};
+inline GyroSplit splitGyro(float gx, float gy, float gz, float ax, float ay,
+                           float az) {
+  GyroSplit out;
+  const float total2 = gx * gx + gy * gy + gz * gz;
+  const float a = sqrtf(ax * ax + ay * ay + az * az);
+  // No readable gravity (the cube in free fall, or a failed read that left
+  // zeros): no vertical to turn about, so all of it is tilt.
+  if (!(a > 0.12f)) {
+    out.tiltDps = sqrtf(total2);
+    return out;
+  }
+  out.yawDps = (gx * ax + gy * ay + gz * az) / a;
+  const float rest = total2 - out.yawDps * out.yawDps;
+  out.tiltDps = rest > 0.0f ? sqrtf(rest) : 0.0f;
+  return out;
+}
+
+// A nudge: a turn of NUDGE_STEP_DEGREES steps once, on the way out. The turn
+// back home steps nothing, so out-and-back is one step, which is the gesture
+// people make. Below the deadband the cube counts as still, and a still cube
+// that has not stepped forgets any angle it gathered - which is also what keeps
+// the gyro's own bias from adding up into a phantom step across a minute of
+// the menu standing open. Once a nudge has stepped it re-arms when the cube is
+// back within NUDGE_HOME_DEGREES of where it started, or has been still for
+// NUDGE_SETTLE_MS wherever it was left.
+constexpr float NUDGE_DEADBAND_DPS = 6.0f;
+constexpr float NUDGE_STEP_DEGREES = 10.0f;
+constexpr float NUDGE_HOME_DEGREES = 4.0f;
+constexpr uint32_t NUDGE_SETTLE_MS = 500;
+// Clockwise seen from above steps forward, clockwise round the ring - so a
+// negative yaw, by the sign rule above.
+constexpr int8_t NUDGE_FORWARD_YAW_SIGN = -1;
+
+struct NudgeTracker {
+  float degrees = 0;
+  bool stepped = false;
+  uint32_t stillMs = 0;
+};
+
+// +1 forward, -1 back, 0 nothing. Fed every IMU sample while the menu is up and
+// the cube is resting; reset (a fresh NudgeTracker) whenever it is not.
+inline int8_t stepNudge(NudgeTracker& t, float yawDps, uint32_t dtMs) {
+  if (fabsf(yawDps) < NUDGE_DEADBAND_DPS) {
+    t.stillMs = t.stillMs + dtMs < t.stillMs ? UINT32_MAX : t.stillMs + dtMs;
+    if (!t.stepped) {
+      t.degrees = 0;
+    } else if (t.stillMs >= NUDGE_SETTLE_MS) {
+      t.stepped = false;
+      t.degrees = 0;
+    }
+    return 0;
+  }
+  t.stillMs = 0;
+  t.degrees += yawDps * static_cast<float>(dtMs) / 1000.0f;
+  if (!t.stepped && fabsf(t.degrees) >= NUDGE_STEP_DEGREES) {
+    t.stepped = true;
+    return (t.degrees > 0.0f) == (NUDGE_FORWARD_YAW_SIGN > 0) ? 1 : -1;
+  }
+  if (t.stepped && fabsf(t.degrees) <= NUDGE_HOME_DEGREES) {
+    t.stepped = false;
+  }
+  return 0;
+}
 
 // A starting timer cancelled by a tap holds the next start back. For
 // PROVISIONAL_CANCEL_HOLD_MS nothing starts at all, so the hand that tapped has
