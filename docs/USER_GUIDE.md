@@ -1239,6 +1239,26 @@ same bargain the side colours make with the panel's 16-bit colour.
 
 ## Your history
 
+### Recent sessions
+
+**History** lists your twenty most recent sessions, newest first, grouped by
+day. Each day's heading carries the same ring as the rim of the standby face:
+each side with a daily target owns a share of the circle and fills it in its
+own colour, and beside it the day's work against those targets, for example
+*39 min of 2 h · 1 of 3 targets met so far*. Past days are measured against
+your targets as they are set now, because the history records the work and
+not what a target was on the day. With no target switched on, the heading
+gives the day's work alone.
+
+Each session reads in one line: when it ran, the sides it touched, and its
+work in large type with the session's whole length under it. The strip below
+is the session from start to end - each timer where it ran in its side's
+colour, breaks in mint, and paused or idle time as the hatched gaps between
+them. A session closed for you, by the idle guard or after a power cut, says
+*Ended automatically*. A session with under a minute of work keeps its place
+in a slimmer row. Open **Details** for the time on each activity, each timer
+on its own row, and the correction and note controls below.
+
 ### History and storage
 
 **Nothing expires by date, and recording never stops.** There is no age limit.
@@ -1310,7 +1330,7 @@ its own controls:
 - **Exclude** leaves the timer out of every total, chart, standby figure and
   CSV. It stays on the page, struck through and marked *excluded*, with
   **Restore** beside it, so a mis-tap costs nothing. The session's own card
-  counts it as excluded and leaves its minutes out of Work and Break.
+  counts it as excluded and leaves its minutes out of its work and breaks.
 
 Each session card also has an **Add note** field, up to 140 characters on one
 line. The note shows on the closed card under its summary line, and in the

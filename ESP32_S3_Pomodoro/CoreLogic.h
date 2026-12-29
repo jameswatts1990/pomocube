@@ -2580,6 +2580,114 @@ inline void todayMenuText(const DayRing& ring, uint32_t allSeconds,
   }
 }
 
+// The history page's day heading says the same thing as the Today entry, in a
+// sentence's lower case because it follows the day's figure after a dot. A
+// past day is over, so its unmet target is "not met" rather than "not met
+// yet"; today's still has time, and says so.
+inline void dayTargetsText(const DayRing& ring, bool today, char* out,
+                           size_t size) {
+  if (out == nullptr || size == 0) return;
+  out[0] = '\0';
+  if (ring.counted == 0) return;
+  if (ring.counted == 1) {
+    snprintf(out, size, "%s", ring.met ? "target met"
+                              : today  ? "target not met yet"
+                                       : "target not met");
+  } else if (ring.met == ring.counted) {
+    snprintf(out, size, "all %u targets met", static_cast<unsigned>(ring.counted));
+  } else {
+    snprintf(out, size, "%u of %u targets met%s", static_cast<unsigned>(ring.met),
+             static_cast<unsigned>(ring.counted), today ? " so far" : "");
+  }
+}
+
+// A session's strip on the history page: its span from start to end, with
+// each timer where it ran. Sessions get a strip rather than a ring because a
+// ring is a target filling (DESIGN.md 6) and a session has no target - a
+// session ring would read "finished" at its end whatever happened in it.
+//
+// The timers are kept as they stream past, before the session record that
+// gives the span arrives, so they are held as absolute times and placed only
+// once the span is known. The array is fixed: sixteen is eight Pomodoros and
+// their breaks, four hours of the commonest shape, and past that the two
+// neighbours whose joined span is shortest are merged - the least visible
+// change to the drawing - taking the kind of the longer. Nothing is dropped,
+// so the strip's ends stay where the session's first and last timers were.
+constexpr uint8_t SESSION_STRIP_MAX = 16;
+constexpr uint8_t STRIP_BREAK = 0;  // kind for a break; 1 to 4 are sides
+
+struct StripSegment {
+  int64_t start = 0;
+  uint32_t duration = 0;
+  uint8_t kind = STRIP_BREAK;
+};
+
+struct SessionStrip {
+  uint8_t count = 0;
+  StripSegment segment[SESSION_STRIP_MAX];
+};
+
+inline void addStripSegment(SessionStrip& strip, int64_t start,
+                            uint32_t duration, uint8_t kind) {
+  if (start <= 0 || duration == 0) return;  // Nowhere to draw it.
+  if (strip.count == SESSION_STRIP_MAX) {
+    uint8_t best = 0;
+    int64_t bestSpan = INT64_MAX;
+    for (uint8_t i = 0; i + 1 < strip.count; ++i) {
+      const StripSegment& a = strip.segment[i];
+      const StripSegment& b = strip.segment[i + 1];
+      const int64_t from = a.start < b.start ? a.start : b.start;
+      const int64_t aEnd = a.start + a.duration, bEnd = b.start + b.duration;
+      const int64_t span = (aEnd > bEnd ? aEnd : bEnd) - from;
+      if (span < bestSpan) {
+        bestSpan = span;
+        best = i;
+      }
+    }
+    StripSegment& a = strip.segment[best];
+    const StripSegment& b = strip.segment[best + 1];
+    const int64_t from = a.start < b.start ? a.start : b.start;
+    const int64_t aEnd = a.start + a.duration, bEnd = b.start + b.duration;
+    const int64_t to = aEnd > bEnd ? aEnd : bEnd;
+    if (b.duration > a.duration) a.kind = b.kind;
+    a.start = from;
+    a.duration = static_cast<uint32_t>(to - from);
+    for (uint8_t i = best + 1; i + 1 < strip.count; ++i) {
+      strip.segment[i] = strip.segment[i + 1];
+    }
+    --strip.count;
+  }
+  StripSegment& added = strip.segment[strip.count++];
+  added.start = start;
+  added.duration = duration;
+  added.kind = kind;
+}
+
+// Where a segment sits along its session, in thousandths of the span, clamped
+// to it: a recovered timer can be stamped a second either side of its session.
+struct StripSpan {
+  uint16_t left = 0;
+  uint16_t width = 0;
+};
+
+inline StripSpan stripSpan(int64_t sessionStart, uint32_t sessionDuration,
+                           const StripSegment& segment) {
+  StripSpan span;
+  if (sessionStart <= 0 || sessionDuration == 0) return span;
+  const int64_t end = sessionStart + sessionDuration;
+  int64_t from = segment.start, to = segment.start + segment.duration;
+  if (from < sessionStart) from = sessionStart;
+  if (to > end) to = end;
+  if (to <= from) return span;
+  span.left = static_cast<uint16_t>((from - sessionStart) * 1000 / sessionDuration);
+  // From the rounded ends rather than the rounded length, so two timers that
+  // touch are drawn touching.
+  const uint16_t right =
+      static_cast<uint16_t>((to - sessionStart) * 1000 / sessionDuration);
+  span.width = right > span.left ? static_cast<uint16_t>(right - span.left) : 1;
+  return span;
+}
+
 // The hand-over prompt names the window it is reporting. That window is the
 // configurable resumeWindowSeconds (30 s to 30 min), and the screen used to
 // assert "five minutes" regardless - so every cube whose owner had changed it

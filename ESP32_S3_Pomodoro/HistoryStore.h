@@ -343,9 +343,24 @@ class HistoryStore {
   // through, with Restore; each session card carries its note field. Without
   // it, as on the dashboard, an excluded timer is simply not there.
   // openSession arrives open - the card an amendment was just made on.
+  //
+  // days, where given, groups the list by local day under a heading carrying
+  // the day's ring: the work of every record that day, not only of the
+  // sessions shown, against the targets as they are set now - the same
+  // reading the glass's rim makes (dayRing()). The store never sees the
+  // configuration, so the caller hands the targets in.
+  struct SessionDays {
+    time_t now = 0;  // 0 when the clock is not set: no Today or Yesterday
+    uint16_t targetMinutes[4] = {0, 0, 0, 0};
+    uint8_t countedMask = 0;
+  };
   String sessionsHtml(time_t since, uint16_t limit, bool openFirst,
                       const TimeLocale& locale, bool editable = false,
-                      uint32_t openSession = 0) const;
+                      uint32_t openSession = 0,
+                      const SessionDays* days = nullptr) const;
+  // One day's heading in that list; sums are its four side totals, or null.
+  static String dayHeadingHtml(int32_t day, int32_t today, const uint32_t* sums,
+                               const SessionDays& days, const TimeLocale& locale);
 
   // Tracked work bucketed by calendar week or month, for the history charts.
   //

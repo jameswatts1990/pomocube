@@ -1041,7 +1041,8 @@ String HistoryStore::escapeHtml(const String& text) {
 // their parent arrives. Nothing is held but the session being assembled.
 String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
                                   const TimeLocale& locale, bool editable,
-                                  uint32_t openSession) const {
+                                  uint32_t openSession,
+                                  const SessionDays* days) const {
   // A store that will not open is not an empty store. Reporting the fault as
   // "your first session will appear here" told an owner whose history was
   // unreadable that they had simply never recorded anything. The active file is
@@ -1076,6 +1077,36 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
   String activityNames[4];
   uint32_t completed = 0, interrupted = 0, openTimers = 0, breakCount = 0;
   uint32_t extensions = 0, unconfirmedCount = 0, excludedCount = 0;
+  SessionStrip strip;
+
+  // The local day each card belongs to, so the list can be grouped, and each
+  // day's work by side for its ring. The sums take every record of a day, not
+  // only those inside the sessions shown: a day's ring says what the day was,
+  // and the twentieth session back may be one of several that morning. The
+  // file runs oldest to newest, so a small table that gives up its oldest day
+  // first keeps every day the list can reach - twenty cards span twenty days
+  // at most, and the spare slots cover a timer shared across a midnight
+  // onto a day with no session of its own.
+  constexpr int32_t NO_DAY = INT32_MIN;
+  int32_t cardDay[20];
+  struct DaySums {
+    int32_t day;
+    uint32_t seconds[4];
+  };
+  constexpr uint8_t DAY_SLOTS = 24;
+  DaySums daySums[DAY_SLOTS];
+  for (uint8_t i = 0; i < DAY_SLOTS; ++i) daySums[i] = DaySums{NO_DAY, {0, 0, 0, 0}};
+  uint8_t nextDaySlot = 0;
+  auto daySlot = [&](int32_t day, bool create) -> DaySums* {
+    for (uint8_t i = 0; i < DAY_SLOTS; ++i) {
+      if (daySums[i].day == day) return &daySums[i];
+    }
+    if (!create) return nullptr;
+    DaySums* slot = &daySums[nextDaySlot];
+    nextDaySlot = static_cast<uint8_t>((nextDaySlot + 1) % DAY_SLOTS);
+    *slot = DaySums{day, {0, 0, 0, 0}};
+    return slot;
+  };
 
   // A session is capped rather than truncated silently. Twenty rows is already
   // more than a day reads at a glance, and the whole list has to fit in one
@@ -1090,6 +1121,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
     extensions = unconfirmedCount = excludedCount = 0;
     rows = "";
     rowCount = 0;
+    strip = SessionStrip{};
     for (uint8_t i = 0; i < 4; ++i) {
       activitySeconds[i] = 0;
       activityNames[i] = "";
@@ -1105,6 +1137,34 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
              static_cast<unsigned>((ofDay % 3600) / 60));
     return String(text);
   };
+
+  // "15:57 – 16:43" on the wall clock the session was written under, in the
+  // owner's clock format.
+  auto sessionSpanLabel = [&](const String& line, int64_t start, uint64_t length) {
+    if (start <= 0) return String("Time not synced");
+    const int64_t localStart = localStartOf(line, start);
+    String label;
+    for (uint8_t end = 0; end < 2; ++end) {
+      const int64_t at = localStart + (end ? static_cast<int64_t>(length) : 0);
+      const int64_t ofDay = ((at % 86400) + 86400) % 86400;
+      char clock[12];
+      formatClock(static_cast<uint8_t>(ofDay / 3600),
+                  static_cast<uint8_t>((ofDay % 3600) / 60), locale.clockFormat,
+                  clock, sizeof(clock));
+      if (end) label += " &ndash; ";
+      label += clock;
+    }
+    return label;
+  };
+  // Thousandths as a percentage to one place, "19.5", for the strip.
+  auto appendPermille = [](String& out, uint16_t permille) {
+    out += String(permille / 10);
+    if (permille % 10) {
+      out += '.';
+      out += static_cast<char>('0' + permille % 10);
+    }
+  };
+  const char* heading = days != nullptr ? "h4" : "h3";
 
   // Amended: a trimmed timer shows what was kept, and the amendment lines
   // never reach here. An excluded timer is in no minute of its card, but on
@@ -1136,6 +1196,20 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
       historyPlaceToken(segment, offset, crc, place, sizeof(place));
     }
 
+    // Every timer on a side, in a session or from before sessions, counts to
+    // its day - shared across midnight the way the glass and the dashboard
+    // share it (D11), from the zone it was written in.
+    if (days != nullptr && !isSession && !excluded && start > 0 && duration > 0) {
+      const int64_t daySide = jsonIntField(line, "side");
+      if (daySide >= 1 && daySide <= 4) {
+        forEachLocalDayShare(localStartOf(line, record.start),
+                             static_cast<uint32_t>(duration),
+                             [&](int32_t day, uint32_t seconds) {
+                               daySlot(day, true)->seconds[daySide - 1] += seconds;
+                             });
+      }
+    }
+
     if (!isSession && sessionId != 0) {
       if (currentSessionId != sessionId) resetSession(sessionId);
       const String kind = jsonStringField(line, "kind");
@@ -1159,6 +1233,15 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
         } else {
           breakSeconds += duration;
           ++breakCount;
+        }
+        // An excluded timer is in no minute of the card, so it is not in the
+        // picture of the card either.
+        if (!isWork) {
+          addStripSegment(strip, record.start, static_cast<uint32_t>(duration),
+                          STRIP_BREAK);
+        } else if (side >= 1 && side <= 4) {
+          addStripSegment(strip, record.start, static_cast<uint32_t>(duration),
+                          static_cast<uint8_t>(side));
         }
         // Work only. Breaks are written with "mode":"pomodoro" too, because a
         // break is a countdown like any other, so without this guard a
@@ -1307,24 +1390,68 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
       // The card an amendment came from arrives open, so the outcome above
       // and the row it changed are on the same screen (DESIGN.md 16).
       if (openSession && sessionId == openSession) card += "open ";
-      card += "class='session-card' id='session-";
+      // Under a minute of work is a turn of the cube that was not meant, or a
+      // glance at the timer. It stays listed and editable, in a slimmer row,
+      // so it stops competing with the sessions that hold the work.
+      card += workSeconds < 60 ? "class='session-card is-short' id='session-"
+                               : "class='session-card' id='session-";
       card += String(sessionId);
-      card += "'><summary><div class='session-head'><div><p class='eyebrow'>";
-      card += escapeHtml(localTimeLabel(start, locale));
-      card += "</p><h3>Focus session</h3></div><span class='status-pill'>";
-      card += status == "auto-ended" ? "Auto-ended" : "Ended";
-      card += "</span></div><strong class='session-total'>";
-      card += durationLabel(duration);
-      card += "</strong><span class='metric-note'>Total session time</span>";
-      card += "<div class='session-split'><div><b>Work</b><strong>";
+      // The span is the heading: it is what tells one session from the next,
+      // where "Focus session" on every card told nothing. Under a day heading
+      // the session is one level below it.
+      card += "'><summary><div class='session-head'><div><";
+      card += heading;
+      card += ">";
+      card += sessionSpanLabel(line, record.start, duration);
+      card += "</";
+      card += heading;
+      card += "><p class='session-sides'>";
+      for (uint8_t i = 0; i < 4; ++i) {
+        if (activitySeconds[i] == 0) continue;
+        card += "<span><i class='side-dot side-dot-";
+        card += static_cast<char>('1' + i);
+        card += "' aria-hidden='true'></i>";
+        card += escapeHtml(activityNames[i]);
+        card += "</span>";
+      }
+      if (breakSeconds) {
+        card += "<span><i class='side-dot side-dot-break' aria-hidden='true'></i>Break</span>";
+      }
+      // Work leads, because time that was not tracked is not counted: the
+      // session's wall time, which takes in every pause, is the context under
+      // it rather than the headline it used to be.
+      card += "</p></div><p class='session-lead'><strong>";
       card += durationLabel(workSeconds);
-      card += "</strong></div><div><b>Break</b><strong>";
-      card += durationLabel(breakSeconds);
-      card += "</strong></div><div><b>Paused / idle</b><strong>";
-      card += durationLabel(idleSeconds);
-      card += "</strong></div></div>";
+      card += "</strong><span>work, of ";
+      card += durationLabel(duration);
+      card += "</span></p></div>";
+      // The strip says in a picture what the words say: hidden from a screen
+      // reader, which has the words.
+      if (strip.count && record.start > 0 && duration > 0) {
+        card += "<div class='session-strip' aria-hidden='true'>";
+        for (uint8_t i = 0; i < strip.count; ++i) {
+          const StripSpan span =
+              stripSpan(record.start, static_cast<uint32_t>(duration), strip.segment[i]);
+          if (span.width == 0) continue;
+          card += "<i class='side-dot-";
+          if (strip.segment[i].kind == STRIP_BREAK) card += "break";
+          else card += String(strip.segment[i].kind);
+          card += "' style='--a:";
+          appendPermille(card, span.left);
+          card += "%;--w:";
+          appendPermille(card, span.width);
+          card += "%'></i>";
+        }
+        card += "</div>";
+      }
       // The shape of the session in one line, and it belongs on the CLOSED
       // card: it is what tells the owner whether opening this one is worth it.
+      // An ending is said only when it is news - the idle guard or a recovery
+      // closed it - rather than "Ended" on every card in the list.
+      card += "<p class='session-shape'>";
+      if (status == "auto-ended") {
+        card += "<span class='session-flag'>Ended automatically</span>";
+      }
       String shape;
       auto part = [&](uint32_t n, const char* one, const char* many) {
         if (n == 0) return;
@@ -1340,27 +1467,35 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
       part(breakCount, " break", " breaks");
       part(excludedCount, " excluded", " excluded");
       if (!shape.length()) shape = "No timers recorded";
-      card += "<p class='session-shape'>";
+      if (idleSeconds >= 60) {
+        shape += " · ";
+        shape += durationLabel(idleSeconds);
+        shape += " paused or idle";
+      }
+      card += "<span>";
       card += shape;
-      card += "</p>";
+      card += "</span></p>";
       if (note.length()) {
         card += "<p class='session-note'>";
         card += escapeHtml(note);
         card += "</p>";
       }
-      card += "<span class='session-more'>Timers</span></summary>"
+      card += "<span class='session-more'>Details</span></summary>"
               "<div class='session-detail'><p class='eyebrow'>By activity</p>";
       card += "<div class='session-breakdown'>";
       for (uint8_t i = 0; i < 4; ++i) {
         if (activitySeconds[i] == 0) continue;
-        card += "<div class='breakdown-row'><span>";
+        card += "<div class='breakdown-row'><span><i class='side-dot side-dot-";
+        card += static_cast<char>('1' + i);
+        card += "' aria-hidden='true'></i>";
         card += escapeHtml(activityNames[i]);
         card += "</span><b>";
         card += durationLabel(activitySeconds[i]);
         card += "</b></div>";
       }
       if (breakSeconds) {
-        card += "<div class='breakdown-row'><span>Breaks</span><b>";
+        card += "<div class='breakdown-row'><span><i class='side-dot side-dot-break' "
+                "aria-hidden='true'></i>Breaks</span><b>";
         card += durationLabel(breakSeconds);
         card += "</b></div>";
       }
@@ -1397,14 +1532,20 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
     } else {
       // Schema-1 activity records predate parent sessions. Preserve them as
       // compact cards so upgrading never makes existing history disappear.
-      card = "<article class='session-card legacy-session'><div class='session-head'><div><p class='eyebrow'>";
-      card += escapeHtml(localTimeLabel(start, locale));
-      card += "</p><h3>";
+      card = "<article class='session-card legacy-session'><div class='session-head'><div><";
+      card += heading;
+      card += ">";
       card += escapeHtml(jsonStringField(line, "name"));
-      card += "</h3></div><span class='status-pill'>Legacy</span></div><strong class='session-total'>";
+      card += "</";
+      card += heading;
+      card += "><p class='session-sides'>";
+      card += escapeHtml(localTimeLabel(start, locale));
+      card += ", recorded before sessions</p></div><p class='session-lead'><strong>";
       card += durationLabel(duration);
-      card += "</strong><span class='metric-note'>Recorded before session grouping</span></article>";
+      card += "</strong><span>tracked</span></p></div></article>";
     }
+    cardDay[count % limit] =
+        record.start > 0 ? localDayOf(localStartOf(line, record.start)) : NO_DAY;
     cards[count % limit] = card;
     ++count;
     return true;
@@ -1417,9 +1558,32 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
                         "you are in appears here when it ends.</div>")
                : String("<div class='empty'>Your first ended session will appear here.</div>");
   }
-  String html = "<div class='session-list'>";
+  // Today and yesterday by name; the clock has to be set to know which they are.
+  int32_t today = NO_DAY;
+  if (days != nullptr && days->now > 0) {
+    int16_t offset = 0;
+    localOffsetMinutes(days->now, offset);
+    today = localDayOf(static_cast<int64_t>(days->now) + offset * 60);
+  }
+
+  String html;
+  int32_t openDay = NO_DAY;
   for (uint16_t i = 0; i < shown; ++i) {
     const int slot = (count - 1 - i) % limit;
+    // A new day closes the last group and opens its own, under a heading that
+    // carries the day's ring. Without days the whole list is one group with
+    // no heading - the dashboard's Today, which is a single day already.
+    if (i == 0 || (days != nullptr && cardDay[slot] != openDay)) {
+      if (i > 0) html += "</div></section>";
+      openDay = cardDay[slot];
+      html += "<section class='session-day'>";
+      if (days != nullptr) {
+        const DaySums* sums = daySlot(openDay, false);
+        html += dayHeadingHtml(openDay, today, sums ? sums->seconds : nullptr, *days,
+                               locale);
+      }
+      html += "<div class='session-list'>";
+    }
     // Newest first, and the newest is the one the owner came to read - so it is
     // the one that arrives open. Only ever the first, and only where the caller
     // asked for it: a page of twenty sessions all open is not a list.
@@ -1429,7 +1593,80 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
     html += cards[slot];
     cards[slot] = String();  // Spent: hand the memory back as the list grows.
   }
-  html += "</div>";
+  html += "</div></section>";
+  return html;
+}
+
+// A day's heading in the grouped list: its name, its date, and its work
+// against the daily targets as they are set now, with the ring the glass draws
+// on its rim beside the words. The ring is hidden from a screen reader, which
+// has the same thing in the line beside it.
+String HistoryStore::dayHeadingHtml(int32_t day, int32_t today, const uint32_t* sums,
+                                    const SessionDays& days,
+                                    const TimeLocale& locale) {
+  String html = "<header class='day-head'>";
+  if (day == INT32_MIN) {
+    html += "<div><h3>Before the clock was set</h3></div></header>";
+    return html;
+  }
+  // No sums is a day whose every timer was excluded: nought on each side.
+  uint32_t seconds[4] = {0, 0, 0, 0};
+  if (sums != nullptr) {
+    for (uint8_t i = 0; i < 4; ++i) seconds[i] = sums[i];
+  }
+  const DayRing ring = dayRing(seconds, days.targetMinutes, days.countedMask);
+  if (ring.counted) {
+    // r 24 and a stroke of 8 in a 56 box: the ring's outer edge meets the box.
+    const float circumference = 2.0f * 3.14159265f * 24.0f;
+    html += "<svg class='day-head-ring' viewBox='0 0 56 56' aria-hidden='true'>"
+            "<circle cx='28' cy='28' r='24'/>";
+    for (uint8_t i = 0; i < 4; ++i) {
+      if (ring.filled[i] <= ring.start[i]) continue;
+      html += "<circle class='day-head-ring-";
+      html += String(i + 1);
+      html += "' cx='28' cy='28' r='24' stroke-dasharray='";
+      html += String((ring.filled[i] - ring.start[i]) * circumference, 1);
+      html += " ";
+      html += String(circumference, 1);
+      html += "' stroke-dashoffset='";
+      html += String(-ring.start[i] * circumference, 1);
+      html += "'/>";
+    }
+    html += "</svg>";
+  }
+  struct tm civil{};
+  const time_t noon = static_cast<time_t>(static_cast<int64_t>(day) * 86400 + 43200);
+  gmtime_r(&noon, &civil);
+  char date[20];
+  formatDate(civil.tm_year + 1900, static_cast<uint8_t>(civil.tm_mon + 1),
+             static_cast<uint8_t>(civil.tm_mday), static_cast<uint8_t>(civil.tm_wday),
+             locale.dateOrder, DateStyle::Weekday, date, sizeof(date));
+  const bool named = today != INT32_MIN && (day == today || day == today - 1);
+  html += "<div><h3>";
+  if (named) html += day == today ? "Today" : "Yesterday";
+  else html += date;
+  html += "</h3><p>";
+  if (named) {
+    html += date;
+    html += " &middot; ";
+  }
+  if (ring.counted) {
+    html += "<b>";
+    html += durationLabel(ring.countedSeconds);
+    html += "</b> of ";
+    html += durationLabel(static_cast<uint64_t>(ring.targetMinutes) * 60);
+    char said[40];
+    dayTargetsText(ring, day == today, said, sizeof(said));
+    html += " &middot; ";
+    html += said;
+  } else {
+    const uint64_t worked =
+        static_cast<uint64_t>(seconds[0]) + seconds[1] + seconds[2] + seconds[3];
+    html += "<b>";
+    html += durationLabel(worked);
+    html += "</b> of work";
+  }
+  html += "</p></div></header>";
   return html;
 }
 

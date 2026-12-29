@@ -1398,7 +1398,7 @@ static const char STYLESHEET[] =
          "--bloom-2:rgba(201,239,225,.65);--field-bg:#fff;--field-line:#d5d8d1;"
          "--hover-bg:#fff;--label:#4f5650;--inset:#f0efe9;--track:#e4e5df;"
          "--step-track:#dcddd7;--dash:#cdd0c8;--chip-bg:#e7e9e3;--chip-ink:#4e554f;"
-         "--legacy:#f6f4ee;--halo:rgba(20,25,22,.08);--navbar:rgba(20,25,22,.94);"
+         "--halo:rgba(20,25,22,.08);--navbar:rgba(20,25,22,.94);"
          "--shadow:0 18px 48px rgba(26,34,29,.08);--muted-ink:#aeb6af}"
          // One scale for space and type (DESIGN.md 1a). Space steps by 4 px
          // up to 16 and widens after it, so neighbouring steps stay far
@@ -1428,7 +1428,7 @@ static const char STYLESHEET[] =
          "--bloom-1:rgba(216,208,255,.13);--bloom-2:rgba(201,239,225,.11);"
          "--field-bg:#212821;--field-line:#39413a;--hover-bg:#212821;--label:#aeb6af;"
          "--inset:#1b211d;--track:#2b322d;--step-track:#2b322d;--dash:#39413a;"
-         "--chip-bg:#262d27;--chip-ink:#aeb6af;--legacy:#1b211d;"
+         "--chip-bg:#262d27;--chip-ink:#aeb6af;"
          "--halo:rgba(243,241,235,.12);--navbar:rgba(33,40,33,.95);"
          "--shadow:0 18px 48px rgba(0,0,0,.5)}"
          "*{box-sizing:border-box}html{background:var(--paper);scroll-behavior:smooth}"
@@ -1864,8 +1864,7 @@ static const char STYLESHEET[] =
          ".cal-skip{margin:0 0 var(--space-5)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
          ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto var(--space-5)}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto var(--space-6);border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs)}"
          ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
-         ".status-pill{display:inline-flex;padding:var(--space-1) var(--space-2);border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:var(--text-xs);font-weight:800;text-transform:capitalize}"
-         ".session-list{display:grid;gap:var(--space-4)}.session-card{margin:0;padding:var(--card-pad);overflow:hidden}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head h3{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}.session-head .eyebrow{margin-bottom:var(--space-1)}.session-total{margin:var(--space-5) 0 0;font-size:var(--text-3xl)}.session-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2);margin:var(--space-5) 0 var(--space-4)}.session-split div{padding:var(--space-3);border-radius:16px;background:var(--inset)}.session-split b{display:block;color:var(--muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.08em}.session-split strong{font-size:var(--text-lg)}.session-breakdown{border-top:1px solid var(--line);padding-top:var(--space-2)}.breakdown-row{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) var(--space-1)}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}.legacy-session{background:var(--legacy)}"
+         ".session-list{display:grid}.session-card{margin:0;padding:0;overflow:hidden;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}.session-list>.session-card:first-child{border-top:0}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head :is(h3,h4){margin:0;font-size:var(--text-lg);font-variant-numeric:tabular-nums}.session-sides{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-sm)}.session-sides span{display:inline-flex;align-items:center}.session-lead{flex:none;margin:0;text-align:right}.session-lead strong{display:block;font-size:var(--text-2xl);line-height:1.1;font-variant-numeric:tabular-nums}.session-lead span{color:var(--muted);font-size:var(--text-xs)}.session-breakdown{border-top:1px solid var(--line);padding-top:var(--space-2)}.breakdown-row{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) var(--space-1)}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}.legacy-session{padding:var(--space-4) 0}"
          ".empty{padding:var(--space-6);text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The footer alone clears the phone's fixed nav. Main used to as well, so
          // a phone page ended in two nav-heights of nothing. The clearance is
@@ -1966,18 +1965,36 @@ static const char STYLESHEET[] =
          // which arrives at a different size and side in every browser - the
          // chevron on .session-more is drawn instead, so it can sit with the
          // word it belongs to.
-         "details.session-card{padding:0}details.session-card>summary{padding:var(--card-pad);border-radius:var(--radius);cursor:pointer;list-style:none}"
+         "details.session-card>summary{padding:var(--space-4) 0;cursor:pointer;list-style:none}"
          "details.session-card>summary::-webkit-details-marker{display:none}"
          "details.session-card>summary:hover .session-more{color:var(--ink)}"
-         ".session-shape{margin:var(--space-4) 0 0;color:var(--muted);font-size:var(--text-xs);font-weight:750}"
-         ".session-more{display:inline-flex;align-items:center;gap:var(--space-2);margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
+         ".session-shape{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-3);margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs);font-weight:750}"
+         ".session-flag{padding:0 var(--space-2);border-radius:var(--radius-pill);background:var(--chip-bg);color:var(--ink);font-weight:800}"
+         // The session's span, each timer where it ran in its side's colour and
+         // the time between them as hatched track: idle time seen as an absence
+         // rather than read as a number. A strip, not a ring - a ring is a
+         // target filling (DESIGN.md 6), and a session has none. A timer of a
+         // few seconds still shows as a sliver rather than vanishing.
+         ".session-strip{position:relative;height:var(--space-3);margin:var(--space-3) 0 0;overflow:hidden;border-radius:var(--radius-pill);background:repeating-linear-gradient(135deg,var(--track) 0 4px,var(--inset) 4px 6px)}"
+         ".session-strip i{position:absolute;top:0;bottom:0;left:var(--a,0);width:max(3px,var(--w,0));border-radius:var(--radius-pill)}"
+         // A session with under a minute of work keeps its row, slimmer.
+         "details.session-card.is-short>summary{padding:var(--space-2) 0}.is-short .session-head :is(h3,h4){font-size:var(--text-base)}.is-short .session-lead strong{font-size:var(--text-lg)}.is-short .session-strip{height:var(--space-1);margin-top:var(--space-2)}.is-short .session-shape{margin-top:var(--space-2)}"
+         // A day of the history list: one card, its heading the day's ring and
+         // its words, the sessions under it divided by hairlines. The ring is
+         // the glass's rim, slot for slot (DESIGN.md 13).
+         ".session-day{padding-top:0;padding-bottom:0}"
+         ".day-head{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-4) 0;border-bottom:1px solid var(--line)}"
+         ".day-head h3{margin:0;font-size:var(--text-xl)}.day-head p{margin:0;color:var(--muted);font-size:var(--text-sm)}.day-head b{color:var(--ink)}"
+         ".day-head-ring{flex:none;width:56px;height:56px}.day-head-ring circle{fill:none;stroke:var(--track);stroke-width:8;transform:rotate(-90deg);transform-origin:28px 28px}"
+         ".day-head-ring .day-head-ring-1{stroke:var(--s1)}.day-head-ring .day-head-ring-2{stroke:var(--s2)}.day-head-ring .day-head-ring-3{stroke:var(--s3)}.day-head-ring .day-head-ring-4{stroke:var(--s4)}"
+         ".session-more{display:inline-flex;align-items:center;gap:var(--space-2);margin-top:var(--space-3);color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          // A chevron's nudge is a transform, not a margin: it is optical alignment of
          // a rotated square against a line of capitals, not space between things.
          ".session-more:after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}"
          "details[open]>summary .session-more:after{transform:translateY(1px) rotate(-135deg)}"
-         ".session-detail{margin:0 var(--card-pad);padding:0 0 var(--card-pad);border-top:1px solid var(--line)}"
+         ".session-detail{margin:0;padding:0 0 var(--space-4);border-top:1px solid var(--line)}"
          ".session-detail .eyebrow{margin:var(--space-4) 0 var(--space-2)}"
-         "details.session-card .session-breakdown{margin:0;padding-top:0;border-top:0}"
+         "details.session-card .session-breakdown{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0;padding:0;border:0}details.session-card .breakdown-row{gap:var(--space-3);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--inset)}"
          ".timer-list{margin:0;padding:0;list-style:none}"
          // Four columns, because the four things a row answers are a fixed set:
          // when, what, what KIND of timer, and how long. The name is the only
@@ -2327,13 +2344,13 @@ static const char STYLESHEET[] =
          ".screen-grid:not(.kinds) .screen{grid-row:auto;grid-template-rows:auto auto;grid-template-columns:96px minmax(0,1fr);column-gap:var(--space-4);align-items:center;text-align:left}"
          ".screen-grid:not(.kinds) .screen svg{grid-row:1/3;margin:0}"
          ".screen-grid:not(.kinds) .screen b{align-self:end}}"
-         "@media(min-width:720px){main{padding:var(--space-7) var(--space-5) var(--space-7)}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:var(--space-6);min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:var(--space-6)}.donut-wrap .chart-legend{display:grid;gap:var(--space-3)}.session-list{grid-template-columns:repeat(2,minmax(0,1fr))}.session-card:first-child{grid-column:1/-1}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:var(--space-4) var(--space-5) var(--space-4) var(--space-4);gap:var(--space-4)}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:var(--space-6)}.life-row,.help-tabs,.reminders{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4)}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 var(--space-5) var(--space-6)}}"
+         "@media(min-width:720px){main{padding:var(--space-7) var(--space-5) var(--space-7)}.live-focus main{padding-top:var(--space-5)}.grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-card .rhythm-dial{--dial:112px}.live-panel{--face:240px;gap:var(--space-6);min-height:322px}.donut-wrap{grid-template-columns:270px minmax(0,1fr);gap:var(--space-6)}.donut-wrap .chart-legend{display:grid;gap:var(--space-3)}.rhythm{grid-template-columns:repeat(4,minmax(0,1fr))}.side-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gesture{grid-template-columns:118px minmax(0,1fr);padding:var(--space-4) var(--space-5) var(--space-4) var(--space-4);gap:var(--space-4)}.gesture svg{width:118px}.cube-wrap{grid-template-columns:250px minmax(0,1fr);gap:var(--space-6)}.life-row,.help-tabs,.reminders{grid-template-columns:repeat(2,minmax(0,1fr))}.side-grid .side-5 .preset-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4)}.side-grid .side-5 .preset-row label{margin-top:0}footer{padding:0 var(--space-5) var(--space-6)}}"
          // The side grid stays two across however wide the window. Four cards
          // in three columns left side 4 alone on a row of its own with side 5
          // spanning beneath it, so the four sides read as three plus a stray.
          // Four screens across only once a card is wide enough to hold its
          // caption in three lines; between 720 and 1100 they are two across.
-         "@media(min-width:1100px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.session-list{grid-template-columns:repeat(3,minmax(0,1fr))}}"
+         "@media(min-width:1100px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}"
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
          "@media(min-width:720px) and (max-width:900px){nav a{padding:var(--space-2) var(--space-2);gap:var(--space-1)}}"
@@ -2341,7 +2358,7 @@ static const char STYLESHEET[] =
          // each 137 px: the labels take three lines and "155 / 15 m" puts its
          // unit on a line of its own. One across reads as a list instead.
          "@media(max-width:359px){.metrics{grid-template-columns:1fr}}"
-         "@media(max-width:719px){.live-panel{--face:min(15rem,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-1);padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{min-width:0;flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em;text-align:center;overflow-wrap:anywhere}.nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.session-split{gap:var(--space-2)}.session-split div{padding:var(--space-3) var(--space-2)}.session-split strong{font-size:var(--text-sm)}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:min(5.5rem,28vw)}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start;white-space:normal}.chart-table table{display:table;width:100%}.chart-table tbody{display:table-row-group}.chart-table tfoot{display:table-footer-group}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
+         "@media(max-width:719px){.live-panel{--face:min(15rem,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-1);padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{min-width:0;flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em;text-align:center;overflow-wrap:anywhere}.nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:min(5.5rem,28vw)}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start;white-space:normal}.chart-table table{display:table;width:100%}.chart-table tbody{display:table-row-group}.chart-table tfoot{display:table-footer-group}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
          // Paper (A16). Whatever page is printed loses the bar, the footer and
          // its buttons; the printable week is built to need nothing else. A
          // card holding only a table turns to paper with a rule round it,
@@ -6988,13 +7005,30 @@ void Connectivity::handleHistory() {
   // Each piece appended on its own: the session list is the largest fragment
   // on the page, and a chain of operator+ around it would hold it twice and
   // empty the lot on a failed reallocation.
+  // "View history" led here from the dashboard, so the page owes the reader
+  // the fact that it is also a window rather than the whole file - said
+  // before the list now, so it is read before twenty sessions rather than
+  // after them. The rings are today's targets laid over every day, as the
+  // glass lays them; the history does not record what a target was.
   body += "<h2>Recent sessions</h2>";
-  body += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession);
-  // "View history" led here from the dashboard, so the page owed the
-  // reader the fact that it is also a window rather than the whole file.
-  body += "<p class='muted'>The twenty most recent sessions. Open one to see the "
-          "timers inside it, to exclude or trim one you forgot to stop, or to add a "
+  body += "<p class='muted'>The twenty most recent sessions, newest first, with "
+          "each day's work against your daily targets as they are set now. Open "
+          "a session to exclude or trim a timer you forgot to stop, or to add a "
           "note. Export below for the full record the cube is holding.</p>";
+  {
+    HistoryStore::SessionDays days;
+    days.now = now;
+    for (uint8_t i = 0; i < 4; ++i) {
+      const ActivityConfig& activity = config_->data().activities[i];
+      days.targetMinutes[i] = activity.dailyTargetMinutes;
+      if (dailyTargetCounted(activity.enabled, config_->data().dailyTargetOffMask,
+                             i + 1)) {
+        days.countedMask |= static_cast<uint8_t>(1U << i);
+      }
+    }
+    body += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession,
+                                   &days);
+  }
   // Export, import and delete are each folded away. They are the page's
   // rarest errands and were its longest stretch: four headings and three
   // forms under the sessions, more reading than the record above them. Each
