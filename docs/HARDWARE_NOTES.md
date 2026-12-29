@@ -280,6 +280,44 @@ backlight at zero. That last one is the safe fallback: it gives up the
 panel's sleep current, which has never been measured, and keeps true black.
 `HARDWARE_TEST_PLAN.md` 4.1a is the check.
 
+### Waking from deep sleep
+
+**Second owner report** (29 December 2026, on 1.0.1, after the re-send above
+had shipped): waking a dark cube still showed the blacks as red for a few
+seconds. Which wake it was - from screen off or from deep sleep - was not
+recorded, and on the Balanced preset a cube left an hour goes from one to
+the other.
+
+**What the firmware did on that path.** A tap on a cube in deep sleep is a
+restart, so none of the sequence above applies. `BoardHardware::begin()`
+reset the panel and ran Arduino_GFX's init (SLPOUT, its own 120 ms delay,
+DISPON), filled GRAM with black, and raised the backlight straight to the
+active level. It then stayed lit over that black fill through the touch and
+IMU set-up, the battery seed, the LittleFS mount and checkpoint recovery and
+the radio's start - setup() as a whole - before the app drew its first face.
+On the dark appearance the boot page that follows is ink as well. A few
+seconds of lit black after a wake is what that path produced, whatever the
+panel did with it.
+
+**What it does now.** The boot screen's fade-in closed that window. The
+backlight is no longer raised in `begin()`: the boot page's reveal
+(`revealNextFrame()`) waits for the app's first flush and then brings the
+glass up over `BOOT_REVEAL_MS`, so the panel's black fill is never lit. If no
+frame ever comes, a one-second guard lights the glass anyway rather than
+leave it dark for good. Normal power-up and RESET take the same path.
+
+The serial log times it: `[panel] <ms> init done (touch wake)` (or
+`(power-up)`), `[panel] <ms> first face sent` and
+`[panel] <ms> backlight may rise`. The last is when the panel would allow
+the backlight, not when the reveal raises it; at boot that is the same loop
+pass as the first face. A wake from screen off ends with the same last line.
+
+*This removes the lit black window; whether it removes the tint is for a
+board to say.* If the boot page still comes up tinted, those three lines say
+how long the panel had been out of reset when it was lit, so any hold added
+after them can be set from a measurement rather than a guess.
+`HARDWARE_TEST_PLAN.md` 4.1a covers both wakes.
+
 ## Deep-sleep limitation
 
 Waveshare connects CST816S INT to GPIO5, and GPIO5 is an RTC-capable ESP32-S3

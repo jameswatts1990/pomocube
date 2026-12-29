@@ -65,6 +65,14 @@ bool BoardHardware::begin() {
                               PIN_LCD_MOSI, PIN_LCD_MISO);
   panel_ = new Arduino_GC9A01(bus_, PIN_LCD_RST, 0, true);
   if (!panel_ || !panel_->begin(80000000)) return false;
+  // The init ends a little after its own SLPOUT and 120 ms wait. With the two
+  // lines below it, this times how long the panel had been out of reset when
+  // the glass was lit - the figure a tint on waking would be judged against.
+  Serial.printf("[panel] %lu init done (%s)\n",
+                static_cast<unsigned long>(millis()),
+                esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0
+                    ? "touch wake"
+                    : "power-up");
   panel_->fillScreen(C_BLACK);
 
   // Draw through a back buffer so a repaint reaches the glass as one blit
@@ -707,6 +715,13 @@ void BoardHardware::flushDisplay() {
     reveal_ = Reveal::Dip;
     revealAt_ = millis();
   }
+  // Only the app flushes through here, so this is the moment the panel first
+  // holds a face rather than the init's fill.
+  if (!faceSent_) {
+    faceSent_ = true;
+    Serial.printf("[panel] %lu first face sent\n",
+                  static_cast<unsigned long>(millis()));
+  }
   // Timed from the flush rather than from the request, so the curve starts on
   // a glass that holds the whole frame and none of it is spent on black.
   if (reveal_ == Reveal::AwaitingFrame) {
@@ -772,6 +787,16 @@ bool BoardHardware::updatePanel(uint32_t now) {
     case PanelAction::None:
       break;
   }
+  // Logged on the way up only, once per boot and once per wake from screen
+  // off. At boot the reveal still decides when the glass actually rises; this
+  // is when the panel would allow it. Stamped with millis() rather than the
+  // pass's now, which was taken before the app drew, so the line never reads
+  // earlier than the face it lights.
+  if (step.backlightAllowed && !backlightAllowed_) {
+    Serial.printf("[panel] %lu backlight may rise\n",
+                  static_cast<unsigned long>(millis()));
+  }
+  backlightAllowed_ = step.backlightAllowed;
   return step.backlightAllowed;
 }
 
