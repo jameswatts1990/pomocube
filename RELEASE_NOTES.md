@@ -1,10 +1,49 @@
 # Release notes
 
-## Unreleased
+## 1.2.0
 
-Not yet given a version number. It passes the host tests and the script checks.
-It has not been compiled here or run on a board.
+Marks to earn and keep, daily targets on the glass, a setup that teaches a
+session by running one, and a diagnostic report an owner can send back. It
+passes the host tests and the script checks, and compiles with the pinned
+core. It has not been run on a board: `docs/HARDWARE_TEST_PLAN.md` 1.1b, 1.5,
+3.7, 3.13, 3.14, 4.1a, 4.5e to 4.5g and 4.6a to 4.6e are the steps for it.
 
+Settings move from schema 19 to 20 for the per-side target switch; the
+migration leaves every target on and moves nothing else. History stays on
+record version 5. A cube on 1.2.0 cannot go back to 1.1.0 without first-time
+setup, because 1.1.0 does not know schema 20.
+
+### On the glass
+
+- **Marks** (pull request #45). Hours of tracked work earn crystals, from
+  Halite at 10 hours to Gold at 2,500; completed Pomodoros build a cairn, from
+  three stones at 10 to nine at 2,500. Two Marks views follow the face, a
+  sideways drag steps through all four views, and an upright drag browses the
+  marks. The next one is drawn dimmed with the distance to go, and Pomodoro
+  complete and Saved say *New mark* when a record crosses one. Excluding a
+  timer can take back a mark it alone carried. `/help` draws them.
+- **Daily targets on the glass** (pull request #44). Each side with a target
+  gets its own slot round the standby rim, in its colour, filling as the day's
+  work comes in. **Today** in the menu shows the day's work against the total
+  target and how many targets are met. It takes Restart's place, which moves
+  to the browser.
+- **No timers outside a session** (pull request #42). Turn-to-start is gone:
+  setting the cube on a side from the clock starts nothing, and **Start
+  session** is the only way in. Resting on the base opens the break picker at
+  once, with no count before a length is chosen. The Starting count says *Tap
+  to cancel*, and a tap discards it with nothing written.
+- **Lessons and a summary** (pull request #41). Six hint lines, such as *Lift
+  to cancel*, each retire after two uses; cubes already set up start with
+  them learned. Ending a session shows its tracked work against wall time for
+  15 seconds.
+- **The menu**: End session sits at twelve and Sleep now one clockwise of it.
+- **Sleep now takes two presses.** The menu opens on it when nothing is
+  running, so a stray press after the long press put the cube to sleep. Like
+  **End session** and **Restart**, the first press arms it (*Tap twice to
+  sleep*, then *Tap again to sleep*), and a press that would be refused says
+  why at once. Hold to sleep is unchanged.
+- **The light face** follows the appearance: on paper, in ink, with the
+  activity's colour as a rim.
 - **The boot fade now actually plays.** The 1.4 s fade-in from 1.1.0 timed
   itself from a moment later in the loop pass than the clock it was compared
   against, so it counted as finished on its first pass. The glass came up at
@@ -18,15 +57,45 @@ It has not been compiled here or run on a board.
   zero: the backlight goes out and the panel stays awake. It may cost a little
   standby current, which has not been measured. Not yet run on a board:
   `docs/HARDWARE_TEST_PLAN.md` 4.1a is the check.
-- **Sleep now takes two presses.** The menu opens on it when nothing is
-  running, so a stray press after the long press put the cube to sleep. Like
-  **End session** and **Restart**, the first press arms it (*Tap twice to
-  sleep*, then *Tap again to sleep*), and a press that would be refused says
-  why at once. Hold to sleep is unchanged.
+
+### In the web app
+
+- **Setup teaches a session.** Steps 3 and 4 preview the chosen side on the
+  glass, sped up, and a new step 6 of 7 runs one practice session with nothing
+  recorded. It can be skipped. `/help` opens with a session drawn frame by
+  frame in the owner's own timings, and three of its cards can put the real
+  screen on the glass for ten seconds.
+- **Sides** sets the daily targets with − and + buttons a Pomodoro at a time,
+  a day-target ring that updates as you type, each side's share of the day,
+  and an **On** switch that takes a side out of the day without losing its
+  minutes.
+- **History** has the marks shelf: both ladders in full, earned marks with
+  their dates. **Today** shows the next mark on each ladder.
+- **Device** gains **Restart cube**, which saves a running timer first, and
+  **Sync time now** moves into the Time card. The focus link is a tip card,
+  as on Today.
 - **Setup step 5 and Sides: the calibration buttons are spaced again.**
   **Recalibrate** and **Continue** were touching on the last setup step. On
   Sides, the Capture button and *Start again* each sat in a box inside the
   calibration card.
+
+### Installing and reporting problems
+
+- **The installer walks through every window** (pull request #38), with a
+  drawn figure of each, separate paths for a new cube and an update, what an
+  update keeps, and the dialog's own error messages in troubleshooting.
+- **A diagnostic report** (pull request #46). Device → **Diagnostic report**
+  copies a plain-text report to paste into a GitHub issue: firmware, board,
+  memory, storage, recent starts and their reasons, the last crash and a log
+  kept across restarts. It leaves out network names, addresses, the PIN,
+  passwords and activity names. A new bug-report template asks for it.
+- **A board check.** At start the cube looks for this board's touch and
+  motion chips; if neither answers, the start screen says **Unknown board**.
+- Releases now carry the firmware's `.elf`, so a crash backtrace can be
+  decoded.
+
+### Under the hood
+
 - **The history store keeps about a tenth more.** Segments were sealed once
   they passed 48 KB, so every one ran a few hundred bytes into a thirteenth
   4 KB flash block and occupied it whole. They are now sealed just short of

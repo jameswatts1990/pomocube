@@ -1,7 +1,12 @@
-# Pomocube hardware test plan (firmware 1.1.0)
+# Pomocube hardware test plan (firmware 1.2.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.1.0. 1.1.0 adds 2.7b, glass down to sleep; the deep
+through after flashing 1.2.0. 1.2.0 adds 1.1b, the schema 20 migration, the
+day rim and Today; 3.7, rewritten for no timers outside a session; 3.13, the
+diagnostic report; 3.14, the board check; 4.5e to 4.5g, the marks; and 4.6a
+to 4.6e, the lessons, the session summary, setup's previews and practice, and
+Show on the cube. 1.5 now also covers sealing at the new segment size, and
+4.1a expects a wake from off to log no panel sleep. 1.1.0 added 2.7b, glass down to sleep; the deep
 sleep wakes in 4.1a; 4.3c2, the larger-text rows that moved; 4.5b, the boot
 reveal; 4.5c, the ground dip; and 4.5d, the slide and the menu deal. 1.0.1 added 3.7b, for the finished
 screens' set-down rule; the rest is as 1.0.0 left it. It began as everything the second user-journey
