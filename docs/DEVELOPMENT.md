@@ -107,7 +107,7 @@ back's gestures with `/help`:
 > **Every day** (back)
 >
 > Rest a side on the desk: **1 to 4** your activities; **5, base** a break;
-> **Lift it** pauses the timer; **Glass down** pauses tracking.
+> **Lift it** pauses the timer; **Glass down** pauses, then sleeps.
 >
 > Touch the glass: **Tap** start, pause, resume; **Hold** the menu;
 > **Swipe down** the clock; **Swipe up** end the session; **Swipe across**
