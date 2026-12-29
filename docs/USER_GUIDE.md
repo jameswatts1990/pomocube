@@ -44,9 +44,9 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    rather than accepting an accidentally hidden AP. Invalid saved AP security
    credentials are regenerated at boot.
 2. Open `http://192.168.4.1/` if the captive page does not appear.
-3. Open the browser wizard and enter the six-digit PIN. It runs as six steps:
+3. Open the browser wizard and enter the six-digit PIN. It runs as seven steps:
    a welcome; the network, time zone and clock; the cube's habits; the four
-   work sides; orientation calibration; and the finish. Choose normal
+   work sides; orientation calibration; a practice session; and the finish. Choose normal
    Wi-Fi from the detected networks (or use the hidden-network fallback), and
    check the time zone - preselected from the browser's own zone, by name or
    failing that by its January and July offsets, and said so under the field.
@@ -113,10 +113,24 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    same numeral, warns when the wrong kind of face is down, and turns green
    once the cube is still enough to read. Captures are still committed only in
    the browser.
-5. Finish setup in the browser. The cube leaves its waiting screen
+5. **Try a session.** With the cube in your hand, the page walks through one
+   real session: turn side 1 down, hold still while it starts, pick it up and
+   set it back, turn to another side, end that timer by hand, rest the cube on
+   its base, and swipe up to end the session. The line at the top says what to
+   do next and the session strip below marks where you are; both move on only
+   when the cube has seen the step. The glass is the real thing, with
+   *Practice* where it would say *Pomodoro* or *Open timer*, and the session
+   ends on its summary card. **Nothing is saved.** A Pomodoro takes its whole
+   length to finish, so **Show a Pomodoro finishing** puts that screen on the
+   glass for ten seconds whenever it is showing the clock. **Skip, I'll learn
+   as I go** leaves at any point; so does Back or Continue. If the page stops
+   asking for a minute (the phone locked, or dropped off the setup network) the
+   practice is dropped and the glass goes back to the PIN page; reopening the
+   step starts it again.
+6. Finish setup in the browser. The cube leaves its waiting screen
    automatically; there is no separate calibration or Finish action on the
    device.
-6. After setup, the captive AP stops and the cube uses station-only mode. The
+7. After setup, the captive AP stops and the cube uses station-only mode. The
    *Setup saved* page names the cube's `http://pomocube.local/` address,
    the IP the router gave it when the password was tried (usually the one it
    gets again), and the PIN, and warns that the browser will ask for the PIN

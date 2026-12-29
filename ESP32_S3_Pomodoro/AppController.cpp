@@ -403,6 +403,7 @@ const char* AppController::stateName() const {
     case DeviceState::TimerGlance: return "timer glance";
     case DeviceState::EndSessionConfirmation: return "end-session confirmation";
     case DeviceState::SessionSummary: return "session summary";
+    case DeviceState::ScreenPreview: return "screen preview";
     case DeviceState::LifeSupportReminder: return "life-support reminder";
     case DeviceState::IdleGuardPrompt: return "idle guard";
     case DeviceState::DeviceMenu: return "device menu";
@@ -461,13 +462,15 @@ void AppController::enterState(DeviceState state) {
         state_ == DeviceState::ClockStandby ||
         state_ == DeviceState::DimStandby ||
         state_ == DeviceState::SessionSummary ||
+        state_ == DeviceState::ScreenPreview ||
         (state_ == DeviceState::ScreenOff &&
          screenOffReturnState_ == DeviceState::ClockStandby) ||
         (state_ == DeviceState::LifeSupportReminder &&
          lifeSupportReturnState_ == DeviceState::ClockStandby);
     const bool toStandby = state == DeviceState::ClockStandby ||
                            state == DeviceState::DimStandby ||
-                           state == DeviceState::SessionSummary;
+                           state == DeviceState::SessionSummary ||
+                           state == DeviceState::ScreenPreview;
     if (toStandby && !wasStandby) standbyRestSide_ = 0;
   }
   // A finished screen left in the hand is owed until one of these: a timer that
@@ -484,11 +487,39 @@ void AppController::enterState(DeviceState state) {
     case DeviceState::TimerEnded:
     case DeviceState::ClockStandby:
     case DeviceState::SessionSummary:
+    case DeviceState::ScreenPreview:
       owedPrompt_ = OwedPrompt::None;
       owedSide_ = 0;
       break;
     default:
       break;
+  }
+  // Setup's practice reads its progress off the screens the session reaches,
+  // here where every one of them is entered, rather than at each route in.
+  if (practice_) {
+    switch (state) {
+      case DeviceState::ProvisionalActivity:
+        notePractice(PracticeEvent::Provisional);
+        break;
+      case DeviceState::MovingPaused:
+        if (session_.valid && session_.established) notePractice(PracticeEvent::Lifted);
+        break;
+      case DeviceState::TimerEnded:
+      case DeviceState::PomodoroComplete:
+        notePractice(PracticeEvent::Finished);
+        break;
+      case DeviceState::BreakDurationSelection:
+        notePractice(PracticeEvent::BreakSide);
+        break;
+      case DeviceState::EndSessionConfirmation:
+        notePractice(PracticeEvent::EndAsked);
+        break;
+      case DeviceState::SessionSummary:
+        notePractice(PracticeEvent::Summary);
+        break;
+      default:
+        break;
+    }
   }
   state_ = state;
   lastStateChangeAt_ = lastLoopAt_;
@@ -959,7 +990,12 @@ void AppController::keepOvertime(uint32_t now) {
   record.pomodoro = false;
   // The owner pressed Keep: their choice, not a timer that was cut short (D4).
   record.outcome = TimerOutcome::Kept;
-  if (!history_->append(record)) Serial.println("[history] failed to append overtime");
+  // Practice writes nothing; the summary card adds it up from RAM instead.
+  if (practice_) {
+    practiceWorkSeconds_ += seconds;
+  } else if (!history_->append(record)) {
+    Serial.println("[history] failed to append overtime");
+  }
   overtimeSince_ = now - carriedMs;
   overtimeStartTimestamp_ = record.endTimestamp;
   // A press is someone at the desk, so the session's inactivity clock starts
@@ -997,7 +1033,11 @@ void AppController::finishSession(TimerOutcome outcome) {
   record.extension = session_.extension;
   record.outcome = outcome;
   record.unconfirmed = unconfirmed;
-  if (!history_->append(record)) Serial.println("[history] failed to append timer");
+  if (practice_) {
+    if (record.kind == SessionKind::Work) practiceWorkSeconds_ += record.durationSeconds;
+  } else if (!history_->append(record)) {
+    Serial.println("[history] failed to append timer");
+  }
   session_ = RuntimeSession{};
   // The record is on flash, so the checkpoint may no longer carry the timer: a
   // reset in the next minute would otherwise write it a second time. A failed
@@ -1028,6 +1068,7 @@ void AppController::beginFocusSession(uint32_t now) {
   sessionFromTurn_ = false;
   sessionEstablishedAny_ = false;
   gentleUsed_ = false;
+  practiceWorkSeconds_ = 0;
   // The reminders belong to the session, so they start with it: an interval is
   // "this much work since you sat down", not since the cube was last powered on.
   resetLifeSupport(now);
@@ -1048,10 +1089,14 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   record.endTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
   record.durationSeconds = (now - focusSessionStartedAt_) / 1000UL;
   record.automatic = automatic;
-  if (!history_->appendFocusSession(record)) {
-    Serial.println("[history] failed to append focus session");
+  if (practice_) {
+    // Nothing to write and no checkpoint was ever taken (writeCheckpoint()).
+  } else {
+    if (!history_->appendFocusSession(record)) {
+      Serial.println("[history] failed to append focus session");
+    }
+    history_->clearCheckpoint();
   }
-  history_->clearCheckpoint();
   checkpointHeld_ = false;
   checkpointStale_ = false;
   Serial.printf("[session] %s id=%lu duration=%lu sec\n",
@@ -1074,7 +1119,9 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   if (sessionSummaryShown(automatic)) {
     // Read after the closing timer has been appended above, so the figure
     // includes it; one pass of the store, on the press that ended the session.
-    summaryWorkSeconds_ = history_->workSecondsForSession(record.id);
+    // Practice wrote nothing for the store to find, so it kept its own sum.
+    summaryWorkSeconds_ = practice_ ? practiceWorkSeconds_
+                                    : history_->workSecondsForSession(record.id);
     summaryWallSeconds_ = record.durationSeconds;
     summaryShownAt_ = now;
     changeState(DeviceState::SessionSummary);
@@ -1087,6 +1134,13 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
 // included: it has not earned a place in history, and recovery may not grant it
 // one that a cube left alone would have refused.
 void AppController::writeCheckpoint(uint32_t now) {
+  // A practice session is not recovered after a restart: setup starts again
+  // at its PIN page, and a practice timer reappearing as a real one would be
+  // the one way practice could reach history.
+  if (practice_) {
+    lastCheckpointAt_ = now;
+    return;
+  }
   TimerCheckpoint checkpoint{};
   checkpoint.magic = TIMER_CHECKPOINT_MAGIC;
   checkpoint.focusSessionId = focusSessionId_;
@@ -1225,7 +1279,8 @@ bool AppController::sessionStartAllowedNow() const {
 // timer; lifting the cube before it establishes closes the session it opened
 // without a record (T2, see closeEmptyTurnSession()).
 void AppController::updateTurnToStart(uint32_t now) {
-  if (!config_->data().turnStartsSession || !config_->isSetupComplete()) return;
+  if (!config_->data().turnStartsSession) return;
+  if (!config_->isSetupComplete() && !practice_) return;
   if (!orientation_.sensorAvailable || !orientation_.stable) return;
   // A cube travelling lands on whichever face the bag leaves it on, and that is
   // not a turn. The baseline is unset for the journey, so the face the cube
@@ -1689,6 +1744,7 @@ void AppController::updateOrientation(uint32_t now) {
     const bool standby = state_ == DeviceState::ClockStandby ||
                          state_ == DeviceState::DimStandby ||
                          state_ == DeviceState::SessionSummary ||
+                         state_ == DeviceState::ScreenPreview ||
                          (state_ == DeviceState::ScreenOff &&
                           screenOffReturnState_ == DeviceState::ClockStandby) ||
                          (state_ == DeviceState::LifeSupportReminder &&
@@ -1794,6 +1850,7 @@ void AppController::updateOrientation(uint32_t now) {
         }
       } else {
         config_->noteLesson(Lesson::SetBack);
+        notePractice(PracticeEvent::SetBack);
         resumeSession();
       }
     } else if (landsOnOwedPrompt(owedPrompt_, owedSide_, orientation_.side)) {
@@ -1893,6 +1950,119 @@ void AppController::updateOrientation(uint32_t now) {
   wasMoving_ = effectivelyMoving;
 }
 
+// Setup's practice step. The page's poll is what keeps it: the glass leaves
+// BootSetup for the clock when the step opens, runs the ordinary states while
+// the owner tries a session, and goes back to the PIN page if the page stops
+// asking. Entered only from BootSetup, so never over calibration, and never
+// once setup is finished (practiceLive() is false then).
+void AppController::updatePractice(uint32_t now) {
+  const bool live = connectivity_->practiceLive(now);
+  // Taken whatever happens, so a request cannot wait for a later practice.
+  const PreviewScreen asked = connectivity_->takePreviewRequest();
+  if (!practice_) {
+    if (!live || state_ != DeviceState::BootSetup) return;
+    Serial.println("[practice] started");
+    practice_ = true;
+    practiceStage_ = 0;
+    practiceFirstSide_ = 0;
+    practiceWorkSeconds_ = 0;
+    // A setup preview from steps 3 and 4 would otherwise draw over the clock
+    // practice starts on, for whatever is left of its thirty seconds.
+    connectivity_->clearSetupPreview();
+    wakeScreen(now);
+    lastInteractionAt_ = now;
+    changeState(DeviceState::ClockStandby);
+    return;
+  }
+  if (!live) {
+    abandonPractice(now);
+    return;
+  }
+  if (asked != PreviewScreen::None) showPreview(asked, now);
+}
+
+// Practice over: by the page leaving its step, finishing setup, or the poll
+// lapsing. Whatever was open is dropped as closeEmptyTurnSession() drops an
+// empty session - nothing was written, so there is nothing to close - and the
+// glass goes back to where setup left it, or to the clock if setup is done.
+void AppController::abandonPractice(uint32_t now) {
+  Serial.println("[practice] ended");
+  // First, so the screens entered below are not counted as practice.
+  practice_ = false;
+  discardProvisional();
+  focusSessionActive_ = false;
+  focusSessionIdle_ = false;
+  focusSessionId_ = 0;
+  pomodorosSinceLong_ = 0;
+  pausedHadSession_ = false;
+  decisionRequired_ = false;
+  sessionFromTurn_ = false;
+  owedPrompt_ = OwedPrompt::None;
+  owedSide_ = 0;
+  offerSide_ = 0;
+  practiceStage_ = 0;
+  practiceFirstSide_ = 0;
+  practiceWorkSeconds_ = 0;
+  previewScreen_ = PreviewScreen::None;
+  resetLifeSupport(now);
+  wakeScreen(now);
+  lastInteractionAt_ = now;
+  changeState(config_->isSetupComplete() ? DeviceState::ClockStandby
+                                         : DeviceState::BootSetup);
+}
+
+void AppController::notePractice(PracticeEvent event) {
+  if (!practice_) return;
+  const uint8_t next = practiceStageAfter(practiceStage_, event);
+  if (next == practiceStage_) return;
+  practiceStage_ = next;
+  Serial.printf("[practice] stage %u\n", static_cast<unsigned>(practiceStage_));
+}
+
+// A screen the owner asked to see rather than reached. Only over the clock
+// with nothing open: a preview never stands in front of a timer, so there is
+// no count for it to hide and nothing for it to hand back but the clock. The
+// render functions draw from the members a real finish sets, which nothing
+// reads while no session is open, so they are set here to side 1's.
+void AppController::showPreview(PreviewScreen screen, uint32_t now) {
+  const bool idle =
+      !focusSessionActive_ && !session_.valid &&
+      (state_ == DeviceState::ClockStandby ||
+       state_ == DeviceState::DimStandby ||
+       state_ == DeviceState::SessionSummary ||
+       state_ == DeviceState::ScreenPreview ||
+       (state_ == DeviceState::ScreenOff &&
+        screenOffReturnState_ == DeviceState::ClockStandby));
+  if (!idle) return;
+  switch (screen) {
+    case PreviewScreen::Finish:
+      completionColour_ = config_->data().activities[0].colour;
+      completionGentle_ = false;
+      // The bell has only just gone, so the face offers +5 and not Keep.
+      overtimeSince_ = now;
+      break;
+    case PreviewScreen::None:
+      return;
+  }
+  previewScreen_ = screen;
+  previewShownAt_ = now;
+  wakeScreen(now);
+  lastInteractionAt_ = now;
+  enterState(DeviceState::ScreenPreview);
+  redraw_ = true;
+}
+
+void AppController::renderPreviewScreen(uint32_t now) {
+  switch (previewScreen_) {
+    case PreviewScreen::Finish:
+      renderCompletion(now);
+      break;
+    case PreviewScreen::None:
+      renderClock(false);
+      break;
+  }
+}
+
 // The browser drives which side is being taught; the glass says the same thing
 // back and confirms when the cube is still enough to be read. Nothing here
 // captures anything: the button in the browser stays the only way to commit a
@@ -1984,6 +2154,16 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
       // something: one use each of the two lessons that teach exactly that.
       config_->noteLesson(Lesson::LiftToCancel);
       if (session_.kind == SessionKind::Work) config_->noteLesson(Lesson::TurnToStart);
+      if (practice_) {
+        notePractice(PracticeEvent::Established);
+        // The second side to establish is the switch the strip's fifth frame
+        // draws; the first is remembered so a lift and set-back is not one.
+        if (practiceFirstSide_ == 0) {
+          practiceFirstSide_ = session_.side;
+        } else if (session_.side != practiceFirstSide_) {
+          notePractice(PracticeEvent::Switched);
+        }
+      }
       changeState(activeStateForSession());
     }
   }
@@ -2341,6 +2521,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     if (menuReturnState_ == DeviceState::IdleGuardPrompt) {
       menuReturnState_ = idleGuardReturnState_;
     }
+    // A preview is not a screen to come back to.
+    if (menuReturnState_ == DeviceState::ScreenPreview) {
+      menuReturnState_ = DeviceState::ClockStandby;
+    }
     menuItem_ = menuOpeningEntry(focusSessionActive_);
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
@@ -2436,6 +2620,11 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         ++onboardingPage_;
       }
       redraw_ = true;
+      break;
+    case DeviceState::ScreenPreview:
+      // A picture, not the screen it shows: its pills are drawn but answer
+      // nothing, and a tap anywhere puts the clock back.
+      changeState(DeviceState::ClockStandby);
       break;
     case DeviceState::SessionSummary:
       // A card with nothing to press: a tap anywhere is "seen it", and hands
@@ -2881,6 +3070,7 @@ ScreenContext AppController::screenContext() const {
     case DeviceState::ClockStandby:
     case DeviceState::DimStandby:
     case DeviceState::SessionSummary:
+    case DeviceState::ScreenPreview:
     // The start question goes dark with the clock it was asked from, and a
     // wake brings back the clock: an unanswered question is a declined one.
     case DeviceState::StartSessionConfirmation:
@@ -2925,7 +3115,8 @@ void AppController::enterScreenOff() {
                          : state_;
   if (back == DeviceState::DimStandby ||
       back == DeviceState::StartSessionConfirmation ||
-      back == DeviceState::SessionSummary) {
+      back == DeviceState::SessionSummary ||
+      back == DeviceState::ScreenPreview) {
     back = DeviceState::ClockStandby;
   }
   screenOffReturnState_ = back;
@@ -4633,7 +4824,10 @@ void AppController::renderTimer(uint32_t now) {
   if (batteryLowNow() && session_.established) {
     centredEyebrow("Battery low", 136, T_CORAL, T_SAFE_R_RING);
   } else {
+    // Setup's practice says so where the kind would go, so a rehearsal that
+    // writes nothing is never mistaken for a timer that is being kept.
     centredEyebrow(!session_.established ? "Starting" :
+                       practice_ ? "Practice" :
                        (session_.kind == SessionKind::Break ? "Break" :
                        (session_.pomodoro ? "Pomodoro" : "Open timer")),
                    136, T_MUTED_ON_INK, T_SAFE_R_RING);
@@ -5629,6 +5823,7 @@ void AppController::render(uint32_t now) {
     case DeviceState::StartSessionConfirmation: renderConfirmation(); break;
     case DeviceState::EndSessionConfirmation: renderEndConfirmation(); break;
     case DeviceState::SessionSummary: renderSessionSummary(); break;
+    case DeviceState::ScreenPreview: renderPreviewScreen(now); break;
     case DeviceState::ProvisionalActivity:
     case DeviceState::ActivePomodoro:
     case DeviceState::ActiveOpenEndedTimer:
@@ -5690,6 +5885,10 @@ void AppController::loop(uint32_t now) {
       elapsedMs(now, summaryShownAt_, SESSION_SUMMARY_MS)) {
     changeState(DeviceState::ClockStandby);
   }
+  if (state_ == DeviceState::ScreenPreview &&
+      elapsedMs(now, previewShownAt_, SCREEN_PREVIEW_MS)) {
+    changeState(DeviceState::ClockStandby);
+  }
   // Outside a session the same clocks run on the loop's own time, on the
   // standby clock in working hours, when the owner asked for it (A63).
   // updateSession() never advances them then: there is no work timer.
@@ -5709,6 +5908,9 @@ void AppController::loop(uint32_t now) {
   updateBatteryGuard(now);
   updateCheckpoint(now);
   updateCalibrationLink(now);
+  // After the calibration link, which hands the glass back to BootSetup when
+  // step 5's poll lapses: practice waits for that before taking it.
+  updatePractice(now);
   // Unbuffered, a panel that has just left Sleep In needs the face drawn to it
   // again; buffered, BoardHardware re-sends the back buffer itself. See
   // panelSleepStep() in CoreLogic.h.
@@ -5844,6 +6046,7 @@ void AppController::loop(uint32_t now) {
       const ActivityConfig* offered = activityForSide(offer);
       if (offered) live.offer = offered->name;
     }
+    live.practiceStage = practice_ ? static_cast<int8_t>(practiceStage_) : -1;
     connectivity_->setLiveTimer(live);
   }
   const bool animated = state_ == DeviceState::ProvisionalActivity ||

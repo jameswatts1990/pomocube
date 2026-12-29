@@ -1773,7 +1773,7 @@ static const char STYLESHEET[] =
          "form>button,form>.button{margin-top:var(--space-2)}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:var(--space-3) var(--space-3);border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
          // Setup's head, on the scale. The back link is a fixed 24 px row, and
          // step 1 - which has none - pads its title down by the row and its gap,
-         // so all six steps start their title on the same line and the page does
+         // so all seven steps start their title on the same line and the page does
          // not jump when Back appears. Padding rather than margin: a margin would
          // collapse into the bar's and leave step 1 short by that much.
          ".setup-progress{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-4)}.setup-progress span{height:5px;flex:1;border-radius:var(--radius-pill);background:var(--step-track)}.setup-progress .done{background:var(--ink)}"
@@ -2067,6 +2067,10 @@ static const char STYLESHEET[] =
          ".strip .done i{background:var(--ink);color:var(--paper)}.strip .done{opacity:.7}"
          "@media(min-width:720px){.strip{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}}"
          "@media(prefers-reduced-motion:reduce){.strip li{transition:none}}"
+         // Setup's practice: the next thing to do, above the strip it walks.
+         ".practice-now{margin:var(--space-4) 0 0;padding:var(--space-3) var(--space-4);border-left:6px solid var(--lime);border-radius:12px;background:var(--surface);font-size:var(--text-lg)}"
+         ".practice-now p{margin:0}"
+         ".practice-extra{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-4) 0 0}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
          ".kinds-intro{margin:0}.screen-grid.kinds{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);max-width:480px;margin:var(--space-3) 0 var(--space-5)}.kinds .screen{padding:var(--space-3) var(--space-3) var(--space-4)}"
@@ -3142,7 +3146,10 @@ void Connectivity::handleSetup() {
     return;
   }
 
-  const uint8_t step = boundedArg(server_, "step", 1, 1, 6);
+  const uint8_t step = boundedArg(server_, "step", 1, 1, SETUP_STEPS);
+  // Practice belongs to its own step: Back, Skip and Continue all end it at
+  // once rather than leaving the glass in practice for PRACTICE_KEEPALIVE_MS.
+  if (step != SETUP_PRACTICE_STEP) practiceAsked_ = false;
   // The checking and result screens replace the form, and a channel-hopping
   // scan while the radio is mid-association would only slow the verdict down.
   const bool checkingCredentials =
@@ -3150,9 +3157,12 @@ void Connectivity::handleSetup() {
       (trial_ == WifiTrial::Running || trial_ == WifiTrial::Passed);
   const bool shouldStartWifiScan = step == 2 && !checkingCredentials;
   const DeviceConfig& c = config_->data();
-  String body = "<main class='setup'><p class='eyebrow'>First-time setup &nbsp;·&nbsp; Step " +
-                String(step) + " of 6</p><div class='setup-progress' aria-label='Setup progress'>";
-  for (uint8_t marker = 1; marker <= 6; ++marker) {
+  String body = "<main class='setup'><p class='eyebrow'>First-time setup &nbsp;·&nbsp; Step ";
+  body += String(step);
+  body += " of ";
+  body += String(SETUP_STEPS);
+  body += "</p><div class='setup-progress' aria-label='Setup progress'>";
+  for (uint8_t marker = 1; marker <= SETUP_STEPS; ++marker) {
     body += marker <= step ? "<span class='done'></span>" : "<span></span>";
   }
   body += "</div>";
@@ -3408,6 +3418,8 @@ void Connectivity::handleSetup() {
     } else {
       body += "<p class='muted'>Continue appears after all five.</p>";
     }
+  } else if (step == SETUP_PRACTICE_STEP) {
+    body += practiceStep();
   } else {
     body += "<div class='page-intro'><h1>All set.</h1><p class='lede'>Note these down. You&rsquo;ll need them to sign in, or if the cube loses Wi-Fi.</p></div>"
             "<div class='grid setup-keep'><article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>"
@@ -3828,6 +3840,9 @@ void Connectivity::handleSetupPreferences() {
 
 void Connectivity::handleSetupComplete() {
   if (!authenticated()) return requireLogin();
+  // Practice ends here whatever the page did, so nothing practised is still
+  // on the glass when the cube starts recording.
+  practiceAsked_ = false;
   if (!config_->markSetupComplete()) {
     sendPage(409, "Setup", setupFailurePage(
                           "Five sides still need capturing.",
@@ -7497,6 +7512,93 @@ String Connectivity::sessionStrip(int8_t current) const {
   return out;
 }
 
+// Setup's sixth step: one real session on the cube, recorded nowhere. The
+// strip is the map, and the line above it says what to do next; both follow
+// the stage the cube reports, so the page moves on when the glass did and
+// never because a button was pressed. Every instruction is in the page from
+// the start, as text, and the script only chooses which one shows: the names
+// in them are the owner's, escaped once here, and never become script.
+String Connectivity::practiceStep() const {
+  const DeviceConfig& c = config_->data();
+  const String name = htmlEscape(String(c.activities[0].name));
+  const bool asks = c.switchWaitSeconds == SWITCH_WAIT_NEVER;
+  const String settle = String(c.provisionalSeconds);
+  const String resume = String(c.resumeWindowSeconds / 60);
+
+  String out;
+  out.reserve(12288);
+  out += "<div class='page-intro'><h1>Try a session.</h1><p class='lede'>"
+         "One real session, start to finish, with nothing saved. This page "
+         "moves on each time the cube sees you do the step.</p></div>"
+         "<p><a href='/setup?step=7'>Skip, I&rsquo;ll learn as I go</a></p>"
+         "<div class='practice-now' aria-live='polite'>";
+  // One line a stage, the frame the cube says the owner has reached.
+  const uint8_t STAGES = PRACTICE_DONE + 1;
+  String say[STAGES];
+  say[0] = c.turnStartsSession ? "Turn the cube so side 1, <b>" : "Press <b>Start session</b> on the glass, then turn side 1, <b>";
+  say[0] += name;
+  say[0] += "</b>, face down on the desk.";
+  say[1] = "Leave it still. It starts after ";
+  say[1] += settle;
+  say[1] += " s; lift it before then and nothing is kept.";
+  say[2] = "It is counting. Now pick the cube up.";
+  say[3] = "Paused while it is in your hand. Set it back on the same side within ";
+  say[3] += resume;
+  say[3] += " min.";
+  say[4] = asks ? "Now turn it onto another numbered side, and press <b>Start</b>."
+                : "Now turn it onto another numbered side, and wait for it to take over.";
+  say[5] = "End this timer by hand: tap the glass, then press <b>End</b>. "
+           "A Pomodoro ends by itself when its time is up.";
+  say[6] = "Rest the cube on its base, side 5. That is a break.";
+  say[7] = "Swipe up from the bottom edge of the glass.";
+  say[8] = "Press <b>End</b>. The cube adds the session up.";
+  say[9] = "<b>That was practice. Nothing was saved.</b> From now on, every session is.";
+  for (uint8_t i = 0; i < STAGES; ++i) {
+    out += "<p data-say='";
+    out += String(i);
+    out += "'";
+    if (i != 0) out += " hidden";
+    out += ">";
+    out += say[i];
+    out += "</p>";
+  }
+  out += "</div>";
+  out += sessionStrip(0);
+  // The one finish practice cannot reach: a Pomodoro takes its whole length.
+  out += "<p class='practice-extra'><button type='button' class='secondary' "
+         "id='practice-finish'>Show a Pomodoro finishing</button> "
+         "<span class='muted'>On the glass for ten seconds, whenever it is "
+         "showing the clock.</span></p>"
+         "<p class='actions'><a class='button' id='practice-next' "
+         "href='/setup?step=7'>Continue &rarr;</a></p>";
+  // A failed poll changes nothing on the page; the device keeps the stage
+  // for PRACTICE_KEEPALIVE_MS, so a phone that dropped off the setup network
+  // and comes back carries on from where it was.
+  out += "<script>(function(){"
+         "var items=document.querySelectorAll('.strip li');"
+         "var lines=document.querySelectorAll('[data-say]');"
+         "function show(stage){"
+         "for(var i=0;i<items.length;i++){var li=items[i];"
+         "li.classList.toggle('done',i<stage);li.classList.toggle('now',i===stage);"
+         "if(i===stage){li.setAttribute('aria-current','step');}else{li.removeAttribute('aria-current');}}"
+         "for(var j=0;j<lines.length;j++){lines[j].hidden=Number(lines[j].dataset.say)!==stage;}}"
+         "var last=0;"
+         "function ask(extra){var x=new XMLHttpRequest();"
+         "x.open('POST','/setup/practice');"
+         "x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
+         "x.onload=function(){if(x.status!==200)return;"
+         "try{var s=JSON.parse(x.responseText).stage;}catch(e){return;}"
+         "if(typeof s==='number'&&s>=0&&s!==last){last=s;show(s);"
+         "var now=document.querySelector('.strip .now');"
+         "if(now&&now.scrollIntoView)now.scrollIntoView({block:'nearest',inline:'nearest'});}};"
+         "x.send(extra||'');}"
+         "ask();setInterval(function(){ask();},1500);"
+         "var b=document.getElementById('practice-finish');"
+         "if(b)b.addEventListener('click',function(){ask('show=finish');});"
+         "})();</script>";
+  return out;
+}
+
 String Connectivity::setupWelcome() const {
   const DeviceConfig& c = config_->data();
   // helpCube()'s walls, in the same pose and numbering, so the first figure
@@ -9156,6 +9258,40 @@ SetupPreview Connectivity::setupPreview(uint32_t now) const {
   return preview_;
 }
 
+bool Connectivity::practiceLive(uint32_t now) const {
+  return practiceAsked_ && !config_->isSetupComplete() &&
+         !elapsedMs(now, practiceSeenAt_, PRACTICE_KEEPALIVE_MS);
+}
+
+// Setup's practice step polls this every second and a half: the poll is what
+// keeps the glass in practice, and the answer is the strip frame the cube has
+// seen the owner reach, so the page moves on only when the cube did. A POST,
+// because it changes what the glass shows. Refused once setup is finished, and
+// before the sides are known: a practice on an unmapped cube would teach the
+// wrong faces.
+void Connectivity::handleSetupPractice() {
+  if (!authenticated()) return requireLogin();
+  if (config_->isSetupComplete()) {
+    server_.send(409, "text/plain", "setup is finished");
+    return;
+  }
+  if (!calibrationComplete(config_->calibrationMask())) {
+    server_.send(409, "text/plain", "the sides are not captured yet");
+    return;
+  }
+  practiceAsked_ = true;
+  practiceSeenAt_ = loopNow_;
+  // The finish cannot be reached in a practice - a Pomodoro takes its whole
+  // length - so the page can ask to see it instead. AppController shows it
+  // only over the clock, never over a timer the owner is running.
+  if (server_.arg("show") == "finish") previewRequest_ = PreviewScreen::Finish;
+  String out = "{\"stage\":";
+  out += String(live_.practiceStage);
+  out += "}";
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.send(200, "application/json", out);
+}
+
 CalibrationPrompt Connectivity::calibrationPrompt(uint32_t now) const {
   CalibrationPrompt prompt;
   if (calibrationSide_ != 0 &&
@@ -9990,6 +10126,7 @@ void Connectivity::configureRoutes() {
   server_.on("/setup/preferences", HTTP_POST, [this]() { handleSetupPreferences(); });
   server_.on("/setup/complete", HTTP_POST, [this]() { handleSetupComplete(); });
   server_.on("/setup/preview", HTTP_POST, [this]() { handleSetupPreview(); });
+  server_.on("/setup/practice", HTTP_POST, [this]() { handleSetupPractice(); });
   server_.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server_.on("/config", HTTP_GET, [this]() { handleConfig(); });
   server_.on("/save", HTTP_POST, [this]() { handleSaveConfig(); });

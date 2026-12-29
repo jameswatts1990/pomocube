@@ -65,6 +65,12 @@ enum class DeviceState : uint8_t {
   // turn, then the clock. It is standby in all but its face - no session is
   // open, and a turn from here starts one exactly as from the clock.
   SessionSummary,
+  // A screen shown on request rather than reached: during setup's practice,
+  // the finish a Pomodoro takes twenty-five minutes to reach. Only ever over
+  // the clock, with no session open, for SCREEN_PREVIEW_MS or until a tap or a
+  // turn; like the summary it is standby in all but its face. Which screen is
+  // previewScreen_ in AppController.
+  ScreenPreview,
   // A life-support reminder: the fourth face that stands in front of a running
   // timer, and the only one the cube raises and retires by itself. It holds the
   // glass for one pulse and hands it back, so it resolves through
@@ -97,6 +103,14 @@ enum class DeviceState : uint8_t {
 };
 
 enum class SessionKind : uint8_t { Work, Break };
+
+// What DeviceState::ScreenPreview draws. Each is the real render function,
+// fed side 1's name and colour and the figures the help page uses.
+enum class PreviewScreen : uint8_t {
+  None,
+  // Pomodoro complete for a counting-down side 1, Saved for a counting-up one.
+  Finish,
+};
 
 // Why a calibration capture was refused, so both the screen and the web page
 // can say which part of the side numbering was contradicted.

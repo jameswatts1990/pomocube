@@ -1093,7 +1093,13 @@ that carries the password, rather than by moving off it. Later in setup the
 glass answers the browser in the other direction: a timing chosen on step 3,
 or a side being named on step 4, runs on the glass as it is chosen, labelled
 *Preview*, so the owner judges a side by the object it will be on rather
-than by a drawing of it.
+than by a drawing of it. Step 6, the practice, hands the glass over entirely:
+the cube runs a real session and the page follows it, the strip's current
+frame outlined in lime and the next instruction in one line above it. The
+glass changes one word for it - the eyebrow under the figure reads *Practice*
+where it would name the kind - because a rehearsal that writes nothing must
+never pass for a timer that is being kept, and one muted word is enough to say
+so without redrawing a face the owner is meant to learn as it really is.
 
 A correction to the history is answered the same way. Exclude, Trim end,
 Restore and a saved note each return to the history page with a sentence that

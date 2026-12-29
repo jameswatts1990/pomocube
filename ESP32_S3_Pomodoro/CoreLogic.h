@@ -7044,3 +7044,45 @@ constexpr float setupPreviewFill(uint32_t ranMs) {
              : static_cast<float>(ranMs % SETUP_PREVIEW_CYCLE_MS) /
                    static_cast<float>(SETUP_PREVIEW_FILL_MS);
 }
+
+// ---------------------------------------------------------------------------
+// The setup practice
+// ---------------------------------------------------------------------------
+// Setup's sixth step runs one real session with nothing recorded. The browser
+// draws the session strip (SESSION_STRIP_STAGES frames) and highlights the
+// frame the owner has reached; the cube moves that marker on from what really
+// happened on the glass, so the page never claims a step the cube did not see.
+//
+// Each event is the frame it completes. The marker only goes forward, and an
+// event further along carries it past anything skipped: resting the cube on
+// its base before the finish has been shown still reaches "Rest on the base".
+enum class PracticeEvent : uint8_t {
+  Provisional = 0,  // a side turned down: "Starting in 3"
+  Established = 1,  // the settle passed and the timer counts
+  Lifted = 2,       // a counting timer picked up
+  SetBack = 3,      // ... and set back on the same side
+  Switched = 4,     // a timer established on a second side
+  Finished = 5,     // a finish seen: a timer ended, or the preview shown
+  BreakSide = 6,    // the break selector
+  EndAsked = 7,     // "End this session?"
+  Summary = 8,      // the session added up
+};
+
+// The marker after the last frame: practice is over.
+constexpr uint8_t PRACTICE_DONE = 9;
+
+constexpr uint8_t practiceStageAfter(uint8_t stage, PracticeEvent event) {
+  return static_cast<uint8_t>(event) + 1 > stage
+             ? static_cast<uint8_t>(static_cast<uint8_t>(event) + 1)
+             : stage;
+}
+
+// The step's page keeps practice alive by asking for the stage every second
+// and a half. A minute without a request ends it: long enough for a phone
+// that locked its screen while both hands were on the cube, short enough that
+// a closed tab does not leave the glass in practice for the rest of setup.
+constexpr uint32_t PRACTICE_KEEPALIVE_MS = 60000;
+
+// How long a screen shown on request - the finish, during practice - holds
+// the glass before handing it back.
+constexpr uint32_t SCREEN_PREVIEW_MS = 10000;

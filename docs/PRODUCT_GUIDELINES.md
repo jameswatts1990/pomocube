@@ -97,6 +97,7 @@ Implement explicit states rather than scattered Boolean flags:
 - Timer glance
 - End-session confirmation
 - Session summary
+- Screen preview (a screen shown on request, during setup's practice)
 - Life-support reminder
 - Idle-guard prompt
 - Device menu
@@ -757,6 +758,48 @@ leaves unsaid, and retires for good once its lesson has been used twice.
 - The help page names every line under *Worth knowing*, so an owner who wonders
   where one went can find it.
 
+## Setup Practice
+
+Setup's sixth step runs one real session on the cube, with the phone in the
+other hand, and records nothing. It is where the session strip stops being a
+picture: the page shows the strip with the frame the owner has reached marked,
+and above it one line saying what to do next.
+
+- **Offered, not required.** *Skip, I'll learn as I go* sits above the first
+  instruction, and Back, Skip and Continue all end the practice at once.
+- **Real states, real thresholds.** The glass leaves the PIN page for the
+  clock and runs the ordinary state machine: the settle, the movement pause and
+  resume window, the switch wait, the break selector, the swipe up and the
+  session summary, as they will run afterwards. Turn to start works, though
+  setup is not finished. The one visible difference is the eyebrow, which
+  reads *Practice* where it would say *Pomodoro*, *Open timer* or *Break*.
+- **Nothing is recorded.** History, the focus-session record and the timer
+  checkpoint are not written while the glass is in practice. The summary card
+  shows the practice's own figure, kept in RAM. A restart drops the practice
+  and setup resumes at its PIN page. The last line says so: *That was
+  practice. Nothing was saved.*
+- **The cube moves the page on.** The page polls `POST /setup/practice` every
+  1.5 s; the answer is the strip frame the cube has seen the owner reach
+  (`practiceStageAfter()`, host-tested: forward only, and a later step carries
+  it past anything skipped). Frames are passed by a side turned down, the timer
+  establishing, a lift, a set-back on the same side, a second side
+  establishing, a timer ended (Saved or Pomodoro complete), the break selector,
+  the end question and the summary.
+- **The poll keeps it alive.** A minute without one (`PRACTICE_KEEPALIVE_MS`)
+  ends the practice: long enough for a phone that locked its screen while both
+  hands were on the cube, short enough that a closed tab does not hold the
+  glass. Finishing setup ends it whatever the page did. It starts only from the
+  PIN page once calibration is complete, never over the calibration mirror,
+  and clears any setup preview still showing.
+- **The finish it cannot reach.** A Pomodoro takes its whole length, so step 5
+  asks the owner to end the timer by hand, and *Show a Pomodoro finishing* puts
+  Pomodoro complete on the glass for ten seconds (`SCREEN_PREVIEW_MS`). The
+  preview is a state of its own (`ScreenPreview`), shown only over the clock
+  with no session open; its pills answer nothing, and a tap, a turn or the ten
+  seconds give the clock back. It does not count as a frame passed.
+- Lessons count in practice as anywhere else (see *Lessons on the Glass*), so
+  most retire after one more real use.
+
 ## On-Device Menu
 
 A long press opens a menu containing:
@@ -1138,9 +1181,10 @@ in `CoreLogic.h`, under host test:
 The ESP32 should host a responsive, entirely local webpage with no CDN dependencies.
 
 - First setup creates a Wi-Fi access point and captive configuration page.
-- First-time setup runs as six steps: a welcome; the network, time zone and
+- First-time setup runs as seven steps: a welcome; the network, time zone and
   how the clock is written; the cube's habits; the four work sides; orientation
-  calibration; and the finish. Each step asks one thing.
+  calibration; a practice session; and the finish. Each step asks one thing;
+  the practice asks for nothing and can be skipped.
 - Step 2 preselects the time zone, the 12- or 24-hour clock, the date order and
   the week start from the browser, and says so under the fields. It suggests
   only while they are still the factory's, so an owner who comes back to the
@@ -1174,6 +1218,8 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   countdown fills in ten seconds, a count-up gains a minute every four),
   reads *Preview* under the kind, and gives the glass back to the PIN page
   30 seconds after the last change (`SETUP_PREVIEW_MS`).
+- Step 6 is a practice session (see *Setup Practice* below), offered with a
+  visible skip above it.
 - The on-device setup pages follow the browser, not the radio. The network page
   keeps the setup network name and password on the glass until a browser has
   been shown the PIN prompt, and hands over to the PIN page at that moment. A

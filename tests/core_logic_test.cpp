@@ -4390,5 +4390,27 @@ int main() {
     assert(4000UL * SETUP_PREVIEW_SPEED == ORBIT_PERIOD_MS);
   }
 
+  // The practice marker: forward only, carried past anything skipped, and
+  // one frame per strip stage.
+  {
+    uint8_t stage = 0;
+    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
+    assert(stage == 1);
+    stage = practiceStageAfter(stage, PracticeEvent::Established);
+    assert(stage == 2);
+    // A second Provisional (the switch starting) does not send it back.
+    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
+    assert(stage == 2);
+    // The base before the lift or the finish: straight on to frame 7.
+    stage = practiceStageAfter(stage, PracticeEvent::BreakSide);
+    assert(stage == 7);
+    stage = practiceStageAfter(stage, PracticeEvent::Lifted);
+    assert(stage == 7);
+    stage = practiceStageAfter(stage, PracticeEvent::Summary);
+    assert(stage == PRACTICE_DONE);
+    assert(static_cast<uint8_t>(PracticeEvent::Summary) + 1 == PRACTICE_DONE);
+    assert(PRACTICE_KEEPALIVE_MS > 1500 * 10);
+  }
+
   return 0;
 }

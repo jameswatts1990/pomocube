@@ -412,3 +412,75 @@ Review:
   Practice is step 6, after calibration has taken the glass, so in practice
   the preview has already lapsed. To be safe, the practice start will clear
   it.
+
+### M5: the setup practice (done)
+
+- Setup is seven steps. Step 6, *Try a session.*, draws the strip with the
+  reached frame marked and one instruction above it, in the owner's own
+  settle time, resume window, switch behaviour and side 1's name. Each
+  instruction is in the page as escaped HTML from the start, and the script
+  only chooses which one shows.
+- The page polls `POST /setup/practice` every 1.5 s. The poll keeps practice
+  alive (`PRACTICE_KEEPALIVE_MS`, a minute), and the answer is the frame the
+  cube has seen the owner reach (`practiceStageAfter()`, host-tested).
+  Leaving the step in any direction, or finishing setup, ends it at once.
+- `AppController` has one latch, `practice_`, set only when the glass leaves
+  `BootSetup` for practice and cleared only in `abandonPractice()`. It changes
+  three things: history, the focus-session record and the checkpoint are not
+  written; turn to start works before setup is finished; and the eyebrow reads
+  *Practice*. The frames are read in `enterState()`, where every screen is
+  entered, plus the two moments that are not state changes (a timer
+  establishing, a set-back resume). The summary card shows
+  `practiceWorkSeconds_`, summed in RAM where the records would have been
+  written.
+- `DeviceState::ScreenPreview` with `PreviewScreen::Finish`: Pomodoro complete
+  in side 1's colour for `SCREEN_PREVIEW_MS`, drawn by the real
+  `renderCompletion()`. It is shown only over the clock with no session open,
+  its pills answer nothing, and a tap, a turn or the timeout give the clock
+  back. It is treated as standby everywhere the summary is.
+
+Review:
+- **Changed from the plan:** the plan had the practice's state "outside" the
+  state machine, gated on `!isSetupComplete()`. Gating writes on setup alone
+  had a gap: finishing setup with a practice timer open would have let that
+  timer be written as real. Writes are gated on the practice latch instead,
+  and finishing setup abandons the practice first. So the plan's "no new
+  flag" became one latch, documented in `AppController.h` as a mode over the
+  state machine rather than a state in it.
+- **Changed from the plan:** the plan's endpoint was `GET /setup/rehearsal`.
+  It is a POST, because the poll changes what the glass shows, and it is
+  called practice everywhere, to match the page.
+- **Changed from the plan:** the plan's lapse was "keep the stage on the
+  device so a reload carries on". The stage is kept for the minute the poll
+  allows, which covers a reload or a dropped phone. After that the practice is
+  dropped and the glass goes back to the PIN page, which is safer than holding
+  the glass for the rest of setup.
+- **Changed from the plan:** the finish preview cannot stand over a running
+  timer without becoming a sixth overlay face, with all the
+  `effectiveState()` paths that brings. At frame 6 the owner therefore ends the
+  timer by hand (tap, then **End**), which reaches the real *Saved* screen.
+  The Pomodoro finish stays available as a preview over the clock, at any
+  time. The preview does not move the marker, so pressing it early cannot skip
+  half the practice.
+- **Changed from the plan:** the plan's step 8, "what history would have
+  recorded", is the session summary card itself, with the closing line on the
+  page. Drawing a fake history list would mean drawing records that do not
+  exist, which is exactly what this step promises not to do.
+- **Effect on M1:** none to the strip. Its `current` parameter, added for this
+  milestone, is used as planned, and a `static_assert` now ties
+  `SESSION_STRIP_STAGES` to `PRACTICE_DONE`, so a tenth frame cannot be added
+  to one without the other.
+- **Effect on M2:** none. Lessons are counted in practice as decided. The
+  standby hint *Turn a side down to start* now also shows in practice, which is
+  the first place a new owner meets it.
+- **Effect on M3:** the summary needed its figure from RAM in practice
+  (applied in `endFocusSession()`). `practiceWorkSeconds_` is reset with each
+  new session, so a second practice session is added up on its own.
+- **Effect on M4:** the setup preview is cleared when practice starts, as the
+  M4 review asked. The two cannot both be live anyway, because steps 3 and 4
+  end practice.
+- **Effect on M6:** `ScreenPreview` and `PreviewScreen` are the entry point M6
+  needs. M6 adds screens to the enum and a second, authenticated route that
+  reaches `showPreview()` after setup. `showPreview()` already refuses
+  anything but an idle clock, which is the rule M6's `previewVerdict()` has to
+  state and test.

@@ -23,6 +23,13 @@ using RemoteCommand = RemoteVerb;
 // The screens sessionStrip() draws, Start to End.
 constexpr uint8_t SESSION_STRIP_STAGES = 9;
 
+// The setup wizard: network, Wi-Fi, first side, the others, orientation,
+// practice, finish. Practice asks for nothing and can be skipped.
+constexpr uint8_t SETUP_STEPS = 7;
+constexpr uint8_t SETUP_PRACTICE_STEP = 6;
+// The practice marker walks the strip, one frame per stage.
+static_assert(SESSION_STRIP_STAGES == PRACTICE_DONE, "practice stages are the strip's frames");
+
 struct LiveTimer {
   bool sessionActive = false;
   bool timing = false;     // a timer is counting at this moment
@@ -58,6 +65,9 @@ struct LiveTimer {
   // When the open session began, for the wall-time tiles. Zero with no session
   // or an unset clock.
   time_t sessionStart = 0;
+  // Setup's practice: the strip frame the owner has reached, PRACTICE_DONE
+  // once it is over, and -1 when the glass is not in practice.
+  int8_t practiceStage = -1;
 };
 
 // The outcome of actually trying the credentials the owner typed, rather than
@@ -175,6 +185,17 @@ class Connectivity {
   // The side a setup page is previewing, if one was sent in the last
   // SETUP_PREVIEW_MS; side 0 otherwise. Only before setup has finished.
   SetupPreview setupPreview(uint32_t now) const;
+  void clearSetupPreview() { preview_ = SetupPreview{}; }
+  // Whether setup's practice step is open and asking, kept alive by its poll
+  // like the calibration prompt; see PRACTICE_KEEPALIVE_MS. Leaving the step,
+  // in either direction, or finishing setup ends it at once.
+  bool practiceLive(uint32_t now) const;
+  // A screen the practice step asked to see, handed over once.
+  PreviewScreen takePreviewRequest() {
+    const PreviewScreen asked = previewRequest_;
+    previewRequest_ = PreviewScreen::None;
+    return asked;
+  }
   // millis() stamp of the last authenticated HTTP request. AppController folds
   // this into the deep-sleep idle timer, so reading the dashboard counts as
   // activity - without it the cube can drop off the network mid-page.
@@ -405,6 +426,9 @@ class Connectivity {
   static constexpr uint32_t SETUP_PREVIEW_MS = 30000;
   SetupPreview preview_;
   uint32_t previewSeenAt_ = 0;
+  bool practiceAsked_ = false;
+  uint32_t practiceSeenAt_ = 0;
+  PreviewScreen previewRequest_ = PreviewScreen::None;
   static constexpr uint32_t CALIBRATION_RESULT_MS = 1800;
 
   void configureRoutes();
@@ -512,6 +536,8 @@ class Connectivity {
   void handleOrientation();
   void noteCalibrationPrompt(uint8_t side);
   void handleSetupPreview();
+  void handleSetupPractice();
+  String practiceStep() const;
   void handleRegenerateSecurity();
   // A new PIN alone: every browser signed out, the setup password and both
   // tokens kept, so the focus lock and phone shortcuts carry on.

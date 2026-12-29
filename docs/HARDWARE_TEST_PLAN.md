@@ -1078,8 +1078,8 @@ first, Monday): an English (United States) phone is the clearest, since it
 should change all three. A second run with a phone in English (United Kingdom)
 or German, which should change none, is worth the ten minutes.
 
-*Do.* Join the setup network from the phone and go through all six steps
-without a laptop. On step 2, read the time zone, **Clock**, **Dates** and
+*Do.* Join the setup network from the phone and go through all seven steps
+without a laptop (skip the practice here; 4.6d covers it). On step 2, read the time zone, **Clock**, **Dates** and
 **Weeks start on** before touching them, then save with your Wi-Fi. On step 3,
 answer **Count up until I stop**, **Yes, keep it bright** and **Longest
 battery**, and switch one reminder on. On step 4, check every side card, then
@@ -1237,6 +1237,33 @@ colour with the name as typed, switching between the two as the switch moves.
 change. The page stays responsive while the soft-AP serves it.
 
 *If not.* Note the step, the change, and how long the glass took.
+
+### 4.6d Setup's practice session
+
+*Set up.* A cube in first-time setup with calibration done, the phone on
+step 6.
+
+*Do.* Follow the page: turn side 1 down; lift it once before it starts, then
+let it start; pick it up and set it back; turn it to side 2 and let it take
+over; tap and press **End**; rest it on the base; swipe up and press **End**.
+After the summary, press **Show a Pomodoro finishing**. Then, on a second run:
+lock the phone for two minutes mid-practice; and on a third, press **Finish
+setup** with a practice timer still running. Afterwards open **History**.
+
+*Expect.* The glass leaves the PIN page within a couple of seconds of the step
+opening. Each instruction on the page changes within two seconds of the cube
+doing it, and the strip's outline moves with it; the early lift does not move
+it on. The running face reads *Practice* under the figure. The summary card
+shows the practice's figures. The finish preview shows Pomodoro complete for
+ten seconds in side 1's colour, then the clock; pressing it while a timer runs
+does nothing. With the phone locked, the glass returns to the PIN page about a
+minute later, and unlocking and reloading starts the practice again from the
+first frame. Finishing mid-practice lands on the clock with nothing running.
+History is empty after all three runs. Hints the practice used once show once
+more in real use and then go.
+
+*If not.* Note the frame the page was on, what the glass showed, and the
+serial log's `[practice]` lines.
 
 ### 4.7 Week-long impressions
 

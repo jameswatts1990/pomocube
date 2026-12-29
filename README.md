@@ -114,14 +114,17 @@ The wizard takes a few minutes:
 4. **Calibration.** The page asks for each numbered face in turn. Rest it on
    the desk, wait until the page says the cube is steady, and press
    **Capture**. The display follows along.
-5. **Finish.** Rejoin your normal Wi-Fi and open the address on the last page,
+5. **Try a session.** A minute of practice with the cube in your hand: the
+   page says what to do next and moves on when the cube sees you do it.
+   Nothing is saved, and you can skip it.
+6. **Finish.** Rejoin your normal Wi-Fi and open the address on the last page,
    usually `http://pomocube.local/`. Your browser asks for the PIN once more.
 
 ### 4. Start focusing
 
 Rest the cube on the side you want to work on. After a few seconds the timer
-starts. Before your first session, it is worth a minute on the **Help** page in
-the web app.
+starts. The **Help** page in the web app draws a whole session, start to
+finish, if you skipped the practice or want a reminder.
 
 ## Using the cube
 
