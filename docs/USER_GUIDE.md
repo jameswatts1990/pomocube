@@ -720,7 +720,8 @@ as for anyone who finds starting hard every day.
 - **Marks.** Every milestone of tracked work earns a crystal, and every run of
   completed Pomodoros adds a stone to a cairn - the ladders are on the help page
   under *What are marks?*. Drag past the face to see them. When you earn one,
-  its dot at the foot of the glass lights until you look.
+  the screen your timer finishes on says **New mark**, and its dot at the foot
+  of the glass lights until you look.
 - **Quieter notifications.** The **focus link** (**Set up focus** at the foot
   of **Today**) lets a computer block distracting sites for as long as a work
   timer runs, and an iPhone turn on a Focus, which silences notifications, until

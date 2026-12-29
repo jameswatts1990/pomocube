@@ -1177,6 +1177,27 @@ opened and stays out after the second. The ring keeps moving on a marks view.
 *If not.* Note the view, the gesture, what happened instead, and whether a
 drag up or down was ever taken as a rim swipe or as a view change.
 
+### 4.5d The earned-mark line
+
+*Do.* With history close below a mark (9 h 55 min tracked, or 24 completed
+Pomodoros - a test history or a short Pomodoro length gets there), finish a
+Pomodoro that crosses it; then end a counting timer
+that crosses an hour mark, in both appearances and in both text sizes. Press
+Keep on a Pomodoro complete that is a minute short of an hour mark. Separately,
+restart the cube and finish a timer that crosses a mark before standby has
+ever been shown.
+
+*Expect.* *New mark* under the pills on Pomodoro complete, in apricot, and
+under *or tap to go again* on Saved - apricot on ink, the text colour on paper;
+under larger text, in the larger face in place of that line. A record that
+crosses both ladders reads *New marks* (*New mark* on Pomodoro complete under
+larger text). The Keep adds the line when it crosses. The dot lights as the
+line appears. After a restart with no scan yet, no false line - a cube with
+earned marks must never announce them again as new.
+
+*If not.* Note the screen, the appearance, the text size and the counts in
+`/api/summary` before and after.
+
 ### 4.5a The menu over a moving cube, and reminder length
 
 *Do.* Open the menu over a running timer, pick the cube up and set it down on

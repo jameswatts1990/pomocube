@@ -4578,5 +4578,26 @@ int main() {
            markEntryIsNext(markOpeningEntry(0), 0));
   }
 
+  // What one record adds, as the completion screens read it.
+  {
+    MarkTally tally;
+    tally.addWork(10u * 3600u - 600u, 1000);  // ten minutes short of Halite
+    for (int i = 0; i < 9; ++i) tally.addPomodoro(1000);
+    // A completed Pomodoro of 25 minutes crosses both ladders' first marks.
+    MarksCrossed crossed =
+        tallyMarkRecord(tally, true, true, 1500u, 5000, 6500);
+    assert(crossed.hours == 1 && crossed.pomodoros == 1 && crossed.total() == 2);
+    assert(tally.hourAt[0] == 6500 && tally.pomodoroAt[0] == 6500);
+    // The next crosses nothing.
+    crossed = tallyMarkRecord(tally, true, true, 1500u, 7000, 8500);
+    assert(crossed.total() == 0);
+    // A break adds nothing; an undated record falls back to start + duration.
+    crossed = tallyMarkRecord(tally, false, false, 100000u, 0, 0);
+    assert(crossed.total() == 0 && tally.workSeconds < 11u * 3600u);
+    crossed = tallyMarkRecord(tally, true, false, 15u * 3600u, 9000, 0);
+    assert(crossed.hours == 1 && crossed.pomodoros == 0 &&
+           tally.hourAt[1] == 9000 + 15 * 3600);
+  }
+
   return 0;
 }

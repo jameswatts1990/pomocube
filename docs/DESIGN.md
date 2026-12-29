@@ -1407,6 +1407,20 @@ timer as it does round the face:
   row of four, say which ladder this is. The Pomodoro distance is a bare count,
   *19 to go*, for the same want of room.
 
+When the record a finished timer writes crosses a mark, the screen it finishes
+on says so in one line - *New mark*, or *New marks* for two - and goes no
+further. It names nothing: *New mark: Cairn of seven* needs 199 px and the
+widest row free there holds 141.
+
+- **Pomodoro complete** puts it at 180 in the meta face, below the pills that
+  end at 174, in apricot - the colour of the dot that has just lit. The row
+  holds 120 px, or 110 under larger text, which is *New mark* exactly; so larger
+  text keeps the singular.
+- **Saved** puts it at 182, under *or tap to go again*; larger text gives that
+  line up, and the mark takes its row at 166 in the 12 pt face. Saved's ground
+  is the calm one, paper in the light appearance, where an accent may not carry
+  text, so there the line is in the text colour; on ink it is apricot.
+
 `check_layout.py` measures the name and both forms of the line against every
 mark's name and the widest date and distance each ladder can show; static
 assertions in `Theme.h` hold the dots, the track and the art's circle inside

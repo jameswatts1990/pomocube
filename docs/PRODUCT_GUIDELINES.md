@@ -234,6 +234,8 @@ no target to fill towards, and a filling ring reads as one nearing completion.
   "Pomodoro" eyebrow, filled for the Pomodoros done.
 - Show “Pomodoro complete.”
 - Offer Start break and +5 minutes.
+- If the Pomodoro just written crossed a mark, say so in one line beneath the
+  buttons. See Marks.
 - Start break uses that activity's configured break duration.
 - +5 minutes runs five more minutes on the same activity instead of taking the
   break, and returns to this prompt when they are up. It may be taken any
@@ -1368,8 +1370,20 @@ The Face View).
   four screens, until that ladder's view is opened. The count seen is kept in
   NVS, so a restart does not light it again; a mark taken back and earned again
   lights it again. A cube that holds marks when it first learns of them lights
-  both dots once. That dot is the whole announcement: nothing on the glass
+  both dots once. Beyond that dot, one line: nothing on the glass
   congratulates.
+- **The finished screen notes a mark.** When the record written as a timer
+  finishes crosses a mark, Pomodoro complete and Saved carry one line, "New
+  mark", or "New marks" when it crossed two. It does not name the mark: no row
+  there is wide enough, and the Marks views show which. Larger text keeps the
+  singular on Pomodoro complete. A Keep filed from Pomodoro complete is tracked
+  work, so it can add the line too. The count is added as the record is
+  written, by the rule the scan uses (`tallyMarkRecord()` in CoreLogic.h), and
+  only once the marks have been read from the store since boot, so a cube that
+  has not yet scanned never announces marks earned long ago. A record the store
+  failed to write earns nothing. Other endings - switching, an idle guard's
+  close - write their records without a finished screen and are shown only by
+  the dot.
 - **The marks are rebuilt after every record written**, on the next way into a
   screen that can show them, so a mark earned mid-session reaches the glass at
   the next timer rather than at the next standby.

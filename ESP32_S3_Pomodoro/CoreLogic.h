@@ -7041,6 +7041,35 @@ struct MarkTally {
   }
 };
 
+// How many marks one record crossed, on each ladder.
+struct MarksCrossed {
+  uint8_t hours = 0;
+  uint8_t pomodoros = 0;
+  uint8_t total() const { return static_cast<uint8_t>(hours + pomodoros); }
+};
+
+// What one record adds to the marks: its duration if it is work, and a
+// Pomodoro if it is a work countdown in Pomodoro mode that completed. The one
+// rule, used by the scan below and by the completion screens as a record is
+// written, so the line that says a mark was earned and the view that shows it
+// cannot count differently. ended falls back to start plus duration, then to
+// undated.
+inline MarksCrossed tallyMarkRecord(MarkTally& tally, bool work,
+                                    bool completedPomodoro, uint32_t duration,
+                                    int64_t start, int64_t end) {
+  MarksCrossed crossed;
+  if (!work) return crossed;
+  const uint8_t hoursBefore = hourMarksEarned(tally.workSeconds);
+  const uint8_t pomodorosBefore = pomodoroMarksEarned(tally.pomodoros);
+  const int64_t ended = end > 0 ? end : start > 0 ? start + duration : 0;
+  if (duration > 0) tally.addWork(duration, ended);
+  if (completedPomodoro) tally.addPomodoro(ended);
+  crossed.hours = static_cast<uint8_t>(hourMarksEarned(tally.workSeconds) - hoursBefore);
+  crossed.pomodoros =
+      static_cast<uint8_t>(pomodoroMarksEarned(tally.pomodoros) - pomodorosBefore);
+  return crossed;
+}
+
 // What one history line adds to the marks, read the way the dashboard reads
 // it: tracked work is a work timer's amended duration; a Pomodoro is a work
 // timer in Pomodoro mode that completed. Breaks carry "mode":"pomodoro" too, so
@@ -7050,17 +7079,15 @@ inline void tallyMarkLine(MarkTally& tally, const char* text, const FoldedRecord
   if (text == nullptr || record.kind != HistoryRecordKind::Activity) return;
   char kind[8] = {};
   if (!jsonFieldText(text, "kind", kind, sizeof(kind)) || strcmp(kind, "work") != 0) return;
-  const int64_t ended = record.end > 0 ? record.end
-                        : record.start > 0 ? record.start + record.duration
-                                           : 0;
-  if (record.duration > 0) tally.addWork(record.duration, ended);
   char mode[12] = {};
   char status[12] = {};
-  if (jsonFieldText(text, "mode", mode, sizeof(mode)) && strcmp(mode, "pomodoro") == 0 &&
+  const bool completedPomodoro =
+      jsonFieldText(text, "mode", mode, sizeof(mode)) && strcmp(mode, "pomodoro") == 0 &&
       jsonFieldText(text, "status", status, sizeof(status)) &&
-      strcmp(status, "completed") == 0) {
-    tally.addPomodoro(ended);
-  }
+      strcmp(status, "completed") == 0;
+  tallyMarkRecord(tally, true, completedPomodoro,
+                  record.duration > 0 ? static_cast<uint32_t>(record.duration) : 0,
+                  record.start, record.end);
 }
 
 // The longest run of qualifying days anywhere in the window, by the streak's

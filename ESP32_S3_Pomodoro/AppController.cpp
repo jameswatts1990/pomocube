@@ -569,6 +569,7 @@ void AppController::refreshStandbyStats() {
   // no date rather than not earned.
   marks_ = summary.marks;
   marksStale_ = false;
+  marksLoaded_ = true;
   // A mark taken back - an amendment, or history deleted - lowers the count
   // seen with it, so earning it again lights the dot again.
   const HistoryStore::MarksSeen before = marksSeen_;
@@ -984,7 +985,20 @@ void AppController::keepOvertime(uint32_t now) {
   record.pomodoro = false;
   // The owner pressed Keep: their choice, not a timer that was cut short (D4).
   record.outcome = TimerOutcome::Kept;
-  if (!history_->append(record)) Serial.println("[history] failed to append overtime");
+  if (history_->append(record)) {
+    // Filed time is tracked work, so a Keep can cross an hour mark, and the
+    // completion screen it was pressed on says so.
+    if (marksLoaded_) {
+      screenMarks_ = static_cast<uint8_t>(
+          screenMarks_ + tallyMarkRecord(marks_, true, false, seconds,
+                                         record.startTimestamp,
+                                         record.endTimestamp)
+                             .total());
+    }
+    redraw_ = true;
+  } else {
+    Serial.println("[history] failed to append overtime");
+  }
   marksStale_ = true;
   overtimeSince_ = now - carriedMs;
   overtimeStartTimestamp_ = record.endTimestamp;
@@ -998,6 +1012,7 @@ void AppController::keepOvertime(uint32_t now) {
 }
 
 void AppController::finishSession(TimerOutcome outcome) {
+  lastFinishMarks_ = MarksCrossed{};
   const bool unconfirmed = finishUnconfirmed_;
   finishUnconfirmed_ = false;
   if (!session_.valid) return;
@@ -1023,7 +1038,23 @@ void AppController::finishSession(TimerOutcome outcome) {
   record.extension = session_.extension;
   record.outcome = outcome;
   record.unconfirmed = unconfirmed;
-  if (!history_->append(record)) Serial.println("[history] failed to append timer");
+  if (history_->append(record)) {
+    // Added to marks_ at once, by the rule the scan uses, so the finished
+    // screen can say a mark was earned and the dots light without a scan on
+    // the way to it. The scan that follows on the next way into the views
+    // rebuilds marks_ from the store regardless. Only what reached flash is
+    // counted: a mark the store does not hold is not earned.
+    if (marksLoaded_) {
+      const bool work = record.kind == SessionKind::Work;
+      lastFinishMarks_ = tallyMarkRecord(
+          marks_, work,
+          work && record.pomodoro && !record.extension &&
+              record.outcome == TimerOutcome::Completed,
+          record.durationSeconds, record.startTimestamp, record.endTimestamp);
+    }
+  } else {
+    Serial.println("[history] failed to append timer");
+  }
   marksStale_ = true;
   session_ = RuntimeSession{};
   // The record is on flash, so the checkpoint may no longer carry the timer: a
@@ -1653,6 +1684,7 @@ void AppController::endPausedTimer() {
   // stopped short never reached one. The owner's choice, not an interruption
   // (D4); a Pomodoro ended early still tallies as stopped early.
   finishSession(TimerOutcome::Ended);
+  screenMarks_ = lastFinishMarks_.total();
   pausedHadSession_ = false;
   decisionRequired_ = false;
   pendingSide_ = 0;
@@ -2021,6 +2053,7 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
     // long as they like - and a brown-out, a watchdog or the menu's Restart
     // during it must not be able to destroy work that is already finished.
     finishSession(TimerOutcome::Completed);
+    screenMarks_ = lastFinishMarks_.total();
     // Stamped from the loop's now, not from a fresh millis() inside
     // changeState(): updatePower(now) runs a few statements later, and a stamp
     // even a millisecond ahead would make the bell's elapsed time underflow.
@@ -5037,6 +5070,16 @@ void AppController::renderTimerEnded() {
           theme().muted, T_SAFE_R_RING);
   centredSecondary("or tap to go again", 166, Text::Meta, theme().muted,
                    T_SAFE_R_RING);
+  // The timer just saved crossed a mark (see renderCompletion()). Below the
+  // pair at 182; under larger text the second line is given up, and this takes
+  // its row in the 12 pt face. Apricot on ink, the lit dot's colour; on paper
+  // an accent may not carry text, so it is the text colour there.
+  if (screenMarks_) {
+    const char* markLine = screenMarks_ > 1 ? "New marks" : "New mark";
+    const uint16_t markColour = ground_ == T_INK ? T_APRICOT : theme().text;
+    centredSecondary(markLine, 182, Text::Meta, markColour, T_SAFE_R_RING);
+    centredLarger(markLine, 166, Text::Meta, markColour, T_SAFE_R_RING);
+  }
 }
 
 // Completion stays on ink, the same hero surface the timer used, and holds
@@ -5078,6 +5121,20 @@ void AppController::renderCompletion(uint32_t now) {
     centredEyebrow("Pomodoro", 50, colour, T_SAFE_R_RING);
   }
   centred("Complete", 68, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+
+  // The Pomodoro just written - or a Keep filed since - crossed a mark. One
+  // line under the pills, in apricot, the colour of the dot that now lights on
+  // the views; and no more than that, because nothing on the glass
+  // congratulates. It names no mark: at 180 the ring leaves 120 px, and
+  // "New mark: Cairn of seven" needs 199. The Marks views show which.
+  // Under larger text the row holds 110 px, which is "New mark" exactly, so the
+  // plural is the standard size's alone.
+  if (screenMarks_) {
+    const char* markLine = screenMarks_ > 1 ? "New marks" : "New mark";
+    const char* markLineShort = "New mark";
+    centred(sized(markLine, markLineShort), 180, Text::Meta, T_APRICOT,
+            T_SAFE_R_RING);
+  }
 
   // Stacked: the break - the thing a finished Pomodoro is usually followed
   // by - first and in the primary style, with the extension underneath it as

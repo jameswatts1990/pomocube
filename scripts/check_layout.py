@@ -164,6 +164,10 @@ SAMPLES = {
         "30 Sep", "Sep 30", "Undated", "1500 h left", "59 min left",
         "1500 to go",
     ],
+    # The completion screens' earned-mark line: one mark or several crossed by
+    # the record just written, and the singular alone under larger text.
+    "markLine": ["New mark", "New marks"],
+    "markLineShort": ["New mark"],
     # The end-session confirmation's consequence line, which quotes the tracked
     # time the same way and so gains its third pair at the same point.
     "endConfirmDigits": "00:00:00",

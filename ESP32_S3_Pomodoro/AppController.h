@@ -229,6 +229,15 @@ class AppController {
   // reaches the glass at the next timer rather than at the next standby.
   MarkTally marks_{};
   bool marksStale_ = true;
+  // Whether marks_ has been read from the store at all. Until it has, a record
+  // added to it would be measured against zero and announce the first marks
+  // of a cube that earned them long ago.
+  bool marksLoaded_ = false;
+  // What the record finishSession() last wrote added to marks_, and what the
+  // finished screen on the glass says about it: the count carried onto
+  // Pomodoro complete or Saved, and added to by a Keep filed from there.
+  MarksCrossed lastFinishMarks_{};
+  uint8_t screenMarks_ = 0;
   // How many marks of each ladder the owner has had on the glass. A dot lights
   // for a ladder holding more than this, and goes out when its view opens.
   HistoryStore::MarksSeen marksSeen_{};

@@ -7097,12 +7097,16 @@ String Connectivity::helpScreens() const {
   complete += sPill(61, 106, 118, 32, "Start break", paper, ink, "");
   complete += sPill(38, 144, 44, 30, "+5", ink, paper, mutedInk);
   complete += sPill(88, 144, 114, 30, "Keep +1m", ink, paper, mutedInk);
+  // The earned-mark line under the pills, at renderCompletion()'s row and in
+  // its apricot - drawn here as though this Pomodoro crossed one.
+  complete += sMeta("New mark", 180, colourHex(T_APRICOT));
   gentle += sPill(57, 106, 126, 32, "+10 minutes", paper, ink, "");
   gentle += sPill(61, 144, 118, 30, "Start break", ink, paper, mutedInk);
   out += helpScreen(
       "Pomodoro complete",
       "It waits, pulsing. The dots count towards a long break. Take the "
-      "break, or add five more minutes.",
+      "break, or add five more minutes. If the Pomodoro earned a mark, a "
+      "line underneath says so; the Marks views show which.",
       complete);
 
   // Gentle start's finished face: +10 minutes leads, the break steps down to
@@ -7752,7 +7756,9 @@ void Connectivity::handleHelp() {
   tail += String(POMODORO_MARK_COUNTS[0]);
   tail += " Pomodoros to ";
   tail += String(POMODORO_MARK_COUNTS[POMODORO_MARK_COUNT - 1]);
-  tail += ". Drag across the glass past the face to see them. They count what "
+  tail += ". When a Pomodoro or a timer earns one, the screen it finishes on "
+          "says <b>New mark</b>, and the Marks views' dot lights until you have "
+          "looked. Drag across the glass past the face to see them. They count what "
           "your totals count, so a timer you exclude from History is taken out "
           "of them too.";
   faqEnd();
