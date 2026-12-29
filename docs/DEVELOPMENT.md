@@ -661,6 +661,19 @@ same name's figures today and Brighter screen to the figures 1.0.0 gave it
 the steps used to, would move Brighter screen owners to Brightest and read past
 the end of the list for Brightest itself. Schema is unchanged at 19.
 
+Schema 20 (1.2) appends one field after the schema-19 block,
+`dailyTargetOffMask`: bit *n* set means side *n+1*'s daily target is switched
+off on Sides. It is a `uint32_t` so the struct grows - a narrower field would
+have fitted in the old tail padding and given schema 19 and 20 the same size,
+which is how `ConfigStore` tells layouts apart. A schema-19 payload, frozen as
+`DeviceConfigV19`, is the new layout's prefix and is read straight in; the
+19 -> 20 step sets the mask to zero, so every target stays counted as before.
+`validate()` keeps only the four low bits. The same release takes Restart off
+the glass (the menu's last segment became Today) and puts it on Device as
+`POST /restart`, which sets a flag the main loop reads through
+`Connectivity::restartDue()` 750 ms later, so the page is sent before the
+session is closed and the chip restarts.
+
 Deep sleep is on for a new cube (`factoryDefaults()`), now that touch wake has
 passed on the owner's board. No migration touches `deepSleepEnabled`: an
 upgrading cube keeps what it had stored, which for nearly all is off.

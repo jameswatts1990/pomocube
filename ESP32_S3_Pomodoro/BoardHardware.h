@@ -83,7 +83,8 @@ class BoardHardware {
   // its 120 ms after SLPOUT and the face has been sent to it again - all
   // carried out from updateBrightness(), so none of it costs the loop the
   // delay() Arduino_GFX's displayOn() would.
-  // Cheap to call every pass: an unchanged request does nothing.
+  // Cheap to call every pass: an unchanged request does nothing. Screen off
+  // no longer asks for it asleep - see PANEL_SLEEPS_AT_SCREEN_OFF.
   void setPanelAwake(bool awake) { panelWanted_ = awake; }
   // Unbuffered only: the panel has just woken and the face has to be drawn
   // to it again, since GRAM was its one copy. Cleared by reading it.
