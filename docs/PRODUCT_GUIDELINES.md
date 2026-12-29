@@ -173,6 +173,13 @@ Implement explicit states rather than scattered Boolean flags:
 - If moved before 10 seconds, discard the timer.
 - If it lasts at least 10 seconds, retain its full duration, including the first 10 seconds.
 - Time spent moving must never count toward an activity.
+- The provisional count says *Tap to cancel* under its seconds, and a tap
+  anywhere on the glass cancels it. Nothing has been written, so the timer is
+  simply discarded and the glass reads *Cancelled*, *Not started*. For three
+  seconds after (`PROVISIONAL_CANCEL_HOLD_MS`) no timer starts on any side;
+  after that another side starts as usual, and the cancelled side only once
+  the cube has been lifted, so a cube left where it was does not count in
+  again (`cancelHoldsStart()` in CoreLogic.h).
 - When an established timer is picked up, pause it at the moment movement begins.
 - Returning to the same side within the configurable resume window — five
   minutes by default — resumes the same timer. Any screen that reports that
@@ -211,7 +218,9 @@ Implement explicit states rather than scattered Boolean flags:
 - Ending the focus session closes any active or paused timer as ended when the
   owner ended it, and as interrupted when the cube did (the inactivity timeout,
   a low battery, an unanswered idle guard).
-- Side 5 also requires the same provisional orientation threshold before opening break selection.
+- Side 5 opens break selection at once, with no provisional count. A count
+  there read as a break timer running before any length had been chosen, and
+  the selector times and writes nothing until a length is pressed.
 - Resting on a disabled side tracks nothing, and the glass says so. A screen
   that shows the cube in the air while it is flat on the desk, with no reason
   given, reads as a fault.
@@ -322,18 +331,11 @@ no target to fill towards, and a filling ring reads as one nearing completion.
 Each is a setting on the Settings page, under **Timers** or **Pausing and
 walking away**, with the defaults given here.
 
-- **Turn to start** (on). Turning the cube from the standby clock onto an
-  enabled activity side starts a focus session with that activity, as if Start
-  Session had been pressed. The side it was resting on at standby is the
-  baseline; only a stable change away from it counts, and never onto the break
-  side, so standby on a side does not start anything by itself. The break side
-  and disabled sides do not move the baseline: going to one and back is not a
-  turn (T1). A session a turn opened whose timer is discarded before it
-  establishes - the cube lifted inside the provisional window - closes with no
-  focus-session record and no checkpoint, and the baseline goes back to where
-  the turn began (T2). Both rules are `turnToStartStep()` and
-  `turnStartedSessionAbandoned()` in CoreLogic.h. Nothing is started while the
-  battery is at its cut-off.
+- **A session must be open.** Turning or setting the cube down on a side from
+  the standby clock starts nothing. Start session is the only way into a
+  session, so no timer runs outside one the owner chose to begin. (An earlier
+  *Turn to start* setting opened one by itself; it is retired, and its stored
+  field is kept, always off, only for the layout.)
 - **Idle guard** (90 minutes; off or 15 to 480, offered as 30 and 45 minutes,
   an hour, 90 minutes, 2 hours and 4 hours). It is there so a timer left running
   when the owner walks away does not count the time they were gone, and
@@ -379,7 +381,7 @@ walking away**, with the defaults given here.
 
 ## Break Side
 
-After side 5 remains stable for the provisional threshold, show circular touch controls for:
+As soon as side 5 is stable, show circular touch controls for:
 
 - 5 minutes
 - 15 minutes
@@ -620,9 +622,16 @@ them as three arguments rather than one.
   is the trade the view makes, and it is the one case where an open-ended timer
   is better served here: it has no target to count down to, so elapsed is the
   only figure it has.
-- Between the two it draws two eyes and a mouth, lit as segments on the ink
-  ground in the activity's own colour. Work is narrowed and level; a break lowers
-  the lids and opens the mouth into a curve.
+- Between the two it draws two eyes and a mouth. **It follows the appearance.**
+  In dark they are lit segments on the ink ground in the activity's own colour.
+  In light the face is on paper, and is drawn in ink with the activity's colour
+  as a rim round each shape: the accents sit within a few percent of the paper
+  ground's luminance, so a glow there would be a smudge, but a rim is a fill,
+  which is what an accent may be on paper. Work is narrowed and level; a break
+  lowers the lids and opens the mouth into a curve.
+- In light the timer and its face are on different grounds, so the drag moves
+  the whole screen; in dark it holds the ring and the name still and moves only
+  what is inside the ring.
 - **It blinks rarely and it is never on a beat.** No two blinks fall closer than
   25 seconds, and the gap above that floor varies — roughly 28 to 42 seconds in
   practice. A face on a desk that blinks every few seconds reads as agitated,
@@ -648,13 +657,10 @@ longest in front of the owner, so it is the screen the face is most for.
   pixels is not a trade worth making. It trades away the day's two figures and
   steps the clock down from the hero face to a small one below the mouth. Those
   are a swipe back.
-- **It is an ink screen in both appearances.** A lit face only exists on ink:
-  the accents and paper all sit within a few percent of the paper ground's
-  luminance, which is the same reason §3 bars an accent from carrying text
-  there, so a glow drawn on paper is a smudge rather than a light. In the light
-  appearance the drag therefore reveals an ink screen, which reads as waking
-  something rather than turning a page.
-- **The face is uncoloured here** — paper, not an accent. The cube wears an
+- **It is on the standby ground**: paper in light, ink in dark, as the timer's
+  face is.
+- **The face is uncoloured here** — the ground's own text value, not an
+  accent: paper on ink, and ink with a grey rim on paper. The cube wears an
   activity's colour only while it is keeping that activity's time.
 - **It looks around more.** Nothing is being timed, so the gaze travels twice as
   far and returns to centre less often than a timing face does. The eyes are
@@ -725,9 +731,8 @@ are read side by side.
 - It holds for 15 seconds (`SESSION_SUMMARY_MS`), or until a tap anywhere,
   and then the clock returns. A tap never starts a session from here: it was
   meant to dismiss.
-- It is standby in all but its face. No session is open, turn to start works
-  from it exactly as from the clock (the side it rests on is the baseline),
-  and a remote start is accepted.
+- It is standby in all but its face. No session is open, so setting the cube
+  on a side starts nothing, and a remote start is accepted.
 - The figure is read from the history - the session's work records, sides 1
   to 4, amendments applied - after the closing timer has been written, so a
   session restored from its checkpoint after a restart is added up whole.
@@ -750,12 +755,12 @@ are read side by side.
 
 A few screens carry a line for a new owner that a practised one does not need.
 Each borrows a row the screen already has, says the one thing that screen
-leaves unsaid, and retires for good once its lesson has been used twice.
+leaves unsaid, and retires for good once its lesson has been used twice. (The
+settle count's *Tap to cancel* is not one of these: it is always shown. The
+*Turn a side down to start* line went with turn to start.)
 
 | Screen | Line | Used when |
 | --- | --- | --- |
-| Standby, no session, turn to start on | *Turn a side down to start*, in the streak's row | a work timer is established |
-| The settle count | *Lift to cancel*, under the count | a settle is seen through or lifted out of |
 | A timer lifted | *Set it back to resume*, in place of *Paused* | a lifted timer resumes by being set back |
 | Saved, Break over | *Session still open*, taking turns with the second row | a session is ended |
 | A running timer | *Pull down for clock*, *Push up to end* | that swipe is used |
@@ -785,8 +790,8 @@ and above it one line saying what to do next.
 - **Real states, real thresholds.** The glass leaves the PIN page for the
   clock and runs the ordinary state machine: the settle, the movement pause and
   resume window, the switch wait, the break selector, the swipe up and the
-  session summary, as they will run afterwards. Turn to start works, though
-  setup is not finished. The one visible difference is the eyebrow, which
+  session summary, as they will run afterwards. A practice session opens from
+  **Start session**, as every session does. The one visible difference is the eyebrow, which
   reads *Practice* where it would say *Pomodoro*, *Open timer* or *Break*.
 - **Nothing is recorded.** History, the focus-session record and the timer
   checkpoint are not written while the glass is in practice. The summary card
@@ -819,8 +824,8 @@ and above it one line saying what to do next.
 
 A long press opens a menu containing:
 
-- Sleep now
 - End session
+- Sleep now
 - Screen
 - Appearance
 - Life support
@@ -832,9 +837,10 @@ A long press opens a menu containing:
 - About
 - Restart
 
-Sleep now sits at twelve o'clock because the hold that opens the menu can carry
-on into sleep (see *Hold to sleep* below), and the timer that shows it starts on
-Sleep's own segment. The two network entries are neighbours, and are written
+End session sits at twelve o'clock and Sleep now one clockwise of it. The hold
+that opens the menu can still carry on into sleep (see *Hold to sleep* below);
+its timer fills the whole ring from twelve, so it needs no particular entry
+there. The two network entries are neighbours, and are written
 **WiFi** without a hyphen on the glass only: it is what lets **WiFi password**
 fit the name row inside the ring. With nothing running the menu opens on
 **Sleep now**; with a session running it opens on **Screen**, so the first stray
@@ -980,7 +986,7 @@ a cube walked away from does not keep a credential on the glass.
 The long press that opens the menu can carry on into sleep. Kept still past
 0.8 s more (`SLEEP_HOLD_GRACE_MS`, 1.5 s from first touch), the menu becomes the
 **sleep hold** state: every segment drops its icon and returns to the track, and
-the ring fills clockwise from Sleep now's segment at twelve over three seconds
+the ring fills clockwise from the segment at twelve over three seconds
 (`SLEEP_HOLD_SWEEP_MS`), with *Sleep now*, the seconds left and *Let go to
 cancel* in the middle.
 
@@ -1092,10 +1098,9 @@ in `CoreLogic.h`, under host test:
   session open - pauses under fifteen seconds do not break the minute, which is
   the difference between a walk and fidgeting at one desk - it is travelling:
   a lit idle clock goes dark at once, movement and a settled side do not wake
-  it, a turn starts nothing, and the move-and-set-down network retry waits.
+  it, and the move-and-set-down network retry waits.
   Only a minute of rest ends it, so a stop on the way is still the journey.
-  Afterwards the side it rests on is the turn-to-start baseline, as on entering
-  standby, and does not wake the glass. A touch is still a person and wakes it
+  Afterwards the side it rests on does not wake the glass. A touch is still a person and wakes it
   throughout. It is a condition on those rules (`travelStep()` in
   `CoreLogic.h`, under host test), not a state, and is on by default - it only
   darkens a screen nobody is reading - with **Stay dark while carried** in

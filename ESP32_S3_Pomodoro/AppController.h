@@ -143,17 +143,6 @@ class AppController {
   // Latched while the battery reads critical, so the graceful close runs once
   // rather than on every pass of a cube that is still running on it.
   bool batteryCriticalHandled_ = false;
-  // Turn-to-start: the side standby first settled on. Turning the cube from
-  // it to another enabled side starts a session; zero until standby has seen
-  // a stable reading, so the face the cube was already resting on when the
-  // last session ended never starts the next one by itself.
-  uint8_t standbyRestSide_ = 0;
-  // The session was opened by a turn, and the baseline that turn was measured
-  // from; and whether any timer in this session has established. Together they
-  // say when a turn-opened session holds nothing and closes unrecorded (T2).
-  bool sessionFromTurn_ = false;
-  bool sessionEstablishedAny_ = false;
-  uint8_t turnBaseline_ = 0;
   // When the battery first read critical; zero while it does not. The guard
   // waits BATTERY_CRITICAL_HOLD_MS from here before closing a session.
   uint32_t batteryCriticalSince_ = 0;
@@ -209,6 +198,12 @@ class AppController {
   // when the prompt first appeared.
   uint8_t decisionSide_ = 0;
   uint8_t pendingSide_ = 0;
+  // A starting timer cancelled by a tap: the side it was on, when, and whether
+  // the cube has been lifted since. cancelHoldsStart() in CoreLogic.h reads
+  // them; zero side means no cancel is holding anything back.
+  uint8_t cancelledSide_ = 0;
+  uint32_t cancelledAt_ = 0;
+  bool cancelMoved_ = false;
   uint8_t lastActivitySide_ = 1;
   uint32_t provisionalStartedAt_ = 0;
   uint32_t movementStartedAt_ = 0;
@@ -526,12 +521,11 @@ class AppController {
   void endPausedTimer();
   void startOfferedSide(uint32_t now);
   void discardProvisional();
+  void cancelProvisional(uint32_t now);
   void finishSession(TimerOutcome outcome);
   void writeCheckpoint(uint32_t now);
   void updateCheckpoint(uint32_t now);
   void updateBatteryGuard(uint32_t now);
-  void updateTurnToStart(uint32_t now);
-  void closeEmptyTurnSession(uint32_t now);
   bool sessionStartAllowedNow() const;
   // The break selector's four minutes, in the order breakChoices() gives;
   // returns the index of the long break or BREAK_CHOICE_NONE.

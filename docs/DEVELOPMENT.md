@@ -684,9 +684,12 @@ step away, keep bright, offline mode), a second Wi-Fi network, the webhook
 address and the `/control` token. A schema-13 payload is read through a frozen
 `DeviceConfigV13`; the migration fills each new field with its documented
 default and generates the control token, and touches nothing that was already
-stored. Turn to start and the idle guard arrive on, because both make a
-session do what it already looked like it should; nothing visible changes until
-the cube is turned or left alone.
+stored. The idle guard arrives on, because it makes a session do what it
+already looked like it should; nothing visible changes until the cube is left
+alone. Turn to start arrived on too, and has since been retired: a session now
+opens from Start session alone. `turnStartsSession` stays in the layout,
+because a stored layout is told apart by its size, and is always written false
+so firmware from before the retirement, flashed back, agrees.
 
 History records are versioned separately from the settings schema. Version 5
 makes history amendable without rewriting it: four new line kinds - `exclude`,

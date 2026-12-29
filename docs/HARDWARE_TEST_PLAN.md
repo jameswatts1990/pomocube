@@ -678,19 +678,24 @@ unplugging raises no notice.
 
 *If not.* Note what the extension showed and how long it took.
 
-### 3.7 Turn to start, knocks and lifts
+### 3.7 No session, no timer; cancelling the count; the break side
 
-*Do.* From standby, turn the cube to each wall in turn. Knock the desk beside
-it. Turn to the break side and back. Tip onto another side and lift straight
-back, then set it down.
+*Do.* From standby, with no session open, turn the cube to each wall in turn
+and knock the desk beside it. Then press **Start session**, and while the
+glass counts *Starting in 3* tap it. Leave the cube where it is for ten
+seconds, then lift it and set it back on the same side. Cancel again, and
+within three seconds turn it to another wall; then wait and turn once more.
+Finally turn it onto the break side.
 
-*Expect.* One session per deliberate turn (`[session] turned to side N from
-standby`); a knock starts nothing; the break side starts nothing. The tip and
-lift logs `[session] turn-started timer discarded: closing the empty session`
-and setting it down starts nothing.
+*Expect.* From standby nothing starts and no `[session]` line appears. The tap
+logs `[session] starting timer cancelled by tap` and the glass reads
+*Cancelled*, *Not started*; left alone the same side never counts in again,
+and once lifted and set down it does. A turn within three seconds of a cancel
+starts nothing until the three seconds are up. The break side shows the break
+selector at once, with no *Starting* count.
 
-*If not.* Note which movement started what. If knocks start sessions, raise
-*Hold still this long* under the desk settings and note the value that works.
+*If not.* Note which movement started what, and whether the tap on the count
+was ever missed (the count repaints once a second).
 
 ### 3.7b A finished screen in the hand (1.0.1)
 
@@ -734,8 +739,8 @@ back-off. Separately, on one desk, pick the cube up for five seconds every
 twenty seconds for five minutes.
 
 *Expect.* About a minute into the walk: `[power] travelling: glass held dark`,
-and the glass dark if it was lit. Nothing lights it, no `[session] turned to
-side` line, and no `[network] set down after moving` while travelling, even
+and the glass dark if it was lit. Nothing lights it, and no `[network] set
+down after moving` while travelling, even
 at stops. A minute after setting it down: `[power] rested a minute: travel
 over`, then (in back-off) `[network] set down after moving: retrying now`. The
 glass stays dark until touched, lifted or turned, and the side it was set down
@@ -1258,8 +1263,7 @@ back, twice; end the session from the Saved screen, twice; pull down and push
 up twice each. Then restart the cube, and separately let it deep-sleep and
 wake it. Repeat the first look on a cube upgraded from earlier firmware.
 
-*Expect.* Standby says *Turn a side down to start* until two timers have
-started; *Lift to cancel* shows under the settle count until two settles; a
+*Expect.* The settle count always says *Tap to cancel*; a
 lifted timer says *Set it back to resume* until it has been set back twice;
 Saved and Break over alternate *Session still open* every four seconds until
 two sessions are ended; the swipe hints go after two uses each. None comes
@@ -1890,7 +1894,7 @@ Part 3. Timing, power and network
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...
-3.7 Turn to start / knocks:       ...  (hold-still value if changed: ...)
+3.7 No session / cancel / break:  ...  (a cancel tap missed: yes/no)
 3.7a Travel quiet:                ...  (travelling after ... s; retry after rest: yes/no; fidget: ...)
 3.7b Finished screen in hand:     ...  (reading angle / twisted / flat in palm started a side: yes/no each)
 3.8 Still on? / Keep:             ...

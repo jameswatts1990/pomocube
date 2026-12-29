@@ -85,7 +85,7 @@ enum class DeviceState : uint8_t {
   IdleGuardPrompt,
   DeviceMenu,
   // The menu's long press, still held past SLEEP_HOLD_GRACE_MS: the ring
-  // becomes a three-second timer from Sleep's segment at twelve. It is the
+  // becomes a three-second timer filling from twelve. It is the
   // menu in everything but its face and its ways out - effectiveState() looks
   // through it the same way - and only DeviceMenu enters it. Lift early, move
   // or turn the cube and it hands the glass back to the menu unchanged; lift
@@ -242,10 +242,10 @@ struct DeviceConfig {
   uint32_t timerDimAfterSeconds;
   // ---- Schema 14: how the cube fits a working day. Appended, as above.
   //
-  // Turning the cube onto an activity from standby starts a session and that
-  // activity's timer together, instead of waiting for Start session. Nothing is
-  // written until a timer has run its provisional ten seconds, so a knock costs
-  // nothing; the button is still there for anyone who switches this off.
+  // Retired turn-to-start. Turning the cube from standby used to open a
+  // session by itself; a session now opens from Start session alone, so no
+  // timer runs outside one the owner chose to begin. Kept, always false, only
+  // because the stored layout is told apart by its size.
   bool turnStartsSession;
   // The running timer keeps its active brightness rather than fading to
   // timerBrightness. For owners who use the ring as a visual timer across the

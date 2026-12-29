@@ -4840,20 +4840,15 @@ void Connectivity::handleConfig() {
   // How a timer starts, how a Pomodoro cycle runs, and how a finish asks for
   // an answer: the rhythm of a working session, on its own.
   {
-    String state = c.turnStartsSession ? "Turn to start" : "Press Start to begin";
+    String state;
     if (c.longBreakEvery > 0) {
-      state += ", long break every ";
+      state = "Long break every ";
       state += String(c.longBreakEvery);
     } else {
-      state += ", no long breaks";
+      state = "No long breaks";
     }
     foldStart(tail, "timers", "Timers", state, false);
   }
-  tail += "<label><input type='checkbox' name='turnStarts'";
-  if (c.turnStartsSession) tail += " checked";
-  tail += "> Turning the cube starts a session</label>"
-          "<p class='muted'>From the standby clock, with no need to press Start. "
-          "A side turned past on the way to another is ignored.</p>";
   static const uint16_t CYCLE_VALUES[] = {0, 2, 3, 4, 5, 6};
   static const char* const CYCLE_NAMES[] = {"Never", "Every 2 Pomodoros",
                                             "Every 3 Pomodoros", "Every 4 Pomodoros",
@@ -5219,7 +5214,9 @@ void Connectivity::handleSaveConfig() {
   }
   c.deepSleepEnabled = server_.hasArg("deepSleep");
   c.s19.travelQuiet = server_.hasArg("travelQuiet");
-  c.turnStartsSession = server_.hasArg("turnStarts");
+  // Retired: a session opens from Start session and nothing else. Written off
+  // so firmware from before the retirement, if flashed back, agrees.
+  c.turnStartsSession = false;
   // The level replaces the old keep-bright box; validate() keeps that field
   // in step with it.
   c.timerLevel = boundedArg(server_, "timerLevel", c.timerLevel, TIMER_LEVEL_DIM,
@@ -6396,7 +6393,7 @@ String gHold() {
 
 // The menu ring as the sleep timer: twelve segments on the menu band's own
 // radii, scaled from the panel's 120 to this frame's 112, emptied and then
-// filled clockwise from the segment centred on twelve - Sleep now's - to two
+// filled clockwise from the segment centred on twelve to two
 // thirds of the way round. Built from T_MENU_* and SLEEP_HOLD_* so a band, a
 // parting or a reorder that moves on the glass moves here too.
 String gSleepHold() {
@@ -6974,24 +6971,77 @@ String Connectivity::helpScreens() const {
       "start another.",
       flat);
 
+  // The count before a timer establishes: renderProvisional()'s rows - the
+  // name at 62, Starting at 92, the seconds at 138 - and Tap to cancel at 170,
+  // which is how the owner learns that a tap there takes it back.
+  String starting = disc;
+  starting += ink;
+  starting += "'/>";
+  starting += sRing(0.34f, accent, trackInk);
+  starting += sEyebrow(name, 62, accent);
+  starting += sText("Starting", 92, S_TITLE, 25, onInk, "800", "-1");
+  starting += sText("in 2", 138, S_BODY, 17, mutedInk, "800", "0");
+  starting += sMeta("Tap to cancel", 170, mutedInk);
+  out += helpScreen("Starting",
+                    "A few seconds before a timer counts. Tap anywhere to cancel.",
+                    starting);
+
   // The face. FACE_EYE_* and FACE_MOUTH_* verbatim, in the working posture -
   // 46 by 44 eyes over a 30 px mouth with 2 px of bow. The two halo passes the
-  // renderer draws as grown repeats are one dim wide stroke here, which is the
-  // same idea at a size that has no pixels to grow into.
+  // renderer draws as grown repeats are one wide stroke here, which is the
+  // same idea at a size that has no pixels to grow into. It follows the
+  // appearance as renderFace() does: a glow on ink in dark, ink with an
+  // accent rim on paper in light.
   const int eyeX = T_CENTRE - FACE_EYE_GAP / 2 - 23;
   const int eyeY = FACE_EYE_CY - 22;
-  String face = disc + ink + "'/>" + sRing(0.62f, accent, trackInk) + sEyebrow(name, 58, accent);
-  face += "<g opacity='.22' fill='" + accent + "'>"
-          "<rect x='" + n(eyeX - 7) + "' y='" + n(eyeY - 7) + "' width='60' height='58' rx='29'/>"
-          "<rect x='" + n(eyeX + FACE_EYE_GAP - 7) + "' y='" + n(eyeY - 7) +
-          "' width='60' height='58' rx='29'/></g>"
-          "<g fill='" + accent + "'>"
-          "<rect x='" + n(eyeX) + "' y='" + n(eyeY) + "' width='46' height='44' rx='22'/>"
-          "<rect x='" + n(eyeX + FACE_EYE_GAP) + "' y='" + n(eyeY) +
-          "' width='46' height='44' rx='22'/></g>"
-          "<path d='M105 " + n(FACE_MOUTH_CY) + " Q120 " + n(FACE_MOUTH_CY + 4) +
-          " 135 " + n(FACE_MOUTH_CY) + "' fill='none' stroke='" + accent +
-          "' stroke-width='" + n(FACE_MOUTH_THICK) + "' stroke-linecap='round'/>";
+  const String faceCore = calmIsInk ? accent : ink;
+  // The eye pair and the mouth at a grow of g px, in one fill.
+  auto facePass = [&](String& into, int g, const String& fill,
+                      const char* opacity) {
+    into += "<g fill='";
+    into += fill;
+    into += "' opacity='";
+    into += opacity;
+    into += "'>";
+    for (int i = 0; i < 2; ++i) {
+      into += "<rect x='";
+      into += n(eyeX + i * FACE_EYE_GAP - g);
+      into += "' y='";
+      into += n(eyeY - g);
+      into += "' width='";
+      into += n(46 + 2 * g);
+      into += "' height='";
+      into += n(44 + 2 * g);
+      into += "' rx='";
+      into += n(22 + g);
+      into += "'/>";
+    }
+    into += "</g><path d='M105 ";
+    into += n(FACE_MOUTH_CY);
+    into += " Q120 ";
+    into += n(FACE_MOUTH_CY + 4);
+    into += " 135 ";
+    into += n(FACE_MOUTH_CY);
+    into += "' fill='none' stroke='";
+    into += fill;
+    into += "' opacity='";
+    into += opacity;
+    into += "' stroke-width='";
+    into += n(FACE_MOUTH_THICK + 2 * g);
+    into += "' stroke-linecap='round'/>";
+  };
+  String face = disc;
+  face += calm;
+  face += "'/>";
+  face += sRing(0.62f, accent, trackCalm);
+  face += sEyebrow(name, 58, calmIsInk ? accent : calmMuted);
+  if (calmIsInk) {
+    facePass(face, FACE_GLOW_OUTER, accent, ".22");
+  } else {
+    facePass(face, FACE_GLOW_OUTER, accent, ".55");
+    facePass(face, FACE_GLOW_INNER, accent, "1");
+  }
+  facePass(face, 0, faceCore, "1");
   out += helpScreen("The face", "The same timer, showing the time put in. It blinks.", face);
 
   // The hand-over: the paused timer's own ring and digits, the countdown at
@@ -7192,7 +7242,8 @@ String Connectivity::helpScreens() const {
       // The count comes from the constant the ring is drawn from, so an entry
       // that arrives or leaves cannot leave this sentence behind.
       String(T_MENU_SEGMENTS) +
-          " entries around the rim, Sleep now at the top. Tap to select, "
+          " entries around the rim, End session at the top and Sleep now "
+          "beside it. Tap to select, "
           "press the middle to act. Sleep now, End session and Restart take "
           "two presses: the first turns the entry red, the second acts.",
       disc + calm + "'/>" + menuRingSvg +
@@ -7921,8 +7972,7 @@ void Connectivity::handleHelp() {
   {
     String sleepText = "Keep holding once the menu opens. After ";
     sleepText += String(SLEEP_HOLD_GRACE_MS / 100UL / 10.0f, 1);
-    sleepText += " s the ring empties and fills again from <b>Sleep now</b> at "
-                 "the top, over ";
+    sleepText += " s the ring empties and fills again from the top, over ";
     sleepText += String(SLEEP_HOLD_SWEEP_MS / 1000UL);
     sleepText += " seconds. Let go once it is full and the cube sleeps - a "
                  "running session is ended and saved first. Let go sooner, or "
@@ -8098,14 +8148,11 @@ void Connectivity::handleHelp() {
   tail += "A side set to start gently runs its first Pomodoro for ten minutes, "
           "then offers ten more until you reach its full length.";
   faqEnd();
-  {
-    String q = "Turn to start";
-    q += onOff(c.turnStartsSession);
-    faq("", q);
-  }
-  tail += "From the standby clock, turning the cube onto an activity side starts a "
-          "session. The side it was already resting on does not count, and the "
-          "break side starts nothing.";
+  faq("", "How do I start a timer?");
+  tail += "Press <b>Start session</b> on the standby clock, then set the cube on "
+          "a side. Setting it down with no session open starts nothing. While "
+          "the glass counts <i>Starting in 3</i>, a tap cancels; the next timer "
+          "can start a few seconds later, once the cube is moved.";
   faqEnd();
   {
     String q = "Long breaks";
@@ -8200,8 +8247,9 @@ void Connectivity::handleHelp() {
   {
     struct Taught { Lesson lesson; const char* line; const char* where; };
     static const Taught TAUGHT[] = {
-        {Lesson::TurnToStart, "Turn a side down to start", "on standby"},
-        {Lesson::LiftToCancel, "Lift to cancel", "while a timer starts"},
+        // TurnToStart and LiftToCancel are still counted, but neither line
+        // retires any more: turn to start is retired, and the settle count
+        // always says Tap to cancel.
         {Lesson::SetBack, "Set it back to resume", "on a timer you pick up"},
         {Lesson::SessionOpen, "Session still open", "on Saved and Break over"},
         {Lesson::Glance, "Pull down for clock", "on a running timer"},
