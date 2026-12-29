@@ -1,0 +1,61 @@
+name: Bug report
+description: Something went wrong installing, setting up or using a cube.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. The diagnostic report is what makes a fault fixable: it says which firmware, whether the board is the right one, how memory and Wi-Fi stood, and what the cube logged before it went wrong, crashes included.
+
+        - **If the cube is running:** open its web app, go to **Device**, open **Diagnostic report** and press **Copy report**. It leaves out network names, addresses, the MAC address, the PIN, passwords and activity names.
+        - **If the install failed or the glass stays dark:** in the installer, open **Logs & Console**, press **Reset Device**, wait ten seconds and press **Download Logs**, then attach the file below. That log is the raw console, so it can include your Wi-Fi network's name and the cube's MAC address; delete those lines first if you would rather not post them.
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where it went wrong
+      options:
+        - Installing the firmware
+        - The first start, before setup
+        - Setup (joining Wi-Fi, the PIN, the setup pages)
+        - Everyday use on the cube
+        - The web app
+        - Updating the firmware
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what the cube or the browser did instead. Any message on the glass or in the installer, word for word.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostic report or installer log
+      description: Paste the report from the Device page here, or attach the file downloaded from the installer's Logs & Console.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      description: The board as sold, and where from if you know. Pomocube runs only on the Waveshare ESP32-S3-Touch-LCD-1.28.
+      placeholder: "Waveshare ESP32-S3-Touch-LCD-1.28"
+  - type: input
+    id: setup
+    attributes:
+      label: Computer, browser and power
+      description: For install problems, the computer and browser. For anything else, whether the cube was on battery or USB.
+      placeholder: "Windows 11, Chrome 131; on USB"
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it happen again?
+      options:
+        - Every time
+        - Sometimes
+        - Once so far

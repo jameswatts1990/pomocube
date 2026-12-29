@@ -348,3 +348,27 @@ lift is one of the things `HARDWARE_TEST_PLAN.md` 2.7a records. The hold itself
 assumes the CST816S keeps reporting a still finger for 4.5 s and does not
 reset itself on its own long-press timer in that time; the firmware does not
 configure that timer, so both are unverified until 2.7a has run.
+
+## What survives a restart
+
+The diagnostic report (DEVELOPMENT.md, **Diagnostics and bug reports**) depends
+on three things the board does not document, taken from ESP-IDF's documentation
+for the ESP32-S3:
+
+- **RTC slow memory** (8 KB at 0x50000000) is not cleared by a software
+  restart, a panic, a watchdog reset or deep sleep. Variables marked
+  `RTC_NOINIT_ATTR` keep their contents through all of these and are lost only
+  when power goes. The kept log uses about 5 KB of it. Because the firmware
+  already keeps data in RTC slow memory (`.rtc.force_slow`), the domain was
+  already powered in deep sleep, and the log adds no sleep current.
+- **The reset reason** (`esp_reset_reason()`) tells a crash from a restart from
+  a wake. The board's RESET button pulls the chip's EN line, as does the
+  CH343P's automatic download circuit when an installer connects. An EN reset
+  is expected to read as power-on, and whether RTC memory survives it is
+  *unverified* (bench test 3.13).
+- **The crash dump** is written by ESP-IDF itself to the `coredump` partition
+  (64 KB at 0x810000) on a panic, because the ESP32 core is built with core
+  dumps to flash. A brownout or a hardware watchdog may stop the chip before
+  the dump is written, in which case the report has the reset reason and the
+  kept log but no dump.
+

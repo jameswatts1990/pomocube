@@ -29,6 +29,7 @@
 
 uint32_t g_millis = 1000000;
 SerialStub Serial;
+SerialStub& Log = Serial;
 EspStub ESP;
 uint32_t esp_random() { return 4; }  // a fixed PIN and password: 444444, qqqq...
 
@@ -155,6 +156,7 @@ struct GlassRenderTest {
         {"calibration, saved", [](Rig& r) { r.app.calibrationResultSide_ = 4; r.app.calibrationResultSaved_ = true; r.app.state_ = S::Calibrating; }},
         {"setup, welcome", [](Rig& r) { r.app.onboardingPage_ = 0; r.app.state_ = S::BootSetup; }},
         {"setup, touch starting", [](Rig& r) { r.hardware.touchReady_ = false; r.app.onboardingPage_ = 0; r.app.state_ = S::BootSetup; }},
+        {"setup, board not recognised", [](Rig& r) { r.hardware.touchReady_ = false; r.hardware.boardCheck_ = BoardVerdict::Unrecognised; r.app.onboardingPage_ = 0; r.app.state_ = S::BootSetup; }},
         {"setup, join the network", [](Rig& r) { r.app.onboardingPage_ = 1; r.app.state_ = S::BootSetup; }},
         {"setup, phone joined", [](Rig& r) { r.net.joined = true; r.app.onboardingPage_ = 1; r.app.state_ = S::BootSetup; }},
         {"setup, network not up", [](Rig& r) { r.net.apLive = false; r.app.onboardingPage_ = 1; r.app.state_ = S::BootSetup; }},

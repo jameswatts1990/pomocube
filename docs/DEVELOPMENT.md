@@ -250,6 +250,8 @@ update endpoint on the device.
 2. Select **ESP32S3 Dev Module** and the board's COM port.
 3. Apply the settings above and click **Upload**.
 4. Open Serial Monitor at 115200 baud for concise hardware/state diagnostics.
+   The same lines are kept on the cube for its diagnostic report; see
+   **Diagnostics and bug reports**.
 
 If automatic upload fails, hold **BOOT**, tap **RESET**, release **BOOT**, and
 upload again. For the first Pomocube installation—and after changing partition
@@ -257,6 +259,86 @@ schemes—use **Tools > Erase All Flash Before Sketch Upload > Enabled** once.
 This is deliberately a first-install action because it erases settings and
 history. Set it back to Disabled for ordinary firmware upgrades: left on, it
 wipes settings, Wi-Fi, PIN, calibration and history on every upload.
+
+## Diagnostics and bug reports
+
+The cube keeps enough of its own history for an owner to send a useful bug
+report without a serial cable. The pieces are in `DiagnosticLog.h/.cpp`, the
+report route in `Connectivity.cpp`, and the board check in `BoardHardware.cpp`.
+
+**Log through `Log`, never `Serial`.** `Log` is a `Print` that writes to the
+UART as `Serial` did and also into a ring in RTC memory. A line written with
+`Serial` reaches the console and is missing from every report. `Log.begin()`
+replaces `Serial.begin()` in `setup()`. The one deliberate exception is
+`BoardHardware::repeatBoardWarning()`, which repeats the board warning to the
+console only, so it does not fill the ring.
+
+**Nothing identifying goes into the ring.** The report is pasted into public
+issues. A network name, the setup network (its suffix is per board), the MAC
+address or a webhook body is written with `Log.hide(value, placeholder)`: the
+console gets the value and the ring gets the placeholder. Activity names, IP
+addresses, the PIN and passwords stay out of log lines altogether.
+
+**Where it is kept.**
+
+| What | Where | Survives |
+| --- | --- | --- |
+| This run's log and the run before, 2.5 KB each, every line stamped with seconds awake | RTC slow memory, `.rtc_noinit` | Crash, watchdog, software restart, RESET button, deep sleep. Not power loss. |
+| Seconds awake and the lowest heap of the run | Same RTC block | As above |
+| The last ten starts, with their reset reason, and counts of starts, crashes and power faults | NVS namespace `pomodiag`, outside the settings schema like `pomosess` | Everything except **Erase device** |
+| The log from before the last crash or brownout | LittleFS `/diag-crash.txt` | Until the next one, or **Clear crash records** |
+| The crash dump | The `coredump` partition, written by ESP-IDF on a panic | Until the next crash, or **Clear crash records** |
+
+A wake from deep sleep is not a new start: the ring and the awake count carry
+on, and no start is recorded, so picking the cube up does not push crashes out
+of the ten-start window. The RTC block has a magic number and a layout version
+(`RTC_LAYOUT`). Bump the layout whenever `RtcState` changes shape, or the first
+boot after an update reads the old bytes as the new layout. The ring's indexes
+are checked before anything reads it (`logRingValid()`), because after a
+brownout they come back from memory nobody initialised.
+
+The ESP32 core 3.3.11 is built with `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` and the
+ELF format, which is why the partition table carries a `coredump` partition.
+The report reads the dump's summary (`esp_core_dump_get_summary()`): the panic
+reason, the task, the program counter and up to sixteen backtrace addresses.
+
+**The report** is `/diagnostics.txt`, which needs a signed-in browser. It is
+sent in pieces through `ChunkedText`, never assembled. **Copy report** on the
+Device page fetches it and copies it with `execCommand('copy')`, because the
+Clipboard API is withheld from plain `http` pages. If that is refused, the text
+is left selected for the owner to copy. `/diagnostics/clear` (a POST) clears
+the start history, the kept crash log and the dump.
+
+**Decoding a backtrace.** The report gives the build as the first hex digits of
+the SHA-256 of the firmware's ELF file. Each release attaches the ELF as
+`PomoCube-esp32s3-vX.Y.Z.elf`, and the installer site serves the one it flashes
+at `firmware/PomoCube-esp32s3.elf`. Check that it is the same build:
+
+```bash
+sha256sum PomoCube-esp32s3.elf | cut -c1-16
+```
+
+Then turn the addresses into functions and lines with the toolchain Arduino
+installed (`~/.arduino15/packages/esp32/tools/esp-x32/*/bin/` on Linux):
+
+```bash
+xtensa-esp32s3-elf-addr2line -pfiaC -e PomoCube-esp32s3.elf 0x42001234 0x42005678
+```
+
+A local build keeps its ELF in the build folder (`ESP32_S3_Pomodoro.ino.elf`), and
+`scripts/build-release.ps1` copies it beside the installer parts. A dump from a
+build you no longer have cannot be decoded, which the report says when the
+crashed build is not the running one.
+
+**The board check.** The firmware cannot ask the GC9A01 panel anything, so it
+judges the board by the two I2C parts: the CST816S touch controller at 0x15 and
+the QMI8658 at 0x6B or 0x6A. `boardVerdict()` in `CoreLogic.h` turns those into
+supported, no touch, no motion sensor, or unrecognised (neither answered). Boot
+logs a `[board]` line, the console repeats a warning every fifteen seconds while
+the check fails, the boot screen says **Unknown board** when neither part
+answered, and the report carries the verdict and the touch controller's ID
+bytes. Touch counts as present once it has ever answered, so a controller that
+needs a retry at boot is not taken for the wrong board.
 
 ## Orientation calibration internals
 

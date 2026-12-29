@@ -54,6 +54,10 @@ jobs:
           cp build/ESP32_S3_Pomodoro.ino.partitions.bin site/firmware/partitions.bin
           cp "$(arduino-cli config get directories.data)/packages/esp32/hardware/esp32/3.3.11/tools/partitions/boot_app0.bin" site/firmware/boot_app0.bin
           cp build/ESP32_S3_Pomodoro.ino.bin site/firmware/PomoCube-esp32s3.bin
+          # The symbols for the image above, so the backtrace in an owner's
+          # diagnostic report can be decoded. The report's build ID is the first
+          # eight hex digits of this file's SHA-256.
+          cp build/ESP32_S3_Pomodoro.ino.elf site/firmware/PomoCube-esp32s3.elf
           # The browser focus lock, which the cube's /focus page links to. Zipped
           # flat, so unzipping gives one folder with manifest.json at its top -
           # the folder Load unpacked asks for.

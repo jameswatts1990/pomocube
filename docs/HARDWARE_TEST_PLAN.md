@@ -903,6 +903,79 @@ and watch Device and the serial log for ten minutes.
 plugged in, and the mV readings each minute after unplugging. The five-minute
 window and the 4100 mV floor in `CoreLogic.h` are what to tune.
 
+### 3.13 The diagnostic report across restarts, a crash and sleep
+
+What the kept log survives, and the reset reason the chip gives for each kind
+of restart, come from ESP-IDF's documentation for the S3 in general, not from
+anything Waveshare publishes (*unverified* on this board). Two assumptions
+matter most: that RTC slow memory keeps its contents through the RESET button
+and a brownout, and that the RESET button reads as *power-on* rather than
+*external reset pin*.
+
+*Do.* Each step: open **Device → Diagnostic report → Copy report** afterwards
+and paste it somewhere to compare.
+
+1. Unplug USB and the cell, then power up. Read the report.
+2. Restart from the cube's menu. Read the report.
+3. Tap **RESET** on the board. Read the report.
+4. With deep sleep on, let the cube sleep, then tap the glass to wake it. Read
+   the report.
+5. Cause a crash. A debug build is easiest: add `abort();` behind a temporary
+   menu entry, flash it, and use it. Read the report.
+6. Press **Clear crash records**. Read the report.
+7. On a bench supply with USB unplugged, lower the voltage until the cube
+   browns out, then raise it again. Read the report.
+
+*Expect.*
+
+1. *This start*: power-on or RESET button. The run before is empty.
+2. *Restarted by the firmware*. The run before holds the earlier log, ending at
+   the restart.
+3. *Power-on or RESET button* (or *external reset pin*), and the run before
+   still holds the earlier log.
+4. No new start in the list. *Log since this start* carries on from before the
+   sleep, and *Awake since* has not gone back to zero.
+5. *Crash (panic)*, one more crash in the counts, a **Crash dump** section with
+   a reason, a task, a PC and a backtrace marked *(this firmware)*, and the log
+   from before the crash under *Log kept from the last crash*. The backtrace
+   decodes to the `abort()` call with `addr2line` (see DEVELOPMENT.md,
+   **Diagnostics and bug reports**).
+6. *No start history stored yet* until the next start, *None stored* for the
+   dump, *None kept* for the log. Settings and history untouched.
+7. *Supply voltage dropped (brownout)*, counted as a power fault, with the log
+   from before it kept.
+
+In every report, no Wi-Fi network name, setup network name, MAC address or IP
+address, and no activity name.
+
+*If not.* Note which step, and the reset reason the report gave. If the run
+before is empty after step 3 or 7, RTC memory did not survive that reset on
+this board: the LittleFS copy still covers crashes, and DEVELOPMENT.md and the
+user guide need to say the RESET button clears the log. If step 3 reads
+*external reset pin*, nothing breaks, but `resetCauseText()` in `CoreLogic.h`
+should stop claiming the button for *power-on*.
+
+### 3.14 The board check on the right board, and on another
+
+*Do.* Boot this board and read the serial log and the report. If you have
+another ESP32-S3 board, or the Waveshare ESP32-S3-LCD-1.28 without touch,
+install Pomocube on it from the installer and read **Logs & Console** after
+**Reset Device**. If you have a board with a plain ESP32 or an ESP32-C3, try
+installing on it too.
+
+*Expect.* This board: `[board] ok: matches the Waveshare
+ESP32-S3-Touch-LCD-1.28`, and the report's touch controller line gives ID bytes
+(the CST816S reports chip 0xB5 in the commonly published register map, which
+this project has not checked against a datasheet: note what this board gives).
+Another S3 board: a `[board] WARNING` line at boot, repeated every fifteen
+seconds on the console, and **Unknown board** on the glass if it lights. The
+version without touch: a warning naming the touch controller. A plain ESP32 or
+C3: the installer stops with *Your ESP32 board is not supported* (or that
+chip's name) before writing.
+
+*If not.* Note the board, the `[hardware]` and `[board]` lines, and whether the
+glass lit.
+
 ---
 
 ## Part 4. The glass

@@ -1,4 +1,5 @@
 #include "AppController.h"
+#include "DiagnosticLog.h"
 #include "FirmwareInfo.h"
 
 #include <Adafruit_GFX.h>  // Supplies the GFXglyph/GFXfont types.
@@ -545,7 +546,7 @@ void AppController::enterState(DeviceState state) {
     default:
       break;
   }
-  Serial.printf("[state] %s\n", stateName());
+  Log.printf("[state] %s\n", stateName());
 }
 
 void AppController::refreshStandbyStats() {
@@ -596,7 +597,7 @@ void AppController::refreshStandbyStats() {
               sizeof(standbyKeptFrom_));
     }
   }
-  Serial.printf("[history] standby figures: summary scan %lu ms, storage %u%%\n",
+  Log.printf("[history] standby figures: summary scan %lu ms, storage %u%%\n",
                 static_cast<unsigned long>(scanUs / 1000UL),
                 static_cast<unsigned>(standbyStoragePercent_));
 }
@@ -926,7 +927,7 @@ void AppController::updateClockWatch(uint32_t now) {
         idleGuardSeenWall_, epoch, now, idleGuardRaisedAt_ - idleGuardSinceMs_, step));
     redraw_ = true;
   }
-  Serial.printf("[time] clock %s: open starts brought into line\n",
+  Log.printf("[time] clock %s: open starts brought into line\n",
                 arrived ? "arrived" : "stepped");
   // A restart before the next routine checkpoint would otherwise recover the
   // timer with the start it had before the clock was known.
@@ -964,7 +965,7 @@ void AppController::keepOvertime(uint32_t now) {
   record.pomodoro = false;
   // The owner pressed Keep: their choice, not a timer that was cut short (D4).
   record.outcome = TimerOutcome::Kept;
-  if (!history_->append(record)) Serial.println("[history] failed to append overtime");
+  if (!history_->append(record)) Log.println("[history] failed to append overtime");
   overtimeSince_ = now - carriedMs;
   overtimeStartTimestamp_ = record.endTimestamp;
   // A press is someone at the desk, so the session's inactivity clock starts
@@ -1002,7 +1003,7 @@ void AppController::finishSession(TimerOutcome outcome) {
   record.extension = session_.extension;
   record.outcome = outcome;
   record.unconfirmed = unconfirmed;
-  if (!history_->append(record)) Serial.println("[history] failed to append timer");
+  if (!history_->append(record)) Log.println("[history] failed to append timer");
   session_ = RuntimeSession{};
   // The record is on flash, so the checkpoint may no longer carry the timer: a
   // reset in the next minute would otherwise write it a second time. A failed
@@ -1036,7 +1037,7 @@ void AppController::beginFocusSession(uint32_t now) {
   // The reminders belong to the session, so they start with it: an interval is
   // "this much work since you sat down", not since the cube was last powered on.
   resetLifeSupport(now);
-  Serial.printf("[session] started id=%lu\n",
+  Log.printf("[session] started id=%lu\n",
                 static_cast<unsigned long>(focusSessionId_));
 }
 
@@ -1054,12 +1055,12 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   record.durationSeconds = (now - focusSessionStartedAt_) / 1000UL;
   record.automatic = automatic;
   if (!history_->appendFocusSession(record)) {
-    Serial.println("[history] failed to append focus session");
+    Log.println("[history] failed to append focus session");
   }
   history_->clearCheckpoint();
   checkpointHeld_ = false;
   checkpointStale_ = false;
-  Serial.printf("[session] %s id=%lu duration=%lu sec\n",
+  Log.printf("[session] %s id=%lu duration=%lu sec\n",
                 automatic ? "auto-ended" : "ended",
                 static_cast<unsigned long>(focusSessionId_),
                 static_cast<unsigned long>(record.durationSeconds));
@@ -1120,7 +1121,7 @@ void AppController::writeCheckpoint(uint32_t now) {
     // Stale only matters once one is held: with none in NVS there is nothing
     // to recover twice, and the routine minute will try again.
     checkpointStale_ = checkpointHeld_;
-    Serial.println("[history] checkpoint not saved");
+    Log.println("[history] checkpoint not saved");
   }
   lastCheckpointAt_ = now;
 }
@@ -1195,7 +1196,7 @@ void AppController::updateBatteryGuard(uint32_t now) {
   if (!batteryCriticalHeld(now - batteryCriticalSince_)) return;
   if (batteryCriticalHandled_ || !focusSessionActive_) return;
   batteryCriticalHandled_ = true;
-  Serial.printf("[battery] %u mV: closing the session before the cell gives out\n",
+  Log.printf("[battery] %u mV: closing the session before the cell gives out\n",
                 battery.millivolts);
   endFocusSession(now, true);
   // Said on the standby face until the cube goes on charge (B1): a session
@@ -1242,7 +1243,7 @@ void AppController::updateTurnToStart(uint32_t now) {
   if (!sessionStartAllowedNow()) {
     return;
   }
-  Serial.printf("[session] turned to side %u from standby\n",
+  Log.printf("[session] turned to side %u from standby\n",
                 static_cast<unsigned>(side));
   lastInteractionAt_ = now;
   batteryClosedNotice_ = false;
@@ -1257,7 +1258,7 @@ void AppController::updateTurnToStart(uint32_t now) {
 // record, no checkpoint, and the baseline the turn was measured from restored,
 // so setting the cube back where it was starts nothing.
 void AppController::closeEmptyTurnSession(uint32_t now) {
-  Serial.println("[session] turn-started timer discarded: closing the empty session");
+  Log.println("[session] turn-started timer discarded: closing the empty session");
   const uint8_t baseline = turnBaseline_;
   discardProvisional();
   history_->clearCheckpoint();
@@ -1350,7 +1351,7 @@ void AppController::applyRemoteCommand(uint32_t now) {
   if (command != RemoteCommand::None) {
     const RemoteVerdict verdict = remoteVerdict(command, remoteGlass(), side);
     if (verdict != RemoteVerdict::Accept) {
-      Serial.printf("[control] dropped: %s\n", remoteVerdictCode(verdict));
+      Log.printf("[control] dropped: %s\n", remoteVerdictCode(verdict));
     } else {
       wakeScreen(now);
       if (state_ == DeviceState::DimStandby && focusSessionActive_) {
@@ -1392,7 +1393,7 @@ void AppController::applyRemoteCommand(uint32_t now) {
 // and the command is the decision. A lift a second later pauses it rather than
 // discarding it, which is what the owner who asked for it would want.
 void AppController::startRemoteSide(uint8_t side, uint32_t now) {
-  Serial.printf("[control] start side %u\n", static_cast<unsigned>(side));
+  Log.printf("[control] start side %u\n", static_cast<unsigned>(side));
   batteryClosedNotice_ = false;
   if (!focusSessionActive_) beginFocusSession(now);
   pausedHadSession_ = false;
@@ -1417,7 +1418,7 @@ bool AppController::longBreakOwed() const {
 void AppController::updateIdleGuard(uint32_t now) {
   if (state_ == DeviceState::IdleGuardPrompt) {
     if (elapsedMs(now, idleGuardRaisedAt_, IDLE_GUARD_ANSWER_MS)) {
-      Serial.println("[session] idle guard unanswered: closing at the last sighting");
+      Log.println("[session] idle guard unanswered: closing at the last sighting");
       closeIdleTimer(now, false);
     }
     return;
@@ -1490,7 +1491,7 @@ void AppController::updateHyperfocus(uint32_t now) {
   strlcpy(lifeSupportName_, "Step away?", sizeof(lifeSupportName_));
   lifeSupportReturnState_ = state_;
   changeState(DeviceState::LifeSupportReminder);
-  Serial.printf("[life] hyperfocus after %u min on one timer\n",
+  Log.printf("[life] hyperfocus after %u min on one timer\n",
                 static_cast<unsigned>(c.hyperfocusMinutes));
 }
 
@@ -1590,7 +1591,7 @@ void AppController::returnToOwedPrompt() {
     gentleRun_ = owedGentleRun_;
   }
   applySideRotation(side);
-  Serial.printf("[state] returned to the finished screen on side %u\n", side);
+  Log.printf("[state] returned to the finished screen on side %u\n", side);
   changeState(owed == OwedPrompt::BreakComplete ? DeviceState::BreakComplete
                                                 : DeviceState::PomodoroComplete);
 }
@@ -2154,7 +2155,7 @@ void AppController::raiseLifeSupport(uint8_t index, uint32_t now) {
   lifeSupportReturnState_ =
       focusSessionActive_ ? state_ : DeviceState::ClockStandby;
   changeState(DeviceState::LifeSupportReminder);
-  Serial.printf("[life] %s after %u min of %s\n", lifeSupportName_,
+  Log.printf("[life] %s after %u min of %s\n", lifeSupportName_,
                 static_cast<unsigned>(c.lifeSupport[index].intervalMinutes),
                 focusSessionActive_ ? "tracked work" : "working hours");
 }
@@ -2966,7 +2967,7 @@ void AppController::updateTravel(uint32_t now) {
                        orientation_.sensorAvailable, focusSessionActive_,
                        orientation_.moving, now);
   if (travel_.travelling == wasTravelling) return;
-  Serial.println(travel_.travelling ? "[power] travelling: glass held dark"
+  Log.println(travel_.travelling ? "[power] travelling: glass held dark"
                                     : "[power] rested a minute: travel over");
   if (travel_.travelling && (state_ == DeviceState::ClockStandby ||
                              state_ == DeviceState::DimStandby)) {
@@ -3023,12 +3024,12 @@ void AppController::updateGlassDown(uint32_t now) {
   if (step == GlassDownStep::Darken) {
     // The timer is already paused - side 6 matches no side - and stays held
     // behind the dark glass; a lift wakes it as it wakes any screen off.
-    Serial.println("[power] glass down: session held, glass dark");
+    Log.println("[power] glass down: session held, glass dark");
     enterScreenOff();
     return;
   }
 
-  Serial.println("[power] glass down: sleeping");
+  Log.println("[power] glass down: sleeping");
   // No session is open, so the menu can only be over a calm screen. Closed
   // first, so neither a wake from screen off nor a refusal brings back a menu
   // with an arm standing in it.
@@ -3499,7 +3500,7 @@ void AppController::warnIfClipped(const String& text, int16_t y, int16_t height,
     return;
   }
   lastOverflowWarningAt_ = now;
-  Serial.printf("[ui] %s needs %d px at y=%d but the glass allows %d\n",
+  Log.printf("[ui] %s needs %d px at y=%d but the glass allows %d\n",
                 text.c_str(), width, y, available);
 }
 
@@ -4944,7 +4945,7 @@ void AppController::finishSlide(uint32_t now, bool drawNow) {
                       slide_.settleTo == SLIDE_SPAN;
   const SwipeEdge edge = slide_.edge;
   if (slide_.frames) {
-    Serial.printf("[slide] %u frames, %lu us each\n", slide_.frames,
+    Log.printf("[slide] %u frames, %lu us each\n", slide_.frames,
                   static_cast<unsigned long>(slide_.frameUs / slide_.frames));
   }
   slide_ = Slide{};
@@ -5673,6 +5674,13 @@ void AppController::renderBoot() {
                        theme().muted);
       drawPill(sized(72, 59), 168, sized(96, 122), 36, "Continue",
                Pill::Primary, HIT_BOOT_NEXT);
+    } else if (hardware_->boardCheck() == BoardVerdict::Unrecognised) {
+      // Neither I2C part answered, so retrying touch will not help: this is
+      // almost certainly another board that happens to drive this panel. Said
+      // here because a glass that lit is the one place the owner is looking;
+      // the installer's console carries the full sentence.
+      centredEyebrow("Unknown board", 140, theme().dangerText);
+      centredSecondary("See the installer log", 168, Text::Meta, theme().muted);
     } else {
       // Danger text, not coral: coral on paper measured 2.2:1 (A10).
       centredEyebrow("Touch starting", 140, theme().dangerText);

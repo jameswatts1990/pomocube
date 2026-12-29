@@ -100,9 +100,20 @@ class BoardHardware {
   bool touchAvailable() const { return touchAvailable_; }
   bool touchReady() const { return touchAvailable_ && touchInputArmed_; }
   bool imuAvailable() const { return imuAvailable_; }
+  // Whether this is the board the firmware is written for, from the two parts
+  // that can answer (see boardVerdict()). Touch counts once it has ever
+  // answered, so a controller that needed a retry at boot is not a wrong board.
+  BoardVerdict boardCheck() const { return boardVerdict(touchEverFound_, imuAvailable_); }
+  // The CST816S's chip, project and firmware bytes (0xA7-0xA9), zero until it answers.
+  const uint8_t* touchChipInfo() const { return touchChip_; }
+  uint8_t imuAddress() const { return imuAddress_; }
+  bool buffered() const { return canvas_ != nullptr; }
   int8_t currentDominantAxis() const { return orientation_.dominantAxis; }
   bool currentAxisStable() const { return axisStable_; }
   bool enterDeepSleep();
+  // From the main loop: the board warning again, every few seconds, while the
+  // check fails.
+  void repeatBoardWarning(uint32_t now);
   // Moves the CPU between the two clocks intendedCpuMhz() chooses from. Cheap
   // to call every pass: an unchanged request does nothing.
   void setCpuMhz(uint32_t mhz);
@@ -125,6 +136,10 @@ class BoardHardware {
   Arduino_GFX* display_ = nullptr;
   bool touchAvailable_ = false;
   bool imuAvailable_ = false;
+  bool touchEverFound_ = false;
+  uint8_t touchChip_[3] = {};
+  uint32_t boardWarnedAt_ = 0;
+  void logBoardCheck();
   uint8_t imuAddress_ = 0;
   uint8_t rotation_ = 0;
   uint8_t brightness_ = 0;

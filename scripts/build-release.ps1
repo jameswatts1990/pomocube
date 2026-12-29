@@ -26,5 +26,8 @@ Copy-Item -LiteralPath (Join-Path $buildPath "ESP32_S3_Pomodoro.ino.bootloader.b
 Copy-Item -LiteralPath (Join-Path $buildPath "ESP32_S3_Pomodoro.ino.partitions.bin") -Destination (Join-Path $firmwareDir "partitions.bin") -Force
 Copy-Item -LiteralPath $bootApp0 -Destination (Join-Path $firmwareDir "boot_app0.bin") -Force
 Copy-Item -LiteralPath $appBinary -Destination (Join-Path $firmwareDir "PomoCube-esp32s3.bin") -Force
+# Not served to the installer, but kept beside the parts: the symbols that turn
+# the backtrace in a diagnostic report back into function names and lines.
+Copy-Item -LiteralPath (Join-Path $buildPath "ESP32_S3_Pomodoro.ino.elf") -Destination (Join-Path $firmwareDir "PomoCube-esp32s3.elf") -Force
 Write-Host "Browser-flash parts ready in $firmwareDir"
 
