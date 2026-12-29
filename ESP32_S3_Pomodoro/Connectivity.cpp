@@ -563,6 +563,20 @@ void Connectivity::loop(uint32_t now) {
     sessionsDatedAt_ = now;
     dateSessions();
   }
+  // Every three seconds, and at once when the link comes or goes so the mark
+  // never shows arcs over a dropped network. A sample is one cached read from
+  // the driver; the pace is for the glass, which repaints when the level
+  // changes and should not do it at the rate RSSI wanders.
+  {
+    const bool connected = wifiConnected();
+    if (connected != (signalBars_ != 0) ||
+        elapsedMs(now, lastSignalAt_, 3000)) {
+      lastSignalAt_ = now;
+      signalBars_ = wifiSignalBars(
+          connected, connected ? static_cast<int32_t>(WiFi.RSSI()) : 0,
+          signalBars_);
+    }
+  }
   updateMdns();
   if (wifiConnected() && !ntpStarted_) syncTimeNow();
   if (ntpAnswered.exchange(false)) {
@@ -4962,7 +4976,9 @@ static const char SIDES_TARGET_SCRIPT[] =
 
 // The day's total target, at the top of the Sides page: one ring, a slot per
 // counted side in that side's colour and in proportion to its target, in side
-// order from twelve - the slots the standby rim fills on the glass. Drawn here
+// order from twelve. This is the plan, so it shows the shares; the standby rim
+// on the glass is the day against it, and gives each side the quarter beside
+// its own wall instead (dayRing() in CoreLogic.h). Drawn here
 // from the stored settings, so it is right with no script at all; the script
 // below redraws it from the fields as the owner types, before anything is
 // saved.
@@ -7431,7 +7447,8 @@ String sPill(int x, int y, int w, int h, const String& label, const String& fill
 // The track is handed in already resolved rather than chosen here, because the
 // rule that chooses it needs colourHex() and the palette - see helpScreens().
 // drawDayRim()'s rim: the band between T_DAY_RIM_INNER and T_DAY_RIM_OUTER,
-// each counted side's slot filled in its own colour from the slot's start.
+// each counted side's quarter filled in its own colour from the quarter's
+// start, drawn in the reference pose: side 2's wall above the glass.
 // Built from dayRing() itself, so the figure is the firmware's arithmetic.
 String sDayRim(const DayRing& ring, const String colours[4],
                const String& track) {
@@ -7455,14 +7472,76 @@ String sDayRim(const DayRing& ring, const String colours[4],
     out += colours[i];
     out += "' stroke-width='";
     out += String(width, 0);
+    // Turned to the quarter's start rather than dash-offset to it: the quarter
+    // at twelve starts before it, and an offset dash would fall off the path's
+    // start instead of wrapping.
     out += "' stroke-dasharray='";
     out += String(lit, 1);
     out += ' ';
     out += String(circumference, 1);
-    out += "' stroke-dashoffset='";
-    out += String(-ring.start[i] * circumference, 1);
-    out += "' transform='rotate(-90 120 120)'/>";
+    out += "' transform='rotate(";
+    out += String(ring.start[i] * 360.0f - 90.0f, 1);
+    out += " 120 120)'/>";
   }
+  return out;
+}
+
+// drawStatusMark()'s Wi-Fi fan, centred on (x, y): a dot and two arcs about a
+// point 5 px below y, the arcs 90 degrees wide. Online, the first `bars` of the
+// three are lit and the rest are in the track colour; offline (bars 0) both
+// arcs are in the track colour and the dot is a small cross in the danger text.
+String sWifiMark(int x, int y, uint8_t bars, const String& lit,
+                 const String& unlit, const String& off) {
+  const int by = y + 5;
+  String out;
+  const float radii[2] = {5.5f, 9.5f};
+  for (uint8_t i = 0; i < 2; ++i) {
+    const float d = radii[i] * 0.7071f;
+    out += "<path d='M";
+    out += String(x - d, 1);
+    out += ' ';
+    out += String(by - d, 1);
+    out += " A";
+    out += String(radii[i], 1);
+    out += ' ';
+    out += String(radii[i], 1);
+    out += " 0 0 1 ";
+    out += String(x + d, 1);
+    out += ' ';
+    out += String(by - d, 1);
+    out += "' fill='none' stroke-width='2' stroke='";
+    out += bars >= i + 2 ? lit : unlit;
+    out += "'/>";
+  }
+  if (bars != 0) {
+    out += "<circle cx='";
+    out += String(x);
+    out += "' cy='";
+    out += String(by - 1);
+    out += "' r='1.5' fill='";
+    out += lit;
+    out += "'/>";
+    return out;
+  }
+  out += "<path d='M";
+  out += String(x - 2);
+  out += ' ';
+  out += String(by - 4);
+  out += " L";
+  out += String(x + 2);
+  out += ' ';
+  out += String(by);
+  out += " M";
+  out += String(x + 2);
+  out += ' ';
+  out += String(by - 4);
+  out += " L";
+  out += String(x - 2);
+  out += ' ';
+  out += String(by);
+  out += "' stroke-width='2' stroke='";
+  out += off;
+  out += "'/>";
   return out;
 }
 
@@ -7735,10 +7814,11 @@ String Connectivity::helpScreens() const {
   String out = "<div class='screen-grid'>";
 
   // Clock standby. The rows are renderClock()'s: the day ring from 114 to 118,
-  // the status dot at 26, the date at 40, the day's figures at 70 and 150,
+  // the Wi-Fi mark at 26, the date at 40, the day's figures at 70 and 150,
   // the clock at 101 and the start button at 174.
-  // The connection mark is drawStatusMark()'s: filled in the text colour on
-  // the network, an open ring with a stroke in the danger text off it (A1).
+  // The Wi-Fi mark is drawStatusMark()'s: the fan in the text colour on the
+  // network, all three parts lit here; off it, the arcs in the track colour
+  // and a cross in the danger text for the dot (A1).
   //
   // The day ring is drawn from the owner's own targets and colours, with an
   // example day's work against them: most of the first counted side, a little
@@ -7774,9 +7854,8 @@ String Connectivity::helpScreens() const {
       standby += calmHair;
       standby += "' stroke-width='1.5'/>";
     }
-    standby += "<circle cx='120' cy='26' r='4' fill='";
-    standby += calmText;
-    standby += "'/>";
+    standby += sWifiMark(120, 26, 3, calmText, trackCalm,
+                         colourHex(theme().dangerText));
     standby += sEyebrow(figureDate, 40, calmMuted);
     standby += sMeta("2h 15m focused today", 70, calmMuted);
     standby += sClock(9, 24, 101, calmText, locale.clockFormat);
@@ -7786,9 +7865,11 @@ String Connectivity::helpScreens() const {
                          colourHex(T_APRICOT));
     out += helpScreen(
         "Clock standby",
-        "The time, the date, the day's work, a connection mark and one button. "
-        "The rim is the day's target: each side fills its own stretch in its "
-        "colour, and a closed rim means every target is met.",
+        "The time, the date, the day's work, a Wi-Fi mark whose lit arcs show "
+        "the signal, and one button. "
+        "The rim is the day's target: each side fills the quarter beside its "
+        "own wall in its colour, and a closed quarter means that side's "
+        "target is met.",
         standby);
   }
 
@@ -7801,11 +7882,8 @@ String Connectivity::helpScreens() const {
     away += calm;
     away += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
     away += calmHair;
-    away += "' stroke-width='1.5'/><circle cx='120' cy='26' r='5' fill='none' stroke='";
-    away += danger;
-    away += "' stroke-width='2'/><line x1='116' y1='30' x2='124' y2='22' stroke='";
-    away += danger;
-    away += "' stroke-width='2'/>";
+    away += "' stroke-width='1.5'/>";
+    away += sWifiMark(120, 26, 0, calmText, trackCalm, danger);
     away += sEyebrow("Wed 3 Sep", 40, calmMuted);
     away += sMeta("2h 15m focused today", 70, calmMuted);
     away += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
@@ -7872,8 +7950,8 @@ String Connectivity::helpScreens() const {
   }
 
   // Standby with the cell below 20%: drawBatteryMark() beside the status mark
-  // in the row at 26, the pair centred together - the dot steps to 110 and the
-  // battery sits at 131 - in the danger text both marks use. The outline is
+  // in the row at 26, the pair centred together - the Wi-Fi mark steps to 109,
+  // shown with two arcs lit, and the battery sits at 131. The outline is
   // the two 1 px rectangles the device draws, as one 2 px stroke.
   {
     const String low = colourHex(theme().dangerText);
@@ -7881,9 +7959,9 @@ String Connectivity::helpScreens() const {
     battery += calm;
     battery += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
     battery += calmHair;
-    battery += "' stroke-width='1.5'/><circle cx='110' cy='26' r='4' fill='";
-    battery += calmText;
-    battery += "'/><rect x='124' y='22' width='12' height='8' fill='none' stroke='";
+    battery += "' stroke-width='1.5'/>";
+    battery += sWifiMark(109, 26, 2, calmText, trackCalm, low);
+    battery += "<rect x='124' y='22' width='12' height='8' fill='none' stroke='";
     battery += low;
     battery += "' stroke-width='2'/><rect x='137' y='24' width='2' height='4' fill='";
     battery += low;
@@ -7898,25 +7976,22 @@ String Connectivity::helpScreens() const {
     battery += sViewDots(0, true, calmText, trackCalm, !calmIsInk);
     out += helpScreen(
         "Battery low",
-        "Below 20%, a small battery joins the connection mark at the top. The "
+        "Below 20%, a small battery joins the Wi-Fi mark at the top. The "
         "menu's Battery entry says how long is left.",
         battery);
   }
 
   // Standby after the battery closed a session: the reason in the streak's
   // row at 150 and "Charge to start" at 180 in place of the button, both in
-  // the danger text renderClock() uses. The open connection mark is drawn
+  // the danger text renderClock() uses. The offline Wi-Fi mark is drawn
   // too, since a cube this flat has usually lost the network as well.
   const String danger = colourHex(theme().dangerText);
   String flat = disc;
   flat += calm;
   flat += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
   flat += calmHair;
-  flat += "' stroke-width='1.5'/><circle cx='120' cy='26' r='5' fill='none' stroke='";
-  flat += danger;
-  flat += "' stroke-width='2'/><line x1='116' y1='30' x2='124' y2='22' stroke='";
-  flat += danger;
-  flat += "' stroke-width='2'/>";
+  flat += "' stroke-width='1.5'/>";
+  flat += sWifiMark(120, 26, 0, calmText, trackCalm, danger);
   flat += sEyebrow(figureDate, 40, calmMuted);
   flat += sClock(21, 7, 101, calmText, locale.clockFormat);
   flat += sMeta("Session closed: battery", 150, danger);
@@ -8547,9 +8622,8 @@ String Connectivity::sessionStrip(int8_t current) const {
 
   // 0. Standby, renderClock()'s rows.
   frames[0].art = calmDisc;
-  frames[0].art += "<circle cx='120' cy='26' r='4' fill='";
-  frames[0].art += calmText;
-  frames[0].art += "'/>";
+  frames[0].art += sWifiMark(120, 26, 3, calmText, trackCalm,
+                             colourHex(theme().dangerText));
   frames[0].art += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
   frames[0].art += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
   frames[0].title = "Start";
@@ -9481,7 +9555,7 @@ void Connectivity::handleHelp() {
           "switch the radio off.";
   faqEnd();
   faq("", "What does the battery mark mean?");
-  tail += "Below 20% a small battery appears beside the connection mark at the "
+  tail += "Below 20% a small battery appears beside the Wi-Fi mark at the "
           "top of the standby face, and a running timer reads <b>Battery "
           "low</b>. The menu's <b>Battery</b> entry leads with the time left "
           "once the cube has an estimate. Near empty, the cube saves and ends "

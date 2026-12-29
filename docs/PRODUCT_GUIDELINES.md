@@ -118,20 +118,25 @@ Implement explicit states rather than scattered Boolean flags:
 
 ## Focus Sessions
 
-- In standby, display the time, the date, a Wi-Fi status mark (a filled dot
-  online, an open ring with a stroke offline), the day's tracked
+- In standby, display the time, the date, a Wi-Fi status mark (the Wi-Fi fan
+  online, its arcs lit for the signal strength; offline, the arcs greyed and
+  a small red cross in place of the dot), the day's tracked
   work, the current streak, and a Start Session button. Battery and network
   detail belong in the device menu and the web app, not on the standby face;
   the one exception is a battery mark beside the Wi-Fi mark while the cell is
   below 20% and not charging. Under larger text the standby face shows the
   day's work in a shorter wording below the clock and leaves out the streak.
-- The standby face's rim is the day's target. A turn is the sum of the daily
-  targets of the counted sides - enabled, with their target switched on - and
-  each counted side owns a stretch of it in proportion to its own target, in
-  side order clockwise from twelve. Each stretch fills from its start in that
-  side's colour with the side's tracked work today, and stops at its end: work
-  past one side's target is not lent to the next, so a closed rim means every
-  target was met. The rim waits for a set clock, as the two figures do, and
+- The standby face's rim is the day's target. Each counted side - enabled,
+  with its target switched on - owns the quarter of the rim beside its own
+  wall: the wall above the glass as the screen is drawn takes the quarter
+  centred on twelve, and the others follow it round, so the colour sits next
+  to the face that earns it whichever wall the cube stands on (1.2.1; before,
+  the stretches were in proportion to the targets, in side order from
+  twelve). Each quarter fills clockwise from its start in that side's colour
+  with the side's tracked work today against its own target, and stops at its
+  end: work past one side's target is not lent to the next, so a closed
+  quarter means that side's target was met. A side not counted leaves its
+  quarter as bare track. The rim waits for a set clock, as the two figures do, and
   with no side counted it is the plain hairline. It is a 4 px band between
   114 and 118 px from the centre, outside the text area, so nothing else on the
   face moves for it.
@@ -587,7 +592,7 @@ in the hand, where a pull is as likely to be a grip. Offering it on the paused
 face as well is what lets the swipes mean the same thing wherever a timer is
 held at rest.
 
-- The face is the standby face — the time, the date, the Wi-Fi status dot and the
+- The face is the standby face — the time, the date, the Wi-Fi mark and the
   day's two figures, in the rows standby draws them in — carrying one addition in
   the row the **Start session** button occupies: a small chip in the activity
   colour showing the same digits the timer face was showing.
@@ -1190,8 +1195,10 @@ in `CoreLogic.h`, under host test:
   pages nobody is waiting on. Provisioning is the exception: a phone being set
   up feels every pause, so the setup access point stays at full attention.
 - Offer a light or dark appearance, settable both on the cube and in the
-  browser, applying to the cube's screens and the web app alike. Light is the
-  default, and a cube upgrading from an earlier configuration stays on it.
+  browser, applying to the cube's screens and the web app alike. Dark is the
+  default on a new cube (1.2.1). A cube upgrading keeps the appearance it had
+  stored: a stored light may be the owner's choice or the old default, and the
+  two cannot be told apart.
 - Present it with the sun and moon the rest of the world already uses for this
   setting, on both surfaces, and always beside the word rather than instead of
   it. The convention is worth borrowing; it is not worth losing a plain

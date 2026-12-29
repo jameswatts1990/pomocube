@@ -653,37 +653,82 @@ int main() {
     focusTodayShortText(24 * 3600 + 59 * 60, text, sizeof(text));
     assert(strcmp(text, "24h 59m today") == 0);
 
-    // The day ring (schema 20). Fixed slots in proportion to each counted
-    // target, in side order, each filling from its own start.
+    // The Wi-Fi mark's bars: offline is none, and a level moves only once the
+    // reading is past the next threshold by the hysteresis.
+    {
+      assert(wifiSignalBars(false, -40, 3) == 0);
+      assert(wifiSignalBars(true, -55, 0) == 3);
+      assert(wifiSignalBars(true, -65, 0) == 2);
+      assert(wifiSignalBars(true, -80, 0) == 1);
+      // No reading yet: online, so at least one arc, and never a fake three.
+      assert(wifiSignalBars(true, 0, 0) == 1);
+      assert(wifiSignalBars(true, 0, 2) == 2);
+      // Wandering a dB or two across -60 holds the level shown.
+      assert(wifiSignalBars(true, -61, 3) == 3);
+      assert(wifiSignalBars(true, -63, 3) == 3);
+      assert(wifiSignalBars(true, -59, 2) == 2);
+      assert(wifiSignalBars(true, -57, 2) == 2);
+      // Clearly past it moves.
+      assert(wifiSignalBars(true, -65, 3) == 2);
+      assert(wifiSignalBars(true, -55, 2) == 3);
+      assert(wifiSignalBars(true, -90, 3) == 1);
+      assert(wifiSignalBars(true, -50, 1) == 3);
+    }
+
+    // The day ring. Each counted side owns the quarter beside its own wall,
+    // filling clockwise from the quarter's start against its own target.
     {
       const uint16_t targets[4] = {60, 120, 60, 30};
       const uint32_t none[4] = {0, 0, 0, 0};
-      // Side 4 left out: three slots, a quarter, a half and a quarter.
+      // Side 4 left out. Reference pose: side 2 at twelve, 3 at three, 1 at
+      // nine, and side 4's quarter at six left as bare track.
       DayRing ring = dayRing(none, targets, 0x07);
       assert(ring.counted == 3 && ring.met == 0);
       assert(ring.targetMinutes == 240);
-      assert(ring.start[0] == 0.0f && ring.end[0] == 0.25f);
-      assert(ring.start[1] == 0.25f && ring.end[1] == 0.75f);
-      assert(ring.start[2] == 0.75f && ring.end[2] == 1.0f);
+      assert(ring.start[1] == -0.125f && ring.end[1] == 0.125f);
+      assert(ring.start[2] == 0.125f && ring.end[2] == 0.375f);
+      assert(ring.start[0] == 0.625f && ring.end[0] == 0.875f);
       assert(ring.filled[0] == ring.start[0] && ring.filled[2] == ring.start[2]);
       assert(ring.end[3] == 0.0f && ring.filled[3] == 0.0f);
 
       // Half of side 2, and side 1 well past its own: the excess stays in
-      // side 1's slot and is not lent to side 2. The menu's figure is not
+      // side 1's quarter and is not lent to side 2. The menu's figure is not
       // capped. Side 4's work counts for nothing while it is left out.
       const uint32_t worked[4] = {150 * 60, 60 * 60, 0, 90 * 60};
       ring = dayRing(worked, targets, 0x07);
       assert(ring.met == 1);
-      assert(ring.filled[0] == 0.25f);
-      assert(ring.filled[1] == 0.5f);
+      assert(ring.filled[0] == ring.end[0]);
+      assert(ring.filled[1] == 0.0f);
       assert(ring.countedSeconds == 210UL * 60UL);
 
-      // Every target met: the ring is closed exactly, with no hairline of
+      // Every target met: every quarter closed exactly, with no hairline of
       // track left by rounding.
       const uint16_t odd[4] = {7, 13, 29, 1};
       const uint32_t full[4] = {7 * 60, 13 * 60, 29 * 60, 60};
       ring = dayRing(full, odd, 0x0F);
-      assert(ring.met == 4 && ring.filled[3] == 1.0f && ring.end[3] == 1.0f);
+      assert(ring.met == 4);
+      for (uint8_t i = 0; i < 4; ++i) assert(ring.filled[i] == ring.end[i]);
+
+      // Standing on side 1 puts side 3 above the glass: its quarter moves to
+      // twelve and the rest follow it round, so each colour stays beside its
+      // own wall.
+      ring = dayRing(none, targets, 0x0F, 3);
+      assert(ring.start[2] == -0.125f);  // side 3 at twelve
+      assert(ring.start[3] == 0.125f);   // side 4 at three
+      assert(ring.start[0] == 0.375f);   // side 1 at six, on the desk
+      assert(ring.start[1] == 0.625f);   // side 2 at nine
+
+      // The wall above the glass, from the panel's turn. The reference
+      // mounting's turns: 1 -> 2, 2 -> 3, 3 -> 0, 4 -> 1.
+      const uint8_t turns[4] = {2, 3, 0, 1};
+      assert(sideAtGlassTop(turns, 1) == 2);  // standing on 4
+      assert(sideAtGlassTop(turns, 3) == 4);  // standing on 2
+      assert(sideAtGlassTop(turns, 2) == 3);  // standing on 1
+      assert(sideAtGlassTop(turns, 0) == 1);  // standing on 3
+      // An uncalibrated cube, every turn the same: the reference pose.
+      const uint8_t unset[4] = {0, 0, 0, 0};
+      assert(sideAtGlassTop(unset, 0) == 2);
+      assert(sideAtGlassTop(unset, 1) == 2);
 
       // Nothing counted, or nothing to count towards: no ring at all.
       ring = dayRing(worked, targets, 0x00);
@@ -1606,7 +1651,9 @@ int main() {
     assert(rgb565ToHex24(T_INK_SURFACE) == 0x212821u);
     assert(rgb565ToHex24(T_DANGER_INK_LIGHT) == 0xff9e8cu);
 
-    // Light is the default and is unchanged from the palette the product had.
+    // Light until a configuration says otherwise - a new cube's says dark, and
+    // ConfigStore applies it before the first frame - and unchanged from the
+    // palette the product had.
     assert(!themeIsDark());
     assert(theme().groundCalm == T_PAPER);
     assert(theme().text == T_INK);

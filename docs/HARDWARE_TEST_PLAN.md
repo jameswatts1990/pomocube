@@ -174,7 +174,7 @@ with a timer running.
 *Expect.* The first boot logs `(config schema 20)` and `[config] migrated
 schema 19 -> 20`, and every target is still on. The Sides ring and the share
 rings move as you edit, before saving; the steps go by the side's work length,
-or 15 minutes with Pomodoro off. The standby rim shows three slots in the
+or 15 minutes with Pomodoro off. The standby rim shows three quarters in the
 sides' colours, filling, and every colour can be told from the track - pale
 lilac and pale sides on paper especially - on the dimmed face too. The Today
 icon reads as a ring at 20 px, and the entry gives the sum and how many
@@ -1512,6 +1512,28 @@ is open…* and the timer is untouched; with the menu open it says the menu is
 open. History is unchanged.
 
 *If not.* Note the screen, what the glass showed, and the page's sentence.
+
+### 4.6f The 1.2.1 standby polish
+
+*Do.* Erase the device and set it up from new. Then, with targets on all four
+sides and a few minutes worked on each, look at standby with the cube on side
+4, then on 1, 2 and 3 in turn (the turn starts a timer; end it and let it
+settle back to standby on that wall). Walk away from the router until the
+signal falls, and switch the router off for a minute. Fill the history store,
+or use a build with a small store, so the storage mark shows.
+
+*Expect.* A new cube comes up dark. On every wall each side's colour fills
+the quarter of the rim next to that side's own wall - on side 4, side 2's
+colour at the top. The Wi-Fi mark at the top shows three arcs near the router,
+fewer further away without flickering between two counts, and a grey fan over
+a small red cross with the router off; it reads as a Wi-Fi mark from across the
+desk in both appearances. The four view dots have clear glass between them and
+the rim, and the storage mark sits between the button and the dots touching
+neither.
+
+*If not.* Note the wall, which quarter took which colour, and the side
+rotations shown on the calibration page; for the mark, the RSSI from the
+diagnostic report at the moment it flickered.
 
 ### 4.7 Week-long impressions
 

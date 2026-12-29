@@ -4105,17 +4105,18 @@ void AppController::drawBrandMark(int16_t cx, int16_t cy) {
 // reporting something the owner may want to act on.
 void AppController::drawStorageMark(int16_t cx, int16_t cy) {
   Arduino_GFX* d = hardware_->display();
-  const int16_t half = 11;   // Half the base: 22 px overall, the status dot's
-                             // weight at the other end of the face.
-  const int16_t rise = 18;
+  // 20 by 16 since 1.2.1, down from 22 by 18, to leave standby's view dots a
+  // clear row beneath it (T_STORAGE_MARK_Y).
+  const int16_t half = 10;
+  const int16_t rise = T_STORAGE_MARK_RISE;
   const uint16_t ink = theme().dangerText;
   const uint16_t ground = theme().groundCalm;
   d->fillTriangle(cx, cy - rise / 2, cx - half, cy + rise / 2, cx + half,
                   cy + rise / 2, ink);
   // The bar stops short of the apex and the dot short of the base, so neither
   // touches an edge the triangle is already using.
-  d->fillRect(cx - 1, cy - 3, 3, 7, ground);
-  d->fillRect(cx - 1, cy + 6, 3, 2, ground);
+  d->fillRect(cx - 1, cy - 3, 3, 6, ground);
+  d->fillRect(cx - 1, cy + 4, 3, 2, ground);
 }
 
 // A flat battery: an outline with a nub and one short bar of charge, in the
@@ -4550,20 +4551,23 @@ DayRing AppController::dayRingNow() const {
       counted |= static_cast<uint8_t>(1U << i);
     }
   }
-  return dayRing(standbySideSeconds_, targets, counted);
+  // The quarters follow the walls, so the one above the glass as drawn now
+  // takes twelve. The menu reads only the totals and is indifferent to it.
+  return dayRing(standbySideSeconds_, targets, counted,
+                 sideAtGlassTop(c.sideRotation, hardware_->rotation()));
 }
 
 // The standby rim, and what it is for. It used to be a 1 px hairline that
 // measured nothing, on the one face the owner reads from across the desk -
 // while the day's targets were set in the browser and shown nowhere on the
-// glass. Now the rim is the day: a turn is the sum of the counted targets,
-// each side owns a slot of it in proportion to its own target, in side order
-// from twelve, and fills its slot in its own colour as the day's work comes
-// in. A closed rim means every target was met.
+// glass. Now the rim is the day: each counted side owns the quarter beside its
+// own wall - the wall above the glass at twelve, whichever wall the cube
+// stands on - and fills it in its own colour as its work against its own
+// target comes in. A closed quarter means that side's target was met.
 //
 // The side colour is a FILL here, never text, which is how DESIGN.md lets an
 // accent onto paper. The pale accents sit close to paper's luminance, so on the
-// light face the slots read by hue against the track rather than by contrast;
+// light face the quarters read by hue against the track rather than by contrast;
 // HARDWARE_TEST_PLAN has the bench check for it.
 //
 // No ring until the clock is set, for the reason the two figures wait: a day
@@ -4594,11 +4598,12 @@ void AppController::renderClock(bool dimmed) {
   clear(theme().groundCalm);
   // The rim is the day: see drawDayRim().
   drawDayRim();
-  // Connection state as a mark whose SHAPE carries it (A1): a filled dot when
-  // the cube is on the network, an open ring with a stroke through it when it
-  // is not. Mint on paper measured 1.11:1, so the colour alone said nothing to
-  // anyone who could not tell it from the ground; the shape is in the text
-  // colour, and offline keeps the danger register on top of the shape.
+  // Connection state as a mark whose SHAPE carries it (A1): the Wi-Fi fan,
+  // its arcs lit for the signal, when the cube is on the network, and a grey
+  // fan over a cross when it is not (drawStatusMark()). Mint on paper measured
+  // 1.11:1, so the colour alone said nothing to anyone who could not tell it
+  // from the ground; the shape is in the text colour, and offline keeps the
+  // danger register on top of the shape.
   //
   // The battery mark joins it in the same row once the cell is below 20%
   // (A50), drawn the way the status mark is: a small shape in the danger
@@ -4608,8 +4613,8 @@ void AppController::renderClock(bool dimmed) {
   // cube left overnight on 1% is the one most likely to be flat by the
   // morning, and the dim face is the one it is showing.
   const bool batteryMark = batteryMarkNow();
-  drawStatusMark(batteryMark ? T_CENTRE - 10 : T_CENTRE, 26,
-                 connectivity_->wifiConnected());
+  drawStatusMark(batteryMark ? T_CENTRE - 11 : T_CENTRE, 26,
+                 connectivity_->signalBars(), false);
   if (batteryMark) drawBatteryMark(T_CENTRE + 11, 26);
 
   centredEyebrow(connectivity_->dateText(), 40, theme().muted);
@@ -4663,13 +4668,12 @@ void AppController::renderClock(bool dimmed) {
   // has never synchronised can still have filled its store, and that is
   // precisely the cube whose owner has never opened the dashboard.
   //
-  // 212 rather than the 204 it sat at while this row held a line of text: 22 px
-  // of triangle centred there ran from 195, which the 28 px control below now
-  // reaches, and the chip drawn last simply painted over the top third of the
-  // mark - a warning silently clipped by the one screen that raises it. At 212
-  // it is 92 px below the centre against the status dot's 94 above, so the pair
-  // it is meant to answer is nearer true than it was.
-  if (standbyStorageWarning_ && !dimmed) drawStorageMark(T_CENTRE, 212);
+  // Below the 28 px control rather than at the 204 it sat at while this row
+  // held a line of text: centred there it ran from 195, and the chip drawn last
+  // simply painted over the top third of the mark - a warning silently clipped
+  // by the one screen that raises it. T_STORAGE_MARK_Y in Theme.h holds it
+  // clear of the button above and the view dots below.
+  if (standbyStorageWarning_ && !dimmed) drawStorageMark(T_CENTRE, T_STORAGE_MARK_Y);
 
   // No PIN here. DESIGN.md 13 lists what this face carries - time, date, the
   // status dot, Start Session and the day's two figures - and a credential
@@ -5183,16 +5187,10 @@ void AppController::renderFace(uint32_t now) {
 
   if (standby) {
     // The one mark standby keeps. It is a status the calm face owes the owner
-    // and it costs four pixels, so trading it away for nothing would be a
-    // strictly worse screen.
-    // On paper, the standby clock's own mark: mint and coral are invisible
-    // there.
-    if (onInk) {
-      d->fillCircle(T_CENTRE, 26, 4,
-                    connectivity_->wifiConnected() ? T_MINT : T_CORAL);
-    } else {
-      drawStatusMark(T_CENTRE, 26, connectivity_->wifiConnected());
-    }
+    // and it costs a few pixels, so trading it away for nothing would be a
+    // strictly worse screen. Mint and coral on ink; on paper the clock's own
+    // text and danger colours, since mint and coral are invisible there.
+    drawStatusMark(T_CENTRE, 26, connectivity_->signalBars(), onInk);
     // T_SAFE_R_PLAIN, because this face draws no ring - which is also why the
     // date can sit on row 40 exactly as the standby screen puts it. The radius
     // is spelled out rather than passed in a variable so check_layout.py can
@@ -6390,20 +6388,40 @@ void AppController::renderMenu() {
            HIT_MENU_CLOSE, T_MINT, T_SAFE_R_MENU);
 }
 
-// The status dot's two shapes (A1). The ring and stroke are two pixels wide
-// so the open mark reads as deliberately open rather than as a dot that did
-// not fill.
-void AppController::drawStatusMark(int16_t x, int16_t y, bool online) {
+// The connection mark (A1, redrawn in 1.2.1): the Wi-Fi fan everyone already
+// reads, a dot and two arcs about a point 5 px below y. It takes the box the
+// old dot and open ring took - 15 by 11 against their 10 by 10, on the same
+// rows - so nothing else on the face moves for it.
+//
+// Online, the shape carries the state and the lit arcs carry the signal: the
+// first `bars` of the three (Connectivity::signalBars()) in the lit colour and
+// the rest in the track colour, so a fan with one arc lit still reads as a
+// whole fan and not as a different mark. Offline, both arcs go to the track
+// colour and the dot becomes a small cross in the danger register - a fan with
+// nothing coming down it. A stroke through the whole fan was tried first and
+// at this size merged with the arcs into a smudge. The arcs and cross are two
+// pixels, the weight the battery mark beside it uses.
+void AppController::drawStatusMark(int16_t x, int16_t y, uint8_t bars,
+                                   bool onInk) {
   Arduino_GFX* d = hardware_->display();
-  if (online) {
-    d->fillCircle(x, y, 4, theme().text);
+  const uint16_t ground = onInk ? T_INK : theme().groundCalm;
+  const uint16_t lit = onInk ? T_MINT : theme().text;
+  const uint16_t unlit = ground == T_INK ? T_TRACK_INK : T_TRACK;
+  const uint16_t off = onInk ? T_CORAL : theme().dangerText;
+  const int16_t by = static_cast<int16_t>(y + 5);
+  d->fillArc(x, by, 6, 5, 225, 315, bars >= 2 ? lit : unlit);
+  d->fillArc(x, by, 10, 9, 225, 315, bars >= 3 ? lit : unlit);
+  if (bars != 0) {
+    d->fillCircle(x, static_cast<int16_t>(by - 1), 1, lit);
     return;
   }
-  const uint16_t ink = theme().dangerText;
-  d->drawCircle(x, y, 5, ink);
-  d->drawCircle(x, y, 4, ink);
-  d->drawLine(x - 4, y + 4, x + 4, y - 4, ink);
-  d->drawLine(x - 3, y + 4, x + 4, y - 3, ink);
+  // A 5 by 5 cross on the dot's place, its arms two pixels.
+  for (int8_t k = 0; k < 2; ++k) {
+    d->drawLine(static_cast<int16_t>(x - 2 + k), static_cast<int16_t>(by - 4),
+                static_cast<int16_t>(x + 2), static_cast<int16_t>(by - k), off);
+    d->drawLine(static_cast<int16_t>(x + 2 - k), static_cast<int16_t>(by - 4),
+                static_cast<int16_t>(x - 2), static_cast<int16_t>(by - k), off);
+  }
 }
 
 // Onboarding, on paper. The brand mark replaces the old two-line POMO / CUBE
@@ -6987,7 +7005,8 @@ void AppController::loop(uint32_t now) {
   // second ticks over, so they ask for their own repaint.
   const uint8_t networkShown =
       (connectivity_->wifiConnected() ? 1 : 0) |
-      (connectivity_->noKnownNetworkHere() ? 2 : 0);
+      (connectivity_->noKnownNetworkHere() ? 2 : 0) |
+      static_cast<uint8_t>(connectivity_->signalBars() << 2);
   if (networkShown != lastNetworkShown_) {
     lastNetworkShown_ = networkShown;
     redraw_ = true;
