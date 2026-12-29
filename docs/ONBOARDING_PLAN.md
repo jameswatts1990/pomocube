@@ -1,6 +1,6 @@
 # Teaching sessions and timers: investigation and plan
 
-Status: proposal. Nothing here is implemented yet.
+Status: agreed plan (decisions recorded below). Nothing here is implemented yet.
 
 ## The problem
 
@@ -124,7 +124,7 @@ way to standby before the clock returns:
 ```
 
 - A new state, `SessionSummary`, between End-session confirmation and
-  ClockStandby. It holds for about 8 s, or until a tap or a turn, and then
+  ClockStandby. It holds for 15 s, or until a tap or a turn, and then
   hands over. A turn onto a side passes straight through to turn to start.
 - The figures are the session's tracked work and its timer count, already
   available when the session closes. It says nothing about pauses (time that
@@ -246,19 +246,17 @@ makes the session real on the glass. M4 and M5 make setup itself the tutorial.
 - `/help`: the strip and the summary screen (the rule that a screen is not
   finished until help draws it).
 
-## Questions for you
+## Decisions
 
-1. **Rehearsal: offered or expected?** I recommend offered, with a visible
-   skip, so a returning owner re-flashing a cube is not made to sit through it.
-2. **Should practice be recorded?** I recommend not, and saying so ("that
-   was practice"). The alternative is to keep it and use it to show
-   **Exclude** on History. That teaches correction, but the owner's first
-   history would be clutter.
-3. **Session summary length**: about 8 s with tap to skip, or kept until
-   tapped? Holding it costs nothing, but standby is the face people expect
-   to come back to.
-4. **Hint retirement**: two uses, saved, as proposed, or keep today's
-   behaviour of hints on every boot?
+1. **The rehearsal is offered, not required.** A visible skip sits above
+   its first step.
+2. **Practice is not recorded.** Nothing reaches history before setup is
+   complete, and the last step says so: "That was practice. Nothing was
+   saved."
+3. **The session summary goes away by itself after 15 s,** or sooner on a
+   tap or a turn.
+4. **A hint retires after two uses,** and the cube remembers that across
+   restarts (the `taught` bitmask).
 
 ## Needs a physical board
 
