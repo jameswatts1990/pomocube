@@ -1874,6 +1874,7 @@ static const char STYLESHEET[] =
          ".help-tabs i svg{width:1em;height:1em}"
          ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}"
          ".secondary{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
+         ".card-action{margin:var(--space-4) 0 0;padding:0;border:0;background:none;box-shadow:none}.card-action button{width:auto;min-height:44px;margin:0;padding:var(--space-2) var(--space-4);font-size:var(--text-sm)}"
          // The focus guides: steps beside their figure, the figure dropping
          // under the steps on a phone. A phone figure is held to phone width
          // and the browser one allowed wider, so neither is a thumbnail.
@@ -3951,7 +3952,10 @@ void Connectivity::handleStatus() {
   body += "<article><b>Time</b><strong>";
   body += timeValid() ? timeText() + " <span class='muted'>" + dateText() + "</span>"
                       : String("Not set yet");
-  body += "</strong></article>";
+  // The sync sits with the clock it corrects. Below the grid it spanned the
+  // page on a card of its own, and read as an action on the whole device.
+  body += "</strong><form class='card-action' method='post' action='/sync'>"
+          "<button class='secondary'>Sync time now</button></form></article>";
   // Volts alone answer nothing for an owner, so the charge estimate leads and
   // the raw reading stays underneath it. One held reading serves the whole card
   // - the percentage and the voltage used to be two separate ADC bursts taken
@@ -4001,15 +4005,15 @@ void Connectivity::handleStatus() {
   if (ESP.getPsramSize() == 0) body += ", no PSRAM detected";
   body += ". The largest single block is what a page has to fit into.";
   body += "</span></article>";
-  body += "</div><form method='post' action='/sync'><button>Sync time now</button></form>";
+  body += "</div>";
   // The focus link has its own page (/focus). It sat halfway down this one,
   // under the network forms, and owners did not find it; what stays is the
   // way there, above the folds so it is never one of the things put away.
-  body += "<section id='focus-link'><h2>Focus link</h2>"
+  // Drawn as Today's tip card, so the same way in looks the same on both pages.
+  body += "<section id='focus-link' class='tip-card'><div><h2>Focus link</h2>"
           "<p class='muted'>Lets a browser add-on or phone shortcut quiet "
-          "distractions while you work.</p>"
-          "<p class='actions'><a class='button' href='/focus'>Set up the focus link "
-          "&rarr;</a></p></section>";
+          "distractions while you work.</p></div>"
+          "<a class='button' href='/focus'>Set up the focus link &rarr;</a></section>";
 
   // Wi-Fi, automation, the PIN and the signed-in browsers: errands an owner
   // runs once or rarely, which were four headings and seven forms below the

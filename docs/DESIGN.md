@@ -1382,6 +1382,16 @@ own name in bold, the time it takes in the eyebrow, and nothing the owner does
 not need to finish. A figure is an illustration, so its caption says where the
 real screen may differ.
 
+The installer follows the same rule for the two screens it does not own: the
+browser's list of serial ports and the ESP Web Tools dialog. Neither can be
+captured - the port list is the browser's own window, and the dialog only
+appears with a board on the cable - so each step that meets one carries an
+inline SVG of it, with the step's callout on the control to press. The dialog's
+wording is copied from the esp-web-tools version the page pins, which is why
+the pin is exact; a bump means checking the five dialog figures against the new
+version. The publish step copies a fixed list of files, so the page stays one
+self-contained file and the figures are inline rather than files of their own.
+
 ## The face
 
 The running timer's second view is a face, and the reason it can be one at all
