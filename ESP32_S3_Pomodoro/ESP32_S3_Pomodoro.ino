@@ -23,7 +23,7 @@ void setup() {
     configStore.factoryDefaults();
   }
 
-  if (!boardHardware.begin(configStore.data())) {
+  if (!boardHardware.begin()) {
     Serial.println("[boot] display initialisation failed");
     while (true) delay(1000);
   }
