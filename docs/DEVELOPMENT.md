@@ -268,6 +268,32 @@ This is deliberately a first-install action because it erases settings and
 history. Set it back to Disabled for ordinary firmware upgrades: left on, it
 wipes settings, Wi-Fi, PIN, calibration and history on every upload.
 
+## Factory reset
+
+`POST /factory-reset/check` (the Device page's fold: `understand=yes` and
+`confirm=RESET`) renders the *Last check* page with a 16-hex-digit token from
+`esp_random()`, kept in `Connectivity` with the issuing session slot and the
+time. `POST /factory-reset` spends it - match, same slot, under
+`RESET_TOKEN_MS` (five minutes) - whatever the outcome; both steps also refuse
+while `remoteGlass_.sessionActive`. On success it sets a flag that
+`AppController::loop()` reads through `Connectivity::factoryResetDue()` 750 ms
+later, as a restart does, then calls `performFactoryReset()` and
+`ESP.restart()`.
+
+`performFactoryReset()` stops the server and mDNS and turns the radio off
+first, so neither a request nor the Wi-Fi driver writes into NVS after the
+erase. Then `ConfigStore::eraseEverything()` walks the `nvs` partition with
+`nvs_entry_find()`, gathers every namespace and `nvs_erase_all()`s each - all of
+them, the driver's and PHY's included, not a list of the firmware's own -
+`HistoryStore::formatStorage()` formats LittleFS, and
+`DiagnosticLog::forgetEverything()` erases the core dump and clears the RTC
+ring's magic so the next `Log.begin()` starts empty. The app and otadata
+partitions are not touched. On the next boot `ConfigStore::begin()` finds no
+config, reads it as schema 0, fails to migrate and runs `factoryDefaults()`,
+which generates a fresh PIN and setup password - the same path as a board
+erased by the installer. The glass render test compiles `ConfigStore.cpp` on the host, so
+`tests/glass_render/stub/nvs.h` stands in for the NVS API.
+
 ## Diagnostics and bug reports
 
 The cube keeps enough of its own history for an owner to send a useful bug

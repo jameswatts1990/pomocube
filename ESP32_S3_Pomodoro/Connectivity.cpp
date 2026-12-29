@@ -3415,6 +3415,20 @@ static String foldFromHashScript() {
          "o();addEventListener('hashchange',o);})();</script>";
 }
 
+// What goes, said the same way on both steps so the second is not a softer
+// version of the first.
+static void appendFactoryResetLosses(String& out) {
+  out += "<ul>"
+         "<li>Every session in the history, with its notes, edits and marks.</li>"
+         "<li>Your activities, sides, targets, reminders and every other setting.</li>"
+         "<li>The Wi-Fi networks the cube knows, its PIN, its setup password, the "
+         "focus link and the control token.</li>"
+         "<li>Side calibration, and the hints the cube has stopped showing you.</li>"
+         "<li>Every signed-in browser, this one included.</li>"
+         "<li>The diagnostic report's restart history, crash records and kept log.</li>"
+         "</ul>";
+}
+
 // One row of a named-choice group. Kept as a plain pair so the three groups -
 // which store different things and live in different structs - render through
 // one piece of markup rather than three that can drift apart.
@@ -4875,6 +4889,49 @@ void Connectivity::handleStatus() {
           "function(){s.textContent=by;});}else{s.textContent=by;}})"
           ".catch(function(){s.textContent='The cube did not send the report. Reload "
           "the page and try again.';});});})();</script>";
+  // ---------------------------------------------------------- Factory reset
+  // Last on the page, under its own heading, so it is never the next thing
+  // below a routine control. The full account of what is lost, the export
+  // state and the final button are on the second step, not here: this page is
+  // already the largest the cube sends, and the history count reads the file.
+  body += "<h2>Starting over</h2>";
+  {
+    const String reset = server_.arg("reset");
+    foldStart(body, "factory-reset", "Factory reset",
+              String("Erase everything on the cube"), reset.length() > 0);
+    if (reset == "mismatch") {
+      body += "<p class='error' role='alert'>Nothing was erased. Tick the box "
+              "and type RESET in capitals to continue.</p>";
+    } else if (reset == "busy") {
+      body += "<p class='error' role='alert'>Nothing was erased. A session is "
+              "open on the cube: end it first, so the reset does not cut it "
+              "short.</p>";
+    } else if (reset == "expired") {
+      body += "<p class='error' role='alert'>Nothing was erased. That last check "
+              "had run out, or was opened in another browser. Start again "
+              "here.</p>";
+    }
+  }
+  body += "<p class='error'>A factory reset erases everything on the cube and "
+          "cannot be undone. Only the firmware stays.</p>";
+  appendFactoryResetLosses(body);
+  body += "<p class='muted'>Afterwards the cube restarts into first-time setup, "
+          "as it was out of the box. <a href='/history#export'>Export your "
+          "history</a> first if you want to keep it. The next step shows what "
+          "this cube would lose and asks once more.</p>";
+  if (remoteGlass_.sessionActive) {
+    body += "<p class='error'>A session is open on the cube. End it before "
+            "resetting.</p>";
+  }
+  body += "<form method='post' action='/factory-reset/check'>"
+          "<label><input type='checkbox' name='understand' "
+          "value='yes' required> I understand that everything on the cube will be "
+          "erased permanently</label>"
+          "<label>Type RESET to confirm<input name='confirm' autocomplete='off' "
+          "autocapitalize='off' spellcheck='false' required pattern='RESET' "
+          "title='Type RESET in capitals'></label>"
+          "<button class='danger'>Continue to the last check</button></form>"
+          "</div></details>";
   body += foldFromHashScript();
   body += "</main>";
   sendPage(200, "Status", body);
@@ -9978,6 +10035,16 @@ void Connectivity::handleHelp() {
           "will not work. If it is the right board, reconnect it and press RESET; "
           "the installer's <b>Logs &amp; Console</b> shows what it found.";
   faqEnd();
+  // Nothing on the glass offers it, and the README's "flash it again" answer
+  // costs a computer and a cable, so the one place it lives is named here.
+  faq("factory-reset", "How do I start over, or pass the cube on?");
+  tail += "Open <a href='/status#factory-reset'>Device</a> and use <b>Factory "
+          "reset</b> at the bottom. It erases everything - history, settings, "
+          "Wi-Fi networks, the PIN and every sign-in - and keeps only the "
+          "firmware, then restarts into first-time setup. It asks twice, and "
+          "will not start while a session is open. <a href='/history#export'>Export "
+          "your history</a> first if you want to keep it.";
+  faqEnd();
   tail += "</section></div>";
 
   // ------------------------------------------------------------ life support
@@ -10039,7 +10106,7 @@ void Connectivity::handleHelp() {
           "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
           "targets and calibration</span></li>"
           "<li><i>&#9679;</i><b>Device</b><span>Wi-Fi, sensors, power, time, "
-          "the PIN and automation</span></li>"
+          "the PIN, automation and factory reset</span></li>"
           "<li><i>";
   tail += NAV_GEAR;
   tail += "</i><b>Settings</b><span>appearance, screen and battery, timers, "
@@ -11045,6 +11112,138 @@ void Connectivity::handleRestart() {
   sendPage(200, "Restarting", body);
 }
 
+// ---------------------------------------------------------------------------
+// Factory reset
+// ---------------------------------------------------------------------------
+// Everything the cube holds goes - settings, history, sign-ins, the networks
+// it knows, the kept log - and only the firmware stays, so it comes back as it
+// left the box with the version it is running now. Two confirmations, because
+// unlike deleting history there is no export of the rest to fall back on: the
+// Device page's form (a ticked box and a typed word, both checked here, not
+// only in the browser) reaches this page, and this page's one button spends a
+// token that only the browser which asked can spend, once, for five minutes.
+
+void Connectivity::handleFactoryResetCheck() {
+  if (!authenticated()) return requireLogin();
+  const char* refusal = nullptr;
+  if (server_.arg("confirm") != "RESET" || server_.arg("understand") != "yes") {
+    refusal = "mismatch";
+  } else if (remoteGlass_.sessionActive) {
+    refusal = "busy";
+  }
+  if (refusal) {
+    server_.sendHeader("Location", String("/status?reset=") + refusal + "#factory-reset");
+    server_.send(303);
+    return;
+  }
+  for (uint8_t i = 0; i < 2; ++i) {
+    snprintf(resetToken_ + i * 8, 9, "%08lX", static_cast<unsigned long>(esp_random()));
+  }
+  resetTokenAt_ = millis();
+  resetTokenSlot_ = matchSession(server_.header("Cookie"));
+
+  String body;
+  body.reserve(2200);
+  body += "<main class='login'><h1>Last check.</h1>"
+          "<p class='lede'>Erasing cannot be undone. Nothing on the cube can be "
+          "recovered afterwards, by you or by anyone else.</p>";
+  // The one loss an owner can still prevent from here, stated for their cube
+  // rather than in general - the History page's delete form does the same.
+  if (history_->isEmpty()) {
+    body += "<p class='muted'>There is no history on the cube to lose.</p>";
+  } else {
+    const ExportMark mark = history_->exportMark();
+    const bool everExported = mark.positional || mark.legacyThrough > 0;
+    const uint32_t unexported = everExported ? history_->recordsAfterMark(mark) : 0;
+    if (!everExported) {
+      body += "<p class='error'>This cube's history has never been exported. "
+              "Erasing now loses every session on it.</p>";
+    } else if (unexported > 0) {
+      body += "<p class='error'>";
+      body += String(unexported);
+      body += unexported == 1 ? " record has" : " records have";
+      body += " been added since your last export. Erasing now loses them.</p>";
+    } else {
+      body += "<p class='muted'>Everything in the history was in your last "
+              "export, so the file you have keeps it.</p>";
+    }
+    if (!everExported || unexported > 0) {
+      body += "<p><a href='/history#export'>Export the history first</a>, then "
+              "start the reset again from the Device page.</p>";
+    }
+  }
+  body += "<p>This erases:</p>";
+  appendFactoryResetLosses(body);
+  body += "<p>The firmware stays, at v";
+  body += POMO_FIRMWARE_VERSION;
+  body += ". The cube restarts into first-time setup with a new PIN and setup "
+          "password, shown on its glass, and leaves your Wi-Fi, so this page will "
+          "stop answering.</p>"
+          "<p class='muted'>This check lasts five minutes.</p>"
+          "<form method='post' action='/factory-reset'>"
+          "<input type='hidden' name='token' value='";
+  body += resetToken_;
+  body += "'><p class='actions'><a class='button secondary' href='/status'>Keep "
+          "everything</a> <button class='danger'>Erase everything and restart"
+          "</button></p></form></main>";
+  sendPage(200, "Factory reset", body);
+}
+
+void Connectivity::handleFactoryReset() {
+  if (!authenticated()) return requireLogin();
+  const uint32_t now = millis();
+  const String token = server_.arg("token");
+  const bool issued = resetToken_[0] != '\0';
+  const bool fresh = issued && !elapsedMs(now, resetTokenAt_, RESET_TOKEN_MS);
+  const bool matches = issued && token.length() == strlen(resetToken_) &&
+                       token == resetToken_ &&
+                       matchSession(server_.header("Cookie")) == resetTokenSlot_;
+  const char* refusal = nullptr;
+  if (!matches || !fresh) {
+    refusal = "expired";
+  } else if (remoteGlass_.sessionActive) {
+    refusal = "busy";
+  }
+  // Spent whatever the outcome: a refused press starts again from the Device
+  // page, so a token never outlives the one answer it was issued for.
+  resetToken_[0] = '\0';
+  resetTokenSlot_ = -1;
+  if (refusal) {
+    server_.sendHeader("Location", String("/status?reset=") + refusal + "#factory-reset");
+    server_.send(303);
+    return;
+  }
+  Log.println("[reset] factory reset confirmed from the browser");
+  factoryResetRequested_ = true;
+  factoryResetRequestedAt_ = now;
+  server_.sendHeader("Set-Cookie", "sid=; Max-Age=0; Path=/");
+  server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  String body;
+  body.reserve(700);
+  body += "<main class='login'><h1>Erasing the cube.</h1>"
+          "<p class='lede'>Everything on it is being erased. It restarts by "
+          "itself in a few seconds.</p>"
+          "<p>It comes back in first-time setup, as it was out of the box. To set "
+          "it up again, join the network shown on its glass with the password "
+          "shown under it, and the setup page opens.</p>"
+          "<p class='muted'>Until then this page, and any bookmark to the cube, "
+          "will not answer.</p></main>";
+  sendPage(200, "Erasing the cube", body);
+}
+
+// Called from the loop, after the page above has had its moment to reach the
+// browser. The order matters: the server and the radio first, so neither a
+// request nor the Wi-Fi driver writes into NVS after it has been erased.
+void Connectivity::performFactoryReset() {
+  server_.stop();
+  MDNS.end();
+  WiFi.disconnect(true, true);
+  WiFi.mode(WIFI_OFF);
+  config_->eraseEverything();
+  history_->formatStorage();
+  Log.forgetEverything();
+}
+
 // Signs one browser out from another: the phone left on a shared desk, from
 // the laptop. Signing out this browser is /logout's job, which also clears the
 // cookie, so this refuses the caller's own slot rather than leave it holding a
@@ -11897,6 +12096,8 @@ void Connectivity::configureRoutes() {
   server_.on("/security/regenerate", HTTP_POST, [this]() { handleRegenerateSecurity(); });
   server_.on("/security/new-pin", HTTP_POST, [this]() { handleRegeneratePin(); });
   server_.on("/restart", HTTP_POST, [this]() { handleRestart(); });
+  server_.on("/factory-reset/check", HTTP_POST, [this]() { handleFactoryResetCheck(); });
+  server_.on("/factory-reset", HTTP_POST, [this]() { handleFactoryReset(); });
   server_.on("/sessions/revoke", HTTP_POST, [this]() { handleRevokeSession(); });
   server_.on("/logout", HTTP_POST, [this]() { handleLogout(); });
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });

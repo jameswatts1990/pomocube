@@ -7043,6 +7043,13 @@ void AppController::loop(uint32_t now) {
   updateHyperfocus(now);
   updateIdleGuard(now);
   applyRemoteCommand(now);
+  if (connectivity_->factoryResetDue(now)) {
+    // Not endFocusSession(): the reset is refused while a session is open, and
+    // anything it wrote would be erased a moment later anyway.
+    Log.println("[control] factory reset from the browser");
+    connectivity_->performFactoryReset();
+    ESP.restart();
+  }
   if (connectivity_->restartDue(now)) {
     // Restart, asked for in the browser now that its menu segment is Today's.
     // Closed properly rather than left to the checkpoint, which could only

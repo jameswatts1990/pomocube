@@ -917,6 +917,28 @@ holding it can open, and what those presses did was replace two credentials and
 sign every browser out. Nothing is locked out by the move: **Device PIN** is
 still on the glass, so the PIN needed to sign in and do it is reachable.
 
+**Factory reset** is the browser's alone, at the foot of the Device page under
+*Starting over*. It erases every namespace in NVS - settings, the PIN and setup
+password, the focus link and control token, sessions, the checkpoint, the boot
+history and the Wi-Fi driver's own records - formats LittleFS, which holds the
+history, its marks and watermark and the kept crash log, erases the core dump
+and drops the RTC log rings. The firmware's partitions are not touched, so the
+cube restarts on the version it was running, into first-time setup with a new
+PIN and setup password. Every namespace found, not a list of the known ones:
+a list is what goes stale, and the next feature to keep something in NVS would
+survive the reset unnoticed.
+
+It is confirmed twice, because unlike deleting history there is no export of the
+rest to fall back on. The fold's form needs a ticked acknowledgement and RESET
+typed in capitals, both checked on the device. That leads to a *Last check*
+page which says what this cube in particular would lose - never exported, or
+how many records since the last export - and carries a token that only the
+browser which asked can spend, once, within five minutes; any refusal spends
+it. Both steps refuse while a session is open, rather than end it: the reset
+should never be the thing that closes someone's work. The erase runs from the
+loop 750 ms after the last page is sent, as a restart does, with the server
+and the radio stopped first so nothing writes into NVS after it is erased.
+
 **Restart** is the browser's, on the Device page: its segment became
 **Today**. A restart was always safe - the running timer is closed and written
 first - and rare; a readout of the day is something an owner opens daily. The
@@ -1469,7 +1491,9 @@ Provide pages for:
   power, time and memory, and below them the way to the focus link and four
   folds - Wi-Fi, Automation, Security and Signed-in browsers - each opening by
   itself when it carries the outcome of what the owner just did or a link
-  names it. These were once the
+  names it. Restart and the diagnostic report follow, and **Factory reset**
+  comes last, under its own heading, so it is never the next thing below a
+  routine control. These were once the
   bottom half of the Settings form, which put credentials touched once beneath
   the settings an owner returns to, and made Settings the largest page the
   device served — the page whose body the heap had already failed to find room

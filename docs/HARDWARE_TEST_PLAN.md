@@ -1640,6 +1640,34 @@ neither.
 rotations shown on the calibration page; for the mark, the RSSI from the
 diagnostic report at the moment it flickered.
 
+### 4.6g Factory reset from the Device page
+
+*Do.* On a cube with settings, a calibrated side, a saved network, two signed-in
+browsers and some history, open **Device**, then **Factory reset**. Press
+**Continue to the last check** with the box unticked, then with `reset` in
+lower case. Start a timer and try again with both right. End it, try again, and
+on the *Last check* page wait six minutes before pressing **Erase everything and
+restart**. Start over, open the last check, and press its button from the other
+browser by pasting the form into it (or replay the POST). Finally go through
+both steps in one browser and press **Erase everything and restart**, timing how
+long until the glass shows first-time setup.
+
+*Expect.* The browser refuses the empty box and the wrong case before sending.
+With a timer running the Device page says a session is open and nothing is
+erased; the timer is untouched. The late press and the other browser's press
+both land back on Device with *That last check had run out…*, and nothing is
+erased. The last check names the cube's export state correctly. The real press
+shows *Erasing the cube*, and within about ten seconds the glass shows the boot
+mark and first-time setup with a different PIN and setup password; the firmware
+version on the setup page is the one that was running. Neither the old Wi-Fi
+nor any old browser is recognised; the History page is empty, the sides are
+uncalibrated, the hints show again, and the diagnostic report starts with one
+software restart and no crash records. Note how long the glass held the last
+frame while the file system formatted.
+
+*If not.* Note the step, the page's sentence, and the serial log's `[reset]`
+lines - the NVS namespace count and whether the file system formatted.
+
 ### 4.7 Week-long impressions
 
 Not pass-or-fail; note them in the template when you have them. A life-support

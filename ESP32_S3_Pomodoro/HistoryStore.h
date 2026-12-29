@@ -220,6 +220,10 @@ class HistoryStore {
   // clear(), which is the one action that reliably makes room.
   uint32_t droppedRecords() const { return droppedRecords_; }
   bool clear();
+  // The factory reset's half of the wipe: formats the whole file system, so
+  // the crash log and anything a later feature keeps there go too - not only
+  // the files clear() knows by name. Leaves the store unusable until restart.
+  bool formatStorage();
 
   // ---- The export watermark -------------------------------------------------
   //

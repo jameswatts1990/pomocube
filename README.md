@@ -322,8 +322,12 @@ It leaves out network names, addresses, the MAC address, the PIN, passwords and
 activity names. If the cube never got that far, attach the file from **Download
 Logs** in the installer's **Logs & Console** instead.
 
-**Starting over.** Reinstall with **Erase device** ticked. This clears every
-setting and all history, so export your history first.
+**Starting over, or passing the cube on.** On the **Device** page, open
+**Factory reset** at the bottom. It erases everything on the cube - history,
+settings, Wi-Fi networks, the PIN and every sign-in - keeps the firmware, and
+restarts into first-time setup. It asks twice and cannot be undone, so export
+your history first. If you cannot reach the web app, reinstall with **Erase
+device** ticked, which does the same and reinstalls the firmware.
 
 ## More documentation
 
