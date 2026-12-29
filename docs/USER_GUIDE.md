@@ -44,14 +44,21 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    rather than accepting an accidentally hidden AP. Invalid saved AP security
    credentials are regenerated at boot.
 2. Open `http://192.168.4.1/` if the captive page does not appear.
-3. Open the browser wizard and enter the six-digit PIN. It runs as six steps:
+3. Open the browser wizard and enter the six-digit PIN. It runs as seven steps:
    a welcome; the network, time zone and clock; the cube's habits; the four
-   work sides; orientation calibration; and the finish. Choose normal
+   work sides; orientation calibration; a practice session; and the finish. Choose normal
    Wi-Fi from the detected networks (or use the hidden-network fallback), and
    check the time zone - preselected from the browser's own zone, by name or
    failing that by its January and July offsets, and said so under the field.
    The clock (12- or 24-hour), the date order and the week start beneath it are
    preselected from the browser's language in the same way.
+
+   While you answer the habits and name the sides, the glass shows your
+   choice running: side 1 counting down or up as you pick, then each side in
+   its own colour as you type its name. It runs fast, a Pomodoro filling in
+   ten seconds, and says *Preview*: nothing is timed or saved until you press
+   **Save and continue**. The PIN comes back on the glass half a minute after
+   your last change.
 
    The habits step asks three questions and then the reminders:
    - **Count down in Pomodoros, or count up until you stop?** Your answer is
@@ -106,10 +113,24 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    same numeral, warns when the wrong kind of face is down, and turns green
    once the cube is still enough to read. Captures are still committed only in
    the browser.
-5. Finish setup in the browser. The cube leaves its waiting screen
+5. **Try a session.** With the cube in your hand, the page walks through one
+   real session: turn side 1 down, hold still while it starts, pick it up and
+   set it back, turn to another side, end that timer by hand, rest the cube on
+   its base, and swipe up to end the session. The line at the top says what to
+   do next and the session strip below marks where you are; both move on only
+   when the cube has seen the step. The glass is the real thing, with
+   *Practice* where it would say *Pomodoro* or *Open timer*, and the session
+   ends on its summary card. **Nothing is saved.** A Pomodoro takes its whole
+   length to finish, so **Show a Pomodoro finishing** puts that screen on the
+   glass for ten seconds whenever it is showing the clock. **Skip, I'll learn
+   as I go** leaves at any point; so does Back or Continue. If the page stops
+   asking for a minute (the phone locked, or dropped off the setup network) the
+   practice is dropped and the glass goes back to the PIN page; reopening the
+   step starts it again.
+6. Finish setup in the browser. The cube leaves its waiting screen
    automatically; there is no separate calibration or Finish action on the
    device.
-6. After setup, the captive AP stops and the cube uses station-only mode. The
+7. After setup, the captive AP stops and the cube uses station-only mode. The
    *Setup saved* page names the cube's `http://pomocube.local/` address,
    the IP the router gave it when the password was tried (usually the one it
    gets again), and the PIN, and warns that the browser will ask for the PIN
@@ -455,6 +476,18 @@ wrong activity.
   same face; turn to another activity, or tap to go again on the same one. A
   tap-paused timer stays on screen and never sleeps. Provisional timers ignore
   the tap, because they are still settling.
+- **A session, start to finish.** A session runs from **Start** to **End**.
+  Inside it, whichever numbered side is on the desk runs its own timer, and
+  each timer is saved to history as it finishes; ending the session saves
+  the one still running. **Help** opens with the whole sequence drawn as a
+  strip of the screens you will meet, and the dashboard shows the same strip
+  until your first timer is saved.
+- **Show on the cube.** On **Help**, *Pomodoro complete*, the *Break
+  selector* and *Session ended* each have a button that puts that screen on
+  the glass for ten seconds, so you can see the real thing without waiting
+  for it. It works only while the cube is showing its clock with no session
+  open; otherwise the page says why. Tap the glass to bring the clock back
+  sooner. Nothing is started or saved.
 - Everything below is drawn, with your own sides on it, under **Help** in the web
   app. Read it there if you would rather see the gestures than read about them.
 - Swipe down from the top of the glass while a timer runs to see the clock
@@ -464,9 +497,14 @@ wrong activity.
   the time; tap anywhere to go back to it. The swipe is offered from running
   work, open-ended and break timers and from a tap-paused timer: not from a
   provisional timer, which is still settling, and not from a timer paused by
-  being picked up. Until you have used each swipe once, a running timer takes
+  being picked up. Until you have used each swipe twice, a running timer takes
   turns showing *Pull down for clock* and *Push up to end* in place of *Tap to
   pause*.
+- **Lines for a new owner.** While you are new to the cube a few screens say
+  one thing more: *Turn a side down to start* on standby, *Lift to cancel* while
+  a timer is starting, *Set it back to resume* when you pick a timer up, and
+  *Session still open* on the Saved and Break over screens. Each goes for good
+  once you have done what it says twice, and a restart does not bring it back.
 - Swipe up from the bottom of the glass while a timer runs to end the whole
   focus session. The swipe asks rather than ends: it raises *End this session?*
   with **Cancel** and **End**, and states the tracked time that ending would
@@ -474,8 +512,17 @@ wrong activity.
   on running behind the question, so declining costs nothing and no worked second
   is lost to thinking about it. Confirming is the same ending as **End session**
   in the device menu — the running timer is closed and recorded, then the cube
-  returns to standby. Only the two buttons answer; a press on empty space does
-  nothing. The gesture is offered from the same screens as the clock glance.
+  shows what the session added up to and returns to standby. Only the two
+  buttons answer; a press on empty space does nothing. The gesture is offered
+  from the same screens as the clock glance.
+- **When a session ends** - from the menu, the swipe up or a shortcut - the
+  glass shows *Session ended* with the time you focused and how long the
+  session was open (*1h 42m focused, in a 2h 5m session*). The difference is
+  pauses, moves and waiting, which never count. The clock comes back after 15
+  seconds, or straight away if you tap. Turning the cube to a side starts a new
+  session from here just as it would from the clock. A session the cube closes
+  by itself - after the inactivity timeout or on a flat battery - goes straight
+  to the clock.
 - Every swipe follows your finger. Drag slowly and the clock, the end question
   or the face moves with you; let go before it is halfway and it slides back, so
   a slow drag is a way to peek without changing anything. A quick flick goes

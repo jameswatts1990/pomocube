@@ -4399,5 +4399,109 @@ int main() {
     }
   }
 
+  // Lessons: two uses each, saturating, and each lesson in its own bits.
+  {
+    uint16_t t = 0;
+    assert(!lessonLearned(t, Lesson::Glance));
+    t = noteLessonUse(t, Lesson::Glance);
+    assert(lessonUses(t, Lesson::Glance) == 1 && !lessonLearned(t, Lesson::Glance));
+    t = noteLessonUse(t, Lesson::Glance);
+    assert(lessonLearned(t, Lesson::Glance));
+    // Saturates: a third use leaves the word alone, so NVS is not written.
+    assert(noteLessonUse(t, Lesson::Glance) == t);
+    // Neighbours untouched.
+    for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+      const Lesson l = static_cast<Lesson>(i);
+      if (l != Lesson::Glance) assert(lessonUses(t, l) == 0);
+    }
+    const uint16_t all = allLessonsLearned();
+    for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+      assert(lessonLearned(all, static_cast<Lesson>(i)));
+      assert(noteLessonUse(all, static_cast<Lesson>(i)) == all);
+    }
+    assert(all == 0x0AAA);
+    assert(initialLessons(false) == 0);
+    assert(initialLessons(true) == all);
+    // The finished screens alternate until learned, and never after.
+    assert(!showSessionOpenHint(0, 0) && showSessionOpenHint(0, 4000));
+    assert(!showSessionOpenHint(0, 8000));
+    uint16_t open = noteLessonUse(noteLessonUse(0, Lesson::SessionOpen), Lesson::SessionOpen);
+    assert(!showSessionOpenHint(open, 4000));
+  }
+
+  // The session summary's wording, and when it is shown.
+  {
+    char text[32];
+    spanText(59, text, sizeof(text));
+    assert(std::string(text) == "0m");
+    spanText(42 * 60 + 59, text, sizeof(text));
+    assert(std::string(text) == "42m");
+    spanText(3600, text, sizeof(text));
+    assert(std::string(text) == "1h");
+    spanText(3600 + 5 * 60, text, sizeof(text));
+    assert(std::string(text) == "1h 5m");
+    spanText(99 * 3600 + 59 * 60, text, sizeof(text));
+    assert(std::string(text) == "99h 59m");
+    sessionSpanText(2 * 3600 + 5 * 60, text, sizeof(text));
+    assert(std::string(text) == "in a 2h 5m session");
+    sessionSpanText(2 * 3600 + 5 * 60, text, sizeof(text), true);
+    assert(std::string(text) == "in 2h 5m");
+    assert(sessionSummaryShown(false) && !sessionSummaryShown(true));
+    assert(SESSION_SUMMARY_MS == 15000);
+  }
+
+  // The setup preview's clock: ten seconds to fill, two held full, again.
+  {
+    assert(setupPreviewFill(0) == 0.0f);
+    assert(setupPreviewFill(5000) == 0.5f);
+    assert(setupPreviewFill(10000) == 1.0f);
+    assert(setupPreviewFill(11999) == 1.0f);
+    assert(setupPreviewFill(12000) == 0.0f);
+    // A minute of count-up is one turn of the pip, every four seconds.
+    assert(4000UL * SETUP_PREVIEW_SPEED == ORBIT_PERIOD_MS);
+  }
+
+  // The practice marker: forward only, carried past anything skipped, and
+  // one frame per strip stage.
+  {
+    uint8_t stage = 0;
+    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
+    assert(stage == 1);
+    stage = practiceStageAfter(stage, PracticeEvent::Established);
+    assert(stage == 2);
+    // A second Provisional (the switch starting) does not send it back.
+    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
+    assert(stage == 2);
+    // The base before the lift or the finish: straight on to frame 7.
+    stage = practiceStageAfter(stage, PracticeEvent::BreakSide);
+    assert(stage == 7);
+    stage = practiceStageAfter(stage, PracticeEvent::Lifted);
+    assert(stage == 7);
+    stage = practiceStageAfter(stage, PracticeEvent::Summary);
+    assert(stage == PRACTICE_DONE);
+    assert(static_cast<uint8_t>(PracticeEvent::Summary) + 1 == PRACTICE_DONE);
+    assert(PRACTICE_KEEPALIVE_MS > 1500 * 10);
+  }
+
+  // A screen shown from the browser stands only over the idle clock, and
+  // the refusals come in the order the owner can do something about them.
+  {
+    PreviewGlass glass;
+    assert(previewVerdict(glass) == PreviewVerdict::NotReady);
+    glass.ready = true;
+    assert(previewVerdict(glass) == PreviewVerdict::Elsewhere);
+    glass.onClock = true;
+    assert(previewVerdict(glass) == PreviewVerdict::Accept);
+    glass.sessionOpen = true;
+    assert(previewVerdict(glass) == PreviewVerdict::SessionOpen);
+    glass.menuOpen = true;
+    assert(previewVerdict(glass) == PreviewVerdict::MenuOpen);
+    glass.ready = false;
+    assert(previewVerdict(glass) == PreviewVerdict::NotReady);
+    assert(std::string(previewVerdictText(PreviewVerdict::Accept)).find("ten") !=
+           std::string::npos);
+    assert(SCREEN_PREVIEW_MS == 10000);
+  }
+
   return 0;
 }

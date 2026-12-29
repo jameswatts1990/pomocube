@@ -59,14 +59,31 @@ class AppController {
   // The stepper being held on the custom break screen, and when the next step
   // of its repeat is due. While one is held the press it began with is spent:
   // its lift steps nothing and its long press opens no menu.
+  // The figures the session summary shows, taken when the session closed, and
+  // when it went up.
+  uint32_t summaryWorkSeconds_ = 0;
+  uint32_t summaryWallSeconds_ = 0;
+  uint32_t summaryShownAt_ = 0;
+  // Setup's practice: the glass handed from BootSetup to the ordinary states
+  // so the owner can run one session that writes nothing. It is a mode over
+  // the whole state machine rather than a state of it - every session state
+  // runs exactly as it will after setup, which is the point - so it is one
+  // latch, set and cleared only in updatePractice()/abandonPractice(), and
+  // the only thing it changes is that history and the checkpoint are not
+  // written. While it is set, isSetupComplete() is false by construction.
+  bool practice_ = false;
+  uint8_t practiceStage_ = 0;        // the strip frame reached; PRACTICE_DONE at the end
+  uint8_t practiceFirstSide_ = 0;    // the first side established, for the switch
+  uint32_t practiceWorkSeconds_ = 0; // what the summary card shows, never written
+  // DeviceState::ScreenPreview's screen, and when it went up.
+  PreviewScreen previewScreen_ = PreviewScreen::None;
+  uint32_t previewShownAt_ = 0;
+  // Which line Saved or Break over last drew in its second row (-1 none yet).
+  int8_t lastSessionHintShown_ = -1;
   uint8_t repeatHit_ = 0;
   uint32_t repeatNextAt_ = 0;
   uint8_t repeatCount_ = 0;
   bool repeatFired_ = false;
-  // Whether this boot's owner has used each rim gesture yet. Until both have
-  // been, the running face's last row takes turns teaching them.
-  bool learnedGlance_ = false;
-  bool learnedEndSwipe_ = false;
   // The face a movement-paused timer is being offered against, and since when
   // it has been resting there. The offer switches by itself once the cube has
   // rested on that face for the provisional threshold; Keep stops it.
@@ -441,6 +458,12 @@ class AppController {
   void refreshStandbyStats();
   void updateOrientation(uint32_t now);
   void updateCalibrationLink(uint32_t now);
+  void updatePractice(uint32_t now);
+  void abandonPractice(uint32_t now);
+  void notePractice(PracticeEvent event);
+  void showPreview(PreviewScreen screen, uint32_t now);
+  void updatePreviewRequest(uint32_t now);
+  PreviewGlass previewGlass() const;
   void updateSession(uint32_t now, uint32_t delta);
   // The four clocks, advanced by the same delta the tracked timer took. Called
   // from updateSession() rather than from loop() so there is one place that
@@ -776,9 +799,12 @@ class AppController {
   uint8_t nearestTarget(uint16_t x, uint16_t y,
                         int16_t maxAbove = MIN_TARGET_PX) const;
   void renderBoot();
+  void renderSetupPreview(const SetupPreview& preview, uint32_t now);
+  void renderPreviewScreen(uint32_t now);
   void renderClock(bool dimmed);
   void renderConfirmation();
   void renderEndConfirmation();
+  void renderSessionSummary();
   void renderTimer(uint32_t now);
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);

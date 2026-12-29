@@ -106,6 +106,8 @@ Implement explicit states rather than scattered Boolean flags:
 - Break complete
 - Timer glance
 - End-session confirmation
+- Session summary
+- Screen preview (a screen shown on request, during setup's practice)
 - Life-support reminder
 - Idle-guard prompt
 - Device menu
@@ -707,14 +709,111 @@ asks to end the session resumed the timer instead.
   long press abandons it for the menu — which carries **End session** itself.
 - Confirming performs the same action the menu's **End session** entry performs,
   not a second way of ending a session: the running timer is closed and written
-  to history first, then the standby face returns, the brightness goes back to
-  its active setting, and a further timer needs Start Session again.
+  to history first, then the session summary (below) and the standby face
+  after it, the brightness goes back to its active setting, and a further
+  timer needs Start Session again.
+
+## Session Summary
+
+A session the owner ends - from the menu, the swipe up, the sleep hold, or a
+`/control` end - closes on a card before the clock: *Session ended*, the
+tracked work it held in the title face, *focused*, and *in a 2h 5m session*,
+the wall time it stood open. It is the one screen that shows a session as the
+thing that adds its timers up, and the one place tracked work and wall time
+are read side by side.
+
+- It holds for 15 seconds (`SESSION_SUMMARY_MS`), or until a tap anywhere,
+  and then the clock returns. A tap never starts a session from here: it was
+  meant to dismiss.
+- It is standby in all but its face. No session is open, turn to start works
+  from it exactly as from the clock (the side it rests on is the baseline),
+  and a remote start is accepted.
+- The figure is read from the history - the session's work records, sides 1
+  to 4, amendments applied - after the closing timer has been written, so a
+  session restored from its checkpoint after a restart is added up whole.
+  Breaks are not in it.
+- A session the cube closed itself (the inactivity timeout, the battery, an
+  unanswered idle guard) goes straight to the clock: nobody is there to read
+  a card, and the battery already has its own line on standby.
+- Calm ground, no ring: it reports rather than times, and a ring means a
+  target or a timer. Under larger text the wall-time line reads *in 2h 5m*
+  and the tap line is given up.
 - The running faces teach both rim gestures until they have been used. Their
-  rows carry **Tap to pause** and **hold for menu**; until this boot's owner has
-  pulled down and pushed up once each, the first row takes turns, four seconds
+  rows carry **Tap to pause** and **hold for menu**; until the owner has pulled
+  down and pushed up twice each, the first row takes turns, four seconds
   apiece, with **Pull down for clock** and **Push up to end**. A third line would
   crowd a face whose subject is the figure in the middle, so the hint borrows a
-  row rather than adding one, and stops once it has done its job.
+  row rather than adding one, and stops once it has done its job. It is one of
+  the lessons below, so it is not taught again after a restart.
+
+## Lessons on the Glass
+
+A few screens carry a line for a new owner that a practised one does not need.
+Each borrows a row the screen already has, says the one thing that screen
+leaves unsaid, and retires for good once its lesson has been used twice.
+
+| Screen | Line | Used when |
+| --- | --- | --- |
+| Standby, no session, turn to start on | *Turn a side down to start*, in the streak's row | a work timer is established |
+| The settle count | *Lift to cancel*, under the count | a settle is seen through or lifted out of |
+| A timer lifted | *Set it back to resume*, in place of *Paused* | a lifted timer resumes by being set back |
+| Saved, Break over | *Session still open*, taking turns with the second row | a session is ended |
+| A running timer | *Pull down for clock*, *Push up to end* | that swipe is used |
+
+- The counts are kept in NVS beside `setupDone`, as `taught`: two bits a
+  lesson, saturating at two (`Lesson` in `CoreLogic.h`, host-tested), written
+  only when a count moves - at most twelve writes in the cube's life.
+- A cube set up on firmware from before lessons were kept starts with all of
+  them learned, so an owner of a year does not meet a beginner's line. A cube
+  still in setup, and one whose settings were reset for an unsupported schema,
+  starts with none.
+- Under larger text the settle's line and the finished screens' second row are
+  the rows given up, as their neighbours already are; the other lines take a
+  shorter wording.
+- The help page names every line under *Worth knowing*, so an owner who wonders
+  where one went can find it.
+
+## Setup Practice
+
+Setup's sixth step runs one real session on the cube, with the phone in the
+other hand, and records nothing. It is where the session strip stops being a
+picture: the page shows the strip with the frame the owner has reached marked,
+and above it one line saying what to do next.
+
+- **Offered, not required.** *Skip, I'll learn as I go* sits above the first
+  instruction, and Back, Skip and Continue all end the practice at once.
+- **Real states, real thresholds.** The glass leaves the PIN page for the
+  clock and runs the ordinary state machine: the settle, the movement pause and
+  resume window, the switch wait, the break selector, the swipe up and the
+  session summary, as they will run afterwards. Turn to start works, though
+  setup is not finished. The one visible difference is the eyebrow, which
+  reads *Practice* where it would say *Pomodoro*, *Open timer* or *Break*.
+- **Nothing is recorded.** History, the focus-session record and the timer
+  checkpoint are not written while the glass is in practice. The summary card
+  shows the practice's own figure, kept in RAM. A restart drops the practice
+  and setup resumes at its PIN page. The last line says so: *That was
+  practice. Nothing was saved.*
+- **The cube moves the page on.** The page polls `POST /setup/practice` every
+  1.5 s; the answer is the strip frame the cube has seen the owner reach
+  (`practiceStageAfter()`, host-tested: forward only, and a later step carries
+  it past anything skipped). Frames are passed by a side turned down, the timer
+  establishing, a lift, a set-back on the same side, a second side
+  establishing, a timer ended (Saved or Pomodoro complete), the break selector,
+  the end question and the summary.
+- **The poll keeps it alive.** A minute without one (`PRACTICE_KEEPALIVE_MS`)
+  ends the practice: long enough for a phone that locked its screen while both
+  hands were on the cube, short enough that a closed tab does not hold the
+  glass. Finishing setup ends it whatever the page did. It starts only from the
+  PIN page once calibration is complete, never over the calibration mirror,
+  and clears any setup preview still showing.
+- **The finish it cannot reach.** A Pomodoro takes its whole length, so step 5
+  asks the owner to end the timer by hand, and *Show a Pomodoro finishing* puts
+  Pomodoro complete on the glass for ten seconds (`SCREEN_PREVIEW_MS`). The
+  preview is a state of its own (`ScreenPreview`), shown only over the clock
+  with no session open; its pills answer nothing, and a tap, a turn or the ten
+  seconds give the clock back. It does not count as a frame passed.
+- Lessons count in practice as anywhere else (see *Lessons on the Glass*), so
+  most retire after one more real use.
 
 ## On-Device Menu
 
@@ -1106,9 +1205,10 @@ in `CoreLogic.h`, under host test:
 The ESP32 should host a responsive, entirely local webpage with no CDN dependencies.
 
 - First setup creates a Wi-Fi access point and captive configuration page.
-- First-time setup runs as six steps: a welcome; the network, time zone and
+- First-time setup runs as seven steps: a welcome; the network, time zone and
   how the clock is written; the cube's habits; the four work sides; orientation
-  calibration; and the finish. Each step asks one thing.
+  calibration; a practice session; and the finish. Each step asks one thing;
+  the practice asks for nothing and can be skipped.
 - Step 2 preselects the time zone, the 12- or 24-hour clock, the date order and
   the week start from the browser, and says so under the fields. It suggests
   only while they are still the factory's, so an owner who comes back to the
@@ -1131,8 +1231,19 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   of their own because they are the owner's activities rather than the cube's
   habits.
 - Keep first-time orientation calibration exclusively in the web setup flow;
-  the round display should only show connection details and wait for browser
-  setup to complete.
+  the round display shows connection details and otherwise follows the
+  browser rather than running a setup of its own.
+- While steps 3 and 4 are being answered, the glass previews the choice: step
+  3's timing question runs side 1 counting down or up as a row is picked, and
+  step 4 runs whichever side's card is being edited, in that side's colour and
+  with the name as typed. The page posts `/setup/preview` (fire and forget,
+  bounded and escaped like the real save, refused once setup is finished);
+  nothing is stored. The preview runs at the browser figure's speed (a
+  countdown fills in ten seconds, a count-up gains a minute every four),
+  reads *Preview* under the kind, and gives the glass back to the PIN page
+  30 seconds after the last change (`SETUP_PREVIEW_MS`).
+- Step 6 is a practice session (see *Setup Practice* below), offered with a
+  visible skip above it.
 - The on-device setup pages follow the browser, not the radio. The network page
   keeps the setup network name and password on the glass until a browser has
   been shown the PIN prompt, and hands over to the PIN page at that moment. A
@@ -1245,7 +1356,10 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
 
 Provide pages for:
 
-- Dashboard
+- Dashboard. Until the history holds its first record, and while no session
+  is open, it carries a *Your first session* card with the session strip from
+  Help: the tiles have nothing of the owner's to show yet, and zeros on a cube
+  nobody has used read as a fault.
 - History
 - Sides — side 1–4 activity configuration, side 5 break configuration, and
   orientation calibration, laid out as a grid of the cube's own faces rather
@@ -1306,10 +1420,28 @@ on the site whose subject is the device rather than the data.
 - Every gesture names the screens it is offered from. Three of them exist only
   over a running timer, and a page that taught one without that condition would
   send the owner to press a screen that cannot answer.
-- What is neither a gesture nor a screen is stated once and briefly: that a
-  session holds many timers, that only tracked time counts, that a Pomodoro
-  counts down where an open-ended timer counts up, and that nothing dims or
-  sleeps while a timer runs.
+- It opens with **a session, start to finish**: the screens a session meets,
+  in order - standby, the settle, the running timer, the lift, the switch,
+  the finish, the break side and the end - each with the one thing the owner
+  does to reach the next. A session holding its timers is the idea every
+  other part of the page hangs on, and twelve screens with no way between
+  them left the owner to assemble it alone. The strip is one figure,
+  `sessionStrip()`, also shown on the dashboard until the first record and,
+  in a line, on the card in the box.
+- Pomodoro complete, the break selector and Session ended carry **Show on the
+  cube**, which puts the real screen on the glass for ten seconds
+  (`SCREEN_PREVIEW_MS`) in side 1's colour and name. It is a write to the glass
+  from the network, so it is signed in like every other write, names a screen
+  from a fixed list (`POST /show`), and is judged by `previewVerdict()`
+  (host-tested): only over the idle clock - never over a timer, an open
+  session, a question or the menu. A refusal comes back as one sentence beside
+  the button. On the glass it is `ScreenPreview`: its pills answer nothing, and
+  a tap, a turn or the ten seconds give the clock back. The screens that need a
+  running timer behind them are not offered, because a preview never stands
+  in front of one.
+- What is neither a gesture nor a screen is stated once and briefly: that
+  only tracked time counts, that a Pomodoro counts down where an open-ended
+  timer counts up, and that nothing dims or sleeps while a timer runs.
 - A new gesture, screen, side, or reminder is not complete until this page draws
   it.
 
