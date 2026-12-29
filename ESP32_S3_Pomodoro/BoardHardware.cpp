@@ -51,13 +51,9 @@ bool BoardHardware::begin() {
     rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_TOUCH_INT));
   }
 
-  // Dark from here until the app's first face has been sent to the panel -
-  // not merely until the panel has been cleared. Neither the GC9A01's GRAM nor
-  // a freshly allocated framebuffer is zeroed, and a black fill lit through
-  // the rest of setup() is the panel straight out of its init, shown for as
-  // long as LittleFS and the radio take. updateBrightness() lights it, along
-  // the boot page's reveal; see panelAfterInit() in CoreLogic.h and
-  // revealNextFrame().
+  // Hold the backlight dark until the panel has been cleared: neither the
+  // GC9A01's GRAM nor a freshly allocated framebuffer is zeroed, so raising it
+  // any earlier shows a block of noise while Wi-Fi is still coming up.
   pinMode(PIN_LCD_BL, OUTPUT);
   // Twelve bits rather than eight for the reveal's sake - see
   // BACKLIGHT_DUTY_BITS. 5 kHz at 12 bits needs a 20.48 MHz timer clock, well
@@ -69,9 +65,11 @@ bool BoardHardware::begin() {
                               PIN_LCD_MOSI, PIN_LCD_MISO);
   panel_ = new Arduino_GC9A01(bus_, PIN_LCD_RST, 0, true);
   if (!panel_ || !panel_->begin(80000000)) return false;
-  panelSleep_ = panelAfterInit(millis());
+  // The init ends a little after its own SLPOUT and 120 ms wait. With the two
+  // lines below it, this times how long the panel had been out of reset when
+  // the glass was lit - the figure a tint on waking would be judged against.
   Serial.printf("[panel] %lu init done (%s)\n",
-                static_cast<unsigned long>(panelSleep_.changedAt),
+                static_cast<unsigned long>(millis()),
                 esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0
                     ? "touch wake"
                     : "power-up");
@@ -668,8 +666,8 @@ void BoardHardware::flushDisplay() {
   display_->flush();
   // Only the app flushes through here, so this is the moment the panel first
   // holds a face rather than the init's fill.
-  if (panelSleep_.blank) {
-    panelSleep_.blank = false;
+  if (!faceSent_) {
+    faceSent_ = true;
     Serial.printf("[panel] %lu first face sent\n",
                   static_cast<unsigned long>(millis()));
   }
@@ -739,9 +737,10 @@ bool BoardHardware::updatePanel(uint32_t now) {
       break;
   }
   // Logged on the way up only, once per boot and once per wake from screen
-  // off: with the lines above it gives how long the panel had before it was
-  // lit. Stamped with millis() rather than the pass's now, which was taken
-  // before the app drew, so the line never reads earlier than the face it lit.
+  // off. At boot the reveal still decides when the glass actually rises; this
+  // is when the panel would allow it. Stamped with millis() rather than the
+  // pass's now, which was taken before the app drew, so the line never reads
+  // earlier than the face it lights.
   if (step.backlightAllowed && !backlightAllowed_) {
     Serial.printf("[panel] %lu backlight may rise\n",
                   static_cast<unsigned long>(millis()));
@@ -766,9 +765,7 @@ void BoardHardware::updateBrightness(uint32_t now) {
   }
   if (reveal_ == Reveal::AwaitingFrame) {
     // Render flushes on the pass that asked, so this is only ever a guard: a
-    // frame that never comes must not leave the glass dark for good. At boot
-    // it never fires: a panel no face has reached is still blank, and
-    // updatePanel() above holds the glass dark before this is asked.
+    // frame that never comes must not leave the glass dark for good.
     if (!elapsedMs(now, revealAt_, 1000)) {
       lastBrightnessStepAt_ = now;
       return;

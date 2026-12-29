@@ -4298,36 +4298,6 @@ int main() {
     assert(p.action == PanelAction::SleepOut);
   }
 
-  // Power-up, including a wake from deep sleep: the panel leaves its init
-  // blank, and the backlight waits for the app's first face as well as for
-  // the settle counted from the end of the init.
-  {
-    const uint32_t init = 700;
-    PanelSleep b = panelAfterInit(init);
-    assert(b.blank && !b.asleep && !b.frameOwed && b.changedAt == init);
-    // Long settled, but nothing drawn: the init's fill is never lit.
-    PanelStep p = panelSleepStep(b, true, true, init + 5000);
-    assert(p.action == PanelAction::None && !p.backlightAllowed);
-    assert(p.next.blank);
-    // Asked to stay dark it stays dark too, and owes nothing.
-    p = panelSleepStep(b, false, true, init + 5000);
-    assert(!p.backlightAllowed);
-    // The first face is drawn, but inside the settle: still dark.
-    b.blank = false;
-    p = panelSleepStep(b, true, true, init + PANEL_SLEEP_SETTLE_MS - 1);
-    assert(p.action == PanelAction::None && !p.backlightAllowed);
-    // Settled and drawn: lit, with no frame re-sent - the face went to a
-    // panel that was already awake.
-    p = panelSleepStep(b, true, true, init + PANEL_SLEEP_SETTLE_MS);
-    assert(p.action == PanelAction::None && p.backlightAllowed);
-    assert(!p.next.frameOwed && !p.next.blank);
-    // A later screen off and wake runs the sequence above unchanged.
-    p = panelSleepStep(p.next, false, true, init + 60000);
-    assert(p.action == PanelAction::SleepIn && !p.next.blank);
-    // The member BoardHardware starts from, before begin() has run, is blank.
-    assert(panelAfterInit(0).blank);
-  }
-
   // Glass down to sleep. Outside a session the settled rest sleeps; with one
   // open it only darkens, once, and goes on to sleep if the session closes
   // while the cube still lies on its glass. Nothing is ever asked twice.

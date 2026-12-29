@@ -299,24 +299,23 @@ On the dark appearance the boot page that follows is ink as well. A few
 seconds of lit black after a wake is what that path produced, whatever the
 panel did with it.
 
-**What it does now.** The backlight is not raised in `begin()`. Two things
-hold it dark, and both end on the app's first flush. The boot page's reveal
-(`revealNextFrame()`, from the boot fade-in) waits for that frame and then
-brings the glass up over `BOOT_REVEAL_MS`. Under it, the panel leaves its
-init *blank* (`panelAfterInit()` in `CoreLogic.h`), and `panelSleepStep()`
-will not allow the backlight until a face has been flushed and 120 ms have
-passed since the init returned - later than the init's own SLPOUT, so at
-least the datasheet's settle. That also means the reveal's one-second guard,
-which lights the glass if no frame ever comes, cannot light a blank panel.
-Normal power-up and RESET take the same path. The serial log marks it:
-`[panel] <ms> init done (touch wake)` (or `(power-up)`),
-`[panel] <ms> first face sent` and `[panel] <ms> backlight may rise`. A wake
-from screen off now ends with the same last line.
+**What it does now.** The boot screen's fade-in closed that window. The
+backlight is no longer raised in `begin()`: the boot page's reveal
+(`revealNextFrame()`) waits for the app's first flush and then brings the
+glass up over `BOOT_REVEAL_MS`, so the panel's black fill is never lit. If no
+frame ever comes, a one-second guard lights the glass anyway rather than
+leave it dark for good. Normal power-up and RESET take the same path.
+
+The serial log times it: `[panel] <ms> init done (touch wake)` (or
+`(power-up)`), `[panel] <ms> first face sent` and
+`[panel] <ms> backlight may rise`. The last is when the panel would allow
+the backlight, not when the reveal raises it; at boot that is the same loop
+pass as the first face. A wake from screen off ends with the same last line.
 
 *This removes the lit black window; whether it removes the tint is for a
-board to say.* If the boot page still comes up tinted, the timings in those
-three lines say how long the panel had been out of reset when it was lit, and
-the hold can then be set from a measurement rather than a guess.
+board to say.* If the boot page still comes up tinted, those three lines say
+how long the panel had been out of reset when it was lit, so any hold added
+after them can be set from a measurement rather than a guess.
 `HARDWARE_TEST_PLAN.md` 4.1a covers both wakes.
 
 ## Deep-sleep limitation
