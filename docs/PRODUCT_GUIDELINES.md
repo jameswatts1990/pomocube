@@ -1390,6 +1390,31 @@ The Face View).
 - **No instruction line.** The track says there is more above or below, the
   dots say there are other views, and `/help` says how to reach both.
 
+### On the web
+
+- **History carries the shelf**: both ladders in full, after the charts, on an
+  ink card. An earned mark is drawn in colour with its threshold and the day it
+  was crossed ("Date unknown" where the record had no clock). The next mark is
+  the same drawing dimmed, with what is left - "136 hours to go", "13 Pomodoros
+  to go", the noun the glass has no room for. The marks after it are empty
+  places carrying only their thresholds: as on the glass, nothing past the next
+  mark is shown before it is earned. Each ladder's heading carries its total.
+  A partial total says so beneath the shelf.
+- **Today carries the next mark on each ladder**, in the ring the day's targets
+  use, filling across the step being climbed rather than the whole ladder
+  (`markProgressPermille()`), so it is never a sliver on the way to 2,500 hours.
+  A complete ladder shows its last mark in colour, full. A link leads to the
+  shelf.
+- **Both read the summary pass the glass reads**, with amendments applied, on
+  each load - one more pass over the store for each page, which is fetched when
+  a timer starts or stops and never on a schedule.
+- **The art is one sprite**, the SVGs `scripts/markart.py` writes, gzipped into
+  flash and served as stored from `/marks.svg`, versioned by its own hash and
+  cached for good. Each mark is an `<img>` of one named view of it, so a page
+  downloads the art once however many marks it shows. Unauthenticated, like the
+  stylesheet: it is fixed art and carries nothing of the owner's.
+- The help page's *What are marks?* points to both.
+
 ## History and Storage
 
 Use LittleFS or another appropriate ESP32-native persistent store.

@@ -13,7 +13,12 @@ and fails if any mark
   the glass's indexed canvas never gives a colour slot back, so this is the
   most the marks may ever spend of its 255,
 - draws anything outside the circle scripts/markart.py fits it to,
-- or is out of step with the ladder names in CoreLogic.h.
+- or is out of step with the ladder names in CoreLogic.h;
+
+and fails if MarkSprite.h, the web's gzipped copy of the SVGs, does not inflate
+to exactly the sprite scripts/marksprite.py makes from docs/images/marks/, or
+its key, its ids or its declared size disagree with it. A stale sprite would
+show the web an older drawing than the glass, and nothing on either would say.
 
 Standard library only, so CI needs nothing installed. scripts/markart.py,
 which writes the header, needs numpy and Pillow; this does not.
@@ -21,10 +26,14 @@ which writes the header, needs numpy and Pillow; this does not.
 
 from __future__ import annotations
 
+import gzip
 import math
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import marksprite  # noqa: E402  (standard library only, like this script)
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADER = ROOT / "ESP32_S3_Pomodoro" / "MarkArt.h"
@@ -41,6 +50,43 @@ def names(text: str, array: str) -> list[str]:
     if not m:
         raise SystemExit(f"{array} not found in CoreLogic.h")
     return re.findall(r'"([^"]+)"', m.group(1))
+
+
+def sprite_failures(core: str) -> list[str]:
+    path = marksprite.SPRITE_HEADER
+    if not path.exists():
+        return ["MarkSprite.h is missing: run scripts/marksprite.py"]
+    text = path.read_text(encoding="utf-8")
+    m = re.search(r"MARK_SPRITE_GZ\[(\d+)\] PROGMEM = \{(.*?)\};", text, re.S)
+    if not m:
+        return ["MarkSprite.h: MARK_SPRITE_GZ missing"]
+    packed = bytes(int(v, 16) for v in re.findall(r"0x([0-9a-fA-F]{2})", m.group(2)))
+    out = []
+    if len(packed) != int(m.group(1)):
+        out.append(f"MarkSprite.h: {len(packed)} bytes, declared {m.group(1)}")
+    try:
+        raw = gzip.decompress(packed)
+    except OSError as e:
+        return out + [f"MarkSprite.h does not inflate: {e}"]
+    if raw.decode("utf-8") != marksprite.sprite_text():
+        out.append("MarkSprite.h is stale: it is not the sprite docs/images/marks/ "
+                   "makes. Run scripts/marksprite.py")
+    raw_m = re.search(r"MARK_SPRITE_RAW_BYTES = (\d+)", text)
+    if not raw_m or int(raw_m.group(1)) != len(raw):
+        out.append("MarkSprite.h: MARK_SPRITE_RAW_BYTES is wrong")
+    key_m = re.search(r'MARK_SPRITE_KEY\[\] = "([0-9a-f]{8})"', text)
+    if not key_m or int(key_m.group(1), 16) != marksprite.fnv1a32(packed):
+        out.append("MarkSprite.h: MARK_SPRITE_KEY is not the bytes' FNV-1a")
+    ids_m = re.search(r"MARK_SPRITE_IDS\[MARK_SPRITE_COUNT\] = \{(.*?)\};", text, re.S)
+    ids = re.findall(r'"([^"]+)"', ids_m.group(1)) if ids_m else []
+    if ids != marksprite.KEYS:
+        out.append(f"MarkSprite.h ids {ids} are not {marksprite.KEYS}")
+    hours = [n.lower() for n in names(core, "HOUR_MARK_NAMES")]
+    if marksprite.HOUR_KEYS != hours:
+        out.append(f"marksprite.py hour keys {marksprite.HOUR_KEYS} are not {hours}")
+    if len(marksprite.POMODORO_KEYS) != len(names(core, "POMODORO_MARK_NAMES")):
+        out.append("marksprite.py has a different number of cairns from CoreLogic.h")
+    return out
 
 
 def main() -> int:
@@ -105,6 +151,8 @@ def main() -> int:
         if art != names(core, array):
             failures.append(f"{table} names {art} do not match {array} in CoreLogic.h")
 
+    failures += sprite_failures(core)
+
     if failures:
         print("MarkArt.h failed:")
         for f in failures:
@@ -112,7 +160,7 @@ def main() -> int:
         return 1
     total = sum(len(d) for d in runs.values())
     print(f"MarkArt.h: {len(runs)} marks decode to {px} x {px}, inside the circle, "
-          f"{len(pool)} colours, {total} bytes of runs")
+          f"{len(pool)} colours, {total} bytes of runs; the sprite matches the SVGs")
     return 0
 
 

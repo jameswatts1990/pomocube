@@ -721,7 +721,12 @@ as for anyone who finds starting hard every day.
   completed Pomodoros adds a stone to a cairn - the ladders are on the help page
   under *What are marks?*. Drag past the face to see them. When you earn one,
   the screen your timer finishes on says **New mark**, and its dot at the foot
-  of the glass lights until you look.
+  of the glass lights until you look. In the web app, **Today** shows the next mark on
+  each ladder in a ring that fills as you get closer, and **History** has the
+  whole shelf: every mark you have earned, with the day you earned it, the next
+  one dimmed with what is left, and the rest as empty places with their
+  thresholds. Excluding a timer from History takes its time out of your marks
+  too, so a mark it alone carried goes back on the shelf as the next one.
 - **Quieter notifications.** The **focus link** (**Set up focus** at the foot
   of **Today**) lets a computer block distracting sites for as long as a work
   timer runs, and an iPhone turn on a Focus, which silences notifications, until

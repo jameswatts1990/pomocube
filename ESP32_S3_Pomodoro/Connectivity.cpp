@@ -1,6 +1,7 @@
 #include "Connectivity.h"
 #include "FirmwareInfo.h"
 #include "FocusGuide.h"
+#include "MarkSprite.h"
 #include "Theme.h"
 
 #include <ESPmDNS.h>
@@ -1949,6 +1950,28 @@ static const char STYLESHEET[] =
          // same reason: the accent is a light value, so it needs a dark ground.
          ".chart-card{overflow:hidden;padding:var(--card-pad);border:0;background:var(--ink-ground);color:#fff;box-shadow:var(--shadow)}"
          ".chart-card .eyebrow{color:#aeb6af;margin-bottom:var(--space-1)}"
+         // The marks' shelf, an ink card for the art's sake (DESIGN.md "Marks"):
+         // each ladder a heading with its total, then a grid of places that
+         // wraps at any width - a ladder to a row on a desktop, three places
+         // to a row on a phone. The next mark is the earned drawing dimmed, as
+         // the glass dims it, so it costs no second image; a later mark is an
+         // empty dashed place, shrunk inside its box so the names stay on one
+         // line across the row.
+         ".shelf-title{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-4);margin:var(--space-5) 0 0;font-size:var(--text-base)}"
+         ".shelf-title b{color:var(--muted);font-variant-numeric:tabular-nums}"
+         ".shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:var(--space-4) var(--space-2);margin:var(--space-3) 0 0;padding:0;list-style:none}"
+         ".shelf li{display:grid;justify-items:center;align-content:start;min-width:0;text-align:center}"
+         ".shelf .mark-art,.shelf-later i{width:min(96px,100%);height:auto;aspect-ratio:1;margin-bottom:var(--space-2)}"
+         ".shelf b{font-size:var(--text-sm)}.shelf span{color:var(--muted);font-size:var(--text-xs)}"
+         ".shelf-next b,.shelf-later b{color:var(--muted)}"
+         ".shelf-later i{display:block;box-sizing:border-box;border:2px dashed var(--muted);border-radius:50%;opacity:.45;transform:scale(.6)}"
+         ".mark-next{filter:grayscale(1) brightness(.45) contrast(.7)}"
+         // Today's next marks: the day's-target card and ring, with the ring in
+         // the text colour - an accent would read as a fifth side - round the
+         // mark on its own small ink disc, since the art needs the dark ground.
+         ".mark-dial{--side-accent:var(--ink)}"
+         ".mark-dial .mark-art{position:relative;z-index:1;width:64px;height:64px;border-radius:50%;background:var(--ink-ground)}"
+         "@media(min-width:720px){.rhythm.marks-next{grid-template-columns:repeat(2,minmax(0,1fr))}}"
          ".chart-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}"
          ".chart-head h2{margin:0;font-size:var(--text-xl);letter-spacing:-.035em}"
          ".chart-sub{margin:var(--space-2) 0 0;color:#aeb6af;font-size:var(--text-xs);max-width:34rem}"
@@ -2370,6 +2393,199 @@ void Connectivity::handleStylesheet() {
   server_.sendContent(STYLESHEET, sizeof(STYLESHEET) - 1);
 }
 
+// The marks' sprite, sent exactly as MarkSprite.h stores it: gzipped, with the
+// encoding declared, so the cube never inflates 250 KB of SVG to send it and
+// the browser does the work. Every browser this site supports accepts gzip, so
+// Accept-Encoding is not consulted; an <img> that somehow could not would show
+// the alt text, and every mark has its name beside it. Unauthenticated for the
+// stylesheet's reason - fixed art, no owner data - and immutable for the same
+// reason too: the key in the URL is the bytes' own hash, so a firmware with new
+// drawings asks for a new file.
+void Connectivity::handleMarkSprite() {
+  const String tag = String("\"") + MARK_SPRITE_KEY + "\"";
+  if (server_.header("If-None-Match") == tag) {
+    server_.send(304, "image/svg+xml", "");
+    return;
+  }
+  server_.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+  server_.sendHeader("ETag", tag);
+  server_.sendHeader("Content-Encoding", "gzip");
+  server_.setContentLength(sizeof(MARK_SPRITE_GZ));
+  server_.send(200, "image/svg+xml", "");
+  // By pointer, out of flash, as the stylesheet is: no heap copy of 45 KB.
+  server_.sendContent(reinterpret_cast<const char*>(MARK_SPRITE_GZ),
+                      sizeof(MARK_SPRITE_GZ));
+}
+
+// One mark from the sprite, by its SVG <view>. Every <img> on a page names the
+// same URL, so the sprite is fetched once however many marks are shown. alt is
+// empty because the name is always written beside it (DESIGN.md "Marks": art
+// never carries meaning alone). The next mark is the same drawing dimmed, as on
+// the glass, by the class rather than a second image.
+String Connectivity::markImage(uint8_t spriteIndex, bool next, uint16_t px) {
+  String html;
+  html.reserve(96);
+  html += "<img class='mark-art";
+  if (next) html += " mark-next";
+  html += "' src='/marks.svg?v=";
+  html += MARK_SPRITE_KEY;
+  html += '#';
+  html += MARK_SPRITE_IDS[spriteIndex < MARK_SPRITE_COUNT ? spriteIndex : 0];
+  html += "' width='";
+  html += px;
+  html += "' height='";
+  html += px;
+  html += "' alt='' decoding='async'>";
+  return html;
+}
+
+// What is left to the next mark, in words the web has room for: the glass's
+// own phrase for hours (markDistanceText), and the Pomodoros counted with their
+// noun, which the glass has to leave off. Empty once a ladder is complete.
+String Connectivity::markDistance(bool hours, const MarkTally& marks) const {
+  if (hours) {
+    char text[24];
+    if (!markDistanceText(true, marks.workSeconds, marks.pomodoros, false, text,
+                          sizeof(text))) {
+      return String();
+    }
+    return String(text);
+  }
+  const uint32_t left = pomodorosToNextMark(marks.pomodoros);
+  if (!left) return String();
+  String text;
+  text += left;
+  text += left == 1 ? " Pomodoro to go" : " Pomodoros to go";
+  return text;
+}
+
+// The shelf: both ladders in full, on an ink card because the art is lit on
+// dark (DESIGN.md 4b and "Marks"). Earned marks in colour with the day each was
+// crossed; the next mark dimmed, with what is left; the marks after it are
+// empty places with only their thresholds. The glass shows nothing past the
+// next mark, and neither does this: what a later mark looks like is kept for
+// the day it is earned.
+String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary) const {
+  const MarkTally& m = summary.marks;
+  String html;
+  html.reserve(6144);
+  html += "<section class='chart-card marks-card' id='marks'><div class='chart-head'><div>"
+          "<p class='eyebrow'>What the hours have built</p><h2>Marks</h2>"
+          "<p class='chart-sub'>Tracked work earns a crystal at each milestone, and "
+          "completed Pomodoros build a cairn a stone at a time. They are read from "
+          "your history, so a timer you exclude is taken out of them too.</p>"
+          "</div></div>";
+  for (uint8_t ladder = 0; ladder < 2; ++ladder) {
+    const bool hours = ladder == 0;
+    const uint8_t count = hours ? HOUR_MARK_COUNT : POMODORO_MARK_COUNT;
+    const uint8_t earned =
+        hours ? hourMarksEarned(m.workSeconds) : pomodoroMarksEarned(m.pomodoros);
+    html += "<h3 class='shelf-title'>";
+    html += hours ? "Hours of tracked work" : "Completed Pomodoros";
+    html += "<b>";
+    if (hours) {
+      html += static_cast<unsigned long>(m.workSeconds / 3600u);
+      html += " h";
+    } else {
+      html += m.pomodoros;
+    }
+    html += "</b></h3><ol class='shelf'>";
+    for (uint8_t i = 0; i < count; ++i) {
+      const uint32_t threshold = hours ? HOUR_MARK_HOURS[i] : POMODORO_MARK_COUNTS[i];
+      String at;
+      at += threshold;
+      at += hours ? " hours" : " Pomodoros";
+      const uint8_t sprite = static_cast<uint8_t>(hours ? i : HOUR_MARK_COUNT + i);
+      const char* name = hours ? HOUR_MARK_NAMES[i] : POMODORO_MARK_NAMES[i];
+      if (i < earned) {
+        const int64_t when = hours ? m.hourAt[i] : m.pomodoroAt[i];
+        html += "<li>";
+        html += markImage(sprite, false, 96);
+        html += "<b>";
+        html += name;
+        html += "</b><span>";
+        html += at;
+        html += "</span><span>";
+        // An undated mark was crossed before the clock was ever set, or in
+        // history trimmed before totals were carried: earned, with no day to
+        // name rather than an invented one - the glass's wording.
+        html += when > 0 ? dateTextAt(static_cast<time_t>(when), DateStyle::Long)
+                         : String("Date unknown");
+        html += "</span></li>";
+      } else if (i == earned) {
+        html += "<li class='shelf-next'>";
+        html += markImage(sprite, true, 96);
+        html += "<b>";
+        html += name;
+        html += "</b><span>";
+        html += at;
+        html += "</span><span>";
+        html += markDistance(hours, m);
+        html += "</span></li>";
+      } else {
+        // Its threshold alone. The circle is labelled, so a reader who
+        // cannot see that it is empty hears what it is.
+        html += "<li class='shelf-later'><i role='img' aria-label='A later mark'></i><b>";
+        html += at;
+        html += "</b></li>";
+      }
+    }
+    html += "</ol>";
+  }
+  if (summary.marksPartial) {
+    html += "<p class='chart-sub'>The cube trimmed its oldest records before it "
+            "began carrying totals forward, so these count from the oldest record "
+            "it still holds.</p>";
+  }
+  html += "</section>";
+  return html;
+}
+
+// Today's view of the marks: the next one on each ladder, inside a ring that
+// fills across the step being climbed (markProgressPermille) - the ring the
+// day's targets beside it already use for progress towards a target. In the
+// text colour rather than an accent, because an accent there would read as a
+// fifth side. A complete ladder shows its last mark in colour, full.
+String Connectivity::marksNextHtml(const HistoryStore::FocusSummary& summary) const {
+  const MarkTally& m = summary.marks;
+  String html;
+  html.reserve(1792);
+  html += "<h2>Next marks</h2><div class='rhythm marks-next'>";
+  for (uint8_t ladder = 0; ladder < 2; ++ladder) {
+    const bool hours = ladder == 0;
+    const uint8_t count = hours ? HOUR_MARK_COUNT : POMODORO_MARK_COUNT;
+    const uint8_t earned =
+        hours ? hourMarksEarned(m.workSeconds) : pomodoroMarksEarned(m.pomodoros);
+    const bool complete = earned >= count;
+    const uint8_t index = complete ? static_cast<uint8_t>(count - 1) : earned;
+    const uint16_t permille = markProgressPermille(hours, m.workSeconds, m.pomodoros);
+    const uint32_t percent = permille / 10u;
+    const char* name = hours ? HOUR_MARK_NAMES[index] : POMODORO_MARK_NAMES[index];
+    html += "<article class='rhythm-card'><div class='rhythm-dial mark-dial' style='--fill:";
+    html += permille * 360u / 1000u;
+    html += "' role='progressbar' aria-valuemin='0' aria-valuemax='100' aria-valuenow='";
+    html += percent;
+    html += "' aria-label='";
+    html += hours ? "Towards the next hour mark" : "Towards the next Pomodoro mark";
+    html += "'>";
+    html += markImage(static_cast<uint8_t>(hours ? index : HOUR_MARK_COUNT + index),
+                      !complete, 64);
+    html += "</div><b>";
+    html += hours ? "Hours" : "Pomodoros";
+    html += "</b><span class='rhythm-name'>";
+    html += name;
+    html += "</span><span class='rhythm-figure'>";
+    if (complete) {
+      html += hours ? "Every hour mark earned" : "Every Pomodoro mark earned";
+    } else {
+      html += markDistance(hours, m);
+    }
+    html += "</span></article>";
+  }
+  html += "</div><p class='muted'><a href='/history#marks'>All your marks &rarr;</a></p>";
+  return html;
+}
+
 // The stored RGB565 as the 24-bit hex CSS and <input type=color> both expect.
 // CoreLogic owns the conversion so the cube and the browser cannot disagree
 // about what a colour is, and so the round trip is covered by the host tests.
@@ -2660,6 +2876,14 @@ void Connectivity::handleDashboard() {
   // recognises - "this morning" - and which timers made it up is the question
   // they ask second, so it is answered one disclosure away rather than spent on
   // the page by default. The newest is what they came to read, so it is open.
+  // Between the day's targets and its sessions: the other thing the day's work
+  // is climbing towards. One more pass over the store, on a page that is
+  // fetched when a timer starts or stops and not on a schedule.
+  {
+    const HistoryStore::FocusSummary marks =
+        history_->focusSummary(now, timeLocale().weekStart);
+    body += marksNextHtml(marks);
+  }
   body += "<h2>Today's sessions</h2>";
   if (now > 0) {
     body += history_->sessionsHtml(localMidnight, 8, true, timeLocale());
@@ -6005,6 +6229,14 @@ void Connectivity::handleHistory() {
     body += "</section>";
   }
 
+  // The shelf, after the charts: the same record read over the cube's whole
+  // life rather than a window of it. Needs no clock - a total is a total.
+  {
+    const HistoryStore::FocusSummary marks =
+        history_->focusSummary(now, timeLocale().weekStart);
+    body += marksShelfHtml(marks);
+  }
+
   // A16: the week on paper, for a supervisor or a timesheet.
   if (buckets.valid) {
     body += "<p class='actions'><a class='button secondary' href='/history?print=week'>"
@@ -7758,7 +7990,9 @@ void Connectivity::handleHelp() {
   tail += String(POMODORO_MARK_COUNTS[POMODORO_MARK_COUNT - 1]);
   tail += ". When a Pomodoro or a timer earns one, the screen it finishes on "
           "says <b>New mark</b>, and the Marks views' dot lights until you have "
-          "looked. Drag across the glass past the face to see them. They count what "
+          "looked. Drag across the glass past the face to see them; <b>Today</b> shows "
+          "the next of each, and <a href='/history#marks'>History</a> the whole "
+          "shelf. They count what "
           "your totals count, so a timer you exclude from History is taken out "
           "of them too.";
   faqEnd();
@@ -9856,6 +10090,7 @@ void Connectivity::configureRoutes() {
   server_.on("/icon.svg", HTTP_GET, [this]() { handleIcon(); });
   server_.on("/app.webmanifest", HTTP_GET, [this]() { handleWebManifest(); });
   server_.on("/style.css", HTTP_GET, [this]() { handleStylesheet(); });
+  server_.on("/marks.svg", HTTP_GET, [this]() { handleMarkSprite(); });
   server_.on("/setup", HTTP_GET, [this]() { handleSetup(); });
   server_.on("/wifi-scan", HTTP_GET, [this]() { handleWifiScan(); });
   server_.on("/setup/network", HTTP_POST, [this]() { handleSetupNetwork(); });

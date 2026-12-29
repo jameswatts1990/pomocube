@@ -844,8 +844,21 @@ circle, and carry the names `CoreLogic.h` gives the ladders; across all of
 them the palettes may use no more than `MARK_COLOUR_POOL` colours. The host tests
 decode every mark with `MarkRunReader`, the decoder the glass uses.
 
-The SVGs are not in flash yet: about 250 KB uncompressed, which the web
-surface will serve gzipped from a cached route when it draws the shelf.
+The web's copy of the SVGs is `ESP32_S3_Pomodoro/MarkSprite.h`, also generated
+and never edited by hand. `scripts/marksprite.py` (standard library only;
+`markart.py` runs it after writing the SVGs) stacks the fifteen files into one
+SVG, names each mark's square with a `<view>`, gzips it at level 9 with no
+timestamp so the same drawings always make the same bytes, and writes the bytes
+with their FNV-1a key. About 259 KB of SVG becomes about 45 KB of flash.
+`/marks.svg?v=KEY` sends those bytes as they are with `Content-Encoding: gzip`,
+immutable, and a page shows one mark as `<img src="/marks.svg?v=KEY#halite">`.
+`verify_markart.py` inflates the header and fails unless it is exactly the
+sprite the committed SVGs make, with the right key, ids and size, so an SVG
+changed without regenerating the sprite fails CI.
+
+```bash
+python scripts/marksprite.py   # after an SVG changed without markart.py
+```
 
 ### The marks ledger
 

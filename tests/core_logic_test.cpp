@@ -4599,5 +4599,19 @@ int main() {
            tally.hourAt[1] == 9000 + 15 * 3600);
   }
 
+  // The dashboard's ring: the step being climbed, not the whole ladder.
+  {
+    assert(markProgressPermille(true, 0, 0) == 0);
+    assert(markProgressPermille(true, 5u * 3600u, 0) == 500);   // half of 10 h
+    assert(markProgressPermille(true, 10u * 3600u, 0) == 0);    // Halite, from 10 to 25
+    assert(markProgressPermille(true, 175u * 3600u / 10u, 0) == 500);  // 17.5 h
+    assert(markProgressPermille(true, 2500ull * 3600u, 0) == 1000);
+    assert(markProgressPermille(true, 9000ull * 3600u, 0) == 1000);
+    assert(markProgressPermille(false, 0, 5) == 500);
+    assert(markProgressPermille(false, 0, 30) == 500);          // 10 to 50
+    assert(markProgressPermille(false, 0, 2499) == 999);
+    assert(markProgressPermille(false, 0, 2500) == 1000);
+  }
+
   return 0;
 }

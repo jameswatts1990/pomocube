@@ -7012,6 +7012,28 @@ inline uint32_t pomodorosToNextMark(uint32_t pomodoros) {
   return next >= POMODORO_MARK_COUNT ? 0u : POMODORO_MARK_COUNTS[next] - pomodoros;
 }
 
+// How far a ladder has come from its last mark towards its next, in
+// thousandths: the dashboard's ring round the next mark. It measures the step
+// being climbed, not the whole ladder, so the ring is never a sliver on the way
+// to 2,500 hours; from nothing to the first mark the step starts at zero. A
+// complete ladder is 1000.
+inline uint16_t markProgressPermille(bool hours, uint64_t workSeconds,
+                                     uint32_t pomodoros) {
+  if (hours) {
+    const uint8_t n = hourMarksEarned(workSeconds);
+    if (n >= HOUR_MARK_COUNT) return 1000;
+    const uint64_t from = n ? hourMarkSeconds(n - 1) : 0;
+    const uint64_t to = hourMarkSeconds(n);
+    return static_cast<uint16_t>((workSeconds - from) * 1000u / (to - from));
+  }
+  const uint8_t n = pomodoroMarksEarned(pomodoros);
+  if (n >= POMODORO_MARK_COUNT) return 1000;
+  const uint32_t from = n ? POMODORO_MARK_COUNTS[n - 1] : 0;
+  const uint32_t to = POMODORO_MARK_COUNTS[n];
+  return static_cast<uint16_t>(static_cast<uint64_t>(pomodoros - from) * 1000u /
+                               (to - from));
+}
+
 // Totals and the moment each mark was crossed, folded record by record in the
 // order the store holds them. A date of 0 is a mark earned by a record written
 // before the clock was set, or one crossed in trimmed history before the

@@ -1376,6 +1376,30 @@ of the same idea.
   box, so it can sit in a round tile on the web or on the glass without touching
   the edge; `verify_markart.py` checks the packed bitmaps against it.
 
+### The shelf on the web
+
+The marks on the web are the same drawings, from the same scenes, at whatever
+size the page wants, so nothing on the web is a second rendering of the glass's
+bitmaps.
+
+- **On ink.** The shelf is an ink card in both appearances, for the reason the
+  charts are (§4b): the art is lit on dark. On Today, where the cards are
+  paper, each mark sits on a small ink disc of its own.
+- **Places, not slots.** Each ladder is a row of places that wraps: a ladder to
+  a row on a desktop, three to a row on a phone. Under each, the name in the
+  body weight, then the threshold and the day in muted extra-small type.
+- **The next mark is dimmed, not hidden**, as the glass dims it: a CSS filter
+  on the same image (greyscale, darker, flatter), so it costs no second
+  drawing. Its name is muted. Later marks are dashed empty circles at 60% of
+  the place, carrying only their thresholds; what they look like is kept for
+  the day they are earned.
+- **The ring on Today is in the text colour.** It is the day's-target ring,
+  because it is progress towards a target, but an accent there would read as a
+  fifth side, and apricot is side 1's default. The art's own colour is the only
+  colour in it.
+- **No congratulation.** A new mark appears on the shelf in colour with its
+  date, and that is all.
+
 ### The views around the face
 
 Every screen that offers the face offers four views in a line: the timer or the

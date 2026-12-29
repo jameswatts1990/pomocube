@@ -10,8 +10,8 @@
 // buffer, or straight to the glass as horizontal runs - the glass never
 // holds the whole image. MarkRunReader in CoreLogic.h decodes it.
 //
-// The web's SVGs of the same drawings are in docs/images/marks/; they are not
-// in flash yet, because nothing on the device serves them yet.
+// The web's SVGs of the same drawings are in docs/images/marks/, and in flash
+// as one gzipped sprite in MarkSprite.h.
 #pragma once
 
 #include <stdint.h>

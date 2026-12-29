@@ -18,7 +18,8 @@ Requires numpy and Pillow, which only whoever changes the art needs; the
 generated header is committed and CI checks it with scripts/verify_markart.py,
 which uses the standard library alone.
 
-    python scripts/markart.py            # write MarkArt.h, the SVGs and the sheet
+    python scripts/markart.py            # write MarkArt.h, the SVGs, the web's
+                                         # sprite (MarkSprite.h) and the sheet
     python scripts/markart.py --sheet-only
 
 DESIGN.md "Marks" has the reasoning behind the look.
@@ -955,8 +956,8 @@ def write_header(marks):
         "// buffer, or straight to the glass as horizontal runs - the glass never",
         "// holds the whole image. MarkRunReader in CoreLogic.h decodes it.",
         "//",
-        "// The web's SVGs of the same drawings are in docs/images/marks/; they are not",
-        "// in flash yet, because nothing on the device serves them yet.",
+        "// The web's SVGs of the same drawings are in docs/images/marks/, and in flash",
+        "// as one gzipped sprite in MarkSprite.h.",
         "#pragma once",
         "",
         "#include <stdint.h>",
@@ -1072,6 +1073,11 @@ def main():
     if not args.sheet_only:
         runs, _ = write_header([m[:6] for m in marks])
         print(f"wrote {HEADER.relative_to(ROOT)}: {runs} bytes of flash")
+        # The web's copy: the SVGs just written, as one gzipped sprite.
+        from marksprite import SPRITE_HEADER, write_sprite_header
+        raw, packed = write_sprite_header()
+        print(f"wrote {SPRITE_HEADER.relative_to(ROOT)}: {raw} bytes of SVG, "
+              f"{packed} gzipped")
 
 
 if __name__ == "__main__":

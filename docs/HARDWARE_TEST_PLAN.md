@@ -1196,7 +1196,27 @@ line appears. After a restart with no scan yet, no false line - a cube with
 earned marks must never announce them again as new.
 
 *If not.* Note the screen, the appearance, the text size and the counts in
-`/api/summary` before and after.
+`summary.json` before and after.
+
+### 4.5e The marks on the web
+
+*Do.* On a cube with marks on both ladders, open Today and History in a
+desktop browser and on a phone, in both appearances; reload each twice with the
+browser's network panel open. Exclude, from History, a timer that a mark
+depended on, and reload. Open `/marks.svg?v=` with the key from a page's
+source, signed out.
+
+*Expect.* On History, both ladders: earned marks in colour with their dates,
+the next dimmed with the distance left, later places empty with thresholds -
+the same marks and the same next mark the glass shows. On Today, the two next
+marks in rings, and the ring's share matching the distance. The sprite is
+fetched once, gzipped (about 45 KB on the wire), and served from the cache on
+every later load with no request to the cube; signed out it still loads. After
+the exclusion, that mark is back as the next on both pages and on the glass.
+Pages load in about the time they did before the marks; note the time if not.
+
+*If not.* Note the page, the browser, what was drawn, the response headers for
+`/marks.svg`, and whether the cube's serial log shows a restart.
 
 ### 4.5a The menu over a moving cube, and reminder length
 
