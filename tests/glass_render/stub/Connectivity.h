@@ -39,6 +39,7 @@ class Connectivity {
   String ip = "192.168.100.200";
   String stationIp() const { return ip; }
   RemoteCommand takeRemoteCommand(uint8_t& side) { side = 0; return RemoteCommand::None; }
+  bool restartDue(uint32_t) const { return false; }
   String timeText() const { return "23:59"; }
   bool timeValid() const { return true; }
   bool wifiConnected() const { return wifi; }

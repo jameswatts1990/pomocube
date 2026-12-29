@@ -272,6 +272,14 @@ struct DeviceConfig {
   // host-tested). ConfigStore reads a schema-18 blob back as this layout's
   // prefix.
   Schema19Settings s19;
+  // ---- Schema 20: a daily target each side can do without. One bit per
+  // activity side (sideFlag()), SET for a side whose target is switched off, so
+  // the zero a schema-19 blob reads back as means every target stays on - the
+  // way every cube has always counted. The minutes stay in ActivityConfig while
+  // a target is off, so switching it back on finds the figure it had. uint32_t
+  // for the reason screenOffAfterSeconds gives: a byte would sit in the tail
+  // padding, and ConfigStore tells the layouts apart by size.
+  uint32_t dailyTargetOffMask;
 };
 
 // The four saved networks by slot, 1..NETWORK_SLOTS. Networks 1 and 2 predate

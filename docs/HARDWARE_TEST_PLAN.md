@@ -156,6 +156,29 @@ session for session.
 which item changed. A configuration that came back on factory defaults means
 the stored 712-byte layout was not recognised.
 
+### 1.1b Schema 19 to 20, the day rim and Today
+
+*Do.* Flash this build over a cube on 1.1.x (config schema 19) with **Erase
+device unticked** and watch the first boot. On Sides, give three sides targets
+(one with Pomodoro off), switch the fourth's target off, try the round − and +
+buttons and type a value, and save. Work a few minutes on two sides. Look at
+standby from across the desk in both appearances and with the glass dimmed,
+then open the menu on **Today**. Finally restart from **Device**, Restart,
+with a timer running.
+
+*Expect.* The first boot logs `(config schema 20)` and `[config] migrated
+schema 19 -> 20`, and every target is still on. The Sides ring and the share
+rings move as you edit, before saving; the steps go by the side's work length,
+or 15 minutes with Pomodoro off. The standby rim shows three slots in the
+sides' colours, filling, and every colour can be told from the track - pale
+lilac and pale sides on paper especially - on the dimmed face too. The Today
+icon reads as a ring at 20 px, and the entry gives the sum and how many
+targets are met. The restart page loads, the cube comes back on its clock, and
+the timer that was running is in History, closed at the restart.
+
+*If not.* Note the side, the appearance and the brightness for a rim that does
+not read; keep the boot log for a migration that did not happen.
+
 ### 1.2 A power cut mid-session is recovered
 
 *Do.* Start a session and let a timer run for at least three minutes. Remove

@@ -433,6 +433,12 @@ class AppController {
   // 12). Empty until a trim, or if no surviving record has a date.
   char standbyKeptFrom_[8]{};
   bool standbyStatsValid_ = false;
+  // Today's tracked work by side, from the same scan, for the day ring and the
+  // menu's Today entry. Seconds rather than a finished ring: the ring is built
+  // from them and the CURRENT targets at draw time (dayRingNow()), so a target
+  // changed in the browser shows on the next frame rather than the next scan.
+  uint32_t standbySideSeconds_[4]{};
+  uint32_t standbyTodaySeconds_ = 0;
   // The date the two figures above describe, so a midnight rollover and the
   // first NTP answer after a cold boot both refresh them.
   String standbyStatsDate_;
@@ -739,6 +745,12 @@ class AppController {
   // face drawn in the danger register. Says that the store is at its limit and
   // the oldest sessions are going; the menu says it in words.
   void drawStorageMark(int16_t cx, int16_t cy);
+  // Today against the counted daily targets, from the standby scan and the
+  // current settings; see dayRing() in CoreLogic.h.
+  DayRing dayRingNow() const;
+  // The standby face's rim: the day ring in the sides' colours, or the plain
+  // hairline when there is no day to measure.
+  void drawDayRim();
   void drawBatteryMark(int16_t cx, int16_t cy);
   // safeRadius is the radius the pill must stay inside. It defaults to the
   // glass, but a screen that fills the progress ring has to pass the ring's

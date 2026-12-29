@@ -141,6 +141,13 @@ class Connectivity {
     remoteCommandSide_ = 0;
     return command;
   }
+  // A restart asked for from the Device page. Due a moment after the request
+  // so the page saying so reaches the browser before the radio goes; the
+  // controller closes the timer properly and then restarts (it is the only
+  // one that can close it).
+  bool restartDue(uint32_t now) const {
+    return restartRequested_ && now - restartRequestedAt_ >= 750UL;
+  }
   // What the glass could do with a remote verb, as of AppController's last
   // pass. /control answers 409 from this rather than queueing a command the
   // glass would then ignore - see remoteVerdict().
@@ -375,6 +382,8 @@ class Connectivity {
   void enterBackoffIdle();
   RemoteCommand remoteCommand_ = RemoteCommand::None;
   uint8_t remoteCommandSide_ = 0;
+  bool restartRequested_ = false;
+  uint32_t restartRequestedAt_ = 0;
   // The webhook's delivery bookkeeping, all on the sketch loop. delivered_ is
   // the last phase a post of which was answered 2xx; attempted_ the last one
   // tried, at attemptAt_, with its HTTP result (negative: no answer). Both
@@ -499,6 +508,10 @@ class Connectivity {
   // A new PIN alone: every browser signed out, the setup password and both
   // tokens kept, so the focus lock and phone shortcuts carry on.
   void handleRegeneratePin();
+  void handleRestart();
+  // The Sides page's daily-target pieces; see Connectivity.cpp.
+  String dayTargetPanel() const;
+  String sideTargetBlock(uint8_t side, uint32_t dayTotal) const;
   void handleRevokeSession();
   void signOutEveryBrowser();
   void handleLive();
