@@ -1,5 +1,75 @@
 # Release notes
 
+## 1.3.0
+
+Lit reminder icons drawn the way the marks are, five lessons from the Watch, a
+standby that follows the cube's walls, sessions grouped by day, and a factory
+reset. It passes the host tests and the script checks, and compiles with the
+pinned core. It has not been run on a board: `docs/HARDWARE_TEST_PLAN.md`
+1.5a, 4.5h to 4.5l, 4.6f and 4.6g are the steps for it.
+
+Settings stay on schema 20 and history on record version 5, so the upgrade
+moves nothing. A new cube starts in the dark appearance; a cube that is
+upgraded keeps the appearance it had.
+
+### On the glass
+
+- **Lit reminder icons** (pull request #54). The four life-support icons are
+  drawn as small lit scenes under the marks' one light, shaded in their
+  reminder's colour with the lit side near white, and the pulse shows round
+  each figure and through the eye. The manual bell's shadows follow whatever
+  colour the owner picks. The stretch figure is redrawn, with tapered limbs
+  and the head clear of the arms.
+- **The dimmed timer is a simpler face** (pull request #52). Whole minutes, a
+  thin ring for countdowns, no hints or view dots, and one repaint a minute. A
+  touch on it only wakes it, so it never pauses by accident.
+- **The cube turns the menu.** With the menu open, turning the cube on the desk
+  steps one entry per 10°, and the turn no longer pauses the timer behind it.
+- **Edges that pull are marked.** A small grabber sits in the top and bottom
+  swipe bands, and until both rim pulls are learned the face bounces a little
+  towards each in turn.
+- **Each finish has its own light.** Work done flashes three pulses as before;
+  a finished break swells once, in the same length of time.
+- **Short look, then long look.** Pomodoro complete opens with *Complete*, the
+  activity's name and *Tap or lift for choices*, with no buttons. Lifting the
+  cube or tapping it brings them up, and that first tap chooses nothing.
+- **The day rim follows the walls** (pull request #49). Each counted side owns
+  the quarter of the rim beside its own wall and fills it against its own
+  target, on whichever wall the cube stands.
+- **A Wi-Fi mark replaces the status dot** on the standby clock and face: arcs
+  lit for signal when online, a grey fan with a red cross when not. Standby's
+  view dots move up for clear glass above the rim, and the storage mark is a
+  little smaller to make room.
+- **Dark is the default** on a new cube.
+
+### In the web app
+
+- **Recent sessions are grouped by day** (pull request #51). Each day is one
+  card under the day's ring, slot for slot the standby rim, with its work
+  against its targets. Each session leads with its work rather than wall time,
+  with a strip of its timers in their sides' colours, breaks in mint and idle
+  hatched. Only sessions that ended automatically are flagged. The dashboard's
+  Today's sessions uses the same rows.
+- **The marks case starts closed** (pull request #50), showing the latest mark
+  on each ladder, and opens into both ladders in full. Links from Today and
+  Help arrive with it open.
+- **Factory reset** (pull request #53). A fold at the foot of the Device page
+  erases everything but the firmware - settings, PINs, Wi-Fi, history, marks,
+  the kept log and the crash dump - and restarts into first-time setup. It
+  asks for a ticked acknowledgement and *RESET* typed, then a last check that
+  states the cube's export state, and it is refused while a session is open.
+- **The reminder icons on the web** are the glass's own art, in the setup
+  wizard, the Settings reminder fold and `/help`.
+- **Sides:** a side with Pomodoro off steps its daily target by 15 minutes with
+  plain −15 and +15 buttons.
+
+### Under the hood
+
+- `Connectivity`'s *A running timer* and life-support `/help` cards are built
+  with `+=` in place of `operator+` chains.
+- `verify_markart.py` now checks `LifeArt.h` as well as the marks.
+- The image grows to about 62% of the app slot, 11 KB of it the reminder art.
+
 ## 1.2.0
 
 Marks to earn and keep, daily targets on the glass, a setup that teaches a

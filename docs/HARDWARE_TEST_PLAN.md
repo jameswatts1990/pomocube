@@ -1,7 +1,9 @@
-# Pomocube hardware test plan (firmware 1.2.0)
+# Pomocube hardware test plan (firmware 1.3.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.2.0. 1.2.0 adds 1.1b, the schema 20 migration, the
+through after flashing 1.3.0. 1.3.0 adds 1.5a, the session list by day; 4.5h
+to 4.5k, the lessons from the Watch; 4.5l, the lit reminder icons; 4.6f, the
+standby polish; and 4.6g, the factory reset. 1.2.0 added 1.1b, the schema 20 migration, the
 day rim and Today; 3.7, rewritten for no timers outside a session; 3.13, the
 diagnostic report; 3.14, the board check; 4.5e to 4.5g, the marks; and 4.6a
 to 4.6e, the lessons, the session summary, setup's previews and practice, and
@@ -1386,26 +1388,6 @@ Pages load in about the time they did before the marks; note the time if not.
 *If not.* Note the page, the browser, what was drawn, the response headers for
 `/marks.svg`, and whether the cube's serial log shows a restart.
 
-### 4.5h The lit reminder icons
-
-*Do.* With reminders switched on, raise each of the four over a running timer
-(a short interval on each is quickest), in a lit room and again with the glass
-dimmed. Give the manual reminder a pale colour and a dark one in Settings and
-raise it after each. Then open Settings, the setup wizard's reminder step and
-`/help` on a phone.
-
-*Expect.* Each icon reads as a lit form from across a desk at every step of the
-pulse: the figure, the drop, the eye and the bell, shaded in their reminder's
-colour, their lit side near white. No dark or bright fringe round any icon at
-any step, the pulse visible through the eye's pupil, and the manual bell's
-shadows following each colour picked. The three pages show the same drawings
-in the same colours as the glass. Then browse every mark and every screen once
-more: nothing elsewhere has lost colour fidelity (the icons spend about sixty
-of the indexed canvas's 256 slots).
-
-*If not.* Note which icon, which pulse step, and whether the fault is the edge,
-the shading or a colour elsewhere on the device.
-
 ### 4.5a The menu over a moving cube, and reminder length
 
 *Do.* Open the menu over a running timer, pick the cube up and set it down on
@@ -1538,6 +1520,26 @@ short look still starts that activity.
 movement one, gyro above 80 dps), or whether a knock on the desk opened it
 unasked. The rows are in `renderCompletion()`; the rules are
 `completionShowsChoices()` and `pressPredates()` in `CoreLogic.h`.
+
+### 4.5l The lit reminder icons
+
+*Do.* With reminders switched on, raise each of the four over a running timer
+(a short interval on each is quickest), in a lit room and again with the glass
+dimmed. Give the manual reminder a pale colour and a dark one in Settings and
+raise it after each. Then open Settings, the setup wizard's reminder step and
+`/help` on a phone.
+
+*Expect.* Each icon reads as a lit form from across a desk at every step of the
+pulse: the figure, the drop, the eye and the bell, shaded in their reminder's
+colour, their lit side near white. No dark or bright fringe round any icon at
+any step, the pulse visible through the eye's pupil, and the manual bell's
+shadows following each colour picked. The three pages show the same drawings
+in the same colours as the glass. Then browse every mark and every screen once
+more: nothing elsewhere has lost colour fidelity (the icons spend about sixty
+of the indexed canvas's 256 slots).
+
+*If not.* Note which icon, which pulse step, and whether the fault is the edge,
+the shading or a colour elsewhere on the device.
 
 ### 4.6 The dashboard updates in place
 
