@@ -242,7 +242,8 @@ int main() {
   assert(nextConfigSchemaVersion(16) == 17);
   assert(nextConfigSchemaVersion(17) == 18);
   assert(nextConfigSchemaVersion(18) == 19);
-  assert(nextConfigSchemaVersion(19) == 0);
+  assert(nextConfigSchemaVersion(19) == 20);
+  assert(nextConfigSchemaVersion(20) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -650,6 +651,82 @@ int main() {
     assert(strcmp(text, "2h today") == 0);
     focusTodayShortText(24 * 3600 + 59 * 60, text, sizeof(text));
     assert(strcmp(text, "24h 59m today") == 0);
+
+    // The day ring (schema 20). Fixed slots in proportion to each counted
+    // target, in side order, each filling from its own start.
+    {
+      const uint16_t targets[4] = {60, 120, 60, 30};
+      const uint32_t none[4] = {0, 0, 0, 0};
+      // Side 4 left out: three slots, a quarter, a half and a quarter.
+      DayRing ring = dayRing(none, targets, 0x07);
+      assert(ring.counted == 3 && ring.met == 0);
+      assert(ring.targetMinutes == 240);
+      assert(ring.start[0] == 0.0f && ring.end[0] == 0.25f);
+      assert(ring.start[1] == 0.25f && ring.end[1] == 0.75f);
+      assert(ring.start[2] == 0.75f && ring.end[2] == 1.0f);
+      assert(ring.filled[0] == ring.start[0] && ring.filled[2] == ring.start[2]);
+      assert(ring.end[3] == 0.0f && ring.filled[3] == 0.0f);
+
+      // Half of side 2, and side 1 well past its own: the excess stays in
+      // side 1's slot and is not lent to side 2. The menu's figure is not
+      // capped. Side 4's work counts for nothing while it is left out.
+      const uint32_t worked[4] = {150 * 60, 60 * 60, 0, 90 * 60};
+      ring = dayRing(worked, targets, 0x07);
+      assert(ring.met == 1);
+      assert(ring.filled[0] == 0.25f);
+      assert(ring.filled[1] == 0.5f);
+      assert(ring.countedSeconds == 210UL * 60UL);
+
+      // Every target met: the ring is closed exactly, with no hairline of
+      // track left by rounding.
+      const uint16_t odd[4] = {7, 13, 29, 1};
+      const uint32_t full[4] = {7 * 60, 13 * 60, 29 * 60, 60};
+      ring = dayRing(full, odd, 0x0F);
+      assert(ring.met == 4 && ring.filled[3] == 1.0f && ring.end[3] == 1.0f);
+
+      // Nothing counted, or nothing to count towards: no ring at all.
+      ring = dayRing(worked, targets, 0x00);
+      assert(ring.counted == 0 && ring.targetMinutes == 0);
+
+      // Counted means enabled and not switched off.
+      assert(dailyTargetCounted(true, 0x00, 1));
+      assert(!dailyTargetCounted(false, 0x00, 1));
+      assert(!dailyTargetCounted(true, 0x04, 3));
+      assert(dailyTargetCounted(true, 0x04, 4));
+      assert(!dailyTargetCounted(true, 0x00, 5));
+
+      // Shares round to nearest, so three equal targets read 33% each.
+      assert(targetSharePercent(100, 300) == 33);
+      assert(targetSharePercent(100, 330) == 30);
+      assert(targetSharePercent(200, 300) == 67);
+      assert(targetSharePercent(60, 60) == 100);
+      assert(targetSharePercent(60, 0) == 0);
+
+      char value[TODAY_TEXT_SIZE];
+      char hint[TODAY_TEXT_SIZE];
+      ring = dayRing(worked, targets, 0x07);
+      todayMenuText(ring, 300 * 60, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "3h 30m of 4h") == 0);
+      assert(strcmp(hint, "1 of 3 targets met") == 0);
+      ring = dayRing(worked, targets, 0x01);
+      todayMenuText(ring, 300 * 60, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "2h 30m of 1h") == 0);
+      assert(strcmp(hint, "Target met") == 0);
+      ring = dayRing(worked, targets, 0x02);
+      todayMenuText(ring, 300 * 60, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(hint, "Target not met yet") == 0);
+      ring = dayRing(worked, targets, 0x00);
+      todayMenuText(ring, 190 * 60, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "3h 10m today") == 0);
+      assert(strcmp(hint, "No daily targets") == 0);
+      // The widest the value row can be asked to carry: four full days of
+      // target and almost a day of work.
+      const uint16_t most[4] = {1439, 1439, 1439, 1439};
+      const uint32_t long_day[4] = {86340, 0, 0, 0};
+      ring = dayRing(long_day, most, 0x0F);
+      todayMenuText(ring, 86340, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "23h 59m of 95h 56m") == 0);
+    }
 
     focusStreakText(0, 0, text, sizeof(text));
     assert(strcmp(text, "No focus this week") == 0);
@@ -2706,7 +2783,7 @@ int main() {
     const char* const expected[] = {
         "End session",   "Sleep now",      "Screen",     "Appearance",
         "Life support",  "WiFi status",    "WiFi password", "Battery status",
-        "Storage",       "Device PIN",     "About",      "Restart"};
+        "Storage",       "Device PIN",     "About",      "Today"};
     for (uint8_t i = 0; i < MENU_ENTRY_COUNT; ++i) {
       assert(strcmp(menuLabel(i), expected[i]) == 0);
     }

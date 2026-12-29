@@ -919,7 +919,8 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
        : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
        : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
        : current == 15 ? 16
-       : current == 16 ? 17 : current == 17 ? 18 : current == 18 ? 19 : 0;
+       : current == 16 ? 17 : current == 17 ? 18 : current == 18 ? 19
+       : current == 19 ? 20 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -1432,6 +1433,11 @@ inline uint8_t ringSegmentIndex(int32_t dx, int32_t dy, uint8_t segments) {
 // the whole ring - it is a timer, and needs no particular segment to start on.
 // The two WiFi entries sit side by side, since an owner reading the address is
 // usually about to need the setup password or has just used it.
+//
+// Today took Restart's place, last on the ring, so no other entry moved. A
+// readout that answers "how is the day going?" earns a segment on a ring the
+// owner opens every day; restarting is rare enough to live in the browser's
+// Settings page, and the cube's own reset button is still there.
 enum MenuEntry : uint8_t {
   MENU_END_SESSION = 0,
   MENU_SLEEP,
@@ -1444,7 +1450,7 @@ enum MenuEntry : uint8_t {
   MENU_STORAGE,
   MENU_DEVICE_PIN,
   MENU_ABOUT,
-  MENU_RESTART,
+  MENU_TODAY,
   MENU_ENTRY_COUNT
 };
 
@@ -1463,7 +1469,7 @@ constexpr const char* menuLabel(uint8_t entry) {
          : entry == MENU_STORAGE       ? "Storage"
          : entry == MENU_DEVICE_PIN    ? "Device PIN"
          : entry == MENU_ABOUT         ? "About"
-         : entry == MENU_RESTART       ? "Restart"
+         : entry == MENU_TODAY         ? "Today"
                                        : "";
 }
 
@@ -2344,6 +2350,132 @@ inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The day ring: today's work against the daily targets (schema 20)
+// ---------------------------------------------------------------------------
+// The standby rim, the menu's Today entry and the Sides page all read the day
+// the same way, so the arithmetic is here and host-tested once.
+//
+// Only a COUNTED side takes part: one that is enabled and whose daily target is
+// switched on. A disabled side can never move its target, and a side whose
+// target is off has asked to be left out of the day; counting either would
+// keep the ring from ever closing.
+//
+// The ring is the sum of the counted targets. Each counted side owns a fixed
+// slot of it, in side order and in proportion to its own target - the slots
+// the Sides page's ring draws as the owner sets the minutes - and fills its
+// slot from the start with its own work today, capped at the slot's end. Work
+// past one side's target does not spill into the next side's slot: a closed
+// ring says every target was met, which is the meaning DESIGN.md 6 gives a
+// filled ring, and a slot that borrowed from its neighbour would say it of a
+// side that has not been touched.
+//
+// Fractions of a whole turn, from twelve clockwise. filled == start is a slot
+// with nothing in it yet.
+struct DayRing {
+  uint8_t counted = 0;       // sides with a target in the day
+  uint8_t met = 0;           // of those, sides at or past their target
+  uint32_t targetMinutes = 0;
+  // Work on the counted sides, NOT capped: the menu says "5h 10m of 4h" when
+  // the day ran over, which is the truth the owner asked for.
+  uint32_t countedSeconds = 0;
+  float start[4] = {0, 0, 0, 0};
+  float end[4] = {0, 0, 0, 0};
+  float filled[4] = {0, 0, 0, 0};
+};
+
+constexpr bool dailyTargetCounted(bool enabled, uint32_t offMask,
+                                  uint8_t side) {
+  return enabled && side >= 1 && side <= 4 &&
+         ((offMask >> (side - 1)) & 1U) == 0;
+}
+
+inline DayRing dayRing(const uint32_t todaySeconds[4],
+                       const uint16_t targetMinutes[4], uint8_t countedMask) {
+  DayRing ring;
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (((countedMask >> i) & 1U) == 0 || targetMinutes[i] == 0) continue;
+    ++ring.counted;
+    ring.targetMinutes += targetMinutes[i];
+    ring.countedSeconds += todaySeconds[i];
+    if (todaySeconds[i] >= static_cast<uint32_t>(targetMinutes[i]) * 60UL) {
+      ++ring.met;
+    }
+  }
+  if (ring.targetMinutes == 0) return ring;
+  const float whole = static_cast<float>(ring.targetMinutes) * 60.0f;
+  uint32_t before = 0;  // minutes of the slots ahead of this one
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (((countedMask >> i) & 1U) == 0 || targetMinutes[i] == 0) continue;
+    const uint32_t slotSeconds = static_cast<uint32_t>(targetMinutes[i]) * 60UL;
+    const uint32_t done =
+        todaySeconds[i] < slotSeconds ? todaySeconds[i] : slotSeconds;
+    ring.start[i] = before * 60.0f / whole;
+    before += targetMinutes[i];
+    // The last slot ends on the whole turn exactly, so rounding cannot leave a
+    // hairline of track showing on a ring whose every target is met.
+    ring.end[i] = before == ring.targetMinutes ? 1.0f : before * 60.0f / whole;
+    ring.filled[i] = done == slotSeconds
+                         ? ring.end[i]
+                         : ring.start[i] + done / whole;
+  }
+  return ring;
+}
+
+// A side's share of the day's total target, as a whole percentage: the figure
+// beside each side's ring on the Sides page. Rounded to nearest, so three
+// equal targets read 33% each rather than one of them owning the remainder.
+constexpr uint8_t targetSharePercent(uint32_t minutes, uint32_t totalMinutes) {
+  return totalMinutes == 0 || minutes > totalMinutes
+             ? 0
+             : static_cast<uint8_t>((minutes * 200UL + totalMinutes) /
+                                    (totalMinutes * 2UL));
+}
+
+// Minutes as the glass writes a span: "45m", "2h", "3h 10m".
+inline void minutesSpanText(uint32_t minutes, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  if (minutes < 60) {
+    snprintf(out, size, "%lum", static_cast<unsigned long>(minutes));
+  } else if (minutes % 60 == 0) {
+    snprintf(out, size, "%luh", static_cast<unsigned long>(minutes / 60));
+  } else {
+    snprintf(out, size, "%luh %lum", static_cast<unsigned long>(minutes / 60),
+             static_cast<unsigned long>(minutes % 60));
+  }
+}
+
+// The menu's Today entry: the value row and the hint row under it. With
+// targets counted it is today's work on those sides against their total and
+// how many were met; with none, the day's work alone - the entry still answers
+// the question its name asks.
+constexpr size_t TODAY_TEXT_SIZE = 28;
+inline void todayMenuText(const DayRing& ring, uint32_t allSeconds,
+                          char* value, size_t valueSize, char* hint,
+                          size_t hintSize) {
+  if (value == nullptr || valueSize == 0 || hint == nullptr || hintSize == 0) {
+    return;
+  }
+  char work[12] = {};
+  if (ring.counted == 0) {
+    minutesSpanText(allSeconds / 60UL, work, sizeof(work));
+    snprintf(value, valueSize, "%s today", work);
+    snprintf(hint, hintSize, "No daily targets");
+    return;
+  }
+  char target[12] = {};
+  minutesSpanText(ring.countedSeconds / 60UL, work, sizeof(work));
+  minutesSpanText(ring.targetMinutes, target, sizeof(target));
+  snprintf(value, valueSize, "%s of %s", work, target);
+  if (ring.counted == 1) {
+    snprintf(hint, hintSize, ring.met ? "Target met" : "Target not met yet");
+  } else {
+    snprintf(hint, hintSize, "%u of %u targets met",
+             static_cast<unsigned>(ring.met),
+             static_cast<unsigned>(ring.counted));
+  }
+}
+
 // The hand-over prompt names the window it is reporting. That window is the
 // configurable resumeWindowSeconds (30 s to 30 min), and the screen used to
 // assert "five minutes" regardless - so every cube whose owner had changed it
@@ -2561,7 +2693,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(15) == 16 &&
                   nextConfigSchemaVersion(16) == 17 &&
                   nextConfigSchemaVersion(17) == 18 &&
-                  nextConfigSchemaVersion(18) == 19,
+                  nextConfigSchemaVersion(18) == 19 &&
+                  nextConfigSchemaVersion(19) == 20,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
