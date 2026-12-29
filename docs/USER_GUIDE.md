@@ -476,8 +476,13 @@ wrong activity.
   in the device menu — the running timer is closed and recorded, then the cube
   returns to standby. Only the two buttons answer; a press on empty space does
   nothing. The gesture is offered from the same screens as the clock glance.
+- Every swipe follows your finger. Drag slowly and the clock, the end question
+  or the face moves with you; let go before it is halfway and it slides back, so
+  a slow drag is a way to peek without changing anything. A quick flick goes
+  all the way.
 - Drag across the middle, or double tap, on a running timer or on standby to
-  turn to the face view and back. On those screens a single tap waits a quarter
+  turn to the face view and back. On a timer the ring and the activity's name
+  stay still while the face slides in inside the ring. On those screens a single tap waits a quarter
   of a second after you lift, in case a second one follows. No gesture is a wake
   gesture: the first press after the cube wakes is consumed as the wake.
 - Picking up the cube pauses tracking, and the paused screen keeps the timer in
