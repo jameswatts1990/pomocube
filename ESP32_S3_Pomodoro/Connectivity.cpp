@@ -9371,6 +9371,64 @@ void Connectivity::handleFocusJson() {
   server_.send(200, "application/json", focusJson());
 }
 
+// The marks (see "Marks" in CoreLogic.h): lifetime totals, the best streak,
+// and each ladder's earned marks with the moment each was crossed - 0 where
+// the record had no clock or the mark was crossed in trimmed history before
+// totals were carried. partial says the totals start at the oldest record the
+// cube still holds. Every value is a number or one of the fixed names, so
+// nothing here needs escaping.
+static void appendLadderJson(String& json, const char* key, uint8_t earned, uint8_t count,
+                             const char* const* names, const int64_t* at, uint32_t toNext,
+                             const char* toNextKey) {
+  json += ",\"";
+  json += key;
+  json += "\":{\"earned\":[";
+  for (uint8_t i = 0; i < earned; ++i) {
+    if (i) json += ',';
+    json += "{\"name\":\"";
+    json += names[i];
+    json += "\",\"at\":";
+    char when[24];
+    snprintf(when, sizeof(when), "%lld", static_cast<long long>(at[i]));
+    json += when;
+    json += '}';
+  }
+  json += "],\"next\":";
+  if (earned < count) {
+    json += '"';
+    json += names[earned];
+    json += '"';
+  } else {
+    json += "null";
+  }
+  json += ",\"";
+  json += toNextKey;
+  json += "\":";
+  json += toNext;
+  json += '}';
+}
+
+static void appendMarksJson(String& json, const HistoryStore::FocusSummary& summary) {
+  const MarkTally& m = summary.marks;
+  json += ",\"lifetimeWorkSeconds\":";
+  char work[24];
+  snprintf(work, sizeof(work), "%llu", static_cast<unsigned long long>(m.workSeconds));
+  json += work;
+  json += ",\"completedPomodoros\":";
+  json += m.pomodoros;
+  json += ",\"bestStreakDays\":";
+  json += summary.bestStreakDays;
+  json += ",\"marks\":{\"partial\":";
+  json += summary.marksPartial ? "true" : "false";
+  appendLadderJson(json, "hours", hourMarksEarned(m.workSeconds), HOUR_MARK_COUNT,
+                   HOUR_MARK_NAMES, m.hourAt, secondsToNextHourMark(m.workSeconds),
+                   "secondsToNext");
+  appendLadderJson(json, "pomodoros", pomodoroMarksEarned(m.pomodoros), POMODORO_MARK_COUNT,
+                   POMODORO_MARK_NAMES, m.pomodoroAt, pomodorosToNextMark(m.pomodoros),
+                   "pomodorosToNext");
+  json += '}';
+}
+
 // Totals for a status bar, a Home Assistant sensor or a script (A05): today's
 // tracked work, this week's from the owner's week start, each side's share of
 // both, and the streak. Behind the read-only focus token, because it says no
@@ -9394,7 +9452,7 @@ void Connectivity::handleSummaryJson() {
   const HistoryStore::FocusSummary summary =
       history_->focusSummary(epochNow(), weekStart);
   String json;
-  json.reserve(640);
+  json.reserve(1100);
   json += "{\"valid\":";
   json += summary.valid ? "true" : "false";
   json += ",\"todaySeconds\":";
@@ -9429,7 +9487,9 @@ void Connectivity::handleSummaryJson() {
     json += activity.dailyTargetMinutes;
     json += '}';
   }
-  json += "]}";
+  json += ']';
+  appendMarksJson(json, summary);
+  json += '}';
   server_.send(200, "application/json", json);
 }
 

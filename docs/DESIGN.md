@@ -1323,6 +1323,48 @@ own name in bold, the time it takes in the eyebrow, and nothing the owner does
 not need to finish. A figure is an illustration, so its caption says where the
 real screen may differ.
 
+## Marks
+
+The art for the marks is drawn by `scripts/markart.py` - in code, as scenes of
+filled shapes - and nowhere else. One scene becomes both the web's SVG and the
+glass's bitmap, so the two surfaces show one drawing rather than two drawings
+of the same idea.
+
+- **Why crystals and cairns.** The cube is the product's one object, and the
+  minerals on the hour ladder are the ones that grow as cubes or in the same
+  crystal system - halite and pyrite as cubes, galena as cubes with cut
+  corners, spinel, diamond and gold as octahedra, garnet as the rhombic
+  dodecahedron. Pomodoros are a cairn: the walker's mark that each passer adds
+  a stone to. Stone n is the same stone in every cairn, so each mark is the
+  last with one stone laid on top. Nothing is a jewel for its own sake.
+- **One light.** Every mark is lit from the upper left and in front, the
+  direction the face's glow already implies. Crystals are true polyhedra -
+  projected, back-face culled, shaded per facet - with a gradient across each
+  facet towards the light, a fine light edge on every visible edge, and a
+  single glint. Glassy minerals show their far faces faintly through the near
+  ones; metals keep their colour into the highlight. Stones are domed slabs
+  seen from a little above: a lit upper surface, a flank falling into shadow,
+  a contact shadow where the next stone presses, a small sheen.
+- **Art colour is illustration, not interface.** The minerals and stones carry
+  their own material colours, kept near the palette (pyrite and gold from
+  apricot, fluorite from lilac, spinel and garnet from coral) so no mark looks
+  like a fifth side. Art never carries text, and never carries meaning by colour
+  alone: the name is always beside it. `check_theme.py` does not police the art.
+- **Two stone families.** The cairns alternate cool slate and warm sandstone
+  under a chalk cap. At 112 px it is the alternation that separates one stone
+  from the next, and 16 colours can shade two families well where nine
+  unrelated stone colours would band every one of them.
+- **On the glass**, a mark is 112 px square on ink, anti-aliased against ink and
+  cut to 16 colours with a light ordered dither - regular, so it reads as
+  texture rather than the crawl error diffusion leaves at this size. The view
+  is ink in both appearances, like the face, because the art is lit on dark.
+- **The next mark is the same art dimmed**, every palette entry pulled most of
+  the way to ink (`markSilhouetteColour()`), so a mark not yet earned costs no
+  second image.
+- **Inside the circle.** Every mark is fitted inside radius 45 of its 100-unit
+  box, so it can sit in a round tile on the web or on the glass without touching
+  the edge; `verify_markart.py` checks the packed bitmaps against it.
+
 ## The face
 
 The running timer's second view is a face, and the reason it can be one at all

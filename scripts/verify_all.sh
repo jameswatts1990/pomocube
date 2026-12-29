@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The eight checks in CLAUDE.md's Verification section, in one command.
+# The nine checks in CLAUDE.md's Verification section, in one command.
 #
 # Every check runs even after one fails, so a contributor sees the whole
 # picture in a single pass rather than fixing one failure only to meet the
@@ -72,6 +72,7 @@ run "Web shell" "$PYTHON" scripts/check_web_shell.py
 run "Spacing and type scale" "$PYTHON" scripts/check_tokens.py
 run "Partition table" "$PYTHON" scripts/check_partitions.py
 run "Generated font headers" fonts
+run "Generated mark art" "$PYTHON" scripts/verify_markart.py
 
 echo
 echo "== Summary"

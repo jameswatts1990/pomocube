@@ -21,6 +21,17 @@ class HistoryStore {
     // amendments applied; the week starts on the owner's week start.
     uint32_t weekSeconds = 0;
     SideWorkTally sides;
+    // The marks, from the same pass (see "Marks" in CoreLogic.h): lifetime
+    // tracked work and completed Pomodoros, the ledger's trimmed history
+    // included, and when each mark was crossed. Filled with or without a
+    // clock - a total needs no date - so read these regardless of valid.
+    MarkTally marks;
+    // The best streak the cube has seen: the longest run in the streak window,
+    // or the ledger's, whichever is longer.
+    uint16_t bestStreakDays = 0;
+    // The store had trimmed before totals were carried forward, so the
+    // lifetime figures begin at its oldest record.
+    bool marksPartial = false;
   };
 
   // How much of the history partition is gone, and whether the store has begun
@@ -377,6 +388,16 @@ class HistoryStore {
   // rings - and since the store became a sequence of segments, four times the
   // file opens as well.
   void secondsForSidesSince(time_t since, uint32_t out[4]) const;
+  // ---- The marks ledger ------------------------------------------------------
+  //
+  // What a trimmed segment contributed to the marks, carried forward when it is
+  // deleted, and the best streak reached (see MarkLedger in CoreLogic.h). Read
+  // afresh on each call, like the export mark: clear() may have taken it.
+  MarkLedger markLedger() const;
+  // Keeps a new best streak. Writes only when days beats the stored best, so a
+  // streak costs at most one small write a day.
+  void rememberBestStreak(uint16_t days);
+
   // weekStart is WEEK_START_MONDAY or WEEK_START_SUNDAY, for the week figures
   // summary.json reads; the glass reads only today, the streak and weekDays,
   // which do not depend on it.
@@ -509,6 +530,9 @@ class HistoryStore {
   // is back inside its budget. Called after an append, which is the only moment
   // the store grows.
   void rotateAndTrim();
+  // Folds one sealed segment into the ledger before rotateAndTrim() deletes it.
+  void carrySegment(uint16_t index, MarkLedger& ledger) const;
+  bool saveMarkLedger(const MarkLedger& ledger);
 
   // Reads one file, handing every valid line to fn. Returns false if fn asked
   // to stop, so forEachLine can stop walking the segments too.

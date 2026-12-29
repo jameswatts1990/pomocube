@@ -1294,6 +1294,57 @@ the countdown switched off they are not shown, because a field nothing consults
 is worse than no field; the stored values survive and return unchanged when it
 is switched back on.
 
+## Marks
+
+Marks are milestones the owner earns and keeps, drawn as pictures on the glass
+and in the web app. There are two ladders, and nothing else earns a mark:
+
+| Ladder | Marks | Earned at |
+| --- | --- | --- |
+| Hours of tracked work - crystals of the cubic system | Halite, Fluorite, Galena, Pyrite, Spinel, Garnet, Diamond, Gold | 10, 25, 50, 100, 250, 500, 1,000 and 2,500 hours |
+| Completed Pomodoros - a cairn that gains a stone at each step | Cairn of three to Cairn of nine | 10, 50, 100, 250, 500, 1,000 and 2,500 Pomodoros |
+
+- **Hours count tracked work only**, by the rule the standby figures use:
+  breaks, pauses, waiting at a prompt and overtime nobody filed never count;
+  overtime counts once Keep files it.
+- **A Pomodoro is a completed work countdown in Pomodoro mode**, as the
+  dashboard tallies it. A Pomodoro stopped early, an extension, an open-ended
+  timer and a break are not Pomodoros.
+- **A mark is a reading of the record, not a trophy kept apart from it.** The
+  totals come out of the same amended pass as every other figure, so a timer
+  the owner excludes is in none of them and can take back a mark it alone
+  carried. Time that was not tracked is not counted, even after it has been
+  marked.
+- **Each mark is dated** by the record that crossed its line. A mark crossed by
+  a record written before the clock was set is earned with no date, and says
+  so rather than inventing one.
+- **Trimmed history is carried forward.** When the store deletes its oldest
+  segment to make room, what that segment contributed to the totals, and the
+  date of any mark it crossed, is written to a small ledger first (`/marks`,
+  beside the export mark), so a full store does not forget a mark. A cube that
+  had already trimmed before the ledger existed counts from its oldest record,
+  and says so (`partial`). Deleting history deletes the ledger with it: the
+  marks start again, as the streak and the totals do.
+- **Streaks are encouraged and stay forgiving.** The standby row is unchanged.
+  The best streak the cube has seen is kept - the longest run in the 400-day
+  streak window, or the longest the cube has remembered, whichever is longer -
+  and written only when a run beats it. Streaks earn no mark.
+- `summary.json` carries the lifetime totals, the best streak, and each
+  ladder's earned marks with their dates and the distance to the next.
+
+### On the glass (being built)
+
+The marks have views of their own on every screen that offers the face: the
+three running timers and standby. A sideways drag steps along four views in a
+line - the timer or the clock, the face, the hour marks, the Pomodoro marks -
+and back; three or four small dots at the foot of the glass say which view is
+showing. A view shows one mark at a time, opening on the latest: a vertical
+swipe that starts between the rim bands moves to older marks (up) or newer ones
+(down), and one more swipe down from the latest shows the next mark to earn as
+a dim silhouette with the distance to go. Swipes that start in the top or
+bottom band keep their rim meaning on a timer. Until this lands, the Face View
+section above describes the glass as it is: two views and no third.
+
 ## History and Storage
 
 Use LittleFS or another appropriate ESP32-native persistent store.

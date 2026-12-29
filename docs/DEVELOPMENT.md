@@ -816,6 +816,43 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
   uses the Chromium it finds (or `CHROMIUM`), honours `HTTPS_PROXY` for the
   installer's CDN script, and always reaches the cube directly.
 
+### The marks' art
+
+`ESP32_S3_Pomodoro/MarkArt.h` is generated, like the font headers, and never
+edited by hand. `scripts/markart.py` draws every mark in code, renders it at
+112 px against the ink ground (eight-times supersampled, then box-filtered),
+picks a 16-colour RGB565 palette by k-means with index 0 fixed to ink, applies
+a light ordered dither and run-length packs each row. It also writes the same
+drawings as SVG to `docs/images/marks/` and a review sheet,
+`docs/images/marks/sheet.png`: each mark large, and below it the glass bitmap
+decoded from the packed runs and enlarged, so what is reviewed is what ships.
+
+```bash
+pip install numpy pillow
+python scripts/markart.py
+python scripts/verify_markart.py
+```
+
+Only whoever changes the art needs numpy and Pillow. `verify_markart.py` uses
+the standard library and runs in CI: every mark must decode to exactly
+112 x 112 with no run crossing a row, keep index 0 as ink, stay inside the fit
+circle, and carry the names `CoreLogic.h` gives the ladders. The host tests
+decode every mark with `MarkRunReader`, the decoder the glass uses.
+
+The SVGs are not in flash yet: about 250 KB uncompressed, which the web
+surface will serve gzipped from a cached route when it draws the shelf.
+
+### The marks ledger
+
+`/marks` on the history partition holds what trimmed segments contributed to
+the marks, the best streak, and the newest segment folded in
+(`throughSegment`). One text line, version-tagged, with an FNV-1a check;
+anything that fails it reads as no ledger. `rotateAndTrim()` writes it, through
+a temporary file and a rename, before deleting each segment, and the summary
+scan skips every segment at or below `throughSegment`, so a power cut between
+the write and the delete cannot count a segment twice. `clear()` removes it.
+No settings migration is involved.
+
 ## The on-device site and memory
 
 The cube has no PSRAM, so every byte a page needs comes out of internal SRAM,

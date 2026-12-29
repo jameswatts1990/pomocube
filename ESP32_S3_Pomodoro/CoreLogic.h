@@ -6922,3 +6922,276 @@ inline PanelStep panelSleepStep(PanelSleep s, bool wanted, bool backlightDark,
       (!wanted || (!s.frameOwed && now - s.changedAt >= PANEL_SLEEP_SETTLE_MS));
   return PanelStep{s, action, allowed};
 }
+
+// ---------------------------------------------------------------------------
+// Marks
+// ---------------------------------------------------------------------------
+//
+// Two ladders of earned marks: lifetime tracked work, drawn as crystals of the
+// cubic system, and lifetime completed Pomodoros, drawn as a cairn that gains a
+// stone at each step. Nothing else earns one. The art is MarkArt.h, generated
+// by scripts/markart.py; the order of the names below is the order of the art.
+//
+// A mark is a reading of the record, not a trophy kept apart from it. Totals
+// come from the same amended pass as every other figure, so a timer the owner
+// excludes takes back a mark it alone carried - time that was not tracked is
+// not counted, even after it has been celebrated. The one thing the record
+// cannot show is history the store has trimmed away to make room, so that part
+// is carried forward in a small ledger (MarkLedger) when its segment goes.
+
+constexpr uint8_t HOUR_MARK_COUNT = 8;
+constexpr uint8_t POMODORO_MARK_COUNT = 7;
+constexpr uint16_t HOUR_MARK_HOURS[HOUR_MARK_COUNT] = {10,  25,  50,   100,
+                                                      250, 500, 1000, 2500};
+constexpr uint16_t POMODORO_MARK_COUNTS[POMODORO_MARK_COUNT] = {
+    10, 50, 100, 250, 500, 1000, 2500};
+// Minerals that grow as cubes, commonest first. Galena and pyrite are drawn
+// in the cubic habit they are known for; spinel, garnet and diamond belong to
+// the same crystal system in its other forms.
+constexpr const char* HOUR_MARK_NAMES[HOUR_MARK_COUNT] = {
+    "Halite", "Fluorite", "Galena",  "Pyrite",
+    "Spinel", "Garnet",   "Diamond", "Gold"};
+// The stone count is the name, so the cairn on the glass and the word under it
+// can be checked against each other: three stones at the first mark.
+constexpr const char* POMODORO_MARK_NAMES[POMODORO_MARK_COUNT] = {
+    "Cairn of three", "Cairn of four",  "Cairn of five", "Cairn of six",
+    "Cairn of seven", "Cairn of eight", "Cairn of nine"};
+
+constexpr uint32_t hourMarkSeconds(uint8_t index) {
+  return index < HOUR_MARK_COUNT ? static_cast<uint32_t>(HOUR_MARK_HOURS[index]) * 3600u
+                                 : UINT32_MAX;
+}
+
+// How many marks of a ladder a total has reached. The ladders are ascending,
+// so this is also the index of the next mark to earn.
+inline uint8_t hourMarksEarned(uint64_t workSeconds) {
+  uint8_t n = 0;
+  while (n < HOUR_MARK_COUNT && workSeconds >= hourMarkSeconds(n)) ++n;
+  return n;
+}
+
+inline uint8_t pomodoroMarksEarned(uint32_t pomodoros) {
+  uint8_t n = 0;
+  while (n < POMODORO_MARK_COUNT && pomodoros >= POMODORO_MARK_COUNTS[n]) ++n;
+  return n;
+}
+
+// The distance to the next mark, in the ladder's own unit: seconds of work, or
+// Pomodoros. Zero once the ladder is complete.
+inline uint32_t secondsToNextHourMark(uint64_t workSeconds) {
+  const uint8_t next = hourMarksEarned(workSeconds);
+  return next >= HOUR_MARK_COUNT ? 0u
+                                 : static_cast<uint32_t>(hourMarkSeconds(next) - workSeconds);
+}
+
+inline uint32_t pomodorosToNextMark(uint32_t pomodoros) {
+  const uint8_t next = pomodoroMarksEarned(pomodoros);
+  return next >= POMODORO_MARK_COUNT ? 0u : POMODORO_MARK_COUNTS[next] - pomodoros;
+}
+
+// Totals and the moment each mark was crossed, folded record by record in the
+// order the store holds them. A date of 0 is a mark earned by a record written
+// before the clock was set, or one crossed in trimmed history before the
+// ledger existed: earned, but with no day to name. Whether a mark is earned is
+// read from the totals, never from its date.
+struct MarkTally {
+  uint64_t workSeconds = 0;
+  uint32_t pomodoros = 0;
+  int64_t hourAt[HOUR_MARK_COUNT] = {};
+  int64_t pomodoroAt[POMODORO_MARK_COUNT] = {};
+
+  void addWork(uint32_t seconds, int64_t endedAt) {
+    const uint64_t before = workSeconds;
+    workSeconds += seconds;
+    for (uint8_t i = 0; i < HOUR_MARK_COUNT; ++i) {
+      const uint64_t line = hourMarkSeconds(i);
+      if (before < line && workSeconds >= line) hourAt[i] = endedAt > 0 ? endedAt : 0;
+    }
+  }
+
+  void addPomodoro(int64_t endedAt) {
+    if (pomodoros == UINT32_MAX) return;
+    ++pomodoros;
+    for (uint8_t i = 0; i < POMODORO_MARK_COUNT; ++i) {
+      if (pomodoros == POMODORO_MARK_COUNTS[i]) pomodoroAt[i] = endedAt > 0 ? endedAt : 0;
+    }
+  }
+};
+
+// What one history line adds to the marks, read the way the dashboard reads
+// it: tracked work is a work timer's amended duration; a Pomodoro is a work
+// timer in Pomodoro mode that completed. Breaks carry "mode":"pomodoro" too, so
+// mode alone would count every break; extensions and overtime have modes of
+// their own and are never Pomodoros.
+inline void tallyMarkLine(MarkTally& tally, const char* text, const FoldedRecord& record) {
+  if (text == nullptr || record.kind != HistoryRecordKind::Activity) return;
+  char kind[8] = {};
+  if (!jsonFieldText(text, "kind", kind, sizeof(kind)) || strcmp(kind, "work") != 0) return;
+  const int64_t ended = record.end > 0 ? record.end
+                        : record.start > 0 ? record.start + record.duration
+                                           : 0;
+  if (record.duration > 0) tally.addWork(record.duration, ended);
+  char mode[12] = {};
+  char status[12] = {};
+  if (jsonFieldText(text, "mode", mode, sizeof(mode)) && strcmp(mode, "pomodoro") == 0 &&
+      jsonFieldText(text, "status", status, sizeof(status)) &&
+      strcmp(status, "completed") == 0) {
+    tally.addPomodoro(ended);
+  }
+}
+
+// The longest run of qualifying days anywhere in the window, by the streak's
+// own floor. The current streak is the run that touches today; this is the
+// best one the window still holds.
+inline uint16_t longestStreak(const uint32_t* daySeconds, uint16_t count,
+                              uint32_t minimum = STREAK_MIN_SECONDS) {
+  if (daySeconds == nullptr) return 0;
+  uint16_t best = 0, run = 0;
+  for (uint16_t i = 0; i < count; ++i) {
+    run = daySeconds[i] >= minimum ? static_cast<uint16_t>(run + 1) : 0;
+    if (run > best) best = run;
+  }
+  return best;
+}
+
+// What the store can no longer show: the totals and mark dates of segments it
+// has trimmed, and the best streak ever reached (the streak window is 400 days
+// and the store may outlive it). A marker file beside the export mark, for the
+// same reasons - it belongs to the history, clear() takes it, and it costs no
+// settings migration.
+//
+// throughSegment is the newest segment folded in. The ledger is written before
+// the segment is deleted, so a power cut between the two leaves a segment that
+// is both carried and still on disk; the scan skips every segment at or below
+// this number, which makes the pair safe in either order of failure.
+//
+// partial says the store had already trimmed before this firmware began
+// carrying totals forward, so the lifetime figures start at the oldest record
+// the cube still holds. It is set once and never cleared except by clear().
+struct MarkLedger {
+  MarkTally carried;
+  uint16_t bestStreak = 0;
+  uint16_t throughSegment = 0;
+  bool partial = false;
+};
+
+constexpr uint8_t MARK_LEDGER_VERSION = 1;
+// "M1" + 5 header numbers + 15 dates, each at most 20 characters, and the check.
+constexpr size_t MARK_LEDGER_TEXT_SIZE = 3 + 24 * (5 + HOUR_MARK_COUNT + POMODORO_MARK_COUNT) + 16;
+
+// FNV-1a over the text before the check field. Not a defence against an
+// adversary, only against a half-written or hand-edited file being read as a
+// ledger: anything that fails it reads as no ledger at all.
+inline uint32_t markLedgerCheck(const char* text, size_t length) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < length; ++i) {
+    h ^= static_cast<uint8_t>(text[i]);
+    h *= 16777619u;
+  }
+  return h;
+}
+
+inline bool markLedgerText(const MarkLedger& ledger, char* out, size_t size) {
+  if (out == nullptr || size < MARK_LEDGER_TEXT_SIZE) return false;
+  int n = snprintf(out, size, "M%u %llu %lu %u %u %u",
+                   static_cast<unsigned>(MARK_LEDGER_VERSION),
+                   static_cast<unsigned long long>(ledger.carried.workSeconds),
+                   static_cast<unsigned long>(ledger.carried.pomodoros),
+                   static_cast<unsigned>(ledger.bestStreak),
+                   static_cast<unsigned>(ledger.throughSegment), ledger.partial ? 1u : 0u);
+  for (uint8_t i = 0; i < HOUR_MARK_COUNT; ++i) {
+    n += snprintf(out + n, size - n, " %lld", static_cast<long long>(ledger.carried.hourAt[i]));
+  }
+  for (uint8_t i = 0; i < POMODORO_MARK_COUNT; ++i) {
+    n += snprintf(out + n, size - n, " %lld",
+                  static_cast<long long>(ledger.carried.pomodoroAt[i]));
+  }
+  const uint32_t check = markLedgerCheck(out, static_cast<size_t>(n));
+  n += snprintf(out + n, size - n, " #%08lx", static_cast<unsigned long>(check));
+  return n > 0 && static_cast<size_t>(n) < size;
+}
+
+inline bool parseMarkLedger(const char* text, MarkLedger& out) {
+  out = MarkLedger{};
+  if (text == nullptr || text[0] != 'M') return false;
+  const char* hash = strrchr(text, '#');
+  if (hash == nullptr || hash == text || hash[-1] != ' ') return false;
+  unsigned long check = 0;
+  if (sscanf(hash, "#%8lx", &check) != 1) return false;
+  if (markLedgerCheck(text, static_cast<size_t>(hash - 1 - text)) != check) return false;
+  unsigned version = 0, best = 0, through = 0, partial = 0;
+  unsigned long long work = 0;
+  unsigned long pomodoros = 0;
+  int used = 0;
+  if (sscanf(text, "M%u %llu %lu %u %u %u%n", &version, &work, &pomodoros, &best, &through,
+             &partial, &used) != 6 ||
+      version != MARK_LEDGER_VERSION || best > 65535u || through > 65535u || partial > 1u) {
+    return false;
+  }
+  MarkLedger ledger;
+  ledger.carried.workSeconds = work;
+  ledger.carried.pomodoros = static_cast<uint32_t>(pomodoros);
+  ledger.bestStreak = static_cast<uint16_t>(best);
+  ledger.throughSegment = static_cast<uint16_t>(through);
+  ledger.partial = partial == 1u;
+  const char* p = text + used;
+  for (uint8_t i = 0; i < HOUR_MARK_COUNT + POMODORO_MARK_COUNT; ++i) {
+    long long value = 0;
+    int step = 0;
+    if (sscanf(p, " %lld%n", &value, &step) != 1 || value < 0) return false;
+    if (i < HOUR_MARK_COUNT) ledger.carried.hourAt[i] = value;
+    else ledger.carried.pomodoroAt[i - HOUR_MARK_COUNT] = value;
+    p += step;
+  }
+  if (p != hash - 1) return false;
+  out = ledger;
+  return true;
+}
+
+// The ledger's figures carried into a fresh tally, so a scan of the history
+// the store still holds continues from where the trimmed part ended.
+inline MarkTally markTallyFrom(const MarkLedger& ledger) { return ledger.carried; }
+
+// Unpacks a mark's art (MarkArt.h) one row at a time into colour indices, for
+// drawIndexedBitmap(). Each byte is one run: its length less one in the high
+// nibble, its palette index in the low. Rows never share a run, so a row is
+// complete when width pixels have been written; a stream that ends early, or
+// a run that would cross the row's end, is damage, and the row reports false
+// rather than drawing half of one.
+struct MarkRunReader {
+  const uint8_t* runs = nullptr;
+  size_t length = 0;
+  size_t at = 0;
+
+  MarkRunReader(const uint8_t* data, size_t bytes) : runs(data), length(bytes) {}
+
+  bool nextRow(uint8_t* out, uint16_t width) {
+    if (runs == nullptr || out == nullptr) return false;
+    uint16_t x = 0;
+    while (x < width) {
+      if (at >= length) return false;
+      const uint8_t b = runs[at++];
+      const uint16_t n = static_cast<uint16_t>((b >> 4) + 1);
+      if (x + n > width) return false;
+      memset(out + x, b & 0x0F, n);
+      x = static_cast<uint16_t>(x + n);
+    }
+    return true;
+  }
+
+  bool finished() const { return at == length; }
+};
+
+// The palette a mark not yet earned is drawn in: the same art, every colour
+// pulled most of the way towards the ink ground, so the next mark shows as a
+// dim silhouette of itself and needs no second image. Index 0, the ground,
+// stays exactly ink. RGB565 in and out.
+inline uint16_t markSilhouetteColour(uint16_t colour, uint16_t ink, uint8_t keepPercent = 22) {
+  auto channel = [&](uint16_t c, uint8_t shift, uint16_t mask) {
+    const uint32_t v = (c >> shift) & mask;
+    const uint32_t g = (ink >> shift) & mask;
+    return static_cast<uint16_t>(((g * (100u - keepPercent) + v * keepPercent + 50u) / 100u) & mask);
+  };
+  return static_cast<uint16_t>((channel(colour, 11, 0x1F) << 11) |
+                               (channel(colour, 5, 0x3F) << 5) | channel(colour, 0, 0x1F));
+}

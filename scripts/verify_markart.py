@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Check ESP32_S3_Pomodoro/MarkArt.h the way the glass will read it.
+
+A mis-packed mark is silent on hardware: drawIndexedBitmap() draws whatever
+indices it is handed, so a run that crosses a row shears the rest of the image
+and a stray pixel near the box edge sits against the Marks view's chevrons.
+This decodes every mark with the same rules as MarkRunReader in CoreLogic.h
+and fails if any mark
+
+- does not decode to exactly MARK_ART_PX rows of MARK_ART_PX pixels,
+- has a palette that is not 16 entries with index 0 the ink ground,
+- draws anything outside the circle scripts/markart.py fits it to,
+- or is out of step with the ladder names in CoreLogic.h.
+
+Standard library only, so CI needs nothing installed. scripts/markart.py,
+which writes the header, needs numpy and Pillow; this does not.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+HEADER = ROOT / "ESP32_S3_Pomodoro" / "MarkArt.h"
+CORE = ROOT / "ESP32_S3_Pomodoro" / "CoreLogic.h"
+INK_565 = 0x10C2
+# markart.py fits every drawing inside radius 45 of a 100-unit box. Anti-aliased
+# edges and the ordered dither may reach a pixel past that, never more.
+FIT_RADIUS = 45.0
+TOLERANCE_PX = 1.5
+
+
+def names(text: str, array: str) -> list[str]:
+    m = re.search(array + r"\[[A-Z_]+\]\s*=\s*\{(.*?)\};", text, re.S)
+    if not m:
+        raise SystemExit(f"{array} not found in CoreLogic.h")
+    return re.findall(r'"([^"]+)"', m.group(1))
+
+
+def main() -> int:
+    text = HEADER.read_text(encoding="utf-8")
+    px_m = re.search(r"MARK_ART_PX\s*=\s*(\d+)", text)
+    if not px_m:
+        print("MarkArt.h: MARK_ART_PX missing")
+        return 1
+    px = int(px_m.group(1))
+    palettes = {k: [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{4})", body)]
+                for k, body in re.findall(r"MARK_PALETTE_(\w+)\[16\] PROGMEM = \{(.*?)\};",
+                                          text, re.S)}
+    runs = {k: [int(v, 16) for v in re.findall(r"0x([0-9a-fA-F]{2})", body)]
+            for k, n, body in re.findall(r"MARK_RUNS_(\w+)\[(\d+)\] PROGMEM = \{(.*?)\};",
+                                         text, re.S)}
+    declared = {k: int(n) for k, n in re.findall(r"MARK_RUNS_(\w+)\[(\d+)\]", text)}
+
+    failures = []
+    limit = FIT_RADIUS / 100.0 * px + TOLERANCE_PX
+    centre = px / 2.0
+    for key, data in runs.items():
+        pal = palettes.get(key)
+        if pal is None or len(pal) != 16:
+            failures.append(f"{key}: palette is not 16 entries")
+            continue
+        if pal[0] != INK_565:
+            failures.append(f"{key}: palette index 0 is 0x{pal[0]:04X}, not ink 0x{INK_565:04X}")
+        if len(data) != declared[key]:
+            failures.append(f"{key}: {len(data)} run bytes, declared {declared[key]}")
+        x = y = 0
+        far = 0.0
+        ok = True
+        for b in data:
+            n, v = (b >> 4) + 1, b & 15
+            if y >= px or x + n > px:
+                failures.append(f"{key}: a run crosses the end of row {y}")
+                ok = False
+                break
+            if v:
+                for i in range(x, x + n):
+                    far = max(far, math.hypot(i + 0.5 - centre, y + 0.5 - centre))
+            x += n
+            if x == px:
+                x, y = 0, y + 1
+        if ok and (y != px or x != 0):
+            failures.append(f"{key}: decodes to {y} rows and {x} pixels, not {px} x {px}")
+        if far > limit:
+            failures.append(f"{key}: draws {far:.1f} px from the centre, beyond {limit:.1f}")
+
+    core = CORE.read_text(encoding="utf-8")
+    for table, array in (("HOUR_MARK_ART", "HOUR_MARK_NAMES"),
+                         ("POMODORO_MARK_ART", "POMODORO_MARK_NAMES")):
+        m = re.search(table + r"\[\d+\] = \{(.*?)\};", text, re.S)
+        art = re.findall(r'\{"([^"]+)"', m.group(1)) if m else []
+        if art != names(core, array):
+            failures.append(f"{table} names {art} do not match {array} in CoreLogic.h")
+
+    if failures:
+        print("MarkArt.h failed:")
+        for f in failures:
+            print("  " + f)
+        return 1
+    total = sum(len(d) for d in runs.values())
+    print(f"MarkArt.h: {len(runs)} marks decode to {px} x {px}, inside the circle, "
+          f"{total} bytes of runs")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -550,6 +550,9 @@ void AppController::refreshStandbyStats() {
   const HistoryStore::FocusSummary summary =
       history_->focusSummary(connectivity_->epochNow());
   const uint32_t scanUs = micros() - scanStartedUs;
+  // A longer run than the ledger holds is kept now, while the window still
+  // shows it: the window is 400 days and the cube may outlive it.
+  if (summary.valid) history_->rememberBestStreak(summary.bestStreakDays);
   standbyStatsValid_ = summary.valid;
   focusTodayText(summary.todaySeconds, standbyFocusText_,
                  sizeof(standbyFocusText_));

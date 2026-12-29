@@ -1,6 +1,7 @@
 #include "../ESP32_S3_Pomodoro/CoreLogic.h"
 
 #include "../ESP32_S3_Pomodoro/Theme.h"
+#include "../ESP32_S3_Pomodoro/MarkArt.h"
 
 #include <assert.h>
 #include <math.h>
@@ -4326,6 +4327,146 @@ int main() {
     for (uint8_t side = 1; side <= POMO_ACTIVITY_SIDES; ++side) {
       assert(!restsOnGlass(defaultSideAxis(side), base));
     }
+  }
+
+  // ---- Marks ------------------------------------------------------------------
+  {
+    // Ladders ascend, and the names match the art's count.
+    for (uint8_t i = 1; i < HOUR_MARK_COUNT; ++i) assert(HOUR_MARK_HOURS[i] > HOUR_MARK_HOURS[i - 1]);
+    for (uint8_t i = 1; i < POMODORO_MARK_COUNT; ++i)
+      assert(POMODORO_MARK_COUNTS[i] > POMODORO_MARK_COUNTS[i - 1]);
+    assert(hourMarksEarned(0) == 0);
+    assert(hourMarksEarned(10 * 3600 - 1) == 0);
+    assert(hourMarksEarned(10 * 3600) == 1);
+    assert(hourMarksEarned(2500ULL * 3600) == HOUR_MARK_COUNT);
+    assert(secondsToNextHourMark(9 * 3600) == 3600);
+    assert(secondsToNextHourMark(2500ULL * 3600 + 5) == 0);
+    assert(pomodoroMarksEarned(9) == 0 && pomodoroMarksEarned(10) == 1);
+    assert(pomodoroMarksEarned(2500) == POMODORO_MARK_COUNT);
+    assert(pomodorosToNextMark(48) == 2);
+
+    // A crossing is dated by the record that made it.
+    MarkTally t;
+    t.addWork(9 * 3600, 1000);
+    assert(t.hourAt[0] == 0);
+    t.addWork(3600, 2000);
+    assert(t.hourAt[0] == 2000 && t.hourAt[1] == 0);
+    // One long record across two lines dates both.
+    t.addWork(40 * 3600, 3000);
+    assert(t.hourAt[1] == 3000 && t.hourAt[2] == 3000 && t.hourAt[3] == 0);
+    // A record with no clock earns the mark undated.
+    MarkTally u;
+    u.addWork(10 * 3600, 0);
+    assert(hourMarksEarned(u.workSeconds) == 1 && u.hourAt[0] == 0);
+    for (int i = 0; i < 9; ++i) u.addPomodoro(100 + i);
+    assert(u.pomodoroAt[0] == 0);
+    u.addPomodoro(500);
+    assert(u.pomodoros == 10 && u.pomodoroAt[0] == 500);
+
+    // Lines are read as the dashboard reads them.
+    auto fold = [](const char* line) {
+      FoldedRecord r;
+      AmendmentIndex none;
+      assert(foldHistoryLine(line, strlen(line), 1, 0, none, r));
+      return r;
+    };
+    MarkTally lines;
+    const char* pomodoro =
+        "{\"v\":5,\"record\":\"activity\",\"start\":100,\"end\":1600,\"duration\":1500,"
+        "\"kind\":\"work\",\"mode\":\"pomodoro\",\"status\":\"completed\"}";
+    const char* stopped =
+        "{\"v\":5,\"record\":\"activity\",\"start\":2000,\"end\":2600,\"duration\":600,"
+        "\"kind\":\"work\",\"mode\":\"pomodoro\",\"status\":\"ended\"}";
+    const char* rest =
+        "{\"v\":5,\"record\":\"activity\",\"start\":2600,\"end\":2900,\"duration\":300,"
+        "\"kind\":\"break\",\"mode\":\"pomodoro\",\"status\":\"completed\"}";
+    const char* extension =
+        "{\"v\":5,\"record\":\"activity\",\"start\":3000,\"end\":3300,\"duration\":300,"
+        "\"kind\":\"work\",\"mode\":\"extension\",\"status\":\"completed\"}";
+    for (const char* line : {pomodoro, stopped, rest, extension}) {
+      tallyMarkLine(lines, line, fold(line));
+    }
+    assert(lines.workSeconds == 1500 + 600 + 300);  // breaks never count
+    assert(lines.pomodoros == 1);                   // nor stopped, nor extensions
+
+    // The longest run anywhere in the window, not only the current one.
+    const uint32_t days[] = {60, 0, 60, 60, 60, 0, 60, 60};
+    assert(longestStreak(days, 8) == 3);
+    assert(longestStreak(days, 0) == 0);
+
+    // The ledger round-trips, and anything damaged reads as no ledger.
+    MarkLedger ledger;
+    ledger.carried.workSeconds = 123456789ULL;
+    ledger.carried.pomodoros = 4321;
+    ledger.carried.hourAt[0] = 1700000000;
+    ledger.carried.pomodoroAt[6] = 1800000000;
+    ledger.bestStreak = 41;
+    ledger.throughSegment = 7;
+    ledger.partial = true;
+    char text[MARK_LEDGER_TEXT_SIZE];
+    assert(markLedgerText(ledger, text, sizeof(text)));
+    MarkLedger back;
+    assert(parseMarkLedger(text, back));
+    assert(back.carried.workSeconds == ledger.carried.workSeconds);
+    assert(back.carried.pomodoros == 4321 && back.bestStreak == 41 && back.partial);
+    assert(back.throughSegment == 7);
+    assert(back.carried.hourAt[0] == 1700000000 && back.carried.pomodoroAt[6] == 1800000000);
+    std::string damaged(text);
+    damaged[3] = damaged[3] == '9' ? '8' : '9';
+    assert(!parseMarkLedger(damaged.c_str(), back));
+    assert(back.carried.workSeconds == 0 && !back.partial);
+    assert(!parseMarkLedger("", back));
+    assert(!parseMarkLedger("M1 1 2 3 0 0 #00000000", back));
+    // A tally continues from the ledger: a mark crossed in trimmed history
+    // keeps its date, the next one is dated by the live record.
+    MarkLedger carried;
+    carried.carried.addWork(30 * 3600, 111);
+    MarkTally live = markTallyFrom(carried);
+    live.addWork(20 * 3600, 222);
+    assert(live.hourAt[0] == 111 && live.hourAt[1] == 111 && live.hourAt[2] == 222);
+    // Every name fits the glass buffers the renderer will copy them into.
+    for (const char* name : HOUR_MARK_NAMES) assert(strlen(name) < 16);
+    for (const char* name : POMODORO_MARK_NAMES) assert(strlen(name) < 16);
+  }
+
+  // ---- Mark art ---------------------------------------------------------------
+  {
+    // The generated art and the ladders agree, name for name.
+    assert(sizeof(HOUR_MARK_ART) / sizeof(HOUR_MARK_ART[0]) == HOUR_MARK_COUNT);
+    assert(sizeof(POMODORO_MARK_ART) / sizeof(POMODORO_MARK_ART[0]) == POMODORO_MARK_COUNT);
+    for (uint8_t i = 0; i < HOUR_MARK_COUNT; ++i)
+      assert(strcmp(HOUR_MARK_ART[i].name, HOUR_MARK_NAMES[i]) == 0);
+    for (uint8_t i = 0; i < POMODORO_MARK_COUNT; ++i)
+      assert(strcmp(POMODORO_MARK_ART[i].name, POMODORO_MARK_NAMES[i]) == 0);
+    // Every mark decodes to exactly MARK_ART_PX rows, with nothing left over,
+    // its corners are bare ground, and its ground is exactly ink.
+    auto check = [](const MarkArt& art) {
+      assert(art.palette[0] == T_INK);
+      MarkRunReader reader(art.runs, art.runBytes);
+      uint8_t row[MARK_ART_PX];
+      for (uint16_t y = 0; y < MARK_ART_PX; ++y) {
+        assert(reader.nextRow(row, MARK_ART_PX));
+        if (y < 3 || y >= MARK_ART_PX - 3) {
+          assert(row[0] == 0 && row[MARK_ART_PX - 1] == 0);
+        }
+      }
+      assert(reader.finished());
+      assert(!reader.nextRow(row, MARK_ART_PX));
+    };
+    for (const MarkArt& art : HOUR_MARK_ART) check(art);
+    for (const MarkArt& art : POMODORO_MARK_ART) check(art);
+    // A run that would cross the end of a row is damage, not a wrap.
+    const uint8_t crossing[] = {0xF1, 0xF1};
+    MarkRunReader bad(crossing, sizeof(crossing));
+    uint8_t row[20];
+    assert(!bad.nextRow(row, 20));
+    const uint8_t exact[] = {0x92, 0x93};  // 10 of 2, 10 of 3
+    MarkRunReader good(exact, sizeof(exact));
+    assert(good.nextRow(row, 20) && row[0] == 2 && row[9] == 2 && row[10] == 3 && good.finished());
+    // The silhouette keeps the ground and dims the rest towards it.
+    assert(markSilhouetteColour(T_INK, T_INK) == T_INK);
+    const uint16_t paper = 0xF79D, dim = markSilhouetteColour(paper, T_INK);
+    assert(dim != paper && (dim >> 11) < (paper >> 11) && (dim >> 11) >= (T_INK >> 11));
   }
 
   return 0;

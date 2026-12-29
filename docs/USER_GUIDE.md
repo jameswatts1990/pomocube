@@ -828,12 +828,19 @@ as for anyone who finds starting hard every day.
   `{"valid":true,"todaySeconds":5400,"todayMinutes":90,"weekSeconds":18000,
   "weekMinutes":300,"weekStart":"monday","streakDays":4,"focusDaysLast7":5,
   "sides":[{"side":1,"name":"Writing","enabled":true,"todaySeconds":3600,
-  "weekSeconds":12000,"dailyTargetMinutes":120},…]}`. The figures are tracked
+  "weekSeconds":12000,"dailyTargetMinutes":120},…],
+  "lifetimeWorkSeconds":412200,"completedPomodoros":231,"bestStreakDays":12,
+  "marks":{"partial":false,"hours":{"earned":[{"name":"Halite","at":1767000000},…],
+  "next":"Spinel","secondsToNext":487800},"pomodoros":{…,"next":"Cairn of six",
+  "pomodorosToNext":19}}}`. The figures are tracked
   work only, as on the glass: breaks, pauses and movement are not in them, an
   excluded timer is not counted and a trimmed one counts to its new end. A
   timer across midnight gives each day its own minutes, and the week starts on
   the day set in Settings. Without a clock there is no today, so `valid` is
-  `false` and the figures are 0. It carries no history rows, notes or times of
+  `false` and the day figures are 0. The lifetime totals and marks are there
+  either way: each mark's `at` is when it was earned, or 0 if the record that
+  earned it had no clock, and `partial` is true on a cube that had trimmed old
+  history before it began keeping lifetime totals. It carries no history rows, notes or times of
   day; those stay behind the PIN. The clock glance and a
   reminder do not refuse a command: they are put away, as picking the cube up
   would. A refused command is never kept for later, and one that the glass
