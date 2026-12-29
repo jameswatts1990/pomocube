@@ -55,10 +55,14 @@ bool BoardHardware::begin() {
   // not merely until the panel has been cleared. Neither the GC9A01's GRAM nor
   // a freshly allocated framebuffer is zeroed, and a black fill lit through
   // the rest of setup() is the panel straight out of its init, shown for as
-  // long as LittleFS and the radio take. updateBrightness() lights it; see
-  // panelAfterInit() in CoreLogic.h.
+  // long as LittleFS and the radio take. updateBrightness() lights it, along
+  // the boot page's reveal; see panelAfterInit() in CoreLogic.h and
+  // revealNextFrame().
   pinMode(PIN_LCD_BL, OUTPUT);
-  ledcAttach(PIN_LCD_BL, 5000, 8);
+  // Twelve bits rather than eight for the reveal's sake - see
+  // BACKLIGHT_DUTY_BITS. 5 kHz at 12 bits needs a 20.48 MHz timer clock, well
+  // inside the 80 MHz the S3's LEDC runs from.
+  ledcAttach(PIN_LCD_BL, 5000, BACKLIGHT_DUTY_BITS);
   setBrightnessImmediate(0);
 
   bus_ = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCLK,
@@ -92,6 +96,9 @@ bool BoardHardware::begin() {
   }
   Serial.printf("[display] buffered=%s heap=%lu\n", canvas_ ? "yes" : "no",
                 static_cast<unsigned long>(ESP.getFreeHeap()));
+  // The backlight stays dark from here too. It used to light a black glass
+  // while Wi-Fi came up; the boot screen now rises out of the dark instead
+  // (revealNextFrame()), and a lit black panel only shows its own glow.
 
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
   touchAvailable_ = beginTouch();
@@ -666,6 +673,25 @@ void BoardHardware::flushDisplay() {
     Serial.printf("[panel] %lu first face sent\n",
                   static_cast<unsigned long>(millis()));
   }
+  // Timed from the flush rather than from the request, so the curve starts on
+  // a glass that holds the whole frame and none of it is spent on black.
+  if (reveal_ == Reveal::AwaitingFrame) {
+    reveal_ = Reveal::Rising;
+    revealAt_ = millis();
+  }
+}
+
+void BoardHardware::revealNextFrame() {
+  brightness_ = 0;
+  writeBacklight(0);
+  reveal_ = Reveal::AwaitingFrame;
+  revealAt_ = millis();
+}
+
+void BoardHardware::writeBacklight(uint16_t duty) {
+  if (duty > BACKLIGHT_DUTY_MAX) duty = BACKLIGHT_DUTY_MAX;
+  backlightDuty_ = duty;
+  ledcWrite(PIN_LCD_BL, duty);
 }
 
 void BoardHardware::setBrightness(uint8_t brightness) {
@@ -673,15 +699,18 @@ void BoardHardware::setBrightness(uint8_t brightness) {
 }
 
 void BoardHardware::setBrightnessImmediate(uint8_t brightness) {
+  reveal_ = Reveal::None;
   brightness_ = brightnessTarget_ = brightness;
-  ledcWrite(PIN_LCD_BL, brightness_);
+  writeBacklight(backlightDuty(brightness_));
 }
 
 bool BoardHardware::updatePanel(uint32_t now) {
   if (!bus_) return true;
   // The sequence and its reasons are with panelSleepStep() in CoreLogic.h.
   const PanelStep step =
-      panelSleepStep(panelSleep_, panelWanted_, brightness_ == 0, now);
+      // The duty on the pin, not brightness_: the reveal rises with brightness_
+      // still at zero, and a panel sent SLPIN under a lit backlight flashes.
+      panelSleepStep(panelSleep_, panelWanted_, backlightDuty_ == 0, now);
   panelSleep_ = step.next;
   switch (step.action) {
     case PanelAction::SleepIn:
@@ -725,12 +754,48 @@ void BoardHardware::updateBrightness(uint32_t now) {
   if (!updatePanel(now)) {
     // Asleep or still waking: the backlight stays dark whatever the target,
     // and the fade starts from black once the panel is ready for it.
-    if (brightness_ != 0) {
+    // A reveal still waiting for its frame keeps waiting; one already rising
+    // is over, and the wake fades in the ordinary way.
+    if (reveal_ == Reveal::Rising) reveal_ = Reveal::None;
+    if (brightness_ != 0 || backlightDuty_ != 0) {
       brightness_ = 0;
-      ledcWrite(PIN_LCD_BL, 0);
+      writeBacklight(0);
     }
     lastBrightnessStepAt_ = now;
     return;
+  }
+  if (reveal_ == Reveal::AwaitingFrame) {
+    // Render flushes on the pass that asked, so this is only ever a guard: a
+    // frame that never comes must not leave the glass dark for good. At boot
+    // it never fires: a panel no face has reached is still blank, and
+    // updatePanel() above holds the glass dark before this is asked.
+    if (!elapsedMs(now, revealAt_, 1000)) {
+      lastBrightnessStepAt_ = now;
+      return;
+    }
+    reveal_ = Reveal::Rising;
+    revealAt_ = now;
+  }
+  if (reveal_ == Reveal::Rising) {
+    const uint32_t elapsed = now - revealAt_;
+    if (brightnessTarget_ != 0 && elapsed < BOOT_REVEAL_MS) {
+      writeBacklight(bootRevealDuty(elapsed, BOOT_REVEAL_MS,
+                                    backlightDuty(brightnessTarget_)));
+      lastBrightnessStepAt_ = now;
+      return;
+    }
+    // Finished, or overtaken by a target of zero. Either way the ordinary fade
+    // takes over from the level the glass has actually reached, so a screen
+    // turned off mid-reveal fades out rather than being cut.
+    reveal_ = Reveal::None;
+    brightness_ = static_cast<uint8_t>(
+        (static_cast<uint32_t>(backlightDuty_) * 255U + BACKLIGHT_DUTY_MAX / 2) /
+        BACKLIGHT_DUTY_MAX);
+    if (elapsed >= BOOT_REVEAL_MS && brightnessTarget_ != 0) {
+      brightness_ = brightnessTarget_;
+    }
+    writeBacklight(backlightDuty(brightness_));
+    lastBrightnessStepAt_ = now;
   }
   if (brightness_ == brightnessTarget_) {
     lastBrightnessStepAt_ = now;
@@ -757,7 +822,7 @@ void BoardHardware::updateBrightness(uint32_t now) {
   if (steps > remaining) steps = remaining;
   brightness_ = static_cast<uint8_t>(static_cast<int32_t>(brightness_) +
                                      (fadingUp ? steps : -steps));
-  ledcWrite(PIN_LCD_BL, brightness_);
+  writeBacklight(backlightDuty(brightness_));
 }
 
 uint16_t BoardHardware::sampleBatteryMillivolts() {

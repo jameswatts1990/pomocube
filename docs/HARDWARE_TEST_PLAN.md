@@ -432,6 +432,31 @@ jumped back to the menu mid-hold (the controller dropping a still finger, or
 resetting itself on its own long-press timer), and any *Touch wake
 unavailable* on the glass. Leave sleep turned off until it is understood.
 
+### 2.7b Glass down to sleep (only after 2.7 has passed)
+
+Depends on touch wake, so only once 2.7 woke the cube every time.
+
+*Do.* With the serial console open and sleep turned on in Settings, lay the
+cube on its glass on standby, on the desk you normally use, and wait. Wake it.
+Repeat on a metal surface, if there is one nearby. Then start a session, lay
+the cube on its glass and wait ten seconds; pick it up. Lay it down again and
+leave it past **End an inactive session after**. Finally untick **Deep sleep when idle**
+and lay it down on standby once more.
+
+*Expect.* About three seconds after the cube settles on its glass the serial
+log reads `[power] glass down: sleeping` and the cube sleeps; a tap once it is
+turned over wakes it. A glass that never settles - turned over and straight
+back - does nothing. With a session open the log reads `glass down: session
+held, glass dark`, the glass goes dark and the timer is paused; picking the
+cube up lights the paused timer, which resumes when set down on its side.
+Left past the inactivity timeout, the session closes and the cube then sleeps.
+With deep sleep off the glass goes dark and the web app still answers.
+
+*If not.* Note whether the glass ever woke by itself while lying face down (the
+desk surface registering as a touch, which would wake a sleeping cube and put
+it back to sleep three seconds later), and any `touch INT stuck low` line - on
+that surface the cube should stay at screen off, not sleep.
+
 ---
 
 ## Part 3. Timing, power and the network
@@ -1138,6 +1163,22 @@ uncut, clear of the icon.
 
 *If not.* Note whether the menu closed, whether the timer resumed, and which
 reminder was cut or overlapped its icon.
+
+### 4.5b The boot reveal
+
+*Do.* Restart the cube (menu, Restart, or unplug and replug with the battery
+off) in a dim room, at the shipped brightness and again at the lowest preset.
+Watch the glass from the moment it is powered.
+
+*Expect.* The glass stays dark, then the brand mark page rises out of black
+over about a second and a half: no flash of noise or of a black but lit panel
+first, no visible steps at the dark end, and no jump at the end where it meets
+the ordinary level. A set-up cube then stands on the lit page for about a
+second before the clock.
+
+*If not.* Note whether the start looked stepped or late (the backlight driver
+not following small duties - see `HARDWARE_NOTES.md`), whether the end jumped,
+and at which brightness.
 
 ### 4.6 The dashboard updates in place
 

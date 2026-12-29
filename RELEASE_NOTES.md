@@ -8,7 +8,8 @@
   a sleeping cube restarts it, and the glass used to come up straight after
   the panel was reset, over plain black, for as long as the rest of the start
   took. It now stays dark until the first face has been drawn and the panel
-  has settled, as a wake from screen off already did. This follows a report
+  has settled, as a wake from screen off already did, and the boot page then
+  fades up out of the dark. This follows a report
   of the blacks showing red for a few seconds on waking a dark cube; it has
   not yet been run on a board, and `docs/HARDWARE_TEST_PLAN.md` 4.1a is the
   check.

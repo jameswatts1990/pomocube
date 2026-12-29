@@ -732,6 +732,43 @@ int main() {
   }
 
   // -------------------------------------------------------------------------
+  // The boot reveal
+  // -------------------------------------------------------------------------
+  {
+    // The ordinary levels keep their order and both ends at twelve bits.
+    for (uint16_t level = 1; level <= 255; ++level) {
+      assert(backlightDuty(static_cast<uint8_t>(level)) >
+             backlightDuty(static_cast<uint8_t>(level - 1)));
+    }
+    // The reveal never steps backwards, ends exactly on its target at every
+    // level an owner can set, and leaves black gently: the first tenth of the
+    // time lights less than a thousandth of the way.
+    for (uint16_t level = 1; level <= 255; ++level) {
+      const uint16_t target = backlightDuty(static_cast<uint8_t>(level));
+      uint16_t previous = 0;
+      for (uint32_t t = 0; t <= BOOT_REVEAL_MS; t += 7) {
+        const uint16_t duty = bootRevealDuty(t, BOOT_REVEAL_MS, target);
+        assert(duty >= previous && duty <= target);
+        previous = duty;
+      }
+      assert(bootRevealDuty(BOOT_REVEAL_MS, BOOT_REVEAL_MS, target) == target);
+      assert(bootRevealDuty(BOOT_REVEAL_MS / 10, BOOT_REVEAL_MS, target) * 1000U <=
+             target);
+    }
+    // Past the end, and with no duration, it simply holds the target.
+    assert(bootRevealDuty(UINT32_MAX, BOOT_REVEAL_MS, 3000) == 3000);
+    assert(bootRevealDuty(0, 0, 3000) == 3000);
+    // The step each pass can take stays small at the loop's slowest busy
+    // cadence, so no frame of the rise is a visible jump.
+    const uint16_t full = BACKLIGHT_DUTY_MAX;
+    for (uint32_t t = 10; t <= BOOT_REVEAL_MS; t += 10) {
+      const uint16_t step = bootRevealDuty(t, BOOT_REVEAL_MS, full) -
+                            bootRevealDuty(t - 10, BOOT_REVEAL_MS, full);
+      assert(step <= full / 40);
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // The finished screens' backlight
   // -------------------------------------------------------------------------
   {
@@ -4289,6 +4326,36 @@ int main() {
     assert(p.action == PanelAction::SleepIn && !p.next.blank);
     // The member BoardHardware starts from, before begin() has run, is blank.
     assert(panelAfterInit(0).blank);
+  }
+
+  // Glass down to sleep. Outside a session the settled rest sleeps; with one
+  // open it only darkens, once, and goes on to sleep if the session closes
+  // while the cube still lies on its glass. Nothing is ever asked twice.
+  {
+    using G = GlassDownStep;
+    assert(glassDownStep(false, true, false, false, G::None) == G::None);
+    assert(glassDownStep(true, false, false, false, G::None) == G::None);
+    assert(glassDownStep(true, true, false, false, G::None) == G::Sleep);
+    assert(glassDownStep(true, true, false, true, G::None) == G::Sleep);
+    // A refused sleep is the end of this rest: no retry at the loop rate.
+    assert(glassDownStep(true, true, false, true, G::Sleep) == G::None);
+    // A session open: darken, once, and never sleep.
+    assert(glassDownStep(true, true, true, false, G::None) == G::Darken);
+    assert(glassDownStep(true, true, true, false, G::Darken) == G::None);
+    assert(glassDownStep(true, true, true, true, G::None) == G::None);
+    // The held session closes on its timeout with the cube still face down.
+    assert(glassDownStep(true, true, false, true, G::Darken) == G::Sleep);
+
+    // The glass is read from the calibrated base, in either mounting, and
+    // the factory map's glass is the axis restingFaceText() calls "glass".
+    const int8_t base = defaultSideAxis(POMO_BREAK_SIDE);
+    assert(restsOnGlass(static_cast<int8_t>(-base), base));
+    assert(!restsOnGlass(base, base));
+    assert(std::string(restingFaceText(static_cast<int8_t>(-base), base)) ==
+           "glass");
+    for (uint8_t side = 1; side <= POMO_ACTIVITY_SIDES; ++side) {
+      assert(!restsOnGlass(defaultSideAxis(side), base));
+    }
   }
 
   return 0;

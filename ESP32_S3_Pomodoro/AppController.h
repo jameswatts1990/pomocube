@@ -321,6 +321,13 @@ class AppController {
   // shownOfferSide_: compared rather than timed, so a repaint is asked for
   // only when the ring has something new to fill.
   uint8_t shownSleepHoldKey_ = 0xFF;
+  // Glass down to sleep (glassDownStep() in CoreLogic.h). When the current rest
+  // on the glass settled, whether there is one, and what it has already done,
+  // so each step is taken once per rest and a refused sleep is not re-asked at
+  // the loop rate. All three clear the moment the cube leaves the glass.
+  bool glassDownResting_ = false;
+  uint32_t glassDownSince_ = 0;
+  GlassDownStep glassDownDone_ = GlassDownStep::None;
   uint8_t onboardingPage_ = 0;
   // Set once the network page has handed over to the PIN page on its own, so
   // Back stays usable afterwards. See the note at the test in loop().
@@ -428,6 +435,8 @@ class AppController {
   // A lift or a turn while the glass is dim or dark, outside a session.
   void updateMotionWake(uint32_t now);
   void updateTravel(uint32_t now);
+  // A settled rest on the glass: dark over an open session, asleep without.
+  void updateGlassDown(uint32_t now);
   // changeState()'s body. changeState() keeps a dark glass dark through the
   // transitions nobody is there to see - a held session closing by itself -
   // and wakeScreen() is the one caller that must get past that.

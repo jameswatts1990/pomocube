@@ -70,6 +70,56 @@ constexpr uint16_t mixRgb565(uint16_t from, uint16_t to, float amount) {
 }
 
 // ---------------------------------------------------------------------------
+// The boot reveal: the backlight, not the paint
+// ---------------------------------------------------------------------------
+// The brand mark rising out of a dark glass. It is the one fade on the device
+// that has to be smooth rather than merely quick, and DESIGN.md 10 rules out
+// doing it with colour, so the frame is drawn whole with the backlight off and
+// only the light behind it moves.
+//
+// Two curves, one inside the other. Time is eased with a smoothstep, so the
+// light leaves black gently and settles without a visible stop. That eased
+// value is treated as perceived lightness and cubed into backlight duty,
+// because the eye's lightness is roughly the cube root of luminance: a linear
+// duty ramp looks like a jump out of black followed by a long plateau, which is
+// exactly the ordinary 250 ms fade-up and exactly what this is not.
+//
+// The cube is also why the backlight runs at BACKLIGHT_DUTY_BITS rather than at
+// eight: the bottom of a cubed ramp spends a quarter of its time below 1/255,
+// and at eight bits that quarter arrives as a few visible steps out of black.
+constexpr uint32_t BOOT_REVEAL_MS = 1400UL;
+constexpr uint8_t BACKLIGHT_DUTY_BITS = 12;
+constexpr uint16_t BACKLIGHT_DUTY_MAX = (1U << BACKLIGHT_DUTY_BITS) - 1U;
+
+// A 0-255 brightness level as a full-resolution duty, end to end: 0 stays 0 and
+// 255 reaches BACKLIGHT_DUTY_MAX, so the ordinary levels light the glass
+// exactly as they did at eight bits.
+constexpr uint16_t backlightDuty(uint8_t level) {
+  return static_cast<uint16_t>((static_cast<uint32_t>(level) *
+                                BACKLIGHT_DUTY_MAX + 127U) / 255U);
+}
+
+// The duty the reveal has reached `elapsed` ms in, towards `targetDuty`.
+// Integer throughout, in 1/1024ths, so the host test and the board agree to
+// the count.
+constexpr uint16_t bootRevealDuty(uint32_t elapsed, uint32_t duration,
+                                  uint16_t targetDuty) {
+  if (duration == 0 || elapsed >= duration) return targetDuty;
+  const uint64_t t = static_cast<uint64_t>(elapsed) * 1024U / duration;
+  const uint64_t eased = t * t * (3U * 1024U - 2U * t) / (1024U * 1024U);
+  return static_cast<uint16_t>(targetDuty * eased * eased * eased /
+                               (1024ULL * 1024ULL * 1024ULL));
+}
+
+static_assert(backlightDuty(0) == 0 && backlightDuty(255) == BACKLIGHT_DUTY_MAX,
+              "the ordinary levels must keep both ends of the range");
+static_assert(bootRevealDuty(0, BOOT_REVEAL_MS, 4000) == 0 &&
+                  bootRevealDuty(BOOT_REVEAL_MS, BOOT_REVEAL_MS, 4000) == 4000,
+              "the reveal starts dark and ends exactly on its target");
+static_assert(bootRevealDuty(BOOT_REVEAL_MS / 2, BOOT_REVEAL_MS, 4096) == 512,
+              "halfway in time is halfway in lightness, an eighth in duty");
+
+// ---------------------------------------------------------------------------
 // The finished screens: the backlight, not the ground
 // ---------------------------------------------------------------------------
 // Pomodoro complete and Break over hold the glass until they are answered, and
@@ -6724,6 +6774,62 @@ static_assert(sleepHoldSecondsLeft(SLEEP_HOLD_GRACE_MS) == 3,
 static_assert(sleepHoldSteps(SLEEP_HOLD_GRACE_MS + SLEEP_HOLD_SWEEP_MS) ==
                   SLEEP_HOLD_STEPS,
               "a full sweep fills every step");
+
+// ---------------------------------------------------------------------------
+// Glass down to sleep
+// ---------------------------------------------------------------------------
+// Side 6 is never an activity, so resting the cube on its glass has always
+// matched no side and paused tracking. It is also the one pose in which nobody
+// can be reading the screen, and the most natural way to say "I'm done" to a
+// cube: turn it over. So a rest on the glass that lasts GLASS_DOWN_SLEEP_MS
+// puts the cube to sleep, through the same refusals Sleep now has.
+//
+// A session open on the cube changes what the rest may do, not whether it is
+// noticed. The cube never sleeps with a session open (PRODUCT_GUIDELINES.md,
+// power behaviour), and the glass-down pause is the pause the owner already
+// knows; so with a session open the rest only darkens the glass, and the timer
+// waits behind it. If the held session later closes on its inactivity timeout
+// with the cube still face down, the same rest goes on to sleep.
+//
+// Long enough that a cube rolled across the glass on its way to another face,
+// or set down glass-first for a moment, does not sleep; short enough that it
+// has gone to sleep by the time the hand that turned it has left. Counted from
+// the rest settling (BoardHardware's own stableOrientationMs debounce), not
+// from the first sample.
+constexpr uint32_t GLASS_DOWN_SLEEP_MS = 3000;
+
+// What a rest on the glass has done so far, kept by the caller for as long as
+// the rest lasts, so each step is taken once: a refused sleep is not retried at
+// the loop rate (enterDeepSleep() spends a 15 ms settle each time it asks), and
+// a woken glass is not darkened again while the cube still lies on it.
+enum class GlassDownStep : uint8_t { None, Darken, Sleep };
+
+// The glass's own axis, read from the calibrated base rather than assumed: it
+// is the base's opposite. Calibration lets side 5 take either Z sign, so the
+// glass is whichever one the base is not, and an uncalibrated map (axis 0)
+// names no glass at all.
+constexpr bool restsOnGlass(int8_t axis, int8_t baseAxis) {
+  return glassNormalAxis(baseAxis) && axis == static_cast<int8_t>(-baseAxis);
+}
+
+// The next thing a settled rest on the glass should do, or None. `settled`
+// already includes GLASS_DOWN_SLEEP_MS; `done` is what this rest has already
+// done. Sleep is the end of the line whether it was granted or refused.
+constexpr GlassDownStep glassDownStep(bool onGlass, bool settled,
+                                      bool sessionOpen, bool glassDark,
+                                      GlassDownStep done) {
+  return !onGlass || !settled || done == GlassDownStep::Sleep
+             ? GlassDownStep::None
+         : !sessionOpen                ? GlassDownStep::Sleep
+         : done == GlassDownStep::Darken || glassDark ? GlassDownStep::None
+                                                      : GlassDownStep::Darken;
+}
+
+static_assert(restsOnGlass(3, -3) && restsOnGlass(-3, 3),
+              "the glass is the base's opposite, whichever Z sign it took");
+static_assert(!restsOnGlass(-3, -3) && !restsOnGlass(3, 0) &&
+                  !restsOnGlass(1, -1),
+              "the base, an uncalibrated map and a wall are not the glass");
 
 // The stylesheet's cache key: FNV-1a over its bytes, as eight hex digits.
 // The sheet is served immutable, so its URL has to change whenever a byte of

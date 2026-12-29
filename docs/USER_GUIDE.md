@@ -353,6 +353,24 @@ screen upright and facing you; resting on side 5 leaves it horizontal and facing
 the ceiling, which is break mode. Side 6, the glass, is deliberately not a side:
 placing the cube screen-down matches nothing and pauses tracking.
 
+### Glass down to sleep
+
+Lay the cube on its glass and leave it there for about three seconds after it
+settles, and it goes to sleep - the same sleep as **Sleep now** on the menu.
+Turn it back over and tap the glass to wake it.
+
+- **With a session open** it does not sleep: the timer pauses, as it always
+  has on the glass, and the screen goes dark. Pick the cube up to carry on. If
+  the session closes by itself while the cube is still face down (after
+  **End an inactive session after** in Settings), the cube then goes to sleep.
+- **With Deep sleep when idle off** in Settings, the screen goes dark instead
+  and the cube stays on the network, its web app still reachable.
+- **If it will not sleep** - a glass resting on metal, say, can look like a
+  finger to the touch screen - the screen stays dark and the cube stays awake.
+  It does not keep trying until you pick it up and put it down again.
+- It does nothing during setup or calibration, or while a reminder is on the
+  glass; it acts once they have finished.
+
 ## Mounting the board
 
 The board sits behind the glass with its **USB-C edge towards side 3**, the
@@ -999,9 +1017,9 @@ The cube has no travel mode to remember: it notices it is being carried.
   move, switch the radio off from the cube's menu (two taps on **Wi-Fi
   status**) and switch it back on at your desk. Timers and history carry on
   either way.
-- **Switching it off.** The board has no power switch. **Sleep now** on the
-  cube's menu (with no session open, and **Deep sleep when idle** ticked) is
-  the nearest thing: the cube leaves the network and draws almost nothing
+- **Switching it off.** The board has no power switch. Laying the cube on its
+  glass, or **Sleep now** on the cube's menu (with no session open, and **Deep
+  sleep when idle** ticked), is the nearest thing: the cube leaves the network and draws almost nothing
   until a tap on the glass wakes it. RESET on the board is the fallback if a
   tap ever does not, and unplugging the cell is the only true off.
 - **If you would rather it lit up.** Untick **Stay dark while carried** in

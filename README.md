@@ -137,7 +137,8 @@ Hold the cube with the display facing you, text upright:
 | 4 | the wall below the display | activity |
 | 5 | the base, behind the display | break selector |
 
-Put the cube screen-down to pause.
+Put the cube screen-down to pause; leave it there a few seconds with no
+session open and it goes to sleep. Tap the glass to wake it.
 
 ### What the display shows
 

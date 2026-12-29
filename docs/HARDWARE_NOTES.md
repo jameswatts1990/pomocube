@@ -91,6 +91,14 @@ with. If anything ever takes the CPU lower, the backlight is the thing to check
 first: LEDC derives its clock from APB by default, so the PWM frequency would
 move with it unless the timer is bound to `LEDC_USE_XTAL_CLK`.
 
+The backlight PWM runs at 5 kHz with 12-bit duty (`BACKLIGHT_DUTY_BITS`),
+raised from 8 bits for the boot reveal's dark end. That needs a 20.48 MHz timer
+clock against the 80 MHz APB, which allows up to 13 bits at this frequency. The 0-255 levels in settings map onto it end to end, so every
+ordinary level lights the glass as it did. Not yet confirmed on the bench: that
+the backlight driver follows duties this small cleanly rather than cutting in
+at some minimum on-time, which would show as the reveal starting late or with
+a small step (`HARDWARE_TEST_PLAN.md` 4.5b).
+
 ### The battery gauge
 
 Waveshare bring the cell out on a 200k/100k divider to GPIO1 and document the
@@ -291,13 +299,16 @@ On the dark appearance the boot page that follows is ink as well. A few
 seconds of lit black after a wake is what that path produced, whatever the
 panel did with it.
 
-**What it does now.** The backlight is not raised in `begin()`. The panel
-leaves its init *blank* (`panelAfterInit()` in `CoreLogic.h`), and
-`panelSleepStep()` keeps the glass dark until the app's first face has been
-flushed and 120 ms have passed since the init returned - later than the
-init's own SLPOUT, so at least the datasheet's settle. Then the glass comes
-up on that face, as a wake from screen off does. Normal power-up and RESET
-take the same path. The serial log marks it:
+**What it does now.** The backlight is not raised in `begin()`. Two things
+hold it dark, and both end on the app's first flush. The boot page's reveal
+(`revealNextFrame()`, from the boot fade-in) waits for that frame and then
+brings the glass up over `BOOT_REVEAL_MS`. Under it, the panel leaves its
+init *blank* (`panelAfterInit()` in `CoreLogic.h`), and `panelSleepStep()`
+will not allow the backlight until a face has been flushed and 120 ms have
+passed since the init returned - later than the init's own SLPOUT, so at
+least the datasheet's settle. That also means the reveal's one-second guard,
+which lights the glass if no frame ever comes, cannot light a blank panel.
+Normal power-up and RESET take the same path. The serial log marks it:
 `[panel] <ms> init done (touch wake)` (or `(power-up)`),
 `[panel] <ms> first face sent` and `[panel] <ms> backlight may rise`. A wake
 from screen off now ends with the same last line.

@@ -27,7 +27,8 @@ Do not use PlatformIO. The project must remain a conventional Arduino IDE sketch
   the interface upright, 1 is the wall on your left, 2 the wall above the glass,
   3 the wall on your right, 4 the wall below it, 5 the base behind it, and 6 the
   glass itself. Side 6 is never an activity; resting the cube screen-down
-  matches no side and pauses tracking.
+  matches no side and pauses tracking, and a rest there that settles puts the
+  cube to sleep (see *Glass down to sleep*).
 - The enclosure has replaceable 3D-printed inserts labelled 1–5.
 - The board is mounted with its USB-C edge towards side 3. The standard layout
   (setup's skip) assumes that mounting; calibration does not, because it stores
@@ -535,6 +536,12 @@ recorded that they were meant to agree.
   assigns each distinct RGB565 value a slot in a 256-entry palette that is never
   reset, so a smooth fade degrades colour fidelity across the whole device once
   it overflows. Quantise to a small fixed number of steps.
+- The boot page is the one exception that is smooth, because it moves the
+  backlight and not the paint: the page is drawn with the backlight off and
+  rises to the active level over 1.4 s along `bootRevealDuty()`. A set-up cube
+  holds that page for 2.4 s from boot before the clock, so the reveal finishes
+  and the mark stands for a second. A screen turned off mid-reveal fades out
+  from wherever the rise had got to.
 
 ## Timer Glance
 
@@ -877,6 +884,34 @@ cancel* in the middle.
   **Sleep now** with *Touch wake unavailable*, over the standby face if a
   session was just closed.
 
+### Glass down to sleep
+
+Resting the cube on its glass is the one pose in which nobody can be reading
+the screen, and the most natural way to tell a cube it is done with: turn it
+over. Once the rest has settled (the owner's orientation settle) and held for
+3 s more (`GLASS_DOWN_SLEEP_MS`), the cube acts on it through `glassDownStep()`
+in `CoreLogic.h`, under host test:
+
+- **No session open:** the cube sleeps, by the same path and with the same
+  refusals as **Sleep now**. An open menu is closed first. With **Deep sleep
+  when idle** off, the glass goes dark (screen off) instead and the cube stays
+  on the network; if the wake source will not arm - a glass lying on something
+  conductive can hold the touch line low - it stays at screen off rather than
+  sleep, the documented fallback.
+- **A session open:** the cube never sleeps with a session open, so the rest
+  only darkens the glass. The timer is already paused, because side 6 matches
+  no side, and it is held behind the dark glass; lifting the cube wakes it as
+  it wakes any screen off. If the held session closes on its inactivity
+  timeout while the cube still lies on its glass, the same rest goes on to
+  sleep.
+- **Each step is taken once per rest.** A refused sleep is not asked again
+  until the cube has left the glass, and a glass woken by a touch or a remote
+  command is not darkened again under the owner.
+- **Waited out, not refused:** setup, calibration, the sleep hold, a reminder
+  and the idle-guard question. The rest acts once they have gone.
+- The glass is read as the calibrated base's opposite (`restsOnGlass()`), so
+  it follows whichever Z sign calibration measured for side 5.
+
 ## Power Behaviour
 
 - Never sleep while a timer is active. Sleep is the measure that ends the
@@ -884,7 +919,8 @@ cancel* in the middle.
   stopped doing the one thing it was set going to do. The one route from a
   running timer to sleep is the owner's own hold to sleep, which ends the
   session first (see *Hold to sleep*); the cube never sleeps with a timer still
-  open.
+  open. Laying the cube on its glass with a session open darkens the glass and
+  no more (see *Glass down to sleep*).
 - **Dim** while a timer is active, though. After 60 seconds untouched, fall to
   the timer level: 30/255 on Balanced, about 12%, which the owner's bench read
   at a glance across a desk (`HARDWARE_TEST_PLAN.md` 5.8). It is set by
@@ -1240,8 +1276,9 @@ on the site whose subject is the device rather than the data.
   appearance the glass is currently in, and the thresholds they have set. A
   page that drew the shipped defaults would be describing somebody else's cube.
 - It covers every face of the cube: sides 1–4, the break side, and the glass —
-  which is not a side, and says so, because resting the cube screen-down is
-  something an owner will do by accident and must not read as a fault.
+  which is not a side, and says so, and is how the cube is put to sleep. Its
+  card names both outcomes, with a session open and without, and quotes the
+  wait the cube actually keeps.
 - Every gesture names the screens it is offered from. Three of them exist only
   over a running timer, and a page that taught one without that condition would
   send the owner to press a screen that cannot answer.
