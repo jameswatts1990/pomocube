@@ -1,4 +1,4 @@
-# The eight checks in CLAUDE.md's Verification section, in one command.
+# The nine checks in CLAUDE.md's Verification section, in one command.
 #
 # Every check runs even after one fails, so a contributor sees the whole
 # picture in a single pass rather than fixing one failure only to meet the
@@ -43,6 +43,7 @@ Invoke-Check "Host core-logic tests" {
 }
 Invoke-Check "Release metadata" { & $Python tests/release_metadata_test.py }
 Invoke-Check "Circular layout" { & $Python scripts/check_layout.py }
+Invoke-Check "Every screen drawn" { & $Python tests/glass_render_test.py }
 Invoke-Check "Both appearances" { & $Python scripts/check_theme.py }
 Invoke-Check "Web shell" { & $Python scripts/check_web_shell.py }
 Invoke-Check "Spacing and type scale" { & $Python scripts/check_tokens.py }

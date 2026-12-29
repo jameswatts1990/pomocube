@@ -525,7 +525,25 @@ will be checked in both sizes, which usually fails one of them; use the forms
 above. Pill labels follow `pillFont()`, which keeps the 9 pt face where the pill
 cannot hold the 12 pt label with a third of its height clear each side. The
 script applies the same rule and prints each label it kept, so a pill that stops
-growing shows up in CI output rather than only on the glass.
+growing shows up in CI output rather than only on the glass. The menu's value
+row works the same way through `wrapsWhole()`, and the script lists each value
+it keeps at 9 pt.
+
+The script reads one call at a time, so it cannot see two lines that each fit
+but meet, or a value built at runtime. `python tests/glass_render_test.py`
+covers that. It copies the sketch's controller files and the stand-ins in
+`tests/glass_render/stub/` (the board, the network, the history store and a
+pixel-exact Arduino_GFX that records which line drew each pixel) into a scratch
+folder, compiles the unchanged `AppController.cpp` with the host compiler, puts
+the controller into every state - each away window from 30 s to 30 min, each
+calibration side, each menu entry, the widest addresses - and draws each in both
+text sizes. A frame fails on a `[ui]` warning from `warnIfClipped()`, ink past
+the glass, two lines with no clear pixel between them, text touching a pill it
+does not label, or a run ending in *..* on a screen that does not show an
+activity name. `--images <folder>` writes every frame as a PPM for a look.
+A new screen or state belongs in its scenario list, `GlassRenderTest::scenarios()`
+in `tests/glass_render/glass_render_test.cpp`; a new member the controller reads
+from the board or the network needs a matching field in the stand-in.
 
 Touch targets come from the same geometry: `drawPill()` records the rectangle it
 drew and `handleTouch()` tests against those rectangles, so a tap can only
@@ -720,6 +738,9 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
 - `python scripts/check_layout.py` measures every string the round display draws
   against the real generated font metrics and the chord available at its row,
   holds the ring and digit gaps, and does both in each text size.
+- `python tests/glass_render_test.py` draws every screen through the real
+  `AppController.cpp` on the host, in both text sizes, and fails on clipping,
+  touching lines or a cut value. It needs `g++` or `clang++` (or `CXX`).
 - `python scripts/check_theme.py` requires both appearances to be complete -
   every CSS token valued on both grounds or explicitly exempt - measures every
   text role on every ground in both appearances (4.5:1 body, 3:1 large), rejects any rule that hardcodes its text

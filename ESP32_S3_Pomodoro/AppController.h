@@ -14,6 +14,10 @@ class AppController {
   const char* stateName() const;
 
  private:
+  // tests/glass_render draws every screen on the host, in both text sizes, and
+  // sets the state each one needs directly rather than driving the sensors.
+  friend struct GlassRenderTest;
+
   struct RuntimeSession {
     bool valid = false;
     bool established = false;
@@ -708,6 +712,7 @@ class AppController {
   // safeRadius is passed on to both rows, so the second line is measured where
   // it actually lands rather than against the glass - which matters on the one
   // screen that wraps, since the menu ring leaves it a much smaller circle.
+  bool wrapsWhole(const String& text, Text role, int16_t budget) const;
   void centredWrapped(const String& text, int16_t y, Text role,
                       uint16_t colour, int16_t budget, int16_t lineHeight = 18,
                       int16_t safeRadius = T_SAFE_R_PLAIN);

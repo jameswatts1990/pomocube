@@ -770,6 +770,19 @@ constexpr const char* sideDescription(uint8_t side) {
        : "an unnumbered face";
 }
 
+// The same positions without "the wall", for the calibration face under larger
+// text. At 12 pt the full wording needs up to 279 px and the row at 100 leaves
+// 220; these need at most 178. "the glass itself" already fits and is kept.
+constexpr const char* sideDescriptionShort(uint8_t side) {
+  return side == 1 ? "on your left"
+       : side == 2 ? "above the glass"
+       : side == 3 ? "on your right"
+       : side == 4 ? "below the glass"
+       : side == POMO_BREAK_SIDE ? "behind the glass"
+       : side == POMO_GLASS_SIDE ? "the glass itself"
+       : "unnumbered face";
+}
+
 // True when a measured axis agrees with the factory map for that side, which
 // lets calibration tell the owner whether the face on the desk is the one the
 // numbering expects. Side 5 accepts either glass normal direction so that a
@@ -2316,29 +2329,22 @@ inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
 // The hand-over prompt names the window it is reporting. That window is the
 // configurable resumeWindowSeconds (30 s to 30 min), and the screen used to
 // assert "five minutes" regardless - so every cube whose owner had changed it
-// read out a number that was not the one being applied. Whole minutes are
-// spelled, because a sentence on the glass reads better than a numeral, and
-// anything with a remainder falls back to the numeral rather than inventing
-// copy for "four and a half minutes".
-inline void awayWindowText(uint16_t seconds, char* out, size_t size) {
+// read out a number that was not the one being applied.
+//
+// Abbreviated, and a numeral rather than a spelled word. The line sits inside
+// the progress ring, and the sentence it used to make - "Away over seven
+// minutes" - needed 201 px at 9 pt where the ring leaves 190, and every one of
+// its 70 wordings ran off both sides of the glass at 12 pt (1.1.0). "Away over
+// 29 min" is the standard line and "Away 29 min" the larger one; both clear the
+// ring by more than the 12 px check_layout.py asks. A value with a remainder
+// rounds down to whole minutes rather than inventing "four and a half".
+inline void awayWindowShortText(uint16_t seconds, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
   if (seconds < 60) {
-    snprintf(out, size, "%u seconds", static_cast<unsigned>(seconds));
+    snprintf(out, size, "%u sec", static_cast<unsigned>(seconds));
     return;
   }
-  const unsigned minutes = seconds / 60U;
-  if (seconds % 60U != 0) {
-    snprintf(out, size, "%u minute%s", minutes, minutes == 1 ? "" : "s");
-    return;
-  }
-  static const char* const SPELLED[] = {"",     "one",  "two",  "three",
-                                        "four", "five", "six",  "seven",
-                                        "eight", "nine", "ten"};
-  if (minutes <= 10) {
-    snprintf(out, size, "%s minute%s", SPELLED[minutes], minutes == 1 ? "" : "s");
-  } else {
-    snprintf(out, size, "%u minutes", minutes);
-  }
+  snprintf(out, size, "%u min", static_cast<unsigned>(seconds / 60U));
 }
 
 // Recovery when the home network goes away. The setup access point used to come

@@ -1,7 +1,9 @@
-# Pomocube hardware test plan (firmware 1.0.1)
+# Pomocube hardware test plan (firmware 1.1.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.0.1. 1.0.1 adds one step, 3.7b, for the finished
+through after flashing 1.1.0. 1.1.0 adds 2.7b, glass down to sleep; the deep
+sleep wakes in 4.1a; 4.3c2, the larger-text rows that moved; 4.5b, the boot
+reveal; 4.5c, the ground dip; and 4.5d, the slide and the menu deal. 1.0.1 added 3.7b, for the finished
 screens' set-down rule; the rest is as 1.0.0 left it. It began as everything the second user-journey
 review (batches A to J, firmware 0.13.0) left for a board and the old README's
 "Hardware-dependent checks still required", with the duplicates merged, and
@@ -1020,6 +1022,26 @@ above the clock are gone; nothing is cut at the rim. In the menu, one tap on
 second tap acts.
 
 *If not.* Note the screen, the size, and what was clipped, crowded or missing.
+
+### 4.3c2 Larger text on the rows that moved in 1.1.0
+
+*Do.* With **Larger text** on: set the resume window to 7 minutes, start a
+timer, pause it, lift the cube for longer than that and set it back on the
+same side. Run **Calibrate sides** and stop on each side in turn. Open the menu
+on **WiFi status** while joined, with the cube's address showing, and on
+**Battery** while it is not charging. Look at standby while the battery is low
+and after a session was closed by the battery, and at **Ready to start?**,
+**End this session?** and the hold-to-sleep screen. Then turn **Larger text**
+off and look at **End this session?** once more.
+
+*Expect.* The away line reads *Away 7 min* (*Away over 7 min* at the standard
+size) and sits inside the ring. Calibration names each side briefly - *on your
+left*, *above the glass* - and nothing runs off the glass. The address and the
+battery estimate are whole, in the smaller face where they would not fit the
+larger one. No two lines touch anywhere, and *will be saved* sits clear of the
+question at the standard size.
+
+*If not.* Note the screen, the size, and the line that was cut or crowded.
 
 ### 4.3d Touch targets under larger text
 
