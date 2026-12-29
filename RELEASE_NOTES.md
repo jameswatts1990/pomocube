@@ -1,5 +1,19 @@
 # Release notes
 
+## Unreleased
+
+### On the glass
+
+- **Waking from deep sleep no longer lights a black screen first.** A tap on
+  a sleeping cube restarts it, and the glass used to come up straight after
+  the panel was reset, over plain black, for as long as the rest of the start
+  took. It now stays dark until the boot page has been drawn, then fades it
+  up out of the dark. This follows a report of the blacks showing red for a
+  few seconds on waking a dark cube; it has not yet been run on a board, and
+  `docs/HARDWARE_TEST_PLAN.md` 4.1a is the check. The serial log now times
+  each wake (`[panel] ... init done`, `first face sent`, `backlight may
+  rise`) so a tint that survives can be traced to the wake that showed it.
+
 ## 1.0.1
 
 A polish release: the menu ring merged after 1.0.0, a fix for the finished

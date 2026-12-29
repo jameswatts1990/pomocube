@@ -119,6 +119,10 @@ class BoardHardware {
   void writeBacklight(uint16_t duty);
   bool panelWanted_ = true;
   PanelSleep panelSleep_;
+  // For the serial log only: the wake timings in updatePanel() and
+  // flushDisplay(). Nothing reads them to decide anything.
+  bool faceSent_ = false;
+  bool backlightAllowed_ = false;
   bool repaintRequested_ = false;
   // Sends SLPIN or SLPOUT once the panel's own timing allows it, and answers
   // whether the backlight may be lit. See setPanelAwake().
