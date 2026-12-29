@@ -1308,6 +1308,16 @@ line, and so do the captions. Cards sit four across from 1100 px, two between
 720 and 1100 px, and on a phone each card is a row, with the figure beside the
 words, because two across left a caption 130 px wide.
 
+**A session is drawn as a strip.** The screens section draws each screen on
+its own, which answers *what is this screen* and never *how did I get here*.
+The strip above it (`sessionStrip()`) is the same frames, smaller, in the
+order a session meets them, each captioned with the single action that leads
+on. It is a numbered list, so it reads in order without sight. A phone
+scrolls it sideways a frame at a time rather than stacking eight figures;
+from 720 px it wraps four across. Setup's practice lights the stage reached
+(lime ring, the number on a lime disc) and ticks the ones behind it: lime as a
+fill and an outline, never as text on paper (§3).
+
 ### 21a. The focus guides draw other people's screens
 
 `/focus` teaches set-up on a browser and an iPhone, which the firmware owns no

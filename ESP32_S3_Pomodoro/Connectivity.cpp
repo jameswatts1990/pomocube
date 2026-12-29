@@ -1835,6 +1835,8 @@ static const char STYLESHEET[] =
          "@media(min-width:960px){.faq-groups{display:block;columns:2;column-gap:var(--space-3)}.faq-groups>.faq-group{break-inside:avoid;margin:0 0 var(--space-3)}}"
          ".help-tabs i svg{width:1em;height:1em}"
          ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}"
+         // The dashboard before its first record: the session strip, carded.
+         ".first-run{border-left:6px solid var(--lime)}.first-run h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.first-run>p{margin:0}"
          ".secondary{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The focus guides: steps beside their figure, the figure dropping
          // under the steps on a phone. A phone figure is held to phone width
@@ -2048,6 +2050,22 @@ static const char STYLESHEET[] =
          ".screen svg{width:100%;max-width:158px;height:auto;margin:0 auto var(--space-3);display:block;border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}"
          ".screen b{display:block;align-self:start;color:var(--ink);font-size:var(--text-base);font-weight:800;letter-spacing:-.025em;text-transform:none}"
          ".screen p{align-self:start;margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.4;text-align:left}"
+         // A session, start to finish: sessionStrip()'s screens in order. A
+         // numbered list, so a screen reader hears the order the eye follows.
+         // On a phone it scrolls sideways one screen at a time rather than
+         // stacking eight figures down the page; from 720 px it wraps into
+         // rows of four. In setup's practice the stage reached is lit and the
+         // ones behind it are ticked off.
+         ".strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,44%);gap:var(--space-3);margin:var(--space-4) 0 0;padding:0 0 var(--space-2);list-style:none;overflow-x:auto;scroll-snap-type:x mandatory}"
+         ".strip li{scroll-snap-align:start;margin:0;padding:var(--space-3);border:1px solid var(--card-line);border-radius:18px;background:var(--surface);transition:border-color .2s,opacity .2s}"
+         ".strip svg{display:block;width:88px;height:88px;margin:0 auto var(--space-3);border-radius:50%;box-shadow:0 0 0 1px var(--line);font-family:inherit}"
+         ".strip li>b{display:flex;align-items:center;gap:var(--space-2);color:var(--ink);font-size:var(--text-sm);font-weight:800}"
+         ".strip i{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--inset);color:var(--muted);font-size:var(--text-xs);font-style:normal}"
+         ".strip p{margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.4}"
+         ".strip .now{border-color:var(--ink);box-shadow:0 0 0 2px var(--lime)}.strip .now i{background:var(--lime);color:#141916}"
+         ".strip .done i{background:var(--ink);color:var(--paper)}.strip .done{opacity:.7}"
+         "@media(min-width:720px){.strip{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}}"
+         "@media(prefers-reduced-motion:reduce){.strip li{transition:none}}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
          ".kinds-intro{margin:0}.screen-grid.kinds{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);max-width:480px;margin:var(--space-3) 0 var(--space-5)}.kinds .screen{padding:var(--space-3) var(--space-3) var(--space-4)}"
@@ -2289,6 +2307,21 @@ void Connectivity::sendSplitPage(int code, const String& title,
   server_.sendContent(head);
   server_.sendContent(headBody);
   server_.sendContent(tailBody);
+  server_.sendContent(foot);
+}
+
+void Connectivity::sendSplitPage(int code, const String& title,
+                                 const String& first, const String& second,
+                                 const String& third) {
+  const String head = pageHead(title);
+  const String foot = pageFoot();
+  server_.setContentLength(head.length() + first.length() + second.length() +
+                           third.length() + foot.length());
+  server_.send(code, "text/html", "");
+  server_.sendContent(head);
+  server_.sendContent(first);
+  server_.sendContent(second);
+  server_.sendContent(third);
   server_.sendContent(foot);
 }
 
@@ -2561,6 +2594,18 @@ void Connectivity::handleDashboard() {
   // warning printed under them is read after the reader has decided they are
   // done. Below the intro, though - the banner is not the page's subject.
   body += storageBanner();
+  // Before the first record, the page has nothing of the owner's to show, and
+  // the tiles below read as zeros on a cube that has not been used. So it
+  // shows how one is used instead, and goes for good with the first timer
+  // saved: the same lifetime as the focus link's card, keyed on the history
+  // itself so there is nothing extra to store.
+  if (history_->isEmpty() && !live_.sessionActive) {
+    body += "<section class='first-run'><h2>Your first session</h2><p class='muted'>"
+            "Rest a numbered side on the desk. These are the screens you will "
+            "meet, in order. <a href='/help'>Help</a> has every gesture.</p>";
+    body += sessionStrip(-1);
+    body += "</section>";
+  }
   uint32_t targetMinutes = 0;
   for (const ActivityConfig& activity : config_->data().activities) {
     if (activity.enabled) targetMinutes += activity.dailyTargetMinutes;
@@ -7182,6 +7227,223 @@ String Connectivity::setupTimerKinds() const {
   return out;
 }
 
+String Connectivity::sessionStrip(int8_t current) const {
+  // The help page drew every screen and no way between them, and the one idea
+  // the rest hangs on - a session holds the timers, and the face on the desk
+  // decides which one runs - was a sentence inside a folded question. This is
+  // that sentence drawn: the screens in the order a session meets them, each
+  // with what the owner does to reach the next.
+  //
+  // The frames are helpScreens()'s, at the same rows and rectangles, in side
+  // 1's name and colour and the appearance the glass is in - smaller, because
+  // the strip is read for its order rather than for any one screen's detail.
+  // Everything is built with +=: CLAUDE.md, on operator+.
+  const DeviceConfig& c = config_->data();
+  const String calm = colourHex(theme().groundCalm);
+  const String calmText = colourHex(theme().text);
+  const String calmMuted = colourHex(theme().muted);
+  const String calmHair = colourHex(theme().hairline);
+  const String ink = colourHex(T_INK);
+  const String paper = colourHex(T_PAPER);
+  const String onInk = colourHex(T_TEXT_ON_INK);
+  const String mutedInk = colourHex(T_MUTED_ON_INK);
+  const String mint = colourHex(T_MINT);
+  const String trackInk = colourHex(T_TRACK_INK);
+  const bool calmIsInk = theme().groundCalm == T_INK;
+  const String trackCalm = colourHex(calmIsInk ? T_TRACK_INK : T_TRACK);
+  const String primFill = calmIsInk ? paper : ink;
+  const String primInk = calmIsInk ? ink : paper;
+  const String hairFill = calmIsInk ? calm : colourHex(theme().surface);
+  const String hairInk = calmIsInk ? paper : ink;
+  const String hairLine = calmIsInk ? mutedInk : calmHair;
+  const String accent = sideAccent(1);
+  const String name = htmlEscape(String(c.activities[0].name));
+  const String other = c.activities[1].name[0]
+                           ? htmlEscape(String(c.activities[1].name))
+                           : String("Side 2");
+  const bool pomodoro = c.activities[0].pomodoro;
+  const String settle = String(c.provisionalSeconds) + " s";
+  const String resume = String(c.resumeWindowSeconds / 60) + " min";
+
+  String calmDisc = "<circle cx='120' cy='120' r='120' fill='";
+  calmDisc += calm;
+  calmDisc += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
+  calmDisc += calmHair;
+  calmDisc += "' stroke-width='1.5'/>";
+  String inkDisc = "<circle cx='120' cy='120' r='120' fill='";
+  inkDisc += ink;
+  inkDisc += "'/>";
+
+  // The running timer's ring as the kind of side 1 draws it: filling for a
+  // Pomodoro, a short pip orbiting for a timer with no target.
+  auto runRing = [&](float progress) {
+    if (pomodoro) return sRing(progress, accent, trackInk);
+    String pip = "<circle cx='120' cy='120' r='111' fill='none' stroke='";
+    pip += trackInk;
+    pip += "' stroke-width='10'/><circle cx='120' cy='120' r='111' fill='none' stroke='";
+    pip += accent;
+    pip += "' stroke-width='10' stroke-dasharray='40 657' transform='rotate(10 120 120)'/>";
+    return pip;
+  };
+  const char* figure = pomodoro ? "18:42" : "42:17";
+
+  struct Frame {
+    String art;
+    const char* title;
+    String text;
+  };
+  Frame frames[SESSION_STRIP_STAGES];
+
+  // 0. Standby, renderClock()'s rows.
+  frames[0].art = calmDisc;
+  frames[0].art += "<circle cx='120' cy='26' r='4' fill='";
+  frames[0].art += calmText;
+  frames[0].art += "'/>";
+  frames[0].art += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
+  frames[0].art += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+  frames[0].title = "Start";
+  frames[0].text = c.turnStartsSession
+                       ? "Turn a numbered side down, or press <b>Start session</b>."
+                       : "Press <b>Start session</b>, then turn a side down.";
+
+  // 1. renderProvisional(): the ring filling towards the threshold.
+  frames[1].art = inkDisc;
+  frames[1].art += sRing(0.35f, accent, trackInk);
+  frames[1].art += sEyebrow(name, 62, accent);
+  frames[1].art += sText("Starting", 92, S_TITLE, 25, onInk, "800", "-1");
+  frames[1].art += sText("in 2", 138, S_BODY, 17, mutedInk);
+  frames[1].title = "Hold still";
+  frames[1].text = "It starts after ";
+  frames[1].text += settle;
+  frames[1].text += " on the desk. Lift it sooner and nothing is kept.";
+
+  // 2. renderTimer().
+  frames[2].art = inkDisc;
+  frames[2].art += runRing(0.62f);
+  frames[2].art += sEyebrow(name, 58, accent);
+  frames[2].art += sText(figure, 88, S_HERO, 34, onInk, "800", "-1.5");
+  frames[2].art += sEyebrow(pomodoro ? "Pomodoro" : "Open timer", 136, mutedInk);
+  frames[2].art += sMeta("Tap to pause", 156, mutedInk);
+  frames[2].title = "It counts";
+  frames[2].text = "Every second from the moment it settled. Tap to pause.";
+
+  // 3. The movement pause: the frozen face, Paused at 134, Keep and End.
+  frames[3].art = inkDisc;
+  frames[3].art += runRing(0.62f);
+  frames[3].art += sEyebrow(name, 58, accent);
+  frames[3].art += sText(figure, 88, S_HERO, 34, onInk, "800", "-1.5");
+  frames[3].art += sEyebrow("Paused", 134, colourHex(T_CORAL));
+  frames[3].art += sPill(56, 152, 64, 32, "Keep", paper, ink, "");
+  frames[3].art += sPill(128, 152, 56, 32, "End", colourHex(T_DANGER_FILL),
+                         colourHex(T_DANGER_INK), "");
+  frames[3].title = "Lift to pause";
+  frames[3].text = "Set it back on the same side within ";
+  frames[3].text += resume;
+  frames[3].text += " and it carries on.";
+
+  // 4. The hand-over, as helpScreens() draws it.
+  const bool asks = c.switchWaitSeconds == SWITCH_WAIT_NEVER;
+  const String wait =
+      String(offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds) / 1000UL);
+  frames[4].art = inkDisc;
+  frames[4].art += runRing(0.34f);
+  frames[4].art += sEyebrow(name, 58, accent);
+  frames[4].art += sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5");
+  if (asks) {
+    String ask = "Start ";
+    ask += other;
+    ask += "?";
+    frames[4].art += sMeta(ask, 134, onInk);
+    frames[4].art += sPill(56, 152, 64, 32, "Start", paper, ink, "");
+    frames[4].art += sPill(128, 152, 56, 32, "End", colourHex(T_DANGER_FILL),
+                           colourHex(T_DANGER_INK), "");
+  } else {
+    String count = other;
+    count += " in ";
+    count += wait;
+    frames[4].art += sMeta(count, 134, onInk);
+    frames[4].art += sPill(52, 152, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK));
+    frames[4].art += sPill(124, 152, 64, 32, "Start", paper, ink, "");
+  }
+  frames[4].title = "Turn to switch";
+  if (asks) {
+    frames[4].text = "Another side asks before it takes over. The first timer is saved.";
+  } else {
+    frames[4].text = "Another side takes over after ";
+    frames[4].text += wait;
+    frames[4].text += " s. The first timer is saved.";
+  }
+
+  // 5. The finish: Pomodoro complete for a countdown side, Saved for a timer.
+  if (pomodoro) {
+    frames[5].art = inkDisc;
+    frames[5].art += sRing(1.0f, accent, trackInk);
+    frames[5].art += sEyebrow("Pomodoro", 50, accent);
+    frames[5].art += sText("Complete", 68, S_TITLE, 25, onInk, "800", "-1");
+    frames[5].art += sPill(61, 106, 118, 32, "Start break", paper, ink, "");
+    frames[5].art += sPill(38, 144, 44, 30, "+5", ink, paper, mutedInk);
+    frames[5].title = "It finishes";
+    frames[5].text = "Saved the moment it ends. It waits, pulsing, until you answer.";
+  } else {
+    frames[5].art = calmDisc;
+    frames[5].art += sRing(1.0f, mint, trackCalm);
+    frames[5].art += sEyebrow("Saved", 52, calmMuted);
+    frames[5].art += sText(name, 70, S_BODY, 17, calmText);
+    frames[5].art += sText("42:17", 104, S_HERO, 34, calmText, "800", "-1.5");
+    frames[5].art += sMeta("Turn to another side", 150, calmMuted);
+    frames[5].title = "End a timer";
+    frames[5].text = "Tap to pause, then <b>End</b>. The timer is saved; the session stays open.";
+  }
+
+  // 6. The break selector.
+  frames[6].art = calmDisc;
+  frames[6].art += sRing(0.0f, mint, trackCalm);
+  frames[6].art += sEyebrow("Minutes", 54, calmMuted);
+  {
+    static const int PX[4] = {38, 124, 38, 124};
+    static const int PY[4] = {70, 70, 114, 114};
+    for (uint8_t i = 0; i < 4; ++i) {
+      frames[6].art += sPill(PX[i], PY[i], 78, 38, String(c.breakPresets[i]),
+                             mint, ink, "");
+    }
+  }
+  frames[6].art += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
+  frames[6].title = "Rest on the base";
+  frames[6].text = "Side 5 is a break. Breaks never count as work.";
+
+  // 7. renderEndConfirmation().
+  frames[7].art = calmDisc;
+  frames[7].art += sEyebrow("Focus session", 52, calmMuted);
+  frames[7].art += sText("End this", 76, S_TITLE, 25, calmText, "800", "-1");
+  frames[7].art += sText("session?", 108, S_TITLE, 25, calmText, "800", "-1");
+  frames[7].art += sMeta("1:12:40 will be saved", 132, calmMuted);
+  frames[7].art += sPill(36, 152, 80, 36, "Cancel", hairFill, hairInk, hairLine);
+  frames[7].art += sPill(124, 152, 80, 36, "End", colourHex(T_DANGER_FILL),
+                         colourHex(T_DANGER_INK), "");
+  frames[7].title = "Push up to end";
+  frames[7].text = "Swipe up from the bottom edge. It asks first.";
+
+  String out = "<ol class='strip' aria-label='A session, start to finish'>";
+  for (uint8_t i = 0; i < SESSION_STRIP_STAGES; ++i) {
+    out += "<li data-stage='";
+    out += String(i);
+    out += "'";
+    if (current >= 0 && i < current) out += " class='done'";
+    if (current >= 0 && i == current) out += " class='now' aria-current='step'";
+    out += "><svg viewBox='0 0 240 240' aria-hidden='true'>";
+    out += frames[i].art;
+    out += "</svg><b><i>";
+    out += String(i + 1);
+    out += "</i>";
+    out += frames[i].title;
+    out += "</b><p>";
+    out += frames[i].text;
+    out += "</p></li>";
+  }
+  out += "</ol>";
+  return out;
+}
+
 String Connectivity::setupWelcome() const {
   const DeviceConfig& c = config_->data();
   // helpCube()'s walls, in the same pose and numbering, so the first figure
@@ -7375,15 +7637,27 @@ void Connectivity::handleHelp() {
   const String settle = String(c.provisionalSeconds) + "s";
   const String resume = String(c.resumeWindowSeconds / 60) + " min";
 
+  // The opening, sent as a piece of its own: the strip is the first thing an
+  // owner new to the cube needs and the largest new figure on the page, and
+  // giving it its own String keeps the contiguous allocation each piece needs
+  // where it was rather than growing the body by the strip's size.
+  String opening;
+  opening.reserve(10240);
+  opening = "<main><div class='page-intro'>"
+            "<h1>The cube, end to end.</h1><p class='lede'>Its sides, its gestures "
+            "and every screen it shows.</p></div>"
+            "<h2 id='session'>A session, start to finish</h2><p class='muted'>A session runs "
+            "from Start to End. Inside it, whichever numbered side is on the desk "
+            "runs its own timer, and each timer is saved as it finishes. Only "
+            "the time a timer was counting goes into your totals.</p>";
+  opening += sessionStrip(-1);
+
   String body;
   // Measured against the finished page rather than guessed. The figures are
   // most of it, and String growth on a device with a few hundred kilobytes of
   // heap is not free - the same reason page() reserves for the stylesheet.
   body.reserve(27648);
-  body = "<main><div class='page-intro'>"
-         "<h1>The cube, end to end.</h1><p class='lede'>Its sides, its gestures "
-         "and every screen it shows.</p></div>";
-  body += helpSprite();
+  body = helpSprite();
   body += helpCube();
 
   // ----------------------------------------------------------------- gestures
@@ -7534,8 +7808,11 @@ void Connectivity::handleHelp() {
   // ------------------------------------------------------------ timing
   tail += "<section class='faq-group'><h3>Sessions and timers</h3>";
   faq("", "How do sessions and timers fit together?");
-  tail += "Start a session once. Pomodoros, timers and breaks all sit inside it "
-          "until you end it.";
+  tail += "A session is the stretch between <b>Start</b> and <b>End</b>; "
+          "<a href='#session'>the strip at the top</a> draws one. Each side you rest "
+          "the cube on runs its own timer inside it - a Pomodoro, an open timer "
+          "or a break - and each is saved to history as it finishes. Ending the "
+          "session saves the timer still running and adds the session up.";
   faqEnd();
   faq("", "What counts towards my totals?");
   tail += "Only tracked time. Moving the cube, pauses and time spent at a prompt "
@@ -7976,7 +8253,7 @@ void Connectivity::handleHelp() {
   tail += "). Every exact value is under <b>Advanced</b>; changing one makes the "
           "choice read Custom.</p>";
   tail += "</main>";
-  sendSplitPage(200, "Help", body, tail);
+  sendSplitPage(200, "Help", opening, body, tail);
 }
 
 // Three registers, and the middle one is the point of the feature: history is

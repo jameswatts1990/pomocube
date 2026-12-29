@@ -27,7 +27,7 @@ it to the owner as one sequence.
 | `/help`, gestures and screens | Each gesture and each screen, drawn on its own | No flow: twelve screens with no arrows between them |
 | `/help`, "Worth knowing" | "Start a session once. Pomodoros, timers and breaks all sit inside it until you end it." | The central idea is one line of prose inside a folded FAQ |
 | Glass, running timer | "Tap to pause / hold for menu", taking turns with the two swipe hints | The hints reset on every boot (`learnedGlance_`, `learnedEndSwipe_` are not saved), so after every wake a long-time owner sees them again |
-| Glass, provisional | "Starting / in 3", then the eyebrow "Starting" until 10 s | Two thresholds in a row, and nothing says that lifting the cube now cancels it |
+| Glass, provisional | "Starting / in 3" | Nothing says that lifting the cube now cancels it |
 | Glass, first standby | Clock, "No focus this week", Start session | Turn to start is on by default, but the only thing offered is a button. Day one opens on a line that reads as failure |
 | Glass, end of session | Back to standby straight away | The session, the thing that adds everything up, is never shown as a total |
 | Dashboard, no history | Empty tiles | No first-run state |
@@ -265,3 +265,40 @@ How the summary hand-over feels after a swipe-up. Whether the setup preview
 stays responsive while the soft-AP serves the page. Whether moving the cube
 through the rehearsal on a desk with the phone in the other hand is actually
 comfortable. None of this can be claimed from a host test.
+
+## Progress and review
+
+Each milestone is reviewed once it lands, and anything it changes in an
+earlier milestone or in this plan is recorded here.
+
+### M1: the session strip (done)
+
+- `sessionStrip(current)` in `Connectivity.cpp` draws eight frames from
+  `helpScreens()`'s rows and rectangles, in side 1's name and colour. The
+  captions use the owner's settings: the settle time, the resume window, the
+  switch wait (or "asks" when switching is set to never), turn to start, and
+  whether side 1 counts down (Pomodoro complete) or up (Saved).
+- `/help` opens with it, sent as a third piece through a new three-part
+  `sendSplitPage()`, so the existing body and tail allocations do not grow.
+  The FAQ answer "How do sessions and timers fit together?" now points to it.
+- The dashboard shows a *Your first session* card while
+  `history_->isEmpty()` and no session is open. This uses the history itself,
+  so there is no new flag to store.
+- The box card's back gets one line, "**Start**, rest sides in turn, **swipe
+  up** to end." It fits A6 with no space to spare (measured in Chromium), so
+  anything added later has to replace something.
+
+Review:
+- **Changed from the plan:** the strip does not step through by itself. A
+  list read at your own pace teaches order better than an animation, and it
+  needs no reduced-motion fallback. Setup's practice highlights the current
+  stage instead (`current`).
+- **Correction to the investigation:** there are not two provisional
+  thresholds. A timer is established when the settle threshold passes (3 s by
+  default), and that is the only time a lift discards it. The table above is
+  corrected. M2's "Lift to cancel" hint is still right.
+- **Effect on M3:** the session summary will add a ninth frame after "Push up
+  to end". `SESSION_STRIP_STAGES` is the one place to change.
+- **Effect on M5:** the practice reuses `sessionStrip(stage)`, so its stages
+  are the strip's. Stage 5 (the finish) cannot happen live, and the plan
+  already covers it with a preview button.

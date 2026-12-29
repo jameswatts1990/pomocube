@@ -455,6 +455,12 @@ wrong activity.
   same face; turn to another activity, or tap to go again on the same one. A
   tap-paused timer stays on screen and never sleeps. Provisional timers ignore
   the tap, because they are still settling.
+- **A session, start to finish.** A session runs from **Start** to **End**.
+  Inside it, whichever numbered side is on the desk runs its own timer, and
+  each timer is saved to history as it finishes; ending the session saves
+  the one still running. **Help** opens with the whole sequence drawn as a
+  strip of the screens you will meet, and the dashboard shows the same strip
+  until your first timer is saved.
 - Everything below is drawn, with your own sides on it, under **Help** in the web
   app. Read it there if you would rather see the gestures than read about them.
 - Swipe down from the top of the glass while a timer runs to see the clock

@@ -1221,7 +1221,10 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
 
 Provide pages for:
 
-- Dashboard
+- Dashboard. Until the history holds its first record, and while no session
+  is open, it carries a *Your first session* card with the session strip from
+  Help: the tiles have nothing of the owner's to show yet, and zeros on a cube
+  nobody has used read as a fault.
 - History
 - Sides — side 1–4 activity configuration, side 5 break configuration, and
   orientation calibration, laid out as a grid of the cube's own faces rather
@@ -1282,10 +1285,17 @@ on the site whose subject is the device rather than the data.
 - Every gesture names the screens it is offered from. Three of them exist only
   over a running timer, and a page that taught one without that condition would
   send the owner to press a screen that cannot answer.
-- What is neither a gesture nor a screen is stated once and briefly: that a
-  session holds many timers, that only tracked time counts, that a Pomodoro
-  counts down where an open-ended timer counts up, and that nothing dims or
-  sleeps while a timer runs.
+- It opens with **a session, start to finish**: the screens a session meets,
+  in order - standby, the settle, the running timer, the lift, the switch,
+  the finish, the break side and the end - each with the one thing the owner
+  does to reach the next. A session holding its timers is the idea every
+  other part of the page hangs on, and twelve screens with no way between
+  them left the owner to assemble it alone. The strip is one figure,
+  `sessionStrip()`, also shown on the dashboard until the first record and,
+  in a line, on the card in the box.
+- What is neither a gesture nor a screen is stated once and briefly: that
+  only tracked time counts, that a Pomodoro counts down where an open-ended
+  timer counts up, and that nothing dims or sleeps while a timer runs.
 - A new gesture, screen, side, or reminder is not complete until this page draws
   it.
 

@@ -20,6 +20,9 @@
 // The verbs and the verdict that judges them live in CoreLogic.h, host-tested.
 using RemoteCommand = RemoteVerb;
 
+// The screens sessionStrip() draws, Start to End.
+constexpr uint8_t SESSION_STRIP_STAGES = 8;
+
 struct LiveTimer {
   bool sessionActive = false;
   bool timing = false;     // a timer is counting at this moment
@@ -485,6 +488,11 @@ class Connectivity {
   // The two kinds of side, drawn the way helpScreens() draws a running timer,
   // for the setup step where each side is told which it is.
   String setupTimerKinds() const;
+  // A session from Start to End as the strip of screens it passes through, with
+  // what moves the cube from one to the next. Drawn once and used on /help, on
+  // the dashboard before the first record, and as the map of setup's practice
+  // session, where current lights the stage reached (-1 lights none).
+  String sessionStrip(int8_t current) const;
   // Setup's opening figure: the cube with its four sides lighting in turn,
   // each naming the owner's activity on the glass.
   String setupWelcome() const;
@@ -556,6 +564,9 @@ class Connectivity {
   // renders at all.
   void sendSplitPage(int code, const String& title, const String& headBody,
                      const String& tailBody);
+  // The same in three pieces, for a page whose opening is a figure of its own.
+  void sendSplitPage(int code, const String& title, const String& first,
+                     const String& second, const String& third);
   // A page whose second half is fixed and lives in flash: it streams from
   // there and never touches the heap. /focus is one.
   void sendFlashTailPage(int code, const String& title, const String& body,
