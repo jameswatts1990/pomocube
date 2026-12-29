@@ -141,7 +141,7 @@ SAMPLES = {
     # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
     "sleepHoldDigits": "3",
     # The menu's action hint, at its widest wording.
-    "menuHint": "Tap twice: restart",
+    "menuHint": "Tap twice to sleep",
     "status": "100%  Setup AP",
     "elapsed": "00:00",
     # The face view shows time PUT IN rather than time left, so unlike the

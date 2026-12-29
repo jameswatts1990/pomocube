@@ -1018,7 +1018,7 @@ the hand-over count sits clear of the digits. Under larger text every note and
 button label is visibly larger except **Resume** on a paused timer and
 **Keep +Nm** on the finished face; *hold for menu* and the standby figure
 above the clock are gone; nothing is cut at the rim. In the menu, one tap on
-**End session** or **Restart** replaces the value with *Tap again ...*, and a
+**Sleep now**, **End session** or **Restart** replaces the value with *Tap again ...*, and a
 second tap acts.
 
 *If not.* Note the screen, the size, and what was clipped, crowded or missing.
@@ -1590,8 +1590,8 @@ open enough to reach the cell's plug, and say so. On Settings, check that
 session: **Sleep now** refuses with "End session first" while one is open.
 
 *Do, cycles 1 to 15: Sleep now, on USB, with the serial console open.*
-Long-press the glass, select **Sleep now**, press the middle. The glass goes
-dark. Wait the time the cycle calls for, then touch the glass at the place it
+Long-press the glass, select **Sleep now**, press the middle twice (the first
+press arms it: *Tap again to sleep*). The glass goes dark. Wait the time the cycle calls for, then touch the glass at the place it
 calls for.
 
 | Cycles | Wait before touching | Where to touch |

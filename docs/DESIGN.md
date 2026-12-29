@@ -1070,8 +1070,8 @@ carry. The value takes the 12 pt face and wraps to a second line at 142, 158 px
 wide, which is what the ring leaves there; the hint row at 158 is given up,
 because no hint fits it at 12 pt. The one hint that cannot go unsaid is the
 armed state of a double-tap entry - the first tap otherwise changes nothing
-visible - so under larger text *Tap again to end*, *Tap again: restart* and
-*Tap again: offline* take the value row while the entry is armed. **Close**
+visible - so under larger text *Tap again to sleep*, *Tap again to end*,
+*Tap again: restart* and *Tap again: offline* take the value row while the entry is armed. **Close**
 widens to 78 px for its 12 pt label. No entry is added for the gestures: they
 are taught on `/help` and the printed card, not in the ring.
 

@@ -825,7 +825,7 @@ void BoardHardware::updateBrightness(uint32_t now) {
     revealAt_ = now;
   }
   if (reveal_ == Reveal::Dip) {
-    const uint32_t elapsed = now - revealAt_;
+    const uint32_t elapsed = elapsedSince(now, revealAt_);
     if (brightnessTarget_ == brightness_ && elapsed < GROUND_DIP_MS) {
       writeBacklight(groundDipDuty(elapsed, backlightDuty(brightnessTarget_)));
       lastBrightnessStepAt_ = now;
@@ -840,7 +840,7 @@ void BoardHardware::updateBrightness(uint32_t now) {
     lastBrightnessStepAt_ = now;
   }
   if (reveal_ == Reveal::Rising) {
-    const uint32_t elapsed = now - revealAt_;
+    const uint32_t elapsed = elapsedSince(now, revealAt_);
     if (brightnessTarget_ != 0 && elapsed < BOOT_REVEAL_MS) {
       writeBacklight(bootRevealDuty(elapsed, BOOT_REVEAL_MS,
                                     backlightDuty(brightnessTarget_)));

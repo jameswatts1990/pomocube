@@ -525,6 +525,7 @@ class AppController {
   // Sleep from the menu, by its entry or by the hold: one path, so both run
   // the same refusals and the same fallback when the wake line will not arm.
   void sleepFromMenu(uint32_t now);
+  const char* sleepRefusal() const;
   // The menu or its sleep timer: the two states that are the device menu as
   // far as everything outside them is concerned.
   bool menuOnGlass() const {

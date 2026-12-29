@@ -819,6 +819,15 @@ a session is running the menu opens with the selection one entry past **End
 session**, because the press target sits in the middle of the glass, exactly
 where the running-timer screen has been teaching the owner that a tap is safe.
 
+**Sleep now** arms the same way, for a different reason: it is not
+irreversible, but asleep the cube is dark and off the network until someone
+taps the glass, and with nothing running the menu opens on it, so the press
+that follows the long press would otherwise put the cube to sleep. Its hint
+reads *Tap twice to sleep*, then *Tap again to sleep*. A first press that could
+only be refused - sleep off in Settings, a session open - says why at once
+rather than arming. Hold to sleep is unchanged: the hold and its three-second
+ring are already the confirmation.
+
 Opening the menu never changes the screen it was opened from, and closing it
 never presses anything inside it. Both follow from taps being delivered on the
 lift (see Touch): a hold produces only its long press. Before that change,
@@ -841,7 +850,7 @@ the hold does; it is the way out for anyone who cannot hold 700 ms within
 slop. The menu timeout is batch E's.
 
 An entry that acts says so in a muted line under its value - *Tap to change*,
-*Tap to sleep*, *Tap twice to end*, *Tap again to end* once armed - and a
+*Tap twice to sleep*, *Tap twice to end*, *Tap again to end* once armed - and a
 readout carries no such line. Nothing on the glass said the middle was a button.
 
 **WiFi status** is an action as well as the place the owner reads the cube's

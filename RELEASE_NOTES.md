@@ -1,5 +1,26 @@
 # Release notes
 
+## Unreleased
+
+Not yet given a version number. It passes the host tests and the script checks.
+It has not been compiled here or run on a board.
+
+- **The boot fade now actually plays.** The 1.4 s fade-in from 1.1.0 timed
+  itself from a moment later in the loop pass than the clock it was compared
+  against, so it counted as finished on its first pass. The glass came up at
+  full brightness on every start and every wake from deep sleep. The ground
+  dip had the same fault, so it never showed either. Both now time from the
+  flush (`elapsedSince()` in `CoreLogic.h`, with a host test).
+- **Sleep now takes two presses.** The menu opens on it when nothing is
+  running, so a stray press after the long press put the cube to sleep. Like
+  **End session** and **Restart**, the first press arms it (*Tap twice to
+  sleep*, then *Tap again to sleep*), and a press that would be refused says
+  why at once. Hold to sleep is unchanged.
+- **Setup step 5 and Sides: the calibration buttons are spaced again.**
+  **Recalibrate** and **Continue** were touching on the last setup step. On
+  Sides, the Capture button and *Start again* each sat in a box inside the
+  calibration card.
+
 ## 1.1.0
 
 Glass down to sleep, swipes that follow the finger, a boot and wake that come
