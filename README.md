@@ -228,9 +228,16 @@ Close anything else using the port (for example Arduino IDE's Serial Monitor).
 If it still doesn't appear, hold **BOOT**, tap **RESET**, release **BOOT**, and
 press Install again.
 
+**The installer says "Your ESP32 board is not supported".** The board is not
+an ESP32-S3, so nothing was written. Pomocube needs the Waveshare
+ESP32-S3-Touch-LCD-1.28.
+
 **The display stays dark after installing.** Tap **RESET** once. If it stays
-dark, open **Logs & Console** in the installer window: the first lines say
-what the firmware found when it started.
+dark, open **Logs & Console** in the installer window and press **Reset
+Device**: the first lines say what the firmware found when it started. A
+`[board] WARNING` line means the board did not answer like the Waveshare one.
+Another ESP32-S3 board installs without complaint and then stays dark or
+ignores touch.
 
 **I can't see the `POMO-CUBE-` network.** It is 2.4 GHz only. Make sure your
 phone or laptop isn't limited to 5 GHz. If the display doesn't respond to a
@@ -307,6 +314,13 @@ check the memory figure on **Device** and restart the cube from its menu.
 **History storage is nearly full.** The cube warns you at 80%, then deletes
 the oldest sessions to make room, so export a copy from **History** first. At
 typical use it holds more than a year.
+
+**Reporting a problem.** On the cube's **Device** page, open **Diagnostic
+report** and press **Copy report**, then paste it into a
+[bug report](https://github.com/jameswatts1990/pomocube/issues/new?template=bug-report.yml).
+It leaves out network names, addresses, the MAC address, the PIN, passwords and
+activity names. If the cube never got that far, attach the file from **Download
+Logs** in the installer's **Logs & Console** instead.
 
 **Starting over.** Reinstall with **Erase device** ticked. This clears every
 setting and all history, so export your history first.

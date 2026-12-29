@@ -1,4 +1,5 @@
 #include "ConfigStore.h"
+#include "DiagnosticLog.h"
 #include "Theme.h"
 #include "FirmwareInfo.h"
 
@@ -672,7 +673,7 @@ bool ConfigStore::begin() {
   }
   if (config_.version != POMO_CONFIG_SCHEMA_VERSION) {
     if (!migrate(config_)) {
-      Serial.printf("[config] unsupported schema %lu; starting first-time setup\n",
+      Log.printf("[config] unsupported schema %lu; starting first-time setup\n",
                     static_cast<unsigned long>(config_.version));
       factoryDefaults();
       setupComplete_ = false;
@@ -720,7 +721,7 @@ bool ConfigStore::begin() {
     repairedSecurity = true;
   }
   if (repairedSecurity) {
-    Serial.println("[config] repaired invalid setup security credentials");
+    Log.println("[config] repaired invalid setup security credentials");
   }
   applyAppearance();
   return (migrated || repairedSecurity) ? save() : true;
@@ -900,7 +901,7 @@ bool ConfigStore::migrate(DeviceConfig& config) {
     }
     config.version = next;
   }
-  Serial.printf("[config] migrated schema %lu -> %lu\n",
+  Log.printf("[config] migrated schema %lu -> %lu\n",
                 static_cast<unsigned long>(original),
                 static_cast<unsigned long>(config.version));
   return true;

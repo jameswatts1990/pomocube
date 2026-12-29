@@ -1469,6 +1469,57 @@ still honoured, but its date is not known.
 2 MB. What the cycle buys is control over *which* window lives on the device;
 reading further back than that means reading the export files, not the cube.
 
+## Reporting a problem
+
+The cube keeps a record that a developer can use to work out what went wrong.
+To send it, open **Device** in the web app, open **Diagnostic report** at the
+bottom and press **Copy report**. Paste it into a
+[bug report](https://github.com/jameswatts1990/pomocube/issues/new?template=bug-report.yml)
+with what you were doing. If copying is refused, the report appears in a box
+already selected: press Ctrl+C, or Command-C on a Mac. **Download it as a file**
+saves the same text.
+
+The report holds:
+
+- the firmware version and build, and the chip, flash and memory the cube has
+- a check of the board: whether the touch controller and the motion sensor
+  answered, as they do on the Waveshare ESP32-S3-Touch-LCD-1.28
+- free memory now and the lowest it has been since the cube started
+- history storage, the cube's state, whether setup is finished and the clock set
+- whether Wi-Fi is joined and how strong the signal is, or why it is not
+- the battery reading
+- the last ten starts and why each happened: switched on, restarted, or crashed
+- the crash dump the chip saved, if it crashed
+- the end of the cube's log since it started, from the run before, and the log
+  it kept from before its last crash
+
+It leaves out network names, IP addresses, the MAC address, the PIN, passwords
+and your activity names, so it is safe to post in public. The log is kept in
+memory that survives a crash or a restart but not losing power, so send the
+report before unplugging a cube that has just misbehaved.
+
+**Clear crash records**, under the report, wipes the start history, the crash
+dump and the kept log, so that the next report starts clean once a problem is
+fixed. It does not touch settings or history.
+
+If the cube never got far enough to show its web app, the installer's console
+is the record instead. In **Logs & Console**, press **Reset Device**, wait ten
+seconds and press **Download Logs**, then attach the file. That is the raw
+console, so it can include your Wi-Fi network's name and the cube's MAC
+address; delete those lines first if you would rather not post them.
+
+### The wrong board
+
+Pomocube is written for one board, the Waveshare ESP32-S3-Touch-LCD-1.28 with
+touch. The installer reads the chip before it writes anything and refuses any
+that is not an ESP32-S3, saying *Your ESP32 board is not supported* (or
+whichever chip it found). Another ESP32-S3 board passes that check and installs,
+then stays dark or ignores touch, because its screen and sensors are on other
+pins. When the cube starts it asks the touch controller and the motion sensor to
+answer. If neither does, it prints a `[board] WARNING` line in the installer's
+console, repeated every fifteen seconds, and if the glass lights it says
+**Unknown board**. The diagnostic report carries the same check.
+
 ## Privacy and security
 
 Settings and credentials are stored in ESP32 Preferences/NVS. Passwords are

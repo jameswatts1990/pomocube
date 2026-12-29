@@ -22,6 +22,9 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
   - `Connectivity` — Wi-Fi, NTP, HTTP server, the on-device site
   - `ConfigStore` — Preferences/NVS settings and schema migration
   - `HistoryStore` — LittleFS session records
+  - `DiagnosticLog` — the serial log kept through crashes, the start history
+    and the crash dump, for the Device page's diagnostic report; log through
+    `Log`, never `Serial`
   - `CoreLogic.h` — hardware-independent logic, shared with the host tests
   - `Theme.h` — the palette and geometry, shared with the web surfaces
   - `FocusGuide.h` — the fixed guides and figures on `/focus`, streamed from flash

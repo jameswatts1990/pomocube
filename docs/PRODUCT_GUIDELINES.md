@@ -1620,6 +1620,36 @@ The Face View).
   stylesheet: it is fixed art and carries nothing of the owner's.
 - The help page's *What are marks?* points to both.
 
+## Diagnostics
+
+An owner who hits a fault has to be able to send what the cube knows without a
+serial cable or a developer at their elbow.
+
+- The firmware keeps its own log. Every line it writes to the serial console is
+  also kept in memory that survives a crash, a watchdog, a restart and deep
+  sleep, for the current run and the one before. After a crash or a brownout
+  the earlier log is also copied to flash, so the next restart cannot overwrite
+  it. The last ten starts are recorded with why each happened, and the chip's
+  own crash dump is read back.
+- The Device page offers a **Diagnostic report**: plain text, copied with one
+  press or downloaded, for pasting into a bug report. It covers the firmware
+  and build, the board check, memory, storage, state, Wi-Fi, the battery,
+  recent starts, the crash dump and the kept logs.
+- The report is safe to post in public. It names no network, IP address, MAC
+  address, PIN, password or activity, and the kept log has those taken out at
+  the source.
+- **Clear crash records** removes the start history, the crash dump and the
+  kept log, and nothing else.
+- The firmware checks the board it is running on by asking the touch controller
+  and the motion sensor to answer, since the panel cannot be asked. Neither
+  answering means another board: the boot log says so in words, the console
+  repeats it, and the boot screen says **Unknown board** if the glass lights.
+  One part missing is reported as that part, not as the wrong board.
+- The browser installer refuses any chip but an ESP32-S3 before it writes, and
+  its troubleshooting names that refusal and the wrong-board warning.
+- Nothing is sent anywhere by the cube. The owner copies the report and decides
+  where it goes.
+
 ## History and Storage
 
 Use LittleFS or another appropriate ESP32-native persistent store.
@@ -1919,6 +1949,8 @@ no work in it.
 - Validate configuration values before saving.
 - Provide sensible defaults on first boot.
 - Add serial diagnostics that are useful but do not flood the serial monitor.
+  Write them through `Log`, so they are kept for the diagnostic report, and keep
+  identifying values out of the kept copy.
 - Do not silently invent unsupported hardware behaviour.
 
 ## Development Order
