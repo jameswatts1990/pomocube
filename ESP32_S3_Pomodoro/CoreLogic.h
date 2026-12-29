@@ -1426,13 +1426,15 @@ inline uint8_t ringSegmentIndex(int32_t dx, int32_t dy, uint8_t segments) {
 // cube to sleep from Storage. With names, the order is stated here once and
 // nowhere else.
 //
-// Sleep sits at twelve because the hold-to-sleep timer starts there: the
-// sweep begins on Sleep's own segment and runs clockwise round the ring. The
-// two WiFi entries sit side by side, since an owner reading the address is
+// End session sits at twelve and Sleep now one clockwise of it, the order
+// owners asked for: ending the session is the thing reached for most while one
+// runs. The hold-to-sleep sweep still starts at twelve and runs clockwise round
+// the whole ring - it is a timer, and needs no particular segment to start on.
+// The two WiFi entries sit side by side, since an owner reading the address is
 // usually about to need the setup password or has just used it.
 enum MenuEntry : uint8_t {
-  MENU_SLEEP = 0,
-  MENU_END_SESSION,
+  MENU_END_SESSION = 0,
+  MENU_SLEEP,
   MENU_SCREEN,
   MENU_APPEARANCE,
   MENU_LIFE_SUPPORT,
@@ -1450,8 +1452,8 @@ enum MenuEntry : uint8_t {
 // name row has 174 px inside the ring, and "Wi-Fi password" took 171 of them.
 // Elsewhere - the browser, the guides - the product still writes Wi-Fi.
 constexpr const char* menuLabel(uint8_t entry) {
-  return entry == MENU_SLEEP           ? "Sleep now"
-         : entry == MENU_END_SESSION   ? "End session"
+  return entry == MENU_END_SESSION     ? "End session"
+         : entry == MENU_SLEEP         ? "Sleep now"
          : entry == MENU_SCREEN        ? "Screen"
          : entry == MENU_APPEARANCE    ? "Appearance"
          : entry == MENU_LIFE_SUPPORT  ? "Life support"
@@ -1465,11 +1467,11 @@ constexpr const char* menuLabel(uint8_t entry) {
                                        : "";
 }
 
-// Where the menu opens. On Sleep when nothing is running - it is at twelve,
-// where the eye lands, and it is what the hold that opened the menu leads to.
-// With a session running, on Screen: two places clockwise of Sleep and one of
-// End session, so the first stray press in the middle changes the brightness
-// rather than arming anything that stops the timer.
+// Where the menu opens. On Sleep when nothing is running - End session has
+// nothing to end then, and Sleep is what the hold that opened the menu leads
+// to. With a session running, on Screen: two places clockwise of End session
+// and one of Sleep, so the first stray press in the middle changes the
+// brightness rather than arming anything that stops the timer.
 constexpr uint8_t menuOpeningEntry(bool sessionActive) {
   return sessionActive ? MENU_SCREEN : MENU_SLEEP;
 }
@@ -1987,6 +1989,10 @@ constexpr int16_t FACE_GLOW_OUTER = 7;
 constexpr int16_t FACE_GLOW_INNER = 3;
 constexpr float FACE_GLOW_OUTER_MIX = 0.20f;
 constexpr float FACE_GLOW_INNER_MIX = 0.45f;
+// The paper face's rim on standby, where there is no accent to draw it in: a
+// quarter of the way from paper to ink, a grey that reads as an edge rather
+// than as a second, lighter face.
+constexpr float FACE_RIM_STANDBY_MIX = 0.25f;
 
 // A blink is the same rounded rect a few rows tall, which is why the eye is a
 // rect: nothing new is drawn for it, and nothing new can be clipped by it.
@@ -6403,36 +6409,6 @@ inline void macText(const uint8_t* mac, char* out, size_t size) {
 // Batch D: the glass
 // ---------------------------------------------------------------------------
 
-// Turn-to-start. The side standby settled on is the baseline, and only a turn
-// from it onto a side with a timer of its own starts anything (T1). The break
-// side and a disabled side leave the baseline where it was: going to them and
-// back is not a turn, it is a cube that went somewhere and came home. An unset
-// baseline (zero) takes whichever side the cube first rests on, the break side
-// included, because that is where the owner left it.
-struct TurnToStartStep {
-  uint8_t baseline;
-  uint8_t start;  // the side to start, or zero for none
-};
-
-constexpr TurnToStartStep turnToStartStep(uint8_t baseline, uint8_t side,
-                                          bool startable) {
-  return side == 0               ? TurnToStartStep{baseline, 0}
-         : baseline == 0         ? TurnToStartStep{side, 0}
-         : side == baseline      ? TurnToStartStep{baseline, 0}
-         : !startable            ? TurnToStartStep{baseline, 0}
-                                 : TurnToStartStep{side, side};
-}
-
-// A session a turn opened exists only for the timer the turn started. If that
-// timer is discarded before it establishes - the cube was knocked onto a face
-// and picked straight back up - the session has nothing in it and is closed
-// without a record, rather than staying open to start a timer on whichever
-// face the cube lands on next (T2).
-constexpr bool turnStartedSessionAbandoned(bool sessionFromTurn,
-                                           bool anyTimerEstablished) {
-  return sessionFromTurn && !anyTimerEstablished;
-}
-
 // The break selector's four choices. With a long break owed it comes first,
 // in the place the eye lands, and the presets follow in order without
 // repeating it; the last preset is the one that gives way. Returns the index
@@ -6928,7 +6904,7 @@ inline MenuTimeout menuTimeoutAction(uint32_t sinceTouchMs) {
 // 0.8 s past the 0.7 s that opened the menu is past any hold that was only
 // meant to open it.
 constexpr uint32_t SLEEP_HOLD_GRACE_MS = 800;
-// The timer itself, as a sweep round the ring from Sleep's segment at twelve.
+// The timer itself, as a sweep round the ring from the segment at twelve.
 constexpr uint32_t SLEEP_HOLD_SWEEP_MS = 3000;
 // After the lift, before enterDeepSleep(). It refuses while the touch INT line
 // is low, and a finger that has only just left the glass can still hold it
@@ -7056,12 +7032,21 @@ inline uint32_t fnv1a32(const char* data, size_t length) {
 // not about the timer at all: an owner reading the address or stepping the
 // brightness with the cube in their hand lost the menu to the first nudge. It
 // stays, and the timer pauses behind it - movement still counts nothing.
-//
-// The one exception is a session the lift itself closes (a turn-started
-// session that never established): there is no timer left to pause behind the
-// menu, so it collapses as before and the close goes ahead.
-constexpr bool motionKeepsMenu(bool menuOpen, bool liftClosesSession) {
-  return menuOpen && !liftClosesSession;
+constexpr bool motionKeepsMenu(bool menuOpen) { return menuOpen; }
+
+// A starting timer cancelled by a tap holds the next start back. For
+// PROVISIONAL_CANCEL_HOLD_MS nothing starts at all, so the hand that tapped has
+// time to settle the cube without a fresh count appearing under it; after that
+// any other side starts as usual, and the cancelled side only once the cube has
+// been lifted - otherwise a cancel on a cube left where it was would be no more
+// than a three-second delay before the same timer counted in again.
+constexpr uint32_t PROVISIONAL_CANCEL_HOLD_MS = 3000;
+
+constexpr bool cancelHoldsStart(uint8_t cancelledSide, uint32_t sinceCancelMs,
+                                bool movedSince, uint8_t side) {
+  return cancelledSide != 0 &&
+         (sinceCancelMs < PROVISIONAL_CANCEL_HOLD_MS ||
+          (!movedSince && side == cancelledSide));
 }
 
 // ---------------------------------------------------------------------------

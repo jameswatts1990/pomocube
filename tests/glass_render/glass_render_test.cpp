@@ -64,6 +64,11 @@ struct GlassRenderTest {
     r.app.focusSessionActive_ = true;
   }
 
+  static void dark(Rig& r) {
+    r.config.data().darkMode = true;
+    setThemeDark(true);
+  }
+
   static void paused(Rig& r, uint8_t restingSide) {
     session(r, "Writing", 25, 400);
     r.app.orientation_.stable = true;
@@ -110,6 +115,12 @@ struct GlassRenderTest {
            r.app.pendingSide_ = 1;
            r.app.provisionalStartedAt_ = g_millis - 3000;
            r.app.state_ = S::ProvisionalActivity; }, true},
+        {"starting timer cancelled", [](Rig& r) {
+           r.app.focusSessionActive_ = true;
+           r.app.orientation_.stable = true;
+           r.app.orientation_.side = 1;
+           r.app.cancelledSide_ = 1;
+           r.app.state_ = S::MovingPaused; }},
         {"running", [](Rig& r) { session(r, "Writing", 25, 400); r.app.learnedGlance_ = r.app.learnedEndSwipe_ = true; r.app.state_ = S::ActivePomodoro; }},
         {"running, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.learnedGlance_ = r.app.learnedEndSwipe_ = true; r.app.state_ = S::ActivePomodoro; }, true},
         {"running, glance hint", [](Rig& r) { session(r, "Writing", 25, 400); g_millis = 4000 * 31; r.app.state_ = S::ActivePomodoro; }},
@@ -125,6 +136,9 @@ struct GlassRenderTest {
         {"face view", [](Rig& r) { session(r, "Writing", 25, 86399); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
         {"face view, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }, true},
         {"face view on standby", [](Rig& r) { r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
+        // The face follows the appearance, so it is drawn in dark as well.
+        {"face view, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 86399); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
+        {"face view on standby, dark", [](Rig& r) { dark(r); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
         {"paused by tap", [](Rig& r) { paused(r, 1); r.app.state_ = S::ManualPaused; }},
         {"paused in the hand", [](Rig& r) { paused(r, 1); r.app.state_ = S::MovingPaused; }},
         {"paused on a side that is off", [](Rig& r) { paused(r, 2); r.config.data().activities[1].enabled = false; r.app.state_ = S::ManualPaused; }},
@@ -344,6 +358,9 @@ struct GlassRenderTest {
     for (int larger = 0; larger < 2; ++larger) {
       for (const Scenario& scenario : scenarios()) {
         g_millis = 1000000;
+        // Light unless the scenario asks otherwise: the palette is a global,
+        // and a dark scenario must not leave it set for the next.
+        setThemeDark(false);
         Serial.log.clear();
         Rig* r = new Rig();
         r->config.factoryDefaults();

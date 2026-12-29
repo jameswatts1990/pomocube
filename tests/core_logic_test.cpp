@@ -2699,11 +2699,12 @@ int main() {
   // that a reorder has to be made on purpose.
   {
     assert(MENU_ENTRY_COUNT == T_MENU_SEGMENTS);
-    // Sleep at twelve: the hold-to-sleep sweep starts on its segment.
-    assert(MENU_SLEEP == 0);
-    assert(ringSegmentIndex(0, -105, T_MENU_SEGMENTS) == MENU_SLEEP);
+    // End session at twelve, Sleep now one clockwise of it.
+    assert(MENU_END_SESSION == 0);
+    assert(MENU_SLEEP == 1);
+    assert(ringSegmentIndex(0, -105, T_MENU_SEGMENTS) == MENU_END_SESSION);
     const char* const expected[] = {
-        "Sleep now",     "End session",    "Screen",     "Appearance",
+        "End session",   "Sleep now",      "Screen",     "Appearance",
         "Life support",  "WiFi status",    "WiFi password", "Battery status",
         "Storage",       "Device PIN",     "About",      "Restart"};
     for (uint8_t i = 0; i < MENU_ENTRY_COUNT; ++i) {
@@ -3495,36 +3496,8 @@ int main() {
     assert(suffix[0] == '\0');
   }
 
-  // Batch D, item 6: the break side and turn-to-start keep their promises.
+  // Batch D, item 6: the break side keeps its promises.
   {
-    // T1: the resting side is the baseline. Standby on 3, turned to the break
-    // side and back to 3, starts nothing; a disabled side does not move it.
-    TurnToStartStep step = turnToStartStep(0, 3, true);
-    assert(step.baseline == 3 && step.start == 0);
-    step = turnToStartStep(3, 5, false);
-    assert(step.baseline == 3 && step.start == 0);
-    step = turnToStartStep(step.baseline, 3, true);
-    assert(step.baseline == 3 && step.start == 0);
-    step = turnToStartStep(3, 4, false);  // side 4 disabled
-    assert(step.baseline == 3 && step.start == 0);
-    // A real turn starts the side it lands on, which becomes the baseline.
-    step = turnToStartStep(3, 1, true);
-    assert(step.baseline == 1 && step.start == 1);
-    // A cube that settles on the break side first still has a resting side.
-    step = turnToStartStep(0, 5, false);
-    assert(step.baseline == 5 && step.start == 0);
-    step = turnToStartStep(5, 2, true);
-    assert(step.baseline == 2 && step.start == 2);
-    // No reading is no change.
-    step = turnToStartStep(3, 0, false);
-    assert(step.baseline == 3 && step.start == 0);
-
-    // T2: a session a turn opened, whose timer never established, is closed
-    // without a record when that timer is discarded.
-    assert(turnStartedSessionAbandoned(true, false));
-    assert(!turnStartedSessionAbandoned(true, true));
-    assert(!turnStartedSessionAbandoned(false, false));
-
     // H1: the owed long break is offered first, and the presets follow
     // without repeating it.
     const uint16_t presets[4] = {5, 10, 15, 20};
@@ -4024,11 +3997,20 @@ int main() {
 
   // Moving the cube pauses the timer behind the menu rather than closing it.
   {
-    assert(motionKeepsMenu(true, false));
-    assert(!motionKeepsMenu(false, false));
-    // A lift that closes the session leaves no timer to pause behind it.
-    assert(!motionKeepsMenu(true, true));
-    assert(!motionKeepsMenu(false, true));
+    assert(motionKeepsMenu(true));
+    assert(!motionKeepsMenu(false));
+  }
+
+  // A tap on the starting count holds the next start back: nothing at all for
+  // the hold, then any other side, and the cancelled side once lifted.
+  {
+    assert(!cancelHoldsStart(0, 0, false, 2));
+    assert(cancelHoldsStart(2, 0, false, 3));
+    assert(cancelHoldsStart(2, PROVISIONAL_CANCEL_HOLD_MS - 1, true, 3));
+    assert(!cancelHoldsStart(2, PROVISIONAL_CANCEL_HOLD_MS, false, 3));
+    assert(cancelHoldsStart(2, PROVISIONAL_CANCEL_HOLD_MS, false, 2));
+    assert(cancelHoldsStart(2, 60000, false, 2));
+    assert(!cancelHoldsStart(2, PROVISIONAL_CANCEL_HOLD_MS, true, 2));
   }
 
   // The stylesheet key: the published FNV-1a vectors, and one byte moves it.
