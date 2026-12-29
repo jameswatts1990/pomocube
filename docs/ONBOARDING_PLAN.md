@@ -1,0 +1,269 @@
+# Teaching sessions and timers: investigation and plan
+
+Status: proposal. Nothing here is implemented yet.
+
+## The problem
+
+Someone new to the cube has to hold one idea in their head before anything
+makes sense: **a session is the container, a timer is what a side puts in
+it, and the cube decides from how it is resting which timer is running.**
+Everything else (the settle countdown, pick-up pauses, the resume window,
+turning to switch, the break side, ending) follows from that idea.
+
+The firmware gets all of this right. The trouble is that nothing ever shows
+it to the owner as one sequence.
+
+## What the owner meets today
+
+| Where | What it teaches | Gap |
+| --- | --- | --- |
+| Setup step 1 (`setupWelcome`) | An animated cube: each wall lights up and the glass names its activity | Shows sides, not what happens when you use one |
+| Setup step 3 (`setupTimerKinds`) | Two animated faces: Pomodoro counting down, timer counting up | Good, but it is the only moving explanation of timing, and it stops at one timer |
+| Setup step 3 (`setupReminders`) | A reminder taking over a running timer | Good. It is the right pattern, used for a side feature |
+| Setup steps 2 to 4, on the glass | "Setup continues in your browser" | The glass sits idle for several minutes while the owner configures it |
+| Setup step 5 (calibration) | Browser and glass work in step | The **only** time the two surfaces work together, and it teaches geometry, not use |
+| Setup step 6, "Setup saved" | PIN, setup network, addresses | The owner leaves setup without ever having run a timer |
+| README step 4 | "Rest the cube on the side… worth a minute on the Help page" | Points them somewhere else |
+| `/help`, gestures and screens | Each gesture and each screen, drawn on its own | No flow: twelve screens with no arrows between them |
+| `/help`, "Worth knowing" | "Start a session once. Pomodoros, timers and breaks all sit inside it until you end it." | The central idea is one line of prose inside a folded FAQ |
+| Glass, running timer | "Tap to pause / hold for menu", taking turns with the two swipe hints | The hints reset on every boot (`learnedGlance_`, `learnedEndSwipe_` are not saved), so after every wake a long-time owner sees them again |
+| Glass, provisional | "Starting / in 3", then the eyebrow "Starting" until 10 s | Two thresholds in a row, and nothing says that lifting the cube now cancels it |
+| Glass, first standby | Clock, "No focus this week", Start session | Turn to start is on by default, but the only thing offered is a button. Day one opens on a line that reads as failure |
+| Glass, end of session | Back to standby straight away | The session, the thing that adds everything up, is never shown as a total |
+| Dashboard, no history | Empty tiles | No first-run state |
+
+**In short:** each part is explained on its own, but the lifecycle never is.
+The owner has to build the state machine in their head from fragments, and
+the moment they are most ready to learn (the end of setup, holding the cube,
+phone in hand) is spent on credentials.
+
+## Approach
+
+Three layers, each useful without the others:
+
+1. **Draw the lifecycle once** and reuse it everywhere (help, setup,
+   dashboard, box card).
+2. **Teach on the glass in the moment**, using rows the screens already
+   have, and stop once the owner has learned it, remembering that across
+   restarts.
+3. **Rehearse it in setup**: one guided practice session at the end of
+   setup, with the browser and the glass working in step the way calibration
+   already does.
+
+Every part keeps to the existing rules. Nothing interrupts a running count
+(DESIGN.md 15). The help page draws rather than describes (DESIGN.md 21).
+New behaviour is a state, not a flag. Every new row goes through
+`check_layout.py` in both text sizes.
+
+## The proposals
+
+### 1. "A session, start to finish": one figure, built once
+
+A horizontal strip of the real screens, in order, with what moves you between
+them written on each arrow:
+
+```
+ standby ──turn a side down──▶ Starting in 3 ──wait──▶ 18:42 Pomodoro
+    ▲                                                     │ lift
+    │                                                     ▼
+ Session                              set it back ◀── Paused (Keep / End)
+ summary ◀──push up, End── Saved / Pomodoro complete ──turn to base──▶ Break
+```
+
+- Built from the existing `helpScreens()` SVG builders at a smaller size, so
+  it uses the owner's own side names, colours and thresholds (`settle`,
+  `resume` are already computed in `handleHelp`).
+- Steps through itself automatically like `setupTimerKinds`, and shows a still
+  strip when the browser asks for reduced motion.
+- One function, for example `sessionStrip(highlight)`, used in:
+  - **`/help`**: at the top, above Gestures. It replaces the one-line FAQ answer.
+  - **Setup**: as the map for the rehearsal (proposal 5), highlighting the
+    current stage.
+  - **Dashboard first run**: an empty-state card when there is no history,
+    which goes away after the first record (the `focusUsed` card is the
+    pattern to follow).
+  - **`web/flash/card.html`**: a static four-panel version on the "Every day"
+    face.
+
+Cost: web only, no firmware state. It is the largest help-page addition, so
+it should go in the split tail (`sendSplitPage`) and `body.reserve` needs
+measuring again.
+
+### 2. Teaching on the glass, stopping once learned and remembered across restarts
+
+Small changes in rows that already exist. No new screens.
+
+| Screen | Today | Proposed (until learned) | Retires when |
+| --- | --- | --- | --- |
+| First standby after setup | Streak row: "No focus this week" | "Turn a side down to start" (when turn to start is on) | First timer established |
+| Provisional | "Starting / in 3" | Add "Lift to cancel" under the count | Three timers established |
+| Picked up (moving pause) | Eyebrow "Paused" | "Set it back to carry on" | First resume by setting it back |
+| Saved | "Turn to another side / or tap to go again" | Unchanged, plus eyebrow "Saved · session open" | First session ended |
+| Running timer | Swipe hints, reset every boot | Unchanged hints | Gesture used **twice in total**, saved |
+
+- Add one `taught` bitmask to `ConfigStore`, with a schema bump and a
+  migration. An existing cube migrates to "all taught", so current owners do
+  not suddenly see hints. A factory reset clears it.
+- The logic that picks which row to show is pure, so it goes in
+  `CoreLogic.h` (`hintFor(state, taught, …)`) with a host test.
+- Write to NVS only when a bit changes. That is a handful of writes over the
+  cube's lifetime.
+- Larger text: each new line gets a shorter version, or is dropped like the
+  current secondary rows (A52).
+
+### 3. Session summary: make the container visible
+
+When a session ends (menu, swipe up, or timeout), show a calm card on the
+way to standby before the clock returns:
+
+```
+   SESSION ENDED
+     1h 42m
+  focused · 4 timers
+   [ tap for clock ]
+```
+
+- A new state, `SessionSummary`, between End-session confirmation and
+  ClockStandby. It holds for about 8 s, or until a tap or a turn, and then
+  hands over. A turn onto a side passes straight through to turn to start.
+- The figures are the session's tracked work and its timer count, already
+  available when the session closes. It says nothing about pauses (time that
+  was not tracked is not counted).
+- This is the moment that makes "session" mean something: it is the thing
+  that adds up. It also completes the pair with "Ready to start?", whose rows
+  and pill rectangles it should share.
+- A new screen, so it must also be added to `/help`, `PRODUCT_GUIDELINES.md`
+  (state list and End-Session section), `DESIGN.md` and the layout check.
+
+### 4. The glass follows setup instead of waiting
+
+During steps 3 and 4 the glass currently shows "Setup continues in your
+browser" for minutes. Instead:
+
+- **Step 3**: picking *Count down* or *Count up* shows that face live on the
+  glass: side 1's name, the ring filling or the dot orbiting, at the same
+  sped-up rate as the browser figure.
+- **Step 4**: focusing a side card shows that side's colour and name on the
+  glass as it is typed, so the owner sees what side 2 will look like on their
+  desk.
+- The mechanism is a fire-and-forget `POST /setup/preview` (kind, side,
+  name, colour) that the page sends on `change` or `input`, debounced. The
+  firmware keeps a small preview struct shown only in `BootSetup` and falls
+  back to the current text after 30 s without a preview. Nothing is saved
+  until the step's form is submitted.
+- Validate and escape exactly as the real save does (owner input is hostile).
+  The preview never writes NVS.
+
+This is the cheapest way to make the cube feel like a participant rather
+than a display of credentials, and it means proposal 5 does not appear out of
+nowhere.
+
+### 5. Setup rehearsal: "Try a session" (new step 6, before Finish)
+
+The centrepiece. With the cube in hand and the phone still on the setup
+network, the browser walks through one real session, one action at a time,
+and moves on **when the cube reports that it happened**, as calibration
+already does with `/orientation`:
+
+1. **Turn a side down.** The glass shows "Starting in 3". The browser explains
+   the settle and that lifting now cancels.
+2. **Let it run.** The timer is established. The browser: "From here, every
+   second counts."
+3. **Tap the glass.** Paused. **Tap again.** Resumed.
+4. **Pick it up.** Paused in the hand. **Put it back.** Carries on, with the
+   resume window named.
+5. **Turn it onto another side.** "*Name* in 3", with Keep and Start. Let
+   it switch.
+6. **Rest it on the base.** The break selector appears.
+7. **Push up from the bottom edge.** "End this session?" **End.** The summary
+   (proposal 3) appears.
+8. The browser shows what history would have recorded, then: "That was
+   practice. Nothing was saved. From now on, every session is."
+
+Design decisions:
+
+- **Real states, real thresholds.** It runs the normal state machine, so
+  what the owner learns is true. The only difference is that nothing reaches
+  history: `HistoryStore` appends are already meaningless before setup is
+  complete, so writes are refused while `!isSetupComplete()`. That uses an
+  existing condition rather than adding a new flag. The glass shows the
+  eyebrow "Practice" where it would say "Pomodoro" or "Open timer", so the
+  rehearsal is never mistaken for the real thing.
+- **Finishing faces cannot be shown live** (a Pomodoro takes 25 minutes). A
+  "Show me what finishing looks like" button puts the completion screen on the
+  glass for 10 s, pulse included. This needs a `previewScreen` entry point,
+  allowed only in practice and only when no timer is running.
+- **Skippable at every point**, with "Skip, I'll learn as I go" above the
+  first step (calibration's skip is the pattern). The wizard becomes seven
+  steps. That breaks the "each step asks one thing" budget less than it seems,
+  because this step asks for nothing.
+- **Progress is reported by the device** in a small `GET /setup/rehearsal`
+  (stage, done), polled every 1.5 s like the Wi-Fi trial. If the phone drops
+  off the setup network the stage is kept on the device, so a reload carries
+  on from where it was.
+- Prerequisites: proposal 1 (the map), proposal 3 (the summary for step 7),
+  and allowing session states to run in `BootSetup` once calibration is
+  complete. That last one is the main firmware risk. Today the state machine
+  assumes a finished setup before any timer runs, and the menu is unreachable.
+
+### 6. Optional: "Show on the cube" from `/help`
+
+Once proposal 5 has added `previewScreen`, each screen card on `/help` can
+carry a small **Show on the cube** button that puts that screen on the glass
+for 10 s. It works only from standby and never over a session, so the count
+is never interrupted. It ties the web explanation to the object at no extra
+cost. It is optional because it adds an endpoint that writes to the glass
+after setup, which needs the same security (authenticated, refused unless the
+cube is idle, decided by a pure `previewVerdict()` like `remoteVerdict()`).
+
+## Suggested order
+
+Each milestone compiles, passes `verify_all`, and can ship on its own.
+
+| # | Milestone | Surfaces | Risk |
+| --- | --- | --- | --- |
+| M1 | Session strip on `/help`, FAQ rewritten around it, dashboard empty state, box card | Web | Low (heap: measure the help page) |
+| M2 | Glass hints that retire and are saved (`taught` bitmask, migration, `hintFor()` + test) | Firmware copy, ConfigStore | Low |
+| M3 | Session summary state | Firmware, help, docs | Medium (new state; check every path into standby) |
+| M4 | Glass previews during setup steps 3 and 4 | Firmware + setup page | Low to medium |
+| M5 | Setup rehearsal step | Firmware + setup page | Highest (session states before setup completes; AP drop-outs) |
+| M6 | Show on the cube from `/help` (optional) | Firmware + help | Medium (security of a write-to-glass endpoint) |
+
+M1 and M2 alone fix most of the "abstract" feeling for the least work. M3
+makes the session real on the glass. M4 and M5 make setup itself the tutorial.
+
+## Documentation to update with each milestone
+
+- `PRODUCT_GUIDELINES.md`: new states (SessionSummary, rehearsal), the
+  seven-step wizard, hint retirement, "Help" section.
+- `DESIGN.md`: the strip as a figure under §21, the summary face, the
+  "Practice" eyebrow.
+- `USER_GUIDE.md`: "Setting up" (the rehearsal) and "Operation" (summary).
+- `README.md`: step 4 becomes "Setup ends with a one-minute practice
+  session" instead of pointing to Help.
+- `HARDWARE_TEST_PLAN.md`: the rehearsal end to end, the summary hand-over
+  on every end route, hints retiring across a deep-sleep wake.
+- `/help`: the strip and the summary screen (the rule that a screen is not
+  finished until help draws it).
+
+## Questions for you
+
+1. **Rehearsal: offered or expected?** I recommend offered, with a visible
+   skip, so a returning owner re-flashing a cube is not made to sit through it.
+2. **Should practice be recorded?** I recommend not, and saying so ("that
+   was practice"). The alternative is to keep it and use it to show
+   **Exclude** on History. That teaches correction, but the owner's first
+   history would be clutter.
+3. **Session summary length**: about 8 s with tap to skip, or kept until
+   tapped? Holding it costs nothing, but standby is the face people expect
+   to come back to.
+4. **Hint retirement**: two uses, saved, as proposed, or keep today's
+   behaviour of hints on every boot?
+
+## Needs a physical board
+
+Whether "Lift to cancel" and the other new Meta rows read at desk distance.
+How the summary hand-over feels after a swipe-up. Whether the setup preview
+stays responsive while the soft-AP serves the page. Whether moving the cube
+through the rehearsal on a desk with the phone in the other hand is actually
+comfortable. None of this can be claimed from a host test.
