@@ -431,6 +431,16 @@ constexpr int16_t T_MENU_TOUCH_INNER =
 // crowding them, and the exit row is the one that would.
 constexpr int16_t T_SAFE_R_MENU = 92;
 
+// The menu's value row: the widest a line may be and how far apart two lines
+// sit, in each text size. Larger text's line is narrower because the 12 pt
+// second line lands lower, where the ring leaves less. A value that will not
+// go whole into the larger pair keeps the standard pair and the 9 pt face, so
+// both are named here for scripts/check_layout.py to measure that rule.
+constexpr int16_t T_MENU_VALUE_BUDGET = 168;
+constexpr int16_t T_MENU_VALUE_LINE = 18;
+constexpr int16_t T_MENU_VALUE_BUDGET_LARGER = 158;
+constexpr int16_t T_MENU_VALUE_LINE_LARGER = 24;
+
 constexpr float T_MENU_SEGMENT_DEGREES = 360.0f / T_MENU_SEGMENTS;
 // The parting between neighbours: 1.6 degrees is 3.2 px at the outer edge and
 // 2.6 at the inner one, which reads as a deliberate gap at arm's length

@@ -23,6 +23,11 @@ assert f"firmware v{version}" in page.lower(), "Browser installer version does n
 # one; the esp-web-tools pin is not v-prefixed and is deliberately not caught.
 stated = set(re.findall(r"\bv(\d+\.\d+\.\d+)", page, re.IGNORECASE))
 assert stated == {version}, f"Installer page states {sorted(stated)}, firmware is {version}"
+# The Confirm Installation figure draws the dialog's own question, which names
+# the release without a v ("install Pomocube 1.0.1?"). A drawn screen that names
+# last release's number tells an owner checking it that they have the wrong one.
+drawn = set(re.findall(r"Pomocube (\d+\.\d+\.\d+)", page))
+assert drawn == {version}, f"Installer figures show {sorted(drawn)}, firmware is {version}"
 assert manifest.get("new_install_prompt_erase") is True, "First installs must prompt to erase"
 # The firmware speaks no Improv Serial - Wi-Fi is chosen on the cube's own AP -
 # so without this the dialog waits ten seconds for a provisioning handshake that

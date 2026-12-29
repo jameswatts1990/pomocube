@@ -411,6 +411,11 @@ class HistoryStore {
   MarksSeen marksSeen() const;
   void saveMarksSeen(const MarksSeen& seen);
 
+  // The tracked work one focus session holds, amendments applied: what the
+  // session summary on the glass reports when the owner ends it. Read from
+  // the store rather than kept in RAM so a session restored from its
+  // checkpoint after a restart is still added up whole.
+  uint32_t workSecondsForSession(uint32_t sessionId) const;
   // weekStart is WEEK_START_MONDAY or WEEK_START_SUNDAY, for the week figures
   // summary.json reads; the glass reads only today, the streak and weekDays,
   // which do not depend on it.

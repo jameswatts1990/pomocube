@@ -91,7 +91,7 @@ bool BoardHardware::begin() {
   // palette of well under the 256 entries the index holds, so nothing is lost,
   // and the reference board reports no PSRAM (see docs/DEVELOPMENT.md) which makes the
   // smaller buffer the difference between a comfortable and a marginal heap.
-  canvas_ = new Arduino_Canvas_Indexed(240, 240, panel_);
+  canvas_ = new SlideCanvas(240, 240, panel_);
   if (canvas_ && canvas_->begin(GFX_SKIP_OUTPUT_BEGIN)) {
     display_ = canvas_;
     display_->fillScreen(C_BLACK);
@@ -385,13 +385,31 @@ void BoardHardware::finishContact(uint32_t now) {
     // Moved past the slop: a swipe if its band is armed and the last point seen
     // carries it far enough, and otherwise nothing at all. A swipe is never a
     // tap - that is what used to pause the timer on a brisk flick.
+    // Followed, a slow drag has to cross the whole fingertip, because every
+    // report between was read and the last point is the true one; a flick
+    // keeps the half-travel rule either way (swipeCommitsAtLift()).
+    // An upright drag on a Marks view was never followed (swipeFollowed()),
+    // so it is judged at the lift the way every unfollowed drag is.
+    const SwipeState lift =
+        swipeFollowed(swipeFollow_, swipeUprightArmed_,
+                      static_cast<int16_t>(contactOriginX_),
+                      static_cast<int16_t>(contactOriginY_),
+                      static_cast<int16_t>(contactLastX_),
+                      static_cast<int16_t>(contactLastY_))
+            ? swipeCommitsAtLift(contactEdge_,
+                                 static_cast<int16_t>(contactOriginX_),
+                                 static_cast<int16_t>(contactOriginY_),
+                                 static_cast<int16_t>(contactLastX_),
+                                 static_cast<int16_t>(contactLastY_),
+                                 now - contactMovedAt_)
+            : classifySwipeAtLift(contactEdge_,
+                                  static_cast<int16_t>(contactOriginX_),
+                                  static_cast<int16_t>(contactOriginY_),
+                                  static_cast<int16_t>(contactLastX_),
+                                  static_cast<int16_t>(contactLastY_),
+                                  swipeUprightArmed_);
     if (swipeEdgeArmed(contactEdge_) && rotation_ == contactRotation_ &&
-        classifySwipeAtLift(contactEdge_,
-                            static_cast<int16_t>(contactOriginX_),
-                            static_cast<int16_t>(contactOriginY_),
-                            static_cast<int16_t>(contactLastX_),
-                            static_cast<int16_t>(contactLastY_),
-                            swipeUprightArmed_) == SwipeState::Recognised) {
+        lift == SwipeState::Recognised) {
       if (wasSecond) flushHeldTap();
       queueGesture(swipeGestureFor(contactEdge_, swipeUprightArmed_,
                                    contactOriginX_, contactOriginY_,
@@ -627,10 +645,22 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
   }
   // The swipe window runs from the first movement, not from the first contact,
   // so "press, then pull" is the gesture as surely as one smooth flick.
-  switch (classifySwipe(contactEdge_, static_cast<int16_t>(contactOriginX_),
-                        static_cast<int16_t>(contactOriginY_),
-                        static_cast<int16_t>(x), static_cast<int16_t>(y),
-                        now - contactMovedAt_, swipeUprightArmed_)) {
+  // Followed, the drag is only watched for giving up: the lift decides.
+  const SwipeState swipe =
+      swipeFollowed(swipeFollow_, swipeUprightArmed_,
+                    static_cast<int16_t>(contactOriginX_),
+                    static_cast<int16_t>(contactOriginY_),
+                    static_cast<int16_t>(x), static_cast<int16_t>(y))
+          ? classifySwipeFollowing(contactEdge_,
+                                   static_cast<int16_t>(contactOriginX_),
+                                   static_cast<int16_t>(contactOriginY_),
+                                   static_cast<int16_t>(x),
+                                   static_cast<int16_t>(y))
+          : classifySwipe(contactEdge_, static_cast<int16_t>(contactOriginX_),
+                          static_cast<int16_t>(contactOriginY_),
+                          static_cast<int16_t>(x), static_cast<int16_t>(y),
+                          now - contactMovedAt_, swipeUprightArmed_);
+  switch (swipe) {
     case SwipeState::Recognised:
       contact_ = Contact::Spent;
       if (secondContact_) {
@@ -647,6 +677,30 @@ void BoardHardware::processTouchReport(const uint8_t* raw, uint32_t now) {
     case SwipeState::Watching:
       break;
   }
+}
+
+DragSample BoardHardware::drag() const {
+  DragSample sample;
+  if (contact_ != Contact::Pending || !contactMoved_ ||
+      !swipeEdgeArmed(contactEdge_) || rotation_ != contactRotation_) {
+    return sample;
+  }
+  // An upright drag on a Marks view browses in place; there is nothing for a
+  // slide to follow (swipeFollowed()).
+  if (!swipeFollowed(true, swipeUprightArmed_,
+                     static_cast<int16_t>(contactOriginX_),
+                     static_cast<int16_t>(contactOriginY_),
+                     static_cast<int16_t>(contactLastX_),
+                     static_cast<int16_t>(contactLastY_))) {
+    return sample;
+  }
+  sample.active = true;
+  sample.edge = contactEdge_;
+  sample.originX = static_cast<int16_t>(contactOriginX_);
+  sample.originY = static_cast<int16_t>(contactOriginY_);
+  sample.x = static_cast<int16_t>(contactLastX_);
+  sample.y = static_cast<int16_t>(contactLastY_);
+  return sample;
 }
 
 // The band a press landed in, but only if that band's gesture is on offer.
@@ -673,9 +727,25 @@ void BoardHardware::setRotation(uint8_t rotation) {
 }
 
 void BoardHardware::flushDisplay() {
+  // The dip goes down before the flush rather than after it, so the scan of
+  // the new frame down the panel happens in the dark half of the curve too.
+  // Only from a glass that is settled: a fade, a reveal or a sleeping panel
+  // already owns the backlight, and a dim one has nothing harsh to soften.
+  bool dipping = false;
+  if (dipPending_) {
+    dipPending_ = false;
+    dipping = reveal_ == Reveal::None && brightness_ == brightnessTarget_ &&
+              brightnessTarget_ >= GROUND_DIP_MIN_LEVEL &&
+              backlightDuty_ == backlightDuty(brightness_);
+    if (dipping) writeBacklight(groundDipDuty(0, backlightDuty(brightnessTarget_)));
+  }
   // Arduino_GFX::flush() is an empty virtual, so this is also correct on the
   // unbuffered fallback path where display_ is the panel itself.
   display_->flush();
+  if (dipping) {
+    reveal_ = Reveal::Dip;
+    revealAt_ = millis();
+  }
   // Only the app flushes through here, so this is the moment the panel first
   // holds a face rather than the init's fill.
   if (!faceSent_) {
@@ -767,7 +837,7 @@ void BoardHardware::updateBrightness(uint32_t now) {
     // and the fade starts from black once the panel is ready for it.
     // A reveal still waiting for its frame keeps waiting; one already rising
     // is over, and the wake fades in the ordinary way.
-    if (reveal_ == Reveal::Rising) reveal_ = Reveal::None;
+    if (reveal_ == Reveal::Rising || reveal_ == Reveal::Dip) reveal_ = Reveal::None;
     if (brightness_ != 0 || backlightDuty_ != 0) {
       brightness_ = 0;
       writeBacklight(0);
@@ -785,8 +855,23 @@ void BoardHardware::updateBrightness(uint32_t now) {
     reveal_ = Reveal::Rising;
     revealAt_ = now;
   }
+  if (reveal_ == Reveal::Dip) {
+    const uint32_t elapsed = elapsedSince(now, revealAt_);
+    if (brightnessTarget_ == brightness_ && elapsed < GROUND_DIP_MS) {
+      writeBacklight(groundDipDuty(elapsed, backlightDuty(brightnessTarget_)));
+      lastBrightnessStepAt_ = now;
+      return;
+    }
+    // Finished, or overtaken by a new target - a dim, a wake, the screen
+    // going off. brightness_ never moved during the dip, so the ordinary fade
+    // simply starts from it; the duty is put back first so that fade begins
+    // from the level it believes the glass is at.
+    reveal_ = Reveal::None;
+    writeBacklight(backlightDuty(brightness_));
+    lastBrightnessStepAt_ = now;
+  }
   if (reveal_ == Reveal::Rising) {
-    const uint32_t elapsed = now - revealAt_;
+    const uint32_t elapsed = elapsedSince(now, revealAt_);
     if (brightnessTarget_ != 0 && elapsed < BOOT_REVEAL_MS) {
       writeBacklight(bootRevealDuty(elapsed, BOOT_REVEAL_MS,
                                     backlightDuty(brightnessTarget_)));

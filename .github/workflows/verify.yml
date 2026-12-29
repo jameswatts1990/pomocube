@@ -28,6 +28,13 @@ jobs:
       # would be trimmed on the glass fails here instead.
       - name: Check the circular layout
         run: python scripts/check_layout.py
+      # check_layout.py reads one call at a time. This draws every screen the
+      # cube has, in both text sizes, through the real AppController.cpp on the
+      # host, and reads the frames back: the firmware's own clipping warnings,
+      # ink past the glass, two lines touching, a value cut short with "..".
+      # Larger text shipped with all four, and the glass reports none of them.
+      - name: Draw every screen
+        run: python tests/glass_render_test.py
       # A CSS custom property with no dark value is dropped by the browser
       # without a word, leaving the element on whatever it inherited - which on
       # a dark ground is a light value that a screenshot will often forgive.

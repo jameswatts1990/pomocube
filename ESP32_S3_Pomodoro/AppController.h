@@ -18,6 +18,10 @@ class AppController {
   const char* stateName() const;
 
  private:
+  // tests/glass_render draws every screen on the host, in both text sizes, and
+  // sets the state each one needs directly rather than driving the sensors.
+  friend struct GlassRenderTest;
+
   struct RuntimeSession {
     bool valid = false;
     bool established = false;
@@ -59,14 +63,31 @@ class AppController {
   // The stepper being held on the custom break screen, and when the next step
   // of its repeat is due. While one is held the press it began with is spent:
   // its lift steps nothing and its long press opens no menu.
+  // The figures the session summary shows, taken when the session closed, and
+  // when it went up.
+  uint32_t summaryWorkSeconds_ = 0;
+  uint32_t summaryWallSeconds_ = 0;
+  uint32_t summaryShownAt_ = 0;
+  // Setup's practice: the glass handed from BootSetup to the ordinary states
+  // so the owner can run one session that writes nothing. It is a mode over
+  // the whole state machine rather than a state of it - every session state
+  // runs exactly as it will after setup, which is the point - so it is one
+  // latch, set and cleared only in updatePractice()/abandonPractice(), and
+  // the only thing it changes is that history and the checkpoint are not
+  // written. While it is set, isSetupComplete() is false by construction.
+  bool practice_ = false;
+  uint8_t practiceStage_ = 0;        // the strip frame reached; PRACTICE_DONE at the end
+  uint8_t practiceFirstSide_ = 0;    // the first side established, for the switch
+  uint32_t practiceWorkSeconds_ = 0; // what the summary card shows, never written
+  // DeviceState::ScreenPreview's screen, and when it went up.
+  PreviewScreen previewScreen_ = PreviewScreen::None;
+  uint32_t previewShownAt_ = 0;
+  // Which line Saved or Break over last drew in its second row (-1 none yet).
+  int8_t lastSessionHintShown_ = -1;
   uint8_t repeatHit_ = 0;
   uint32_t repeatNextAt_ = 0;
   uint8_t repeatCount_ = 0;
   bool repeatFired_ = false;
-  // Whether this boot's owner has used each rim gesture yet. Until both have
-  // been, the running face's last row takes turns teaching them.
-  bool learnedGlance_ = false;
-  bool learnedEndSwipe_ = false;
   // The face a movement-paused timer is being offered against, and since when
   // it has been resting there. The offer switches by itself once the cube has
   // rested on that face for the provisional threshold; Keep stops it.
@@ -126,17 +147,6 @@ class AppController {
   // Latched while the battery reads critical, so the graceful close runs once
   // rather than on every pass of a cube that is still running on it.
   bool batteryCriticalHandled_ = false;
-  // Turn-to-start: the side standby first settled on. Turning the cube from
-  // it to another enabled side starts a session; zero until standby has seen
-  // a stable reading, so the face the cube was already resting on when the
-  // last session ended never starts the next one by itself.
-  uint8_t standbyRestSide_ = 0;
-  // The session was opened by a turn, and the baseline that turn was measured
-  // from; and whether any timer in this session has established. Together they
-  // say when a turn-opened session holds nothing and closes unrecorded (T2).
-  bool sessionFromTurn_ = false;
-  bool sessionEstablishedAny_ = false;
-  uint8_t turnBaseline_ = 0;
   // When the battery first read critical; zero while it does not. The guard
   // waits BATTERY_CRITICAL_HOLD_MS from here before closing a session.
   uint32_t batteryCriticalSince_ = 0;
@@ -192,6 +202,12 @@ class AppController {
   // when the prompt first appeared.
   uint8_t decisionSide_ = 0;
   uint8_t pendingSide_ = 0;
+  // A starting timer cancelled by a tap: the side it was on, when, and whether
+  // the cube has been lifted since. cancelHoldsStart() in CoreLogic.h reads
+  // them; zero side means no cancel is holding anything back.
+  uint8_t cancelledSide_ = 0;
+  uint32_t cancelledAt_ = 0;
+  bool cancelMoved_ = false;
   uint8_t lastActivitySide_ = 1;
   uint32_t provisionalStartedAt_ = 0;
   uint32_t movementStartedAt_ = 0;
@@ -207,6 +223,10 @@ class AppController {
   uint32_t lastMenuBatteryCheckAt_ = 0;
   uint32_t lastInteractionAt_ = 0;
   uint32_t lastRenderedSecond_ = UINT32_MAX;
+  // The ground tone of the frame on the glass, for the ground dip: render()
+  // compares the next frame's against it. Kept on every frame, the boot
+  // screen's included, so the first frame after boot compares honestly.
+  uint16_t shownGround_ = T_INK;
   // Separate from lastRenderedSecond_: the live snapshot is pushed even on the
   // passes where nothing is repainted, because the browser is a second display
   // and it is not looking at the glass.
@@ -246,6 +266,54 @@ class AppController {
   // looking at you instead of a third of the way through someone else's
   // schedule - and an unsigned difference cannot be caught out by the rollover.
   uint32_t faceOpenedAt_ = 0;
+
+  // The slide (CoreLogic.h): a swipe that follows the finger and settles. A
+  // presentation of the three swipes rather than a state of the device - the
+  // state machine still changes exactly once, when a committed slide lands -
+  // so it lives here beside the face view it moves, not in DeviceState.
+  enum class SlideView : uint8_t {
+    TimerBody, Face, HourMarks, PomodoroMarks, Clock, Glance, EndConfirm
+  };
+  enum class SlidePhase : uint8_t { Idle, Following, Settling };
+  struct Slide {
+    SlidePhase phase = SlidePhase::Idle;
+    SwipeEdge edge = SwipeEdge::None;
+    // The middle band only: which way the finger went, and so which side the
+    // other view comes in from. Read afresh every frame while following.
+    bool rightwards = false;
+    // The screen the slide started over. Anything that changes it - a finish,
+    // a reminder, the cube being picked up - ends the slide where it stands.
+    DeviceState origin = DeviceState::BootSetup;
+    SlideView from = SlideView::TimerBody;
+    SlideView to = SlideView::Face;
+    // The middle band only: the view `to` draws, which openView() lands on if
+    // the slide commits. With four views the direction chooses it, so it is
+    // aimed afresh whenever the finger turns back (aimSlide()).
+    GlassView toView = GlassView::Face;
+    // Along the gesture's axis, 0 to SLIDE_SPAN: how far `to` has come in.
+    int16_t offset = 0;
+    // What the glass last showed, so an unchanged offset costs no frame.
+    int16_t shown = -1;
+    int16_t settleFrom = 0;
+    int16_t settleTo = 0;
+    uint32_t settleAt = 0;
+    uint32_t settleMs = 0;
+    // When the finger left a slide that is still following, waiting on the
+    // driver's verdict; a guard, so a verdict that never comes settles back.
+    uint32_t liftedAt = 0;
+    // For the bench (HARDWARE_TEST_PLAN.md 4.5d): frames drawn, and their cost.
+    uint16_t frames = 0;
+    uint32_t frameUs = 0;
+  };
+  Slide slide_;
+  // Set while a slide draws its moving layers, so the ring - up to 721 lines a
+  // frame - is drawn once, still, over them rather than twice and clipped away.
+  bool skipRim_ = false;
+  // The frame a committed slide lands on is already the screen the eye has
+  // watched arrive, so it is not also dipped (DESIGN.md 10).
+  bool suppressDip_ = false;
+  // The menu ring dealing itself in after a long press; 0 when it is not.
+  uint32_t menuDealAt_ = 0;
   // What the face looked like when it was last drawn. The face is the only
   // screen whose picture changes without the clock or the countdown changing,
   // so it carries its own "has this changed?" the way they carry theirs - and
@@ -417,6 +485,12 @@ class AppController {
   void refreshStandbyStats();
   void updateOrientation(uint32_t now);
   void updateCalibrationLink(uint32_t now);
+  void updatePractice(uint32_t now);
+  void abandonPractice(uint32_t now);
+  void notePractice(PracticeEvent event);
+  void showPreview(PreviewScreen screen, uint32_t now);
+  void updatePreviewRequest(uint32_t now);
+  PreviewGlass previewGlass() const;
   void updateSession(uint32_t now, uint32_t delta);
   // The four clocks, advanced by the same delta the tracked timer took. Called
   // from updateSession() rather than from loop() so there is one place that
@@ -479,12 +553,11 @@ class AppController {
   void endPausedTimer();
   void startOfferedSide(uint32_t now);
   void discardProvisional();
+  void cancelProvisional(uint32_t now);
   void finishSession(TimerOutcome outcome);
   void writeCheckpoint(uint32_t now);
   void updateCheckpoint(uint32_t now);
   void updateBatteryGuard(uint32_t now);
-  void updateTurnToStart(uint32_t now);
-  void closeEmptyTurnSession(uint32_t now);
   bool sessionStartAllowedNow() const;
   // The break selector's four minutes, in the order breakChoices() gives;
   // returns the index of the long break or BREAK_CHOICE_NONE.
@@ -501,6 +574,7 @@ class AppController {
   // Sleep from the menu, by its entry or by the hold: one path, so both run
   // the same refusals and the same fallback when the wake line will not arm.
   void sleepFromMenu(uint32_t now);
+  const char* sleepRefusal() const;
   // The menu or its sleep timer: the two states that are the device menu as
   // far as everything outside them is concerned.
   bool menuOnGlass() const {
@@ -692,6 +766,7 @@ class AppController {
   // safeRadius is passed on to both rows, so the second line is measured where
   // it actually lands rather than against the glass - which matters on the one
   // screen that wraps, since the menu ring leaves it a much smaller circle.
+  bool wrapsWhole(const String& text, Text role, int16_t budget) const;
   void centredWrapped(const String& text, int16_t y, Text role,
                       uint16_t colour, int16_t budget, int16_t lineHeight = 18,
                       int16_t safeRadius = T_SAFE_R_PLAIN);
@@ -754,13 +829,18 @@ class AppController {
   uint8_t nearestTarget(uint16_t x, uint16_t y,
                         int16_t maxAbove = MIN_TARGET_PX) const;
   void renderBoot();
+  void renderSetupPreview(const SetupPreview& preview, uint32_t now);
+  void renderPreviewScreen(uint32_t now);
   void renderClock(bool dimmed);
   void renderConfirmation();
   void renderEndConfirmation();
+  void renderSessionSummary();
   void renderTimer(uint32_t now);
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);
-  void renderMarks(bool hours);
+  // entry: -1 for the entry being browsed; a slide bringing a Marks view in
+  // passes the entry it will open on.
+  void renderMarks(bool hours, int16_t entry = -1);
   // The four dots at the foot of every view, the current one filled and a
   // ladder with an unseen mark lit. y is the row: inside the ring on a timer,
   // nearer the rim on standby, which has none.
@@ -769,8 +849,23 @@ class AppController {
   // there are others above or below it to drag to.
   void drawMarkTrack(uint8_t entry, uint8_t entries, uint8_t earned);
   void drawMarkArt(const MarkArt& art, bool silhouette, int16_t x, int16_t y);
-  void openView(GlassView view, uint32_t now);
+  // keepFaceClock: a slide started the face's clock as it brought the face in,
+  // and the face it lands on keeps that gaze rather than restarting it.
+  void openView(GlassView view, uint32_t now, bool keepFaceClock = false);
+  SlideView slideViewOf(GlassView view) const;
+  void aimSlide(GlassView target, uint32_t now);
   void noteMarksSeen(GlassView view);
+  bool slideOffered() const;
+  void beginSlide(SwipeEdge edge, bool rightwards, uint32_t now);
+  bool slideFromGesture(TouchGesture gesture, uint32_t now);
+  void settleSlide(int16_t to, uint32_t now);
+  void updateSlide(uint32_t now);
+  void finishSlide(uint32_t now, bool drawNow);
+  void renderSlide(uint32_t now);
+  void drawSlideView(SlideView view, uint32_t now, bool arriving = false);
+  void drawHeldRim();
+  void openGlance();
+  void raiseEndQuestion();
   void drawMouthArc(const FaceExpression& face, int16_t grow, uint16_t colour);
   void renderMoving();
   void renderTimerEnded();

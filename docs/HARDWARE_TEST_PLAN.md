@@ -1,7 +1,9 @@
-# Pomocube hardware test plan (firmware 1.0.1)
+# Pomocube hardware test plan (firmware 1.1.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.0.1. 1.0.1 adds one step, 3.7b, for the finished
+through after flashing 1.1.0. 1.1.0 adds 2.7b, glass down to sleep; the deep
+sleep wakes in 4.1a; 4.3c2, the larger-text rows that moved; 4.5b, the boot
+reveal; 4.5c, the ground dip; and 4.5d, the slide and the menu deal. 1.0.1 added 3.7b, for the finished
 screens' set-down rule; the rest is as 1.0.0 left it. It began as everything the second user-journey
 review (batches A to J, firmware 0.13.0) left for a board and the old README's
 "Hardware-dependent checks still required", with the duplicates merged, and
@@ -676,19 +678,24 @@ unplugging raises no notice.
 
 *If not.* Note what the extension showed and how long it took.
 
-### 3.7 Turn to start, knocks and lifts
+### 3.7 No session, no timer; cancelling the count; the break side
 
-*Do.* From standby, turn the cube to each wall in turn. Knock the desk beside
-it. Turn to the break side and back. Tip onto another side and lift straight
-back, then set it down.
+*Do.* From standby, with no session open, turn the cube to each wall in turn
+and knock the desk beside it. Then press **Start session**, and while the
+glass counts *Starting in 3* tap it. Leave the cube where it is for ten
+seconds, then lift it and set it back on the same side. Cancel again, and
+within three seconds turn it to another wall; then wait and turn once more.
+Finally turn it onto the break side.
 
-*Expect.* One session per deliberate turn (`[session] turned to side N from
-standby`); a knock starts nothing; the break side starts nothing. The tip and
-lift logs `[session] turn-started timer discarded: closing the empty session`
-and setting it down starts nothing.
+*Expect.* From standby nothing starts and no `[session]` line appears. The tap
+logs `[session] starting timer cancelled by tap` and the glass reads
+*Cancelled*, *Not started*; left alone the same side never counts in again,
+and once lifted and set down it does. A turn within three seconds of a cancel
+starts nothing until the three seconds are up. The break side shows the break
+selector at once, with no *Starting* count.
 
-*If not.* Note which movement started what. If knocks start sessions, raise
-*Hold still this long* under the desk settings and note the value that works.
+*If not.* Note which movement started what, and whether the tap on the count
+was ever missed (the count repaints once a second).
 
 ### 3.7b A finished screen in the hand (1.0.1)
 
@@ -732,8 +739,8 @@ back-off. Separately, on one desk, pick the cube up for five seconds every
 twenty seconds for five minutes.
 
 *Expect.* About a minute into the walk: `[power] travelling: glass held dark`,
-and the glass dark if it was lit. Nothing lights it, no `[session] turned to
-side` line, and no `[network] set down after moving` while travelling, even
+and the glass dark if it was lit. Nothing lights it, and no `[network] set
+down after moving` while travelling, even
 at stops. A minute after setting it down: `[power] rested a minute: travel
 over`, then (in back-off) `[network] set down after moving: retrying now`. The
 glass stays dark until touched, lifted or turned, and the side it was set down
@@ -941,10 +948,10 @@ into deep sleep with **Sleep now** and tap it awake three times, on the cell.
 
 *Expect.* Every wake shows the same near-black as a face that has never
 slept: no red-purple or other tint on the dark areas, from dim or from off,
-on the cell or on USB. Each wake from off logs `[panel] <ms> SLPOUT` followed
-about 120 ms later by `[panel] <ms> frame re-sent after wake (buffer)` and
-then `[panel] <ms> backlight may rise`, and the glass lights only after that
-last line. A wake from dim logs none of the three. A wake from deep sleep
+on the cell or on USB. Screen off no longer puts the panel to sleep, so going
+dark logs no `[panel] <ms> SLPIN` and a wake from off logs no `SLPOUT` or
+`frame re-sent` - like a wake from dim, it logs none of the panel lines and
+the glass fades straight up. A wake from deep sleep
 stays dark until the boot page appears whole - never a lit black screen
 first - and logs `[panel] <ms> init done (touch wake)`,
 `[panel] <ms> first face sent` and `[panel] <ms> backlight may rise`, in that
@@ -1016,10 +1023,30 @@ the hand-over count sits clear of the digits. Under larger text every note and
 button label is visibly larger except **Resume** on a paused timer and
 **Keep +Nm** on the finished face; *hold for menu* and the standby figure
 above the clock are gone; nothing is cut at the rim. In the menu, one tap on
-**End session** or **Restart** replaces the value with *Tap again ...*, and a
+**Sleep now**, **End session** or **Restart** replaces the value with *Tap again ...*, and a
 second tap acts.
 
 *If not.* Note the screen, the size, and what was clipped, crowded or missing.
+
+### 4.3c2 Larger text on the rows that moved in 1.1.0
+
+*Do.* With **Larger text** on: set the resume window to 7 minutes, start a
+timer, pause it, lift the cube for longer than that and set it back on the
+same side. Run **Calibrate sides** and stop on each side in turn. Open the menu
+on **WiFi status** while joined, with the cube's address showing, and on
+**Battery** while it is not charging. Look at standby while the battery is low
+and after a session was closed by the battery, and at **Ready to start?**,
+**End this session?** and the hold-to-sleep screen. Then turn **Larger text**
+off and look at **End this session?** once more.
+
+*Expect.* The away line reads *Away 7 min* (*Away over 7 min* at the standard
+size) and sits inside the ring. Calibration names each side briefly - *on your
+left*, *above the glass* - and nothing runs off the glass. The address and the
+battery estimate are whole, in the smaller face where they would not fit the
+larger one. No two lines touch anywhere, and *will be saved* sits clear of the
+question at the standard size.
+
+*If not.* Note the screen, the size, and the line that was cut or crowded.
 
 ### 4.3d Touch targets under larger text
 
@@ -1078,8 +1105,8 @@ first, Monday): an English (United States) phone is the clearest, since it
 should change all three. A second run with a phone in English (United Kingdom)
 or German, which should change none, is worth the ten minutes.
 
-*Do.* Join the setup network from the phone and go through all six steps
-without a laptop. On step 2, read the time zone, **Clock**, **Dates** and
+*Do.* Join the setup network from the phone and go through all seven steps
+without a laptop (skip the practice here; 4.6d covers it). On step 2, read the time zone, **Clock**, **Dates** and
 **Weeks start on** before touching them, then save with your Wi-Fi. On step 3,
 answer **Count up until I stop**, **Yes, keep it bright** and **Longest
 battery**, and switch one reminder on. On step 4, check every side card, then
@@ -1150,7 +1177,25 @@ firm swipe does not trip the movement test and pause the timer.
 *If not.* Note how many of how many were recognised, which was mistaken for
 which, and whether the timer went to moving or paused.
 
-### 4.5c The four views and the marks
+### 4.5d The slide and the menu deal (measurement M12)
+
+*Do.* With the serial monitor open, on a running Pomodoro: drag slowly across
+the middle about a fingertip and a half, then let go. Drag a short way and let
+go. Do the same from the top rim and from the bottom rim. Flick each one. Then
+on standby, drag across. Last, hold to open the menu.
+
+*Expect.* Each slow drag moves the picture with the finger and carries on to
+the other view once let go past halfway; a short drag slides back and changes
+nothing. On the timer, the ring and the activity's name do not move while the
+face slides inside the ring. Flicks slide all the way without hesitation. Each
+slide prints `[slide] N frames, U us each`: record U for each kind - under
+about 40 000 us reads as smooth; over 60 000 reads as stepped. The menu's
+segments appear clockwise from the top in under a fifth of a second.
+
+*If not.* Note which slide stuttered, tore or left marks behind, the frame time
+it printed, and whether a short drag ever went through or a long one ever
+fell back.
+### 4.5e The four views and the marks
 
 *Do.* On a running Pomodoro, drag left across the middle three times, then once
 more; drag right the other way round; double tap from the face, then from a
@@ -1177,7 +1222,7 @@ opened and stays out after the second. The ring keeps moving on a marks view.
 *If not.* Note the view, the gesture, what happened instead, and whether a
 drag up or down was ever taken as a rim swipe or as a view change.
 
-### 4.5d The earned-mark line
+### 4.5f The earned-mark line
 
 *Do.* With history close below a mark (9 h 55 min tracked, or 24 completed
 Pomodoros - a test history or a short Pomodoro length gets there), finish a
@@ -1198,7 +1243,7 @@ earned marks must never announce them again as new.
 *If not.* Note the screen, the appearance, the text size and the counts in
 `summary.json` before and after.
 
-### 4.5e The marks on the web
+### 4.5g The marks on the web
 
 *Do.* On a cube with marks on both ladders, open Today and History in a
 desktop browser and on a phone, in both appearances; reload each twice with the
@@ -1249,6 +1294,25 @@ second before the clock.
 not following small duties - see `HARDWARE_NOTES.md`), whether the end jumped,
 and at which brightness.
 
+### 4.5c The ground dip
+
+*Do.* At the shipped brightness in an ordinary room, press **Start session**
+and **Start** so the paper standby face hands over to the ink timer; finish or
+end it to come back. Open the menu over a running timer and close it. Repeat
+at the brightest preset, at the lowest, and with the timer dimmed (untouched
+for a minute). Then once with the dark appearance.
+
+*Expect.* Each paper-to-ink cut, and each one back, arrives under a short dip
+of the light - the new screen comes up out of slightly darker over about a
+fifth of a second, and the scan of the new frame down the glass is no longer
+seen. It never goes brighter than the level before it and never reads as the
+screen going off. A dimmed timer and the dark appearance's ink-to-ink cuts do
+not dip at all.
+
+*If not.* Note which cut flickered, flashed brighter, or looked like a
+blackout, and at which brightness. The floor is `GROUND_DIP_FLOOR_LIGHTNESS`
+and the length `GROUND_DIP_MS` in `CoreLogic.h`.
+
 ### 4.6 The dashboard updates in place
 
 *Do.* Scroll down the dashboard, then pause a timer on the cube; later, let a
@@ -1258,6 +1322,95 @@ Pomodoro complete.
 reloading, and the scroll position is kept.
 
 *If not.* Note whether the page reloaded or jumped.
+
+### 4.6a Lessons on the glass retire, and stay retired
+
+*Do.* On a cube fresh from setup: look at standby; turn a side down and lift
+it inside the settle; turn it down again and let it run; lift it and set it
+back, twice; end the session from the Saved screen, twice; pull down and push
+up twice each. Then restart the cube, and separately let it deep-sleep and
+wake it. Repeat the first look on a cube upgraded from earlier firmware.
+
+*Expect.* The settle count always says *Tap to cancel*; a
+lifted timer says *Set it back to resume* until it has been set back twice;
+Saved and Break over alternate *Session still open* every four seconds until
+two sessions are ended; the swipe hints go after two uses each. None comes
+back after the restart or the wake. The upgraded cube shows none of them.
+
+*If not.* Note which line, and whether it returned after a restart or a wake.
+
+### 4.6b The session summary on every way out
+
+*Do.* Run a short session with a pause in it and end it four ways: the menu's
+End session, the swipe up, the sleep hold (with sleep turned on), and
+`POST /control` end. Then let one close on the inactivity timeout. On one of
+the summaries, turn the cube to another side within the 15 seconds; on
+another, tap it.
+
+*Expect.* Each manual end shows *Session ended*, the focused figure and *in a
+… session* larger than it by the pause, then the clock after 15 seconds; a tap
+brings the clock at once and starts nothing; a turn starts a session. The
+sleep hold sleeps rather than waiting on the card. The timeout goes straight
+to the clock. The figure matches the dashboard's session row.
+
+*If not.* Note the route, the figures shown and the history's.
+
+### 4.6c The glass previews setup's choices
+
+*Do.* In first-time setup, on step 3 pick *Count down*, then *Count up*, then
+*Some of each*. On step 4, type a long name into side 2, switch its Pomodoro
+off and on, and change its work minutes. Then stop touching the page for 30
+seconds.
+
+*Expect.* Each choice appears on the glass within a second: side 1 filling
+for a countdown, an orbiting pip counting up for a count-up; side 2 in its own
+colour with the name as typed, switching between the two as the switch moves.
+*Preview* under the kind. The PIN page returns 30 seconds after the last
+change. The page stays responsive while the soft-AP serves it.
+
+*If not.* Note the step, the change, and how long the glass took.
+
+### 4.6d Setup's practice session
+
+*Set up.* A cube in first-time setup with calibration done, the phone on
+step 6.
+
+*Do.* Follow the page: turn side 1 down; lift it once before it starts, then
+let it start; pick it up and set it back; turn it to side 2 and let it take
+over; tap and press **End**; rest it on the base; swipe up and press **End**.
+After the summary, press **Show a Pomodoro finishing**. Then, on a second run:
+lock the phone for two minutes mid-practice; and on a third, press **Finish
+setup** with a practice timer still running. Afterwards open **History**.
+
+*Expect.* The glass leaves the PIN page within a couple of seconds of the step
+opening. Each instruction on the page changes within two seconds of the cube
+doing it, and the strip's outline moves with it; the early lift does not move
+it on. The running face reads *Practice* under the figure. The summary card
+shows the practice's figures. The finish preview shows Pomodoro complete for
+ten seconds in side 1's colour, then the clock; pressing it while a timer runs
+does nothing. With the phone locked, the glass returns to the PIN page about a
+minute later, and unlocking and reloading starts the practice again from the
+first frame. Finishing mid-practice lands on the clock with nothing running.
+History is empty after all three runs. Hints the practice used once show once
+more in real use and then go.
+
+*If not.* Note the frame the page was on, what the glass showed, and the
+serial log's `[practice]` lines.
+
+### 4.6e Show on the cube from Help
+
+*Do.* With the cube on its clock and no session open, press **Show on the
+cube** on *Pomodoro complete*, then on the *Break selector*, then on *Session
+ended*, tapping the glass between them. Then start a session and press one
+again; open the cube's menu and press one again.
+
+*Expect.* Each screen appears within a second, in side 1's colour and name,
+and the clock returns after ten seconds or at a tap; pressing its pills does
+nothing but bring the clock back. With a session open the page says *A session
+is open…* and the timer is untouched; with the menu open it says the menu is
+open. History is unchanged.
+
+*If not.* Note the screen, what the glass showed, and the page's sentence.
 
 ### 4.7 Week-long impressions
 
@@ -1599,8 +1752,8 @@ open enough to reach the cell's plug, and say so. On Settings, check that
 session: **Sleep now** refuses with "End session first" while one is open.
 
 *Do, cycles 1 to 15: Sleep now, on USB, with the serial console open.*
-Long-press the glass, select **Sleep now**, press the middle. The glass goes
-dark. Wait the time the cycle calls for, then touch the glass at the place it
+Long-press the glass, select **Sleep now**, press the middle twice (the first
+press arms it: *Tap again to sleep*). The glass goes dark. Wait the time the cycle calls for, then touch the glass at the place it
 calls for.
 
 | Cycles | Wait before touching | Where to touch |
@@ -1766,6 +1919,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M9 | Smallest largest block with an HTTPS post open, and whether pages arrived whole beside it | Serial log of the spike build (3.9a) | Whether the webhook can offer `https://` (A04) |
 | M10 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 | M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
+| M12 | Microseconds per slide frame, for the middle, top and bottom slides and the standby face | `[slide] N frames, U us each` (4.5d) | Whether the slide's gain and settle time suit the board's frame rate |
 
 ---
 
@@ -1808,7 +1962,7 @@ Part 3. Timing, power and network
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...
-3.7 Turn to start / knocks:       ...  (hold-still value if changed: ...)
+3.7 No session / cancel / break:  ...  (a cancel tap missed: yes/no)
 3.7a Travel quiet:                ...  (travelling after ... s; retry after rest: yes/no; fidget: ...)
 3.7b Finished screen in hand:     ...  (reading angle / twisted / flat in palm started a side: yes/no each)
 3.8 Still on? / Keep:             ...

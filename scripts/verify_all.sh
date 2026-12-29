@@ -67,6 +67,7 @@ fonts() {
 run "Host core-logic tests" core_tests
 run "Release metadata" "$PYTHON" tests/release_metadata_test.py
 run "Circular layout" "$PYTHON" scripts/check_layout.py
+run "Every screen drawn" "$PYTHON" tests/glass_render_test.py
 run "Both appearances" "$PYTHON" scripts/check_theme.py
 run "Web shell" "$PYTHON" scripts/check_web_shell.py
 run "Spacing and type scale" "$PYTHON" scripts/check_tokens.py

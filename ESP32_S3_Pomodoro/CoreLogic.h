@@ -12,6 +12,18 @@ constexpr bool elapsedMs(uint32_t now, uint32_t since, uint32_t interval) {
   return static_cast<uint32_t>(now - since) >= interval;
 }
 
+// How long since `since`, or zero if `since` is later than `now`. A loop pass
+// reads millis() once at the top, and a stamp taken with millis() further down
+// the same pass - the backlight's reveal and dip start at the flush - is
+// LATER than that now. Plain now - since then wraps to four billion ms, and
+// the 1.4 s boot reveal was judged finished on its first pass: the glass came
+// up at full brightness on every boot and wake, and the ground dip never
+// showed. Rollover-safe for any span under 24 days.
+constexpr uint32_t elapsedSince(uint32_t now, uint32_t since) {
+  return static_cast<int32_t>(now - since) < 0 ? 0U
+                                                : static_cast<uint32_t>(now - since);
+}
+
 constexpr uint32_t timerDisplaySeconds(uint32_t trackedMs,
                                        uint32_t targetMs) {
   if (targetMs == 0) return trackedMs / 1000UL;
@@ -552,6 +564,60 @@ constexpr uint32_t maxGroundLuminance(uint16_t textColour) {
          LUMINANCE_FLARE;
 }
 
+// ---------------------------------------------------------------------------
+// The ground dip: a change of register hidden behind the backlight
+// ---------------------------------------------------------------------------
+// The harshest thing the glass does is cut from a paper screen to an ink one,
+// or back, at full duty: a whole disc jumping from #f3f1eb to #141916, and the
+// flush that carries it scanning down the panel over some 15 ms. DESIGN.md 10
+// says to move the backlight rather than the paint wherever an animation only
+// has to soften something, so this does: the duty drops before the new frame
+// is flushed and rises back to the owner's level over GROUND_DIP_MS. Nothing
+// is drawn for it, it takes no palette slot, and it only ever lowers the light.
+//
+// The floor is a lightness, not a duty, for the reason bootRevealDuty() works
+// in lightness: the eye reads the cube of duty as brightness, so 72% lightness
+// is about 37% duty and reads as a dip rather than a blackout. The rise is
+// eased in time and cubed into duty, which makes it even to the eye.
+constexpr uint32_t GROUND_DIP_MS = 180UL;
+constexpr uint16_t GROUND_DIP_FLOOR_LIGHTNESS = 737;  // of 1024, about 72%
+// Below this level the dip is skipped altogether. The dim faces sit at 20 to
+// 50, and a third of those is near enough black to read as the screen failing
+// rather than as softness; a dim glass is also not bright enough for the cut
+// to be harsh in the first place.
+constexpr uint8_t GROUND_DIP_MIN_LEVEL = 64;
+
+constexpr uint16_t groundDipDuty(uint32_t elapsed, uint16_t targetDuty) {
+  if (elapsed >= GROUND_DIP_MS) return targetDuty;
+  const uint64_t t = static_cast<uint64_t>(elapsed) * 1024U / GROUND_DIP_MS;
+  const uint64_t eased = t * t * (3U * 1024U - 2U * t) / (1024U * 1024U);
+  const uint64_t light = GROUND_DIP_FLOOR_LIGHTNESS +
+                         (1024U - GROUND_DIP_FLOOR_LIGHTNESS) * eased / 1024U;
+  return static_cast<uint16_t>(targetDuty * light * light * light /
+                               (1024ULL * 1024ULL * 1024ULL));
+}
+
+// Which side of the line a ground sits on. Halfway in relative luminance, which
+// puts paper and every accent on the light side and ink, ink surface and the
+// four life-support grounds on the dark one.
+constexpr bool groundIsLight(uint16_t colour) {
+  return luminanceRgb565(colour) >= 32768UL;
+}
+
+// A dip is wanted only when the frame about to go out changes register. Two
+// paper screens, or two ink ones, share a ground and the cut between them is
+// only the content changing, which needs no hiding.
+constexpr bool groundDipWanted(uint16_t shownGround, uint16_t nextGround) {
+  return groundIsLight(shownGround) != groundIsLight(nextGround);
+}
+
+static_assert(groundDipDuty(0, 4095) < 4095 / 2 &&
+                  groundDipDuty(0, 4095) > 4095 / 4,
+              "the dip lands between a quarter and a half of the duty");
+static_assert(groundDipDuty(GROUND_DIP_MS, 4095) == 4095 &&
+                  groundDipDuty(UINT32_MAX, 4095) == 4095,
+              "the dip ends exactly on the owner's level and never above it");
+
 // A colour the owner picked, darkened towards ink until light text clears the
 // contrast floor on it - and returned untouched when it already does.
 //
@@ -714,6 +780,19 @@ constexpr const char* sideDescription(uint8_t side) {
        : side == POMO_BREAK_SIDE ? "the base behind the glass"
        : side == POMO_GLASS_SIDE ? "the glass itself"
        : "an unnumbered face";
+}
+
+// The same positions without "the wall", for the calibration face under larger
+// text. At 12 pt the full wording needs up to 279 px and the row at 100 leaves
+// 220; these need at most 178. "the glass itself" already fits and is kept.
+constexpr const char* sideDescriptionShort(uint8_t side) {
+  return side == 1 ? "on your left"
+       : side == 2 ? "above the glass"
+       : side == 3 ? "on your right"
+       : side == 4 ? "below the glass"
+       : side == POMO_BREAK_SIDE ? "behind the glass"
+       : side == POMO_GLASS_SIDE ? "the glass itself"
+       : "unnumbered face";
 }
 
 // True when a measured axis agrees with the factory map for that side, which
@@ -1347,13 +1426,15 @@ inline uint8_t ringSegmentIndex(int32_t dx, int32_t dy, uint8_t segments) {
 // cube to sleep from Storage. With names, the order is stated here once and
 // nowhere else.
 //
-// Sleep sits at twelve because the hold-to-sleep timer starts there: the
-// sweep begins on Sleep's own segment and runs clockwise round the ring. The
-// two WiFi entries sit side by side, since an owner reading the address is
+// End session sits at twelve and Sleep now one clockwise of it, the order
+// owners asked for: ending the session is the thing reached for most while one
+// runs. The hold-to-sleep sweep still starts at twelve and runs clockwise round
+// the whole ring - it is a timer, and needs no particular segment to start on.
+// The two WiFi entries sit side by side, since an owner reading the address is
 // usually about to need the setup password or has just used it.
 enum MenuEntry : uint8_t {
-  MENU_SLEEP = 0,
-  MENU_END_SESSION,
+  MENU_END_SESSION = 0,
+  MENU_SLEEP,
   MENU_SCREEN,
   MENU_APPEARANCE,
   MENU_LIFE_SUPPORT,
@@ -1371,8 +1452,8 @@ enum MenuEntry : uint8_t {
 // name row has 174 px inside the ring, and "Wi-Fi password" took 171 of them.
 // Elsewhere - the browser, the guides - the product still writes Wi-Fi.
 constexpr const char* menuLabel(uint8_t entry) {
-  return entry == MENU_SLEEP           ? "Sleep now"
-         : entry == MENU_END_SESSION   ? "End session"
+  return entry == MENU_END_SESSION     ? "End session"
+         : entry == MENU_SLEEP         ? "Sleep now"
          : entry == MENU_SCREEN        ? "Screen"
          : entry == MENU_APPEARANCE    ? "Appearance"
          : entry == MENU_LIFE_SUPPORT  ? "Life support"
@@ -1386,11 +1467,11 @@ constexpr const char* menuLabel(uint8_t entry) {
                                        : "";
 }
 
-// Where the menu opens. On Sleep when nothing is running - it is at twelve,
-// where the eye lands, and it is what the hold that opened the menu leads to.
-// With a session running, on Screen: two places clockwise of Sleep and one of
-// End session, so the first stray press in the middle changes the brightness
-// rather than arming anything that stops the timer.
+// Where the menu opens. On Sleep when nothing is running - End session has
+// nothing to end then, and Sleep is what the hold that opened the menu leads
+// to. With a session running, on Screen: two places clockwise of End session
+// and one of Sleep, so the first stray press in the middle changes the
+// brightness rather than arming anything that stops the timer.
 constexpr uint8_t menuOpeningEntry(bool sessionActive) {
   return sessionActive ? MENU_SCREEN : MENU_SLEEP;
 }
@@ -1683,6 +1764,156 @@ constexpr SwipeState classifySwipeAtLift(SwipeEdge edge, int16_t originX,
              : SwipeState::Abandoned;
 }
 
+// ---------------------------------------------------------------------------
+// The slide: a swipe that follows the finger
+// ---------------------------------------------------------------------------
+// The three swipes used to cut: the screen changed the instant the driver saw
+// a fingertip of travel, and nothing on the glass moved before that. The
+// running faces do not advertise their swipes (only /help teaches them), so a
+// gesture that only ever arrived as a cut taught nothing about where the other
+// view was. Now the picture follows the finger once it is past the slop - the
+// two views side by side for the middle band, the clock dropping from above for
+// the top rim, the end question rising from below for the bottom - and the lift
+// decides: far enough and it carries on to the other view, short of that and
+// it settles back. A partial drag is therefore a peek, and costs nothing.
+//
+// Recognition moves from mid-drag to the lift to allow that, and splits by
+// speed. A FLICK - lifted within SWIPE_MAX_MS of its first movement - keeps the
+// rule it always had at the lift, half a fingertip of travel seen, because the
+// report coalescing that rule absorbs (see classifySwipeAtLift) is exactly what
+// a flick suffers from. A slow DRAG has every report between, so the last point
+// is the true one, and it has to cross the whole fingertip: that gap, from the
+// slop to SWIPE_MIN_TRAVEL_PX, is the window a peek lives in. A drag that wanders
+// past the drift cap, or a rim drag that backs out past its own rim, is still
+// abandoned at once, and the view settles back.
+
+// How far the picture moves for each pixel the finger does. Two, so the line a
+// slow drag must cross - one fingertip, 60 px - puts the views exactly halfway:
+// the eye sees the commit point as the moment the other view holds more of the
+// glass than this one. The finger's own reach is the limit beyond that.
+constexpr int16_t SLIDE_GAIN = 2;
+constexpr int16_t SLIDE_SPAN = static_cast<int16_t>(PANEL_MAX) + 1;  // 240
+// A full span settles in this long; a shorter remaining distance in
+// proportion, never under SLIDE_MIN_MS so the last few pixels are still seen.
+// Time-based rather than a fixed count of frames, so the slide is as smooth as
+// the board can draw it - each frame is two renders and a blit - and arrives on
+// time whatever that turns out to be.
+constexpr uint32_t SLIDE_SETTLE_MS = 240;
+constexpr uint32_t SLIDE_MIN_MS = 80;
+
+// The picture's offset for a finger that has travelled `travel` px along the
+// gesture's axis, clamped to the glass. Negative travel - a rim drag back
+// towards its rim - shows nothing rather than the wrong view.
+constexpr int16_t slideOffsetForTravel(int16_t travel) {
+  return travel <= 0                            ? 0
+         : travel * SLIDE_GAIN >= SLIDE_SPAN    ? SLIDE_SPAN
+                                                : static_cast<int16_t>(travel * SLIDE_GAIN);
+}
+
+constexpr uint32_t slideSettleMs(int16_t from, int16_t to) {
+  const int32_t distance = from > to ? from - to : to - from;
+  const uint32_t ms = static_cast<uint32_t>(distance) * SLIDE_SETTLE_MS /
+                      static_cast<uint32_t>(SLIDE_SPAN);
+  return ms < SLIDE_MIN_MS ? SLIDE_MIN_MS : ms;
+}
+
+// Where a settle from `from` to `to` has reached `elapsed` ms in. A cubic ease
+// out: it leaves at the finger's pace and lands softly, which is what makes a
+// release read as the view being let go of rather than launched. Integer, in
+// 1/1024ths, so the host test and the board agree to the pixel.
+constexpr int16_t slideSettleOffset(int16_t from, int16_t to, uint32_t elapsed,
+                                    uint32_t duration) {
+  if (duration == 0 || elapsed >= duration) return to;
+  const int64_t t = static_cast<int64_t>(elapsed) * 1024 / duration;
+  const int64_t u = 1024 - t;
+  const int64_t eased = 1024 - u * u * u / (1024 * 1024);
+  return static_cast<int16_t>(from + (to - from) * eased / 1024);
+}
+
+// The along-axis travel the slide follows, signed the way classifySwipe() signs
+// it: inwards from the rim for the two rims, rightwards for the middle.
+constexpr int16_t swipeTravel(SwipeEdge edge, int16_t originX, int16_t originY,
+                              int16_t x, int16_t y) {
+  return edge == SwipeEdge::Middle   ? static_cast<int16_t>(x - originX)
+         : edge == SwipeEdge::Bottom ? static_cast<int16_t>(originY - y)
+         : edge == SwipeEdge::Top    ? static_cast<int16_t>(y - originY)
+                                     : 0;
+}
+
+// Mid-drag, while the picture follows: never Recognised, because the lift
+// decides now, and never timed out, because a slow drag is the peek. It still
+// gives up on a drag that wanders past the drift cap or backs out past its rim.
+constexpr SwipeState classifySwipeFollowing(SwipeEdge edge, int16_t originX,
+                                            int16_t originY, int16_t x,
+                                            int16_t y) {
+  return classifySwipe(edge, originX, originY, x, y, 0) ==
+                 SwipeState::Abandoned
+             ? SwipeState::Abandoned
+             : SwipeState::Watching;
+}
+
+// The lift, for a contact the picture has been following. See the slide notes
+// above for why speed splits it.
+constexpr SwipeState swipeCommitsAtLift(SwipeEdge edge, int16_t originX,
+                                        int16_t originY, int16_t x, int16_t y,
+                                        uint32_t sinceMovedMs) {
+  return sinceMovedMs < SWIPE_MAX_MS
+             ? classifySwipeAtLift(edge, originX, originY, x, y)
+             : (classifySwipe(edge, originX, originY, x, y, 0) ==
+                        SwipeState::Recognised
+                    ? SwipeState::Recognised
+                    : SwipeState::Abandoned);
+}
+
+// Whether the picture follows this drag. On a Marks view the middle band has a
+// second axis (middleDragUpright()), and an upright drag browses the ladder in
+// place: it is not a slide, so it is classified the unfollowed way - recognised
+// once it has travelled far enough - and the driver reports no drag for the
+// slide to follow. A sideways drag on the same view slides like any other.
+constexpr bool swipeFollowed(bool followOffered, bool uprightArmed,
+                             int16_t originX, int16_t originY, int16_t x,
+                             int16_t y) {
+  return followOffered &&
+         !middleDragUpright(uprightArmed, originX, originY, x, y);
+}
+
+static_assert(swipeFollowed(true, true, 120, 120, 150, 125) &&
+                  !swipeFollowed(true, true, 120, 120, 125, 150) &&
+                  swipeFollowed(true, false, 120, 120, 125, 150) &&
+                  !swipeFollowed(false, false, 120, 120, 150, 120),
+              "an upright drag on a Marks view browses; every other drag follows");
+
+static_assert(slideOffsetForTravel(SWIPE_MIN_TRAVEL_PX) == SLIDE_SPAN / 2,
+              "a slow drag commits exactly where the two views share the glass");
+static_assert(slideOffsetForTravel(-10) == 0 && slideOffsetForTravel(500) == SLIDE_SPAN,
+              "the picture never shows the wrong view or leaves the glass");
+static_assert(slideSettleOffset(0, SLIDE_SPAN, 0, 200) == 0 &&
+                  slideSettleOffset(0, SLIDE_SPAN, 200, 200) == SLIDE_SPAN &&
+                  slideSettleOffset(SLIDE_SPAN, 0, 100, 200) < SLIDE_SPAN / 2,
+              "a settle starts where the finger left it and eases out to its end");
+static_assert(swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 150, 120, 100) ==
+                      SwipeState::Recognised &&
+                  swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 150, 120, 900) ==
+                      SwipeState::Abandoned,
+              "half a fingertip is a flick, but only a full one commits a slow drag");
+
+// The menu ring deals itself in when the long press opens it: segment by
+// segment, clockwise from twelve, over MENU_DEAL_MS. It is the direction the
+// sleep timer fills the same ring in when the hold carries on, so the opening
+// shows a first-time owner that this is a ring, where it starts, and which way
+// the hold they are making is about to go. Every wedge answers a touch from the
+// first frame; only the paint arrives in order.
+constexpr uint32_t MENU_DEAL_MS = 180;
+
+constexpr uint8_t menuDealtSegments(uint32_t elapsed, uint8_t segments) {
+  return elapsed >= MENU_DEAL_MS
+             ? segments
+             : static_cast<uint8_t>(1U + (segments - 1U) * elapsed / MENU_DEAL_MS);
+}
+
+static_assert(menuDealtSegments(0, 12) == 1 && menuDealtSegments(MENU_DEAL_MS, 12) == 12,
+              "the deal opens on twelve's segment and ends with the whole ring");
+
 // The distance outside a drawn rectangle that still selects it. A fingertip is
 // 60 px and the shallowest pill is 28, so a target exactly the size it is drawn
 // asks for an aim this glass cannot give. Every pill answers at least this far
@@ -1799,6 +2030,10 @@ constexpr int16_t FACE_GLOW_OUTER = 7;
 constexpr int16_t FACE_GLOW_INNER = 3;
 constexpr float FACE_GLOW_OUTER_MIX = 0.20f;
 constexpr float FACE_GLOW_INNER_MIX = 0.45f;
+// The paper face's rim on standby, where there is no accent to draw it in: a
+// quarter of the way from paper to ink, a grey that reads as an edge rather
+// than as a second, lighter face.
+constexpr float FACE_RIM_STANDBY_MIX = 0.25f;
 
 // A blink is the same rounded rect a few rows tall, which is why the eye is a
 // rect: nothing new is drawn for it, and nothing new can be clipped by it.
@@ -2153,29 +2388,22 @@ inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
 // The hand-over prompt names the window it is reporting. That window is the
 // configurable resumeWindowSeconds (30 s to 30 min), and the screen used to
 // assert "five minutes" regardless - so every cube whose owner had changed it
-// read out a number that was not the one being applied. Whole minutes are
-// spelled, because a sentence on the glass reads better than a numeral, and
-// anything with a remainder falls back to the numeral rather than inventing
-// copy for "four and a half minutes".
-inline void awayWindowText(uint16_t seconds, char* out, size_t size) {
+// read out a number that was not the one being applied.
+//
+// Abbreviated, and a numeral rather than a spelled word. The line sits inside
+// the progress ring, and the sentence it used to make - "Away over seven
+// minutes" - needed 201 px at 9 pt where the ring leaves 190, and every one of
+// its 70 wordings ran off both sides of the glass at 12 pt (1.1.0). "Away over
+// 29 min" is the standard line and "Away 29 min" the larger one; both clear the
+// ring by more than the 12 px check_layout.py asks. A value with a remainder
+// rounds down to whole minutes rather than inventing "four and a half".
+inline void awayWindowShortText(uint16_t seconds, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
   if (seconds < 60) {
-    snprintf(out, size, "%u seconds", static_cast<unsigned>(seconds));
+    snprintf(out, size, "%u sec", static_cast<unsigned>(seconds));
     return;
   }
-  const unsigned minutes = seconds / 60U;
-  if (seconds % 60U != 0) {
-    snprintf(out, size, "%u minute%s", minutes, minutes == 1 ? "" : "s");
-    return;
-  }
-  static const char* const SPELLED[] = {"",     "one",  "two",  "three",
-                                        "four", "five", "six",  "seven",
-                                        "eight", "nine", "ten"};
-  if (minutes <= 10) {
-    snprintf(out, size, "%s minute%s", SPELLED[minutes], minutes == 1 ? "" : "s");
-  } else {
-    snprintf(out, size, "%u minutes", minutes);
-  }
+  snprintf(out, size, "%u min", static_cast<unsigned>(seconds / 60U));
 }
 
 // Recovery when the home network goes away. The setup access point used to come
@@ -6222,36 +6450,6 @@ inline void macText(const uint8_t* mac, char* out, size_t size) {
 // Batch D: the glass
 // ---------------------------------------------------------------------------
 
-// Turn-to-start. The side standby settled on is the baseline, and only a turn
-// from it onto a side with a timer of its own starts anything (T1). The break
-// side and a disabled side leave the baseline where it was: going to them and
-// back is not a turn, it is a cube that went somewhere and came home. An unset
-// baseline (zero) takes whichever side the cube first rests on, the break side
-// included, because that is where the owner left it.
-struct TurnToStartStep {
-  uint8_t baseline;
-  uint8_t start;  // the side to start, or zero for none
-};
-
-constexpr TurnToStartStep turnToStartStep(uint8_t baseline, uint8_t side,
-                                          bool startable) {
-  return side == 0               ? TurnToStartStep{baseline, 0}
-         : baseline == 0         ? TurnToStartStep{side, 0}
-         : side == baseline      ? TurnToStartStep{baseline, 0}
-         : !startable            ? TurnToStartStep{baseline, 0}
-                                 : TurnToStartStep{side, side};
-}
-
-// A session a turn opened exists only for the timer the turn started. If that
-// timer is discarded before it establishes - the cube was knocked onto a face
-// and picked straight back up - the session has nothing in it and is closed
-// without a record, rather than staying open to start a timer on whichever
-// face the cube lands on next (T2).
-constexpr bool turnStartedSessionAbandoned(bool sessionFromTurn,
-                                           bool anyTimerEstablished) {
-  return sessionFromTurn && !anyTimerEstablished;
-}
-
 // The break selector's four choices. With a long break owed it comes first,
 // in the place the eye lands, and the presets follow in order without
 // repeating it; the last preset is the one that gives way. Returns the index
@@ -6747,7 +6945,7 @@ inline MenuTimeout menuTimeoutAction(uint32_t sinceTouchMs) {
 // 0.8 s past the 0.7 s that opened the menu is past any hold that was only
 // meant to open it.
 constexpr uint32_t SLEEP_HOLD_GRACE_MS = 800;
-// The timer itself, as a sweep round the ring from Sleep's segment at twelve.
+// The timer itself, as a sweep round the ring from the segment at twelve.
 constexpr uint32_t SLEEP_HOLD_SWEEP_MS = 3000;
 // After the lift, before enterDeepSleep(). It refuses while the touch INT line
 // is low, and a finger that has only just left the glass can still hold it
@@ -6875,12 +7073,21 @@ inline uint32_t fnv1a32(const char* data, size_t length) {
 // not about the timer at all: an owner reading the address or stepping the
 // brightness with the cube in their hand lost the menu to the first nudge. It
 // stays, and the timer pauses behind it - movement still counts nothing.
-//
-// The one exception is a session the lift itself closes (a turn-started
-// session that never established): there is no timer left to pause behind the
-// menu, so it collapses as before and the close goes ahead.
-constexpr bool motionKeepsMenu(bool menuOpen, bool liftClosesSession) {
-  return menuOpen && !liftClosesSession;
+constexpr bool motionKeepsMenu(bool menuOpen) { return menuOpen; }
+
+// A starting timer cancelled by a tap holds the next start back. For
+// PROVISIONAL_CANCEL_HOLD_MS nothing starts at all, so the hand that tapped has
+// time to settle the cube without a fresh count appearing under it; after that
+// any other side starts as usual, and the cancelled side only once the cube has
+// been lifted - otherwise a cancel on a cube left where it was would be no more
+// than a three-second delay before the same timer counted in again.
+constexpr uint32_t PROVISIONAL_CANCEL_HOLD_MS = 3000;
+
+constexpr bool cancelHoldsStart(uint8_t cancelledSide, uint32_t sinceCancelMs,
+                                bool movedSince, uint8_t side) {
+  return cancelledSide != 0 &&
+         (sinceCancelMs < PROVISIONAL_CANCEL_HOLD_MS ||
+          (!movedSince && side == cancelledSide));
 }
 
 // ---------------------------------------------------------------------------
@@ -6901,6 +7108,20 @@ constexpr uint32_t PANEL_SLEEP_SETTLE_MS = 120;
 // backlight waits for that rather than lighting whatever the wake left. See
 // docs/HARDWARE_NOTES.md, "Waking the panel".
 enum class PanelAction : uint8_t { None, SleepIn, SleepOut, ResendFrame };
+
+// Whether screen off sends the panel SLPIN at all. It does not: the owner
+// still saw red blacks on every wake from screen off on 1.1.0, re-send and
+// all, and never from a dim, which leaves the panel scanning. So screen off
+// is now a dim taken to zero - backlight off, panel awake, GRAM and the
+// DC/DC untouched - which is the fallback docs/HARDWARE_NOTES.md named. It
+// gives up the panel's sleep current, which has never been measured. The
+// sequence below stays, with its host test, so turning this back on is one
+// line if a board ever shows the sleep to be safe.
+constexpr bool PANEL_SLEEPS_AT_SCREEN_OFF = false;
+
+constexpr bool panelWantedAwake(bool screenDark) {
+  return !(screenDark && PANEL_SLEEPS_AT_SCREEN_OFF);
+}
 
 struct PanelSleep {
   bool asleep = false;
@@ -7461,4 +7682,214 @@ inline bool markDistanceText(bool hours, uint64_t workSeconds,
   if (!left) return false;
   snprintf(out, size, "%lu to go", static_cast<unsigned long>(left));
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Lessons the glass teaches, and when each retires
+// ---------------------------------------------------------------------------
+// A handful of screens carry a line for a new owner - "Set it back to resume"
+// on a lifted timer, the swipe hints on a running one - that a
+// practised one does not need. Each retires once its lesson has been used
+// twice, and the count is kept in NVS beside setupDone, so a restart or a
+// wake from deep sleep does not start teaching again. The swipe hints used to
+// live in two per-boot flags, which put them back on the glass every morning.
+//
+// Two bits a lesson, saturating at LESSON_USES, in one 16-bit word.
+enum class Lesson : uint8_t {
+  TurnToStart = 0,  // retired with turn to start; its line never shows
+  LiftToCancel,     // counted only: the settle count always says Tap to cancel
+  SetBack,          // a lifted timer: "Set it back to resume"
+  SessionOpen,      // Saved and Break over: "Session still open"
+  Glance,           // the running face: "Pull down for clock"
+  EndSwipe,         // the running face: "Push up to end"
+};
+constexpr uint8_t LESSON_COUNT = 6;
+constexpr uint8_t LESSON_USES = 2;
+
+constexpr uint8_t lessonUses(uint16_t taught, Lesson lesson) {
+  return static_cast<uint8_t>((taught >> (2U * static_cast<uint8_t>(lesson))) & 0x3U);
+}
+
+constexpr bool lessonLearned(uint16_t taught, Lesson lesson) {
+  return lessonUses(taught, lesson) >= LESSON_USES;
+}
+
+// One more use, saturating. Returns the word unchanged once learned, which is
+// what lets the caller write NVS only when the value actually moves.
+constexpr uint16_t noteLessonUse(uint16_t taught, Lesson lesson) {
+  return lessonLearned(taught, lesson)
+             ? taught
+             : static_cast<uint16_t>(
+                   (taught & ~(0x3U << (2U * static_cast<uint8_t>(lesson)))) |
+                   ((lessonUses(taught, lesson) + 1U)
+                    << (2U * static_cast<uint8_t>(lesson))));
+}
+
+// Every lesson learned: what a cube already set up before lessons were kept
+// is given, so an owner of a year does not meet a beginner's line.
+constexpr uint16_t allLessonsLearned() {
+  uint16_t taught = 0;
+  for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+    taught = static_cast<uint16_t>(taught | (LESSON_USES << (2U * i)));
+  }
+  return taught;
+}
+
+// The value a cube starts from when no lessons have been stored: a cube that
+// is still in setup has everything to learn; one already set up has nothing.
+constexpr uint16_t initialLessons(bool setupComplete) {
+  return setupComplete ? allLessonsLearned() : 0;
+}
+
+// Which line a finished screen's second row shows: until SessionOpen is
+// learned it takes turns, four seconds apiece, with the line it normally
+// carries - the running face's swipe hints borrow their row the same way.
+constexpr bool showSessionOpenHint(uint16_t taught, uint32_t now) {
+  return !lessonLearned(taught, Lesson::SessionOpen) && (now / 4000UL) % 2 == 1;
+}
+
+// ---------------------------------------------------------------------------
+// The session summary
+// ---------------------------------------------------------------------------
+// A session closed by the owner ends on a card - what was focused, out of how
+// long the session stood open - for SESSION_SUMMARY_MS, or until a tap or a
+// turn, and then the clock. Nothing else on the cube shows a session as the
+// thing that adds the timers up, and it is the moment the two figures the
+// product keeps apart, tracked work and wall time, can be read side by side.
+// A session the cube closed itself (the inactivity timeout, the battery, an
+// unanswered idle guard) goes straight to the clock: nobody is there to read
+// it, and the battery's own notice already takes the standby face.
+constexpr uint32_t SESSION_SUMMARY_MS = 15000;
+
+constexpr bool sessionSummaryShown(bool automatic) { return !automatic; }
+
+// A span as the glass writes one: "42m", "1h", "1h 5m"; under a minute is
+// "0m", because the card reports tracked minutes and does not round up.
+inline void spanText(uint32_t seconds, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const unsigned long minutes = seconds / 60UL;
+  if (minutes < 60) {
+    snprintf(out, size, "%lum", minutes);
+  } else if (minutes % 60 == 0) {
+    snprintf(out, size, "%luh", minutes / 60);
+  } else {
+    snprintf(out, size, "%luh %lum", minutes / 60, minutes % 60);
+  }
+}
+
+// The line under the figure: the session's wall time, which carries pauses,
+// moves and waiting that the figure above it does not.
+// Larger text says "in 2h 5m": the full line needs 225 px at 12 pt for the
+// widest span, and the row has 214.
+inline void sessionSpanText(uint32_t wallSeconds, char* out, size_t size,
+                            bool brief = false) {
+  if (out == nullptr || size == 0) return;
+  char span[16];
+  spanText(wallSeconds, span, sizeof(span));
+  snprintf(out, size, brief ? "in %s" : "in a %s session", span);
+}
+
+// ---------------------------------------------------------------------------
+// The setup preview's clock
+// ---------------------------------------------------------------------------
+// The glass runs a previewed side fast, as the browser's figure does: a
+// countdown fills in ten seconds and holds full for two, and a count-up gains
+// a minute - one turn of the orbit pip - every four seconds.
+constexpr uint32_t SETUP_PREVIEW_FILL_MS = 10000;
+constexpr uint32_t SETUP_PREVIEW_CYCLE_MS = 12000;
+constexpr uint32_t SETUP_PREVIEW_SPEED = 15;
+
+constexpr float setupPreviewFill(uint32_t ranMs) {
+  return (ranMs % SETUP_PREVIEW_CYCLE_MS) >= SETUP_PREVIEW_FILL_MS
+             ? 1.0f
+             : static_cast<float>(ranMs % SETUP_PREVIEW_CYCLE_MS) /
+                   static_cast<float>(SETUP_PREVIEW_FILL_MS);
+}
+
+// ---------------------------------------------------------------------------
+// The setup practice
+// ---------------------------------------------------------------------------
+// Setup's sixth step runs one real session with nothing recorded. The browser
+// draws the session strip (SESSION_STRIP_STAGES frames) and highlights the
+// frame the owner has reached; the cube moves that marker on from what really
+// happened on the glass, so the page never claims a step the cube did not see.
+//
+// Each event is the frame it completes. The marker only goes forward, and an
+// event further along carries it past anything skipped: resting the cube on
+// its base before the finish has been shown still reaches "Rest on the base".
+enum class PracticeEvent : uint8_t {
+  Provisional = 0,  // a side turned down: "Starting in 3"
+  Established = 1,  // the settle passed and the timer counts
+  Lifted = 2,       // a counting timer picked up
+  SetBack = 3,      // ... and set back on the same side
+  Switched = 4,     // a timer established on a second side
+  Finished = 5,     // a finish seen: a timer ended, or the preview shown
+  BreakSide = 6,    // the break selector
+  EndAsked = 7,     // "End this session?"
+  Summary = 8,      // the session added up
+};
+
+// The marker after the last frame: practice is over.
+constexpr uint8_t PRACTICE_DONE = 9;
+
+constexpr uint8_t practiceStageAfter(uint8_t stage, PracticeEvent event) {
+  return static_cast<uint8_t>(event) + 1 > stage
+             ? static_cast<uint8_t>(static_cast<uint8_t>(event) + 1)
+             : stage;
+}
+
+// The step's page keeps practice alive by asking for the stage every second
+// and a half. A minute without a request ends it: long enough for a phone
+// that locked its screen while both hands were on the cube, short enough that
+// a closed tab does not leave the glass in practice for the rest of setup.
+constexpr uint32_t PRACTICE_KEEPALIVE_MS = 60000;
+
+// How long a screen shown on request - the finish, during practice - holds
+// the glass before handing it back.
+constexpr uint32_t SCREEN_PREVIEW_MS = 10000;
+
+// ---------------------------------------------------------------------------
+// Showing a screen on the cube from the browser
+// ---------------------------------------------------------------------------
+// The help page's screen cards, and setup's practice, can put a screen on the
+// glass for SCREEN_PREVIEW_MS. It is a write to the glass from the network, so
+// it is judged in one place, like /control's verbs: the browser's answer comes
+// from here, and AppController asks again before showing anything.
+//
+// A preview only ever stands over the idle clock. Over a timer it would hide
+// the count; over an open session, a finished screen or a question it would
+// stand where the owner is owed an answer; over the menu, someone is at the
+// cube. So the rule is not "what is safe to cover" but "is there nothing to
+// cover".
+struct PreviewGlass {
+  // Setup finished (or practising), and not on the setup, calibration or sleep
+  // screens.
+  bool ready = false;
+  bool menuOpen = false;
+  bool sessionOpen = false;  // a session, or any timer, open
+  // The clock, dimmed or lit, the summary card or another preview, or a dark
+  // glass over the clock: the screens with nothing on them to lose.
+  bool onClock = false;
+};
+
+enum class PreviewVerdict : uint8_t { Accept, NotReady, MenuOpen, SessionOpen, Elsewhere };
+
+constexpr PreviewVerdict previewVerdict(const PreviewGlass& glass) {
+  return !glass.ready      ? PreviewVerdict::NotReady
+         : glass.menuOpen  ? PreviewVerdict::MenuOpen
+         : glass.sessionOpen ? PreviewVerdict::SessionOpen
+         : !glass.onClock  ? PreviewVerdict::Elsewhere
+                           : PreviewVerdict::Accept;
+}
+
+inline const char* previewVerdictText(PreviewVerdict verdict) {
+  switch (verdict) {
+    case PreviewVerdict::Accept: return "On the cube for ten seconds.";
+    case PreviewVerdict::NotReady: return "The cube is not on its clock yet.";
+    case PreviewVerdict::MenuOpen: return "The cube's menu is open. Close it first.";
+    case PreviewVerdict::SessionOpen:
+      return "A session is open. Screens are shown only over the clock.";
+    case PreviewVerdict::Elsewhere: return "The cube is showing something else. Try again from the clock.";
+  }
+  return "The cube is not on its clock yet.";
 }

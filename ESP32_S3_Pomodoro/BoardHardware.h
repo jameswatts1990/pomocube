@@ -3,11 +3,16 @@
 #include <Arduino_GFX_Library.h>
 #include <Wire.h>
 #include "AppTypes.h"
+#include "SlideCanvas.h"
 
 class BoardHardware {
  public:
   bool begin();
   Arduino_GFX* display() { return display_; }
+  // The back buffer, for the slide to shift and clip. Null on a unit that was
+  // too short of heap for one and draws straight to the panel, where a slide
+  // would show every half-drawn layer - the slide is simply not offered there.
+  SlideCanvas* slideCanvas() { return canvas_; }
   void flushDisplay();
   // Hands back the oldest touch event, sampling the controller first.
   TouchEvent pollTouch(uint32_t now);
@@ -51,6 +56,15 @@ class BoardHardware {
     swipeSideArmed_ = sideways;
     swipeUprightArmed_ = sideways && upright;
   }
+  // Whether the picture follows a finger on an armed band. On, the driver
+  // recognises a swipe at the lift rather than mid-drag (swipeCommitsAtLift()),
+  // so the slide can show the drag and settle back from one that falls short.
+  // Off - no back buffer - it keeps the mid-drag rule it always had.
+  void setSwipeFollow(bool follow) { swipeFollow_ = follow; }
+  DragSample drag() const;
+  // A slide is settling with no finger on the glass, so the loop must keep
+  // turning quickly for its frames. See busy().
+  void setAnimating(bool animating) { animating_ = animating; }
   OrientationSample pollOrientation(uint32_t now, const DeviceConfig& config);
   void setRotation(uint8_t rotation);
   uint8_t rotation() const { return rotation_; }
@@ -62,13 +76,19 @@ class BoardHardware {
   // ordinary fade. Asked for once, by the boot screen; see BOOT_REVEAL_MS in
   // CoreLogic.h for the curve and why it is the backlight that moves.
   void revealNextFrame();
+  // Drops the backlight just before the next frame is flushed and brings it
+  // back to the current target along groundDipDuty(), so a cut between a paper
+  // screen and an ink one arrives softened. Ignored unless the glass is
+  // settled at a level worth dipping from - see GROUND_DIP_MIN_LEVEL.
+  void dipNextFrame() { dipPending_ = true; }
   // Whether the panel itself should be awake. Asking for it asleep waits for
   // the backlight to finish fading to black before the GC9A01 is sent SLPIN,
   // and asking for it back holds the backlight dark until the panel has had
   // its 120 ms after SLPOUT and the face has been sent to it again - all
   // carried out from updateBrightness(), so none of it costs the loop the
   // delay() Arduino_GFX's displayOn() would.
-  // Cheap to call every pass: an unchanged request does nothing.
+  // Cheap to call every pass: an unchanged request does nothing. Screen off
+  // no longer asks for it asleep - see PANEL_SLEEPS_AT_SCREEN_OFF.
   void setPanelAwake(bool awake) { panelWanted_ = awake; }
   // Unbuffered only: the panel has just woken and the face has to be drawn
   // to it again, since GRAM was its one copy. Cleared by reading it.
@@ -93,16 +113,20 @@ class BoardHardware {
   void setCpuMhz(uint32_t mhz);
   // Something the driver is tracking needs the loop turning quickly: a finger
   // on the glass, a first tap waiting to learn whether it is a double, a report
-  // not yet read, or a backlight fade or reveal under way. See loopDelayMs().
+  // not yet read, a backlight fade or reveal under way, or a slide settling.
+  // See loopDelayMs().
   bool busy() const {
     return contact_ != Contact::None || heldTap_ || touchInterruptPending_ ||
-           brightness_ != brightnessTarget_ || reveal_ != Reveal::None;
+           brightness_ != brightnessTarget_ || reveal_ != Reveal::None ||
+           animating_;
   }
 
  private:
   Arduino_DataBus* bus_ = nullptr;
   Arduino_GC9A01* panel_ = nullptr;
-  Arduino_Canvas_Indexed* canvas_ = nullptr;
+  SlideCanvas* canvas_ = nullptr;
+  bool swipeFollow_ = false;
+  bool animating_ = false;
   Arduino_GFX* display_ = nullptr;
   bool touchAvailable_ = false;
   bool imuAvailable_ = false;
@@ -115,7 +139,8 @@ class BoardHardware {
   // The duty actually on the pin, at BACKLIGHT_DUTY_BITS. brightness_ is the
   // 0-255 level the ordinary fade works in; the reveal works below it.
   uint16_t backlightDuty_ = 0;
-  enum class Reveal : uint8_t { None, AwaitingFrame, Rising };
+  enum class Reveal : uint8_t { None, AwaitingFrame, Rising, Dip };
+  bool dipPending_ = false;
   Reveal reveal_ = Reveal::None;
   // When the reveal was asked for while it awaits a frame, and when that frame
   // was flushed once it is rising.
