@@ -7111,3 +7111,213 @@ inline PanelStep panelSleepStep(PanelSleep s, bool wanted, bool backlightDark,
       (!wanted || (!s.frameOwed && now - s.changedAt >= PANEL_SLEEP_SETTLE_MS));
   return PanelStep{s, action, allowed};
 }
+
+// ---------------------------------------------------------------------------
+// Lessons the glass teaches, and when each retires
+// ---------------------------------------------------------------------------
+// A handful of screens carry a line for a new owner - "Set it back to resume"
+// on a lifted timer, the swipe hints on a running one - that a
+// practised one does not need. Each retires once its lesson has been used
+// twice, and the count is kept in NVS beside setupDone, so a restart or a
+// wake from deep sleep does not start teaching again. The swipe hints used to
+// live in two per-boot flags, which put them back on the glass every morning.
+//
+// Two bits a lesson, saturating at LESSON_USES, in one 16-bit word.
+enum class Lesson : uint8_t {
+  TurnToStart = 0,  // retired with turn to start; its line never shows
+  LiftToCancel,     // counted only: the settle count always says Tap to cancel
+  SetBack,          // a lifted timer: "Set it back to resume"
+  SessionOpen,      // Saved and Break over: "Session still open"
+  Glance,           // the running face: "Pull down for clock"
+  EndSwipe,         // the running face: "Push up to end"
+};
+constexpr uint8_t LESSON_COUNT = 6;
+constexpr uint8_t LESSON_USES = 2;
+
+constexpr uint8_t lessonUses(uint16_t taught, Lesson lesson) {
+  return static_cast<uint8_t>((taught >> (2U * static_cast<uint8_t>(lesson))) & 0x3U);
+}
+
+constexpr bool lessonLearned(uint16_t taught, Lesson lesson) {
+  return lessonUses(taught, lesson) >= LESSON_USES;
+}
+
+// One more use, saturating. Returns the word unchanged once learned, which is
+// what lets the caller write NVS only when the value actually moves.
+constexpr uint16_t noteLessonUse(uint16_t taught, Lesson lesson) {
+  return lessonLearned(taught, lesson)
+             ? taught
+             : static_cast<uint16_t>(
+                   (taught & ~(0x3U << (2U * static_cast<uint8_t>(lesson)))) |
+                   ((lessonUses(taught, lesson) + 1U)
+                    << (2U * static_cast<uint8_t>(lesson))));
+}
+
+// Every lesson learned: what a cube already set up before lessons were kept
+// is given, so an owner of a year does not meet a beginner's line.
+constexpr uint16_t allLessonsLearned() {
+  uint16_t taught = 0;
+  for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+    taught = static_cast<uint16_t>(taught | (LESSON_USES << (2U * i)));
+  }
+  return taught;
+}
+
+// The value a cube starts from when no lessons have been stored: a cube that
+// is still in setup has everything to learn; one already set up has nothing.
+constexpr uint16_t initialLessons(bool setupComplete) {
+  return setupComplete ? allLessonsLearned() : 0;
+}
+
+// Which line a finished screen's second row shows: until SessionOpen is
+// learned it takes turns, four seconds apiece, with the line it normally
+// carries - the running face's swipe hints borrow their row the same way.
+constexpr bool showSessionOpenHint(uint16_t taught, uint32_t now) {
+  return !lessonLearned(taught, Lesson::SessionOpen) && (now / 4000UL) % 2 == 1;
+}
+
+// ---------------------------------------------------------------------------
+// The session summary
+// ---------------------------------------------------------------------------
+// A session closed by the owner ends on a card - what was focused, out of how
+// long the session stood open - for SESSION_SUMMARY_MS, or until a tap or a
+// turn, and then the clock. Nothing else on the cube shows a session as the
+// thing that adds the timers up, and it is the moment the two figures the
+// product keeps apart, tracked work and wall time, can be read side by side.
+// A session the cube closed itself (the inactivity timeout, the battery, an
+// unanswered idle guard) goes straight to the clock: nobody is there to read
+// it, and the battery's own notice already takes the standby face.
+constexpr uint32_t SESSION_SUMMARY_MS = 15000;
+
+constexpr bool sessionSummaryShown(bool automatic) { return !automatic; }
+
+// A span as the glass writes one: "42m", "1h", "1h 5m"; under a minute is
+// "0m", because the card reports tracked minutes and does not round up.
+inline void spanText(uint32_t seconds, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const unsigned long minutes = seconds / 60UL;
+  if (minutes < 60) {
+    snprintf(out, size, "%lum", minutes);
+  } else if (minutes % 60 == 0) {
+    snprintf(out, size, "%luh", minutes / 60);
+  } else {
+    snprintf(out, size, "%luh %lum", minutes / 60, minutes % 60);
+  }
+}
+
+// The line under the figure: the session's wall time, which carries pauses,
+// moves and waiting that the figure above it does not.
+// Larger text says "in 2h 5m": the full line needs 225 px at 12 pt for the
+// widest span, and the row has 214.
+inline void sessionSpanText(uint32_t wallSeconds, char* out, size_t size,
+                            bool brief = false) {
+  if (out == nullptr || size == 0) return;
+  char span[16];
+  spanText(wallSeconds, span, sizeof(span));
+  snprintf(out, size, brief ? "in %s" : "in a %s session", span);
+}
+
+// ---------------------------------------------------------------------------
+// The setup preview's clock
+// ---------------------------------------------------------------------------
+// The glass runs a previewed side fast, as the browser's figure does: a
+// countdown fills in ten seconds and holds full for two, and a count-up gains
+// a minute - one turn of the orbit pip - every four seconds.
+constexpr uint32_t SETUP_PREVIEW_FILL_MS = 10000;
+constexpr uint32_t SETUP_PREVIEW_CYCLE_MS = 12000;
+constexpr uint32_t SETUP_PREVIEW_SPEED = 15;
+
+constexpr float setupPreviewFill(uint32_t ranMs) {
+  return (ranMs % SETUP_PREVIEW_CYCLE_MS) >= SETUP_PREVIEW_FILL_MS
+             ? 1.0f
+             : static_cast<float>(ranMs % SETUP_PREVIEW_CYCLE_MS) /
+                   static_cast<float>(SETUP_PREVIEW_FILL_MS);
+}
+
+// ---------------------------------------------------------------------------
+// The setup practice
+// ---------------------------------------------------------------------------
+// Setup's sixth step runs one real session with nothing recorded. The browser
+// draws the session strip (SESSION_STRIP_STAGES frames) and highlights the
+// frame the owner has reached; the cube moves that marker on from what really
+// happened on the glass, so the page never claims a step the cube did not see.
+//
+// Each event is the frame it completes. The marker only goes forward, and an
+// event further along carries it past anything skipped: resting the cube on
+// its base before the finish has been shown still reaches "Rest on the base".
+enum class PracticeEvent : uint8_t {
+  Provisional = 0,  // a side turned down: "Starting in 3"
+  Established = 1,  // the settle passed and the timer counts
+  Lifted = 2,       // a counting timer picked up
+  SetBack = 3,      // ... and set back on the same side
+  Switched = 4,     // a timer established on a second side
+  Finished = 5,     // a finish seen: a timer ended, or the preview shown
+  BreakSide = 6,    // the break selector
+  EndAsked = 7,     // "End this session?"
+  Summary = 8,      // the session added up
+};
+
+// The marker after the last frame: practice is over.
+constexpr uint8_t PRACTICE_DONE = 9;
+
+constexpr uint8_t practiceStageAfter(uint8_t stage, PracticeEvent event) {
+  return static_cast<uint8_t>(event) + 1 > stage
+             ? static_cast<uint8_t>(static_cast<uint8_t>(event) + 1)
+             : stage;
+}
+
+// The step's page keeps practice alive by asking for the stage every second
+// and a half. A minute without a request ends it: long enough for a phone
+// that locked its screen while both hands were on the cube, short enough that
+// a closed tab does not leave the glass in practice for the rest of setup.
+constexpr uint32_t PRACTICE_KEEPALIVE_MS = 60000;
+
+// How long a screen shown on request - the finish, during practice - holds
+// the glass before handing it back.
+constexpr uint32_t SCREEN_PREVIEW_MS = 10000;
+
+// ---------------------------------------------------------------------------
+// Showing a screen on the cube from the browser
+// ---------------------------------------------------------------------------
+// The help page's screen cards, and setup's practice, can put a screen on the
+// glass for SCREEN_PREVIEW_MS. It is a write to the glass from the network, so
+// it is judged in one place, like /control's verbs: the browser's answer comes
+// from here, and AppController asks again before showing anything.
+//
+// A preview only ever stands over the idle clock. Over a timer it would hide
+// the count; over an open session, a finished screen or a question it would
+// stand where the owner is owed an answer; over the menu, someone is at the
+// cube. So the rule is not "what is safe to cover" but "is there nothing to
+// cover".
+struct PreviewGlass {
+  // Setup finished (or practising), and not on the setup, calibration or sleep
+  // screens.
+  bool ready = false;
+  bool menuOpen = false;
+  bool sessionOpen = false;  // a session, or any timer, open
+  // The clock, dimmed or lit, the summary card or another preview, or a dark
+  // glass over the clock: the screens with nothing on them to lose.
+  bool onClock = false;
+};
+
+enum class PreviewVerdict : uint8_t { Accept, NotReady, MenuOpen, SessionOpen, Elsewhere };
+
+constexpr PreviewVerdict previewVerdict(const PreviewGlass& glass) {
+  return !glass.ready      ? PreviewVerdict::NotReady
+         : glass.menuOpen  ? PreviewVerdict::MenuOpen
+         : glass.sessionOpen ? PreviewVerdict::SessionOpen
+         : !glass.onClock  ? PreviewVerdict::Elsewhere
+                           : PreviewVerdict::Accept;
+}
+
+inline const char* previewVerdictText(PreviewVerdict verdict) {
+  switch (verdict) {
+    case PreviewVerdict::Accept: return "On the cube for ten seconds.";
+    case PreviewVerdict::NotReady: return "The cube is not on its clock yet.";
+    case PreviewVerdict::MenuOpen: return "The cube's menu is open. Close it first.";
+    case PreviewVerdict::SessionOpen:
+      return "A session is open. Screens are shown only over the clock.";
+    case PreviewVerdict::Elsewhere: return "The cube is showing something else. Try again from the clock.";
+  }
+  return "The cube is not on its clock yet.";
+}

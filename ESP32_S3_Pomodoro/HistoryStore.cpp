@@ -1684,6 +1684,21 @@ void HistoryStore::secondsForSidesSince(time_t since, uint32_t out[4]) const {
   }
 }
 
+uint32_t HistoryStore::workSecondsForSession(uint32_t sessionId) const {
+  uint64_t total = 0;
+  forEachRecord([&](const String& line, const FoldedRecord& record) {
+    if (record.kind != HistoryRecordKind::Activity) return true;
+    if (jsonIntField(line, "sessionId") != static_cast<int64_t>(sessionId)) return true;
+    // Sides 1 to 4 are work; the break side is not, by the rule the standby
+    // figures and secondsForSidesSince() keep.
+    const int64_t side = jsonIntField(line, "side");
+    if (side < 1 || side > 4) return true;
+    total += record.duration;
+    return true;
+  });
+  return total > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(total);
+}
+
 // One pass over the file, each timer's minutes shared across the local days
 // they fell on (D11): a Pomodoro from 23:40 gives twenty minutes to yesterday
 // and five to today, so at 00:30 the glass no longer says "No focus yet

@@ -69,6 +69,15 @@ struct GlassRenderTest {
     setThemeDark(true);
   }
 
+  // A practised owner: every lesson used twice, so no hint takes a row. The
+  // scenarios that leave this out draw a new owner's glass, hints and all.
+  static void learnAll(Rig& r) {
+    for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+      r.config.noteLesson(static_cast<Lesson>(i));
+      r.config.noteLesson(static_cast<Lesson>(i));
+    }
+  }
+
   static void paused(Rig& r, uint8_t restingSide) {
     session(r, "Writing", 25, 400);
     r.app.orientation_.stable = true;
@@ -104,6 +113,14 @@ struct GlassRenderTest {
            r.app.state_ = S::ClockStandby; }},
         {"timer glance", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.state_ = S::TimerGlance; }},
         {"start a session?", [](Rig& r) { r.app.state_ = S::StartSessionConfirmation; }},
+        {"standby, practised", [](Rig& r) { learnAll(r); r.app.state_ = S::ClockStandby; }},
+        {"session ended", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; }},
+        {"session ended, widest figures", [](Rig& r) { r.app.summaryWorkSeconds_ = 359940; r.app.summaryWallSeconds_ = 359940; r.app.state_ = S::SessionSummary; }},
+        {"preview, Pomodoro complete", [](Rig& r) { r.app.completionColour_ = T_MINT; r.app.overtimeSince_ = g_millis; r.app.previewScreen_ = PreviewScreen::Finish; r.app.state_ = S::ScreenPreview; }},
+        {"preview, break length", [](Rig& r) { r.app.previewScreen_ = PreviewScreen::Breaks; r.app.state_ = S::ScreenPreview; }},
+        {"preview, session ended", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.previewScreen_ = PreviewScreen::Summary; r.app.state_ = S::ScreenPreview; }},
+        {"practice, running", [](Rig& r) { session(r, "Writing", 25, 400); learnAll(r); r.app.practice_ = true; r.app.state_ = S::ActivePomodoro; }},
+        {"timer ended, session still open", [](Rig& r) { strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; g_millis = 4001; r.app.state_ = S::TimerEnded; }},
         {"end this session?", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.state_ = S::EndSessionConfirmation; }},
         {"provisional", [](Rig& r) {
            session(r, "Writing", 25, 0);
@@ -121,17 +138,17 @@ struct GlassRenderTest {
            r.app.orientation_.side = 1;
            r.app.cancelledSide_ = 1;
            r.app.state_ = S::MovingPaused; }},
-        {"running", [](Rig& r) { session(r, "Writing", 25, 400); r.app.learnedGlance_ = r.app.learnedEndSwipe_ = true; r.app.state_ = S::ActivePomodoro; }},
-        {"running, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.learnedGlance_ = r.app.learnedEndSwipe_ = true; r.app.state_ = S::ActivePomodoro; }, true},
+        {"running", [](Rig& r) { session(r, "Writing", 25, 400); learnAll(r); r.app.state_ = S::ActivePomodoro; }},
+        {"running, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); learnAll(r); r.app.state_ = S::ActivePomodoro; }, true},
         {"running, glance hint", [](Rig& r) { session(r, "Writing", 25, 400); g_millis = 4000 * 31; r.app.state_ = S::ActivePomodoro; }},
         {"running, end hint", [](Rig& r) { session(r, "Writing", 25, 400); g_millis = 4000 * 32; r.app.state_ = S::ActivePomodoro; }},
-        {"running past an hour", [](Rig& r) { session(r, "Writing", 0, 86399, false); r.app.learnedGlance_ = r.app.learnedEndSwipe_ = true; r.app.state_ = S::ActiveOpenEndedTimer; }},
+        {"running past an hour", [](Rig& r) { session(r, "Writing", 0, 86399, false); learnAll(r); r.app.state_ = S::ActiveOpenEndedTimer; }},
         {"running, battery low", [](Rig& r) {
            session(r, "Writing", 25, 400);
            r.hardware.battery_.valid = true;
            r.hardware.battery_.millivolts = 3500;
            r.hardware.battery_.percent = 8;
-           r.app.learnedGlance_ = r.app.learnedEndSwipe_ = true;
+           learnAll(r);
            r.app.state_ = S::ActivePomodoro; }},
         {"face view", [](Rig& r) { session(r, "Writing", 25, 86399); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
         {"face view, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.faceView_ = true; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }, true},
@@ -174,6 +191,14 @@ struct GlassRenderTest {
         {"setup, network not up", [](Rig& r) { r.net.apLive = false; r.app.onboardingPage_ = 1; r.app.state_ = S::BootSetup; }},
         {"setup, browser", [](Rig& r) { r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
         {"setup, signed in", [](Rig& r) { r.net.signedIn = true; r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
+        {"setup, previewing a countdown", [](Rig& r) {
+           r.net.preview.side = 1; r.net.preview.pomodoro = true; r.net.preview.workMinutes = 25;
+           r.net.preview.colour = T_MINT; strcpy(r.net.preview.name, "Writing");
+           r.net.preview.startedAt = g_millis - 4000; r.app.state_ = S::BootSetup; }},
+        {"setup, previewing a count-up, long name", [](Rig& r) {
+           r.net.preview.side = 2; r.net.preview.pomodoro = false; r.net.preview.colour = T_MINT;
+           strcpy(r.net.preview.name, LONG_NAME); r.net.preview.startedAt = g_millis - 4000;
+           r.app.state_ = S::BootSetup; }, true},
         {"hold to sleep", [](Rig& r) { r.app.focusSessionActive_ = true; r.app.menuOpenedAt_ = g_millis - 1500; r.app.state_ = S::SleepHold; }},
         {"hold to sleep, full", [](Rig& r) { r.app.focusSessionActive_ = true; r.app.menuOpenedAt_ = g_millis - 60000; r.app.state_ = S::SleepHold; }},
         {"asleep", [](Rig& r) { r.app.state_ = S::DeepSleep; }},

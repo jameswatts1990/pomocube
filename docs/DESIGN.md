@@ -1142,7 +1142,17 @@ things: the cube keeps the setup password up until the browser puts the PIN
 prompt on screen, and shows the PIN from that moment. Association is not
 arrival - a phone can be on the network with its captive window still closed, or
 with the passphrase typed wrong - so the join is answered in place, on the page
-that carries the password, rather than by moving off it.
+that carries the password, rather than by moving off it. Later in setup the
+glass answers the browser in the other direction: a timing chosen on step 3,
+or a side being named on step 4, runs on the glass as it is chosen, labelled
+*Preview*, so the owner judges a side by the object it will be on rather
+than by a drawing of it. Step 6, the practice, hands the glass over entirely:
+the cube runs a real session and the page follows it, the strip's current
+frame outlined in lime and the next instruction in one line above it. The
+glass changes one word for it - the eyebrow under the figure reads *Practice*
+where it would name the kind - because a rehearsal that writes nothing must
+never pass for a timer that is being kept, and one muted word is enough to say
+so without redrawing a face the owner is meant to learn as it really is.
 
 A correction to the history is answered the same way. Exclude, Trim end,
 Restore and a saved note each return to the history page with a sentence that
@@ -1164,6 +1174,13 @@ appearances. Reduced motion keeps a static outline instead. Buttons ease their
 hover lift over 120 ms and sink a pixel while pressed: the page answers the
 finger before the cube's reply, which is what the pressed pill does on the
 glass.
+
+A session ended is answered the same way, on the glass. The end confirmation
+says what will be saved; the summary that follows says what was: the focused
+figure, and the wall time it came out of. It shares the start and end
+questions' rows (eyebrow at 52, the title face below it), so the three faces
+that bracket a session read as one family, and it takes itself away after 15
+seconds (§20's rule for a notice the cube raises).
 
 ### 17. Reachable without a mouse and without sight
 
@@ -1370,6 +1387,24 @@ card takes three rows of the grid as a subgrid, so the titles in a row share a
 line, and so do the captions. Cards sit four across from 1100 px, two between
 720 and 1100 px, and on a phone each card is a row, with the figure beside the
 words, because two across left a caption 130 px wide.
+
+**A session is drawn as a strip.** The screens section draws each screen on
+its own, which answers *what is this screen* and never *how did I get here*.
+The strip above it (`sessionStrip()`) is the same frames, smaller, in the
+order a session meets them, each captioned with the single action that leads
+on. It is a numbered list, so it reads in order without sight. A phone
+scrolls it sideways a frame at a time rather than stacking nine figures;
+from 720 px it wraps three across. Setup's practice lights the stage reached
+(lime ring, the number on a lime disc) and ticks the ones behind it: lime as a
+fill and an outline, never as text on paper (§3).
+
+**A drawing can be checked against the object.** Three screen cards -
+Pomodoro complete, the break selector and Session ended - carry a small
+secondary **Show on the cube** button under their caption, which puts the
+real screen on the glass for ten seconds. It sits inside the caption because
+the cards share a three-row subgrid. Its answer is one sentence beside it in
+the caption's muted size, never a banner: the page has not changed, only the
+glass. Only screens that stand without a timer behind them are offered.
 
 ### 21a. The focus guides draw other people's screens
 
