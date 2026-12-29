@@ -125,6 +125,16 @@ Implement explicit states rather than scattered Boolean flags:
   the one exception is a battery mark beside the Wi-Fi mark while the cell is
   below 20% and not charging. Under larger text the standby face shows the
   day's work in a shorter wording below the clock and leaves out the streak.
+- The standby face's rim is the day's target. A turn is the sum of the daily
+  targets of the counted sides - enabled, with their target switched on - and
+  each counted side owns a stretch of it in proportion to its own target, in
+  side order clockwise from twelve. Each stretch fills from its start in that
+  side's colour with the side's tracked work today, and stops at its end: work
+  past one side's target is not lent to the next, so a closed rim means every
+  target was met. The rim waits for a set clock, as the two figures do, and
+  with no side counted it is the plain hairline. It is a 4 px band between
+  114 and 118 px from the centre, outside the text area, so nothing else on the
+  face moves for it.
 - The device menu's Battery entry leads with the estimated time left once
   there is one, then the percentage; without an estimate it leads with the
   percentage and says *Estimating* or *Charging*.
@@ -235,7 +245,10 @@ Each of sides 1–4 supports:
 - Pomodoro enabled/disabled
 - Work duration
 - Break duration
-- Daily target
+- Daily target, in minutes (1 to 1440), and whether it is switched on. A side
+  whose target is off keeps its minutes for when it is switched back on, and
+  is left out of the day: the standby rim, the menu's Today entry, the Sides
+  page's day ring and the dashboard's rings all skip it.
 - Side number
 
 Pomodoro activities count down. Open-ended activities count upward until the cube
@@ -855,7 +868,7 @@ A long press opens a menu containing:
 - Storage
 - Device PIN
 - About
-- Restart
+- Today
 
 End session sits at twelve o'clock and Sleep now one clockwise of it. The hold
 that opens the menu can still carry on into sleep (see *Hold to sleep* below);
@@ -866,7 +879,7 @@ fit the name row inside the ring. With nothing running the menu opens on
 **Sleep now**; with a session running it opens on **Screen**, so the first stray
 press in the middle never arms anything that stops the timer.
 
-Two things are deliberately not on this list, and the reasoning is the same
+Three things are deliberately not on this list, and the reasoning is the same
 reasoning that keeps side names and reminder intervals in the browser: the glass
 is for what has to be reachable with the cube in your hand, and everything else
 is better set where there is room to explain it.
@@ -876,6 +889,22 @@ REGENERATE typed in full. On the cube it was two presses on a screen anyone
 holding it can open, and what those presses did was replace two credentials and
 sign every browser out. Nothing is locked out by the move: **Device PIN** is
 still on the glass, so the PIN needed to sign in and do it is reachable.
+
+**Restart** is the browser's, on the Device page: its segment became
+**Today**. A restart was always safe - the running timer is closed and written
+first - and rare; a readout of the day is something an owner opens daily. The
+browser's Restart closes the timer the same way, and the board's RESET key still
+restarts a cube that cannot be reached.
+
+**Today** is a readout. Its value is today's work on the counted sides against
+the sum of their targets (*3h 10m of 5h 30m*), and the line under it says how
+many are met (*2 of 3 targets met*, or *Target met* / *Target not met yet* with
+one side counted). With no side counted it gives the day's work alone and *No
+daily targets*; without a set clock, *Clock not set*. The figures are gathered
+when the menu opens, as standby's are, and the met line is left out under
+larger text and when the value has taken both rows. Its icon is the standby rim
+in miniature - a thin ring with its first quarter thickened - and does not move
+with the day.
 
 **Sync time now** is the browser's, on the Device page. It only ever worked with
 Wi-Fi up, which is exactly when the browser is reachable — so on the cube it was
@@ -936,8 +965,8 @@ toggles it and the repaint that press already asks for arrives in the new
 appearance. The mark is the value and not the control: when a message stands in
 that row instead, it stands there alone.
 
-Ending a session, regenerating the PIN, and restarting are irreversible from
-this screen, so each arms on the first press and acts on the second; the line
+Ending a session is irreversible from this screen, so it arms on the first
+press and acts on the second, as the offline switch does; the line
 under the label says so while it is armed, its own segment takes the danger fill
 while it stands, and selecting another entry or leaving the menu disarms. While
 a session is running the menu opens with the selection one entry past **End
@@ -1765,6 +1794,8 @@ also available as a table on the same page.
   reported separately and labelled as such.
 - Time by activity. Disabled sides are omitted rather than shown against a
   target they can never move.
+- Daily target progress counts the sides whose target is switched on; a side
+  whose target is off is left out, as a disabled side is.
 - Daily target progress is a filling ring, the same mark the glass uses for
   progress towards a target — not a bar, which is an idiom this product uses
   nowhere else.

@@ -156,6 +156,29 @@ session for session.
 which item changed. A configuration that came back on factory defaults means
 the stored 712-byte layout was not recognised.
 
+### 1.1b Schema 19 to 20, the day rim and Today
+
+*Do.* Flash this build over a cube on 1.1.x (config schema 19) with **Erase
+device unticked** and watch the first boot. On Sides, give three sides targets
+(one with Pomodoro off), switch the fourth's target off, try the round − and +
+buttons and type a value, and save. Work a few minutes on two sides. Look at
+standby from across the desk in both appearances and with the glass dimmed,
+then open the menu on **Today**. Finally restart from **Device**, Restart,
+with a timer running.
+
+*Expect.* The first boot logs `(config schema 20)` and `[config] migrated
+schema 19 -> 20`, and every target is still on. The Sides ring and the share
+rings move as you edit, before saving; the steps go by the side's work length,
+or 15 minutes with Pomodoro off. The standby rim shows three slots in the
+sides' colours, filling, and every colour can be told from the track - pale
+lilac and pale sides on paper especially - on the dimmed face too. The Today
+icon reads as a ring at 20 px, and the entry gives the sum and how many
+targets are met. The restart page loads, the cube comes back on its clock, and
+the timer that was running is in History, closed at the restart.
+
+*If not.* Note the side, the appearance and the brightness for a rim that does
+not read; keep the boot log for a migration that did not happen.
+
 ### 1.2 A power cut mid-session is recovered
 
 *Do.* Start a session and let a timer run for at least three minutes. Remove
@@ -332,7 +355,7 @@ the cube alone.
 ### 2.3 Offline mode on, off, and across a restart
 
 *Do.* Menu, **WiFi status**. Tap once, then once more. Confirm the web app is
-unreachable. Restart the cube (menu, **Restart**, two taps). Then menu,
+unreachable. Restart the cube (Device, **Restart cube**). Then menu,
 **WiFi status**, one tap.
 
 *Expect.* The hint reads "Tap twice: offline", then "Tap again: offline";
@@ -1014,7 +1037,7 @@ without restarting, look at the same three faces, then at: standby, with and
 without a timer behind it; **Ready to start?** and **End this session?**;
 "Still on?"; a completed Pomodoro, with and without **Keep +Nm**; the break
 selector and its Custom page; the menu on **End session**, **Battery** and
-**Restart**.
+**Today**.
 
 *Expect.* The glass repaints within a second of saving, with no restart. On
 the running face the kind, *Tap to pause* and *hold for menu* (standard size)
@@ -1023,7 +1046,7 @@ the hand-over count sits clear of the digits. Under larger text every note and
 button label is visibly larger except **Resume** on a paused timer and
 **Keep +Nm** on the finished face; *hold for menu* and the standby figure
 above the clock are gone; nothing is cut at the rim. In the menu, one tap on
-**Sleep now**, **End session** or **Restart** replaces the value with *Tap again ...*, and a
+**Sleep now** or **End session** replaces the value with *Tap again ...*, and a
 second tap acts.
 
 *If not.* Note the screen, the size, and what was clipped, crowded or missing.
@@ -1280,7 +1303,7 @@ reminder was cut or overlapped its icon.
 
 ### 4.5b The boot reveal
 
-*Do.* Restart the cube (menu, Restart, or unplug and replug with the battery
+*Do.* Restart the cube (Device, Restart cube, or unplug and replug with the battery
 off) in a dim room, at the shipped brightness and again at the lowest preset.
 Watch the glass from the moment it is powered.
 

@@ -2061,6 +2061,30 @@ static const char STYLESHEET[] =
          ".side-grid>section{margin:0;min-width:0}"
 ".side-grid .side-5{grid-column:1/-1}"
          ".side-note{margin:var(--space-4) 0 0;color:var(--muted);font-size:var(--text-xs)}"
+         // The daily target (schema 20): the day's ring above the cards, and
+         // each card's minutes between two steps. The steps wear the brand
+         // mark - the ink disc and the lime ring - because a step is one
+         // Pomodoro, and that ring is the product's own drawing of one.
+         ".day-target{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-5);align-items:center;margin:var(--space-4) 0}"
+         ".day-target h2{margin:0 0 var(--space-1)}.day-target p{margin:0}.day-target p+p{margin-top:var(--space-2);font-size:var(--text-xs)}"
+         ".day-ring{position:relative;isolation:isolate;display:grid;place-items:center;width:7rem;height:7rem;border-radius:50%;background:var(--track)}"
+         ".day-ring:after{content:'';position:absolute;inset:12px;z-index:-1;border-radius:50%;background:var(--surface)}"
+         ".day-ring span{display:grid;justify-items:center;line-height:1.1}.day-ring b{font-size:var(--text-lg);font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.day-ring small{color:var(--muted);font-size:var(--text-xs);font-weight:700}"
+         ".side-target{margin-top:var(--space-5);padding-top:var(--space-4);border-top:1px solid var(--card-line)}"
+         ".target-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3)}"
+         ".target-title{color:var(--label);font-size:var(--text-xs);font-weight:750;letter-spacing:.02em}"
+         ".side-form .target-switch{display:flex;align-items:center;margin:0;color:var(--ink);font-size:var(--text-sm);font-weight:700}"
+         ".target-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-3);align-items:center;margin-top:var(--space-2)}"
+         ".side-form .target-step{display:grid;place-items:center;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;background:var(--brand-disc);color:var(--lime);box-shadow:0 0 0 3px rgba(223,255,114,.5);font-size:var(--text-xl);font-weight:800}"
+         ".target-step span{display:grid;place-items:center;width:30px;height:30px;border:3px solid var(--lime);border-radius:50%;line-height:1}"
+         ".side-form .target-step:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}"
+         ".target-field{position:relative;margin:0}.target-field input{margin:0;padding-right:var(--space-7);text-align:center;font-variant-numeric:tabular-nums}"
+         ".target-field span{position:absolute;right:var(--space-4);top:50%;transform:translateY(-50%);color:var(--muted);font-size:var(--text-sm);font-weight:700}"
+         ".target-note{margin:var(--space-2) 0 0;font-size:var(--text-xs)}"
+         ".target-share{display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-3)}"
+         ".rhythm-dial.share-dial{--dial:3.5rem;margin:0;flex:none}.share-dial:after{inset:6px}.share-dial .rhythm-pct{font-size:var(--text-sm)}"
+         ".target-share-say{margin:0;color:var(--muted);font-size:var(--text-xs);font-weight:700}"
+         ".side-target.is-off .target-row,.side-target.is-off .target-note{opacity:.55}"
          // ------------------------------------------------------------------
          // The help page
          // ------------------------------------------------------------------
@@ -2860,9 +2884,16 @@ void Connectivity::handleDashboard() {
     body += sessionStrip(-1);
     body += "</section>";
   }
+
+  // The day's total target: the counted sides only, as the glass's day ring
+  // counts them - enabled, and with their daily target switched on.
   uint32_t targetMinutes = 0;
-  for (const ActivityConfig& activity : config_->data().activities) {
-    if (activity.enabled) targetMinutes += activity.dailyTargetMinutes;
+  for (uint8_t side = 1; side <= 4; ++side) {
+    const ActivityConfig& activity = config_->data().activities[side - 1];
+    if (dailyTargetCounted(activity.enabled, config_->data().dailyTargetOffMask,
+                           side)) {
+      targetMinutes += activity.dailyTargetMinutes;
+    }
   }
   // The timer and session still open, cut to what each figure adds. A timer
   // is not stamped with when today's part of it began, so its share of today
@@ -2899,9 +2930,17 @@ void Connectivity::handleDashboard() {
     // draw one row.
     uint32_t sideSeconds[4] = {0, 0, 0, 0};
     history_->secondsForSidesSince(localMidnight, sideSeconds);
+    uint8_t enabledSides = 0;
     for (uint8_t side = 1; side <= 4; ++side) {
       const ActivityConfig& activity = config_->data().activities[side - 1];
       if (!activity.enabled) continue;
+      ++enabledSides;
+      // A side whose target is switched off has asked to be left out of the
+      // day, and a ring with nothing to fill towards would draw it at nought.
+      if (sideFlag(static_cast<uint8_t>(config_->data().dailyTargetOffMask),
+                   side)) {
+        continue;
+      }
       ++shown;
       // The running timer's side counts it now, the same as the tiles above.
       const uint32_t closedSeconds = sideSeconds[side - 1];
@@ -2939,6 +2978,9 @@ void Connectivity::handleDashboard() {
     body += "<h2>Daily rhythm</h2>";
     if (shown) {
       body += "<div class='rhythm'>" + cards + "</div>";
+    } else if (enabledSides) {
+      body += "<div class='empty'>No side has a daily target switched on. Set "
+              "one in <a href='/sides'>Sides</a>.</div>";
     } else {
       body += "<div class='empty'>Every side is switched off, so nothing is being "
               "tracked. Turn one back on in <a href='/sides'>Sides</a>.</div>";
@@ -4615,9 +4657,210 @@ void Connectivity::handleStatus() {
           "keeps running, and the PIN lets you back in.</p>"
           "<form method='post' action='/logout'><button>Sign out this browser</button></form>"
           "</div></details>";
+
+  // ---------------------------------------------------------------- Restart
+  // Here rather than on the glass: the menu's last segment is Today now. The
+  // confirm() is a convenience, not the guard - the restart loses nothing.
+  foldStart(body, "restart", "Restart", String("Restart the cube"), false);
+  body += "<p class='muted'>Closes and saves any running timer, then restarts. "
+          "Settings and history are kept. The board's RESET key, where the case "
+          "leaves it reachable, restarts it too, without saving the timer's "
+          "last minute.</p>"
+          "<form method='post' action='/restart' "
+          "onsubmit=\"return confirm('Restart the cube now?')\">"
+          "<button>Restart cube</button></form></div></details>";
   body += foldFromHashScript();
   body += "</main>";
   sendPage(200, "Status", body);
+}
+
+// The Sides page's live target arithmetic. Progressive: the page is right in
+// its first paint from the stored settings, and this only keeps the rings, the
+// shares and the step in step with the fields while the owner is deciding.
+// Colours come from each card's own --side-accent, so a colour picked a moment
+// ago is the colour its slot takes. textContent throughout.
+static const char SIDES_TARGET_SCRIPT[] =
+    "<script>(function(){"
+    "var form=document.querySelector('.side-form');if(!form)return;"
+    "var ring=document.getElementById('day-ring'),total=document.getElementById('day-ring-total'),"
+    "say=document.getElementById('day-target-say');"
+    "function f(n){return form.querySelector('[name='+n+']');}"
+    "function span(m){return m<60?m+'m':(m%60?Math.floor(m/60)+'h '+m%60+'m':m/60+'h');}"
+    "function mins(n){var v=parseInt(f('target'+n).value,10);return isNaN(v)?0:Math.max(1,Math.min(1440,v));}"
+    "function counted(n){var e=f('enabled'+n),o=f('targetOn'+n);return !!(e&&e.checked&&o&&o.checked);}"
+    "function step(n){var p=f('pomo'+n),w=parseInt((f('work'+n)||{}).value,10);"
+    "return p&&p.checked&&w>0?Math.min(240,w):15;}"
+    "function colour(n){var col=f('colour'+n);return col?col.value:'#c9efe1';}"
+    "function draw(){var t=0,k=0,n,stops=[],at=0;"
+    "for(n=1;n<=4;n++)if(counted(n)){t+=mins(n);k++;}"
+    "for(n=1;n<=4;n++){if(!counted(n))continue;var a=Math.floor(at*360/t);at+=mins(n);"
+    "stops.push(colour(n)+' '+a+'deg '+Math.floor(at*360/t)+'deg');}"
+    "if(ring)ring.style.background=t?'conic-gradient('+stops.join(',')+')':'var(--track)';"
+    "if(total)total.textContent=t?span(t):'Off';"
+    "if(say)say.textContent=t?span(t)+' a day across '+k+(k==1?' side.':' sides.'):'No side has a daily target switched on.';"
+    "for(n=1;n<=4;n++){var box=form.querySelector('.side-target[data-side=\"'+n+'\"]');if(!box)continue;"
+    "var c=counted(n),pc=c&&t?Math.round(mins(n)*100/t):0,s=step(n),on=f('targetOn'+n).checked;"
+    "var dial=box.querySelector('.share-dial'),pct=box.querySelector('.rhythm-pct');"
+    "dial.style.setProperty('--fill',Math.round(pc*3.6));"
+    "pct.textContent=c?pc:'-';if(c){var sm=document.createElement('small');sm.textContent='%';pct.appendChild(sm);}"
+    "box.querySelector('.target-share-say').textContent=c?\"of the day's total target\":(f('enabled'+n).checked?'Not counted: target off':'Not counted: side off');"
+    "var p=f('pomo'+n);box.querySelector('.target-note').textContent=p&&p.checked?'Each step is one Pomodoro, '+s+' min.':'Each step is '+s+' min.';"
+    "var bs=box.querySelectorAll('.target-step');for(var i=0;i<bs.length;i++){var d=+bs[i].dataset.dir;"
+    "bs[i].disabled=!on;bs[i].title=(d<0?'-':'+')+s+' min';"
+    "bs[i].setAttribute('aria-label','Side '+n+' target '+s+' minutes '+(d<0?'less':'more'));}"
+    "f('target'+n).disabled=false;box.classList.toggle('is-off',!on);}}"
+    "form.addEventListener('click',function(e){var b=e.target.closest('.target-step');if(!b)return;"
+    "var n=b.closest('.side-target').dataset.side,field=f('target'+n);"
+    "field.value=Math.max(1,Math.min(1440,mins(n)+step(n)*b.dataset.dir));draw();});"
+    "form.addEventListener('input',draw);form.addEventListener('change',draw);draw();"
+    "})();</script>";
+
+// The day's total target, at the top of the Sides page: one ring, a slot per
+// counted side in that side's colour and in proportion to its target, in side
+// order from twelve - the slots the standby rim fills on the glass. Drawn here
+// from the stored settings, so it is right with no script at all; the script
+// below redraws it from the fields as the owner types, before anything is
+// saved.
+//
+// Built with += throughout (CLAUDE.md, operator+).
+String Connectivity::dayTargetPanel() const {
+  const DeviceConfig& c = config_->data();
+  uint32_t total = 0;
+  uint8_t counted = 0;
+  for (uint8_t side = 1; side <= 4; ++side) {
+    if (dailyTargetCounted(c.activities[side - 1].enabled, c.dailyTargetOffMask,
+                           side)) {
+      total += c.activities[side - 1].dailyTargetMinutes;
+      ++counted;
+    }
+  }
+  String gradient;
+  if (total == 0) {
+    gradient = "var(--track)";
+  } else {
+    gradient = "conic-gradient(";
+    uint32_t before = 0;
+    bool first = true;
+    for (uint8_t side = 1; side <= 4; ++side) {
+      const ActivityConfig& a = c.activities[side - 1];
+      if (!dailyTargetCounted(a.enabled, c.dailyTargetOffMask, side)) continue;
+      const uint32_t from = before * 360UL / total;
+      before += a.dailyTargetMinutes;
+      const uint32_t to = before * 360UL / total;
+      if (!first) gradient += ',';
+      first = false;
+      gradient += colourHex(a.colour);
+      gradient += ' ';
+      gradient += String(from);
+      gradient += "deg ";
+      gradient += String(to);
+      gradient += "deg";
+    }
+    gradient += ')';
+  }
+  char span[12] = {};
+  minutesSpanText(total, span, sizeof(span));
+  String out;
+  out.reserve(900);
+  out += "<section class='day-target' aria-labelledby='day-target-title'>"
+         "<div class='day-ring' id='day-ring' style='background:";
+  out += gradient;
+  out += "'><span><b id='day-ring-total'>";
+  out += total ? String(span) : String("Off");
+  out += "</b><small>a day</small></span></div><div><h2 id='day-target-title'>"
+         "Daily target</h2><p id='day-target-say' aria-live='polite'>";
+  if (total == 0) {
+    out += "No side has a daily target switched on.";
+  } else {
+    out += span;
+    out += " a day across ";
+    out += String(counted);
+    out += counted == 1 ? " side." : " sides.";
+  }
+  out += "</p><p class='muted'>The cube's clock face fills this ring through "
+         "the day, each side in its own colour. Turn a side's target off to "
+         "leave it out.</p></div></section>";
+  return out;
+}
+
+// One side's daily target: the minutes as free text between a Pomodoro less
+// and a Pomodoro more, the switch, and the side's share of the day's total.
+// The step is the side's own work minutes while it runs Pomodoros, and 15
+// minutes while it is open-ended; the buttons carry the brand mark's ring
+// rather than a word, and say the step in their names and in the line below.
+// The buttons are the script's - type='button', so with no script they are
+// inert and the field still takes a number.
+String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
+  const DeviceConfig& c = config_->data();
+  const ActivityConfig& a = c.activities[side - 1];
+  const String n = String(side);
+  const bool on = !sideFlag(static_cast<uint8_t>(c.dailyTargetOffMask), side);
+  const bool counted = dailyTargetCounted(a.enabled, c.dailyTargetOffMask, side);
+  const uint16_t step = a.pomodoro ? a.workMinutes : 15;
+  const uint8_t share =
+      counted ? targetSharePercent(a.dailyTargetMinutes, dayTotal) : 0;
+  String out;
+  out.reserve(1500);
+  out += "<div class='side-target' data-side='";
+  out += n;
+  out += "'><input type='hidden' name='targetShown";
+  out += n;
+  out += "' value='1'><div class='target-head'><span class='target-title' id='target-title-";
+  out += n;
+  out += "'>Daily target</span><label class='target-switch'><input type='checkbox' "
+         "class='target-on' name='targetOn";
+  out += n;
+  out += "'";
+  if (on) out += " checked";
+  out += " aria-label='Side ";
+  out += n;
+  out += " daily target on'> On</label></div><div class='target-row'>"
+         "<button type='button' class='target-step' data-dir='-1' aria-label='Side ";
+  out += n;
+  out += " target ";
+  out += String(step);
+  out += " minutes less' title='-";
+  out += String(step);
+  out += " min'><span aria-hidden='true'>&minus;</span></button>"
+         "<label class='target-field'><input type='number' min='1' max='1440' "
+         "step='1' inputmode='numeric' name='target";
+  out += n;
+  out += "' aria-label='Side ";
+  out += n;
+  out += " daily target minutes' aria-describedby='target-step-";
+  out += n;
+  out += "' value='";
+  out += String(a.dailyTargetMinutes);
+  out += "'><span aria-hidden='true'>min</span></label>"
+         "<button type='button' class='target-step' data-dir='1' aria-label='Side ";
+  out += n;
+  out += " target ";
+  out += String(step);
+  out += " minutes more' title='+";
+  out += String(step);
+  out += " min'><span aria-hidden='true'>+</span></button></div>"
+         "<p class='muted target-note' id='target-step-";
+  out += n;
+  out += "'>";
+  if (a.pomodoro) {
+    out += "Each step is one Pomodoro, ";
+    out += String(step);
+    out += " min.";
+  } else {
+    out += "Each step is 15 min.";
+  }
+  out += "</p><div class='target-share'><div class='rhythm-dial share-dial' "
+         "style='--fill:";
+  out += String(static_cast<uint32_t>(share) * 36UL / 10UL);
+  out += "'><span class='rhythm-pct'>";
+  out += counted ? String(share) : String("-");
+  out += counted ? "<small>%</small>" : "";
+  out += "</span></div><p class='target-share-say'>";
+  out += counted ? "of the day's total target"
+                 : (a.enabled ? "Not counted: target off"
+                              : "Not counted: side off");
+  out += "</p></div></div>";
+  return out;
 }
 
 // The five sides of the cube, and the calibration that tells it which is which.
@@ -4641,7 +4884,16 @@ void Connectivity::handleSides() {
     body += "<p class='cal-live ready' role='status'>Sides saved to the cube.</p>";
   }
 
-  body += "<form class='side-form' method='post' action='/sides/save'><div class='side-grid'>";
+  body += "<form class='side-form' method='post' action='/sides/save'>";
+  body += dayTargetPanel();
+  body += "<div class='side-grid'>";
+  uint32_t dayTotal = 0;
+  for (uint8_t side = 1; side <= 4; ++side) {
+    if (dailyTargetCounted(c.activities[side - 1].enabled, c.dailyTargetOffMask,
+                           side)) {
+      dayTotal += c.activities[side - 1].dailyTargetMinutes;
+    }
+  }
   for (uint8_t i = 0; i < 4; ++i) {
     const ActivityConfig& a = c.activities[i];
     const String n = String(i + 1);
@@ -4710,8 +4962,8 @@ void Connectivity::handleSides() {
             "<p class='muted'>The first Pomodoro of a session on this side runs 10 "
             "minutes, and the finished face offers <b>+10 minutes</b> before the break "
             "until you reach the full length.</p></div>";
-    body += "<label>Daily target minutes<input type='number' min='1' max='1440' step='1' name='target" + n + "'" + aria + "daily target minutes' value='" + String(a.dailyTargetMinutes) + "'></label>"
-            "<p class='muted'>1 to 1440. Sets the ring this side fills on your dashboard.</p></section>";
+    body += sideTargetBlock(i + 1, dayTotal);
+    body += "</section>";
   }
 
   // The fifth card. Side 5 has no activity of its own - it is the break base -
@@ -4776,7 +5028,9 @@ void Connectivity::handleSides() {
           "note.hidden=false;};"
           "field.addEventListener('input',update);update();"
           "})(names[j]);}"
-          "})();</script></main>";
+          "})();</script>";
+  body += SIDES_TARGET_SCRIPT;
+  body += "</main>";
   sendPage(200, "Sides", body);
 }
 
@@ -4815,6 +5069,17 @@ void Connectivity::handleSaveSides() {
     c.activities[i].workMinutes = boundedArg(server_, "work" + n, c.activities[i].workMinutes, 1, 240);
     c.activities[i].breakMinutes = boundedArg(server_, "break" + n, c.activities[i].breakMinutes, 1, 120);
     c.activities[i].dailyTargetMinutes = boundedArg(server_, "target" + n, c.activities[i].dailyTargetMinutes, 1, 1440);
+    // An unticked box is not posted, so "off" is its absence. The marker field
+    // says the form carried the switch at all: a post from a page that predates
+    // it (a bookmarked form, a script) leaves the switch as it was.
+    if (server_.hasArg("targetShown" + n)) {
+      const uint32_t targetBit = 1UL << i;
+      if (server_.hasArg("targetOn" + n)) {
+        c.dailyTargetOffMask &= ~targetBit;
+      } else {
+        c.dailyTargetOffMask |= targetBit;
+      }
+    }
     // Hidden with the Pomodoro fields but still posted, like the durations.
     const uint8_t bit = static_cast<uint8_t>(1U << i);
     if (server_.hasArg("gentle" + n)) {
@@ -6913,6 +7178,42 @@ String sPill(int x, int y, int w, int h, const String& label, const String& fill
 //
 // The track is handed in already resolved rather than chosen here, because the
 // rule that chooses it needs colourHex() and the palette - see helpScreens().
+// drawDayRim()'s rim: the band between T_DAY_RIM_INNER and T_DAY_RIM_OUTER,
+// each counted side's slot filled in its own colour from the slot's start.
+// Built from dayRing() itself, so the figure is the firmware's arithmetic.
+String sDayRim(const DayRing& ring, const String colours[4],
+               const String& track) {
+  const float mid = (T_DAY_RIM_OUTER + T_DAY_RIM_INNER) / 2.0f;
+  const float width = T_DAY_RIM_OUTER - T_DAY_RIM_INNER;
+  const float circumference = 2.0f * 3.14159265f * mid;
+  String out;
+  out += "<circle cx='120' cy='120' r='";
+  out += String(mid, 0);
+  out += "' fill='none' stroke='";
+  out += track;
+  out += "' stroke-width='";
+  out += String(width, 0);
+  out += "'/>";
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (ring.filled[i] <= ring.start[i]) continue;
+    const float lit = (ring.filled[i] - ring.start[i]) * circumference;
+    out += "<circle cx='120' cy='120' r='";
+    out += String(mid, 0);
+    out += "' fill='none' stroke='";
+    out += colours[i];
+    out += "' stroke-width='";
+    out += String(width, 0);
+    out += "' stroke-dasharray='";
+    out += String(lit, 1);
+    out += ' ';
+    out += String(circumference, 1);
+    out += "' stroke-dashoffset='";
+    out += String(-ring.start[i] * circumference, 1);
+    out += "' transform='rotate(-90 120 120)'/>";
+  }
+  return out;
+}
+
 String sRing(float progress, const String& accent, const String& track) {
   const float circumference = 2.0f * 3.14159265f * 111.0f;
   const float lit = circumference * progress;
@@ -7181,24 +7482,63 @@ String Connectivity::helpScreens() const {
 
   String out = "<div class='screen-grid'>";
 
-  // Clock standby. The rows are renderClock()'s: the hairline at 117, the
-  // status dot at 26, the date at 40, the day's figures at 70 and 150, the
-  // clock at 101 and the start button at 174.
+  // Clock standby. The rows are renderClock()'s: the day ring from 114 to 118,
+  // the status dot at 26, the date at 40, the day's figures at 70 and 150,
+  // the clock at 101 and the start button at 174.
   // The connection mark is drawStatusMark()'s: filled in the text colour on
   // the network, an open ring with a stroke in the danger text off it (A1).
-  out += helpScreen(
-      "Clock standby",
-      "The time, the date, the day's work, a connection mark and one button.",
-      disc + calm + "'/><circle cx='120' cy='120' r='117' fill='none' stroke='" +
-          calmHair + "' stroke-width='1.5'/>"
-          "<circle cx='120' cy='26' r='4' fill='" + calmText + "'/>" +
-          sEyebrow(figureDate, 40, calmMuted) +
-          sMeta("2h 15m focused today", 70, calmMuted) +
-          sClock(9, 24, 101, calmText, locale.clockFormat) +
-          sMeta("3 day streak", 150, calmMuted) +
-          sPill(57, 174, 126, 28, "Start session", primFill, primInk, "") +
-          sViewDots(0, true, calmText, trackCalm, !calmIsInk, 2,
-                    colourHex(T_APRICOT)));
+  //
+  // The day ring is drawn from the owner's own targets and colours, with an
+  // example day's work against them: most of the first counted side, a little
+  // of the second, none of the rest. Without a counted target it is the
+  // hairline the glass draws instead.
+  {
+    const DeviceConfig& cfg = config_->data();
+    uint16_t targets[4];
+    uint32_t worked[4] = {0, 0, 0, 0};
+    String colours[4];
+    uint8_t counted = 0;
+    uint8_t example = 0;
+    for (uint8_t i = 0; i < 4; ++i) {
+      targets[i] = cfg.activities[i].dailyTargetMinutes;
+      colours[i] = colourHex(cfg.activities[i].colour);
+      if (!dailyTargetCounted(cfg.activities[i].enabled, cfg.dailyTargetOffMask,
+                              i + 1)) {
+        continue;
+      }
+      counted |= static_cast<uint8_t>(1U << i);
+      if (example == 0) worked[i] = targets[i] * 60UL;
+      if (example == 1) worked[i] = targets[i] * 60UL / 3UL;
+      ++example;
+    }
+    const DayRing ring = dayRing(worked, targets, counted);
+    String standby = disc;
+    standby += calm;
+    standby += "'/>";
+    if (ring.counted) {
+      standby += sDayRim(ring, colours, trackCalm);
+    } else {
+      standby += "<circle cx='120' cy='120' r='117' fill='none' stroke='";
+      standby += calmHair;
+      standby += "' stroke-width='1.5'/>";
+    }
+    standby += "<circle cx='120' cy='26' r='4' fill='";
+    standby += calmText;
+    standby += "'/>";
+    standby += sEyebrow(figureDate, 40, calmMuted);
+    standby += sMeta("2h 15m focused today", 70, calmMuted);
+    standby += sClock(9, 24, 101, calmText, locale.clockFormat);
+    standby += sMeta("3 day streak", 150, calmMuted);
+    standby += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+    standby += sViewDots(0, true, calmText, trackCalm, !calmIsInk, 2,
+                         colourHex(T_APRICOT));
+    out += helpScreen(
+        "Clock standby",
+        "The time, the date, the day's work, a connection mark and one button. "
+        "The rim is the day's target: each side fills its own stretch in its "
+        "colour, and a closed rim means every target is met.",
+        standby);
+  }
 
   // Standby somewhere no saved network reaches (A51): the same rows, with the
   // open status mark in the danger text and renderClock()'s line in the
@@ -7652,7 +7992,7 @@ String Connectivity::helpScreens() const {
       String(T_MENU_SEGMENTS) +
           " entries around the rim, End session at the top and Sleep now "
           "beside it. Tap to select, "
-          "press the middle to act. Sleep now, End session and Restart take "
+          "press the middle to act. Sleep now and End session take "
           "two presses: the first turns the entry red, the second acts.",
       disc + calm + "'/>" + menuRingSvg +
           "<circle cx='" + n(brightX) + "' cy='" + n(brightY) +
@@ -7663,6 +8003,78 @@ String Connectivity::helpScreens() const {
           sMeta("Balanced 60/255", 120, calmLabel) +
           sMeta("Tap to change", 158, calmMuted) +
           sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine));
+
+  // Today, the last segment: renderMenu()'s rows, the value at 120 and the
+  // met line at 138, and drawMenuIcon()'s mark - a thin ring with its first
+  // quarter thickened and a dot at the centre - in its own segment. A readout,
+  // so no hint row. Built with += (CLAUDE.md, operator+).
+  {
+    const float todayAngle =
+        static_cast<float>(MENU_TODAY) * T_MENU_SEGMENT_DEGREES * DEG_TO_RAD;
+    const int tx = 120 + static_cast<int>(menuMid * sinf(todayAngle));
+    const int ty = 120 - static_cast<int>(menuMid * cosf(todayAngle));
+    String today = disc;
+    today += calm;
+    today += "'/><circle cx='120' cy='120' r='";
+    today += n(static_cast<int>(menuMid));
+    today += "' fill='none' stroke='";
+    today += trackCalm;
+    today += "' stroke-width='";
+    today += n(menuBand);
+    today += "' stroke-dasharray='";
+    today += String(menuDash, 1);
+    today += ' ';
+    today += String(menuGap, 1);
+    today += "' transform='rotate(";
+    today += menuRotate;
+    today += ")'/><circle cx='120' cy='120' r='";
+    today += n(static_cast<int>(menuMid));
+    today += "' fill='none' stroke='";
+    today += calmText;
+    today += "' stroke-width='";
+    today += n(menuBand);
+    today += "' stroke-dasharray='";
+    today += String(menuDash, 1);
+    today += ' ';
+    today += String(menuArc, 1);
+    today += "' stroke-dashoffset='";
+    today += String(-menuSeg * static_cast<float>(MENU_TODAY), 1);
+    today += "' transform='rotate(";
+    today += menuRotate;
+    today += ")'/><circle cx='";
+    today += n(tx);
+    today += "' cy='";
+    today += n(ty);
+    today += "' r='7.5' fill='none' stroke='";
+    today += calm;
+    today += "' stroke-width='1'/><path d='M";
+    today += n(tx);
+    today += ' ';
+    today += n(ty - 7);
+    today += " A7 7 0 0 1 ";
+    today += n(tx + 7);
+    today += ' ';
+    today += n(ty);
+    today += "' fill='none' stroke='";
+    today += calm;
+    today += "' stroke-width='4'/><circle cx='";
+    today += n(tx);
+    today += "' cy='";
+    today += n(ty);
+    today += "' r='2' fill='";
+    today += calm;
+    today += "'/>";
+    today += sText(menuLabel(MENU_TODAY), 92, S_BODY, 17, calmText);
+    today += sMeta("3h 10m of 5h 30m", 120, calmLabel);
+    today += sMeta("2 of 3 targets met", 138, calmMuted);
+    today += sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine);
+    out += helpScreen(
+        "Today, in the menu",
+        "The day ring in words: today's work on the sides with a target, "
+        "against their total, and how many targets are met. Set the targets "
+        "on the Sides page.",
+        today);
+  }
 
   out += "</div>";
   // Show on the cube: the cards that carry a button post its screen to /show
@@ -8369,7 +8781,7 @@ void Connectivity::handleHelp() {
       "Hold", "Open the menu",
       "About two thirds of a second, anywhere. Sleep, End session, Screen, "
       "Appearance, Life support, WiFi, battery, storage, PIN, About and "
-      "Restart. Hold again or tap <b>Close</b> to leave. Moving the cube does "
+      "Today. Hold again or tap <b>Close</b> to leave. Moving the cube does "
       "not close it.",
       "",
       gGlass() + gStandby() + gHold() +
@@ -9509,7 +9921,7 @@ String Connectivity::importNotice(const String& code, uint32_t accepted,
   }
   if (code == "importfailed") {
     return "The cube could not open its history store to import into. Nothing "
-           "was changed. Restart the cube from its menu and try again.";
+           "was changed. Restart the cube (Device, Restart) and try again.";
   }
   if (code == "importnone") {
     return bad ? "Nothing was imported: all " + String(bad) +
@@ -9981,6 +10393,24 @@ void Connectivity::handleRegeneratePin() {
   body += " no longer works.</p>"
           "<p class='actions'><a class='button' href='/login'>Sign in again &rarr;</a></p></main>";
   sendPage(200, "New PIN issued", body);
+}
+
+// The cube's restart, which used to be the last entry on its menu ring until
+// that segment became Today. Nothing is lost by it - a running timer is closed
+// and written first - so one press with the browser's own confirmation is
+// enough; the press is the decision, and the page says what happens next.
+void Connectivity::handleRestart() {
+  if (!authenticated()) return requireLogin();
+  restartRequested_ = true;
+  restartRequestedAt_ = millis();
+  String body;
+  body.reserve(400);
+  body += "<main class='login'><h1>Restarting.</h1>"
+          "<p class='lede'>Any running timer was saved first. The cube is back "
+          "on its clock in a few seconds.</p>"
+          "<p class='actions'><a class='button' href='/status'>Back to device "
+          "&rarr;</a></p></main>";
+  sendPage(200, "Restarting", body);
 }
 
 // Signs one browser out from another: the phone left on a shared desk, from
@@ -10635,6 +11065,12 @@ void Connectivity::handleSummaryJson() {
     json += summary.sides.week[side - 1];
     json += ",\"dailyTargetMinutes\":";
     json += activity.dailyTargetMinutes;
+    // Schema 20: the minutes are kept while a target is off, so a reader
+    // needs this to know whether they count.
+    json += ",\"dailyTargetOn\":";
+    json += sideFlag(static_cast<uint8_t>(c.dailyTargetOffMask), side)
+                ? "false"
+                : "true";
     json += '}';
   }
   json += ']';
@@ -10823,6 +11259,7 @@ void Connectivity::configureRoutes() {
   server_.on("/orientation", HTTP_GET, [this]() { handleOrientation(); });
   server_.on("/security/regenerate", HTTP_POST, [this]() { handleRegenerateSecurity(); });
   server_.on("/security/new-pin", HTTP_POST, [this]() { handleRegeneratePin(); });
+  server_.on("/restart", HTTP_POST, [this]() { handleRestart(); });
   server_.on("/sessions/revoke", HTTP_POST, [this]() { handleRevokeSession(); });
   server_.on("/logout", HTTP_POST, [this]() { handleLogout(); });
   server_.on("/live", HTTP_GET, [this]() { handleLive(); });

@@ -237,6 +237,16 @@ constexpr int16_t T_RING_OUTER = 116;
 constexpr int16_t T_RING_INNER = 106;  // 10 px, echoing the site's 9 px bar
 constexpr int16_t T_SAFE_R_PLAIN = 112;  // 4 px inside the glass edge
 constexpr int16_t T_SAFE_R_RING = 100;   // 6 px inside the ring
+// The standby face's day ring: a 4 px band in the margin between
+// T_SAFE_R_PLAIN and the glass edge, where the 1 px hairline used to sit. Kept
+// out there so the calm face keeps T_SAFE_R_PLAIN for its text - a ring any
+// deeper would cost it T_SAFE_R_RING, and the date and the day's figure their
+// widths (DESIGN.md 19). Inner edge 2 px clear of the text budget, outer edge
+// 2 px inside the glass.
+constexpr int16_t T_DAY_RIM_OUTER = 118;
+constexpr int16_t T_DAY_RIM_INNER = 114;
+static_assert(T_DAY_RIM_INNER > T_SAFE_R_PLAIN + 1 && T_DAY_RIM_OUTER < 120,
+              "the day ring sits between the text budget and the glass edge");
 
 // The four views' dots (drawViewDots()), and the Marks views (renderMarks()).
 //
