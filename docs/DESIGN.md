@@ -241,6 +241,13 @@ stops answering, the tick stops with it and the face greys: a clock still
 counting on a dead connection is precisely the fiction the live element exists
 to prevent.
 
+The greying eases over 600 ms in opacity, so losing the cube reads as a
+connection going away and not as a repaint gone wrong; the desaturation lands
+as a step, because a transitioned filter is what stalls a phone. A poll that
+finds the cube on another side swaps the panel whole, and the new panel arrives
+over 200 ms. That fade is on the panel alone, never on `#dash-top`, which also
+holds the veil: fading an ancestor of a backdrop filter breaks the blur.
+
 The one thing the browser cannot match is the typeface. Nunito is a generated
 GFXfont on the device and there is no webfont to load (§18), so the panel sets
 the digits in the site's rounded stack at the ratio that puts them at the width
@@ -1101,6 +1108,16 @@ timer is not removed from the page, because a row that vanishes is a mis-tap
 with no way back; it stays struck through, with the word *excluded* in its
 badge for anyone who cannot see the strike (§4a), and Restore where Exclude
 was. Every amend button names its row in its accessible name (§17).
+
+The sentence arrives rather than appears - six pixels of drop over 180 ms -
+because the page it lands on has otherwise reloaded looking the same. After a
+history correction the card it describes is the redirect's `#session-`
+fragment as well as open, and on a success it carries the sentence's own green
+for a moment, mixed into the card's surface so it is a tint in both
+appearances. Reduced motion keeps a static outline instead. Buttons ease their
+hover lift over 120 ms and sink a pixel while pressed: the page answers the
+finger before the cube's reply, which is what the pressed pill does on the
+glass.
 
 ### 17. Reachable without a mouse and without sight
 
