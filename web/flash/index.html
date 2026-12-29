@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Install Pomocube</title>
-  <meta name="description" content="Install the Pomocube firmware on a Waveshare ESP32-S3-Touch-LCD-1.28 from the browser. One cable, about a minute, nothing to download.">
+  <meta name="description" content="Install or update the Pomocube firmware on a Waveshare ESP32-S3-Touch-LCD-1.28 from Chrome or Edge, over a USB-C cable.">
   <meta name="theme-color" content="#f3f1eb">
   <!-- The brand mark as geometry rather than a second file to fetch: an ink
        disc and a lime ring with the gap at twelve, which is the mark the device
@@ -57,9 +57,8 @@
       margin:0;min-height:100vh;background:var(--paper);color:var(--ink);
       font:15px/1.5 ui-rounded,"SF Pro Rounded","Avenir Next",Avenir,system-ui,sans-serif;
       -webkit-font-smoothing:antialiased;
-      /* One counter for the whole procedure, so the two cards read as steps
-         1-3 and 4-6 of one thing rather than as two lists that both start
-         again at one. */
+      /* One counter for the install, which the figures' callouts follow:
+         the step a figure illustrates is the number in its lime disc. */
       counter-reset:steps;
     }
     body:before{
@@ -114,9 +113,39 @@
     /* The instruction itself in ink, the reason for it in muted underneath:
        the step can be followed at a glance and read when it goes wrong. */
     ol.steps .said{display:block;color:var(--ink);font-weight:800}
+    /* Setup is a second procedure, and only for a new cube, so it counts from
+       one again rather than carrying on from the install's last step. */
+    .setup ol.steps{counter-reset:steps}
+    ol.steps .tip{display:block;margin-top:var(--space-2)}
+
+    /* The two ways through the install, side by side: the reader decides
+       which one they are on before the dialog asks them. */
+    .paths{display:grid;gap:var(--space-3);margin-top:var(--space-3)}
+    @media(min-width:520px){.paths{grid-template-columns:1fr 1fr}}
+    .path{padding:var(--space-4);border-radius:var(--radius-field);background:var(--inset)}
+    .path h3{margin:0 0 var(--space-1);font-size:var(--text-base);font-weight:800}
+    .path p{margin:0}
+
+    /* Figures (DESIGN.md 21a). The browser's port list and the installer's
+       own dialog are other people's screens, so they are drawn as the owner
+       will see them, in fixed light colours, and only the callouts are ours:
+       a lime disc with an ink ring and the step's number. The dialog's
+       wording is copied from esp-web-tools 10.4.0, the version pinned above,
+       so a version bump means checking these against it. */
+    ol.steps figure{margin:var(--space-3) 0 0}
+    ol.steps figure svg{display:block;width:100%;max-width:360px;height:auto;
+      font-family:system-ui,"Segoe UI",-apple-system,sans-serif}
+    ol.steps figcaption{margin-top:var(--space-2);font-size:var(--text-xs)}
+    .callout circle{fill:var(--lime);stroke:var(--ink);stroke-width:2}
+    .callout text{font-size:var(--text-xs);font-weight:800;text-anchor:middle;fill:var(--ink)}
+
+    dl.facts{margin:var(--space-3) 0 0}
+    dl.facts dt{margin-top:var(--space-4);font-weight:800}
+    dl.facts dt:first-child{margin-top:0}
+    dl.facts dd{margin:var(--space-1) 0 0;color:var(--muted)}
 
     /* The install control -------------------------------------------------- */
-    esp-web-install-button{display:block;text-align:center;margin:var(--space-5) 0 var(--space-2)}
+    esp-web-install-button{display:block;text-align:center;margin:var(--space-4) 0 var(--space-1)}
     button[slot=activate]{
       display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);
       width:100%;min-height:54px;border:0;border-radius:999px;padding:var(--space-4) var(--space-5);
@@ -169,71 +198,259 @@
   <main>
     <div class="hero">
       <div class="mark" aria-hidden="true"></div>
-      <p class="eyebrow">Browser installer</p>
-      <h1>Make focus<br>feel tangible.</h1>
-      <p class="lede">Put the firmware on your cube from this page. No toolchain, no
-        download &mdash; one cable and about a minute.</p>
+      <p class="eyebrow">Firmware installer</p>
+      <h1>Install<br>Pomocube</h1>
+      <p class="lede">Put the firmware on a new cube, or update one you already
+        use. You need a USB-C cable and a computer with Chrome or Edge. It takes
+        about five minutes.</p>
     </div>
+
+    <section class="card">
+      <h2>Before you start</h2>
+      <div class="paths">
+        <div class="path">
+          <h3>A new cube</h3>
+          <p>You will tick <b>Erase device</b>. This clears the board, and the
+            cube starts at setup when the install is done.</p>
+        </div>
+        <div class="path">
+          <h3>Updating a cube</h3>
+          <p>You will leave <b>Erase device</b> unticked. Your settings and
+            history stay on the cube. See <a href="#updating">What an update
+            changes</a>.</p>
+        </div>
+      </div>
+    </section>
 
     <section class="card">
       <h2>Install</h2>
       <ol class="steps">
-        <li><span class="said">Connect the cube to this computer.</span>
-          A USB-C cable that carries data, not a charge-only one. The round display
-          lights up once the cube has power.</li>
-        <li><span class="said">Press Install Pomocube, then choose the cube's port.</span>
-          The cube's USB-C socket goes through a CH343 USB-to-serial chip, so it is
-          offered as a serial port, usually <b>USB-Enhanced-SERIAL CH343</b> or <b>USB
-          Serial Device</b> (<b>COM3</b> and up) on Windows, <b>/dev/cu.usbmodem&hellip;</b>
-          or <b>/dev/cu.wchusbserial&hellip;</b> on a Mac. The name can differ with the
-          driver: if several ports are offered, unplug the cube and see which one
-          disappears.</li>
-        <li><span class="said">On a first installation, tick Erase device.</span>
-          Then <b>Next</b>, and wait for <b>Installation complete!</b> Erasing clears
-          settings and history. Leave it unticked to update a cube that is already
-          set up: the installer then writes only the firmware, and your sides,
-          Wi-Fi, PIN and history stay where they are.</li>
+        <li><span class="said">Plug the cube into this computer.</span>
+          Use a USB-C cable that carries data. Many charging cables carry power
+          only, and the computer cannot see the cube through them. Plug it into
+          the computer itself rather than a hub.</li>
+
+        <li><span class="said">Press Install Pomocube.</span>
+          Your browser opens a list of serial ports.
+          <esp-web-install-button manifest="manifest.json">
+            <button slot="activate" type="button">Install Pomocube &rarr;</button>
+            <p slot="unsupported" class="refusal">This browser cannot reach a USB
+              device. Open this page in <b>Chrome</b> or <b>Edge</b> on a
+              computer. Safari, Firefox and phone browsers cannot install
+              firmware. See <b>No Chrome or Edge?</b> below.</p>
+            <p slot="not-allowed" class="refusal">This page has to be opened over
+              <b>https://</b> to install firmware, not from a file on your
+              computer.</p>
+          </esp-web-install-button>
+          <p class="stalled-note refusal">The installer did not load. Reload the
+            page. If something on your computer blocks <b>unpkg.com</b>, allow it
+            for this page. Developers can use esptool instead, with the release
+            files: <b>PomoCube-esp32s3-full.bin</b> at 0x0 replaces everything,
+            and <b>PomoCube-esp32s3-app.bin</b> at 0x10000 updates and keeps your
+            data.</p>
+          <noscript><p class="refusal">The installer needs JavaScript.</p></noscript>
+        </li>
+
+        <li><span class="said">Choose the cube's port, then press Connect.</span>
+          On Windows it is usually called <b>USB-Enhanced-SERIAL CH343</b> or
+          <b>USB Serial Device</b>, followed by a COM number. On a Mac it usually
+          ends in <b>cu.usbmodem&hellip;</b> or <b>cu.wchusbserial&hellip;</b>.
+          <b>COM1</b> on a Windows PC is never the cube.
+          <span class="tip"><b>Not sure which one?</b> Press <b>Cancel</b>,
+            unplug the cube and press <b>Install Pomocube</b> again. The port that
+            has gone from the list is the cube's. Plug the cube back in and
+            choose that one.</span>
+          <figure>
+            <svg viewBox="0 0 360 236" role="img" aria-labelledby="fig-port">
+              <title id="fig-port">The browser's port list, under the address
+                bar. It says the site wants to connect to a serial port and lists
+                Communications Port (COM1) and USB-Enhanced-SERIAL CH343 (COM5).
+                The CH343 port is selected and marked 3, and the Connect button
+                below the list is ringed.</title>
+              <rect x=".5" y=".5" width="359" height="235" rx="12" fill="#fff" stroke="#c7c9c4"/>
+              <path d="M.5 12.5a12 12 0 0 1 12-12h335a12 12 0 0 1 12 12v31H.5z" fill="#e8eaed"/>
+              <rect x="10" y="10" width="340" height="24" rx="12" fill="#fff"/>
+              <text x="26" y="26" font-size="11.5" fill="#3c4043">jameswatts1990.github.io/pomocube</text>
+              <rect x="16" y="43" width="300" height="184" rx="10" fill="#000" opacity=".06"/>
+              <rect x="14" y="40" width="300" height="184" rx="10" fill="#fff" stroke="#dadce0"/>
+              <text x="30" y="64" font-size="12.5" fill="#202124">jameswatts1990.github.io wants to connect</text>
+              <text x="30" y="81" font-size="12.5" fill="#202124">to a serial port</text>
+              <rect x="28.5" y="94.5" width="271" height="76" rx="4" fill="#fff" stroke="#dadce0"/>
+              <text x="40" y="118" font-size="12" fill="#202124">Communications Port (COM1)</text>
+              <rect x="29" y="132" width="270" height="38" fill="#d3e3fd"/>
+              <text x="40" y="155" font-size="12" fill="#041e49">USB-Enhanced-SERIAL CH343 (COM5)</text>
+              <rect x="146" y="184" width="76" height="28" rx="14" fill="#0b57d0"/>
+              <text x="184" y="202" font-size="12" fill="#fff" text-anchor="middle">Connect</text>
+              <rect x="230.5" y="184.5" width="69" height="27" rx="13.5" fill="#fff" stroke="#747775"/>
+              <text x="265" y="202" font-size="12" fill="#0b57d0" text-anchor="middle">Cancel</text>
+              <rect x="141" y="179" width="86" height="38" rx="19" fill="none" stroke="#141916" stroke-width="2.5"/>
+              <g class="callout"><circle cx="300" cy="151" r="11"/><text x="300" y="155.5">3</text></g>
+            </svg>
+            <figcaption>The port's name and number will differ on your computer</figcaption>
+          </figure>
+        </li>
+
+        <li><span class="said">Select Install Pomocube.</span>
+          A Pomocube window opens over this page. <b>Logs &amp; Console</b> is
+          only needed if something goes wrong.
+          <figure>
+            <svg viewBox="0 0 300 190" role="img" aria-labelledby="fig-menu">
+              <title id="fig-menu">A window titled Pomocube with two choices,
+                Install Pomocube and Logs and Console. Install Pomocube is ringed
+                and marked 4.</title>
+              <rect width="300" height="190" rx="12" fill="#dcdbd6"/>
+              <rect x="20" y="16" width="260" height="158" rx="24" fill="#fff"/>
+              <text x="44" y="56" font-size="21" fill="#1d1b20">Pomocube</text>
+              <path d="M246 44l12 12m0-12l-12 12" stroke="#49454f" stroke-width="2" stroke-linecap="round"/>
+              <path d="M53 82v12m-5-5l5 5 5-5M46 99h14" fill="none" stroke="#49454f" stroke-width="2"/>
+              <text x="76" y="96" font-size="14.5" fill="#1d1b20">Install Pomocube</text>
+              <rect x="31" y="74" width="214" height="32" rx="16" fill="none" stroke="#141916" stroke-width="2.5"/>
+              <rect x="45" y="124" width="17" height="14" rx="2" fill="none" stroke="#49454f" stroke-width="2"/>
+              <path d="M49 129l3 2-3 2m5 1h4" fill="none" stroke="#49454f" stroke-width="1.5"/>
+              <text x="76" y="136" font-size="14.5" fill="#1d1b20">Logs &amp; Console</text>
+              <g class="callout"><circle cx="258" cy="90" r="11"/><text x="258" y="94.5">4</text></g>
+            </svg>
+          </figure>
+        </li>
+
+        <li><span class="said">Tick or leave Erase device, then press Next.</span>
+          For a <b>new cube</b>, tick it. To <b>update</b>, leave it unticked, so
+          the cube keeps your settings and history. The window asks this every
+          time, even on an update.
+          <figure>
+            <svg viewBox="0 0 340 200" role="img" aria-labelledby="fig-erase">
+              <title id="fig-erase">A window titled Erase device. It asks whether
+                to erase the device before installing Pomocube, and warns that all
+                data on the device will be lost. The Erase device tick box is
+                marked 5. Back and Next are at the bottom, and Next is
+                ringed.</title>
+              <rect width="340" height="200" rx="12" fill="#dcdbd6"/>
+              <rect x="16" y="14" width="308" height="172" rx="24" fill="#fff"/>
+              <text x="40" y="52" font-size="21" fill="#1d1b20">Erase device</text>
+              <g font-size="12.5" fill="#49454f">
+                <text x="40" y="80">Do you want to erase the device before</text>
+                <text x="40" y="97">installing Pomocube? All data on the</text>
+                <text x="40" y="114">device will be lost.</text>
+              </g>
+              <rect x="42" y="128" width="16" height="16" rx="2" fill="none" stroke="#49454f" stroke-width="2"/>
+              <text x="70" y="141" font-size="12.5" fill="#1d1b20">Erase device</text>
+              <g font-size="13" font-weight="600" fill="#03a9f4" text-anchor="middle">
+                <text x="234" y="171">Back</text><text x="285" y="171">Next</text>
+              </g>
+              <rect x="264" y="153" width="42" height="26" rx="13" fill="none" stroke="#141916" stroke-width="2.5"/>
+              <g class="callout"><circle cx="24" cy="136" r="11"/><text x="24" y="140.5">5</text></g>
+            </svg>
+          </figure>
+        </li>
+
+        <li><span class="said">Check the message, then press Install.</span>
+          If it ends with <b>All data on the device will be erased</b>, Erase
+          device is ticked. Press <b>Back</b> if you meant to update.
+          <figure>
+            <svg viewBox="0 0 300 170" role="img" aria-labelledby="fig-confirm">
+              <title id="fig-confirm">A window titled Confirm Installation,
+                asking Do you want to install Pomocube 1.1.0? Back and Install are
+                at the bottom. Install is ringed and marked 6.</title>
+              <rect width="300" height="170" rx="12" fill="#dcdbd6"/>
+              <rect x="14" y="14" width="272" height="142" rx="24" fill="#fff"/>
+              <text x="38" y="52" font-size="20" fill="#1d1b20">Confirm Installation</text>
+              <text x="38" y="86" font-size="12.5" fill="#49454f">Do you want to install Pomocube 1.1.0?</text>
+              <g font-size="13" font-weight="600" fill="#03a9f4" text-anchor="middle">
+                <text x="190" y="134">Back</text><text x="248" y="134">Install</text>
+              </g>
+              <rect x="222" y="116" width="52" height="26" rx="13" fill="none" stroke="#141916" stroke-width="2.5"/>
+              <g class="callout"><circle cx="282" cy="113" r="11"/><text x="282" y="117.5">6</text></g>
+            </svg>
+          </figure>
+        </li>
+
+        <li><span class="said">Wait until it says Installation complete, then press Next.</span>
+          The window says this takes 2 minutes. A new cube takes a little longer,
+          because the board is erased first. Keep this tab in front and leave the
+          cable plugged in. The cube restarts by itself at the end. Close the
+          window with its <b>&times;</b>.
+          <figure>
+            <svg viewBox="0 0 400 184" role="img" aria-labelledby="fig-done">
+              <title id="fig-done">Two windows. On the left, Installing, with a
+                progress figure of 42 percent and the note This will take 2
+                minutes. Keep this page visible to prevent slow down. On the
+                right, Installation complete! with a Next button, ringed and
+                marked 7.</title>
+              <rect width="400" height="184" rx="12" fill="#dcdbd6"/>
+              <rect x="12" y="14" width="182" height="156" rx="22" fill="#fff"/>
+              <text x="30" y="46" font-size="17" fill="#1d1b20">Installing</text>
+              <path d="M103 64a13 13 0 0 1 9 22" fill="none" stroke="#03a9f4" stroke-width="3.5" stroke-linecap="round"/>
+              <g font-size="11" fill="#49454f" text-anchor="middle">
+                <text x="103" y="110" font-size="12">42%</text>
+                <text x="103" y="132">This will take 2 minutes.</text>
+                <text x="103" y="147">Keep this page visible</text>
+                <text x="103" y="161">to prevent slow down</text>
+              </g>
+              <rect x="206" y="14" width="182" height="156" rx="22" fill="#fff"/>
+              <text x="297" y="74" font-size="30" text-anchor="middle">&#127881;</text>
+              <text x="297" y="106" font-size="13" fill="#49454f" text-anchor="middle">Installation complete!</text>
+              <text x="348" y="149" font-size="13" font-weight="600" fill="#03a9f4" text-anchor="middle">Next</text>
+              <rect x="326" y="131" width="44" height="26" rx="13" fill="none" stroke="#141916" stroke-width="2.5"/>
+              <g class="callout"><circle cx="376" cy="128" r="11"/><text x="376" y="132.5">7</text></g>
+            </svg>
+          </figure>
+        </li>
       </ol>
-
-      <esp-web-install-button manifest="manifest.json">
-        <button slot="activate" type="button">Install Pomocube &rarr;</button>
-        <p slot="unsupported" class="refusal">This browser cannot reach a USB device.
-          Open the page in desktop <b>Chrome</b> or <b>Edge</b> &mdash; Safari, Firefox
-          and every browser on iOS have no Web Serial. Only this one-off install needs
-          them: see <b>No Chrome or Edge?</b> below.</p>
-        <p slot="not-allowed" class="refusal">Flashing needs a secure connection. Open
-          this page over <b>https://</b> rather than from a file on disk.</p>
-      </esp-web-install-button>
-      <p class="stalled-note refusal">The installer did not load. Reload the page, and
-        allow <b>unpkg.com</b> if something here is blocking it. Failing that, use
-        esptool with the release files: <b>PomoCube-esp32s3-full.bin</b> at 0x0 for
-        a first installation (it replaces everything), or
-        <b>PomoCube-esp32s3-app.bin</b> at 0x10000 to update and keep your data.</p>
-      <noscript><p class="refusal">The installer needs JavaScript.</p></noscript>
-
-      <p class="note">The cube is flashed by this tab, over the cable. Nothing about
-        you or your device is sent anywhere.</p>
+      <p class="note">These pictures are drawn, so your screen may look slightly
+        different. The firmware goes from this tab to the cube over the cable.
+        This page sends nothing about you or your cube anywhere.</p>
     </section>
 
-    <section class="card">
-      <h2>Then set it up on the cube</h2>
+    <section class="card" id="updating">
+      <h2>What an update changes</h2>
+      <dl class="facts">
+        <dt>What the cube keeps</dt>
+        <dd>All of your settings: side names, colours and calibration, timers and
+          reminders, Wi-Fi, the PIN and the browsers signed in to the web app. All
+          of your history stays too. The one exception is a cube on version 0.9.0
+          or earlier: its history is not carried across, so export it as
+          <b>JSON</b> before you update and import it afterwards.</dd>
+        <dt>What changes</dt>
+        <dd>The firmware. If the new version stores settings in a new way, the
+          cube converts them the first time it starts. That happens once, by
+          itself.</dd>
+        <dt>Before you update</dt>
+        <dd>End any running timer, so it is saved as you expect. To keep a copy
+          of your history, open <b>History</b> in the web app, then <b>Export
+          your history</b>.</dd>
+        <dt>While it installs</dt>
+        <dd>The cube stops responding while the new firmware is written, then
+          restarts. If the install stops part-way, your settings and history are
+          not affected, but the cube may not start. Run the installer again.</dd>
+        <dt>Going back to an older version</dt>
+        <dd>This is not supported. Older firmware cannot read settings saved by a
+          newer version, so the cube would start first-time setup again. This
+          page always installs the latest version.</dd>
+        <dt>Starting again from scratch</dt>
+        <dd>Install with <b>Erase device</b> ticked. This deletes every setting
+          and all of your history, so export your history first.</dd>
+      </dl>
+    </section>
+
+    <section class="card setup">
+      <h2>After a first installation, set up the cube</h2>
       <ol class="steps">
-        <li><span class="said">Join the cube's own network.</span>
-          It starts up as <b>POMO-CUBE-</b> and four letters or numbers of its own.
-          Tap <b>Continue</b> on the glass to see the network's name and password; if
-          the glass does not answer a tap, it shows them by itself after a few
+        <li><span class="said">Join the cube's own Wi-Fi network.</span>
+          Its name starts with <b>POMO-CUBE-</b>. Tap <b>Continue</b> on the
+          display to see the network's name and password. If the display does
+          not respond to a tap, it shows them by itself after a few
           seconds.</li>
         <li><span class="said">Open http://192.168.4.1/</span>
-          if the page does not appear by itself, and enter the six-digit PIN the
-          display is showing.</li>
+          if the setup page does not open by itself. Enter the six-digit PIN on
+          the display.</li>
         <li><span class="said">Choose your Wi-Fi, name sides 1 to 4, and rest each
           side on the desk once to calibrate.</span>
           The cube then leaves its setup network and joins yours. The last page
-          names its new address, and your browser asks for the PIN once more there.
-          Turn a numbered face down and the timer starts.</li>
+          gives the cube's new address, where you enter the PIN once more. Rest
+          a numbered side on the desk to start its timer.</li>
       </ol>
-      <p class="note">The setup password and the PIN are only ever shown on the cube,
-        and the history stays on it.</p>
+      <p class="note">The setup password and the PIN are only shown on the cube,
+        and your history is stored only on the cube.</p>
     </section>
 
     <details class="card">
@@ -241,32 +458,45 @@
       <div class="body">
         <dl>
           <dt>No Chrome or Edge?</dt>
-          <dd>Only this install needs one, because only they can reach a USB device
-            from a web page. Borrow a computer that has either for a few minutes, or
-            install one just for this and remove it afterwards. Once the cube is set
-            up, its web app is an ordinary page on your network: Safari, Firefox and
-            phone browsers use it normally, and a later update can be done the same
-            way.</dd>
-          <dt>No port offered</dt>
-          <dd>Most often the cable. Swap it for one you know carries data, and try a
-            different socket. If the cube is still not offered, hold <b>BOOT</b>, tap
-            <b>RESET</b>, release <b>BOOT</b>, and press Install again.</dd>
-          <dt>The install fails part-way</dt>
-          <dd>Use a socket on the computer itself rather than a hub, close anything
-            else holding the port &mdash; Arduino IDE's Serial Monitor included &mdash;
-            and try once more.</dd>
+          <dd>Only installing needs one, because they are the only browsers that
+            can reach a USB device from a web page. Borrow a computer that has
+            either, or install one for this and remove it afterwards. After setup,
+            the cube's web app works in any browser, including Safari, Firefox
+            and phone browsers.</dd>
+          <dt>The cube is not in the list of ports</dt>
+          <dd>The cable is the most likely cause. Try one you know carries data,
+            and a different USB socket. If the cube is still missing, hold
+            <b>BOOT</b> on the board, tap <b>RESET</b>, let go of <b>BOOT</b>, and
+            press Install Pomocube again. On Linux, your user needs to be in the
+            <b>dialout</b> group.</dd>
+          <dt>A No port selected window appears</dt>
+          <dd>You pressed Cancel, or closed the list without choosing a port.
+            Close the window and press Install Pomocube again.</dd>
+          <dt>Serial port is not readable/writable</dt>
+          <dd>Another program is using the port. Close Arduino IDE's Serial
+            Monitor, and any other tab with this installer open, then try
+            again.</dd>
+          <dt>Failed to initialize</dt>
+          <dd>The cube did not answer the installer. Hold <b>BOOT</b>, tap
+            <b>RESET</b>, let go of <b>BOOT</b>, and press Install Pomocube
+            again.</dd>
+          <dt>The install stops part-way</dt>
+          <dd>Plug the cube into the computer itself rather than a hub, keep this
+            tab in front, and run the installer again. An update that stopped
+            part-way has not touched your settings or history.</dd>
           <dt>It installed, but the display stays dark</dt>
-          <dd>Tap <b>RESET</b> once. If it is still dark, open <b>Logs &amp; Console</b>
-            in the installer dialog at 115200 baud: the boot line names what the
-            firmware found.</dd>
-          <dt>The setup network never appears</dt>
-          <dd>It is 2.4 GHz, and so is the network the cube joins afterwards. A phone
-            or laptop holding a 5 GHz-only band will not see it.</dd>
+          <dd>Tap <b>RESET</b> once. If it is still dark, open <b>Logs &amp;
+            Console</b> in the installer window. The first lines say what the
+            firmware found when it started.</dd>
+          <dt>The cube's setup network does not appear</dt>
+          <dd>The cube uses 2.4 GHz Wi-Fi, for its setup network and for the
+            network it joins later. A phone or laptop set to 5 GHz only will not
+            see it.</dd>
           <dt>A university or office network</dt>
-          <dd>Networks that sign you in with a username, such as eduroam, will not
-            take the cube. Register it on your IT service's device or IoT network
-            instead: the cube's MAC address is on its <b>Device</b> page, and under
-            <b>WiFi status</b> in its menu.</dd>
+          <dd>Networks that ask for a username, such as eduroam, will not accept
+            the cube. Ask your IT service to register it on their network for
+            devices. They will need the cube's MAC address, which is on its
+            <b>Device</b> page and under <b>WiFi status</b> in its menu.</dd>
         </dl>
       </div>
     </details>
