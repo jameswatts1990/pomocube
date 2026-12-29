@@ -552,6 +552,60 @@ constexpr uint32_t maxGroundLuminance(uint16_t textColour) {
          LUMINANCE_FLARE;
 }
 
+// ---------------------------------------------------------------------------
+// The ground dip: a change of register hidden behind the backlight
+// ---------------------------------------------------------------------------
+// The harshest thing the glass does is cut from a paper screen to an ink one,
+// or back, at full duty: a whole disc jumping from #f3f1eb to #141916, and the
+// flush that carries it scanning down the panel over some 15 ms. DESIGN.md 10
+// says to move the backlight rather than the paint wherever an animation only
+// has to soften something, so this does: the duty drops before the new frame
+// is flushed and rises back to the owner's level over GROUND_DIP_MS. Nothing
+// is drawn for it, it takes no palette slot, and it only ever lowers the light.
+//
+// The floor is a lightness, not a duty, for the reason bootRevealDuty() works
+// in lightness: the eye reads the cube of duty as brightness, so 72% lightness
+// is about 37% duty and reads as a dip rather than a blackout. The rise is
+// eased in time and cubed into duty, which makes it even to the eye.
+constexpr uint32_t GROUND_DIP_MS = 180UL;
+constexpr uint16_t GROUND_DIP_FLOOR_LIGHTNESS = 737;  // of 1024, about 72%
+// Below this level the dip is skipped altogether. The dim faces sit at 20 to
+// 50, and a third of those is near enough black to read as the screen failing
+// rather than as softness; a dim glass is also not bright enough for the cut
+// to be harsh in the first place.
+constexpr uint8_t GROUND_DIP_MIN_LEVEL = 64;
+
+constexpr uint16_t groundDipDuty(uint32_t elapsed, uint16_t targetDuty) {
+  if (elapsed >= GROUND_DIP_MS) return targetDuty;
+  const uint64_t t = static_cast<uint64_t>(elapsed) * 1024U / GROUND_DIP_MS;
+  const uint64_t eased = t * t * (3U * 1024U - 2U * t) / (1024U * 1024U);
+  const uint64_t light = GROUND_DIP_FLOOR_LIGHTNESS +
+                         (1024U - GROUND_DIP_FLOOR_LIGHTNESS) * eased / 1024U;
+  return static_cast<uint16_t>(targetDuty * light * light * light /
+                               (1024ULL * 1024ULL * 1024ULL));
+}
+
+// Which side of the line a ground sits on. Halfway in relative luminance, which
+// puts paper and every accent on the light side and ink, ink surface and the
+// four life-support grounds on the dark one.
+constexpr bool groundIsLight(uint16_t colour) {
+  return luminanceRgb565(colour) >= 32768UL;
+}
+
+// A dip is wanted only when the frame about to go out changes register. Two
+// paper screens, or two ink ones, share a ground and the cut between them is
+// only the content changing, which needs no hiding.
+constexpr bool groundDipWanted(uint16_t shownGround, uint16_t nextGround) {
+  return groundIsLight(shownGround) != groundIsLight(nextGround);
+}
+
+static_assert(groundDipDuty(0, 4095) < 4095 / 2 &&
+                  groundDipDuty(0, 4095) > 4095 / 4,
+              "the dip lands between a quarter and a half of the duty");
+static_assert(groundDipDuty(GROUND_DIP_MS, 4095) == 4095 &&
+                  groundDipDuty(UINT32_MAX, 4095) == 4095,
+              "the dip ends exactly on the owner's level and never above it");
+
 // A colour the owner picked, darkened towards ink until light text clears the
 // contrast floor on it - and returned untouched when it already does.
 //

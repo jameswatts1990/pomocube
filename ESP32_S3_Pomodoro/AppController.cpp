@@ -5500,6 +5500,15 @@ void AppController::render(uint32_t now) {
     case DeviceState::SleepHold: renderSleepHold(now); break;
     case DeviceState::DeepSleep: renderSleeping(); break;
   }
+  // A frame that changes register - paper to ink or back - goes out under the
+  // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
+  // the ground the eye sees; BoardHardware decides whether the glass is in a
+  // state to dip at all. The boot screen has its own reveal and is left out.
+  if (state_ != DeviceState::BootSetup && state_ != DeviceState::ScreenOff &&
+      groundDipWanted(shownGround_, groundTone_)) {
+    hardware_->dipNextFrame();
+  }
+  shownGround_ = groundTone_;
   // Every helper above draws into the back buffer, so the frame reaches the
   // glass here as a single blit. Flushing at the end of render() rather than
   // from loop() also covers the two pre-deep-sleep renders, which never come

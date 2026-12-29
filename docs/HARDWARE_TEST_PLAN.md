@@ -1172,6 +1172,25 @@ second before the clock.
 not following small duties - see `HARDWARE_NOTES.md`), whether the end jumped,
 and at which brightness.
 
+### 4.5c The ground dip
+
+*Do.* At the shipped brightness in an ordinary room, press **Start session**
+and **Start** so the paper standby face hands over to the ink timer; finish or
+end it to come back. Open the menu over a running timer and close it. Repeat
+at the brightest preset, at the lowest, and with the timer dimmed (untouched
+for a minute). Then once with the dark appearance.
+
+*Expect.* Each paper-to-ink cut, and each one back, arrives under a short dip
+of the light - the new screen comes up out of slightly darker over about a
+fifth of a second, and the scan of the new frame down the glass is no longer
+seen. It never goes brighter than the level before it and never reads as the
+screen going off. A dimmed timer and the dark appearance's ink-to-ink cuts do
+not dip at all.
+
+*If not.* Note which cut flickered, flashed brighter, or looked like a
+blackout, and at which brightness. The floor is `GROUND_DIP_FLOOR_LIGHTNESS`
+and the length `GROUND_DIP_MS` in `CoreLogic.h`.
+
 ### 4.6 The dashboard updates in place
 
 *Do.* Scroll down the dashboard, then pause a timer on the cube; later, let a

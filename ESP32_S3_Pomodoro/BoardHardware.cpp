@@ -653,9 +653,25 @@ void BoardHardware::setRotation(uint8_t rotation) {
 }
 
 void BoardHardware::flushDisplay() {
+  // The dip goes down before the flush rather than after it, so the scan of
+  // the new frame down the panel happens in the dark half of the curve too.
+  // Only from a glass that is settled: a fade, a reveal or a sleeping panel
+  // already owns the backlight, and a dim one has nothing harsh to soften.
+  bool dipping = false;
+  if (dipPending_) {
+    dipPending_ = false;
+    dipping = reveal_ == Reveal::None && brightness_ == brightnessTarget_ &&
+              brightnessTarget_ >= GROUND_DIP_MIN_LEVEL &&
+              backlightDuty_ == backlightDuty(brightness_);
+    if (dipping) writeBacklight(groundDipDuty(0, backlightDuty(brightnessTarget_)));
+  }
   // Arduino_GFX::flush() is an empty virtual, so this is also correct on the
   // unbuffered fallback path where display_ is the panel itself.
   display_->flush();
+  if (dipping) {
+    reveal_ = Reveal::Dip;
+    revealAt_ = millis();
+  }
   // Timed from the flush rather than from the request, so the curve starts on
   // a glass that holds the whole frame and none of it is spent on black.
   if (reveal_ == Reveal::AwaitingFrame) {
@@ -730,7 +746,7 @@ void BoardHardware::updateBrightness(uint32_t now) {
     // and the fade starts from black once the panel is ready for it.
     // A reveal still waiting for its frame keeps waiting; one already rising
     // is over, and the wake fades in the ordinary way.
-    if (reveal_ == Reveal::Rising) reveal_ = Reveal::None;
+    if (reveal_ == Reveal::Rising || reveal_ == Reveal::Dip) reveal_ = Reveal::None;
     if (brightness_ != 0 || backlightDuty_ != 0) {
       brightness_ = 0;
       writeBacklight(0);
@@ -747,6 +763,21 @@ void BoardHardware::updateBrightness(uint32_t now) {
     }
     reveal_ = Reveal::Rising;
     revealAt_ = now;
+  }
+  if (reveal_ == Reveal::Dip) {
+    const uint32_t elapsed = now - revealAt_;
+    if (brightnessTarget_ == brightness_ && elapsed < GROUND_DIP_MS) {
+      writeBacklight(groundDipDuty(elapsed, backlightDuty(brightnessTarget_)));
+      lastBrightnessStepAt_ = now;
+      return;
+    }
+    // Finished, or overtaken by a new target - a dim, a wake, the screen
+    // going off. brightness_ never moved during the dip, so the ordinary fade
+    // simply starts from it; the duty is put back first so that fade begins
+    // from the level it believes the glass is at.
+    reveal_ = Reveal::None;
+    writeBacklight(backlightDuty(brightness_));
+    lastBrightnessStepAt_ = now;
   }
   if (reveal_ == Reveal::Rising) {
     const uint32_t elapsed = now - revealAt_;

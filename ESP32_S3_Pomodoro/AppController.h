@@ -203,6 +203,10 @@ class AppController {
   uint32_t lastMenuBatteryCheckAt_ = 0;
   uint32_t lastInteractionAt_ = 0;
   uint32_t lastRenderedSecond_ = UINT32_MAX;
+  // The ground tone of the frame on the glass, for the ground dip: render()
+  // compares the next frame's against it. Kept on every frame, the boot
+  // screen's included, so the first frame after boot compares honestly.
+  uint16_t shownGround_ = T_INK;
   // Separate from lastRenderedSecond_: the live snapshot is pushed even on the
   // passes where nothing is repainted, because the browser is a second display
   // and it is not looking at the glass.

@@ -680,6 +680,20 @@ on every boot, because a set-up cube shows the same page on its way to the
 clock, and that page now stands for 2.4 s rather than 1.8 s so the mark is seen
 lit before it goes.
 
+**The ground dip.** The one cut the backlight had not yet softened was the
+harshest: a paper screen handing over to an ink one, or back, at full duty -
+the whole disc jumping between `#f3f1eb` and `#141916` while the flush scans
+the new frame down the panel. Now the duty drops to about 72% *lightness*
+(roughly 37% duty) just before that flush, and rises back to the owner's level
+over 180 ms along the same eased-and-cubed curve as the reveal
+(`groundDipDuty()`, `GROUND_DIP_*`). It is judged on the tone each frame
+fills, so two paper screens or two ink ones never dip, and the dark
+appearance - whose calm screens are ink - mostly does not either. It is skipped
+below level 64, which covers every dim preset: a third of a dim glass reads as
+failing, and a dim glass is not bright enough for the cut to be harsh. It
+never rises above the level it started from, draws nothing, and takes no
+palette slot.
+
 ### 11. Quiet notification
 
 Visual only. No sound, no vibration. A cube that beeps is a cube that gets put

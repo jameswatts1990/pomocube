@@ -58,6 +58,11 @@ class BoardHardware {
   // ordinary fade. Asked for once, by the boot screen; see BOOT_REVEAL_MS in
   // CoreLogic.h for the curve and why it is the backlight that moves.
   void revealNextFrame();
+  // Drops the backlight just before the next frame is flushed and brings it
+  // back to the current target along groundDipDuty(), so a cut between a paper
+  // screen and an ink one arrives softened. Ignored unless the glass is
+  // settled at a level worth dipping from - see GROUND_DIP_MIN_LEVEL.
+  void dipNextFrame() { dipPending_ = true; }
   // Whether the panel itself should be awake. Asking for it asleep waits for
   // the backlight to finish fading to black before the GC9A01 is sent SLPIN,
   // and asking for it back holds the backlight dark until the panel has had
@@ -111,7 +116,8 @@ class BoardHardware {
   // The duty actually on the pin, at BACKLIGHT_DUTY_BITS. brightness_ is the
   // 0-255 level the ordinary fade works in; the reveal works below it.
   uint16_t backlightDuty_ = 0;
-  enum class Reveal : uint8_t { None, AwaitingFrame, Rising };
+  enum class Reveal : uint8_t { None, AwaitingFrame, Rising, Dip };
+  bool dipPending_ = false;
   Reveal reveal_ = Reveal::None;
   // When the reveal was asked for while it awaits a frame, and when that frame
   // was flushed once it is rising.

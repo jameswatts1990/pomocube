@@ -755,6 +755,26 @@ int main() {
       assert(bootRevealDuty(BOOT_REVEAL_MS / 10, BOOT_REVEAL_MS, target) * 1000U <=
              target);
     }
+    // The ground dip never rises above the owner's level, never steps back
+    // down once it is rising, and ends exactly where it started from.
+    for (uint16_t level = GROUND_DIP_MIN_LEVEL; level <= 255; ++level) {
+      const uint16_t target = backlightDuty(static_cast<uint8_t>(level));
+      uint16_t previous = 0;
+      for (uint32_t t = 0; t <= GROUND_DIP_MS; t += 3) {
+        const uint16_t duty = groundDipDuty(t, target);
+        assert(duty >= previous && duty <= target);
+        previous = duty;
+      }
+      assert(groundDipDuty(GROUND_DIP_MS, target) == target);
+      // Never deeper than a third of the duty: a dip, not a blackout.
+      assert(groundDipDuty(0, target) * 3U >= target);
+    }
+    // Paper and the accents are light; ink, ink surface and the life-support
+    // grounds are dark - so only a change between those two families dips.
+    assert(groundIsLight(T_PAPER) && groundIsLight(T_SURFACE));
+    assert(!groundIsLight(T_INK));
+    assert(groundDipWanted(T_PAPER, T_INK) && groundDipWanted(T_INK, T_PAPER));
+    assert(!groundDipWanted(T_PAPER, T_SURFACE) && !groundDipWanted(T_INK, T_INK));
     // Past the end, and with no duration, it simply holds the target.
     assert(bootRevealDuty(UINT32_MAX, BOOT_REVEAL_MS, 3000) == 3000);
     assert(bootRevealDuty(0, 0, 3000) == 3000);

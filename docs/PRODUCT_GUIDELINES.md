@@ -542,6 +542,11 @@ recorded that they were meant to agree.
   holds that page for 2.4 s from boot before the clock, so the reveal finishes
   and the mark stands for a second. A screen turned off mid-reveal fades out
   from wherever the rise had got to.
+- A frame that changes register - a paper screen to an ink one, or back - is
+  flushed under the ground dip: the backlight drops to about 72% lightness and
+  rises back over 180 ms (`groundDipDuty()`). It only lowers the light, is
+  skipped below brightness 64 and while any fade or reveal is running, and
+  never applies between two screens on the same ground.
 
 ## Timer Glance
 
