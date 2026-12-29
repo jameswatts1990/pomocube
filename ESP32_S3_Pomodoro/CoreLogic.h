@@ -7083,6 +7083,20 @@ constexpr uint32_t PANEL_SLEEP_SETTLE_MS = 120;
 // docs/HARDWARE_NOTES.md, "Waking the panel".
 enum class PanelAction : uint8_t { None, SleepIn, SleepOut, ResendFrame };
 
+// Whether screen off sends the panel SLPIN at all. It does not: the owner
+// still saw red blacks on every wake from screen off on 1.1.0, re-send and
+// all, and never from a dim, which leaves the panel scanning. So screen off
+// is now a dim taken to zero - backlight off, panel awake, GRAM and the
+// DC/DC untouched - which is the fallback docs/HARDWARE_NOTES.md named. It
+// gives up the panel's sleep current, which has never been measured. The
+// sequence below stays, with its host test, so turning this back on is one
+// line if a board ever shows the sleep to be safe.
+constexpr bool PANEL_SLEEPS_AT_SCREEN_OFF = false;
+
+constexpr bool panelWantedAwake(bool screenDark) {
+  return !(screenDark && PANEL_SLEEPS_AT_SCREEN_OFF);
+}
+
 struct PanelSleep {
   bool asleep = false;
   bool frameOwed = false;
