@@ -46,14 +46,17 @@ constexpr uint32_t BRIGHTNESS_FADE_OUT_MS = 900;
 constexpr uint32_t BRIGHTNESS_FADE_IN_MS = 250;
 }
 
-bool BoardHardware::begin(const DeviceConfig& config) {
+bool BoardHardware::begin() {
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
     rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_TOUCH_INT));
   }
 
-  // Hold the backlight dark until the panel has been cleared: neither the
-  // GC9A01's GRAM nor a freshly allocated framebuffer is zeroed, so raising it
-  // any earlier shows a block of noise while Wi-Fi is still coming up.
+  // Dark from here until the app's first face has been sent to the panel -
+  // not merely until the panel has been cleared. Neither the GC9A01's GRAM nor
+  // a freshly allocated framebuffer is zeroed, and a black fill lit through
+  // the rest of setup() is the panel straight out of its init, shown for as
+  // long as LittleFS and the radio take. updateBrightness() lights it; see
+  // panelAfterInit() in CoreLogic.h.
   pinMode(PIN_LCD_BL, OUTPUT);
   ledcAttach(PIN_LCD_BL, 5000, 8);
   setBrightnessImmediate(0);
@@ -62,6 +65,12 @@ bool BoardHardware::begin(const DeviceConfig& config) {
                               PIN_LCD_MOSI, PIN_LCD_MISO);
   panel_ = new Arduino_GC9A01(bus_, PIN_LCD_RST, 0, true);
   if (!panel_ || !panel_->begin(80000000)) return false;
+  panelSleep_ = panelAfterInit(millis());
+  Serial.printf("[panel] %lu init done (%s)\n",
+                static_cast<unsigned long>(panelSleep_.changedAt),
+                esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0
+                    ? "touch wake"
+                    : "power-up");
   panel_->fillScreen(C_BLACK);
 
   // Draw through a back buffer so a repaint reaches the glass as one blit
@@ -83,7 +92,6 @@ bool BoardHardware::begin(const DeviceConfig& config) {
   }
   Serial.printf("[display] buffered=%s heap=%lu\n", canvas_ ? "yes" : "no",
                 static_cast<unsigned long>(ESP.getFreeHeap()));
-  setBrightnessImmediate(config.activeBrightness);
 
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
   touchAvailable_ = beginTouch();
@@ -651,6 +659,13 @@ void BoardHardware::flushDisplay() {
   // Arduino_GFX::flush() is an empty virtual, so this is also correct on the
   // unbuffered fallback path where display_ is the panel itself.
   display_->flush();
+  // Only the app flushes through here, so this is the moment the panel first
+  // holds a face rather than the init's fill.
+  if (panelSleep_.blank) {
+    panelSleep_.blank = false;
+    Serial.printf("[panel] %lu first face sent\n",
+                  static_cast<unsigned long>(millis()));
+  }
 }
 
 void BoardHardware::setBrightness(uint8_t brightness) {
@@ -694,6 +709,15 @@ bool BoardHardware::updatePanel(uint32_t now) {
     case PanelAction::None:
       break;
   }
+  // Logged on the way up only, once per boot and once per wake from screen
+  // off: with the lines above it gives how long the panel had before it was
+  // lit. Stamped with millis() rather than the pass's now, which was taken
+  // before the app drew, so the line never reads earlier than the face it lit.
+  if (step.backlightAllowed && !backlightAllowed_) {
+    Serial.printf("[panel] %lu backlight may rise\n",
+                  static_cast<unsigned long>(millis()));
+  }
+  backlightAllowed_ = step.backlightAllowed;
   return step.backlightAllowed;
 }
 

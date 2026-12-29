@@ -6771,13 +6771,34 @@ constexpr uint32_t PANEL_SLEEP_SETTLE_MS = 120;
 // was the frame. So the frame is sent again once SLPOUT has settled, and the
 // backlight waits for that rather than lighting whatever the wake left. See
 // docs/HARDWARE_NOTES.md, "Waking the panel".
+//
+// Waking from deep sleep is a restart, and it reaches none of that: the panel
+// is reset and run through Arduino_GFX's init, whose SLPOUT is followed by its
+// own 120 ms delay. The backlight used to go up the moment the init returned,
+// over the init's plain black fill, and stay up through LittleFS, the radio
+// and everything else setup() does before the app draws a thing. That fits
+// the few seconds of red the owner still reported after the re-send above had
+// shipped, though which of the two wakes they saw is not yet known. So a panel
+// fresh from its init is blank: it holds nothing the app drew, and the
+// backlight waits for the app's first face as well as for the settle,
+// measured from the end of the init.
 enum class PanelAction : uint8_t { None, SleepIn, SleepOut, ResendFrame };
 
 struct PanelSleep {
   bool asleep = false;
   bool frameOwed = false;
+  // GRAM holds nothing the app drew: the init's fill, or the noise before it.
+  // Cleared by the first flush of a face, and never set again until a reset.
+  bool blank = false;
   uint32_t changedAt = 0;
 };
+
+// The panel as Arduino_GFX's init leaves it: out of Sleep In, scanning, and
+// blank. initDoneAt is when the init returned, which is later than its SLPOUT,
+// so a settle counted from it is at least the datasheet's.
+constexpr PanelSleep panelAfterInit(uint32_t initDoneAt) {
+  return PanelSleep{false, false, true, initDoneAt};
+}
 
 struct PanelStep {
   PanelSleep next;
@@ -6810,9 +6831,10 @@ inline PanelStep panelSleepStep(PanelSleep s, bool wanted, bool backlightDark,
     action = PanelAction::ResendFrame;
   }
   // The pass that re-sends the frame keeps the glass dark too: the backlight
-  // rises on the next, behind a frame that was written to a waking panel.
+  // rises on the next, behind a frame that was written to a waking panel. A
+  // blank panel is never lit, wanted or not: there is nothing on it to show.
   const bool allowed =
-      !s.asleep && action != PanelAction::ResendFrame &&
+      !s.asleep && !s.blank && action != PanelAction::ResendFrame &&
       (!wanted || (!s.frameOwed && now - s.changedAt >= PANEL_SLEEP_SETTLE_MS));
   return PanelStep{s, action, allowed};
 }

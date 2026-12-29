@@ -911,17 +911,25 @@ standard layout can be corrected together.
 clock until it dims and then tap it. Then leave it until the screen goes fully
 dark (screen off) and tap it. Repeat the wake from off five times, and once more
 with the dark appearance chosen so the whole ground is ink. Then do one wake
-from off on USB.
+from off on USB. Last, with the dark appearance still chosen, put the cube
+into deep sleep with **Sleep now** and tap it awake three times, on the cell.
 
 *Expect.* Every wake shows the same near-black as a face that has never
 slept: no red-purple or other tint on the dark areas, from dim or from off,
 on the cell or on USB. Each wake from off logs `[panel] <ms> SLPOUT` followed
-about 120 ms later by `[panel] <ms> frame re-sent after wake (buffer)`, and
-the glass lights only after that line. A wake from dim logs neither line.
+about 120 ms later by `[panel] <ms> frame re-sent after wake (buffer)` and
+then `[panel] <ms> backlight may rise`, and the glass lights only after that
+last line. A wake from dim logs none of the three. A wake from deep sleep
+stays dark until the boot page appears whole - never a lit black screen
+first - and logs `[panel] <ms> init done (touch wake)`,
+`[panel] <ms> first face sent` and `[panel] <ms> backlight may rise`, in that
+order.
 
-*If not.* Note whether it was from dim or off, whether on the cell or USB,
-how long the tint lasted, and paste the `[panel]` and `[power]` lines around
-the wake. See `HARDWARE_NOTES.md` (Waking the panel) for the fallbacks.
+*If not.* Note whether it was from dim, off or deep sleep, whether on the
+cell or USB, how long the tint lasted, and whether it cleared by itself or
+only when the face changed. Paste the `[boot]`, `[panel]` and `[power]` lines
+around the wake. See `HARDWARE_NOTES.md` (Waking the panel) for the
+fallbacks.
 
 ### 4.2 The completion face: cycle dots and "Complete" (measurement M4)
 
@@ -1701,7 +1709,7 @@ Part 3. Timing, power and network
 
 Part 4. The glass
 4.1 Calibration/colour/rotation:  ...
-4.1a True black after wake:       dim ... / off ... (cell) / off ... (USB)
+4.1a True black after wake:       dim ... / off ... (cell) / off ... (USB) / deep sleep ...
 4.2 Cycle dots and Complete:      ...
 4.3 New rows and pills:           ...
 4.3a Touch targets:               ...  (mis-taps: ...)

@@ -6,7 +6,9 @@
 
 class BoardHardware {
  public:
-  bool begin(const DeviceConfig& config);
+  // Leaves the backlight dark: the first updateBrightness() after the app's
+  // first flushDisplay() lights it.
+  bool begin();
   Arduino_GFX* display() { return display_; }
   void flushDisplay();
   // Hands back the oldest touch event, sampling the controller first.
@@ -58,7 +60,8 @@ class BoardHardware {
   // and asking for it back holds the backlight dark until the panel has had
   // its 120 ms after SLPOUT and the face has been sent to it again - all
   // carried out from updateBrightness(), so none of it costs the loop the
-  // delay() Arduino_GFX's displayOn() would.
+  // delay() Arduino_GFX's displayOn() would. At boot, including a wake from
+  // deep sleep, the backlight waits in the same way for the app's first face.
   // Cheap to call every pass: an unchanged request does nothing.
   void setPanelAwake(bool awake) { panelWanted_ = awake; }
   // Unbuffered only: the panel has just woken and the face has to be drawn
@@ -104,7 +107,10 @@ class BoardHardware {
   uint32_t cpuMhz_ = 0;
   uint32_t lastBrightnessStepAt_ = 0;
   bool panelWanted_ = true;
-  PanelSleep panelSleep_;
+  // Blank until begin() has run the panel's init and the app has flushed its
+  // first face; see panelAfterInit() in CoreLogic.h.
+  PanelSleep panelSleep_ = panelAfterInit(0);
+  bool backlightAllowed_ = false;
   bool repaintRequested_ = false;
   // Sends SLPIN or SLPOUT once the panel's own timing allows it, and answers
   // whether the backlight may be lit. See setPanelAwake().
