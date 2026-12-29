@@ -6986,3 +6986,44 @@ constexpr uint16_t initialLessons(bool setupComplete) {
 constexpr bool showSessionOpenHint(uint16_t taught, uint32_t now) {
   return !lessonLearned(taught, Lesson::SessionOpen) && (now / 4000UL) % 2 == 1;
 }
+
+// ---------------------------------------------------------------------------
+// The session summary
+// ---------------------------------------------------------------------------
+// A session closed by the owner ends on a card - what was focused, out of how
+// long the session stood open - for SESSION_SUMMARY_MS, or until a tap or a
+// turn, and then the clock. Nothing else on the cube shows a session as the
+// thing that adds the timers up, and it is the moment the two figures the
+// product keeps apart, tracked work and wall time, can be read side by side.
+// A session the cube closed itself (the inactivity timeout, the battery, an
+// unanswered idle guard) goes straight to the clock: nobody is there to read
+// it, and the battery's own notice already takes the standby face.
+constexpr uint32_t SESSION_SUMMARY_MS = 15000;
+
+constexpr bool sessionSummaryShown(bool automatic) { return !automatic; }
+
+// A span as the glass writes one: "42m", "1h", "1h 5m"; under a minute is
+// "0m", because the card reports tracked minutes and does not round up.
+inline void spanText(uint32_t seconds, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  const unsigned long minutes = seconds / 60UL;
+  if (minutes < 60) {
+    snprintf(out, size, "%lum", minutes);
+  } else if (minutes % 60 == 0) {
+    snprintf(out, size, "%luh", minutes / 60);
+  } else {
+    snprintf(out, size, "%luh %lum", minutes / 60, minutes % 60);
+  }
+}
+
+// The line under the figure: the session's wall time, which carries pauses,
+// moves and waiting that the figure above it does not.
+// Larger text says "in 2h 5m": the full line needs 225 px at 12 pt for the
+// widest span, and the row has 214.
+inline void sessionSpanText(uint32_t wallSeconds, char* out, size_t size,
+                            bool brief = false) {
+  if (out == nullptr || size == 0) return;
+  char span[16];
+  spanText(wallSeconds, span, sizeof(span));
+  snprintf(out, size, brief ? "in %s" : "in a %s session", span);
+}

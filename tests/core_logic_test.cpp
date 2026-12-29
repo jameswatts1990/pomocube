@@ -4358,5 +4358,26 @@ int main() {
     assert(!showSessionOpenHint(open, 4000));
   }
 
+  // The session summary's wording, and when it is shown.
+  {
+    char text[32];
+    spanText(59, text, sizeof(text));
+    assert(std::string(text) == "0m");
+    spanText(42 * 60 + 59, text, sizeof(text));
+    assert(std::string(text) == "42m");
+    spanText(3600, text, sizeof(text));
+    assert(std::string(text) == "1h");
+    spanText(3600 + 5 * 60, text, sizeof(text));
+    assert(std::string(text) == "1h 5m");
+    spanText(99 * 3600 + 59 * 60, text, sizeof(text));
+    assert(std::string(text) == "99h 59m");
+    sessionSpanText(2 * 3600 + 5 * 60, text, sizeof(text));
+    assert(std::string(text) == "in a 2h 5m session");
+    sessionSpanText(2 * 3600 + 5 * 60, text, sizeof(text), true);
+    assert(std::string(text) == "in 2h 5m");
+    assert(sessionSummaryShown(false) && !sessionSummaryShown(true));
+    assert(SESSION_SUMMARY_MS == 15000);
+  }
+
   return 0;
 }

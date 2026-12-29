@@ -2054,8 +2054,8 @@ static const char STYLESHEET[] =
          // A session, start to finish: sessionStrip()'s screens in order. A
          // numbered list, so a screen reader hears the order the eye follows.
          // On a phone it scrolls sideways one screen at a time rather than
-         // stacking eight figures down the page; from 720 px it wraps into
-         // rows of four. In setup's practice the stage reached is lit and the
+         // stacking nine figures down the page; from 720 px it wraps into
+         // rows of three. In setup's practice the stage reached is lit and the
          // ones behind it are ticked off.
          ".strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,44%);gap:var(--space-3);margin:var(--space-4) 0 0;padding:0 0 var(--space-2);list-style:none;overflow-x:auto;scroll-snap-type:x mandatory}"
          ".strip li{scroll-snap-align:start;margin:0;padding:var(--space-3);border:1px solid var(--card-line);border-radius:18px;background:var(--surface);transition:border-color .2s,opacity .2s}"
@@ -2065,7 +2065,7 @@ static const char STYLESHEET[] =
          ".strip p{margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.4}"
          ".strip .now{border-color:var(--ink);box-shadow:0 0 0 2px var(--lime)}.strip .now i{background:var(--lime);color:#141916}"
          ".strip .done i{background:var(--ink);color:var(--paper)}.strip .done{opacity:.7}"
-         "@media(min-width:720px){.strip{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}}"
+         "@media(min-width:720px){.strip{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}}"
          "@media(prefers-reduced-motion:reduce){.strip li{transition:none}}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
@@ -7036,6 +7036,27 @@ String Connectivity::helpScreens() const {
                       longBreaks);
   }
 
+  {
+    // renderSessionSummary()'s rows: the eyebrow at 52, the focused figure in
+    // the title face at 76, "focused" at 116, the wall-time line at 142 and
+    // the tap line at 172, on the calm ground and with no ring.
+    String summary = disc;
+    summary += calm;
+    summary += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
+    summary += calmHair;
+    summary += "' stroke-width='1.5'/>";
+    summary += sEyebrow("Session ended", 52, calmMuted);
+    summary += sText("1h 42m", 76, S_TITLE, 25, calmText, "800", "-1");
+    summary += sText("focused", 116, S_BODY, 17, calmText);
+    summary += sMeta("in a 2h 5m session", 142, calmMuted);
+    summary += sMeta("Tap for the clock", 172, calmMuted);
+    out += helpScreen(
+        "Session ended",
+        "What you focused, out of how long the session was open. The clock "
+        "returns after 15 seconds, or at a tap.",
+        summary);
+  }
+
   // The menu: the ring drawMenuRing() paints, from the same constants it
   // paints it with, so a band that moves or a segment count that changes takes
   // this drawing with it. One stroked circle on the band's mid-line carries all
@@ -7423,6 +7444,15 @@ String Connectivity::sessionStrip(int8_t current) const {
                          colourHex(T_DANGER_INK), "");
   frames[7].title = "Push up to end";
   frames[7].text = "Swipe up from the bottom edge. It asks first.";
+
+  // 8. renderSessionSummary(): the session, added up.
+  frames[8].art = calmDisc;
+  frames[8].art += sEyebrow("Session ended", 52, calmMuted);
+  frames[8].art += sText("1h 42m", 76, S_TITLE, 25, calmText, "800", "-1");
+  frames[8].art += sText("focused", 116, S_BODY, 17, calmText);
+  frames[8].art += sMeta("in a 2h 5m session", 142, calmMuted);
+  frames[8].title = "Added up";
+  frames[8].text = "What you focused, out of the time the session was open. Then the clock.";
 
   String out = "<ol class='strip' aria-label='A session, start to finish'>";
   for (uint8_t i = 0; i < SESSION_STRIP_STAGES; ++i) {

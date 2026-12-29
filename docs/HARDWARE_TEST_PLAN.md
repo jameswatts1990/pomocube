@@ -1207,6 +1207,22 @@ back after the restart or the wake. The upgraded cube shows none of them.
 
 *If not.* Note which line, and whether it returned after a restart or a wake.
 
+### 4.6b The session summary on every way out
+
+*Do.* Run a short session with a pause in it and end it four ways: the menu's
+End session, the swipe up, the sleep hold (with sleep turned on), and
+`POST /control` end. Then let one close on the inactivity timeout. On one of
+the summaries, turn the cube to another side within the 15 seconds; on
+another, tap it.
+
+*Expect.* Each manual end shows *Session ended*, the focused figure and *in a
+… session* larger than it by the pause, then the clock after 15 seconds; a tap
+brings the clock at once and starts nothing; a turn starts a session. The
+sleep hold sleeps rather than waiting on the card. The timeout goes straight
+to the clock. The figure matches the dashboard's session row.
+
+*If not.* Note the route, the figures shown and the history's.
+
 ### 4.7 Week-long impressions
 
 Not pass-or-fail; note them in the template when you have them. A life-support

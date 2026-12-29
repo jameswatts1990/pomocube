@@ -21,7 +21,7 @@
 using RemoteCommand = RemoteVerb;
 
 // The screens sessionStrip() draws, Start to End.
-constexpr uint8_t SESSION_STRIP_STAGES = 8;
+constexpr uint8_t SESSION_STRIP_STAGES = 9;
 
 struct LiveTimer {
   bool sessionActive = false;

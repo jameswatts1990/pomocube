@@ -1102,6 +1102,13 @@ with no way back; it stays struck through, with the word *excluded* in its
 badge for anyone who cannot see the strike (§4a), and Restore where Exclude
 was. Every amend button names its row in its accessible name (§17).
 
+A session ended is answered the same way, on the glass. The end confirmation
+says what will be saved; the summary that follows says what was: the focused
+figure, and the wall time it came out of. It shares the start and end
+questions' rows (eyebrow at 52, the title face below it), so the three faces
+that bracket a session read as one family, and it takes itself away after 15
+seconds (§20's rule for a notice the cube raises).
+
 ### 17. Reachable without a mouse and without sight
 
 Every focusable control carries a visible focus ring — not a box-shadow that
@@ -1313,8 +1320,8 @@ its own, which answers *what is this screen* and never *how did I get here*.
 The strip above it (`sessionStrip()`) is the same frames, smaller, in the
 order a session meets them, each captioned with the single action that leads
 on. It is a numbered list, so it reads in order without sight. A phone
-scrolls it sideways a frame at a time rather than stacking eight figures;
-from 720 px it wraps four across. Setup's practice lights the stage reached
+scrolls it sideways a frame at a time rather than stacking nine figures;
+from 720 px it wraps three across. Setup's practice lights the stage reached
 (lime ring, the number on a lime disc) and ticks the ones behind it: lime as a
 fill and an outline, never as text on paper (§3).
 

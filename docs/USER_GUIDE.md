@@ -485,8 +485,17 @@ wrong activity.
   on running behind the question, so declining costs nothing and no worked second
   is lost to thinking about it. Confirming is the same ending as **End session**
   in the device menu — the running timer is closed and recorded, then the cube
-  returns to standby. Only the two buttons answer; a press on empty space does
-  nothing. The gesture is offered from the same screens as the clock glance.
+  shows what the session added up to and returns to standby. Only the two
+  buttons answer; a press on empty space does nothing. The gesture is offered
+  from the same screens as the clock glance.
+- **When a session ends** - from the menu, the swipe up or a shortcut - the
+  glass shows *Session ended* with the time you focused and how long the
+  session was open (*1h 42m focused, in a 2h 5m session*). The difference is
+  pauses, moves and waiting, which never count. The clock comes back after 15
+  seconds, or straight away if you tap. Turning the cube to a side starts a new
+  session from here just as it would from the clock. A session the cube closes
+  by itself - after the inactivity timeout or on a flat battery - goes straight
+  to the clock.
 - Drag across the middle, or double tap, on a running timer or on standby to
   turn to the face view and back. On those screens a single tap waits a quarter
   of a second after you lift, in case a second one follows. No gesture is a wake

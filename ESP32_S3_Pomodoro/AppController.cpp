@@ -402,6 +402,7 @@ const char* AppController::stateName() const {
     case DeviceState::BreakComplete: return "break complete";
     case DeviceState::TimerGlance: return "timer glance";
     case DeviceState::EndSessionConfirmation: return "end-session confirmation";
+    case DeviceState::SessionSummary: return "session summary";
     case DeviceState::LifeSupportReminder: return "life-support reminder";
     case DeviceState::IdleGuardPrompt: return "idle guard";
     case DeviceState::DeviceMenu: return "device menu";
@@ -459,12 +460,14 @@ void AppController::enterState(DeviceState state) {
     const bool wasStandby =
         state_ == DeviceState::ClockStandby ||
         state_ == DeviceState::DimStandby ||
+        state_ == DeviceState::SessionSummary ||
         (state_ == DeviceState::ScreenOff &&
          screenOffReturnState_ == DeviceState::ClockStandby) ||
         (state_ == DeviceState::LifeSupportReminder &&
          lifeSupportReturnState_ == DeviceState::ClockStandby);
     const bool toStandby = state == DeviceState::ClockStandby ||
-                           state == DeviceState::DimStandby;
+                           state == DeviceState::DimStandby ||
+                           state == DeviceState::SessionSummary;
     if (toStandby && !wasStandby) standbyRestSide_ = 0;
   }
   // A finished screen left in the hand is owed until one of these: a timer that
@@ -480,6 +483,7 @@ void AppController::enterState(DeviceState state) {
     case DeviceState::BreakComplete:
     case DeviceState::TimerEnded:
     case DeviceState::ClockStandby:
+    case DeviceState::SessionSummary:
       owedPrompt_ = OwedPrompt::None;
       owedSide_ = 0;
       break;
@@ -1067,7 +1071,16 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   // session has nothing to say to the next one, which may be tomorrow.
   resetLifeSupport(now);
   lastInteractionAt_ = now;
-  changeState(DeviceState::ClockStandby);
+  if (sessionSummaryShown(automatic)) {
+    // Read after the closing timer has been appended above, so the figure
+    // includes it; one pass of the store, on the press that ended the session.
+    summaryWorkSeconds_ = history_->workSecondsForSession(record.id);
+    summaryWallSeconds_ = record.durationSeconds;
+    summaryShownAt_ = now;
+    changeState(DeviceState::SessionSummary);
+  } else {
+    changeState(DeviceState::ClockStandby);
+  }
 }
 
 // Saves the open session and its established timer. A provisional timer is not
@@ -1675,6 +1688,7 @@ void AppController::updateOrientation(uint32_t now) {
     // made under it starts the session exactly as from the clock.
     const bool standby = state_ == DeviceState::ClockStandby ||
                          state_ == DeviceState::DimStandby ||
+                         state_ == DeviceState::SessionSummary ||
                          (state_ == DeviceState::ScreenOff &&
                           screenOffReturnState_ == DeviceState::ClockStandby) ||
                          (state_ == DeviceState::LifeSupportReminder &&
@@ -2423,6 +2437,13 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       }
       redraw_ = true;
       break;
+    case DeviceState::SessionSummary:
+      // A card with nothing to press: a tap anywhere is "seen it", and hands
+      // the glass to the clock early. Never a start - the clock's own button
+      // is one more tap away, and a summary that started a session from a
+      // press meant only to dismiss it would undo what was just closed.
+      changeState(DeviceState::ClockStandby);
+      break;
     case DeviceState::ClockStandby:
       // The button, and nothing else. Empty space on the calm face used to raise
       // the start question, which made every long press on it a question raised
@@ -2859,6 +2880,7 @@ ScreenContext AppController::screenContext() const {
   switch (state_) {
     case DeviceState::ClockStandby:
     case DeviceState::DimStandby:
+    case DeviceState::SessionSummary:
     // The start question goes dark with the clock it was asked from, and a
     // wake brings back the clock: an unanswered question is a declined one.
     case DeviceState::StartSessionConfirmation:
@@ -2902,7 +2924,8 @@ void AppController::enterScreenOff() {
                          ? endConfirmReturnState_
                          : state_;
   if (back == DeviceState::DimStandby ||
-      back == DeviceState::StartSessionConfirmation) {
+      back == DeviceState::StartSessionConfirmation ||
+      back == DeviceState::SessionSummary) {
     back = DeviceState::ClockStandby;
   }
   screenOffReturnState_ = back;
@@ -4393,6 +4416,37 @@ void AppController::renderEndConfirmation() {
            "End", Pill::Danger, HIT_CONFIRM);
 }
 
+// The session, added up, on the way to the clock. The page's calm ground
+// (DESIGN.md 2): it reports, it does not time, so it is not the ink hero card,
+// and it draws no ring because a full ring means a target reached and an empty
+// one a timer at rest. The rows are the start and end questions' - eyebrow at
+// 52, the figure in the title face where those faces put their question - so
+// the three faces that bracket a session read as one family.
+//
+// The figure is tracked work and the line under it the wall time, the two
+// numbers the product keeps apart (CLAUDE.md, "Time that was not tracked is
+// not counted"), here side by side for the one time it matters to see both.
+void AppController::renderSessionSummary() {
+  clear(theme().groundCalm);
+  centredEyebrow("Session ended", sized(52, 46), theme().muted);
+  char work[16];
+  spanText(summaryWorkSeconds_, work, sizeof(work));
+  // Named locals, so check_layout.py measures their widest forms (SAMPLES).
+  const String summaryWork = String(work);
+  centred(summaryWork, sized(76, 68), Text::Title, theme().text);
+  centred("focused", sized(116, 108), Text::Body, theme().text);
+  char span[32];
+  sessionSpanText(summaryWallSeconds_, span, sizeof(span));
+  const String summarySpan = String(span);
+  centredSecondary(summarySpan, 142, Text::Meta, theme().muted);
+  sessionSpanText(summaryWallSeconds_, span, sizeof(span), true);
+  const String summarySpanShort = String(span);
+  centredLarger(summarySpanShort, 136, Text::Meta, theme().muted);
+  // Given up under larger text: a tap anywhere does it, and the card goes by
+  // itself in fifteen seconds whether or not the line is read.
+  centredSecondary("Tap for the clock", 172, Text::Meta, theme().muted);
+}
+
 // The ten seconds before a timer counts: the ring filling towards the
 // provisional threshold, the side, and the seconds left. Its own function
 // rather than an early return inside renderTimer() because it draws none of
@@ -5530,6 +5584,7 @@ void AppController::render(uint32_t now) {
     case DeviceState::ScreenOff: break;
     case DeviceState::StartSessionConfirmation: renderConfirmation(); break;
     case DeviceState::EndSessionConfirmation: renderEndConfirmation(); break;
+    case DeviceState::SessionSummary: renderSessionSummary(); break;
     case DeviceState::ProvisionalActivity:
     case DeviceState::ActivePomodoro:
     case DeviceState::ActiveOpenEndedTimer:
@@ -5584,6 +5639,13 @@ void AppController::loop(uint32_t now) {
   // carries on from.
   updateSleepHold(now);
   updateSession(now, delta);
+  // The summary hands the glass to the clock by itself, as the owner chose:
+  // long enough to be read on the way out, short enough not to stand where
+  // the clock is expected.
+  if (state_ == DeviceState::SessionSummary &&
+      elapsedMs(now, summaryShownAt_, SESSION_SUMMARY_MS)) {
+    changeState(DeviceState::ClockStandby);
+  }
   // Outside a session the same clocks run on the loop's own time, on the
   // standby clock in working hours, when the owner asked for it (A63).
   // updateSession() never advances them then: there is no work timer.

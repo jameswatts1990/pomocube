@@ -96,6 +96,7 @@ Implement explicit states rather than scattered Boolean flags:
 - Break complete
 - Timer glance
 - End-session confirmation
+- Session summary
 - Life-support reminder
 - Idle-guard prompt
 - Device menu
@@ -692,8 +693,35 @@ asks to end the session resumed the timer instead.
   long press abandons it for the menu — which carries **End session** itself.
 - Confirming performs the same action the menu's **End session** entry performs,
   not a second way of ending a session: the running timer is closed and written
-  to history first, then the standby face returns, the brightness goes back to
-  its active setting, and a further timer needs Start Session again.
+  to history first, then the session summary (below) and the standby face
+  after it, the brightness goes back to its active setting, and a further
+  timer needs Start Session again.
+
+## Session Summary
+
+A session the owner ends - from the menu, the swipe up, the sleep hold, or a
+`/control` end - closes on a card before the clock: *Session ended*, the
+tracked work it held in the title face, *focused*, and *in a 2h 5m session*,
+the wall time it stood open. It is the one screen that shows a session as the
+thing that adds its timers up, and the one place tracked work and wall time
+are read side by side.
+
+- It holds for 15 seconds (`SESSION_SUMMARY_MS`), or until a tap anywhere,
+  and then the clock returns. A tap never starts a session from here: it was
+  meant to dismiss.
+- It is standby in all but its face. No session is open, turn to start works
+  from it exactly as from the clock (the side it rests on is the baseline),
+  and a remote start is accepted.
+- The figure is read from the history - the session's work records, sides 1
+  to 4, amendments applied - after the closing timer has been written, so a
+  session restored from its checkpoint after a restart is added up whole.
+  Breaks are not in it.
+- A session the cube closed itself (the inactivity timeout, the battery, an
+  unanswered idle guard) goes straight to the clock: nobody is there to read
+  a card, and the battery already has its own line on standby.
+- Calm ground, no ring: it reports rather than times, and a ring means a
+  target or a timer. Under larger text the wall-time line reads *in 2h 5m*
+  and the tap line is given up.
 - The running faces teach both rim gestures until they have been used. Their
   rows carry **Tap to pause** and **hold for menu**; until the owner has pulled
   down and pushed up twice each, the first row takes turns, four seconds

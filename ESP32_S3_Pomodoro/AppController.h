@@ -55,6 +55,11 @@ class AppController {
   // The stepper being held on the custom break screen, and when the next step
   // of its repeat is due. While one is held the press it began with is spent:
   // its lift steps nothing and its long press opens no menu.
+  // The figures the session summary shows, taken when the session closed, and
+  // when it went up.
+  uint32_t summaryWorkSeconds_ = 0;
+  uint32_t summaryWallSeconds_ = 0;
+  uint32_t summaryShownAt_ = 0;
   // Which line Saved or Break over last drew in its second row (-1 none yet).
   int8_t lastSessionHintShown_ = -1;
   uint8_t repeatHit_ = 0;
@@ -725,6 +730,7 @@ class AppController {
   void renderClock(bool dimmed);
   void renderConfirmation();
   void renderEndConfirmation();
+  void renderSessionSummary();
   void renderTimer(uint32_t now);
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);

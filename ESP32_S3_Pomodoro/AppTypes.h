@@ -60,6 +60,11 @@ enum class DeviceState : uint8_t {
   // underneath it - which is why it is the only one that carries what that
   // action would cost. The timer keeps running behind it, so declining is free.
   EndSessionConfirmation,
+  // What a session the owner has just ended added up to: the tracked work and
+  // the wall time it stood open, for SESSION_SUMMARY_MS or until a tap or a
+  // turn, then the clock. It is standby in all but its face - no session is
+  // open, and a turn from here starts one exactly as from the clock.
+  SessionSummary,
   // A life-support reminder: the fourth face that stands in front of a running
   // timer, and the only one the cube raises and retires by itself. It holds the
   // glass for one pulse and hands it back, so it resolves through

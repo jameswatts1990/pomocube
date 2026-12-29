@@ -342,3 +342,42 @@ Review:
   goes. The exception is *Turn a side down to start*, which practice will
   usually retire (the first stage and the switch both establish timers). That
   is intended, because practice has just taught exactly that.
+
+### M3: the session summary (done)
+
+- `DeviceState::SessionSummary`, entered from `endFocusSession()` when the
+  owner ended the session (`sessionSummaryShown(automatic)`), and left after
+  `SESSION_SUMMARY_MS` (15 s), on a tap, or when a turn starts a session.
+- `HistoryStore::workSecondsForSession(id)` reads the figure from the store
+  after the closing timer is written, so a session restored from a checkpoint
+  is added up whole, and amendments apply.
+- The face: *Session ended*, the focused figure, *focused*, *in a 2h 5m
+  session*, *Tap for the clock*; calm ground, no ring. `spanText()` and
+  `sessionSpanText()` are host-tested, and the layout check knows their
+  widest forms.
+- `/help` draws it as a screen card. The strip gains it as its ninth frame,
+  "Added up".
+
+Review:
+- **Changed from the plan:** the plan listed the timeout among the routes in.
+  A session the cube closes itself now goes straight to the clock, because
+  nobody is there to read the card and the battery route already has its own
+  line on standby. Manual ends (menu, swipe up, sleep hold, `/control` end)
+  show the card.
+- **Changed from the plan:** "4 timers" is not on the card. Counting records
+  would count each kept-overtime chunk and each +5 extension as a timer,
+  which over-reports. The card instead shows the wall time beside the focused
+  figure: the two numbers the product keeps apart, and the most useful thing
+  a new owner can learn there.
+- **Effect on M1 (applied):** `SESSION_STRIP_STAGES` is now 9, and the strip
+  wraps three across from 720 px so nine frames make three full rows. The
+  wording in `DESIGN.md` §21 and the stylesheet comment follow.
+- **Effect on M2:** none needed. `Lesson::SessionOpen` is still counted in
+  `endFocusSession()`, which every route passes through, including the
+  automatic ones. That is right, because the lesson is that sessions stay open
+  until closed.
+- **Effect on M5:** the practice session's last stage ends on this card, and
+  the browser can read the same two figures for its closing line.
+  `workSecondsForSession()` will find no records in practice, because nothing
+  is written before setup completes. Practice therefore keeps its own
+  in-memory figure for the card, and M5 has to provide it.
