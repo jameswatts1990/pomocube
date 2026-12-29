@@ -412,6 +412,8 @@ const char* AppController::stateName() const {
     case DeviceState::BreakComplete: return "break complete";
     case DeviceState::TimerGlance: return "timer glance";
     case DeviceState::EndSessionConfirmation: return "end-session confirmation";
+    case DeviceState::SessionSummary: return "session summary";
+    case DeviceState::ScreenPreview: return "screen preview";
     case DeviceState::LifeSupportReminder: return "life-support reminder";
     case DeviceState::IdleGuardPrompt: return "idle guard";
     case DeviceState::DeviceMenu: return "device menu";
@@ -461,22 +463,6 @@ void AppController::enterState(DeviceState state) {
     lifeSupportShowing_ = LIFE_SUPPORT_NONE;
     lifeSupportLastAt_ = lastLoopAt_;
   }
-  // Standby entered from anywhere but standby starts turn-to-start afresh, so
-  // the side the cube was resting on when the session ended is the baseline.
-  {
-    // A reminder raised over the clock outside a session hands it back
-    // without having left standby, so the side it rested on still counts.
-    const bool wasStandby =
-        state_ == DeviceState::ClockStandby ||
-        state_ == DeviceState::DimStandby ||
-        (state_ == DeviceState::ScreenOff &&
-         screenOffReturnState_ == DeviceState::ClockStandby) ||
-        (state_ == DeviceState::LifeSupportReminder &&
-         lifeSupportReturnState_ == DeviceState::ClockStandby);
-    const bool toStandby = state == DeviceState::ClockStandby ||
-                           state == DeviceState::DimStandby;
-    if (toStandby && !wasStandby) standbyRestSide_ = 0;
-  }
   // A finished screen left in the hand is owed until one of these: a timer that
   // runs (a provisional one has established, or a break or more time started), a
   // fresh finished screen or the old one restored, or the session closing. The
@@ -490,11 +476,40 @@ void AppController::enterState(DeviceState state) {
     case DeviceState::BreakComplete:
     case DeviceState::TimerEnded:
     case DeviceState::ClockStandby:
+    case DeviceState::SessionSummary:
+    case DeviceState::ScreenPreview:
       owedPrompt_ = OwedPrompt::None;
       owedSide_ = 0;
       break;
     default:
       break;
+  }
+  // Setup's practice reads its progress off the screens the session reaches,
+  // here where every one of them is entered, rather than at each route in.
+  if (practice_) {
+    switch (state) {
+      case DeviceState::ProvisionalActivity:
+        notePractice(PracticeEvent::Provisional);
+        break;
+      case DeviceState::MovingPaused:
+        if (session_.valid && session_.established) notePractice(PracticeEvent::Lifted);
+        break;
+      case DeviceState::TimerEnded:
+      case DeviceState::PomodoroComplete:
+        notePractice(PracticeEvent::Finished);
+        break;
+      case DeviceState::BreakDurationSelection:
+        notePractice(PracticeEvent::BreakSide);
+        break;
+      case DeviceState::EndSessionConfirmation:
+        notePractice(PracticeEvent::EndAsked);
+        break;
+      case DeviceState::SessionSummary:
+        notePractice(PracticeEvent::Summary);
+        break;
+      default:
+        break;
+    }
   }
   state_ = state;
   lastStateChangeAt_ = lastLoopAt_;
@@ -766,14 +781,19 @@ DeviceState AppController::activeStateForSession() const {
 }
 
 void AppController::startProvisional(uint8_t side, uint32_t now) {
+  cancelledSide_ = 0;
   pendingSide_ = side;
   provisionalStartedAt_ = now;
   customBreakMode_ = false;
   menuMessage_ = "";
 
-  if (side == 5) {
+  // The break side goes straight to its selector. It used to run the same
+  // three-second count as an activity first, which read as a break timer
+  // counting down before any length had been chosen. Nothing is timed or
+  // written until a length is pressed, so there is no knock to settle out.
+  if (side == POMO_BREAK_SIDE) {
     session_ = RuntimeSession{};
-    changeState(DeviceState::ProvisionalActivity);
+    changeState(DeviceState::BreakDurationSelection);
     return;
   }
 
@@ -850,7 +870,6 @@ void AppController::startExtension(uint32_t now, uint16_t minutes) {
   session_.kind = SessionKind::Work;
   session_.pomodoro = true;
   session_.extension = true;
-  sessionEstablishedAny_ = true;
   session_.side = lastActivitySide_;
   strlcpy(session_.name, activity->name, sizeof(session_.name));
   session_.colour = activity->colour;
@@ -878,7 +897,6 @@ void AppController::startBreak(uint16_t minutes, uint32_t now) {
                         config_->data().longBreakMinutes)) {
     pomodorosSinceLong_ = 0;
   }
-  sessionEstablishedAny_ = true;
   gentleRun_ = false;
   session_ = RuntimeSession{};
   session_.valid = true;
@@ -939,6 +957,25 @@ void AppController::discardProvisional() {
   pendingSide_ = 0;
 }
 
+// A tap on the count. The timer had not established, so there is nothing to
+// write: it is discarded as a lift would discard it, and the glass says so.
+// The side it was on is remembered, because the cube is still resting there
+// and the landing arm in updateOrientation() would otherwise start the same
+// timer on the next pass - cancelHoldsStart() keeps it from doing that.
+void AppController::cancelProvisional(uint32_t now) {
+  Log.println("[session] starting timer cancelled by tap");
+  config_->noteLesson(Lesson::LiftToCancel);
+  cancelledSide_ = pendingSide_ != 0 ? pendingSide_ : orientation_.side;
+  if (cancelledSide_ == 0) cancelledSide_ = lastActivitySide_;
+  cancelledAt_ = now;
+  cancelMoved_ = false;
+  discardProvisional();
+  pausedHadSession_ = false;
+  decisionRequired_ = false;
+  menuMessage_ = "";
+  changeState(DeviceState::MovingPaused);
+}
+
 // Files the time since the bell as its own work record: started at the bell,
 // not a Pomodoro and not completed, so it adds to the day's focus without
 // passing for another finished Pomodoro or touching the long-break count. The
@@ -965,7 +1002,12 @@ void AppController::keepOvertime(uint32_t now) {
   record.pomodoro = false;
   // The owner pressed Keep: their choice, not a timer that was cut short (D4).
   record.outcome = TimerOutcome::Kept;
-  if (!history_->append(record)) Log.println("[history] failed to append overtime");
+  // Practice writes nothing; the summary card adds it up from RAM instead.
+  if (practice_) {
+    practiceWorkSeconds_ += seconds;
+  } else if (!history_->append(record)) {
+    Log.println("[history] failed to append overtime");
+  }
   overtimeSince_ = now - carriedMs;
   overtimeStartTimestamp_ = record.endTimestamp;
   // A press is someone at the desk, so the session's inactivity clock starts
@@ -1003,7 +1045,11 @@ void AppController::finishSession(TimerOutcome outcome) {
   record.extension = session_.extension;
   record.outcome = outcome;
   record.unconfirmed = unconfirmed;
-  if (!history_->append(record)) Log.println("[history] failed to append timer");
+  if (practice_) {
+    if (record.kind == SessionKind::Work) practiceWorkSeconds_ += record.durationSeconds;
+  } else if (!history_->append(record)) {
+    Log.println("[history] failed to append timer");
+  }
   session_ = RuntimeSession{};
   // The record is on flash, so the checkpoint may no longer carry the timer: a
   // reset in the next minute would otherwise write it a second time. A failed
@@ -1031,9 +1077,9 @@ void AppController::beginFocusSession(uint32_t now) {
   focusSessionIdle_ = false;
   focusSessionActive_ = true;
   pomodorosSinceLong_ = 0;
-  sessionFromTurn_ = false;
-  sessionEstablishedAny_ = false;
+  cancelledSide_ = 0;
   gentleUsed_ = false;
+  practiceWorkSeconds_ = 0;
   // The reminders belong to the session, so they start with it: an interval is
   // "this much work since you sat down", not since the cube was last powered on.
   resetLifeSupport(now);
@@ -1054,10 +1100,14 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   record.endTimestamp = connectivity_->timeValid() ? time(nullptr) : 0;
   record.durationSeconds = (now - focusSessionStartedAt_) / 1000UL;
   record.automatic = automatic;
-  if (!history_->appendFocusSession(record)) {
-    Log.println("[history] failed to append focus session");
+  if (practice_) {
+    // Nothing to write and no checkpoint was ever taken (writeCheckpoint()).
+  } else {
+    if (!history_->appendFocusSession(record)) {
+      Log.println("[history] failed to append focus session");
+    }
+    history_->clearCheckpoint();
   }
-  history_->clearCheckpoint();
   checkpointHeld_ = false;
   checkpointStale_ = false;
   Log.printf("[session] %s id=%lu duration=%lu sec\n",
@@ -1067,6 +1117,8 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   focusSessionActive_ = false;
   focusSessionIdle_ = false;
   focusSessionId_ = 0;
+  // A session closed is a session the owner has now seen open and shut.
+  config_->noteLesson(Lesson::SessionOpen);
   pomodorosSinceLong_ = 0;
   pausedHadSession_ = false;
   decisionRequired_ = false;
@@ -1075,13 +1127,31 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
   // session has nothing to say to the next one, which may be tomorrow.
   resetLifeSupport(now);
   lastInteractionAt_ = now;
-  changeState(DeviceState::ClockStandby);
+  if (sessionSummaryShown(automatic)) {
+    // Read after the closing timer has been appended above, so the figure
+    // includes it; one pass of the store, on the press that ended the session.
+    // Practice wrote nothing for the store to find, so it kept its own sum.
+    summaryWorkSeconds_ = practice_ ? practiceWorkSeconds_
+                                    : history_->workSecondsForSession(record.id);
+    summaryWallSeconds_ = record.durationSeconds;
+    summaryShownAt_ = now;
+    changeState(DeviceState::SessionSummary);
+  } else {
+    changeState(DeviceState::ClockStandby);
+  }
 }
 
 // Saves the open session and its established timer. A provisional timer is not
 // included: it has not earned a place in history, and recovery may not grant it
 // one that a cube left alone would have refused.
 void AppController::writeCheckpoint(uint32_t now) {
+  // A practice session is not recovered after a restart: setup starts again
+  // at its PIN page, and a practice timer reappearing as a real one would be
+  // the one way practice could reach history.
+  if (practice_) {
+    lastCheckpointAt_ = now;
+    return;
+  }
   TimerCheckpoint checkpoint{};
   checkpoint.magic = TIMER_CHECKPOINT_MAGIC;
   checkpoint.focusSessionId = focusSessionId_;
@@ -1212,70 +1282,6 @@ bool AppController::sessionStartAllowedNow() const {
   return sessionStartAllowed(battery.millivolts, battery.charging);
 }
 
-// Turning the cube from the side standby settled on to another enabled side
-// starts a session, which is what the cube looks like it should do. The rule
-// itself is turnToStartStep() in CoreLogic.h, host-tested: the break side and
-// disabled sides do not move the baseline, so going to one and coming back is
-// not a turn (T1). A bump that lands on another side starts a provisional
-// timer; lifting the cube before it establishes closes the session it opened
-// without a record (T2, see closeEmptyTurnSession()).
-void AppController::updateTurnToStart(uint32_t now) {
-  if (!config_->data().turnStartsSession || !config_->isSetupComplete()) return;
-  if (!orientation_.sensorAvailable || !orientation_.stable) return;
-  // A cube travelling lands on whichever face the bag leaves it on, and that is
-  // not a turn. The baseline is unset for the journey, so the face the cube
-  // first rests on afterwards is where the owner left it, as on entering
-  // standby; the turn that starts something is the one made after.
-  if (travel_.travelling) {
-    standbyRestSide_ = 0;
-    return;
-  }
-  const uint8_t side = orientation_.side;
-  const ActivityConfig* activity = activityForSide(side);
-  const bool startable =
-      side != POMO_BREAK_SIDE && activity != nullptr && activity->enabled;
-  const uint8_t baseline = standbyRestSide_;
-  const TurnToStartStep step = turnToStartStep(baseline, side, startable);
-  standbyRestSide_ = step.baseline;
-  if (step.start == 0) return;
-  // A cell at its cut-off does not start what the battery guard would close
-  // within the minute. The baseline still moves: the turn has been answered.
-  if (!sessionStartAllowedNow()) {
-    return;
-  }
-  Log.printf("[session] turned to side %u from standby\n",
-                static_cast<unsigned>(side));
-  lastInteractionAt_ = now;
-  batteryClosedNotice_ = false;
-  beginFocusSession(now);
-  sessionFromTurn_ = true;
-  turnBaseline_ = baseline;
-  beginCurrentSide(now);
-}
-
-// A session a turn opened, whose only timer was discarded before it
-// established, is closed as though it had never been opened: no focus-session
-// record, no checkpoint, and the baseline the turn was measured from restored,
-// so setting the cube back where it was starts nothing.
-void AppController::closeEmptyTurnSession(uint32_t now) {
-  Log.println("[session] turn-started timer discarded: closing the empty session");
-  const uint8_t baseline = turnBaseline_;
-  discardProvisional();
-  history_->clearCheckpoint();
-  checkpointHeld_ = false;
-  checkpointStale_ = false;
-  focusSessionActive_ = false;
-  focusSessionIdle_ = false;
-  focusSessionId_ = 0;
-  pomodorosSinceLong_ = 0;
-  pausedHadSession_ = false;
-  decisionRequired_ = false;
-  sessionFromTurn_ = false;
-  resetLifeSupport(now);
-  changeState(DeviceState::ClockStandby);
-  standbyRestSide_ = baseline;
-}
-
 // What a remote verb would find on the glass, for remoteVerdict(). The glance
 // and a reminder are looked through; the menu and the two questions are not.
 // A dimmed paused timer is still that timer: the dim is brightness, and a
@@ -1404,7 +1410,6 @@ void AppController::startRemoteSide(uint8_t side, uint32_t now) {
   startProvisional(side, now);
   if (!session_.valid) return;
   session_.established = true;
-  sessionEstablishedAny_ = true;
   if (gentleRun_) gentleUsed_ = true;
   changeState(activeStateForSession());
 }
@@ -1675,27 +1680,36 @@ void AppController::updateOrientation(uint32_t now) {
   if (!focusSessionActive_) {
     // Standby is the face the cube wears for hours at a time, and no session
     // hand-over runs here to re-apply a rotation, so it follows the resting
-    // side itself.
-    // A dark glass over standby follows too, so the turn that wakes it lands
-    // the right way up, and turn-to-start reads the side as it would from the
-    // lit clock - the turn that wakes the glass is also the one that starts.
-    // So does a reminder standing over the clock outside a session: a turn
-    // made under it starts the session exactly as from the clock.
+    // side itself. A dark glass over standby follows too, so the turn that
+    // wakes it lands the right way up, and so does a reminder standing over
+    // the clock outside a session.
+    //
+    // Following is all it does. Setting the cube on a side never opens a
+    // session by itself: Start session is the only way in, so no timer can
+    // run, or be written, outside a session the owner opened on purpose.
     const bool standby = state_ == DeviceState::ClockStandby ||
                          state_ == DeviceState::DimStandby ||
+                         state_ == DeviceState::SessionSummary ||
+                         state_ == DeviceState::ScreenPreview ||
                          (state_ == DeviceState::ScreenOff &&
                           screenOffReturnState_ == DeviceState::ClockStandby) ||
                          (state_ == DeviceState::LifeSupportReminder &&
                           lifeSupportReturnState_ == DeviceState::ClockStandby);
-    if (standby) {
-      followGravityRotation();
-      updateTurnToStart(now);
-    }
+    if (standby) followGravityRotation();
     wasMoving_ = effectivelyMoving;
     return;
   }
 
-  if (orientation_.sensorAvailable && orientation_.moving) activityAt_ = now;
+  if (orientation_.sensorAvailable && orientation_.moving) {
+    activityAt_ = now;
+    // Lifted since a cancel: the side it was cancelled on may start again
+    // once the hold is over. The cancelled face's copy gives way to the
+    // ordinary one, so it is repainted.
+    if (cancelledSide_ != 0 && !cancelMoved_) {
+      cancelMoved_ = true;
+      redraw_ = true;
+    }
+  }
 
   const DeviceState effective = effectiveState();
   const bool timing = effective == DeviceState::ProvisionalActivity ||
@@ -1705,11 +1719,7 @@ void AppController::updateOrientation(uint32_t now) {
 
   if (effectivelyMoving && !wasMoving_ && timing) {
     movementStartedAt_ = now;
-    const bool liftCloses =
-        !(session_.valid && session_.established) &&
-        turnStartedSessionAbandoned(sessionFromTurn_, sessionEstablishedAny_);
-    const bool keepMenu =
-        motionKeepsMenu(menuOnGlass(), liftCloses);
+    const bool keepMenu = motionKeepsMenu(menuOnGlass());
     // Collapse whichever face was standing over the timer, so the pause lands on
     // the timer rather than on the picture in front of it. Picking the cube up is
     // an answer to the timer, not to the clock or a question. The menu is the
@@ -1719,12 +1729,8 @@ void AppController::updateOrientation(uint32_t now) {
     }
     if (session_.valid && session_.established) {
       pausedHadSession_ = true;
-    } else if (turnStartedSessionAbandoned(sessionFromTurn_,
-                                           sessionEstablishedAny_)) {
-      closeEmptyTurnSession(now);
-      wasMoving_ = effectivelyMoving;
-      return;
     } else {
+      if (session_.valid) config_->noteLesson(Lesson::LiftToCancel);
       discardProvisional();
       pausedHadSession_ = false;
     }
@@ -1784,6 +1790,8 @@ void AppController::updateOrientation(uint32_t now) {
           redraw_ = true;
         }
       } else {
+        config_->noteLesson(Lesson::SetBack);
+        notePractice(PracticeEvent::SetBack);
         resumeSession();
       }
     } else if (landsOnOwedPrompt(owedPrompt_, owedSide_, orientation_.side)) {
@@ -1792,7 +1800,9 @@ void AppController::updateOrientation(uint32_t now) {
       returnToOwedPrompt();
     } else if (!decisionRequired_ &&
                !(pendingSide_ == orientation_.side &&
-                 menuMessage_ == "This side is disabled")) {
+                 menuMessage_ == "This side is disabled") &&
+               !cancelHoldsStart(cancelledSide_, now - cancelledAt_,
+                                 cancelMoved_, orientation_.side)) {
       startProvisional(orientation_.side, now);
     }
   }
@@ -1883,6 +1893,150 @@ void AppController::updateOrientation(uint32_t now) {
   wasMoving_ = effectivelyMoving;
 }
 
+// Setup's practice step. The page's poll is what keeps it: the glass leaves
+// BootSetup for the clock when the step opens, runs the ordinary states while
+// the owner tries a session, and goes back to the PIN page if the page stops
+// asking. Entered only from BootSetup, so never over calibration, and never
+// once setup is finished (practiceLive() is false then).
+void AppController::updatePractice(uint32_t now) {
+  const bool live = connectivity_->practiceLive(now);
+  if (!practice_) {
+    if (!live || state_ != DeviceState::BootSetup) return;
+    Log.println("[practice] started");
+    practice_ = true;
+    practiceStage_ = 0;
+    practiceFirstSide_ = 0;
+    practiceWorkSeconds_ = 0;
+    // A setup preview from steps 3 and 4 would otherwise draw over the clock
+    // practice starts on, for whatever is left of its thirty seconds.
+    connectivity_->clearSetupPreview();
+    wakeScreen(now);
+    lastInteractionAt_ = now;
+    changeState(DeviceState::ClockStandby);
+    return;
+  }
+  if (!live) abandonPractice(now);
+}
+
+// Practice over: by the page leaving its step, finishing setup, or the poll
+// lapsing. Whatever was open is dropped as an empty session - nothing was
+// written, so there is nothing to close - and the
+// glass goes back to where setup left it, or to the clock if setup is done.
+void AppController::abandonPractice(uint32_t now) {
+  Log.println("[practice] ended");
+  // First, so the screens entered below are not counted as practice.
+  practice_ = false;
+  discardProvisional();
+  focusSessionActive_ = false;
+  focusSessionIdle_ = false;
+  focusSessionId_ = 0;
+  pomodorosSinceLong_ = 0;
+  pausedHadSession_ = false;
+  decisionRequired_ = false;
+  owedPrompt_ = OwedPrompt::None;
+  owedSide_ = 0;
+  offerSide_ = 0;
+  practiceStage_ = 0;
+  practiceFirstSide_ = 0;
+  practiceWorkSeconds_ = 0;
+  previewScreen_ = PreviewScreen::None;
+  resetLifeSupport(now);
+  wakeScreen(now);
+  lastInteractionAt_ = now;
+  changeState(config_->isSetupComplete() ? DeviceState::ClockStandby
+                                         : DeviceState::BootSetup);
+}
+
+void AppController::notePractice(PracticeEvent event) {
+  if (!practice_) return;
+  const uint8_t next = practiceStageAfter(practiceStage_, event);
+  if (next == practiceStage_) return;
+  practiceStage_ = next;
+  Log.printf("[practice] stage %u\n", static_cast<unsigned>(practiceStage_));
+}
+
+// What a screen shown from the browser would cover, for previewVerdict().
+PreviewGlass AppController::previewGlass() const {
+  PreviewGlass glass;
+  glass.ready = (config_->isSetupComplete() || practice_) &&
+                state_ != DeviceState::BootSetup &&
+                state_ != DeviceState::Calibrating &&
+                state_ != DeviceState::DeepSleep;
+  glass.menuOpen = menuOnGlass();
+  glass.sessionOpen = focusSessionActive_ || session_.valid;
+  glass.onClock = state_ == DeviceState::ClockStandby ||
+                  state_ == DeviceState::DimStandby ||
+                  state_ == DeviceState::SessionSummary ||
+                  state_ == DeviceState::ScreenPreview ||
+                  (state_ == DeviceState::ScreenOff &&
+                   screenOffReturnState_ == DeviceState::ClockStandby);
+  return glass;
+}
+
+// A screen asked for from the browser - a help card's Show on the cube, or
+// practice's finish - judged again here, since the glass may have moved on
+// since the request was answered, and dropped if it no longer may be shown.
+void AppController::updatePreviewRequest(uint32_t now) {
+  const PreviewScreen asked = connectivity_->takePreviewRequest();
+  if (asked != PreviewScreen::None) showPreview(asked, now);
+  // Described after acting, for the next request's answer.
+  connectivity_->setPreviewGlass(previewGlass());
+}
+
+// A screen the owner asked to see rather than reached. Only over the clock
+// with nothing open (previewVerdict()): a preview never stands in front of a
+// timer, so there is no count for it to hide and nothing for it to hand back
+// but the clock. The render functions draw from the members a real screen
+// sets, which nothing reads while no session is open, so they are set here to
+// side 1's and to the figures the help page draws.
+void AppController::showPreview(PreviewScreen screen, uint32_t now) {
+  if (previewVerdict(previewGlass()) != PreviewVerdict::Accept) {
+    Log.println("[preview] dropped: the glass is not on the clock");
+    return;
+  }
+  const ActivityConfig& first = config_->data().activities[0];
+  switch (screen) {
+    case PreviewScreen::Finish:
+      completionColour_ = first.colour;
+      completionGentle_ = false;
+      // The bell has only just gone, so the face offers +5 and not Keep.
+      overtimeSince_ = now;
+      break;
+    case PreviewScreen::Breaks:
+      customBreakMode_ = false;
+      break;
+    case PreviewScreen::Summary:
+      summaryWorkSeconds_ = 102UL * 60UL;
+      summaryWallSeconds_ = 125UL * 60UL;
+      break;
+    case PreviewScreen::None:
+      return;
+  }
+  previewScreen_ = screen;
+  previewShownAt_ = now;
+  wakeScreen(now);
+  lastInteractionAt_ = now;
+  enterState(DeviceState::ScreenPreview);
+  redraw_ = true;
+}
+
+void AppController::renderPreviewScreen(uint32_t now) {
+  switch (previewScreen_) {
+    case PreviewScreen::Finish:
+      renderCompletion(now);
+      break;
+    case PreviewScreen::Breaks:
+      renderBreakSelection();
+      break;
+    case PreviewScreen::Summary:
+      renderSessionSummary();
+      break;
+    case PreviewScreen::None:
+      renderClock(false);
+      break;
+  }
+}
+
 // The browser drives which side is being taught; the glass says the same thing
 // back and confirms when the cube is still enough to be read. Nothing here
 // captures anything: the button in the browser stays the only way to commit a
@@ -1964,12 +2118,23 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
   const DeviceState effective = effectiveState();
   if (effective == DeviceState::ProvisionalActivity &&
       elapsedMs(now, provisionalStartedAt_, config_->data().provisionalSeconds * 1000UL)) {
-    if (pendingSide_ == 5) {
-      changeState(DeviceState::BreakDurationSelection);
-    } else if (session_.valid) {
+    if (session_.valid) {
       session_.established = true;
-      sessionEstablishedAny_ = true;
       if (gentleRun_) gentleUsed_ = true;
+      // The settle has been seen through, and a side turned down has started
+      // something: one use each of the two lessons that teach exactly that.
+      config_->noteLesson(Lesson::LiftToCancel);
+      if (session_.kind == SessionKind::Work) config_->noteLesson(Lesson::TurnToStart);
+      if (practice_) {
+        notePractice(PracticeEvent::Established);
+        // The second side to establish is the switch the strip's fifth frame
+        // draws; the first is remembered so a lift and set-back is not one.
+        if (practiceFirstSide_ == 0) {
+          practiceFirstSide_ = session_.side;
+        } else if (session_.side != practiceFirstSide_) {
+          notePractice(PracticeEvent::Switched);
+        }
+      }
       changeState(activeStateForSession());
     }
   }
@@ -2357,6 +2522,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     if (menuReturnState_ == DeviceState::IdleGuardPrompt) {
       menuReturnState_ = idleGuardReturnState_;
     }
+    // A preview is not a screen to come back to.
+    if (menuReturnState_ == DeviceState::ScreenPreview) {
+      menuReturnState_ = DeviceState::ClockStandby;
+    }
     menuItem_ = menuOpeningEntry(focusSessionActive_);
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
@@ -2450,6 +2619,18 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         ++onboardingPage_;
       }
       redraw_ = true;
+      break;
+    case DeviceState::ScreenPreview:
+      // A picture, not the screen it shows: its pills are drawn but answer
+      // nothing, and a tap anywhere puts the clock back.
+      changeState(DeviceState::ClockStandby);
+      break;
+    case DeviceState::SessionSummary:
+      // A card with nothing to press: a tap anywhere is "seen it", and hands
+      // the glass to the clock early. Never a start - the clock's own button
+      // is one more tap away, and a summary that started a session from a
+      // press meant only to dismiss it would undo what was just closed.
+      changeState(DeviceState::ClockStandby);
       break;
     case DeviceState::ClockStandby:
       // The button, and nothing else. Empty space on the calm face used to raise
@@ -2563,6 +2744,11 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         // reading would resume it, which is the opposite of what was asked for.
         pauseSession();
       }
+      break;
+    // A tap anywhere on the count cancels it, as the screen says. No pill:
+    // the whole glass is the target, so a hurried finger cannot miss.
+    case DeviceState::ProvisionalActivity:
+      cancelProvisional(now);
       break;
     case DeviceState::ActivePomodoro:
     case DeviceState::ActiveOpenEndedTimer:
@@ -2897,6 +3083,8 @@ ScreenContext AppController::screenContext() const {
   switch (state_) {
     case DeviceState::ClockStandby:
     case DeviceState::DimStandby:
+    case DeviceState::SessionSummary:
+    case DeviceState::ScreenPreview:
     // The start question goes dark with the clock it was asked from, and a
     // wake brings back the clock: an unanswered question is a declined one.
     case DeviceState::StartSessionConfirmation:
@@ -2940,7 +3128,9 @@ void AppController::enterScreenOff() {
                          ? endConfirmReturnState_
                          : state_;
   if (back == DeviceState::DimStandby ||
-      back == DeviceState::StartSessionConfirmation) {
+      back == DeviceState::StartSessionConfirmation ||
+      back == DeviceState::SessionSummary ||
+      back == DeviceState::ScreenPreview) {
     back = DeviceState::ClockStandby;
   }
   screenOffReturnState_ = back;
@@ -3145,7 +3335,7 @@ void AppController::updatePower(uint32_t now) {
                         c.standbyBrightness));
   }
   hardware_->setBrightness(level);
-  hardware_->setPanelAwake(!dark);
+  hardware_->setPanelAwake(panelWantedAwake(dark));
   hardware_->setCpuMhz(intendedCpuMhz(
       connectivity_->radioListening(), hardware_->busy(),
       now - lastInteractionAt_, now - connectivity_->lastRequestAt()));
@@ -4287,6 +4477,15 @@ void AppController::renderClock(bool dimmed) {
     // 12 pt, and even "No known network" is 4 px over this row.
     centred(sized("No known network here", "Unknown network"), sized(150, 147),
             Text::Meta, theme().muted);
+  } else if (state_ == DeviceState::ClockStandby && !focusSessionActive_ &&
+             config_->data().turnStartsSession &&
+             !config_->lessonLearned(Lesson::TurnToStart)) {
+    // A new owner's first standby. The streak row has nothing to report on a
+    // cube that has never timed anything - "No focus this week", on day one,
+    // reads as a verdict - and the one thing worth knowing is that the button
+    // is not the only way in. Retires after two timers (Lesson::TurnToStart).
+    centred(sized("Turn a side down to start", "Turn a side down"),
+            sized(150, 147), Text::Meta, theme().muted);
   } else if (standbyStatsValid_) {
     centredSecondary(standbyStreakText_, 150, Text::Meta, theme().muted);
     // 147 rather than 150 under larger text: the closest row the digits rule
@@ -4453,6 +4652,37 @@ void AppController::renderEndConfirmation() {
            "End", Pill::Danger, HIT_CONFIRM);
 }
 
+// The session, added up, on the way to the clock. The page's calm ground
+// (DESIGN.md 2): it reports, it does not time, so it is not the ink hero card,
+// and it draws no ring because a full ring means a target reached and an empty
+// one a timer at rest. The rows are the start and end questions' - eyebrow at
+// 52, the figure in the title face where those faces put their question - so
+// the three faces that bracket a session read as one family.
+//
+// The figure is tracked work and the line under it the wall time, the two
+// numbers the product keeps apart (CLAUDE.md, "Time that was not tracked is
+// not counted"), here side by side for the one time it matters to see both.
+void AppController::renderSessionSummary() {
+  clear(theme().groundCalm);
+  centredEyebrow("Session ended", sized(52, 46), theme().muted);
+  char work[16];
+  spanText(summaryWorkSeconds_, work, sizeof(work));
+  // Named locals, so check_layout.py measures their widest forms (SAMPLES).
+  const String summaryWork = String(work);
+  centred(summaryWork, sized(76, 68), Text::Title, theme().text);
+  centred("focused", sized(116, 108), Text::Body, theme().text);
+  char span[32];
+  sessionSpanText(summaryWallSeconds_, span, sizeof(span));
+  const String summarySpan = String(span);
+  centredSecondary(summarySpan, 142, Text::Meta, theme().muted);
+  sessionSpanText(summaryWallSeconds_, span, sizeof(span), true);
+  const String summarySpanShort = String(span);
+  centredLarger(summarySpanShort, 136, Text::Meta, theme().muted);
+  // Given up under larger text: a tap anywhere does it, and the card goes by
+  // itself in fifteen seconds whether or not the line is read.
+  centredSecondary("Tap for the clock", 172, Text::Meta, theme().muted);
+}
+
 // The ten seconds before a timer counts: the ring filling towards the
 // provisional threshold, the side, and the seconds left. Its own function
 // rather than an early return inside renderTimer() because it draws none of
@@ -4464,8 +4694,7 @@ void AppController::renderProvisional(uint32_t now, uint16_t colour) {
   drawRing(provisional, colour);
   // The name as the running face will carry it a few seconds from now, in
   // either size, so establishing the timer changes nothing but the digits.
-  const String provisionalName =
-      pendingSide_ == 5 ? String("Break side") : String(session_.name);
+  const String provisionalName = String(session_.name);
   if (largerText()) {
     centred(fitted(provisionalName, 130, Text::Body), 54, Text::Body, colour,
             T_SAFE_R_RING);
@@ -4480,8 +4709,15 @@ void AppController::renderProvisional(uint32_t now, uint16_t colour) {
     elapsedSeconds = config_->data().provisionalSeconds;
   }
   const uint32_t remaining = config_->data().provisionalSeconds - elapsedSeconds;
-  centred(String("in ") + String(remaining), 138, Text::Body,
+  // Ten rows higher under larger text, where "Tap to cancel" below needs the
+  // wider part of the circle to keep 12 px from the ring.
+  centred(String("in ") + String(remaining), sized(138, 128), Text::Body,
           T_MUTED_ON_INK, T_SAFE_R_RING);
+  // The way out, said on the screen it works on: the count is the one moment
+  // a timer is about to start that the owner may not have meant. Any tap
+  // answers it - see cancelProvisional() - so this is a line, not a pill.
+  centred("Tap to cancel", sized(170, 158), Text::Meta, T_MUTED_ON_INK,
+          T_SAFE_R_RING);
 }
 
 // The running timer is the ink hero card: the site gives the number that matters
@@ -4601,6 +4837,14 @@ void AppController::renderTimer(uint32_t now) {
     if (orientation_.stable && orientation_.side != session_.side) {
       centred("That side is off", 134, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
+    } else if (state_ == DeviceState::MovingPaused &&
+               !config_->lessonLearned(Lesson::SetBack)) {
+      // Lifted, a timer offers Keep and End and says nothing of the third
+      // answer, which is the one most owners want: put it down again. Until
+      // that has been done twice (Lesson::SetBack) the row says so in place
+      // of the bare "Paused".
+      centred(sized("Set it back to resume", "Put it back"), 134,
+              Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
     } else {
       centredEyebrow("Paused", 134, T_CORAL, T_SAFE_R_RING);
     }
@@ -4637,27 +4881,34 @@ void AppController::renderTimer(uint32_t now) {
   if (batteryLowNow() && session_.established) {
     centredEyebrow("Battery low", 136, T_CORAL, T_SAFE_R_RING);
   } else {
+    // Setup's practice says so where the kind would go, so a rehearsal that
+    // writes nothing is never mistaken for a timer that is being kept.
     centredEyebrow(!session_.established ? "Starting" :
+                       practice_ ? "Practice" :
                        (session_.kind == SessionKind::Break ? "Break" :
                        (session_.pomodoro ? "Pomodoro" : "Open timer")),
                    136, T_MUTED_ON_INK, T_SAFE_R_RING);
   }
-  // Until this boot's owner has used both rim gestures, the first row takes
-  // turns teaching them, four seconds each, and then goes back to saying only
-  // what a tap does. The running face is the one place the gestures work, so it
-  // is the one place they can be learned without a browser.
+  // Until the owner has used each rim gesture twice (Lesson, CoreLogic.h -
+  // kept across restarts, so a wake from deep sleep does not start again),
+  // the first row takes turns teaching them, four seconds each, and then goes
+  // back to saying only what a tap does. The running face is the one place the
+  // gestures work, so it is the one place they can be learned without a
+  // browser.
   //
   // Under larger text the hints are worded shorter - at 12 pt "Pull down for
   // clock" needs 211 px and this row inside the ring has 164 - and "hold for
   // menu" is the row the face gives up (A52). The hold still opens the menu;
   // the help page says so.
-  const uint8_t hint = (learnedGlance_ && learnedEndSwipe_)
+  const bool learnedGlance = config_->lessonLearned(Lesson::Glance);
+  const bool learnedEndSwipe = config_->lessonLearned(Lesson::EndSwipe);
+  const uint8_t hint = (learnedGlance && learnedEndSwipe)
                            ? 0
                            : static_cast<uint8_t>((now / 4000UL) % 3);
-  if (hint == 1 && !learnedGlance_) {
+  if (hint == 1 && !learnedGlance) {
     centred(sized("Pull down for clock", "Pull for clock"), 156, Text::Meta,
             T_MUTED_ON_INK, T_SAFE_R_RING);
-  } else if (hint == 2 && !learnedEndSwipe_) {
+  } else if (hint == 2 && !learnedEndSwipe) {
     centred(sized("Push up to end", "Push to end"), 156, Text::Meta,
             T_MUTED_ON_INK, T_SAFE_R_RING);
   } else {
@@ -4684,6 +4935,20 @@ void AppController::renderMoving() {
     // for the instruction at 12 pt.
     centred("Turn to another side", sized(130, 118), Text::Meta,
             theme().muted);
+    if (focusSessionActive_) {
+      drawPill(sized(59, 46), 156, sized(122, 148), 38, "End session",
+               Pill::Danger, HIT_END_SESSION);
+    }
+    return;
+  }
+  // Just cancelled from the count, and still on the side it was cancelled on.
+  // Said plainly, because "Detecting side" over a cube that is not going to
+  // start anything would read as a fault.
+  if (orientation_.stable && cancelledSide_ != 0 && !cancelMoved_) {
+    centredEyebrow("Cancelled", 62, theme().muted);
+    centred("Not started", 88, Text::Body, theme().text);
+    centred(sized("Lift or turn to start", "Lift to start"), sized(130, 118),
+            Text::Meta, theme().muted);
     if (focusSessionActive_) {
       drawPill(sized(59, 46), 156, sized(122, 148), 38, "End session",
                Pill::Danger, HIT_END_SESSION);
@@ -4725,18 +4990,24 @@ void AppController::renderFace(uint32_t now) {
   Arduino_GFX* d = hardware_->display();
   const bool standby = state_ == DeviceState::ClockStandby;
 
-  // A lit face only exists on ink. The four accents and T_PAPER all sit within a
-  // few percent of the paper ground's luminance - the same reason Theme.h bars
-  // an accent from carrying text on paper - so a glow drawn there is a smudge
-  // rather than a light. The light appearance therefore swaps ground for this
-  // one view, which is also what makes the standby drag feel like waking
-  // something rather than turning a page.
-  clear(T_INK);
-  // No session on standby, and no colour to borrow from one. Paper is the ink
-  // ground's own text value, so an uncoloured face is palette-legal, and it says
-  // something true besides: the cube wears an activity's colour only while it is
-  // keeping that activity's time.
-  const uint16_t colour = standby ? T_PAPER
+  // The face follows the appearance: on ink in dark, on paper in light. It
+  // used to be ink in both, which made the one view owners keep up for company
+  // the one view that ignored the setting.
+  //
+  // The two are not the same drawing in two colours. On ink the face is a
+  // light - accent cores with a glow mixed towards the ground. On paper a glow
+  // cannot work: the four accents and T_PAPER sit within a few percent of the
+  // paper ground's luminance, the reason Theme.h bars an accent from carrying
+  // text there, so an accent face would be a smudge. The paper face is drawn
+  // in ink instead, as the text on that ground is, and the accent becomes the
+  // rim round it - a fill, which is what an accent is allowed to be on paper.
+  const bool onInk = themeIsDark();
+  clear(theme().groundCalm);
+  // No session on standby, and no colour to borrow from one. The ground's own
+  // text value stands in, so an uncoloured face is palette-legal, and it says
+  // something true besides: the cube wears an activity's colour only while it
+  // is keeping that activity's time.
+  const uint16_t colour = standby ? theme().text
                           : session_.valid ? session_.colour
                                            : T_MINT;
 
@@ -4744,15 +5015,21 @@ void AppController::renderFace(uint32_t now) {
     // The one mark standby keeps. It is a status the calm face owes the owner
     // and it costs four pixels, so trading it away for nothing would be a
     // strictly worse screen.
-    d->fillCircle(T_CENTRE, 26, 4,
-                  connectivity_->wifiConnected() ? T_MINT : T_CORAL);
+    // On paper, the standby clock's own mark: mint and coral are invisible
+    // there.
+    if (onInk) {
+      d->fillCircle(T_CENTRE, 26, 4,
+                    connectivity_->wifiConnected() ? T_MINT : T_CORAL);
+    } else {
+      drawStatusMark(T_CENTRE, 26, connectivity_->wifiConnected());
+    }
     // T_SAFE_R_PLAIN, because this face draws no ring - which is also why the
     // date can sit on row 40 exactly as the standby screen puts it. The radius
     // is spelled out rather than passed in a variable so check_layout.py can
     // read it: an argument it cannot resolve falls back to 112, and falling
     // back to the LOOSER of the two budgets would quietly stop checking the
     // face that actually has a ring.
-    centredEyebrow(connectivity_->dateText(), 40, T_MUTED_ON_INK,
+    centredEyebrow(connectivity_->dateText(), 40, theme().muted,
                    T_SAFE_R_PLAIN);
   } else {
     // Identical to renderTimer()'s, deliberately: an open-ended timer has no
@@ -4766,12 +5043,14 @@ void AppController::renderFace(uint32_t now) {
     // the ring up, holds 157 px of them. Under larger text, renderTimer()'s
     // body-face name at 54, so the sideways drag still holds it still - the
     // eyebrow here used to change the name's size and case mid-swipe.
+    // In the accent on ink, as the timer carries it; in ink on paper, where
+    // an accent may not be text.
     if (largerText()) {
-      centred(fitted(session_.name, 130, Text::Body), 54, Text::Body, colour,
-              T_SAFE_R_RING);
+      centred(fitted(session_.name, 130, Text::Body), 54, Text::Body,
+              onInk ? colour : theme().text, T_SAFE_R_RING);
     } else {
-      centredEyebrow(fitted(session_.name, 157, Text::Eyebrow), 58, colour,
-                     T_SAFE_R_RING);
+      centredEyebrow(fitted(session_.name, 157, Text::Eyebrow), 58,
+                     onInk ? colour : theme().muted, T_SAFE_R_RING);
     }
   }
 
@@ -4787,10 +5066,15 @@ void AppController::renderFace(uint32_t now) {
   const FaceGaze gaze = faceGazeAt(since, mood);
 
   const int16_t grow[3] = {FACE_GLOW_OUTER, FACE_GLOW_INNER, 0};
+  // On paper the rim is the accent, softened on its outer pass, round an ink
+  // core. Standby has no accent, so its rim is a grey drawn from the ink.
+  const uint16_t rim = standby ? mixRgb565(T_PAPER, T_INK, FACE_RIM_STANDBY_MIX)
+                               : colour;
   const uint16_t shade[3] = {
-      mixRgb565(T_INK, colour, FACE_GLOW_OUTER_MIX),
-      mixRgb565(T_INK, colour, FACE_GLOW_INNER_MIX),
-      colour,
+      onInk ? mixRgb565(T_INK, colour, FACE_GLOW_OUTER_MIX)
+            : mixRgb565(T_PAPER, rim, FACE_GLOW_INNER_MIX),
+      onInk ? mixRgb565(T_INK, colour, FACE_GLOW_INNER_MIX) : rim,
+      onInk ? colour : T_INK,
   };
   for (uint8_t pass = 0; pass < 3; ++pass) {
     for (int8_t side = -1; side <= 1; side += 2) {
@@ -4832,10 +5116,10 @@ void AppController::renderFace(uint32_t now) {
   // above it.
   if (standby) {
     const ClockText faceClock = connectivity_->clockNow();
-    centredClock(faceClock, 184, Text::Body, T_TEXT_ON_INK, T_SAFE_R_RING);
+    centredClock(faceClock, 184, Text::Body, theme().text, T_SAFE_R_RING);
   } else {
     const String faceElapsed = durationText(session_.trackedMs / 1000UL);
-    centred(faceElapsed, 184, Text::Body, T_TEXT_ON_INK, T_SAFE_R_RING);
+    centred(faceElapsed, 184, Text::Body, theme().text, T_SAFE_R_RING);
   }
 }
 
@@ -4867,13 +5151,13 @@ void AppController::drawMouthArc(const FaceExpression& face, int16_t grow,
 // The three swipes' actions, shared by the slide that lands on them and by the
 // instant path a unit with no back buffer keeps.
 void AppController::openGlance() {
-  learnedGlance_ = true;
+  config_->noteLesson(Lesson::Glance);
   glanceReturnState_ = state_;
   changeState(DeviceState::TimerGlance);
 }
 
 void AppController::raiseEndQuestion() {
-  learnedEndSwipe_ = true;
+  config_->noteLesson(Lesson::EndSwipe);
   endConfirmReturnState_ = state_;
   changeState(DeviceState::EndSessionConfirmation);
 }
@@ -5046,8 +5330,14 @@ void AppController::renderSlide(uint32_t now) {
   // is the promise the name row at y 58 was put there to keep (DESIGN.md "The
   // face") - the drag moves everything except the word that says what is being
   // timed - and it keeps the ring, which is the timer, out of the gesture.
+  //
+  // Only while the face shares the timer's ink, which is the dark appearance.
+  // In light the face is on paper, and holding an ink ring still round a paper
+  // middle would land on a frame whose ring and ground both change at once;
+  // the whole screen slides instead, as it does over standby.
   const bool held = slide_.edge == SwipeEdge::Middle &&
-                    state_ != DeviceState::ClockStandby;
+                    state_ != DeviceState::ClockStandby &&
+                    theme().groundCalm == T_GROUND_FOCUS;
   if (held) {
     clear(T_GROUND_FOCUS);
     canvas->setClipRadius(static_cast<int16_t>(T_RING_INNER - 1));
@@ -5139,8 +5429,16 @@ void AppController::renderTimerEnded() {
   // larger text the first is worded shorter and the second is given up (A52).
   centred(sized("Turn to another side", "Turn to a side"), 150, Text::Meta,
           theme().muted, T_SAFE_R_RING);
-  centredSecondary("or tap to go again", 166, Text::Meta, theme().muted,
-                   T_SAFE_R_RING);
+  // "Saved" on its own reads as the end of something, and what has ended is
+  // only the timer: the session is still open. Until two sessions have been
+  // closed (Lesson::SessionOpen) the second row takes turns saying so.
+  if (showSessionOpenHint(config_->lessons(), lastLoopAt_)) {
+    centredSecondary("Session still open", 166, Text::Meta, theme().muted,
+                     T_SAFE_R_RING);
+  } else {
+    centredSecondary("or tap to go again", 166, Text::Meta, theme().muted,
+                     T_SAFE_R_RING);
+  }
 }
 
 // Completion stays on ink, the same hero surface the timer used, and holds
@@ -5297,8 +5595,13 @@ void AppController::renderBreakComplete() {
   // row given up the same way (A52).
   centred(sized("Turn to an activity", "Turn to a side"), 140, Text::Meta,
           theme().muted, T_SAFE_R_RING);
-  centredSecondary("or tap to rest again", 156, Text::Meta, theme().muted,
-                   T_SAFE_R_RING);
+  if (showSessionOpenHint(config_->lessons(), lastLoopAt_)) {
+    centredSecondary("Session still open", 156, Text::Meta, theme().muted,
+                     T_SAFE_R_RING);
+  } else {
+    centredSecondary("or tap to rest again", 156, Text::Meta, theme().muted,
+                     T_SAFE_R_RING);
+  }
 }
 
 // A life-support notice: the whole ground going from ink to the reminder's
@@ -5659,7 +5962,51 @@ void AppController::drawStatusMark(int16_t x, int16_t y, bool online) {
 // Onboarding, on paper. The brand mark replaces the old two-line POMO / CUBE
 // wordmark set in white and red, which shared nothing with the installer page
 // the owner has just come from.
+// What setup is choosing, run on the glass as it will run: renderTimer()'s
+// face - ring or orbiting pip, the name at 58, the figure at 88, the kind at
+// 136 - fed by the page rather than a session, and sped up the way the
+// browser's own figure is (setupTimerKinds()), so the difference between a
+// countdown and a count-up shows in a few seconds rather than twenty-five
+// minutes. The row under the kind says it is a preview: nothing is timing.
+void AppController::renderSetupPreview(const SetupPreview& preview,
+                                       uint32_t now) {
+  clear(T_GROUND_FOCUS);
+  const uint16_t colour = preview.colour;
+  const uint32_t ran = now - preview.startedAt;
+  uint32_t shown = 0;
+  if (preview.pomodoro) {
+    // Fills in ten seconds, holds full for two, starts again.
+    const float filled = setupPreviewFill(ran);
+    drawRing(filled, colour);
+    shown = static_cast<uint32_t>(preview.workMinutes * 60UL * (1.0f - filled));
+  } else {
+    // A minute of count every four seconds: one turn of the pip.
+    const uint32_t counted = ran * SETUP_PREVIEW_SPEED;
+    drawOrbitPip(orbitPhase(counted), colour);
+    shown = counted / 1000UL;
+  }
+  centredEyebrow(String(preview.name), 58, colour, T_SAFE_R_RING);
+  const String elapsed = durationText(shown);
+  centred(elapsed, elapsed.length() > 5 ? 94 : 88,
+          elapsed.length() > 5 ? Text::Title : Text::Hero, T_TEXT_ON_INK,
+          T_SAFE_R_RING);
+  if (preview.pomodoro) {
+    centredEyebrow("Pomodoro", 136, T_MUTED_ON_INK, T_SAFE_R_RING);
+  } else {
+    centredEyebrow("Open timer", 136, T_MUTED_ON_INK, T_SAFE_R_RING);
+  }
+  centred("Preview", 156, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+}
+
 void AppController::renderBoot() {
+  // A setup page choosing a side has the glass until it stops sending: the
+  // owner is looking at the cube to see the choice, not to reread the PIN,
+  // which comes back by itself SETUP_PREVIEW_MS after the last change.
+  const SetupPreview preview = connectivity_->setupPreview(lastLoopAt_);
+  if (preview.side != 0) {
+    renderSetupPreview(preview, lastLoopAt_);
+    return;
+  }
   clear(theme().groundCalm);
   Arduino_GFX* d = hardware_->display();
   d->drawCircle(T_CENTRE, T_CENTRE, 117, theme().hairline);
@@ -5772,8 +6119,8 @@ void AppController::renderBoot() {
 }
 
 // The ring as a timer. Every segment drops its icon and returns to the track,
-// then fills clockwise from Sleep's at twelve, a third of a segment a step,
-// so the sweep starts where the entry it ends in sits.
+// then fills clockwise from the segment at twelve, a third of a segment a step,
+// so the full ring is the whole hold, whichever entry sits at the top.
 void AppController::renderSleepHold(uint32_t now) {
   clear(theme().groundCalm);
   Arduino_GFX* d = hardware_->display();
@@ -5873,6 +6220,8 @@ void AppController::render(uint32_t now) {
     case DeviceState::ScreenOff: break;
     case DeviceState::StartSessionConfirmation: renderConfirmation(); break;
     case DeviceState::EndSessionConfirmation: renderEndConfirmation(); break;
+    case DeviceState::SessionSummary: renderSessionSummary(); break;
+    case DeviceState::ScreenPreview: renderPreviewScreen(now); break;
     case DeviceState::ProvisionalActivity:
     case DeviceState::ActivePomodoro:
     case DeviceState::ActiveOpenEndedTimer:
@@ -5940,6 +6289,17 @@ void AppController::loop(uint32_t now) {
   // carries on from.
   updateSleepHold(now);
   updateSession(now, delta);
+  // The summary hands the glass to the clock by itself, as the owner chose:
+  // long enough to be read on the way out, short enough not to stand where
+  // the clock is expected.
+  if (state_ == DeviceState::SessionSummary &&
+      elapsedMs(now, summaryShownAt_, SESSION_SUMMARY_MS)) {
+    changeState(DeviceState::ClockStandby);
+  }
+  if (state_ == DeviceState::ScreenPreview &&
+      elapsedMs(now, previewShownAt_, SCREEN_PREVIEW_MS)) {
+    changeState(DeviceState::ClockStandby);
+  }
   // Outside a session the same clocks run on the loop's own time, on the
   // standby clock in working hours, when the owner asked for it (A63).
   // updateSession() never advances them then: there is no work timer.
@@ -5959,6 +6319,10 @@ void AppController::loop(uint32_t now) {
   updateBatteryGuard(now);
   updateCheckpoint(now);
   updateCalibrationLink(now);
+  // After the calibration link, which hands the glass back to BootSetup when
+  // step 5's poll lapses: practice waits for that before taking it.
+  updatePractice(now);
+  updatePreviewRequest(now);
   // Unbuffered, a panel that has just left Sleep In needs the face drawn to it
   // again; buffered, BoardHardware re-sends the back buffer itself. See
   // panelSleepStep() in CoreLogic.h.
@@ -6094,10 +6458,13 @@ void AppController::loop(uint32_t now) {
       const ActivityConfig* offered = activityForSide(offer);
       if (offered) live.offer = offered->name;
     }
+    live.practiceStage = practice_ ? static_cast<int8_t>(practiceStage_) : -1;
     connectivity_->setLiveTimer(live);
   }
   const bool animated = state_ == DeviceState::ProvisionalActivity ||
                         state_ == DeviceState::LifeSupportReminder ||
+                        (state_ == DeviceState::BootSetup &&
+                         connectivity_->setupPreview(now).side != 0) ||
                         (state_ == DeviceState::BootSetup &&
                          (onboardingPage_ == 1 ||
                           (onboardingPage_ == 0 &&
@@ -6160,6 +6527,18 @@ void AppController::loop(uint32_t now) {
   if (networkShown != lastNetworkShown_) {
     lastNetworkShown_ = networkShown;
     redraw_ = true;
+  }
+
+  // Saved and Break over hold still, so the four-second turns their second
+  // row takes while Lesson::SessionOpen is unlearned ask for their own repaint
+  // - one every four seconds, and none at all once the lesson has retired.
+  if (state_ == DeviceState::TimerEnded ||
+      state_ == DeviceState::BreakComplete) {
+    const int8_t hintShown = showSessionOpenHint(config_->lessons(), now) ? 1 : 0;
+    if (hintShown != lastSessionHintShown_) {
+      lastSessionHintShown_ = hintShown;
+      redraw_ = true;
+    }
   }
 
   // The face carries its own tick rather than joining the animated screens at

@@ -20,6 +20,12 @@ class ConfigStore {
   // setting, and it is written once - the first good read - never per poll.
   bool focusLinkUsed() const { return focusLinkUsed_; }
   void markFocusLinkUsed();
+  // The lessons the glass has taught (CoreLogic.h, Lesson). Kept beside
+  // setupDone for focusUsed's reason: a fact about this cube's history rather
+  // than a setting, written at most twice a lesson in its lifetime.
+  bool lessonLearned(Lesson lesson) const { return ::lessonLearned(taught_, lesson); }
+  uint16_t lessons() const { return taught_; }
+  void noteLesson(Lesson lesson);
   uint8_t calibrationMask() const { return calibrationMask_; }
   bool sideCalibrated(uint8_t side) const;
   bool markSideCalibrated(uint8_t side);
@@ -36,6 +42,7 @@ class ConfigStore {
   DeviceConfig config_{};
   bool setupComplete_ = false;
   bool focusLinkUsed_ = false;
+  uint16_t taught_ = 0;
   uint8_t calibrationMask_ = 0;
   bool migrate(DeviceConfig& config);
   // Points Theme.h's palette at the stored appearance. See the note beside the

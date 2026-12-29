@@ -68,10 +68,10 @@ are Part 5 of [HARDWARE_TEST_PLAN.md](HARDWARE_TEST_PLAN.md). And **the largest 
 deep sleep is 6.9 uA against the 13 uA the battery divider itself draws, which
 is months of idle standby rather than a day of it. It is on by default for a
 new cube now that touch wake has passed on the owner's board (below). Before
-it, **screen off** is the first dark: the backlight at zero and the GC9A01
-sent SLPIN, which removes the backlight row from the table and some of the
-panel row, with the radio and CPU unchanged. How much of the panel row it
-saves has not been measured.
+it, **screen off** is the first dark: the backlight at zero, which removes the
+backlight row from the table, with the radio and CPU unchanged. The GC9A01 is
+no longer sent SLPIN there (see Waking the panel), so the panel row stays;
+what its sleep would have saved has never been measured.
 
 ### What is not available
 
@@ -279,6 +279,23 @@ after SLPOUT), and then to leave the panel awake at screen off with only the
 backlight at zero. That last one is the safe fallback: it gives up the
 panel's sleep current, which has never been measured, and keeps true black.
 `HARDWARE_TEST_PLAN.md` 4.1a is the check.
+
+**Third owner report** (29 December 2026, on 1.1.0, re-send included): the
+blacks still come up red on a wake from screen off - the glass fully dark,
+coming straight back to the face with no boot page. So the re-send did not
+help, and a fresh write does not clear it after all.
+
+**What it does now.** The safe fallback above: screen off no longer sends
+SLPIN. The backlight fades to zero and the panel stays awake and scanning,
+exactly as at a dim, which has never shown the tint. A wake from off is then
+a dim brought back up, and logs none of the `[panel]` sleep lines.
+`PANEL_SLEEPS_AT_SCREEN_OFF` in `CoreLogic.h` is the switch; the SLPIN and
+SLPOUT sequence and its host test stay, so the panel's sleep can come back
+in one line if a board ever shows it to be safe. The cost is the panel's
+sleep current, unmeasured, against a cube whose idle state is deep sleep by
+default. *Whether this removes the tint is for a board to say*; if red ever
+shows on a panel that was never sent SLPIN, the sleep was not the cause and
+the next place to look is the frame drawn on the wake itself.
 
 ### Waking from deep sleep
 

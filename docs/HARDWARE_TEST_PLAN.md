@@ -678,19 +678,24 @@ unplugging raises no notice.
 
 *If not.* Note what the extension showed and how long it took.
 
-### 3.7 Turn to start, knocks and lifts
+### 3.7 No session, no timer; cancelling the count; the break side
 
-*Do.* From standby, turn the cube to each wall in turn. Knock the desk beside
-it. Turn to the break side and back. Tip onto another side and lift straight
-back, then set it down.
+*Do.* From standby, with no session open, turn the cube to each wall in turn
+and knock the desk beside it. Then press **Start session**, and while the
+glass counts *Starting in 3* tap it. Leave the cube where it is for ten
+seconds, then lift it and set it back on the same side. Cancel again, and
+within three seconds turn it to another wall; then wait and turn once more.
+Finally turn it onto the break side.
 
-*Expect.* One session per deliberate turn (`[session] turned to side N from
-standby`); a knock starts nothing; the break side starts nothing. The tip and
-lift logs `[session] turn-started timer discarded: closing the empty session`
-and setting it down starts nothing.
+*Expect.* From standby nothing starts and no `[session]` line appears. The tap
+logs `[session] starting timer cancelled by tap` and the glass reads
+*Cancelled*, *Not started*; left alone the same side never counts in again,
+and once lifted and set down it does. A turn within three seconds of a cancel
+starts nothing until the three seconds are up. The break side shows the break
+selector at once, with no *Starting* count.
 
-*If not.* Note which movement started what. If knocks start sessions, raise
-*Hold still this long* under the desk settings and note the value that works.
+*If not.* Note which movement started what, and whether the tap on the count
+was ever missed (the count repaints once a second).
 
 ### 3.7b A finished screen in the hand (1.0.1)
 
@@ -734,8 +739,8 @@ back-off. Separately, on one desk, pick the cube up for five seconds every
 twenty seconds for five minutes.
 
 *Expect.* About a minute into the walk: `[power] travelling: glass held dark`,
-and the glass dark if it was lit. Nothing lights it, no `[session] turned to
-side` line, and no `[network] set down after moving` while travelling, even
+and the glass dark if it was lit. Nothing lights it, and no `[network] set
+down after moving` while travelling, even
 at stops. A minute after setting it down: `[power] rested a minute: travel
 over`, then (in back-off) `[network] set down after moving: retrying now`. The
 glass stays dark until touched, lifted or turned, and the side it was set down
@@ -1016,10 +1021,10 @@ into deep sleep with **Sleep now** and tap it awake three times, on the cell.
 
 *Expect.* Every wake shows the same near-black as a face that has never
 slept: no red-purple or other tint on the dark areas, from dim or from off,
-on the cell or on USB. Each wake from off logs `[panel] <ms> SLPOUT` followed
-about 120 ms later by `[panel] <ms> frame re-sent after wake (buffer)` and
-then `[panel] <ms> backlight may rise`, and the glass lights only after that
-last line. A wake from dim logs none of the three. A wake from deep sleep
+on the cell or on USB. Screen off no longer puts the panel to sleep, so going
+dark logs no `[panel] <ms> SLPIN` and a wake from off logs no `SLPOUT` or
+`frame re-sent` - like a wake from dim, it logs none of the panel lines and
+the glass fades straight up. A wake from deep sleep
 stays dark until the boot page appears whole - never a lit black screen
 first - and logs `[panel] <ms> init done (touch wake)`,
 `[panel] <ms> first face sent` and `[panel] <ms> backlight may rise`, in that
@@ -1173,8 +1178,8 @@ first, Monday): an English (United States) phone is the clearest, since it
 should change all three. A second run with a phone in English (United Kingdom)
 or German, which should change none, is worth the ten minutes.
 
-*Do.* Join the setup network from the phone and go through all six steps
-without a laptop. On step 2, read the time zone, **Clock**, **Dates** and
+*Do.* Join the setup network from the phone and go through all seven steps
+without a laptop (skip the practice here; 4.6d covers it). On step 2, read the time zone, **Clock**, **Dates** and
 **Weeks start on** before touching them, then save with your Wi-Fi. On step 3,
 answer **Count up until I stop**, **Yes, keep it bright** and **Longest
 battery**, and switch one reminder on. On step 4, check every side card, then
@@ -1322,6 +1327,95 @@ Pomodoro complete.
 reloading, and the scroll position is kept.
 
 *If not.* Note whether the page reloaded or jumped.
+
+### 4.6a Lessons on the glass retire, and stay retired
+
+*Do.* On a cube fresh from setup: look at standby; turn a side down and lift
+it inside the settle; turn it down again and let it run; lift it and set it
+back, twice; end the session from the Saved screen, twice; pull down and push
+up twice each. Then restart the cube, and separately let it deep-sleep and
+wake it. Repeat the first look on a cube upgraded from earlier firmware.
+
+*Expect.* The settle count always says *Tap to cancel*; a
+lifted timer says *Set it back to resume* until it has been set back twice;
+Saved and Break over alternate *Session still open* every four seconds until
+two sessions are ended; the swipe hints go after two uses each. None comes
+back after the restart or the wake. The upgraded cube shows none of them.
+
+*If not.* Note which line, and whether it returned after a restart or a wake.
+
+### 4.6b The session summary on every way out
+
+*Do.* Run a short session with a pause in it and end it four ways: the menu's
+End session, the swipe up, the sleep hold (with sleep turned on), and
+`POST /control` end. Then let one close on the inactivity timeout. On one of
+the summaries, turn the cube to another side within the 15 seconds; on
+another, tap it.
+
+*Expect.* Each manual end shows *Session ended*, the focused figure and *in a
+… session* larger than it by the pause, then the clock after 15 seconds; a tap
+brings the clock at once and starts nothing; a turn starts a session. The
+sleep hold sleeps rather than waiting on the card. The timeout goes straight
+to the clock. The figure matches the dashboard's session row.
+
+*If not.* Note the route, the figures shown and the history's.
+
+### 4.6c The glass previews setup's choices
+
+*Do.* In first-time setup, on step 3 pick *Count down*, then *Count up*, then
+*Some of each*. On step 4, type a long name into side 2, switch its Pomodoro
+off and on, and change its work minutes. Then stop touching the page for 30
+seconds.
+
+*Expect.* Each choice appears on the glass within a second: side 1 filling
+for a countdown, an orbiting pip counting up for a count-up; side 2 in its own
+colour with the name as typed, switching between the two as the switch moves.
+*Preview* under the kind. The PIN page returns 30 seconds after the last
+change. The page stays responsive while the soft-AP serves it.
+
+*If not.* Note the step, the change, and how long the glass took.
+
+### 4.6d Setup's practice session
+
+*Set up.* A cube in first-time setup with calibration done, the phone on
+step 6.
+
+*Do.* Follow the page: turn side 1 down; lift it once before it starts, then
+let it start; pick it up and set it back; turn it to side 2 and let it take
+over; tap and press **End**; rest it on the base; swipe up and press **End**.
+After the summary, press **Show a Pomodoro finishing**. Then, on a second run:
+lock the phone for two minutes mid-practice; and on a third, press **Finish
+setup** with a practice timer still running. Afterwards open **History**.
+
+*Expect.* The glass leaves the PIN page within a couple of seconds of the step
+opening. Each instruction on the page changes within two seconds of the cube
+doing it, and the strip's outline moves with it; the early lift does not move
+it on. The running face reads *Practice* under the figure. The summary card
+shows the practice's figures. The finish preview shows Pomodoro complete for
+ten seconds in side 1's colour, then the clock; pressing it while a timer runs
+does nothing. With the phone locked, the glass returns to the PIN page about a
+minute later, and unlocking and reloading starts the practice again from the
+first frame. Finishing mid-practice lands on the clock with nothing running.
+History is empty after all three runs. Hints the practice used once show once
+more in real use and then go.
+
+*If not.* Note the frame the page was on, what the glass showed, and the
+serial log's `[practice]` lines.
+
+### 4.6e Show on the cube from Help
+
+*Do.* With the cube on its clock and no session open, press **Show on the
+cube** on *Pomodoro complete*, then on the *Break selector*, then on *Session
+ended*, tapping the glass between them. Then start a session and press one
+again; open the cube's menu and press one again.
+
+*Expect.* Each screen appears within a second, in side 1's colour and name,
+and the clock returns after ten seconds or at a tap; pressing its pills does
+nothing but bring the clock back. With a session open the page says *A session
+is open…* and the timer is untouched; with the menu open it says the menu is
+open. History is unchanged.
+
+*If not.* Note the screen, what the glass showed, and the page's sentence.
 
 ### 4.7 Week-long impressions
 
@@ -1873,7 +1967,7 @@ Part 3. Timing, power and network
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...
-3.7 Turn to start / knocks:       ...  (hold-still value if changed: ...)
+3.7 No session / cancel / break:  ...  (a cancel tap missed: yes/no)
 3.7a Travel quiet:                ...  (travelling after ... s; retry after rest: yes/no; fidget: ...)
 3.7b Finished screen in hand:     ...  (reading angle / twisted / flat in palm started a side: yes/no each)
 3.8 Still on? / Keep:             ...

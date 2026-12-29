@@ -20,6 +20,16 @@
 // The verbs and the verdict that judges them live in CoreLogic.h, host-tested.
 using RemoteCommand = RemoteVerb;
 
+// The screens sessionStrip() draws, Start to End.
+constexpr uint8_t SESSION_STRIP_STAGES = 9;
+
+// The setup wizard: network, Wi-Fi, first side, the others, orientation,
+// practice, finish. Practice asks for nothing and can be skipped.
+constexpr uint8_t SETUP_STEPS = 7;
+constexpr uint8_t SETUP_PRACTICE_STEP = 6;
+// The practice marker walks the strip, one frame per stage.
+static_assert(SESSION_STRIP_STAGES == PRACTICE_DONE, "practice stages are the strip's frames");
+
 struct LiveTimer {
   bool sessionActive = false;
   bool timing = false;     // a timer is counting at this moment
@@ -55,6 +65,9 @@ struct LiveTimer {
   // When the open session began, for the wall-time tiles. Zero with no session
   // or an unset clock.
   time_t sessionStart = 0;
+  // Setup's practice: the strip frame the owner has reached, PRACTICE_DONE
+  // once it is over, and -1 when the glass is not in practice.
+  int8_t practiceStage = -1;
 };
 
 // The outcome of actually trying the credentials the owner typed, rather than
@@ -169,6 +182,23 @@ class Connectivity {
   // what keeps this alive: close the tab and the prompt lapses on its own, so
   // the screen never asks for a side nobody is waiting on.
   CalibrationPrompt calibrationPrompt(uint32_t now) const;
+  // The side a setup page is previewing, if one was sent in the last
+  // SETUP_PREVIEW_MS; side 0 otherwise. Only before setup has finished.
+  SetupPreview setupPreview(uint32_t now) const;
+  void clearSetupPreview() { preview_ = SetupPreview{}; }
+  // Whether setup's practice step is open and asking, kept alive by its poll
+  // like the calibration prompt; see PRACTICE_KEEPALIVE_MS. Leaving the step,
+  // in either direction, or finishing setup ends it at once.
+  bool practiceLive(uint32_t now) const;
+  // What a screen shown from the browser would cover, as AppController last
+  // described it; see previewVerdict().
+  void setPreviewGlass(const PreviewGlass& glass) { previewGlass_ = glass; }
+  // A screen a help card or the practice step asked to see, handed over once.
+  PreviewScreen takePreviewRequest() {
+    const PreviewScreen asked = previewRequest_;
+    previewRequest_ = PreviewScreen::None;
+    return asked;
+  }
   // millis() stamp of the last authenticated HTTP request. AppController folds
   // this into the deep-sleep idle timer, so reading the dashboard counts as
   // activity - without it the cube can drop off the network mid-page.
@@ -394,6 +424,15 @@ class Connectivity {
   // Comfortably longer than the panel's poll interval, so a slow reply or a
   // dropped packet does not blink the screen back to the clock mid-capture.
   static constexpr uint32_t CALIBRATION_PROMPT_MS = 4000;
+  // Long enough to read the preview after the last change; short enough that
+  // a page left open on step 3 does not hide the PIN for the rest of setup.
+  static constexpr uint32_t SETUP_PREVIEW_MS = 30000;
+  SetupPreview preview_;
+  uint32_t previewSeenAt_ = 0;
+  bool practiceAsked_ = false;
+  uint32_t practiceSeenAt_ = 0;
+  PreviewScreen previewRequest_ = PreviewScreen::None;
+  PreviewGlass previewGlass_{};
   static constexpr uint32_t CALIBRATION_RESULT_MS = 1800;
 
   void configureRoutes();
@@ -472,8 +511,10 @@ class Connectivity {
   // body is a String, not a const char*, because a caption may be computed -
   // the menu's counts its own entries from T_MENU_SEGMENTS so a segment added
   // or removed cannot leave the sentence behind.
+  // show names a PreviewScreen /show accepts; the card then carries a Show on
+  // the cube button for it.
   static String helpScreen(const char* title, const String& body,
-                           const String& art);
+                           const String& art, const char* show = nullptr);
   // The cube in the reference pose the numbering is defined from, carrying the
   // owner's own side names and colours - so the page that explains the sides is
   // the page that says which of theirs is which.
@@ -487,6 +528,11 @@ class Connectivity {
   // The two kinds of side, drawn the way helpScreens() draws a running timer,
   // for the setup step where each side is told which it is.
   String setupTimerKinds() const;
+  // A session from Start to End as the strip of screens it passes through, with
+  // what moves the cube from one to the next. Drawn once and used on /help, on
+  // the dashboard before the first record, and as the map of setup's practice
+  // session, where current lights the stage reached (-1 lights none).
+  String sessionStrip(int8_t current) const;
   // Setup's opening figure: the cube with its four sides lighting in turn,
   // each naming the owner's activity on the glass.
   String setupWelcome() const;
@@ -497,6 +543,10 @@ class Connectivity {
   void handleCalibration();
   void handleOrientation();
   void noteCalibrationPrompt(uint8_t side);
+  void handleSetupPreview();
+  void handleSetupPractice();
+  void handleShowOnCube();
+  String practiceStep() const;
   void handleRegenerateSecurity();
   // A new PIN alone: every browser signed out, the setup password and both
   // tokens kept, so the focus lock and phone shortcuts carry on.
@@ -558,6 +608,9 @@ class Connectivity {
   // renders at all.
   void sendSplitPage(int code, const String& title, const String& headBody,
                      const String& tailBody);
+  // The same in three pieces, for a page whose opening is a figure of its own.
+  void sendSplitPage(int code, const String& title, const String& first,
+                     const String& second, const String& third);
   // A page whose second half is fixed and lives in flash: it streams from
   // there and never touches the heap. /focus is one.
   void sendFlashTailPage(int code, const String& title, const String& body,

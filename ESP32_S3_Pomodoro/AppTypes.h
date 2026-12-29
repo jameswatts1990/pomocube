@@ -60,6 +60,18 @@ enum class DeviceState : uint8_t {
   // underneath it - which is why it is the only one that carries what that
   // action would cost. The timer keeps running behind it, so declining is free.
   EndSessionConfirmation,
+  // What a session the owner has just ended added up to: the tracked work and
+  // the wall time it stood open, for SESSION_SUMMARY_MS or until a tap or a
+  // turn, then the clock. It is standby in all but its face - no session is
+  // open, and a turn from here starts one exactly as from the clock.
+  SessionSummary,
+  // A screen shown on request rather than reached: from a help card's Show
+  // on the cube, or setup's practice asking for the finish a Pomodoro takes
+  // twenty-five minutes to reach. Only ever over the clock, with no session
+  // open (previewVerdict()), for SCREEN_PREVIEW_MS or until a tap or a turn;
+  // like the summary it is standby in all but its face. Which screen is
+  // previewScreen_ in AppController.
+  ScreenPreview,
   // A life-support reminder: the fourth face that stands in front of a running
   // timer, and the only one the cube raises and retires by itself. It holds the
   // glass for one pulse and hands it back, so it resolves through
@@ -73,7 +85,7 @@ enum class DeviceState : uint8_t {
   IdleGuardPrompt,
   DeviceMenu,
   // The menu's long press, still held past SLEEP_HOLD_GRACE_MS: the ring
-  // becomes a three-second timer from Sleep's segment at twelve. It is the
+  // becomes a three-second timer filling from twelve. It is the
   // menu in everything but its face and its ways out - effectiveState() looks
   // through it the same way - and only DeviceMenu enters it. Lift early, move
   // or turn the cube and it hands the glass back to the menu unchanged; lift
@@ -92,6 +104,16 @@ enum class DeviceState : uint8_t {
 };
 
 enum class SessionKind : uint8_t { Work, Break };
+
+// What DeviceState::ScreenPreview draws: the help page's screen cards that
+// can be shown without a session behind them. Each is the real render
+// function, fed side 1's name and colour and the figures the help page uses.
+enum class PreviewScreen : uint8_t {
+  None,
+  Finish,   // Pomodoro complete, in side 1's colour
+  Breaks,   // the break selector's presets
+  Summary,  // Session ended: 1h 42m in a 2h 5m session
+};
 
 // Why a calibration capture was refused, so both the screen and the web page
 // can say which part of the side numbering was contradicted.
@@ -112,6 +134,21 @@ struct CalibrationPrompt {
   uint8_t side = 0;
   uint8_t resultSide = 0;
   bool resultSaved = false;
+};
+
+// What a setup page is choosing, for the glass to show while it is chosen:
+// a side as it would run, before anything is saved. Steps 3 and 4 send it as
+// the owner picks a kind of timer or types a side's name. side is 0 when no
+// page has sent one lately (SETUP_PREVIEW_MS).
+struct SetupPreview {
+  uint8_t side = 0;
+  bool pomodoro = true;
+  uint16_t workMinutes = 25;
+  uint16_t colour = 0;
+  char name[25] = {0};
+  // When this side and kind first went up, so the animation starts from its
+  // beginning when the choice changes and not when a letter is typed.
+  uint32_t startedAt = 0;
 };
 
 struct ActivityConfig {
@@ -205,10 +242,10 @@ struct DeviceConfig {
   uint32_t timerDimAfterSeconds;
   // ---- Schema 14: how the cube fits a working day. Appended, as above.
   //
-  // Turning the cube onto an activity from standby starts a session and that
-  // activity's timer together, instead of waiting for Start session. Nothing is
-  // written until a timer has run its provisional ten seconds, so a knock costs
-  // nothing; the button is still there for anyone who switches this off.
+  // Retired turn-to-start. Turning the cube from standby used to open a
+  // session by itself; a session now opens from Start session alone, so no
+  // timer runs outside one the owner chose to begin. Kept, always false, only
+  // because the stored layout is told apart by its size.
   bool turnStartsSession;
   // The running timer keeps its active brightness rather than fading to
   // timerBrightness. For owners who use the ring as a visual timer across the

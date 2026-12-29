@@ -2699,11 +2699,12 @@ int main() {
   // that a reorder has to be made on purpose.
   {
     assert(MENU_ENTRY_COUNT == T_MENU_SEGMENTS);
-    // Sleep at twelve: the hold-to-sleep sweep starts on its segment.
-    assert(MENU_SLEEP == 0);
-    assert(ringSegmentIndex(0, -105, T_MENU_SEGMENTS) == MENU_SLEEP);
+    // End session at twelve, Sleep now one clockwise of it.
+    assert(MENU_END_SESSION == 0);
+    assert(MENU_SLEEP == 1);
+    assert(ringSegmentIndex(0, -105, T_MENU_SEGMENTS) == MENU_END_SESSION);
     const char* const expected[] = {
-        "Sleep now",     "End session",    "Screen",     "Appearance",
+        "End session",   "Sleep now",      "Screen",     "Appearance",
         "Life support",  "WiFi status",    "WiFi password", "Battery status",
         "Storage",       "Device PIN",     "About",      "Restart"};
     for (uint8_t i = 0; i < MENU_ENTRY_COUNT; ++i) {
@@ -3495,36 +3496,8 @@ int main() {
     assert(suffix[0] == '\0');
   }
 
-  // Batch D, item 6: the break side and turn-to-start keep their promises.
+  // Batch D, item 6: the break side keeps its promises.
   {
-    // T1: the resting side is the baseline. Standby on 3, turned to the break
-    // side and back to 3, starts nothing; a disabled side does not move it.
-    TurnToStartStep step = turnToStartStep(0, 3, true);
-    assert(step.baseline == 3 && step.start == 0);
-    step = turnToStartStep(3, 5, false);
-    assert(step.baseline == 3 && step.start == 0);
-    step = turnToStartStep(step.baseline, 3, true);
-    assert(step.baseline == 3 && step.start == 0);
-    step = turnToStartStep(3, 4, false);  // side 4 disabled
-    assert(step.baseline == 3 && step.start == 0);
-    // A real turn starts the side it lands on, which becomes the baseline.
-    step = turnToStartStep(3, 1, true);
-    assert(step.baseline == 1 && step.start == 1);
-    // A cube that settles on the break side first still has a resting side.
-    step = turnToStartStep(0, 5, false);
-    assert(step.baseline == 5 && step.start == 0);
-    step = turnToStartStep(5, 2, true);
-    assert(step.baseline == 2 && step.start == 2);
-    // No reading is no change.
-    step = turnToStartStep(3, 0, false);
-    assert(step.baseline == 3 && step.start == 0);
-
-    // T2: a session a turn opened, whose timer never established, is closed
-    // without a record when that timer is discarded.
-    assert(turnStartedSessionAbandoned(true, false));
-    assert(!turnStartedSessionAbandoned(true, true));
-    assert(!turnStartedSessionAbandoned(false, false));
-
     // H1: the owed long break is offered first, and the presets follow
     // without repeating it.
     const uint16_t presets[4] = {5, 10, 15, 20};
@@ -4024,11 +3997,20 @@ int main() {
 
   // Moving the cube pauses the timer behind the menu rather than closing it.
   {
-    assert(motionKeepsMenu(true, false));
-    assert(!motionKeepsMenu(false, false));
-    // A lift that closes the session leaves no timer to pause behind it.
-    assert(!motionKeepsMenu(true, true));
-    assert(!motionKeepsMenu(false, true));
+    assert(motionKeepsMenu(true));
+    assert(!motionKeepsMenu(false));
+  }
+
+  // A tap on the starting count holds the next start back: nothing at all for
+  // the hold, then any other side, and the cancelled side once lifted.
+  {
+    assert(!cancelHoldsStart(0, 0, false, 2));
+    assert(cancelHoldsStart(2, 0, false, 3));
+    assert(cancelHoldsStart(2, PROVISIONAL_CANCEL_HOLD_MS - 1, true, 3));
+    assert(!cancelHoldsStart(2, PROVISIONAL_CANCEL_HOLD_MS, false, 3));
+    assert(cancelHoldsStart(2, PROVISIONAL_CANCEL_HOLD_MS, false, 2));
+    assert(cancelHoldsStart(2, 60000, false, 2));
+    assert(!cancelHoldsStart(2, PROVISIONAL_CANCEL_HOLD_MS, true, 2));
   }
 
   // The stylesheet key: the published FNV-1a vectors, and one byte moves it.
@@ -4367,6 +4349,15 @@ int main() {
     assert(p.action == PanelAction::None);
     p = panelSleepStep(r, true, true, PANEL_SLEEP_SETTLE_MS - 11U);
     assert(p.action == PanelAction::SleepOut);
+
+    // Screen off no longer sleeps the panel: a dark glass still wants it
+    // awake, so the sequence above never sends SLPIN and a wake from off is
+    // lit at once, like a wake from dim.
+    static_assert(!PANEL_SLEEPS_AT_SCREEN_OFF, "screen off keeps the panel awake");
+    static_assert(panelWantedAwake(false) && panelWantedAwake(true), "");
+    PanelSleep o;
+    p = panelSleepStep(o, panelWantedAwake(true), true, 50000);
+    assert(p.action == PanelAction::None && !p.next.asleep && p.backlightAllowed);
   }
 
   // Glass down to sleep. Outside a session the settled rest sleeps; with one
@@ -4463,6 +4454,110 @@ int main() {
     assert(strcmp(text, "2h 10m") == 0);
     durationShortText(3 * 86400 + 4 * 3600 + 59, text, sizeof(text));
     assert(strcmp(text, "3d 4h") == 0);
+  }
+
+  // Lessons: two uses each, saturating, and each lesson in its own bits.
+  {
+    uint16_t t = 0;
+    assert(!lessonLearned(t, Lesson::Glance));
+    t = noteLessonUse(t, Lesson::Glance);
+    assert(lessonUses(t, Lesson::Glance) == 1 && !lessonLearned(t, Lesson::Glance));
+    t = noteLessonUse(t, Lesson::Glance);
+    assert(lessonLearned(t, Lesson::Glance));
+    // Saturates: a third use leaves the word alone, so NVS is not written.
+    assert(noteLessonUse(t, Lesson::Glance) == t);
+    // Neighbours untouched.
+    for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+      const Lesson l = static_cast<Lesson>(i);
+      if (l != Lesson::Glance) assert(lessonUses(t, l) == 0);
+    }
+    const uint16_t all = allLessonsLearned();
+    for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+      assert(lessonLearned(all, static_cast<Lesson>(i)));
+      assert(noteLessonUse(all, static_cast<Lesson>(i)) == all);
+    }
+    assert(all == 0x0AAA);
+    assert(initialLessons(false) == 0);
+    assert(initialLessons(true) == all);
+    // The finished screens alternate until learned, and never after.
+    assert(!showSessionOpenHint(0, 0) && showSessionOpenHint(0, 4000));
+    assert(!showSessionOpenHint(0, 8000));
+    uint16_t open = noteLessonUse(noteLessonUse(0, Lesson::SessionOpen), Lesson::SessionOpen);
+    assert(!showSessionOpenHint(open, 4000));
+  }
+
+  // The session summary's wording, and when it is shown.
+  {
+    char text[32];
+    spanText(59, text, sizeof(text));
+    assert(std::string(text) == "0m");
+    spanText(42 * 60 + 59, text, sizeof(text));
+    assert(std::string(text) == "42m");
+    spanText(3600, text, sizeof(text));
+    assert(std::string(text) == "1h");
+    spanText(3600 + 5 * 60, text, sizeof(text));
+    assert(std::string(text) == "1h 5m");
+    spanText(99 * 3600 + 59 * 60, text, sizeof(text));
+    assert(std::string(text) == "99h 59m");
+    sessionSpanText(2 * 3600 + 5 * 60, text, sizeof(text));
+    assert(std::string(text) == "in a 2h 5m session");
+    sessionSpanText(2 * 3600 + 5 * 60, text, sizeof(text), true);
+    assert(std::string(text) == "in 2h 5m");
+    assert(sessionSummaryShown(false) && !sessionSummaryShown(true));
+    assert(SESSION_SUMMARY_MS == 15000);
+  }
+
+  // The setup preview's clock: ten seconds to fill, two held full, again.
+  {
+    assert(setupPreviewFill(0) == 0.0f);
+    assert(setupPreviewFill(5000) == 0.5f);
+    assert(setupPreviewFill(10000) == 1.0f);
+    assert(setupPreviewFill(11999) == 1.0f);
+    assert(setupPreviewFill(12000) == 0.0f);
+    // A minute of count-up is one turn of the pip, every four seconds.
+    assert(4000UL * SETUP_PREVIEW_SPEED == ORBIT_PERIOD_MS);
+  }
+
+  // The practice marker: forward only, carried past anything skipped, and
+  // one frame per strip stage.
+  {
+    uint8_t stage = 0;
+    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
+    assert(stage == 1);
+    stage = practiceStageAfter(stage, PracticeEvent::Established);
+    assert(stage == 2);
+    // A second Provisional (the switch starting) does not send it back.
+    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
+    assert(stage == 2);
+    // The base before the lift or the finish: straight on to frame 7.
+    stage = practiceStageAfter(stage, PracticeEvent::BreakSide);
+    assert(stage == 7);
+    stage = practiceStageAfter(stage, PracticeEvent::Lifted);
+    assert(stage == 7);
+    stage = practiceStageAfter(stage, PracticeEvent::Summary);
+    assert(stage == PRACTICE_DONE);
+    assert(static_cast<uint8_t>(PracticeEvent::Summary) + 1 == PRACTICE_DONE);
+    assert(PRACTICE_KEEPALIVE_MS > 1500 * 10);
+  }
+
+  // A screen shown from the browser stands only over the idle clock, and
+  // the refusals come in the order the owner can do something about them.
+  {
+    PreviewGlass glass;
+    assert(previewVerdict(glass) == PreviewVerdict::NotReady);
+    glass.ready = true;
+    assert(previewVerdict(glass) == PreviewVerdict::Elsewhere);
+    glass.onClock = true;
+    assert(previewVerdict(glass) == PreviewVerdict::Accept);
+    glass.sessionOpen = true;
+    assert(previewVerdict(glass) == PreviewVerdict::SessionOpen);
+    glass.menuOpen = true;
+    assert(previewVerdict(glass) == PreviewVerdict::MenuOpen);
+    glass.ready = false;
+    assert(previewVerdict(glass) == PreviewVerdict::NotReady);
+    assert(std::string(previewVerdictText(PreviewVerdict::Accept)).find("ten") !=
+           std::string::npos);
+    assert(SCREEN_PREVIEW_MS == 10000);
   }
 
   return 0;

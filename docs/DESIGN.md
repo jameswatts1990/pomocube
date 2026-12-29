@@ -779,7 +779,10 @@ Nothing exclaims, nothing congratulates.
 
 Words that only made sense to whoever designed the device are replaced by the
 plain ones: the provisional screen says **Starting** and *in 3*, not *Settling*
-and *3s*; the movement pause's pill says **Keep**, not *Hold*, because the
+and *3s*, with *Tap to cancel* in muted meta under the count (170, or 158 with
+*in 3* at 128 under larger text) - a line rather than a pill, because the whole
+glass is the target; a cancel lands on *Cancelled* / **Not started** / *Lift or
+turn to start*; the movement pause's pill says **Keep**, not *Hold*, because the
 running face already uses "hold" for the menu; the away prompt offers **New
 timer**, not *Close and start*; and a cube resting on a side it is still reading
 says **Detecting side** rather than telling the owner to place it on one. Every
@@ -960,11 +963,12 @@ from twelve with entry zero centred on twelve. The band is the same annulus a
 running timer fills with progress, so the cube has one rim and one card rather
 than a second geometry for its one list.
 
-The order is **Sleep now** at twelve, then End session, Screen, Appearance,
+The order is **End session** at twelve, then Sleep now, Screen, Appearance,
 Life support, WiFi status, WiFi password, Battery status, Storage, Device PIN,
-About and Restart. Sleep has the top because the hold that opens the menu can
-carry on into sleep, and that timer has to start somewhere the eye already is:
-it fills clockwise from Sleep's own segment. The two network entries are
+About and Restart. End session has the top because it is the entry reached for
+most while a session runs; Sleep sits one clockwise of it. The hold-to-sleep
+timer fills the whole ring from twelve, so it needs no particular entry there.
+The two network entries are
 neighbours. On the glass they are written **WiFi** without the hyphen - a
 deliberate exception to the product's *Wi-Fi*, made because "Wi-Fi password"
 took 171 of the 174 px the name row has inside the ring. The order and the
@@ -1044,9 +1048,9 @@ too; only the paint of the segments arrives in order. Opening the menu any
 other way, or returning to it, draws it whole.
 
 **The sleep timer** is the same ring doing a different job. Every segment drops
-its icon and goes back to the track, then fills with ink clockwise from Sleep
-now's segment at twelve, a third of a segment at a time (36 steps over three
-seconds), so the sweep starts where the entry it ends in sits. Inside: *Sleep
+its icon and goes back to the track, then fills with ink clockwise from the
+segment at twelve, a third of a segment at a time (36 steps over three
+seconds), so the full ring is the whole hold. Inside: *Sleep
 now* at 49 in the body face, the seconds left at 82 in the hero digits - 12 px
 of air on each side of them, the digits rule - *Let go to cancel* at 128 in
 muted meta, and - only with a session running - *Ends the session* at 146 in
@@ -1099,9 +1103,9 @@ the duty cycle, so painting the timer face in a darker register would cost the
 same and only make it harder to read. Do not confuse this panel with an OLED.
 
 The same holds for going dark. **Screen off** draws nothing: the backlight fades
-to zero over its usual 900 ms and only then is the panel put to sleep, so the
-glass never flashes on the way out, and a wake holds the backlight dark for the
-panel's 120 ms before fading the screen back in over 250 ms. A paused timer and
+to zero over its usual 900 ms, so the glass never flashes on the way out, and a
+wake fades the screen back in over 250 ms. The panel itself stays running
+underneath: putting it to sleep turned the near-black ground red on waking. A paused timer and
 an unanswered finish dim *in place*, at the timer level, on their own faces;
 only the idle clock has a dim screen of its own. In the help page the dark
 glass is drawn as a plain black disc with no rim, because that is what it is.
@@ -1138,7 +1142,17 @@ things: the cube keeps the setup password up until the browser puts the PIN
 prompt on screen, and shows the PIN from that moment. Association is not
 arrival - a phone can be on the network with its captive window still closed, or
 with the passphrase typed wrong - so the join is answered in place, on the page
-that carries the password, rather than by moving off it.
+that carries the password, rather than by moving off it. Later in setup the
+glass answers the browser in the other direction: a timing chosen on step 3,
+or a side being named on step 4, runs on the glass as it is chosen, labelled
+*Preview*, so the owner judges a side by the object it will be on rather
+than by a drawing of it. Step 6, the practice, hands the glass over entirely:
+the cube runs a real session and the page follows it, the strip's current
+frame outlined in lime and the next instruction in one line above it. The
+glass changes one word for it - the eyebrow under the figure reads *Practice*
+where it would name the kind - because a rehearsal that writes nothing must
+never pass for a timer that is being kept, and one muted word is enough to say
+so without redrawing a face the owner is meant to learn as it really is.
 
 A correction to the history is answered the same way. Exclude, Trim end,
 Restore and a saved note each return to the history page with a sentence that
@@ -1160,6 +1174,13 @@ appearances. Reduced motion keeps a static outline instead. Buttons ease their
 hover lift over 120 ms and sink a pixel while pressed: the page answers the
 finger before the cube's reply, which is what the pressed pill does on the
 glass.
+
+A session ended is answered the same way, on the glass. The end confirmation
+says what will be saved; the summary that follows says what was: the focused
+figure, and the wall time it came out of. It shares the start and end
+questions' rows (eyebrow at 52, the title face below it), so the three faces
+that bracket a session read as one family, and it takes itself away after 15
+seconds (§20's rule for a notice the cube raises).
 
 ### 17. Reachable without a mouse and without sight
 
@@ -1367,6 +1388,24 @@ line, and so do the captions. Cards sit four across from 1100 px, two between
 720 and 1100 px, and on a phone each card is a row, with the figure beside the
 words, because two across left a caption 130 px wide.
 
+**A session is drawn as a strip.** The screens section draws each screen on
+its own, which answers *what is this screen* and never *how did I get here*.
+The strip above it (`sessionStrip()`) is the same frames, smaller, in the
+order a session meets them, each captioned with the single action that leads
+on. It is a numbered list, so it reads in order without sight. A phone
+scrolls it sideways a frame at a time rather than stacking nine figures;
+from 720 px it wraps three across. Setup's practice lights the stage reached
+(lime ring, the number on a lime disc) and ticks the ones behind it: lime as a
+fill and an outline, never as text on paper (§3).
+
+**A drawing can be checked against the object.** Three screen cards -
+Pomodoro complete, the break selector and Session ended - carry a small
+secondary **Show on the cube** button under their caption, which puts the
+real screen on the glass for ten seconds. It sits inside the caption because
+the cards share a three-row subgrid. Its answer is one sentence beside it in
+the caption's muted size, never a banner: the page has not changed, only the
+glass. Only screens that stand without a timer behind them are offered.
+
 ### 21a. The focus guides draw other people's screens
 
 `/focus` teaches set-up on a browser and an iPhone, which the firmware owns no
@@ -1399,10 +1438,24 @@ is that it is the only screen the product has with nothing it must say. The ring
 and the name carry the state; the figure below carries the count. What is left
 is the middle of the circle, and a face is what goes there.
 
-It is drawn as lit segments, not as an illustration. Two capsule eyes and one
-stroked mouth in the activity's own colour on the ink ground, with no outline,
-no shading and no features the shapes do not need — the register is a machine
-showing a face on purpose, not a character.
+It is drawn as segments, not as an illustration: two capsule eyes and one
+stroked mouth, with no outline, no shading and no features the shapes do not
+need — the register is a machine showing a face on purpose, not a character.
+It follows the appearance, and the two are different drawings rather than one
+drawing recoloured:
+
+- **Dark: lit on ink.** The shapes in the activity's own colour, with a glow
+  mixed towards the ink.
+- **Light: ink on paper, rimmed in the accent.** An accent sits within a few
+  percent of paper's luminance, so a glow there is a smudge; the shapes take
+  the ink that text takes on paper, and the accent becomes the rim round them
+  — a fill, which is what §3 lets an accent be on paper. The same three passes
+  draw it: grown 7 px in the accent softened 45 % towards paper, grown 3 px in
+  the accent, then the ink core. The name above is ink-muted rather than the
+  accent, and the elapsed figure is ink.
+- Because the timer stays ink in both appearances, in light the face and the
+  timer are on different grounds, and the sideways drag moves the whole screen
+  rather than holding the ring and name still.
 
 - **Geometry**, all in `CoreLogic.h` so a host test can prove it clears the ring:
   eyes 46×44 at a 74 px separation on the centre line, corner radius half the
@@ -1410,8 +1463,8 @@ showing a face on purpose, not a character.
   box is measured against `T_SAFE_R_RING` (100 px), not the plain radius,
   because the ring is up on this screen.
 - **The glow is three passes, not a blur.** Arduino_GFX has no filter, so each
-  shape is drawn twice more first — grown 7 px at 20 % towards the accent, then
-  3 px at 45 % — and the lit shape goes on top. The passes run over the whole
+  shape is drawn twice more first — on ink grown 7 px at 20 % towards the
+  accent, then 3 px at 45 % — and the core goes on top. The passes run over the whole
   face rather than per shape, or a later halo would paint over an earlier core.
 - **Three moods, one per screen that offers the drag.** Work is narrowed and
   level — attention, not pleasure. A break lowers the lids and opens the mouth
@@ -1420,11 +1473,12 @@ showing a face on purpose, not a character.
   moods never take, and the cheapest way to read as a different posture rather
   than a different character. Anything more expressive would be a second state
   machine for screens that never show it.
-- **The standby face is uncoloured and always on ink.** A timer face wears the
-  activity's accent; standby has no activity, so it is paper on ink — which says
-  something true, that the cube wears a colour only while keeping that colour's
-  time. The ink is not the appearance's choice either: the light appearance
-  swaps ground for this one view, because a glow on paper is a smudge.
+- **The standby face is uncoloured.** A timer face wears the activity's
+  accent; standby has no activity, so it is the ground's own text value — paper
+  on ink in dark, ink on paper in light with a grey rim a quarter of the way
+  to ink (`FACE_RIM_STANDBY_MIX`). That says something true: the cube wears a
+  colour only while keeping that colour's time. On paper the Wi-Fi dot is the
+  standby clock's own status mark, since mint and coral vanish there.
 - **A blink is the eye at 4 px.** The same rounded rect, a few rows tall, so
   nothing new is drawn for it and nothing new can be clipped by it. It is placed
   at a hashed offset inside a fixed 35-second slot, which is the floor (25 s)
