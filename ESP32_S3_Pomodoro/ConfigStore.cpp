@@ -4,6 +4,7 @@
 #include "FirmwareInfo.h"
 
 #include <esp_system.h>
+#include <nvs.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -1204,4 +1205,49 @@ bool ConfigStore::useDefaultCalibration() {
   }
   calibrationMask_ = defaultMask;
   return true;
+}
+
+// Every namespace found in the partition rather than a list of the ones this
+// firmware knows today. A list is the thing that goes stale: the next feature
+// to keep something in NVS would survive a factory reset without anyone
+// noticing, and the owner was promised everything. Namespaces are gathered
+// first and erased afterwards, because erasing under a live iterator is not
+// something the NVS API promises to tolerate.
+bool ConfigStore::eraseEverything() {
+  preferences_.end();
+  constexpr uint8_t MAX_NAMESPACES = 24;
+  char names[MAX_NAMESPACES][NVS_KEY_NAME_MAX_SIZE];
+  uint8_t count = 0;
+  nvs_iterator_t it = nullptr;
+  esp_err_t err = nvs_entry_find(NVS_DEFAULT_PART_NAME, nullptr, NVS_TYPE_ANY, &it);
+  while (err == ESP_OK && it) {
+    nvs_entry_info_t info;
+    nvs_entry_info(it, &info);
+    bool seen = false;
+    for (uint8_t i = 0; i < count; ++i) {
+      if (strcmp(names[i], info.namespace_name) == 0) {
+        seen = true;
+        break;
+      }
+    }
+    if (!seen && count < MAX_NAMESPACES) {
+      strncpy(names[count], info.namespace_name, NVS_KEY_NAME_MAX_SIZE - 1);
+      names[count][NVS_KEY_NAME_MAX_SIZE - 1] = '\0';
+      ++count;
+    }
+    err = nvs_entry_next(&it);
+  }
+  nvs_release_iterator(it);
+  bool ok = true;
+  for (uint8_t i = 0; i < count; ++i) {
+    nvs_handle_t handle;
+    if (nvs_open(names[i], NVS_READWRITE, &handle) != ESP_OK) {
+      ok = false;
+      continue;
+    }
+    if (nvs_erase_all(handle) != ESP_OK || nvs_commit(handle) != ESP_OK) ok = false;
+    nvs_close(handle);
+  }
+  Log.printf("[reset] %u NVS namespaces erased%s\n", count, ok ? "" : ", some failed");
+  return ok;
 }

@@ -36,6 +36,11 @@ class ConfigStore {
   void clearCalibration();
   bool useDefaultCalibration();
   static void validate(DeviceConfig& config);
+  // The factory reset's half of the wipe: every namespace in the NVS
+  // partition, not only this store's - the sessions, the checkpoint, the boot
+  // history and the Wi-Fi driver's own records with it. The caller restarts
+  // straight after; nothing here is fit to keep running on.
+  bool eraseEverything();
 
  private:
   Preferences preferences_;

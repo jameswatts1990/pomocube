@@ -56,6 +56,9 @@ class DiagnosticLog : public Print {
   // Boot history, the kept crash log and the core dump. The rings are left:
   // they are this run's and the last, and go by themselves.
   void clearRecords();
+  // The factory reset: the records above and both rings, which the restart
+  // that follows would otherwise carry into the new owner's first report.
+  void forgetEverything();
 
  private:
   void ringWrite(const char* data, size_t size);

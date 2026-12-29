@@ -1503,6 +1503,42 @@ still honoured, but its date is not known.
 2 MB. What the cycle buys is control over *which* window lives on the device;
 reading further back than that means reading the export files, not the cube.
 
+## Factory reset
+
+To start the cube again from nothing - to pass it on, or to clear it after a
+long trial - open **Device** in the web app and, at the bottom under *Starting
+over*, open **Factory reset**.
+
+It erases everything on the cube, and it cannot be undone:
+
+- every session in the history, with its notes, edits and marks
+- your activities, sides, targets, reminders and every other setting
+- the Wi-Fi networks the cube knows, its PIN, its setup password, the focus
+  link and the control token, so the focus lock and any phone shortcut stop
+  working until you set them up again
+- side calibration, and the hints the cube has stopped showing you
+- every signed-in browser, including the one you are using
+- the diagnostic report's start history, crash records and kept log
+
+Only the firmware stays, at the version the cube is running now.
+
+It asks twice. First tick the box and type `RESET` in capitals, then press
+**Continue to the last check**. The next page says what this cube in particular
+would lose - whether its history has ever been exported, and how many records
+have been added since the last export - and offers **Erase everything and
+restart** or **Keep everything**. That page lasts five minutes and works only in
+the browser that opened it; after that, start again from **Device**. Neither
+step will go ahead while a session is open on the cube, so end it first.
+
+When you confirm, the cube erases itself and restarts within a few seconds into
+first-time setup, as it was out of the box, with a new PIN and setup password on
+its glass. It leaves your Wi-Fi, so the web app stops answering: join the setup
+network shown on the glass to set it up again. Export your history first if you
+want to keep it; the export can be imported into the fresh cube.
+
+If you cannot reach the web app at all, reinstalling from the installer with
+**Erase device** ticked does the same, and reinstalls the firmware too.
+
 ## Reporting a problem
 
 The cube keeps a record that a developer can use to work out what went wrong.

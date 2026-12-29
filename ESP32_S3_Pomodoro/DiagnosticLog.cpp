@@ -460,3 +460,14 @@ void DiagnosticLog::clearRecords() {
   esp_core_dump_image_erase();
   println("[diag] crash records cleared");
 }
+
+// The magic, not the rings themselves: begin() already treats a missing magic
+// as a ring that was never written, and lines logged between here and the
+// restart then go with the rest. The NVS half went with the factory reset's
+// own erase; removing it here as well keeps this whole on its own.
+void DiagnosticLog::forgetEverything() {
+  esp_core_dump_image_erase();
+  portENTER_CRITICAL(&ringLock);
+  rtc.magic = 0;
+  portEXIT_CRITICAL(&ringLock);
+}

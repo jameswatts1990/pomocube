@@ -878,6 +878,16 @@ bool HistoryStore::clear() {
   return true;
 }
 
+bool HistoryStore::formatStorage() {
+  if (importing_) {
+    if (importFile_) importFile_.close();
+    importing_ = false;
+  }
+  const bool ok = LittleFS.format();
+  Log.printf("[reset] file system %s\n", ok ? "formatted" : "did not format");
+  return ok;
+}
+
 // ---- Amendments ---------------------------------------------------------------
 
 const AmendmentIndex& HistoryStore::amendments() const {

@@ -164,6 +164,17 @@ class Connectivity {
   bool restartDue(uint32_t now) const {
     return restartRequested_ && now - restartRequestedAt_ >= 750UL;
   }
+  // A factory reset confirmed twice from the Device page, due on the same
+  // delay as a restart and for the same reason. The controller calls
+  // performFactoryReset() and then restarts; it does not close the session
+  // first, because the reset is refused while one is open.
+  bool factoryResetDue(uint32_t now) const {
+    return factoryResetRequested_ && now - factoryResetRequestedAt_ >= 750UL;
+  }
+  // Stops serving, takes the radio down so the driver writes nothing back,
+  // then erases every NVS namespace, formats the file system and drops the
+  // kept log. The firmware's own partitions are not touched. Restart after.
+  void performFactoryReset();
   // What the glass could do with a remote verb, as of AppController's last
   // pass. /control answers 409 from this rather than queueing a command the
   // glass would then ignore - see remoteVerdict().
@@ -419,6 +430,16 @@ class Connectivity {
   uint8_t remoteCommandSide_ = 0;
   bool restartRequested_ = false;
   uint32_t restartRequestedAt_ = 0;
+  // The factory reset's second confirmation. The first step issues a token
+  // that only the browser which asked can spend, once, within the window -
+  // so the final press cannot be reached by a bare POST, a second tab, or a
+  // page left open since yesterday.
+  bool factoryResetRequested_ = false;
+  uint32_t factoryResetRequestedAt_ = 0;
+  char resetToken_[17] = "";
+  uint32_t resetTokenAt_ = 0;
+  int8_t resetTokenSlot_ = -1;
+  static constexpr uint32_t RESET_TOKEN_MS = 5UL * 60UL * 1000UL;
   // The webhook's delivery bookkeeping, all on the sketch loop. delivered_ is
   // the last phase a post of which was answered 2xx; attempted_ the last one
   // tried, at attemptAt_, with its HTTP result (negative: no answer). Both
@@ -566,6 +587,8 @@ class Connectivity {
   // tokens kept, so the focus lock and phone shortcuts carry on.
   void handleRegeneratePin();
   void handleRestart();
+  void handleFactoryResetCheck();
+  void handleFactoryReset();
   // The Sides page's daily-target pieces; see Connectivity.cpp.
   String dayTargetPanel() const;
   String sideTargetBlock(uint8_t side, uint32_t dayTotal) const;
