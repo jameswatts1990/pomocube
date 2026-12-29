@@ -35,6 +35,8 @@ class BoardHardware {
   void setCpuMhz(uint32_t) {}
   void setPanelAwake(bool) {}
   bool touchReady() const { return touchReady_; }
+  BoardVerdict boardCheck_ = BoardVerdict::Supported;
+  BoardVerdict boardCheck() const { return boardCheck_; }
   void revealNextFrame() {}
   SlideCanvas slide_;
   SlideCanvas* slideCanvas() { return &slide_; }

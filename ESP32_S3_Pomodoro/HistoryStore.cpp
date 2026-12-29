@@ -1,4 +1,5 @@
 #include "HistoryStore.h"
+#include "DiagnosticLog.h"
 
 #include <Preferences.h>
 
@@ -178,7 +179,7 @@ HistoryStore::SegmentList HistoryStore::segments() {
 
 bool HistoryStore::begin() {
   if (!LittleFS.begin(true)) {
-    Serial.println("[history] LittleFS mount failed");
+    Log.println("[history] LittleFS mount failed");
     return false;
   }
   // Recover a completed repair file if power failed between replacing files.
@@ -372,12 +373,12 @@ void HistoryStore::rotateAndTrim() {
   const uint32_t next = list.count ? list.index[list.count - 1] + 1u : 1u;
   if (next > SEGMENT_INDEX_MAX) return;
   if (!LittleFS.rename(activePath(), segmentPath(static_cast<uint16_t>(next)))) {
-    Serial.println("[history] could not seal the active segment");
+    Log.println("[history] could not seal the active segment");
     return;
   }
   File fresh = LittleFS.open(activePath(), FILE_WRITE);
   if (fresh) fresh.close();
-  Serial.printf("[history] sealed segment %lu\n", static_cast<unsigned long>(next));
+  Log.printf("[history] sealed segment %lu\n", static_cast<unsigned long>(next));
 
   const size_t total = LittleFS.totalBytes();
   if (total == 0) return;
@@ -394,7 +395,7 @@ void HistoryStore::rotateAndTrim() {
                  static_cast<uint64_t>(total) > TRIM_TARGET_PERCENT) {
     const uint16_t oldest = list.index[at];
     if (!LittleFS.remove(segmentPath(oldest))) break;
-    Serial.printf("[history] trimmed segment %u to make room\n",
+    Log.printf("[history] trimmed segment %u to make room\n",
                   static_cast<unsigned>(oldest));
     ++at;
   }
@@ -468,7 +469,7 @@ void HistoryStore::repair() {
     input.close();
   }
   if (bad == 0) return;
-  Serial.printf("[history] %lu damaged line(s), rewriting\n",
+  Log.printf("[history] %lu damaged line(s), rewriting\n",
                 static_cast<unsigned long>(bad));
 
   File input = LittleFS.open(HISTORY_PATH, FILE_READ);
@@ -530,7 +531,7 @@ void HistoryStore::repair() {
   input.close();
   output.close();
   if (!ok) {
-    Serial.println("[history] repair could not be written, original kept");
+    Log.println("[history] repair could not be written, original kept");
     LittleFS.remove(TEMP_PATH);
     return;
   }
@@ -798,14 +799,14 @@ HistoryStore::ImportResult HistoryStore::importFinish() {
   result.unmatched = importCounts_.unmatched;
   result.full = importCounts_.full;
   result.ok = result.accepted > 0;
-  Serial.printf("[history] imported %lu record(s), %lu refused, %lu amendment(s) "
+  Log.printf("[history] imported %lu record(s), %lu refused, %lu amendment(s) "
                 "without a target%s\n",
                 static_cast<unsigned long>(result.accepted),
                 static_cast<unsigned long>(result.rejected),
                 static_cast<unsigned long>(result.unmatched),
                 result.full ? ", store full" : "");
   if (importPlace_.lost) {
-    Serial.printf("[history] %lu place marker(s) in the file could not be followed\n",
+    Log.printf("[history] %lu place marker(s) in the file could not be followed\n",
                   static_cast<unsigned long>(importPlace_.lost));
   }
   return result;
@@ -857,7 +858,7 @@ const AmendmentIndex& HistoryStore::amendments() const {
       // Not a fault in the history, which is intact on flash, but every figure
       // is now partly as recorded rather than as amended - so it is said, and
       // the build is tried again after the next amendment or import.
-      Serial.println("[history] not enough memory to hold every amendment");
+      Log.println("[history] not enough memory to hold every amendment");
     }
   }
   return amendments_;
@@ -2109,7 +2110,7 @@ bool HistoryStore::recoverCheckpoint() {
   if (newest.session.length() &&
       static_cast<uint32_t>(jsonIntField(newest.session, "sessionId")) ==
           checkpoint.focusSessionId) {
-    Serial.println("[history] checkpoint's session is already recorded; cleared");
+    Log.println("[history] checkpoint's session is already recorded; cleared");
     clearCheckpoint();
     return false;
   }
@@ -2124,7 +2125,7 @@ bool HistoryStore::recoverCheckpoint() {
         jsonIntField(newest.activity, "start"),
         static_cast<uint32_t>(jsonIntField(newest.activity, "duration")));
     if (timerRecorded) {
-      Serial.println("[history] checkpoint's timer is already recorded; not written again");
+      Log.println("[history] checkpoint's timer is already recorded; not written again");
     }
   }
 
@@ -2147,7 +2148,7 @@ bool HistoryStore::recoverCheckpoint() {
     record.offsetKnown = checkpoint.offsetKnown;
     record.utcOffsetMinutes = checkpoint.utcOffsetMinutes;
     record.offsetOmit = !checkpoint.offsetKnown;
-    if (!append(record)) Serial.println("[history] could not write the recovered timer");
+    if (!append(record)) Log.println("[history] could not write the recovered timer");
   }
   FocusSessionRecord session{};
   session.id = checkpoint.focusSessionId;
@@ -2157,10 +2158,10 @@ bool HistoryStore::recoverCheckpoint() {
   session.automatic = true;
   session.offsetOmit = true;
   if (!appendFocusSession(session)) {
-    Serial.println("[history] could not write the recovered session");
+    Log.println("[history] could not write the recovered session");
   }
   clearCheckpoint();
-  Serial.printf("[history] recovered an open session id=%lu tracked=%lu s\n",
+  Log.printf("[history] recovered an open session id=%lu tracked=%lu s\n",
                 static_cast<unsigned long>(checkpoint.focusSessionId),
                 static_cast<unsigned long>(checkpoint.timerValid
                                                ? checkpoint.trackedMs / 1000UL

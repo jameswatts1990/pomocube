@@ -463,6 +463,11 @@
             either, or install one for this and remove it afterwards. After setup,
             the cube's web app works in any browser, including Safari, Firefox
             and phone browsers.</dd>
+          <dt>Your ESP32 board is not supported</dt>
+          <dd>The installer read the chip and it is not an ESP32-S3, so it
+            stopped before writing anything. The message names the chip it found,
+            such as ESP32 or ESP32-C3. Pomocube runs only on the Waveshare
+            ESP32-S3-Touch-LCD-1.28.</dd>
           <dt>The cube is not in the list of ports</dt>
           <dd>The cable is the most likely cause. Try one you know carries data,
             and a different USB socket. If the cube is still missing, hold
@@ -486,8 +491,23 @@
             part-way has not touched your settings or history.</dd>
           <dt>It installed, but the display stays dark</dt>
           <dd>Tap <b>RESET</b> once. If it is still dark, open <b>Logs &amp;
-            Console</b> in the installer window. The first lines say what the
-            firmware found when it started.</dd>
+            Console</b> in the installer window and press <b>Reset Device</b>.
+            The first lines say what the firmware found when it started. A line
+            beginning <b>[board] WARNING</b> means the touch controller or the
+            motion sensor did not answer: another ESP32-S3 board installs without
+            complaint, then stays dark or ignores touch, because Pomocube is
+            written for this one board only.</dd>
+          <dt>Reporting a problem</dt>
+          <dd>If the install fails or the cube never lights, open <b>Logs &amp;
+            Console</b>, press <b>Reset Device</b>, wait ten seconds and press
+            <b>Download Logs</b>. Attach the file to a
+            <a href="https://github.com/jameswatts1990/pomocube/issues/new?template=bug-report.yml">bug
+            report</a> with the step you reached and any message the installer
+            showed. The console shows everything the cube prints, including the
+            name of its setup network, your Wi-Fi network's name and its MAC
+            address, so delete those lines first if you would rather not post
+            them. Once the cube is running, its <b>Device</b> page has a fuller
+            diagnostic report that leaves them out.</dd>
           <dt>The cube's setup network does not appear</dt>
           <dd>The cube uses 2.4 GHz Wi-Fi, for its setup network and for the
             network it joins later. A phone or laptop set to 5 GHz only will not

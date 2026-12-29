@@ -2,6 +2,7 @@
 #include "BoardHardware.h"
 #include "ConfigStore.h"
 #include "Connectivity.h"
+#include "DiagnosticLog.h"
 #include "HistoryStore.h"
 #include "FirmwareInfo.h"
 
@@ -12,28 +13,34 @@ Connectivity connectivity;
 AppController app;
 
 void setup() {
-  Serial.begin(115200);
+  // The UART and the kept log together (DiagnosticLog.h): every line from
+  // here on can be read back from the Device page after a crash.
+  Log.begin(115200);
   delay(100);
-  Serial.printf("\n[boot] Pomocube v%s (config schema %lu)\n",
+  Log.printf("\n[boot] Pomocube v%s (config schema %lu)\n",
                 POMO_FIRMWARE_VERSION,
                 static_cast<unsigned long>(POMO_CONFIG_SCHEMA_VERSION));
+  Log.recordBoot();
 
   if (!configStore.begin()) {
-    Serial.println("[boot] Preferences unavailable; using RAM defaults");
+    Log.println("[boot] Preferences unavailable; using RAM defaults");
     configStore.factoryDefaults();
   }
 
   if (!boardHardware.begin()) {
-    Serial.println("[boot] display initialisation failed");
+    Log.println("[boot] display initialisation failed");
+    Log.println("[board] Pomocube runs only on the Waveshare "
+                "ESP32-S3-Touch-LCD-1.28 (with touch)");
     while (true) delay(1000);
   }
 
   if (!historyStore.begin()) {
-    Serial.println("[boot] history storage unavailable");
+    Log.println("[boot] history storage unavailable");
   } else {
     // A session left open by a flat battery, a crash or Restart is closed now,
     // before anything can start another one.
     historyStore.recoverCheckpoint();
+    Log.keepCrashLog();
   }
 
   connectivity.begin(configStore, historyStore, boardHardware);
@@ -50,6 +57,8 @@ void loop() {
   app.loop(millis());
   boardHardware.updateBrightness(now);
   boardHardware.updateBattery(now);
+  boardHardware.repeatBoardWarning(now);
+  Log.tick(now);
   // Idle time is time both cores spend waiting for an interrupt, which is
   // most of what modem sleep leaves the cube drawing. See loopDelayMs().
   delay(loopDelayMs(boardHardware.busy()));

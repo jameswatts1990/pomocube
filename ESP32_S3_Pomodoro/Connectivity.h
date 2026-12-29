@@ -462,6 +462,8 @@ class Connectivity {
   void handleSetupComplete();
   void handleDashboard();
   void handleStatus();
+  void handleDiagnostics();
+  void handleClearDiagnostics();
   void handleConfig();
   void handleSaveConfig();
   // The four activity sides and the break base, on a page of their own. They

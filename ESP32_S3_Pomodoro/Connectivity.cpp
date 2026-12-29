@@ -1,4 +1,5 @@
 #include "Connectivity.h"
+#include "DiagnosticLog.h"
 #include "FirmwareInfo.h"
 #include "FocusGuide.h"
 #include "Theme.h"
@@ -8,6 +9,7 @@
 #include <Preferences.h>
 #include <mbedtls/sha256.h>
 #include <atomic>
+#include <esp_app_desc.h>
 #include <esp_mac.h>
 #include <esp_sntp.h>
 #include <esp_system.h>
@@ -62,6 +64,10 @@ constexpr char CUSTOM_TIMEZONE_VALUE[] = "__POMO_TZ_CUSTOM__";
 // is where the workflow attaches each tagged build.
 constexpr char POMO_INSTALLER_URL[] = "https://jameswatts1990.github.io/pomocube/";
 constexpr char POMO_RELEASES_URL[] = "https://github.com/jameswatts1990/pomocube/releases";
+// The bug report form, which asks for the diagnostic report (Device page). The
+// browser follows it, not the cube.
+constexpr char POMO_ISSUES_URL[] =
+    "https://github.com/jameswatts1990/pomocube/issues/new?template=bug-report.yml";
 
 // The time zone table lives in CoreLogic.h (TIMEZONE_CHOICES), where the host
 // tests hold it to the daylight-saving rules its labels claim.
@@ -139,8 +145,13 @@ void Connectivity::begin(ConfigStore& config, HistoryStore& history,
   char macBuffer[MAC_TEXT_SIZE] = "unavailable";
   if (macRead) macText(mac, macBuffer, sizeof(macBuffer));
   macText_ = macBuffer;
-  Serial.printf("[network] this cube is %s / %s.local (MAC %s)\n",
-                setupSsid_.c_str(), hostname_.c_str(), macText_.c_str());
+  // The setup network's suffix and the MAC identify one cube, and the report
+  // the log feeds may be posted publicly: both go to the console only.
+  Log.print("[network] this cube is ");
+  Log.hide(setupSsid_.c_str(), "<setup network>");
+  Log.printf(" / %s.local (MAC ", hostname_.c_str());
+  Log.hide(macText_.c_str(), "<hidden>");
+  Log.println(")");
 
   // The zone goes in before anything reads the clock. It used to be installed
   // only by NTP or by a browser offering the time, so a cube restarted offline
@@ -240,7 +251,7 @@ bool Connectivity::startSetupAccessPoint() {
 
   auto step = [](const char* call, esp_err_t err) -> bool {
     if (err != ESP_OK) {
-      Serial.printf("[network] %-30s -> %s (%d)\n", call,
+      Log.printf("[network] %-30s -> %s (%d)\n", call,
                     esp_err_to_name(err), static_cast<int>(err));
     }
     return err == ESP_OK;
@@ -257,7 +268,7 @@ bool Connectivity::startSetupAccessPoint() {
   const wifi_mode_t targetMode =
       (currentMode & WIFI_MODE_STA) ? WIFI_AP_STA : WIFI_AP;
   if (currentMode != targetMode && !WiFi.mode(targetMode)) {
-    Serial.println("[network] setup AP failed: could not enter AP mode");
+    Log.println("[network] setup AP failed: could not enter AP mode");
     apReady_ = false;
     return false;
   }
@@ -328,17 +339,17 @@ bool Connectivity::startSetupAccessPoint() {
   memset(&actual, 0, sizeof(actual));
   if (esp_wifi_get_config(WIFI_IF_AP, &actual) == ESP_OK) {
     if (actual.ap.ssid_hidden != 0) {
-      Serial.println("[network] WARNING: driver reports the AP as hidden");
+      Log.println("[network] WARNING: driver reports the AP as hidden");
     }
     if (actual.ap.ssid_len != ssidLength ||
         memcmp(actual.ap.ssid, setupSsid_.c_str(), ssidLength) != 0) {
-      Serial.printf("[network] WARNING: driver SSID readback differs "
+      Log.printf("[network] WARNING: driver SSID readback differs "
                     "(len %u vs %u)\n",
                     static_cast<unsigned>(actual.ap.ssid_len),
                     static_cast<unsigned>(ssidLength));
     }
     if (actual.ap.channel != SETUP_AP_CHANNEL) {
-      Serial.printf("[network] note: driver moved the AP to channel %u "
+      Log.printf("[network] note: driver moved the AP to channel %u "
                     "(expected in AP+STA mode)\n",
                     static_cast<unsigned>(actual.ap.channel));
     }
@@ -346,7 +357,7 @@ bool Connectivity::startSetupAccessPoint() {
 
   uint8_t protocols = 0;
   if (esp_wifi_get_protocol(WIFI_IF_AP, &protocols) == ESP_OK) {
-    Serial.printf("[network] radio protocol 0x%02X bandwidth HT20 tx %d.%02d "
+    Log.printf("[network] radio protocol 0x%02X bandwidth HT20 tx %d.%02d "
                   "dBm\n",
                   protocols, MAX_TX_POWER_QUARTER_DBM / 4,
                   (MAX_TX_POWER_QUARTER_DBM % 4) * 25);
@@ -356,11 +367,12 @@ bool Connectivity::startSetupAccessPoint() {
     // The portal follows the AP being up, not the readback matching.
     dns_.stop();
     dns_.start(53, "*", WiFi.softAPIP());
-    Serial.printf("[network] visible setup AP %s at %s (clients %u)\n",
-                  setupSsid_.c_str(), WiFi.softAPIP().toString().c_str(),
-                  SETUP_AP_CLIENTS);
+    Log.print("[network] visible setup AP ");
+    Log.hide(setupSsid_.c_str(), "<setup network>");
+    Log.printf(" at %s (clients %u)\n", WiFi.softAPIP().toString().c_str(),
+               SETUP_AP_CLIENTS);
   } else {
-    Serial.printf("[network] setup AP failed (ip=%d cfg=%d started=%d); "
+    Log.printf("[network] setup AP failed (ip=%d cfg=%d started=%d); "
                   "retrying\n",
                   configured, configWritten, WiFi.AP.started() ? 1 : 0);
   }
@@ -403,7 +415,7 @@ void Connectivity::applyRadioPowerPolicy() {
   WiFi.setSleep(wanted);
   radioPowerSave_ = wanted;
   radioPowerSaveApplied_ = true;
-  Serial.printf("[network] radio power save -> %s\n",
+  Log.printf("[network] radio power save -> %s\n",
                 mayDoze ? "modem sleep" : "continuous");
 }
 
@@ -436,13 +448,15 @@ void Connectivity::connectStationTo(const char* ssid, const char* password) {
   const esp_err_t powerResult =
       esp_wifi_set_max_tx_power(MAX_TX_POWER_QUARTER_DBM);
   if (powerResult != ESP_OK) {
-    Serial.printf("[network] esp_wifi_set_max_tx_power -> %s (%d)\n",
+    Log.printf("[network] esp_wifi_set_max_tx_power -> %s (%d)\n",
                   esp_err_to_name(powerResult), static_cast<int>(powerResult));
   }
   lastWifiAttempt_ = millis();
   ntpStarted_ = false;
   joinNoted_ = false;
-  Serial.printf("[network] connecting to %s\n", ssid);
+  Log.print("[network] connecting to ");
+  Log.hide(ssid, "<network>");
+  Log.println();
 }
 
 void Connectivity::beginWifiScan() {
@@ -457,7 +471,7 @@ void Connectivity::beginWifiScan() {
     const wifi_mode_t scanMode =
         static_cast<wifi_mode_t>(currentMode | WIFI_MODE_STA);
     if (!WiFi.mode(scanMode)) {
-      Serial.println("[network] Wi-Fi scan could not enable station mode");
+      Log.println("[network] Wi-Fi scan could not enable station mode");
       return;
     }
     applyRadioPowerPolicy();
@@ -466,7 +480,7 @@ void Connectivity::beginWifiScan() {
 
   WiFi.scanDelete();
   const int result = WiFi.scanNetworks(true, true, false, 120);
-  Serial.printf("[network] nearby Wi-Fi scan %s\n",
+  Log.printf("[network] nearby Wi-Fi scan %s\n",
                 result == WIFI_SCAN_RUNNING ? "started" : "failed to start");
 }
 
@@ -552,7 +566,7 @@ void Connectivity::loop(uint32_t now) {
   if (wifiConnected() && !ntpStarted_) syncTimeNow();
   if (ntpAnswered.exchange(false)) {
     if (clockSource_ != ClockSource::Network) {
-      Serial.println("[time] clock set by a time server");
+      Log.println("[time] clock set by a time server");
     }
     clockSource_ = ClockSource::Network;
   }
@@ -575,12 +589,12 @@ void Connectivity::stopSetupAccessPoint() {
   // the entire Wi-Fi stack rather than one interface.
   WiFi.AP.end();
   apReady_ = false;
-  Serial.println("[network] setup AP stopped");
+  Log.println("[network] setup AP stopped");
 }
 
 void Connectivity::scheduleStationTransition(uint32_t delayMs) {
   stationTransitionAt_ = millis() + delayMs;
-  Serial.printf("[network] station transition scheduled in %lu ms\n",
+  Log.printf("[network] station transition scheduled in %lu ms\n",
                 static_cast<unsigned long>(delayMs));
 }
 
@@ -622,7 +636,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
       WiFi.mode(WIFI_OFF);
       radioOff_ = true;
       ntpStarted_ = false;
-      Serial.println("[network] offline mode: radio off");
+      Log.println("[network] offline mode: radio off");
     }
     return;
   }
@@ -634,11 +648,11 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     if (provisioning) {
       // Nowhere to connect: the setup network comes back instead.
       startSetupAccessPoint();
-      Serial.println("[network] offline mode off: setup network back");
+      Log.println("[network] offline mode off: setup network back");
     } else {
       WiFi.mode(WIFI_STA);
       beginStationAttempt(now);
-      Serial.println("[network] offline mode off: reconnecting");
+      Log.println("[network] offline mode off: reconnecting");
     }
     return;
   }
@@ -653,7 +667,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
       const uint32_t probes = probeRequests_;
       if (probes != reportedProbeRequests_) {
         reportedProbeRequests_ = probes;
-        Serial.printf("[network] setup AP probe requests seen: %lu\n",
+        Log.printf("[network] setup AP probe requests seen: %lu\n",
                       static_cast<unsigned long>(probes));
       }
     }
@@ -675,7 +689,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     noteJoined();
     noKnownNetwork_ = false;
     lastDisconnectReason_ = 0;
-    if (recoveryStarted_) Serial.println("[network] home network back");
+    if (recoveryStarted_) Log.println("[network] home network back");
     recoveryStarted_ = false;
     backoff_ = false;
     backoffRadioIdle_ = false;
@@ -699,7 +713,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
         radioPowerSaveApplied_ = false;
         WiFi.mode(WIFI_STA);
         beginStationAttempt(now);
-        Serial.println(settledRetry ? "[network] set down after moving: retrying now"
+        Log.println(settledRetry ? "[network] set down after moving: retrying now"
                                     : "[network] back-off retry");
       }
     } else if (!recoveryAttemptRunning(now - backoffAttemptAt_, joinCount_)) {
@@ -717,7 +731,7 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     backoffAttemptAt_ = now;
     stopSetupAccessPoint();
     enterBackoffIdle();
-    Serial.println("[network] recovery window over: radio off, retrying every 15 min");
+    Log.println("[network] recovery window over: radio off, retrying every 15 min");
     return;
   }
 
@@ -818,9 +832,9 @@ void Connectivity::noteJoined() {
   if (slot == 0 || slot == c.s19.lastJoinedNetwork) return;
   c.s19.lastJoinedNetwork = slot;
   if (!config_->save()) {
-    Serial.println("[network] could not store the network last joined");
+    Log.println("[network] could not store the network last joined");
   }
-  Serial.printf("[network] joined network %u\n", static_cast<unsigned>(slot));
+  Log.printf("[network] joined network %u\n", static_cast<unsigned>(slot));
 }
 
 void Connectivity::noteMotion(bool moving, bool travelling, uint32_t now) {
@@ -853,7 +867,7 @@ void Connectivity::retryNetworkNow() {
   // startSetupAccessPoint() preserves the station bit, giving AP+STA here.
   if (!accessPointLive()) startSetupAccessPoint();
   beginStationAttempt(loopNow_);
-  Serial.println("[network] recovery window restarted from the menu");
+  Log.println("[network] recovery window restarted from the menu");
 }
 
 void Connectivity::updateMdns() {
@@ -862,9 +876,9 @@ void Connectivity::updateMdns() {
     if (mdnsStarted_) {
       MDNS.addService("http", "tcp", 80);
       MDNS.addServiceTxt("http", "tcp", "version", POMO_FIRMWARE_VERSION);
-      Serial.printf("[network] dashboard http://%s.local/\n", hostname_.c_str());
+      Log.printf("[network] dashboard http://%s.local/\n", hostname_.c_str());
     } else {
-      Serial.println("[network] mDNS start failed; dashboard remains available by IP");
+      Log.println("[network] mDNS start failed; dashboard remains available by IP");
     }
   } else if (!wifiConnected() && mdnsStarted_) {
     MDNS.end();
@@ -887,7 +901,7 @@ bool Connectivity::syncTimeNow() {
   if (!wifiConnected()) return false;
   configTzTime(config_->data().timezone, "pool.ntp.org", "time.cloudflare.com");
   ntpStarted_ = true;
-  Serial.println("[time] NTP synchronisation requested");
+  Log.println("[time] NTP synchronisation requested");
   return true;
 }
 
@@ -1054,7 +1068,7 @@ void Connectivity::saveSessions() {
   if (!prefs.begin(SESSION_NAMESPACE, false)) return;
   if (prefs.putBytes(SESSION_KEY, &sessions_, sizeof(sessions_)) !=
       sizeof(sessions_)) {
-    Serial.println("[security] browser sessions not saved");
+    Log.println("[security] browser sessions not saved");
   }
   prefs.end();
 }
@@ -1213,7 +1227,7 @@ void Connectivity::handleLogin() {
       !pinEquals(provided.c_str(), config_->data().devicePin)) {
     if (pinFailures_ < UINT16_MAX) ++pinFailures_;
     pinLastFailureAt_ = loopNow_;
-    Serial.printf("[security] wrong PIN (%u in a row)\n",
+    Log.printf("[security] wrong PIN (%u in a row)\n",
                   static_cast<unsigned>(pinFailures_));
     requireLogin(true, pinBackoffMs(pinFailures_));
     return;
@@ -1415,6 +1429,12 @@ static const char STYLESHEET[] =
          // and a browser will not break one, so on a phone they ran off the
          // card. Allowed to break anywhere, as the prompt block already is.
          "code{overflow-wrap:anywhere}"
+         // The diagnostic report, shown when it is copied (Device page). Fixed
+         // width and unwrapped so its columns stay columns.
+         ".diag-text{display:block;width:100%;min-height:240px;margin-top:var(--space-3);"
+         "padding:var(--space-3);border:1px solid var(--field-line);border-radius:14px;"
+         "background:var(--field-bg);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;"
+         "font-size:var(--text-xs);line-height:1.4;white-space:pre;overflow:auto;resize:vertical}"
          // The small tracked labels - eyebrows, table heads, pills, the split
          // labels and the tab names - sit on the type scale's floor rather
          // than at 10-11 px, where uppercase loses the word shapes it is read
@@ -3534,7 +3554,7 @@ void Connectivity::handleWifiScan() {
   const String options = wifiScanOptions();
   server_.sendHeader("Cache-Control", "no-store");
   server_.send(200, "text/html", options);
-  Serial.printf("[network] Wi-Fi scan returned %d result(s)\n", result);
+  Log.printf("[network] Wi-Fi scan returned %d result(s)\n", result);
   WiFi.scanDelete();
 }
 
@@ -3574,8 +3594,9 @@ void Connectivity::beginWifiTrial() {
   trialStartedAt_ = loopNow_;
   trialDisconnected_ = false;
   trialDisconnectReason_ = 0;
-  Serial.printf("[network] trialling credentials for %s\n",
-                config_->data().wifiSsid);
+  Log.print("[network] trialling credentials for ");
+  Log.hide(config_->data().wifiSsid, "<network>");
+  Log.println();
   connectStation();
 }
 
@@ -3588,8 +3609,10 @@ void Connectivity::beginChangeTrial(const NetworkCandidate& candidate) {
   trialStartedAt_ = loopNow_;
   trialDisconnected_ = false;
   trialDisconnectReason_ = 0;
-  Serial.printf("[network] trying %s as network %u before saving it\n",
-                candidate.ssid, static_cast<unsigned>(candidate.slot));
+  Log.print("[network] trying ");
+  Log.hide(candidate.ssid, "<network>");
+  Log.printf(" as network %u before saving it\n",
+             static_cast<unsigned>(candidate.slot));
   WiFi.disconnect();
   const wifi_mode_t currentMode = WiFi.getMode();
   const wifi_mode_t requiredMode =
@@ -3622,11 +3645,12 @@ void Connectivity::finishWifiTrial(WifiTrial result) {
         // Joined, but not stored: it works until the next restart. Said on
         // the Device page rather than hidden behind "saved".
         lastChangeResult_ = WifiTrial::Failed;
-        Serial.println("[network] new network joined but could not be stored");
+        Log.println("[network] new network joined but could not be stored");
       }
     }
-    Serial.printf("[network] change trial of %s -> %d\n", tried.ssid,
-                  static_cast<int>(result));
+    Log.print("[network] change trial of ");
+    Log.hide(tried.ssid, "<network>");
+    Log.printf(" -> %d\n", static_cast<int>(result));
     // The trial owned the radio; the lifecycle takes it back from here.
     trial_ = WifiTrial::Idle;
     if (queuedCount_ > 0) {
@@ -3665,7 +3689,7 @@ void Connectivity::finishWifiTrial(WifiTrial result) {
   // "onboarding finished without a browser callback" path in
   // updateNetworkLifecycle() still recognises that no attempt has been made.
   lastWifiAttempt_ = 0;
-  Serial.printf("[network] credential trial -> %d\n", static_cast<int>(result));
+  Log.printf("[network] credential trial -> %d\n", static_cast<int>(result));
 }
 
 void Connectivity::updateWifiTrial(uint32_t now) {
@@ -4452,9 +4476,223 @@ void Connectivity::handleStatus() {
           "<form method='post' action='/restart' "
           "onsubmit=\"return confirm('Restart the cube now?')\">"
           "<button>Restart cube</button></form></div></details>";
+
+  // ------------------------------------------------------ Diagnostic report
+  // For when something is wrong and the owner is asked what the cube says.
+  // The report is fetched and copied by the script below rather than written
+  // into this page, which is already the largest the cube sends.
+  body += "<h2>Reporting a problem</h2>";
+  {
+    String state = "Last start: ";
+    state += resetCauseText(Log.resetCause());
+    foldStart(body, "diagnostics", "Diagnostic report", state,
+              server_.arg("diag").length() > 0);
+  }
+  if (server_.arg("diag") == "cleared") {
+    body += "<p class='cal-live ready' role='status'>Crash records cleared. The "
+            "next report starts from here.</p>";
+  }
+  body += "<p class='muted'>If the cube misbehaves, this report tells the developer "
+          "what it found: the firmware, a check of the board, memory, Wi-Fi, recent "
+          "restarts and crashes, and the last few kilobytes of its log. It leaves "
+          "out network names, addresses, the MAC address, the PIN, passwords and "
+          "activity names, so it is safe to paste into a public issue.</p>"
+          "<button type='button' id='diag-copy'>Copy report</button>"
+          "<p id='diag-status' class='muted' role='status'></p>"
+          "<textarea id='diag-text' class='diag-text' readonly hidden "
+          "aria-label='Diagnostic report' spellcheck='false'></textarea>"
+          "<p class='muted'>Then paste it into a <a href='";
+  body += POMO_ISSUES_URL;
+  body += "' target='_blank' rel='noopener'>bug report</a>, or <a "
+          "href='/diagnostics.txt' download='pomocube-diagnostics.txt'>download "
+          "it as a file</a>.</p>"
+          "<form method='post' action='/diagnostics/clear'><p class='muted'>Once a "
+          "problem is fixed, clear the restart history, the crash dump and the "
+          "kept log so the next report starts clean.</p>"
+          "<button class='secondary'>Clear crash records</button></form>"
+          "</div></details>";
+  // execCommand first: the cube is served over plain http, where the
+  // Clipboard API is withheld, and the selection it leaves is the fallback
+  // the status line then asks the owner to copy by hand.
+  body += "<script>(function(){var b=document.getElementById('diag-copy'),"
+          "t=document.getElementById('diag-text'),s=document.getElementById('diag-status');"
+          "if(!b)return;var by='Selected below. Press Ctrl+C, or Command-C on a Mac, to copy it.',"
+          "done='Copied. Paste it into the bug report.';"
+          "b.addEventListener('click',function(){s.textContent='Reading the report\u2026';"
+          "fetch('/diagnostics.txt',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;"
+          "return r.text();}).then(function(x){t.value=x;t.hidden=false;t.focus();t.select();"
+          "var ok=false;try{ok=document.execCommand('copy');}catch(e){}"
+          "if(ok){s.textContent=done;}else if(navigator.clipboard&&window.isSecureContext){"
+          "navigator.clipboard.writeText(x).then(function(){s.textContent=done;},"
+          "function(){s.textContent=by;});}else{s.textContent=by;}})"
+          ".catch(function(){s.textContent='The cube did not send the report. Reload "
+          "the page and try again.';});});})();</script>";
   body += foldFromHashScript();
   body += "</main>";
   sendPage(200, "Status", body);
+}
+
+namespace {
+// A plain-text response written through Print in pieces of a few hundred
+// bytes, so the report is never held whole: it runs to several kilobytes and
+// is asked for on exactly the cubes whose heap may be the problem.
+class ChunkedText : public Print {
+ public:
+  explicit ChunkedText(WebServer& server) : server_(server) {}
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  size_t write(const uint8_t* data, size_t size) override {
+    for (size_t i = 0; i < size; ++i) {
+      buffer_[used_++] = static_cast<char>(data[i]);
+      if (used_ == sizeof(buffer_)) flush();
+    }
+    return size;
+  }
+  using Print::write;
+  void flush() override {
+    if (used_) server_.sendContent(buffer_, used_);
+    used_ = 0;
+  }
+
+ private:
+  WebServer& server_;
+  char buffer_[384];
+  size_t used_ = 0;
+};
+
+const char* yesNo(bool value) { return value ? "yes" : "no"; }
+}  // namespace
+
+// The diagnostic report: what a developer needs to diagnose a fault, as plain
+// text an owner can paste into an issue. It names no network, address, MAC,
+// PIN, password or activity - the kept log has those hidden at the source
+// (DiagnosticLog::hide()) - because the place it is pasted is public.
+void Connectivity::handleDiagnostics() {
+  if (!authenticated()) return requireLogin();
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server_.send(200, "text/plain; charset=utf-8", "");
+  ChunkedText out(server_);
+
+  out.println("Pomocube diagnostic report");
+  out.println("Leaves out network names, addresses, the MAC address, the PIN, "
+              "passwords and activity names.");
+  if (timeValid()) {
+    out.print("Written: ");
+    out.print(dateText());
+    out.print(" ");
+    out.println(timeText());
+  } else {
+    out.println("Written: clock not set");
+  }
+
+  char build[16] = "";
+  esp_app_get_elf_sha256(build, sizeof(build));
+  out.println("\n== Firmware ==");
+  out.printf("Pomocube v%s, settings schema %lu, build %s\n", POMO_FIRMWARE_VERSION,
+             static_cast<unsigned long>(POMO_CONFIG_SCHEMA_VERSION), build);
+  out.printf("Arduino core %s, ESP-IDF %s\n", ESP_ARDUINO_VERSION_STR,
+             esp_get_idf_version());
+
+  out.println("\n== Board ==");
+  out.printf("Chip: %s revision %u, %u MHz now\n", ESP.getChipModel(),
+             static_cast<unsigned>(ESP.getChipRevision()),
+             static_cast<unsigned>(getCpuFrequencyMhz()));
+  out.printf("Flash: %lu MB, PSRAM: %lu KB\n",
+             static_cast<unsigned long>(ESP.getFlashChipSize() / (1024UL * 1024UL)),
+             static_cast<unsigned long>(ESP.getPsramSize() / 1024UL));
+  out.print("Board check: ");
+  out.println(boardVerdictText(hardware_->boardCheck()));
+  const uint8_t* chip = hardware_->touchChipInfo();
+  if (chip[0] || chip[1] || chip[2]) {
+    out.printf("Touch controller: answered, chip 0x%02X project 0x%02X firmware 0x%02X; "
+               "working now: %s\n", chip[0], chip[1], chip[2],
+               yesNo(hardware_->touchAvailable()));
+  } else {
+    out.println("Touch controller: has not answered since this start");
+  }
+  if (hardware_->imuAvailable()) {
+    out.printf("Motion sensor: answered at 0x%02X\n", hardware_->imuAddress());
+  } else {
+    out.println("Motion sensor: not found");
+  }
+  out.print("Display buffer: ");
+  out.println(yesNo(hardware_->buffered()));
+
+  out.println("\n== Memory ==");
+  out.printf("Free now: %lu KB, largest block %lu KB\n",
+             static_cast<unsigned long>(ESP.getFreeHeap() / 1024UL),
+             static_cast<unsigned long>(ESP.getMaxAllocHeap() / 1024UL));
+  out.printf("Lowest since this start: %lu KB free, %lu KB largest block\n",
+             static_cast<unsigned long>(Log.lowestFreeHeap() / 1024UL),
+             static_cast<unsigned long>(Log.lowestLargestBlock() / 1024UL));
+
+  out.println("\n== Storage ==");
+  const HistoryStore::StorageUsage storage = history_->usage();
+  if (!storage.valid) {
+    out.println("History partition: cannot be read");
+  } else {
+    out.printf("History: %u%% used, %lu KB of records in %lu KB; trimmed: %s; "
+               "not saved since start: %lu\n",
+               static_cast<unsigned>(storage.percent),
+               static_cast<unsigned long>(storage.historyBytes / 1024UL),
+               static_cast<unsigned long>(storage.totalBytes / 1024UL),
+               yesNo(storage.trimmed),
+               static_cast<unsigned long>(storage.droppedRecords));
+  }
+
+  out.println("\n== State ==");
+  out.print("Device: ");
+  out.println(deviceState_);
+  out.print("Setup complete: ");
+  out.println(yesNo(config_->isSetupComplete()));
+  out.print("Clock set: ");
+  out.println(yesNo(timeValid()));
+
+  out.println("\n== Wi-Fi ==");
+  uint8_t savedNetworks = 0;
+  for (uint8_t slot = 1; slot <= NETWORK_SLOTS; ++slot) {
+    if (networkSsid(config_->data(), slot)[0] != '\0') ++savedNetworks;
+  }
+  if (radioOff_) {
+    out.println("Radio: off (offline mode)");
+  } else if (wifiConnected()) {
+    out.printf("Joined: yes, signal %d dBm, channel %u\n",
+               static_cast<int>(WiFi.RSSI()), static_cast<unsigned>(WiFi.channel()));
+  } else {
+    const char* why = disconnectCauseText(disconnectCause());
+    out.print("Joined: no. ");
+    out.println(why[0] ? why : "No attempt has finished yet.");
+    out.print("Retrying every 15 minutes: ");
+    out.println(yesNo(backoff_));
+  }
+  out.printf("Saved networks: %u\n", static_cast<unsigned>(savedNetworks));
+  out.print("Local address (mDNS): ");
+  out.println(mdnsActive() ? "working" : "unavailable");
+  out.print("Setup network broadcasting: ");
+  out.println(yesNo(accessPointLive()));
+
+  out.println("\n== Power ==");
+  const BatteryReading& cell = hardware_->battery();
+  if (cell.valid) {
+    out.printf("Battery: %u%%, %u mV, charging (inferred from the voltage): %s\n",
+               static_cast<unsigned>(cell.percent),
+               static_cast<unsigned>(cell.millivolts), yesNo(cell.charging));
+  } else {
+    out.println("Battery: no reading yet");
+  }
+
+  Log.writeReport(out);
+  out.flush();
+  server_.sendContent("");
+}
+
+// Clears the start history, the kept crash log and the core dump, so the next
+// report shows only what happens from here - for after a fault has been fixed.
+void Connectivity::handleClearDiagnostics() {
+  if (!authenticated()) return requireLogin();
+  Log.clearRecords();
+  server_.sendHeader("Location", "/status?diag=cleared#diagnostics");
+  server_.send(303);
 }
 
 // The Sides page's live target arithmetic. Progressive: the page is right in
@@ -8892,6 +9130,30 @@ void Connectivity::handleHelp() {
           "and the side the cube is on. A timer started this way runs at once, with "
           "no three-second wait, and lifting the cube pauses it as usual.";
   faqEnd();
+  tail += "</section>";
+
+  // ------------------------------------------------------------ problems
+  // The diagnostic report and the board check (Device page, boot screen): how
+  // an owner gets what the cube knows to the person who can fix it.
+  tail += "<section class='faq-group'><h3>Problems</h3>";
+  faq("report", "Something is wrong. How do I report it?");
+  tail += "Open <a href='/status#diagnostics'>Device</a>, open <b>Diagnostic "
+          "report</b> and press <b>Copy report</b>, then paste it into a "
+          "<a href='";
+  tail += POMO_ISSUES_URL;
+  tail += "' target='_blank' rel='noopener'>bug report</a> with what you were "
+          "doing. The report lists the firmware, a check of the board, memory, "
+          "Wi-Fi, recent restarts and crashes, and the end of the cube's log, "
+          "including the log from before the last crash. It leaves out network "
+          "names, addresses, the MAC address, the PIN, passwords and activity names.";
+  faqEnd();
+  faq("board", "The glass says \u201cUnknown board\u201d");
+  tail += "Neither the touch controller nor the motion sensor answered, so this is "
+          "probably not a Waveshare ESP32-S3-Touch-LCD-1.28, the only board Pomocube "
+          "runs on. A similar board without touch, or with a different screen, "
+          "will not work. If it is the right board, reconnect it and press RESET; "
+          "the installer's <b>Logs &amp; Console</b> shows what it found.";
+  faqEnd();
   tail += "</section></div>";
 
   // ------------------------------------------------------------ life support
@@ -10284,7 +10546,7 @@ void Connectivity::handleClock() {
   tv.tv_sec = static_cast<time_t>(offered);
   settimeofday(&tv, nullptr);
   installTimezone();
-  Serial.printf("[time] clock %s from a browser; NTP will correct it when reachable\n",
+  Log.printf("[time] clock %s from a browser; NTP will correct it when reachable\n",
                 clockSource_ == ClockSource::None ? "set" : "corrected");
   clockSource_ = ClockSource::Browser;
   server_.send(204);
@@ -10419,7 +10681,10 @@ void webhookTask(void*) {
     http.addHeader("Content-Type", "application/json");
     status = http.POST(reinterpret_cast<uint8_t*>(webhookJob.body),
                        strlen(webhookJob.body));
-    Serial.printf("[webhook] %s -> %d\n", webhookJob.body, status);
+    // The body names the activity and its times: console only.
+    Log.print("[webhook] ");
+    Log.hide(webhookJob.body, "<body>");
+    Log.printf(" -> %d\n", status);
     http.end();
   }
   webhookStatus.store(status);
@@ -10472,7 +10737,7 @@ void Connectivity::postWebhook(const LiveTimer& live) {
   webhookAwaiting_ = true;
   if (xTaskCreate(webhookTask, "webhook", 6144, nullptr, 1, nullptr) != pdPASS) {
     webhookBusy.store(false);
-    Serial.println("[webhook] could not start the request task");
+    Log.println("[webhook] could not start the request task");
   }
 }
 
@@ -10670,7 +10935,7 @@ void Connectivity::regenerateSecurity() {
   const bool provisioning =
       !config_->isSetupComplete() || config_->data().wifiSsid[0] == '\0';
   if (!provisioning) {
-    Serial.println("[network] security regenerated; setup AP not restarted "
+    Log.println("[network] security regenerated; setup AP not restarted "
                    "(device is provisioned)");
     return;
   }
@@ -10725,6 +10990,8 @@ void Connectivity::configureRoutes() {
   server_.on("/wifi", HTTP_POST, [this]() { handleSaveWifi(); });
   server_.on("/history", HTTP_GET, [this]() { handleHistory(); });
   server_.on("/help", HTTP_GET, [this]() { handleHelp(); });
+  server_.on("/diagnostics.txt", HTTP_GET, [this]() { handleDiagnostics(); });
+  server_.on("/diagnostics/clear", HTTP_POST, [this]() { handleClearDiagnostics(); });
   server_.on("/export.json", HTTP_GET, [this]() { handleJsonExport(); });
   server_.on("/export.csv", HTTP_GET, [this]() { handleCsvExport(); });
   server_.on("/export-work.csv", HTTP_GET, [this]() { handleWorkCsvExport(); });

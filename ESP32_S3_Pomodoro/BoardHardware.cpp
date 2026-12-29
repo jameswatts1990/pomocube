@@ -1,4 +1,5 @@
 #include "BoardHardware.h"
+#include "DiagnosticLog.h"
 
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
@@ -15,6 +16,7 @@ constexpr uint8_t QMI_RESET = 0x60;
 constexpr uint8_t QMI_ID = 0x05;
 constexpr uint32_t IMU_INTERVAL_MS = 40;
 constexpr uint32_t TOUCH_RETRY_MS = 2000;
+constexpr uint32_t BOARD_WARNING_MS = 15000;
 // How long a finger on the glass may go without a report before the driver
 // asks the controller directly whether it is still there. Short enough that a
 // long press recognised from stillness lands on time, long enough that a held
@@ -68,7 +70,7 @@ bool BoardHardware::begin() {
   // The init ends a little after its own SLPOUT and 120 ms wait. With the two
   // lines below it, this times how long the panel had been out of reset when
   // the glass was lit - the figure a tint on waking would be judged against.
-  Serial.printf("[panel] %lu init done (%s)\n",
+  Log.printf("[panel] %lu init done (%s)\n",
                 static_cast<unsigned long>(millis()),
                 esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0
                     ? "touch wake"
@@ -92,7 +94,7 @@ bool BoardHardware::begin() {
     canvas_ = nullptr;
     display_ = panel_;
   }
-  Serial.printf("[display] buffered=%s heap=%lu\n", canvas_ ? "yes" : "no",
+  Log.printf("[display] buffered=%s heap=%lu\n", canvas_ ? "yes" : "no",
                 static_cast<unsigned long>(ESP.getFreeHeap()));
   // The backlight stays dark from here too. It used to light a black glass
   // while Wi-Fi came up; the boot screen now rises out of the dark instead
@@ -115,10 +117,34 @@ bool BoardHardware::begin() {
   updateBattery(millis());
   cpuMhz_ = getCpuFrequencyMhz();
 
-  Serial.printf("[hardware] touch=%s imu=%s imuAddress=0x%02X\n",
+  Log.printf("[hardware] touch=%s imu=%s imuAddress=0x%02X\n",
                 touchAvailable_ ? "ok" : "missing",
                 imuAvailable_ ? "ok" : "missing", imuAddress_);
+  logBoardCheck();
   return true;
+}
+
+// The line an owner reads in the installer's Logs & Console when the glass
+// stays dark, so it says in words which board this firmware wants.
+void BoardHardware::logBoardCheck() {
+  const BoardVerdict verdict = boardCheck();
+  Log.printf("[board] %s %s\n",
+             verdict == BoardVerdict::Supported ? "ok:" : "WARNING: board",
+             boardVerdictText(verdict));
+  if (verdict == BoardVerdict::Unrecognised) {
+    Log.println("[board] Pomocube runs only on the Waveshare "
+                "ESP32-S3-Touch-LCD-1.28 (with touch)");
+  }
+}
+
+// Repeated on the console only, never into the kept log: the installer's
+// console is usually opened after the boot lines have gone past, and on a
+// board with no working glass this is the only thing that will say why.
+void BoardHardware::repeatBoardWarning(uint32_t now) {
+  if (boardCheck() == BoardVerdict::Supported) return;
+  if (!elapsedMs(now, boardWarnedAt_, BOARD_WARNING_MS)) return;
+  boardWarnedAt_ = now;
+  Serial.printf("[board] WARNING: board %s\n", boardVerdictText(boardCheck()));
 }
 
 bool BoardHardware::i2cRead(uint8_t address, uint8_t reg, uint8_t* output,
@@ -160,6 +186,8 @@ bool BoardHardware::beginTouch() {
     return false;
   }
 
+  touchEverFound_ = true;
+  memcpy(touchChip_, versionInfo, sizeof(touchChip_));
   touchInterruptPending_ = false;
   touchReadFailures_ = 0;
   // The controller has just been reset, so whatever finger the driver thought
@@ -168,7 +196,7 @@ bool BoardHardware::beginTouch() {
   secondContact_ = false;
   touchInputArmed_ = true;
   attachInterruptArg(PIN_TOUCH_INT, touchInterruptThunk, this, RISING);
-  Serial.printf("[touch] ready chip=0x%02X project=0x%02X fw=0x%02X\n",
+  Log.printf("[touch] ready chip=0x%02X project=0x%02X fw=0x%02X\n",
                 versionInfo[0], versionInfo[1], versionInfo[2]);
   return true;
 }
@@ -436,9 +464,9 @@ void BoardHardware::sampleTouch(uint32_t now) {
       lastTouchRetry_ = now;
       touchAvailable_ = beginTouch();
       if (touchAvailable_) {
-        Serial.println("[touch] controller recovered");
+        Log.println("[touch] controller recovered");
       } else {
-        Serial.println("[touch] controller retry failed");
+        Log.println("[touch] controller retry failed");
       }
     }
     return;
@@ -497,7 +525,7 @@ void BoardHardware::sampleTouch(uint32_t now) {
       touchAvailable_ = false;
       touchInputArmed_ = false;
       lastTouchRetry_ = now;
-      Serial.println("[touch] repeated read failure; resetting controller");
+      Log.println("[touch] repeated read failure; resetting controller");
     }
     return;
   }
@@ -719,7 +747,7 @@ void BoardHardware::flushDisplay() {
   // holds a face rather than the init's fill.
   if (!faceSent_) {
     faceSent_ = true;
-    Serial.printf("[panel] %lu first face sent\n",
+    Log.printf("[panel] %lu first face sent\n",
                   static_cast<unsigned long>(millis()));
   }
   // Timed from the flush rather than from the request, so the curve starts on
@@ -764,11 +792,11 @@ bool BoardHardware::updatePanel(uint32_t now) {
   switch (step.action) {
     case PanelAction::SleepIn:
       bus_->sendCommand(GC9A01_SLPIN);
-      Serial.printf("[panel] %lu SLPIN\n", static_cast<unsigned long>(now));
+      Log.printf("[panel] %lu SLPIN\n", static_cast<unsigned long>(now));
       break;
     case PanelAction::SleepOut:
       bus_->sendCommand(GC9A01_SLPOUT);
-      Serial.printf("[panel] %lu SLPOUT\n", static_cast<unsigned long>(now));
+      Log.printf("[panel] %lu SLPOUT\n", static_cast<unsigned long>(now));
       break;
     case PanelAction::ResendFrame:
       // The back buffer still holds the face, so it goes again as it stands.
@@ -780,7 +808,7 @@ bool BoardHardware::updatePanel(uint32_t now) {
       } else {
         repaintRequested_ = true;
       }
-      Serial.printf("[panel] %lu frame re-sent after wake (%s)\n",
+      Log.printf("[panel] %lu frame re-sent after wake (%s)\n",
                     static_cast<unsigned long>(now),
                     canvas_ ? "buffer" : "repaint");
       break;
@@ -793,7 +821,7 @@ bool BoardHardware::updatePanel(uint32_t now) {
   // pass's now, which was taken before the app drew, so the line never reads
   // earlier than the face it lights.
   if (step.backlightAllowed && !backlightAllowed_) {
-    Serial.printf("[panel] %lu backlight may rise\n",
+    Log.printf("[panel] %lu backlight may rise\n",
                   static_cast<unsigned long>(millis()));
   }
   backlightAllowed_ = step.backlightAllowed;
@@ -974,7 +1002,7 @@ void BoardHardware::updateBattery(uint32_t now) {
     // enough to distrust. Said once, because it means the reading on the glass
     // has been wrong, possibly for a while, and there is otherwise nothing in
     // the log that would ever say so.
-    Serial.printf(
+    Log.printf(
         "[battery] gauge stuck %lu ms; was %u mV, resampling at %u mV\n",
         static_cast<unsigned long>(sinceAccepted),
         batteryFilteredMillivolts(batteryScaled_), sample);
@@ -1004,7 +1032,7 @@ void BoardHardware::updateBattery(uint32_t now) {
   const uint16_t filtered = batteryFilteredMillivolts(batteryScaled_);
   const bool charging = batteryChargeStep(batteryCharge_, filtered, now);
   if (battery_.valid && battery_.charging && !charging) {
-    Serial.printf("[battery] charge ended at %u mV\n", filtered);
+    Log.printf("[battery] charge ended at %u mV\n", filtered);
   }
 
   const uint8_t measured = batteryPercentFor(filtered);
@@ -1041,7 +1069,7 @@ void BoardHardware::setCpuMhz(uint32_t mhz) {
   setCpuFrequencyMhz(mhz);
   const uint32_t actual = getCpuFrequencyMhz();
   if (actual != cpuMhz_) {
-    Serial.printf("[power] cpu %lu -> %lu MHz\n",
+    Log.printf("[power] cpu %lu -> %lu MHz\n",
                   static_cast<unsigned long>(cpuMhz_),
                   static_cast<unsigned long>(actual));
   }
@@ -1056,14 +1084,14 @@ bool BoardHardware::enterDeepSleep() {
   i2cWrite(CST816S_ADDRESS, 0xF9, 0x05);
   delay(15);
   if (digitalRead(PIN_TOUCH_INT) == LOW) {
-    Serial.println("[power] touch INT stuck low; refusing deep sleep");
+    Log.println("[power] touch INT stuck low; refusing deep sleep");
     return false;
   }
 
   const esp_err_t result = esp_sleep_enable_ext0_wakeup(
       static_cast<gpio_num_t>(PIN_TOUCH_INT), 0);
   if (result != ESP_OK) {
-    Serial.printf("[power] ext0 setup failed: %d\n", result);
+    Log.printf("[power] ext0 setup failed: %d\n", result);
     return false;
   }
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
