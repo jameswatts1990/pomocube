@@ -146,7 +146,7 @@ differs by what can honestly be pressed:
 | tap-paused, resting on a side that can be started | *Start Writing?* | **Start** · **End** |
 | set down on a side that can be started | *Writing in 3* | **Keep** · **Start** |
 | resting on a side switched off | That side is off | **Keep** · **End** |
-| back on its own side past the resume window | Away over five minutes | **New timer** |
+| back on its own side past the resume window | Away over 5 min | **New timer** |
 
 Inside the ring a pair of pills has 156 px, which is why the danger answer is
 **End** rather than **End timer**: the longer label fitted only by running into
@@ -155,6 +155,11 @@ pills at 152, 32 px tall. Under larger text (§8) the pills drop to 158 and
 28 px and each is as wide as its 12 pt label needs; **Resume** keeps its 9 pt
 label there, because beside **End** the row has 152 px and the pair would need
 166.
+
+The away line gives the resume window in figures - *Away over 5 min*, *Away
+over 45 sec*, whole minutes rounded down - and under larger text drops the
+*over*. Written out, *Away over seven minutes* needed 201 px at 9 pt where the
+row has 190, and every wording ran off the glass at 12 pt.
 
 `renderMoving()` keeps the paper ground and is now only the empty face — the
 cube with nothing to lose, waiting to be told what to track. A screen with a
@@ -240,6 +245,13 @@ own, so it is a clock and not a figure that lurches every poll. And if the cube
 stops answering, the tick stops with it and the face greys: a clock still
 counting on a dead connection is precisely the fiction the live element exists
 to prevent.
+
+The greying eases over 600 ms in opacity, so losing the cube reads as a
+connection going away and not as a repaint gone wrong; the desaturation lands
+as a step, because a transitioned filter is what stalls a phone. A poll that
+finds the cube on another side swaps the panel whole, and the new panel arrives
+over 200 ms. That fade is on the panel alone, never on `#dash-top`, which also
+holds the veil: fading an ancestor of a backdrop filter breaks the blur.
 
 The one thing the browser cannot match is the typeface. Nunito is a generated
 GFXfont on the device and there is no webfont to load (§18), so the panel sets
@@ -627,7 +639,11 @@ up its secondary row - *hold for menu*, *or tap to go again*, the day's figure
 above the clock - and a primary line too wide for the circle at 12 pt takes a
 shorter wording: *Turn to a side* for *Turn to another side*, *Pull for clock*
 for *Pull down for clock*, *Unknown network* for *No known network here*,
-*00:00:00 saved* for *will be saved*. One line does not grow at all: the setup
+*00:00:00 saved* for *will be saved*, *Away 5 min* for *Away over 5 min*, and
+in calibration *above the glass* for *the wall above the glass*
+(`sideDescriptionShort()`). Rows that meet at 12 pt move rather than overlap:
+the larger layout's rows are its own, given with `sized()`, never the standard
+rows with a taller face dropped in. One line does not grow at all: the setup
 network's name under the menu's **WiFi status**, which needs 228 px at 12 pt
 where the ring leaves 166, and which can be neither given up nor reworded
 because it is typed into a phone (`Text::MetaStandard`). Pills are
@@ -637,11 +653,23 @@ re-sized where the circle has room; a label whose pill still cannot hold the
 **Resume** beside **End** on the paused face and **Keep +Nm** beside **+5** on
 the completion face.
 
+The menu's value row is the other place the 9 pt face stays. Under larger text
+it wraps at 158 px into rows 24 px apart; a value that cannot go whole into
+those rows - an address such as *192.168.100.200*, a MAC address, the battery
+estimate - is set at 9 pt in the standard rows instead (`wrapsWhole()`), since
+an address cut to *192.168.10.1..* cannot be typed into a browser. Activity
+names are the one thing still fitted with *..*: they are the owner's own and
+the eyebrow and title rows have a width.
+
 In code a layout says how it differs between the sizes at the call site:
 `sized(standard, larger)` for a row, a rectangle or a wording, and
 `centredSecondary()` / `centredLarger()` for a row drawn in only one of them.
 `check_layout.py` reads both layouts out of the same lines and checks every
-screen in both sizes. The eyebrow's
+screen in both sizes. It reads one call at a time, so `tests/glass_render_test.py`
+also draws every screen through the real `AppController.cpp` on the host, in
+both sizes, and fails a frame with ink past the glass, two lines touching with
+no clear pixel between them, text touching a pill it does not label, a value
+cut with *..*, or a `[ui]` clipping warning from the firmware itself. The eyebrow's
 `letter-spacing:.14em` is applied per character, since GFXfont rendering has no
 tracking control.
 
@@ -672,6 +700,20 @@ rather than 8 for it, since the bottom of that curve lives below 1/255. It plays
 on every boot, because a set-up cube shows the same page on its way to the
 clock, and that page now stands for 2.4 s rather than 1.8 s so the mark is seen
 lit before it goes.
+
+**The ground dip.** The one cut the backlight had not yet softened was the
+harshest: a paper screen handing over to an ink one, or back, at full duty -
+the whole disc jumping between `#f3f1eb` and `#141916` while the flush scans
+the new frame down the panel. Now the duty drops to about 72% *lightness*
+(roughly 37% duty) just before that flush, and rises back to the owner's level
+over 180 ms along the same eased-and-cubed curve as the reveal
+(`groundDipDuty()`, `GROUND_DIP_*`). It is judged on the tone each frame
+fills, so two paper screens or two ink ones never dip, and the dark
+appearance - whose calm screens are ink - mostly does not either. It is skipped
+below level 64, which covers every dim preset: a third of a dim glass reads as
+failing, and a dim glass is not bright enough for the cut to be harsh. It
+never rises above the level it started from, draws nothing, and takes no
+palette slot.
 
 ### 11. Quiet notification
 
@@ -994,6 +1036,13 @@ value and hint stay as they were; the name row at 92 has 174 px, and **WiFi
 password** is its widest label. `check_layout.py` now also fails any menu row
 whose box overlaps a pill drawn on the same screen.
 
+**The deal.** When the long press opens the menu, the ring deals itself in,
+segment by segment, clockwise from twelve over 180 ms (`MENU_DEAL_MS`) - the
+direction the sleep timer is about to fill it if the hold carries on. Every
+wedge answers a touch from the first frame and the three rows are there from it
+too; only the paint of the segments arrives in order. Opening the menu any
+other way, or returning to it, draws it whole.
+
 **The sleep timer** is the same ring doing a different job. Every segment drops
 its icon and goes back to the track, then fills with ink clockwise from Sleep
 now's segment at twelve, a third of a segment at a time (36 steps over three
@@ -1101,6 +1150,16 @@ timer is not removed from the page, because a row that vanishes is a mis-tap
 with no way back; it stays struck through, with the word *excluded* in its
 badge for anyone who cannot see the strike (§4a), and Restore where Exclude
 was. Every amend button names its row in its accessible name (§17).
+
+The sentence arrives rather than appears - six pixels of drop over 180 ms -
+because the page it lands on has otherwise reloaded looking the same. After a
+history correction the card it describes is the redirect's `#session-`
+fragment as well as open, and on a success it carries the sentence's own green
+for a moment, mixed into the card's surface so it is a tint in both
+appearances. Reduced motion keeps a static outline instead. Buttons ease their
+hover lift over 120 ms and sink a pixel while pressed: the page answers the
+finger before the cube's reply, which is what the pressed pill does on the
+glass.
 
 ### 17. Reachable without a mouse and without sight
 
@@ -1387,7 +1446,38 @@ showing a face on purpose, not a character.
   fourteen thousand a four-a-second animation would have.
 - The name row is shared with the timer view at `y = 58` exactly, so the drag
   between them moves everything except the one word that says what is being
-  timed.
+  timed. The slide now makes that literal: over a timer the two views move
+  inside a clip at r 105, just inside the ring, and the ring and the name are
+  drawn once, still, on top. Over standby the clock and the idle face slide
+  whole, since they share no ground.
+
+### The slide
+
+A swipe used to arrive as a cut the moment it was recognised, so the gesture
+taught nothing about where the other view was - and the running faces do not
+advertise their swipes. Now the picture follows the finger once it is past the
+slop, at two pixels per pixel of travel, and the lift decides (`SLIDE_*`,
+`swipeCommitsAtLift()` in `CoreLogic.h`):
+
+- **Middle**: the other view comes in from the side the finger is moving
+  towards; drag back across the start and it comes from the other side.
+- **Top**: the glance's clock face drops in from above and pushes the timer
+  down ahead of it.
+- **Bottom**: *End this session?* rises from below and pushes the timer up.
+
+A slow drag commits only past a full fingertip of travel, where the two views
+share the glass exactly; short of that it settles back, so a peek is free. A
+flick keeps the half-fingertip rule it had. Release eases out over up to
+240 ms, cubic, so a let-go reads as the view being released rather than thrown.
+A flick or a double tap the loop could not follow still slides, from nothing.
+
+It costs no palette slot - it moves pixels, never mixes them - and nothing while
+idle. Each frame is two ordinary renders into the one back buffer, each shifted
+underneath by `SlideCanvas`, and one blit; the offset comes from the finger or
+the clock rather than a frame count, so a slower board shows a coarser slide,
+never a late one. The ring is skipped inside the moving layers and drawn once,
+because a partial ring is up to 721 lines. The landing frame is not also dipped
+(§10): the eye has already watched the new ground arrive.
 
 ## Where the tokens live
 

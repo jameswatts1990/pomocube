@@ -25,6 +25,7 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
   - `CoreLogic.h` — hardware-independent logic, shared with the host tests
   - `Theme.h` — the palette and geometry, shared with the web surfaces
   - `FocusGuide.h` — the fixed guides and figures on `/focus`, streamed from flash
+  - `SlideCanvas.h` — the back buffer, able to shift and clip a whole screen for the slide
   - `Font*.h` — generated GFXfont headers, never hand-edited
 - `web/flash/` — the browser installer and the printable box card
 - `web/focus-extension/` — the optional browser focus lock
@@ -122,6 +123,7 @@ Run before calling any change done:
 pwsh tests/run-tests.ps1              # host core-logic tests
 python tests/release_metadata_test.py # version/manifest agreement
 python scripts/check_layout.py        # every drawn string fits, in both text sizes
+python tests/glass_render_test.py     # every screen drawn: nothing clipped, cut or touching
 python scripts/check_theme.py         # light and dark are both complete
 python scripts/check_web_shell.py     # pages stream, the sheet stays cached
 python scripts/check_tokens.py        # spacing and type stay on the scale
@@ -129,7 +131,7 @@ python scripts/check_partitions.py    # app slots match the huge_app limit
 python scripts/verify_gfxfont.py ESP32_S3_Pomodoro/FontNunitoBold24pt.h ""
 ```
 
-`scripts/verify_all.ps1` (or `scripts/verify_all.sh`) runs all eight, checking
+`scripts/verify_all.ps1` (or `scripts/verify_all.sh`) runs all nine, checking
 every generated font header as CI does, and prints one summary.
 
 Then compile with Arduino CLI, ESP32 core 3.3.11, GFX Library for Arduino 1.6.7,

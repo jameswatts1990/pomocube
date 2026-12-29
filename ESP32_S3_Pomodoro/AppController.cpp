@@ -78,6 +78,15 @@ static_assert(MENU_ITEMS == T_MENU_SEGMENTS,
 // was meant for the screen before, most often as the second half of a double
 // tap on the control that replaced it.
 constexpr uint32_t TAP_SETTLE_MS = 250;
+// The rows a slide over a timer clears before drawing the one still copy of
+// the activity's name: the eyebrow at 58 and the larger-text name at 54, with
+// their descenders, and nothing else either view draws. The digits below start
+// at 75 at the earliest (88, less half the hero face), and the face's eyes and
+// their glow at 91.
+constexpr int16_t SLIDE_NAME_BAND_TOP = 42;
+constexpr int16_t SLIDE_NAME_BAND_H = 28;
+static_assert(SLIDE_NAME_BAND_TOP + SLIDE_NAME_BAND_H <= 72,
+              "the name band must stay clear of the digits");
 // The custom break stepper's hold: a pause before it repeats, so a tap stays
 // one step, then a step every interval.
 constexpr uint32_t REPEAT_DELAY_MS = 400;
@@ -2236,6 +2245,36 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     if (wakeScreen(now)) return;
   }
 
+  // A slide owns the finger it is following: the driver's verdict at the lift
+  // either carries it on to the other view or lets it settle back, and nothing
+  // else that finger does means anything. A slide that is only settling owns
+  // nothing - a new press lands it at once on the screen it was heading for,
+  // drawn there and then so the press is judged against what it can see.
+  if (slide_.phase == SlidePhase::Following) {
+    if (touch.cancelled) {
+      settleSlide(0, now);
+    } else if (touch.gesture != TouchGesture::None) {
+      if (slide_.edge == SwipeEdge::Middle &&
+          (touch.gesture == TouchGesture::SwipeLeft ||
+           touch.gesture == TouchGesture::SwipeRight)) {
+        slide_.rightwards = touch.gesture == TouchGesture::SwipeRight;
+        settleSlide(SLIDE_SPAN, now);
+      } else if ((slide_.edge == SwipeEdge::Top &&
+                  touch.gesture == TouchGesture::SwipeDown) ||
+                 (slide_.edge == SwipeEdge::Bottom &&
+                  touch.gesture == TouchGesture::SwipeUp)) {
+        settleSlide(SLIDE_SPAN, now);
+      } else {
+        settleSlide(0, now);
+      }
+    }
+    return;
+  }
+  if (slide_.phase == SlidePhase::Settling &&
+      (touch.pressed || touch.gesture != TouchGesture::None)) {
+    finishSlide(now, true);
+  }
+
   // The finger arrived. Nothing acts yet - every tap is delivered on the lift -
   // but the pill under it shows that it was felt, and the custom break stepper
   // starts its hold.
@@ -2323,6 +2362,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     // The same finger may carry on into the sleep timer; updateSleepHold()
     // watches it from here.
     menuOpenedAt_ = now;
+    menuDealAt_ = slideOffered() ? now : 0;
     menuHoldLive_ = true;
     sleepHoldLifted_ = false;
     changeState(DeviceState::DeviceMenu);
@@ -2335,9 +2375,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // The driver only offers this while swipeGesturesAvailable() armed it, and
   // the test is repeated rather than assumed so the branch stands on its own.
   if (touch.gesture == TouchGesture::SwipeDown && swipeGesturesAvailable()) {
-    learnedGlance_ = true;
-    glanceReturnState_ = state_;
-    changeState(DeviceState::TimerGlance);
+    if (slideFromGesture(touch.gesture, now)) return;
+    openGlance();
     return;
   }
 
@@ -2354,9 +2393,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // swipeGesturesAvailable() armed it, and the test is repeated rather than
   // assumed so the branch stands on its own.
   if (touch.gesture == TouchGesture::SwipeUp && swipeGesturesAvailable()) {
-    learnedEndSwipe_ = true;
-    endConfirmReturnState_ = state_;
-    changeState(DeviceState::EndSessionConfirmation);
+    if (slideFromGesture(touch.gesture, now)) return;
+    raiseEndQuestion();
     return;
   }
 
@@ -2373,9 +2411,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
        touch.gesture == TouchGesture::SwipeRight ||
        touch.gesture == TouchGesture::DoubleTap) &&
       faceViewAvailable()) {
-    faceView_ = !faceView_;
-    if (faceView_) faceOpenedAt_ = now;
-    redraw_ = true;
+    if (slideFromGesture(touch.gesture, now)) return;
+    toggleFaceView(now, false);
     return;
   }
 
@@ -3669,6 +3706,7 @@ void AppController::centredClock(const ClockText& clock, int16_t y, Text role,
 // still starts at twelve and still runs clockwise; half-degree steps keep its
 // outer edge solid at this radius.
 void AppController::drawRing(float fraction, uint16_t colour) {
+  if (skipRim_) return;
   Arduino_GFX* d = hardware_->display();
   fraction = constrain(fraction, 0.0f, 1.0f);
   d->fillArc(T_CENTRE, T_CENTRE, T_RING_OUTER, T_RING_INNER, 0, 360,
@@ -3702,6 +3740,7 @@ void AppController::drawRing(float fraction, uint16_t colour) {
 // fillArc, so both marks land on the panel by the identical arithmetic - and a
 // 26 degree arc is 52 lines, not the 721 a full sweep costs.
 void AppController::drawOrbitPip(float phase, uint16_t colour) {
+  if (skipRim_) return;
   Arduino_GFX* d = hardware_->display();
   d->fillArc(T_CENTRE, T_CENTRE, T_RING_OUTER, T_RING_INNER, 0, 360,
              ground_ == T_INK ? T_TRACK_INK : T_TRACK);
@@ -3833,7 +3872,12 @@ void AppController::drawMoonMark(int16_t cx, int16_t cy, uint16_t colour) {
 void AppController::drawMenuRing(uint8_t selected) {
   Arduino_GFX* d = hardware_->display();
   const uint16_t track = ground_ == T_INK ? T_TRACK_INK : T_TRACK;
-  for (uint8_t i = 0; i < MENU_ITEMS; ++i) {
+  // Dealt in clockwise from twelve after a long press (MENU_DEAL_MS); the
+  // wedges below are all live from the first frame regardless.
+  const uint8_t dealt =
+      menuDealAt_ != 0 ? menuDealtSegments(lastLoopAt_ - menuDealAt_, MENU_ITEMS)
+                       : MENU_ITEMS;
+  for (uint8_t i = 0; i < dealt; ++i) {
     const bool chosen = i == selected;
     const bool armed = menuArmedItem_ == i;
     // Selected swaps the ground and its ink, which is the strongest step this
@@ -3943,6 +3987,20 @@ String AppController::fitted(const String& text, int16_t budget,
 // Draws a string across up to two centred rows, breaking at the last space that
 // fits. Used for the menu status line, where the configuration item prints a
 // password and a PIN together and a single row cannot hold the widest case.
+// Whether centredWrapped() would draw the text whole, on one row or two, with
+// nothing cut. A word wider than the budget, or a tail that needs a third row,
+// is what fitted() would otherwise trim.
+bool AppController::wrapsWhole(const String& text, Text role,
+                               int16_t budget) const {
+  if (advanceWidth(text, role) <= budget) return true;
+  int split = -1;
+  for (int i = 0; i < static_cast<int>(text.length()); ++i) {
+    if (text[i] != ' ') continue;
+    if (advanceWidth(text.substring(0, i), role) <= budget) split = i;
+  }
+  return split >= 0 && advanceWidth(text.substring(split + 1), role) <= budget;
+}
+
 void AppController::centredWrapped(const String& text, int16_t y, Text role,
                                    uint16_t colour, int16_t budget,
                                    int16_t lineHeight, int16_t safeRadius) {
@@ -4201,8 +4259,8 @@ void AppController::renderClock(bool dimmed) {
   // one line on this face reporting something that went wrong.
   const bool startRefused = !sessionStartAllowedNow();
   if (batteryClosedNotice_) {
-    centred(sized("Session closed: battery", "Closed: battery"), 150,
-            Text::Meta, theme().dangerText);
+    centred(sized("Session closed: battery", "Closed: battery"),
+            sized(150, 147), Text::Meta, theme().dangerText);
   } else if (connectivity_->noKnownNetworkHere() && !config_->data().offlineMode) {
     // A51. The setup network has come up because every saved network said it
     // was not there: the cube has been carried somewhere new. Said in the
@@ -4212,11 +4270,14 @@ void AppController::renderClock(bool dimmed) {
     // WiFi password, where the menu entry repeats this line above them.
     // "Unknown network" under larger text: the full line needs 263 px at
     // 12 pt, and even "No known network" is 4 px over this row.
-    centred(sized("No known network here", "Unknown network"), 150, Text::Meta,
-            theme().muted);
+    centred(sized("No known network here", "Unknown network"), sized(150, 147),
+            Text::Meta, theme().muted);
   } else if (standbyStatsValid_) {
     centredSecondary(standbyStreakText_, 150, Text::Meta, theme().muted);
-    centredLarger(standbyFocusShortText_, 150, Text::Meta, theme().muted);
+    // 147 rather than 150 under larger text: the closest row the digits rule
+    // allows, so a 12 pt "Charge to start" under it keeps clear glass between
+    // this row's descenders and its capitals. The two rows touched at 150.
+    centredLarger(standbyFocusShortText_, 147, Text::Meta, theme().muted);
   }
   // The storage mark, below the button and opposite the status dot at the top.
   // It does not wait for a valid clock the way the two figures do: a cube that
@@ -4276,8 +4337,9 @@ void AppController::renderClock(bool dimmed) {
     // No button while the cell is at its cut-off: a session started now would
     // be closed by the guard within the minute (item 13). The row says what
     // would bring the button back instead.
-    // Ten rows higher under larger text, where the chord holds the 12 pt line.
-    centred("Charge to start", sized(180, 170), Text::Meta, theme().dangerText);
+    // Six rows higher under larger text, where the chord still holds the
+    // 12 pt line (164 px of 168) and the row above it ends at 167.
+    centred("Charge to start", sized(180, 174), Text::Meta, theme().dangerText);
   } else if (!dimmed) {
     // The one action on the face, and now a target rather than the whole glass.
     // "Tap to start" was true of every pixel, including the pixels a hold on its
@@ -4313,15 +4375,16 @@ void AppController::renderClock(bool dimmed) {
   }
 }
 
-// Under larger text the question rises ten rows and the pair becomes two 93 by
-// 30 pills at 148, the shallowest and highest pair whose Cancel holds its
-// 12 pt label with a third of the pill's height clear each side. The end face
-// below uses the same rows, so the two bookends still match rectangle for
-// rectangle in either size.
+// Under larger text the question rises twelve rows, keeping the standard
+// face's 32 px between its two lines - at 30 the y of "Ready to" reached into
+// "start?" - and the pair becomes two 93 by 30 pills at 148, the shallowest
+// and highest pair whose Cancel holds its 12 pt label with a third of the
+// pill's height clear each side. The end face below uses the same rows, so the
+// two bookends still match rectangle for rectangle in either size.
 void AppController::renderConfirmation() {
   clear(theme().groundCalm);
   centredEyebrow("Focus session", sized(52, 46), theme().muted);
-  centred("Ready to", sized(76, 66), Text::Title, theme().text);
+  centred("Ready to", sized(76, 64), Text::Title, theme().text);
   centred("start?", sized(108, 96), Text::Title, theme().text);
   drawPill(sized(36, 24), sized(152, 148), sized(80, 93), sized(36, 30),
            "Cancel", Pill::Hairline, HIT_CANCEL);
@@ -4343,7 +4406,7 @@ void AppController::renderConfirmation() {
 void AppController::renderEndConfirmation() {
   clear(theme().groundCalm);
   centredEyebrow("Focus session", sized(52, 46), theme().muted);
-  centred("End this", sized(76, 66), Text::Title, theme().text);
+  centred("End this", sized(76, 64), Text::Title, theme().text);
   centred("session?", sized(108, 96), Text::Title, theme().text);
   // The consequence, in the row the start face leaves empty. The figure is the
   // tracked time - see sessionSavedSeconds() - and the line is omitted rather
@@ -4357,11 +4420,12 @@ void AppController::renderEndConfirmation() {
   //
   // Under larger text the line says "saved" for "will be saved": the full
   // wording needs 244 px at 12 pt, and the consequence is the one row this face
-  // may not give up.
+  // may not give up. At standard size it sits at 134, not 132: at 132 the 9 pt
+  // digits met the foot of the question with no clear row between them.
   if (session_.valid) {
     const String endConfirmDigits = durationText(sessionSavedSeconds());
     centred(endConfirmDigits + sized(" will be saved", " saved"),
-            sized(132, 124), Text::Meta, theme().muted);
+            sized(134, 124), Text::Meta, theme().muted);
   }
   // Hairline left, Danger right: the same hand as every other pair on the
   // device, safe answer first. Danger rather than Primary because this is the
@@ -4383,8 +4447,16 @@ void AppController::renderProvisional(uint32_t now, uint16_t colour) {
   const float provisional = constrain((now - provisionalStartedAt_) /
       (config_->data().provisionalSeconds * 1000.0f), 0.0f, 1.0f);
   drawRing(provisional, colour);
-  centredEyebrow(pendingSide_ == 5 ? "Break side" : String(session_.name), 62,
-                 colour, T_SAFE_R_RING);
+  // The name as the running face will carry it a few seconds from now, in
+  // either size, so establishing the timer changes nothing but the digits.
+  const String provisionalName =
+      pendingSide_ == 5 ? String("Break side") : String(session_.name);
+  if (largerText()) {
+    centred(fitted(provisionalName, 130, Text::Body), 54, Text::Body, colour,
+            T_SAFE_R_RING);
+  } else {
+    centredEyebrow(provisionalName, 62, colour, T_SAFE_R_RING);
+  }
   // "Starting" rather than the "Settling" this used to say, which read as a
   // calibration or a fault to anyone who had not designed it.
   centred("Starting", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
@@ -4493,12 +4565,18 @@ void AppController::renderTimer(uint32_t now) {
     if (decisionRequired_) {
       // The away prompt, which only ever stands on the face the timer belongs
       // to. The window it reports is configurable from 30 seconds to 30
-      // minutes, so the sentence is built from the configured value.
+      // minutes, so the line is built from the configured value - abbreviated,
+      // and without "over" under larger text, because the full sentence ran
+      // off both sides of the glass at 12 pt; see awayWindowShortText().
       char window[STAT_TEXT_SIZE];
-      awayWindowText(config_->data().resumeWindowSeconds, window,
-                     sizeof(window));
-      centred(String("Away over ") + window, 134, Text::Meta, T_MUTED_ON_INK,
-              T_SAFE_R_RING);
+      awayWindowShortText(config_->data().resumeWindowSeconds, window,
+                          sizeof(window));
+      const String awayLine = String("Away over ") + window;
+      const String awayLineShort = String("Away ") + window;
+      centredSecondary(awayLine, 134, Text::Meta, T_MUTED_ON_INK,
+                       T_SAFE_R_RING);
+      centredLarger(awayLineShort, 134, Text::Meta, T_MUTED_ON_INK,
+                    T_SAFE_R_RING);
       drawPill(sized(66, 54), sized(152, 158), sized(108, 132), sized(32, 28),
                "New timer", Pill::Primary, HIT_CLOSE_START);
       return;
@@ -4670,9 +4748,16 @@ void AppController::renderFace(uint32_t now) {
       drawRing(progress(), colour);
     }
     // fitted() because an owner's name runs to 24 characters and this row, with
-    // the ring up, holds 157 px of them.
-    centredEyebrow(fitted(session_.name, 157, Text::Eyebrow), 58, colour,
-                   T_SAFE_R_RING);
+    // the ring up, holds 157 px of them. Under larger text, renderTimer()'s
+    // body-face name at 54, so the sideways drag still holds it still - the
+    // eyebrow here used to change the name's size and case mid-swipe.
+    if (largerText()) {
+      centred(fitted(session_.name, 130, Text::Body), 54, Text::Body, colour,
+              T_SAFE_R_RING);
+    } else {
+      centredEyebrow(fitted(session_.name, 157, Text::Eyebrow), 58, colour,
+                     T_SAFE_R_RING);
+    }
   }
 
   // Both clocks run from the moment the view opened, not from millis().
@@ -4758,6 +4843,265 @@ void AppController::drawMouthArc(const FaceExpression& face, int16_t grow,
         static_cast<int16_t>(face.mouthSagitta * (1.0f - t * t) + 0.5f);
     d->fillCircle(static_cast<int16_t>(T_CENTRE + dx),
                   static_cast<int16_t>(FACE_MOUTH_CY + dy), radius, colour);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The slide
+// ---------------------------------------------------------------------------
+// The three swipes' actions, shared by the slide that lands on them and by the
+// instant path a unit with no back buffer keeps.
+void AppController::openGlance() {
+  learnedGlance_ = true;
+  glanceReturnState_ = state_;
+  changeState(DeviceState::TimerGlance);
+}
+
+void AppController::raiseEndQuestion() {
+  learnedEndSwipe_ = true;
+  endConfirmReturnState_ = state_;
+  changeState(DeviceState::EndSessionConfirmation);
+}
+
+// keepFaceClock: a slide set the face's clock running when it began to bring
+// the face in, so the face it lands on is the one the owner watched arrive
+// rather than one that restarts its gaze on the last frame.
+void AppController::toggleFaceView(uint32_t now, bool keepFaceClock) {
+  faceView_ = !faceView_;
+  if (faceView_ && !keepFaceClock) faceOpenedAt_ = now;
+  redraw_ = true;
+}
+
+bool AppController::slideOffered() const {
+  return hardware_->slideCanvas() != nullptr;
+}
+
+void AppController::beginSlide(SwipeEdge edge, bool rightwards, uint32_t now) {
+  slide_ = Slide{};
+  slide_.phase = SlidePhase::Following;
+  slide_.edge = edge;
+  slide_.rightwards = rightwards;
+  slide_.origin = state_;
+  // Whichever view is up is the one that moves away. Over standby the pair is
+  // the clock and the idle face; over a timer it is the digits and the face,
+  // and the two rims bring their own screen in over whichever of those it is.
+  const bool standby = state_ == DeviceState::ClockStandby;
+  const SlideView home = standby ? SlideView::Clock : SlideView::TimerBody;
+  slide_.from = faceView_ ? SlideView::Face : home;
+  slide_.to = edge == SwipeEdge::Top      ? SlideView::Glance
+              : edge == SwipeEdge::Bottom ? SlideView::EndConfirm
+              : faceView_                 ? home
+                                          : SlideView::Face;
+  if (slide_.to == SlideView::Face) faceOpenedAt_ = now;
+  // The press may have lit a pill on its way into the drag; the slide redraws
+  // the whole glass, and the screen it lands on is drawn fresh.
+  pressedHit_ = HIT_NONE;
+  repeatHit_ = HIT_NONE;
+}
+
+// A swipe that arrived whole - a flick quicker than the loop could follow, or a
+// double tap - still slides, from nothing, rather than cutting. False where
+// there is no back buffer, and the caller acts at once as it always did.
+bool AppController::slideFromGesture(TouchGesture gesture, uint32_t now) {
+  if (!slideOffered()) return false;
+  const SwipeEdge edge = gesture == TouchGesture::SwipeDown ? SwipeEdge::Top
+                         : gesture == TouchGesture::SwipeUp ? SwipeEdge::Bottom
+                                                            : SwipeEdge::Middle;
+  // A double tap has no direction of its own: the face comes in from the
+  // right and goes back out to it, which is the way a left swipe moves.
+  const bool rightwards = gesture == TouchGesture::SwipeRight ||
+                          (gesture == TouchGesture::DoubleTap && faceView_);
+  beginSlide(edge, rightwards, now);
+  settleSlide(SLIDE_SPAN, now);
+  return true;
+}
+
+void AppController::settleSlide(int16_t to, uint32_t now) {
+  slide_.phase = SlidePhase::Settling;
+  slide_.settleFrom = slide_.offset;
+  slide_.settleTo = to;
+  slide_.settleAt = now;
+  slide_.settleMs = slideSettleMs(slide_.offset, to);
+  hardware_->setAnimating(true);
+}
+
+void AppController::finishSlide(uint32_t now, bool drawNow) {
+  const bool commit = slide_.phase == SlidePhase::Settling &&
+                      slide_.settleTo == SLIDE_SPAN;
+  const SwipeEdge edge = slide_.edge;
+  if (slide_.frames) {
+    Serial.printf("[slide] %u frames, %lu us each\n", slide_.frames,
+                  static_cast<unsigned long>(slide_.frameUs / slide_.frames));
+  }
+  slide_ = Slide{};
+  hardware_->setAnimating(false);
+  if (commit) {
+    suppressDip_ = true;
+    if (edge == SwipeEdge::Top) {
+      openGlance();
+    } else if (edge == SwipeEdge::Bottom) {
+      raiseEndQuestion();
+    } else {
+      toggleFaceView(now, true);
+    }
+  }
+  redraw_ = true;
+  if (drawNow) {
+    render(now);
+    redraw_ = false;
+    lastRenderAt_ = now;
+  }
+}
+
+// Once a pass, after handleTouch(). Starts a slide under a finger the driver
+// is following, moves it with that finger, runs a settle, and lands it.
+void AppController::updateSlide(uint32_t now) {
+  const bool offered = slideOffered();
+  hardware_->setSwipeFollow(offered);
+  if (!offered) return;
+
+  // The screen changed underneath: whatever the slide was heading for may no
+  // longer exist. It stops where it stands and the new screen is drawn.
+  if (slide_.phase != SlidePhase::Idle && state_ != slide_.origin) {
+    slide_ = Slide{};
+    hardware_->setAnimating(false);
+    redraw_ = true;
+    return;
+  }
+
+  const DragSample drag = hardware_->drag();
+  if (slide_.phase == SlidePhase::Idle && drag.active) {
+    beginSlide(drag.edge, drag.x >= drag.originX, now);
+  }
+
+  if (slide_.phase == SlidePhase::Following) {
+    if (drag.active) {
+      slide_.liftedAt = 0;
+      const int16_t travel = swipeTravel(drag.edge, drag.originX, drag.originY,
+                                         drag.x, drag.y);
+      if (slide_.edge == SwipeEdge::Middle) {
+        // Back across the start and the other view comes in from the other
+        // side, exactly as the swipe would read if lifted there.
+        slide_.rightwards = travel >= 0;
+        slide_.offset = slideOffsetForTravel(
+            static_cast<int16_t>(travel < 0 ? -travel : travel));
+      } else {
+        slide_.offset = slideOffsetForTravel(travel);
+      }
+    } else if (slide_.liftedAt == 0) {
+      slide_.liftedAt = now;
+    } else if (elapsedMs(now, slide_.liftedAt, 500)) {
+      settleSlide(0, now);
+    }
+  }
+
+  if (slide_.phase == SlidePhase::Settling) {
+    const uint32_t elapsed = now - slide_.settleAt;
+    slide_.offset = slideSettleOffset(slide_.settleFrom, slide_.settleTo,
+                                      elapsed, slide_.settleMs);
+    if (elapsed >= slide_.settleMs) finishSlide(now, false);
+  }
+}
+
+// One frame of a slide: the view leaving and the view arriving, each drawn by
+// its own renderer at its own shift, then blitted together. Two renders and a
+// blit is the whole cost; the offset is a time or a finger, never a frame
+// count, so a slower frame makes the slide coarser rather than late.
+void AppController::renderSlide(uint32_t now) {
+  const uint32_t started = micros();
+  SlideCanvas* canvas = hardware_->slideCanvas();
+  const int16_t o = slide_.offset;
+  int16_t fromX = 0, fromY = 0, toX = 0, toY = 0;
+  if (slide_.edge == SwipeEdge::Middle) {
+    const int16_t dir = slide_.rightwards ? 1 : -1;
+    fromX = static_cast<int16_t>(dir * o);
+    toX = static_cast<int16_t>(fromX - dir * SLIDE_SPAN);
+  } else if (slide_.edge == SwipeEdge::Top) {
+    // The clock comes down from above and pushes the timer down ahead of it.
+    fromY = o;
+    toY = static_cast<int16_t>(o - SLIDE_SPAN);
+  } else {
+    // The question rises from below and pushes the timer up.
+    fromY = static_cast<int16_t>(-o);
+    toY = static_cast<int16_t>(SLIDE_SPAN - o);
+  }
+
+  // Over a timer the two views share the ring and the activity's name, and
+  // those hold still: only what is inside the ring moves, clipped to it. That
+  // is the promise the name row at y 58 was put there to keep (DESIGN.md "The
+  // face") - the drag moves everything except the word that says what is being
+  // timed - and it keeps the ring, which is the timer, out of the gesture.
+  const bool held = slide_.edge == SwipeEdge::Middle &&
+                    state_ != DeviceState::ClockStandby;
+  if (held) {
+    clear(T_GROUND_FOCUS);
+    canvas->setClipRadius(static_cast<int16_t>(T_RING_INNER - 1));
+    skipRim_ = true;
+  }
+  canvas->setShift(fromX, fromY);
+  drawSlideView(slide_.from, now);
+  canvas->setShift(toX, toY);
+  drawSlideView(slide_.to, now);
+  skipRim_ = false;
+  if (held) {
+    // Both views drew the name in this band, each at its own shift; nothing
+    // else either draws reaches it. Cleared inside the ring, then the one
+    // still copy goes on top.
+    canvas->setShift(0, 0);
+    hardware_->display()->fillRect(0, SLIDE_NAME_BAND_TOP, PANEL_MAX + 1,
+                                   SLIDE_NAME_BAND_H, T_GROUND_FOCUS);
+    canvas->resetSlide();
+    drawHeldRim();
+  }
+  canvas->resetSlide();
+  hardware_->flushDisplay();
+  slide_.shown = o;
+  ++slide_.frames;
+  slide_.frameUs += micros() - started;
+}
+
+void AppController::drawSlideView(SlideView view, uint32_t now) {
+  switch (view) {
+    case SlideView::TimerBody: {
+      // renderTimer() hands over to the face whenever faceView_ is set, and
+      // the slide needs the digits whichever view is up.
+      const bool face = faceView_;
+      faceView_ = false;
+      renderTimer(now);
+      faceView_ = face;
+      break;
+    }
+    case SlideView::Face: renderFace(now); break;
+    case SlideView::Clock: renderClock(false); break;
+    case SlideView::Glance: {
+      // The glance is the standby face with the timer's chip in its button
+      // row, and renderClock() chooses the chip by the state it is in. The
+      // state is borrowed for the one call and handed straight back: the slide
+      // has not changed anything yet, and will not unless it lands.
+      const DeviceState actual = state_;
+      state_ = DeviceState::TimerGlance;
+      renderClock(false);
+      state_ = actual;
+      break;
+    }
+    case SlideView::EndConfirm: renderEndConfirmation(); break;
+  }
+}
+
+// The ring and the name exactly as renderTimer() draws them, for the slide
+// that holds them still.
+void AppController::drawHeldRim() {
+  const uint16_t colour = session_.valid ? session_.colour : T_MINT;
+  if (session_.valid && session_.targetMs == 0) {
+    drawOrbitPip(orbitPhase(session_.trackedMs), colour);
+  } else {
+    drawRing(progress(), colour);
+  }
+  if (largerText()) {
+    centred(fitted(session_.name, 130, Text::Body), 54, Text::Body, colour,
+            T_SAFE_R_RING);
+  } else {
+    centredEyebrow(session_.name, 58, colour, T_SAFE_R_RING);
   }
 }
 
@@ -5099,8 +5443,13 @@ void AppController::renderCalibration() {
 
   centred("Side " + String(calibrationSide_), 62, Text::Title,
           theme().text);
-  centred(String(sideDescription(calibrationSide_)), 100, Text::Meta,
-          theme().muted);
+  // Without "the wall" under larger text: at 12 pt the full description needs
+  // up to 279 px and this row leaves 220, so five of the six ran off the glass.
+  // Named locals, so check_layout.py measures the widest of each.
+  const String sideText = sideDescription(calibrationSide_);
+  const String sideTextShort = sideDescriptionShort(calibrationSide_);
+  centredSecondary(sideText, 100, Text::Meta, theme().muted);
+  centredLarger(sideTextShort, 100, Text::Meta, theme().muted);
 
   // Only the kind of face is judged, wall against base, and by the same rule
   // the capture itself applies: which numeral sits where is the thing being
@@ -5186,8 +5535,9 @@ void AppController::renderMenu() {
     // does not grow (Text::MetaStandard).
     centred(sized("No known network", "None known"), 120, Text::Meta,
             theme().label, T_SAFE_R_MENU);
-    centred(connectivity_->setupSsid(), 138, Text::MetaStandard, theme().text,
-            T_SAFE_R_MENU);
+    // Three rows lower under larger text, below the 12 pt reason's ink.
+    centred(connectivity_->setupSsid(), sized(138, 141), Text::MetaStandard,
+            theme().text, T_SAFE_R_MENU);
   } else if (detail.length()) {
     // 170, down from 200: the second line lands at y=138, where the circle
     // inside the rim allows 170 px. A budget the first row could take but the
@@ -5197,17 +5547,33 @@ void AppController::renderMenu() {
     // where the ring leaves 168, which check_layout.py found once it began
     // measuring the wrap.
     //
-    // Under larger text the second line drops to 142 and narrows to 158 px,
+    // Under larger text the second line drops to 144 and narrows to 158 px,
     // which is what the ring leaves at that row for the 12 pt face, and an
-    // armed entry shows its "Tap again" here (see armedLarger above).
+    // armed entry shows its "Tap again" here (see armedLarger above). 144
+    // rather than 142: at 22 px apart the first line's descenders ended a
+    // pixel above the second line's capitals.
+    //
+    // A value the 12 pt face cannot hold whole keeps the 9 pt face and the
+    // standard rows instead, the way a pill keeps its label (pillFont()). An
+    // address has no space to break at, so at 12 pt "192.168.10.123" and the
+    // offline MAC were cut with ".." - and they are the two values on the
+    // device that exist to be typed into something else.
     const String shown = !armedLarger       ? detail
                          : menuItem_ == MENU_END_SESSION
                              ? String("Tap again to end")
                          : menuItem_ == MENU_RESTART
                              ? String("Tap again: restart")
                                             : String("Tap again: offline");
-    centredWrapped(shown, 120, Text::Meta, theme().label, sized(168, 158),
-                   sized(18, 22), T_SAFE_R_MENU);
+    if (largerText() &&
+        !wrapsWhole(shown, Text::Meta, T_MENU_VALUE_BUDGET_LARGER)) {
+      centredWrapped(shown, 120, Text::MetaStandard, theme().label,
+                     T_MENU_VALUE_BUDGET, T_MENU_VALUE_LINE, T_SAFE_R_MENU);
+    } else {
+      centredWrapped(shown, 120, Text::Meta, theme().label,
+                     sized(T_MENU_VALUE_BUDGET, T_MENU_VALUE_BUDGET_LARGER),
+                     sized(T_MENU_VALUE_LINE, T_MENU_VALUE_LINE_LARGER),
+                     T_SAFE_R_MENU);
+    }
     // A17, decided as a fixed line rather than a detector (PRODUCT_GUIDELINES,
     // WiFi status): a cube on a network that keeps its devices apart looks
     // exactly like one that is fine, so the line stands whenever the address
@@ -5350,9 +5716,11 @@ void AppController::renderBoot() {
       // point. Kept alongside the password rather than replacing it, because a
       // captive window that never opens and a passphrase typed wrong look
       // identical from here, and only one of them wants the address.
+      // Two rows higher under larger text, where the 12 pt digits would
+      // otherwise end a pixel above Next.
       if (joined) {
-        centred(sized("Open 192.168.4.1", "192.168.4.1"), 174, Text::Meta,
-                theme().text);
+        centred(sized("Open 192.168.4.1", "192.168.4.1"), sized(174, 172),
+                Text::Meta, theme().text);
       }
     }
     drawPill(84, 192, 72, 28, "Next", Pill::Primary, HIT_BOOT_NEXT);
@@ -5422,10 +5790,11 @@ void AppController::renderSleepHold(uint32_t now) {
             T_SAFE_R_MENU);
     // The cost, stated for as long as the owner can still decline it - so it
     // is shortened under larger text rather than given up: at 12 pt the full
-    // wording needs 177 px and the row leaves 162.
+    // wording needs 177 px and the row leaves 162. Six rows lower at that size,
+    // because the 12 pt "Let go to cancel" runs to 148 and its g sat on the E.
     if (focusSessionActive_) {
-      centred(sized("Ends the session", "Ends session"), 146, Text::Meta,
-              theme().dangerText, T_SAFE_R_MENU);
+      centred(sized("Ends the session", "Ends session"), sized(146, 152),
+              Text::Meta, theme().dangerText, T_SAFE_R_MENU);
     }
     return;
   }
@@ -5435,8 +5804,8 @@ void AppController::renderSleepHold(uint32_t now) {
   // On its own line, as it was through the sweep: "Let go to end and sleep"
   // is 182 px, and the row allows 178.
   if (focusSessionActive_) {
-    centred(sized("Ends the session", "Ends session"), 146, Text::Meta,
-            theme().dangerText, T_SAFE_R_MENU);
+    centred(sized("Ends the session", "Ends session"), sized(146, 152),
+            Text::Meta, theme().dangerText, T_SAFE_R_MENU);
   }
 }
 
@@ -5500,6 +5869,18 @@ void AppController::render(uint32_t now) {
     case DeviceState::SleepHold: renderSleepHold(now); break;
     case DeviceState::DeepSleep: renderSleeping(); break;
   }
+  // A frame that changes register - paper to ink or back - goes out under the
+  // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
+  // the ground the eye sees; BoardHardware decides whether the glass is in a
+  // state to dip at all. The boot screen has its own reveal and is left out.
+  if (suppressDip_) {
+    suppressDip_ = false;
+  } else if (state_ != DeviceState::BootSetup &&
+             state_ != DeviceState::ScreenOff &&
+             groundDipWanted(shownGround_, groundTone_)) {
+    hardware_->dipNextFrame();
+  }
+  shownGround_ = groundTone_;
   // Every helper above draws into the back buffer, so the frame reaches the
   // glass here as a single blit. Flushing at the end of render() rather than
   // from loop() also covers the two pre-deep-sleep renders, which never come
@@ -5527,6 +5908,7 @@ void AppController::loop(uint32_t now) {
   hardware_->setDoubleTapArmed(faceViewAvailable());
   TouchEvent touch = hardware_->pollTouch(now);
   handleTouch(touch, now);
+  updateSlide(now);
   updateRepeat(now);
   // After handleTouch(), which is where the long press opens the menu this
   // carries on from.
@@ -5764,8 +6146,24 @@ void AppController::loop(uint32_t now) {
                                ? faceFrameKey(now - faceOpenedAt_)
                                : 0;
 
+  // A slide draws its own frames, and only when the picture has moved; what
+  // the loop would otherwise have drawn waits for it to land, which is at most
+  // SLIDE_SETTLE_MS once the finger has gone.
+  if (slide_.phase != SlidePhase::Idle) {
+    if (slide_.offset != slide_.shown) renderSlide(now);
+    return;
+  }
+  // The menu ring dealing itself in draws on every pass until it is whole,
+  // the way the slide does: the deal is time-based, so the board's own frame
+  // rate decides how many steps it shows.
+  const bool dealing = state_ == DeviceState::DeviceMenu && menuDealAt_ != 0;
+  if (dealing && elapsedMs(now, menuDealAt_, MENU_DEAL_MS)) {
+    menuDealAt_ = 0;
+    redraw_ = true;
+  }
+
   if (redraw_ || shownSecond != lastRenderedSecond_ ||
-      faceKey != lastFaceKey_ ||
+      faceKey != lastFaceKey_ || (dealing && menuDealAt_ != 0) ||
       (animated && elapsedMs(now, lastRenderAt_, 250)) || standbyTick) {
     render(now);
     redraw_ = false;

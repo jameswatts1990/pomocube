@@ -1,7 +1,9 @@
-# Pomocube hardware test plan (firmware 1.0.1)
+# Pomocube hardware test plan (firmware 1.1.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.0.1. 1.0.1 adds one step, 3.7b, for the finished
+through after flashing 1.1.0. 1.1.0 adds 2.7b, glass down to sleep; the deep
+sleep wakes in 4.1a; 4.3c2, the larger-text rows that moved; 4.5b, the boot
+reveal; 4.5c, the ground dip; and 4.5d, the slide and the menu deal. 1.0.1 added 3.7b, for the finished
 screens' set-down rule; the rest is as 1.0.0 left it. It began as everything the second user-journey
 review (batches A to J, firmware 0.13.0) left for a board and the old README's
 "Hardware-dependent checks still required", with the duplicates merged, and
@@ -1021,6 +1023,26 @@ second tap acts.
 
 *If not.* Note the screen, the size, and what was clipped, crowded or missing.
 
+### 4.3c2 Larger text on the rows that moved in 1.1.0
+
+*Do.* With **Larger text** on: set the resume window to 7 minutes, start a
+timer, pause it, lift the cube for longer than that and set it back on the
+same side. Run **Calibrate sides** and stop on each side in turn. Open the menu
+on **WiFi status** while joined, with the cube's address showing, and on
+**Battery** while it is not charging. Look at standby while the battery is low
+and after a session was closed by the battery, and at **Ready to start?**,
+**End this session?** and the hold-to-sleep screen. Then turn **Larger text**
+off and look at **End this session?** once more.
+
+*Expect.* The away line reads *Away 7 min* (*Away over 7 min* at the standard
+size) and sits inside the ring. Calibration names each side briefly - *on your
+left*, *above the glass* - and nothing runs off the glass. The address and the
+battery estimate are whole, in the smaller face where they would not fit the
+larger one. No two lines touch anywhere, and *will be saved* sits clear of the
+question at the standard size.
+
+*If not.* Note the screen, the size, and the line that was cut or crowded.
+
 ### 4.3d Touch targets under larger text
 
 *Do.* With **Larger text** on, repeat 4.3a. Then press each re-sized pill near
@@ -1150,6 +1172,25 @@ firm swipe does not trip the movement test and pause the timer.
 *If not.* Note how many of how many were recognised, which was mistaken for
 which, and whether the timer went to moving or paused.
 
+### 4.5d The slide and the menu deal (measurement M12)
+
+*Do.* With the serial monitor open, on a running Pomodoro: drag slowly across
+the middle about a fingertip and a half, then let go. Drag a short way and let
+go. Do the same from the top rim and from the bottom rim. Flick each one. Then
+on standby, drag across. Last, hold to open the menu.
+
+*Expect.* Each slow drag moves the picture with the finger and carries on to
+the other view once let go past halfway; a short drag slides back and changes
+nothing. On the timer, the ring and the activity's name do not move while the
+face slides inside the ring. Flicks slide all the way without hesitation. Each
+slide prints `[slide] N frames, U us each`: record U for each kind - under
+about 40 000 us reads as smooth; over 60 000 reads as stepped. The menu's
+segments appear clockwise from the top in under a fifth of a second.
+
+*If not.* Note which slide stuttered, tore or left marks behind, the frame time
+it printed, and whether a short drag ever went through or a long one ever
+fell back.
+
 ### 4.5a The menu over a moving cube, and reminder length
 
 *Do.* Open the menu over a running timer, pick the cube up and set it down on
@@ -1179,6 +1220,25 @@ second before the clock.
 *If not.* Note whether the start looked stepped or late (the backlight driver
 not following small duties - see `HARDWARE_NOTES.md`), whether the end jumped,
 and at which brightness.
+
+### 4.5c The ground dip
+
+*Do.* At the shipped brightness in an ordinary room, press **Start session**
+and **Start** so the paper standby face hands over to the ink timer; finish or
+end it to come back. Open the menu over a running timer and close it. Repeat
+at the brightest preset, at the lowest, and with the timer dimmed (untouched
+for a minute). Then once with the dark appearance.
+
+*Expect.* Each paper-to-ink cut, and each one back, arrives under a short dip
+of the light - the new screen comes up out of slightly darker over about a
+fifth of a second, and the scan of the new frame down the glass is no longer
+seen. It never goes brighter than the level before it and never reads as the
+screen going off. A dimmed timer and the dark appearance's ink-to-ink cuts do
+not dip at all.
+
+*If not.* Note which cut flickered, flashed brighter, or looked like a
+blackout, and at which brightness. The floor is `GROUND_DIP_FLOOR_LIGHTNESS`
+and the length `GROUND_DIP_MS` in `CoreLogic.h`.
 
 ### 4.6 The dashboard updates in place
 
@@ -1697,6 +1757,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M9 | Smallest largest block with an HTTPS post open, and whether pages arrived whole beside it | Serial log of the spike build (3.9a) | Whether the webhook can offer `https://` (A04) |
 | M10 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 | M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
+| M12 | Microseconds per slide frame, for the middle, top and bottom slides and the standby face | `[slide] N frames, U us each` (4.5d) | Whether the slide's gain and settle time suit the board's frame rate |
 
 ---
 

@@ -1,0 +1,45 @@
+#pragma once
+// Host stand-in for Connectivity. The fields at the top are what a scenario
+// sets; the values are the widest realistic ones, as in check_layout.py.
+#include <time.h>
+#include "BoardHardware.h"
+#include "ConfigStore.h"
+#include "CoreLogic.h"
+#include "HistoryStore.h"
+using RemoteCommand = RemoteVerb;
+struct LiveTimer { bool sessionActive = false, timing = false, paused = false, onBreak = false, countdown = false, pomodoro = false; uint32_t seconds = 0, targetSeconds = 0; uint16_t colour = 0; String activity; String offer; const char* phase = "idle"; uint32_t trackedSeconds = 0; uint8_t side = 0; time_t sessionStart = 0; };
+class Connectivity {
+ public:
+  bool apLive = true, signedIn = false, joined = false, wifi = true, noKnown = false, backoff = false, clock12 = false;
+  String ssid = "POMO-CUBE-SETUP", password = "qqqqqqqqqq", date = "WED 30 SEP";
+  bool accessPointLive() const { return apLive; }
+  bool browserReachedPin() const { return signedIn; }
+  bool browserSignedIn() const { return signedIn; }
+  CalibrationPrompt calibrationPrompt(uint32_t) const { return CalibrationPrompt{}; }
+  ClockText clockNow() const { return clock12 ? clockText(12, 59, 1) : clockText(23, 59, 0); }
+  String clockTextAt(time_t) const { return clock12 ? "12:59 pm" : "23:59"; }
+  String dateText() const { return date; }
+  String dateTextAt(time_t, DateStyle) const { return "30 Sep"; }
+  DisconnectCause disconnectCause() const { return DisconnectCause{}; }
+  time_t epochNow() const { return 1790000000; }
+  uint32_t lastRequestAt() const { return 0; }
+  String mac = "D8:3B:DA:4E:A0:C8";
+  String macAddress() const { return mac; }
+  bool networkBackingOff() const { return backoff; }
+  bool noKnownNetworkHere() const { return noKnown; }
+  void noteMotion(bool, bool, uint32_t) {}
+  bool radioListening() const { return true; }
+  void retryNetworkNow() {}
+  void setDeviceState(const String&) {}
+  void setLiveTimer(const LiveTimer&) {}
+  void setRemoteGlass(const RemoteGlass&) {}
+  bool setupClientJoined() const { return joined; }
+  String setupPassword() const { return password; }
+  String setupSsid() const { return ssid; }
+  String ip = "192.168.100.200";
+  String stationIp() const { return ip; }
+  RemoteCommand takeRemoteCommand(uint8_t& side) { side = 0; return RemoteCommand::None; }
+  String timeText() const { return "23:59"; }
+  bool timeValid() const { return true; }
+  bool wifiConnected() const { return wifi; }
+};

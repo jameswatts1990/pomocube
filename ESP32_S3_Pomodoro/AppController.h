@@ -14,6 +14,10 @@ class AppController {
   const char* stateName() const;
 
  private:
+  // tests/glass_render draws every screen on the host, in both text sizes, and
+  // sets the state each one needs directly rather than driving the sensors.
+  friend struct GlassRenderTest;
+
   struct RuntimeSession {
     bool valid = false;
     bool established = false;
@@ -203,6 +207,10 @@ class AppController {
   uint32_t lastMenuBatteryCheckAt_ = 0;
   uint32_t lastInteractionAt_ = 0;
   uint32_t lastRenderedSecond_ = UINT32_MAX;
+  // The ground tone of the frame on the glass, for the ground dip: render()
+  // compares the next frame's against it. Kept on every frame, the boot
+  // screen's included, so the first frame after boot compares honestly.
+  uint16_t shownGround_ = T_INK;
   // Separate from lastRenderedSecond_: the live snapshot is pushed even on the
   // passes where nothing is repainted, because the browser is a second display
   // and it is not looking at the glass.
@@ -220,6 +228,48 @@ class AppController {
   // looking at you instead of a third of the way through someone else's
   // schedule - and an unsigned difference cannot be caught out by the rollover.
   uint32_t faceOpenedAt_ = 0;
+
+  // The slide (CoreLogic.h): a swipe that follows the finger and settles. A
+  // presentation of the three swipes rather than a state of the device - the
+  // state machine still changes exactly once, when a committed slide lands -
+  // so it lives here beside the face view it moves, not in DeviceState.
+  enum class SlideView : uint8_t { TimerBody, Face, Clock, Glance, EndConfirm };
+  enum class SlidePhase : uint8_t { Idle, Following, Settling };
+  struct Slide {
+    SlidePhase phase = SlidePhase::Idle;
+    SwipeEdge edge = SwipeEdge::None;
+    // The middle band only: which way the finger went, and so which side the
+    // other view comes in from. Read afresh every frame while following.
+    bool rightwards = false;
+    // The screen the slide started over. Anything that changes it - a finish,
+    // a reminder, the cube being picked up - ends the slide where it stands.
+    DeviceState origin = DeviceState::BootSetup;
+    SlideView from = SlideView::TimerBody;
+    SlideView to = SlideView::Face;
+    // Along the gesture's axis, 0 to SLIDE_SPAN: how far `to` has come in.
+    int16_t offset = 0;
+    // What the glass last showed, so an unchanged offset costs no frame.
+    int16_t shown = -1;
+    int16_t settleFrom = 0;
+    int16_t settleTo = 0;
+    uint32_t settleAt = 0;
+    uint32_t settleMs = 0;
+    // When the finger left a slide that is still following, waiting on the
+    // driver's verdict; a guard, so a verdict that never comes settles back.
+    uint32_t liftedAt = 0;
+    // For the bench (HARDWARE_TEST_PLAN.md 4.5d): frames drawn, and their cost.
+    uint16_t frames = 0;
+    uint32_t frameUs = 0;
+  };
+  Slide slide_;
+  // Set while a slide draws its moving layers, so the ring - up to 721 lines a
+  // frame - is drawn once, still, over them rather than twice and clipped away.
+  bool skipRim_ = false;
+  // The frame a committed slide lands on is already the screen the eye has
+  // watched arrive, so it is not also dipped (DESIGN.md 10).
+  bool suppressDip_ = false;
+  // The menu ring dealing itself in after a long press; 0 when it is not.
+  uint32_t menuDealAt_ = 0;
   // What the face looked like when it was last drawn. The face is the only
   // screen whose picture changes without the clock or the countdown changing,
   // so it carries its own "has this changed?" the way they carry theirs - and
@@ -662,6 +712,7 @@ class AppController {
   // safeRadius is passed on to both rows, so the second line is measured where
   // it actually lands rather than against the glass - which matters on the one
   // screen that wraps, since the menu ring leaves it a much smaller circle.
+  bool wrapsWhole(const String& text, Text role, int16_t budget) const;
   void centredWrapped(const String& text, int16_t y, Text role,
                       uint16_t colour, int16_t budget, int16_t lineHeight = 18,
                       int16_t safeRadius = T_SAFE_R_PLAIN);
@@ -730,6 +781,18 @@ class AppController {
   void renderTimer(uint32_t now);
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);
+  bool slideOffered() const;
+  void beginSlide(SwipeEdge edge, bool rightwards, uint32_t now);
+  bool slideFromGesture(TouchGesture gesture, uint32_t now);
+  void settleSlide(int16_t to, uint32_t now);
+  void updateSlide(uint32_t now);
+  void finishSlide(uint32_t now, bool drawNow);
+  void renderSlide(uint32_t now);
+  void drawSlideView(SlideView view, uint32_t now);
+  void drawHeldRim();
+  void openGlance();
+  void raiseEndQuestion();
+  void toggleFaceView(uint32_t now, bool keepFaceClock);
   void drawMouthArc(const FaceExpression& face, int16_t grow, uint16_t colour);
   void renderMoving();
   void renderTimerEnded();

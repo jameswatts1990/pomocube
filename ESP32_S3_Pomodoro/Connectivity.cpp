@@ -1571,7 +1571,19 @@ static const char STYLESHEET[] =
          ".live-kind.paused{color:var(--coral)}"
          // Contact lost. The face is greyed rather than hidden, because the
          // last figure it held is still worth reading - it just is not now.
+         // The opacity eases, so losing the cube reads as a connection going
+         // away rather than a repaint gone wrong; the desaturation stays a
+         // step, because animating a filter is what stalls a phone. A literal
+         // opacity, not one fed through var(), so the transition actually runs
+         // (see the veil above for the case where it does not).
+         ".live-face{transition:opacity .6s ease}"
          ".live-panel.stale .live-face{opacity:.42;filter:saturate(.35)}"
+         // A poll that finds the cube on another side swaps the panel whole;
+         // it arrives over 200 ms instead of appearing. The panel alone, never
+         // #dash-top: that also holds the veil, and fading an ancestor of a
+         // backdrop filter both breaks the blur and costs a full repaint.
+         "@keyframes arrive{from{opacity:0}}.live-panel.arrive{animation:arrive .2s ease-out}"
+         "@media(prefers-reduced-motion:reduce){.live-face{transition:none}.live-panel.arrive{animation:none}}"
          ".live-panel.stale .live-hint{color:var(--coral)}"
          // "The screen dims": while a timer is running, one veil is drawn across
          // the whole window and the panel is lifted through it, so the running
@@ -1760,6 +1772,12 @@ static const char STYLESHEET[] =
          ".ap-knob .ap-moon,.ap-row input[type=checkbox]:checked+.ap-track .ap-sun{display:none}"
          ".ap-row input[type=checkbox]:checked+.ap-track .ap-moon{display:block}"
          "button,.button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:50px;border:0;border-radius:999px;padding:var(--space-3) var(--space-5);background:var(--ink);color:var(--on-invert);font-family:inherit;font-size:var(--text-base);font-weight:800;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 8px 20px rgba(20,25,22,.14)}button:hover,.button:hover{transform:translateY(-1px)}"
+         // The lift eases rather than snapping, and a press sinks a pixel, so
+         // the page answers the finger before the cube's reply arrives - the
+         // pressed pill on the glass in the browser's own terms. Transform and
+         // shadow only, which the compositor handles without a repaint.
+         "button,.button{transition:transform .12s ease,box-shadow .12s ease}button:active,.button:active{transform:translateY(1px)}"
+         "@media(prefers-reduced-motion:reduce){button,.button{transition:none}button:hover,.button:hover,button:active,.button:active{transform:none}}"
          // The lift is for a button standing on its own. In a row of actions,
          // a table or a fold, a button that rises nudges against its
          // neighbours and the row looks loose under the pointer.
@@ -1788,6 +1806,18 @@ static const char STYLESHEET[] =
          ".cal-redo{margin:0;padding:0;border:0;background:none;box-shadow:none}"
          ".cal-track{display:flex;gap:var(--space-2);margin:0 0 var(--space-4);padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:var(--text-xs);font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
          ".cal-step{margin:0 0 var(--space-4)}.cal-step h3{margin:var(--space-2) 0 var(--space-3);font-size:var(--text-2xl);letter-spacing:-.03em}.cal-live{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-3);border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
+         // Every action says what it did (DESIGN.md 16), and the sentence that
+         // says so arrives rather than appears: a drop of a few pixels over
+         // 180 ms draws the eye to it on a page that otherwise reloaded looking
+         // the same. The history card it describes is already the redirect's
+         // #session- fragment and already open; on a success it also carries
+         // the sentence's own green for a moment, so the eye joins the two -
+         // mixed into the card's surface, so it is a tint on paper and on ink.
+         // :has() rather than a server flag - a browser without it simply
+         // shows no tint, which is the page as it was.
+         "@keyframes said{from{opacity:0;transform:translateY(-6px)}}.cal-live.ready[role=status]{animation:said .18s ease-out}"
+         "@keyframes changed{0%,25%{background-color:color-mix(in srgb,#1f5130 18%,var(--surface))}}main:has(.cal-live.ready[role=status]) .session-card:target{animation:changed 1.6s ease-out}"
+         "@media(prefers-reduced-motion:reduce){.cal-live.ready[role=status]{animation:none}main:has(.cal-live.ready[role=status]) .session-card:target{animation:none;outline:2px solid #1f5130;outline-offset:2px}}"
          ".cal-skip{margin:0 0 var(--space-5)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
          ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto var(--space-5)}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto var(--space-6);border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs)}"
          ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
@@ -2809,6 +2839,7 @@ void Connectivity::handleDashboard() {
           "ids.forEach(function(id){const a=el(id),b=doc.getElementById(id);"
           "if(a&&b)a.innerHTML=b.innerHTML;});"
           "if(face){document.body.classList.toggle('live-focus',!!el('live-panel'));"
+          "const lp=el('live-panel');if(lp)lp.classList.add('arrive');"
           "bind();faded=-1;shade();}"
           "}catch(e){location.reload();}}"
           // Session wall time runs through pauses, tracked time only while the
@@ -7436,16 +7467,19 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Swipe down", "Look at the clock",
-      "From the top quarter. The clock appears with the timer's digits in a "
-      "chip; nothing stops. Tap to go back.",
+      "From the top quarter. The clock slides down with your finger; let go "
+      "before it is halfway and it slides back up, so a slow pull is a peek. "
+      "Past halfway it stays, with the timer's digits in a chip; nothing "
+      "stops. Tap to go back.",
       "Running and paused timers",
       gGlass() + gRing(accent) + gBand(G_TOP, G_BAND, false, true) +
           gTrail(178, 46, 198) + gHand(104, 42));
 
   body += helpGesture(
       "Swipe up", "End the session",
-      "From the bottom quarter. It asks first and says what would be saved; "
-      "the timer runs on behind the question.",
+      "From the bottom quarter. The question rises with your finger and "
+      "falls back if you let go before halfway. Past that it asks first and "
+      "says what would be saved; the timer runs on behind the question.",
       "Running and paused timers",
       gGlass() + gRing(accent) +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
@@ -7453,9 +7487,10 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Drag across", "Turn to the face",
-      "Across the middle either way, or double tap. The countdown becomes two "
-      "eyes, a mouth and the time put in. Standby has a face too; tap to get "
-      "the clock back.",
+      "Across the middle either way, or double tap. The face slides in with "
+      "your finger, inside the ring, and slides back if you let go before "
+      "halfway: two eyes, a mouth and the time put in. Standby has a face "
+      "too; tap to get the clock back.",
       "Running timers and standby",
       gGlass() + gRing(accent) +
           gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +

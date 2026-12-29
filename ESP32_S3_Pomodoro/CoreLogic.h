@@ -552,6 +552,60 @@ constexpr uint32_t maxGroundLuminance(uint16_t textColour) {
          LUMINANCE_FLARE;
 }
 
+// ---------------------------------------------------------------------------
+// The ground dip: a change of register hidden behind the backlight
+// ---------------------------------------------------------------------------
+// The harshest thing the glass does is cut from a paper screen to an ink one,
+// or back, at full duty: a whole disc jumping from #f3f1eb to #141916, and the
+// flush that carries it scanning down the panel over some 15 ms. DESIGN.md 10
+// says to move the backlight rather than the paint wherever an animation only
+// has to soften something, so this does: the duty drops before the new frame
+// is flushed and rises back to the owner's level over GROUND_DIP_MS. Nothing
+// is drawn for it, it takes no palette slot, and it only ever lowers the light.
+//
+// The floor is a lightness, not a duty, for the reason bootRevealDuty() works
+// in lightness: the eye reads the cube of duty as brightness, so 72% lightness
+// is about 37% duty and reads as a dip rather than a blackout. The rise is
+// eased in time and cubed into duty, which makes it even to the eye.
+constexpr uint32_t GROUND_DIP_MS = 180UL;
+constexpr uint16_t GROUND_DIP_FLOOR_LIGHTNESS = 737;  // of 1024, about 72%
+// Below this level the dip is skipped altogether. The dim faces sit at 20 to
+// 50, and a third of those is near enough black to read as the screen failing
+// rather than as softness; a dim glass is also not bright enough for the cut
+// to be harsh in the first place.
+constexpr uint8_t GROUND_DIP_MIN_LEVEL = 64;
+
+constexpr uint16_t groundDipDuty(uint32_t elapsed, uint16_t targetDuty) {
+  if (elapsed >= GROUND_DIP_MS) return targetDuty;
+  const uint64_t t = static_cast<uint64_t>(elapsed) * 1024U / GROUND_DIP_MS;
+  const uint64_t eased = t * t * (3U * 1024U - 2U * t) / (1024U * 1024U);
+  const uint64_t light = GROUND_DIP_FLOOR_LIGHTNESS +
+                         (1024U - GROUND_DIP_FLOOR_LIGHTNESS) * eased / 1024U;
+  return static_cast<uint16_t>(targetDuty * light * light * light /
+                               (1024ULL * 1024ULL * 1024ULL));
+}
+
+// Which side of the line a ground sits on. Halfway in relative luminance, which
+// puts paper and every accent on the light side and ink, ink surface and the
+// four life-support grounds on the dark one.
+constexpr bool groundIsLight(uint16_t colour) {
+  return luminanceRgb565(colour) >= 32768UL;
+}
+
+// A dip is wanted only when the frame about to go out changes register. Two
+// paper screens, or two ink ones, share a ground and the cut between them is
+// only the content changing, which needs no hiding.
+constexpr bool groundDipWanted(uint16_t shownGround, uint16_t nextGround) {
+  return groundIsLight(shownGround) != groundIsLight(nextGround);
+}
+
+static_assert(groundDipDuty(0, 4095) < 4095 / 2 &&
+                  groundDipDuty(0, 4095) > 4095 / 4,
+              "the dip lands between a quarter and a half of the duty");
+static_assert(groundDipDuty(GROUND_DIP_MS, 4095) == 4095 &&
+                  groundDipDuty(UINT32_MAX, 4095) == 4095,
+              "the dip ends exactly on the owner's level and never above it");
+
 // A colour the owner picked, darkened towards ink until light text clears the
 // contrast floor on it - and returned untouched when it already does.
 //
@@ -714,6 +768,19 @@ constexpr const char* sideDescription(uint8_t side) {
        : side == POMO_BREAK_SIDE ? "the base behind the glass"
        : side == POMO_GLASS_SIDE ? "the glass itself"
        : "an unnumbered face";
+}
+
+// The same positions without "the wall", for the calibration face under larger
+// text. At 12 pt the full wording needs up to 279 px and the row at 100 leaves
+// 220; these need at most 178. "the glass itself" already fits and is kept.
+constexpr const char* sideDescriptionShort(uint8_t side) {
+  return side == 1 ? "on your left"
+       : side == 2 ? "above the glass"
+       : side == 3 ? "on your right"
+       : side == 4 ? "below the glass"
+       : side == POMO_BREAK_SIDE ? "behind the glass"
+       : side == POMO_GLASS_SIDE ? "the glass itself"
+       : "unnumbered face";
 }
 
 // True when a measured axis agrees with the factory map for that side, which
@@ -1660,6 +1727,138 @@ constexpr SwipeState classifySwipeAtLift(SwipeEdge edge, int16_t originX,
              : SwipeState::Abandoned;
 }
 
+// ---------------------------------------------------------------------------
+// The slide: a swipe that follows the finger
+// ---------------------------------------------------------------------------
+// The three swipes used to cut: the screen changed the instant the driver saw
+// a fingertip of travel, and nothing on the glass moved before that. The
+// running faces do not advertise their swipes (only /help teaches them), so a
+// gesture that only ever arrived as a cut taught nothing about where the other
+// view was. Now the picture follows the finger once it is past the slop - the
+// two views side by side for the middle band, the clock dropping from above for
+// the top rim, the end question rising from below for the bottom - and the lift
+// decides: far enough and it carries on to the other view, short of that and
+// it settles back. A partial drag is therefore a peek, and costs nothing.
+//
+// Recognition moves from mid-drag to the lift to allow that, and splits by
+// speed. A FLICK - lifted within SWIPE_MAX_MS of its first movement - keeps the
+// rule it always had at the lift, half a fingertip of travel seen, because the
+// report coalescing that rule absorbs (see classifySwipeAtLift) is exactly what
+// a flick suffers from. A slow DRAG has every report between, so the last point
+// is the true one, and it has to cross the whole fingertip: that gap, from the
+// slop to SWIPE_MIN_TRAVEL_PX, is the window a peek lives in. A drag that wanders
+// past the drift cap, or a rim drag that backs out past its own rim, is still
+// abandoned at once, and the view settles back.
+
+// How far the picture moves for each pixel the finger does. Two, so the line a
+// slow drag must cross - one fingertip, 60 px - puts the views exactly halfway:
+// the eye sees the commit point as the moment the other view holds more of the
+// glass than this one. The finger's own reach is the limit beyond that.
+constexpr int16_t SLIDE_GAIN = 2;
+constexpr int16_t SLIDE_SPAN = static_cast<int16_t>(PANEL_MAX) + 1;  // 240
+// A full span settles in this long; a shorter remaining distance in
+// proportion, never under SLIDE_MIN_MS so the last few pixels are still seen.
+// Time-based rather than a fixed count of frames, so the slide is as smooth as
+// the board can draw it - each frame is two renders and a blit - and arrives on
+// time whatever that turns out to be.
+constexpr uint32_t SLIDE_SETTLE_MS = 240;
+constexpr uint32_t SLIDE_MIN_MS = 80;
+
+// The picture's offset for a finger that has travelled `travel` px along the
+// gesture's axis, clamped to the glass. Negative travel - a rim drag back
+// towards its rim - shows nothing rather than the wrong view.
+constexpr int16_t slideOffsetForTravel(int16_t travel) {
+  return travel <= 0                            ? 0
+         : travel * SLIDE_GAIN >= SLIDE_SPAN    ? SLIDE_SPAN
+                                                : static_cast<int16_t>(travel * SLIDE_GAIN);
+}
+
+constexpr uint32_t slideSettleMs(int16_t from, int16_t to) {
+  const int32_t distance = from > to ? from - to : to - from;
+  const uint32_t ms = static_cast<uint32_t>(distance) * SLIDE_SETTLE_MS /
+                      static_cast<uint32_t>(SLIDE_SPAN);
+  return ms < SLIDE_MIN_MS ? SLIDE_MIN_MS : ms;
+}
+
+// Where a settle from `from` to `to` has reached `elapsed` ms in. A cubic ease
+// out: it leaves at the finger's pace and lands softly, which is what makes a
+// release read as the view being let go of rather than launched. Integer, in
+// 1/1024ths, so the host test and the board agree to the pixel.
+constexpr int16_t slideSettleOffset(int16_t from, int16_t to, uint32_t elapsed,
+                                    uint32_t duration) {
+  if (duration == 0 || elapsed >= duration) return to;
+  const int64_t t = static_cast<int64_t>(elapsed) * 1024 / duration;
+  const int64_t u = 1024 - t;
+  const int64_t eased = 1024 - u * u * u / (1024 * 1024);
+  return static_cast<int16_t>(from + (to - from) * eased / 1024);
+}
+
+// The along-axis travel the slide follows, signed the way classifySwipe() signs
+// it: inwards from the rim for the two rims, rightwards for the middle.
+constexpr int16_t swipeTravel(SwipeEdge edge, int16_t originX, int16_t originY,
+                              int16_t x, int16_t y) {
+  return edge == SwipeEdge::Middle   ? static_cast<int16_t>(x - originX)
+         : edge == SwipeEdge::Bottom ? static_cast<int16_t>(originY - y)
+         : edge == SwipeEdge::Top    ? static_cast<int16_t>(y - originY)
+                                     : 0;
+}
+
+// Mid-drag, while the picture follows: never Recognised, because the lift
+// decides now, and never timed out, because a slow drag is the peek. It still
+// gives up on a drag that wanders past the drift cap or backs out past its rim.
+constexpr SwipeState classifySwipeFollowing(SwipeEdge edge, int16_t originX,
+                                            int16_t originY, int16_t x,
+                                            int16_t y) {
+  return classifySwipe(edge, originX, originY, x, y, 0) ==
+                 SwipeState::Abandoned
+             ? SwipeState::Abandoned
+             : SwipeState::Watching;
+}
+
+// The lift, for a contact the picture has been following. See the slide notes
+// above for why speed splits it.
+constexpr SwipeState swipeCommitsAtLift(SwipeEdge edge, int16_t originX,
+                                        int16_t originY, int16_t x, int16_t y,
+                                        uint32_t sinceMovedMs) {
+  return sinceMovedMs < SWIPE_MAX_MS
+             ? classifySwipeAtLift(edge, originX, originY, x, y)
+             : (classifySwipe(edge, originX, originY, x, y, 0) ==
+                        SwipeState::Recognised
+                    ? SwipeState::Recognised
+                    : SwipeState::Abandoned);
+}
+
+static_assert(slideOffsetForTravel(SWIPE_MIN_TRAVEL_PX) == SLIDE_SPAN / 2,
+              "a slow drag commits exactly where the two views share the glass");
+static_assert(slideOffsetForTravel(-10) == 0 && slideOffsetForTravel(500) == SLIDE_SPAN,
+              "the picture never shows the wrong view or leaves the glass");
+static_assert(slideSettleOffset(0, SLIDE_SPAN, 0, 200) == 0 &&
+                  slideSettleOffset(0, SLIDE_SPAN, 200, 200) == SLIDE_SPAN &&
+                  slideSettleOffset(SLIDE_SPAN, 0, 100, 200) < SLIDE_SPAN / 2,
+              "a settle starts where the finger left it and eases out to its end");
+static_assert(swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 150, 120, 100) ==
+                      SwipeState::Recognised &&
+                  swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 150, 120, 900) ==
+                      SwipeState::Abandoned,
+              "half a fingertip is a flick, but only a full one commits a slow drag");
+
+// The menu ring deals itself in when the long press opens it: segment by
+// segment, clockwise from twelve, over MENU_DEAL_MS. It is the direction the
+// sleep timer fills the same ring in when the hold carries on, so the opening
+// shows a first-time owner that this is a ring, where it starts, and which way
+// the hold they are making is about to go. Every wedge answers a touch from the
+// first frame; only the paint arrives in order.
+constexpr uint32_t MENU_DEAL_MS = 180;
+
+constexpr uint8_t menuDealtSegments(uint32_t elapsed, uint8_t segments) {
+  return elapsed >= MENU_DEAL_MS
+             ? segments
+             : static_cast<uint8_t>(1U + (segments - 1U) * elapsed / MENU_DEAL_MS);
+}
+
+static_assert(menuDealtSegments(0, 12) == 1 && menuDealtSegments(MENU_DEAL_MS, 12) == 12,
+              "the deal opens on twelve's segment and ends with the whole ring");
+
 // The distance outside a drawn rectangle that still selects it. A fingertip is
 // 60 px and the shallowest pill is 28, so a target exactly the size it is drawn
 // asks for an aim this glass cannot give. Every pill answers at least this far
@@ -2130,29 +2329,22 @@ inline void focusTodayShortText(uint32_t seconds, char* out, size_t size) {
 // The hand-over prompt names the window it is reporting. That window is the
 // configurable resumeWindowSeconds (30 s to 30 min), and the screen used to
 // assert "five minutes" regardless - so every cube whose owner had changed it
-// read out a number that was not the one being applied. Whole minutes are
-// spelled, because a sentence on the glass reads better than a numeral, and
-// anything with a remainder falls back to the numeral rather than inventing
-// copy for "four and a half minutes".
-inline void awayWindowText(uint16_t seconds, char* out, size_t size) {
+// read out a number that was not the one being applied.
+//
+// Abbreviated, and a numeral rather than a spelled word. The line sits inside
+// the progress ring, and the sentence it used to make - "Away over seven
+// minutes" - needed 201 px at 9 pt where the ring leaves 190, and every one of
+// its 70 wordings ran off both sides of the glass at 12 pt (1.1.0). "Away over
+// 29 min" is the standard line and "Away 29 min" the larger one; both clear the
+// ring by more than the 12 px check_layout.py asks. A value with a remainder
+// rounds down to whole minutes rather than inventing "four and a half".
+inline void awayWindowShortText(uint16_t seconds, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
   if (seconds < 60) {
-    snprintf(out, size, "%u seconds", static_cast<unsigned>(seconds));
+    snprintf(out, size, "%u sec", static_cast<unsigned>(seconds));
     return;
   }
-  const unsigned minutes = seconds / 60U;
-  if (seconds % 60U != 0) {
-    snprintf(out, size, "%u minute%s", minutes, minutes == 1 ? "" : "s");
-    return;
-  }
-  static const char* const SPELLED[] = {"",     "one",  "two",  "three",
-                                        "four", "five", "six",  "seven",
-                                        "eight", "nine", "ten"};
-  if (minutes <= 10) {
-    snprintf(out, size, "%s minute%s", SPELLED[minutes], minutes == 1 ? "" : "s");
-  } else {
-    snprintf(out, size, "%u minutes", minutes);
-  }
+  snprintf(out, size, "%u min", static_cast<unsigned>(seconds / 60U));
 }
 
 // Recovery when the home network goes away. The setup access point used to come
