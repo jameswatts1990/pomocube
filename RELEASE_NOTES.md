@@ -2,11 +2,12 @@
 
 ## 1.1.0
 
-Glass down to sleep, a boot and wake that come up out of the dark, and a pass
-over **Larger text** that leaves nothing cut, clipped or crowded on the glass.
-It passes the host tests and the script checks, and compiles with the pinned
-core. It has not been run on a board: `docs/HARDWARE_TEST_PLAN.md` 2.7b, 4.1a,
-4.3c2 and 4.5b are the steps for it.
+Glass down to sleep, swipes that follow the finger, a boot and wake that come
+up out of the dark, and a pass over **Larger text** that leaves nothing cut,
+clipped or crowded on the glass. It passes the host tests and the script
+checks, and compiles with the pinned core. It has not been run on a board:
+`docs/HARDWARE_TEST_PLAN.md` 2.7b, 4.1a, 4.3c2, 4.5b, 4.5c and 4.5d are the
+steps for it.
 
 Settings stay on schema 19 and history on record version 5, so the upgrade
 moves nothing.
@@ -17,6 +18,15 @@ moves nothing.
   for three seconds puts it to sleep by the same path as **Sleep now**. With a
   session open it never sleeps: the glass only goes dark over the paused timer,
   and lifting the cube wakes it. `/help` draws it.
+- **Swipes slide rather than cut.** Past the slop the picture follows the
+  finger: the face in from the side, the clock down from the top, the end
+  question up from the bottom. A flick still needs half a fingertip, a slow
+  drag a whole one, and a drag short of that settles back - a free peek. Over
+  a timer only the inside of the ring moves. The menu deals its ring in
+  clockwise from twelve over 180 ms.
+- **A change of ground dips the light.** A frame that swaps a paper screen for
+  an ink one, or back, arrives under a short dip of the backlight rather than
+  a hard cut.
 - **The boot page fades in.** The brand mark is drawn with the backlight off
   and rises over 1.4 s; a set-up cube holds the page for 2.4 s rather than
   1.8 s so the mark is seen lit. The backlight now steps in 12 bits, so the
@@ -47,6 +57,13 @@ moves nothing.
     fitted to its row.
 - At the standard size *will be saved* on **End this session?** moves two rows
   down, clear of the question.
+
+### In the web app
+
+- Buttons ease their hover lift and sink while pressed, a live panel that
+  loses the cube fades rather than snapping grey, a status sentence after
+  saving drops in, and a corrected history card is tinted once. All of it is
+  off under reduced motion.
 
 ### For developers
 

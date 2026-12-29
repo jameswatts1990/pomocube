@@ -4,6 +4,13 @@
 // here, so a new call there fails to compile until it is added - deliberately.
 #include <Arduino_GFX_Library.h>
 #include "AppTypes.h"
+// The test draws each screen settled, never a slide caught part of the way, so
+// the shift and the clip are never asked for and stand in as no-ops.
+struct SlideCanvas {
+  void setShift(int16_t, int16_t) {}
+  void setClipRadius(int16_t) {}
+  void resetSlide() {}
+};
 class BoardHardware {
  public:
   Arduino_GFX gfx; BatteryReading battery_{}; bool touchReady_ = true;
@@ -29,4 +36,10 @@ class BoardHardware {
   void setPanelAwake(bool) {}
   bool touchReady() const { return touchReady_; }
   void revealNextFrame() {}
+  SlideCanvas slide_;
+  SlideCanvas* slideCanvas() { return &slide_; }
+  void setSwipeFollow(bool) {}
+  DragSample drag() const { return DragSample{}; }
+  void setAnimating(bool) {}
+  void dipNextFrame() {}
 };
