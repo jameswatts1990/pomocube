@@ -1529,14 +1529,25 @@ your targets as they are set now, because the history records the work and
 not what a target was on the day. With no target switched on, the heading
 gives the day's work alone.
 
-Each session reads in one line: when it ran, the sides it touched, and its
-work in large type with the session's whole length under it. The strip below
-is the session from start to end - each timer where it ran in its side's
-colour, breaks in mint, and paused or idle time as the hatched gaps between
-them. A session closed for you, by the idle guard or after a power cut, says
-*Ended automatically*. A session with under a minute of work keeps its place
-in a slimmer row. Open **Details** for the time on each activity, each timer
-on its own row, and the correction and note controls below.
+Under the heading is the day at a glance: its **Work**, **Sessions**,
+**Pomodoros**, **Open timers**, **Breaks**, and the time **Paused or idle**
+between timers. **By activity** below it gives each side's work that day,
+against its target where it has one.
+
+**Show sessions** opens the day. Each session is numbered through the day and
+headed by when it ran, with its work in large type and the session's whole
+length under it. The strip below is the session from start to end - each
+timer where it ran in its side's colour, breaks in mint, and paused or idle
+time as the hatched gaps between them; timers that follow on within a minute
+meet without a gap. A session closed for you, by the idle guard or after a
+power cut, says *Ended automatically*. A session with under a minute of work
+keeps its place, slimmer.
+
+Under the strip, **Timers** lists each timer on its own row: when it ran, its
+activity, what kind of timer it was, and how long it counted, with **Edit**
+and **Remove** beside it. A pause of a minute or more between two timers has a
+quieter row of its own, saying it was not counted. The note field closes the
+session.
 
 ### History and storage
 
@@ -1597,36 +1608,38 @@ entirely, including every sealed segment, and resets the warning.
 
 ### Correcting a timer, and session notes
 
-A timer you forgot to stop is corrected on **History**, not on the cube. Open
-the session under **Recent sessions**; each row under **Each timer** carries
-its own controls:
+A timer you forgot to stop is corrected on **History**, not on the cube.
+Choose **Show sessions** under the day; each timer row carries its own
+controls:
 
-- **Trim end** brings the timer's end earlier. Type the time you really
-  stopped into **New end** - it starts at the end the cube recorded - and
-  choose **Trim end**. The time is read on the clock the timer was recorded
-  under, and a time earlier in the day than the timer's start means the next
-  morning, for a timer left running overnight. A trim can never move an end
-  later and never before the start: time that was not tracked is not counted.
-  The row then says *trimmed*, and **Restore end** puts the recorded end back.
-  The minutes after the new end are taken out whole, so the trimmed timer never
-  keeps more than it tracked.
-- **Exclude** leaves the timer out of every total, chart, standby figure and
-  CSV. It stays on the page, struck through and marked *excluded*, with
-  **Restore** beside it, so a mis-tap costs nothing. The session's own card
-  counts it as excluded and leaves its minutes out of its work and breaks.
+- **Edit** opens the timer's **Start** and **End**, each starting at the time
+  the cube recorded. Change either or both - to when you really began, or
+  really stopped - and choose **Save**; **Cancel** closes it unchanged. The
+  times are read on the clock the timer was recorded under, and a time earlier
+  in the day than the timer's start means the next morning, for a timer left
+  running overnight. A timer can only be shortened, from either end: never
+  started earlier or ended later than the cube recorded, and never with its
+  start after its end, because time that was not tracked is not counted. The
+  row then says *edited*, and **Restore recorded times** under **Edit** puts
+  both ends back. The minutes cut off are taken out whole, so an edited timer
+  never keeps more than it tracked.
+- **Remove** leaves the timer out of every total, chart, standby figure and
+  CSV. It stays on the page, struck through and marked *removed*, with
+  **Undo** beside it, so a mis-tap costs nothing. The session counts it as
+  removed and leaves its minutes out of its work and breaks.
 
-Each session card also has an **Add note** field, up to 140 characters on one
-line. The note shows on the closed card under its summary line, and in the
-`notes` column of the CSV exports. Saving an empty field removes the note.
+Each session also has an **Add note** field, up to 140 characters on one
+line. The note shows under the session's summary line, and in the `notes`
+column of the CSV exports. Saving an empty field removes the note.
 
-Every correction says what it did at the top of the page, and the card it was
-made on comes back open. None of them changes what was recorded: each is a
+Every correction says what it did at the top of the page, and the day it was
+made on comes back with its sessions shown. None of them changes what was recorded: each is a
 small line kept beside the record it corrects, so each can be undone, and the
 JSON export and an import carry them with the history. If the page has gone
 stale - the history changed in another tab, say - the cube refuses the
 correction rather than apply it to the wrong record, and says so. Corrections
 are made on the history page only; the dashboard's list of today's sessions
-leaves an excluded timer out without showing it.
+leaves a removed timer out without showing it.
 
 ### The CSV, for a spreadsheet or an accountant
 

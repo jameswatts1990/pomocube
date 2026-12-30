@@ -457,6 +457,21 @@ int main() {
     assert(parseHistoryAmendment(payload, back));
     assert(back.kind == HistoryRecordKind::Trim && back.segBack == 2 &&
            back.offset == 1234 && back.target == 0xDEADBEEF && back.until == T0 + 600);
+    // A trim of the end alone carries no start, so it is the line it always was.
+    assert(back.from == 0);
+
+    // A moved start is written after the end, and read back.
+    a.from = T0 + 60;
+    char moved[400];
+    assert(formatHistoryAmendment(a, nullptr, moved, sizeof(moved)) > 0);
+    assert(strcmp(moved,
+                  "{\"v\":5,\"record\":\"trim\",\"segBack\":2,\"offset\":1234,"
+                  "\"target\":\"DEADBEEF\",\"until\":1767255000,\"from\":1767254460}") == 0);
+    assert(parseHistoryAmendment(moved, back) && back.from == T0 + 60 && back.until == T0 + 600);
+    assert(!parseHistoryAmendment(
+        "{\"v\":5,\"record\":\"trim\",\"segBack\":0,\"offset\":1,\"target\":\"00000001\","
+        "\"until\":5,\"from\":0}",
+        back));
 
     const char* bad[] = {
         "{\"v\":5,\"record\":\"exclude\",\"offset\":1,\"target\":\"00000001\"}",
@@ -574,6 +589,21 @@ int main() {
     // A timer with pauses inside it: never more than was tracked.
     assert(trimmedSeconds(1000, 300, 900) == 200);
     assert(trimmedSeconds(1000, 300, 500) == 0);
+
+    // Edit: either end, or both, inward only.
+    assert(trimRangeAllowed(100, 200, 120, 200));   // A later start alone.
+    assert(trimRangeAllowed(100, 200, 120, 180));   // Both ends.
+    assert(trimRangeAllowed(100, 200, 150, 150));   // Down to nothing.
+    assert(trimRangeAllowed(100, 200, 100, 150) == trimAllowed(100, 200, 150));
+    assert(!trimRangeAllowed(100, 200, 100, 200));  // Not a change.
+    assert(!trimRangeAllowed(100, 200, 99, 180));   // An earlier start: never.
+    assert(!trimRangeAllowed(100, 200, 120, 201));  // A later end: never.
+    assert(!trimRangeAllowed(100, 200, 160, 150));  // Start after end.
+    assert(!trimRangeAllowed(0, 0, 0, 0));
+    // Seconds cut from either end come off whole, never below nought.
+    assert(rangeTrimmedSeconds(100, 200, 100, 120, 180) == 60);
+    assert(rangeTrimmedSeconds(100, 200, 100, 100, 150) == trimmedSeconds(200, 100, 150));
+    assert(rangeTrimmedSeconds(0, 1000, 300, 400, 900) == 0);
   }
 
   // ---- Each kind, on a store ------------------------------------------------
@@ -624,6 +654,40 @@ int main() {
                                                                  sizeof(payload))));
       // The forged trim replaced the earlier one, and is not honoured: the
       // timer reads as recorded, never longer.
+      assert(fold(forged).on(2) == 3600);
+    }
+
+    // Edit: a start ten minutes late and an end forty minutes in keeps the
+    // thirty between them.
+    HistoryAmendment edit = kindOf(HistoryRecordKind::Trim);
+    edit.from = T0 + 1800 + 600;
+    edit.until = T0 + 1800 + 2400;
+    assert(store.amend(edit, clientA));
+    t = fold(store);
+    assert(t.on(2) == 1800 && t.trimmed == 1);
+    // The start alone, the end as recorded.
+    edit.until = T0 + 5400;
+    assert(store.amend(edit, clientA));
+    assert(fold(store).on(2) == 3000);
+    // Each edit states the whole range, so one that moves only the end puts
+    // the start back as recorded.
+    trim.until = T0 + 1800 + 1200;
+    assert(store.amend(trim, clientA));
+    assert(fold(store).on(2) == 1200);
+    // An earlier start is refused when written, and ignored when read.
+    edit.from = T0 + 1800 - 60;
+    edit.until = T0 + 1800 + 1200;
+    assert(!store.amend(edit, clientA));
+    {
+      SimStore forged = store;
+      HistoryAmendment earlier = kindOf(HistoryRecordKind::Trim);
+      earlier.from = T0 + 60;
+      earlier.until = T0 + 1800 + 1200;
+      earlier.offset = clientA.offset;
+      historyLineCrc(clientA.line.c_str(), clientA.line.size(), earlier.target);
+      char payload[300];
+      forged.append(std::string(payload, formatHistoryAmendment(earlier, nullptr, payload,
+                                                                 sizeof(payload))));
       assert(fold(forged).on(2) == 3600);
     }
 
@@ -1210,6 +1274,47 @@ int main() {
     // No date, no trim.
     assert(!trimUntilFromClock(0, 60, 0, 0, 0, until));
     assert(!trimUntilFromClock(start, start, localStart, 9, 0, until));
+  }
+
+  // ---- The two clocks an owner types into Edit -------------------------------
+  {
+    // 09:00:20 to 18:00:40 local, an hour east of UTC: the form shows 09:00
+    // and 18:00, and sending those back is no change at all.
+    const int64_t start = T0 + 20, end = T0 + 9 * 3600 + 40;
+    const int64_t localStart = start + 3600;
+    int64_t from = 0, until = 0;
+    assert(trimRangeFromClock(start, end, localStart, 9, 0, 18, 0, from, until) ==
+           TrimClock::Unchanged);
+    assert(from == start && until == end);
+    // A field that was not sent leaves its end alone too.
+    assert(trimRangeFromClock(start, end, localStart, 24, 0, 24, 0, from, until) ==
+           TrimClock::Unchanged);
+    // The end alone, as Trim end did.
+    assert(trimRangeFromClock(start, end, localStart, 9, 0, 17, 0, from, until) ==
+           TrimClock::Changed);
+    assert(from == start && until == T0 + 8 * 3600);
+    // The start alone: its minute exactly, the end untouched to the second.
+    assert(trimRangeFromClock(start, end, localStart, 9, 30, 18, 0, from, until) ==
+           TrimClock::Changed);
+    assert(from == T0 + 1800 && until == end);
+    // Both.
+    assert(trimRangeFromClock(start, end, localStart, 10, 0, 12, 15, from, until) ==
+           TrimClock::Changed);
+    assert(from == T0 + 3600 && until == T0 + 3 * 3600 + 900);
+    // Outward, or crossed: refused.
+    assert(trimRangeFromClock(start, end, localStart, 8, 59, 18, 0, from, until) ==
+           TrimClock::OutOfRange);
+    assert(trimRangeFromClock(start, end, localStart, 9, 0, 19, 0, from, until) ==
+           TrimClock::OutOfRange);
+    assert(trimRangeFromClock(start, end, localStart, 13, 0, 12, 0, from, until) ==
+           TrimClock::OutOfRange);
+    // Overnight: 23:00 and 07:00 fall inside a timer from 22:00 to 08:00.
+    const int64_t lateStart = T0 + 13 * 3600, lateEnd = lateStart + 10 * 3600;
+    assert(trimRangeFromClock(lateStart, lateEnd, lateStart + 3600, 23, 0, 7, 0, from, until) ==
+           TrimClock::Changed);
+    assert(from == lateStart + 3600 && until == lateEnd - 3600);
+    // No date, nothing to move.
+    assert(trimRangeFromClock(0, 60, 0, 0, 0, 0, 1, from, until) == TrimClock::OutOfRange);
   }
 
   printf("History amendment tests passed.\n");

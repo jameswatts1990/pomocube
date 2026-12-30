@@ -6140,6 +6140,15 @@ constexpr bool trimAllowed(int64_t start, int64_t end, int64_t until) {
   return start > 0 && end > start && until >= start && until < end;
 }
 
+// The same rule for both ends at once, as the history page's Edit sends them:
+// a timer can be shortened from either side and never lengthened past what
+// the cube recorded. from <= until, so a timer can be cut down to nothing, and
+// at least one end has to move, or it is not a change.
+constexpr bool trimRangeAllowed(int64_t start, int64_t end, int64_t from, int64_t until) {
+  return start > 0 && end > start && from >= start && until <= end && from <= until &&
+         (from > start || until < end);
+}
+
 // The record holds a total and its two ends, not where its pauses fell, so
 // the seconds after the new end are taken to have all been tracked: the
 // smaller reading, and the one that can never count a paused minute as work.
@@ -6148,6 +6157,16 @@ constexpr uint32_t trimmedSeconds(int64_t end, uint32_t duration, int64_t until)
   return end - until >= static_cast<int64_t>(duration)
              ? 0
              : static_cast<uint32_t>(duration - static_cast<uint32_t>(end - until));
+}
+
+// And from both ends: the seconds cut from the start are taken as tracked too,
+// for the same reason - the smaller reading, never a paused minute as work.
+constexpr uint32_t rangeTrimmedSeconds(int64_t start, int64_t end, uint32_t duration,
+                                       int64_t from, int64_t until) {
+  return (from - start) + (end - until) >= static_cast<int64_t>(duration)
+             ? 0
+             : static_cast<uint32_t>(duration -
+                                     static_cast<uint32_t>((from - start) + (end - until)));
 }
 
 // ---- Amending from a page (B11) ---------------------------------------------
@@ -6238,6 +6257,41 @@ inline bool trimUntilFromClock(int64_t start, int64_t end, int64_t localStart,
   if (!trimAllowed(start, end, candidate)) return false;
   until = candidate;
   return true;
+}
+
+// Edit's two clock times turned into a new start and end. Each field that
+// still reads the minute the cube recorded means "leave this end alone" - the
+// form shows a time to the minute, and a start of 15:57:23 sent back as 15:57
+// is not a request to move it 23 seconds earlier, which would be refused as
+// lengthening the timer. A time that does move is placed as Trim end places
+// one: the first moment at that time of day on or after the timer started, on
+// the wall clock it was written under. hour > 23 is a field that was not sent.
+enum class TrimClock : uint8_t { Changed, Unchanged, OutOfRange };
+
+inline TrimClock trimRangeFromClock(int64_t start, int64_t end, int64_t localStart,
+                                    uint8_t fromHour, uint8_t fromMinute,
+                                    uint8_t untilHour, uint8_t untilMinute,
+                                    int64_t& from, int64_t& until) {
+  if (start <= 0 || end <= start || fromMinute > 59 || untilMinute > 59) {
+    return TrimClock::OutOfRange;
+  }
+  const int64_t offset = localStart - start;
+  const int64_t day = localStart - (((localStart % 86400) + 86400) % 86400);
+  auto minuteOf = [](int64_t local) {
+    return static_cast<int32_t>((((local % 86400) + 86400) % 86400) / 60);
+  };
+  auto place = [&](uint8_t hour, uint8_t minute, int64_t recorded) {
+    if (hour > 23) return recorded;
+    if (minuteOf(recorded + offset) == hour * 60 + minute) return recorded;
+    int64_t local = day + static_cast<int64_t>(hour) * 3600 + static_cast<int64_t>(minute) * 60;
+    if (local < localStart) local += 86400;
+    return local - offset;
+  };
+  from = place(fromHour, fromMinute, start);
+  until = place(untilHour, untilMinute, end);
+  if (from == start && until == end) return TrimClock::Unchanged;
+  return trimRangeAllowed(start, end, from, until) ? TrimClock::Changed
+                                                   : TrimClock::OutOfRange;
 }
 
 // ---- Notes ------------------------------------------------------------------
@@ -6471,7 +6525,8 @@ struct HistoryAmendment {
   uint16_t segBack = 0;   // Segments before the amendment's own; 0 is its own.
   uint32_t offset = 0;    // The target line's byte offset in its segment.
   uint32_t target = 0;    // The target line's checksum.
-  int64_t until = 0;      // Trim: the new end.
+  int64_t until = 0;      // Trim: the new end (the recorded one if only the start moved).
+  int64_t from = 0;       // Trim: the new start, or 0 to keep the recorded one.
   uint32_t sessionId = 0; // Note: the session it is written on.
   bool hasText = false;   // Note: false clears the session's note.
 };
@@ -6497,6 +6552,15 @@ inline size_t formatHistoryAmendment(const HistoryAmendment& a, const char* note
                       static_cast<long long>(a.until));
     if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
     used += static_cast<size_t>(length);
+    // Written only when the start moved, so a trim of the end alone is the
+    // same line it always was and reads the same on older firmware.
+    if (a.from != 0) {
+      if (a.from < 0 || a.from > static_cast<int64_t>(UINT32_MAX)) return 0;
+      length = snprintf(out + used, size - used, ",\"from\":%lld",
+                        static_cast<long long>(a.from));
+      if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
+      used += static_cast<size_t>(length);
+    }
   } else if (a.kind == HistoryRecordKind::Note) {
     if (a.sessionId == 0) return 0;
     length = snprintf(out + used, size - used, ",\"sessionId\":%lu,\"text\":\"",
@@ -6544,6 +6608,10 @@ inline bool parseHistoryAmendment(const char* line, HistoryAmendment& out) {
         out.until > static_cast<int64_t>(UINT32_MAX)) {
       return false;
     }
+    if (jsonFieldIntFound(line, "from", out.from) &&
+        (out.from <= 0 || out.from > static_cast<int64_t>(UINT32_MAX))) {
+      return false;
+    }
   } else if (kind == HistoryRecordKind::Note) {
     int64_t session = 0;
     if (!jsonFieldIntFound(line, "sessionId", session) || session <= 0 ||
@@ -6585,7 +6653,8 @@ inline bool amendmentTargetMatches(const HistoryAmendment& a, const char* line,
       return kind == HistoryRecordKind::Activity;
     case HistoryRecordKind::Trim:
       return kind == HistoryRecordKind::Activity &&
-             trimAllowed(jsonFieldInt(line, "start"), jsonFieldInt(line, "end"), a.until);
+             trimRangeAllowed(jsonFieldInt(line, "start"), jsonFieldInt(line, "end"),
+                              a.from ? a.from : jsonFieldInt(line, "start"), a.until);
     case HistoryRecordKind::Note:
       return kind == HistoryRecordKind::Session &&
              jsonFieldInt(line, "sessionId") == static_cast<int64_t>(a.sessionId);
@@ -6611,6 +6680,7 @@ struct AmendmentEffect {
   uint32_t offset = 0;
   uint32_t target = 0;
   uint32_t until = 0;
+  uint32_t from = 0;  // 0: the recorded start stands.
   uint16_t segment = 0;
   uint8_t flags = 0;
 };
@@ -6668,7 +6738,7 @@ class HeapRun {
 class AmendmentEffects {
  public:
   // Far past anything an owner would correct by hand - one a day for a decade
-  // - and 64 KB at the most.
+  // - and 80 KB at the most.
   static constexpr uint16_t LIMIT = 4096;
 
   uint16_t count() const { return items_.count(); }
@@ -6687,7 +6757,7 @@ class AmendmentEffects {
 
   // In store order, so the newest amendment of a timer is the one that holds.
   void apply(HistoryRecordKind kind, uint16_t segment, uint32_t offset, uint32_t target,
-             int64_t until) {
+             int64_t until, int64_t from = 0) {
     const uint16_t i = lowerBound(segment, offset, target);
     const bool found = i < items_.count() && same(items_[i], segment, offset, target);
     if (kind == HistoryRecordKind::Restore) {
@@ -6703,7 +6773,10 @@ class AmendmentEffects {
       effect.flags |= AMEND_EXCLUDED;
     } else if (kind == HistoryRecordKind::Trim) {
       effect.flags |= AMEND_TRIMMED;
+      // Each trim states the whole range it keeps, so a later one that moves
+      // only the end puts the start back as recorded.
       effect.until = static_cast<uint32_t>(until);
+      effect.from = static_cast<uint32_t>(from);
     } else {
       return;
     }
@@ -6848,7 +6921,7 @@ inline bool applyAmendmentLine(AmendmentIndex& index, const char* line, uint16_t
     note.targetSegment = targetSegment;
     index.notes.set(note, a.hasText);
   } else {
-    index.effects.apply(a.kind, targetSegment, a.offset, a.target, a.until);
+    index.effects.apply(a.kind, targetSegment, a.offset, a.target, a.until, a.from);
   }
   return true;
 }
@@ -6876,7 +6949,7 @@ struct FoldedRecord {
   HistoryRecordKind kind = HistoryRecordKind::Activity;
   uint16_t segment = 0;
   uint32_t offset = 0;
-  int64_t start = 0;
+  int64_t start = 0;        // Amended: a trimmed start is the start it keeps.
   int64_t end = 0;          // Amended.
   uint32_t duration = 0;    // Amended: tracked seconds for a timer, wall for a session.
   bool trimmed = false;
@@ -6909,10 +6982,14 @@ inline bool foldHistoryLine(const char* text, size_t length, uint16_t segment,
   const AmendmentEffect* effect = index.effects.find(segment, offset, crc);
   if (effect == nullptr) return true;
   if (effect->flags & AMEND_EXCLUDED) return false;
-  if ((effect->flags & AMEND_TRIMMED) && trimAllowed(out.start, out.end, effect->until)) {
-    out.duration = trimmedSeconds(out.end, out.duration, effect->until);
-    out.end = effect->until;
-    out.trimmed = true;
+  if (effect->flags & AMEND_TRIMMED) {
+    const int64_t from = effect->from ? static_cast<int64_t>(effect->from) : out.start;
+    if (trimRangeAllowed(out.start, out.end, from, effect->until)) {
+      out.duration = rangeTrimmedSeconds(out.start, out.end, out.duration, from, effect->until);
+      out.start = from;
+      out.end = effect->until;
+      out.trimmed = true;
+    }
   }
   return true;
 }
