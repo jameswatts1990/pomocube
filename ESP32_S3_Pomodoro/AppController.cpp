@@ -89,6 +89,10 @@ static_assert(T_GRABBER_BOTTOM_Y >= static_cast<int16_t>(PANEL_MAX) + 1 -
 // was meant for the screen before, most often as the second half of a double
 // tap on the control that replaced it.
 constexpr uint32_t TAP_SETTLE_MS = 250;
+// A restart from About waits this long after the taps are answered, so the
+// "Restarting" it draws is read rather than flashed - the same pause the
+// browser's restart gives its page.
+constexpr uint32_t MENU_RESTART_DELAY_MS = 750;
 // The rows a slide over a timer clears before drawing the one still copy of
 // the activity's name: the eyebrow at 58 and the larger-text name at 54, with
 // their descenders, and nothing else either view draws. The digits below start
@@ -404,6 +408,11 @@ void AppController::enterState(DeviceState state) {
       state != DeviceState::LifeSupportReminder) {
     lifeSupportShowing_ = LIFE_SUPPORT_NONE;
     lifeSupportLastAt_ = lastLoopAt_;
+  }
+  // A run of taps belongs to the menu it was tapped on, and so does the code.
+  if (state_ == DeviceState::DeviceMenu && state != DeviceState::DeviceMenu) {
+    clearMenuTaps();
+    installerCodeShown_ = false;
   }
   // A finished screen left in the hand is owed until one of these: a timer that
   // runs (a provisional one has established, or a break or more time started), a
@@ -2904,6 +2913,13 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       beginCurrentSide(now);
       break;
     case DeviceState::DeviceMenu:
+      // The help code covers the whole menu and draws nothing to press: any
+      // tap puts the menu back, on About where it was.
+      if (installerCodeShown_) {
+        installerCodeShown_ = false;
+        redraw_ = true;
+        break;
+      }
       if (pressed >= HIT_MENU_SEGMENT &&
           pressed < HIT_MENU_SEGMENT + MENU_ITEMS) {
         const uint8_t chosen = static_cast<uint8_t>(pressed - HIT_MENU_SEGMENT);
@@ -2918,9 +2934,18 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
           // not stand under a different entry's name.
           menuMessage_ = "";
           menuArmedItem_ = 0xFF;
+          clearMenuTaps();
               }
       } else if (pressed == HIT_MENU_SELECT) {
-        activateMenuItem(now);
+        if (menuEntryCountsTaps(menuItem_)) {
+          // Counted, not acted on: updateMenuTaps() answers the whole run.
+          if (menuTapEntry_ != menuItem_) menuTapCount_ = 0;
+          menuTapEntry_ = menuItem_;
+          if (menuTapCount_ < 9) ++menuTapCount_;
+          menuTapAt_ = now;
+        } else {
+          activateMenuItem(now);
+        }
       } else if (pressed == HIT_MENU_CLOSE) {
         // The same way out the hold takes.
         changeState(menuReturnState_);
@@ -3058,7 +3083,8 @@ void AppController::activateMenuItem(uint32_t now) {
   DeviceConfig& c = config_->data();
   // One entry changes something the owner cannot undo from this screen:
   // ending a session writes it to history. Restart was the second, and its
-  // segment is Today's now; restarting is the browser's (Device). Each used
+  // segment is Today's now; restarting is the browser's (Device) and two quick
+  // taps on About (updateMenuTaps()). Each used
   // to act on the first press of the largest target on the screen. End session
   // now arms on the first press and acts on the second, with
   // menuDetail() saying so in the line under the label and the segment itself
@@ -3079,7 +3105,8 @@ void AppController::activateMenuItem(uint32_t now) {
   // turning round the ring cost the owner a trip to the cube, and a browser
   // that had been reading it lost it without a word.
   const bool wifiGoingOff = menuItem_ == MENU_WIFI_STATUS && !c.offlineMode &&
-                            !connectivity_->networkBackingOff();
+                            !connectivity_->networkBackingOff() &&
+                            !connectivity_->setupNetworkOnly();
   const bool needsConfirmation =
       menuItem_ == MENU_END_SESSION || menuItem_ == MENU_SLEEP ||
       wifiGoingOff;
@@ -3155,7 +3182,10 @@ void AppController::activateMenuItem(uint32_t now) {
       // Except while the cube is backing off from a lost network: then the
       // useful press is "try now", which also brings the setup network back
       // for another ten minutes. The press after that toggles as usual.
-      if (!c.offlineMode && connectivity_->networkBackingOff()) {
+      // The same press ends the setup network on its own: the owner who
+      // raised it with three taps asks for the saved networks with one.
+      if (!c.offlineMode && (connectivity_->networkBackingOff() ||
+                             connectivity_->setupNetworkOnly())) {
         connectivity_->retryNetworkNow();
         menuMessage_ = "Trying now";
         break;
@@ -3453,6 +3483,7 @@ void AppController::updatePower(uint32_t now) {
   // The menu is the exception among those three: it used to stand until a long
   // press, and a credential revealed from it stood with it (P2).
   updateMenuTimeout(now);
+  updateMenuTaps(now);
 
   // Everything below is about leaving the current screen, which a running timer
   // and the three screens an owner is actively working through never do. The
@@ -3580,6 +3611,71 @@ void AppController::updateMenuNudge() {
   menuArmedItem_ = 0xFF;
   lastInteractionAt_ = orientation_.sampledAt;
   redraw_ = true;
+}
+
+void AppController::clearMenuTaps() {
+  menuTapEntry_ = 0xFF;
+  menuTapCount_ = 0;
+}
+
+// The answer to a run of taps on WiFi status or About, once it has ended.
+void AppController::updateMenuTaps(uint32_t now) {
+  if (menuTapCount_ == 0 || !elapsedMs(now, menuTapAt_, MENU_TAP_RUN_MS)) return;
+  const uint8_t entry = menuTapEntry_;
+  const MenuTapAction action = menuTapAction(entry, menuTapCount_);
+  clearMenuTaps();
+  // Tapped on an entry that is no longer the one on the glass.
+  if (state_ != DeviceState::DeviceMenu || menuItem_ != entry) return;
+  lastInteractionAt_ = now;
+  switch (action) {
+    case MenuTapAction::None:
+      return;
+    case MenuTapAction::Press:
+      activateMenuItem(now);
+      break;
+    case MenuTapAction::PressTwice:
+      activateMenuItem(now);
+      activateMenuItem(now);
+      break;
+    case MenuTapAction::SetupNetwork:
+      raiseSetupNetwork(now);
+      break;
+    case MenuTapAction::InstallerCode:
+      installerCodeShown_ = true;
+      break;
+    case MenuTapAction::Restart:
+      // Asked for in so many words: two taps on the entry that names the
+      // firmware. The reset button does the same, and it is not always
+      // reachable inside a case.
+      menuMessage_ = "Restarting";
+      menuRestartDue_ = true;
+      menuRestartAt_ = now;
+      break;
+  }
+  redraw_ = true;
+}
+
+// Three taps on WiFi status: the setup network on its own, from any state the
+// radio is in, offline mode included - this is the way back in for an owner
+// whose saved network no longer answers, so it must not depend on that
+// network behaving.
+void AppController::raiseSetupNetwork(uint32_t now) {
+  DeviceConfig& c = config_->data();
+  menuArmedItem_ = 0xFF;
+  if (c.offlineMode) {
+    c.offlineMode = false;
+    if (!config_->save()) {
+      c.offlineMode = true;
+      menuMessage_ = "Not saved";
+      return;
+    }
+  }
+  if (!connectivity_->forceSetupNetwork(now)) {
+    // A network typed in the browser is being tried and owns the radio.
+    menuMessage_ = "Busy, try again";
+    return;
+  }
+  menuMessage_ = "";
 }
 
 void AppController::updateMenuTimeout(uint32_t now) {
@@ -4720,6 +4816,12 @@ void AppController::renderClock(bool dimmed) {
   if (batteryClosedNotice_) {
     centred(sized("Session closed: battery", "Closed: battery"),
             sized(150, 147), Text::Meta, theme().dangerText);
+  } else if (connectivity_->setupNetworkOnly() && !config_->data().offlineMode) {
+    // Three taps on WiFi status raised it, and it stands for ten minutes with
+    // the saved networks waiting: said here so the owner who put the menu
+    // away still knows why the cube is offline. Muted, as the line below.
+    centred(sized("Setup network on", "Setup network"), sized(150, 147),
+            Text::Meta, theme().muted);
   } else if (connectivity_->noKnownNetworkHere() && !config_->data().offlineMode) {
     // A51. The setup network has come up because every saved network said it
     // was not there: the cube has been carried somewhere new. Said in the
@@ -6416,7 +6518,38 @@ void AppController::renderCalibration() {
   centredSecondary("Capture in the browser", 170, Text::Meta, theme().muted);
 }
 
+// About's code: the installer site's help, for an owner whose cube cannot be
+// reached by any other route - which is exactly when the web app's own Help is
+// out of reach too. Dark modules on a light square in both appearances: a
+// phone's reader expects a light quiet zone, and an inverted code is one some
+// readers refuse. Encoded once, on first show; it never changes.
+void AppController::renderInstallerCode() {
+  static const QrCode code = qrEncode(POMO_HELP_URL);
+  clear(theme().groundCalm);
+  Arduino_GFX* d = hardware_->display();
+  const int16_t left = T_CENTRE - T_QR_BOX / 2;
+  if (code.size == T_QR_MODULES) {
+    d->fillRoundRect(left, T_QR_TOP, T_QR_BOX, T_QR_BOX, 8, T_PAPER);
+    const int16_t origin = T_QR_QUIET_MODULES * T_QR_MODULE_PX;
+    for (uint8_t y = 0; y < code.size; ++y) {
+      for (uint8_t x = 0; x < code.size; ++x) {
+        if (!code.module(x, y)) continue;
+        d->fillRect(left + origin + x * T_QR_MODULE_PX,
+                    T_QR_TOP + origin + y * T_QR_MODULE_PX, T_QR_MODULE_PX,
+                    T_QR_MODULE_PX, T_INK);
+      }
+    }
+  }
+  // Read before it is scanned, so it says where the code goes, not how to
+  // close it: a tap anywhere does that, as the owner will find at once.
+  centred("Scan for help", T_QR_CAPTION_Y, Text::Meta, theme().muted);
+}
+
 void AppController::renderMenu() {
+  if (installerCodeShown_) {
+    renderInstallerCode();
+    return;
+  }
   clear(theme().groundCalm);
 
   // Every entry is on the glass at once, and the one target the ring records
@@ -6448,6 +6581,9 @@ void AppController::renderMenu() {
                               !config_->data().offlineMode;
   const bool wifiAwayNow =
       wifiEntryShown && connectivity_->noKnownNetworkHere();
+  // Three taps raised the setup network on its own: said, with its name.
+  const bool wifiSetupOnlyNow =
+      wifiEntryShown && connectivity_->setupNetworkOnly();
   const bool wifiOnlineNow = wifiEntryShown && connectivity_->wifiConnected();
   // Under larger text the value row is where a double-tap entry says it is
   // armed: the hint row below is given up at that size, and "Tap again" is the
@@ -6458,7 +6594,8 @@ void AppController::renderMenu() {
       (menuItem_ == MENU_END_SESSION ||
        menuItem_ == MENU_SLEEP ||
        (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
-        !connectivity_->networkBackingOff()));
+        !connectivity_->networkBackingOff() &&
+        !connectivity_->setupNetworkOnly()));
   // The appearance entry shows its value as the mark this setting carries
   // everywhere else as well as the word - and only while it IS showing its own
   // value. A message standing in this row is about something that just
@@ -6473,6 +6610,14 @@ void AppController::renderMenu() {
     const String appearanceValue = detail;
     centredMarked(appearanceValue, 120, Text::Meta, theme().label,
                   config_->data().darkMode, T_SAFE_R_MENU);
+  } else if (wifiSetupOnlyNow) {
+    // The same two rows as "No known network" below, for the same reason: the
+    // name is what a phone needs first. "Setup only" under larger text, where
+    // the full line is wider than the ring leaves at this row.
+    centred(sized("Setup network only", "Setup only"), 120, Text::Meta,
+            theme().label, T_SAFE_R_MENU);
+    centred(connectivity_->setupSsid(), sized(138, 141), Text::MetaStandard,
+            theme().text, T_SAFE_R_MENU);
   } else if (wifiAwayNow && !armedLarger) {
     // A51: why the setup network is up, above the one detail of it a phone
     // needs first - its name. The password is the next entry round the rim.
@@ -6563,15 +6708,20 @@ void AppController::renderMenu() {
         (menuItem_ == MENU_END_SESSION && focusSessionActive_) ||
         menuItem_ == MENU_SCREEN || menuItem_ == MENU_APPEARANCE ||
         menuItem_ == MENU_LIFE_SUPPORT || menuItem_ == MENU_WIFI_STATUS ||
-        menuItem_ == MENU_SLEEP;
+        menuItem_ == MENU_SLEEP || menuItem_ == MENU_ABOUT;
     if (action) {
       const String menuHint =
           menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
           : menuItem_ == MENU_SLEEP ? (armed ? "Tap again to sleep"
                                    : "Tap twice to sleep")
           : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
-             connectivity_->networkBackingOff())
+             (connectivity_->networkBackingOff() ||
+              connectivity_->setupNetworkOnly()))
               ? "Tap to try now"
+          // Two taps restart, and the glass does not say so: a restart is
+          // asked for by someone who has read Help, and a hint that offered it
+          // would be the first thing a curious owner tried.
+          : menuItem_ == MENU_ABOUT ? "Tap for help code"
           : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode)
               ? (armed ? "Tap again: offline" : "Tap twice: offline")
               : "Tap to change";
@@ -6994,6 +7144,13 @@ void AppController::loop(uint32_t now) {
     // anything it wrote would be erased a moment later anyway.
     Log.println("[control] factory reset from the browser");
     connectivity_->performFactoryReset();
+    ESP.restart();
+  }
+  // From About: once "Restarting" has been on the glass long enough to read,
+  // and closed properly, as the browser's restart is.
+  if (menuRestartDue_ && elapsedMs(now, menuRestartAt_, MENU_RESTART_DELAY_MS)) {
+    Log.println("[control] restart from the menu");
+    endFocusSession(now, false);
     ESP.restart();
   }
   if (connectivity_->restartDue(now)) {

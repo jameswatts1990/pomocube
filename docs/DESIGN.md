@@ -645,6 +645,7 @@ up its secondary row - *hold for menu*, *or tap to go again*, the day's figure
 above the clock - and a primary line too wide for the circle at 12 pt takes a
 shorter wording: *Turn to a side* for *Turn to another side*, *Pull for clock*
 for *Pull down for clock*, *Unknown network* for *No known network here*,
+*Setup network* for *Setup network on*, *Setup only* for *Setup network only*,
 *00:00:00 saved* for *will be saved*, *Away 5 min* for *Away over 5 min*, and
 in calibration *above the glass* for *the wall above the glass*
 (`sideDescriptionShort()`). Rows that meet at 12 pt move rather than overlap:
@@ -990,6 +991,11 @@ and an owner at a new desk had no way to tell it from a fault without opening
 the menu. The menu's **WiFi status** entry carries the same verdict, shortened
 to *No known network* to fit inside the ring, above the setup network's name.
 
+The same row says **Setup network on** while the setup network stands by
+itself, raised with three taps on **WiFi status**, and for the same reason:
+the owner who put the menu away should still be able to see why the cube is
+offline. The entry itself reads *Setup network only* above the network's name.
+
 ### 14. Readouts are not buttons
 
 In the on-device menu, each entry shows its current value as you select it. Only
@@ -1009,8 +1015,11 @@ under its value. **WiFi status** turns offline mode on with two presses
 (*Tap twice: offline*, then *Tap again: offline*, armed in the danger fill as
 End session is) and off with one (*Tap to change*), or, while the cube is backing
 off from a lost network, retries now (*Tap to try now*). Offline, its value is
-the reason in a few words - *Network not found*, *Password refused* - over the
-MAC address as twelve hex digits: the colon form is wider than the second row
+the reason in a few words - *Network not found*, *Password refused*,
+*Password or signal* - over the MAC address as twelve hex digits. The reason
+has to leave the MAC its row: *Password or weak signal* said more and pushed
+the MAC onto a line of its own, cut short, so the Device page carries the
+rest. The MAC goes without separators because the colon form is wider than the second row
 allows at the circle's edge, and a MAC cut short by an ellipsis is worse than
 one without separators. Online, its value is the address, and the row beneath
 holds a fixed muted line, *Can't open? See Help* - 167 px, which the row
@@ -1018,6 +1027,17 @@ holds and the longer wordings did not, which is why they were set aside. It is
 not a
 verdict on this network: the cube cannot see client isolation from the inside,
 so the line stands whenever the address does and Help carries the answer.
+
+**About** became an action later, and says *Tap for help code*. The code
+covers the whole menu, dark modules on the paper colour in both appearances -
+a reader expects a light quiet zone, and an inverted code is one some readers
+refuse - with *Scan for help* under it and nothing to press: any tap puts the
+menu back. A version 3 code is 29 modules, drawn at 4 px with three modules of
+quiet zone (`T_QR_*` in Theme.h), about 16 mm across; the standard's fourth
+module of quiet zone is given up so the square's corners stay inside the
+glass's text budget, which an emissive panel with nothing printed beside the
+code can afford. Two taps restart the cube, and the hint does not offer that:
+a hint is the first thing a curious owner tries.
 **WiFi password** and **Device PIN** show their values as the ring reaches
 them, with no hint under them: turning to the entry is the asking, and a second
 tap to see it was one step more than the owner wanted.

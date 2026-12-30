@@ -632,6 +632,59 @@ nobody joined, the line goes from standby and the entry reads *Retrying every
 *If not.* Note which line appeared or did not, the menu's reason line before
 the window opened, and the log around `[network] connecting to`.
 
+### 3.3d The setup network on its own
+
+*Do.* With the cube on its saved network, change the router's password (or
+save a wrong one for the cube) so the cube can no longer join. Wait for its
+setup network and check whether a phone lists it, refreshing the phone's Wi-Fi
+list every few seconds for a minute. Then open the menu, select **WiFi
+status**, and tap the middle three times at a natural pace. Refresh the phone's
+list again, join the setup network, sign in at `http://192.168.4.1/`, and stay
+on the Device page for two minutes. Leave the setup network, wait a minute,
+and rejoin it. Finally tap **WiFi status** once. Repeat the three taps from
+offline mode, and from a cube on a working network.
+
+*Expect.* The three taps never switch the radio off on the way: the entry goes
+straight to *Setup network only* above `POMO-CUBE-XXXX`, the hint reads *Tap to
+try now*, and the standby face reads **Setup network on**. The phone lists the
+setup network within a few seconds and keeps it listed, and once joined it
+stays joined with no drop while the Device page is open. The serial log shows
+`setup network only, from the menu` and no `connecting to` line until the one
+tap, which logs `recovery window restarted from the menu`. In an ordinary
+recovery window (no three taps), joining the setup network logs `phone on the
+setup network: saved networks paused`, and leaving it logs `saved networks
+resumed`. From a cube that was on a network, the three taps leave it.
+
+*If not.* Note whether the phone ever listed the setup network before and after
+the three taps, any drop while joined, and the `[network]` lines from the log.
+
+### 3.3e Why it is offline
+
+*Do.* Save the right network name with a wrong password, and read **WiFi
+status** and the Device page. Then restore the right password and carry the
+cube to the far edge of the router's reach, where it joins only now and then.
+
+*Expect.* A wrong WPA2 password reads *Password or signal* (a handshake that
+timed out) or *Password refused*, whole, with the MAC under it. At the edge of
+range, failures read *Password or signal* or *Network lost*, never *Password
+refused*. Device says the same at more length.
+
+*If not.* Note the reason shown and the disconnect reason number from the log.
+
+### 3.3f About: help code and restart
+
+*Do.* Open the menu, select **About** and tap the middle once. Scan the code
+from a phone at a hand's width, in both appearances. Tap the glass. Start a
+timer, open the menu, and tap **About** twice quickly.
+
+*Expect.* One tap shows the code with *Scan for help* under it, whole inside the
+glass. A phone camera reads it at 10 to 20 cm and opens the installer page with
+*Help with a cube that is already set up* open. A tap puts the menu back on
+About. Two taps show *Restarting*, and within a second the cube restarts; the
+timer is in history as stopped, with its time up to the taps.
+
+*If not.* Note the distance and appearance the code failed in, and the phone.
+
 ### 3.3b The clock from the setup network (A15)
 
 *Do.* Let the cell run flat (or unplug a cube with no cell) somewhere no saved
@@ -2238,6 +2291,9 @@ Part 3. Timing, power and network
 3.3a No known network here:       ...
 3.3b Clock from setup network:    ...
 3.3c Can't open? See Help:        ...
+3.3d Setup network on its own:    ...  (listed before / after three taps: ... / ...)
+3.3e Why it is offline:           ...  (reasons seen: ...)
+3.3f Help code and restart:       ...  (scanned at ... cm, light / dark)
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...

@@ -520,11 +520,75 @@
         </dl>
       </div>
     </details>
+
+    <details class="card" id="help">
+      <summary><span>Help with a cube that is already set up</span></summary>
+      <div class="body">
+        <p>The code under <b>About</b> in the cube's menu opens
+          this section. The cube's own web app has fuller help under
+          <b>Help</b>, once you can reach it.</p>
+        <dl>
+          <dt>The cube cannot reach your Wi-Fi</dt>
+          <dd>Hold anywhere on the glass to open the menu and select <b>WiFi
+            status</b>. It says why the cube is offline, with the cube's MAC
+            address after it. After about half a minute the cube puts up its
+            own setup network for ten minutes, so a phone can put things
+            right.</dd>
+          <dt>The setup network does not appear</dt>
+          <dd>Tap the middle of <b>WiFi status</b> three times, quickly. The
+            setup network comes up by itself and the cube stops trying its
+            saved networks, which would otherwise take the radio away from it.
+            The clock reads <b>Setup network on</b>. Its name starts with
+            <b>POMO-CUBE-</b> and is shown under WiFi status; its password is
+            under <b>WiFi password</b>. Your phone must be able to use 2.4 GHz
+            Wi-Fi. One tap on WiFi status ends it early.</dd>
+          <dt>Fixing the Wi-Fi from a phone</dt>
+          <dd>Join the setup network, open <b>http://192.168.4.1/</b>, and
+            enter the PIN shown under <b>Device PIN</b> in the menu. On
+            <b>Device</b>, change or add a network; the cube holds up to four,
+            and joins a network before it saves it, so a mistake keeps the one
+            that worked.</dd>
+          <dt>WiFi status says Password or signal</dt>
+          <dd>The network answered but never finished checking the password.
+            A wrong password is the usual reason, but a weak signal ends the
+            same way, so try with the cube near the router before typing the
+            password again.</dd>
+          <dt>WiFi status says Password refused</dt>
+          <dd>The network said no. Check the password. Networks that ask for
+            a username, such as eduroam, will not accept the cube.</dd>
+          <dt>WiFi status says Network not found</dt>
+          <dd>The cube joins 2.4 GHz networks only. If your router uses one
+            name for both bands, it may need a separate 2.4 GHz name, or
+            WPA2/WPA3 mixed rather than WPA3 only. The network may also be out
+            of range or renamed.</dd>
+          <dt>Restarting the cube</dt>
+          <dd>Tap the middle of <b>About</b> twice, quickly. Any running timer
+            is saved first. The board's <b>RESET</b> button does the same.
+            Your settings, networks and history are kept.</dd>
+          <dt>Starting again</dt>
+          <dd>The cube's web app has a factory reset on <b>Device</b>. If you
+            cannot reach it, install with <b>Erase device</b> ticked, as for a
+            new cube. Both delete every setting and all of your history.</dd>
+        </dl>
+      </div>
+    </details>
   </main>
 
   <footer>Pomocube &nbsp;&middot;&nbsp; v1.3.0 &nbsp;&middot;&nbsp; Waveshare ESP32-S3-Touch-LCD-1.28</footer>
 
   <script>
+    // The cube's help code ends in #help. A folded section is not opened by
+    // its anchor, so open it here, or the owner lands on a closed summary.
+    function openHelp() {
+      if (location.hash === "#help") {
+        var help = document.getElementById("help");
+        help.open = true;
+        help.scrollIntoView();
+      }
+    }
+    openHelp();
+    addEventListener("hashchange", openHelp);
+
     // The button is a custom element fetched from a CDN. If that request never
     // lands the page otherwise shows a button that silently does nothing, which
     // is the one failure this page cannot afford: it is the first thing an owner

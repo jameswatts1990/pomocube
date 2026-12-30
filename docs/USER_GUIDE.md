@@ -159,6 +159,11 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    password under **WiFi password**, open `http://192.168.4.1/`, sign in, and
    save it on **Device**. Opening the page also gives the cube the phone's
    clock if it has none.
+
+   If your phone cannot see the setup network, tap **WiFi status** three
+   times, quickly: the setup network comes up on its own, with the saved
+   networks paused so it stays on one channel (see *The setup network on its
+   own* below).
 7. Open **Help** in the web app's navigation. That page draws the cube's six faces,
    every gesture, and every screen it can put in front of you, using your own
    side names and colours. It is the only place the swipes and the face view are
@@ -670,10 +675,13 @@ wrong activity.
   without a touch, back to whatever it opened over, so a cube left with its
   menu up on a shared desk does not keep it there. **Today** reads the day
   against your targets - *3h 10m of 5h 30m* and *2 of 3 targets met* - from
-  the counted sides only. Restarting is no longer on the cube: it is under
-  **Restart** on the **Device** page, which closes a running session properly
-  first, and the board's RESET key still does it where your case leaves the
-  key reachable. **Appearance** sits beside brightness
+  the counted sides only. **About** shows the firmware version. Tap it once
+  for a code your phone can scan, which opens the help on the installer site -
+  useful when the cube's own web app cannot be reached; tap anywhere to put it
+  away. Tap it twice, quickly, to restart the cube: a running session is closed
+  properly first, and the glass reads *Restarting*. **Restart** on the
+  **Device** page does the same, and so does the board's RESET key where your
+  case leaves it reachable. **Appearance** sits beside brightness
   because it answers the same question - how the glass should look in the room
   it is in - and a press toggles it, taking effect on that repaint. Its line
   prints a sun and **Light** or a moon and **Dark**, the marks this setting
@@ -833,9 +841,25 @@ as for anyone who finds starting hard every day.
   radio is off, which is why the switch is on the cube. It applies whenever
   setup is finished, including on a cube set up without Wi-Fi, whose setup
   network used to keep beaconing under a menu that said *Radio off*.
+- **The setup network on its own.** Three quick taps on **WiFi status** put
+  up the setup network by itself, from any state - offline mode, on a network
+  (which it leaves), or while the cube is retrying. The cube stops trying its
+  saved networks meanwhile, because each attempt takes its one radio off the
+  setup network's channel, and a phone looking for the setup network may never
+  see it. The entry reads *Setup network only* above the network's name and
+  the clock reads *Setup network on*. It lasts ten minutes, longer while a phone
+  is joined, and ends when a network you save from its pages connects. One tap
+  on WiFi status ends it and tries the saved networks again.
 - **Why it is offline.** Offline, the Wi-Fi entry reads *Network not found*,
-  *Password refused* or *Network lost*, with the MAC address (without colons,
-  to fit the glass) on the line beneath; Device says the same at more length.
+  *Password refused*, *Password or signal* or *Network lost*, with the MAC
+  address (without colons, to fit the glass) on the line beneath; Device says
+  the same at more length. *Password refused* means the network said no.
+  *Password or signal* means it never finished checking the password: usually
+  the password is wrong, but a weak signal ends the same way, so try the cube
+  nearer the router before typing it again.
+- **Phones on the setup network come first.** While a phone or laptop is
+  joined to the setup network, the cube stops trying its saved networks, so the
+  setup network stays on its channel, and starts again when it leaves.
 - **Up to four networks.** The Wi-Fi form on Device takes network 1 and up to
   three more. Every attempt tries each saved network in turn for up to fifteen
   seconds - less if it answers "not found" or "wrong password" - so none waits

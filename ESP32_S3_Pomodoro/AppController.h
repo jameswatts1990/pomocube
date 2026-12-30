@@ -430,6 +430,17 @@ class AppController {
   // Cleared on every scroll and on every entry to the menu, so an arm cannot
   // outlive the moment it was made.
   uint8_t menuArmedItem_ = 0xFF;
+  // A run of taps on an entry that counts them (menuTapAction() in
+  // CoreLogic.h): the entry, how many so far, and the last one's lift. The run
+  // is answered by updateMenuTaps() once MENU_TAP_RUN_MS passes quietly.
+  uint8_t menuTapEntry_ = 0xFF;
+  uint8_t menuTapCount_ = 0;
+  uint32_t menuTapAt_ = 0;
+  // About's code for the help page, standing over the menu until a tap.
+  bool installerCodeShown_ = false;
+  // A restart from About: due once the frame saying so has reached the glass.
+  bool menuRestartDue_ = false;
+  uint32_t menuRestartAt_ = 0;
   // Hold to sleep. When the long press opened the menu, and whether that same
   // finger may still carry on into the sleep timer: set on the opening, and
   // cleared for good by its lift, by travel, by a turn, or by a refusal - a
@@ -603,6 +614,8 @@ class AppController {
   // P2 and A5: the menu lets go after a minute untouched. See
   // menuTimeoutAction().
   void updateMenuTimeout(uint32_t now);
+  void updateMenuTaps(uint32_t now);
+  void clearMenuTaps();
   // Hold to sleep: carries the menu's opening hold on into SleepHold, and
   // answers the lift. See SleepHold in AppTypes.h.
   void updateSleepHold(uint32_t now);
@@ -931,9 +944,11 @@ class AppController {
   void renderIdleGuard();
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy);
   void renderMenu();
+  void renderInstallerCode();
   void renderSleepHold(uint32_t now);
   void renderSleeping();
   void renderCalibration();
   void activateMenuItem(uint32_t now);
+  void raiseSetupNetwork(uint32_t now);
   String menuDetail(uint8_t item) const;
 };

@@ -1,4 +1,5 @@
 #include "../ESP32_S3_Pomodoro/CoreLogic.h"
+#include "../ESP32_S3_Pomodoro/FirmwareInfo.h"
 
 #include "../ESP32_S3_Pomodoro/Theme.h"
 #include "../ESP32_S3_Pomodoro/LifeArt.h"
@@ -3883,14 +3884,101 @@ int main() {
     assert(disconnectCause(0) == DisconnectCause::None);
     assert(disconnectCause(201) == DisconnectCause::NotFound);
     assert(disconnectCause(211) == DisconnectCause::NotFound);
-    assert(disconnectCause(15) == DisconnectCause::Refused);
+    // A wrong WPA2 passphrase and a weak signal both end in a handshake that
+    // never finishes; only AUTH_FAIL is the network saying no.
     assert(disconnectCause(202) == DisconnectCause::Refused);
+    for (uint8_t reason : {2, 15, 16, 204}) {
+      assert(disconnectCause(reason) == DisconnectCause::NoHandshake);
+    }
+    assert(disconnectWasRefusal(DisconnectCause::Refused));
+    assert(disconnectWasRefusal(DisconnectCause::NoHandshake));
+    assert(!disconnectWasRefusal(DisconnectCause::NotFound));
+    assert(!disconnectWasRefusal(DisconnectCause::Lost));
+    assert(strcmp(disconnectCauseShort(DisconnectCause::Refused), "Password refused") == 0);
+    assert(strcmp(disconnectCauseShort(DisconnectCause::NoHandshake),
+                  "Password or signal") == 0);
+    assert(strstr(disconnectCauseText(DisconnectCause::NoHandshake), "signal"));
     assert(disconnectCause(200) == DisconnectCause::Lost);
     assert(disconnectCause(8) == DisconnectCause::Left);
     assert(disconnectCause(99) == DisconnectCause::Other);
     assert(strlen(disconnectCauseText(DisconnectCause::None)) == 0);
     assert(strlen(disconnectCauseText(DisconnectCause::Refused)) > 0);
     assert(strcmp(disconnectCauseShort(DisconnectCause::NotFound), "Network not found") == 0);
+  }
+
+  // The saved networks wait while the setup network is wanted.
+  {
+    assert(homeRetryAllowed(false, false));
+    assert(!homeRetryAllowed(false, true));
+    assert(!homeRetryAllowed(true, false));
+    assert(!homeRetryAllowed(true, true));
+  }
+
+  // Taps counted on WiFi status and About.
+  {
+    assert(menuEntryCountsTaps(MENU_WIFI_STATUS));
+    assert(menuEntryCountsTaps(MENU_ABOUT));
+    for (uint8_t entry = 0; entry < MENU_ENTRY_COUNT; ++entry) {
+      if (entry == MENU_WIFI_STATUS || entry == MENU_ABOUT) continue;
+      assert(!menuEntryCountsTaps(entry));
+      assert(menuTapAction(entry, 1) == MenuTapAction::Press);
+    }
+    assert(menuTapAction(MENU_WIFI_STATUS, 0) == MenuTapAction::None);
+    assert(menuTapAction(MENU_WIFI_STATUS, 1) == MenuTapAction::Press);
+    // Two quick taps do what two slow ones always did: arm, then confirm.
+    assert(menuTapAction(MENU_WIFI_STATUS, 2) == MenuTapAction::PressTwice);
+    assert(menuTapAction(MENU_WIFI_STATUS, 3) == MenuTapAction::SetupNetwork);
+    assert(menuTapAction(MENU_WIFI_STATUS, 5) == MenuTapAction::SetupNetwork);
+    assert(menuTapAction(MENU_ABOUT, 0) == MenuTapAction::None);
+    assert(menuTapAction(MENU_ABOUT, 1) == MenuTapAction::InstallerCode);
+    assert(menuTapAction(MENU_ABOUT, 2) == MenuTapAction::Restart);
+    assert(menuTapAction(MENU_ABOUT, 4) == MenuTapAction::Restart);
+    // Answered well before a hold could be, and slower than the hardware's
+    // own double tap, so a run at a natural pace is not cut short.
+    assert(MENU_TAP_RUN_MS > DOUBLE_TAP_MS && MENU_TAP_RUN_MS < LONG_PRESS_MS);
+  }
+
+  // The help page's code (About). Checked module for module against segno
+  // 1.6.6's matrix for the same codewords and mask, and all eight masks of
+  // five texts across versions 1 to 5 were compared the same way when the
+  // encoder was written.
+  {
+    assert(strlen(POMO_HELP_URL) <= qrCapacityBytes(3));
+    const QrCode help = qrEncode(POMO_HELP_URL);
+    assert(help.version == 3 && help.size == 29 && help.mask == 2);
+    static const char* const rows[29] = {
+        "11111110010001001111001111111", "10000010110111111100001000001",
+        "10111010011100111010001011101", "10111010110101100100101011101",
+        "10111010001010001011001011101", "10000010101001011100101000001",
+        "11111110101010101010101111111", "00000000000010101000000000000",
+        "11111011111011100101110101010", "00101101010000101111001110001",
+        "11101111010110110010110110000", "00001000011100110000001111010",
+        "01011010110111111101100001100", "10011100011010001001001110001",
+        "01111010000011011000100111100", "00011001110010001010001100010",
+        "01101110000001100100100001100", "11110101000100000111011110101",
+        "10111110110010111010110110100", "10100101110000101011000010010",
+        "10111111110111000100111110111", "00000000111101001001100011111",
+        "11111110101001111001101011100", "10000010011000110001100010001",
+        "10111010100011000100111110101", "10111010110100001010000001111",
+        "10111010100011010111001111110", "10000010100010101011100001010",
+        "11111110101111100111010000100"};
+    for (uint8_t y = 0; y < 29; ++y) {
+      for (uint8_t x = 0; x < 29; ++x) {
+        assert(help.module(x, y) == (rows[y][x] == '1'));
+      }
+    }
+    // Outside the code reads light, which is what the quiet zone draws.
+    assert(!help.module(29, 0) && !help.module(0, 29));
+    // The smallest version that holds the text, and none past version 5.
+    assert(qrEncode("A").version == 1 && qrEncode("A").size == 21);
+    assert(qrEncode(std::string(17, 'x').c_str()).version == 1);
+    assert(qrEncode(std::string(18, 'x').c_str()).version == 2);
+    assert(qrEncode(std::string(106, 'x').c_str()).version == 5);
+    assert(qrEncode(std::string(107, 'x').c_str()).version == 0);
+    // Every forced mask is the mask written, format bits and all.
+    for (int mask = 0; mask < 8; ++mask) {
+      assert(qrEncode(POMO_HELP_URL, mask).mask == mask);
+    }
   }
 
   // A setup network of its own (N5). The web address stays pomocube.local.
