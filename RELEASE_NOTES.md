@@ -1,5 +1,18 @@
 # Release notes
 
+## Unreleased
+
+- **A knock no longer ends a pause.** A timer paused by a tap now resumes only
+  from its **Resume** button. A tap anywhere on empty glass used to resume it,
+  and a knock on the desk was enough to register as one.
+- **Pulls go back the way they came.** The clock glance carries a bar at its
+  foot and *End this session?* one at its top: push the clock back up, or pull
+  the question back down, and the timer slides back in. Pulling the question
+  down is the same as **Cancel**.
+- ***End this session?* has room to breathe.** The *Focus session* eyebrow has
+  gone from it and from *Ready to start?*, and the question has moved up, so the
+  line saying what will be saved no longer meets it.
+
 ## 1.4.0
 
 Pip, a small character in place of the face view; a livelier cube on USB

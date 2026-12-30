@@ -967,6 +967,7 @@ class AppController {
   void revealCompletion(uint32_t now);
   void updatePeekHint(uint32_t now);
   void drawGrabbers();
+  void drawGrabber(int16_t y, uint16_t colour);
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);
   // entry: -1 for the entry being browsed; a slide bringing a Marks view in
@@ -994,6 +995,7 @@ class AppController {
   void finishSlide(uint32_t now, bool drawNow);
   void renderSlide(uint32_t now);
   void drawSlideView(SlideView view, uint32_t now, bool arriving = false);
+  void drawSlideViewAs(SlideView view, uint32_t now, bool arriving);
   void drawHeldRim();
   void openGlance();
   void raiseEndQuestion();

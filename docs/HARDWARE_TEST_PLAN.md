@@ -1232,7 +1232,8 @@ less steady hand try the same.
 
 *Expect.* The near misses on Start session and Close still press them. The
 hint line above Close presses the middle, not Close. On the paused timer,
-empty space resumes and only a press close to End ends.
+empty space does nothing, a press on Resume resumes and only a press close to
+End ends.
 
 *If not.* Note which press went where. The targets are 68 px (9 mm) on each
 axis, the menu's Close about 50 px tall.
@@ -1623,6 +1624,26 @@ learned no bounce plays, and the bars stay.
 *If not.* Note whether the bounce read as a fault (a flicker or a jump) rather
 than a hint, and whether the bars looked like buttons. The depth and timing are
 `PEEK_HINT_*` in `CoreLogic.h`; the bars are `T_GRABBER_*` in `Theme.h`.
+
+### 4.5j2 The way back from a pull, and a knock on a paused timer
+
+*Do.* With a timer running, pull down for the clock. Push up from the bar at
+the foot of the clock, slowly, letting go before halfway; then push it all the
+way. Pull up for *End this session?*, then pull down from the bar at its top,
+the same two ways. Then tap a running timer to pause it, knock the desk beside
+the cube a few times, firmly enough to shake it, and tap empty glass away from
+both pills.
+
+*Expect.* The clock carries one bar at the bottom, below the timer's chip,
+and *End this session?* one bar at the top, with clear glass under the
+question before the line saying what will be saved. A short push or pull slides
+back; a full one slides the timer back in, still counting, and the question
+pulled down saves nothing. The paused timer stays paused through the knocks and
+the tap on empty glass; only **Resume** starts it again.
+
+*If not.* Note whether a knock still resumed it (and whether the glass showed
+a press), or whether a pull back did nothing. The rows are
+`T_GRABBER_TOP_Y` and `T_GRABBER_GLANCE_Y` in `Theme.h`.
 
 ### 4.5k Short look, then long look
 

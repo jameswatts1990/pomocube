@@ -544,7 +544,7 @@ is still enough to capture:
 - Clock standby shows the date, the time large in the centre, a Wi-Fi mark
   above the date and a **Start session** button below it. Above and below the clock sit the
   day's two figures - *2h 15m focused today* and *3 day streak*. Pressing the
-  button asks **Ready to start?** under a *Focus session* eyebrow; confirm with
+  button asks **Ready to start?**; confirm with
   **Start** or dismiss with **Cancel**. A tap anywhere else on standby does
   nothing: the face used to answer a tap anywhere, which meant every long press
   on it raised the start question on its way to the menu. A focus session can
@@ -599,7 +599,9 @@ is still enough to capture:
   first quarter second of a new screen is ignored, so a double tap on **Start**
   cannot pause the timer it just started.
 - Tap a running timer to pause it. The paused screen offers **Resume** and
-  **End**. Ending appends the actual tracked duration to history and
+  **End**, and only **Resume** starts it again: a tap elsewhere on the glass,
+  or a knock on the desk, leaves it paused. Turning the cube to another side
+  asks before starting that one. Ending appends the actual tracked duration to history and
   shows a saved confirmation without silently starting another timer on the
   same face; turn to another activity, or tap to go again on the same one. A
   tap-paused timer stays on screen and never sleeps. Provisional timers ignore
@@ -622,7 +624,8 @@ is still enough to capture:
   without stopping it. The standby face appears — time, date, Wi-Fi mark and
   the day's two figures — with a small chip in the activity colour showing the
   same digits the timer was showing. The timer keeps running and keeps counting
-  the time; tap anywhere to go back to it. The swipe is offered from running
+  the time; tap anywhere, or push up from the short bar at the bottom, to go
+  back to it. The swipe is offered from running
   work, open-ended and break timers and from a tap-paused timer: not from a
   provisional timer, which is still settling, and not from a timer paused by
   being picked up. The short bars at the top and bottom of a timer mark where
@@ -646,7 +649,8 @@ is still enough to capture:
   is lost to thinking about it. Confirming is the same ending as **End session**
   in the device menu — the running timer is closed and recorded, then the cube
   shows what the session added up to and returns to standby. Only the two
-  buttons answer; a press on empty space does nothing. The gesture is offered
+  buttons answer; a press on empty space does nothing. Pulling down from the
+  short bar at the top is the same as **Cancel**. The gesture is offered
   from the same screens as the clock glance.
 - **When a session ends** - from the menu, the swipe up or a shortcut - the
   glass shows *Session ended* with the time you focused and how long the

@@ -1373,9 +1373,10 @@ glass.
 
 A session ended is answered the same way, on the glass. The end confirmation
 says what will be saved; the summary that follows says what was: the focused
-figure, and the wall time it came out of. It shares the start and end
-questions' rows (eyebrow at 52, the title face below it), so the three faces
-that bracket a session read as one family, and it takes itself away after 15
+figure, and the wall time it came out of. Its eyebrow sits at 52, near the top
+of the start and end questions, which carry no eyebrow - "Focus session" over a
+question that already says "session" cost the end face the clear row under its
+question - so the three faces that bracket a session still read as one family, and it takes itself away after 15
 seconds (§20's rule for a notice the cube raises).
 
 ### 17. Reachable without a mouse and without sight
@@ -1696,6 +1697,12 @@ and the text hints retire after two uses each. So the edges say it in a mark:
   dots, because below them the ring leaves 4 px; the top one mirrors it about
   the centre at 38. They stay for good: a mark costs the face no row and needs
   no reading. Not on the dim face (10a), which offers nothing to pull.
+- **The way back.** The two faces a pull brings in carry one grabber each, on
+  the edge that sends them back, in the calm ground's muted colour: the end
+  question at the top (38, the timer's own row), the glance at the foot, on the
+  view dots' row (222), since its chip fills the button row down to 201 and it
+  draws no dots. Push the glance up, or pull the question down, and it slides
+  back the way it came, as it arrived.
 - **The bounce.** Until both rim lessons are learned, a running timer's bright
   face bounces once each way a moment after it arrives - 14 px down, showing a
   sliver of the clock that a pull would bring, then 14 px up, showing a sliver
