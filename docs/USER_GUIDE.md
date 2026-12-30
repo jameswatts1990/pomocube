@@ -387,6 +387,16 @@ Balanced) with no session open, the cube sleeps, drawing almost nothing, and a
 tap on the glass restarts it to the standby clock. It never sleeps while a
 timer runs. A cube upgraded from earlier firmware keeps the setting it had.
 If a tap ever fails to wake it, press RESET on the board.
+**When plugged in** (*Livelier* by default) is what the cube does on USB
+power, where the battery is paying for nothing: Pip moves more smoothly and
+looks about with tiny resting eye movements, a running timer stays at its
+active brightness, the radio stays awake so the cube answers at once, the
+dashboard updates every two seconds rather than five, and the cube never deep
+sleeps. The screen still goes off after its delay, so a dark room stays dark.
+*Same as on battery* turns all of that off. The cube cannot see the cable, only
+the charge, so it notices power a few minutes after it arrives and its leaving
+within a minute or two; the Device page says *On USB power* while it believes
+it is plugged in.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
 A new cube starts in the dark appearance; one upgraded from earlier firmware
@@ -665,8 +675,15 @@ is still enough to capture:
   The marks views are on ink in both appearances. On those screens a single tap
   waits a quarter of a second after you lift, in case a second one follows.
 
-  <img src="images/glass/face.png" alt="The face view on paper: two eyes, a mouth, the activity name and the time put in" width="180">
+  <img src="images/glass/face.png" alt="The face view on paper: Pip, the activity name and the time put in" width="180">
   <img src="images/glass/marks.png" alt="An hour-marks view on ink: the Diamond crystal and the day it was earned" width="180">
+- The cube remembers whether you left the timers on the digits or on Pip, and
+  standby on the clock or on Pip, and opens each on that next time - after a
+  pause, a break or a restart too. A new cube starts standby on Pip and the
+  timers on the digits; if you have had your cube since before this, both stay
+  on the digits until you choose otherwise. The marks views are not
+  remembered: leave a screen on one and it opens on the view before it. To
+  reach standby's Start button from Pip, double tap.
 - On a marks view, drag up or down from the middle to browse: up for older
   marks, down for newer ones, and once more down from your latest for the next
   mark, dimmed, with how far there is to go. That drag does not slide; the mark
@@ -907,6 +924,16 @@ choice and kept, rather than rounded to the nearest one on offer.
   timer level, to a quarter or half of the active brightness, or stays at full
   brightness. Schema 15 carried the old *Keep the timer bright* box over as
   *Stays at full brightness*.
+- **Buddy cameos** (on by default, under Appearance) lets Pip step in front of
+  the screen for a moment when something happens: a celebration when a
+  Pomodoro finishes, a start when you pick the cube up or turn it, a nod when a
+  session starts, a stretch and a yawn when a break is over, a glance at a
+  reminder as it arrives, a tired look when the battery runs low, a proud
+  one on the session summary, and a contented squint when USB power arrives.
+  None lasts more than a second and a half, the
+  timer keeps running behind it, and a tap only skips it - it never pauses or
+  presses anything. Cameos never light a dim or dark screen, and are skipped
+  while the cube is being carried.
 - **Larger text on the glass** (under Appearance, off by default) sets notes and button labels
   on the cube in the larger face, and puts the running timer's name above the
   time in its own case rather than in small capitals. It replaces *Large
@@ -964,8 +991,18 @@ as for anyone who finds starting hard every day.
   the name above the time in the larger face. A glance from across the desk is then enough to remember
   what you sat down to do.
 - **The face view.** If a countdown feels like a deadline, drag across the
-  middle of the glass or double tap: the digits become two eyes, a mouth and
-  the time put in so far. The timer runs exactly as before; double tap to get
+  middle of the glass or double tap: the digits become Pip, a small character
+  who keeps you company - looking about, blinking, breathing, and smiling on a
+  break - above the time put in so far. Pip's mood follows what you are
+  doing: it settles in after twenty minutes on one timer, perks up in a
+  Pomodoro's last minute, looks tired when the battery is low, and on standby
+  grows drowsy and falls asleep if left alone. If standby dims while Pip is
+  showing, Pip sleeps above a small clock instead of the dim clock. Tap Pip and it looks at you, smiles
+  and hops; tap again within a few seconds and it smiles wider, then giggles.
+  Tap it more than six times in ten seconds and it pulls a cross face for a
+  moment. Tilt the cube and Pip's eyes lean towards the low side, as a marble
+  would roll; lying flat on its base, it leans whichever way you tip it. A tap here never pauses the timer: pause from the timer view, the
+  menu or by lifting the cube. The timer runs exactly as before; double tap to get
   the digits back.
 - **Marks.** Every milestone of tracked work earns a crystal, and every run of
   completed Pomodoros adds a stone to a cairn - the ladders are on the help page
@@ -1362,6 +1399,9 @@ the cube switched off.
 `/live` carries the same state for scripts: `battery` (`fine`, `low` or
 `critical`), `batteryPercent`, `batteryMinutes` (0 while estimating),
 `batteryCharging`, `batteryClosed` and `batteryText`, the chip's own sentence.
+`poll` is how long, in milliseconds, the dashboard waits between asks while a
+timer runs: 2000 on USB power with *When plugged in* at *Livelier*, otherwise
+5000.
 
 ## Life support breaks
 

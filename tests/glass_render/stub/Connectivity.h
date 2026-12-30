@@ -32,6 +32,7 @@ class Connectivity {
   bool forceSetupNetwork(uint32_t) { setupOnly = true; return true; }
   void noteMotion(bool, bool, uint32_t) {}
   bool radioListening() const { return true; }
+  void setPowerProfile(const PowerProfile&) {}
   void retryNetworkNow() {}
   void setDeviceState(const String&) {}
   void setLiveTimer(const LiveTimer&) {}

@@ -394,11 +394,17 @@ void AppController::changeState(DeviceState state) {
       return;
     }
   }
+  const DeviceState from = state_;
+  const bool litBefore = cameoAllowed();
   enterState(state);
+  noteTransitionCameo(from, litBefore);
 }
 
 void AppController::enterState(DeviceState state) {
   if (state_ == state && state != DeviceState::BootSetup) return;
+  // A cameo stands in front of one screen; a new screen is owed the glass, so
+  // whatever was playing goes. changeState() may start the next.
+  cameo_ = Cameo::None;
   // A life-support notice is retired here rather than at each of the places it
   // can be left, because it can be left by four quite different routes: its own
   // pulse ending, a touch anywhere on it, a long press into the menu, and the
@@ -469,12 +475,21 @@ void AppController::enterState(DeviceState state) {
   }
   state_ = state;
   lastStateChangeAt_ = lastLoopAt_;
-  // The views belong to the timer that was running, not to the cube. Every way
-  // out of a running timer - a pause, a completion, the menu, the end of the
-  // session - arrives here, so clearing it once here is what guarantees a face
-  // or a mark can never be left standing over a screen that has grown pills
-  // under it.
+  // The views belong to the screen, not to the cube. Every way out of a
+  // running timer - a pause, a completion, the menu, the end of the session -
+  // arrives here, so clearing it once here is what guarantees a face or a mark
+  // can never be left standing over a screen that has grown pills under it.
+  // A screen that has views then opens on the one the owner left it on
+  // (viewMemoryOpening()): Pip or the digits, never a Marks view.
   view_ = GlassView::Main;
+  if (viewsAvailable() &&
+      viewMemoryOpening(config_->viewMemory(),
+                        state_ == DeviceState::ClockStandby) == GlassView::Face) {
+    view_ = GlassView::Face;
+    faceOpenedAt_ = lastLoopAt_;
+    faceTaps_ = FaceTaps{};
+    settleFaceMood();
+  }
   redraw_ = true;
   lastRenderedSecond_ = UINT32_MAX;
   if (connectivity_) connectivity_->setDeviceState(stateName());
@@ -2531,6 +2546,17 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       redraw_ = true;
       return;
     }
+    // A touch during a cameo only skips it. The whole finger is spent on the
+    // skip, on dimWakeFinger_'s terms, so it never pauses a timer, answers a
+    // pill or starts anything on the screen that appears under it.
+    if (cameo_ != Cameo::None) {
+      endCameo(now);
+      if (touch.gesture == TouchGesture::None) {
+        dimWakeFinger_ = true;
+        dimWakePressAt_ = touch.pressedAt;
+      }
+      return;
+    }
   }
   if (dimWakeFinger_ && touch.cancelled &&
       static_cast<int32_t>(touch.pressedAt - dimWakePressAt_) <= 0) {
@@ -2764,6 +2790,25 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     if (highlighted) redraw_ = true;
     return;
   }
+  // The same rule for the screen a cameo stood in front of, counted from the
+  // moment it was uncovered rather than from when it arrived underneath.
+  if (cameoEndedAt_ != 0 &&
+      static_cast<int32_t>(touch.pressedAt - cameoEndedAt_) <
+          static_cast<int32_t>(TAP_SETTLE_MS)) {
+    if (highlighted) redraw_ = true;
+    return;
+  }
+
+  // A tap on the face view is for Pip, and only for Pip: it never pauses the
+  // timer and never leaves the view (PRODUCT_GUIDELINES.md, The Face View).
+  // Pause is on the timer view, the menu and the lift; home is the double tap.
+  // It reads no hit rectangles, so it goes ahead of the stale-frame guard: Pip
+  // is redrawn many times a second and a pending frame is no reason to ignore
+  // a touch aimed at it.
+  if (showingView(GlassView::Face)) {
+    faceNoteTap(faceTaps_, now);
+    return;
+  }
 
   // The hit rectangles describe the frame currently on the glass, and loop()
   // samples touch before it renders. A repaint still outstanding means the
@@ -2814,9 +2859,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       if (pressed == HIT_START_SESSION) {
         changeState(DeviceState::StartSessionConfirmation);
       } else if (view_ != GlassView::Main) {
-        // Except in the other views, which draw no control at all: the face and
-        // the marks have nothing to press and no start button to miss, so a
-        // touch anywhere hands the glass back to the clock - the same
+        // Except on the Marks views, which draw no control at all - nothing to
+        // press and no start button to miss - so a touch anywhere hands the
+        // glass back to the clock (the face never reaches here: a tap there is
+        // Pip's) - the same
         // forgiveness the glance below is given, and what keeps the button one
         // tap away from wherever standby has been left.
         openView(GlassView::Main, now);
@@ -3505,8 +3551,10 @@ void AppController::updateGlassDown(uint32_t now) {
   }
   if (state_ != DeviceState::ScreenOff) enterScreenOff();
   // With deep sleep switched off the owner has chosen to keep the cube on the
-  // network, and screen off is the sleep that keeps it there.
-  if (!c.deepSleepEnabled) return;
+  // network, and screen off is the sleep that keeps it there. On external
+  // power the cube keeps it there too (powerProfileFor()); the menu's own
+  // Sleep, asked for in words, still sleeps.
+  if (!c.deepSleepEnabled || !power_.deepSleepAllowed) return;
   const DeviceState back = screenOffReturnState_;
   enterState(DeviceState::DeepSleep);
   render(now);
@@ -3560,6 +3608,21 @@ void AppController::updateMotionWake(uint32_t now) {
 
 void AppController::updatePower(uint32_t now) {
   const DeviceConfig& c = config_->data();
+  // External power first, because every row below reads it. Worked out afresh
+  // each pass rather than latched, so no boost can outlast the inference.
+  {
+    const BatteryReading& cell = hardware_->battery();
+    const PowerProfile was = power_;
+    power_ = powerProfileFor(cell.valid, cell.charging, c.buddyFlags);
+    // Not over the menu or a calibration, where the owner is in the middle of
+    // something and the cameo would only be a finger spent dismissing it.
+    if (power_.external && !was.external && powerKnown_ && cameo_ == Cameo::None &&
+        !menuOnGlass() && state_ != DeviceState::Calibrating) {
+      startCameo(Cameo::PluggedIn, now);
+    }
+    if (cell.valid) powerKnown_ = true;
+    connectivity_->setPowerProfile(power_);
+  }
   // Computed and handed over on every pass rather than pushed from whichever
   // transition happened to know about it. setBrightness() only moves the fade
   // target, so a level that has not changed costs nothing, and a level that has
@@ -3571,7 +3634,7 @@ void AppController::updatePower(uint32_t now) {
   ScreenPhase phase =
       dark ? ScreenPhase::Off
            : screenPhase(context, now - lastInteractionAt_,
-                         c.timerLevel == TIMER_LEVEL_FULL
+                         c.timerLevel == TIMER_LEVEL_FULL || power_.timerStaysBright
                              ? UINT32_MAX
                              : c.timerDimAfterSeconds * 1000UL,
                          c.dimAfterSeconds * 1000UL, offMs);
@@ -3623,9 +3686,11 @@ void AppController::updatePower(uint32_t now) {
   }
   hardware_->setBrightness(level);
   hardware_->setPanelAwake(panelWantedAwake(dark));
-  hardware_->setCpuMhz(intendedCpuMhz(
-      connectivity_->radioListening(), hardware_->busy(),
-      now - lastInteractionAt_, now - connectivity_->lastRequestAt()));
+  hardware_->setCpuMhz(
+      power_.holdCpu ? CPU_MHZ_FAST
+                     : intendedCpuMhz(connectivity_->radioListening(), hardware_->busy(),
+                                      now - lastInteractionAt_,
+                                      now - connectivity_->lastRequestAt()));
 
   // The menu is the exception among those three: it used to stand until a long
   // press, and a credential revealed from it stood with it (P2).
@@ -3649,7 +3714,11 @@ void AppController::updatePower(uint32_t now) {
       state_ != DeviceState::DimStandby) {
     dimReturnState_ = DeviceState::ClockStandby;
     darkSide_ = orientation_.side;
+    // Pip falls asleep where it stands rather than giving way to the clock.
+    // Its clock runs on, so the dim opens on the breath, not on a wake.
+    dimPip_ = showingView(GlassView::Face);
     changeState(DeviceState::DimStandby);
+    if (dimPip_) updateFaceMood(now);
   }
   if (phase == ScreenPhase::Off && !dark) {
     enterScreenOff();
@@ -3657,7 +3726,7 @@ void AppController::updatePower(uint32_t now) {
   // Web traffic counts as activity alongside touch. Both stamps go through
   // elapsedMs() rather than max(): these are raw millis() values, so comparing
   // them directly breaks across the ~49-day rollover.
-  if (c.deepSleepEnabled && !focusSessionActive_ &&
+  if (c.deepSleepEnabled && power_.deepSleepAllowed && !focusSessionActive_ &&
       elapsedMs(now, lastInteractionAt_, c.deepSleepAfterSeconds * 1000UL) &&
       elapsedMs(now, connectivity_->lastRequestAt(),
                 c.deepSleepAfterSeconds * 1000UL)) {
@@ -5524,16 +5593,14 @@ void AppController::renderMoving() {
 // ---------------------------------------------------------------------------
 // The running timer's other view. It draws the ring from the same call the
 // timer screen uses and the activity name on the same row, so the sideways drag
-// holds both still and changes only what sits between them: two eyes, a mouth,
-// and the time put in where the countdown was.
-//
-// Five shapes, three passes. Arduino_GFX has no blur, so the glow is the same
-// shapes drawn twice more, grown and mixed towards the ground - and drawn as
-// whole passes rather than glow-then-core per shape, because otherwise a later
-// shape's halo paints over an earlier shape's lit core.
+// holds both still and changes only what sits between them: Pip, and the time
+// put in where the countdown was. Pip's pose is a pure function of the time
+// since the view opened (facePoseAt() in CoreLogic.h), so this draws whatever
+// that time says and the loop decides how often to ask (DESIGN.md, The buddy).
 void AppController::renderFace(uint32_t now) {
   Arduino_GFX* d = hardware_->display();
-  const bool standby = state_ == DeviceState::ClockStandby;
+  const bool standby = state_ == DeviceState::ClockStandby ||
+                       state_ == DeviceState::DimStandby;
 
   // The face follows the appearance: on ink in dark, on paper in light. It
   // used to be ink in both, which made the one view owners keep up for company
@@ -5593,46 +5660,15 @@ void AppController::renderFace(uint32_t now) {
     }
   }
 
-  // Both clocks run from the moment the view opened, not from millis().
-  const uint32_t since = now - faceOpenedAt_;
-  const FaceMood mood = standby ? FaceMood::Idle
-                        : session_.kind == SessionKind::Break
-                            ? FaceMood::Resting
-                            : FaceMood::Working;
-  const FaceExpression face = faceFor(mood, faceBlinking(since));
-  // The pair moves together and the mouth does not move at all, which keeps the
-  // whole gesture about the eyes rather than about the head.
-  const FaceGaze gaze = faceGazeAt(since, mood);
-
-  const int16_t grow[3] = {FACE_GLOW_OUTER, FACE_GLOW_INNER, 0};
-  // On paper the rim is the accent, softened on its outer pass, round an ink
-  // core. Standby has no accent, so its rim is a grey drawn from the ink.
-  const uint16_t rim = standby ? mixRgb565(T_PAPER, T_INK, FACE_RIM_STANDBY_MIX)
-                               : colour;
-  const uint16_t shade[3] = {
-      onInk ? mixRgb565(T_INK, colour, FACE_GLOW_OUTER_MIX)
-            : mixRgb565(T_PAPER, rim, FACE_GLOW_INNER_MIX),
-      onInk ? mixRgb565(T_INK, colour, FACE_GLOW_INNER_MIX) : rim,
-      onInk ? colour : T_INK,
-  };
-  for (uint8_t pass = 0; pass < 3; ++pass) {
-    for (int8_t side = -1; side <= 1; side += 2) {
-      const int16_t cx = static_cast<int16_t>(
-          T_CENTRE + side * (FACE_EYE_GAP / 2) + gaze.dx);
-      const int16_t w = static_cast<int16_t>(face.eyeWidth + 2 * grow[pass]);
-      const int16_t h = static_cast<int16_t>(face.eyeHeight + 2 * grow[pass]);
-      // Clamped rather than grown freely: fillRoundRect draws nothing at all
-      // when the corner is wider than half the shape, and a blink frame asks
-      // for exactly that.
-      int16_t r = static_cast<int16_t>(FACE_EYE_R + grow[pass]);
-      if (r > w / 2) r = static_cast<int16_t>(w / 2);
-      if (r > h / 2) r = static_cast<int16_t>(h / 2);
-      d->fillRoundRect(static_cast<int16_t>(cx - w / 2),
-                       static_cast<int16_t>(FACE_EYE_CY + gaze.dy - h / 2), w,
-                       h, r, shade[pass]);
-    }
-    drawMouthArc(face, grow[pass], shade[pass]);
-  }
+  // Pip's clocks run from the moment the view opened, not from millis(), so the
+  // view opens on Pip's eyes opening and a slide's frames agree with its own.
+  // Standby has no activity to wear: on ink Pip is the ground's own text value,
+  // on paper a grey a quarter of the way to ink.
+  const uint16_t fill =
+      standby ? (onInk ? theme().text
+                       : mixRgb565(T_PAPER, T_INK, FACE_RIM_STANDBY_MIX))
+              : colour;
+  drawPip(facePose(now), fill, onInk);
 
   // The figure the view trades the middle of the glass for. On a timer that is
   // the time put in rather than the time left; on standby it is simply the
@@ -5671,7 +5707,16 @@ void AppController::renderFace(uint32_t now) {
 void AppController::openView(GlassView view, uint32_t now, bool keepFaceClock) {
   if (view == view_) return;
   view_ = view;
-  if (view == GlassView::Face && !keepFaceClock) faceOpenedAt_ = now;
+  // Arriving is what the screen remembers; a Marks view leaves the memory as
+  // it was, so leaving from one remembers the view before it.
+  config_->rememberViews(viewMemoryAfter(config_->viewMemory(),
+                                         state_ == DeviceState::ClockStandby,
+                                         view));
+  if (view == GlassView::Face && !keepFaceClock) {
+    faceOpenedAt_ = now;
+    faceTaps_ = FaceTaps{};
+    settleFaceMood();
+  }
   if (glassViewShowsMarks(view)) {
     markEntry_ = markOpeningEntry(view == GlassView::HourMarks
                                       ? hourMarksEarned(marks_.workSeconds)
@@ -5866,21 +5911,402 @@ void AppController::renderMarks(bool hours, int16_t entryOverride) {
 // fillArc. Two reasons: the partial ring in drawRing() already avoids fillArc
 // for a sub-360 sweep, and discs give the ends the round cap a lit segment has
 // for nothing.
-void AppController::drawMouthArc(const FaceExpression& face, int16_t grow,
-                                 uint16_t colour) {
+FaceMood AppController::faceMood() const {
+  const DeviceConfig& c = config_->data();
+  FaceMoodInputs in{};
+  in.standby = state_ == DeviceState::ClockStandby ||
+               state_ == DeviceState::DimStandby;
+  in.dim = state_ == DeviceState::DimStandby;
+  in.breakTimer = session_.kind == SessionKind::Break;
+  in.pomodoro = state_ == DeviceState::ActivePomodoro && session_.targetMs > 0;
+  in.trackedMs = session_.trackedMs;
+  in.remainingMs = session_.targetMs > session_.trackedMs
+                       ? session_.targetMs - session_.trackedMs
+                       : 0;
+  in.untouchedMs = lastLoopAt_ - lastInteractionAt_;
+  in.drowsyAfterMs = faceDrowsyAfterMs(c.dimAfterSeconds);
+  in.batteryLow = batteryLowNow();
+  in.night = faceNight(localMinuteOfDay(), c.s19.quietHoursEnabled,
+                       c.s19.quietStartMinute, c.s19.quietEndMinute);
+  return faceMoodFor(in);
+}
+
+bool AppController::pipOnGlass() const {
+  return showingView(GlassView::Face) ||
+         (state_ == DeviceState::DimStandby && dimPip_);
+}
+
+void AppController::updateFaceMood(uint32_t now) {
+  const FaceMood mood = faceMood();
+  if (mood == moodTo_) return;
+  moodFrom_ = moodTo_;
+  moodTo_ = mood;
+  moodAt_ = now;
+}
+
+void AppController::settleFaceMood() {
+  moodTo_ = moodFrom_ = faceMood();
+}
+
+FacePose AppController::facePose(uint32_t now) const {
+  const uint32_t since = now - faceOpenedAt_;
+  FacePose p = facePoseAt(since, moodTo_);
+  if (moodFrom_ != moodTo_ && now - moodAt_ < FACE_MOOD_BLEND_MS) {
+    p = faceBlendPose(facePoseAt(since, moodFrom_), p,
+                      static_cast<float>(now - moodAt_) / FACE_MOOD_BLEND_MS);
+  }
+  if (power_.restingDrift) p = faceWithDrift(p, since, moodTo_);
+  p = faceWithTilt(p, tiltPxX_, tiltPxY_, moodTo_);
+  return faceReact(p, faceTaps_.reaction, now - faceTaps_.reactAt);
+}
+
+// The tilt is read off the filtered gravity on every pass Pip is on the glass,
+// mapped into the drawn picture through the panel's own rotation - the turn
+// actually applied, not the one the resting side would ask for - so the lean
+// is towards the side that is low on the glass as the owner sees it.
+void AppController::updateFaceTilt(uint32_t now) {
+  const uint32_t dt = now - tiltAt_;
+  tiltAt_ = now;
+  FaceTiltLean target{0.0f, 0.0f};
+  if (pipOnGlass() && orientation_.sensorAvailable) {
+    target = faceTiltTarget(glassGravity(orientation_.ax, orientation_.ay,
+                                         orientation_.az, hardware_->rotation()));
+  }
+  // Off the glass the lean is dropped rather than eased, so Pip opens level and
+  // finds the slope as its eyes open.
+  tiltLean_ = pipOnGlass() ? faceTiltEase(tiltLean_, target, dt) : target;
+  tiltPxX_ = faceTiltPixel(tiltPxX_, tiltLean_.x);
+  tiltPxY_ = faceTiltPixel(tiltPxY_, tiltLean_.y);
+}
+
+// ---------------------------------------------------------------------------
+// Cameos
+// ---------------------------------------------------------------------------
+// Only on a lit glass, and only where the owner has not switched them off: a
+// cameo never wakes a dim or dark glass, never raises the brightness, and is
+// skipped while the cube is travelling.
+bool AppController::cameoAllowed() const {
+  if (config_->data().buddyFlags & BUDDY_NO_CAMEOS) return false;
+  if (timerDimmed_ || travel_.travelling) return false;
+  return state_ != DeviceState::DimStandby && state_ != DeviceState::ScreenOff &&
+         state_ != DeviceState::DeepSleep && state_ != DeviceState::SleepHold &&
+         state_ != DeviceState::BootSetup;
+}
+
+void AppController::startCameo(Cameo cameo, uint32_t now) {
+  if (cameo == Cameo::None || !cameoAllowed()) return;
+  cameo_ = cameo;
+  cameoAt_ = now;
+  redraw_ = true;
+}
+
+void AppController::endCameo(uint32_t now) {
+  if (cameo_ == Cameo::None) return;
+  cameo_ = Cameo::None;
+  cameoEndedAt_ = now | 1U;  // never zero, which means "none yet"
+  redraw_ = true;
+}
+
+// The moment a screen arrives is the moment the table in PRODUCT_GUIDELINES.md
+// names, so each cameo is read off the change of state that brought it. The
+// glass has to have been lit before the change too: a completion that lights
+// a dim timer is news enough without Pip in front of it.
+void AppController::noteTransitionCameo(DeviceState from, bool litBefore) {
+  if (state_ == from || !litBefore) return;
+  const bool wasRunning = from == DeviceState::ActivePomodoro ||
+                          from == DeviceState::ActiveOpenEndedTimer ||
+                          from == DeviceState::ActiveBreak;
+  Cameo cameo = Cameo::None;
+  switch (state_) {
+    case DeviceState::PomodoroComplete: cameo = Cameo::Celebrating; break;
+    case DeviceState::BreakComplete: cameo = Cameo::Yawn; break;
+    case DeviceState::LifeSupportReminder: cameo = Cameo::Glance; break;
+    case DeviceState::SessionSummary: cameo = Cameo::Proud; break;
+    case DeviceState::MovingPaused:
+      if ((wasRunning || from == DeviceState::ManualPaused) && holdingTimer()) {
+        cameo = Cameo::PickedUp;
+      }
+      break;
+    case DeviceState::ProvisionalActivity:
+    case DeviceState::ActivePomodoro:
+    case DeviceState::ActiveOpenEndedTimer:
+    case DeviceState::ActiveBreak:
+      if (from == DeviceState::StartSessionConfirmation) {
+        cameo = Cameo::Nod;
+      } else if (state_ == DeviceState::ProvisionalActivity &&
+                 (wasRunning || from == DeviceState::MovingPaused ||
+                  from == DeviceState::ManualPaused)) {
+        cameo = Cameo::Turned;
+      }
+      break;
+    default:
+      break;
+  }
+  startCameo(cameo, lastLoopAt_);
+}
+
+// Pip's view of the screen it stands in front of: the ring and the name that
+// screen carries, where it has a timer, so the hand-over changes only the
+// middle of the circle. With no timer under it - standby, the summary - Pip
+// stands alone on the calm ground in the colour it wears on standby.
+void AppController::renderCameo(uint32_t now) {
+  const bool onInk = themeIsDark();
+  clear(theme().groundCalm);
+  const bool framed = session_.valid && state_ != DeviceState::ClockStandby &&
+                      state_ != DeviceState::SessionSummary;
+  const uint16_t colour = framed ? session_.colour : theme().text;
+  if (framed) {
+    if (session_.targetMs == 0 && state_ != DeviceState::PomodoroComplete) {
+      drawOrbitPip(orbitPhase(session_.trackedMs), colour);
+    } else {
+      drawRing(state_ == DeviceState::PomodoroComplete ? 1.0f : progress(), colour);
+    }
+    if (largerText()) {
+      centred(fitted(session_.name, 130, Text::Body), 54, Text::Body,
+              onInk ? colour : theme().text, T_SAFE_R_RING);
+    } else {
+      centredEyebrow(fitted(session_.name, 157, Text::Eyebrow), 58,
+                     onInk ? colour : theme().muted, T_SAFE_R_RING);
+    }
+  }
+  const uint16_t fill =
+      framed ? colour
+             : (onInk ? theme().text
+                      : mixRgb565(T_PAPER, T_INK, FACE_RIM_STANDBY_MIX));
+  drawPip(faceCameoPose(cameo_, now - cameoAt_, faceMood()), fill, onInk);
+  // Tired stands beside the warning it is about, on the figure's row - in the
+  // 9 pt face under either text size, since the larger one leaves the row
+  // 108 px and the words need 126.
+  if (cameo_ == Cameo::Tired) {
+    centred("Battery low", 184, Text::MetaStandard, onInk ? T_CORAL : theme().dangerText,
+            T_SAFE_R_RING);
+  }
+}
+
+// A stroke along a shallow parabola, as a run of discs: the mouth, and an eye
+// when it is shut. At these spans a parabola is within a pixel of the circular
+// arc and costs no square root; +y is down, so a positive bow is a smile.
+void AppController::drawPipStroke(int16_t cx, int16_t cy, int16_t half,
+                                  int16_t sag, int16_t radius,
+                                  uint16_t colour) {
   Arduino_GFX* d = hardware_->display();
-  const int16_t radius = static_cast<int16_t>(FACE_MOUTH_THICK / 2 + grow);
-  const int16_t half = face.mouthHalfWidth;
-  if (half <= 0) return;
+  if (half <= 0 || radius <= 0) return;
   for (int16_t dx = static_cast<int16_t>(-half); dx <= half; ++dx) {
-    // A parabola through the two ends and the sagitta. At this span it is
-    // within a pixel of the circular arc and costs no square root; +y is down,
-    // so a centre BELOW the ends is the smile.
     const float t = static_cast<float>(dx) / static_cast<float>(half);
-    const int16_t dy =
-        static_cast<int16_t>(face.mouthSagitta * (1.0f - t * t) + 0.5f);
-    d->fillCircle(static_cast<int16_t>(T_CENTRE + dx),
-                  static_cast<int16_t>(FACE_MOUTH_CY + dy), radius, colour);
+    const int16_t dy = static_cast<int16_t>(lroundf(sag * (1.0f - t * t)));
+    d->fillCircle(static_cast<int16_t>(cx + dx), static_cast<int16_t>(cy + dy),
+                  radius, colour);
+  }
+}
+
+// Every lit shape of Pip once, in one colour: the eyes (or the strokes of shut
+// eyes) and the mouth, grown by grow, shrunk by the insets and lifted. Each
+// layer of the finish is one call, and each runs over the whole face before the
+// next, so a later glow step cannot paint over an earlier core.
+void AppController::drawPipShapes(const FacePose& p, int16_t grow,
+                                  int16_t insetW, int16_t insetH, int16_t lift,
+                                  uint16_t colour, bool eyes, bool mouth) {
+  Arduino_GFX* d = hardware_->display();
+  const int16_t cy = static_cast<int16_t>(FACE_EYE_CY + p.eyeDy + p.bob);
+  if (eyes) {
+    for (int8_t side = -1; side <= 1; side += 2) {
+      const int16_t cx = static_cast<int16_t>(
+          T_CENTRE + side * (FACE_EYE_GAP / 2) + p.eyeDx);
+      if (p.closed) {
+        drawPipStroke(cx, static_cast<int16_t>(cy + 8 - lift / 2),
+                      static_cast<int16_t>(p.eyeW / 2 - 6), 5,
+                      static_cast<int16_t>(FACE_MOUTH_THICK / 2 + grow -
+                                           insetW / 4),
+                      colour);
+        continue;
+      }
+      const int16_t w = static_cast<int16_t>(p.eyeW + 2 * grow - insetW);
+      const int16_t h = static_cast<int16_t>(p.eyeH + 2 * grow - insetH);
+      // Clamped: fillRoundRect draws nothing when the corner is wider than
+      // half the shape.
+      int16_t r = static_cast<int16_t>(w / 2);
+      if (r > h / 2) r = static_cast<int16_t>(h / 2);
+      d->fillRoundRect(static_cast<int16_t>(cx - w / 2),
+                       static_cast<int16_t>(cy - h / 2 - lift), w, h, r, colour);
+    }
+  }
+  if (mouth && p.mouthOpen > 0) {
+    // The open mouth: an oval, grown and inset as the eyes are.
+    const int16_t w = static_cast<int16_t>(2 * p.mouthHalf + 2 * grow - insetW / 2);
+    const int16_t h = static_cast<int16_t>(p.mouthOpen + 2 * grow - insetH / 2);
+    int16_t r = static_cast<int16_t>(w / 2);
+    if (r > h / 2) r = static_cast<int16_t>(h / 2);
+    d->fillRoundRect(static_cast<int16_t>(T_CENTRE - w / 2),
+                     static_cast<int16_t>(FACE_MOUTH_CY + p.bob / 2 - h / 2 - lift / 2),
+                     w, h, r, colour);
+  } else if (mouth) {
+    drawPipStroke(T_CENTRE,
+                  static_cast<int16_t>(FACE_MOUTH_CY + p.bob / 2 - lift / 2),
+                  p.mouthHalf, p.mouthSag,
+                  static_cast<int16_t>(FACE_MOUTH_THICK / 2 + grow - insetW / 4),
+                  colour);
+  }
+}
+
+// The finish, in the order it has to go on. On ink: four faint glow steps, the
+// shade, then the core drawn smaller and lifted so the shade shows as a
+// crescent along the bottom. On paper there is no glow - an accent may be a
+// fill there but never a light - so the eyes take an ink outline instead and
+// the mouth is drawn in ink, as text on that ground is.
+void AppController::drawPipLit(const FacePose& p, uint16_t fill, bool onInk,
+                               bool eyes) {
+  const uint16_t shade = mixRgb565(fill, T_INK, FACE_SHADE_MIX);
+  if (onInk) {
+    for (uint8_t i = 0; i < FACE_GLOW_RINGS; ++i) {
+      drawPipShapes(p, static_cast<int16_t>(FACE_GLOW_REACH - i * FACE_GLOW_STEP),
+                    0, 0, 0, mixRgb565(T_INK, fill, FACE_GLOW_MIX[i]), eyes,
+                    true);
+    }
+    drawPipShapes(p, 0, 0, 0, 0, shade, eyes, true);
+    drawPipShapes(p, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H,
+                  FACE_SHADE_LIFT, fill, eyes, true);
+  } else {
+    if (eyes) {
+      drawPipShapes(p, FACE_OUTLINE, 0, 0, 0, T_INK, true, false);
+      if (!p.closed) {
+        drawPipShapes(p, 0, 0, 0, 0, shade, true, false);
+        drawPipShapes(p, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H,
+                      FACE_SHADE_LIFT, fill, true, false);
+      }
+    }
+    drawPipShapes(p, 0, 0, 0, 0, T_INK, false, true);
+  }
+}
+
+// Half the width of a vertical capsule of w by h at dy rows from its centre,
+// for the paper face's lid line, which has to stop where the eye does.
+static int16_t pipCapsuleHalf(int16_t w, int16_t h, int16_t dy) {
+  const int16_t r = static_cast<int16_t>(w / 2);
+  const int16_t straight = static_cast<int16_t>(h / 2 - r);
+  const int16_t off = static_cast<int16_t>((dy < 0 ? -dy : dy) - (straight > 0 ? straight : 0));
+  if (off <= 0) return r;
+  if (off >= r) return 0;
+  return static_cast<int16_t>(sqrtf(static_cast<float>(r * r - off * off)));
+}
+
+void AppController::drawPip(const FacePose& p, uint16_t fill, bool onInk) {
+  Arduino_GFX* d = hardware_->display();
+  const uint16_t ground = theme().groundCalm;
+  const int16_t cy = static_cast<int16_t>(FACE_EYE_CY + p.eyeDy + p.bob);
+  // How far past the eye anything of it is drawn: the glow on ink, the outline
+  // on paper. The lids cover that much, so a lowered lid hides the glow above
+  // it too rather than leaving a halo floating over a cut eye.
+  const int16_t pad = static_cast<int16_t>((onInk ? FACE_GLOW_REACH : FACE_OUTLINE) + 1);
+
+  drawPipLit(p, fill, onInk, true);
+
+  if (!p.closed) {
+    // The pupils, with their soft edge and a glint. The glint slides against
+    // the pupil by a sixth of its travel, which is the whole of the depth cue.
+    for (int8_t side = -1; side <= 1; side += 2) {
+      const int16_t px = static_cast<int16_t>(
+          T_CENTRE + side * (FACE_EYE_GAP / 2) + p.eyeDx + p.pupilDx);
+      const int16_t py = static_cast<int16_t>(cy + p.pupilDy);
+      d->fillCircle(px, py, FACE_PUPIL_R + FACE_PUPIL_EDGE,
+                    mixRgb565(fill, T_INK, FACE_PUPIL_EDGE_MIX));
+      d->fillCircle(px, py, FACE_PUPIL_R, T_INK);
+      d->fillCircle(static_cast<int16_t>(px - FACE_PUPIL_R * 36 / 100 - p.pupilDx / 6),
+                    static_cast<int16_t>(py - FACE_PUPIL_R * 38 / 100 - p.pupilDy / 6),
+                    FACE_GLINT_R, T_PAPER);
+      d->fillCircle(static_cast<int16_t>(px + FACE_PUPIL_R * 40 / 100),
+                    static_cast<int16_t>(py + FACE_PUPIL_R * 36 / 100),
+                    FACE_GLINT_SMALL_R, T_PAPER);
+    }
+
+    // The lids, in the ground, over everything lit. Each is kept to its own
+    // eye's box so it can never cut the other eye, the mouth's ends or the
+    // name above.
+    for (int8_t side = -1; side <= 1; side += 2) {
+      const int16_t cx = static_cast<int16_t>(
+          T_CENTRE + side * (FACE_EYE_GAP / 2) + p.eyeDx);
+      const int16_t top = static_cast<int16_t>(cy - p.eyeH / 2);
+      const int16_t left = static_cast<int16_t>(cx - p.eyeW / 2 - pad);
+      const int16_t right = static_cast<int16_t>(cx + p.eyeW / 2 + pad);
+      if (p.lidPct > 0 || p.lidTilt != 0) {
+        const int16_t cut = static_cast<int16_t>(top + p.lidPct * p.eyeH / 100);
+        // The inner corner is the one towards the middle of the glass.
+        const int16_t xi = side < 0 ? right : left;
+        const int16_t xo = side < 0 ? left : right;
+        const int16_t yi = static_cast<int16_t>(cut + p.lidTilt);
+        const int16_t yo = static_cast<int16_t>(cut - p.lidTilt);
+        const int16_t boxTop = static_cast<int16_t>(top - pad);
+        d->fillTriangle(xi, boxTop, xo, boxTop, xo, yo, ground);
+        d->fillTriangle(xi, boxTop, xo, yo, xi, yi, ground);
+        if (!onInk) {
+          // On paper the cut is an edge of an ink-outlined shape, so it gets
+          // the outline too, stopped where the eye stops at each end.
+          const int16_t hi = pipCapsuleHalf(p.eyeW, p.eyeH, static_cast<int16_t>(yi - cy));
+          const int16_t ho = pipCapsuleHalf(p.eyeW, p.eyeH, static_cast<int16_t>(yo - cy));
+          const int16_t x0 = static_cast<int16_t>(side < 0 ? cx + hi : cx - hi);
+          const int16_t x1 = static_cast<int16_t>(side < 0 ? cx - ho : cx + ho);
+          for (int16_t k = 0; k < FACE_OUTLINE; ++k) {
+            d->drawLine(x0, static_cast<int16_t>(yi + k), x1,
+                        static_cast<int16_t>(yo + k), T_INK);
+          }
+        }
+      }
+      if (p.smilePct > 0) {
+        // The smiling squint: a disc rising from below, clipped to the box.
+        const int16_t R = static_cast<int16_t>(p.eyeW * 4 / 5);
+        const int16_t ccy = static_cast<int16_t>(cy + p.eyeH / 2 + R -
+                                                 p.smilePct * p.eyeH * 3 / 400);
+        const int16_t boxBottom = static_cast<int16_t>(cy + p.eyeH / 2 + pad);
+        for (int16_t y = static_cast<int16_t>(ccy - R); y <= boxBottom; ++y) {
+          const int32_t dy = y - ccy;
+          const int32_t sq = static_cast<int32_t>(R) * R - dy * dy;
+          if (sq < 0) continue;
+          const int16_t half = static_cast<int16_t>(sqrtf(static_cast<float>(sq)));
+          int16_t x0 = static_cast<int16_t>(cx - half);
+          int16_t x1 = static_cast<int16_t>(cx + half);
+          if (x0 < left) x0 = left;
+          if (x1 > right) x1 = right;
+          if (x1 >= x0) d->drawFastHLine(x0, y, static_cast<int16_t>(x1 - x0 + 1), ground);
+        }
+        if (!onInk) {
+          // And its edge in ink, where it crosses the eye.
+          for (int16_t x = static_cast<int16_t>(cx - p.eyeW / 2);
+               x <= cx + p.eyeW / 2; ++x) {
+            const int32_t dx = x - cx;
+            const int16_t y = static_cast<int16_t>(
+                ccy - sqrtf(static_cast<float>(static_cast<int32_t>(R) * R - dx * dx)));
+            const int16_t half = pipCapsuleHalf(p.eyeW, p.eyeH, static_cast<int16_t>(y - cy));
+            if (half > 0 && (dx < 0 ? -dx : dx) <= half) {
+              d->fillRect(x, y, 1, FACE_OUTLINE, T_INK);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // The squint's lid can reach the ends of the mouth's glow, so the mouth goes
+  // on again whole.
+  if (p.smilePct > 0) drawPipLit(p, fill, onInk, false);
+
+  if (p.blush) {
+    // Two soft ovals under the eyes' outer halves, in the strongest glow step
+    // on ink - a colour the glow has already spent - and the accent on paper,
+    // where it may be a fill.
+    const uint16_t blush = onInk
+        ? mixRgb565(T_INK, fill, FACE_GLOW_MIX[FACE_GLOW_RINGS - 1])
+        : fill;
+    const int16_t by = static_cast<int16_t>(FACE_EYE_CY + p.bob + p.eyeH / 2 + 8);
+    for (int8_t side = -1; side <= 1; side += 2) {
+      const int16_t bx = static_cast<int16_t>(
+          T_CENTRE + side * (FACE_EYE_GAP / 2 + 10) + p.eyeDx);
+      for (int16_t dy = -5; dy <= 5; ++dy) {
+        const float t = dy / 5.5f;
+        const int16_t half = static_cast<int16_t>(11.0f * sqrtf(1.0f - t * t));
+        d->drawFastHLine(static_cast<int16_t>(bx - half),
+                         static_cast<int16_t>(by + dy),
+                         static_cast<int16_t>(2 * half + 1), blush);
+      }
+    }
   }
 }
 
@@ -5921,7 +6347,11 @@ void AppController::aimSlide(GlassView target, uint32_t now) {
   if (slide_.toView == target && slide_.to == slideViewOf(target)) return;
   slide_.toView = target;
   slide_.to = slideViewOf(target);
-  if (target == GlassView::Face) faceOpenedAt_ = now;
+  if (target == GlassView::Face) {
+    faceOpenedAt_ = now;
+    faceTaps_ = FaceTaps{};
+    settleFaceMood();
+  }
 }
 
 bool AppController::slideOffered() const {
@@ -7196,7 +7626,10 @@ void AppController::render(uint32_t now) {
   // permanently out of step behind the menu and repaint it at the loop rate.
   shownOfferSide_ = startOfferSide();
 
-  switch (state_) {
+  // A cameo is drawn in front of the screen, which goes on running behind it.
+  if (cameo_ != Cameo::None) {
+    renderCameo(now);
+  } else switch (state_) {
     case DeviceState::BootSetup: renderBoot(); break;
     case DeviceState::ClockStandby:
       // The same handover the running timer makes, on the one other screen that
@@ -7215,7 +7648,9 @@ void AppController::render(uint32_t now) {
     // The same face, deliberately: one function, one layout, and no second
     // renderer to drift out of step with it.
     case DeviceState::TimerGlance: renderClock(false); break;
-    case DeviceState::DimStandby: renderClock(true); break;
+    case DeviceState::DimStandby:
+      if (dimPip_) renderFace(now); else renderClock(true);
+      break;
     // Nothing to draw: the panel is asleep, and a wake redraws the screen it
     // brings back.
     case DeviceState::ScreenOff: break;
@@ -7248,7 +7683,9 @@ void AppController::render(uint32_t now) {
   // The dots, on every screen that has views and on all four of them - drawn
   // here once rather than by four renderers that would each have to remember.
   // Not on the dim face, which offers nothing to swipe to until it is woken.
-  if (viewsAvailable() && !timerDimmed_) drawViewDots(ground_);
+  if (viewsAvailable() && !timerDimmed_ && cameo_ == Cameo::None) {
+    drawViewDots(ground_);
+  }
   // A frame that changes register - paper to ink or back - goes out under the
   // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
   // the ground the eye sees; BoardHardware decides whether the glass is in a
@@ -7575,15 +8012,39 @@ void AppController::loop(uint32_t now) {
     }
   }
 
-  // The face carries its own tick rather than joining the animated screens at
-  // four frames a second. Two reasons, and the second is the one that decides
-  // it: a blink lands on the millisecond it is due rather than on the next
-  // quarter-second boundary, and a face sitting on standby for an hour costs a
-  // frame per fixation instead of fourteen thousand. loop() does not block, so
-  // this is sampled far faster than either edge it is watching for.
-  const uint32_t faceKey = showingView(GlassView::Face)
-                               ? faceFrameKey(now - faceOpenedAt_)
-                               : 0;
+  // Pip carries its own tick rather than joining the animated screens at four
+  // frames a second. It is asked every pass what it would draw now, in whole
+  // pixels, and a frame goes out only when that differs - at most one every
+  // FACE_FRAME_MS (FACE_FRAME_PLUGGED_MS on external power, power_.faceFrameMs)
+  // while a look, a blink or the wake is moving, and otherwise
+  // only when the breath or a fixation moves a pixel. So a look is smooth, and
+  // an idle minute still costs a few frames a second rather than a steady
+  // thirty. loop() does not block, so this is sampled far faster than the cap.
+  // A cameo is paced the same way, and ends here when its time is up - or
+  // when the glass stops being lit under it.
+  if (cameo_ != Cameo::None &&
+      (elapsedMs(now, cameoAt_, cameoMs(cameo_)) || !cameoAllowed())) {
+    endCameo(now);
+  }
+  // The low-battery cameo, once a discharge: on the first pass the timer's
+  // "Battery low" line would show, and not again until the cell is charging
+  // or back above the line.
+  if (batteryLowNow() && session_.established && activeTimer()) {
+    if (!batteryCameoSpent_) {
+      batteryCameoSpent_ = true;
+      if (cameo_ == Cameo::None) startCameo(Cameo::Tired, now);
+    }
+  } else if (!batteryLowNow()) {
+    batteryCameoSpent_ = false;
+  }
+  if (pipOnGlass()) updateFaceMood(now);
+  updateFaceTilt(now);
+  const uint32_t faceKey =
+      cameo_ != Cameo::None
+          ? facePoseKey(faceCameoPose(cameo_, now - cameoAt_, faceMood())) ^ 0x5A5A5A5AU
+      : pipOnGlass()
+          ? facePoseKey(facePose(now))
+          : 0;
 
   // A slide draws its own frames, and only when the picture has moved; what
   // the loop would otherwise have drawn waits for it to land, which is at most
@@ -7609,7 +8070,9 @@ void AppController::loop(uint32_t now) {
           ? dimFaceMinutes(shownSecond, session_.valid && session_.targetMs > 0)
           : shownSecond;
   if (redraw_ || renderSecond != lastRenderedSecond_ ||
-      faceKey != lastFaceKey_ || (dealing && menuDealAt_ != 0) ||
+      (faceKey != lastFaceKey_ &&
+       elapsedMs(now, lastRenderAt_, power_.faceFrameMs)) ||
+      (dealing && menuDealAt_ != 0) ||
       (animated && elapsedMs(now, lastRenderAt_, 250)) || standbyTick) {
     render(now);
     redraw_ = false;

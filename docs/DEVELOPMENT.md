@@ -785,6 +785,17 @@ the glass (the menu's last segment became Today) and puts it on Device as
 `Connectivity::restartDue()` 750 ms later, so the page is sent before the
 session is closed and the chip restarts.
 
+Schema 21 appends `buddyFlags`, the buddy's switches (`BUDDY_*` in
+`CoreLogic.h`), each bit set to turn something of Pip's *off*, so zero - what
+`factoryDefaults()` and the 20 -> 21 step leave - is the buddy as designed. Bit 0
+is `BUDDY_NO_CAMEOS`, *Buddy cameos* on Appearance unticked; bit 1 is
+`BUDDY_SAME_ON_USB`, *When plugged in* on Screen and power set to *Same as on
+battery*, which `powerProfileFor()` reads. Both landed inside schema 21 before
+it was released, so neither needed a step of its own. A `uint32_t` for
+`dailyTargetOffMask`'s reason; a schema-20 payload, frozen as
+`DeviceConfigV20`, is the new layout's prefix and is read straight in, and
+`validate()` keeps only the known bits.
+
 Deep sleep is on for a new cube (`factoryDefaults()`), now that touch wake has
 passed on the owner's board. No migration touches `deepSleepEnabled`: an
 upgrading cube keeps what it had stored, which for nearly all is off.
@@ -855,6 +866,15 @@ field is range-checked on load (`batteryLearningValidate()`). Change the struct'
 shape and you bump that version; the settings schema is not involved, and a
 settings migration never touches it. `AppController::updateBatteryLearning()`
 writes it at a run's two ends and at most every half hour in between.
+
+**The remembered view is not a setting either.** Which view the running
+timers and standby open on (`viewMemory*` in `CoreLogic.h`) is one byte under
+its own key, `views`, beside `taught`. Its top two bits are
+`VIEW_MEMORY_VERSION`; a byte of any other version, or with bits that mean
+nothing, loads as the defaults, and an absent key is decided once at boot - Pip
+on standby for a cube still in setup, the clock for one set up before the key
+existed - and written straight away. `ConfigStore::rememberViews()` writes only
+when the byte changes, which is at a swipe or a double tap.
 
 When changing the release version, also update `web/flash/manifest.json` and
 `web/flash/index.html`. `python tests/release_metadata_test.py` rejects version

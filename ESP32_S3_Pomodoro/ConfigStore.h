@@ -26,6 +26,11 @@ class ConfigStore {
   bool lessonLearned(Lesson lesson) const { return ::lessonLearned(taught_, lesson); }
   uint16_t lessons() const { return taught_; }
   void noteLesson(Lesson lesson);
+  // The view each screen opens on (CoreLogic.h, viewMemory*). Kept beside the
+  // lessons for the same reason, and written only when it changes - at a
+  // swipe or a double tap, never per frame.
+  uint8_t viewMemory() const { return viewMemory_; }
+  void rememberViews(uint8_t memory);
   // What the cube has learned about its cell: the drain per screen profile
   // and the last discharge run. See BatteryLearning. The caller changes it in
   // place and saves; AppController writes it at most once every half hour
@@ -55,6 +60,7 @@ class ConfigStore {
   bool setupComplete_ = false;
   bool focusLinkUsed_ = false;
   uint16_t taught_ = 0;
+  uint8_t viewMemory_ = viewMemoryDefault(false);
   BatteryLearning batteryLearning_{};
   void loadBatteryLearning();
   uint8_t calibrationMask_ = 0;

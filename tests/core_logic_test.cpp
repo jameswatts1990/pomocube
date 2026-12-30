@@ -246,7 +246,8 @@ int main() {
   assert(nextConfigSchemaVersion(17) == 18);
   assert(nextConfigSchemaVersion(18) == 19);
   assert(nextConfigSchemaVersion(19) == 20);
-  assert(nextConfigSchemaVersion(20) == 0);
+  assert(nextConfigSchemaVersion(20) == 21);
+  assert(nextConfigSchemaVersion(21) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -1516,228 +1517,656 @@ int main() {
     }
 
     // ---------------------------------------------------------------------
-    // The face, which is all shapes and so invisible to check_layout.py.
+    // Pip, which is all shapes and so invisible to check_layout.py.
     // ---------------------------------------------------------------------
-    // The ring is up on this screen, so the budget is T_SAFE_R_RING and not the
-    // plain radius. Every lit box is measured at its worst corner with the
-    // widest halo on, in both moods and blinking, because the panel drops what
-    // falls outside the circle without a word and nothing else would catch it.
     {
-      const auto corner = [](double x, double y) {
-        const double dx = x - 120.0, dy = y - 120.0;
-        return sqrt(dx * dx + dy * dy);
-      };
       const FaceMood moods[3] = {FaceMood::Working, FaceMood::Resting,
                                  FaceMood::Idle};
-      double worst = 0;
-      for (int m = 0; m < 3; ++m) {
-        for (int b = 0; b < 2; ++b) {
-          const FaceExpression face = faceFor(moods[m], b != 0);
-          assert(face.eyeHeight > 0 && face.mouthHalfWidth > 0);
-          assert(face.eyeWidth > 0 && face.eyeWidth <= FACE_EYE_W);
-          // The idle face travels twice as far, so its own amplitude is the one
-          // measured. Both are checked against the RING radius even though the
-          // standby face has no ring and the plainer 112 px to play with -
-          // holding every mood to the tighter of the two budgets means the
-          // moods stay interchangeable between the two screens.
-          const double gazeX = moods[m] == FaceMood::Idle
-                                   ? FACE_GAZE_IDLE_X_PX
-                                   : FACE_GAZE_X_PX;
-          const double gazeY = moods[m] == FaceMood::Idle
-                                   ? FACE_GAZE_IDLE_Y_PX
-                                   : FACE_GAZE_Y_PX;
-          // An eye, grown by the outer halo. Both eyes are mirrored about the
-          // centre line, so the left one's outer corners are the worst case.
-          // At its furthest gaze, which is the case that actually goes closest
-          // to the ring - the static face clears it by more than the eyes can
-          // travel, but that is a fact to prove and not one to assume.
-          const double eyeLeft = 120.0 - FACE_EYE_GAP / 2.0 -
-                                 face.eyeWidth / 2.0 - FACE_GLOW_OUTER - gazeX;
-          const double eyeTop = FACE_EYE_CY - face.eyeHeight / 2.0 -
-                                FACE_GLOW_OUTER - gazeY;
-          const double eyeBottom = FACE_EYE_CY + face.eyeHeight / 2.0 +
-                                   FACE_GLOW_OUTER + gazeY;
-          worst = worst > corner(eyeLeft, eyeTop) ? worst : corner(eyeLeft, eyeTop);
-          worst = worst > corner(eyeLeft, eyeBottom) ? worst
-                                                     : corner(eyeLeft, eyeBottom);
-          // The mouth, at the end of its arc and at the bottom of its bow.
-          const double capR = FACE_MOUTH_THICK / 2.0 + FACE_GLOW_OUTER;
-          const double mouthEnd = 120.0 - face.mouthHalfWidth;
-          worst = worst > corner(mouthEnd - capR, FACE_MOUTH_CY + capR)
-                      ? worst
-                      : corner(mouthEnd - capR, FACE_MOUTH_CY + capR);
-          const double bowBottom = FACE_MOUTH_CY + face.mouthSagitta + capR;
-          worst = worst > corner(120.0, bowBottom) ? worst
-                                                   : corner(120.0, bowBottom);
+      // Every mood, and every mood with its eyes open.
+      const FaceMood allMoods[FACE_MOOD_COUNT] = {
+          FaceMood::Working,    FaceMood::Resting,     FaceMood::Idle,
+          FaceMood::DeepFocus,  FaceMood::FinalMinute, FaceMood::LowBattery,
+          FaceMood::Drowsy,     FaceMood::Asleep};
+      const FaceMood awakeMoods[FACE_MOOD_COUNT - 1] = {
+          FaceMood::Working,    FaceMood::Resting,     FaceMood::Idle,
+          FaceMood::DeepFocus,  FaceMood::FinalMinute, FaceMood::LowBattery,
+          FaceMood::Drowsy};
+      // The ring is up on a timer, so the budget is T_SAFE_R_RING. Every
+      // pose of six simulated hours is measured, glow and all, in every mood:
+      // squash, breath and gaze peak at different moments, and the panel drops
+      // what falls outside the circle without a word. Standby has no ring and
+      // the plainer 112 px, but holding it to the tighter budget too keeps the
+      // moods interchangeable between the two screens.
+      int16_t widestEye = 0;
+      for (const FaceMood mood : allMoods) {
+        float worst = 0;
+        for (uint32_t t = 0; t < 6UL * 3600UL * 1000UL; t += 5) {
+          const FacePose p = facePoseAt(t, mood);
+          const float reach = facePoseReach(p);
+          if (reach > worst) worst = reach;
+          if (p.eyeW > widestEye) widestEye = p.eyeW;
+          // The pupil and its soft edge stay inside the eye.
+          assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+          assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
         }
+        assert(worst <= T_SAFE_R_RING);
       }
-      assert(worst <= T_SAFE_R_RING);
-      // And the eye is a capsule, not a rounded box: a radius wider than half
-      // the shape is what makes fillRoundRect draw nothing on the blink frame.
-      assert(FACE_EYE_R * 2 <= FACE_EYE_W);
-      // The two eyes and their haloes must not touch at the widest mood, or the
-      // pair would read as one bar.
-      assert(FACE_EYE_GAP > FACE_EYE_W + 2 * FACE_GLOW_OUTER);
-      assert(FACE_EYE_CX_OUTER < 240);
+      // The two eyes and their glow never touch, or the pair would read as one
+      // bar.
+      assert(FACE_EYE_GAP > widestEye + 2 * FACE_GLOW_REACH);
+      // The shaded core is inset from the shade on every side, so the crescent
+      // is a crescent and not a core spilling over its own edge.
+      assert(FACE_SHADE_LIFT * 2 < FACE_SHADE_INSET_H &&
+             FACE_SHADE_INSET_W > 0);
 
-      // The blink schedule. The floor is the promise, so it is swept rather
-      // than sampled: every gap between consecutive blinks over four hours of
-      // slots, computed from the schedule itself.
-      uint32_t previousStart = 0;
-      uint32_t shortest = UINT32_MAX, longest = 0;
-      bool sawTwoLengths = false;
-      const uint32_t slots = 4UL * 3600UL * 1000UL / FACE_BLINK_SLOT_MS;
-      for (uint32_t slot = 0; slot <= slots; ++slot) {
-        const uint32_t start = slot * FACE_BLINK_SLOT_MS +
-                               faceBlinkOffsetMs(slot);
-        // The blink has to fall wholly inside its own slot, or the slot
-        // arithmetic that guarantees the floor would not describe it.
-        assert(faceBlinkOffsetMs(slot) + FACE_BLINK_MS < FACE_BLINK_SLOT_MS);
-        // It is on for exactly the duration, and off either side of it.
-        assert(start > 0);  // faceBlinkOffsetMs never returns zero
-        assert(faceBlinking(start));
-        assert(faceBlinking(start + FACE_BLINK_MS - 1));
-        assert(!faceBlinking(start + FACE_BLINK_MS));
-        assert(!faceBlinking(start - 1));
-        // And the frame key changes on both edges of it, which is what makes
-        // the render loop draw the blink and then clear it.
-        assert(faceFrameKey(start) != faceFrameKey(start - 1));
-        assert(faceFrameKey(start + FACE_BLINK_MS) !=
-               faceFrameKey(start + FACE_BLINK_MS - 1));
-        if (slot > 0) {
-          const uint32_t gap = start - previousStart;
-          assert(gap >= FACE_BLINK_MIN_GAP_MS);
-          if (shortest != UINT32_MAX && gap != shortest) sawTwoLengths = true;
-          if (gap < shortest) shortest = gap;
-          if (gap > longest) longest = gap;
+      // Never still for long (PRODUCT_GUIDELINES.md, "Pip's life"): no stretch
+      // without a visible change longer than 4 s while timing or 6 s idle,
+      // over a simulated day. Visible means the pupils moving more than 2 px
+      // from where they last visibly were, or the eyes starting to shut. The
+      // breath is not counted, because a one-pixel move is not seen from
+      // across a desk; the promise has to hold without it.
+      // Asleep is the one mood exempt: only its breath moves, by design.
+      for (const FaceMood mood : awakeMoods) {
+        const uint32_t cap = faceMoodIdle(mood) ? 6000 : 4000;
+        uint32_t lastChange = 0, longest = 0;
+        int16_t refX = 0, refY = 0;
+        bool wasShutting = true;
+        for (uint32_t t = FACE_WAKE_MS; t < 24UL * 3600UL * 1000UL; t += 10) {
+          const FacePose p = facePoseAt(t, mood);
+          const int16_t x = static_cast<int16_t>(p.eyeDx + p.pupilDx);
+          const int16_t y = static_cast<int16_t>(p.eyeDy + p.pupilDy);
+          const bool shutting = p.lidPct > faceShapeFor(mood).lidPct + 30;
+          if (abs(x - refX) > 2 || abs(y - refY) > 2 || (shutting && !wasShutting)) {
+            if (t - lastChange > longest) longest = t - lastChange;
+            lastChange = t;
+            refX = x;
+            refY = y;
+          }
+          wasShutting = shutting;
         }
-        previousStart = start;
+        assert(longest <= cap);
+        assert(longest > 1000);  // and it does hold still for a moment
       }
-      // A schedule that always returned the same offset would satisfy every
-      // assertion above and be exactly the metronome the jitter exists to
-      // avoid, so the spread is asserted too.
-      assert(sawTwoLengths);
-      assert(longest - shortest > FACE_BLINK_JITTER_MS / 2);
-      assert(longest <= FACE_BLINK_MIN_GAP_MS + 2 * FACE_BLINK_JITTER_MS);
-      // The eyes are open far more often than they are shut: over a whole hour
-      // the closed frames must not reach a hundredth of it.
-      uint32_t closed = 0;
-      for (uint32_t t = 0; t < 3600000UL; t += 50) {
-        if (faceBlinking(t)) closed += 50;
-      }
-      assert(closed * 100UL < 3600000UL);
-      // The view opens with the eyes open, which is why the clock runs from the
-      // view rather than from millis().
-      assert(!faceBlinking(0));
 
-      // ---------------------------------------------------------------
-      // The gaze
-      // ---------------------------------------------------------------
-      // Bounded, centred often, and it actually moves - three properties, and
-      // the third is the one a broken hash would quietly lose.
-      const FaceMood gazeMoods[2] = {FaceMood::Working, FaceMood::Idle};
-      for (int m = 0; m < 2; ++m) {
-        const FaceMood mood = gazeMoods[m];
-        const bool idle = mood == FaceMood::Idle;
-        const int16_t maxX = idle ? FACE_GAZE_IDLE_X_PX : FACE_GAZE_X_PX;
-        const int16_t maxY = idle ? FACE_GAZE_IDLE_Y_PX : FACE_GAZE_Y_PX;
-        bool sawCentre = false, sawLeft = false, sawRight = false;
-        bool sawUp = false, sawDown = false, sawFurthest = false;
-        uint32_t centreSlots = 0, gazeSlots = 0;
-        for (uint32_t t = 0; t < 1200000UL; t += FACE_GAZE_SLOT_MS) {
-          const FaceGaze g = faceGazeAt(t, mood);
-          assert(g.dx >= -maxX && g.dx <= maxX);
-          assert(g.dy >= -maxY && g.dy <= maxY);
-          // Even steps only - an odd offset would mean the two eyes could land
-          // a pixel apart from each other after the halves are taken.
-          assert(g.dx % 2 == 0 && g.dy % 2 == 0);
-          if (g.dx == 0 && g.dy == 0) { sawCentre = true; ++centreSlots; }
-          if (g.dx < 0) sawLeft = true;
-          if (g.dx > 0) sawRight = true;
-          if (g.dy < 0) sawUp = true;
-          if (g.dy > 0) sawDown = true;
-          if (g.dx == maxX || g.dx == -maxX) sawFurthest = true;
-          ++gazeSlots;
+      // Consecutive fixations never rest in the same place, and their pupils
+      // differ by at least four pixels - five and more on the glass once the
+      // eyes' own share of the look is added. The stillness promise stands on
+      // this.
+      for (const FaceMood mood : awakeMoods) {
+        for (uint32_t o = 1; o < 200000; ++o) {
+          const FaceGazePoint a = faceGazePoint(o - 1, mood);
+          const FaceGazePoint b = faceGazePoint(o, mood);
+          assert(abs(a.x - b.x) >= 4 || abs(a.y - b.y) >= 4);
         }
-        assert(sawCentre && sawLeft && sawRight && sawUp && sawDown);
-        // The full amplitude is actually reached, or the constant would be
-        // describing a travel the face never makes.
-        assert(sawFurthest);
-        // Assert the band rather than the figure, so the intent survives a
-        // re-tuned hash - but assert the ORDER exactly, because the idle face
-        // wandering more than the working one is the whole difference between
-        // them and a swapped pair would be invisible on hardware.
-        assert(centreSlots * 6 > gazeSlots && centreSlots * 2 < gazeSlots);
       }
-      assert(FACE_GAZE_IDLE_X_PX > FACE_GAZE_X_PX &&
-             FACE_GAZE_IDLE_Y_PX > FACE_GAZE_Y_PX);
+      // A fixation lasts one, two or three steps, and all three happen.
       {
-        uint32_t idleCentre = 0, workCentre = 0;
-        for (uint32_t t = 0; t < 6000000UL; t += FACE_GAZE_SLOT_MS) {
-          const FaceGaze i = faceGazeAt(t, FaceMood::Idle);
-          const FaceGaze w = faceGazeAt(t, FaceMood::Working);
-          if (i.dx == 0 && i.dy == 0) ++idleCentre;
-          if (w.dx == 0 && w.dy == 0) ++workCentre;
-        }
-        assert(idleCentre < workCentre);
-      }
-
-      // A fixation holds for one, two or three slots - never four, and not
-      // always the same, which is the point of the hold hash.
-      {
-        uint32_t run = 1, shortestRun = UINT32_MAX, longestRun = 0;
-        uint32_t previous = faceGazeIndex(0);
-        for (uint32_t slot = 1; slot < 4000; ++slot) {
-          const uint32_t index = faceGazeIndex(slot * FACE_GAZE_SLOT_MS);
-          // It never goes backwards, so a fixation cannot be revisited.
-          assert(index >= previous);
-          if (index == previous) {
+        bool seen[4] = {false, false, false, false};
+        uint32_t run = 1;
+        FaceFixation previous = faceFixationAt(0);
+        for (uint32_t step = 1; step < 60000; ++step) {
+          const FaceFixation f = faceFixationAt(step);
+          if (f.ordinal == previous.ordinal) {
             ++run;
           } else {
-            if (run < shortestRun) shortestRun = run;
-            if (run > longestRun) longestRun = run;
+            assert(f.ordinal == previous.ordinal + 1);  // none skipped
+            assert(f.startStep == step);
+            assert(run >= 1 && run <= 3);
+            seen[run] = true;
             run = 1;
           }
-          previous = index;
+          previous = f;
         }
-        assert(shortestRun == 1);
-        assert(longestRun >= 2 && longestRun <= 3);
+        assert(seen[1] && seen[2] && seen[3]);
       }
-      // Sampling twice inside one slot gives one position.
-      assert(faceGazeAt(0, FaceMood::Idle).dx ==
-             faceGazeAt(FACE_GAZE_SLOT_MS - 1, FaceMood::Idle).dx);
-
-      // The frame key: it changes when, and only when, the picture does.
+      // The gaze reaches its extremes and comes back to the owner, the idle
+      // one less often than the timing one - that order is the difference
+      // between the two moods and a swapped pair would be invisible.
       {
-        uint32_t frames = 0;
-        uint32_t key = faceFrameKey(0);
+        uint32_t centre[3] = {0, 0, 0};
+        for (int m = 0; m < 3; ++m) {
+          bool left = false, right = false, up = false, down = false;
+          for (uint32_t o = 0; o < 100000; ++o) {
+            const FaceGazePoint g = faceGazePoint(o, moods[m]);
+            if (g.x == 0 && g.y == 0) ++centre[m];
+            left |= g.x == FACE_GAZE_X[0];
+            right |= g.x == FACE_GAZE_X[4];
+            up |= g.y == FACE_GAZE_Y[0];
+            down |= g.y == FACE_GAZE_Y[2];
+          }
+          assert(left && right && up && down);
+          // Centre only ever on even fixations, so at most half of them.
+          assert(centre[m] * 2 <= 100000 && centre[m] * 10 > 100000);
+        }
+        assert(centre[2] < centre[0]);
+      }
+
+      // The blink schedule, swept rather than sampled: every gap over four
+      // hours of slots, from the schedule itself.
+      for (const FaceMood mood : awakeMoods) {
+        const FaceMotion m = faceMotionFor(mood);
+        const uint32_t slotMs = static_cast<uint32_t>(m.blinkFloorMs) + m.blinkJitterMs;
+        uint32_t shortest = UINT32_MAX, longest = 0;
+        uint64_t sum = 0;
+        uint32_t gaps = 0;
+        for (uint32_t slot = 1; slot < 4UL * 3600UL * 1000UL / slotMs; ++slot) {
+          const uint32_t start = faceBlinkStartMs(slot, mood);
+          const uint32_t gap = start - faceBlinkStartMs(slot - 1, mood);
+          assert(gap >= m.blinkFloorMs && gap >= 2500);
+          if (gap < shortest) shortest = gap;
+          if (gap > longest) longest = gap;
+          sum += gap;
+          ++gaps;
+          // The blink is shut in the middle of itself and open either side.
+          assert(faceBlinkAmount(start + m.blinkMs * 4 / 10, mood) > 0.99f);
+          assert(faceBlinkAmount(start + m.blinkMs * 3 + 200, mood) < 0.01f ||
+                 faceHash(slot + 77U) % 5U == 0U);
+          assert(faceBlinkAmount(start - 1, mood) < 0.01f);
+        }
+        // Not a metronome, and within the floor plus twice the jitter.
+        assert(longest - shortest > m.blinkJitterMs);
+        assert(longest <= m.blinkFloorMs + 2U * m.blinkJitterMs);
+        // The average, against people's: a reader blinks every ten seconds or
+        // so, someone at rest every five or six.
+        const uint32_t mean = static_cast<uint32_t>(sum / gaps);
+        // Deep focus reads deeper still, and the final minute and a low
+        // battery sit between; a drowsy Pip blinks slowly and often.
+        if (mood == FaceMood::Working) assert(mean >= 8000 && mean <= 12000);
+        else if (mood == FaceMood::DeepFocus) assert(mean >= 10000 && mean <= 14000);
+        else if (mood == FaceMood::FinalMinute || mood == FaceMood::LowBattery)
+          assert(mean >= 5000 && mean <= 9000);
+        else assert(mean >= 4000 && mean <= 7000);
+      }
+      // Pip's eyes are open far more often than shut: under 3 % of an hour.
+      for (const FaceMood mood : awakeMoods) {
+        uint32_t shut = 0;
+        for (uint32_t t = 0; t < 3600000UL; t += 10) {
+          if (facePoseAt(t, mood).closed) shut += 10;
+        }
+        assert(shut * 100UL < 3UL * 3600000UL);
+      }
+      // A view opens on Pip's eyes opening: shut at once, open by the end of
+      // the wake unless a blink happens to fall there.
+      for (const FaceMood mood : allMoods) {
+        assert(facePoseAt(0, mood).closed);
+        const FacePose awake = facePoseAt(FACE_WAKE_MS, mood);
+        assert(awake.lidPct == faceShapeFor(mood).lidPct ||
+               faceBlinkAmount(FACE_WAKE_MS, mood) > 0.0f);
+      }
+
+      // The pose key changes when, and only when, the picture would - and a
+      // look is drawn as a movement, several frames, not as one cut.
+      for (const FaceMood mood : allMoods) {
+        uint32_t changes = 0;
+        FacePose last = facePoseAt(0, mood);
+        uint32_t key = facePoseKey(last), drawn = key, drawnAt = 0;
         for (uint32_t t = 1; t < 600000UL; ++t) {
-          const uint32_t next = faceFrameKey(t);
-          if (next == key) {
-            // Same key means the same picture, which is what makes skipping the
-            // repaint safe rather than merely cheap.
-            assert(faceBlinking(t) == faceBlinking(t - 1));
-            assert(faceGazeIndex(t) == faceGazeIndex(t - 1));
-          } else {
+          const FacePose p = facePoseAt(t, mood);
+          const uint32_t k = facePoseKey(p);
+          if (k == key)
+            assert(p.eyeDx == last.eyeDx && p.eyeDy == last.eyeDy &&
+                   p.pupilDx == last.pupilDx && p.pupilDy == last.pupilDy &&
+                   p.eyeW == last.eyeW && p.eyeH == last.eyeH &&
+                   p.bob == last.bob && p.lidPct == last.lidPct &&
+                   p.closed == last.closed);
+          // Drawn as the loop draws: a changed key, and a frame's time gone.
+          if (k != drawn && t - drawnAt >= FACE_FRAME_MS) {
+            ++changes;
+            drawn = k;
+            drawnAt = t;
+          }
+          key = k;
+          last = p;
+        }
+        // Ten minutes is a couple of thousand frames - well under the eighteen
+        // thousand a steady thirty a second would cost - and a good deal more
+        // than the old face's few hundred, which is what alive costs.
+        // Asleep moves only with its breath, and so costs a small fraction:
+        // that is what lets a sleeping Pip stand in for the dim clock.
+        if (mood == FaceMood::Asleep) assert(changes > 50 && changes < 1500);
+        else assert(changes > 1500 && changes < 9000);
+      }
+      // On external power: the resting drift moves the pupils a pixel at
+      // most, never out of the eye, never while asleep or shut, and Pip awake
+      // at rest is never still for longer than a drift step. Paced at the
+      // plugged-in cap it still stays well short of a steady fifty a second.
+      for (const FaceMood mood : allMoods) {
+        const FaceShape s = faceShapeFor(mood);
+        const int16_t tx = static_cast<int16_t>(s.eyeW / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+        const int16_t ty = static_cast<int16_t>(s.eyeH / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+        uint32_t moved = 0, frames = 0, drawn = 0, drawnAt = 0;
+        for (uint32_t t = 0; t < 600000UL; t += 1) {
+          const FacePose p = facePoseAt(t, mood);
+          const FacePose d = faceWithDrift(p, t, mood);
+          assert(abs(d.pupilDx - p.pupilDx) <= 1 && abs(d.pupilDy - p.pupilDy) <= 1);
+          assert(abs(d.pupilDx) <= tx && abs(d.pupilDy) <= ty);
+          assert(d.eyeW == p.eyeW && d.lidPct == p.lidPct && d.bob == p.bob);
+          if (mood == FaceMood::Asleep || p.closed) {
+            assert(facePoseKey(d) == facePoseKey(p));
+          } else if (d.pupilDx != p.pupilDx || d.pupilDy != p.pupilDy) {
+            ++moved;
+          }
+          const uint32_t k = facePoseKey(d);
+          if (k != drawn && t - drawnAt >= FACE_FRAME_PLUGGED_MS) {
             ++frames;
-            key = next;
+            drawn = k;
+            drawnAt = t;
           }
         }
-        // Ten minutes of standby costs a few hundred frames, not the 144,000 a
-        // four-a-second animation would have cost.
-        assert(frames > 100 && frames < 1500);
+        if (mood == FaceMood::Asleep) assert(moved == 0);
+        else assert(moved > 100000);
+        assert(frames < 600000UL / FACE_FRAME_PLUGGED_MS / 2);
       }
 
-      assert(faceFor(FaceMood::Working, true).eyeHeight == FACE_BLINK_H &&
-             faceFor(FaceMood::Resting, true).eyeHeight == FACE_BLINK_H);
-      // A blink closes the eyes and leaves the mouth alone - the mood still
-      // reads while they are shut.
-      assert(faceFor(FaceMood::Working, true).mouthHalfWidth ==
-             faceFor(FaceMood::Working, false).mouthHalfWidth);
-      assert(faceFor(FaceMood::Resting, false).eyeHeight <
-             faceFor(FaceMood::Working, false).eyeHeight);
-      assert(faceFor(FaceMood::Resting, false).mouthSagitta >
-             faceFor(FaceMood::Working, false).mouthSagitta);
+      // Tilt (PRODUCT_GUIDELINES.md, Pip's life). Built from the geometry
+      // forwards - the picture's right and down in the board's frame, through
+      // the clockwise turn the panel applies - and checked against
+      // glassGravity()'s inverse on all four walls, as every rotation is.
+      {
+        struct V { float x, y, z; };
+        // Native picture: down is +X, right is -Y (left is +Y).
+        const auto boardOf = [](float px, float py, uint8_t r) {
+          for (uint8_t i = 0; i < r; ++i) {  // clockwise: (x, y) -> (-y, x)
+            const float t = px;
+            px = -py;
+            py = t;
+          }
+          return V{py, -px, 0.0f};
+        };
+        const int8_t walls[4] = {-1, -2, 1, 2};
+        for (const int8_t axis : walls) {
+          const uint8_t r = rotationForAxis(axis);
+          const V down = boardOf(0, 1, r), right = boardOf(1, 0, r);
+          // The picture's floor is the wall the cube rests on: the reading's up
+          // axis is the other way.
+          const int idx = abs(axis) - 1;
+          const float upAlong[3] = {-down.x, -down.y, -down.z};
+          assert(fabsf(upAlong[idx] - (axis > 0 ? 1.0f : -1.0f)) < 1e-5f);
+          // Upright: gravity straight down the picture, no lean.
+          GlassGravity g = glassGravity(-down.x, -down.y, -down.z, r);
+          assert(fabsf(g.x) < 1e-5f && fabsf(g.y - 1.0f) < 1e-5f && g.n < 1e-5f);
+          FaceTiltLean l = faceTiltTarget(g);
+          assert(l.x == 0.0f && l.y == 0.0f);
+          // Rolled so the picture's right side is low: Pip leans right, and
+          // the further the roll the further, up to the whole lean.
+          float last = 0.0f;
+          for (int deg = 0; deg <= 60; deg += 5) {
+            const float th = deg * 3.14159265f / 180.0f;
+            const V grav{down.x * cosf(th) + right.x * sinf(th),
+                         down.y * cosf(th) + right.y * sinf(th), 0.0f};
+            g = glassGravity(-grav.x, -grav.y, -grav.z, r);
+            l = faceTiltTarget(g);
+            assert(l.x >= last && l.y == 0.0f);
+            if (deg <= 5) assert(l.x == 0.0f);  // a desk a little out is level
+            if (deg >= 30) assert(l.x == FACE_TILT_PX);
+            last = l.x;
+            // And the mirror image leans left.
+            const V mirror{down.x * cosf(th) - right.x * sinf(th),
+                           down.y * cosf(th) - right.y * sinf(th), 0.0f};
+            assert(faceTiltTarget(glassGravity(-mirror.x, -mirror.y, 0.0f, r)).x == -l.x);
+          }
+          // Laid back towards the base, the floor of the picture is still the
+          // floor: tipping the glass to the ceiling leans nothing until it
+          // faces up, and a roll still leans the same way.
+          const float th = 40.0f * 3.14159265f / 180.0f;
+          g = glassGravity(-down.x * cosf(th), -down.y * cosf(th), sinf(th), r);
+          assert(faceTiltTarget(g).y == 0.0f && faceTiltTarget(g).x == 0.0f);
+        }
+        // The anchor itself: USB-C edge on the desk (rotation 0) and the
+        // board's +Y side - the native left - dipped: Pip leans left.
+        {
+          const float th = 20.0f * 3.14159265f / 180.0f;
+          // Up reads -X; gravity gains +Y, so the reading gains -Y.
+          const GlassGravity g = glassGravity(-cosf(th), -sinf(th), 0.0f, 0);
+          assert(g.x < 0.0f && faceTiltTarget(g).x < 0.0f);
+        }
+        // Flat on the base, glass up: both ways lean, towards the low edge.
+        for (uint8_t r = 0; r < 4; ++r) {
+          const V down = boardOf(0, 1, r), right = boardOf(1, 0, r);
+          const float th = 25.0f * 3.14159265f / 180.0f;
+          // Gravity mostly into the base (+Z out of the back of the board,
+          // so the reading is -Z up... either sign is a glass normal).
+          GlassGravity g = glassGravity(-down.x * sinf(th), -down.y * sinf(th), -cosf(th), r);
+          FaceTiltLean l = faceTiltTarget(g);
+          assert(g.n > 0.8f && l.y > 0.0f && l.x == 0.0f);
+          g = glassGravity(-right.x * sinf(th), -right.y * sinf(th), cosf(th), r);
+          l = faceTiltTarget(g);
+          assert(l.x > 0.0f && l.y == 0.0f);
+          // Level on the base: nothing.
+          g = glassGravity(0.0f, 0.0f, -1.0f, r);
+          assert(faceTiltTarget(g).x == 0.0f && faceTiltTarget(g).y == 0.0f);
+        }
+        // No reading, no lean.
+        assert(glassGravity(0, 0, 0, 1).x == 0.0f && glassGravity(NAN, 0, 0, 0).y == 0.0f);
+
+        // Eased: settles inside a second, and holds whole pixels against noise.
+        FaceTiltLean shown{0.0f, 0.0f};
+        for (uint32_t t = 0; t < 1000; t += 10)
+          shown = faceTiltEase(shown, FaceTiltLean{FACE_TILT_PX, 0.0f}, 10);
+        assert(fabsf(shown.x - FACE_TILT_PX) < 0.25f);  // under the hysteresis
+        {
+          FaceTiltLean half = faceTiltEase(FaceTiltLean{0, 0}, FaceTiltLean{FACE_TILT_PX, 0}, 10);
+          assert(half.x > 0.0f && half.x < FACE_TILT_PX / 2);
+        }
+        int16_t px = 3;
+        for (float n = 2.4f; n <= 3.6f; n += 0.05f) px = faceTiltPixel(px, n);
+        assert(px == 3);
+        assert(faceTiltPixel(3, 3.8f) == 4 && faceTiltPixel(3, 2.2f) == 2);
+
+        // Leaning, every mood stays inside the circle, the pupils inside the
+        // eye and the eyes clear of the name; asleep, nothing leans.
+        const int16_t full = static_cast<int16_t>(FACE_TILT_PX);
+        for (const FaceMood mood : allMoods) {
+          for (uint32_t t = 0; t < 1800000UL; t += 37) {
+            const FacePose base = facePoseAt(t, mood);
+            for (int16_t dx = -full; dx <= full; dx += full) {
+              for (int16_t dy = -full; dy <= full; dy += full) {
+                const FacePose p = faceWithTilt(base, dx, dy, mood);
+                assert(facePoseReach(p) <= T_SAFE_R_RING);
+                assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+                assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
+                assert(FACE_EYE_CY + p.eyeDy + p.bob - p.eyeH / 2 - FACE_GLOW_REACH >= 70);
+                if (mood == FaceMood::Asleep) assert(facePoseKey(p) == facePoseKey(base));
+              }
+            }
+          }
+        }
+      }
+
+      // Asleep the eyes stay shut and still.
+      for (uint32_t t = FACE_WAKE_MS; t < 3600000UL; t += 7) {
+        const FacePose p = facePoseAt(t, FaceMood::Asleep);
+        assert(p.closed && p.pupilDx == 0 && p.pupilDy == 0 && p.eyeDx == 0);
+      }
+
+      // Which mood: standby idles, drowses half way to its dim and sleeps
+      // when dimmed or at night once left a minute; a low battery shows on
+      // either; a timer works, focuses deep after twenty minutes, perks up in
+      // a Pomodoro's last minute, and rests on a break.
+      {
+        FaceMoodInputs in{};
+        in.drowsyAfterMs = faceDrowsyAfterMs(120);
+        assert(in.drowsyAfterMs == 60000);
+        in.trackedMs = 5 * 60000;
+        in.remainingMs = 20 * 60000;
+        assert(faceMoodFor(in) == FaceMood::Working);
+        in.trackedMs = 21 * 60000;
+        assert(faceMoodFor(in) == FaceMood::DeepFocus);
+        in.pomodoro = true;
+        in.remainingMs = 59000;
+        assert(faceMoodFor(in) == FaceMood::FinalMinute);
+        in.batteryLow = true;
+        assert(faceMoodFor(in) == FaceMood::LowBattery);
+        in.breakTimer = true;
+        assert(faceMoodFor(in) == FaceMood::Resting);
+        FaceMoodInputs sb{};
+        sb.standby = true;
+        sb.drowsyAfterMs = faceDrowsyAfterMs(120);
+        assert(faceMoodFor(sb) == FaceMood::Idle);
+        sb.batteryLow = true;
+        assert(faceMoodFor(sb) == FaceMood::LowBattery);
+        sb.untouchedMs = 61000;
+        assert(faceMoodFor(sb) == FaceMood::Drowsy);
+        sb.untouchedMs = 10000;
+        sb.night = true;
+        assert(faceMoodFor(sb) != FaceMood::Asleep);  // just tapped: awake
+        sb.untouchedMs = FACE_NIGHT_SETTLE_MS;
+        assert(faceMoodFor(sb) == FaceMood::Asleep);
+        sb.night = false;
+        sb.untouchedMs = 0;
+        sb.dim = true;
+        assert(faceMoodFor(sb) == FaceMood::Asleep);
+        // Drowsy is always before the dim it leads to, inside 30 s to 10 min.
+        for (uint32_t dim = 1; dim < 20000; ++dim) {
+          const uint32_t d = faceDrowsyAfterMs(dim);
+          assert(d >= 30000 && d <= 600000);
+          if (dim * 1000UL > 30000UL) assert(d < dim * 1000UL);
+        }
+        assert(faceDrowsyAfterMs(0) == 600000);
+        // Night: the quiet hours where set, else ten to seven; never without
+        // a clock.
+        assert(faceNight(23 * 60, false, 0, 0) && faceNight(6 * 60 + 59, false, 0, 0));
+        assert(!faceNight(7 * 60, false, 0, 0) && !faceNight(12 * 60, false, 0, 0));
+        assert(faceNight(13 * 60, true, 12 * 60, 14 * 60) &&
+               !faceNight(23 * 60, true, 12 * 60, 14 * 60));
+        assert(!faceNight(MINUTE_OF_DAY_UNKNOWN, false, 0, 0));
+      }
+      // A change of mood blends: the ends are the two poses, and every frame
+      // between stays inside the circle and keeps its pupils in its eyes.
+      for (const FaceMood a : allMoods) {
+        for (const FaceMood b : allMoods) {
+          for (uint32_t t = 900; t < 60000; t += 997) {
+            const FacePose pa = facePoseAt(t, a), pb = facePoseAt(t, b);
+            assert(facePoseKey(faceBlendPose(pa, pb, 0.0f)) == facePoseKey(pa));
+            assert(facePoseKey(faceBlendPose(pa, pb, 1.0f)) == facePoseKey(pb));
+            for (int k = 1; k < 10; ++k) {
+              const FacePose p = faceBlendPose(pa, pb, k / 10.0f);
+              assert(facePoseReach(p) <= T_SAFE_R_RING);
+              assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+              assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
+            }
+          }
+        }
+      }
+      {
+        // A look in progress: the pupils pass through the points between, so
+        // the loop has frames to draw rather than one jump.
+        const FaceMotion m = faceMotionFor(FaceMood::Working);
+        uint32_t frames = 0;
+        for (uint32_t step = 6; step < 600; ++step) {
+          const FaceFixation f = faceFixationAt(step);
+          if (f.startStep != step) continue;
+          const uint32_t t0 = step * m.stepMs;
+          int16_t prev = facePoseAt(t0 - 1, FaceMood::Working).pupilDx;
+          uint32_t distinct = 0;
+          for (uint32_t t = t0; t < t0 + FACE_SACCADE_MS; t += FACE_FRAME_MS) {
+            const int16_t x = facePoseAt(t, FaceMood::Working).pupilDx;
+            if (x != prev) ++distinct;
+            prev = x;
+          }
+          frames += distinct;
+        }
+        assert(frames > 100);
+      }
+
+      // The moods differ where they should: a break squints and blushes,
+      // standby's lids are right up, a working Pip's just lowered.
+      assert(faceShapeFor(FaceMood::Resting).smilePct > 0 &&
+             faceShapeFor(FaceMood::Resting).blush);
+      assert(faceShapeFor(FaceMood::Idle).lidPct == 0 &&
+             faceShapeFor(FaceMood::Working).lidPct > 0);
+      assert(faceShapeFor(FaceMood::Resting).mouthSag >
+             faceShapeFor(FaceMood::Working).mouthSag);
+      assert(faceMotionFor(FaceMood::Idle).eyeSharePct >
+             faceMotionFor(FaceMood::Working).eyeSharePct);
+
+      // The remembered view. A new cube opens standby on Pip and the timers
+      // on the digits; one set up before the view was remembered keeps the
+      // clock. Arriving on Pip or the digits is remembered, per screen;
+      // arriving on a Marks view changes nothing. A byte of any other shape
+      // reads as the defaults rather than as a view.
+      {
+        const uint8_t fresh = viewMemoryDefault(false);
+        const uint8_t old = viewMemoryDefault(true);
+        assert(viewMemoryOpening(fresh, true) == GlassView::Face);
+        assert(viewMemoryOpening(fresh, false) == GlassView::Main);
+        assert(viewMemoryOpening(old, true) == GlassView::Main);
+        assert(viewMemoryOpening(old, false) == GlassView::Main);
+        uint8_t m = fresh;
+        m = viewMemoryAfter(m, false, GlassView::Face);
+        assert(viewMemoryOpening(m, false) == GlassView::Face);
+        assert(viewMemoryOpening(m, true) == GlassView::Face);
+        m = viewMemoryAfter(m, false, GlassView::HourMarks);
+        m = viewMemoryAfter(m, false, GlassView::PomodoroMarks);
+        assert(viewMemoryOpening(m, false) == GlassView::Face);
+        m = viewMemoryAfter(m, true, GlassView::Main);
+        assert(viewMemoryOpening(m, true) == GlassView::Main);
+        assert(viewMemoryOpening(m, false) == GlassView::Face);
+        m = viewMemoryAfter(m, false, GlassView::Main);
+        assert(viewMemoryOpening(m, false) == GlassView::Main);
+        // What is stored is what loads, for every reachable memory.
+        for (uint8_t bits = 0; bits < 4; ++bits) {
+          const uint8_t stored = static_cast<uint8_t>((VIEW_MEMORY_VERSION << 6) | bits);
+          assert(viewMemoryLoaded(stored, true, true) == stored);
+        }
+        // Absent, from another version, or with stray bits: the defaults.
+        assert(viewMemoryLoaded(0, false, false) == fresh);
+        assert(viewMemoryLoaded(0, false, true) == old);
+        assert(viewMemoryLoaded(0x00, true, false) == fresh);
+        assert(viewMemoryLoaded(0xC1, true, true) == old);
+        assert(viewMemoryLoaded(static_cast<uint8_t>((VIEW_MEMORY_VERSION << 6) | 0x04), true, false) == fresh);
+      }
+
+      // Taps on Pip (PRODUCT_GUIDELINES.md, The Face View). Taps within four
+      // seconds build up to a giggle and stay there; a pause starts again; a
+      // seventh inside ten seconds earns the cross squint and wipes the slate.
+      // Run from just short of the rollover, since every comparison is a
+      // difference of millis() values.
+      {
+        FaceTaps taps{};
+        uint32_t now = 0xFFFFF000U;
+        assert(faceNoteTap(taps, now) == FaceReaction::Noticed);
+        assert(faceNoteTap(taps, now += 1000) == FaceReaction::Happier);
+        assert(faceNoteTap(taps, now += 1000) == FaceReaction::Giggle);
+        assert(faceNoteTap(taps, now += 1000) == FaceReaction::Giggle);
+        assert(faceNoteTap(taps, now += 4000) == FaceReaction::Noticed);
+        FaceTaps flood{};
+        now = 0xFFFFE000U;
+        FaceReaction last = FaceReaction::None;
+        for (int i = 0; i < 7; ++i) {
+          last = faceNoteTap(flood, now);
+          if (i < 6) assert(last != FaceReaction::Cross);
+          now += 1400;
+        }
+        assert(last == FaceReaction::Cross);
+        assert(faceNoteTap(flood, now) == FaceReaction::Noticed);
+        // Six in ten seconds is not "more than six".
+        FaceTaps six{};
+        for (int i = 0; i < 6; ++i) assert(faceNoteTap(six, 500U * i) != FaceReaction::Cross);
+        // Seven spread past ten seconds is not a flood either.
+        FaceTaps slow{};
+        for (int i = 0; i < 7; ++i) assert(faceNoteTap(slow, 1700U * i) != FaceReaction::Cross);
+      }
+      {
+        const FaceReaction kinds[4] = {FaceReaction::Noticed, FaceReaction::Happier,
+                                       FaceReaction::Giggle, FaceReaction::Cross};
+        for (const FaceMood mood : allMoods) {
+          for (const FaceReaction r : kinds) {
+            const uint32_t len = faceReactionMs(r);
+            // Laid over many moments of the day: inside the circle, pupils
+            // inside the eyes, and starting and ending on the pose beneath.
+            for (uint32_t base = FACE_WAKE_MS; base < 3600000UL; base += 7919) {
+              const FacePose under = facePoseAt(base, mood);
+              assert(facePoseKey(faceReact(under, r, 0)) == facePoseKey(under));
+              assert(facePoseKey(faceReact(facePoseAt(base + len, mood), r, len)) ==
+                     facePoseKey(facePoseAt(base + len, mood)));
+              for (uint32_t t = 0; t < len; t += 5) {
+                const FacePose p = faceReact(facePoseAt(base + t, mood), r, t);
+                assert(facePoseReach(p) <= T_SAFE_R_RING);
+                assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+                assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
+                // The hop never lifts Pip into the name: the eye's top, glow and
+                // all, stays on row 70 or below - three rows above the highest
+                // a resting Pip reaches, and a dozen clear of the name's
+                // baseline at 58 (54, with descenders, under larger text).
+                assert(FACE_EYE_CY + p.eyeDy + p.bob - p.eyeH / 2 - FACE_GLOW_REACH >= 70);
+              }
+            }
+            // Drawn as a movement: a reaction is many frames, not one cut.
+            uint32_t frames = 0, key = 0;
+            int16_t lowest = 0;
+            uint8_t lidMid = 0, smileMid = 0;
+            bool shutAtEnd = false;
+            for (uint32_t t = 0; t < len; t += FACE_FRAME_MS) {
+              const FacePose under = facePoseAt(60000 + t, mood);
+              const FacePose p = faceReact(under, r, t);
+              const uint32_t k = facePoseKey(p);
+              if (k != key) ++frames;
+              key = k;
+              if (p.bob - under.bob < lowest) lowest = static_cast<int16_t>(p.bob - under.bob);
+              if (t >= len / 2 && t < len / 2 + FACE_FRAME_MS) {
+                lidMid = p.lidPct;
+                smileMid = p.smilePct;
+              }
+              if (t + FACE_REACT_BLINK_MS + 40 > len && p.closed) shutAtEnd = true;
+            }
+            assert(frames > 15);
+            assert(shutAtEnd);  // it ends on a blink
+            if (r == FaceReaction::Cross) {
+              assert(lidMid >= 25 && smileMid == 0);
+            } else {
+              assert(lowest <= -3);  // the hop is seen
+              assert(smileMid >= 30 && lidMid <= 5);
+            }
+          }
+        }
+      }
+
+      // Cameos: none longer than a second and a half, each inside the circle
+      // and clear of the name in every mood, starting and ending on the pose
+      // beneath, and drawn as a movement rather than a still.
+      {
+        const Cameo cameos[9] = {Cameo::Celebrating, Cameo::PickedUp, Cameo::Turned,
+                                 Cameo::Nod, Cameo::Yawn, Cameo::Glance,
+                                 Cameo::Tired, Cameo::Proud, Cameo::PluggedIn};
+        for (const Cameo c : cameos) {
+          const uint32_t len = cameoMs(c);
+          assert(len > 0 && len <= CAMEO_MAX_MS);
+          for (const FaceMood mood : allMoods) {
+            assert(facePoseKey(faceCameoPose(c, 0, mood)) ==
+                   facePoseKey(facePoseAt(CAMEO_AWAKE_MS, mood)));
+            assert(facePoseKey(faceCameoPose(c, len, mood)) ==
+                   facePoseKey(facePoseAt(CAMEO_AWAKE_MS + len, mood)));
+            uint32_t frames = 0, key = 0;
+            for (uint32_t t = 0; t < len; ++t) {
+              const FacePose p = faceCameoPose(c, t, mood);
+              assert(facePoseReach(p) <= T_SAFE_R_RING);
+              assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+              assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
+              assert(FACE_EYE_CY + p.eyeDy + p.bob - p.eyeH / 2 - FACE_GLOW_REACH >= 70);
+              if (t % FACE_FRAME_MS == 0) {
+                const uint32_t k = facePoseKey(p);
+                if (k != key) ++frames;
+                key = k;
+              }
+            }
+            assert(frames >= 6);
+          }
+        }
+        // The ones that say something with the eyes do: a yawn shuts them, a
+        // start widens them, tiredness lowers the lids, celebration smiles.
+        const FaceMood m = FaceMood::Working;
+        assert(faceCameoPose(Cameo::Yawn, 500, m).closed);
+        assert(faceCameoPose(Cameo::PickedUp, 300, m).eyeW >
+               facePoseAt(CAMEO_AWAKE_MS + 300, m).eyeW);
+        assert(faceCameoPose(Cameo::Tired, 400, m).lidPct >= 40);
+        assert(faceCameoPose(Cameo::Celebrating, 700, m).smilePct >= 50 &&
+               faceCameoPose(Cameo::Celebrating, 700, m).blush);
+        assert(faceCameoPose(Cameo::Glance, 400, m).pupilDy > 3);
+      }
+
+      // The finish's palette cost: Arduino_Canvas_Indexed never gives a slot
+      // back, so each colour Pip is drawn in may add at most six on ink and
+      // three on paper, whatever the owner picks.
+      const uint16_t fills[6] = {T_LIME, T_LILAC, T_CORAL, T_MINT, T_PAPER,
+                                 0x0000};
+      for (const uint16_t fill : fills) {
+        std::vector<uint16_t> inkSet, paperSet;
+        const auto add = [](std::vector<uint16_t>& v, uint16_t c) {
+          if (c == T_INK || c == T_PAPER) return;
+          for (uint16_t x : v) if (x == c) return;
+          v.push_back(c);
+        };
+        for (uint8_t i = 0; i < FACE_GLOW_RINGS; ++i)
+          add(inkSet, mixRgb565(T_INK, fill, FACE_GLOW_MIX[i]));
+        add(inkSet, mixRgb565(fill, T_INK, FACE_SHADE_MIX));
+        add(inkSet, mixRgb565(fill, T_INK, FACE_PUPIL_EDGE_MIX));
+        add(inkSet, fill);
+        add(paperSet, mixRgb565(fill, T_INK, FACE_SHADE_MIX));
+        add(paperSet, mixRgb565(fill, T_INK, FACE_PUPIL_EDGE_MIX));
+        add(paperSet, fill);
+        assert(inkSet.size() <= 7 && paperSet.size() <= 3);
+      }
     }
 
     // Both bands have to be reachable on a circle, not just on the 240 px
@@ -2612,6 +3041,31 @@ int main() {
     assert(loopDelayMs(true) == LOOP_BUSY_DELAY_MS);
     assert(loopDelayMs(false) == LOOP_IDLE_DELAY_MS);
     static_assert(LOOP_IDLE_DELAY_MS * 4 <= 40, "idle pace vs IMU interval");
+
+    // External power: every boost on together, and only with a reading that
+    // says charging and the owner's leave; every one off otherwise.
+    for (int valid = 0; valid < 2; ++valid) {
+      for (int charging = 0; charging < 2; ++charging) {
+        for (uint32_t flags = 0; flags <= BUDDY_FLAGS_KNOWN; ++flags) {
+          const PowerProfile p = powerProfileFor(valid, charging, flags);
+          const bool external = valid && charging;
+          const bool boost = external && !(flags & BUDDY_SAME_ON_USB);
+          assert(p.external == external);
+          assert(p.boosted == boost);
+          assert(p.restingDrift == boost && p.holdCpu == boost &&
+                 p.fastLoop == boost && p.radioAwake == boost &&
+                 p.timerStaysBright == boost && p.deepSleepAllowed == !boost);
+          assert(p.faceFrameMs == (boost ? FACE_FRAME_PLUGGED_MS : FACE_FRAME_MS));
+          assert(p.livePollMs == (boost ? LIVE_POLL_PLUGGED_MS : LIVE_POLL_MS));
+          // Cameos off changes nothing about power.
+          assert(p.boosted == powerProfileFor(valid, charging, flags ^ BUDDY_NO_CAMEOS).boosted);
+        }
+      }
+    }
+    // The CPU is held at the clock touch already reaches, never above it.
+    static_assert(CPU_MHZ_FAST == 160, "240 MHz waits for the bench's heat check");
+    static_assert(FACE_FRAME_PLUGGED_MS < FACE_FRAME_MS, "plugged in is smoother");
+    static_assert(CPU_REQUEST_HOLD_MS > LIVE_POLL_MS, "the quicker poll holds it too");
   }
 
   {

@@ -6,7 +6,7 @@ constexpr char POMO_FIRMWARE_VERSION[] = "1.3.0";
 // The cube's web address, http://pomocube.local/, and its DHCP hostname. The
 // same on every cube; only the setup network carries a per-board suffix.
 constexpr char POMO_MDNS_HOSTNAME[] = "pomocube";
-constexpr uint32_t POMO_CONFIG_SCHEMA_VERSION = 20;
+constexpr uint32_t POMO_CONFIG_SCHEMA_VERSION = 21;
 // The browser installer, which README.md sends owners to, and its help for a
 // cube already set up: the page About's code opens (qrEncode() in
 // CoreLogic.h). Never fetched by the cube. The help address must stay inside

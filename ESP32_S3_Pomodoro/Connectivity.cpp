@@ -398,7 +398,9 @@ bool Connectivity::startSetupAccessPoint() {
 //   - a scan in flight, which is slower and less reliable when the receiver is
 //     not listening continuously;
 //   - a station that has not associated yet, where sleep would slow the very
-//     handshake being waited on.
+//     handshake being waited on;
+//   - external power with When plugged in at Livelier (powerProfileFor()),
+//     where the battery is not paying for the 100 mA.
 //
 // Everywhere else - which is the steady state, and so nearly all of the cube's
 // life - the cost is up to one DTIM interval of inbound latency, some hundreds
@@ -410,8 +412,8 @@ void Connectivity::applyRadioPowerPolicy() {
   const bool accessPointUp = (mode & WIFI_MODE_AP) != 0;
   const bool stationUp = (mode & WIFI_MODE_STA) != 0;
   const bool scanning = WiFi.scanComplete() == WIFI_SCAN_RUNNING;
-  const bool mayDoze =
-      stationUp && !accessPointUp && !scanning && WiFi.isConnected();
+  const bool mayDoze = stationUp && !accessPointUp && !scanning &&
+                       WiFi.isConnected() && !radioAwakeOnPower_;
   const wifi_ps_type_t wanted = mayDoze ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE;
   if (radioPowerSaveApplied_ && wanted == radioPowerSave_) return;
 
@@ -3521,9 +3523,10 @@ void Connectivity::handleDashboard() {
           "else{stale=false;if(panel)panel.classList.remove('stale');paint();}"
           "}catch(e){halt('Lost contact with the cube. Reload to try again.');}"
           // Every second through a countdown's last minute, so the tab says Done
-          // when the glass does rather than up to five seconds after it.
+          // when the glass does rather than up to five seconds after it; the
+          // cube names the rest of the cadence, two seconds on external power.
           "busy=false;"
-          "later(state&&state.timing?(state.countdown&&state.seconds<=60?1000:5000):20000);}"
+          "later(state&&state.timing?(state.countdown&&state.seconds<=60?1000:(state.poll||5000)):20000);}"
           // A poll still in flight when the tab returns schedules the next one
           // itself, so returning starts one only when none is running.
           "document.addEventListener('visibilitychange',function(){"
@@ -4789,6 +4792,16 @@ void Connectivity::handleStatus() {
     }
     if (cell.charging) {
       body += "The estimate starts again once it is unplugged.";
+      // The same inference, read as the cable (powerProfileFor()), and its
+      // limits beside it: the owner sees the boosts and deserves to know why
+      // they start late and stop a minute or so after the cable comes out.
+      body += "</span><span class='metric-note'><b>On USB power.</b> ";
+      body += (config_->data().buddyFlags & BUDDY_SAME_ON_USB)
+                  ? "When plugged in is Same as on battery, so nothing changes. "
+                  : "Pip moves more smoothly and the cube answers faster. ";
+      body += "The cube cannot see the cable, only the charge, so it notices "
+              "power a few minutes after it arrives and its leaving within a "
+              "minute or two.";
     } else if (cell.source == BatteryEstimateSource::Measured) {
       body += "Measured over ";
       body += cell.measuredMinutes;
@@ -5973,6 +5986,16 @@ void Connectivity::handleConfig() {
           "<p class='muted'>Notes and buttons in the larger face, and the "
           "activity name above the time. Where a screen has no room for a "
           "second line it leaves it out; Help shows which.</p>";
+  // Pip's moments outside its own view (PRODUCT_GUIDELINES.md, Cameos). Here
+  // rather than on Screen and power: it is about what the glass shows, and it
+  // costs no battery worth a setting of its own.
+  body += "<label><input type='checkbox' name='buddyCameos'";
+  if (!(c.buddyFlags & BUDDY_NO_CAMEOS)) body += " checked";
+  body += "> Buddy cameos</label>"
+          "<p class='muted'>Pip steps in for a moment when something happens - "
+          "a Pomodoro finished, the cube picked up or turned, a break over - "
+          "then hands back to the screen. Never longer than a second and a "
+          "half; a tap skips it.</p>";
   // How a time and a date are written, here and on the glass (A39), and which
   // day a week starts on (A40). Beside the time zone because all four answer
   // the same question: what the cube's clock should look like where it lives.
@@ -6039,6 +6062,16 @@ void Connectivity::handleConfig() {
           "<p class='muted'>With no session open, the cube later goes off the "
           "network and this app stops answering until someone taps the glass. "
           "Never while a timer runs.</p>";
+  // PRODUCT_GUIDELINES.md, On external power. Two answers rather than a box,
+  // because "off" would read as the cube refusing the cable's power.
+  static const uint16_t PLUGGED_VALUES[] = {0, 1};
+  static const char* const PLUGGED_NAMES[] = {"Livelier", "Same as on battery"};
+  body += durationSelect("When plugged in", "plugged",
+                         (c.buddyFlags & BUDDY_SAME_ON_USB) ? 1 : 0,
+                         PLUGGED_VALUES, PLUGGED_NAMES, 2, "");
+  body += "<p class='muted'>On USB power Pip moves more smoothly, a running "
+          "timer stays bright, the dashboard updates every two seconds and the "
+          "cube never deep sleeps. The screen still goes off as set.</p>";
   // On by default, and only ever darkens a screen nobody is reading; the box
   // exists for the owner whose cube rides on a moving desk or a lap.
   body += "<label><input type='checkbox' name='travelQuiet'";
@@ -6485,6 +6518,11 @@ void Connectivity::handleSaveConfig() {
         max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800);
   }
   c.deepSleepEnabled = server_.hasArg("deepSleep");
+  if (boundedArg(server_, "plugged", (c.buddyFlags & BUDDY_SAME_ON_USB) ? 1 : 0, 0, 1)) {
+    c.buddyFlags |= BUDDY_SAME_ON_USB;
+  } else {
+    c.buddyFlags &= ~BUDDY_SAME_ON_USB;
+  }
   c.s19.travelQuiet = server_.hasArg("travelQuiet");
   // Retired: a session opens from Start session and nothing else. Written off
   // so firmware from before the retirement, if flashed back, agrees.
@@ -6494,6 +6532,11 @@ void Connectivity::handleSaveConfig() {
   c.timerLevel = boundedArg(server_, "timerLevel", c.timerLevel, TIMER_LEVEL_DIM,
                             TIMER_LEVEL_FULL);
   c.s19.largerText = server_.hasArg("largerText");
+  if (server_.hasArg("buddyCameos")) {
+    c.buddyFlags &= ~BUDDY_NO_CAMEOS;
+  } else {
+    c.buddyFlags |= BUDDY_NO_CAMEOS;
+  }
   // Kept in step for a downgrade: firmware before schema 19 reads only this.
   c.largeNames = c.s19.largerText;
   c.switchWaitSeconds = boundedArg(server_, "switchWait", c.switchWaitSeconds, 0,
@@ -8644,49 +8687,56 @@ String Connectivity::helpScreens() const {
                     "A few seconds before a timer counts. Tap anywhere to cancel.",
                     starting);
 
-  // The face. FACE_EYE_* and FACE_MOUTH_* verbatim, in the working posture -
-  // 46 by 44 eyes over a 30 px mouth with 2 px of bow. The two halo passes the
-  // renderer draws as grown repeats are one wide stroke here, which is the
-  // same idea at a size that has no pixels to grow into. It follows the
-  // appearance as renderFace() does: a glow on ink in dark, ink with an
-  // accent rim on paper in light.
-  const int eyeX = T_CENTRE - FACE_EYE_GAP / 2 - 23;
-  const int eyeY = FACE_EYE_CY - 22;
-  const String faceCore = calmIsInk ? accent : ink;
-  // The eye pair and the mouth at a grow of g px, in one fill.
-  auto facePass = [&](String& into, int g, const String& fill,
-                      const char* opacity) {
-    into += "<g fill='";
-    into += fill;
-    into += "' opacity='";
-    into += opacity;
-    into += "'>";
-    for (int i = 0; i < 2; ++i) {
-      into += "<rect x='";
-      into += n(eyeX + i * FACE_EYE_GAP - g);
-      into += "' y='";
-      into += n(eyeY - g);
-      into += "' width='";
-      into += n(46 + 2 * g);
-      into += "' height='";
-      into += n(44 + 2 * g);
-      into += "' rx='";
-      into += n(22 + g);
-      into += "'/>";
+  // Pip. FACE_* verbatim, drawn as drawPip() draws a working Pip at rest -
+  // faceShapeFor(Working)'s eyes, lids and mouth, the pupils centred - with
+  // the finish renderFace() uses: faint glow steps, the shade and a lifted
+  // core on ink; an ink outline, the shade and an ink mouth on paper. The glow
+  // steps are the same mixes, since an SVG has room for them too.
+  const FaceShape pip = faceShapeFor(FaceMood::Working);
+  const uint16_t pipFill = config_->data().activities[0].colour;
+  const String pipShade = colourHex(mixRgb565(pipFill, T_INK, FACE_SHADE_MIX));
+  // The eye pair, grown by g and shrunk by the insets, and the mouth with it.
+  auto pipPass = [&](String& into, int g, int insetW, int insetH, int lift,
+                     const String& fill, bool eyes, bool mouth) {
+    if (eyes) {
+      const int w = pip.eyeW + 2 * g - insetW;
+      const int h = pip.eyeH + 2 * g - insetH;
+      for (int side = -1; side <= 1; side += 2) {
+        into += "<rect x='";
+        into += n(T_CENTRE + side * (FACE_EYE_GAP / 2) - w / 2);
+        into += "' y='";
+        into += n(FACE_EYE_CY - h / 2 - lift);
+        into += "' width='";
+        into += n(w);
+        into += "' height='";
+        into += n(h);
+        into += "' rx='";
+        into += n(w / 2);
+        into += "' fill='";
+        into += fill;
+        into += "'/>";
+      }
     }
-    into += "</g><path d='M105 ";
-    into += n(FACE_MOUTH_CY);
-    into += " Q120 ";
-    into += n(FACE_MOUTH_CY + 4);
-    into += " 135 ";
-    into += n(FACE_MOUTH_CY);
-    into += "' fill='none' stroke='";
-    into += fill;
-    into += "' opacity='";
-    into += opacity;
-    into += "' stroke-width='";
-    into += n(FACE_MOUTH_THICK + 2 * g);
-    into += "' stroke-linecap='round'/>";
+    if (mouth) {
+      const int my = FACE_MOUTH_CY - lift / 2;
+      into += "<path d='M";
+      into += n(T_CENTRE - pip.mouthHalf);
+      into += ' ';
+      into += n(my);
+      into += " Q";
+      into += n(T_CENTRE);
+      into += ' ';
+      into += n(my + 2 * pip.mouthSag);
+      into += ' ';
+      into += n(T_CENTRE + pip.mouthHalf);
+      into += ' ';
+      into += n(my);
+      into += "' fill='none' stroke='";
+      into += fill;
+      into += "' stroke-width='";
+      into += n(FACE_MOUTH_THICK + 2 * g - insetW / 2);
+      into += "' stroke-linecap='round'/>";
+    }
   };
   String face = disc;
   face += calm;
@@ -8694,14 +8744,93 @@ String Connectivity::helpScreens() const {
   face += sRing(0.62f, accent, trackCalm);
   face += sEyebrow(name, 58, calmIsInk ? accent : calmMuted);
   if (calmIsInk) {
-    facePass(face, FACE_GLOW_OUTER, accent, ".22");
+    for (uint8_t i = 0; i < FACE_GLOW_RINGS; ++i) {
+      pipPass(face, FACE_GLOW_REACH - i * FACE_GLOW_STEP, 0, 0, 0,
+              colourHex(mixRgb565(T_INK, pipFill, FACE_GLOW_MIX[i])), true, true);
+    }
+    pipPass(face, 0, 0, 0, 0, pipShade, true, true);
+    pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
+            accent, true, true);
   } else {
-    facePass(face, FACE_GLOW_OUTER, accent, ".55");
-    facePass(face, FACE_GLOW_INNER, accent, "1");
+    pipPass(face, FACE_OUTLINE, 0, 0, 0, ink, true, false);
+    pipPass(face, 0, 0, 0, 0, pipShade, true, false);
+    pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
+            accent, true, false);
+    pipPass(face, 0, 0, 0, 0, ink, false, true);
   }
-  facePass(face, 0, faceCore, "1");
+  // The pupils: the soft edge, the ink, the two glints.
+  const String pupilEdge = colourHex(mixRgb565(pipFill, T_INK, FACE_PUPIL_EDGE_MIX));
+  auto pipDot = [&](int cx, int cy, int r, const String& fill) {
+    face += "<circle cx='";
+    face += n(cx);
+    face += "' cy='";
+    face += n(cy);
+    face += "' r='";
+    face += n(r);
+    face += "' fill='";
+    face += fill;
+    face += "'/>";
+  };
+  for (int side = -1; side <= 1; side += 2) {
+    const int px = T_CENTRE + side * (FACE_EYE_GAP / 2);
+    pipDot(px, FACE_EYE_CY, FACE_PUPIL_R + FACE_PUPIL_EDGE, pupilEdge);
+    pipDot(px, FACE_EYE_CY, FACE_PUPIL_R, ink);
+    pipDot(px - FACE_PUPIL_R * 36 / 100, FACE_EYE_CY - FACE_PUPIL_R * 38 / 100,
+          FACE_GLINT_R, paper);
+    pipDot(px + FACE_PUPIL_R * 40 / 100, FACE_EYE_CY + FACE_PUPIL_R * 36 / 100,
+          FACE_GLINT_SMALL_R, paper);
+  }
+  // The working lid: a band of the ground across the top of each eye, wide
+  // enough to take the glow or the outline above it too.
+  const int lidPad = (calmIsInk ? FACE_GLOW_REACH : FACE_OUTLINE) + 1;
+  for (int side = -1; side <= 1; side += 2) {
+    const int cx = T_CENTRE + side * (FACE_EYE_GAP / 2);
+    const int top = FACE_EYE_CY - pip.eyeH / 2;
+    face += "<rect x='";
+    face += n(cx - pip.eyeW / 2 - lidPad);
+    face += "' y='";
+    face += n(top - lidPad);
+    face += "' width='";
+    face += n(pip.eyeW + 2 * lidPad);
+    face += "' height='";
+    face += n(lidPad + pip.lidPct * pip.eyeH / 100);
+    face += "' fill='";
+    face += calm;
+    face += "'/>";
+    if (!calmIsInk) {
+      // The cut's ink edge, stopped where the capsule's outline meets it.
+      const int cut = top + pip.lidPct * pip.eyeH / 100;
+      const int r = pip.eyeW / 2;
+      const int off = (FACE_EYE_CY - cut) - (pip.eyeH / 2 - r);
+      const int half = off <= 0 ? r
+                       : off >= r ? 0
+                                  : static_cast<int>(sqrtf(static_cast<float>(r * r - off * off)));
+      face += "<rect x='";
+      face += n(cx - half);
+      face += "' y='";
+      face += n(cut);
+      face += "' width='";
+      face += n(2 * half);
+      face += "' height='";
+      face += n(FACE_OUTLINE);
+      face += "' fill='";
+      face += ink;
+      face += "'/>";
+    }
+  }
   face += sViewDots(1, false, calmIsInk ? onInk : calmText, trackCalm, !calmIsInk);
-  out += helpScreen("The face", "The same timer, showing the time put in. It blinks.", face);
+  out += helpScreen("Pip",
+                    "The same timer, showing the time put in. Pip looks about, "
+                    "blinks and breathes, smiles on a break, settles in on a "
+                    "long timer and grows drowsy on a quiet standby. Tap Pip and it "
+                    "looks at you and hops; keep tapping and it giggles - but "
+                    "not too many. Tilt the cube and its eyes lean towards the "
+                    "low side. Pip also steps in for a moment when "
+                    "something happens, then hands back; a tap skips it, and "
+                    "Settings, Appearance turns it off. On USB power Pip moves "
+                    "more smoothly, and squints contentedly as the power "
+                    "arrives.",
+                    face);
 
   // The two Marks views, from renderMarks()'s rows: the art in its box from
   // T_MARK_ART_Y, the name at 142, the line at 166, the track beside the art
@@ -9916,8 +10045,10 @@ void Connectivity::handleHelp() {
       "face, your hour marks and your Pomodoro marks. Drag left for the next, "
       "right for the one before; each slides in with your finger and slides "
       "back if you let go before halfway. The dots at the foot say where you "
-      "are. Double tap for the face, or from further along straight back. On "
-      "standby a tap brings the clock back.",
+      "are. Double tap for the face, or from further along straight back. A "
+      "tap on the face is for Pip, who notices you; it never pauses the timer. "
+      "On standby a tap on a marks view brings the clock back. Each screen "
+      "opens on the timer or Pip, whichever you left it on.",
       "Running timers and standby",
       gGlass() + gRing(accent) +
           gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +
@@ -11902,6 +12033,10 @@ String Connectivity::liveJson() const {
   json += cell.charging ? "true" : "false";
   json += ",\"batteryClosed\":";
   json += live_.batteryClosedAt != 0 ? "true" : "false";
+  // How soon the dashboard asks again while a timer runs: sooner on external
+  // power (powerProfileFor()), where the radio is awake to answer anyway.
+  json += ",\"poll\":";
+  json += String(livePollMs_);
   json += ",\"batteryText\":\"";
   json += jsonEscape(String(chip));
   json += "\"}";

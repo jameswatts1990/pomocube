@@ -2299,6 +2299,74 @@ there at 20%, or while charging. At the cut-off, the note turns red and the
 chip reads *closing soon*. Once the cube has closed the session, the red note
 says when and links to History; it clears on charge.
 
+### 5.15 The buddy and external power
+
+For the buddy work (`DESIGN.md`, *The buddy*; `PRODUCT_GUIDELINES.md`, *On
+external power*). Pip's drawing, motion, tap reactions and the external-power
+boosts are in the firmware and can be checked now. The plug-in step and 240 MHz
+wait on the numbers below: the firmware uses only the three-minute rise as the
+start edge and holds the CPU at 160 MHz on power until they are measured.
+
+*Do and record.*
+
+- **Plug-in step.** On battery at 40-90%, log the battery voltage once a second
+  for a minute before and after plugging USB in, three times at different
+  charge levels. Record the size of the step and how long it takes. The 40 mV,
+  10-second plug-in edge is adopted only if every step clears it with room.
+- **Unplug edge.** Unplug a cube sitting full on its cable and record how long
+  until it stops reporting external power.
+- **Heat.** Charging from 20% with the CPU at 160 MHz and Pip on screen, record
+  the case temperature over the hottest side every five minutes until full;
+  repeat with 240 MHz after the charge has finished. 240 MHz is allowed only if
+  the case stays comfortable to hold.
+- **Frame pacing.** Microseconds per Pip frame at 80, 160 and 240 MHz, from the
+  serial log, and whether a 20 ms cap is reachable.
+- **Standby cost.** Average current over an hour on standby with Pip awake,
+  drowsy and asleep, against the old face (M14).
+- **Readability.** From your seat, can you tell where Pip is looking at each of
+  the pupils' extremes, and see a breath?
+- **Taps.** On the face view of each running timer and on standby: one tap
+  makes Pip look, smile and hop, and never pauses the timer or leaves the view;
+  three taps a second or so apart giggle; seven inside ten seconds give the
+  cross face, and the next tap is a plain hello again. A double tap still goes
+  home, and a single tap still arrives about a quarter of a second after the
+  lift. Record any tap that was missed or read as a double.
+- **Remembered view.** Leave a running timer on Pip, pause and resume it, turn
+  to another side, and take a break: each opens on Pip. Leave standby on the
+  clock and restart the cube: standby opens on the clock. Leave a screen on a
+  Marks view: it opens on the view before it. A factory reset brings back Pip
+  on standby.
+- **Cameos.** Finish a Pomodoro, pick the cube up mid-timer, turn it to
+  another side, start a session, end a break, let a reminder fall due and end
+  a session: each shows Pip for a moment and hands back to the right screen. A
+  tap during one skips it and does nothing else; a tap straight after it ends
+  is ignored for a quarter of a second. Let the timer dim and finish: no cameo.
+  Untick *Buddy cameos*: none at all. Note any that feel too long or arrive
+  late.
+- **Moods.** Run a timer past twenty minutes (Pip settles), into a Pomodoro's
+  last minute (wide-eyed), and on a low cell (heavy lids). Leave standby on
+  Pip untouched: drowsy about half way to the dim, then asleep on the dim with
+  the small clock still readable; a tap wakes it. Check the asleep dim draws a
+  frame or two a second, against the dim clock's one a minute, and record the
+  current difference (M14).
+- **Tilt.** With Pip on the glass, stand the cube on each of the four walls
+  and roll it slowly left and right: the pupils lean towards whichever side of
+  the picture is low, on every wall, and stay centred within a few degrees of
+  upright. Lay it on its base and tip it each way: Pip leans towards the low
+  edge. Hold it laid back at about 45° in a hand: Pip does not look down. Leave
+  it still on a desk for a minute: no twitching. Note anything that leans the
+  wrong way, and on which wall.
+- **On USB power.** On battery with Pip on the glass, plug USB in and time how
+  long until the Device page says *On USB power* and Pip squints (the
+  three-minute rise, or sooner at full). Then check each row: Pip's looks are
+  smoother and the pupils flicker at rest; a running timer stays bright past
+  60 s; the serial log shows the radio go continuous and the CPU stay at
+  160 MHz; the dashboard's figures move every two seconds; and with deep sleep
+  on, the cube is still on the network after the idle hour. Unplug and time
+  how long until every row is back, including the timer dimming. Set *When
+  plugged in* to *Same as on battery* and check none of it happens. Record the
+  case temperature after an hour on the cable at 160 MHz.
+
 ### 5.9 Contributing a power measurement (A60)
 
 Every figure from one cell on one board is a sample of one. Anyone who has
@@ -2374,6 +2442,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 | M12 | Microseconds per slide frame, for the middle, top and bottom slides and the standby face | `[slide] N frames, U us each` (4.5d) | Whether the slide's gain and settle time suit the board's frame rate |
 | M13 | Microseconds per swing frame, for a quarter and a half turn | `[swing] N frames, U us each` (4.5m) | Whether `SWING_QUARTER_MS` suits the board's frame rate |
+| M14 | Standby current with Pip awake, drowsy and asleep; the plug-in voltage step; case temperature while charging at 160 and 240 MHz | A meter, the serial log and a thermometer (5.15) | Pip's frame budget, the plug-in edge, and whether 240 MHz is allowed on power |
 
 ---
 

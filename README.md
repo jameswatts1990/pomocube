@@ -299,8 +299,8 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 
 | | | |
 | :-: | :-: | :-: |
-| <img src="docs/images/glass/face.png" alt="The face view: two eyes, a mouth and the time" width="170"> | <img src="docs/images/glass/marks.png" alt="An earned mark: Diamond, with a column of dots for browsing" width="170"> | <img src="docs/images/glass/life-support.png" alt="A life support reminder: Stretch break" width="170"> |
-| **The face.** Drag across the middle or double tap; the timer becomes two eyes, a mouth and the time. | **Marks.** Earned for Pomodoros and hours of focus. Drag up or down to browse older and newer ones. | **Life support.** A reminder to stretch, drink water or rest your eyes, if you turned them on. |
+| <img src="docs/images/glass/face.png" alt="The face view: Pip, the buddy, and the time" width="170"> | <img src="docs/images/glass/marks.png" alt="An earned mark: Diamond, with a column of dots for browsing" width="170"> | <img src="docs/images/glass/life-support.png" alt="A life support reminder: Stretch break" width="170"> |
+| **Pip.** Drag across the middle or double tap; the timer becomes Pip, a small buddy who looks about, blinks and reacts to a tap, above the time. | **Marks.** Earned for Pomodoros and hours of focus. Drag up or down to browse older and newer ones. | **Life support.** A reminder to stretch, drink water or rest your eyes, if you turned them on. |
 | <img src="docs/images/glass/in-the-air.png" alt="In the air: place on a side, with an End session button" width="170"> | <img src="docs/images/glass/still-on.png" alt="Still on Writing? Last seen 12:59 pm, with Yes and End buttons" width="170"> | <img src="docs/images/glass/asleep.png" alt="Resting: tap to wake" width="170"> |
 | **In the air.** The cube is moving and no side is down. | **Still on?** An open timer left untouched for a while. **Yes** keeps it all; **End** keeps it to when you were last seen. | **Resting.** Tap the glass to wake the cube. |
 

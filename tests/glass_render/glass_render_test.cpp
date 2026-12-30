@@ -175,12 +175,45 @@ struct GlassRenderTest {
            r.hardware.battery_.percent = 8;
            learnAll(r);
            r.app.state_ = S::ActivePomodoro; }},
-        {"face view", [](Rig& r) { session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
-        {"face view, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }, true},
-        {"face view on standby", [](Rig& r) { r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
+        // Opened two seconds ago, so Pip is awake rather than opening its eyes.
+        {"face view", [](Rig& r) { session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
+        {"face view, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }, true},
+        {"face view on standby", [](Rig& r) { r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ClockStandby; }},
         // The face follows the appearance, so it is drawn in dark as well.
-        {"face view, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
-        {"face view on standby, dark", [](Rig& r) { dark(r); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
+        {"face view, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
+        {"face view on standby, dark", [](Rig& r) { dark(r); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ClockStandby; }},
+        // A break is Pip's smiling squint, with the blush - the lids and the
+        // ovals are the shapes most able to reach something they should not.
+        {"face view, break", [](Rig& r) { session(r, "Break", 5, 100); r.app.session_.kind = SessionKind::Break; r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActiveBreak; }},
+        {"face view, break, dark", [](Rig& r) { dark(r); session(r, "Break", 5, 100); r.app.session_.kind = SessionKind::Break; r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActiveBreak; }},
+        // A tap's reaction at the top of its hop, the highest Pip ever gets,
+        // under the longest name; and the cross squint at its fullest.
+        {"face view, tapped, hop", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.faceTaps_.reaction = FaceReaction::Giggle; r.app.faceTaps_.reactAt = g_millis - (FACE_HOP_DIP_MS + FACE_HOP_MS / 2); r.app.state_ = S::ActivePomodoro; }, true},
+        {"face view, tapped, hop, dark", [](Rig& r) { dark(r); session(r, LONG_NAME, 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.faceTaps_.reaction = FaceReaction::Giggle; r.app.faceTaps_.reactAt = g_millis - (FACE_HOP_DIP_MS + FACE_HOP_MS / 2); r.app.state_ = S::ActivePomodoro; }, true},
+        {"face view, too many taps, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.faceTaps_.reaction = FaceReaction::Cross; r.app.faceTaps_.reactAt = g_millis - 700; r.app.state_ = S::ActivePomodoro; }},
+        {"face view on standby, tapped", [](Rig& r) { r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.faceTaps_.reaction = FaceReaction::Happier; r.app.faceTaps_.reactAt = g_millis - 600; r.app.state_ = S::ClockStandby; }},
+        // Cameos, each at its fullest, in front of the screen it plays over.
+        // Tired is the one with words of its own, on the figure's row.
+        {"cameo, celebrating", [](Rig& r) { session(r, LONG_NAME, 25, 1500); r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; r.app.cameo_ = Cameo::Celebrating; r.app.cameoAt_ = g_millis - 250; }, true},
+        {"cameo, celebrating, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 1500); r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; r.app.cameo_ = Cameo::Celebrating; r.app.cameoAt_ = g_millis - 250; }},
+        {"cameo, picked up, dark", [](Rig& r) { dark(r); paused(r, 1); r.app.state_ = S::MovingPaused; r.app.cameo_ = Cameo::PickedUp; r.app.cameoAt_ = g_millis - 130; }},
+        {"cameo, yawn", [](Rig& r) { session(r, "Break", 5, 300); r.app.session_.kind = SessionKind::Break; r.app.state_ = S::BreakComplete; r.app.cameo_ = Cameo::Yawn; r.app.cameoAt_ = g_millis - 400; }},
+        {"cameo, tired", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Tired; r.app.cameoAt_ = g_millis - 900; }, true},
+        {"cameo, tired, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Tired; r.app.cameoAt_ = g_millis - 400; }},
+        {"cameo, proud", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; r.app.cameo_ = Cameo::Proud; r.app.cameoAt_ = g_millis - 700; }},
+        {"cameo, plugged in", [](Rig& r) { r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::PluggedIn; r.app.cameoAt_ = g_millis - 500; }},
+        {"cameo, plugged in, dark", [](Rig& r) { dark(r); r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::PluggedIn; r.app.cameoAt_ = g_millis - 500; }},
+        {"cameo, glance, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Glance; r.app.cameoAt_ = g_millis - 300; }},
+        // Every mood, at a moment it is fully itself: deep in focus, the last
+        // minute, a low battery, drowsy on standby, and asleep on the dim.
+        {"face view, tilted right", [](Rig& r) { session(r, LONG_NAME, 25, 300); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; r.app.tiltPxX_ = 7; }, true},
+        {"face view, tilted left, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 300); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; r.app.tiltPxX_ = -7; r.app.tiltPxY_ = -7; }},
+        {"face view, deep focus", [](Rig& r) { session(r, "Writing", 50, 25 * 60); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
+        {"face view, final minute, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 25 * 60 - 30); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
+        {"face view, battery low", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.hardware.battery_.valid = true; r.hardware.battery_.millivolts = 3500; r.hardware.battery_.percent = 8; r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }, true},
+        {"face view on standby, drowsy, dark", [](Rig& r) { dark(r); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.lastInteractionAt_ = g_millis - 9 * 60000UL; r.app.state_ = S::ClockStandby; }},
+        {"standby dimmed on Pip, asleep", [](Rig& r) { r.app.dimPip_ = true; r.app.faceOpenedAt_ = g_millis - 60000; r.app.state_ = S::DimStandby; }},
+        {"standby dimmed on Pip, asleep, dark", [](Rig& r) { dark(r); r.app.dimPip_ = true; r.app.faceOpenedAt_ = g_millis - 60000; r.app.state_ = S::DimStandby; }},
         // The Marks views: an earned mark with the widest name and the widest
         // date, and the next mark with the longest distance each ladder shows,
         // on a timer and on standby, lit dots and all.
@@ -562,6 +595,9 @@ struct GlassRenderTest {
         strcpy(r->app.standbyStreakText_, "4 day streak");
         strcpy(r->app.standbyFocusShortText_, "2h 15m today");
         scenario.setup(*r);
+        // Pip's mood follows the state the scenario left, as it does when the
+        // face opens on the cube.
+        r->app.settleFaceMood();
         Serial.log.clear();
         r->hardware.gfx.reset();
         r->app.resetHits();

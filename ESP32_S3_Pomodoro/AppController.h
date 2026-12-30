@@ -16,6 +16,9 @@ class AppController {
              BoardHardware& hardware, Connectivity& connectivity);
   void loop(uint32_t now);
   const char* stateName() const;
+  // For loop()'s pause: on external power the cube turns quickly on every pass
+  // (powerProfileFor()).
+  bool fastLoop() const { return power_.fastLoop; }
 
  private:
   // tests/glass_render draws every screen on the host, in both text sizes, and
@@ -295,11 +298,45 @@ class AppController {
   // How many marks of each ladder the owner has had on the glass. A dot lights
   // for a ladder holding more than this, and goes out when its view opens.
   HistoryStore::MarksSeen marksSeen_{};
-  // When the face went up. The blink and the gaze are pure functions of time
-  // SINCE THEN rather than of millis(), so the view opens with its eyes open and
-  // looking at you instead of a third of the way through someone else's
-  // schedule - and an unsigned difference cannot be caught out by the rollover.
+  // When the face went up. Pip's pose is a pure function of time SINCE THEN
+  // rather than of millis(), so the view opens on its eyes opening and looking
+  // at you instead of a third of the way through someone else's schedule - and
+  // an unsigned difference cannot be caught out by the rollover.
   uint32_t faceOpenedAt_ = 0;
+  // The taps on Pip and the reaction the last one earned (faceNoteTap()).
+  // Cleared whenever the face opens, so a reaction never carries across views.
+  FaceTaps faceTaps_{};
+  // Pip's lean towards the low side (faceTiltTarget()): eased, then held to
+  // whole pixels with a little hysteresis, so only a real change of tilt costs
+  // a frame. Eased only while Pip is on the glass, and back to level when not.
+  FaceTiltLean tiltLean_{0.0f, 0.0f};
+  int16_t tiltPxX_ = 0;
+  int16_t tiltPxY_ = 0;
+  uint32_t tiltAt_ = 0;
+  // The cameo in front of the screen, if any (PRODUCT_GUIDELINES.md, Cameos):
+  // a timed phase, not a state. cameoEndedAt_ is when the last one ended or
+  // was skipped, so the screen behind gets its own first TAP_SETTLE_MS from
+  // then; zero before any. batteryCameoSpent_ holds the low-battery cameo to
+  // once a discharge, so a reading wavering at the line cannot replay it.
+  // The mood Pip is blending from and to, and since when (faceBlendPose()).
+  // Settled - from equal to to - whenever the face opens.
+  FaceMood moodFrom_ = FaceMood::Working;
+  FaceMood moodTo_ = FaceMood::Working;
+  uint32_t moodAt_ = 0;
+  // Standby dimmed while Pip was on the glass, so the dim draws Pip asleep
+  // above the small clock rather than the dim clock (PRODUCT_GUIDELINES.md,
+  // On standby). Read only in DimStandby.
+  bool dimPip_ = false;
+  Cameo cameo_ = Cameo::None;
+  uint32_t cameoAt_ = 0;
+  uint32_t cameoEndedAt_ = 0;
+  bool batteryCameoSpent_ = false;
+  // What external power lets the cube spend, worked out at the top of every
+  // updatePower() (powerProfileFor()). powerKnown_ is false until the gauge has
+  // read once, so a cube that boots on its cable is not greeted by the
+  // Plugged in cameo as if the cable had just gone in.
+  PowerProfile power_ = powerProfileFor(false, false, 0);
+  bool powerKnown_ = false;
 
   // The slide (CoreLogic.h): a swipe that follows the finger and settles. A
   // presentation of the three swipes rather than a state of the device - the
@@ -351,10 +388,10 @@ class AppController {
   bool suppressDip_ = false;
   // The menu ring dealing itself in after a long press; 0 when it is not.
   uint32_t menuDealAt_ = 0;
-  // What the face looked like when it was last drawn. The face is the only
-  // screen whose picture changes without the clock or the countdown changing,
-  // so it carries its own "has this changed?" the way they carry theirs - and
-  // that is what keeps an idle minute of it costing no frames at all.
+  // What Pip looked like when it was last drawn (facePoseKey()). Pip is the
+  // only screen whose picture changes without the clock or the countdown
+  // changing, so it carries its own "has this changed?" the way they carry
+  // theirs - which is what keeps a still pixel from costing a frame.
   uint32_t lastFaceKey_ = 0;
   bool customBreakMode_ = false;
   uint16_t customBreakMinutes_ = 10;
@@ -955,7 +992,32 @@ class AppController {
   void drawHeldRim();
   void openGlance();
   void raiseEndQuestion();
-  void drawMouthArc(const FaceExpression& face, int16_t grow, uint16_t colour);
+  // Pip (DESIGN.md, "The buddy"). The mood comes from the screen; the pose
+  // from facePoseAt(); these draw it in the finish, layer by layer.
+  FaceMood faceMood() const;
+  // Pip as it stands at now: the mood's pose with any tap reaction over it.
+  FacePose facePose(uint32_t now) const;
+  // Pip is on the glass: the face view, or standby's dim on Pip.
+  bool pipOnGlass() const;
+  // Follows faceMood() into moodTo_, starting a blend when it changes; and
+  // settles the blend outright, for a face that has just opened.
+  void updateFaceMood(uint32_t now);
+  void settleFaceMood();
+  // Cameos: whether one may play now, the one a change of state earns, and
+  // the frame drawn in front of the screen while it does.
+  bool cameoAllowed() const;
+  void updateFaceTilt(uint32_t now);
+  void startCameo(Cameo cameo, uint32_t now);
+  void endCameo(uint32_t now);
+  void noteTransitionCameo(DeviceState from, bool litBefore);
+  void renderCameo(uint32_t now);
+  void drawPip(const FacePose& pose, uint16_t fill, bool onInk);
+  void drawPipLit(const FacePose& pose, uint16_t fill, bool onInk, bool eyes);
+  void drawPipShapes(const FacePose& pose, int16_t grow, int16_t insetW,
+                     int16_t insetH, int16_t lift, uint16_t colour, bool eyes,
+                     bool mouth);
+  void drawPipStroke(int16_t cx, int16_t cy, int16_t half, int16_t sag,
+                     int16_t radius, uint16_t colour);
   void renderMoving();
   void renderTimerEnded();
   void renderCompletion(uint32_t now);

@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+Settings move to schema 21: one field, `buddyFlags`, appended and set to zero,
+so an upgraded cube has Pip as designed with cameos on and *When plugged in* at
+*Livelier*. History is unchanged. None of this has been run on a board yet:
+`docs/HARDWARE_TEST_PLAN.md` 5.15 is the list.
+
+### Pip
+
+- **The face view is Pip**, a small character rather than a machine showing a
+  face: soft-edged eyes with shaded pupils, a breath that never stops, a gaze
+  that keeps coming back to you, and blinks at a person's rate - about every
+  6 to 14 seconds on a timer, 3 to 8 at rest, one in five a double.
+- **Tap Pip** and it looks at you, smiles and hops; keep tapping and it
+  giggles, and more than six taps in ten seconds earn a cross face. A tap on
+  Pip no longer pauses the timer.
+- **Moods**: deep focus after twenty minutes, wide-eyed in a Pomodoro's last
+  minute, heavy-lidded on a low battery, drowsy on a quiet standby, and asleep
+  at night or when standby dims on Pip - above a small clock rather than the
+  dim clock.
+- **Cameos**: Pip steps in front of the screen for at most a second and a half
+  when a Pomodoro finishes, the cube is picked up or turned, a session starts,
+  a break ends, a reminder arrives, the battery runs low, a session ends, or
+  USB power arrives. *Buddy cameos* on Appearance turns them off.
+- **Tilt the cube** and Pip's eyes lean towards the low side.
+- **The cube remembers the view** each screen was left on - the timers' and
+  standby's apart - and opens on it. A new cube starts standby on Pip.
+
+### On USB power
+
+- **When plugged in** on Screen and power, *Livelier* by default: Pip draws up
+  to fifty frames a second and its pupils flicker at rest, the CPU holds
+  160 MHz, the radio stays awake, the dashboard updates every two seconds, a
+  running timer stays bright, and the cube never deep sleeps. The screen still
+  goes off. *Same as on battery* turns it all off. The Device page says *On USB
+  power* while the cube believes it is plugged in.
+
+### Elsewhere
+
 - **Focus lock 0.6.0: allow lists and site groups.** The lock now allows
   only the sites you choose while you focus, with a switch to block a list
   instead. Ready-made groups - Social, News, Video and streaming, Shopping,

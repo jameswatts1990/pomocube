@@ -1170,6 +1170,13 @@ to the ring as width than they were as shortcuts: a segment is now 55 px of arc
 at the icon's radius rather than 47. A menu entry earns its segment by being
 something you would reach for with the cube in your hand.
 
+**The ring is closed at twelve.** A new feature joins an existing entry - a
+line on its card, a choice inside it, or a setting in the web app - and never
+adds a segment. Twelve is what keeps each segment wide enough to hit with a
+thumb on a round glass, and a thirteenth would narrow every one of them. If a
+feature seems to need an entry of its own, it goes to the browser, or it
+replaces an entry the owner reaches for less.
+
 Touch and paint are not the same ring, and the difference is the point. Each
 entry answers a wedge in line with the segment the owner can see, running from
 `T_RING_OUTER` all the way in to r 72 — so the ring that is *touched* is 44 px
@@ -1848,80 +1855,266 @@ the pin is exact; a bump means checking the five dialog figures against the new
 version. The publish step copies a fixed list of files, so the page stays one
 self-contained file and the figures are inline rather than files of their own.
 
-## The face
+## The buddy
 
-The running timer's second view is a face, and the reason it can be one at all
-is that it is the only screen the product has with nothing it must say. The ring
-and the name carry the state; the figure below carries the count. What is left
-is the middle of the circle, and a face is what goes there.
+> **Status: in firmware.** Pip's drawing, finish, moods (working,
+> resting, standby), gaze, blinks, breath and frame pacing are in the firmware
+> (milestone 2 of the buddy plan), and so are the tap reactions (milestone 3)
+> and the remembered view (milestone 4) and cameos (milestone 5):
+> `facePoseAt()`, `faceReact()`, `faceCameoPose()`, `viewMemory*` and the
+> `FACE_*` geometry in `CoreLogic.h`, drawn by `AppController::drawPip()`. The
+> moods are in too (milestone 6), and so are the external-power boosts and the
+> Plugged in cameo (milestone 7), and the tilt (milestone 8). Where a number
+> here and the firmware
+> disagree, the firmware is what owners have and this is what it is moving to.
 
-It is drawn as segments, not as an illustration: two capsule eyes and one
-stroked mouth, with no outline, no shading and no features the shapes do not
-need — the register is a machine showing a face on purpose, not a character.
-It follows the appearance, and the two are different drawings rather than one
-drawing recoloured:
+The running timer's second view, and standby's, is a buddy: a small character
+who lives in the cube. It used to be drawn as "a machine showing a face on
+purpose, not a character", and that register is retired. A face that held still
+for half a minute at a time, never noticed a touch and wore the same three
+expressions all day read as a portrait, not as company, and company is what the
+view is for. The ring and the name still carry the state and the figure below
+still carries the count; the middle of the circle is the buddy's, and what it
+does there is no longer limited to what a timer needs.
 
-- **Dark: lit on ink.** The shapes in the activity's own colour, with a glow
-  mixed towards the ink.
-- **Light: ink on paper, rimmed in the accent.** An accent sits within a few
-  percent of paper's luminance, so a glow there is a smudge; the shapes take
-  the ink that text takes on paper, and the accent becomes the rim round them
-  — a fill, which is what §3 lets an accent be on paper. The same three passes
-  draw it: grown 7 px in the accent softened 45 % towards paper, grown 3 px in
-  the accent, then the ink core. The name above is ink-muted rather than the
-  accent, and the elapsed figure is ink.
-- Because the timer stays ink in both appearances, in light the face and the
-  timer are on different grounds, and the sideways drag moves the whole screen
-  rather than holding the ring and name still.
+The buddy is one character, everywhere it appears. Its working name is **Pip**.
+It may have as many moods, reactions and short appearances as make it feel
+alive, provided each one keeps the rules below. Those rules are about the glass,
+the palette and the owner's attention, not about how expressive Pip may be.
 
-- **Geometry**, all in `CoreLogic.h` so a host test can prove it clears the ring:
-  eyes 46×44 at a 74 px separation on the centre line, corner radius half the
-  width so they are capsules; the mouth an arc 166 px down, 7 px thick. Every
-  box is measured against `T_SAFE_R_RING` (100 px), not the plain radius,
-  because the ring is up on this screen.
-- **The glow is three passes, not a blur.** Arduino_GFX has no filter, so each
-  shape is drawn twice more first — on ink grown 7 px at 20 % towards the
-  accent, then 3 px at 45 % — and the core goes on top. The passes run over the whole
-  face rather than per shape, or a later halo would paint over an earlier core.
-- **Three moods, one per screen that offers the drag.** Work is narrowed and
-  level — attention, not pleasure. A break lowers the lids and opens the mouth
-  into a curve. Standby is neither: 42×42 eyes, which the corner radius rounds
-  into actual circles, over a small unhurried smile — the one shape the timing
-  moods never take, and the cheapest way to read as a different posture rather
-  than a different character. Anything more expressive would be a second state
-  machine for screens that never show it.
-- **The standby face is uncoloured.** A timer face wears the activity's
-  accent; standby has no activity, so it is the ground's own text value — paper
-  on ink in dark, ink on paper in light with a grey rim a quarter of the way
-  to ink (`FACE_RIM_STANDBY_MIX`). That says something true: the cube wears a
-  colour only while keeping that colour's time. The Wi-Fi mark is the standby
-  clock's, in mint and coral on ink; on paper it takes the clock's own text
-  and danger colours, since mint and coral vanish there.
-- **A blink is the eye at 4 px.** The same rounded rect, a few rows tall, so
-  nothing new is drawn for it and nothing new can be clipped by it. It is placed
-  at a hashed offset inside a fixed 35-second slot, which is the floor (25 s)
-  plus the jitter (10 s) — and making the slot their sum is what turns the floor
-  into a guarantee rather than an average, since the closest two blinks can fall
-  is one at the end of its slot and the next at the start of the following one.
-- **The gaze holds and snaps.** A fixation of 2.2 seconds, then the pair jumps
-  together — ±4 px sideways, ±2 px up or down, dead centre three slots in eight.
-  There is no glide: at four pixels the difference between a snap and a slide is
-  a single frame, and the snap is what a saccade actually is.
-- **Neither costs a continuous repaint.** The face packs the only two things
-  that can change — which fixation the gaze is in, and whether the eye is shut —
-  into one number, and the render loop asks whether that number has changed
-  exactly as it already asks of the clock and the countdown. So a blink lands on
-  the millisecond it is due rather than on the next quarter-second boundary, and
-  an idle minute costs nothing at all. That is also what makes the face
-  affordable on standby, which unlike the timer has no per-second repaint of its
-  own to ride on: an hour of it costs a frame per fixation instead of the
-  fourteen thousand a four-a-second animation would have.
-- The name row is shared with the timer view at `y = 58` exactly, so the drag
-  between them moves everything except the one word that says what is being
-  timed. The slide now makes that literal: over a timer the two views move
-  inside a clip at r 105, just inside the ring, and the ring and the name are
-  drawn once, still, on top. Over standby the clock and the idle face slide
-  whole, since they share no ground.
+### What Pip is drawn from
+
+Chosen drawing (candidate A of the plan), with the finish chosen below.
+
+- **Eyes**: two capsules 54 wide and 62 tall, 88 px apart, centred on row 117.
+  Taller than wide reads as attentive; large reads as warm, which is the one
+  finding on faces that is about the size of the eyes alone.
+- **Pupils**: ink discs of radius 15 with a soft 2 px edge, inside each eye
+  and kept 3 px clear of its rim. The pupils do most of the looking - up to
+  ±9 px sideways and ±6 up or down - while the eye itself takes a share of
+  each look (a third while timing, half on standby), so a full look moves the
+  pupil 12-13 px across the glass. A whole glowing eye moving 2 px is a
+  quarter of a millimetre on this glass; a dark disc moving 10 px inside a light
+  one is a look anyone can read from across a desk.
+- **Glint**: a paper disc of radius 5, up and left on each pupil, with a 2 px
+  second glint low and right. It slides against the pupil by a sixth of the
+  pupil's travel, which is the whole of the depth cue and costs one circle.
+- **Lids**: drawn last in the ground colour. A top lid whose edge can tilt -
+  inner corner lower for effort or crossness, outer corner lower for sleepy or
+  sad - made of two triangles; and a bottom lid, a circle rising from below and
+  kept to the eye's own box, for the smiling squint. Lids carry most of Pip's
+  feeling, which is what lets the mouth stay small.
+- **Mouth**: small, 18 px wide on row 160 at rest. It widens into a smile,
+  flattens while waiting, opens into an oval for surprise, a yawn or a
+  celebration, and may turn down a little for a tired cube.
+- **Blush**: two soft ovals below the eyes' outer halves, in the inner-glow
+  shade, only in happy moods.
+- **Eyebrows** are not part of Pip.
+
+### Finish
+
+The first Pip carried the old face's glow: two hard rings, 7 px at 20 %
+towards the accent and 3 px at 45 %. Round a character it reads as a cut-out
+outline rather than light, makes every shape look half as big again and turns
+the small mouth into a blob; and ink pupils, the ground's own colour, read as
+holes. Each of the three is now a choice, all drawn from grown rounded
+rectangles and circles, since the panel has no blur:
+
+- **Glow**: stepped (the old one), soft (eight 1 px rings fading out), faint
+  (four rings at half strength) or none.
+- **Surface**: flat, shaded (a darker crescent along each shape's bottom edge,
+  so the eyes read as beads) or rimmed (a 2 px darker edge).
+- **Pupils**: ink, tinted (the eye's colour three-quarters of the way to ink),
+  iris (a small ink centre in a ring of the 45 % glow shade) or ink with a soft
+  2 px edge.
+
+The choice is **faint, shaded, soft edge**: four glow rings 2 px apart reaching
+8 px, at 5, 10, 16 and 24 % towards the accent; a shade 32 % towards ink, with
+the core drawn 4 px narrower, 8 px shorter and lifted 2 px so the shade shows
+as a crescent beneath; and ink pupils with a 2 px edge 55 % of the way from
+the accent to ink. It keeps the sense of light that suits the ink glass without
+drawing an outline, and costs six palette slots per accent on ink, counted by a
+host test. It needs checking on the board at the timer's dim level, where the
+outer rings may vanish; if they do, the fallback is no glow with the same
+surface and pupils.
+
+On paper there is no glow, since an accent may be a fill there but never a
+light: the eyes take a 2 px ink outline over the same shade and core, the mouth
+is ink as text on that ground is, and a lowered lid's cut carries the outline
+too. That costs three slots per accent. On standby, with no activity to wear,
+Pip is the ground's text value on ink and a grey a quarter of the way to ink on
+paper.
+
+### The rules that stay
+
+- **Inside the safe circle.** Every mood at its gaze extremes, mid-blink and
+  mid-squash, halo included, stays inside `T_SAFE_R_RING` (100 px) on a timer
+  and `T_SAFE_R_PLAIN` on standby. Pip at full gaze reaches 88, glow included. The geometry
+  lives in `CoreLogic.h` so a host test can prove it, as the face's always did.
+- **Few new colours.** The panel's canvas is indexed. Pip is drawn from the
+  ground, the accent (or the ground's text value on standby), its glow and
+  surface mixes - at most a handful per accent, counted by a host test - and
+  paper for the glint. Motion is geometry: lids are ground-coloured
+  shapes and nothing fades through intermediate colours, so a mood, a blink or a
+  cameo spends no palette slot.
+- **It follows the appearance.** Dark: lit on ink, the shapes in the accent with
+  its chosen glow (every ring runs over the whole face before the next, so a
+  later halo cannot paint over an earlier core). Light: ink on paper, rimmed in the accent softened on its
+  outer pass, because an accent sits within a few percent of paper's luminance
+  and may be a fill there but never a glow (§3); the pupils are then paper and
+  the glint is the accent.
+- **The accent belongs to the activity.** On a timer Pip wears the activity's
+  colour; on standby, with no activity, Pip is the ground's own text value with
+  a grey rim on paper (`FACE_RIM_STANDBY_MIX`). The cube still wears a colour
+  only while keeping that colour's time.
+- **Rows shared with the timer.** The name stays at `y = 58` (54 in the body face
+  under larger text) and the figure at 184, so the slide between the views
+  still moves only what is inside the ring.
+
+### How Pip moves
+
+Everything below is a pure function of the time since the view opened and the
+times of recent events (a tap, a turn, a mood change), so a slide's frames and
+Pip's own frames always agree, and a host test can replay any moment.
+
+- **Never still for long.** While timing, Pip is never visibly still for more
+  than 4 s; idle, 6 s. "Visibly" means a move of more than 2 px or a blink, and
+  the limit is a host test over a day of simulated time.
+- **Looks ease and overshoot.** A gaze move takes about 120 ms, eased out with a
+  slight overshoot, rather than arriving in one frame. During it the eyes
+  stretch up to 9 % along the move and narrow across it, and settle back.
+- **Breath never stops.** A slow sine, 4-7.5 s depending on mood, moves the eye
+  height by a pixel or two and the whole face by one. It is snapped to whole
+  pixels, so it costs a frame only when a pixel changes - two or three a second.
+- **Blinks have three phases.** Close in about a third of the blink, hold, open
+  over the second half; the eye widens 6 % as it closes. One blink in five is
+  doubled. A view opens on its eyes opening, not on a fixed stare.
+- **Anticipation before a big move.** A hop dips 2 px for 80 ms first; a
+  celebration bounces; a giggle is a small sideways wiggle that dies away.
+- **A tap is answered.** `faceReact()` lays a reaction over whatever Pip was
+  doing, blended in over 120 ms and out over 220: the pupils and eyes come to
+  the middle to look at the owner, the lids lift, the mouth widens into a
+  smile, the blush comes up and Pip hops - 2 px down, then 4-5 up over 300 ms.
+  A second tap within 4 s smiles wider and a third giggles (1.3 s, the giggle
+  1.5 s). More than six taps in 10 s earn the mock-cross squint instead: lids
+  down 30 % and tilted in, the smile gone, the mouth turned down, a short shake
+  of the head, 1.4 s. Each ends on a blink. The top of the hop is the highest
+  Pip ever reaches, three rows above a resting Pip and well clear of the name,
+  and the host test holds every reaction inside the safe circle.
+- **Moods blend.** A change of mood interpolates every shape over 300 ms. A
+  change of colour does not interpolate - it switches at the halfway point - so
+  the blend spends no palette slots.
+
+### Moods
+
+The mood is chosen by one function from what the cube already knows: the state,
+how long the timer has run on this side, the time since the last touch, the
+battery, whether external power is present and the hour. It adds no flag to the
+state machine (CLAUDE.md, *Explicit states*). Each mood is a shape
+(`faceShapeFor()`: eye size, lids and their tilt, smile, mouth, blush) and a
+motion profile (`faceMotionFor()`: fixation step, how often Pip comes back to
+the owner, the eyes' share of a look, blink spacing and length, breath):
+
+| Mood | Shape | Motion |
+| --- | --- | --- |
+| Working | 54×62, lids 10 %, inner corners a touch low | 1.0 s steps, blinks 5-15 s |
+| Deep focus | 54×60, lids 18 %, mouth small and flat | 1.25 s steps, eyes follow less, blinks 6-18 s |
+| Final minute | 56×64, lids up, a small smile | 0.8 s steps, rarely back to the owner |
+| On a break | the smiling squint and blush | 1.2 s steps, blinks 2.5-8.5 s |
+| Low battery | 54×58, lids 28 %, outer corners low, a flat mouth | 1.2 s steps, slower blinks and breath |
+| Standby | 52×58, lids up | 1.1 s steps, eyes follow half, blinks 2.5-8.5 s |
+| Drowsy | 52×58, lids 38 %, outer corners lower | 1.9 s steps, 420 ms blinks, a deep slow breath |
+| Asleep | shut | no gaze and no blinks: the breath only |
+
+Every mood keeps a double blink inside its slot, no two blinks closer than
+2.5 s and its longest fixation inside its screen's stillness cap - a
+compile-time assertion over the whole list - and the host test holds every
+mood, and every blend between two, inside the safe circle. Low battery's eyes
+keep the full width: at 52 the outer gaze column clamps a pixel in, and a look
+between it and its neighbour falls under what reads as a move. Noticed you,
+Celebrating, Surprised and Too many taps are the tap reactions and cameos;
+Plugged in is a cameo, and on external power the rest of the moods gain the
+resting drift (*Frames*); Waiting has no Pip to draw. The set may
+grow; a new mood needs its shapes inside the safe circle and a drawing or a
+line on `/help`.
+
+### Cameos
+
+Pip may appear outside its own view for a moment - a finished Pomodoro, a
+pick-up, a turn to another side, power arriving (see `PRODUCT_GUIDELINES.md`,
+*Cameos*). A cameo is drawn as Pip's view of the screen it stands in front of:
+the same ring, name and figure that screen would draw, so the hand-over is a
+change of the middle of the circle only. It never lasts longer than 1.5 s, and
+the screen behind it is already live.
+
+`AppController::renderCameo()` draws that frame on the calm ground: the ring
+(full, for a completion) and the name where the screen has a timer, Pip in the
+timer's colour; with no timer under it - standby, the summary - Pip alone in
+its standby colour. Tired adds *Battery low* on the figure's row in the 9 pt
+face in both text sizes, since the larger face needs 126 px where the row has
+108. No dots: a cameo is not a view. Each cameo is a set of target shapes
+blended in over 90 ms and out over 150 ms (`faceCameoPose()`), taken from a
+Pip already awake rather than one opening its eyes:
+
+- **Celebrating**: the widest smile and the blush, two bounces of 5 and 3 px.
+- **Picked up, turned**: eyes 4 px wider and 6 taller, an open mouth 16 by
+  17, a 3 px start.
+- **Nod**: a small smile and a 4 px dip.
+- **Yawn**: eyes shut and an open mouth 20 by 22 while Pip stretches up 2 px,
+  then open again.
+- **Glance**: the pupils down and aside at the card, and back.
+- **Tired**: lids at 45 %, outer corners lower, a flat mouth and one long slow
+  blink.
+- **Proud**: a content smile, lids at 15 %, the blush and the chin 2 px up.
+- **Plugged in**: a contented squint - lids at 42 %, a smile and the blush -
+  settling 2 px down and back, when external power arrives on a lit glass that
+  is not showing the menu or a calibration. Not at boot: a cube that starts on
+  its cable has not just been plugged in.
+
+The open mouth is an oval of `mouthOpen` px by twice `mouthHalf`, drawn in the
+mouth's layers and colours, so it spends no colour the stroke does not. The
+host test holds every cameo inside the safe circle and clear of the name in
+every mood.
+
+### Frames
+
+The face used to cost a frame only when its packed key changed, which made an
+idle hour almost free and is also why it looked frozen. Pip keeps the principle
+- no frame without a changed pixel - and widens the key: `facePoseKey()` hashes
+every field of the pose, so a frame is drawn whenever a look, a blink or a
+breath moves a pixel, at most every 33 ms (`FACE_FRAME_MS`) on battery, and
+every 20 ms (`FACE_FRAME_PLUGGED_MS`) on external power. On power Pip also
+drifts at rest: the pupils move a pixel every 700 ms (`faceWithDrift()`), the
+flicker a living eye never stops making, which on battery would be a frame each
+and so waits for the cable. Never asleep or with the lids shut. A host test
+holds the drift to a pixel, inside the eye, and the plugged-in frame count
+under half a steady fifty a second. A host test holds ten minutes of
+any mood between 1,500 and 9,000 frames - around two thousand in practice,
+against the eighteen thousand a steady thirty a second would cost.
+Drowsy and Asleep move less and so draw less, which is what brings a long idle
+back towards the old cost.
+
+### Tilt
+
+The pupils lean towards the side of the glass that is low, as a marble rolls,
+and the eyes a third as far (`faceWithTilt()`). Gravity is read from the
+filtered accelerometer and turned into the drawn picture through the rotation
+the panel actually has (`glassGravity()`), so the lean is towards what is low
+as the owner sees it, on every wall. Standing on a wall the picture's floor is
+always the low edge, so only a roll leans; the up-and-down lean fades in only
+once the glass is within about 37° of facing the ceiling, and is whole by 18°,
+so a cube held laid back in a hand does not look at its feet.
+
+Nothing leans within 5° of level, so a desk a little out does not leave Pip
+looking sideways; the whole 7 px by 30°. The lean eases over about a quarter
+of a second and is drawn in whole pixels held with three quarters of a pixel's
+hysteresis, so a still cube costs no frames for it and a knock is not a
+twitch. The pupils stay inside the eye, clamped to the pose's own size rather
+than the mood's, since a breath out makes the eye a pixel shorter. Asleep
+nothing leans. A host test builds the picture's right and down in the board's
+frame forwards, through the panel's clockwise turn, and checks the inverse on
+all four walls and lying flat; another holds every mood, leaning the whole way
+in every direction, inside the safe circle and clear of the name.
 
 ### The slide
 
