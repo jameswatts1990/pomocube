@@ -231,7 +231,12 @@ class AppController {
   // unconfirmed, because nobody was there to say the minutes were work.
   bool finishUnconfirmed_ = false;
   DeviceState idleGuardReturnState_ = DeviceState::ActiveOpenEndedTimer;
+  // Lifted, as liftStep() judges it, on the last pass: the leading edge of a
+  // lift is what pauses a running timer.
   bool wasMoving_ = true;
+  LiftGate liftGate_;
+  // When the view last changed, so a press from before it is not a tap on it.
+  uint32_t viewChangedAt_ = 0;
   bool pausedHadSession_ = false;
   bool decisionRequired_ = false;
   // The side the five-minute decision is about, tracked while the prompt is up.
@@ -958,6 +963,7 @@ class AppController {
   void revealCompletion(uint32_t now);
   void updatePeekHint(uint32_t now);
   void drawGrabbers();
+  void drawGrabber(int16_t y, uint16_t colour);
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);
   // entry: -1 for the entry being browsed; a slide bringing a Marks view in
@@ -985,6 +991,7 @@ class AppController {
   void finishSlide(uint32_t now, bool drawNow);
   void renderSlide(uint32_t now);
   void drawSlideView(SlideView view, uint32_t now, bool arriving = false);
+  void drawSlideViewAs(SlideView view, uint32_t now, bool arriving);
   void drawHeldRim();
   void openGlance();
   void raiseEndQuestion();
@@ -1003,6 +1010,9 @@ class AppController {
   // the frame drawn in front of the screen while it does.
   bool cameoAllowed() const;
   void updateFaceTilt(uint32_t now);
+  // The movement pause's leading edge, and what counts as the cube turned.
+  void rearmLift();
+  bool offRestingFace() const;
   void startCameo(Cameo cameo, uint32_t now);
   void endCameo(uint32_t now);
   void noteTransitionCameo(DeviceState from, bool litBefore);

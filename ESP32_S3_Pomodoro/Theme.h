@@ -331,6 +331,17 @@ static_assert(T_VIEW_DOTS_Y_PLAIN + T_VIEW_DOT_R_CURRENT + 6 <
                   T_CENTRE + T_DAY_RIM_INNER,
               "standby's view dots keep clear glass above the day rim");
 
+// The two faces a rim pull brings in carry a grabber on the edge that sends
+// them back (DESIGN.md 21c): the end question the top one, at the timer's own
+// row, and the clock glance a bottom one. The glance's button row holds the
+// timer's chip down to 201 and the face draws no view dots, so its grabber
+// takes the dots' row - below the storage mark, above the day rim.
+constexpr int16_t T_GRABBER_GLANCE_Y = T_VIEW_DOTS_Y_PLAIN - T_GRABBER_H / 2;
+static_assert(T_GRABBER_GLANCE_Y > T_STORAGE_MARK_Y + T_STORAGE_MARK_RISE / 2 + 1,
+              "the glance's grabber clears the storage mark");
+static_assert(T_GRABBER_GLANCE_Y + T_GRABBER_H + 6 <= T_CENTRE + T_DAY_RIM_INNER,
+              "the glance's grabber keeps clear glass above the day rim");
+
 // A Marks view: the art high, its name and one line under it, and the track
 // beside it. The art is MARK_ART_PX square with its drawing inside radius 45 of
 // 100, so the box's corners are empty ground and only that circle has to clear

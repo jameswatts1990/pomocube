@@ -75,6 +75,9 @@ static_assert(topBandContains(T_GRABBER_TOP_Y) &&
 static_assert(T_GRABBER_BOTTOM_Y >= static_cast<int16_t>(PANEL_MAX) + 1 -
                                         SWIPE_BAND_ROWS,
               "the bottom grabber sits in the bottom swipe band");
+static_assert(T_GRABBER_GLANCE_Y >= static_cast<int16_t>(PANEL_MAX) + 1 -
+                                        SWIPE_BAND_ROWS,
+              "the glance's grabber sits in the bottom swipe band");
 
 
 // Identifiers for the drawn touch targets. Hit testing compares against the
@@ -895,7 +898,7 @@ void AppController::startExtension(uint32_t now, uint16_t minutes) {
   // Movement is detected on its leading edge, and the same re-arm resumeSession()
   // needs applies here: without it a cube nudged while the prompt was up would
   // carry a stale moving reading into the new timer.
-  wasMoving_ = false;
+  rearmLift();
   pausedHadSession_ = false;
   decisionRequired_ = false;
   changeState(DeviceState::ActivePomodoro);
@@ -1514,7 +1517,7 @@ void AppController::startRemoteSide(uint8_t side, uint32_t now) {
   pausedHadSession_ = false;
   decisionRequired_ = false;
   // The leading-edge re-arm resumeSession() documents.
-  wasMoving_ = false;
+  rearmLift();
   applySideRotation(side);
   startProvisional(side, now);
   if (!session_.valid) return;
@@ -1729,7 +1732,7 @@ void AppController::resumeSession() {
   // cube is still in the air. Clearing the previous sample re-arms that edge so
   // the next moving reading parks the session in MovingPaused instead of
   // letting held time count towards it.
-  wasMoving_ = false;
+  rearmLift();
   changeState(activeStateForSession());
 }
 
@@ -1778,9 +1781,29 @@ void AppController::startOfferedSide(uint32_t now) {
   // detected on its leading edge, and the cube is still being let go of here, so
   // without clearing this the new timer would carry the old moving reading and
   // count the last of the settling towards the activity.
-  wasMoving_ = false;
+  rearmLift();
   applySideRotation(side);
   startProvisional(side, now);
+}
+
+// Movement is detected on its leading edge, so a timer that starts or resumes
+// clears the previous sample to re-arm it. The jolts counted towards a lift go
+// with it: the handling that set the cube back must not add up, a moment later,
+// to a lift of the timer it has just resumed.
+void AppController::rearmLift() {
+  wasMoving_ = false;
+  liftGate_.jolts = 0;
+}
+
+// At rest off the face the running timer belongs to - turned, tipped past the
+// axis threshold, or face down - which a knock does not do and a hand does.
+bool AppController::offRestingFace() const {
+  if (!orientation_.sensorAvailable || orientation_.moving) return false;
+  if (!session_.valid || session_.side < 1 || session_.side > 5) {
+    return orientation_.dominantAxis == 0;
+  }
+  return orientation_.dominantAxis !=
+         config_->data().sideAxis[session_.side - 1];
 }
 
 void AppController::updateOrientation(uint32_t now) {
@@ -1788,9 +1811,10 @@ void AppController::updateOrientation(uint32_t now) {
   updateTravel(now);
   updateMotionWake(now);
   updateCompletionLook(now);
-  const bool effectivelyMoving = !orientation_.sensorAvailable ||
-                                 orientation_.moving ||
-                                 !orientation_.stable;
+  // A lift, not any one moving reading: liftStep() in CoreLogic.h says why.
+  liftGate_ = liftStep(liftGate_, orientation_.sensorAvailable,
+                       orientation_.moving, offRestingFace(), now);
+  const bool lifted = liftGate_.lifted;
   if (!focusSessionActive_) {
     // Standby is the face the cube wears for hours at a time, and no session
     // hand-over runs here to re-apply a rotation, so it follows the resting
@@ -1810,7 +1834,7 @@ void AppController::updateOrientation(uint32_t now) {
                          (state_ == DeviceState::LifeSupportReminder &&
                           lifeSupportReturnState_ == DeviceState::ClockStandby);
     if (standby) followGravityRotation();
-    wasMoving_ = effectivelyMoving;
+    wasMoving_ = lifted;
     return;
   }
 
@@ -1831,7 +1855,7 @@ void AppController::updateOrientation(uint32_t now) {
                       effective == DeviceState::ActiveOpenEndedTimer ||
                       effective == DeviceState::ActiveBreak;
 
-  if (effectivelyMoving && !wasMoving_ && timing) {
+  if (lifted && !wasMoving_ && timing) {
     movementStartedAt_ = now;
     const bool keepMenu = motionKeepsMenu(menuOnGlass());
     // Collapse whichever face was standing over the timer, so the pause lands on
@@ -2004,7 +2028,7 @@ void AppController::updateOrientation(uint32_t now) {
     }
   }
 
-  wasMoving_ = effectivelyMoving;
+  wasMoving_ = lifted;
 }
 
 // Setup's practice step. The page's poll is what keeps it: the glass leaves
@@ -2514,6 +2538,8 @@ uint8_t AppController::lifeSupportArmedCount() const {
 void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   if (touch.pressed || touch.gesture != TouchGesture::None) {
     lastInteractionAt_ = now;
+    // A finger on the glass jolts the cube; that is someone at it, not a lift.
+    liftGate_ = liftNoteTouch(liftGate_, now);
     if (focusSessionActive_) {
       focusSessionIdle_ = true;
       focusSessionIdleStartedAt_ = now;
@@ -2730,6 +2756,23 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     return;
   }
 
+  // Each of those two faces goes back the way it came, as its grabber marks:
+  // the glance pushed back up, the question pulled back down. Neither acts -
+  // the glance's only answer is the timer, and the question's way back is
+  // Cancel - so a pull here can do nothing a stray press could regret.
+  if (touch.gesture == TouchGesture::SwipeUp &&
+      state_ == DeviceState::TimerGlance) {
+    if (slideFromGesture(touch.gesture, now)) return;
+    changeState(glanceReturnState_);
+    return;
+  }
+  if (touch.gesture == TouchGesture::SwipeDown &&
+      state_ == DeviceState::EndSessionConfirmation) {
+    if (slideFromGesture(touch.gesture, now)) return;
+    changeState(endConfirmReturnState_);
+    return;
+  }
+
   // Step along the four views (glassViewAfter() in CoreLogic.h): a drag
   // leftwards forward, as a page turns, rightwards back, wrapping at both ends.
   // Placed with the other gestures and ahead of the stale-frame guard for the
@@ -2796,6 +2839,16 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     return;
   }
 
+  // And for a view. A press from before the view arrived - the third tap of a
+  // hurried double tap home from Pip, or a finger that came down as the slide
+  // landed - was aimed at the view that went, and on the timer it would pause.
+  if (viewChangedAt_ != 0 &&
+      static_cast<int32_t>(touch.pressedAt - viewChangedAt_) <
+          static_cast<int32_t>(TAP_SETTLE_MS)) {
+    if (highlighted) redraw_ = true;
+    return;
+  }
+
   // A tap on the face view is for Pip, and only for Pip: it never pauses the
   // timer and never leaves the view (PRODUCT_GUIDELINES.md, The Face View).
   // Pause is on the timer view, the menu and the lift; home is the double tap.
@@ -2823,8 +2876,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
 
   // Which control was pressed, according to the frame currently on the glass.
   // Zero means empty space, and most screens treat that as "no action" rather
-  // than guessing - the exception is ManualPaused, where a tap anywhere that is
-  // not the danger button has always meant resume.
+  // than guessing. ManualPaused was the exception, where a tap anywhere meant
+  // resume, until a knock on the desk was found to produce one.
   const uint8_t pressed = hitAt(touch.x, touch.y);
 
   switch (state_) {
@@ -2976,12 +3029,15 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         startOfferedSide(now);
       } else if (pressed == HIT_END_TIMER) {
         endPausedTimer();
-      } else if (startOfferSide() == 0) {
-        // Empty space has always meant resume here, but only on the face that
-        // actually offers Resume. While the offer stands there is no Resume on
-        // the glass, and resuming would leave a timer running against an
-        // activity the cube is not resting on - which is the reading the offer
-        // exists to stop the cube taking by itself.
+      } else if (pressed == HIT_RESUME && startOfferSide() == 0) {
+        // Only the button resumes. Empty space used to mean resume as well,
+        // and a knock on the desk is enough for the touch controller to report
+        // a tap somewhere on the glass - so a pause the owner made on purpose
+        // ended by itself. A deliberate stop wants a deliberate start: the
+        // Resume pill, or turning the cube to another side and answering the
+        // offer. The offer test stays because the pill is not drawn while the
+        // offer stands, and a frame a turn has just made stale must not
+        // resume a timer against a side the cube is not resting on.
         resumeSession();
       }
       break;
@@ -3787,12 +3843,16 @@ void AppController::updatePeekHint(uint32_t now) {
 // mark on the face rather than a control: what they mark is the band, and the
 // band is a quarter of the glass deep.
 void AppController::drawGrabbers() {
-  Arduino_GFX* d = hardware_->display();
-  const int16_t x = T_CENTRE - T_GRABBER_W / 2;
-  d->fillRoundRect(x, T_GRABBER_TOP_Y, T_GRABBER_W, T_GRABBER_H,
-                   T_GRABBER_H / 2, T_MUTED_ON_INK);
-  d->fillRoundRect(x, T_GRABBER_BOTTOM_Y, T_GRABBER_W, T_GRABBER_H,
-                   T_GRABBER_H / 2, T_MUTED_ON_INK);
+  drawGrabber(T_GRABBER_TOP_Y, T_MUTED_ON_INK);
+  drawGrabber(T_GRABBER_BOTTOM_Y, T_MUTED_ON_INK);
+}
+
+// One bar. The faces a pull brings in are on the calm ground, so they pass
+// that ground's muted colour rather than the ink one.
+void AppController::drawGrabber(int16_t y, uint16_t colour) {
+  hardware_->display()->fillRoundRect(T_CENTRE - T_GRABBER_W / 2, y,
+                                      T_GRABBER_W, T_GRABBER_H,
+                                      T_GRABBER_H / 2, colour);
 }
 
 void AppController::clearMenuTaps() {
@@ -5080,6 +5140,9 @@ void AppController::renderClock(bool dimmed) {
     drawPill(sized(72, 60), 174, sized(96, 120), 28, glanceDigits,
              Pill::Accent, HIT_NONE,
              session_.valid ? session_.colour : T_MINT);
+    // The pull that brought the clock down has its way back marked: a push up
+    // from the bottom edge returns to the timer, as a tap anywhere does.
+    drawGrabber(T_GRABBER_GLANCE_Y, theme().muted);
   } else if (!dimmed && startRefused) {
     // No button while the cell is at its cut-off: a session started now would
     // be closed by the guard within the minute (item 13). The row says what
@@ -5122,17 +5185,22 @@ void AppController::renderClock(bool dimmed) {
   }
 }
 
-// Under larger text the question rises twelve rows, keeping the standard
-// face's 32 px between its two lines - at 30 the y of "Ready to" reached into
-// "start?" - and the pair becomes two 93 by 30 pills at 148, the shallowest
-// and highest pair whose Cancel holds its 12 pt label with a third of the
-// pill's height clear each side. The end face below uses the same rows, so the
-// two bookends still match rectangle for rectangle in either size.
+// No eyebrow. It read "Focus session" over a question that already says
+// "session", and the rows it held are what the end face needed: with the
+// question at 76 and 108 the consequence line under it at 134 met the foot of
+// "session?" with no clear row between them. The question takes the eyebrow's
+// rows instead, keeping its 32 px between lines - at 30 the y of "Ready to"
+// reached into "start?" - which leaves the consequence 20 px of glass.
+//
+// Under larger text the question rises four rows more, keeping the same gap
+// above the consequence line, which sits ten rows higher there, and the pair becomes two 93 by 30 pills at 148, the shallowest and highest pair
+// whose Cancel holds its 12 pt label with a third of the pill's height clear
+// each side. The end face below uses the same rows, so the two bookends still
+// match rectangle for rectangle in either size.
 void AppController::renderConfirmation() {
   clear(theme().groundCalm);
-  centredEyebrow("Focus session", sized(52, 46), theme().muted);
-  centred("Ready to", sized(76, 64), Text::Title, theme().text);
-  centred("start?", sized(108, 96), Text::Title, theme().text);
+  centred("Ready to", sized(56, 52), Text::Title, theme().text);
+  centred("start?", sized(88, 84), Text::Title, theme().text);
   drawPill(sized(36, 24), sized(152, 148), sized(80, 93), sized(36, 30),
            "Cancel", Pill::Hairline, HIT_CANCEL);
   drawPill(sized(124, 123), sized(152, 148), sized(80, 93), sized(36, 30),
@@ -5152,9 +5220,11 @@ void AppController::renderConfirmation() {
 // without saying so.
 void AppController::renderEndConfirmation() {
   clear(theme().groundCalm);
-  centredEyebrow("Focus session", sized(52, 46), theme().muted);
-  centred("End this", sized(76, 64), Text::Title, theme().text);
-  centred("session?", sized(108, 96), Text::Title, theme().text);
+  // The way back the pull up came by: a pull down from the top edge answers
+  // Cancel, and lands where Cancel does.
+  drawGrabber(T_GRABBER_TOP_Y, theme().muted);
+  centred("End this", sized(56, 52), Text::Title, theme().text);
+  centred("session?", sized(88, 84), Text::Title, theme().text);
   // The consequence, in the row the start face leaves empty. The figure is the
   // tracked time - see sessionSavedSeconds() - and the line is omitted rather
   // than guessed at if there is somehow no timer under the question: a promise
@@ -5188,9 +5258,10 @@ void AppController::renderEndConfirmation() {
 // The session, added up, on the way to the clock. The page's calm ground
 // (DESIGN.md 2): it reports, it does not time, so it is not the ink hero card,
 // and it draws no ring because a full ring means a target reached and an empty
-// one a timer at rest. The rows are the start and end questions' - eyebrow at
-// 52, the figure in the title face where those faces put their question - so
-// the three faces that bracket a session read as one family.
+// one a timer at rest. It keeps the eyebrow the two questions gave up, because
+// a bare figure needs saying what it is in a way a question does not; the
+// eyebrow sits at 52, near the top of their question, so the three faces
+// that bracket a session still read as one family.
 //
 // The figure is tracked work and the line under it the wall time, the two
 // numbers the product keeps apart (CLAUDE.md, "Time that was not tracked is
@@ -5651,6 +5722,7 @@ void AppController::renderFace(uint32_t now) {
 void AppController::openView(GlassView view, uint32_t now, bool keepFaceClock) {
   if (view == view_) return;
   view_ = view;
+  viewChangedAt_ = now | 1U;  // never zero, which means "none yet"
   // Arriving is what the screen remembers; a Marks view leaves the memory as
   // it was, so leaving from one remembers the view before it.
   config_->rememberViews(viewMemoryAfter(config_->viewMemory(),
@@ -6313,7 +6385,16 @@ void AppController::beginSlide(SwipeEdge edge, bool rightwards, uint32_t now) {
   // moving left turns forward, as a page does - and the two rims bring their
   // own screen in over whichever view is up.
   slide_.from = slideViewOf(view_);
-  if (edge == SwipeEdge::Top) {
+  if (state_ == DeviceState::TimerGlance && edge == SwipeEdge::Bottom) {
+    // Back from a rim face: it leaves the way it arrived, and the view it
+    // covered comes back with it.
+    slide_.from = SlideView::Glance;
+    slide_.to = slideViewOf(view_);
+  } else if (state_ == DeviceState::EndSessionConfirmation &&
+             edge == SwipeEdge::Top) {
+    slide_.from = SlideView::EndConfirm;
+    slide_.to = slideViewOf(view_);
+  } else if (edge == SwipeEdge::Top) {
     slide_.to = SlideView::Glance;
   } else if (edge == SwipeEdge::Bottom) {
     slide_.to = SlideView::EndConfirm;
@@ -6361,6 +6442,7 @@ void AppController::finishSlide(uint32_t now, bool drawNow) {
                       slide_.settleTo == SLIDE_SPAN;
   const SwipeEdge edge = slide_.edge;
   const GlassView toView = slide_.toView;
+  const DeviceState origin = slide_.origin;
   if (slide_.frames) {
     Log.printf("[slide] %u frames, %lu us each\n", slide_.frames,
                   static_cast<unsigned long>(slide_.frameUs / slide_.frames));
@@ -6369,7 +6451,11 @@ void AppController::finishSlide(uint32_t now, bool drawNow) {
   hardware_->setAnimating(false);
   if (commit) {
     suppressDip_ = true;
-    if (edge == SwipeEdge::Top) {
+    if (origin == DeviceState::TimerGlance) {
+      changeState(glanceReturnState_);
+    } else if (origin == DeviceState::EndSessionConfirmation) {
+      changeState(endConfirmReturnState_);
+    } else if (edge == SwipeEdge::Top) {
       openGlance();
     } else if (edge == SwipeEdge::Bottom) {
       raiseEndQuestion();
@@ -6521,6 +6607,24 @@ void AppController::renderSlide(uint32_t now) {
 }
 
 void AppController::drawSlideView(SlideView view, uint32_t now, bool arriving) {
+  // Sliding back from a rim face, the view coming in is the timer's, drawn as
+  // the timer will be once it lands - paused or running, with its grabbers -
+  // so the state under the face is borrowed for the call, as the glance below
+  // borrows its own.
+  const DeviceState actual = state_;
+  if (view != SlideView::Glance && view != SlideView::EndConfirm) {
+    if (state_ == DeviceState::TimerGlance) {
+      state_ = glanceReturnState_;
+    } else if (state_ == DeviceState::EndSessionConfirmation) {
+      state_ = endConfirmReturnState_;
+    }
+  }
+  drawSlideViewAs(view, now, arriving);
+  state_ = actual;
+}
+
+void AppController::drawSlideViewAs(SlideView view, uint32_t now,
+                                    bool arriving) {
   switch (view) {
     case SlideView::TimerBody: {
       // renderTimer() hands over to whichever other view is up, and the slide
@@ -7664,8 +7768,12 @@ void AppController::loop(uint32_t now) {
   // well. A band that is not armed still recognises a drag; it produces nothing,
   // because a swipe is never a tap.
   const bool rims = swipeGesturesAvailable();
+  // And each rim face's way back: the bottom on the glance, the top on the
+  // end question, so the pull that brought one in can be undone the same way.
+  const bool backDown = state_ == DeviceState::EndSessionConfirmation;
+  const bool backUp = state_ == DeviceState::TimerGlance;
   // The middle's upright axis only while a Marks view is up, where it browses.
-  hardware_->setSwipeArmed(rims, rims, viewsAvailable(),
+  hardware_->setSwipeArmed(rims || backDown, rims || backUp, viewsAvailable(),
                            glassViewShowsMarks(view_));
   hardware_->setDoubleTapArmed(viewsAvailable());
   TouchEvent touch = hardware_->pollTouch(now);

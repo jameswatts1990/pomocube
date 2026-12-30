@@ -173,14 +173,23 @@ class HistoryStore {
     Refused,
     // The write itself failed; the store reports it like any refused write.
     Failed,
+    // Asked to change nothing - Edit saved with both times as recorded - so
+    // nothing was written.
+    Unchanged,
   };
   AmendResult exclude(const Place& timer);
   AmendResult restore(const Place& timer);
-  AmendResult trim(const Place& timer, time_t until);
-  // Trim to a time of day, as the history page asks for it: the timer's own
-  // start and zone turn the clock into the new end (trimUntilFromClock).
-  // until is set only when the trim was written.
-  AmendResult trimTo(const Place& timer, uint8_t hour, uint8_t minute, time_t& until);
+  // from 0 keeps the recorded start.
+  AmendResult trim(const Place& timer, time_t until, time_t from = 0);
+  // A new start and end as times of day, as the history page's Edit sends
+  // them: the timer's own start and zone turn the clocks into moments
+  // (trimRangeFromClock). An hour above 23 leaves that end as it is.
+  // localFrom and localUntil are the kept ends on the wall clock the timer was
+  // written under, for the sentence that says what was done; set only when
+  // the trim was written.
+  AmendResult trimTo(const Place& timer, uint8_t fromHour, uint8_t fromMinute,
+                     uint8_t untilHour, uint8_t untilMinute, int64_t& localFrom,
+                     int64_t& localUntil);
   // The session a record at this place belongs to, or 0 if the line there is
   // not the one the checksum names. The page an amendment came from reopens
   // that session's card.
@@ -336,17 +345,20 @@ class HistoryStore {
   // again - see the figures() step in handleDashboard().
   String dashboardHtml(time_t now, time_t dayStart, time_t weekStart,
                        uint32_t targetMinutes, const LiveFigures& live) const;
-  // The same session cards, each opening onto the individual timers that made
-  // it up. Sessions are the unit an owner recognises - "this morning" - and the
-  // timers inside one are the detail they go looking for afterwards, so the
-  // detail is carried behind a disclosure rather than spent on the page by
-  // default. since bounds the list to a day; 0 takes the whole file.
+  // The session cards, each a session's overview followed by the individual
+  // timers that made it up. Sessions are the unit an owner recognises - "this
+  // morning" - and the timers inside one are the detail they go looking for
+  // afterwards, so the list sits behind one "Show sessions" disclosure per
+  // day rather than being spent on the page by default. since bounds the list
+  // to a day; 0 takes the whole file.
   //
-  // editable is the history page (B11): each timer row carries Exclude and,
-  // for a timer with an end, Trim end; an excluded timer stays listed, struck
-  // through, with Restore; each session card carries its note field. Without
-  // it, as on the dashboard, an excluded timer is simply not there.
-  // openSession arrives open - the card an amendment was just made on.
+  // editable is the history page (B11): each timer row carries Remove (an
+  // exclusion) and, for a timer with an end, Edit, which opens a start and
+  // end to shorten it to; a removed timer stays listed, struck through, with
+  // Undo; each session card carries its note field. Without it, as on the
+  // dashboard, a removed timer is simply not there. The day holding
+  // openSession - the card an amendment was just made on - arrives open, as
+  // does the first when openFirst is set.
   //
   // days, where given, groups the list by local day under a heading carrying
   // the day's ring: the work of every record that day, not only of the
@@ -357,6 +369,9 @@ class HistoryStore {
     time_t now = 0;  // 0 when the clock is not set: no Today or Yesterday
     uint16_t targetMinutes[4] = {0, 0, 0, 0};
     uint8_t countedMask = 0;
+    // Each side's name as it is set now, for the day's "By activity"; the
+    // caller's own storage, which outlives the call.
+    const char* names[4] = {nullptr, nullptr, nullptr, nullptr};
   };
   String sessionsHtml(time_t since, uint16_t limit, bool openFirst,
                       const TimeLocale& locale, bool editable = false,
@@ -365,6 +380,10 @@ class HistoryStore {
   // One day's heading in that list; sums are its four side totals, or null.
   static String dayHeadingHtml(int32_t day, int32_t today, const uint32_t* sums,
                                const SessionDays& days, const TimeLocale& locale);
+  // The figures and the by-activity list under a day's heading.
+  static String dayOverviewHtml(uint32_t workSeconds, uint16_t sessions, uint16_t pomodoros,
+                                uint16_t openTimers, uint16_t breaks, uint32_t pausedSeconds,
+                                const uint32_t* sideSeconds, const SessionDays& days);
 
   // Tracked work bucketed by calendar week or month, for the history charts.
   //
