@@ -1933,6 +1933,34 @@ never a late one. The ring is skipped inside the moving layers and drawn once,
 because a partial ring is up to 721 lines. The landing frame is not also dipped
 (§10): the eye has already watched the new ground arrive.
 
+### The swing
+
+The panel turns the picture by whole quarters in its own hardware, between one
+frame and the next. Roll the cube onto its next wall and the old screen, now
+lying on its side, used to be replaced by an upright one in a single frame -
+the cube had visibly moved and the picture had jumped to catch up. Now the
+picture swings round with it ("The swing" in `CoreLogic.h`):
+
+- **It starts where the eye left it.** The panel takes its new quarter at once
+  and the buffer is sent turned back by exactly that quarter, so the first
+  frame - already the new screen - stands at the angle the last one did. The
+  host test walks every pixel of every pair of turns to hold this.
+- **It eases upright** over 280 ms for a quarter and 420 ms for a half turn,
+  on the slide's own cubic release, so both motions on the glass land alike. A
+  second wall reached mid-swing carries on from the angle the picture is at,
+  and a swing never goes the long way round.
+- **Only the round glass makes it free of clipping.** A turn about the centre
+  keeps the inscribed circle on itself, so a screen that passes the layout
+  check at rest passes it at every angle. The corners are not sent at all.
+
+It costs no palette slot - each pixel takes the index of its nearest source
+pixel, never a blend (§10) - so the in-between frames are a little rough at the
+edges of type, which a quarter of a second forgives. It costs no buffer either:
+`SlideCanvas::flushTurned()` samples the finished frame one row at a time on its
+way out, in place of the ordinary blit, so the renderers draw upright exactly
+as before. Nothing swings in the dark, and the frame sent before deep sleep
+always goes out upright, because it is the one the glass keeps.
+
 ## Where the tokens live
 
 - Device: `ESP32_S3_Pomodoro/Theme.h` (colour, spacing steps, radii, ring

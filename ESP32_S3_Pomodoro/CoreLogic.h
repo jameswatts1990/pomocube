@@ -2077,6 +2077,142 @@ static_assert(swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 150, 120, 100) ==
                       SwipeState::Abandoned,
               "half a fingertip is a flick, but only a full one commits a slow drag");
 
+// ---------------------------------------------------------------------------
+// The swing
+// ---------------------------------------------------------------------------
+// MADCTL can only turn the picture by whole quarters, and it does so between
+// one frame and the next: roll the cube onto its next wall and the old screen,
+// lying on its side, was replaced by an upright one in a single frame. Now the
+// turn is carried back in software. The panel takes its new quarter at once, as
+// before, and the back buffer is sent to it turned by the angle that undoes
+// that quarter - so the first frame puts every pixel exactly where the old turn
+// had it - and that angle eases to nothing. The picture is seen swinging
+// upright with the cube rather than being swapped.
+//
+// It is possible at all because the glass is round. A turn about the centre
+// keeps every pixel inside the inscribed circle on the circle, so a screen that
+// passes the layout check at rest passes it at every angle on the way.
+//
+// Angles are in tenths of a degree, clockwise on the glass, which is the sense
+// Arduino_GFX's rotation turns in - a turn that is not mirrored, since text on
+// the glass reads the right way round at all four.
+constexpr int16_t SWING_FULL_TURN = 3600;
+constexpr uint32_t SWING_QUARTER_MS = 280;
+
+// The angle the picture has to be sent at so that, under the panel's new turn,
+// it stands where the old turn left it. `current` is the angle still owed by a
+// swing already under way, so a second wall reached before the first swing has
+// landed carries on from where the picture actually is. Wrapped into a half
+// turn either way: a picture never swings the long way round.
+constexpr int16_t swingStartAngle(uint8_t fromRotation, uint8_t toRotation,
+                                  int16_t current = 0) {
+  int32_t a = current + (static_cast<int32_t>(fromRotation & 0x03) -
+                         static_cast<int32_t>(toRotation & 0x03)) * 900;
+  while (a > SWING_FULL_TURN / 2) a -= SWING_FULL_TURN;
+  while (a <= -SWING_FULL_TURN / 2) a += SWING_FULL_TURN;
+  return static_cast<int16_t>(a);
+}
+
+// A quarter takes SWING_QUARTER_MS; a half turn half as long again, rather
+// than twice, so a cube rolled over two walls at once is not kept waiting. The
+// fixed half is also the floor, so the remnant of a swing that was overtaken
+// still reads as motion rather than as a twitch.
+constexpr uint32_t swingDurationMs(int16_t angle) {
+  const uint32_t a = static_cast<uint32_t>(angle < 0 ? -angle : angle);
+  return a == 0 ? 0 : SWING_QUARTER_MS / 2 + a * SWING_QUARTER_MS / 1800;
+}
+
+// The angle still owed `elapsed` ms into a swing that started at `start`. The
+// slide's release ease, so the two motions the glass makes land alike: off at
+// the pace of the cube that has just stopped, and down softly.
+constexpr int16_t swingAngleAt(int16_t start, uint32_t elapsed,
+                               uint32_t duration) {
+  return slideSettleOffset(start, 0, elapsed, duration);
+}
+
+// The span of row y that lies on the glass, with a pixel's margin each side.
+// Only the inscribed circle is sent while the picture swings: the corners are
+// glass that does not exist, and skipping them is a fifth of every frame.
+struct SwingSpan {
+  int16_t x;
+  int16_t w;
+};
+
+constexpr SwingSpan swingRowSpan(int16_t y) {
+  // Doubled, about the true centre at 119.5, so every pixel centre is an odd
+  // integer and the circle of radius 120 is exact.
+  const int32_t dy = 2 * y - PANEL_MAX;
+  const int32_t half = integerSqrt(240 * 240 - dy * dy);
+  int32_t lo = (PANEL_MAX - half) / 2 - 1;
+  int32_t hi = (PANEL_MAX + half) / 2 + 1;
+  if (lo < 0) lo = 0;
+  if (hi > PANEL_MAX) hi = PANEL_MAX;
+  return SwingSpan{static_cast<int16_t>(lo), static_cast<int16_t>(hi - lo + 1)};
+}
+
+// One angle's sine and cosine in 1/65536ths, worked out once a frame.
+struct SwingTurn {
+  int32_t cosQ;
+  int32_t sinQ;
+};
+
+inline SwingTurn swingTurnFor(int16_t angle) {
+  const float r = static_cast<float>(angle) * 3.14159265f /
+                  static_cast<float>(SWING_FULL_TURN / 2);
+  return SwingTurn{static_cast<int32_t>(lroundf(cosf(r) * 65536.0f)),
+                   static_cast<int32_t>(lroundf(sinf(r) * 65536.0f))};
+}
+
+// Fills out[0, w) with row y of the picture turned clockwise by `turn`,
+// starting at column x0, sampled from the 240 x 240 index buffer `src`: each
+// pixel takes the source pixel whose centre the inverse turn puts it nearest.
+// It moves palette indices and never blends them, so a swing spends no palette
+// slot (DESIGN.md 10), and its in-between frames are no rougher than a quarter
+// of a second can afford. Walked by addition, two adds a pixel, because this
+// runs 45,000 times a frame on a board that has 15 ms for the whole frame.
+//
+// Fixed point in doubled coordinates about the centre, offset so that a
+// shift by 17 is the floor of the nearest pixel. A quarter turn is exact: its
+// sine and cosine are whole and every centre lands on a centre.
+inline void swingSampleRow(const SwingTurn& turn, int16_t y, int16_t x0,
+                           int16_t w, const uint8_t* src, uint8_t* out) {
+  constexpr int32_t SIDE = PANEL_MAX + 1;
+  constexpr int32_t OFFSET = SIDE * 65536;
+  const int32_t dx0 = 2 * x0 - PANEL_MAX;
+  const int32_t dy0 = 2 * y - PANEL_MAX;
+  int32_t sx = dx0 * turn.cosQ + dy0 * turn.sinQ + OFFSET;
+  int32_t sy = dy0 * turn.cosQ - dx0 * turn.sinQ + OFFSET;
+  const int32_t stepX = 2 * turn.cosQ;
+  const int32_t stepY = -2 * turn.sinQ;
+  for (int16_t i = 0; i < w; ++i) {
+    int32_t px = sx >> 17;
+    int32_t py = sy >> 17;
+    // A centre within the circle stays within it, but the margin and the
+    // rounding can reach half a pixel past the square.
+    px = px < 0 ? 0 : px > PANEL_MAX ? PANEL_MAX : px;
+    py = py < 0 ? 0 : py > PANEL_MAX ? PANEL_MAX : py;
+    out[i] = src[py * SIDE + px];
+    sx += stepX;
+    sy += stepY;
+  }
+}
+
+static_assert(swingStartAngle(0, 1) == -900 && swingStartAngle(1, 0) == 900,
+              "a quarter clockwise is undone by a quarter anticlockwise");
+static_assert(swingStartAngle(3, 0) == -900 && swingStartAngle(0, 3) == 900,
+              "the turn from 3 to 0 is one quarter, not three");
+static_assert(swingStartAngle(0, 2) == 1800 && swingStartAngle(1, 2, 600) == -300,
+              "a half turn is taken one way, and a swing in flight carries on");
+static_assert(swingDurationMs(900) == SWING_QUARTER_MS &&
+                  swingDurationMs(-1800) == SWING_QUARTER_MS * 3 / 2 &&
+                  swingDurationMs(30) > SWING_QUARTER_MS / 2 && swingDurationMs(0) == 0,
+              "a quarter, a half and a remnant each take their own time");
+static_assert(swingAngleAt(-900, 0, 280) == -900 && swingAngleAt(-900, 280, 280) == 0,
+              "a swing starts at the old turn and lands upright");
+static_assert(swingRowSpan(120).x == 0 && swingRowSpan(120).w == 240 &&
+                  swingRowSpan(0).w < 40,
+              "the span is the glass's chord, widest across the middle");
+
 // The menu ring deals itself in when the long press opens it: segment by
 // segment, clockwise from twelve, over MENU_DEAL_MS. It is the direction the
 // sleep timer fills the same ring in when the hold carries on, so the opening

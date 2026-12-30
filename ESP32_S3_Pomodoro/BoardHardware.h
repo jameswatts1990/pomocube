@@ -66,7 +66,14 @@ class BoardHardware {
   // turning quickly for its frames. See busy().
   void setAnimating(bool animating) { animating_ = animating; }
   OrientationSample pollOrientation(uint32_t now, const DeviceConfig& config);
+  // Takes the new quarter on the panel at once and, on a lit buffered glass,
+  // starts the swing that carries the picture round to it ("The swing" in
+  // CoreLogic.h). Until it lands, flushDisplay() sends the buffer turned.
   void setRotation(uint8_t rotation);
+  // From the main loop: the swing's next frame, sent from the buffer as it
+  // stands, so it moves whether or not the app had anything new to draw.
+  // Cheap to call every pass: with no swing it does nothing.
+  void updateSwing(uint32_t now);
   uint8_t rotation() const { return rotation_; }
   void setBrightness(uint8_t brightness);
   void setBrightnessImmediate(uint8_t brightness);
@@ -131,12 +138,12 @@ class BoardHardware {
   void setCpuMhz(uint32_t mhz);
   // Something the driver is tracking needs the loop turning quickly: a finger
   // on the glass, a first tap waiting to learn whether it is a double, a report
-  // not yet read, a backlight fade or reveal under way, or a slide settling.
-  // See loopDelayMs().
+  // not yet read, a backlight fade or reveal under way, a slide settling, or
+  // the picture swinging round to a new wall. See loopDelayMs().
   bool busy() const {
     return contact_ != Contact::None || heldTap_ || touchInterruptPending_ ||
            brightness_ != brightnessTarget_ || reveal_ != Reveal::None ||
-           animating_;
+           animating_ || swinging_;
   }
 
  private:
@@ -145,6 +152,17 @@ class BoardHardware {
   SlideCanvas* canvas_ = nullptr;
   bool swipeFollow_ = false;
   bool animating_ = false;
+  // The swing: the angle owed when it started, when, for how long, and the
+  // angle last sent, so a pass with nothing new to show sends nothing.
+  void sendSwingFrame(uint32_t now);
+  void endSwing();
+  bool swinging_ = false;
+  int16_t swingFrom_ = 0;
+  int16_t swingShown_ = 0;
+  uint32_t swingAt_ = 0;
+  uint32_t swingMs_ = 0;
+  uint16_t swingFrames_ = 0;
+  uint32_t swingFrameUs_ = 0;
   Arduino_GFX* display_ = nullptr;
   bool touchAvailable_ = false;
   bool imuAvailable_ = false;
