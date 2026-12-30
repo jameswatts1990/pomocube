@@ -3999,10 +3999,48 @@ void Connectivity::handleSetup() {
   } else if (step == 4) {
     body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later on Sides.</p></div>"
             "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own. The cube shows the side you are editing.</p>";
+    // An example to start from (SIDE_PERSONAS in CoreLogic.h). With script the
+    // choice fills the cards in place, leaving minutes and anything else typed
+    // alone; without it the button asks for this step again with the persona,
+    // and the cards below are drawn from it. Either way nothing is saved until
+    // the form below is, and side 5 stays the break whichever is chosen.
+    const long personaArg = server_.hasArg("persona")
+        ? boundedArg(server_, "persona", 0, 0, SIDE_PERSONA_COUNT) : 0;
+    const SidePersona* persona =
+        personaArg > 0 ? &SIDE_PERSONAS[personaArg - 1] : nullptr;
+    body += "<form class='setup-persona' method='get' action='/setup'>"
+            "<input type='hidden' name='step' value='4'>"
+            "<label>Start from an example<select name='persona'>"
+            "<option value='0'>Choose who the cube is for</option>";
+    for (uint8_t p = 0; p < SIDE_PERSONA_COUNT; ++p) {
+      body += "<option value='";
+      body += String(p + 1);
+      body += "' data-sides='";
+      for (uint8_t i = 0; i < POMO_ACTIVITY_SIDES; ++i) {
+        if (i) body += "|";
+        body += SIDE_PERSONAS[p].sides[i];
+      }
+      body += "'";
+      if (persona == &SIDE_PERSONAS[p]) body += " selected";
+      body += ">";
+      body += SIDE_PERSONAS[p].name;
+      body += ": ";
+      body += SIDE_PERSONAS[p].sides[0];
+      for (uint8_t i = 1; i < POMO_ACTIVITY_SIDES; ++i) {
+        body += i + 1 == POMO_ACTIVITY_SIDES ? " and " : ", ";
+        body += SIDE_PERSONAS[p].sides[i];
+      }
+      body += "</option>";
+    }
+    body += "</select></label><button class='secondary persona-use'>Use these names</button>"
+            "<p class='muted'>Fills the four names below and makes each a Pomodoro. "
+            "Side 5 stays your break. Change any of them before you save.</p></form>";
     body += "<form class='setup-sides' method='post' action='/setup/activities'>";
     for (uint8_t i = 0; i < 4; ++i) {
       const ActivityConfig& a = c.activities[i];
       const String n = String(i + 1);
+      const char* const sideName = persona ? persona->sides[i] : a.name;
+      const bool sidePomodoro = persona ? true : a.pomodoro;
       // The Pomodoro switch sits in the card's header because it decides what
       // the rest of the card means. It is the appearance switch's markup - a
       // real checkbox, so it posts pomoN as it always did and needs no script.
@@ -4011,9 +4049,9 @@ void Connectivity::handleSetup() {
               "</span><div class='side-title'><h2>Side " + n + "</h2><span class='muted'>" +
               sideDescription(i + 1) + "</span></div>"
               "<label class='ap-row side-switch'>Pomodoro<input type='checkbox' role='switch' name='pomo" + n + "'" +
-              (a.pomodoro ? " checked" : "") +
+              (sidePomodoro ? " checked" : "") +
               "><span class='ap-track' aria-hidden='true'><span class='ap-knob'></span></span></label></div>"
-              "<label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(a.name) + "'></label>"
+              "<label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(sideName) + "'></label>"
               // Hidden rather than disabled for a timer: a disabled field is
               // not submitted, and the side would lose its minutes if it were
               // made a Pomodoro again.
@@ -4035,7 +4073,18 @@ void Connectivity::handleSetup() {
             "function later(e){const m=/(\\d)$/.exec(e.target.name||'');if(!m)return;"
             "clearTimeout(timer);timer=setTimeout(function(){send(m[1]);},250);}"
             "form.addEventListener('input',later);form.addEventListener('change',later);"
-            "form.addEventListener('focusin',later);})();</script>";
+            "form.addEventListener('focusin',later);"
+            // The persona picker, filled in place: the names and switches
+            // change, the minutes and the page do not, and the glass previews
+            // side 1 as it now reads.
+            "const pick=document.querySelector('.setup-persona select');"
+            "const use=document.querySelector('.persona-use');"
+            "if(pick&&use){use.style.display='none';pick.addEventListener('change',function(){"
+            "const o=pick.options[pick.selectedIndex];const sides=(o.dataset.sides||'').split('|');"
+            "if(sides.length!==4)return;sides.forEach(function(name,i){"
+            "const n=form.elements['name'+(i+1)],p=form.elements['pomo'+(i+1)];"
+            "if(n)n.value=name;if(p)p.checked=true;});send('1');});}"
+            "})();</script>";
   } else if (step == 5) {
     body += "<div class='page-intro'><h1>Show the cube which side is which.</h1><p class='lede'>Put each numbered side on the desk when asked. There are five.</p></div>";
     noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));

@@ -880,6 +880,35 @@ constexpr const char* sideDescriptionShort(uint8_t side) {
        : "unnumbered face";
 }
 
+// Example starting points offered on setup's sides step: who the owner is,
+// and the four activities that person most often has to protect time for.
+// Every one is a Pomodoro, because each is work that is started and stopped,
+// and none names a break - side 5 is the break for everyone, so a persona
+// never spends one of the four on it. Choosing one only fills the cards; the
+// owner can still rename any side before saving, and nothing records which
+// was chosen. Names stay well inside ActivityConfig::name (24 characters) so
+// the glass's fitted() never has to cut one.
+struct SidePersona {
+  const char* name;
+  const char* summary;
+  const char* sides[POMO_ACTIVITY_SIDES];
+};
+
+constexpr SidePersona SIDE_PERSONAS[] = {
+  {"Student", "Lectures, coursework and exams",
+   {"Revision", "Coursework", "Reading", "Research"}},
+  {"Freelancer", "Client work and running the business",
+   {"Designing", "Writing", "Admin", "Invoicing"}},
+  {"Software developer", "Building, reviewing and fixing",
+   {"Coding", "Code review", "Debugging", "Docs"}},
+  {"Researcher", "Experiments, data and papers",
+   {"Lab work", "Analysis", "Writing", "Reading"}},
+  {"Remote worker", "A desk job, away from the office",
+   {"Deep work", "Email", "Planning", "Learning"}},
+};
+constexpr uint8_t SIDE_PERSONA_COUNT =
+    sizeof(SIDE_PERSONAS) / sizeof(SIDE_PERSONAS[0]);
+
 // True when a measured axis agrees with the factory map for that side, which
 // lets calibration tell the owner whether the face on the desk is the one the
 // numbering expects. Side 5 accepts either glass normal direction so that a
