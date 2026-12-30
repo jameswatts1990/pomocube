@@ -323,6 +323,16 @@ Balanced) with no session open, the cube sleeps, drawing almost nothing, and a
 tap on the glass restarts it to the standby clock. It never sleeps while a
 timer runs. A cube upgraded from earlier firmware keeps the setting it had.
 If a tap ever fails to wake it, press RESET on the board.
+**When plugged in** (*Livelier* by default) is what the cube does on USB
+power, where the battery is paying for nothing: Pip moves more smoothly and
+looks about with tiny resting eye movements, a running timer stays at its
+active brightness, the radio stays awake so the cube answers at once, the
+dashboard updates every two seconds rather than five, and the cube never deep
+sleeps. The screen still goes off after its delay, so a dark room stays dark.
+*Same as on battery* turns all of that off. The cube cannot see the cable, only
+the charge, so it notices power a few minutes after it arrives and its leaving
+within a minute or two; the Device page says *On USB power* while it believes
+it is plugged in.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
 A new cube starts in the dark appearance; one upgraded from earlier firmware
@@ -760,8 +770,8 @@ These are under **Timers** and **Pausing and walking away** on Settings, and
   the screen for a moment when something happens: a celebration when a
   Pomodoro finishes, a start when you pick the cube up or turn it, a nod when a
   session starts, a stretch and a yawn when a break is over, a glance at a
-  reminder as it arrives, a tired look when the battery runs low, and a proud
-  one on the session summary. None lasts more than a second and a half, the
+  reminder as it arrives, a tired look when the battery runs low, a proud
+  one on the session summary, and a contented squint when USB power arrives. None lasts more than a second and a half, the
   timer keeps running behind it, and a tap only skips it - it never pauses or
   presses anything. Cameos never light a dim or dark screen, and are skipped
   while the cube is being carried.
@@ -1209,6 +1219,9 @@ the cube switched off.
 `/live` carries the same state for scripts: `battery` (`fine`, `low` or
 `critical`), `batteryPercent`, `batteryMinutes` (0 while estimating),
 `batteryCharging`, `batteryClosed` and `batteryText`, the chip's own sentence.
+`poll` is how long, in milliseconds, the dashboard waits between asks while a
+timer runs: 2000 on USB power with *When plugged in* at *Livelier*, otherwise
+5000.
 
 ## Life support breaks
 

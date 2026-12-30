@@ -60,6 +60,7 @@ void loop() {
   boardHardware.repeatBoardWarning(now);
   Log.tick(now);
   // Idle time is time both cores spend waiting for an interrupt, which is
-  // most of what modem sleep leaves the cube drawing. See loopDelayMs().
-  delay(loopDelayMs(boardHardware.busy()));
+  // most of what modem sleep leaves the cube drawing. See loopDelayMs(). On
+  // external power the battery is not paying for it (powerProfileFor()).
+  delay(loopDelayMs(boardHardware.busy() || app.fastLoop()));
 }

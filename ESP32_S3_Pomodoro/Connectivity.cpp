@@ -394,7 +394,9 @@ bool Connectivity::startSetupAccessPoint() {
 //   - a scan in flight, which is slower and less reliable when the receiver is
 //     not listening continuously;
 //   - a station that has not associated yet, where sleep would slow the very
-//     handshake being waited on.
+//     handshake being waited on;
+//   - external power with When plugged in at Livelier (powerProfileFor()),
+//     where the battery is not paying for the 100 mA.
 //
 // Everywhere else - which is the steady state, and so nearly all of the cube's
 // life - the cost is up to one DTIM interval of inbound latency, some hundreds
@@ -406,8 +408,8 @@ void Connectivity::applyRadioPowerPolicy() {
   const bool accessPointUp = (mode & WIFI_MODE_AP) != 0;
   const bool stationUp = (mode & WIFI_MODE_STA) != 0;
   const bool scanning = WiFi.scanComplete() == WIFI_SCAN_RUNNING;
-  const bool mayDoze =
-      stationUp && !accessPointUp && !scanning && WiFi.isConnected();
+  const bool mayDoze = stationUp && !accessPointUp && !scanning &&
+                       WiFi.isConnected() && !radioAwakeOnPower_;
   const wifi_ps_type_t wanted = mayDoze ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE;
   if (radioPowerSaveApplied_ && wanted == radioPowerSave_) return;
 
@@ -3420,9 +3422,10 @@ void Connectivity::handleDashboard() {
           "else{stale=false;if(panel)panel.classList.remove('stale');paint();}"
           "}catch(e){halt('Lost contact with the cube. Reload to try again.');}"
           // Every second through a countdown's last minute, so the tab says Done
-          // when the glass does rather than up to five seconds after it.
+          // when the glass does rather than up to five seconds after it; the
+          // cube names the rest of the cadence, two seconds on external power.
           "busy=false;"
-          "later(state&&state.timing?(state.countdown&&state.seconds<=60?1000:5000):20000);}"
+          "later(state&&state.timing?(state.countdown&&state.seconds<=60?1000:(state.poll||5000)):20000);}"
           // A poll still in flight when the tab returns schedules the next one
           // itself, so returning starts one only when none is running.
           "document.addEventListener('visibilitychange',function(){"
@@ -4602,6 +4605,16 @@ void Connectivity::handleStatus() {
     }
     if (cell.charging) {
       body += "The estimate starts again once it is unplugged.";
+      // The same inference, read as the cable (powerProfileFor()), and its
+      // limits beside it: the owner sees the boosts and deserves to know why
+      // they start late and stop a minute or so after the cable comes out.
+      body += "</span><span class='metric-note'><b>On USB power.</b> ";
+      body += (config_->data().buddyFlags & BUDDY_SAME_ON_USB)
+                  ? "When plugged in is Same as on battery, so nothing changes. "
+                  : "Pip moves more smoothly and the cube answers faster. ";
+      body += "The cube cannot see the cable, only the charge, so it notices "
+              "power a few minutes after it arrives and its leaving within a "
+              "minute or two.";
     } else if (cell.source == BatteryEstimateSource::Measured) {
       body += "Measured over ";
       body += cell.measuredMinutes;
@@ -5862,6 +5875,16 @@ void Connectivity::handleConfig() {
           "<p class='muted'>With no session open, the cube later goes off the "
           "network and this app stops answering until someone taps the glass. "
           "Never while a timer runs.</p>";
+  // PRODUCT_GUIDELINES.md, On external power. Two answers rather than a box,
+  // because "off" would read as the cube refusing the cable's power.
+  static const uint16_t PLUGGED_VALUES[] = {0, 1};
+  static const char* const PLUGGED_NAMES[] = {"Livelier", "Same as on battery"};
+  body += durationSelect("When plugged in", "plugged",
+                         (c.buddyFlags & BUDDY_SAME_ON_USB) ? 1 : 0,
+                         PLUGGED_VALUES, PLUGGED_NAMES, 2, "");
+  body += "<p class='muted'>On USB power Pip moves more smoothly, a running "
+          "timer stays bright, the dashboard updates every two seconds and the "
+          "cube never deep sleeps. The screen still goes off as set.</p>";
   // On by default, and only ever darkens a screen nobody is reading; the box
   // exists for the owner whose cube rides on a moving desk or a lap.
   body += "<label><input type='checkbox' name='travelQuiet'";
@@ -6308,6 +6331,11 @@ void Connectivity::handleSaveConfig() {
         max(c.dimAfterSeconds, c.screenOffAfterSeconds), 604800);
   }
   c.deepSleepEnabled = server_.hasArg("deepSleep");
+  if (boundedArg(server_, "plugged", (c.buddyFlags & BUDDY_SAME_ON_USB) ? 1 : 0, 0, 1)) {
+    c.buddyFlags |= BUDDY_SAME_ON_USB;
+  } else {
+    c.buddyFlags &= ~BUDDY_SAME_ON_USB;
+  }
   c.s19.travelQuiet = server_.hasArg("travelQuiet");
   // Retired: a session opens from Start session and nothing else. Written off
   // so firmware from before the retirement, if flashed back, agrees.
@@ -8611,7 +8639,9 @@ String Connectivity::helpScreens() const {
                     "looks at you and hops; keep tapping and it giggles - but "
                     "not too many. Pip also steps in for a moment when "
                     "something happens, then hands back; a tap skips it, and "
-                    "Settings, Appearance turns it off.",
+                    "Settings, Appearance turns it off. On USB power Pip moves "
+                    "more smoothly, and squints contentedly as the power "
+                    "arrives.",
                     face);
 
   // The two Marks views, from renderMarks()'s rows: the art in its box from
@@ -11659,6 +11689,10 @@ String Connectivity::liveJson() const {
   json += cell.charging ? "true" : "false";
   json += ",\"batteryClosed\":";
   json += live_.batteryClosedAt != 0 ? "true" : "false";
+  // How soon the dashboard asks again while a timer runs: sooner on external
+  // power (powerProfileFor()), where the radio is awake to answer anyway.
+  json += ",\"poll\":";
+  json += String(livePollMs_);
   json += ",\"batteryText\":\"";
   json += jsonEscape(String(chip));
   json += "\"}";

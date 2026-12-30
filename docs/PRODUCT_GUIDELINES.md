@@ -640,9 +640,8 @@ held at rest.
 ## The Face View
 
 > **Status: in firmware, except where noted.** Pip, its gaze, blink rates,
-> breath, moods, tap reactions, the remembered view and cameos are in the
-> firmware. Still to come: the plugged-in mood and cameo (with external power)
-> and noticing a tilt.
+> breath, moods, tap reactions, the remembered view, cameos and the
+> plugged-in cameo are in the firmware. Still to come: noticing a tilt.
 
 A running timer has four views, and so does clock standby: the timer or the
 clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways
@@ -746,7 +745,8 @@ armed separately, and why `setSwipeArmed()` takes them as separate arguments.
     (the quiet hours where they are set, otherwise ten at night to seven) and
     whenever standby dims on Pip.
   - The reactions - noticed you, celebrating, surprised - are the tap
-    reactions and the cameos. **Plugged in** arrives with external power.
+    reactions and the cameos. **Plugged in** is the cameo external power
+    brings, and Pip's livelier rest while it lasts (see *On external power*).
   - **Waiting** on a paused timer is not drawn: the paused screen offers no
     views, so there is no Pip on it to wait. It returns if the paused screen
     ever gains them.
@@ -1385,8 +1385,12 @@ in `CoreLogic.h`, under host test:
 
 ### On external power
 
-> **Status: agreed, not yet in firmware.** Until it lands the cube behaves the
-> same on USB as on battery.
+> **Status: in firmware, except where noted.** `powerProfileFor()` and every
+> row below are in, but for three that wait on the bench: the 40 mV plug-in
+> step (so the three-minute rise is still the only start edge), 240 MHz (so the
+> CPU is held at 160 MHz on power and never higher), and housekeeping, where
+> nothing in the firmware is deferred for power today and so nothing is
+> brought forward. The row stands for any job that comes to wait for it.
 
 While the cube runs from USB the battery is not paying for anything, so the
 cube spends more: Pip moves more smoothly and the whole cube answers faster.
@@ -1415,7 +1419,7 @@ cube spends more: Pip moves more smoothly and the whole cube answers faster.
   | Wi-Fi | dozes between beacons | listens continuously |
   | Dashboard live poll | every 5 s | every 2 s |
   | Running timer | dims to the timer level after 60 s | stays at its active brightness |
-  | Deep sleep | after the idle hour, if on | never: the cube stays on the network |
+  | Deep sleep | after the idle hour, if on, or face down | never: the cube stays on the network, and face down only darkens the glass; the menu's *Sleep* still sleeps |
   | Screen off | after the screen's delay | unchanged, so a dark room stays dark; Pip sleeps behind it |
   | Housekeeping | waits | history tidy, time resync and log flush run now |
 

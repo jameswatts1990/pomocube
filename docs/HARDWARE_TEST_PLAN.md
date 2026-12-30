@@ -2174,12 +2174,13 @@ there at 20%, or while charging. At the cut-off, the note turns red and the
 chip reads *closing soon*. Once the cube has closed the session, the red note
 says when and links to History; it clears on charge.
 
-### 5.15 The buddy and external power (partly in firmware)
+### 5.15 The buddy and external power
 
 For the buddy work (`DESIGN.md`, *The buddy*; `PRODUCT_GUIDELINES.md`, *On
-external power*). Pip's drawing, motion and tap reactions are in the firmware
-and can be checked now; the external-power items wait for that firmware, and
-are listed so the numbers the design rests on are measured before it ships.
+external power*). Pip's drawing, motion, tap reactions and the external-power
+boosts are in the firmware and can be checked now. The plug-in step and 240 MHz
+wait on the numbers below: the firmware uses only the three-minute rise as the
+start edge and holds the CPU at 160 MHz on power until they are measured.
 
 *Do and record.*
 
@@ -2223,6 +2224,16 @@ are listed so the numbers the design rests on are measured before it ships.
   the small clock still readable; a tap wakes it. Check the asleep dim draws a
   frame or two a second, against the dim clock's one a minute, and record the
   current difference (M13).
+- **On USB power.** On battery with Pip on the glass, plug USB in and time how
+  long until the Device page says *On USB power* and Pip squints (the
+  three-minute rise, or sooner at full). Then check each row: Pip's looks are
+  smoother and the pupils flicker at rest; a running timer stays bright past
+  60 s; the serial log shows the radio go continuous and the CPU stay at
+  160 MHz; the dashboard's figures move every two seconds; and with deep sleep
+  on, the cube is still on the network after the idle hour. Unplug and time
+  how long until every row is back, including the timer dimming. Set *When
+  plugged in* to *Same as on battery* and check none of it happens. Record the
+  case temperature after an hour on the cable at 160 MHz.
 
 ### 5.9 Contributing a power measurement (A60)
 

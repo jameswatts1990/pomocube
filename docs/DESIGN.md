@@ -1818,8 +1818,8 @@ self-contained file and the figures are inline rather than files of their own.
 > and the remembered view (milestone 4) and cameos (milestone 5):
 > `facePoseAt()`, `faceReact()`, `faceCameoPose()`, `viewMemory*` and the
 > `FACE_*` geometry in `CoreLogic.h`, drawn by `AppController::drawPip()`. The
-> moods are in too (milestone 6), but for Plugged in; the external-power boosts
-> are still the target (milestone 7). Where a number here and the firmware
+> moods are in too (milestone 6), and so are the external-power boosts and the
+> Plugged in cameo (milestone 7). Where a number here and the firmware
 > disagree, the firmware is what owners have and this is what it is moving to.
 
 The running timer's second view, and standby's, is a buddy: a small character
@@ -1987,7 +1987,8 @@ mood, and every blend between two, inside the safe circle. Low battery's eyes
 keep the full width: at 52 the outer gaze column clamps a pixel in, and a look
 between it and its neighbour falls under what reads as a move. Noticed you,
 Celebrating, Surprised and Too many taps are the tap reactions and cameos;
-Plugged in waits for external power; Waiting has no Pip to draw. The set may
+Plugged in is a cameo, and on external power the rest of the moods gain the
+resting drift (*Frames*); Waiting has no Pip to draw. The set may
 grow; a new mood needs its shapes inside the safe circle and a drawing or a
 line on `/help`.
 
@@ -2019,6 +2020,10 @@ Pip already awake rather than one opening its eyes:
 - **Tired**: lids at 45 %, outer corners lower, a flat mouth and one long slow
   blink.
 - **Proud**: a content smile, lids at 15 %, the blush and the chin 2 px up.
+- **Plugged in**: a contented squint - lids at 42 %, a smile and the blush -
+  settling 2 px down and back, when external power arrives on a lit glass that
+  is not showing the menu or a calibration. Not at boot: a cube that starts on
+  its cable has not just been plugged in.
 
 The open mouth is an oval of `mouthOpen` px by twice `mouthHalf`, drawn in the
 mouth's layers and colours, so it spends no colour the stroke does not. The
@@ -2032,7 +2037,12 @@ idle hour almost free and is also why it looked frozen. Pip keeps the principle
 - no frame without a changed pixel - and widens the key: `facePoseKey()` hashes
 every field of the pose, so a frame is drawn whenever a look, a blink or a
 breath moves a pixel, at most every 33 ms (`FACE_FRAME_MS`) on battery, and
-every 20 ms on external power once that lands. A host test holds ten minutes of
+every 20 ms (`FACE_FRAME_PLUGGED_MS`) on external power. On power Pip also
+drifts at rest: the pupils move a pixel every 700 ms (`faceWithDrift()`), the
+flicker a living eye never stops making, which on battery would be a frame each
+and so waits for the cable. Never asleep or with the lids shut. A host test
+holds the drift to a pixel, inside the eye, and the plugged-in frame count
+under half a steady fifty a second. A host test holds ten minutes of
 any mood between 1,500 and 9,000 frames - around two thousand in practice,
 against the eighteen thousand a steady thirty a second would cost.
 Drowsy and Asleep move less and so draw less, which is what brings a long idle

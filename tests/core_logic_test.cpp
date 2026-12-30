@@ -1601,6 +1601,38 @@ int main() {
         if (mood == FaceMood::Asleep) assert(changes > 50 && changes < 1500);
         else assert(changes > 1500 && changes < 9000);
       }
+      // On external power: the resting drift moves the pupils a pixel at
+      // most, never out of the eye, never while asleep or shut, and Pip awake
+      // at rest is never still for longer than a drift step. Paced at the
+      // plugged-in cap it still stays well short of a steady fifty a second.
+      for (const FaceMood mood : allMoods) {
+        const FaceShape s = faceShapeFor(mood);
+        const int16_t tx = static_cast<int16_t>(s.eyeW / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+        const int16_t ty = static_cast<int16_t>(s.eyeH / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+        uint32_t moved = 0, frames = 0, drawn = 0, drawnAt = 0;
+        for (uint32_t t = 0; t < 600000UL; t += 1) {
+          const FacePose p = facePoseAt(t, mood);
+          const FacePose d = faceWithDrift(p, t, mood);
+          assert(abs(d.pupilDx - p.pupilDx) <= 1 && abs(d.pupilDy - p.pupilDy) <= 1);
+          assert(abs(d.pupilDx) <= tx && abs(d.pupilDy) <= ty);
+          assert(d.eyeW == p.eyeW && d.lidPct == p.lidPct && d.bob == p.bob);
+          if (mood == FaceMood::Asleep || p.closed) {
+            assert(facePoseKey(d) == facePoseKey(p));
+          } else if (d.pupilDx != p.pupilDx || d.pupilDy != p.pupilDy) {
+            ++moved;
+          }
+          const uint32_t k = facePoseKey(d);
+          if (k != drawn && t - drawnAt >= FACE_FRAME_PLUGGED_MS) {
+            ++frames;
+            drawn = k;
+            drawnAt = t;
+          }
+        }
+        if (mood == FaceMood::Asleep) assert(moved == 0);
+        else assert(moved > 100000);
+        assert(frames < 600000UL / FACE_FRAME_PLUGGED_MS / 2);
+      }
+
       // Asleep the eyes stay shut and still.
       for (uint32_t t = FACE_WAKE_MS; t < 3600000UL; t += 7) {
         const FacePose p = facePoseAt(t, FaceMood::Asleep);
@@ -1834,9 +1866,9 @@ int main() {
       // and clear of the name in every mood, starting and ending on the pose
       // beneath, and drawn as a movement rather than a still.
       {
-        const Cameo cameos[8] = {Cameo::Celebrating, Cameo::PickedUp, Cameo::Turned,
+        const Cameo cameos[9] = {Cameo::Celebrating, Cameo::PickedUp, Cameo::Turned,
                                  Cameo::Nod, Cameo::Yawn, Cameo::Glance,
-                                 Cameo::Tired, Cameo::Proud};
+                                 Cameo::Tired, Cameo::Proud, Cameo::PluggedIn};
         for (const Cameo c : cameos) {
           const uint32_t len = cameoMs(c);
           assert(len > 0 && len <= CAMEO_MAX_MS);
@@ -2728,6 +2760,31 @@ int main() {
     assert(loopDelayMs(true) == LOOP_BUSY_DELAY_MS);
     assert(loopDelayMs(false) == LOOP_IDLE_DELAY_MS);
     static_assert(LOOP_IDLE_DELAY_MS * 4 <= 40, "idle pace vs IMU interval");
+
+    // External power: every boost on together, and only with a reading that
+    // says charging and the owner's leave; every one off otherwise.
+    for (int valid = 0; valid < 2; ++valid) {
+      for (int charging = 0; charging < 2; ++charging) {
+        for (uint32_t flags = 0; flags <= BUDDY_FLAGS_KNOWN; ++flags) {
+          const PowerProfile p = powerProfileFor(valid, charging, flags);
+          const bool external = valid && charging;
+          const bool boost = external && !(flags & BUDDY_SAME_ON_USB);
+          assert(p.external == external);
+          assert(p.boosted == boost);
+          assert(p.restingDrift == boost && p.holdCpu == boost &&
+                 p.fastLoop == boost && p.radioAwake == boost &&
+                 p.timerStaysBright == boost && p.deepSleepAllowed == !boost);
+          assert(p.faceFrameMs == (boost ? FACE_FRAME_PLUGGED_MS : FACE_FRAME_MS));
+          assert(p.livePollMs == (boost ? LIVE_POLL_PLUGGED_MS : LIVE_POLL_MS));
+          // Cameos off changes nothing about power.
+          assert(p.boosted == powerProfileFor(valid, charging, flags ^ BUDDY_NO_CAMEOS).boosted);
+        }
+      }
+    }
+    // The CPU is held at the clock touch already reaches, never above it.
+    static_assert(CPU_MHZ_FAST == 160, "240 MHz waits for the bench's heat check");
+    static_assert(FACE_FRAME_PLUGGED_MS < FACE_FRAME_MS, "plugged in is smoother");
+    static_assert(CPU_REQUEST_HOLD_MS > LIVE_POLL_MS, "the quicker poll holds it too");
   }
 
   {

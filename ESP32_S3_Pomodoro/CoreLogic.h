@@ -2590,6 +2590,25 @@ inline FacePose facePoseAt(uint32_t since, FaceMood mood) {
   return p;
 }
 
+// Tiny resting eye movements, on external power only (powerProfileFor()): a
+// pixel's drift of the pupils every FACE_DRIFT_MS, the flicker a living eye
+// never stops making. On battery each one would be a frame, and Pip at rest
+// is meant to cost a few frames a second, so it waits for the cable. Never
+// while asleep or with the lids shut, where nothing of it would show.
+constexpr uint32_t FACE_DRIFT_MS = 700;
+inline FacePose faceWithDrift(FacePose p, uint32_t since, FaceMood mood) {
+  if (mood == FaceMood::Asleep || p.closed) return p;
+  const uint32_t h = faceHash(since / FACE_DRIFT_MS + 0x7f4a7c15U);
+  const FaceShape s = faceShapeFor(mood);
+  const int16_t travelX = static_cast<int16_t>(s.eyeW / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+  const int16_t travelY = static_cast<int16_t>(s.eyeH / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+  const int16_t x = static_cast<int16_t>(p.pupilDx + static_cast<int16_t>(h % 3) - 1);
+  const int16_t y = static_cast<int16_t>(p.pupilDy + static_cast<int16_t>((h / 3) % 3) - 1);
+  p.pupilDx = x < -travelX ? static_cast<int16_t>(-travelX) : x > travelX ? travelX : x;
+  p.pupilDy = y < -travelY ? static_cast<int16_t>(-travelY) : y > travelY ? travelY : y;
+  return p;
+}
+
 // One number for a pose, so the render loop can ask "would this frame differ?"
 // as it asks of the clock and the countdown.
 constexpr uint32_t facePoseKey(const FacePose& p) {
@@ -2797,6 +2816,7 @@ enum class Cameo : uint8_t {
   Glance,       // a reminder arriving
   Tired,        // the battery falling under the low line
   Proud,        // the session summary
+  PluggedIn,    // external power arriving: a contented squint
 };
 constexpr uint32_t cameoMs(Cameo c) {
   return c == Cameo::Celebrating ? 1500
@@ -2807,16 +2827,22 @@ constexpr uint32_t cameoMs(Cameo c) {
        : c == Cameo::Glance      ? 900
        : c == Cameo::Tired       ? 1500
        : c == Cameo::Proud       ? 1500
+       : c == Cameo::PluggedIn   ? 1200
                                  : 0;
 }
 constexpr uint32_t CAMEO_MAX_MS = 1500;
 // Settings -> Appearance -> Buddy cameos, off. DeviceConfig::buddyFlags.
 constexpr uint32_t BUDDY_NO_CAMEOS = 0x01;
-constexpr uint32_t BUDDY_FLAGS_KNOWN = BUDDY_NO_CAMEOS;
+// Settings -> Power -> When plugged in, Same as on battery. It shares the word
+// rather than taking a schema of its own: it is the other half of how lively
+// the cube is allowed to be. See powerProfileFor().
+constexpr uint32_t BUDDY_SAME_ON_USB = 0x02;
+constexpr uint32_t BUDDY_FLAGS_KNOWN = BUDDY_NO_CAMEOS | BUDDY_SAME_ON_USB;
 static_assert(cameoMs(Cameo::Celebrating) <= CAMEO_MAX_MS &&
                   cameoMs(Cameo::Yawn) <= CAMEO_MAX_MS &&
                   cameoMs(Cameo::Tired) <= CAMEO_MAX_MS &&
-                  cameoMs(Cameo::Proud) <= CAMEO_MAX_MS,
+                  cameoMs(Cameo::Proud) <= CAMEO_MAX_MS &&
+                  cameoMs(Cameo::PluggedIn) <= CAMEO_MAX_MS,
               "no cameo lasts longer than 1.5 seconds");
 // A cameo pops in already awake, rather than opening its eyes as a view does:
 // its pose is taken this far into Pip's own schedule.
@@ -2889,6 +2915,12 @@ inline FacePose faceCameoPose(Cameo c, uint32_t t, FaceMood mood) {
     case Cameo::Proud:
       lidTo = 15; tiltTo = -1; smileTo = 40; halfTo = 14; sagTo = 7; blush = true;
       bob = -2;  // chin up
+      break;
+    case Cameo::PluggedIn:
+      // Eyes narrowed to a smile and a little settle, as a cat into a warm
+      // spot: down, and back up for the last third.
+      lidTo = 42; tiltTo = 0; smileTo = 44; halfTo = 13; sagTo = 6; blush = true;
+      if (t < 800) bob = static_cast<int16_t>(lroundf(2.0f * sinf(pi * t / 800.0f)));
       break;
     case Cameo::None:
       break;
@@ -4939,6 +4971,62 @@ constexpr uint32_t LOOP_IDLE_DELAY_MS = 10;
 constexpr uint32_t loopDelayMs(bool busy) {
   return busy ? LOOP_BUSY_DELAY_MS : LOOP_IDLE_DELAY_MS;
 }
+
+// ---------------------------------------------------------------------------
+// External power
+// ---------------------------------------------------------------------------
+// While the cube runs from USB the battery is paying for nothing, so the cube
+// spends more (PRODUCT_GUIDELINES "On external power"). The board has no VBUS
+// sense and no charge-status line, so external power is the charging inference
+// and nothing else: batteryChargeStep() holds it through a charge and through a
+// finished charge held at 4.1 V on the cable, and its 30 mV fall is the unplug.
+// Every boost reads this one profile, worked out afresh on every pass, so none
+// can outlive the cable by more than that inference does.
+//
+// The CPU is held at the 160 MHz the cube already reaches when touched, never
+// 240 MHz: the charger is pushing up to 1 A into a cell inside a closed box,
+// and a faster clock waits for a bench temperature check (HARDWARE_TEST_PLAN.md).
+constexpr uint32_t FACE_FRAME_PLUGGED_MS = 20;
+constexpr uint32_t LIVE_POLL_MS = 5000;
+constexpr uint32_t LIVE_POLL_PLUGGED_MS = 2000;
+
+struct PowerProfile {
+  bool external;          // external power inferred, whatever the setting says
+  bool boosted;           // and the owner lets the cube spend it
+  uint32_t faceFrameMs;   // Pip's frame cap while moving
+  bool restingDrift;      // faceWithDrift()
+  bool holdCpu;           // never fall to CPU_MHZ_THRIFTY
+  bool fastLoop;          // LOOP_BUSY_DELAY_MS on every pass
+  bool radioAwake;        // no modem sleep between beacons
+  uint32_t livePollMs;    // the dashboard's poll while a timer runs
+  bool timerStaysBright;  // a running timer is not dimmed
+  bool deepSleepAllowed;
+};
+
+constexpr bool externalPowerInferred(bool batteryValid, bool charging) {
+  return batteryValid && charging;
+}
+
+constexpr PowerProfile powerProfileFor(bool batteryValid, bool charging,
+                                       uint32_t buddyFlags) {
+  const bool external = externalPowerInferred(batteryValid, charging);
+  const bool boost = external && !(buddyFlags & BUDDY_SAME_ON_USB);
+  return PowerProfile{external,
+                      boost,
+                      boost ? FACE_FRAME_PLUGGED_MS : FACE_FRAME_MS,
+                      boost,
+                      boost,
+                      boost,
+                      boost,
+                      boost ? LIVE_POLL_PLUGGED_MS : LIVE_POLL_MS,
+                      boost,
+                      !boost};
+}
+static_assert(!powerProfileFor(false, true, 0).boosted,
+              "no reading, no boost: an unsampled gauge is not a cable");
+static_assert(!powerProfileFor(true, false, 0).boosted &&
+                  powerProfileFor(true, false, 0).deepSleepAllowed,
+              "on battery every row is as it was");
 
 // ---------------------------------------------------------------------------
 // Named settings groups

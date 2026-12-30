@@ -16,6 +16,9 @@ class AppController {
              BoardHardware& hardware, Connectivity& connectivity);
   void loop(uint32_t now);
   const char* stateName() const;
+  // For loop()'s pause: on external power the cube turns quickly on every pass
+  // (powerProfileFor()).
+  bool fastLoop() const { return power_.fastLoop; }
 
  private:
   // tests/glass_render draws every screen on the host, in both text sizes, and
@@ -321,6 +324,12 @@ class AppController {
   uint32_t cameoAt_ = 0;
   uint32_t cameoEndedAt_ = 0;
   bool batteryCameoSpent_ = false;
+  // What external power lets the cube spend, worked out at the top of every
+  // updatePower() (powerProfileFor()). powerKnown_ is false until the gauge has
+  // read once, so a cube that boots on its cable is not greeted by the
+  // Plugged in cameo as if the cable had just gone in.
+  PowerProfile power_ = powerProfileFor(false, false, 0);
+  bool powerKnown_ = false;
 
   // The slide (CoreLogic.h): a swipe that follows the finger and settles. A
   // presentation of the three swipes rather than a state of the device - the

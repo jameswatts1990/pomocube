@@ -231,6 +231,17 @@ class Connectivity {
   // Whether the radio is listening continuously - the access point, a scan, or
   // a station not yet associated - rather than dozing between beacons. See
   // applyRadioPowerPolicy(); it is the one place that decides.
+  // What external power lets the network side spend (powerProfileFor()): the
+  // radio kept awake between beacons, and the dashboard's quicker poll. Handed
+  // over by AppController on every pass; a change of the first reapplies the
+  // radio policy at once rather than at its next scheduled look.
+  void setPowerProfile(const PowerProfile& power) {
+    livePollMs_ = power.livePollMs;
+    externalPower_ = power.external;
+    if (power.radioAwake == radioAwakeOnPower_) return;
+    radioAwakeOnPower_ = power.radioAwake;
+    applyRadioPowerPolicy();
+  }
   bool radioListening() const {
     if (radioOff_ || backoffRadioIdle_) return false;
     return !radioPowerSaveApplied_ || radioPowerSave_ == WIFI_PS_NONE;
@@ -374,6 +385,9 @@ class Connectivity {
   // point dozing - which is the one case this whole policy exists to prevent.
   wifi_ps_type_t radioPowerSave_ = WIFI_PS_NONE;
   bool radioPowerSaveApplied_ = false;
+  bool radioAwakeOnPower_ = false;
+  bool externalPower_ = false;
+  uint32_t livePollMs_ = LIVE_POLL_MS;
   uint32_t lastRadioPolicyAt_ = 0;
   uint32_t lastSignalAt_ = 0;
   uint8_t signalBars_ = 0;

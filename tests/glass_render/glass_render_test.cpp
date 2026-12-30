@@ -199,6 +199,8 @@ struct GlassRenderTest {
         {"cameo, tired", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Tired; r.app.cameoAt_ = g_millis - 900; }, true},
         {"cameo, tired, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Tired; r.app.cameoAt_ = g_millis - 400; }},
         {"cameo, proud", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; r.app.cameo_ = Cameo::Proud; r.app.cameoAt_ = g_millis - 700; }},
+        {"cameo, plugged in", [](Rig& r) { r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::PluggedIn; r.app.cameoAt_ = g_millis - 500; }},
+        {"cameo, plugged in, dark", [](Rig& r) { dark(r); r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::PluggedIn; r.app.cameoAt_ = g_millis - 500; }},
         {"cameo, glance, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Glance; r.app.cameoAt_ = g_millis - 300; }},
         // Every mood, at a moment it is fully itself: deep in focus, the last
         // minute, a low battery, drowsy on standby, and asleep on the dim.

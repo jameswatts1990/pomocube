@@ -3446,8 +3446,10 @@ void AppController::updateGlassDown(uint32_t now) {
   }
   if (state_ != DeviceState::ScreenOff) enterScreenOff();
   // With deep sleep switched off the owner has chosen to keep the cube on the
-  // network, and screen off is the sleep that keeps it there.
-  if (!c.deepSleepEnabled) return;
+  // network, and screen off is the sleep that keeps it there. On external
+  // power the cube keeps it there too (powerProfileFor()); the menu's own
+  // Sleep, asked for in words, still sleeps.
+  if (!c.deepSleepEnabled || !power_.deepSleepAllowed) return;
   const DeviceState back = screenOffReturnState_;
   enterState(DeviceState::DeepSleep);
   render(now);
@@ -3501,6 +3503,21 @@ void AppController::updateMotionWake(uint32_t now) {
 
 void AppController::updatePower(uint32_t now) {
   const DeviceConfig& c = config_->data();
+  // External power first, because every row below reads it. Worked out afresh
+  // each pass rather than latched, so no boost can outlast the inference.
+  {
+    const BatteryReading& cell = hardware_->battery();
+    const PowerProfile was = power_;
+    power_ = powerProfileFor(cell.valid, cell.charging, c.buddyFlags);
+    // Not over the menu or a calibration, where the owner is in the middle of
+    // something and the cameo would only be a finger spent dismissing it.
+    if (power_.external && !was.external && powerKnown_ && cameo_ == Cameo::None &&
+        !menuOnGlass() && state_ != DeviceState::Calibrating) {
+      startCameo(Cameo::PluggedIn, now);
+    }
+    if (cell.valid) powerKnown_ = true;
+    connectivity_->setPowerProfile(power_);
+  }
   // Computed and handed over on every pass rather than pushed from whichever
   // transition happened to know about it. setBrightness() only moves the fade
   // target, so a level that has not changed costs nothing, and a level that has
@@ -3512,7 +3529,7 @@ void AppController::updatePower(uint32_t now) {
   ScreenPhase phase =
       dark ? ScreenPhase::Off
            : screenPhase(context, now - lastInteractionAt_,
-                         c.timerLevel == TIMER_LEVEL_FULL
+                         c.timerLevel == TIMER_LEVEL_FULL || power_.timerStaysBright
                              ? UINT32_MAX
                              : c.timerDimAfterSeconds * 1000UL,
                          c.dimAfterSeconds * 1000UL, offMs);
@@ -3564,9 +3581,11 @@ void AppController::updatePower(uint32_t now) {
   }
   hardware_->setBrightness(level);
   hardware_->setPanelAwake(panelWantedAwake(dark));
-  hardware_->setCpuMhz(intendedCpuMhz(
-      connectivity_->radioListening(), hardware_->busy(),
-      now - lastInteractionAt_, now - connectivity_->lastRequestAt()));
+  hardware_->setCpuMhz(
+      power_.holdCpu ? CPU_MHZ_FAST
+                     : intendedCpuMhz(connectivity_->radioListening(), hardware_->busy(),
+                                      now - lastInteractionAt_,
+                                      now - connectivity_->lastRequestAt()));
 
   // The menu is the exception among those three: it used to stand until a long
   // press, and a credential revealed from it stood with it (P2).
@@ -3601,7 +3620,7 @@ void AppController::updatePower(uint32_t now) {
   // Web traffic counts as activity alongside touch. Both stamps go through
   // elapsedMs() rather than max(): these are raw millis() values, so comparing
   // them directly breaks across the ~49-day rollover.
-  if (c.deepSleepEnabled && !focusSessionActive_ &&
+  if (c.deepSleepEnabled && power_.deepSleepAllowed && !focusSessionActive_ &&
       elapsedMs(now, lastInteractionAt_, c.deepSleepAfterSeconds * 1000UL) &&
       elapsedMs(now, connectivity_->lastRequestAt(),
                 c.deepSleepAfterSeconds * 1000UL)) {
@@ -5759,6 +5778,7 @@ FacePose AppController::facePose(uint32_t now) const {
     p = faceBlendPose(facePoseAt(since, moodFrom_), p,
                       static_cast<float>(now - moodAt_) / FACE_MOOD_BLEND_MS);
   }
+  if (power_.restingDrift) p = faceWithDrift(p, since, moodTo_);
   return faceReact(p, faceTaps_.reaction, now - faceTaps_.reactAt);
 }
 
@@ -7677,7 +7697,8 @@ void AppController::loop(uint32_t now) {
   // Pip carries its own tick rather than joining the animated screens at four
   // frames a second. It is asked every pass what it would draw now, in whole
   // pixels, and a frame goes out only when that differs - at most one every
-  // FACE_FRAME_MS while a look, a blink or the wake is moving, and otherwise
+  // FACE_FRAME_MS (FACE_FRAME_PLUGGED_MS on external power, power_.faceFrameMs)
+  // while a look, a blink or the wake is moving, and otherwise
   // only when the breath or a fixation moves a pixel. So a look is smooth, and
   // an idle minute still costs a few frames a second rather than a steady
   // thirty. loop() does not block, so this is sampled far faster than the cap.
@@ -7731,7 +7752,7 @@ void AppController::loop(uint32_t now) {
           : shownSecond;
   if (redraw_ || renderSecond != lastRenderedSecond_ ||
       (faceKey != lastFaceKey_ &&
-       elapsedMs(now, lastRenderAt_, FACE_FRAME_MS)) ||
+       elapsedMs(now, lastRenderAt_, power_.faceFrameMs)) ||
       (dealing && menuDealAt_ != 0) ||
       (animated && elapsedMs(now, lastRenderAt_, 250)) || standbyTick) {
     render(now);
