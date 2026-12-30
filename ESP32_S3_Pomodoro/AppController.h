@@ -102,16 +102,17 @@ class AppController {
   // The Keep pill's minute, as last drawn: the completion face is otherwise
   // still, so this is what asks for its repaint. Zero while it reads +5.
   uint32_t shownKeepKey_ = 0;
-  // A running timer wearing the dim face (DESIGN.md 10a), recomputed by
-  // updatePower() on every pass from the same phase that sets the backlight,
-  // so the face and the level cannot disagree.
+  // A running timer on its own view with its backlight at the timer level
+  // (DESIGN.md 10a), recomputed by updatePower() on every pass from the same
+  // phase that sets the backlight, so the touch rule and the level cannot
+  // disagree. The face itself is unchanged: it stays the full timer.
   bool timerDimmed_ = false;
-  // The finger that woke a dimmed timer is spent on the wake, as the finger
-  // that wakes dim standby is: the face it pressed was not the one it would
-  // have acted on. Held as that finger's press time, so a later finger is
-  // never mistaken for it.
-  bool dimWakeFinger_ = false;
-  uint32_t dimWakePressAt_ = 0;
+  // A finger spent on something other than the screen under it - waking a
+  // dimmed timer, skipping a cameo - as the finger that wakes dim standby is.
+  // Held as that finger's press time, so a later finger is never mistaken
+  // for it.
+  bool spentFinger_ = false;
+  uint32_t spentFingerPressAt_ = 0;
   // The rim hint (DESIGN.md 21c): when the bright timer face arrived (zero
   // while it is not up), the step under way (PEEK_HINT_STEPS when none), when
   // the last step ended, and when a hint last played.
@@ -230,7 +231,12 @@ class AppController {
   // unconfirmed, because nobody was there to say the minutes were work.
   bool finishUnconfirmed_ = false;
   DeviceState idleGuardReturnState_ = DeviceState::ActiveOpenEndedTimer;
+  // Lifted, as liftStep() judges it, on the last pass: the leading edge of a
+  // lift is what pauses a running timer.
   bool wasMoving_ = true;
+  LiftGate liftGate_;
+  // When the view last changed, so a press from before it is not a tap on it.
+  uint32_t viewChangedAt_ = 0;
   bool pausedHadSession_ = false;
   bool decisionRequired_ = false;
   // The side the five-minute decision is about, tracked while the prompt is up.
@@ -887,10 +893,6 @@ class AppController {
                      bool moon, int16_t safeRadius = T_SAFE_R_PLAIN);
   void drawStepDots(int16_t y, uint8_t step, uint8_t total);
   void drawRing(float fraction, uint16_t colour);
-  // drawRing()'s sweep between any two radii, for the dim face's thinner cut
-  // of the same band.
-  void drawRingBand(float fraction, uint16_t colour, int16_t inner,
-                    int16_t outer, uint16_t track);
   // The open-ended timer's mark: a fixed-length arc whose START moves, rather
   // than a fixed start whose length grows. phase is 0..1 of one revolution.
   void drawOrbitPip(float phase, uint16_t colour);
@@ -957,11 +959,11 @@ class AppController {
   void renderEndConfirmation();
   void renderSessionSummary();
   void renderTimer(uint32_t now);
-  void renderDimTimer();
   void updateCompletionLook(uint32_t now);
   void revealCompletion(uint32_t now);
   void updatePeekHint(uint32_t now);
   void drawGrabbers();
+  void drawGrabber(int16_t y, uint16_t colour);
   void renderProvisional(uint32_t now, uint16_t colour);
   void renderFace(uint32_t now);
   // entry: -1 for the entry being browsed; a slide bringing a Marks view in
@@ -989,6 +991,7 @@ class AppController {
   void finishSlide(uint32_t now, bool drawNow);
   void renderSlide(uint32_t now);
   void drawSlideView(SlideView view, uint32_t now, bool arriving = false);
+  void drawSlideViewAs(SlideView view, uint32_t now, bool arriving);
   void drawHeldRim();
   void openGlance();
   void raiseEndQuestion();
@@ -1007,6 +1010,9 @@ class AppController {
   // the frame drawn in front of the screen while it does.
   bool cameoAllowed() const;
   void updateFaceTilt(uint32_t now);
+  // The movement pause's leading edge, and what counts as the cube turned.
+  void rearmLift();
+  bool offRestingFace() const;
   void startCameo(Cameo cameo, uint32_t now);
   void endCameo(uint32_t now);
   void noteTransitionCameo(DeviceState from, bool litBefore);

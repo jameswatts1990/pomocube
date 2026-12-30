@@ -5216,31 +5216,14 @@ constexpr ScreenPhase screenPhase(ScreenContext context, uint32_t sinceMs,
              : ScreenPhase::Full;
 }
 
-// The dimmed timer face (DESIGN.md 10a) counts whole minutes, as the Watch's
-// always-on face drops its seconds: at the timer level nobody reads a second
-// hand across a desk, and a figure that changes once a minute costs one frame a
-// minute rather than sixty. A countdown rounds up, so the last minute reads 1
-// rather than 0 while there is still time on it and 25 is shown for the whole
-// first minute of a 25-minute timer; time put in rounds down, so a minute is
-// shown once it has been worked. Capped at three digits, which is all the
-// face's row was measured for (check_layout.py) and more than the idle guard
-// lets an open timer reach.
-constexpr uint32_t DIM_FACE_MINUTES_MAX = 999;
-constexpr uint32_t dimFaceMinutesUncapped(uint32_t seconds, bool countdown) {
-  return countdown ? seconds / 60UL + (seconds % 60UL != 0 ? 1UL : 0UL)
-                   : seconds / 60UL;
-}
-constexpr uint32_t dimFaceMinutes(uint32_t seconds, bool countdown) {
-  return dimFaceMinutesUncapped(seconds, countdown) > DIM_FACE_MINUTES_MAX
-             ? DIM_FACE_MINUTES_MAX
-             : dimFaceMinutesUncapped(seconds, countdown);
-}
-
-// Whether a running timer wears the dim face. Only while it is dimmed, only on
-// the timer's own view - the face and the marks keep theirs - and never while
-// it is still settling, whose countdown is the reason to look at it.
-constexpr bool dimTimerFaceWanted(ScreenContext context, ScreenPhase phase,
-                                  bool provisional, bool mainView) {
+// Whether a touch on a running timer only wakes it (DESIGN.md 10a): while its
+// backlight is at the timer level, where "Tap to pause" is hard to read, so a
+// finger there is someone asking to see the timer. Only on the timer's own
+// view - the face and the marks answer as they are - and never while it is
+// still settling, whose countdown is the reason to look at it. The face itself
+// never changes with the dim: it stays the full timer.
+constexpr bool timerTouchWakesFirst(ScreenContext context, ScreenPhase phase,
+                                    bool provisional, bool mainView) {
   return context == ScreenContext::Timing && phase == ScreenPhase::Dim &&
          !provisional && mainView;
 }
@@ -5279,6 +5262,78 @@ constexpr bool motionWakes(bool sensorAvailable, bool moving,
   return sensorAvailable &&
          ((moving && movingForMs >= MOTION_WAKE_MS) ||
           (!moving && stable && side != 0 && side != darkSide));
+}
+
+// Whether handling a running timer is a lift, which pauses it, or a knock,
+// which does not. The IMU calls the cube moving on any one reading over 80 dps,
+// and the timer used to pause on that reading alone - so a nudge, or the jolt
+// of a firm tap or swipe on the glass, paused the timer, played Pip's
+// picked-up cameo, dropped the face view for the paused card and resumed a
+// moment later on whichever view was remembered. From the face view that read
+// as Pip flinching and a stray "Tap to pause" screen.
+//
+// A lift is one of: motion that lasts (LIFT_SUSTAIN_MS, short gaps between
+// readings bridged), several separate jolts close together (LIFT_JOLTS within
+// LIFT_JOLT_WINDOW_MS), or the cube at rest off the face it was timing - turned
+// or tipped, which only a hand does. A finger on the glass is someone at the
+// cube rather than a hand lifting it, so a touch forgets the jolts counted so
+// far and the jolts just after it are not counted at all; a lift made with a
+// thumb on the glass still lasts, or still turns the cube. No sensor is a lift,
+// as no sensor has always read as moving.
+constexpr uint32_t LIFT_SUSTAIN_MS = 300;
+constexpr uint32_t LIFT_SPELL_GAP_MS = 200;
+constexpr uint32_t LIFT_JOLT_WINDOW_MS = 2000;
+constexpr uint8_t LIFT_JOLTS = 3;
+constexpr uint32_t LIFT_TOUCH_GRACE_MS = 400;
+
+struct LiftGate {
+  bool inSpell = false;      // a run of moving readings is under way
+  uint32_t spellStartedAt = 0;
+  uint32_t lastMovingAt = 0;
+  uint8_t jolts = 0;         // separate spells, counted from firstJoltAt
+  uint32_t firstJoltAt = 0;
+  bool touched = false;      // touchedAt holds a real stamp
+  uint32_t touchedAt = 0;
+  bool lifted = false;
+};
+
+inline LiftGate liftNoteTouch(LiftGate g, uint32_t now) {
+  g.jolts = 0;
+  g.touched = true;
+  g.touchedAt = now;
+  return g;
+}
+
+inline LiftGate liftStep(LiftGate g, bool sensorAvailable, bool moving,
+                         bool offRestingFace, uint32_t now) {
+  if (!sensorAvailable) {
+    g.lifted = true;
+    return g;
+  }
+  if (moving) {
+    if (!g.inSpell || now - g.lastMovingAt > LIFT_SPELL_GAP_MS) {
+      g.inSpell = true;
+      g.spellStartedAt = now;
+      const bool touchedRecently =
+          g.touched && now - g.touchedAt <= LIFT_TOUCH_GRACE_MS;
+      if (!touchedRecently) {
+        if (g.jolts == 0 || now - g.firstJoltAt > LIFT_JOLT_WINDOW_MS) {
+          g.jolts = 0;
+          g.firstJoltAt = now;
+        }
+        if (g.jolts < 255) ++g.jolts;
+      }
+    }
+    g.lastMovingAt = now;
+  } else if (g.inSpell && now - g.lastMovingAt > LIFT_SPELL_GAP_MS) {
+    g.inSpell = false;
+  }
+  const bool sustained =
+      g.inSpell && g.lastMovingAt - g.spellStartedAt >= LIFT_SUSTAIN_MS;
+  const bool jolted =
+      g.jolts >= LIFT_JOLTS && now - g.firstJoltAt <= LIFT_JOLT_WINDOW_MS;
+  g.lifted = sustained || jolted || (!moving && offRestingFace);
+  return g;
 }
 
 // What a cube on an older layout is given for the off delay it never had. Four
@@ -6260,6 +6315,15 @@ constexpr bool trimAllowed(int64_t start, int64_t end, int64_t until) {
   return start > 0 && end > start && until >= start && until < end;
 }
 
+// The same rule for both ends at once, as the history page's Edit sends them:
+// a timer can be shortened from either side and never lengthened past what
+// the cube recorded. from <= until, so a timer can be cut down to nothing, and
+// at least one end has to move, or it is not a change.
+constexpr bool trimRangeAllowed(int64_t start, int64_t end, int64_t from, int64_t until) {
+  return start > 0 && end > start && from >= start && until <= end && from <= until &&
+         (from > start || until < end);
+}
+
 // The record holds a total and its two ends, not where its pauses fell, so
 // the seconds after the new end are taken to have all been tracked: the
 // smaller reading, and the one that can never count a paused minute as work.
@@ -6268,6 +6332,16 @@ constexpr uint32_t trimmedSeconds(int64_t end, uint32_t duration, int64_t until)
   return end - until >= static_cast<int64_t>(duration)
              ? 0
              : static_cast<uint32_t>(duration - static_cast<uint32_t>(end - until));
+}
+
+// And from both ends: the seconds cut from the start are taken as tracked too,
+// for the same reason - the smaller reading, never a paused minute as work.
+constexpr uint32_t rangeTrimmedSeconds(int64_t start, int64_t end, uint32_t duration,
+                                       int64_t from, int64_t until) {
+  return (from - start) + (end - until) >= static_cast<int64_t>(duration)
+             ? 0
+             : static_cast<uint32_t>(duration -
+                                     static_cast<uint32_t>((from - start) + (end - until)));
 }
 
 // ---- Amending from a page (B11) ---------------------------------------------
@@ -6358,6 +6432,41 @@ inline bool trimUntilFromClock(int64_t start, int64_t end, int64_t localStart,
   if (!trimAllowed(start, end, candidate)) return false;
   until = candidate;
   return true;
+}
+
+// Edit's two clock times turned into a new start and end. Each field that
+// still reads the minute the cube recorded means "leave this end alone" - the
+// form shows a time to the minute, and a start of 15:57:23 sent back as 15:57
+// is not a request to move it 23 seconds earlier, which would be refused as
+// lengthening the timer. A time that does move is placed as Trim end places
+// one: the first moment at that time of day on or after the timer started, on
+// the wall clock it was written under. hour > 23 is a field that was not sent.
+enum class TrimClock : uint8_t { Changed, Unchanged, OutOfRange };
+
+inline TrimClock trimRangeFromClock(int64_t start, int64_t end, int64_t localStart,
+                                    uint8_t fromHour, uint8_t fromMinute,
+                                    uint8_t untilHour, uint8_t untilMinute,
+                                    int64_t& from, int64_t& until) {
+  if (start <= 0 || end <= start || fromMinute > 59 || untilMinute > 59) {
+    return TrimClock::OutOfRange;
+  }
+  const int64_t offset = localStart - start;
+  const int64_t day = localStart - (((localStart % 86400) + 86400) % 86400);
+  auto minuteOf = [](int64_t local) {
+    return static_cast<int32_t>((((local % 86400) + 86400) % 86400) / 60);
+  };
+  auto place = [&](uint8_t hour, uint8_t minute, int64_t recorded) {
+    if (hour > 23) return recorded;
+    if (minuteOf(recorded + offset) == hour * 60 + minute) return recorded;
+    int64_t local = day + static_cast<int64_t>(hour) * 3600 + static_cast<int64_t>(minute) * 60;
+    if (local < localStart) local += 86400;
+    return local - offset;
+  };
+  from = place(fromHour, fromMinute, start);
+  until = place(untilHour, untilMinute, end);
+  if (from == start && until == end) return TrimClock::Unchanged;
+  return trimRangeAllowed(start, end, from, until) ? TrimClock::Changed
+                                                   : TrimClock::OutOfRange;
 }
 
 // ---- Notes ------------------------------------------------------------------
@@ -6591,7 +6700,8 @@ struct HistoryAmendment {
   uint16_t segBack = 0;   // Segments before the amendment's own; 0 is its own.
   uint32_t offset = 0;    // The target line's byte offset in its segment.
   uint32_t target = 0;    // The target line's checksum.
-  int64_t until = 0;      // Trim: the new end.
+  int64_t until = 0;      // Trim: the new end (the recorded one if only the start moved).
+  int64_t from = 0;       // Trim: the new start, or 0 to keep the recorded one.
   uint32_t sessionId = 0; // Note: the session it is written on.
   bool hasText = false;   // Note: false clears the session's note.
 };
@@ -6617,6 +6727,15 @@ inline size_t formatHistoryAmendment(const HistoryAmendment& a, const char* note
                       static_cast<long long>(a.until));
     if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
     used += static_cast<size_t>(length);
+    // Written only when the start moved, so a trim of the end alone is the
+    // same line it always was and reads the same on older firmware.
+    if (a.from != 0) {
+      if (a.from < 0 || a.from > static_cast<int64_t>(UINT32_MAX)) return 0;
+      length = snprintf(out + used, size - used, ",\"from\":%lld",
+                        static_cast<long long>(a.from));
+      if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
+      used += static_cast<size_t>(length);
+    }
   } else if (a.kind == HistoryRecordKind::Note) {
     if (a.sessionId == 0) return 0;
     length = snprintf(out + used, size - used, ",\"sessionId\":%lu,\"text\":\"",
@@ -6664,6 +6783,10 @@ inline bool parseHistoryAmendment(const char* line, HistoryAmendment& out) {
         out.until > static_cast<int64_t>(UINT32_MAX)) {
       return false;
     }
+    if (jsonFieldIntFound(line, "from", out.from) &&
+        (out.from <= 0 || out.from > static_cast<int64_t>(UINT32_MAX))) {
+      return false;
+    }
   } else if (kind == HistoryRecordKind::Note) {
     int64_t session = 0;
     if (!jsonFieldIntFound(line, "sessionId", session) || session <= 0 ||
@@ -6705,7 +6828,8 @@ inline bool amendmentTargetMatches(const HistoryAmendment& a, const char* line,
       return kind == HistoryRecordKind::Activity;
     case HistoryRecordKind::Trim:
       return kind == HistoryRecordKind::Activity &&
-             trimAllowed(jsonFieldInt(line, "start"), jsonFieldInt(line, "end"), a.until);
+             trimRangeAllowed(jsonFieldInt(line, "start"), jsonFieldInt(line, "end"),
+                              a.from ? a.from : jsonFieldInt(line, "start"), a.until);
     case HistoryRecordKind::Note:
       return kind == HistoryRecordKind::Session &&
              jsonFieldInt(line, "sessionId") == static_cast<int64_t>(a.sessionId);
@@ -6731,6 +6855,7 @@ struct AmendmentEffect {
   uint32_t offset = 0;
   uint32_t target = 0;
   uint32_t until = 0;
+  uint32_t from = 0;  // 0: the recorded start stands.
   uint16_t segment = 0;
   uint8_t flags = 0;
 };
@@ -6788,7 +6913,7 @@ class HeapRun {
 class AmendmentEffects {
  public:
   // Far past anything an owner would correct by hand - one a day for a decade
-  // - and 64 KB at the most.
+  // - and 80 KB at the most.
   static constexpr uint16_t LIMIT = 4096;
 
   uint16_t count() const { return items_.count(); }
@@ -6807,7 +6932,7 @@ class AmendmentEffects {
 
   // In store order, so the newest amendment of a timer is the one that holds.
   void apply(HistoryRecordKind kind, uint16_t segment, uint32_t offset, uint32_t target,
-             int64_t until) {
+             int64_t until, int64_t from = 0) {
     const uint16_t i = lowerBound(segment, offset, target);
     const bool found = i < items_.count() && same(items_[i], segment, offset, target);
     if (kind == HistoryRecordKind::Restore) {
@@ -6823,7 +6948,10 @@ class AmendmentEffects {
       effect.flags |= AMEND_EXCLUDED;
     } else if (kind == HistoryRecordKind::Trim) {
       effect.flags |= AMEND_TRIMMED;
+      // Each trim states the whole range it keeps, so a later one that moves
+      // only the end puts the start back as recorded.
       effect.until = static_cast<uint32_t>(until);
+      effect.from = static_cast<uint32_t>(from);
     } else {
       return;
     }
@@ -6968,7 +7096,7 @@ inline bool applyAmendmentLine(AmendmentIndex& index, const char* line, uint16_t
     note.targetSegment = targetSegment;
     index.notes.set(note, a.hasText);
   } else {
-    index.effects.apply(a.kind, targetSegment, a.offset, a.target, a.until);
+    index.effects.apply(a.kind, targetSegment, a.offset, a.target, a.until, a.from);
   }
   return true;
 }
@@ -6996,7 +7124,7 @@ struct FoldedRecord {
   HistoryRecordKind kind = HistoryRecordKind::Activity;
   uint16_t segment = 0;
   uint32_t offset = 0;
-  int64_t start = 0;
+  int64_t start = 0;        // Amended: a trimmed start is the start it keeps.
   int64_t end = 0;          // Amended.
   uint32_t duration = 0;    // Amended: tracked seconds for a timer, wall for a session.
   bool trimmed = false;
@@ -7029,10 +7157,14 @@ inline bool foldHistoryLine(const char* text, size_t length, uint16_t segment,
   const AmendmentEffect* effect = index.effects.find(segment, offset, crc);
   if (effect == nullptr) return true;
   if (effect->flags & AMEND_EXCLUDED) return false;
-  if ((effect->flags & AMEND_TRIMMED) && trimAllowed(out.start, out.end, effect->until)) {
-    out.duration = trimmedSeconds(out.end, out.duration, effect->until);
-    out.end = effect->until;
-    out.trimmed = true;
+  if (effect->flags & AMEND_TRIMMED) {
+    const int64_t from = effect->from ? static_cast<int64_t>(effect->from) : out.start;
+    if (trimRangeAllowed(out.start, out.end, from, effect->until)) {
+      out.duration = rangeTrimmedSeconds(out.start, out.end, out.duration, from, effect->until);
+      out.start = from;
+      out.end = effect->until;
+      out.trimmed = true;
+    }
   }
   return true;
 }

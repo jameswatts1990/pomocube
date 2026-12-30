@@ -214,7 +214,17 @@ Implement explicit states rather than scattered Boolean flags:
   after that another side starts as usual, and the cancelled side only once
   the cube has been lifted, so a cube left where it was does not count in
   again (`cancelHoldsStart()` in CoreLogic.h).
-- When an established timer is picked up, pause it at the moment movement begins.
+- When an established timer is picked up, pause it as soon as the movement
+  reads as a lift rather than a knock (`liftStep()` in CoreLogic.h): motion
+  that lasts 0.3 seconds, three separate jolts within two seconds, or the cube
+  at rest off the side it was timing - turned, tipped or face down. A single
+  nudge, or the jolt of a finger tapping or swiping the glass, does not pause
+  the timer, play the picked-up cameo or move the glass off the view it is on;
+  a touch forgets the jolts counted so far and the next 0.4 seconds count
+  none. A lift with a thumb on the glass still lasts, or still turns the cube.
+- A tap pressed within 250 ms of the view changing is not a tap on the new
+  view, so the hurried third tap of a double tap home from Pip cannot pause
+  the timer it lands on.
 - Returning to the same side within the configurable resume window — five
   minutes by default — resumes the same timer. Any screen that reports that
   window names the configured value rather than the default.
@@ -225,6 +235,9 @@ Implement explicit states rather than scattered Boolean flags:
   pause instead. Picking the cube up again before the count ends cancels it, which
   is what protects a cube moved out of the way. The switch closes the previous
   timer as switched, so its work is written to history either way.
+- A timer paused by a tap is resumed only by its **Resume** button. A tap on
+  empty space used to resume it too, and a knock on the desk is enough for the
+  touch controller to report one, so a deliberate pause ended by itself.
 - A timer paused by a tap is never switched by itself: the owner stopped it on
   purpose. Turned to another side, its screen asks — "Start *name*?" — with
   **Start** and **End**, and only a press answers it.
@@ -626,8 +639,10 @@ held at rest.
 - The timer keeps running and keeps accruing tracked time throughout. Reaching
   the glance and leaving it are changes of face, not of the count, and neither
   pauses, ends, nor re-times anything.
-- A tap anywhere returns to the timer. A tap here never starts a session, because
-  one is already running, and the face does not offer to start one.
+- A tap anywhere returns to the timer, and so does an upward swipe from the
+  bottom band - the pull that brought the clock down, undone - which a grabber
+  at the foot of the face marks. A tap here never starts a session, because one
+  is already running, and the face does not offer to start one.
 - The day's two figures are gathered on the way in, as they are for standby, so
   the glance reports the work already recorded today rather than the reading the
   cube last took before the session began.
@@ -809,8 +824,8 @@ cube, then hands the glass to the screen that was owed it.
   The glass has to have been lit before the change too: a completion that
   lights a dimmed timer is news enough without Pip in front of it. A cameo
   that finds the glass dimming or travel starting under it ends there.
-- A cameo is a timed phase drawn in front of the screen, as the dim face is, not
-  a state: it changes nothing underneath.
+- A cameo is a timed phase drawn in front of the screen, not a state: it
+  changes nothing underneath.
 - **Buddy cameos** in Settings turns them off. It is on by default.
 
 ### On standby
@@ -850,8 +865,8 @@ An upward swipe that begins near the bottom of the glass raises the end-session
 question. It is offered from exactly the screens the glance is offered from — a
 running work timer, a running open-ended timer, a running break and a
 tap-paused timer — and from nowhere else. On the paused face it used to fall
-through to a tap, and a tap on empty space there means resume: the gesture that
-asks to end the session resumed the timer instead.
+through to a tap, and a tap on empty space there meant resume: the gesture that
+asked to end the session resumed the timer instead.
 
 - The two bands are mirror images, each a quarter of the picture deep, and both
   gestures share one set of thresholds: the travel, the sideways drift, and the
@@ -876,7 +891,10 @@ asks to end the session resumed the timer instead.
   seconds spent deciding are worked seconds like any others.
 - Only the two pills answer it. A press on empty space does nothing, where a
   press anywhere on the clock glance hands the glass back: the glance has one
-  possible outcome and this face has two, one of which writes history.
+  possible outcome and this face has two, one of which writes history. A
+  downward swipe from the top band is the one other way back - the pull up,
+  undone - and does exactly what **Cancel** does; a grabber at the top of the
+  face marks it.
 - The question stands until it is answered, like every other prompt on the
   device. A completed Pomodoro, a completed break, a hand-over prompt, or picking
   the cube up takes the glass from it exactly as it would from the timer, and a
@@ -1349,13 +1367,12 @@ in `CoreLogic.h`, under host test:
   raises to be seen: a reminder, a completion, the glance, the end-session
   question, the menu. A screen that interrupted the owner may never arrive
   already dimmed.
-- **A dimmed running timer wears its own face** (`DESIGN.md` 10a): the name,
-  whole minutes and a thin ring, with no hints and no view dots, repainted once
-  a minute. It is a phase of the running timer, not a state: the timer is
-  unchanged underneath, and leaving the Timing context in any way - a pause, a
-  finish, the menu - takes it away. A touch on it **only wakes it**, as on dim
-  standby: the whole finger is spent on the wake, so a tap never pauses a timer
-  through a face that did not offer to.
+- **A dimmed running timer keeps its full face** (`DESIGN.md` 10a): only the
+  backlight changes, so the timer can be read continually. The dim is a phase
+  of the running timer, not a state, and leaving the Timing context in any way
+  - a pause, a finish, the menu - ends it. A touch on it **only wakes it**, as
+  on dim standby: the whole finger is spent on the wake, so a tap never pauses
+  a timer the owner could barely read.
 - Hold each screen lit for as long as what it is for deserves, not for one
   shared delay. With the Balanced defaults:
 
@@ -2097,17 +2114,25 @@ byte; it refuses an amendment whose target is not in the file, and says how
 many it refused. Records written before version 5 read exactly as they did.
 
 Amendments are made on the history page and nowhere else. Each timer row there
-carries **Exclude** and, for a timer with a recorded start and end, **Trim
-end** with the new end as a time of day, read on the clock the timer was
-written under and on the first day after its start that has that time. An
-excluded timer stays in the list, struck through, with **Restore**; a trimmed
-one offers **Restore end**. Each session card carries **Add note**. Every form
-posts to its own signed-in route, which checks the place and the checksum the
-page was showing before it appends anything, and answers on the history page
-with what it did and the session's card open. A place that no longer holds
+carries **Remove** (an exclusion) and, for a timer with a recorded start and
+end, **Edit**, which takes a new start and a new end as times of day, read on
+the clock the timer was written under and on the first day after its start
+that has that time. A time left at the minute the cube recorded leaves that end
+as it was. Edit can only shorten a timer: the new start no earlier and the new
+end no later than recorded, the start no later than the end, and at least one
+of them moved. A trim line carries `until`, the end it keeps, and `from`, the
+start it keeps, only when the start moved, so a trim of the end alone is the
+line earlier firmware wrote; firmware from before `from` ignores a trim whose
+end did not move, and reads that timer as recorded. Each trim states the whole
+range it keeps, so the newest replaces the one before. A removed timer stays
+in the list, struck through, with **Undo**; an edited one offers **Restore
+recorded times**. Each session carries **Add note**. Every form posts to its
+own signed-in route, which checks the place and the checksum the page was
+showing before it appends anything, and answers on the history page with what
+it did and the session's day open. A place that no longer holds
 that line is refused, never applied to the line that is there now. The
 dashboard's list of today's sessions shows the amended figures but offers no
-amendments, and leaves an excluded timer out.
+amendments, and leaves a removed timer out.
 
 Protect records from corruption during resets or power loss. Avoid rewriting the
 complete history file for every timer tick, and do not rewrite it on every boot

@@ -722,42 +722,26 @@ failing, and a dim glass is not bright enough for the cut to be harsh. It
 never rises above the level it started from, draws nothing, and takes no
 palette slot.
 
-### 10a. A dimmed timer is a quieter face, not a darker one
+### 10a. A dimmed timer is the same face in less light
 
-The Watch's always-on display taught this one: a screen at rest is drawn again
-for rest, not shown in less light. A running timer falls to the timer level
-after a minute untouched (*Balanced*), and for most of a Pomodoro that is the
-face on the desk. It used to be the bright face with the backlight turned
-down - seconds ticking, *Tap to pause* and *hold for menu* asking for a finger
-in 13 px text that nobody could read at that level, and the view dots under
-them.
+A running timer falls to the timer level after a minute untouched
+(*Balanced*), and for most of a Pomodoro that is the face on the desk. It
+stays the full timer face: the seconds, the ring, the kind, the hints and the
+view dots, exactly as the bright face draws them, so the time can be read at
+any moment without touching the cube. How dim it goes is the owner's choice -
+*A running timer, once untouched*, or *Keep the timer readable* at setup.
 
-So the dimmed timer draws its own face, `renderDimTimer()`:
-
-- **The name stays** in the row the bright face draws it in (58, or 54 in the
-  body face under larger text), in the activity colour.
-- **Whole minutes** take the digits' row at 88 in the hero face, and a muted
-  unit line at 134 says which way they run: *min left* for a countdown, *min
-  so far* for an open timer. A countdown rounds up and time put in rounds down
-  (`dimFaceMinutes()`), so the last minute of a Pomodoro reads 1, never 0
-  with time left on it.
-- **The ring keeps its place and gives up its weight**: the outer 3 px of the
-  band, `T_DIM_RING_INNER` to `T_RING_OUTER`, over the ink track. An open timer
-  draws no ring here. Its pip turns once a minute, so on a face repainted once
-  a minute it would stand still in one place - a mark that says stopped, over
-  a timer that is running.
-- **Nothing that asks for a finger**: no hints, no kind eyebrow, no view dots.
-  *Battery low* is the one line that stays, at 156, since this is the face
-  left up for half an hour at a time.
-- **Repainted once a minute**, when the figure changes. The browser's live
-  snapshot still goes out each second.
+An earlier release swapped in a quieter face here - whole minutes, a thin ring
+and no hints, repainted once a minute. It was taken out: the timer is the one
+screen someone wants to read continually, and a face that hid the seconds
+until it was touched worked against that.
 
 A touch on it only wakes it, as a touch on dim standby only wakes the clock:
 the finger that lands is spent on the wake, its drag and its hold included,
-and the bright face is back before it lifts. It used to pause the timer,
-through a *Tap to pause* the owner could not read. The face view and the marks
-keep their own drawings when the timer dims behind them; the dim face is only
-ever the timer's own view.
+and the backlight is back before it lifts. It used to pause the timer, through
+a *Tap to pause* that is hard to read at the timer level. That rule is the
+timer's own view only; the face view and the marks answer a touch as they are.
+The rim bounce (21c) and cameos wait for a lit glass.
 
 ### 11. Quiet notification
 
@@ -1350,16 +1334,17 @@ where it would name the kind - because a rehearsal that writes nothing must
 never pass for a timer that is being kept, and one muted word is enough to say
 so without redrawing a face the owner is meant to learn as it really is.
 
-A correction to the history is answered the same way. Exclude, Trim end,
-Restore and a saved note each return to the history page with a sentence that
-says what changed - "Timer trimmed to end at 5:00 pm" in the owner's clock
-format - and the card the change was made on arrives open, so the sentence and
-the row it describes are on one screen. A refusal says that nothing was changed
-and why: a time outside the timer, a page that has gone stale. An excluded
-timer is not removed from the page, because a row that vanishes is a mis-tap
-with no way back; it stays struck through, with the word *excluded* in its
-badge for anyone who cannot see the strike (§4a), and Restore where Exclude
-was. Every amend button names its row in its accessible name (§17).
+A correction to the history is answered the same way. Remove, Edit, Undo,
+Restore recorded times and a saved note each return to the history page with
+a sentence that says what changed - "Timer changed to 4:02 pm – 4:30 pm" in
+the owner's clock format - and the day the change was made on arrives with its
+sessions shown, so the sentence and the row it describes are on one screen. A
+refusal says that nothing was changed and why: a time outside the timer, a
+page that has gone stale. A removed timer stays on the page, because a row
+that vanishes is a mis-tap with no way back; it stays struck through, with the
+word *removed* in its badge for anyone who cannot see the strike (§4a), and
+Undo where Remove was. Every amend button names its row in its accessible
+name (§17).
 
 The sentence arrives rather than appears - six pixels of drop over 180 ms -
 because the page it lands on has otherwise reloaded looking the same. After a
@@ -1373,9 +1358,10 @@ glass.
 
 A session ended is answered the same way, on the glass. The end confirmation
 says what will be saved; the summary that follows says what was: the focused
-figure, and the wall time it came out of. It shares the start and end
-questions' rows (eyebrow at 52, the title face below it), so the three faces
-that bracket a session read as one family, and it takes itself away after 15
+figure, and the wall time it came out of. Its eyebrow sits at 52, near the top
+of the start and end questions, which carry no eyebrow - "Focus session" over a
+question that already says "session" cost the end face the clear row under its
+question - so the three faces that bracket a session still read as one family, and it takes itself away after 15
 seconds (§20's rule for a notice the cube raises).
 
 ### 17. Reachable without a mouse and without sight
@@ -1664,16 +1650,36 @@ grey *Ended* pill on every card, and no colour until a card was opened. Now:
   `dayRing()` - the glass's rim, slot for slot, so a closed ring means every
   target met here too. No target counted, no ring, and the line gives the
   day's work alone. The ring is `aria-hidden`; the line is what it says.
-- **A session is a row, and its heading is its span**, *15:57 – 16:43*, with
-  the sides it touched as dots and names beneath. Work leads on the right at
-  `--text-2xl`, *work, of 46 min* under it in muted.
+- **The day's overview comes first.** Under the heading, six figures on the
+  inset ground - Work, Sessions, Pomodoros, Open timers, Breaks, Paused or
+  idle - each an eyebrow term over an `--text-xl` number, then **By activity**:
+  each side's work with its target in muted beside it. A side with no work and
+  no counted target is left out.
+- **One disclosure per day.** *Show 3 sessions* is a full-width bar on the
+  inset ground with a drawn chevron, reading *Hide sessions* when open. It is
+  the only disclosure: a session inside it is read whole, because a second one
+  per session hid the very rows the owner opened the day to correct. The
+  headings step down with the drill-down - `h2` *Recent sessions*, `h3` the
+  day, `h4` each session - so the outline is the path.
+- **A session is an article, and its heading is its span**, *15:57 – 16:43*,
+  under an eyebrow that numbers it through the day, *Session 2*. Work leads on
+  the right at `--text-2xl`, *work, of 46 min* under it in muted. Then the
+  strip, the shape line, and **Timers**: one row per timer, its span, activity,
+  kind and duration, with **Edit** and **Remove** at the row's end on a wide
+  screen and on a line of their own on a phone. Edit is a link to the row's
+  own form, which `:target` opens across the full row beneath - no script, and
+  Edit does not move. A pause of a minute or more between two timers is a
+  quieter italic row of its own.
 - **A session gets a strip, not a ring.** A ring is a target filling (§6) and
   a session has no target; a ring that closed at every session's end would
   say *finished* about all of them. The strip is the session's span: each
   timer where it ran, in its side's colour (§4), breaks in mint, and the time
   between as hatched track - idle seen as an absence, not read as a number.
   Placement is `stripSpan()` and the sixteen-segment cap `addStripSegment()`,
-  both host-tested. A sliver keeps 3 px so a short timer is still there.
+  both host-tested. The pieces are square and the strip rounds the whole, and
+  timers less than a minute apart are drawn meeting, so a run of timers reads
+  as one seamless bar; a gap shows only where the list says there was a pause.
+  A sliver keeps 3 px so a short timer is still there.
 - **Only news is flagged.** *Ended automatically* sits in a neutral chip on
   the cards the idle guard or a recovery closed; an ordinary ending says
   nothing.
@@ -1681,7 +1687,8 @@ grey *Ended* pill on every card, and no colour until a card was opened. Now:
   with a thinner strip: still listed and editable, no longer level with the
   sessions that hold the work.
 
-The dashboard's Today uses the same rows inside one card with no heading.
+The dashboard's Today uses the same sessions inside one card with no day
+heading or overview, its *Show sessions* arriving open.
 
 ### 21c. An edge that pulls is marked
 
@@ -1695,7 +1702,13 @@ and the text hints retire after two uses each. So the edges say it in a mark:
   (`T_GRABBER_*`, `drawGrabbers()`). The bottom one sits at 198, above the view
   dots, because below them the ring leaves 4 px; the top one mirrors it about
   the centre at 38. They stay for good: a mark costs the face no row and needs
-  no reading. Not on the dim face (10a), which offers nothing to pull.
+  no reading.
+- **The way back.** The two faces a pull brings in carry one grabber each, on
+  the edge that sends them back, in the calm ground's muted colour: the end
+  question at the top (38, the timer's own row), the glance at the foot, on the
+  view dots' row (222), since its chip fills the button row down to 201 and it
+  draws no dots. Push the glance up, or pull the question down, and it slides
+  back the way it came, as it arrived.
 - **The bounce.** Until both rim lessons are learned, a running timer's bright
   face bounces once each way a moment after it arrives - 14 px down, showing a
   sliver of the clock that a pull would bring, then 14 px up, showing a sliver

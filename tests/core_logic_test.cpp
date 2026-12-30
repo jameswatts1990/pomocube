@@ -3405,28 +3405,15 @@ int main() {
     assert(screenPhase(C::Raised, off - 1, timerDim, idleDim, off) == P::Full);
     assert(screenPhase(C::Raised, off, timerDim, idleDim, off) == P::Off);
 
-    // The dim face (DESIGN.md 10a): a dimmed, settled timer on its own view,
-    // and nothing else - not a paused one, not the face or the marks, not a
-    // timer still counting itself in.
-    assert(dimTimerFaceWanted(C::Timing, P::Dim, false, true));
-    assert(!dimTimerFaceWanted(C::Timing, P::Full, false, true));
-    assert(!dimTimerFaceWanted(C::Timing, P::Dim, true, true));
-    assert(!dimTimerFaceWanted(C::Timing, P::Dim, false, false));
-    assert(!dimTimerFaceWanted(C::Paused, P::Dim, false, true));
-    assert(!dimTimerFaceWanted(C::Awaiting, P::Dim, false, true));
-    // A countdown rounds up, so the whole first minute of a 25-minute timer
-    // reads 25 and its last 59 seconds read 1, never 0 with time left.
-    assert(dimFaceMinutes(1500, true) == 25);
-    assert(dimFaceMinutes(1499, true) == 25);
-    assert(dimFaceMinutes(1441, true) == 25);
-    assert(dimFaceMinutes(1440, true) == 24);
-    assert(dimFaceMinutes(59, true) == 1);
-    assert(dimFaceMinutes(1, true) == 1);
-    assert(dimFaceMinutes(0, true) == 0);
-    // Time put in rounds down: a minute is shown once it has been worked.
-    assert(dimFaceMinutes(59, false) == 0);
-    assert(dimFaceMinutes(60, false) == 1);
-    assert(dimFaceMinutes(3599, false) == 59);
+    // A dimmed timer's first touch only wakes it (DESIGN.md 10a): a dimmed,
+    // settled timer on its own view, and nothing else - not a paused one, not
+    // the face or the marks, not a timer still counting itself in.
+    assert(timerTouchWakesFirst(C::Timing, P::Dim, false, true));
+    assert(!timerTouchWakesFirst(C::Timing, P::Full, false, true));
+    assert(!timerTouchWakesFirst(C::Timing, P::Dim, true, true));
+    assert(!timerTouchWakesFirst(C::Timing, P::Dim, false, false));
+    assert(!timerTouchWakesFirst(C::Paused, P::Dim, false, true));
+    assert(!timerTouchWakesFirst(C::Awaiting, P::Dim, false, true));
     // Each finish its own light (DESIGN.md 11a): work rings three pulses, a
     // break one long swell, the same three seconds, so the reminder ring and
     // everything after the bell are phased as before.
@@ -3500,9 +3487,6 @@ int main() {
     // A bounce small enough to stay a hint and never reach the commit point.
     static_assert(PEEK_HINT_PX > 0 && PEEK_HINT_PX < SLIDE_SPAN / 4,
                   "the hint peeks; it never threatens to commit");
-    // Three digits is the row's measured width.
-    assert(dimFaceMinutes(1000UL * 60UL, false) == DIM_FACE_MINUTES_MAX);
-    assert(dimFaceMinutes(UINT32_MAX, true) == DIM_FACE_MINUTES_MAX);
 
     // A screen that raised itself to be seen outranks every timeout, and so
     // does one someone is working through.
@@ -3557,6 +3541,74 @@ int main() {
     assert(!motionWakes(true, false, 0, true, 0, 1));
     // No sensor reads as moving for ever, and must not hold the glass lit.
     assert(!motionWakes(false, true, UINT32_MAX, true, 2, 1));
+
+    // A running timer pauses on a lift, not a knock.
+    {
+      // One spike - a nudge - is not a lift, however long the cube then rests.
+      LiftGate g;
+      g = liftStep(g, true, true, false, 1000);
+      assert(!g.lifted);
+      g = liftStep(g, true, false, false, 1050);
+      g = liftStep(g, true, false, false, 5000);
+      assert(!g.lifted);
+      // Motion that lasts is, with the gaps between readings bridged.
+      g = LiftGate{};
+      g = liftStep(g, true, true, false, 0);
+      g = liftStep(g, true, false, false, 100);
+      g = liftStep(g, true, true, false, 180);
+      g = liftStep(g, true, true, false, LIFT_SUSTAIN_MS - 1);
+      assert(!g.lifted);
+      g = liftStep(g, true, true, false, LIFT_SUSTAIN_MS);
+      assert(g.lifted);
+      // A gap longer than the bridge starts a new spell, and its clock over.
+      g = LiftGate{};
+      g = liftStep(g, true, true, false, 0);
+      g = liftStep(g, true, true, false, LIFT_SPELL_GAP_MS + 100);
+      g = liftStep(g, true, true, false, LIFT_SPELL_GAP_MS + 300);
+      assert(!g.lifted);
+      // Several knocks in quick succession are a lift...
+      g = LiftGate{};
+      for (uint8_t i = 0; i < LIFT_JOLTS; ++i) {
+        const uint32_t at = 1000 + i * 500U;
+        assert(!g.lifted);
+        g = liftStep(g, true, true, false, at);
+        g = liftStep(g, true, false, false, at + LIFT_SPELL_GAP_MS + 1);
+      }
+      assert(g.lifted);
+      // ...but not spread out beyond the window.
+      g = LiftGate{};
+      for (uint8_t i = 0; i < LIFT_JOLTS; ++i) {
+        const uint32_t at = 1000 + i * (LIFT_JOLT_WINDOW_MS / 2 + 100);
+        g = liftStep(g, true, true, false, at);
+        g = liftStep(g, true, false, false, at + LIFT_SPELL_GAP_MS + 1);
+      }
+      assert(!g.lifted);
+      // A finger on the glass forgets the jolts and spends the ones after it:
+      // the double tap that goes home from Pip does not pause the timer.
+      g = LiftGate{};
+      g = liftStep(g, true, true, false, 1000);
+      g = liftStep(g, true, false, false, 1300);
+      g = liftNoteTouch(g, 1400);
+      g = liftStep(g, true, true, false, 1410);
+      g = liftStep(g, true, false, false, 1700);
+      g = liftNoteTouch(g, 1650);
+      g = liftStep(g, true, true, false, 1700 + LIFT_SPELL_GAP_MS + 1);
+      g = liftStep(g, true, false, false, 2200);
+      assert(!g.lifted && g.jolts == 0);
+      // A held lift with a thumb on the glass still lasts.
+      g = liftNoteTouch(LiftGate{}, 0);
+      g = liftStep(g, true, true, false, 10);
+      g = liftStep(g, true, true, false, 160);
+      g = liftStep(g, true, true, false, 10 + LIFT_SUSTAIN_MS);
+      assert(g.lifted);
+      // Turned or tipped off the face it was timing, once still, is a lift.
+      g = liftStep(LiftGate{}, true, false, true, 0);
+      assert(g.lifted);
+      g = liftStep(LiftGate{}, true, false, false, 0);
+      assert(!g.lifted);
+      // No sensor reads as lifted, as it always read as moving.
+      assert(liftStep(LiftGate{}, false, false, false, 0).lifted);
+    }
 
     // A cube on an older layout keeps its own proportion, within a day.
     assert(migratedScreenOffSeconds(900UL) == 3600UL);

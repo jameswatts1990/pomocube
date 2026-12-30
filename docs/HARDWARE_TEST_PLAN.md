@@ -316,33 +316,40 @@ differs.
 The same round trip, with real corrections made from the page. This is the
 case the history editing batch has to pass on a board before it is merged.
 
-*Do.* On the same cube, open **History** and, in sessions that sit in
-different segments (an old one and one from today):
+*Do.* On the same cube, open **History**, choose **Show sessions** and, in
+sessions that sit in different segments (an old one and one from today):
 
-1. **Exclude** a work timer. Check the notice at the top says it was
-   excluded, the card came back open, the row is struck through and marked
-   *excluded*, and the card's Work figure dropped by its minutes.
-2. **Trim end** on another timer, to a time ten minutes before its recorded
-   end. Check the notice names the new end in your clock format and the row
-   reads *trimmed*, ten minutes shorter.
-3. Exclude a third timer, then **Restore** it. Check it counts again.
+1. **Remove** a work timer. Check the notice at the top says it was removed,
+   the day came back with its sessions shown, the row is struck through and
+   marked *removed*, and the session's work and the day's Work figure dropped
+   by its minutes.
+2. **Edit** another timer: move its **End** ten minutes before the recorded
+   end and choose **Save**. Check the notice names the kept times in your clock
+   format and the row reads *edited*, ten minutes shorter. Edit it again,
+   moving its **Start** five minutes later: it is fifteen minutes shorter than
+   recorded, and **Restore recorded times** puts both ends back.
+3. Remove a third timer, then **Undo** it. Check it counts again.
 4. **Add note** on a session, with an accent, an apostrophe and a `<b>` in
-   it. Check the note shows on the closed card exactly as typed, with no bold.
-5. Try **Trim end** with a time after the recorded end: the notice says nothing
-   was changed and why. Reload a history tab opened before step 1 and submit an
-   old row from it: the notice says the record is not where the page saw it.
+   it. Check the note shows on the session exactly as typed, with no bold.
+5. **Edit** with an end after the recorded end, and again with a start before
+   the recorded start: each notice says nothing was changed and why. Save with
+   both times untouched: the notice says nothing was changed. Reload a history
+   tab opened before step 1 and submit an old row from it: the notice says the
+   record is not where the page saw it.
+6. On a phone, check **Edit** and **Remove** sit on their own line under each
+   timer, the Edit form opens under its row, and **Cancel** closes it.
 
 Note the dashboard, the History table, the standby total and the work-only
 CSV's `SUM(duration_hours)`. Export the JSON, delete the history, import the
 file and restart the cube.
 
 *Expect.* The import outcome counts every record and every correction, with
-none unmatched. The excluded timer is still struck through with **Restore**,
-the trimmed one still reads *trimmed* at its new length, the restored one
-counts, and the note reads as typed. Every figure noted above is unchanged,
-and the CSV's `amended` and `notes` columns read as they did before the
-round trip. **Restore** on the imported excluded timer brings it back, which
-shows the correction still names its record on the new segments.
+none unmatched. The removed timer is still struck through with **Undo**, the
+edited one still reads *edited* at its new length, the restored one counts,
+and the note reads as typed. Every figure noted above is unchanged, and the
+CSV's `amended` and `notes` columns read as they did before the round trip.
+**Undo** on the imported removed timer brings it back, which shows the
+correction still names its record on the new segments.
 
 *If not.* Keep both exports, the CSV from before and after, and the outcome
 message.
@@ -1232,7 +1239,8 @@ less steady hand try the same.
 
 *Expect.* The near misses on Start session and Close still press them. The
 hint line above Close presses the middle, not Close. On the paused timer,
-empty space resumes and only a press close to End ends.
+empty space does nothing, a press on Resume resumes and only a press close to
+End ends.
 
 *If not.* Note which press went where. The targets are 68 px (9 mm) on each
 axis, the menu's Close about 50 px tall.
@@ -1409,6 +1417,24 @@ firm swipe does not trip the movement test and pause the timer.
 *If not.* Note how many of how many were recognised, which was mistaken for
 which, and whether the timer went to moving or paused.
 
+### 4.5n A knock is not a lift, on the timer or on Pip
+
+*Do.* Start a Pomodoro and swipe to Pip. Nudge the cube once with a finger
+so it rocks but stays on its side; knock the desk beside it; tap Pip firmly
+several times; double tap home to the timer and back again; swipe back and
+forth between Pip and the timer. Then, on Pip, give the cube three quick
+nudges within two seconds; then pick it up and set it back; then tip it
+about 60 degrees and hold it still.
+
+*Expect.* The single nudge, the knock, the taps, the double taps and the
+swipes never pause the timer: no surprised Pip, no paused card, the view
+stays where it was and the countdown keeps going. The three quick nudges, the
+pick-up and the held tip each pause it at once, with the surprised Pip and
+*Set it back to resume*; setting it back resumes it on the view it left.
+
+*If not.* Note which handling paused when it should not have, or which lift
+was missed, and the `[state]` lines the serial monitor printed.
+
 ### 4.5d The slide and the menu deal (measurement M12)
 
 *Do.* With the serial monitor open, on a running Pomodoro: drag slowly across
@@ -1566,25 +1592,21 @@ not dip at all.
 blackout, and at which brightness. The floor is `GROUND_DIP_FLOOR_LIGHTNESS`
 and the length `GROUND_DIP_MS` in `CoreLogic.h`.
 
-### 4.5h The dimmed timer face
+### 4.5h The dimmed timer
 
 *Do.* Start a Pomodoro and leave it untouched until it dims (a minute on
-*Balanced*). Read it from your seat and from across the desk. Watch it across a
-minute boundary. Then tap the middle of the dimmed glass once, and wait for it
-to dim again. Then start an open timer and let that dim too. Repeat once with
-larger text on, and once below 20% battery if you can.
+*Balanced*). Read it from your seat and from across the desk. Then tap the
+middle of the dimmed glass once, and wait for it to dim again. Then start an
+open timer and let that dim too.
 
-*Expect.* Dimmed, the glass shows the activity name, the whole minutes left
-with *min left* under them, and a thin ring at the rim; no *Tap to pause*, no
-*hold for menu*, no dots. The figure changes once a minute and the ring creeps
-on with it. The tap brings the full face back at full brightness and does not
-pause the timer; a second tap then pauses it as usual. The open timer reads
-*min so far* and shows no ring when dimmed. Under larger text the name is in
-the larger face; on a low cell *Battery low* sits under the unit.
+*Expect.* Dimmed, the glass shows the same full timer face as before it dimmed
+- the seconds still counting, the ring, the kind, *Tap to pause*, *hold for
+menu* and the dots - only in less light. The tap brings it back to full
+brightness and does not pause the timer; a second tap then pauses it as usual.
+The open timer behaves the same way.
 
-*If not.* Note what was still drawn, whether the tap paused the timer, and
-whether the minutes read across the desk. The rows are `renderDimTimer()`'s in
-`AppController.cpp`; the ring is `T_DIM_RING_INNER` in `Theme.h`.
+*If not.* Note whether the face changed when it dimmed and whether the tap
+paused the timer. The rule is `timerTouchWakesFirst()` in `CoreLogic.h`.
 
 ### 4.5j The grabbers and the rim bounce
 
@@ -1595,7 +1617,7 @@ for the clock and tap back. Then touch the glass in the middle of a bounce.
 Finally use each pull twice and start a new timer.
 
 *Expect.* A short bar sits in the top and bottom band of the running and
-tap-paused faces, clear of the ring and the view dots. About a second after
+tap-paused faces, clear of the ring and the view dots, dimmed or not. About a second after
 the timer starts, the face dips a little to show a line of the clock, lifts a
 little to show a line of the end question, and does both again, then stands
 still; the count never pauses. Waking from dim within two minutes does not
@@ -1605,6 +1627,26 @@ learned no bounce plays, and the bars stay.
 *If not.* Note whether the bounce read as a fault (a flicker or a jump) rather
 than a hint, and whether the bars looked like buttons. The depth and timing are
 `PEEK_HINT_*` in `CoreLogic.h`; the bars are `T_GRABBER_*` in `Theme.h`.
+
+### 4.5j2 The way back from a pull, and a knock on a paused timer
+
+*Do.* With a timer running, pull down for the clock. Push up from the bar at
+the foot of the clock, slowly, letting go before halfway; then push it all the
+way. Pull up for *End this session?*, then pull down from the bar at its top,
+the same two ways. Then tap a running timer to pause it, knock the desk beside
+the cube a few times, firmly enough to shake it, and tap empty glass away from
+both pills.
+
+*Expect.* The clock carries one bar at the bottom, below the timer's chip,
+and *End this session?* one bar at the top, with clear glass under the
+question before the line saying what will be saved. A short push or pull slides
+back; a full one slides the timer back in, still counting, and the question
+pulled down saves nothing. The paused timer stays paused through the knocks and
+the tap on empty glass; only **Resume** starts it again.
+
+*If not.* Note whether a knock still resumed it (and whether the glass showed
+a press), or whether a pull back did nothing. The rows are
+`T_GRABBER_TOP_Y` and `T_GRABBER_GLANCE_Y` in `Theme.h`.
 
 ### 4.5k Short look, then long look
 
@@ -2228,9 +2270,9 @@ to 40 and Brightest's from 30 to 50, and Settings now describes 30 as the level
 read at a glance across a desk.
 
 A finer version of 4.4 for one question: at each timer brightness, does a
-running timer stay readable or dim to a glow? Since the dimmed timer got its own
-face (4.5h) the figure read here is whole minutes in the same hero digits. The answer decides how Settings
-describes each choice.
+running timer stay readable or dim to a glow? The dimmed timer keeps its full
+face (4.5h), so the figure read here is the same minutes and seconds. The
+answer decides how Settings describes each choice.
 
 *Set up.* The cube on your desk where it normally sits, on the open-ended side,
 with a timer running for a few minutes so the minutes are not all zeros. Three
@@ -2548,6 +2590,7 @@ Part 4. The glass
 4.3c 12-hour and month first:     ...
 4.4 Readable across a desk:       ...
 4.5 Swipes:                       ...  (down ... of ..., up ... of ..., moved timer: yes/no)
+4.5n Knock is not a lift:         ...  (nudge/knock/tap/swipe paused: ...; lift/tip/three nudges missed: ...)
 4.5m The swing:                   ...  (started from the old angle: yes/no, wrong way: yes/no)
 4.6 Dashboard in place:           ...
 4.7 Impressions:                  ...
