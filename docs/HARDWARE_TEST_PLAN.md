@@ -1,8 +1,8 @@
 # Pomocube hardware test plan (firmware 1.3.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.3.0. 1.3.0 adds 1.5a, the session list by day; 4.5h
-to 4.5k, the lessons from the Watch; 4.5l, the lit reminder icons; 4.6f, the
+through after flashing 1.3.0. 1.3.0 adds 1.5a, the session list by day; 4.5h,
+4.5j and 4.5k, the lessons from the Watch; 4.5l, the lit reminder icons; 4.6f, the
 standby polish; and 4.6g, the factory reset. 1.2.0 added 1.1b, the schema 20 migration, the
 day rim and Today; 3.7, rewritten for no timers outside a session; 3.13, the
 diagnostic report; 3.14, the board check; 4.5e to 4.5g, the marks; and 4.6a
@@ -1456,30 +1456,6 @@ the larger face; on a low cell *Battery low* sits under the unit.
 *If not.* Note what was still drawn, whether the tap paused the timer, and
 whether the minutes read across the desk. The rows are `renderDimTimer()`'s in
 `AppController.cpp`; the ring is `T_DIM_RING_INNER` in `Theme.h`.
-
-### 4.5i The menu nudge (unverified on the board)
-
-*Do.* Start a timer and open the menu with a long press. With the cube resting
-on its side and the glass towards you, turn the whole cube on the desk by
-about a finger's width at the corner (10 to 15 degrees) and back, once
-clockwise seen from above, then once anticlockwise. Then turn it and leave it
-turned, wait a second, and turn it again the same way. Leave the menu open for
-a minute without touching the cube. Knock the desk beside it. Finally lift the
-cube with the menu up.
-
-*Expect.* Each out-and-back turn moves the selection exactly one entry,
-clockwise for a clockwise turn; the turn back moves nothing. The
-turned-and-left case steps twice in all. Nothing steps on its own over the
-minute or from the knock. The timer behind the menu never pauses for a turn on
-the desk (close the menu and check the figure carried on), and lifting the
-cube still pauses it.
-
-*If not.* If the direction is backwards, note it: the switch is
-`NUDGE_FORWARD_YAW_SIGN` in `CoreLogic.h`. If a turn needs to be bigger or
-smaller to step, note roughly how far you turned; the threshold is
-`NUDGE_STEP_DEGREES` and the stillness deadband `NUDGE_DEADBAND_DPS`. If a turn
-paused the timer, note it: the exemption is `setYawIsNotMovement()` in
-`BoardHardware`.
 
 ### 4.5j The grabbers and the rim bounce
 

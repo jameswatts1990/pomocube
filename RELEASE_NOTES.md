@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+- **The menu nudge is gone.** Turning the cube on the desk no longer steps the
+  menu: it was not reliable on the board and confused people reaching for the
+  ring. Tap the rim to choose an entry, as before. With it goes the exemption
+  that let a turn on the desk pass as stillness, so any movement with the menu
+  open pauses the timer behind it, as it did before 1.3.0.
+
 ## 1.3.0
 
 Lit reminder icons drawn the way the marks are, five lessons from the Watch, a

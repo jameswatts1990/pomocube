@@ -1230,36 +1230,6 @@ visible - so under larger text *Tap again to sleep*, *Tap again to end* and
 widens to 78 px for its 12 pt label. No entry is added for the gestures: they
 are taught on `/help` and the printed card, not in the ring.
 
-### 14c. The cube is its own crown
-
-The Digital Crown's lesson: turning something physical beats aiming at a small
-target on a small round glass. The menu is twelve 30° segments in a 22 px band,
-and the cube is already the thing the owner turns. So with the menu open and
-the cube resting on a side, a turn of the whole cube on the desk - about
-`NUDGE_STEP_DEGREES` (10°) and back, the glass still facing the owner - steps
-the selection one entry: clockwise seen from above to the next entry clockwise
-round the ring, anticlockwise to the one before. A tap on the rim still
-selects and the middle still acts; the nudge only adds a way to reach an entry
-without aiming at it.
-
-- **One turn, one step.** The step lands on the way out (`stepNudge()` in
-  `CoreLogic.h`); the turn back home steps nothing. A turn left where it ended
-  re-arms after half a second still.
-- **A turn on the desk is not a lift.** The gyro is split against gravity
-  (`splitGyro()`): the part about the vertical is the turn, the rest is tipping.
-  While the menu is up the movement test reads tipping alone, so the side stays
-  stable and the timer behind the menu does not pause for a nudge. Lifting the
-  cube still pauses it, as before.
-- **Still means still.** Below a 6 °/s deadband the cube counts as still and an
-  unstepped turn is forgotten, so the gyro's own bias never adds up to a step
-  while the menu stands open, and a knock on the desk turns too little to count.
-- **A step is a selection**, exactly as a tap on the rim is: it clears the last
-  result, disarms an armed entry, and keeps the menu from closing on its own.
-
-Not verified on the board: the threshold, the deadband, and which way feels
-forward are bench questions (`HARDWARE_TEST_PLAN.md` 4.5i), and
-`NUDGE_FORWARD_YAW_SIGN` is the one switch if forward turns out backwards.
-
 ### 15. Never interrupt a running timer
 
 The device does not sleep while a timer runs, and never starts work

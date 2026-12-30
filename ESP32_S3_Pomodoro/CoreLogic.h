@@ -7913,92 +7913,9 @@ inline uint32_t fnv1a32(const char* data, size_t length) {
 // Every other face is an answer the timer is owed, and picking the cube up is
 // the answer, so they collapse and the pause lands on the timer. The menu is
 // not about the timer at all: an owner reading the address or stepping the
-// brightness with the cube in their hand lost the menu to the first nudge. It
+// brightness with the cube in their hand lost the menu to the first movement. It
 // stays, and the timer pauses behind it - movement still counts nothing.
 constexpr bool motionKeepsMenu(bool menuOpen) { return menuOpen; }
-
-// The cube as its own crown (DESIGN.md 14c). The Watch's lesson is that turning
-// something physical beats aiming at a small target on a small round glass,
-// and the menu ring is twelve 30 degree segments in a 22 px band. The cube is
-// already the thing the owner turns, so while the menu is up, a small turn of
-// the whole cube on the desk - its glass still facing them - steps one entry.
-//
-// The gyro is split against gravity: the part about the vertical is the turn on
-// the desk (yaw), and the rest is the cube tipping (tilt). Only tilt can change
-// which side is down, so while the menu is up the movement pause reads tilt
-// alone, and a turn on the desk is not a lift. The accelerometer at rest reads
-// the reaction to gravity, so its unit vector points up and a positive yaw is
-// anticlockwise seen from above. NOT VERIFIED ON THE BOARD: that the
-// QMI8658's gyro axes share the accelerometer's handedness is the datasheet's
-// claim, and which way a turn feels like "forward" is a bench question
-// (HARDWARE_TEST_PLAN.md 4.5i). NUDGE_FORWARD_YAW_SIGN is the one switch.
-struct GyroSplit {
-  float yawDps = 0;   // signed, about the vertical
-  float tiltDps = 0;  // unsigned, everything else
-};
-inline GyroSplit splitGyro(float gx, float gy, float gz, float ax, float ay,
-                           float az) {
-  GyroSplit out;
-  const float total2 = gx * gx + gy * gy + gz * gz;
-  const float a = sqrtf(ax * ax + ay * ay + az * az);
-  // No readable gravity (the cube in free fall, or a failed read that left
-  // zeros): no vertical to turn about, so all of it is tilt.
-  if (!(a > 0.12f)) {
-    out.tiltDps = sqrtf(total2);
-    return out;
-  }
-  out.yawDps = (gx * ax + gy * ay + gz * az) / a;
-  const float rest = total2 - out.yawDps * out.yawDps;
-  out.tiltDps = rest > 0.0f ? sqrtf(rest) : 0.0f;
-  return out;
-}
-
-// A nudge: a turn of NUDGE_STEP_DEGREES steps once, on the way out. The turn
-// back home steps nothing, so out-and-back is one step, which is the gesture
-// people make. Below the deadband the cube counts as still, and a still cube
-// that has not stepped forgets any angle it gathered - which is also what keeps
-// the gyro's own bias from adding up into a phantom step across a minute of
-// the menu standing open. Once a nudge has stepped it re-arms when the cube is
-// back within NUDGE_HOME_DEGREES of where it started, or has been still for
-// NUDGE_SETTLE_MS wherever it was left.
-constexpr float NUDGE_DEADBAND_DPS = 6.0f;
-constexpr float NUDGE_STEP_DEGREES = 10.0f;
-constexpr float NUDGE_HOME_DEGREES = 4.0f;
-constexpr uint32_t NUDGE_SETTLE_MS = 500;
-// Clockwise seen from above steps forward, clockwise round the ring - so a
-// negative yaw, by the sign rule above.
-constexpr int8_t NUDGE_FORWARD_YAW_SIGN = -1;
-
-struct NudgeTracker {
-  float degrees = 0;
-  bool stepped = false;
-  uint32_t stillMs = 0;
-};
-
-// +1 forward, -1 back, 0 nothing. Fed every IMU sample while the menu is up and
-// the cube is resting; reset (a fresh NudgeTracker) whenever it is not.
-inline int8_t stepNudge(NudgeTracker& t, float yawDps, uint32_t dtMs) {
-  if (fabsf(yawDps) < NUDGE_DEADBAND_DPS) {
-    t.stillMs = t.stillMs + dtMs < t.stillMs ? UINT32_MAX : t.stillMs + dtMs;
-    if (!t.stepped) {
-      t.degrees = 0;
-    } else if (t.stillMs >= NUDGE_SETTLE_MS) {
-      t.stepped = false;
-      t.degrees = 0;
-    }
-    return 0;
-  }
-  t.stillMs = 0;
-  t.degrees += yawDps * static_cast<float>(dtMs) / 1000.0f;
-  if (!t.stepped && fabsf(t.degrees) >= NUDGE_STEP_DEGREES) {
-    t.stepped = true;
-    return (t.degrees > 0.0f) == (NUDGE_FORWARD_YAW_SIGN > 0) ? 1 : -1;
-  }
-  if (t.stepped && fabsf(t.degrees) <= NUDGE_HOME_DEGREES) {
-    t.stepped = false;
-  }
-  return 0;
-}
 
 // A starting timer cancelled by a tap holds the next start back. For
 // PROVISIONAL_CANCEL_HOLD_MS nothing starts at all, so the hand that tapped has

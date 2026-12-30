@@ -3626,34 +3626,6 @@ void AppController::drawGrabbers() {
                    T_GRABBER_H / 2, T_MUTED_ON_INK);
 }
 
-// The cube as its own crown (DESIGN.md 14c; the rule is stepNudge() in
-// CoreLogic.h). Only on the menu, only with the cube resting on a side - a cube
-// in the hand is tilting, and what it is doing is not a nudge - and only one
-// step per turn. A step is a selection exactly as a tap on the rim is: it
-// disarms and clears the last result, and it counts as someone at the cube.
-void AppController::updateMenuNudge() {
-  const bool resting = orientation_.sensorAvailable && !orientation_.moving &&
-                       orientation_.dominantAxis != 0;
-  if (state_ != DeviceState::DeviceMenu || !resting) {
-    nudge_ = NudgeTracker{};
-    nudgeSampleAt_ = orientation_.sampledAt;
-    return;
-  }
-  if (orientation_.sampledAt == nudgeSampleAt_) return;
-  // Bounded, so a loop pass held up by the web server reads as one late
-  // sample rather than a long one whose small rate adds up to a step.
-  uint32_t dt = orientation_.sampledAt - nudgeSampleAt_;
-  if (dt > 120) dt = 120;
-  nudgeSampleAt_ = orientation_.sampledAt;
-  const int8_t step = stepNudge(nudge_, orientation_.yawDps, dt);
-  if (step == 0) return;
-  menuItem_ = static_cast<uint8_t>((menuItem_ + MENU_ITEMS + step) % MENU_ITEMS);
-  menuMessage_ = "";
-  menuArmedItem_ = 0xFF;
-  lastInteractionAt_ = orientation_.sampledAt;
-  redraw_ = true;
-}
-
 void AppController::updateMenuTimeout(uint32_t now) {
   if (state_ != DeviceState::DeviceMenu) return;
   switch (menuTimeoutAction(now - lastInteractionAt_)) {
@@ -7009,11 +6981,7 @@ void AppController::loop(uint32_t now) {
   const uint32_t delta = now - lastLoopAt_;
   lastLoopAt_ = now;
 
-  // Before the IMU is read: while the menu is up, a turn on the desk is a
-  // nudge rather than a lift (DESIGN.md 14c).
-  hardware_->setYawIsNotMovement(state_ == DeviceState::DeviceMenu);
   updateOrientation(now);
-  updateMenuNudge();
   // Back-off's settled retry is the network's decision; the motion reading
   // that feeds it is this side's.
   connectivity_->noteMotion(orientation_.moving, travel_.travelling, now);

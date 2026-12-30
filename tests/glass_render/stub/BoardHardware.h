@@ -36,7 +36,6 @@ class BoardHardware {
   bool enterDeepSleep() { return false; }
   void setCpuMhz(uint32_t) {}
   void setPanelAwake(bool) {}
-  void setYawIsNotMovement(bool) {}
   bool touchReady() const { return touchReady_; }
   BoardVerdict boardCheck_ = BoardVerdict::Supported;
   BoardVerdict boardCheck() const { return boardCheck_; }
