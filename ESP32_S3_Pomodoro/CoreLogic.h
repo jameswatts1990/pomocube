@@ -2972,13 +2972,6 @@ constexpr bool storageNearFull(uint32_t usedBytes, uint32_t totalBytes) {
          storagePercentUsed(usedBytes, totalBytes) >= STORAGE_WARN_PERCENT;
 }
 
-// The device menu's storage readout - the words behind the caution mark on the
-// standby face, which is a symbol and cannot say which of the two states it
-// means. Kept here with the other stat wordings so the host tests cover the
-// boundary the eye would miss: the difference between a store that is merely
-// full and one that has begun forgetting.
-//
-// ASCII only. The generated faces are subset and carry no en or em dash.
 // Frames whole {...} objects out of a byte stream, for importing an export back
 // onto a cube.
 //
@@ -3046,17 +3039,6 @@ struct JsonObjectFramer {
     return FrameStep::Inside;
   }
 };
-
-inline void storageMenuText(uint8_t percent, bool trimmed, char* out,
-                            size_t size) {
-  if (out == nullptr || size == 0) return;
-  if (trimmed) {
-    snprintf(out, size, "%u%% full, oldest deleted",
-             static_cast<unsigned>(percent));
-  } else {
-    snprintf(out, size, "%u%% full", static_cast<unsigned>(percent));
-  }
-}
 
 static_assert(elapsedMs(4U, UINT32_MAX - 5U, 10U),
               "millis rollover arithmetic must remain unsigned");
@@ -6680,20 +6662,74 @@ inline void weekGridSort(WeekGrid& grid) {
   }
 }
 
-// Item 12: once the store has trimmed, the menu says how far back history now
-// goes rather than only that some of it has gone. keptFrom is a short date
-// ("3 Mar"); without one the older wording stands. "100% full, from 28 Sep"
-// measures narrower than "100% full, oldest deleted", the row's previous
-// widest storage form.
-inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
-                            char* out, size_t size) {
+// Free space as the menu's second row writes it: whole kilobytes, or megabytes
+// to one place from a whole megabyte up. Floored, so the row never promises
+// room the partition does not have.
+inline void storageFreeText(uint32_t freeBytes, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
-  if (trimmed && keptFrom && *keptFrom) {
-    snprintf(out, size, "%u%% full, from %s", static_cast<unsigned>(percent),
-             keptFrom);
+  const uint32_t kb = freeBytes / 1024UL;
+  if (kb < 1024UL) {
+    snprintf(out, size, "%lu KB free", static_cast<unsigned long>(kb));
+  } else {
+    const uint32_t tenths = freeBytes / (1024UL * 1024UL / 10UL);
+    snprintf(out, size, "%lu.%lu MB free", static_cast<unsigned long>(tenths / 10UL),
+             static_cast<unsigned long>(tenths % 10UL));
+  }
+}
+
+// The device menu's Storage entry: the value row and the muted row under it,
+// the words behind the caution mark on the standby face, which is a symbol and
+// cannot say which state it means. Kept here with the other stat wordings so
+// the host tests cover the boundaries the eye would miss.
+//
+// The value row is how full. The percentage floors, so a young store - most of
+// them, for months - reads "Under 1% full" rather than 0%. That 0 used to be
+// read as "not measured", and the entry said so on every cube with room to
+// spare.
+//
+// The second row is the state, or failing one the space left: whether the
+// store has stopped saving, how far back history now reaches once it has
+// trimmed (item 12; keptFrom is a short date such as "3 Mar"), or how much
+// room is left. Larger text gives that row up, so `folded` puts the state on
+// the value row instead - the one fact the caution mark stands for may not go
+// with it - and leaves the space left unsaid.
+//
+// ASCII only. The generated faces are subset and carry no en or em dash.
+inline void storageMenuLines(bool valid, uint32_t usedBytes, uint32_t totalBytes,
+                             bool trimmed, bool dropping, const char* keptFrom,
+                             bool folded, char* value, size_t valueSize,
+                             char* hint, size_t hintSize) {
+  if (value == nullptr || valueSize == 0 || hint == nullptr || hintSize == 0) {
     return;
   }
-  storageMenuText(percent, trimmed, out, size);
+  if (!valid || totalBytes == 0) {
+    // Unreadable, not empty: an unmeasured store may not be shown as room to
+    // spare. The Device page in the browser says what was tried.
+    snprintf(value, valueSize, "Cannot be read");
+    snprintf(hint, hintSize, "See Device page");
+    return;
+  }
+  const uint8_t percent = storagePercentUsed(usedBytes, totalBytes);
+  const char* state = !folded   ? ""
+                      : dropping ? ", not saving"
+                      : trimmed  ? ", oldest deleted"
+                                 : "";
+  if (percent == 0) {
+    snprintf(value, valueSize, "Under 1%% full%s", state);
+  } else {
+    snprintf(value, valueSize, "%u%% full%s", static_cast<unsigned>(percent),
+             state);
+  }
+  if (dropping) {
+    snprintf(hint, hintSize, "Not saving sessions");
+  } else if (trimmed && keptFrom && *keptFrom) {
+    snprintf(hint, hintSize, "Kept from %s", keptFrom);
+  } else if (trimmed) {
+    snprintf(hint, hintSize, "Oldest deleted");
+  } else {
+    storageFreeText(usedBytes >= totalBytes ? 0 : totalBytes - usedBytes, hint,
+                    hintSize);
+  }
 }
 
 // ---------------------------------------------------------------------------

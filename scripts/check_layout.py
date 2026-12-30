@@ -110,8 +110,7 @@ SAMPLES = {
     # The widest menu readout, and it moved when the battery row started
     # quoting time remaining instead of volts. At 207 px it beats both the
     # previous holder, "Sleep disabled in settings" (199), and the storage
-    # line's longest form, "100% full, oldest deleted" (200); the trimmed
-    # form that names a date, "100% full, from 30 May", is narrower (189).
+    # line's longest form, "100% full, oldest deleted" (200).
     # This row wraps
     # rather than truncating, so it is the widest sample that bounds it - and
     # the wrap is exactly why the figure has to be right: a line that no longer
@@ -148,6 +147,12 @@ SAMPLES = {
     "todayMet": ["Target met", "Target not met yet", "No daily targets"]
                 + ["%d of %d targets met" % (m, n) for n in range(2, 5)
                    for m in range(0, n + 1)],
+    # The Storage entry's second line (storageMenuLines() in CoreLogic.h),
+    # every wording: the space left at its widest in each unit, the three
+    # states, the trimmed date at its widest, and the unreadable case.
+    "storageLeft": ["1023 KB free", "888 KB free", "99.9 MB free",
+                    "Not saving sessions", "Oldest deleted",
+                    "Kept from 30 May", "Kept from May 30", "See Device page"],
     "status": "100%  Setup AP",
     "elapsed": "00:00",
     # The dim face's whole minutes (dimFaceMinutes() in CoreLogic.h), capped

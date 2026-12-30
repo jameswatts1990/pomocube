@@ -585,8 +585,13 @@ void AppController::refreshStandbyStats() {
   // Read here rather than per frame: usage() walks the block map, and this runs
   // on entry to standby and at the date rollover, not on the render path.
   const HistoryStore::StorageUsage storage = history_->usage();
+  standbyStorageRead_ = true;
+  standbyStorageValid_ = storage.valid;
   standbyStoragePercent_ = storage.valid ? storage.percent : 0;
+  standbyStorageUsed_ = storage.usedBytes;
+  standbyStorageTotal_ = storage.totalBytes;
   standbyStorageTrimmed_ = storage.valid && storage.trimmed;
+  standbyStorageDropping_ = storage.valid && storage.dropping;
   standbyStorageWarning_ =
       storage.valid && (storage.nearFull || storage.trimmed || storage.dropping);
 
@@ -3107,17 +3112,18 @@ String AppController::menuDetail(uint8_t item) const {
       // press - there is nothing here the cube can do about it, since the copy
       // that survives a full store has to be taken in a browser - so this is a
       // readout in the sense of DESIGN.md 14, and the sentence has to carry the
-      // whole state on its own.
-      if (standbyStoragePercent_ == 0 && !standbyStorageTrimmed_) {
-        // Zero is what an unreadable partition reports, and a store this page
-        // could not measure may not be shown as an empty one.
-        return String("Not measured yet");
-      }
+      // whole state on its own. It is measured each time the menu opens
+      // (refreshStandbyStats()), so this is the store as it stands now.
       {
-        char text[STAT_TEXT_SIZE] = {};
-        storageMenuText(standbyStoragePercent_, standbyStorageTrimmed_,
-                        standbyKeptFrom_, text, sizeof(text));
-        return String(text);
+        if (!standbyStorageRead_) return String("Not measured yet");
+        char value[STAT_TEXT_SIZE] = {};
+        char hint[STAT_TEXT_SIZE] = {};
+        storageMenuLines(standbyStorageValid_, standbyStorageUsed_,
+                         standbyStorageTotal_, standbyStorageTrimmed_,
+                         standbyStorageDropping_, standbyKeptFrom_,
+                         largerText(), value, sizeof(value), hint,
+                         sizeof(hint));
+        return String(value);
       }
     case MENU_SLEEP:
       return config_->data().deepSleepEnabled ? "Ready" : "Disabled in settings";
@@ -6733,6 +6739,23 @@ void AppController::renderMenu() {
                     sizeof(todayValue), todayHint, sizeof(todayHint));
       const String todayMet = todayHint;
       centredSecondary(todayMet, 138, Text::Meta, theme().muted,
+                       T_SAFE_R_MENU);
+    }
+    // Storage's second line, the state or the space left (storageMenuLines()),
+    // under the same rules as Today's: muted, and given up under larger text,
+    // where menuDetail() has folded the state into the value row instead.
+    if (menuItem_ == MENU_STORAGE && !menuMessage_.length() &&
+        standbyStorageRead_ && !largerText() &&
+        advanceWidth(detail, Text::Meta) <= T_MENU_VALUE_BUDGET) {
+      char storageValue[STAT_TEXT_SIZE] = {};
+      char storageHint[STAT_TEXT_SIZE] = {};
+      storageMenuLines(standbyStorageValid_, standbyStorageUsed_,
+                       standbyStorageTotal_, standbyStorageTrimmed_,
+                       standbyStorageDropping_, standbyKeptFrom_, false,
+                       storageValue, sizeof(storageValue), storageHint,
+                       sizeof(storageHint));
+      const String storageLeft = storageHint;
+      centredSecondary(storageLeft, 138, Text::Meta, theme().muted,
                        T_SAFE_R_MENU);
     }
     if (wifiOnlineNow && !armedLarger) {

@@ -805,7 +805,7 @@ is still enough to capture:
   | **WiFi status** | the address; offline, why, with the MAC; *Radio off* in offline mode | two presses turn offline mode on; one turns it back off |
   | **WiFi password** | the setup network's password | - |
   | **Battery status** | time left and charge, such as *About 3 hours / 64%* | - |
-  | **Storage** | how full the history store is, such as *84% full* | - |
+  | **Storage** | how full the history store is and the space left, such as *Under 1% full* over *888 KB free*; measured each time the menu opens | - |
   | **Device PIN** | the six-digit PIN | - |
   | **About** | the firmware version | - |
   | **Today** | the day against your targets, such as *3h 10m of 5h 30m* | - |
@@ -1522,9 +1522,13 @@ dashboard and history page warn that the oldest sessions will start going and
 that an export is the only copy that survives it. Once deletion has begun they
 say so in the present tense and keep saying it. On the cube, a small caution
 triangle appears below the start line on the standby face; **Storage** in the
-device menu reads `84% full` before anything has gone, and once the oldest
-sessions have been deleted it says how far back history now reaches, for
-example `84% full, from 3 Mar`. Every storage warning in the browser carries an
+device menu reads how full the store is with the space left under it - `84%
+full` over `143 KB free` - and once the oldest sessions have been deleted the
+second line says how far back history now reaches, for example `Kept from 3
+Mar`. If the cube has stopped saving new sessions, it reads `Not saving
+sessions`. With **Larger text** on there is no second line, so the menu writes
+the state beside the figure instead (`84% full, oldest deleted`). A store under
+one percent full reads `Under 1% full`. Every storage warning in the browser carries an
 **Export now** button and the date of your last export. The browser's Device
 page reports the same figure at all times under **History storage**.
 
