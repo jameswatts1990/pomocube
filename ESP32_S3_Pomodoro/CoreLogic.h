@@ -2754,6 +2754,48 @@ inline void todayMenuText(const DayRing& ring, uint32_t allSeconds,
   }
 }
 
+// A press on Today steps through the work sides, one at a time, and back to
+// the day: page 0 is the day as todayMenuText() reads it, and pages 1 to 4 are
+// the sides of those numbers. Only the enabled sides are visited - a disabled
+// side has no work to report - and a counted side reads against its own
+// target, so the owner can see which of "2 of 3 targets met" is the one still
+// open. A side with no target says so rather than being skipped: its time is
+// still the day's work.
+//
+// The next page after `page`, wrapping to the day after the last enabled side.
+// With none enabled there is nothing to step to, and the day stays.
+constexpr uint8_t TODAY_DAY_PAGE = 0;
+inline uint8_t nextTodayPage(uint8_t page, uint8_t enabledMask) {
+  for (uint8_t side = page + 1; side <= 4; ++side) {
+    if ((enabledMask >> (side - 1)) & 1U) return side;
+  }
+  return TODAY_DAY_PAGE;
+}
+
+// One side's page: its work today, against its target when it is counted, and
+// whether that target is met.
+inline void todaySideText(uint32_t seconds, uint16_t targetMinutes,
+                          bool counted, char* value, size_t valueSize,
+                          char* hint, size_t hintSize) {
+  if (value == nullptr || valueSize == 0 || hint == nullptr || hintSize == 0) {
+    return;
+  }
+  char work[12] = {};
+  minutesSpanText(seconds / 60UL, work, sizeof(work));
+  if (!counted || targetMinutes == 0) {
+    snprintf(value, valueSize, "%s today", work);
+    snprintf(hint, hintSize, "No daily target");
+    return;
+  }
+  char target[12] = {};
+  minutesSpanText(targetMinutes, target, sizeof(target));
+  snprintf(value, valueSize, "%s of %s", work, target);
+  snprintf(hint, hintSize, "%s",
+           seconds >= static_cast<uint32_t>(targetMinutes) * 60UL
+               ? "Target met"
+               : "Target not met yet");
+}
+
 // The history page's day heading says the same thing as the Today entry, in a
 // sentence's lower case because it follows the day's figure after a dot. A
 // past day is over, so its unmet target is "not met" rather than "not met
@@ -9153,11 +9195,17 @@ inline long penalty(const uint8_t dark[QR_SIZE_MAX][QR_ROW_BYTES], int size) {
 
 // The smallest version that holds `text`, with the mask the penalties choose -
 // or `forcedMask` (0 to 7), which the host test uses to compare all eight.
-inline QrCode qrEncode(const char* text, int forcedMask = -1) {
+//
+// `minVersion` lifts a short text to a larger version, which costs nothing but
+// padding. The glass draws one size of code, version 3, so the web app's
+// address - a version 2 text at its longest - is padded up to it rather than
+// given a second geometry to keep inside the circle.
+inline QrCode qrEncode(const char* text, int forcedMask = -1,
+                       uint8_t minVersion = 1) {
   using namespace qr_detail;
   QrCode code;
   const size_t length = strlen(text);
-  uint8_t version = 1;
+  uint8_t version = minVersion < 1 ? 1 : minVersion;
   while (version <= QR_VERSION_MAX && length > qrCapacityBytes(version)) ++version;
   if (version > QR_VERSION_MAX) return code;
   const int size = 17 + 4 * version;
@@ -9272,4 +9320,17 @@ inline QrCode qrEncode(const char* text, int forcedMask = -1) {
   code.size = static_cast<uint8_t>(size);
   code.mask = mask;
   return code;
+}
+
+// Device PIN's code: the web app's address, for the owner who would otherwise
+// type the address off WiFi status into a phone. The bare address over http,
+// exactly what the owner would type, and never the PIN: an address in a
+// phone's history is harmless, a PIN in it is not. The longest IPv4 form must
+// go into the one version the glass draws.
+constexpr size_t WEB_APP_URL_SIZE = sizeof("http://255.255.255.255/");
+static_assert(WEB_APP_URL_SIZE - 1 <= qrCapacityBytes(3),
+              "the web app's address must fit the code the glass draws");
+inline void webAppUrl(const char* ip, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  snprintf(out, size, "http://%s/", ip == nullptr ? "" : ip);
 }

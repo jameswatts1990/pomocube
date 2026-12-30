@@ -140,12 +140,18 @@ SAMPLES = {
     "sideTextShort": [],
     # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
     "sleepHoldDigits": "3",
-    # The menu's action hint, at its widest wording.
-    "menuHint": "Tap twice to sleep",
-    # The Today entry's second line (todayMenuText() in CoreLogic.h), every
-    # wording it has; "Target not met yet" and "4 of 4 targets met" are the
-    # widest.
-    "todayMet": ["Target met", "Target not met yet", "No daily targets"]
+    # The menu's action hint, every wording: "Tap twice to sleep" was the
+    # widest until Device PIN and Today took a press.
+    "menuHint": ["Tap twice to end", "Tap again to end", "Tap twice to sleep",
+                 "Tap again to sleep", "Tap to try now", "Tap for help code",
+                 "Tap twice: offline", "Tap again: offline", "Tap to change",
+                 "Tap for app code", "Tap for each side", "Tap for next side",
+                 "Tap for the day"],
+    # The Today entry's second line (todayMenuText() and todaySideText() in
+    # CoreLogic.h), every wording it has; "Target not met yet" and "4 of 4
+    # targets met" are the widest.
+    "todayMet": ["Target met", "Target not met yet", "No daily targets",
+                 "No daily target"]
                 + ["%d of %d targets met" % (m, n) for n in range(2, 5)
                    for m in range(0, n + 1)],
     "status": "100%  Setup AP",

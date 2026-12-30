@@ -316,7 +316,7 @@ that end something or take the cube off the network ask for a second tap.
 | Entry | Shows | Tap the middle to |
 | --- | --- | --- |
 | End session | whether a session is running | end it (tap twice) |
-| Today | today's focus against your targets | — |
+| Today | today's focus against your targets | step through the sides, each against its own target |
 | Screen | the brightness preset | step through the three presets |
 | Appearance | light or dark | switch |
 | Life support | how many reminders are set | turn all reminders off, or back on |
@@ -325,7 +325,7 @@ that end something or take the cube off the network ask for a second tap.
 | Storage | how full the history is | — |
 | Sleep now | whether deep sleep is on | sleep (tap twice) |
 | WiFi password | the setup network's password | — |
-| Device PIN | the PIN for the web app | — |
+| Device PIN | the PIN for the web app | show a code your phone can scan to open the web app |
 | About | the firmware version | — |
 
 <br clear="right">

@@ -765,7 +765,15 @@ is still enough to capture:
   without a touch, back to whatever it opened over, so a cube left with its
   menu up on a shared desk does not keep it there. **Today** reads the day
   against your targets - *3h 10m of 5h 30m* and *2 of 3 targets met* - from
-  the counted sides only. **About** shows the firmware version. Tap it once
+  the counted sides only. Tap the middle to step through your sides one at a
+  time: each shows its name, its time today against its own target (*1h 20m
+  of 2h*, *Target not met yet*), or its time alone with *No daily target*.
+  The tap after the last side brings back the day, and selecting Today again
+  always opens on the day. **Device PIN** shows the PIN; tap the middle for a
+  code your phone can scan to open the web app, with the PIN under it, so you
+  need not type the address. Your phone must be on the same network as the
+  cube. Offline, the tap reads *Not on a network*. Tap anywhere to put the
+  code away. **About** shows the firmware version. Tap it once
   for a code your phone can scan, which opens the help on the installer site -
   useful when the cube's own web app cannot be reached; tap anywhere to put it
   away. Tap it twice, quickly, to restart the cube: a running session is closed
@@ -780,7 +788,8 @@ is still enough to capture:
   each, running clockwise from the top; tap one and it fills, and its name and
   current value appear in the middle. Press the middle to act on it. Only the
   entries that do something need a press - the rest are readouts, and selecting
-  one is all it takes to read it. Each entry's touch area reaches further in
+  one is all it takes to read it. Each one that takes a press says what it does
+  in a muted line under its value. Each entry's touch area reaches further in
   than its segment is drawn, in line with it, so a tap that falls short of the
   ring still selects the entry you were aiming at rather than pressing whichever
   one was already chosen. Regenerating the PIN and syncing the
@@ -806,9 +815,9 @@ is still enough to capture:
   | **WiFi password** | the setup network's password | - |
   | **Battery status** | time left and charge, such as *About 3 hours / 64%* | - |
   | **Storage** | how full the history store is, such as *84% full* | - |
-  | **Device PIN** | the six-digit PIN | - |
+  | **Device PIN** | the six-digit PIN | shows a code for the web app's address, with the PIN under it |
   | **About** | the firmware version | - |
-  | **Today** | the day against your targets, such as *3h 10m of 5h 30m* | - |
+  | **Today** | the day against your targets, such as *3h 10m of 5h 30m* | steps through the sides, each against its own target, then back to the day |
 
 - **Sleep now** and **End session** each take two presses, and say so - *Tap
   twice to sleep*, *Tap twice to end*. The first press arms
