@@ -307,6 +307,82 @@ int main() {
     assert(panelToCanvasX(v, v, 2) == canvasToPanelX(v, v, 2));
   }
 
+  // The swing. Two buffers hold each pixel's own column and row, so sampling
+  // them says exactly which source pixel every sent pixel came from.
+  {
+    static uint8_t srcX[240 * 240];
+    static uint8_t srcY[240 * 240];
+    for (int y = 0; y < 240; ++y) {
+      for (int x = 0; x < 240; ++x) {
+        srcX[y * 240 + x] = static_cast<uint8_t>(x);
+        srcY[y * 240 + x] = static_cast<uint8_t>(y);
+      }
+    }
+    uint8_t rowX[240];
+    uint8_t rowY[240];
+    // The first frame of every swing, for every pair of turns: each pixel sent
+    // under the new turn lands on the glass exactly where the old turn had put
+    // it, so the swing starts from the picture the eye last saw. A sign error
+    // here would start the picture half a turn out on two of the four walls -
+    // the rotation inverse bug again - so every pair is walked, not one.
+    for (uint8_t from = 0; from < 4; ++from) {
+      for (uint8_t to = 0; to < 4; ++to) {
+        const SwingTurn turn = swingTurnFor(swingStartAngle(from, to));
+        for (int16_t y = 0; y < 240; ++y) {
+          const SwingSpan span = swingRowSpan(y);
+          swingSampleRow(turn, y, span.x, span.w, srcX, rowX);
+          swingSampleRow(turn, y, span.x, span.w, srcY, rowY);
+          for (int16_t i = 0; i < span.w; ++i) {
+            const uint16_t x = static_cast<uint16_t>(span.x + i);
+            assert(canvasToPanelX(x, y, to) == canvasToPanelX(rowX[i], rowY[i], from));
+            assert(canvasToPanelY(x, y, to) == canvasToPanelY(rowX[i], rowY[i], from));
+          }
+        }
+      }
+    }
+    // Part of the way round, nothing new reaches the glass: every sent pixel
+    // comes from the same distance out, to within the rounding, so a picture
+    // that fits the circle at rest fits it at every angle of the swing.
+    for (int16_t angle = -1800; angle <= 1800; angle += 75) {
+      const SwingTurn turn = swingTurnFor(angle);
+      for (int16_t y = 0; y < 240; y += 3) {
+        const SwingSpan span = swingRowSpan(y);
+        swingSampleRow(turn, y, span.x, span.w, srcX, rowX);
+        swingSampleRow(turn, y, span.x, span.w, srcY, rowY);
+        for (int16_t i = 0; i < span.w; ++i) {
+          const double dx = span.x + i - 119.5, dy = y - 119.5;
+          const double sx = rowX[i] - 119.5, sy = rowY[i] - 119.5;
+          const double before = sqrt(dx * dx + dy * dy);
+          const double after = sqrt(sx * sx + sy * sy);
+          assert(fabs(before - after) <= 1.5 || (before > 119.0 && after > 118.0));
+        }
+      }
+    }
+    // The span covers the glass and no more than a pixel past it.
+    for (int16_t y = 0; y < 240; ++y) {
+      const SwingSpan span = swingRowSpan(y);
+      assert(span.x >= 0 && span.x + span.w <= 240 && span.w > 0);
+      for (int16_t x = 0; x < 240; ++x) {
+        const double dx = x - 119.5, dy = y - 119.5;
+        if (dx * dx + dy * dy <= 120.0 * 120.0) {
+          assert(x >= span.x && x < span.x + span.w);
+        }
+      }
+      if (span.x > 0) {
+        const double dx = span.x - 1 - 119.5, dy = y - 119.5;
+        assert(dx * dx + dy * dy > 120.0 * 120.0);
+      }
+    }
+    // The ease lands on the upright picture and never swings past it.
+    int16_t last = -900;
+    for (uint32_t t = 0; t <= swingDurationMs(-900); t += 7) {
+      const int16_t a = swingAngleAt(-900, t, swingDurationMs(-900));
+      assert(a >= last && a <= 0);
+      last = a;
+    }
+    assert(swingAngleAt(-900, swingDurationMs(-900), swingDurationMs(-900)) == 0);
+  }
+
   // Which way up the picture sits is measured, not looked up: the same axis
   // must give the same turn whether or not a side has been calibrated onto that
   // face. Following the matched side instead is why a cube resting on an

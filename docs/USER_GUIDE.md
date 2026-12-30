@@ -566,6 +566,9 @@ is still enough to capture:
   read upright. Resting on the base or
   the glass leaves the panel horizontal, where gravity gives no "up" to follow,
   so it keeps the turn it already had.
+- When the cube rolls onto another wall, the picture swings round with it and
+  settles upright in about a quarter of a second, rather than jumping. Taps
+  answer the new way up straight away.
 - Timers start only inside a session: press **Start session** on the standby
   clock first. Setting the cube on a side with no session open starts nothing.
 - Keep the cube stable for the provisional threshold. Moving earlier discards

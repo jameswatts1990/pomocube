@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino_GFX_Library.h>
+#include "CoreLogic.h"
 
 // The back buffer, able to draw a whole screen somewhere other than where its
 // renderer thinks it is.
@@ -22,6 +23,12 @@
 //
 // With no shift and no clip every call goes straight to the canvas, so the cost
 // outside a slide is one comparison per primitive.
+//
+// It can also send itself to the glass turned by any angle, for the swing that
+// follows the cube onto a new wall ("The swing" in CoreLogic.h). That is done on
+// the way out rather than on the way in: the renderers draw upright as always,
+// and flushTurned() samples the finished buffer a row at a time, so the only
+// memory it needs is one row of indices on the stack.
 class SlideCanvas : public Arduino_Canvas_Indexed {
  public:
   SlideCanvas(int16_t w, int16_t h, Arduino_G* output)
@@ -46,6 +53,24 @@ class SlideCanvas : public Arduino_Canvas_Indexed {
       }
     }
     updateActive();
+  }
+
+  // Sends the whole buffer to the glass turned clockwise by `turn`, in place of
+  // flush(). Row by row and only across the circle, each row sampled into 240 B
+  // and handed to the panel with the canvas's own palette, exactly as flush()
+  // hands it the whole buffer - so the colours on the glass are the same
+  // indices looked up in the same table.
+  void flushTurned(const SwingTurn& turn) {
+    if (!_output || !_framebuffer || width() != kRows || height() != kRows) {
+      flush();
+      return;
+    }
+    uint8_t row[kRows];
+    for (int16_t y = 0; y < kRows; ++y) {
+      const SwingSpan span = swingRowSpan(y);
+      swingSampleRow(turn, y, span.x, span.w, _framebuffer, row);
+      _output->drawIndexedBitmap(span.x, y, row, _color_index, span.w, 1);
+    }
   }
 
   void resetSlide() {

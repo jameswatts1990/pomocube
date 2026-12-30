@@ -1372,6 +1372,27 @@ segments appear clockwise from the top in under a fifth of a second.
 *If not.* Note which slide stuttered, tore or left marks behind, the frame time
 it printed, and whether a short drag ever went through or a long one ever
 fell back.
+### 4.5m The swing onto a new wall (measurement M13)
+
+*Do.* With the serial monitor open, start a timer on side 1 and roll the cube
+onto side 2, then on round 3, 4 and back to 1, pausing on each until the
+switch count appears. Roll it back the other way. Then roll from 1 straight
+over to 3 in one quick movement. Last, let the screen go off, turn the cube
+and wake it.
+
+*Expect.* On each wall the picture starts at the angle the cube left it at -
+no jump first - and swings upright in about a quarter of a second, turning the
+opposite way to the roll; the quick roll over two walls swings half a turn,
+smoothly. Type is a little rough while it moves and sharp once it lands. No
+streaks or stale pixels are left at the rim. Each swing prints `[swing] N
+frames, U us each`: record U - under about 20 000 us is the frame rate the
+swing was written for. Woken after a turn in the dark, the screen is simply
+upright, with no swing. Touches straight after a swing land where the finger is.
+
+*If not.* Note the walls, which way the picture turned, the frame time, and
+whether it ever started from the wrong angle - half a turn out on two walls
+would be a sign error, and is worth a photo.
+
 ### 4.5e The four views and the marks
 
 *Do.* On a running Pomodoro, drag left across the middle three times, then once
@@ -2301,6 +2322,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M10 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 | M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 | M12 | Microseconds per slide frame, for the middle, top and bottom slides and the standby face | `[slide] N frames, U us each` (4.5d) | Whether the slide's gain and settle time suit the board's frame rate |
+| M13 | Microseconds per swing frame, for a quarter and a half turn | `[swing] N frames, U us each` (4.5m) | Whether `SWING_QUARTER_MS` suits the board's frame rate |
 
 ---
 
@@ -2365,6 +2387,7 @@ Part 4. The glass
 4.3c 12-hour and month first:     ...
 4.4 Readable across a desk:       ...
 4.5 Swipes:                       ...  (down ... of ..., up ... of ..., moved timer: yes/no)
+4.5m The swing:                   ...  (started from the old angle: yes/no, wrong way: yes/no)
 4.6 Dashboard in place:           ...
 4.7 Impressions:                  ...
 

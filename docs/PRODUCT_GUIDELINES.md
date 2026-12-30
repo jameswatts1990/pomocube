@@ -42,6 +42,12 @@ Do not use PlatformIO. The project must remain a conventional Arduino IDE sketch
   the screen still reads upright on a face that has never been calibrated and
   on a cube held in the hand. Only the four walls define an up; resting on the
   base or the glass leaves the panel horizontal, where it keeps the turn it had.
+- A turn swings rather than cuts. Rolled onto another wall, the picture starts
+  at the angle the cube left it at and eases upright over 280 ms (a half turn
+  over 420 ms), so it is seen turning with the cube. The swing only carries the
+  picture: touch answers the new turn from its first frame, and a turn made
+  with the glass dark, or on a unit without the back buffer, takes the new
+  quarter at once as it always did.
 - The paused screens follow the cube while it is being handled. Screens reached
   with the cube at rest take their turn from the hand-over that opened them.
 - Include an orientation calibration/setup mechanism if required.
