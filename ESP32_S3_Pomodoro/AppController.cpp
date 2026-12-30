@@ -90,6 +90,10 @@ static_assert(T_GRABBER_BOTTOM_Y >= static_cast<int16_t>(PANEL_MAX) + 1 -
 // was meant for the screen before, most often as the second half of a double
 // tap on the control that replaced it.
 constexpr uint32_t TAP_SETTLE_MS = 250;
+// A restart from About waits this long after the taps are answered, so the
+// "Restarting" it draws is read rather than flashed - the same pause the
+// browser's restart gives its page.
+constexpr uint32_t MENU_RESTART_DELAY_MS = 750;
 // The rows a slide over a timer clears before drawing the one still copy of
 // the activity's name: the eyebrow at 58 and the larger-text name at 54, with
 // their descenders, and nothing else either view draws. The digits below start
@@ -416,6 +420,11 @@ void AppController::enterState(DeviceState state) {
     lifeSupportShowing_ = LIFE_SUPPORT_NONE;
     lifeSupportLastAt_ = lastLoopAt_;
   }
+  // A run of taps belongs to the menu it was tapped on, and so does the code.
+  if (state_ == DeviceState::DeviceMenu && state != DeviceState::DeviceMenu) {
+    clearMenuTaps();
+    menuCode_ = MenuCode::None;
+  }
   // A finished screen left in the hand is owed until one of these: a timer that
   // runs (a provisional one has established, or a break or more time started), a
   // fresh finished screen or the old one restored, or the session closing. The
@@ -591,8 +600,13 @@ void AppController::refreshStandbyStats() {
   // Read here rather than per frame: usage() walks the block map, and this runs
   // on entry to standby and at the date rollover, not on the render path.
   const HistoryStore::StorageUsage storage = history_->usage();
+  standbyStorageRead_ = true;
+  standbyStorageValid_ = storage.valid;
   standbyStoragePercent_ = storage.valid ? storage.percent : 0;
+  standbyStorageUsed_ = storage.usedBytes;
+  standbyStorageTotal_ = storage.totalBytes;
   standbyStorageTrimmed_ = storage.valid && storage.trimmed;
+  standbyStorageDropping_ = storage.valid && storage.dropping;
   standbyStorageWarning_ =
       storage.valid && (storage.nearFull || storage.trimmed || storage.dropping);
 
@@ -2679,6 +2693,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     menuItem_ = menuOpeningEntry(focusSessionActive_);
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
+    menuTodayPage_ = TODAY_DAY_PAGE;
     // The same finger may carry on into the sleep timer; updateSleepHold()
     // watches it from here.
     menuOpenedAt_ = now;
@@ -3022,6 +3037,13 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       beginCurrentSide(now);
       break;
     case DeviceState::DeviceMenu:
+      // A code covers the whole menu and draws nothing to press: any tap puts
+      // the menu back, on the entry that showed it.
+      if (menuCode_ != MenuCode::None) {
+        menuCode_ = MenuCode::None;
+        redraw_ = true;
+        break;
+      }
       if (pressed >= HIT_MENU_SEGMENT &&
           pressed < HIT_MENU_SEGMENT + MENU_ITEMS) {
         const uint8_t chosen = static_cast<uint8_t>(pressed - HIT_MENU_SEGMENT);
@@ -3036,9 +3058,19 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
           // not stand under a different entry's name.
           menuMessage_ = "";
           menuArmedItem_ = 0xFF;
+          menuTodayPage_ = TODAY_DAY_PAGE;
+          clearMenuTaps();
               }
       } else if (pressed == HIT_MENU_SELECT) {
-        activateMenuItem(now);
+        if (menuEntryCountsTaps(menuItem_)) {
+          // Counted, not acted on: updateMenuTaps() answers the whole run.
+          if (menuTapEntry_ != menuItem_) menuTapCount_ = 0;
+          menuTapEntry_ = menuItem_;
+          if (menuTapCount_ < 9) ++menuTapCount_;
+          menuTapAt_ = now;
+        } else {
+          activateMenuItem(now);
+        }
       } else if (pressed == HIT_MENU_CLOSE) {
         // The same way out the hold takes.
         changeState(menuReturnState_);
@@ -3128,17 +3160,18 @@ String AppController::menuDetail(uint8_t item) const {
       // press - there is nothing here the cube can do about it, since the copy
       // that survives a full store has to be taken in a browser - so this is a
       // readout in the sense of DESIGN.md 14, and the sentence has to carry the
-      // whole state on its own.
-      if (standbyStoragePercent_ == 0 && !standbyStorageTrimmed_) {
-        // Zero is what an unreadable partition reports, and a store this page
-        // could not measure may not be shown as an empty one.
-        return String("Not measured yet");
-      }
+      // whole state on its own. It is measured each time the menu opens
+      // (refreshStandbyStats()), so this is the store as it stands now.
       {
-        char text[STAT_TEXT_SIZE] = {};
-        storageMenuText(standbyStoragePercent_, standbyStorageTrimmed_,
-                        standbyKeptFrom_, text, sizeof(text));
-        return String(text);
+        if (!standbyStorageRead_) return String("Not measured yet");
+        char value[STAT_TEXT_SIZE] = {};
+        char hint[STAT_TEXT_SIZE] = {};
+        storageMenuLines(standbyStorageValid_, standbyStorageUsed_,
+                         standbyStorageTotal_, standbyStorageTrimmed_,
+                         standbyStorageDropping_, standbyKeptFrom_,
+                         largerText(), value, sizeof(value), hint,
+                         sizeof(hint));
+        return String(value);
       }
     case MENU_SLEEP:
       return config_->data().deepSleepEnabled ? "Ready" : "Disabled in settings";
@@ -3157,14 +3190,13 @@ String AppController::menuDetail(uint8_t item) const {
       return String("v") + POMO_FIRMWARE_VERSION;
     case MENU_TODAY: {
       // The standby rim in words, for the owner who cannot read an arc and for
-      // the Pomodoro sides, whose own ring is the Pomodoro's. A readout: there
-      // is nothing for a press to do. Without a set clock there is no today to
-      // count, as on the standby face.
+      // the Pomodoro sides, whose own ring is the Pomodoro's. A press steps
+      // through the sides one at a time (todayPageText()). Without a set clock
+      // there is no today to count, as on the standby face.
       if (!standbyStatsValid_) return String("Clock not set");
       char value[TODAY_TEXT_SIZE] = {};
       char hint[TODAY_TEXT_SIZE] = {};
-      todayMenuText(dayRingNow(), standbyTodaySeconds_, value, sizeof(value),
-                    hint, sizeof(hint));
+      todayPageText(value, sizeof(value), hint, sizeof(hint));
       return String(value);
     }
     default:
@@ -3176,7 +3208,8 @@ void AppController::activateMenuItem(uint32_t now) {
   DeviceConfig& c = config_->data();
   // One entry changes something the owner cannot undo from this screen:
   // ending a session writes it to history. Restart was the second, and its
-  // segment is Today's now; restarting is the browser's (Device). Each used
+  // segment is Today's now; restarting is the browser's (Device) and two quick
+  // taps on About (updateMenuTaps()). Each used
   // to act on the first press of the largest target on the screen. End session
   // now arms on the first press and acts on the second, with
   // menuDetail() saying so in the line under the label and the segment itself
@@ -3197,7 +3230,8 @@ void AppController::activateMenuItem(uint32_t now) {
   // turning round the ring cost the owner a trip to the cube, and a browser
   // that had been reading it lost it without a word.
   const bool wifiGoingOff = menuItem_ == MENU_WIFI_STATUS && !c.offlineMode &&
-                            !connectivity_->networkBackingOff();
+                            !connectivity_->networkBackingOff() &&
+                            !connectivity_->setupNetworkOnly();
   const bool needsConfirmation =
       menuItem_ == MENU_END_SESSION || menuItem_ == MENU_SLEEP ||
       wifiGoingOff;
@@ -3273,7 +3307,10 @@ void AppController::activateMenuItem(uint32_t now) {
       // Except while the cube is backing off from a lost network: then the
       // useful press is "try now", which also brings the setup network back
       // for another ten minutes. The press after that toggles as usual.
-      if (!c.offlineMode && connectivity_->networkBackingOff()) {
+      // The same press ends the setup network on its own: the owner who
+      // raised it with three taps asks for the saved networks with one.
+      if (!c.offlineMode && (connectivity_->networkBackingOff() ||
+                             connectivity_->setupNetworkOnly())) {
         connectivity_->retryNetworkNow();
         menuMessage_ = "Trying now";
         break;
@@ -3284,11 +3321,79 @@ void AppController::activateMenuItem(uint32_t now) {
     case MENU_SLEEP:
       sleepFromMenu(now);
       break;
-    // Battery, Storage, WiFi password, Device PIN, About and Today are readouts. menuDetail() is already showing them, so a
-    // press has nothing left to do.
+    case MENU_DEVICE_PIN: {
+      // The web app's address as a code, for a phone on the same network.
+      // The PIN stays where it is on the glass - under the code, as its
+      // caption - and out of the code (webAppUrl()). Only with an address to
+      // give: offline, or on the setup network alone, a code would open
+      // nothing, so the press says why instead, as Sleep's refusals do.
+      if (c.offlineMode || !connectivity_->wifiConnected()) {
+        menuMessage_ = "Not on a network";
+        break;
+      }
+      char url[WEB_APP_URL_SIZE] = {};
+      webAppUrl(connectivity_->stationIp().c_str(), url, sizeof(url));
+      webAppCode_ = qrEncode(url, -1, T_QR_VERSION);
+      if (webAppCode_.size == T_QR_MODULES) {
+        menuCode_ = MenuCode::WebApp;
+        // A new screen, though not a new state: without the stamp the second
+        // press of a quick double tap would put the code away as it arrived.
+        // About's needs none - its code waits out a quiet MENU_TAP_RUN_MS.
+        lastStateChangeAt_ = now;
+      }
+      break;
+    }
+    case MENU_TODAY:
+      // The next side, and the day again after the last. A readout that pages
+      // rather than acts: it changes nothing, so it takes one tap and no run.
+      if (standbyStatsValid_) {
+        menuTodayPage_ = nextTodayPage(menuTodayPage_, todaySidesEnabled());
+      }
+      break;
+    // Battery, Storage, WiFi password and About are readouts here: About's
+    // taps are counted and answered in updateMenuTaps(). menuDetail() is
+    // already showing them, so a press has nothing left to do.
     default:
       break;
   }
+}
+
+// The work sides Today steps through: the enabled ones, as a mask of sides
+// 1 to 4. activities[i] is side i + 1, as dayRingNow() reads them.
+uint8_t AppController::todaySidesEnabled() const {
+  const DeviceConfig& c = config_->data();
+  uint8_t mask = 0;
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (c.activities[i].enabled) mask = static_cast<uint8_t>(mask | (1U << i));
+  }
+  return mask;
+}
+
+// Today's value and the line under it, for the page on the glass: the day, or
+// one side. A page whose side has since been disabled in the browser reads as
+// the day rather than as a side the cube no longer has.
+void AppController::todayPageText(char* value, size_t valueSize, char* hint,
+                                  size_t hintSize) const {
+  const uint8_t side = todayPageSide();
+  if (side == TODAY_DAY_PAGE) {
+    todayMenuText(dayRingNow(), standbyTodaySeconds_, value, valueSize, hint,
+                  hintSize);
+    return;
+  }
+  const DeviceConfig& c = config_->data();
+  const ActivityConfig& a = c.activities[side - 1];
+  todaySideText(standbySideSeconds_[side - 1], a.dailyTargetMinutes,
+                dailyTargetCounted(a.enabled, c.dailyTargetOffMask, side),
+                value, valueSize, hint, hintSize);
+}
+
+// The side Today's page shows, or 0 for the day - checked as todayPageText()
+// checks it, so the name row and the value row never disagree.
+uint8_t AppController::todayPageSide() const {
+  const uint8_t side = menuTodayPage_;
+  return side >= 1 && side <= 4 && ((todaySidesEnabled() >> (side - 1)) & 1U)
+             ? side
+             : TODAY_DAY_PAGE;
 }
 
 // What the screen on the glass is for. Read from state_ and not
@@ -3590,6 +3695,7 @@ void AppController::updatePower(uint32_t now) {
   // The menu is the exception among those three: it used to stand until a long
   // press, and a credential revealed from it stood with it (P2).
   updateMenuTimeout(now);
+  updateMenuTaps(now);
 
   // Everything below is about leaving the current screen, which a running timer
   // and the three screens an owner is actively working through never do. The
@@ -3693,6 +3799,71 @@ void AppController::drawGrabbers() {
                    T_GRABBER_H / 2, T_MUTED_ON_INK);
   d->fillRoundRect(x, T_GRABBER_BOTTOM_Y, T_GRABBER_W, T_GRABBER_H,
                    T_GRABBER_H / 2, T_MUTED_ON_INK);
+}
+
+void AppController::clearMenuTaps() {
+  menuTapEntry_ = 0xFF;
+  menuTapCount_ = 0;
+}
+
+// The answer to a run of taps on WiFi status or About, once it has ended.
+void AppController::updateMenuTaps(uint32_t now) {
+  if (menuTapCount_ == 0 || !elapsedMs(now, menuTapAt_, MENU_TAP_RUN_MS)) return;
+  const uint8_t entry = menuTapEntry_;
+  const MenuTapAction action = menuTapAction(entry, menuTapCount_);
+  clearMenuTaps();
+  // Tapped on an entry that is no longer the one on the glass.
+  if (state_ != DeviceState::DeviceMenu || menuItem_ != entry) return;
+  lastInteractionAt_ = now;
+  switch (action) {
+    case MenuTapAction::None:
+      return;
+    case MenuTapAction::Press:
+      activateMenuItem(now);
+      break;
+    case MenuTapAction::PressTwice:
+      activateMenuItem(now);
+      activateMenuItem(now);
+      break;
+    case MenuTapAction::SetupNetwork:
+      raiseSetupNetwork(now);
+      break;
+    case MenuTapAction::InstallerCode:
+      menuCode_ = MenuCode::Help;
+      break;
+    case MenuTapAction::Restart:
+      // Asked for in so many words: two taps on the entry that names the
+      // firmware. The reset button does the same, and it is not always
+      // reachable inside a case.
+      menuMessage_ = "Restarting";
+      menuRestartDue_ = true;
+      menuRestartAt_ = now;
+      break;
+  }
+  redraw_ = true;
+}
+
+// Three taps on WiFi status: the setup network on its own, from any state the
+// radio is in, offline mode included - this is the way back in for an owner
+// whose saved network no longer answers, so it must not depend on that
+// network behaving.
+void AppController::raiseSetupNetwork(uint32_t now) {
+  DeviceConfig& c = config_->data();
+  menuArmedItem_ = 0xFF;
+  if (c.offlineMode) {
+    c.offlineMode = false;
+    if (!config_->save()) {
+      c.offlineMode = true;
+      menuMessage_ = "Not saved";
+      return;
+    }
+  }
+  if (!connectivity_->forceSetupNetwork(now)) {
+    // A network typed in the browser is being tried and owns the radio.
+    menuMessage_ = "Busy, try again";
+    return;
+  }
+  menuMessage_ = "";
 }
 
 void AppController::updateMenuTimeout(uint32_t now) {
@@ -4833,6 +5004,12 @@ void AppController::renderClock(bool dimmed) {
   if (batteryClosedNotice_) {
     centred(sized("Session closed: battery", "Closed: battery"),
             sized(150, 147), Text::Meta, theme().dangerText);
+  } else if (connectivity_->setupNetworkOnly() && !config_->data().offlineMode) {
+    // Three taps on WiFi status raised it, and it stands for ten minutes with
+    // the saved networks waiting: said here so the owner who put the menu
+    // away still knows why the cube is offline. Muted, as the line below.
+    centred(sized("Setup network on", "Setup network"), sized(150, 147),
+            Text::Meta, theme().muted);
   } else if (connectivity_->noKnownNetworkHere() && !config_->data().offlineMode) {
     // A51. The setup network has come up because every saved network said it
     // was not there: the cube has been carried somewhere new. Said in the
@@ -6890,7 +7067,50 @@ void AppController::renderCalibration() {
   centredSecondary("Capture in the browser", 170, Text::Meta, theme().muted);
 }
 
+// The two codes the menu can stand over the glass. About's is the installer
+// site's help, for an owner whose cube cannot be reached by any other route -
+// which is exactly when the web app's own Help is out of reach too; encoded
+// once, on first show, since it never changes. Device PIN's is the web app's
+// address, encoded on the press (activateMenuItem()), with the PIN as its
+// caption: the address opens the sign-in page and the PIN is what it asks for.
+//
+// Dark modules on a light square in both appearances: a phone's reader expects
+// a light quiet zone, and an inverted code is one some readers refuse. Both
+// are version 3, so one geometry in Theme.h holds them.
+void AppController::renderMenuCode() {
+  static const QrCode help = qrEncode(POMO_HELP_URL, -1, T_QR_VERSION);
+  const QrCode& code = menuCode_ == MenuCode::WebApp ? webAppCode_ : help;
+  clear(theme().groundCalm);
+  Arduino_GFX* d = hardware_->display();
+  const int16_t left = T_CENTRE - T_QR_BOX / 2;
+  if (code.size == T_QR_MODULES) {
+    d->fillRoundRect(left, T_QR_TOP, T_QR_BOX, T_QR_BOX, 8, T_PAPER);
+    const int16_t origin = T_QR_QUIET_MODULES * T_QR_MODULE_PX;
+    for (uint8_t y = 0; y < code.size; ++y) {
+      for (uint8_t x = 0; x < code.size; ++x) {
+        if (!code.module(x, y)) continue;
+        d->fillRect(left + origin + x * T_QR_MODULE_PX,
+                    T_QR_TOP + origin + y * T_QR_MODULE_PX, T_QR_MODULE_PX,
+                    T_QR_MODULE_PX, T_INK);
+      }
+    }
+  }
+  // Read before it is scanned, so it says where the code goes, or what the
+  // page it opens will ask for - not how to close it: a tap anywhere does
+  // that, as the owner will find at once.
+  if (menuCode_ == MenuCode::WebApp) {
+    centred("PIN " + String(config_->data().devicePin), T_QR_CAPTION_Y,
+            Text::Meta, theme().muted);
+  } else {
+    centred("Scan for help", T_QR_CAPTION_Y, Text::Meta, theme().muted);
+  }
+}
+
 void AppController::renderMenu() {
+  if (menuCode_ != MenuCode::None) {
+    renderMenuCode();
+    return;
+  }
   clear(theme().groundCalm);
 
   // Every entry is on the glass at once, and the one target the ring records
@@ -6911,17 +7131,40 @@ void AppController::renderMenu() {
   // Everything inside the rim is measured against T_SAFE_R_MENU: the glass is
   // no longer the bound, the band is. The name row is the tight one - at 92
   // there are 174 px, and "WiFi password" is the widest label.
-  centred(menuLabel(menuItem_), 92, Text::Body, theme().text, T_SAFE_R_MENU);
+  //
+  // Today's side pages put the side's name here instead: the selected segment
+  // still says which entry this is, and the name is what the figures below it
+  // are about. Fitted, since the owner chose it, and in the text colour - an
+  // accent may not be text on paper (DESIGN.md).
+  const uint8_t todaySide =
+      menuItem_ == MENU_TODAY && !menuMessage_.length() ? todayPageSide()
+                                                        : TODAY_DAY_PAGE;
+  if (todaySide != TODAY_DAY_PAGE) {
+    centred(fitted(config_->data().activities[todaySide - 1].name, 170, Text::Body),
+            92, Text::Body, theme().text, T_SAFE_R_MENU);
+  } else {
+    centred(menuLabel(menuItem_), 92, Text::Body, theme().text, T_SAFE_R_MENU);
+  }
   // The result of an action wins while it stands; otherwise the item shows its
   // own current value, without needing to be pressed for it.
-  const String detail =
-      menuMessage_.length() ? menuMessage_ : menuDetail(menuItem_);
+  //
+  // Except Device PIN's refusal, which takes the hint row instead, so the PIN
+  // stays on the glass beside the reason there is no code. Under larger text
+  // the hint row is given up, so there it takes the value row as any other.
+  const bool pinMessageAsHint =
+      menuItem_ == MENU_DEVICE_PIN && menuMessage_.length() && !largerText();
+  const String detail = menuMessage_.length() && !pinMessageAsHint
+                            ? menuMessage_
+                            : menuDetail(menuItem_);
   // The WiFi status entry's two states that draw more than its value.
   const bool wifiEntryShown = menuItem_ == MENU_WIFI_STATUS &&
                               !menuMessage_.length() &&
                               !config_->data().offlineMode;
   const bool wifiAwayNow =
       wifiEntryShown && connectivity_->noKnownNetworkHere();
+  // Three taps raised the setup network on its own: said, with its name.
+  const bool wifiSetupOnlyNow =
+      wifiEntryShown && connectivity_->setupNetworkOnly();
   const bool wifiOnlineNow = wifiEntryShown && connectivity_->wifiConnected();
   // Under larger text the value row is where a double-tap entry says it is
   // armed: the hint row below is given up at that size, and "Tap again" is the
@@ -6932,7 +7175,8 @@ void AppController::renderMenu() {
       (menuItem_ == MENU_END_SESSION ||
        menuItem_ == MENU_SLEEP ||
        (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
-        !connectivity_->networkBackingOff()));
+        !connectivity_->networkBackingOff() &&
+        !connectivity_->setupNetworkOnly()));
   // The appearance entry shows its value as the mark this setting carries
   // everywhere else as well as the word - and only while it IS showing its own
   // value. A message standing in this row is about something that just
@@ -6947,6 +7191,14 @@ void AppController::renderMenu() {
     const String appearanceValue = detail;
     centredMarked(appearanceValue, 120, Text::Meta, theme().label,
                   config_->data().darkMode, T_SAFE_R_MENU);
+  } else if (wifiSetupOnlyNow) {
+    // The same two rows as "No known network" below, for the same reason: the
+    // name is what a phone needs first. "Setup only" under larger text, where
+    // the full line is wider than the ring leaves at this row.
+    centred(sized("Setup network only", "Setup only"), 120, Text::Meta,
+            theme().label, T_SAFE_R_MENU);
+    centred(connectivity_->setupSsid(), sized(138, 141), Text::MetaStandard,
+            theme().text, T_SAFE_R_MENU);
   } else if (wifiAwayNow && !armedLarger) {
     // A51: why the setup network is up, above the one detail of it a phone
     // needs first - its name. The password is the next entry round the rim.
@@ -7014,10 +7266,27 @@ void AppController::renderMenu() {
         advanceWidth(detail, Text::Meta) <= T_MENU_VALUE_BUDGET) {
       char todayValue[TODAY_TEXT_SIZE] = {};
       char todayHint[TODAY_TEXT_SIZE] = {};
-      todayMenuText(dayRingNow(), standbyTodaySeconds_, todayValue,
-                    sizeof(todayValue), todayHint, sizeof(todayHint));
+      todayPageText(todayValue, sizeof(todayValue), todayHint,
+                    sizeof(todayHint));
       const String todayMet = todayHint;
       centredSecondary(todayMet, 138, Text::Meta, theme().muted,
+                       T_SAFE_R_MENU);
+    }
+    // Storage's second line, the state or the space left (storageMenuLines()),
+    // under the same rules as Today's: muted, and given up under larger text,
+    // where menuDetail() has folded the state into the value row instead.
+    if (menuItem_ == MENU_STORAGE && !menuMessage_.length() &&
+        standbyStorageRead_ && !largerText() &&
+        advanceWidth(detail, Text::Meta) <= T_MENU_VALUE_BUDGET) {
+      char storageValue[STAT_TEXT_SIZE] = {};
+      char storageHint[STAT_TEXT_SIZE] = {};
+      storageMenuLines(standbyStorageValid_, standbyStorageUsed_,
+                       standbyStorageTotal_, standbyStorageTrimmed_,
+                       standbyStorageDropping_, standbyKeptFrom_, false,
+                       storageValue, sizeof(storageValue), storageHint,
+                       sizeof(storageHint));
+      const String storageLeft = storageHint;
+      centredSecondary(storageLeft, 138, Text::Meta, theme().muted,
                        T_SAFE_R_MENU);
     }
     if (wifiOnlineNow && !armedLarger) {
@@ -7031,21 +7300,43 @@ void AppController::renderMenu() {
   // glass said the middle was a button; a readout carries no line here, which
   // is how the two kinds of entry are told apart. Named locals, so
   // check_layout.py measures the widest of them.
-  if (!menuMessage_.length()) {
+  if (!menuMessage_.length() || pinMessageAsHint) {
     const bool armed = menuArmedItem_ == menuItem_;
+    // Device PIN always offers its code, beside the PIN itself: offline, the
+    // press says why there is none, as Sleep's refusals do. Today pages only
+    // once there is a day to page through and a side to page to.
+    const bool pinCode = menuItem_ == MENU_DEVICE_PIN;
+    const bool todayPages = menuItem_ == MENU_TODAY && standbyStatsValid_ &&
+                            todaySidesEnabled() != 0;
     const bool action =
         (menuItem_ == MENU_END_SESSION && focusSessionActive_) ||
         menuItem_ == MENU_SCREEN || menuItem_ == MENU_APPEARANCE ||
         menuItem_ == MENU_LIFE_SUPPORT || menuItem_ == MENU_WIFI_STATUS ||
-        menuItem_ == MENU_SLEEP;
+        menuItem_ == MENU_SLEEP || menuItem_ == MENU_ABOUT || pinCode ||
+        todayPages;
     if (action) {
+      // Today says where the next tap goes: to each side from the day, to the
+      // next side from a side, and home from the last.
+      const uint8_t todayNext =
+          todayPages ? nextTodayPage(todayPageSide(), todaySidesEnabled())
+                     : TODAY_DAY_PAGE;
       const String menuHint =
-          menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
+          todayPages ? (todayPageSide() == TODAY_DAY_PAGE ? "Tap for each side"
+                        : todayNext == TODAY_DAY_PAGE     ? "Tap for the day"
+                                                          : "Tap for next side")
+          : menuItem_ == MENU_DEVICE_PIN
+              ? (pinMessageAsHint ? menuMessage_ : String("Tap for QR code"))
+          : menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
           : menuItem_ == MENU_SLEEP ? (armed ? "Tap again to sleep"
                                    : "Tap twice to sleep")
           : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&
-             connectivity_->networkBackingOff())
+             (connectivity_->networkBackingOff() ||
+              connectivity_->setupNetworkOnly()))
               ? "Tap to try now"
+          // Two taps restart, and the glass does not say so: a restart is
+          // asked for by someone who has read Help, and a hint that offered it
+          // would be the first thing a curious owner tried.
+          : menuItem_ == MENU_ABOUT ? "Tap for help code"
           : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode)
               ? (armed ? "Tap again: offline" : "Tap twice: offline")
               : "Tap to change";
@@ -7471,6 +7762,13 @@ void AppController::loop(uint32_t now) {
     // anything it wrote would be erased a moment later anyway.
     Log.println("[control] factory reset from the browser");
     connectivity_->performFactoryReset();
+    ESP.restart();
+  }
+  // From About: once "Restarting" has been on the glass long enough to read,
+  // and closed properly, as the browser's restart is.
+  if (menuRestartDue_ && elapsedMs(now, menuRestartAt_, MENU_RESTART_DELAY_MS)) {
+    Log.println("[control] restart from the menu");
+    endFocusSession(now, false);
     ESP.restart();
   }
   if (connectivity_->restartDue(now)) {

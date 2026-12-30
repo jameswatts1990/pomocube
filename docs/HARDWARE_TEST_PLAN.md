@@ -632,6 +632,93 @@ nobody joined, the line goes from standby and the entry reads *Retrying every
 *If not.* Note which line appeared or did not, the menu's reason line before
 the window opened, and the log around `[network] connecting to`.
 
+### 3.3d The setup network on its own
+
+*Do.* With the cube on its saved network, change the router's password (or
+save a wrong one for the cube) so the cube can no longer join. Wait for its
+setup network and check whether a phone lists it, refreshing the phone's Wi-Fi
+list every few seconds for a minute. Then open the menu, select **WiFi
+status**, and tap the middle three times at a natural pace. Refresh the phone's
+list again, join the setup network, sign in at `http://192.168.4.1/`, and stay
+on the Device page for two minutes. Leave the setup network, wait a minute,
+and rejoin it. Finally tap **WiFi status** once. Repeat the three taps from
+offline mode, and from a cube on a working network.
+
+*Expect.* The three taps never switch the radio off on the way: the entry goes
+straight to *Setup network only* above `POMO-CUBE-XXXX`, the hint reads *Tap to
+try now*, and the standby face reads **Setup network on**. The phone lists the
+setup network within a few seconds and keeps it listed, and once joined it
+stays joined with no drop while the Device page is open. The serial log shows
+`setup network only, from the menu` and no `connecting to` line until the one
+tap, which logs `recovery window restarted from the menu`. In an ordinary
+recovery window (no three taps), joining the setup network logs `phone on the
+setup network: saved networks paused`, and leaving it logs `saved networks
+resumed`. From a cube that was on a network, the three taps leave it.
+
+*If not.* Note whether the phone ever listed the setup network before and after
+the three taps, any drop while joined, and the `[network]` lines from the log.
+
+### 3.3e Why it is offline
+
+*Do.* Save the right network name with a wrong password, and read **WiFi
+status** and the Device page. Then restore the right password and carry the
+cube to the far edge of the router's reach, where it joins only now and then.
+
+*Expect.* A wrong WPA2 password reads *Password or signal* (a handshake that
+timed out) or *Password refused*, whole, with the MAC under it. At the edge of
+range, failures read *Password or signal* or *Network lost*, never *Password
+refused*. Device says the same at more length.
+
+*If not.* Note the reason shown and the disconnect reason number from the log.
+
+### 3.3f About: help code and restart
+
+*Do.* Open the menu, select **About** and tap the middle once. Scan the code
+from a phone at a hand's width, in both appearances. Tap the glass. Start a
+timer, open the menu, and tap **About** twice quickly.
+
+*Expect.* One tap shows the code with *Scan for help* under it, whole inside the
+glass. A phone camera reads it at 10 to 20 cm and opens the installer page with
+*Help with a cube that is already set up* open. A tap puts the menu back on
+About. Two taps show *Restarting*, and within a second the cube restarts; the
+timer is in history as stopped, with its time up to the taps.
+
+*If not.* Note the distance and appearance the code failed in, and the phone.
+
+### 3.3g Device PIN: web app code
+
+*Do.* With the cube on your home network and a phone on the same network, open
+the menu, select **Device PIN** and tap the middle once. Scan the code from the
+phone at a hand's width, in both appearances. Sign in with the PIN under the
+code. Tap the glass. Turn offline mode on under **WiFi status**, then select
+**Device PIN** again and tap the middle.
+
+*Expect.* The entry shows the PIN, and the hint under it reads *Tap for QR code*. One tap shows the code with *PIN*
+and the six digits under it, whole inside the glass. A phone camera reads it at
+10 to 20 cm and opens the web app's sign-in page at the cube's address; the PIN
+signs in. A tap puts the menu back on Device PIN. Offline, the PIN and hint
+still show, and the tap turns the hint to *Not on a network* with the PIN still
+above it.
+
+*If not.* Note the distance, appearance and phone the code failed with, and the
+address it opened.
+
+### 3.3h Today: a side at a time
+
+*Do.* With the clock set, two sides counted (one target met, one not) and a
+third enabled with its target switched off, open the menu, select **Today**
+and tap the middle until the day comes back. Then select another entry and
+Today again.
+
+*Expect.* The day first, with *Tap for each side*. Each tap shows the next
+enabled side by name, with its time against its own target and *Target met*
+or *Target not met yet*; the side without a target shows its time and *No
+daily target*. The last side's hint reads *Tap for the day*, and the next tap
+shows the day. Selecting Today again opens on the day.
+
+*If not.* Note which side was skipped or shown out of turn, and its settings
+on the Sides page.
+
 ### 3.3b The clock from the setup network (A15)
 
 *Do.* Let the cell run flat (or unplug a cube with no cell) somewhere no saved
@@ -722,6 +809,23 @@ the lock is off or holding; the badge reads OFF. With no session open,
 unplugging raises no notice.
 
 *If not.* Note what the extension showed and how long it took.
+
+### 3.6b The focus lock's allow and block modes (focus lock 0.6.0)
+
+*Do.* In Chrome, load the extension unpacked, paste the focus link and keep
+**Allow only these** with its starter groups. Save, select **Allow**, and start
+a work timer on the cube. Open `docs.google.com`, `bbc.co.uk/news` and the
+cube's own dashboard by its numeric address. Then switch to **Block only
+these**, tick **News**, save, and open the same three plus `wikipedia.org`.
+Finally, in Edge, repeat the allow-mode half.
+
+*Expect.* Allow mode: Docs opens; BBC News lands on *Back to it.* naming
+`www.bbc.co.uk`; the dashboard opens. Block mode: only BBC News is held back.
+Ending the timer opens everything within about 30 seconds.
+
+*If not.* Note which page went where, and any *Focus lock rules refused* line
+in the extension's service worker console (`chrome://extensions`, **Inspect
+views**).
 
 ### 3.7 No session, no timer; cancelling the count; the break side
 
@@ -1319,6 +1423,27 @@ segments appear clockwise from the top in under a fifth of a second.
 *If not.* Note which slide stuttered, tore or left marks behind, the frame time
 it printed, and whether a short drag ever went through or a long one ever
 fell back.
+### 4.5m The swing onto a new wall (measurement M13)
+
+*Do.* With the serial monitor open, start a timer on side 1 and roll the cube
+onto side 2, then on round 3, 4 and back to 1, pausing on each until the
+switch count appears. Roll it back the other way. Then roll from 1 straight
+over to 3 in one quick movement. Last, let the screen go off, turn the cube
+and wake it.
+
+*Expect.* On each wall the picture starts at the angle the cube left it at -
+no jump first - and swings upright in about a quarter of a second, turning the
+opposite way to the roll; the quick roll over two walls swings half a turn,
+smoothly. Type is a little rough while it moves and sharp once it lands. No
+streaks or stale pixels are left at the rim. Each swing prints `[swing] N
+frames, U us each`: record U - under about 20 000 us is the frame rate the
+swing was written for. Woken after a turn in the dark, the screen is simply
+upright, with no swing. Touches straight after a swing land where the finger is.
+
+*If not.* Note the walls, which way the picture turned, the frame time, and
+whether it ever started from the wrong angle - half a turn out on two walls
+would be a sign error, and is worth a photo.
+
 ### 4.5e The four views and the marks
 
 *Do.* On a running Pomodoro, drag left across the middle three times, then once
@@ -2197,7 +2322,7 @@ start edge and holds the CPU at 160 MHz on power until they are measured.
 - **Frame pacing.** Microseconds per Pip frame at 80, 160 and 240 MHz, from the
   serial log, and whether a 20 ms cap is reachable.
 - **Standby cost.** Average current over an hour on standby with Pip awake,
-  drowsy and asleep, against the old face (M13).
+  drowsy and asleep, against the old face (M14).
 - **Readability.** From your seat, can you tell where Pip is looking at each of
   the pupils' extremes, and see a breath?
 - **Taps.** On the face view of each running timer and on standby: one tap
@@ -2223,7 +2348,7 @@ start edge and holds the CPU at 160 MHz on power until they are measured.
   Pip untouched: drowsy about half way to the dim, then asleep on the dim with
   the small clock still readable; a tap wakes it. Check the asleep dim draws a
   frame or two a second, against the dim clock's one a minute, and record the
-  current difference (M13).
+  current difference (M14).
 - **Tilt.** With Pip on the glass, stand the cube on each of the four walls
   and roll it slowly left and right: the pupils lean towards whichever side of
   the picture is low, on every wall, and stay centred within a few degrees of
@@ -2316,7 +2441,8 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M10 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 | M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 | M12 | Microseconds per slide frame, for the middle, top and bottom slides and the standby face | `[slide] N frames, U us each` (4.5d) | Whether the slide's gain and settle time suit the board's frame rate |
-| M13 | Standby current with Pip awake, drowsy and asleep; the plug-in voltage step; case temperature while charging at 160 and 240 MHz | A meter, the serial log and a thermometer (5.15) | Pip's frame budget, the plug-in edge, and whether 240 MHz is allowed on power |
+| M13 | Microseconds per swing frame, for a quarter and a half turn | `[swing] N frames, U us each` (4.5m) | Whether `SWING_QUARTER_MS` suits the board's frame rate |
+| M14 | Standby current with Pip awake, drowsy and asleep; the plug-in voltage step; case temperature while charging at 160 and 240 MHz | A meter, the serial log and a thermometer (5.15) | Pip's frame budget, the plug-in edge, and whether 240 MHz is allowed on power |
 
 ---
 
@@ -2356,6 +2482,11 @@ Part 3. Timing, power and network
 3.3a No known network here:       ...
 3.3b Clock from setup network:    ...
 3.3c Can't open? See Help:        ...
+3.3d Setup network on its own:    ...  (listed before / after three taps: ... / ...)
+3.3e Why it is offline:           ...  (reasons seen: ...)
+3.3f Help code and restart:       ...  (scanned at ... cm, light / dark)
+3.3g Web app code:                ...  (scanned at ... cm, light / dark)
+3.3h Today, a side at a time:     ...
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...
@@ -2378,6 +2509,7 @@ Part 4. The glass
 4.3c 12-hour and month first:     ...
 4.4 Readable across a desk:       ...
 4.5 Swipes:                       ...  (down ... of ..., up ... of ..., moved timer: yes/no)
+4.5m The swing:                   ...  (started from the old angle: yes/no, wrong way: yes/no)
 4.6 Dashboard in place:           ...
 4.7 Impressions:                  ...
 

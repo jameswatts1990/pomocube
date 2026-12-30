@@ -37,13 +37,77 @@ so an upgraded cube has Pip as designed with cameos on and *When plugged in* at
   goes off. *Same as on battery* turns it all off. The Device page says *On USB
   power* while the cube believes it is plugged in.
 
-### The menu
+### Elsewhere
 
-- **The menu nudge is gone.** Turning the cube on the desk no longer steps the
-  menu: it was not reliable on the board and confused people reaching for the
-  ring. Tap the rim to choose an entry, as before. With it goes the exemption
-  that let a turn on the desk pass as stillness, so any movement with the menu
-  open pauses the timer behind it, as it did before 1.3.0.
+- **Focus lock 0.6.0: allow lists and site groups.** The lock now allows
+  only the sites you choose while you focus, with a switch to block a list
+  instead. Ready-made groups - Social, News, Video and streaming, Shopping,
+  Games, Sport, Messaging, Google Workspace, Microsoft 365, Chat and meetings,
+  Notes and projects, Code, Search and reference, Research papers and AI
+  assistants - can be ticked in either mode, alongside sites of your own. A
+  lock already set up keeps blocking its list until you switch. Allow mode asks
+  the browser for access to every site, because any site may need to step aside.
+- **Two menu entries take a tap.** **Device PIN** shows the PIN and *Tap for QR
+  code*: tap the middle for a QR code your phone can scan to open the web app, with the PIN under it, so
+  there is no address to type. On **Today**, each tap steps to the next side:
+  its name and its time against its own target. The tap after the last side
+  brings back the day. Not yet run on a board: `docs/HARDWARE_TEST_PLAN.md`
+  3.3g and 3.3h are the steps for it.
+- **A new licence: free for personal use, not for sale.** The software is
+  now under the PolyForm Noncommercial License 1.0.0, and the documentation
+  and enclosure design under CC BY-NC 4.0, in place of MIT. Building, changing
+  and sharing a cube for non-commercial use is unchanged. Selling cubes, kits
+  or the firmware needs an active
+  [Trinkify3D commercial tier licence](https://makerworld.com/en/@Jameswatts1990).
+  Copies obtained under MIT keep those terms.
+- **Storage in the device menu reads properly.** It used to say *Not
+  measured yet* on any cube whose store was under one percent full - most of
+  them - because it took 0% for a missing reading. It now reads *Under 1%
+  full*, with a second line giving the space left (*888 KB free*), how far back
+  history reaches once the oldest sessions have gone (*Kept from 3 Mar*), or
+  that the cube has stopped saving. The figure is measured each time the menu
+  opens.
+- **The menu nudge is gone** (pull request #57). Turning the cube on the
+  desk no longer steps the menu: it was not reliable on the board and
+  confused people reaching for the ring. Tap the rim to choose an entry, as
+  before. With it goes the exemption that let a turn on the desk pass as
+  stillness, so any movement with the menu open pauses the timer behind it,
+  as it did before 1.3.0.
+- **Battery time left that settles** (pull request #56). The estimate is now
+  measured on the fractional charge, a minute at a time, comparing only
+  readings taken under the same backlight load, so a slow drain such as
+  Longest battery gets a figure instead of *Estimating*. A first measured
+  figure comes about ten minutes after a restart, wake or unplugging. Until
+  then the cube uses the drain it has learned for the screen setting in use,
+  kept through restarts and sleep.
+- **The battery card on Device** says whether it is quoting a measured or a
+  learned figure, gives the drain rate and the voltage, and how long the last
+  charge lasted from 90% or more.
+- **The browser warns when the battery is low**, at the same points as the
+  glass: below 20%, a coral chip under the live timer and a note at the top of
+  **Today**; at the cut-off, the note turns red; after the battery has closed
+  a session, a red note says when and that it was saved. `/live` carries the
+  same level for scripts.
+
+### A way back in when the network stops answering
+
+Not yet run on a board: `docs/HARDWARE_TEST_PLAN.md` 3.3d to 3.3f are the
+steps for it.
+
+- **Three taps on WiFi status raise the setup network on its own**, with the
+  saved networks paused so the one radio stays on its channel and a phone can
+  find it. It works from offline mode and from a cube on a network. The clock
+  reads *Setup network on*; one tap on WiFi status ends it.
+- **A phone on the setup network comes first.** During an ordinary recovery
+  window, the cube stops trying its saved networks while a phone or laptop is
+  joined to the setup network, and starts again when it leaves.
+- **Honest reasons.** A handshake that never finished now reads *Password or
+  signal* rather than *Password refused*: a wrong password usually causes it,
+  but so does a weak signal. *Password refused* is kept for a network that said
+  no. The setup check and the Device page say the same.
+- **About** shows a code for the installer site's help with one tap, and
+  restarts the cube with two. The installer page has a new section, *Help with
+  a cube that is already set up*, which the code opens.
 
 ## 1.3.0
 

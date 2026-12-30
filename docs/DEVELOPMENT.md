@@ -584,7 +584,9 @@ Nunito is licensed under the SIL Open Font License 1.1. The upstream file is
 `ofl/nunito/Nunito[wght].ttf` from `github.com/google/fonts`
 (sha256 `bb55a5ca5c2042335b3991af27c4d0705d0ef41cac6164ac737fd8f2a1e85207`); the
 generated headers carry the licence note, and only the headers are committed.
-The rest of the project is under the MIT licence; `LICENSE` lists both.
+The rest of the software is under the PolyForm Noncommercial License 1.0.0,
+and the documentation and design under CC BY-NC 4.0 (`LICENSE-DESIGN`);
+`LICENSE` sets out which covers what.
 
 `scripts/fontconvert.py` is a Python port of `fontconvert.c` from the Adafruit
 GFX Library, kept here because that tool ships as C source needing libfreetype
@@ -1006,6 +1008,16 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
 - **The setup wizard** (`web-setup.png`) is only served before setup is
   finished, so it needs `--setup` and a cube freshly installed with **Erase
   device** ticked. On a set-up cube it is skipped with a note.
+- **The glass** (`docs/images/glass/*.png`, and `session-strip.png` at the top
+  of the README) is drawn on the host by `scripts/render_glass_screens.py`,
+  through the same harness as `tests/glass_render_test.py`, so it needs only a
+  C++ compiler and Pillow. Each frame is cut to the panel's circle and given a
+  bezel. Rerun it after any change to a screen's layout or copy; a test case
+  that is renamed makes it fail rather than leave an old picture behind.
+
+```bash
+python scripts/render_glass_screens.py
+```
 - `--only dashboard,history` limits a run to some of the images. The script
   uses the Chromium it finds (or `CHROMIUM`), honours `HTTPS_PROXY` for the
   installer's CDN script, and always reaches the cube directly.

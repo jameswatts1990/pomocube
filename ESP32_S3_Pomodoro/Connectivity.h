@@ -82,6 +82,7 @@ enum class WifiTrial : uint8_t {
   Passed,      // the cube reached the network
   NotFound,    // the SSID never answered - wrong name, or a 5 GHz-only network
   AuthFailed,  // the network answered and refused the password
+  NoHandshake, // the network answered and never finished checking it
   Failed       // no verdict inside the timeout
 };
 
@@ -190,6 +191,15 @@ class Connectivity {
   bool networkBackingOff() const { return backoff_; }
   // Start a fresh recovery window now: setup network up, station retried.
   void retryNetworkNow();
+  // The setup network on its own, asked for with three taps on WiFi status:
+  // the station stops trying the saved networks, so the radio stays on the
+  // setup network's channel where a phone can find it. Lasts the recovery
+  // window (renewed while a phone is joined), ends early on a network joined
+  // from its pages or a tap on WiFi status, and then the saved networks are
+  // tried again as usual. Refused - returns false - while a network typed in
+  // the browser is being tried, which owns the radio until it has a verdict.
+  bool forceSetupNetwork(uint32_t now);
+  bool setupNetworkOnly() const { return setupOnly_; }
   // The setup network is up because the last whole attempt heard "not found"
   // from every saved network: the cube has been carried somewhere none of them
   // reaches. Not said for a refusal or a silence, which do not mean that.
@@ -426,6 +436,18 @@ class Connectivity {
   // The slot last written to lastJoinedNetwork this connection, so a joined
   // cube writes it once rather than on every pass.
   bool joinNoted_ = false;
+  // The setup network alone (forceSetupNetwork()), and, in an ordinary
+  // recovery window, the saved networks held back while a phone is joined to
+  // the setup network: every attempt sends the one radio off to scan other
+  // channels and then to the router's, and the setup network goes with it.
+  bool setupOnly_ = false;
+  bool homeRetriesPaused_ = false;
+  void updateSetupOnly(uint32_t now);
+  void holdStation();
+  // The station was let go on purpose to hold it still: its "left" verdict is
+  // not news, and the reason the owner needs - why the saved network failed -
+  // stays on the Device page and the glass.
+  volatile bool quietLeave_ = false;
   void beginStationAttempt(uint32_t now);
   void loadJoinOrder();
   void startStage(uint32_t now);

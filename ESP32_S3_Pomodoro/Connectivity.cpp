@@ -62,9 +62,9 @@ constexpr uint8_t WIFI_SCAN_RESULT_LIMIT = 12;
 constexpr char MANUAL_SSID_VALUE[] = "__POMO_MANUAL__";
 constexpr char CUSTOM_TIMEZONE_VALUE[] = "__POMO_TZ_CUSTOM__";
 // Followed by the owner's browser from the Device page, never fetched by the
-// cube. The installer is the page README.md sends owners to; the release list
-// is where the workflow attaches each tagged build.
-constexpr char POMO_INSTALLER_URL[] = "https://jameswatts1990.github.io/pomocube/";
+// cube. The installer (POMO_INSTALLER_URL, FirmwareInfo.h) is the page
+// README.md sends owners to; the release list is where the workflow attaches
+// each tagged build.
 constexpr char POMO_RELEASES_URL[] = "https://github.com/jameswatts1990/pomocube/releases";
 // The bug report form, which asks for the diagnostic report (Device page). The
 // browser follows it, not the cube.
@@ -236,11 +236,15 @@ void Connectivity::registerWifiEvents() {
       [this](arduino_event_id_t event, arduino_event_info_t info) {
         (void)event;
         const uint8_t reason = info.wifi_sta_disconnected.reason;
+        if (quietLeave_ && ::disconnectCause(reason) == DisconnectCause::Left) {
+          quietLeave_ = false;
+          return;
+        }
         trialDisconnectReason_ = reason;
         trialDisconnected_ = true;
         lastDisconnectReason_ = reason;
         const DisconnectCause cause = ::disconnectCause(reason);
-        if (cause == DisconnectCause::NotFound || cause == DisconnectCause::Refused) {
+        if (cause == DisconnectCause::NotFound || disconnectWasRefusal(cause)) {
           attemptRefused_ = true;
         }
         if (cause == DisconnectCause::NotFound) stageNotFound_ = true;
@@ -699,7 +703,20 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     return;
   }
 
+  if (setupOnly_) {
+    if (!wifiConnected()) {
+      updateSetupOnly(now);
+      return;
+    }
+    // A network saved from the setup network's own pages was tried and
+    // joined: the reason to hold the station back has gone with it.
+    setupOnly_ = false;
+    Log.println("[network] setup network only: ended, a network was joined");
+  }
+
   if (wifiConnected()) {
+    homeRetriesPaused_ = false;
+    WiFi.setAutoReconnect(true);
     if (apReady_) {
       stopSetupAccessPoint();
       WiFi.mode(WIFI_STA);
@@ -750,6 +767,24 @@ void Connectivity::updateNetworkLifecycle(uint32_t now) {
     stopSetupAccessPoint();
     enterBackoffIdle();
     Log.println("[network] recovery window over: radio off, retrying every 15 min");
+    return;
+  }
+
+  // Someone is on the setup network, most likely to repair the cube: keep
+  // the radio on its channel for them (homeRetryAllowed() in CoreLogic.h).
+  if (!homeRetryAllowed(false, setupClientJoined())) {
+    if (!homeRetriesPaused_) {
+      homeRetriesPaused_ = true;
+      holdStation();
+      Log.println("[network] phone on the setup network: saved networks paused");
+    }
+    return;
+  }
+  if (homeRetriesPaused_) {
+    homeRetriesPaused_ = false;
+    WiFi.setAutoReconnect(true);
+    beginStationAttempt(now);
+    Log.println("[network] setup network empty again: saved networks resumed");
     return;
   }
 
@@ -872,6 +907,11 @@ void Connectivity::enterBackoffIdle() {
 void Connectivity::retryNetworkNow() {
   if (radioOff_) return;
   const bool wasIdle = backoffRadioIdle_;
+  // From the setup network alone too: the tap that ends it asks for the
+  // saved networks, and the setup network stays up beside them as usual.
+  setupOnly_ = false;
+  homeRetriesPaused_ = false;
+  WiFi.setAutoReconnect(true);
   backoff_ = false;
   backoffRadioIdle_ = false;
   recoveryStarted_ = true;
@@ -886,6 +926,67 @@ void Connectivity::retryNetworkNow() {
   if (!accessPointLive()) startSetupAccessPoint();
   beginStationAttempt(loopNow_);
   Log.println("[network] recovery window restarted from the menu");
+}
+
+// The station let go and kept still. Without autoReconnect off the core would
+// start the next attempt by itself from the disconnect it is told about, and
+// the scan that begins is exactly what takes the setup network off its
+// channel. Restored wherever the station is given back an attempt.
+void Connectivity::holdStation() {
+  WiFi.setAutoReconnect(false);
+  if (WiFi.getMode() & WIFI_MODE_STA) {
+    quietLeave_ = true;
+    WiFi.disconnect();
+  }
+}
+
+bool Connectivity::forceSetupNetwork(uint32_t now) {
+  if (trial_ == WifiTrial::Running || changeTrialStartAt_ != 0) return false;
+  // A cube finished without a network has nothing to pause: its setup network
+  // is the provisioning one, which stands for as long as there is no network,
+  // and the lifecycle brings it back from offline mode by itself.
+  if (config_->data().wifiSsid[0] == '\0') return true;
+  // Straight from offline mode as well: the controller has already cleared
+  // the setting, and the radio comes back here rather than by reconnecting.
+  if (radioOff_) {
+    radioOff_ = false;
+    radioPowerSaveApplied_ = false;
+  }
+  backoff_ = false;
+  backoffRadioIdle_ = false;
+  recoveryStarted_ = true;
+  recoveryWindowAt_ = now;
+  noKnownNetwork_ = false;
+  homeRetriesPaused_ = false;
+  setupOnly_ = true;
+  // Off the home network too, if it was on one: asked for on purpose, and it
+  // is the way to move a working cube to another network.
+  holdStation();
+  // The access point alone, as on first setup, which is the mode that path
+  // has always run in. A page that scans for networks adds the station back
+  // for the length of the scan (beginWifiScan()); nothing else will.
+  WiFi.mode(WIFI_AP);
+  radioPowerSaveApplied_ = false;
+  startSetupAccessPoint();
+  Log.println("[network] setup network only, from the menu");
+  return true;
+}
+
+void Connectivity::updateSetupOnly(uint32_t now) {
+  if (!accessPointLive() && elapsedMs(now, lastApAttempt_, AP_RETRY_MS)) {
+    startSetupAccessPoint();
+  }
+  if (setupClientJoined()) recoveryWindowAt_ = now;
+  if (!recoveryWindowOver(now - recoveryWindowAt_, setupClientJoined())) return;
+  // Nobody came. Back to the saved networks from a fresh start: the setup
+  // network returns beside them if they still fail, for a window of its own.
+  setupOnly_ = false;
+  stopSetupAccessPoint();
+  WiFi.setAutoReconnect(true);
+  WiFi.mode(WIFI_STA);
+  recoveryStarted_ = false;
+  beginStationAttempt(now);
+  Log.println("[network] setup network only: window over, saved networks again");
 }
 
 void Connectivity::updateMdns() {
@@ -3901,10 +4002,53 @@ void Connectivity::handleSetup() {
   } else if (step == 4) {
     body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later on Sides.</p></div>"
             "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own. The cube shows the side you are editing.</p>";
+    // An example to start from (SIDE_PERSONAS in CoreLogic.h). With script the
+    // choice fills the cards in place, leaving minutes and anything else typed
+    // alone; without it the button asks for this step again with the persona,
+    // and the cards below are drawn from it. Either way nothing is saved until
+    // the form below is, and side 5 stays the break whichever is chosen.
+    const long personaArg = server_.hasArg("persona")
+        ? boundedArg(server_, "persona", 0, 0, SIDE_PERSONA_COUNT) : 0;
+    const SidePersona* persona =
+        personaArg > 0 ? &SIDE_PERSONAS[personaArg - 1] : nullptr;
+    body += "<form class='setup-persona' method='get' action='/setup'>"
+            "<input type='hidden' name='step' value='4'>"
+            "<label>Start from an example<select name='persona'>"
+            "<option value='0'>Choose who the cube is for</option>";
+    for (uint8_t p = 0; p < SIDE_PERSONA_COUNT; ++p) {
+      body += "<option value='";
+      body += String(p + 1);
+      body += "' data-sides='";
+      for (uint8_t i = 0; i < POMO_ACTIVITY_SIDES; ++i) {
+        if (i) body += "|";
+        body += SIDE_PERSONAS[p].sides[i];
+      }
+      body += "' data-pomo='";
+      for (uint8_t i = 0; i < POMO_ACTIVITY_SIDES; ++i) {
+        body += personaSideIsPomodoro(SIDE_PERSONAS[p], i) ? "1" : "0";
+      }
+      body += "'";
+      if (persona == &SIDE_PERSONAS[p]) body += " selected";
+      body += ">";
+      body += SIDE_PERSONAS[p].name;
+      body += ": ";
+      body += SIDE_PERSONAS[p].sides[0];
+      for (uint8_t i = 1; i < POMO_ACTIVITY_SIDES; ++i) {
+        body += i + 1 == POMO_ACTIVITY_SIDES ? " and " : ", ";
+        body += SIDE_PERSONAS[p].sides[i];
+      }
+      body += "</option>";
+    }
+    body += "</select></label><button class='secondary persona-use'>Use these names</button>"
+            "<p class='muted'>Fills the four names below, each as a Pomodoro or a "
+            "timer that counts up. Side 5 stays your break. Change any of them "
+            "before you save.</p></form>";
     body += "<form class='setup-sides' method='post' action='/setup/activities'>";
     for (uint8_t i = 0; i < 4; ++i) {
       const ActivityConfig& a = c.activities[i];
       const String n = String(i + 1);
+      const char* const sideName = persona ? persona->sides[i] : a.name;
+      const bool sidePomodoro = persona ? personaSideIsPomodoro(*persona, i) : a.pomodoro;
       // The Pomodoro switch sits in the card's header because it decides what
       // the rest of the card means. It is the appearance switch's markup - a
       // real checkbox, so it posts pomoN as it always did and needs no script.
@@ -3913,9 +4057,9 @@ void Connectivity::handleSetup() {
               "</span><div class='side-title'><h2>Side " + n + "</h2><span class='muted'>" +
               sideDescription(i + 1) + "</span></div>"
               "<label class='ap-row side-switch'>Pomodoro<input type='checkbox' role='switch' name='pomo" + n + "'" +
-              (a.pomodoro ? " checked" : "") +
+              (sidePomodoro ? " checked" : "") +
               "><span class='ap-track' aria-hidden='true'><span class='ap-knob'></span></span></label></div>"
-              "<label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(a.name) + "'></label>"
+              "<label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(sideName) + "'></label>"
               // Hidden rather than disabled for a timer: a disabled field is
               // not submitted, and the side would lose its minutes if it were
               // made a Pomodoro again.
@@ -3937,7 +4081,19 @@ void Connectivity::handleSetup() {
             "function later(e){const m=/(\\d)$/.exec(e.target.name||'');if(!m)return;"
             "clearTimeout(timer);timer=setTimeout(function(){send(m[1]);},250);}"
             "form.addEventListener('input',later);form.addEventListener('change',later);"
-            "form.addEventListener('focusin',later);})();</script>";
+            "form.addEventListener('focusin',later);"
+            // The persona picker, filled in place: the names and Pomodoro
+            // switches change, the minutes and the page do not, and the glass previews
+            // side 1 as it now reads.
+            "const pick=document.querySelector('.setup-persona select');"
+            "const use=document.querySelector('.persona-use');"
+            "if(pick&&use){use.style.display='none';pick.addEventListener('change',function(){"
+            "const o=pick.options[pick.selectedIndex];const sides=(o.dataset.sides||'').split('|');"
+            "const kinds=o.dataset.pomo||'';"
+            "if(sides.length!==4||kinds.length!==4)return;sides.forEach(function(name,i){"
+            "const n=form.elements['name'+(i+1)],p=form.elements['pomo'+(i+1)];"
+            "if(n)n.value=name;if(p)p.checked=kinds[i]==='1';});send('1');});}"
+            "})();</script>";
   } else if (step == 5) {
     body += "<div class='page-intro'><h1>Show the cube which side is which.</h1><p class='lede'>Put each numbered side on the desk when asked. There are five.</p></div>";
     noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
@@ -4100,7 +4256,21 @@ void Connectivity::finishWifiTrial(WifiTrial result) {
       beginChangeTrial(next);
       return;
     }
-    if (!stayOnIt) {
+    if (result == WifiTrial::Passed) {
+      // A network that works has been saved, so the setup network has done
+      // its job; the saved networks are tried from here, with that one among
+      // them. While the phone stays joined an ordinary window still holds
+      // them back, for the reason homeRetryAllowed() gives.
+      setupOnly_ = false;
+      homeRetriesPaused_ = false;
+      WiFi.setAutoReconnect(true);
+    }
+    if (!stayOnIt && result != WifiTrial::Passed &&
+        (setupOnly_ || homeRetriesPaused_)) {
+      // A failed try from the setup network's own pages: the phone is still
+      // there to try another, so the station goes back to being held.
+      holdStation();
+    } else if (!stayOnIt) {
       WiFi.disconnect();
       beginStationAttempt(loopNow_);
     } else {
@@ -4153,14 +4323,17 @@ void Connectivity::updateWifiTrial(uint32_t now) {
       case WIFI_REASON_NO_AP_FOUND:
         finishWifiTrial(WifiTrial::NotFound);
         return;
-      // A network that answered and then refused. 4-way handshake timeout is
-      // what a wrong WPA2 passphrase actually produces; AUTH_FAIL and
-      // AUTH_EXPIRE cover the rest of the refusals.
+      // A network that answered and said no.
       case WIFI_REASON_AUTH_FAIL:
+        finishWifiTrial(WifiTrial::AuthFailed);
+        return;
+      // A network that answered and never finished. A wrong WPA2 passphrase
+      // is what usually produces a 4-way handshake timeout, but a weak signal
+      // produces it too - see disconnectCause() in CoreLogic.h.
       case WIFI_REASON_AUTH_EXPIRE:
       case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
       case WIFI_REASON_HANDSHAKE_TIMEOUT:
-        finishWifiTrial(WifiTrial::AuthFailed);
+        finishWifiTrial(WifiTrial::NoHandshake);
         return;
       default:
         // Everything else is transient enough to be worth the timeout rather
@@ -4225,6 +4398,10 @@ String Connectivity::wifiTrialNotice(WifiTrial trial) {
     case WifiTrial::AuthFailed:
       return "That password didn't work. The network name is right, so check "
              "the password and try again.";
+    case WifiTrial::NoHandshake:
+      return "The network didn't finish checking the password. Usually the "
+             "password is wrong, but a weak signal ends the same way, so try "
+             "with the cube nearer the router before typing it again.";
     case WifiTrial::Failed:
       return "The cube couldn't join in time. Check the password, and that "
              "the network is 2.4 GHz and in range.";
@@ -4477,6 +4654,16 @@ void Connectivity::handleStatus() {
       const char* why = disconnectCauseText(disconnectCause());
       body += why[0] ? why : "No attempt has finished yet.";
       if (backoff_) body += " Trying again every 15 minutes, or when the cube is moved and set down.";
+      // Read most often from this very network, by the phone that is the
+      // reason the saved networks are waiting.
+      if (setupOnly_) {
+        body += " The setup network is on by itself, from three taps on WiFi "
+                "status. Saved networks are tried again once it closes, or "
+                "straight away after a tap there.";
+      } else if (homeRetriesPaused_) {
+        body += " Saved networks wait while a phone or laptop is on the setup "
+                "network, and are tried again when it leaves.";
+      }
     }
     body += "</span></article>";
   }
@@ -8914,10 +9101,10 @@ String Connectivity::helpScreens() const {
           sMeta("Tap to change", 158, calmMuted) +
           sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine));
 
-  // Today, the last segment: renderMenu()'s rows, the value at 120 and the
-  // met line at 138, and drawMenuIcon()'s mark - a thin ring with its first
-  // quarter thickened and a dot at the centre - in its own segment. A readout,
-  // so no hint row. Built with += (CLAUDE.md, operator+).
+  // Today, the last segment: renderMenu()'s rows, the value at 120, the met
+  // line at 138 and the hint at 158, and drawMenuIcon()'s mark - a thin ring
+  // with its first quarter thickened and a dot at the centre - in its own
+  // segment. Built with += (CLAUDE.md, operator+).
   {
     const float todayAngle =
         static_cast<float>(MENU_TODAY) * T_MENU_SEGMENT_DEGREES * DEG_TO_RAD;
@@ -8977,14 +9164,144 @@ String Connectivity::helpScreens() const {
     today += sText(menuLabel(MENU_TODAY), 92, S_BODY, 17, calmText);
     today += sMeta("3h 10m of 5h 30m", 120, calmLabel);
     today += sMeta("2 of 3 targets met", 138, calmMuted);
+    today += sMeta("Tap for each side", 158, calmMuted);
     today += sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine);
     out += helpScreen(
         "Today, in the menu",
         "The day ring in words: today's work on the sides with a target, "
-        "against their total, and how many targets are met. Set the targets "
-        "on the Sides page.",
+        "against their total, and how many targets are met. Tap the middle to "
+        "step through the sides one at a time, each against its own target, "
+        "and back to the day. Set the targets on the Sides page.",
         today);
   }
+
+  // The rim for the next two figures: renderMenu()'s track with one segment
+  // filled, as the Today figure above draws it. Built with += (CLAUDE.md).
+  auto menuRimFor = [&](uint8_t entry) {
+    String rim = disc;
+    rim += calm;
+    rim += "'/><circle cx='120' cy='120' r='";
+    rim += n(static_cast<int>(menuMid));
+    rim += "' fill='none' stroke='";
+    rim += trackCalm;
+    rim += "' stroke-width='";
+    rim += n(menuBand);
+    rim += "' stroke-dasharray='";
+    rim += String(menuDash, 1);
+    rim += ' ';
+    rim += String(menuGap, 1);
+    rim += "' transform='rotate(";
+    rim += menuRotate;
+    rim += ")'/><circle cx='120' cy='120' r='";
+    rim += n(static_cast<int>(menuMid));
+    rim += "' fill='none' stroke='";
+    rim += calmText;
+    rim += "' stroke-width='";
+    rim += n(menuBand);
+    rim += "' stroke-dasharray='";
+    rim += String(menuDash, 1);
+    rim += ' ';
+    rim += String(menuArc, 1);
+    rim += "' stroke-dashoffset='";
+    rim += String(-menuSeg * static_cast<float>(entry), 1);
+    rim += "' transform='rotate(";
+    rim += menuRotate;
+    rim += ")'/>";
+    return rim;
+  };
+
+  // Three taps on WiFi status: renderMenu()'s wifiSetupOnlyNow rows, the
+  // reason at 120 and the setup network's name at 138, and the hint at 158.
+  {
+    String alone = menuRimFor(MENU_WIFI_STATUS);
+    alone += sText(menuLabel(MENU_WIFI_STATUS), 92, S_BODY, 17, calmText);
+    alone += sMeta("Setup network only", 120, calmLabel);
+    alone += sMeta(setupSsid_, 138, calmText);
+    alone += sMeta("Tap to try now", 158, calmMuted);
+    alone += sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine);
+    String text = "Three quick taps on <b>WiFi status</b> put up the setup "
+                  "network by itself, with the saved networks paused so a "
+                  "phone can find it. It stays ";
+    text += String(RECOVERY_WINDOW_MS / 60000UL);
+    text += " minutes, longer while a phone is on it, and the standby face "
+            "reads <b>Setup network on</b>. One tap ends it.";
+    out += helpScreen("Setup network on its own", text, alone);
+  }
+
+  // The menu's two codes: renderMenuCode(), from the same encoder and the same
+  // geometry (Theme.h), so each is the code the glass shows and it scans.
+  // Built with += (CLAUDE.md, operator+).
+  auto codeArt = [&](const QrCode& code, const String& caption) {
+    String art = disc;
+    art += calm;
+    art += "'/><rect x='";
+    art += n(T_CENTRE - T_QR_BOX / 2);
+    art += "' y='";
+    art += n(T_QR_TOP);
+    art += "' width='";
+    art += n(T_QR_BOX);
+    art += "' height='";
+    art += n(T_QR_BOX);
+    art += "' rx='8' fill='";
+    art += colourHex(T_PAPER);
+    art += "'/><path fill='";
+    art += colourHex(T_INK);
+    art += "' d='";
+    // One run of dark modules per subpath, so the figure is a few kilobytes
+    // rather than a rectangle for every module.
+    const int left = T_CENTRE - T_QR_BOX / 2 + T_QR_QUIET_MODULES * T_QR_MODULE_PX;
+    const int top = T_QR_TOP + T_QR_QUIET_MODULES * T_QR_MODULE_PX;
+    for (uint8_t y = 0; y < code.size; ++y) {
+      for (uint8_t x = 0; x < code.size;) {
+        if (!code.module(x, y)) {
+          ++x;
+          continue;
+        }
+        uint8_t end = x;
+        while (end < code.size && code.module(end, y)) ++end;
+        art += 'M';
+        art += n(left + x * T_QR_MODULE_PX);
+        art += ' ';
+        art += n(top + y * T_QR_MODULE_PX);
+        art += 'h';
+        art += n((end - x) * T_QR_MODULE_PX);
+        art += 'v';
+        art += n(T_QR_MODULE_PX);
+        art += 'h';
+        art += n(-(end - x) * T_QR_MODULE_PX);
+        art += 'z';
+        x = end;
+      }
+    }
+    art += "'/>";
+    art += sMeta(caption, T_QR_CAPTION_Y, calmMuted);
+    return art;
+  };
+
+  // Device PIN's code, for this cube's own address, so the figure scans as
+  // the glass's does; pomocube.local when the cube has no address of its own
+  // to give, which is the name the README sends owners to. The PIN is not
+  // printed: this page can be on a shared screen, and the glass is where the
+  // PIN is read.
+  {
+    char url[WEB_APP_URL_SIZE] = {};
+    const String address = wifiConnected() ? stationIp() : String("pomocube.local");
+    webAppUrl(address.c_str(), url, sizeof(url));
+    out += helpScreen(
+        "Web app code",
+        "One tap on <b>Device PIN</b> shows a code for this app's address, "
+        "with the PIN under it, so a phone on the same network can open the "
+        "app without typing the address. Tap again to put it away. It needs "
+        "the cube on a network: offline, the tap says so instead.",
+        codeArt(qrEncode(url, -1, T_QR_VERSION), "PIN &#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"));
+  }
+
+  out += helpScreen(
+      "Help code",
+      "One tap on <b>About</b> shows a code for the installer site's help, "
+      "for when this app cannot be reached. Tap again to put it away. Two "
+      "quick taps on About restart the cube.",
+      codeArt(qrEncode(POMO_HELP_URL, -1, T_QR_VERSION), "Scan for help"));
 
   out += "</div>";
   // Show on the cube: the cards that carry a button post its screen to /show
@@ -10177,7 +10494,9 @@ void Connectivity::handleHelp() {
           "Then the radio rests and the cube retries every fifteen minutes, and "
           "at once when it is moved and set down - after a journey, once it "
           "has rested a minute. Tap <b>WiFi status</b> in the menu "
-          "to try now.";
+          "to try now. While a phone or laptop is on the setup network the "
+          "cube stops trying its saved networks, so the setup network keeps "
+          "still for it, and starts again when it leaves.";
   faqEnd();
   faq("", "Can I save more than one network?");
   tail += "Up to four, on <a href='/status#wifi'>Device</a>. Each attempt tries "
@@ -10197,6 +10516,30 @@ void Connectivity::handleHelp() {
           "Opening that page also gives the cube your phone's clock. Leave it "
           "alone and the cube carries on offline, trying again every fifteen "
           "minutes and whenever it is moved.";
+  faqEnd();
+  faq("setup-network", "My phone can't see the setup network");
+  tail += "Tap <b>WiFi status</b> in the cube's menu three times, quickly. The "
+          "setup network, <b>";
+  tail += htmlEscape(setupSsid_);
+  tail += "</b>, comes up by itself and the cube stops trying its saved "
+          "networks, which otherwise take the radio away from it every half "
+          "minute. The standby face reads <b>Setup network on</b>. It works "
+          "from offline mode too, and from a cube that is on a network. It "
+          "stays ten minutes, longer while a phone is joined, and one tap on "
+          "WiFi status ends it. The phone must be able to use 2.4 GHz.";
+  faqEnd();
+  faq("refused", "WiFi status says \u201cPassword or signal\u201d");
+  tail += "The network answered but never finished checking the password. A "
+          "wrong password is the usual reason, but a weak signal ends the same "
+          "way, so try the cube nearer the router before you type the password "
+          "again. <b>Password refused</b> is the network saying no outright: "
+          "the password is wrong, or the network wants a username.";
+  faqEnd();
+  faq("restart", "How do I restart the cube?");
+  tail += "Two quick taps on <b>About</b> in the menu, or <b>Restart</b> on "
+          "<a href='/status'>Device</a>, or the board's RESET button. A running "
+          "timer is saved first. One tap on About shows a code for the "
+          "installer site's help instead.";
   faqEnd();
   faq("", "How do I switch the radio off?");
   tail += "Tap <b>WiFi status</b> in the cube's menu twice. One tap brings it "

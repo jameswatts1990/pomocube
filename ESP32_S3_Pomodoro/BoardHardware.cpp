@@ -748,11 +748,82 @@ bool BoardHardware::swipeEdgeArmed(SwipeEdge edge) const {
 void BoardHardware::setRotation(uint8_t rotation) {
   rotation &= 0x03;
   if (rotation_ == rotation) return;
+  const uint8_t previous = rotation_;
   rotation_ = rotation;
   // The rotation stays on the panel's MADCTL rather than on the back buffer:
   // flush() blits the buffer whole at its native orientation, so leaving the
-  // transform in hardware keeps transformTouch() below correct unchanged.
+  // transform in hardware keeps transformTouch() below correct unchanged. The
+  // swing only adds an angle on the way out, which is why touch is mapped
+  // through the new quarter from this moment rather than when the swing lands.
   panel_->setRotation(rotation_);
+
+  // Nobody sees a turn made in the dark, and an unbuffered panel has no copy
+  // of the picture to turn: both simply take the new quarter, as before.
+  if (!canvas_ || backlightDuty_ == 0) {
+    endSwing();
+    return;
+  }
+  const uint32_t now = millis();
+  // A second wall before the first swing has landed carries on from the angle
+  // the picture is actually at, rather than jumping back to a whole quarter.
+  const int16_t owed =
+      swinging_ ? swingAngleAt(swingFrom_, elapsedSince(now, swingAt_), swingMs_)
+                : 0;
+  swingFrom_ = swingStartAngle(previous, rotation_, owed);
+  swingAt_ = now;
+  swingMs_ = swingDurationMs(swingFrom_);
+  if (!swinging_) {
+    swingFrames_ = 0;
+    swingFrameUs_ = 0;
+  }
+  swinging_ = swingMs_ > 0;
+  // The glass still holds the old picture at the old quarter: MADCTL changes
+  // how the next frame is written, not what is already in GRAM. That frame is
+  // the app's, drawn for the new turn; it goes out at swingFrom_ and so stands
+  // exactly where the last one did.
+  swingShown_ = swingFrom_;
+}
+
+// One frame of the swing, or the plain upright frame that lands it. Timed
+// from the clock rather than counted, as the slide is, so a slower frame makes
+// the swing coarser rather than late.
+void BoardHardware::sendSwingFrame(uint32_t now) {
+  const uint32_t elapsed = elapsedSince(now, swingAt_);
+  if (elapsed >= swingMs_) {
+    endSwing();
+    canvas_->flush();
+    return;
+  }
+  const uint32_t started = micros();
+  swingShown_ = swingAngleAt(swingFrom_, elapsed, swingMs_);
+  canvas_->flushTurned(swingTurnFor(swingShown_));
+  ++swingFrames_;
+  swingFrameUs_ += micros() - started;
+}
+
+void BoardHardware::endSwing() {
+  if (swinging_ && swingFrames_) {
+    Log.printf("[swing] %u frames, %lu us each\n", swingFrames_,
+               static_cast<unsigned long>(swingFrameUs_ / swingFrames_));
+  }
+  swinging_ = false;
+}
+
+void BoardHardware::updateSwing(uint32_t now) {
+  if (!swinging_) return;
+  // The glass went dark under the swing - screen off, or the panel going to
+  // sleep - so it lands at once, unseen, and the buffer is sent upright for
+  // whatever brings the light back.
+  if (backlightDuty_ == 0) {
+    endSwing();
+    canvas_->flush();
+    return;
+  }
+  if (elapsedSince(now, swingAt_) < swingMs_ &&
+      swingAngleAt(swingFrom_, elapsedSince(now, swingAt_), swingMs_) == swingShown_) {
+    return;
+  }
+  sendSwingFrame(now);
 }
 
 void BoardHardware::flushDisplay() {
@@ -769,8 +840,13 @@ void BoardHardware::flushDisplay() {
     if (dipping) writeBacklight(groundDipDuty(0, backlightDuty(brightnessTarget_)));
   }
   // Arduino_GFX::flush() is an empty virtual, so this is also correct on the
-  // unbuffered fallback path where display_ is the panel itself.
-  display_->flush();
+  // unbuffered fallback path where display_ is the panel itself. A swing is
+  // only ever started on the buffered path.
+  if (swinging_) {
+    sendSwingFrame(millis());
+  } else {
+    display_->flush();
+  }
   if (dipping) {
     reveal_ = Reveal::Dip;
     revealAt_ = millis();
@@ -1117,6 +1193,12 @@ void BoardHardware::setCpuMhz(uint32_t mhz) {
 }
 
 bool BoardHardware::enterDeepSleep() {
+  // The last frame before sleep is the one the glass keeps, so it goes out
+  // upright even if a swing was still under way.
+  if (swinging_) {
+    endSwing();
+    canvas_->flush();
+  }
   // CST816S deep-sleep (A5=3) only wakes through reset, so leave automatic
   // standby enabled. A touch should pull INT low while the controller remains
   // powered by the board's 3V3 rail.

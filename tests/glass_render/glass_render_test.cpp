@@ -23,6 +23,7 @@
 
 #include "AppController.cpp"
 
+#include <cassert>
 #include <functional>
 #include <string>
 #include <vector>
@@ -120,6 +121,7 @@ struct GlassRenderTest {
            r.app.standbySideSeconds_[2] = 7200;
            r.app.state_ = S::ClockStandby; }},
         {"standby, no known network", [](Rig& r) { r.net.noKnown = true; r.net.wifi = false; r.app.state_ = S::ClockStandby; }},
+        {"standby, setup network only", [](Rig& r) { r.net.setupOnly = true; r.net.wifi = false; r.app.state_ = S::ClockStandby; }},
         {"standby, closed by the battery", [](Rig& r) { r.app.batteryClosedNotice_ = true; r.app.state_ = S::ClockStandby; }},
         {"standby, charge to start", [](Rig& r) {
            r.hardware.battery_.valid = true;
@@ -338,6 +340,33 @@ struct GlassRenderTest {
       r.app.menuItem_ = MENU_TODAY;
       r.app.state_ = S::DeviceMenu;
     }});
+    // Today's side pages: a counted side against its target, a side with its
+    // target switched off, and a side whose name is the longest allowed.
+    list.push_back({"menu, today, side counted", [](Rig& r) {
+      for (auto& a : r.config.data().activities) a.dailyTargetMinutes = 1439;
+      r.app.standbyStatsValid_ = true;
+      r.app.standbySideSeconds_[1] = 86340;
+      r.app.menuItem_ = MENU_TODAY;
+      r.app.menuTodayPage_ = 2;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, today, side without target", [](Rig& r) {
+      r.config.data().dailyTargetOffMask = 0x0F;
+      r.app.standbyStatsValid_ = true;
+      r.app.standbySideSeconds_[3] = 86340;
+      r.app.menuItem_ = MENU_TODAY;
+      r.app.menuTodayPage_ = 4;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, today, side, longest name", [](Rig& r) {
+      strncpy(r.config.data().activities[0].name, "WWWWWWWWWWWWWWWWWWWWWWWW",
+              sizeof(r.config.data().activities[0].name));
+      r.app.standbyStatsValid_ = true;
+      r.app.standbySideSeconds_[0] = 4800;
+      r.app.menuItem_ = MENU_TODAY;
+      r.app.menuTodayPage_ = 1;
+      r.app.state_ = S::DeviceMenu;
+    }, true});
     list.push_back({"menu, today, no targets", [](Rig& r) {
       r.config.data().dailyTargetOffMask = 0x0F;
       r.app.standbyStatsValid_ = true;
@@ -345,6 +374,26 @@ struct GlassRenderTest {
       r.app.menuItem_ = MENU_TODAY;
       r.app.state_ = S::DeviceMenu;
     }});
+    // Storage, in each state its two rows can be in: a young store, one that
+    // has trimmed and names the date it keeps from, one that has stopped
+    // saving, and one that cannot be read.
+    struct StorageCase { const char* name; bool valid, trimmed, dropping; uint32_t used; const char* keptFrom; };
+    for (const StorageCase& c : {StorageCase{"young", true, false, false, 8192, ""},
+                                 StorageCase{"trimmed", true, true, false, 917504, "30 May"},
+                                 StorageCase{"not saving", true, false, true, 917504, ""},
+                                 StorageCase{"unreadable", false, false, false, 0, ""}}) {
+      list.push_back({std::string("menu, storage, ") + c.name, [c](Rig& r) {
+        r.app.standbyStorageRead_ = true;
+        r.app.standbyStorageValid_ = c.valid;
+        r.app.standbyStorageTrimmed_ = c.trimmed;
+        r.app.standbyStorageDropping_ = c.dropping;
+        r.app.standbyStorageUsed_ = c.used;
+        r.app.standbyStorageTotal_ = c.valid ? 917504 : 0;
+        strncpy(r.app.standbyKeptFrom_, c.keptFrom, sizeof(r.app.standbyKeptFrom_) - 1);
+        r.app.menuItem_ = MENU_STORAGE;
+        r.app.state_ = S::DeviceMenu;
+      }});
+    }
     // WiFi status, which carries the two values that must never be cut: the
     // address, at every width a home or office network hands out, and offline,
     // the reason and the MAC.
@@ -369,6 +418,64 @@ struct GlassRenderTest {
       r.net.noKnown = true;
       r.net.wifi = false;
       r.app.menuItem_ = MENU_WIFI_STATUS;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, setup network only", [](Rig& r) {
+      r.net.setupOnly = true;
+      r.net.wifi = false;
+      r.app.menuItem_ = MENU_WIFI_STATUS;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    // Offline with the reason the glass is most likely to be read for: a
+    // handshake that never finished, the widest of the reasons.
+    list.push_back({"menu, offline, password or signal", [](Rig& r) {
+      r.net.wifi = false;
+      r.net.cause = DisconnectCause::NoHandshake;
+      r.net.mac = "DD:DD:DD:DD:DD:DD";
+      r.app.menuItem_ = MENU_WIFI_STATUS;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, about", [](Rig& r) {
+      r.app.menuItem_ = MENU_ABOUT;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, about, help code", [](Rig& r) {
+      r.app.menuItem_ = MENU_ABOUT;
+      r.app.menuCode_ = AppController::MenuCode::Help;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    // Device PIN, with the press that offers the code and with its code up,
+    // at the widest address and in both appearances; and offline, refused.
+    list.push_back({"menu, device pin", [](Rig& r) {
+      r.app.menuItem_ = MENU_DEVICE_PIN;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    for (int night = 0; night < 2; ++night) {
+      list.push_back({std::string("menu, device pin, app code") + (night ? ", dark" : ""), [night](Rig& r) {
+        if (night) dark(r);
+        r.net.ip = "192.168.100.200";
+        r.app.menuItem_ = MENU_DEVICE_PIN;
+        r.app.state_ = S::DeviceMenu;
+        r.app.activateMenuItem(g_millis);
+        assert(r.app.menuCode_ == AppController::MenuCode::WebApp);
+      }});
+    }
+    list.push_back({"menu, device pin, offline", [](Rig& r) {
+      r.net.wifi = false;
+      r.app.menuItem_ = MENU_DEVICE_PIN;
+      r.app.state_ = S::DeviceMenu;
+      r.app.activateMenuItem(g_millis);
+      assert(r.app.menuCode_ == AppController::MenuCode::None);
+    }});
+    list.push_back({"menu, about, help code, dark", [](Rig& r) {
+      dark(r);
+      r.app.menuItem_ = MENU_ABOUT;
+      r.app.menuCode_ = AppController::MenuCode::Help;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, about, restarting", [](Rig& r) {
+      r.app.menuItem_ = MENU_ABOUT;
+      r.app.menuMessage_ = "Restarting";
       r.app.state_ = S::DeviceMenu;
     }});
     list.push_back({"menu, a message standing", [](Rig& r) {

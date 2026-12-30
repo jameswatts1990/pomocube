@@ -1,4 +1,5 @@
 #include "../ESP32_S3_Pomodoro/CoreLogic.h"
+#include "../ESP32_S3_Pomodoro/FirmwareInfo.h"
 
 #include "../ESP32_S3_Pomodoro/Theme.h"
 #include "../ESP32_S3_Pomodoro/LifeArt.h"
@@ -305,6 +306,82 @@ int main() {
   for (uint16_t v = 0; v <= 239; v += 13) {
     assert(panelToCanvasX(v, v, 0) == canvasToPanelX(v, v, 0));
     assert(panelToCanvasX(v, v, 2) == canvasToPanelX(v, v, 2));
+  }
+
+  // The swing. Two buffers hold each pixel's own column and row, so sampling
+  // them says exactly which source pixel every sent pixel came from.
+  {
+    static uint8_t srcX[240 * 240];
+    static uint8_t srcY[240 * 240];
+    for (int y = 0; y < 240; ++y) {
+      for (int x = 0; x < 240; ++x) {
+        srcX[y * 240 + x] = static_cast<uint8_t>(x);
+        srcY[y * 240 + x] = static_cast<uint8_t>(y);
+      }
+    }
+    uint8_t rowX[240];
+    uint8_t rowY[240];
+    // The first frame of every swing, for every pair of turns: each pixel sent
+    // under the new turn lands on the glass exactly where the old turn had put
+    // it, so the swing starts from the picture the eye last saw. A sign error
+    // here would start the picture half a turn out on two of the four walls -
+    // the rotation inverse bug again - so every pair is walked, not one.
+    for (uint8_t from = 0; from < 4; ++from) {
+      for (uint8_t to = 0; to < 4; ++to) {
+        const SwingTurn turn = swingTurnFor(swingStartAngle(from, to));
+        for (int16_t y = 0; y < 240; ++y) {
+          const SwingSpan span = swingRowSpan(y);
+          swingSampleRow(turn, y, span.x, span.w, srcX, rowX);
+          swingSampleRow(turn, y, span.x, span.w, srcY, rowY);
+          for (int16_t i = 0; i < span.w; ++i) {
+            const uint16_t x = static_cast<uint16_t>(span.x + i);
+            assert(canvasToPanelX(x, y, to) == canvasToPanelX(rowX[i], rowY[i], from));
+            assert(canvasToPanelY(x, y, to) == canvasToPanelY(rowX[i], rowY[i], from));
+          }
+        }
+      }
+    }
+    // Part of the way round, nothing new reaches the glass: every sent pixel
+    // comes from the same distance out, to within the rounding, so a picture
+    // that fits the circle at rest fits it at every angle of the swing.
+    for (int16_t angle = -1800; angle <= 1800; angle += 75) {
+      const SwingTurn turn = swingTurnFor(angle);
+      for (int16_t y = 0; y < 240; y += 3) {
+        const SwingSpan span = swingRowSpan(y);
+        swingSampleRow(turn, y, span.x, span.w, srcX, rowX);
+        swingSampleRow(turn, y, span.x, span.w, srcY, rowY);
+        for (int16_t i = 0; i < span.w; ++i) {
+          const double dx = span.x + i - 119.5, dy = y - 119.5;
+          const double sx = rowX[i] - 119.5, sy = rowY[i] - 119.5;
+          const double before = sqrt(dx * dx + dy * dy);
+          const double after = sqrt(sx * sx + sy * sy);
+          assert(fabs(before - after) <= 1.5 || (before > 119.0 && after > 118.0));
+        }
+      }
+    }
+    // The span covers the glass and no more than a pixel past it.
+    for (int16_t y = 0; y < 240; ++y) {
+      const SwingSpan span = swingRowSpan(y);
+      assert(span.x >= 0 && span.x + span.w <= 240 && span.w > 0);
+      for (int16_t x = 0; x < 240; ++x) {
+        const double dx = x - 119.5, dy = y - 119.5;
+        if (dx * dx + dy * dy <= 120.0 * 120.0) {
+          assert(x >= span.x && x < span.x + span.w);
+        }
+      }
+      if (span.x > 0) {
+        const double dx = span.x - 1 - 119.5, dy = y - 119.5;
+        assert(dx * dx + dy * dy > 120.0 * 120.0);
+      }
+    }
+    // The ease lands on the upright picture and never swings past it.
+    int16_t last = -900;
+    for (uint32_t t = 0; t <= swingDurationMs(-900); t += 7) {
+      const int16_t a = swingAngleAt(-900, t, swingDurationMs(-900));
+      assert(a >= last && a <= 0);
+      last = a;
+    }
+    assert(swingAngleAt(-900, swingDurationMs(-900), swingDurationMs(-900)) == 0);
   }
 
   // Which way up the picture sits is measured, not looked up: the same axis
@@ -775,6 +852,35 @@ int main() {
       todayMenuText(ring, 86340, value, sizeof(value), hint, sizeof(hint));
       assert(strcmp(value, "23h 59m of 95h 56m") == 0);
 
+      // A press on Today steps through the enabled sides and back to the day.
+      assert(nextTodayPage(TODAY_DAY_PAGE, 0x0F) == 1);
+      assert(nextTodayPage(1, 0x0F) == 2);
+      assert(nextTodayPage(4, 0x0F) == TODAY_DAY_PAGE);
+      // A disabled side is passed over, and the last enabled one leads home.
+      assert(nextTodayPage(TODAY_DAY_PAGE, 0x0A) == 2);
+      assert(nextTodayPage(2, 0x0A) == 4);
+      assert(nextTodayPage(4, 0x0A) == TODAY_DAY_PAGE);
+      assert(nextTodayPage(TODAY_DAY_PAGE, 0x00) == TODAY_DAY_PAGE);
+      // A page past the sides, however it got there, goes home.
+      assert(nextTodayPage(9, 0x0F) == TODAY_DAY_PAGE);
+
+      // One side's page: against its own target, or alone without one.
+      todaySideText(80 * 60, 120, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "1h 20m of 2h") == 0);
+      assert(strcmp(hint, "Target not met yet") == 0);
+      todaySideText(120 * 60, 120, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(hint, "Target met") == 0);
+      todaySideText(0, 45, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "0m of 45m") == 0);
+      todaySideText(80 * 60, 120, false, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "1h 20m today") == 0);
+      assert(strcmp(hint, "No daily target") == 0);
+      todaySideText(80 * 60, 0, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(hint, "No daily target") == 0);
+      // The widest a side can be asked for fits the day's own budget.
+      todaySideText(86340, 1439, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "23h 59m of 23h 59m") == 0);
+
       // The history page's day heading: a past day is over, today is not.
       char said[40];
       ring = dayRing(worked, targets, 0x07);
@@ -902,6 +1008,25 @@ int main() {
   assert(strcmp(sideDescriptionShort(POMO_BREAK_SIDE), "behind the glass") == 0);
   assert(strcmp(sideDescriptionShort(POMO_GLASS_SIDE),
                 sideDescription(POMO_GLASS_SIDE)) == 0);
+
+  // Setup's example personas: five of them, four named sides each, every name
+  // short enough for the activity name field and none of them the break. Each
+  // mixes the two kinds, and the mask names no side past the fourth.
+  assert(SIDE_PERSONA_COUNT == 5);
+  for (uint8_t p = 0; p < SIDE_PERSONA_COUNT; ++p) {
+    assert(SIDE_PERSONAS[p].name && SIDE_PERSONAS[p].name[0]);
+    assert((SIDE_PERSONAS[p].pomodoroMask & ~0x0F) == 0);
+    assert(SIDE_PERSONAS[p].pomodoroMask != 0 && SIDE_PERSONAS[p].pomodoroMask != 0x0F);
+    assert(!personaSideIsPomodoro(SIDE_PERSONAS[p], POMO_ACTIVITY_SIDES));
+    for (uint8_t i = 0; i < POMO_ACTIVITY_SIDES; ++i) {
+      const char* side = SIDE_PERSONAS[p].sides[i];
+      assert(side && side[0] && strlen(side) <= 24);
+      assert(strcmp(side, "Break") != 0);
+      for (uint8_t j = 0; j < i; ++j) assert(strcmp(side, SIDE_PERSONAS[p].sides[j]) != 0);
+    }
+  }
+  // The freelancer's client work counts up, to be billed; their admin is boxed in.
+  assert(!personaSideIsPomodoro(SIDE_PERSONAS[1], 0) && personaSideIsPomodoro(SIDE_PERSONAS[1], 3));
   // -------------------------------------------------------------------------
   // Colour blending
   // -------------------------------------------------------------------------
@@ -2399,18 +2524,59 @@ int main() {
     assert(storagePercentUsed(60000000U, 100000000U) == 60);
 
     // The menu readout behind the caution mark. The mark is a symbol and cannot
-    // say which state it means, so the distinction between a full store and one
-    // that has begun forgetting lives entirely in this line - and it has to fit
-    // the buffer the other stat wordings share.
+    // say which state it means, so the distinction between a full store, one
+    // that has begun forgetting, and one that has stopped saving lives in the
+    // value row - the row that survives larger text.
+    char value[STAT_TEXT_SIZE] = {};
+    char hint[STAT_TEXT_SIZE] = {};
+    // A young store floors to 0%, which used to read as "not measured" on
+    // nearly every cube. It is measured; it is under one percent.
+    storageMenuLines(true, 8192, 917504, false, false, "", false, value, sizeof(value),
+                     hint, sizeof(hint));
+    assert(strcmp(value, "Under 1% full") == 0);
+    assert(strcmp(hint, "888 KB free") == 0);
+    storageMenuLines(true, 770704, 917504, false, false, "", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "84% full") == 0);
+    assert(strcmp(hint, "143 KB free") == 0);
+    // Unreadable is not empty, and says where to look.
+    storageMenuLines(false, 0, 0, false, false, "", false, value, sizeof(value), hint,
+                     sizeof(hint));
+    assert(strcmp(value, "Cannot be read") == 0);
+    assert(strcmp(hint, "See Device page") == 0);
+    storageMenuLines(true, 0, 0, false, false, "", false, value, sizeof(value), hint,
+                     sizeof(hint));
+    assert(strcmp(value, "Cannot be read") == 0);
+    // Stopped saving: the second row says so at standard size, and under
+    // larger text, which has no second row, the value carries it.
+    storageMenuLines(true, 1000000, 917504, false, true, "", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "100% full") == 0);
+    assert(strcmp(hint, "Not saving sessions") == 0);
+    storageMenuLines(true, 1000000, 917504, true, true, "3 Mar", true, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "100% full, not saving") == 0);
+    // The widest folded form, which is the one that has to survive the buffer.
+    storageMenuLines(true, 917504, 917504, true, false, "", true, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "100% full, oldest deleted") == 0);
+    assert(strlen(value) < STAT_TEXT_SIZE);
+    // Folding adds nothing to a store with no state to report.
+    storageMenuLines(true, 8192, 917504, false, false, "", true, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "Under 1% full") == 0);
+    // Over-reported use must not wrap the free figure round to gigabytes.
+    storageMenuLines(true, 1000000, 917504, false, false, "", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(hint, "0 KB free") == 0);
+    // A larger partition reads in megabytes, floored to the tenth.
     char text[STAT_TEXT_SIZE] = {};
-    storageMenuText(84, false, text, sizeof(text));
-    assert(strcmp(text, "84% full") == 0);
-    storageMenuText(84, true, text, sizeof(text));
-    assert(strcmp(text, "84% full, oldest deleted") == 0);
-    // The widest form, which is the one that has to survive the buffer.
-    storageMenuText(100, true, text, sizeof(text));
-    assert(strcmp(text, "100% full, oldest deleted") == 0);
-    assert(strlen(text) < STAT_TEXT_SIZE);
+    storageFreeText(1048575, text, sizeof(text));
+    assert(strcmp(text, "1023 KB free") == 0);
+    storageFreeText(1048576, text, sizeof(text));
+    assert(strcmp(text, "1.0 MB free") == 0);
+    storageFreeText(1572864, text, sizeof(text));
+    assert(strcmp(text, "1.5 MB free") == 0);
   }
 
   // The streak window is no longer tied to a retention period, so a streak may
@@ -4085,17 +4251,29 @@ int main() {
     assert(seriesSlot(keys, 3, count, 4, "Reading") == SERIES_NONE);
   }
 
-  // Item 12. After a trim the menu says how far back history goes.
+  // Item 12. After a trim the menu says how far back history goes, on the
+  // second row; without a date, only that the oldest have gone.
   {
-    char text[STAT_TEXT_SIZE] = {};
-    storageMenuText(84, true, "3 Mar", text, sizeof(text));
-    assert(strcmp(text, "84% full, from 3 Mar") == 0);
-    storageMenuText(84, true, "", text, sizeof(text));
-    assert(strcmp(text, "84% full, oldest deleted") == 0);
-    storageMenuText(84, true, nullptr, text, sizeof(text));
-    assert(strcmp(text, "84% full, oldest deleted") == 0);
-    storageMenuText(84, false, "3 Mar", text, sizeof(text));
-    assert(strcmp(text, "84% full") == 0);
+    char value[STAT_TEXT_SIZE] = {};
+    char hint[STAT_TEXT_SIZE] = {};
+    storageMenuLines(true, 770704, 917504, true, false, "3 Mar", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "84% full") == 0);
+    assert(strcmp(hint, "Kept from 3 Mar") == 0);
+    storageMenuLines(true, 770704, 917504, true, false, "", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(hint, "Oldest deleted") == 0);
+    storageMenuLines(true, 770704, 917504, true, false, nullptr, false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(hint, "Oldest deleted") == 0);
+    storageMenuLines(true, 770704, 917504, true, false, "3 Mar", true, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "84% full, oldest deleted") == 0);
+    // A date is only offered once something has been deleted.
+    storageMenuLines(true, 770704, 917504, false, false, "3 Mar", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "84% full") == 0);
+    assert(strcmp(hint, "143 KB free") == 0);
   }
 
   // Time zones (D14, U6). The table is held to the rules its labels claim.
@@ -4431,14 +4609,150 @@ int main() {
     assert(disconnectCause(0) == DisconnectCause::None);
     assert(disconnectCause(201) == DisconnectCause::NotFound);
     assert(disconnectCause(211) == DisconnectCause::NotFound);
-    assert(disconnectCause(15) == DisconnectCause::Refused);
+    // A wrong WPA2 passphrase and a weak signal both end in a handshake that
+    // never finishes; only AUTH_FAIL is the network saying no.
     assert(disconnectCause(202) == DisconnectCause::Refused);
+    for (uint8_t reason : {2, 15, 16, 204}) {
+      assert(disconnectCause(reason) == DisconnectCause::NoHandshake);
+    }
+    assert(disconnectWasRefusal(DisconnectCause::Refused));
+    assert(disconnectWasRefusal(DisconnectCause::NoHandshake));
+    assert(!disconnectWasRefusal(DisconnectCause::NotFound));
+    assert(!disconnectWasRefusal(DisconnectCause::Lost));
+    assert(strcmp(disconnectCauseShort(DisconnectCause::Refused), "Password refused") == 0);
+    assert(strcmp(disconnectCauseShort(DisconnectCause::NoHandshake),
+                  "Password or signal") == 0);
+    assert(strstr(disconnectCauseText(DisconnectCause::NoHandshake), "signal"));
     assert(disconnectCause(200) == DisconnectCause::Lost);
     assert(disconnectCause(8) == DisconnectCause::Left);
     assert(disconnectCause(99) == DisconnectCause::Other);
     assert(strlen(disconnectCauseText(DisconnectCause::None)) == 0);
     assert(strlen(disconnectCauseText(DisconnectCause::Refused)) > 0);
     assert(strcmp(disconnectCauseShort(DisconnectCause::NotFound), "Network not found") == 0);
+  }
+
+  // The saved networks wait while the setup network is wanted.
+  {
+    assert(homeRetryAllowed(false, false));
+    assert(!homeRetryAllowed(false, true));
+    assert(!homeRetryAllowed(true, false));
+    assert(!homeRetryAllowed(true, true));
+  }
+
+  // Taps counted on WiFi status and About.
+  {
+    assert(menuEntryCountsTaps(MENU_WIFI_STATUS));
+    assert(menuEntryCountsTaps(MENU_ABOUT));
+    for (uint8_t entry = 0; entry < MENU_ENTRY_COUNT; ++entry) {
+      if (entry == MENU_WIFI_STATUS || entry == MENU_ABOUT) continue;
+      assert(!menuEntryCountsTaps(entry));
+      assert(menuTapAction(entry, 1) == MenuTapAction::Press);
+    }
+    assert(menuTapAction(MENU_WIFI_STATUS, 0) == MenuTapAction::None);
+    assert(menuTapAction(MENU_WIFI_STATUS, 1) == MenuTapAction::Press);
+    // Two quick taps do what two slow ones always did: arm, then confirm.
+    assert(menuTapAction(MENU_WIFI_STATUS, 2) == MenuTapAction::PressTwice);
+    assert(menuTapAction(MENU_WIFI_STATUS, 3) == MenuTapAction::SetupNetwork);
+    assert(menuTapAction(MENU_WIFI_STATUS, 5) == MenuTapAction::SetupNetwork);
+    assert(menuTapAction(MENU_ABOUT, 0) == MenuTapAction::None);
+    assert(menuTapAction(MENU_ABOUT, 1) == MenuTapAction::InstallerCode);
+    assert(menuTapAction(MENU_ABOUT, 2) == MenuTapAction::Restart);
+    assert(menuTapAction(MENU_ABOUT, 4) == MenuTapAction::Restart);
+    // Answered well before a hold could be, and slower than the hardware's
+    // own double tap, so a run at a natural pace is not cut short.
+    assert(MENU_TAP_RUN_MS > DOUBLE_TAP_MS && MENU_TAP_RUN_MS < LONG_PRESS_MS);
+  }
+
+  // The help page's code (About). Checked module for module against segno
+  // 1.6.6's matrix for the same codewords and mask, and all eight masks of
+  // five texts across versions 1 to 5 were compared the same way when the
+  // encoder was written.
+  {
+    assert(strlen(POMO_HELP_URL) <= qrCapacityBytes(3));
+    const QrCode help = qrEncode(POMO_HELP_URL);
+    assert(help.version == 3 && help.size == 29 && help.mask == 2);
+    static const char* const rows[29] = {
+        "11111110010001001111001111111", "10000010110111111100001000001",
+        "10111010011100111010001011101", "10111010110101100100101011101",
+        "10111010001010001011001011101", "10000010101001011100101000001",
+        "11111110101010101010101111111", "00000000000010101000000000000",
+        "11111011111011100101110101010", "00101101010000101111001110001",
+        "11101111010110110010110110000", "00001000011100110000001111010",
+        "01011010110111111101100001100", "10011100011010001001001110001",
+        "01111010000011011000100111100", "00011001110010001010001100010",
+        "01101110000001100100100001100", "11110101000100000111011110101",
+        "10111110110010111010110110100", "10100101110000101011000010010",
+        "10111111110111000100111110111", "00000000111101001001100011111",
+        "11111110101001111001101011100", "10000010011000110001100010001",
+        "10111010100011000100111110101", "10111010110100001010000001111",
+        "10111010100011010111001111110", "10000010100010101011100001010",
+        "11111110101111100111010000100"};
+    for (uint8_t y = 0; y < 29; ++y) {
+      for (uint8_t x = 0; x < 29; ++x) {
+        assert(help.module(x, y) == (rows[y][x] == '1'));
+      }
+    }
+    // Outside the code reads light, which is what the quiet zone draws.
+    assert(!help.module(29, 0) && !help.module(0, 29));
+    // The smallest version that holds the text, and none past version 5.
+    assert(qrEncode("A").version == 1 && qrEncode("A").size == 21);
+    assert(qrEncode(std::string(17, 'x').c_str()).version == 1);
+    assert(qrEncode(std::string(18, 'x').c_str()).version == 2);
+    assert(qrEncode(std::string(106, 'x').c_str()).version == 5);
+    assert(qrEncode(std::string(107, 'x').c_str()).version == 0);
+    // Every forced mask is the mask written, format bits and all.
+    for (int mask = 0; mask < 8; ++mask) {
+      assert(qrEncode(POMO_HELP_URL, mask).mask == mask);
+    }
+    // A short text lifted to a larger version, as the glass draws one size.
+    // Raising the floor changes nothing for a text already at or above it.
+    assert(qrEncode("A", -1, 3).version == 3 && qrEncode("A", -1, 3).size == 29);
+    assert(qrEncode(POMO_HELP_URL, -1, 3).version == 3);
+    for (uint8_t y = 0; y < 29; ++y) {
+      for (uint8_t x = 0; x < 29; ++x) {
+        assert(qrEncode(POMO_HELP_URL, -1, 3).module(x, y) == help.module(x, y));
+      }
+    }
+    assert(qrEncode(std::string(60, 'x').c_str(), -1, 3).version == 4);
+    assert(qrEncode("A", -1, 6).version == 0);
+  }
+
+  // Device PIN's code: the web app's address, padded to version 3. The
+  // matrix below was read back by a QR decoder (zxing-cpp) as the address,
+  // with each of the eight masks, before it was pinned here.
+  {
+    char url[WEB_APP_URL_SIZE];
+    webAppUrl("192.168.100.200", url, sizeof(url));
+    assert(strcmp(url, "http://192.168.100.200/") == 0);
+    webAppUrl("255.255.255.255", url, sizeof(url));
+    assert(strcmp(url, "http://255.255.255.255/") == 0);
+    assert(qrEncode(url).version == 2);
+    webAppUrl("10.0.0.5", url, sizeof(url));
+    assert(strcmp(url, "http://10.0.0.5/") == 0);
+    webAppUrl("192.168.100.200", url, sizeof(url));
+    const QrCode app = qrEncode(url, -1, 3);
+    assert(app.version == 3 && app.size == 29 && app.mask == 0);
+    static const char* const rows[29] = {
+        "11111110001000100111101111111", "10000010010001000011001000001",
+        "10111010100100010000101011101", "10111010010011001101101011101",
+        "10111010010011001111101011101", "10000010001110111011001000001",
+        "11111110101010101010101111111", "00000000100100010001000000000",
+        "11101111100010001000011000100", "00010100110111011100001101001",
+        "00110110101110111010111110111", "11111000011011101110011101010",
+        "01000111101100110010001101011", "10011100101100110010001101101",
+        "10010111001001000100100000011", "01000100000100010000110011010",
+        "01010010000010001001101000011", "01011001001111011100011100101",
+        "10000110010110111010110001011", "01011101111011101111011101010",
+        "10110011010100110010111110000", "00000000101100110010100010111",
+        "11111110101001000101101011011", "10000010101100010001100011001",
+        "10111010111010001000111111011", "10111010001111011101010011000",
+        "10111010101110111010110011101", "10000010100011101110110001010",
+        "11111110101100110010111001011"};
+    for (uint8_t y = 0; y < 29; ++y) {
+      for (uint8_t x = 0; x < 29; ++x) {
+        assert(app.module(x, y) == (rows[y][x] == '1'));
+      }
+    }
   }
 
   // A setup network of its own (N5). The web address stays pomocube.local.

@@ -55,6 +55,9 @@ void loop() {
   connectivity.loop(now);
   boardHardware.sampleTouch(millis());
   app.loop(millis());
+  // After the app, so a pass that drew a new frame has already sent it turned
+  // and this only sends one where the swing has moved on since.
+  boardHardware.updateSwing(millis());
   boardHardware.updateBrightness(now);
   boardHardware.updateBattery(now);
   boardHardware.repeatBoardWarning(now);
