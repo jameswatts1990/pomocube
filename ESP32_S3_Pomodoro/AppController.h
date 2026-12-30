@@ -530,7 +530,14 @@ class AppController {
   // the render path - see the note there.
   bool standbyStorageWarning_ = false;
   bool standbyStorageTrimmed_ = false;
+  bool standbyStorageDropping_ = false;
+  // Whether usage() has been asked at all, and whether it could answer: a
+  // store not yet read and one that cannot be read are different sentences.
+  bool standbyStorageRead_ = false;
+  bool standbyStorageValid_ = false;
   uint8_t standbyStoragePercent_ = 0;
+  uint32_t standbyStorageUsed_ = 0;
+  uint32_t standbyStorageTotal_ = 0;
   // How far back history goes once the store has trimmed, as "3 Mar" (item
   // 12). Empty until a trim, or if no surviving record has a date.
   char standbyKeptFrom_[8]{};

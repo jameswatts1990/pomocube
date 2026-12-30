@@ -2000,18 +2000,59 @@ int main() {
     assert(storagePercentUsed(60000000U, 100000000U) == 60);
 
     // The menu readout behind the caution mark. The mark is a symbol and cannot
-    // say which state it means, so the distinction between a full store and one
-    // that has begun forgetting lives entirely in this line - and it has to fit
-    // the buffer the other stat wordings share.
+    // say which state it means, so the distinction between a full store, one
+    // that has begun forgetting, and one that has stopped saving lives in the
+    // value row - the row that survives larger text.
+    char value[STAT_TEXT_SIZE] = {};
+    char hint[STAT_TEXT_SIZE] = {};
+    // A young store floors to 0%, which used to read as "not measured" on
+    // nearly every cube. It is measured; it is under one percent.
+    storageMenuLines(true, 8192, 917504, false, false, "", false, value, sizeof(value),
+                     hint, sizeof(hint));
+    assert(strcmp(value, "Under 1% full") == 0);
+    assert(strcmp(hint, "888 KB free") == 0);
+    storageMenuLines(true, 770704, 917504, false, false, "", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "84% full") == 0);
+    assert(strcmp(hint, "143 KB free") == 0);
+    // Unreadable is not empty, and says where to look.
+    storageMenuLines(false, 0, 0, false, false, "", false, value, sizeof(value), hint,
+                     sizeof(hint));
+    assert(strcmp(value, "Cannot be read") == 0);
+    assert(strcmp(hint, "See Device page") == 0);
+    storageMenuLines(true, 0, 0, false, false, "", false, value, sizeof(value), hint,
+                     sizeof(hint));
+    assert(strcmp(value, "Cannot be read") == 0);
+    // Stopped saving: the second row says so at standard size, and under
+    // larger text, which has no second row, the value carries it.
+    storageMenuLines(true, 1000000, 917504, false, true, "", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "100% full") == 0);
+    assert(strcmp(hint, "Not saving sessions") == 0);
+    storageMenuLines(true, 1000000, 917504, true, true, "3 Mar", true, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "100% full, not saving") == 0);
+    // The widest folded form, which is the one that has to survive the buffer.
+    storageMenuLines(true, 917504, 917504, true, false, "", true, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "100% full, oldest deleted") == 0);
+    assert(strlen(value) < STAT_TEXT_SIZE);
+    // Folding adds nothing to a store with no state to report.
+    storageMenuLines(true, 8192, 917504, false, false, "", true, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "Under 1% full") == 0);
+    // Over-reported use must not wrap the free figure round to gigabytes.
+    storageMenuLines(true, 1000000, 917504, false, false, "", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(hint, "0 KB free") == 0);
+    // A larger partition reads in megabytes, floored to the tenth.
     char text[STAT_TEXT_SIZE] = {};
-    storageMenuText(84, false, text, sizeof(text));
-    assert(strcmp(text, "84% full") == 0);
-    storageMenuText(84, true, text, sizeof(text));
-    assert(strcmp(text, "84% full, oldest deleted") == 0);
-    // The widest form, which is the one that has to survive the buffer.
-    storageMenuText(100, true, text, sizeof(text));
-    assert(strcmp(text, "100% full, oldest deleted") == 0);
-    assert(strlen(text) < STAT_TEXT_SIZE);
+    storageFreeText(1048575, text, sizeof(text));
+    assert(strcmp(text, "1023 KB free") == 0);
+    storageFreeText(1048576, text, sizeof(text));
+    assert(strcmp(text, "1.0 MB free") == 0);
+    storageFreeText(1572864, text, sizeof(text));
+    assert(strcmp(text, "1.5 MB free") == 0);
   }
 
   // The streak window is no longer tied to a retention period, so a streak may
@@ -3661,17 +3702,29 @@ int main() {
     assert(seriesSlot(keys, 3, count, 4, "Reading") == SERIES_NONE);
   }
 
-  // Item 12. After a trim the menu says how far back history goes.
+  // Item 12. After a trim the menu says how far back history goes, on the
+  // second row; without a date, only that the oldest have gone.
   {
-    char text[STAT_TEXT_SIZE] = {};
-    storageMenuText(84, true, "3 Mar", text, sizeof(text));
-    assert(strcmp(text, "84% full, from 3 Mar") == 0);
-    storageMenuText(84, true, "", text, sizeof(text));
-    assert(strcmp(text, "84% full, oldest deleted") == 0);
-    storageMenuText(84, true, nullptr, text, sizeof(text));
-    assert(strcmp(text, "84% full, oldest deleted") == 0);
-    storageMenuText(84, false, "3 Mar", text, sizeof(text));
-    assert(strcmp(text, "84% full") == 0);
+    char value[STAT_TEXT_SIZE] = {};
+    char hint[STAT_TEXT_SIZE] = {};
+    storageMenuLines(true, 770704, 917504, true, false, "3 Mar", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "84% full") == 0);
+    assert(strcmp(hint, "Kept from 3 Mar") == 0);
+    storageMenuLines(true, 770704, 917504, true, false, "", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(hint, "Oldest deleted") == 0);
+    storageMenuLines(true, 770704, 917504, true, false, nullptr, false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(hint, "Oldest deleted") == 0);
+    storageMenuLines(true, 770704, 917504, true, false, "3 Mar", true, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "84% full, oldest deleted") == 0);
+    // A date is only offered once something has been deleted.
+    storageMenuLines(true, 770704, 917504, false, false, "3 Mar", false, value,
+                     sizeof(value), hint, sizeof(hint));
+    assert(strcmp(value, "84% full") == 0);
+    assert(strcmp(hint, "143 KB free") == 0);
   }
 
   // Time zones (D14, U6). The table is held to the rules its labels claim.

@@ -1828,8 +1828,13 @@ history, oldest first.
   in.
 - Show it on the device as a symbol rather than a sentence - the state is
   permanent once reached, and a line of text that never leaves is a nag. The
-  device menu turns the symbol back into words, and once the store has trimmed
-  it says how far back history now reaches ("84% full, from 3 Mar").
+  device menu turns the symbol back into words: how full, measured each time
+  the menu opens, with the space left beneath it ("84% full", "143 KB free").
+  Once the store has trimmed, the second line says how far back history now
+  reaches ("Kept from 3 Mar"), and once it has stopped saving, says that. A
+  store under one percent full reads "Under 1% full", never 0% and never as
+  unmeasured. Under larger text, which gives the second line up, the state
+  moves onto the value line ("84% full, oldest deleted").
 - Every storage warning in the browser offers the remedy and the fact that
   decides how urgent it is: an Export now button, and when the last export was
   taken (or that there has never been one).
