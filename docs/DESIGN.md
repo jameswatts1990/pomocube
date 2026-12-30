@@ -1814,10 +1814,11 @@ self-contained file and the figures are inline rather than files of their own.
 
 > **Status: partly in firmware.** Pip's drawing, finish, moods (working,
 > resting, standby), gaze, blinks, breath and frame pacing are in the firmware
-> (milestone 2 of the buddy plan), and so are the tap reactions (milestone 3):
-> `facePoseAt()`, `faceReact()` and the `FACE_*` geometry in `CoreLogic.h`,
-> drawn by `AppController::drawPip()`. The remembered view, cameos, the further
-> moods and the external-power boosts are still the target (milestones 4-7). Where a number here and the firmware
+> (milestone 2 of the buddy plan), and so are the tap reactions (milestone 3)
+> and the remembered view (milestone 4): `facePoseAt()`, `faceReact()`,
+> `viewMemory*` and the `FACE_*` geometry in `CoreLogic.h`, drawn by
+> `AppController::drawPip()`. Cameos, the further moods and the external-power
+> boosts are still the target (milestones 5-7). Where a number here and the firmware
 > disagree, the firmware is what owners have and this is what it is moving to.
 
 The running timer's second view, and standby's, is a buddy: a small character

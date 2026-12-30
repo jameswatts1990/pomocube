@@ -567,6 +567,13 @@ wrong activity.
   while the face slides in inside the ring; otherwise the whole screen slides.
   The marks views are on ink in both appearances. On those screens a single tap
   waits a quarter of a second after you lift, in case a second one follows.
+- The cube remembers whether you left the timers on the digits or on Pip, and
+  standby on the clock or on Pip, and opens each on that next time - after a
+  pause, a break or a restart too. A new cube starts standby on Pip and the
+  timers on the digits; if you have had your cube since before this, both stay
+  on the digits until you choose otherwise. The marks views are not
+  remembered: leave a screen on one and it opens on the view before it. To
+  reach standby's Start button from Pip, double tap.
 - On a marks view, drag up or down from the middle to browse: up for older
   marks, down for newer ones, and once more down from your latest for the next
   mark, dimmed, with how far there is to go. That drag does not slide; the mark

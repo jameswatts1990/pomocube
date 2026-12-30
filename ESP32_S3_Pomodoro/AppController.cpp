@@ -460,12 +460,20 @@ void AppController::enterState(DeviceState state) {
   }
   state_ = state;
   lastStateChangeAt_ = lastLoopAt_;
-  // The views belong to the timer that was running, not to the cube. Every way
-  // out of a running timer - a pause, a completion, the menu, the end of the
-  // session - arrives here, so clearing it once here is what guarantees a face
-  // or a mark can never be left standing over a screen that has grown pills
-  // under it.
+  // The views belong to the screen, not to the cube. Every way out of a
+  // running timer - a pause, a completion, the menu, the end of the session -
+  // arrives here, so clearing it once here is what guarantees a face or a mark
+  // can never be left standing over a screen that has grown pills under it.
+  // A screen that has views then opens on the one the owner left it on
+  // (viewMemoryOpening()): Pip or the digits, never a Marks view.
   view_ = GlassView::Main;
+  if (viewsAvailable() &&
+      viewMemoryOpening(config_->viewMemory(),
+                        state_ == DeviceState::ClockStandby) == GlassView::Face) {
+    view_ = GlassView::Face;
+    faceOpenedAt_ = lastLoopAt_;
+    faceTaps_ = FaceTaps{};
+  }
   redraw_ = true;
   lastRenderedSecond_ = UINT32_MAX;
   if (connectivity_) connectivity_->setDeviceState(stateName());
@@ -5472,6 +5480,11 @@ void AppController::renderFace(uint32_t now) {
 void AppController::openView(GlassView view, uint32_t now, bool keepFaceClock) {
   if (view == view_) return;
   view_ = view;
+  // Arriving is what the screen remembers; a Marks view leaves the memory as
+  // it was, so leaving from one remembers the view before it.
+  config_->rememberViews(viewMemoryAfter(config_->viewMemory(),
+                                         state_ == DeviceState::ClockStandby,
+                                         view));
   if (view == GlassView::Face && !keepFaceClock) {
     faceOpenedAt_ = now;
     faceTaps_ = FaceTaps{};

@@ -2205,6 +2205,11 @@ are listed so the numbers the design rests on are measured before it ships.
   cross face, and the next tap is a plain hello again. A double tap still goes
   home, and a single tap still arrives about a quarter of a second after the
   lift. Record any tap that was missed or read as a double.
+- **Remembered view.** Leave a running timer on Pip, pause and resume it, turn
+  to another side, and take a break: each opens on Pip. Leave standby on the
+  clock and restart the cube: standby opens on the clock. Leave a screen on a
+  Marks view: it opens on the view before it. A factory reset brings back Pip
+  on standby.
 
 ### 5.9 Contributing a power measurement (A60)
 

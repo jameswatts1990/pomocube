@@ -639,12 +639,11 @@ held at rest.
 
 ## The Face View
 
-> **Status: partly in firmware.** Pip, its gaze, blink rates, breath and tap
-> reactions are in the firmware. The remembered view, cameos and the further
+> **Status: partly in firmware.** Pip, its gaze, blink rates, breath, tap
+> reactions and the remembered view are in the firmware. Cameos and the further
 > moods below are the agreed behaviour the buddy work still builds towards
-> (`docs/DESIGN.md`, *The buddy*). Until they land, the choice of view is not
-> remembered, and with no sleeping mood yet there is no sleeping Pip for a tap
-> to wake.
+> (`docs/DESIGN.md`, *The buddy*). Until they land there is no sleeping Pip for
+> a tap to wake.
 
 A running timer has four views, and so does clock standby: the timer or the
 clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways
@@ -680,10 +679,15 @@ armed separately, and why `setSwipeArmed()` takes them as separate arguments.
   wakes it.
 - **The view is remembered.** The view the owner leaves a screen on is the one
   it opens on next time — kept separately for the running timers and for
-  standby, and stored with the settings (`ConfigStore`, with a schema version and
-  migration) so a restart keeps it. A new cube opens standby on Pip and timers on
-  the digits. Only the timer or clock and Pip are remembered: the Marks views are
-  for browsing, and leaving one remembers the view before it.
+  standby, and stored by `ConfigStore` so a restart keeps it. It is one
+  versioned byte under its own key beside the lessons, not part of the settings
+  blob: it changes at a swipe rather than at a settings save, and a save from the
+  web page must not put back a stale view. A byte of any other shape reads as
+  the defaults. A new cube opens standby on Pip and timers on the digits; a cube
+  set up on firmware from before the view was remembered keeps the clock its
+  owner is used to on both. Only the timer or clock and Pip are remembered: the
+  Marks views are for browsing, and leaving one remembers the view before it.
+  A factory reset forgets it with everything else.
 - The face view keeps what the timer view keeps and in the same places: the ring
   around the edge, still filling, and the activity name on the row the timer
   view already puts it on — so the drag holds the name still and changes only

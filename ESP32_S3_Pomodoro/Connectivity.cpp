@@ -9681,7 +9681,8 @@ void Connectivity::handleHelp() {
       "back if you let go before halfway. The dots at the foot say where you "
       "are. Double tap for the face, or from further along straight back. A "
       "tap on the face is for Pip, who notices you; it never pauses the timer. "
-      "On standby a tap on a marks view brings the clock back.",
+      "On standby a tap on a marks view brings the clock back. Each screen "
+      "opens on the timer or Pip, whichever you left it on.",
       "Running timers and standby",
       gGlass() + gRing(accent) +
           gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +

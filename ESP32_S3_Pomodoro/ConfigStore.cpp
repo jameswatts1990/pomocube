@@ -489,6 +489,16 @@ bool ConfigStore::begin() {
     taught_ = initialLessons(setupComplete_);
     preferences_.putUShort("taught", taught_);
   }
+  // Decided once, as the lessons are: an absent key on a cube already set up
+  // is an owner who has always had the clock on standby, and writing the
+  // answer straight away stops a new cube finishing setup from being read as
+  // that kind at its next boot.
+  {
+    const bool present = preferences_.isKey("views");
+    viewMemory_ = viewMemoryLoaded(preferences_.getUChar("views", 0), present,
+                                   setupComplete_);
+    if (!present) preferences_.putUChar("views", viewMemory_);
+  }
   calibrationMask_ = preferences_.getUChar("calMask", 0);
   loadBatteryLearning();
   const size_t storedSize = preferences_.getBytesLength("config");
@@ -684,6 +694,8 @@ bool ConfigStore::begin() {
       preferences_.putUChar("calMask", 0);
       taught_ = initialLessons(false);
       preferences_.putUShort("taught", taught_);
+      viewMemory_ = viewMemoryDefault(false);
+      preferences_.putUChar("views", viewMemory_);
       return save();
     }
     migrated = true;
@@ -1172,6 +1184,12 @@ void ConfigStore::noteLesson(Lesson lesson) {
   if (next == taught_) return;
   taught_ = next;
   preferences_.putUShort("taught", taught_);
+}
+
+void ConfigStore::rememberViews(uint8_t memory) {
+  if (memory == viewMemory_) return;
+  viewMemory_ = memory;
+  preferences_.putUChar("views", viewMemory_);
 }
 
 bool ConfigStore::sideCalibrated(uint8_t side) const {

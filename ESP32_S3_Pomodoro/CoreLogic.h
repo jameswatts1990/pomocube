@@ -8906,6 +8906,48 @@ constexpr bool glassViewShowsMarks(GlassView view) {
   return view == GlassView::HourMarks || view == GlassView::PomodoroMarks;
 }
 
+// The remembered view (PRODUCT_GUIDELINES.md, The Face View). Each screen
+// that has views opens on the one the owner left it on - kept apart for the
+// running timers and for standby. Only the timer or clock and Pip are
+// remembered: the Marks views are for browsing, so arriving on one leaves the
+// memory as it was, and leaving a screen from one remembers the view before it.
+//
+// One byte, stored under its own key beside the lessons rather than in the
+// settings blob: it is written at a swipe, not at a settings save, and a save
+// from the web page must not be able to put back a stale view. The top two
+// bits carry the record's version, so a byte of any other shape - a key never
+// written, or a layout from a later firmware - reads as the defaults.
+constexpr uint8_t VIEW_MEMORY_VERSION = 1;
+constexpr uint8_t VIEW_MEMORY_TIMERS_FACE = 0x01;
+constexpr uint8_t VIEW_MEMORY_STANDBY_FACE = 0x02;
+// A new cube opens standby on Pip and the timers on the digits. A cube set up
+// on firmware from before the view was remembered keeps the clock its owner
+// is used to: the same courtesy the lessons pay (initialLessons()).
+constexpr uint8_t viewMemoryDefault(bool setUpBefore) {
+  return static_cast<uint8_t>((VIEW_MEMORY_VERSION << 6) |
+                              (setUpBefore ? 0 : VIEW_MEMORY_STANDBY_FACE));
+}
+constexpr uint8_t viewMemoryLoaded(uint8_t stored, bool present, bool setUpBefore) {
+  return present && (stored >> 6) == VIEW_MEMORY_VERSION && (stored & 0x3C) == 0
+             ? stored
+             : viewMemoryDefault(setUpBefore);
+}
+constexpr GlassView viewMemoryOpening(uint8_t memory, bool standby) {
+  return (memory & (standby ? VIEW_MEMORY_STANDBY_FACE : VIEW_MEMORY_TIMERS_FACE))
+             ? GlassView::Face
+             : GlassView::Main;
+}
+// The memory once the owner has arrived on a view of a screen.
+constexpr uint8_t viewMemoryAfter(uint8_t memory, bool standby, GlassView arrived) {
+  return arrived == GlassView::Face
+             ? static_cast<uint8_t>(memory | (standby ? VIEW_MEMORY_STANDBY_FACE
+                                                      : VIEW_MEMORY_TIMERS_FACE))
+         : arrived == GlassView::Main
+             ? static_cast<uint8_t>(memory & ~(standby ? VIEW_MEMORY_STANDBY_FACE
+                                                       : VIEW_MEMORY_TIMERS_FACE))
+             : memory;
+}
+
 static_assert(glassViewAfter(GlassView::Main, true) == GlassView::Face &&
                   glassViewAfter(GlassView::PomodoroMarks, true) ==
                       GlassView::Main &&

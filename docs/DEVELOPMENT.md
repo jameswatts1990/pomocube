@@ -854,6 +854,15 @@ shape and you bump that version; the settings schema is not involved, and a
 settings migration never touches it. `AppController::updateBatteryLearning()`
 writes it at a run's two ends and at most every half hour in between.
 
+**The remembered view is not a setting either.** Which view the running
+timers and standby open on (`viewMemory*` in `CoreLogic.h`) is one byte under
+its own key, `views`, beside `taught`. Its top two bits are
+`VIEW_MEMORY_VERSION`; a byte of any other version, or with bits that mean
+nothing, loads as the defaults, and an absent key is decided once at boot - Pip
+on standby for a cube still in setup, the clock for one set up before the key
+existed - and written straight away. `ConfigStore::rememberViews()` writes only
+when the byte changes, which is at a swipe or a double tap.
+
 When changing the release version, also update `web/flash/manifest.json` and
 `web/flash/index.html`. `python tests/release_metadata_test.py` rejects version
 drift.
