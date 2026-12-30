@@ -1835,7 +1835,10 @@ the palette and the owner's attention, not about how expressive Pip may be.
 
 ### What Pip is drawn from
 
-Proposed drawing (candidate A of the plan; B and C are the fallbacks):
+Chosen drawing (candidate A of the plan). Its finish - the glow round the
+shapes, their surface and the pupils' colour - is still being chosen; see
+*Finish* below.
+
 
 - **Eyes**: two capsules 54 wide and 62 tall, 88 px apart, centred on row 117.
   Taller than wide reads as attentive; large reads as warm, which is the one
@@ -1858,8 +1861,30 @@ Proposed drawing (candidate A of the plan; B and C are the fallbacks):
   celebration, and may turn down a little for a tired cube.
 - **Blush**: two soft ovals below the eyes' outer halves, in the inner-glow
   shade, only in happy moods.
-- **Eyebrows** are not part of candidate A. Candidate C carries them instead of
-  a mouth; see the plan.
+- **Eyebrows** are not part of Pip.
+
+### Finish
+
+The first Pip carried the old face's glow: two hard rings, 7 px at 20 %
+towards the accent and 3 px at 45 %. Round a character it reads as a cut-out
+outline rather than light, makes every shape look half as big again and turns
+the small mouth into a blob; and ink pupils, the ground's own colour, read as
+holes. Each of the three is now a choice, all drawn from grown rounded
+rectangles and circles, since the panel has no blur:
+
+- **Glow**: stepped (the old one), soft (eight 1 px rings fading out), faint
+  (four rings at half strength) or none.
+- **Surface**: flat, shaded (a darker crescent along each shape's bottom edge,
+  so the eyes read as beads) or rimmed (a 2 px darker edge).
+- **Pupils**: ink, tinted (the eye's colour three-quarters of the way to ink),
+  iris (a small ink centre in a ring of the 45 % glow shade) or ink with a soft
+  2 px edge.
+
+The proposal is **faint, shaded, iris**: it keeps the sense of light that suits
+the ink glass without drawing an outline, and costs five palette slots per
+accent against two. It needs checking on the board at the timer's dim level,
+where the outer rings may vanish; if they do, the fallback is no glow with the
+same surface and pupils.
 
 ### The rules that stay
 
@@ -1867,15 +1892,15 @@ Proposed drawing (candidate A of the plan; B and C are the fallbacks):
   mid-squash, halo included, stays inside `T_SAFE_R_RING` (100 px) on a timer
   and `T_SAFE_R_PLAIN` on standby. Pip at full gaze reaches 95. The geometry
   lives in `CoreLogic.h` so a host test can prove it, as the face's always did.
-- **No new colours.** The panel's canvas is indexed. Pip is drawn from the
-  ground, the accent (or the ground's text value on standby), the two glow
-  mixes and paper for the glint. Motion is geometry: lids are ground-coloured
+- **Few new colours.** The panel's canvas is indexed. Pip is drawn from the
+  ground, the accent (or the ground's text value on standby), its glow and
+  surface mixes - at most a handful per accent, counted by a host test - and
+  paper for the glint. Motion is geometry: lids are ground-coloured
   shapes and nothing fades through intermediate colours, so a mood, a blink or a
   cameo spends no palette slot.
 - **It follows the appearance.** Dark: lit on ink, the shapes in the accent with
-  the three-pass glow (grown 7 px at 20 % towards the accent, 3 px at 45 %, then
-  the core; the passes run over the whole face so a later halo cannot paint over
-  an earlier core). Light: ink on paper, rimmed in the accent softened on its
+  its chosen glow (every ring runs over the whole face before the next, so a
+  later halo cannot paint over an earlier core). Light: ink on paper, rimmed in the accent softened on its
   outer pass, because an accent sits within a few percent of paper's luminance
   and may be a fill there but never a glow (§3); the pupils are then paper and
   the glint is the accent.
