@@ -91,6 +91,12 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
      here, and live under **Settings** afterwards.
 
    Then name sides 1-4. Each card already shows the timing you chose.
+   **Start from an example** above the cards fills all four from one of five
+   people - Student, Freelancer, Software developer, Researcher or Remote
+   worker - and sets each side as a Pomodoro or a timer that counts up, leaving
+   the minutes as they were. Client work, experiments and debugging count up;
+   revision, admin and email are boxed into Pomodoros. Side 5 stays the break.
+   The names are only a start: change any before you save.
 
    Saving the network step **tries the credentials** rather than taking them on
    trust: the cube adds station mode, attempts the join, and holds a checking
@@ -560,6 +566,9 @@ is still enough to capture:
   read upright. Resting on the base or
   the glass leaves the panel horizontal, where gravity gives no "up" to follow,
   so it keeps the turn it already had.
+- When the cube rolls onto another wall, the picture swings round with it and
+  settles upright in about a quarter of a second, rather than jumping. Taps
+  answer the new way up straight away.
 - Timers start only inside a session: press **Start session** on the standby
   clock first. Setting the cube on a side with no session open starts nothing.
 - Keep the cube stable for the provisional threshold. Moving earlier discards
@@ -765,7 +774,15 @@ is still enough to capture:
   without a touch, back to whatever it opened over, so a cube left with its
   menu up on a shared desk does not keep it there. **Today** reads the day
   against your targets - *3h 10m of 5h 30m* and *2 of 3 targets met* - from
-  the counted sides only. **About** shows the firmware version. Tap it once
+  the counted sides only. Tap the middle to step through your sides one at a
+  time: each shows its name, its time today against its own target (*1h 20m
+  of 2h*, *Target not met yet*), or its time alone with *No daily target*.
+  The tap after the last side brings back the day, and selecting Today again
+  always opens on the day. **Device PIN** shows the PIN and *Tap for QR code*; tap
+  the middle for a QR code your phone can scan to open the web app, with the PIN under it, so you
+  need not type the address. Your phone must be on the same network as the
+  cube. Offline, the tap reads *Not on a network*. Tap anywhere to put the
+  code away. **About** shows the firmware version. Tap it once
   for a code your phone can scan, which opens the help on the installer site -
   useful when the cube's own web app cannot be reached; tap anywhere to put it
   away. Tap it twice, quickly, to restart the cube: a running session is closed
@@ -780,7 +797,8 @@ is still enough to capture:
   each, running clockwise from the top; tap one and it fills, and its name and
   current value appear in the middle. Press the middle to act on it. Only the
   entries that do something need a press - the rest are readouts, and selecting
-  one is all it takes to read it. Each entry's touch area reaches further in
+  one is all it takes to read it. Each one that takes a press says what it does
+  in a muted line under its value. Each entry's touch area reaches further in
   than its segment is drawn, in line with it, so a tap that falls short of the
   ring still selects the entry you were aiming at rather than pressing whichever
   one was already chosen. Regenerating the PIN and syncing the
@@ -805,10 +823,10 @@ is still enough to capture:
   | **WiFi status** | the address; offline, why, with the MAC; *Radio off* in offline mode | two presses turn offline mode on; one turns it back off |
   | **WiFi password** | the setup network's password | - |
   | **Battery status** | time left and charge, such as *About 3 hours / 64%* | - |
-  | **Storage** | how full the history store is, such as *84% full* | - |
-  | **Device PIN** | the six-digit PIN | - |
+  | **Storage** | how full the history store is and the space left, such as *Under 1% full* over *888 KB free*; measured each time the menu opens | - |
+  | **Device PIN** | the six-digit PIN | shows a code for the web app's address, with the PIN under it |
   | **About** | the firmware version | - |
-  | **Today** | the day against your targets, such as *3h 10m of 5h 30m* | - |
+  | **Today** | the day against your targets, such as *3h 10m of 5h 30m* | steps through the sides, each against its own target, then back to the day |
 
 - **Sleep now** and **End session** each take two presses, and say so - *Tap
   twice to sleep*, *Tap twice to end*. The first press arms
@@ -1523,9 +1541,13 @@ dashboard and history page warn that the oldest sessions will start going and
 that an export is the only copy that survives it. Once deletion has begun they
 say so in the present tense and keep saying it. On the cube, a small caution
 triangle appears below the start line on the standby face; **Storage** in the
-device menu reads `84% full` before anything has gone, and once the oldest
-sessions have been deleted it says how far back history now reaches, for
-example `84% full, from 3 Mar`. Every storage warning in the browser carries an
+device menu reads how full the store is with the space left under it - `84%
+full` over `143 KB free` - and once the oldest sessions have been deleted the
+second line says how far back history now reaches, for example `Kept from 3
+Mar`. If the cube has stopped saving new sessions, it reads `Not saving
+sessions`. With **Larger text** on there is no second line, so the menu writes
+the state beside the figure instead (`84% full, oldest deleted`). A store under
+one percent full reads `Under 1% full`. Every storage warning in the browser carries an
 **Export now** button and the date of your last export. The browser's Device
 page reports the same figure at all times under **History storage**.
 

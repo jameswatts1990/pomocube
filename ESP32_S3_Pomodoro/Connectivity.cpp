@@ -3999,10 +3999,53 @@ void Connectivity::handleSetup() {
   } else if (step == 4) {
     body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later on Sides.</p></div>"
             "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own. The cube shows the side you are editing.</p>";
+    // An example to start from (SIDE_PERSONAS in CoreLogic.h). With script the
+    // choice fills the cards in place, leaving minutes and anything else typed
+    // alone; without it the button asks for this step again with the persona,
+    // and the cards below are drawn from it. Either way nothing is saved until
+    // the form below is, and side 5 stays the break whichever is chosen.
+    const long personaArg = server_.hasArg("persona")
+        ? boundedArg(server_, "persona", 0, 0, SIDE_PERSONA_COUNT) : 0;
+    const SidePersona* persona =
+        personaArg > 0 ? &SIDE_PERSONAS[personaArg - 1] : nullptr;
+    body += "<form class='setup-persona' method='get' action='/setup'>"
+            "<input type='hidden' name='step' value='4'>"
+            "<label>Start from an example<select name='persona'>"
+            "<option value='0'>Choose who the cube is for</option>";
+    for (uint8_t p = 0; p < SIDE_PERSONA_COUNT; ++p) {
+      body += "<option value='";
+      body += String(p + 1);
+      body += "' data-sides='";
+      for (uint8_t i = 0; i < POMO_ACTIVITY_SIDES; ++i) {
+        if (i) body += "|";
+        body += SIDE_PERSONAS[p].sides[i];
+      }
+      body += "' data-pomo='";
+      for (uint8_t i = 0; i < POMO_ACTIVITY_SIDES; ++i) {
+        body += personaSideIsPomodoro(SIDE_PERSONAS[p], i) ? "1" : "0";
+      }
+      body += "'";
+      if (persona == &SIDE_PERSONAS[p]) body += " selected";
+      body += ">";
+      body += SIDE_PERSONAS[p].name;
+      body += ": ";
+      body += SIDE_PERSONAS[p].sides[0];
+      for (uint8_t i = 1; i < POMO_ACTIVITY_SIDES; ++i) {
+        body += i + 1 == POMO_ACTIVITY_SIDES ? " and " : ", ";
+        body += SIDE_PERSONAS[p].sides[i];
+      }
+      body += "</option>";
+    }
+    body += "</select></label><button class='secondary persona-use'>Use these names</button>"
+            "<p class='muted'>Fills the four names below, each as a Pomodoro or a "
+            "timer that counts up. Side 5 stays your break. Change any of them "
+            "before you save.</p></form>";
     body += "<form class='setup-sides' method='post' action='/setup/activities'>";
     for (uint8_t i = 0; i < 4; ++i) {
       const ActivityConfig& a = c.activities[i];
       const String n = String(i + 1);
+      const char* const sideName = persona ? persona->sides[i] : a.name;
+      const bool sidePomodoro = persona ? personaSideIsPomodoro(*persona, i) : a.pomodoro;
       // The Pomodoro switch sits in the card's header because it decides what
       // the rest of the card means. It is the appearance switch's markup - a
       // real checkbox, so it posts pomoN as it always did and needs no script.
@@ -4011,9 +4054,9 @@ void Connectivity::handleSetup() {
               "</span><div class='side-title'><h2>Side " + n + "</h2><span class='muted'>" +
               sideDescription(i + 1) + "</span></div>"
               "<label class='ap-row side-switch'>Pomodoro<input type='checkbox' role='switch' name='pomo" + n + "'" +
-              (a.pomodoro ? " checked" : "") +
+              (sidePomodoro ? " checked" : "") +
               "><span class='ap-track' aria-hidden='true'><span class='ap-knob'></span></span></label></div>"
-              "<label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(a.name) + "'></label>"
+              "<label>Activity name<input maxlength='24' name='name" + n + "' value='" + htmlEscape(sideName) + "'></label>"
               // Hidden rather than disabled for a timer: a disabled field is
               // not submitted, and the side would lose its minutes if it were
               // made a Pomodoro again.
@@ -4035,7 +4078,19 @@ void Connectivity::handleSetup() {
             "function later(e){const m=/(\\d)$/.exec(e.target.name||'');if(!m)return;"
             "clearTimeout(timer);timer=setTimeout(function(){send(m[1]);},250);}"
             "form.addEventListener('input',later);form.addEventListener('change',later);"
-            "form.addEventListener('focusin',later);})();</script>";
+            "form.addEventListener('focusin',later);"
+            // The persona picker, filled in place: the names and Pomodoro
+            // switches change, the minutes and the page do not, and the glass previews
+            // side 1 as it now reads.
+            "const pick=document.querySelector('.setup-persona select');"
+            "const use=document.querySelector('.persona-use');"
+            "if(pick&&use){use.style.display='none';pick.addEventListener('change',function(){"
+            "const o=pick.options[pick.selectedIndex];const sides=(o.dataset.sides||'').split('|');"
+            "const kinds=o.dataset.pomo||'';"
+            "if(sides.length!==4||kinds.length!==4)return;sides.forEach(function(name,i){"
+            "const n=form.elements['name'+(i+1)],p=form.elements['pomo'+(i+1)];"
+            "if(n)n.value=name;if(p)p.checked=kinds[i]==='1';});send('1');});}"
+            "})();</script>";
   } else if (step == 5) {
     body += "<div class='page-intro'><h1>Show the cube which side is which.</h1><p class='lede'>Put each numbered side on the desk when asked. There are five.</p></div>";
     noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
@@ -8917,10 +8972,10 @@ String Connectivity::helpScreens() const {
           sMeta("Tap to change", 158, calmMuted) +
           sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine));
 
-  // Today, the last segment: renderMenu()'s rows, the value at 120 and the
-  // met line at 138, and drawMenuIcon()'s mark - a thin ring with its first
-  // quarter thickened and a dot at the centre - in its own segment. A readout,
-  // so no hint row. Built with += (CLAUDE.md, operator+).
+  // Today, the last segment: renderMenu()'s rows, the value at 120, the met
+  // line at 138 and the hint at 158, and drawMenuIcon()'s mark - a thin ring
+  // with its first quarter thickened and a dot at the centre - in its own
+  // segment. Built with += (CLAUDE.md, operator+).
   {
     const float todayAngle =
         static_cast<float>(MENU_TODAY) * T_MENU_SEGMENT_DEGREES * DEG_TO_RAD;
@@ -8980,12 +9035,14 @@ String Connectivity::helpScreens() const {
     today += sText(menuLabel(MENU_TODAY), 92, S_BODY, 17, calmText);
     today += sMeta("3h 10m of 5h 30m", 120, calmLabel);
     today += sMeta("2 of 3 targets met", 138, calmMuted);
+    today += sMeta("Tap for each side", 158, calmMuted);
     today += sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine);
     out += helpScreen(
         "Today, in the menu",
         "The day ring in words: today's work on the sides with a target, "
-        "against their total, and how many targets are met. Set the targets "
-        "on the Sides page.",
+        "against their total, and how many targets are met. Tap the middle to "
+        "step through the sides one at a time, each against its own target, "
+        "and back to the day. Set the targets on the Sides page.",
         today);
   }
 
@@ -9042,25 +9099,25 @@ String Connectivity::helpScreens() const {
     out += helpScreen("Setup network on its own", text, alone);
   }
 
-  // About's code: renderInstallerCode(), from the same encoder and the same
-  // geometry (Theme.h), so this is the code the glass shows and it scans.
-  {
-    const QrCode code = qrEncode(POMO_HELP_URL);
-    String help = disc;
-    help += calm;
-    help += "'/><rect x='";
-    help += n(T_CENTRE - T_QR_BOX / 2);
-    help += "' y='";
-    help += n(T_QR_TOP);
-    help += "' width='";
-    help += n(T_QR_BOX);
-    help += "' height='";
-    help += n(T_QR_BOX);
-    help += "' rx='8' fill='";
-    help += colourHex(T_PAPER);
-    help += "'/><path fill='";
-    help += colourHex(T_INK);
-    help += "' d='";
+  // The menu's two codes: renderMenuCode(), from the same encoder and the same
+  // geometry (Theme.h), so each is the code the glass shows and it scans.
+  // Built with += (CLAUDE.md, operator+).
+  auto codeArt = [&](const QrCode& code, const String& caption) {
+    String art = disc;
+    art += calm;
+    art += "'/><rect x='";
+    art += n(T_CENTRE - T_QR_BOX / 2);
+    art += "' y='";
+    art += n(T_QR_TOP);
+    art += "' width='";
+    art += n(T_QR_BOX);
+    art += "' height='";
+    art += n(T_QR_BOX);
+    art += "' rx='8' fill='";
+    art += colourHex(T_PAPER);
+    art += "'/><path fill='";
+    art += colourHex(T_INK);
+    art += "' d='";
     // One run of dark modules per subpath, so the figure is a few kilobytes
     // rather than a rectangle for every module.
     const int left = T_CENTRE - T_QR_BOX / 2 + T_QR_QUIET_MODULES * T_QR_MODULE_PX;
@@ -9073,29 +9130,49 @@ String Connectivity::helpScreens() const {
         }
         uint8_t end = x;
         while (end < code.size && code.module(end, y)) ++end;
-        help += 'M';
-        help += n(left + x * T_QR_MODULE_PX);
-        help += ' ';
-        help += n(top + y * T_QR_MODULE_PX);
-        help += 'h';
-        help += n((end - x) * T_QR_MODULE_PX);
-        help += 'v';
-        help += n(T_QR_MODULE_PX);
-        help += 'h';
-        help += n(-(end - x) * T_QR_MODULE_PX);
-        help += 'z';
+        art += 'M';
+        art += n(left + x * T_QR_MODULE_PX);
+        art += ' ';
+        art += n(top + y * T_QR_MODULE_PX);
+        art += 'h';
+        art += n((end - x) * T_QR_MODULE_PX);
+        art += 'v';
+        art += n(T_QR_MODULE_PX);
+        art += 'h';
+        art += n(-(end - x) * T_QR_MODULE_PX);
+        art += 'z';
         x = end;
       }
     }
-    help += "'/>";
-    help += sMeta("Scan for help", T_QR_CAPTION_Y, calmMuted);
+    art += "'/>";
+    art += sMeta(caption, T_QR_CAPTION_Y, calmMuted);
+    return art;
+  };
+
+  // Device PIN's code, for this cube's own address, so the figure scans as
+  // the glass's does; pomocube.local when the cube has no address of its own
+  // to give, which is the name the README sends owners to. The PIN is not
+  // printed: this page can be on a shared screen, and the glass is where the
+  // PIN is read.
+  {
+    char url[WEB_APP_URL_SIZE] = {};
+    const String address = wifiConnected() ? stationIp() : String("pomocube.local");
+    webAppUrl(address.c_str(), url, sizeof(url));
     out += helpScreen(
-        "Help code",
-        "One tap on <b>About</b> shows a code for the installer site's help, "
-        "for when this app cannot be reached. Tap again to put it away. Two "
-        "quick taps on About restart the cube.",
-        help);
+        "Web app code",
+        "One tap on <b>Device PIN</b> shows a code for this app's address, "
+        "with the PIN under it, so a phone on the same network can open the "
+        "app without typing the address. Tap again to put it away. It needs "
+        "the cube on a network: offline, the tap says so instead.",
+        codeArt(qrEncode(url, -1, T_QR_VERSION), "PIN &#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"));
   }
+
+  out += helpScreen(
+      "Help code",
+      "One tap on <b>About</b> shows a code for the installer site's help, "
+      "for when this app cannot be reached. Tap again to put it away. Two "
+      "quick taps on About restart the cube.",
+      codeArt(qrEncode(POMO_HELP_URL, -1, T_QR_VERSION), "Scan for help"));
 
   out += "</div>";
   // Show on the cube: the cards that carry a button post its screen to /show

@@ -685,6 +685,40 @@ timer is in history as stopped, with its time up to the taps.
 
 *If not.* Note the distance and appearance the code failed in, and the phone.
 
+### 3.3g Device PIN: web app code
+
+*Do.* With the cube on your home network and a phone on the same network, open
+the menu, select **Device PIN** and tap the middle once. Scan the code from the
+phone at a hand's width, in both appearances. Sign in with the PIN under the
+code. Tap the glass. Turn offline mode on under **WiFi status**, then select
+**Device PIN** again and tap the middle.
+
+*Expect.* The entry shows the PIN, and the hint under it reads *Tap for QR code*. One tap shows the code with *PIN*
+and the six digits under it, whole inside the glass. A phone camera reads it at
+10 to 20 cm and opens the web app's sign-in page at the cube's address; the PIN
+signs in. A tap puts the menu back on Device PIN. Offline, the PIN and hint
+still show, and the tap turns the hint to *Not on a network* with the PIN still
+above it.
+
+*If not.* Note the distance, appearance and phone the code failed with, and the
+address it opened.
+
+### 3.3h Today: a side at a time
+
+*Do.* With the clock set, two sides counted (one target met, one not) and a
+third enabled with its target switched off, open the menu, select **Today**
+and tap the middle until the day comes back. Then select another entry and
+Today again.
+
+*Expect.* The day first, with *Tap for each side*. Each tap shows the next
+enabled side by name, with its time against its own target and *Target met*
+or *Target not met yet*; the side without a target shows its time and *No
+daily target*. The last side's hint reads *Tap for the day*, and the next tap
+shows the day. Selecting Today again opens on the day.
+
+*If not.* Note which side was skipped or shown out of turn, and its settings
+on the Sides page.
+
 ### 3.3b The clock from the setup network (A15)
 
 *Do.* Let the cell run flat (or unplug a cube with no cell) somewhere no saved
@@ -1389,6 +1423,27 @@ segments appear clockwise from the top in under a fifth of a second.
 *If not.* Note which slide stuttered, tore or left marks behind, the frame time
 it printed, and whether a short drag ever went through or a long one ever
 fell back.
+### 4.5m The swing onto a new wall (measurement M13)
+
+*Do.* With the serial monitor open, start a timer on side 1 and roll the cube
+onto side 2, then on round 3, 4 and back to 1, pausing on each until the
+switch count appears. Roll it back the other way. Then roll from 1 straight
+over to 3 in one quick movement. Last, let the screen go off, turn the cube
+and wake it.
+
+*Expect.* On each wall the picture starts at the angle the cube left it at -
+no jump first - and swings upright in about a quarter of a second, turning the
+opposite way to the roll; the quick roll over two walls swings half a turn,
+smoothly. Type is a little rough while it moves and sharp once it lands. No
+streaks or stale pixels are left at the rim. Each swing prints `[swing] N
+frames, U us each`: record U - under about 20 000 us is the frame rate the
+swing was written for. Woken after a turn in the dark, the screen is simply
+upright, with no swing. Touches straight after a swing land where the finger is.
+
+*If not.* Note the walls, which way the picture turned, the frame time, and
+whether it ever started from the wrong angle - half a turn out on two walls
+would be a sign error, and is worth a photo.
+
 ### 4.5e The four views and the marks
 
 *Do.* On a running Pomodoro, drag left across the middle three times, then once
@@ -2318,6 +2373,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M10 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 | M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 | M12 | Microseconds per slide frame, for the middle, top and bottom slides and the standby face | `[slide] N frames, U us each` (4.5d) | Whether the slide's gain and settle time suit the board's frame rate |
+| M13 | Microseconds per swing frame, for a quarter and a half turn | `[swing] N frames, U us each` (4.5m) | Whether `SWING_QUARTER_MS` suits the board's frame rate |
 
 ---
 
@@ -2360,6 +2416,8 @@ Part 3. Timing, power and network
 3.3d Setup network on its own:    ...  (listed before / after three taps: ... / ...)
 3.3e Why it is offline:           ...  (reasons seen: ...)
 3.3f Help code and restart:       ...  (scanned at ... cm, light / dark)
+3.3g Web app code:                ...  (scanned at ... cm, light / dark)
+3.3h Today, a side at a time:     ...
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...
@@ -2382,6 +2440,7 @@ Part 4. The glass
 4.3c 12-hour and month first:     ...
 4.4 Readable across a desk:       ...
 4.5 Swipes:                       ...  (down ... of ..., up ... of ..., moved timer: yes/no)
+4.5m The swing:                   ...  (started from the old angle: yes/no, wrong way: yes/no)
 4.6 Dashboard in place:           ...
 4.7 Impressions:                  ...
 

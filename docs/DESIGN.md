@@ -1036,8 +1036,9 @@ In the on-device menu, each entry shows its current value as you select it. Only
 entries that perform an action take a press.
 
 The ring is where this rule is under the most strain, and it is worth saying why
-it stands. Fourteen segments look alike, so six of them fill and light an icon
-exactly as the eight that act do, and answer a press with nothing. The
+it stands. Twelve segments look alike, so three of them - WiFi password,
+Battery status and Storage - fill and light an icon exactly as the nine that
+take a press do, and answer a press with nothing. The
 alternative — a quieter segment for a readout — was rejected twice over: it
 would say "unavailable" about the entries an owner comes to the menu to read,
 and the ring would then carry two visual weights for a distinction that the
@@ -1073,8 +1074,25 @@ glass's text budget, which an emissive panel with nothing printed beside the
 code can afford. Two taps restart the cube, and the hint does not offer that:
 a hint is the first thing a curious owner tries.
 **WiFi password** and **Device PIN** show their values as the ring reaches
-them, with no hint under them: turning to the entry is the asking, and a second
-tap to see it was one step more than the owner wanted.
+them: turning to the entry is the asking, and a second tap to see it was one
+step more than the owner wanted. **Device PIN** later took a press as well, and
+says *Tap for QR code* under the PIN - *QR* because the PIN is itself a code: the code for the web app's address, drawn as About's
+is, at the same version 3 and the same size - the address, a version 2 text at
+its longest, is padded up rather than given a second geometry - with *PIN* and
+the PIN as its caption where About's says where its code goes. The caption is
+the PIN rather than an instruction because the code is self-evident and the
+page it opens asks for the PIN next. Offline the hint stays, and a press puts
+*Not on a network* in the hint row, so the PIN is never taken off the glass
+by a refusal; under larger text, which gives the hint row up, it takes the
+value row as other entries' messages do.
+
+**Today** pages rather than acts. A press steps to a side: the name row takes
+the side's name, fitted to 170 px and in the text colour - an accent may not
+be text on paper - while the filled segment keeps saying which entry this is;
+the value and met rows keep their places and say the same things of one side.
+Its hint names where the next tap goes - *Tap for each side*, *Tap for next
+side*, *Tap for the day* - since a press that only turns a page has nothing
+else to promise.
 
 ### 14b. A named choice, and Custom as its readout
 
@@ -1932,6 +1950,34 @@ the clock rather than a frame count, so a slower board shows a coarser slide,
 never a late one. The ring is skipped inside the moving layers and drawn once,
 because a partial ring is up to 721 lines. The landing frame is not also dipped
 (§10): the eye has already watched the new ground arrive.
+
+### The swing
+
+The panel turns the picture by whole quarters in its own hardware, between one
+frame and the next. Roll the cube onto its next wall and the old screen, now
+lying on its side, used to be replaced by an upright one in a single frame -
+the cube had visibly moved and the picture had jumped to catch up. Now the
+picture swings round with it ("The swing" in `CoreLogic.h`):
+
+- **It starts where the eye left it.** The panel takes its new quarter at once
+  and the buffer is sent turned back by exactly that quarter, so the first
+  frame - already the new screen - stands at the angle the last one did. The
+  host test walks every pixel of every pair of turns to hold this.
+- **It eases upright** over 280 ms for a quarter and 420 ms for a half turn,
+  on the slide's own cubic release, so both motions on the glass land alike. A
+  second wall reached mid-swing carries on from the angle the picture is at,
+  and a swing never goes the long way round.
+- **Only the round glass makes it free of clipping.** A turn about the centre
+  keeps the inscribed circle on itself, so a screen that passes the layout
+  check at rest passes it at every angle. The corners are not sent at all.
+
+It costs no palette slot - each pixel takes the index of its nearest source
+pixel, never a blend (§10) - so the in-between frames are a little rough at the
+edges of type, which a quarter of a second forgives. It costs no buffer either:
+`SlideCanvas::flushTurned()` samples the finished frame one row at a time on its
+way out, in place of the ordinary blit, so the renderers draw upright exactly
+as before. Nothing swings in the dark, and the frame sent before deep sleep
+always goes out upright, because it is the one the glass keeps.
 
 ## Where the tokens live
 

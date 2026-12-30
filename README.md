@@ -19,6 +19,7 @@ picture of the glass in this README is drawn by the firmware's own render code.<
 ## Contents
 
 - [How it works](#how-it-works)
+- [Who it's for](#who-its-for)
 - [Features](#features)
 - [What you need](#what-you-need)
 - [Getting set up](#getting-set-up)
@@ -46,6 +47,28 @@ picture of the glass in this README is drawn by the firmware's own render code.<
 
 Only time the cube actually tracked counts. Pauses, time in your hand and idle
 time are never added to an activity.
+
+## Who it's for
+
+Anyone who works at a desk and wants to see where their time really goes,
+without an app or an account. It suits people who juggle a few distinct kinds
+of work and want each to get its share, such as a student balancing revision
+against coursework, or a freelancer making sure the invoicing gets done as well
+as the client work.
+
+Setup offers five example people to start from. Choosing one fills in the four
+sides: most as Pomodoros, and those marked *timer* as a timer that counts up,
+for work that runs as long as it takes or is billed by the hour. Side 5 is the
+break whichever you choose, and you can change any side before you save, or
+later on **Sides**.
+
+| Example | Side 1 | Side 2 | Side 3 | Side 4 |
+| --- | --- | --- | --- | --- |
+| **Student** | Revision | Coursework | Reading | Research *(timer)* |
+| **Freelancer** | Designing *(timer)* | Writing *(timer)* | Admin | Invoicing |
+| **Software developer** | Coding *(timer)* | Code review | Debugging *(timer)* | Docs |
+| **Researcher** | Lab work *(timer)* | Analysis | Writing | Reading |
+| **Remote worker** | Deep work | Email | Planning | Learning *(timer)* |
 
 ## Features
 
@@ -169,7 +192,7 @@ The wizard in the browser takes a few minutes:
 | :-: | --- |
 | 1 | **Network and time zone.** Choose your Wi-Fi. The cube tests the password before moving on and tells you if it fails. The time zone, 12- or 24-hour clock, date order and first day of the week are filled in from your browser; check them. |
 | 2 | **How the cube keeps time.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
-| 3 | **Your four sides.** Name them, for example *Writing*, *Email*, *Reading* and *Admin*. Each can still be a Pomodoro or a timer on its own. |
+| 3 | **Your four sides.** Name them yourself, or start from an example such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
 | 4 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk, wait until the page says the cube is steady, and press **Capture**. The display follows along. |
 | 5 | **Try a session.** A minute of practice with the cube in your hand: the page says what to do next and moves on when the cube sees you do it. Nothing is saved, and you can skip it. |
 | 6 | **Finish.** Rejoin your normal Wi-Fi and open the address on the last page, usually `http://pomocube.local/`. Your browser asks for the PIN once more. |
@@ -316,7 +339,7 @@ that end something or take the cube off the network ask for a second tap.
 | Entry | Shows | Tap the middle to |
 | --- | --- | --- |
 | End session | whether a session is running | end it (tap twice) |
-| Today | today's focus against your targets | — |
+| Today | today's focus against your targets | step through the sides, each against its own target |
 | Screen | the brightness preset | step through the three presets |
 | Appearance | light or dark | switch |
 | Life support | how many reminders are set | turn all reminders off, or back on |
@@ -325,7 +348,7 @@ that end something or take the cube off the network ask for a second tap.
 | Storage | how full the history is | — |
 | Sleep now | whether deep sleep is on | sleep (tap twice) |
 | WiFi password | the setup network's password | — |
-| Device PIN | the PIN for the web app | — |
+| Device PIN | the PIN for the web app | show a QR code your phone can scan to open the web app |
 | About | the firmware version | — |
 
 <br clear="right">

@@ -880,6 +880,37 @@ constexpr const char* sideDescriptionShort(uint8_t side) {
        : "unnumbered face";
 }
 
+// Example starting points offered on setup's sides step: who the owner is,
+// and the four activities that person most often has to protect time for.
+// Each side is a Pomodoro where the work is best boxed in - revision, admin,
+// a review - and a timer that counts up where it runs as long as it takes or
+// is billed by the hour: client work, an experiment, a bug, a flow of code.
+// None names a break - side 5 is the break for everyone, so a persona never
+// spends one of the four on it. Choosing one only fills the cards; the owner
+// can still change any side before saving, and nothing records which was
+// chosen. Names stay well inside ActivityConfig::name (24 characters) so the
+// glass's fitted() never has to cut one.
+struct SidePersona {
+  const char* name;
+  const char* sides[POMO_ACTIVITY_SIDES];
+  // Bit i set: side i + 1 is a Pomodoro; clear: a timer that counts up.
+  uint8_t pomodoroMask;
+};
+
+constexpr SidePersona SIDE_PERSONAS[] = {
+  {"Student", {"Revision", "Coursework", "Reading", "Research"}, 0b0111},
+  {"Freelancer", {"Designing", "Writing", "Admin", "Invoicing"}, 0b1100},
+  {"Software developer", {"Coding", "Code review", "Debugging", "Docs"}, 0b1010},
+  {"Researcher", {"Lab work", "Analysis", "Writing", "Reading"}, 0b1110},
+  {"Remote worker", {"Deep work", "Email", "Planning", "Learning"}, 0b0111},
+};
+constexpr uint8_t SIDE_PERSONA_COUNT =
+    sizeof(SIDE_PERSONAS) / sizeof(SIDE_PERSONAS[0]);
+
+constexpr bool personaSideIsPomodoro(const SidePersona& persona, uint8_t index) {
+  return index < POMO_ACTIVITY_SIDES && (persona.pomodoroMask >> index) & 1;
+}
+
 // True when a measured axis agrees with the factory map for that side, which
 // lets calibration tell the owner whether the face on the desk is the one the
 // numbering expects. Side 5 accepts either glass normal direction so that a
@@ -2077,6 +2108,142 @@ static_assert(swipeCommitsAtLift(SwipeEdge::Middle, 120, 120, 150, 120, 100) ==
                       SwipeState::Abandoned,
               "half a fingertip is a flick, but only a full one commits a slow drag");
 
+// ---------------------------------------------------------------------------
+// The swing
+// ---------------------------------------------------------------------------
+// MADCTL can only turn the picture by whole quarters, and it does so between
+// one frame and the next: roll the cube onto its next wall and the old screen,
+// lying on its side, was replaced by an upright one in a single frame. Now the
+// turn is carried back in software. The panel takes its new quarter at once, as
+// before, and the back buffer is sent to it turned by the angle that undoes
+// that quarter - so the first frame puts every pixel exactly where the old turn
+// had it - and that angle eases to nothing. The picture is seen swinging
+// upright with the cube rather than being swapped.
+//
+// It is possible at all because the glass is round. A turn about the centre
+// keeps every pixel inside the inscribed circle on the circle, so a screen that
+// passes the layout check at rest passes it at every angle on the way.
+//
+// Angles are in tenths of a degree, clockwise on the glass, which is the sense
+// Arduino_GFX's rotation turns in - a turn that is not mirrored, since text on
+// the glass reads the right way round at all four.
+constexpr int16_t SWING_FULL_TURN = 3600;
+constexpr uint32_t SWING_QUARTER_MS = 280;
+
+// The angle the picture has to be sent at so that, under the panel's new turn,
+// it stands where the old turn left it. `current` is the angle still owed by a
+// swing already under way, so a second wall reached before the first swing has
+// landed carries on from where the picture actually is. Wrapped into a half
+// turn either way: a picture never swings the long way round.
+constexpr int16_t swingStartAngle(uint8_t fromRotation, uint8_t toRotation,
+                                  int16_t current = 0) {
+  int32_t a = current + (static_cast<int32_t>(fromRotation & 0x03) -
+                         static_cast<int32_t>(toRotation & 0x03)) * 900;
+  while (a > SWING_FULL_TURN / 2) a -= SWING_FULL_TURN;
+  while (a <= -SWING_FULL_TURN / 2) a += SWING_FULL_TURN;
+  return static_cast<int16_t>(a);
+}
+
+// A quarter takes SWING_QUARTER_MS; a half turn half as long again, rather
+// than twice, so a cube rolled over two walls at once is not kept waiting. The
+// fixed half is also the floor, so the remnant of a swing that was overtaken
+// still reads as motion rather than as a twitch.
+constexpr uint32_t swingDurationMs(int16_t angle) {
+  const uint32_t a = static_cast<uint32_t>(angle < 0 ? -angle : angle);
+  return a == 0 ? 0 : SWING_QUARTER_MS / 2 + a * SWING_QUARTER_MS / 1800;
+}
+
+// The angle still owed `elapsed` ms into a swing that started at `start`. The
+// slide's release ease, so the two motions the glass makes land alike: off at
+// the pace of the cube that has just stopped, and down softly.
+constexpr int16_t swingAngleAt(int16_t start, uint32_t elapsed,
+                               uint32_t duration) {
+  return slideSettleOffset(start, 0, elapsed, duration);
+}
+
+// The span of row y that lies on the glass, with a pixel's margin each side.
+// Only the inscribed circle is sent while the picture swings: the corners are
+// glass that does not exist, and skipping them is a fifth of every frame.
+struct SwingSpan {
+  int16_t x;
+  int16_t w;
+};
+
+constexpr SwingSpan swingRowSpan(int16_t y) {
+  // Doubled, about the true centre at 119.5, so every pixel centre is an odd
+  // integer and the circle of radius 120 is exact.
+  const int32_t dy = 2 * y - PANEL_MAX;
+  const int32_t half = integerSqrt(240 * 240 - dy * dy);
+  int32_t lo = (PANEL_MAX - half) / 2 - 1;
+  int32_t hi = (PANEL_MAX + half) / 2 + 1;
+  if (lo < 0) lo = 0;
+  if (hi > PANEL_MAX) hi = PANEL_MAX;
+  return SwingSpan{static_cast<int16_t>(lo), static_cast<int16_t>(hi - lo + 1)};
+}
+
+// One angle's sine and cosine in 1/65536ths, worked out once a frame.
+struct SwingTurn {
+  int32_t cosQ;
+  int32_t sinQ;
+};
+
+inline SwingTurn swingTurnFor(int16_t angle) {
+  const float r = static_cast<float>(angle) * 3.14159265f /
+                  static_cast<float>(SWING_FULL_TURN / 2);
+  return SwingTurn{static_cast<int32_t>(lroundf(cosf(r) * 65536.0f)),
+                   static_cast<int32_t>(lroundf(sinf(r) * 65536.0f))};
+}
+
+// Fills out[0, w) with row y of the picture turned clockwise by `turn`,
+// starting at column x0, sampled from the 240 x 240 index buffer `src`: each
+// pixel takes the source pixel whose centre the inverse turn puts it nearest.
+// It moves palette indices and never blends them, so a swing spends no palette
+// slot (DESIGN.md 10), and its in-between frames are no rougher than a quarter
+// of a second can afford. Walked by addition, two adds a pixel, because this
+// runs 45,000 times a frame on a board that has 15 ms for the whole frame.
+//
+// Fixed point in doubled coordinates about the centre, offset so that a
+// shift by 17 is the floor of the nearest pixel. A quarter turn is exact: its
+// sine and cosine are whole and every centre lands on a centre.
+inline void swingSampleRow(const SwingTurn& turn, int16_t y, int16_t x0,
+                           int16_t w, const uint8_t* src, uint8_t* out) {
+  constexpr int32_t SIDE = PANEL_MAX + 1;
+  constexpr int32_t OFFSET = SIDE * 65536;
+  const int32_t dx0 = 2 * x0 - PANEL_MAX;
+  const int32_t dy0 = 2 * y - PANEL_MAX;
+  int32_t sx = dx0 * turn.cosQ + dy0 * turn.sinQ + OFFSET;
+  int32_t sy = dy0 * turn.cosQ - dx0 * turn.sinQ + OFFSET;
+  const int32_t stepX = 2 * turn.cosQ;
+  const int32_t stepY = -2 * turn.sinQ;
+  for (int16_t i = 0; i < w; ++i) {
+    int32_t px = sx >> 17;
+    int32_t py = sy >> 17;
+    // A centre within the circle stays within it, but the margin and the
+    // rounding can reach half a pixel past the square.
+    px = px < 0 ? 0 : px > PANEL_MAX ? PANEL_MAX : px;
+    py = py < 0 ? 0 : py > PANEL_MAX ? PANEL_MAX : py;
+    out[i] = src[py * SIDE + px];
+    sx += stepX;
+    sy += stepY;
+  }
+}
+
+static_assert(swingStartAngle(0, 1) == -900 && swingStartAngle(1, 0) == 900,
+              "a quarter clockwise is undone by a quarter anticlockwise");
+static_assert(swingStartAngle(3, 0) == -900 && swingStartAngle(0, 3) == 900,
+              "the turn from 3 to 0 is one quarter, not three");
+static_assert(swingStartAngle(0, 2) == 1800 && swingStartAngle(1, 2, 600) == -300,
+              "a half turn is taken one way, and a swing in flight carries on");
+static_assert(swingDurationMs(900) == SWING_QUARTER_MS &&
+                  swingDurationMs(-1800) == SWING_QUARTER_MS * 3 / 2 &&
+                  swingDurationMs(30) > SWING_QUARTER_MS / 2 && swingDurationMs(0) == 0,
+              "a quarter, a half and a remnant each take their own time");
+static_assert(swingAngleAt(-900, 0, 280) == -900 && swingAngleAt(-900, 280, 280) == 0,
+              "a swing starts at the old turn and lands upright");
+static_assert(swingRowSpan(120).x == 0 && swingRowSpan(120).w == 240 &&
+                  swingRowSpan(0).w < 40,
+              "the span is the glass's chord, widest across the middle");
+
 // The menu ring deals itself in when the long press opens it: segment by
 // segment, clockwise from twelve, over MENU_DEAL_MS. It is the direction the
 // sleep timer fills the same ring in when the hold carries on, so the opening
@@ -2754,6 +2921,48 @@ inline void todayMenuText(const DayRing& ring, uint32_t allSeconds,
   }
 }
 
+// A press on Today steps through the work sides, one at a time, and back to
+// the day: page 0 is the day as todayMenuText() reads it, and pages 1 to 4 are
+// the sides of those numbers. Only the enabled sides are visited - a disabled
+// side has no work to report - and a counted side reads against its own
+// target, so the owner can see which of "2 of 3 targets met" is the one still
+// open. A side with no target says so rather than being skipped: its time is
+// still the day's work.
+//
+// The next page after `page`, wrapping to the day after the last enabled side.
+// With none enabled there is nothing to step to, and the day stays.
+constexpr uint8_t TODAY_DAY_PAGE = 0;
+inline uint8_t nextTodayPage(uint8_t page, uint8_t enabledMask) {
+  for (uint8_t side = page + 1; side <= 4; ++side) {
+    if ((enabledMask >> (side - 1)) & 1U) return side;
+  }
+  return TODAY_DAY_PAGE;
+}
+
+// One side's page: its work today, against its target when it is counted, and
+// whether that target is met.
+inline void todaySideText(uint32_t seconds, uint16_t targetMinutes,
+                          bool counted, char* value, size_t valueSize,
+                          char* hint, size_t hintSize) {
+  if (value == nullptr || valueSize == 0 || hint == nullptr || hintSize == 0) {
+    return;
+  }
+  char work[12] = {};
+  minutesSpanText(seconds / 60UL, work, sizeof(work));
+  if (!counted || targetMinutes == 0) {
+    snprintf(value, valueSize, "%s today", work);
+    snprintf(hint, hintSize, "No daily target");
+    return;
+  }
+  char target[12] = {};
+  minutesSpanText(targetMinutes, target, sizeof(target));
+  snprintf(value, valueSize, "%s of %s", work, target);
+  snprintf(hint, hintSize, "%s",
+           seconds >= static_cast<uint32_t>(targetMinutes) * 60UL
+               ? "Target met"
+               : "Target not met yet");
+}
+
 // The history page's day heading says the same thing as the Today entry, in a
 // sentence's lower case because it follows the day's figure after a dot. A
 // past day is over, so its unmet target is "not met" rather than "not met
@@ -2972,13 +3181,6 @@ constexpr bool storageNearFull(uint32_t usedBytes, uint32_t totalBytes) {
          storagePercentUsed(usedBytes, totalBytes) >= STORAGE_WARN_PERCENT;
 }
 
-// The device menu's storage readout - the words behind the caution mark on the
-// standby face, which is a symbol and cannot say which of the two states it
-// means. Kept here with the other stat wordings so the host tests cover the
-// boundary the eye would miss: the difference between a store that is merely
-// full and one that has begun forgetting.
-//
-// ASCII only. The generated faces are subset and carry no en or em dash.
 // Frames whole {...} objects out of a byte stream, for importing an export back
 // onto a cube.
 //
@@ -3046,17 +3248,6 @@ struct JsonObjectFramer {
     return FrameStep::Inside;
   }
 };
-
-inline void storageMenuText(uint8_t percent, bool trimmed, char* out,
-                            size_t size) {
-  if (out == nullptr || size == 0) return;
-  if (trimmed) {
-    snprintf(out, size, "%u%% full, oldest deleted",
-             static_cast<unsigned>(percent));
-  } else {
-    snprintf(out, size, "%u%% full", static_cast<unsigned>(percent));
-  }
-}
 
 static_assert(elapsedMs(4U, UINT32_MAX - 5U, 10U),
               "millis rollover arithmetic must remain unsigned");
@@ -6680,20 +6871,74 @@ inline void weekGridSort(WeekGrid& grid) {
   }
 }
 
-// Item 12: once the store has trimmed, the menu says how far back history now
-// goes rather than only that some of it has gone. keptFrom is a short date
-// ("3 Mar"); without one the older wording stands. "100% full, from 28 Sep"
-// measures narrower than "100% full, oldest deleted", the row's previous
-// widest storage form.
-inline void storageMenuText(uint8_t percent, bool trimmed, const char* keptFrom,
-                            char* out, size_t size) {
+// Free space as the menu's second row writes it: whole kilobytes, or megabytes
+// to one place from a whole megabyte up. Floored, so the row never promises
+// room the partition does not have.
+inline void storageFreeText(uint32_t freeBytes, char* out, size_t size) {
   if (out == nullptr || size == 0) return;
-  if (trimmed && keptFrom && *keptFrom) {
-    snprintf(out, size, "%u%% full, from %s", static_cast<unsigned>(percent),
-             keptFrom);
+  const uint32_t kb = freeBytes / 1024UL;
+  if (kb < 1024UL) {
+    snprintf(out, size, "%lu KB free", static_cast<unsigned long>(kb));
+  } else {
+    const uint32_t tenths = freeBytes / (1024UL * 1024UL / 10UL);
+    snprintf(out, size, "%lu.%lu MB free", static_cast<unsigned long>(tenths / 10UL),
+             static_cast<unsigned long>(tenths % 10UL));
+  }
+}
+
+// The device menu's Storage entry: the value row and the muted row under it,
+// the words behind the caution mark on the standby face, which is a symbol and
+// cannot say which state it means. Kept here with the other stat wordings so
+// the host tests cover the boundaries the eye would miss.
+//
+// The value row is how full. The percentage floors, so a young store - most of
+// them, for months - reads "Under 1% full" rather than 0%. That 0 used to be
+// read as "not measured", and the entry said so on every cube with room to
+// spare.
+//
+// The second row is the state, or failing one the space left: whether the
+// store has stopped saving, how far back history now reaches once it has
+// trimmed (item 12; keptFrom is a short date such as "3 Mar"), or how much
+// room is left. Larger text gives that row up, so `folded` puts the state on
+// the value row instead - the one fact the caution mark stands for may not go
+// with it - and leaves the space left unsaid.
+//
+// ASCII only. The generated faces are subset and carry no en or em dash.
+inline void storageMenuLines(bool valid, uint32_t usedBytes, uint32_t totalBytes,
+                             bool trimmed, bool dropping, const char* keptFrom,
+                             bool folded, char* value, size_t valueSize,
+                             char* hint, size_t hintSize) {
+  if (value == nullptr || valueSize == 0 || hint == nullptr || hintSize == 0) {
     return;
   }
-  storageMenuText(percent, trimmed, out, size);
+  if (!valid || totalBytes == 0) {
+    // Unreadable, not empty: an unmeasured store may not be shown as room to
+    // spare. The Device page in the browser says what was tried.
+    snprintf(value, valueSize, "Cannot be read");
+    snprintf(hint, hintSize, "See Device page");
+    return;
+  }
+  const uint8_t percent = storagePercentUsed(usedBytes, totalBytes);
+  const char* state = !folded   ? ""
+                      : dropping ? ", not saving"
+                      : trimmed  ? ", oldest deleted"
+                                 : "";
+  if (percent == 0) {
+    snprintf(value, valueSize, "Under 1%% full%s", state);
+  } else {
+    snprintf(value, valueSize, "%u%% full%s", static_cast<unsigned>(percent),
+             state);
+  }
+  if (dropping) {
+    snprintf(hint, hintSize, "Not saving sessions");
+  } else if (trimmed && keptFrom && *keptFrom) {
+    snprintf(hint, hintSize, "Kept from %s", keptFrom);
+  } else if (trimmed) {
+    snprintf(hint, hintSize, "Oldest deleted");
+  } else {
+    storageFreeText(usedBytes >= totalBytes ? 0 : totalBytes - usedBytes, hint,
+                    hintSize);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -9153,11 +9398,17 @@ inline long penalty(const uint8_t dark[QR_SIZE_MAX][QR_ROW_BYTES], int size) {
 
 // The smallest version that holds `text`, with the mask the penalties choose -
 // or `forcedMask` (0 to 7), which the host test uses to compare all eight.
-inline QrCode qrEncode(const char* text, int forcedMask = -1) {
+//
+// `minVersion` lifts a short text to a larger version, which costs nothing but
+// padding. The glass draws one size of code, version 3, so the web app's
+// address - a version 2 text at its longest - is padded up to it rather than
+// given a second geometry to keep inside the circle.
+inline QrCode qrEncode(const char* text, int forcedMask = -1,
+                       uint8_t minVersion = 1) {
   using namespace qr_detail;
   QrCode code;
   const size_t length = strlen(text);
-  uint8_t version = 1;
+  uint8_t version = minVersion < 1 ? 1 : minVersion;
   while (version <= QR_VERSION_MAX && length > qrCapacityBytes(version)) ++version;
   if (version > QR_VERSION_MAX) return code;
   const int size = 17 + 4 * version;
@@ -9272,4 +9523,17 @@ inline QrCode qrEncode(const char* text, int forcedMask = -1) {
   code.size = static_cast<uint8_t>(size);
   code.mask = mask;
   return code;
+}
+
+// Device PIN's code: the web app's address, for the owner who would otherwise
+// type the address off WiFi status into a phone. The bare address over http,
+// exactly what the owner would type, and never the PIN: an address in a
+// phone's history is harmless, a PIN in it is not. The longest IPv4 form must
+// go into the one version the glass draws.
+constexpr size_t WEB_APP_URL_SIZE = sizeof("http://255.255.255.255/");
+static_assert(WEB_APP_URL_SIZE - 1 <= qrCapacityBytes(3),
+              "the web app's address must fit the code the glass draws");
+inline void webAppUrl(const char* ip, char* out, size_t size) {
+  if (out == nullptr || size == 0) return;
+  snprintf(out, size, "http://%s/", ip == nullptr ? "" : ip);
 }

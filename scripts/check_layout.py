@@ -110,8 +110,7 @@ SAMPLES = {
     # The widest menu readout, and it moved when the battery row started
     # quoting time remaining instead of volts. At 207 px it beats both the
     # previous holder, "Sleep disabled in settings" (199), and the storage
-    # line's longest form, "100% full, oldest deleted" (200); the trimmed
-    # form that names a date, "100% full, from 30 May", is narrower (189).
+    # line's longest form, "100% full, oldest deleted" (200).
     # This row wraps
     # rather than truncating, so it is the widest sample that bounds it - and
     # the wrap is exactly why the figure has to be right: a line that no longer
@@ -140,14 +139,26 @@ SAMPLES = {
     "sideTextShort": [],
     # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
     "sleepHoldDigits": "3",
-    # The menu's action hint, at its widest wording.
-    "menuHint": "Tap twice to sleep",
-    # The Today entry's second line (todayMenuText() in CoreLogic.h), every
-    # wording it has; "Target not met yet" and "4 of 4 targets met" are the
-    # widest.
-    "todayMet": ["Target met", "Target not met yet", "No daily targets"]
+    # The menu's action hint, every wording: "Tap twice to sleep" was the
+    # widest until Device PIN and Today took a press.
+    "menuHint": ["Tap twice to end", "Tap again to end", "Tap twice to sleep",
+                 "Tap again to sleep", "Tap to try now", "Tap for help code",
+                 "Tap twice: offline", "Tap again: offline", "Tap to change",
+                 "Tap for QR code", "Not on a network", "Tap for each side", "Tap for next side",
+                 "Tap for the day"],
+    # The Today entry's second line (todayMenuText() and todaySideText() in
+    # CoreLogic.h), every wording it has; "Target not met yet" and "4 of 4
+    # targets met" are the widest.
+    "todayMet": ["Target met", "Target not met yet", "No daily targets",
+                 "No daily target"]
                 + ["%d of %d targets met" % (m, n) for n in range(2, 5)
                    for m in range(0, n + 1)],
+    # The Storage entry's second line (storageMenuLines() in CoreLogic.h),
+    # every wording: the space left at its widest in each unit, the three
+    # states, the trimmed date at its widest, and the unreadable case.
+    "storageLeft": ["1023 KB free", "888 KB free", "99.9 MB free",
+                    "Not saving sessions", "Oldest deleted",
+                    "Kept from 30 May", "Kept from May 30", "See Device page"],
     "status": "100%  Setup AP",
     "elapsed": "00:00",
     # The dim face's whole minutes (dimFaceMinutes() in CoreLogic.h), capped

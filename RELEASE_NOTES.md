@@ -10,6 +10,12 @@
   assistants - can be ticked in either mode, alongside sites of your own. A
   lock already set up keeps blocking its list until you switch. Allow mode asks
   the browser for access to every site, because any site may need to step aside.
+- **Two menu entries take a tap.** **Device PIN** shows the PIN and *Tap for QR
+  code*: tap the middle for a QR code your phone can scan to open the web app, with the PIN under it, so
+  there is no address to type. On **Today**, each tap steps to the next side:
+  its name and its time against its own target. The tap after the last side
+  brings back the day. Not yet run on a board: `docs/HARDWARE_TEST_PLAN.md`
+  3.3g and 3.3h are the steps for it.
 - **A new licence: free for personal use, not for sale.** The software is
   now under the PolyForm Noncommercial License 1.0.0, and the documentation
   and enclosure design under CC BY-NC 4.0, in place of MIT. Building, changing
@@ -17,6 +23,13 @@
   or the firmware needs an active
   [Trinkify3D commercial tier licence](https://makerworld.com/en/@Jameswatts1990).
   Copies obtained under MIT keep those terms.
+- **Storage in the device menu reads properly.** It used to say *Not
+  measured yet* on any cube whose store was under one percent full - most of
+  them - because it took 0% for a missing reading. It now reads *Under 1%
+  full*, with a second line giving the space left (*888 KB free*), how far back
+  history reaches once the oldest sessions have gone (*Kept from 3 Mar*), or
+  that the cube has stopped saving. The figure is measured each time the menu
+  opens.
 - **The menu nudge is gone** (pull request #57). Turning the cube on the
   desk no longer steps the menu: it was not reliable on the board and
   confused people reaching for the ring. Tap the rim to choose an entry, as

@@ -42,6 +42,12 @@ Do not use PlatformIO. The project must remain a conventional Arduino IDE sketch
   the screen still reads upright on a face that has never been calibrated and
   on a cube held in the hand. Only the four walls define an up; resting on the
   base or the glass leaves the panel horizontal, where it keeps the turn it had.
+- A turn swings rather than cuts. Rolled onto another wall, the picture starts
+  at the angle the cube left it at and eases upright over 280 ms (a half turn
+  over 420 ms), so it is seen turning with the cube. The swing only carries the
+  picture: touch answers the new turn from its first frame, and a turn made
+  with the glass dark, or on a unit without the back buffer, takes the new
+  quarter at once as it always did.
 - The paused screens follow the cube while it is being handled. Screens reached
   with the cube at rest take their turn from the hand-over that opened them.
 - Include an orientation calibration/setup mechanism if required.
@@ -951,13 +957,27 @@ first - and rare; a readout of the day is something an owner opens daily. The
 browser's Restart closes the timer the same way, and the board's RESET key still
 restarts a cube that cannot be reached.
 
-**Today** is a readout. Its value is today's work on the counted sides against
+**Today** opens on the day. Its value is today's work on the counted sides against
 the sum of their targets (*3h 10m of 5h 30m*), and the line under it says how
 many are met (*2 of 3 targets met*, or *Target met* / *Target not met yet* with
 one side counted). With no side counted it gives the day's work alone and *No
 daily targets*; without a set clock, *Clock not set*. The figures are gathered
 when the menu opens, as standby's are, and the met line is left out under
-larger text and when the value has taken both rows. Its icon is the standby rim
+larger text and when the value has taken both rows.
+
+A press in the middle steps through the enabled work sides, one at a time
+(`nextTodayPage()`), and the press after the last brings back the day. A side's
+page puts the side's name in the name row - the filled segment still says which
+entry this is - its work today against its own target in the value row (*1h
+20m of 2h*), and *Target met* or *Target not met yet* under it. A side whose
+target is switched off is still visited, with its time alone (*1h 20m today*)
+and *No daily target*: its work is still the day's. The hint reads *Tap for
+each side* on the day, *Tap for next side* on a side, and *Tap for the day* on
+the last. It is the one press in the menu that changes nothing: it pages a
+readout, so it takes a single tap and is not counted. Selecting another entry,
+or opening the menu again, puts Today back on the day, so the entry always
+opens on the question its name asks. It answers the question the day's line
+raises - *2 of 3 targets met*, but which? - without a trip to the browser. Its icon is the standby rim
 in miniature - a thin ring with its first quarter thickened - and does not move
 with the day.
 
@@ -1120,6 +1140,22 @@ address, which is one row and leaves the row beneath free.
 reaches them; there is no tap to reveal them. The menu closes after a minute
 without a touch, back to the screen it opened over (`menuTimeoutAction()`), so
 a cube walked away from does not keep a credential on the glass.
+
+**Device PIN** also takes a press: one tap shows a code for the web app's
+address (`webAppUrl()`, `http://` and the station address), drawn over the
+whole menu the way About's is, with *PIN* and the PIN under it, until the next
+tap. The entry shows the PIN as its value and *Tap for QR code* as its hint. The address and the PIN are the two
+things the sign-in page needs, so they share an entry; the code carries the
+address and never the PIN, because an address in a phone's history is harmless
+and a PIN in it is not. The hint stands whatever the radio is doing, so the
+owner learns the press is there; in offline mode, or with the setup network
+alone, a press puts *Not on a network* in the hint's place, under the PIN
+rather than over it (in the value row under larger text, which gives the hint
+row up), since a code for an address
+the phone cannot reach would open nothing. The code is a single tap, not a counted run, because
+it is not a second meaning of a press that already does something. WiFi
+status was the other candidate, and was passed over for that reason: a press
+there already arms offline mode or retries.
 
 ### Hold to sleep
 
@@ -1386,6 +1422,16 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   between any two of them and has to rejoin to carry on. The sides keep a step
   of their own because they are the owner's activities rather than the cube's
   habits.
+- Step 4 offers *Start from an example*: five personas (`SIDE_PERSONAS` in
+  `CoreLogic.h`), each four sides that mix the two kinds: a Pomodoro where
+  the work is best boxed in, a count-up timer where it runs as long as it
+  takes or is billed by the hour (so the freelancer's client work counts up,
+  in keeping with the step 3 note above). Choosing one fills the names and
+  sets each side's Pomodoro switch; minutes, colours and targets are left
+  alone, and side 5 is the break for every persona. With script the cards fill
+  in place; without it the button reloads step 4 with `persona=N` and the cards
+  are drawn from it. Nothing is saved until the sides form is, and which persona
+  was chosen is not stored.
 - Keep first-time orientation calibration exclusively in the web setup flow;
   the round display shows connection details and otherwise follows the
   browser rather than running a setup of its own.
@@ -1798,8 +1844,13 @@ history, oldest first.
   in.
 - Show it on the device as a symbol rather than a sentence - the state is
   permanent once reached, and a line of text that never leaves is a nag. The
-  device menu turns the symbol back into words, and once the store has trimmed
-  it says how far back history now reaches ("84% full, from 3 Mar").
+  device menu turns the symbol back into words: how full, measured each time
+  the menu opens, with the space left beneath it ("84% full", "143 KB free").
+  Once the store has trimmed, the second line says how far back history now
+  reaches ("Kept from 3 Mar"), and once it has stopped saving, says that. A
+  store under one percent full reads "Under 1% full", never 0% and never as
+  unmeasured. Under larger text, which gives the second line up, the state
+  moves onto the value line ("84% full, oldest deleted").
 - Every storage warning in the browser offers the remedy and the fact that
   decides how urgent it is: an Export now button, and when the last export was
   taken (or that there has never been one).
