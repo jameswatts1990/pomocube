@@ -1350,16 +1350,17 @@ where it would name the kind - because a rehearsal that writes nothing must
 never pass for a timer that is being kept, and one muted word is enough to say
 so without redrawing a face the owner is meant to learn as it really is.
 
-A correction to the history is answered the same way. Exclude, Trim end,
-Restore and a saved note each return to the history page with a sentence that
-says what changed - "Timer trimmed to end at 5:00 pm" in the owner's clock
-format - and the card the change was made on arrives open, so the sentence and
-the row it describes are on one screen. A refusal says that nothing was changed
-and why: a time outside the timer, a page that has gone stale. An excluded
-timer is not removed from the page, because a row that vanishes is a mis-tap
-with no way back; it stays struck through, with the word *excluded* in its
-badge for anyone who cannot see the strike (§4a), and Restore where Exclude
-was. Every amend button names its row in its accessible name (§17).
+A correction to the history is answered the same way. Remove, Edit, Undo,
+Restore recorded times and a saved note each return to the history page with
+a sentence that says what changed - "Timer changed to 4:02 pm – 4:30 pm" in
+the owner's clock format - and the day the change was made on arrives with its
+sessions shown, so the sentence and the row it describes are on one screen. A
+refusal says that nothing was changed and why: a time outside the timer, a
+page that has gone stale. A removed timer stays on the page, because a row
+that vanishes is a mis-tap with no way back; it stays struck through, with the
+word *removed* in its badge for anyone who cannot see the strike (§4a), and
+Undo where Remove was. Every amend button names its row in its accessible
+name (§17).
 
 The sentence arrives rather than appears - six pixels of drop over 180 ms -
 because the page it lands on has otherwise reloaded looking the same. After a
@@ -1665,16 +1666,36 @@ grey *Ended* pill on every card, and no colour until a card was opened. Now:
   `dayRing()` - the glass's rim, slot for slot, so a closed ring means every
   target met here too. No target counted, no ring, and the line gives the
   day's work alone. The ring is `aria-hidden`; the line is what it says.
-- **A session is a row, and its heading is its span**, *15:57 – 16:43*, with
-  the sides it touched as dots and names beneath. Work leads on the right at
-  `--text-2xl`, *work, of 46 min* under it in muted.
+- **The day's overview comes first.** Under the heading, six figures on the
+  inset ground - Work, Sessions, Pomodoros, Open timers, Breaks, Paused or
+  idle - each an eyebrow term over an `--text-xl` number, then **By activity**:
+  each side's work with its target in muted beside it. A side with no work and
+  no counted target is left out.
+- **One disclosure per day.** *Show 3 sessions* is a full-width bar on the
+  inset ground with a drawn chevron, reading *Hide sessions* when open. It is
+  the only disclosure: a session inside it is read whole, because a second one
+  per session hid the very rows the owner opened the day to correct. The
+  headings step down with the drill-down - `h2` *Recent sessions*, `h3` the
+  day, `h4` each session - so the outline is the path.
+- **A session is an article, and its heading is its span**, *15:57 – 16:43*,
+  under an eyebrow that numbers it through the day, *Session 2*. Work leads on
+  the right at `--text-2xl`, *work, of 46 min* under it in muted. Then the
+  strip, the shape line, and **Timers**: one row per timer, its span, activity,
+  kind and duration, with **Edit** and **Remove** at the row's end on a wide
+  screen and on a line of their own on a phone. Edit is a link to the row's
+  own form, which `:target` opens across the full row beneath - no script, and
+  Edit does not move. A pause of a minute or more between two timers is a
+  quieter italic row of its own.
 - **A session gets a strip, not a ring.** A ring is a target filling (§6) and
   a session has no target; a ring that closed at every session's end would
   say *finished* about all of them. The strip is the session's span: each
   timer where it ran, in its side's colour (§4), breaks in mint, and the time
   between as hatched track - idle seen as an absence, not read as a number.
   Placement is `stripSpan()` and the sixteen-segment cap `addStripSegment()`,
-  both host-tested. A sliver keeps 3 px so a short timer is still there.
+  both host-tested. The pieces are square and the strip rounds the whole, and
+  timers less than a minute apart are drawn meeting, so a run of timers reads
+  as one seamless bar; a gap shows only where the list says there was a pause.
+  A sliver keeps 3 px so a short timer is still there.
 - **Only news is flagged.** *Ended automatically* sits in a neutral chip on
   the cards the idle guard or a recovery closed; an ordinary ending says
   nothing.
@@ -1682,7 +1703,8 @@ grey *Ended* pill on every card, and no colour until a card was opened. Now:
   with a thinner strip: still listed and editable, no longer level with the
   sessions that hold the work.
 
-The dashboard's Today uses the same rows inside one card with no heading.
+The dashboard's Today uses the same sessions inside one card with no day
+heading or overview, its *Show sessions* arriving open.
 
 ### 21c. An edge that pulls is marked
 

@@ -1623,8 +1623,6 @@ static const char STYLESHEET[] =
          // Stated once here rather than fixed per card, so a card that ends in
          // a paragraph tomorrow cannot reintroduce it.
          "article>:last-child,section>:last-child,form>:last-child,"
-         "details.session-card>summary>:last-child,"
-         ".session-detail>:last-child,"
          // A page's own <script> is display:none and still the last child, so
          // the element the owner sees at the bottom of the card is the one
          // before it. Two cards end that way - the focus link and the time
@@ -1968,7 +1966,7 @@ static const char STYLESHEET[] =
          ".cal-skip{margin:0 0 var(--space-5)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
          ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto var(--space-5)}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto var(--space-6);border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs)}"
          ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
-         ".session-list{display:grid}.session-card{margin:0;padding:0;overflow:hidden;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}.session-list>.session-card:first-child{border-top:0}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head :is(h3,h4){margin:0;font-size:var(--text-lg);font-variant-numeric:tabular-nums}.session-sides{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-sm)}.session-sides span{display:inline-flex;align-items:center}.session-lead{flex:none;margin:0;text-align:right}.session-lead strong{display:block;font-size:var(--text-2xl);line-height:1.1;font-variant-numeric:tabular-nums}.session-lead span{color:var(--muted);font-size:var(--text-xs)}.session-breakdown{border-top:1px solid var(--line);padding-top:var(--space-2)}.breakdown-row{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) var(--space-1)}.breakdown-row b{font-variant-numeric:tabular-nums}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}.legacy-session{padding:var(--space-4) 0}"
+         ".session-list{display:grid}.session-card{margin:0;overflow:hidden;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}.session-list>.session-card:first-child{border-top:0}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head :is(h3,h4){margin:0;font-size:var(--text-lg);font-variant-numeric:tabular-nums}.session-sides{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-sm)}.session-sides span{display:inline-flex;align-items:center}.session-lead{flex:none;margin:0;text-align:right}.session-lead strong{display:block;font-size:var(--text-2xl);line-height:1.1;font-variant-numeric:tabular-nums}.session-lead span{color:var(--muted);font-size:var(--text-xs)}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}.legacy-session{padding:var(--space-4) 0}"
          ".empty{padding:var(--space-6);text-align:center;color:var(--muted);border:1px dashed var(--dash);border-radius:20px}.actions{display:flex;flex-wrap:wrap;gap:var(--space-2)}.actions .button{box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line)}"
          // The footer alone clears the phone's fixed nav. Main used to as well, so
          // a phone page ended in two nav-heights of nothing. The clearance is
@@ -2081,47 +2079,68 @@ static const char STYLESHEET[] =
          // ------------------------------------------------------------------
          // Sessions, and the timers inside them
          // ------------------------------------------------------------------
-         // The card is a <details>, so the padding moves onto the summary and
-         // the panel below it; a padded details would double it on the closed
-         // card. list-style:none in both dialects removes the native triangle,
-         // which arrives at a different size and side in every browser - the
-         // chevron on .session-more is drawn instead, so it can sit with the
-         // word it belongs to.
-         "details.session-card>summary{padding:var(--space-4) 0;cursor:pointer;list-style:none}"
-         "details.session-card>summary::-webkit-details-marker{display:none}"
-         "details.session-card>summary:hover .session-more{color:var(--ink)}"
+         // A session is an article inside its day's "Show sessions": its
+         // overview, then its timers, read whole. The day is the disclosure.
+         ".session-card{padding:var(--space-4) 0}"
+         ".session-kicker{margin:0;color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
          ".session-shape{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-3);margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs);font-weight:750}"
          ".session-flag{padding:0 var(--space-2);border-radius:var(--radius-pill);background:var(--chip-bg);color:var(--ink);font-weight:800}"
          // The session's span, each timer where it ran in its side's colour and
          // the time between them as hatched track: idle time seen as an absence
          // rather than read as a number. A strip, not a ring - a ring is a
-         // target filling (DESIGN.md 6), and a session has none. A timer of a
-         // few seconds still shows as a sliver rather than vanishing.
+         // target filling (DESIGN.md 6), and a session has none. The pieces are
+         // square and the strip rounds the whole, so timers that follow on meet
+         // seamlessly; a timer of a few seconds still shows as a sliver.
          ".session-strip{position:relative;height:var(--space-3);margin:var(--space-3) 0 0;overflow:hidden;border-radius:var(--radius-pill);background:repeating-linear-gradient(135deg,var(--track) 0 4px,var(--inset) 4px 6px)}"
-         ".session-strip i{position:absolute;top:0;bottom:0;left:var(--a,0);width:max(3px,var(--w,0));border-radius:var(--radius-pill)}"
-         // A session with under a minute of work keeps its row, slimmer.
-         "details.session-card.is-short>summary{padding:var(--space-2) 0}.is-short .session-head :is(h3,h4){font-size:var(--text-base)}.is-short .session-lead strong{font-size:var(--text-lg)}.is-short .session-strip{height:var(--space-1);margin-top:var(--space-2)}.is-short .session-shape{margin-top:var(--space-2)}"
+         ".session-strip i{position:absolute;top:0;bottom:0;left:var(--a,0);width:max(3px,var(--w,0))}"
+         ".session-timers{margin:var(--space-4) 0 var(--space-2)}"
+         // A session with under a minute of work keeps its place, slimmer.
+         ".session-card.is-short{padding:var(--space-3) 0}.is-short .session-head :is(h3,h4){font-size:var(--text-base)}.is-short .session-lead strong{font-size:var(--text-lg)}.is-short .session-strip{height:var(--space-1);margin-top:var(--space-2)}.is-short .session-shape{margin-top:var(--space-2)}"
          // A day of the history list: one card, its heading the day's ring and
-         // its words, the sessions under it divided by hairlines. The ring is
-         // the glass's rim, slot for slot (DESIGN.md 13).
-         ".session-day{padding-top:0;padding-bottom:0}"
-         ".day-head{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-4) 0;border-bottom:1px solid var(--line)}"
+         // its words, then the day's figures, then its sessions behind one
+         // disclosure. The ring is the glass's rim, slot for slot (DESIGN.md 13).
+         ".day-head{display:flex;align-items:center;gap:var(--space-4);padding:0 0 var(--space-4)}"
          ".day-head h3{margin:0;font-size:var(--text-xl)}.day-head p{margin:0;color:var(--muted);font-size:var(--text-sm)}.day-head b{color:var(--ink)}"
          ".day-head-ring{flex:none;width:56px;height:56px}.day-head-ring circle{fill:none;stroke:var(--track);stroke-width:8;transform:rotate(-90deg);transform-origin:28px 28px}"
          ".day-head-ring .day-head-ring-1{stroke:var(--s1)}.day-head-ring .day-head-ring-2{stroke:var(--s2)}.day-head-ring .day-head-ring-3{stroke:var(--s3)}.day-head-ring .day-head-ring-4{stroke:var(--s4)}"
-         ".session-more{display:inline-flex;align-items:center;gap:var(--space-2);margin-top:var(--space-3);color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
-         // A chevron's nudge is a transform, not a margin: it is optical alignment of
-         // a rotated square against a line of capitals, not space between things.
-         ".session-more:after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}"
-         "details[open]>summary .session-more:after{transform:translateY(1px) rotate(-135deg)}"
-         ".session-detail{margin:0;padding:0 0 var(--space-4);border-top:1px solid var(--line)}"
-         ".session-detail .eyebrow{margin:var(--space-4) 0 var(--space-2)}"
-         "details.session-card .session-breakdown{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0;padding:0;border:0}details.session-card .breakdown-row{gap:var(--space-3);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--inset)}"
+         // The day's figures: a term over a number, the dashboard's metric in
+         // miniature, on the inset ground so they read as one row of facts.
+         ".day-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:var(--space-2);margin:0}"
+         ".day-figures div{padding:var(--space-3) var(--space-4);border-radius:var(--radius-field);background:var(--inset)}"
+         ".day-figures dt{color:var(--muted);font-size:var(--text-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase}"
+         ".day-figures dd{margin:var(--space-1) 0 0;font-size:var(--text-xl);font-weight:800;font-variant-numeric:tabular-nums}"
+         ".day-acts-title{margin:var(--space-4) 0 var(--space-2)}"
+         ".day-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0 var(--space-5);margin:0;padding:0;list-style:none}"
+         ".day-acts li{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) 0;border-top:1px solid var(--line);font-size:var(--text-sm)}"
+         ".day-acts span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.day-acts .side-dot{margin-right:0;flex:none}"
+         ".day-acts b{font-variant-numeric:tabular-nums}.day-acts small{color:var(--muted);font-size:var(--text-xs)}"
+         // The one disclosure: a full-width bar rather than a small link, as it
+         // is the way into everything below it. list-style:none in both dialects
+         // removes the native triangle, which arrives at a different size and
+         // side in every browser; the chevron is drawn instead.
+         ".day-sessions{margin-top:var(--space-4)}"
+         ".day-sessions>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);min-height:50px;padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-field);background:var(--inset);font-weight:800;cursor:pointer;list-style:none}"
+         ".day-sessions>summary::-webkit-details-marker{display:none}"
+         ".day-sessions>summary:after{content:'';flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-2px) rotate(45deg)}"
+         ".day-sessions[open]>summary:after{transform:translateY(2px) rotate(-135deg)}"
+         ".day-sessions-hide,.day-sessions[open] .day-sessions-show{display:none}.day-sessions[open] .day-sessions-hide{display:inline}"
+         ".day-sessions>.session-list{margin-top:var(--space-2)}.day-sessions .session-card:last-child{padding-bottom:0}"
          ".timer-list{margin:0;padding:0;list-style:none}"
          // Four columns, because the four things a row answers are a fixed set:
          // when, what, what KIND of timer, and how long. The name is the only
          // one that flexes, and it is the only one that can be long.
-         ".timer-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:var(--space-3);padding:var(--space-3) 0;border-top:1px solid var(--line);font-size:var(--text-sm)}"
+         ".timer-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) 0;border-top:1px solid var(--line);font-size:var(--text-sm)}"
+         // Edit and Remove sit at the row's end on a wide screen and take a
+         // line of their own on a phone, where five columns would squeeze the
+         // name to nothing.
+         ".timer-actions{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-2)}"
+         ".timer-actions form{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".timer-actions :is(button,.button){width:auto;min-height:44px;margin:0;padding:var(--space-2) var(--space-4);font-size:var(--text-sm)}"
+         ".timer-removed{color:var(--muted);font-size:var(--text-xs);font-weight:750}"
+         "@media(max-width:719px){.timer-row{grid-template-columns:auto minmax(0,1fr) auto auto}.timer-actions{grid-column:1/-1}}"
+         // The time between two timers, as a row in their list: quieter than a
+         // timer, because it is the absence of one.
+         ".timer-gap{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);padding:var(--space-2) 0;border-top:1px solid var(--line);color:var(--muted);font-size:var(--text-xs);font-style:italic}"
          ".timer-when{color:var(--muted);font-weight:750;font-variant-numeric:tabular-nums}"
          ".timer-what{display:flex;align-items:center;gap:var(--space-2);min-width:0;font-weight:750}"
          ".timer-what,.timer-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
@@ -2146,9 +2165,15 @@ static const char STYLESHEET[] =
          // card, so they shed the card look every bare form is given; the row's
          // own rule above is their frame. A button keeps a 44 px target (§7).
          ".timer-amend,.session-note-form{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
-         ".timer-amend{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2)}"
-         ".timer-amend label{margin:0;font-size:var(--text-xs)}"
-         ".timer-amend input{width:auto;min-height:44px;margin-top:var(--space-1);padding:var(--space-2) var(--space-3)}"
+         // Edit's form is the row's own target: hidden until its link is
+         // followed, then across the whole row under it. No script, and the
+         // Edit link stays where it was pressed.
+         ".timer-amend{grid-column:1/-1;display:none;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2);padding:var(--space-3) var(--space-4);border-radius:var(--radius-field);background:var(--inset)}"
+         ".timer-amend:target{display:flex}"
+         ".timer-amend .button{width:auto;min-height:44px;margin:0;padding:var(--space-2) var(--space-4);font-size:var(--text-sm);box-shadow:none}"
+         ".timer-hint{flex-basis:100%;margin:0;color:var(--muted);font-size:var(--text-xs)}"
+         ".timer-amend label{display:grid;gap:var(--space-1);margin:0;font-size:var(--text-xs)}"
+         ".timer-amend input{width:auto;min-height:44px;margin-top:0;padding:var(--space-2) var(--space-3)}"
          ".timer-amend button,.session-note-form button{width:auto;min-height:44px;margin:0;padding:var(--space-2) var(--space-4);font-size:var(--text-sm)}"
          ".timer-row.is-excluded .timer-what,.timer-row.is-excluded b{color:var(--muted);text-decoration:line-through}"
          ".session-note{margin:var(--space-2) 0 0;font-size:var(--text-sm);overflow-wrap:anywhere}"
@@ -2806,7 +2831,7 @@ String Connectivity::marksShelfHtml(const HistoryStore::FocusSummary& summary,
           "<p class='eyebrow'>What the hours have built</p><h2>Marks</h2>"
           "<p class='chart-sub'>Tracked work earns a crystal at each milestone, and "
           "completed Pomodoros build a cairn a stone at a time. They are read from "
-          "your history, so a timer you exclude is taken out of them too.</p>"
+          "your history, so a timer you remove is taken out of them too.</p>"
           "</div><div class='marks-latest'>";
   // Where each ladder stands. An earned mark wears a solid ring - the target
   // met, DESIGN.md 6 - and a ladder with nothing earned shows its first mark
@@ -3315,10 +3340,10 @@ void Connectivity::handleDashboard() {
   // "Today, at a glance" from its heading down, and a list that quietly reached
   // back into last week was the one thing on it that was not about today.
   //
-  // Each card opens onto the timers inside it. A session is the unit an owner
-  // recognises - "this morning" - and which timers made it up is the question
-  // they ask second, so it is answered one disclosure away rather than spent on
-  // the page by default. The newest is what they came to read, so it is open.
+  // Each session card lists the timers inside it. A session is the unit an
+  // owner recognises - "this morning" - and which timers made it up is the
+  // question they ask second; on Today the sessions arrive shown, since they
+  // are what the owner came to read.
   // Between the day's targets and its sessions: the other thing the day's work
   // is climbing towards. One more pass over the store, on a page that is
   // fetched when a timer starts or stops and not on a schedule.
@@ -6995,8 +7020,8 @@ void Connectivity::handleHistoryPrintWeek() {
   body += dateText(days[0], DateStyle::Weekday);
   body += " to ";
   body += dateText(days[WeekGrid::DAYS - 1], DateStyle::Weekday);
-  body += ". Breaks, pauses and movement are not counted. Excluded timers are "
-          "left out, and trimmed ones count to their new end.</p></div>";
+  body += ". Breaks, pauses and movement are not counted. Removed timers are "
+          "left out, and edited ones count only the times they kept.</p></div>";
   body += "<p class='actions no-print'><button type='button' onclick='print()'>Print"
           "</button><a class='button secondary' href='/history?print=week";
   body += last ? "'>This week" : "&amp;week=last'>Last week";
@@ -7467,15 +7492,16 @@ void Connectivity::handleHistory() {
   // glass lays them; the history does not record what a target was.
   body += "<h2>Recent sessions</h2>";
   body += "<p class='muted'>The twenty most recent sessions, newest first, with "
-          "each day's work against your daily targets as they are set now. Open "
-          "a session to exclude or trim a timer you forgot to stop, or to add a "
-          "note. Export below for the full record the cube is holding.</p>";
+          "each day's work against your daily targets as they are set now. Show "
+          "a day's sessions to edit or remove a timer you forgot to stop, or to "
+          "add a note. Export below for the full record the cube is holding.</p>";
   {
     HistoryStore::SessionDays days;
     days.now = now;
     for (uint8_t i = 0; i < 4; ++i) {
       const ActivityConfig& activity = config_->data().activities[i];
       days.targetMinutes[i] = activity.dailyTargetMinutes;
+      days.names[i] = activity.name;
       if (dailyTargetCounted(activity.enabled, config_->data().dailyTargetOffMask,
                              i + 1)) {
         days.countedMask |= static_cast<uint8_t>(1U << i);
@@ -10184,7 +10210,7 @@ void Connectivity::handleHelp() {
           "looked. Drag across the glass past the face to see them; <b>Today</b> shows "
           "the next of each, and <a href='/history?marks=open#marks'>History</a> the whole "
           "shelf. They count what "
-          "your totals count, so a timer you exclude from History is taken out "
+          "your totals count, so a timer you remove from History is taken out "
           "of them too.";
   faqEnd();
   faq("", "What is the difference between a Pomodoro and a timer?");
@@ -10295,13 +10321,15 @@ void Connectivity::handleHelp() {
   // History editing (B11). The one place the owner learns that the history
   // can be corrected at all: nothing on the glass says so.
   faq("forgot", "I forgot to stop the timer");
-  tail += "Open the session on <a href='/history'>History</a> and find the timer "
-          "under <b>Each timer</b>. Type the time you really stopped into <b>New "
-          "end</b> and choose <b>Trim end</b>; a trim can only bring the end "
-          "earlier. To leave the timer out altogether, choose <b>Exclude</b>: it "
-          "stays listed, struck through, with <b>Restore</b> beside it. Neither "
-          "changes what was recorded, so both can be undone, and both travel "
-          "with a JSON export. <b>Add note</b> on the session says why.";
+  tail += "On <a href='/history'>History</a>, choose <b>Show sessions</b> under the "
+          "day, then <b>Edit</b> on the timer. Change its <b>Start</b> or <b>End</b> "
+          "to when you really began or stopped and choose <b>Save</b>; a timer can "
+          "only be shortened, never stretched past what the cube recorded, and "
+          "<b>Restore recorded times</b> puts it back. To leave the timer out "
+          "altogether, choose <b>Remove</b>: it stays listed, struck through, with "
+          "<b>Undo</b> beside it. Neither changes what was recorded, so both can "
+          "be undone, and both travel with a JSON export. <b>Add note</b> on the "
+          "session says why.";
   faqEnd();
   tail += "</section>";
 
@@ -11164,18 +11192,36 @@ void Connectivity::handleHistoryTrim() {
   if (!authenticated()) return requireLogin();
   HistoryStore::Place place;
   if (!amendPlace(place)) return amendRedirect("notfound", place, HistoryStore::AmendResult::NotFound);
-  uint8_t hour = 0, minute = 0;
-  const String clock = server_.arg("until");
-  if (clock.length() > 8 || !parseClockInput(clock.c_str(), hour, minute)) {
+  // Edit sends both ends; a form from before it sent only "until". A field
+  // that is absent leaves its end as recorded (hour 24 says so), but one that
+  // is present has to be a time - an empty end is not "keep the end".
+  uint8_t fromHour = 24, fromMinute = 0, untilHour = 24, untilMinute = 0;
+  const bool hasFrom = server_.hasArg("from");
+  const String fromClock = server_.arg("from");
+  const String untilClock = server_.arg("until");
+  if ((hasFrom && (fromClock.length() > 8 ||
+                   !parseClockInput(fromClock.c_str(), fromHour, fromMinute))) ||
+      untilClock.length() > 8 ||
+      !parseClockInput(untilClock.c_str(), untilHour, untilMinute)) {
     // Not an amendment that failed but one that was never asked for properly;
-    // the page reopens on the row with the time field still there.
+    // the page reopens on the row with the time fields still there.
     return amendRedirect("badtime", place, HistoryStore::AmendResult::Refused);
   }
-  time_t until = 0;
-  const HistoryStore::AmendResult result = history_->trimTo(place, hour, minute, until);
-  char at[6];
-  snprintf(at, sizeof(at), "%02u:%02u", static_cast<unsigned>(hour),
-           static_cast<unsigned>(minute));
+  int64_t from = 0, until = 0;
+  const HistoryStore::AmendResult result =
+      history_->trimTo(place, fromHour, fromMinute, untilHour, untilMinute, from, until);
+  if (result == HistoryStore::AmendResult::Unchanged) {
+    return amendRedirect("unchanged", place, HistoryStore::AmendResult::Done);
+  }
+  // The kept times as "HHMM-HHMM", for the sentence that says what was done.
+  char at[12] = "";
+  if (result == HistoryStore::AmendResult::Done) {
+    auto minuteOfDay = [](int64_t local) {
+      return static_cast<unsigned>((((local % 86400) + 86400) % 86400) / 60);
+    };
+    const unsigned a = minuteOfDay(from), b = minuteOfDay(until);
+    snprintf(at, sizeof(at), "%02u%02u-%02u%02u", a / 60, a % 60, b / 60, b % 60);
+  }
   amendRedirect(result == HistoryStore::AmendResult::Refused ? "trimrange" : "trimmed", place,
                 result, at);
 }
@@ -11204,35 +11250,54 @@ void Connectivity::handleHistoryNote() {
 String Connectivity::amendNotice(const String& code, const String& at, bool& ok) const {
   ok = true;
   if (code == "excluded") {
-    return "Timer excluded. It counts towards no total and no export now; "
-           "<b>Restore</b> on its row brings it back.";
+    return "Timer removed. It counts towards no total and no export now; "
+           "<b>Undo</b> on its row brings it back.";
   }
   if (code == "restored") {
     return "Timer restored. It counts exactly as it was recorded again.";
   }
   if (code == "trimmed") {
-    uint8_t hour = 0, minute = 0;
-    String text = "Timer trimmed";
-    if (parseClockInput(at.c_str(), hour, minute)) {
-      char clock[12];
-      formatClock(hour, minute, timeLocale().clockFormat, clock, sizeof(clock));
-      text += " to end at ";
-      text += clock;
+    String text = "Timer changed";
+    // "HHMM-HHMM", digits only, so nothing from the address reaches the page.
+    bool digits = at.length() == 9 && at[4] == '-';
+    for (uint8_t i = 0; digits && i < 9; ++i) {
+      if (i != 4 && (at[i] < '0' || at[i] > '9')) digits = false;
     }
-    text += ". The minutes after that count towards nothing; <b>Restore end</b> "
-            "on its row puts them back.";
+    if (digits) {
+      const unsigned values[4] = {
+          static_cast<unsigned>(at.substring(0, 2).toInt()),
+          static_cast<unsigned>(at.substring(2, 4).toInt()),
+          static_cast<unsigned>(at.substring(5, 7).toInt()),
+          static_cast<unsigned>(at.substring(7, 9).toInt())};
+      if (values[0] < 24 && values[1] < 60 && values[2] < 24 && values[3] < 60) {
+        char clock[12];
+        text += " to ";
+        formatClock(static_cast<uint8_t>(values[0]), static_cast<uint8_t>(values[1]),
+                    timeLocale().clockFormat, clock, sizeof(clock));
+        text += clock;
+        text += " &ndash; ";
+        formatClock(static_cast<uint8_t>(values[2]), static_cast<uint8_t>(values[3]),
+                    timeLocale().clockFormat, clock, sizeof(clock));
+        text += clock;
+      }
+    }
+    text += ". The minutes cut from it count towards nothing; <b>Restore recorded "
+            "times</b> under its <b>Edit</b> puts them back.";
     return text;
+  }
+  if (code == "unchanged") {
+    return "Nothing was changed: the start and end were already as recorded.";
   }
   if (code == "noted") return "Note saved. It shows on the session and in the CSV exports.";
   if (code == "unnoted") return "Note removed from the session.";
   if (code == "noteempty") return "Nothing was saved: the note was empty.";
   ok = false;
   if (code == "badtime") {
-    return "Nothing was changed. Give the new end as a time of day, such as 17:00.";
+    return "Nothing was changed. Give the start and end as times of day, such as 17:00.";
   }
   if (code == "trimrange") {
-    return "Nothing was changed. A trim can only bring a timer's end earlier, to a "
-           "time after it started — type a time inside the timer.";
+    return "Nothing was changed. A timer can only be shortened: its start and end "
+           "have to fall inside the times the cube recorded, with the start first.";
   }
   if (code == "refused") {
     return "Nothing was changed. That change cannot be made to this record.";

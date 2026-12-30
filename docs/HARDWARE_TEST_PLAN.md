@@ -316,33 +316,40 @@ differs.
 The same round trip, with real corrections made from the page. This is the
 case the history editing batch has to pass on a board before it is merged.
 
-*Do.* On the same cube, open **History** and, in sessions that sit in
-different segments (an old one and one from today):
+*Do.* On the same cube, open **History**, choose **Show sessions** and, in
+sessions that sit in different segments (an old one and one from today):
 
-1. **Exclude** a work timer. Check the notice at the top says it was
-   excluded, the card came back open, the row is struck through and marked
-   *excluded*, and the card's Work figure dropped by its minutes.
-2. **Trim end** on another timer, to a time ten minutes before its recorded
-   end. Check the notice names the new end in your clock format and the row
-   reads *trimmed*, ten minutes shorter.
-3. Exclude a third timer, then **Restore** it. Check it counts again.
+1. **Remove** a work timer. Check the notice at the top says it was removed,
+   the day came back with its sessions shown, the row is struck through and
+   marked *removed*, and the session's work and the day's Work figure dropped
+   by its minutes.
+2. **Edit** another timer: move its **End** ten minutes before the recorded
+   end and choose **Save**. Check the notice names the kept times in your clock
+   format and the row reads *edited*, ten minutes shorter. Edit it again,
+   moving its **Start** five minutes later: it is fifteen minutes shorter than
+   recorded, and **Restore recorded times** puts both ends back.
+3. Remove a third timer, then **Undo** it. Check it counts again.
 4. **Add note** on a session, with an accent, an apostrophe and a `<b>` in
-   it. Check the note shows on the closed card exactly as typed, with no bold.
-5. Try **Trim end** with a time after the recorded end: the notice says nothing
-   was changed and why. Reload a history tab opened before step 1 and submit an
-   old row from it: the notice says the record is not where the page saw it.
+   it. Check the note shows on the session exactly as typed, with no bold.
+5. **Edit** with an end after the recorded end, and again with a start before
+   the recorded start: each notice says nothing was changed and why. Save with
+   both times untouched: the notice says nothing was changed. Reload a history
+   tab opened before step 1 and submit an old row from it: the notice says the
+   record is not where the page saw it.
+6. On a phone, check **Edit** and **Remove** sit on their own line under each
+   timer, the Edit form opens under its row, and **Cancel** closes it.
 
 Note the dashboard, the History table, the standby total and the work-only
 CSV's `SUM(duration_hours)`. Export the JSON, delete the history, import the
 file and restart the cube.
 
 *Expect.* The import outcome counts every record and every correction, with
-none unmatched. The excluded timer is still struck through with **Restore**,
-the trimmed one still reads *trimmed* at its new length, the restored one
-counts, and the note reads as typed. Every figure noted above is unchanged,
-and the CSV's `amended` and `notes` columns read as they did before the
-round trip. **Restore** on the imported excluded timer brings it back, which
-shows the correction still names its record on the new segments.
+none unmatched. The removed timer is still struck through with **Undo**, the
+edited one still reads *edited* at its new length, the restored one counts,
+and the note reads as typed. Every figure noted above is unchanged, and the
+CSV's `amended` and `notes` columns read as they did before the round trip.
+**Undo** on the imported removed timer brings it back, which shows the
+correction still names its record on the new segments.
 
 *If not.* Keep both exports, the CSV from before and after, and the outcome
 message.

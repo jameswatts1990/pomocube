@@ -2103,17 +2103,25 @@ byte; it refuses an amendment whose target is not in the file, and says how
 many it refused. Records written before version 5 read exactly as they did.
 
 Amendments are made on the history page and nowhere else. Each timer row there
-carries **Exclude** and, for a timer with a recorded start and end, **Trim
-end** with the new end as a time of day, read on the clock the timer was
-written under and on the first day after its start that has that time. An
-excluded timer stays in the list, struck through, with **Restore**; a trimmed
-one offers **Restore end**. Each session card carries **Add note**. Every form
-posts to its own signed-in route, which checks the place and the checksum the
-page was showing before it appends anything, and answers on the history page
-with what it did and the session's card open. A place that no longer holds
+carries **Remove** (an exclusion) and, for a timer with a recorded start and
+end, **Edit**, which takes a new start and a new end as times of day, read on
+the clock the timer was written under and on the first day after its start
+that has that time. A time left at the minute the cube recorded leaves that end
+as it was. Edit can only shorten a timer: the new start no earlier and the new
+end no later than recorded, the start no later than the end, and at least one
+of them moved. A trim line carries `until`, the end it keeps, and `from`, the
+start it keeps, only when the start moved, so a trim of the end alone is the
+line earlier firmware wrote; firmware from before `from` ignores a trim whose
+end did not move, and reads that timer as recorded. Each trim states the whole
+range it keeps, so the newest replaces the one before. A removed timer stays
+in the list, struck through, with **Undo**; an edited one offers **Restore
+recorded times**. Each session carries **Add note**. Every form posts to its
+own signed-in route, which checks the place and the checksum the page was
+showing before it appends anything, and answers on the history page with what
+it did and the session's day open. A place that no longer holds
 that line is refused, never applied to the line that is there now. The
 dashboard's list of today's sessions shows the amended figures but offers no
-amendments, and leaves an excluded timer out.
+amendments, and leaves a removed timer out.
 
 Protect records from corruption during resets or power loss. Avoid rewriting the
 complete history file for every timer tick, and do not rewrite it on every boot
