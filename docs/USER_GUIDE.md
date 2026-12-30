@@ -694,7 +694,10 @@ is still enough to capture:
   front of you: the activity name, the figure frozen where it stopped, and the
   ring at the point it reached. Return it to the same side within five minutes
   (**Pick a paused timer back up within** under Settings → Pausing and walking
-  away: 1, 2, 5, 10 or 30 minutes) and it carries on.
+  away: 1, 2, 5, 10 or 30 minutes) and it carries on. A single nudge, a knock
+  on the desk or a firm tap or swipe on the glass is not a pick-up and leaves
+  the timer running on whichever view you are on; a lift that lasts a moment,
+  a few quick nudges in a row, or tipping the cube off its side all pause it.
 - **Turning the cube to a different side switches to it after the provisional
   threshold.** The screen counts it down — *Writing in 3* — with **Keep** and
   **Start**. **Start** switches at once; **Keep** holds the old timer paused

@@ -5252,6 +5252,78 @@ constexpr bool motionWakes(bool sensorAvailable, bool moving,
           (!moving && stable && side != 0 && side != darkSide));
 }
 
+// Whether handling a running timer is a lift, which pauses it, or a knock,
+// which does not. The IMU calls the cube moving on any one reading over 80 dps,
+// and the timer used to pause on that reading alone - so a nudge, or the jolt
+// of a firm tap or swipe on the glass, paused the timer, played Pip's
+// picked-up cameo, dropped the face view for the paused card and resumed a
+// moment later on whichever view was remembered. From the face view that read
+// as Pip flinching and a stray "Tap to pause" screen.
+//
+// A lift is one of: motion that lasts (LIFT_SUSTAIN_MS, short gaps between
+// readings bridged), several separate jolts close together (LIFT_JOLTS within
+// LIFT_JOLT_WINDOW_MS), or the cube at rest off the face it was timing - turned
+// or tipped, which only a hand does. A finger on the glass is someone at the
+// cube rather than a hand lifting it, so a touch forgets the jolts counted so
+// far and the jolts just after it are not counted at all; a lift made with a
+// thumb on the glass still lasts, or still turns the cube. No sensor is a lift,
+// as no sensor has always read as moving.
+constexpr uint32_t LIFT_SUSTAIN_MS = 300;
+constexpr uint32_t LIFT_SPELL_GAP_MS = 200;
+constexpr uint32_t LIFT_JOLT_WINDOW_MS = 2000;
+constexpr uint8_t LIFT_JOLTS = 3;
+constexpr uint32_t LIFT_TOUCH_GRACE_MS = 400;
+
+struct LiftGate {
+  bool inSpell = false;      // a run of moving readings is under way
+  uint32_t spellStartedAt = 0;
+  uint32_t lastMovingAt = 0;
+  uint8_t jolts = 0;         // separate spells, counted from firstJoltAt
+  uint32_t firstJoltAt = 0;
+  bool touched = false;      // touchedAt holds a real stamp
+  uint32_t touchedAt = 0;
+  bool lifted = false;
+};
+
+inline LiftGate liftNoteTouch(LiftGate g, uint32_t now) {
+  g.jolts = 0;
+  g.touched = true;
+  g.touchedAt = now;
+  return g;
+}
+
+inline LiftGate liftStep(LiftGate g, bool sensorAvailable, bool moving,
+                         bool offRestingFace, uint32_t now) {
+  if (!sensorAvailable) {
+    g.lifted = true;
+    return g;
+  }
+  if (moving) {
+    if (!g.inSpell || now - g.lastMovingAt > LIFT_SPELL_GAP_MS) {
+      g.inSpell = true;
+      g.spellStartedAt = now;
+      const bool touchedRecently =
+          g.touched && now - g.touchedAt <= LIFT_TOUCH_GRACE_MS;
+      if (!touchedRecently) {
+        if (g.jolts == 0 || now - g.firstJoltAt > LIFT_JOLT_WINDOW_MS) {
+          g.jolts = 0;
+          g.firstJoltAt = now;
+        }
+        if (g.jolts < 255) ++g.jolts;
+      }
+    }
+    g.lastMovingAt = now;
+  } else if (g.inSpell && now - g.lastMovingAt > LIFT_SPELL_GAP_MS) {
+    g.inSpell = false;
+  }
+  const bool sustained =
+      g.inSpell && g.lastMovingAt - g.spellStartedAt >= LIFT_SUSTAIN_MS;
+  const bool jolted =
+      g.jolts >= LIFT_JOLTS && now - g.firstJoltAt <= LIFT_JOLT_WINDOW_MS;
+  g.lifted = sustained || jolted || (!moving && offRestingFace);
+  return g;
+}
+
 // What a cube on an older layout is given for the off delay it never had. Four
 // times the dim delay keeps the owner's own proportion: someone who chose a
 // slow dim is given a slow dark, and a day's ceiling keeps it in range.

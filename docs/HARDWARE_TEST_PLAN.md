@@ -1409,6 +1409,24 @@ firm swipe does not trip the movement test and pause the timer.
 *If not.* Note how many of how many were recognised, which was mistaken for
 which, and whether the timer went to moving or paused.
 
+### 4.5n A knock is not a lift, on the timer or on Pip
+
+*Do.* Start a Pomodoro and swipe to Pip. Nudge the cube once with a finger
+so it rocks but stays on its side; knock the desk beside it; tap Pip firmly
+several times; double tap home to the timer and back again; swipe back and
+forth between Pip and the timer. Then, on Pip, give the cube three quick
+nudges within two seconds; then pick it up and set it back; then tip it
+about 60 degrees and hold it still.
+
+*Expect.* The single nudge, the knock, the taps, the double taps and the
+swipes never pause the timer: no surprised Pip, no paused card, the view
+stays where it was and the countdown keeps going. The three quick nudges, the
+pick-up and the held tip each pause it at once, with the surprised Pip and
+*Set it back to resume*; setting it back resumes it on the view it left.
+
+*If not.* Note which handling paused when it should not have, or which lift
+was missed, and the `[state]` lines the serial monitor printed.
+
 ### 4.5d The slide and the menu deal (measurement M12)
 
 *Do.* With the serial monitor open, on a running Pomodoro: drag slowly across
@@ -2513,6 +2531,7 @@ Part 4. The glass
 4.3c 12-hour and month first:     ...
 4.4 Readable across a desk:       ...
 4.5 Swipes:                       ...  (down ... of ..., up ... of ..., moved timer: yes/no)
+4.5n Knock is not a lift:         ...  (nudge/knock/tap/swipe paused: ...; lift/tip/three nudges missed: ...)
 4.5m The swing:                   ...  (started from the old angle: yes/no, wrong way: yes/no)
 4.6 Dashboard in place:           ...
 4.7 Impressions:                  ...
