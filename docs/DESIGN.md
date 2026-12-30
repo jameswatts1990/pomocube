@@ -1812,12 +1812,13 @@ self-contained file and the figures are inline rather than files of their own.
 
 ## The buddy
 
-> **Status: agreed, not yet in firmware.** This section is the target the
-> buddy work builds towards (the plan is milestones 2-7 of the buddy plan). Until
-> it lands the cube still draws the segment face described in the git history of
-> this file: two 46×44 capsules, a stroked mouth, a blink every 28-42 s. Where a
-> number here and the firmware disagree, the firmware is what owners have and
-> this is what it is moving to.
+> **Status: partly in firmware.** Pip's drawing, finish, moods (working,
+> resting, standby), gaze, blinks, breath and frame pacing are in the firmware
+> (milestone 2 of the buddy plan): `facePoseAt()` and the `FACE_*` geometry in
+> `CoreLogic.h`, drawn by `AppController::drawPip()`. Tap to react, the
+> remembered view, cameos, the further moods and the external-power boosts are
+> still the target (milestones 3-7). Where a number here and the firmware
+> disagree, the firmware is what owners have and this is what it is moving to.
 
 The running timer's second view, and standby's, is a buddy: a small character
 who lives in the cube. It used to be drawn as "a machine showing a face on
@@ -1835,17 +1836,16 @@ the palette and the owner's attention, not about how expressive Pip may be.
 
 ### What Pip is drawn from
 
-Chosen drawing (candidate A of the plan). Its finish - the glow round the
-shapes, their surface and the pupils' colour - is still being chosen; see
-*Finish* below.
-
+Chosen drawing (candidate A of the plan), with the finish chosen below.
 
 - **Eyes**: two capsules 54 wide and 62 tall, 88 px apart, centred on row 117.
   Taller than wide reads as attentive; large reads as warm, which is the one
   finding on faces that is about the size of the eyes alone.
-- **Pupils**: discs of radius 16 in the ground colour, inside each eye. The
-  pupils do most of the looking - up to ±10 px sideways and ±7 up or down -
-  while the eye itself moves at most ±3. A whole glowing eye moving 2 px is a
+- **Pupils**: ink discs of radius 15 with a soft 2 px edge, inside each eye
+  and kept 3 px clear of its rim. The pupils do most of the looking - up to
+  ±9 px sideways and ±6 up or down - while the eye itself takes a share of
+  each look (a third while timing, half on standby), so a full look moves the
+  pupil 12-13 px across the glass. A whole glowing eye moving 2 px is a
   quarter of a millimetre on this glass; a dark disc moving 10 px inside a light
   one is a look anyone can read from across a desk.
 - **Glint**: a paper disc of radius 5, up and left on each pupil, with a 2 px
@@ -1880,17 +1880,28 @@ rectangles and circles, since the panel has no blur:
   iris (a small ink centre in a ring of the 45 % glow shade) or ink with a soft
   2 px edge.
 
-The proposal is **faint, shaded, iris**: it keeps the sense of light that suits
-the ink glass without drawing an outline, and costs five palette slots per
-accent against two. It needs checking on the board at the timer's dim level,
-where the outer rings may vanish; if they do, the fallback is no glow with the
-same surface and pupils.
+The choice is **faint, shaded, soft edge**: four glow rings 2 px apart reaching
+8 px, at 5, 10, 16 and 24 % towards the accent; a shade 32 % towards ink, with
+the core drawn 4 px narrower, 8 px shorter and lifted 2 px so the shade shows
+as a crescent beneath; and ink pupils with a 2 px edge 55 % of the way from
+the accent to ink. It keeps the sense of light that suits the ink glass without
+drawing an outline, and costs six palette slots per accent on ink, counted by a
+host test. It needs checking on the board at the timer's dim level, where the
+outer rings may vanish; if they do, the fallback is no glow with the same
+surface and pupils.
+
+On paper there is no glow, since an accent may be a fill there but never a
+light: the eyes take a 2 px ink outline over the same shade and core, the mouth
+is ink as text on that ground is, and a lowered lid's cut carries the outline
+too. That costs three slots per accent. On standby, with no activity to wear,
+Pip is the ground's text value on ink and a grey a quarter of the way to ink on
+paper.
 
 ### The rules that stay
 
 - **Inside the safe circle.** Every mood at its gaze extremes, mid-blink and
   mid-squash, halo included, stays inside `T_SAFE_R_RING` (100 px) on a timer
-  and `T_SAFE_R_PLAIN` on standby. Pip at full gaze reaches 95. The geometry
+  and `T_SAFE_R_PLAIN` on standby. Pip at full gaze reaches 88, glow included. The geometry
   lives in `CoreLogic.h` so a host test can prove it, as the face's always did.
 - **Few new colours.** The panel's canvas is indexed. Pip is drawn from the
   ground, the accent (or the ground's text value on standby), its glow and
@@ -1962,9 +1973,12 @@ the screen behind it is already live.
 
 The face used to cost a frame only when its packed key changed, which made an
 idle hour almost free and is also why it looked frozen. Pip keeps the principle
-- no frame without a changed pixel - and drops the key: a frame is drawn while a
-tween is running, at most every 33 ms on battery and every 20 ms on external
-power, and otherwise only when breath, a blink or a gaze step moves a pixel.
+- no frame without a changed pixel - and widens the key: `facePoseKey()` hashes
+every field of the pose, so a frame is drawn whenever a look, a blink or a
+breath moves a pixel, at most every 33 ms (`FACE_FRAME_MS`) on battery, and
+every 20 ms on external power once that lands. A host test holds ten minutes of
+any mood between 1,500 and 9,000 frames - around two thousand in practice,
+against the eighteen thousand a steady thirty a second would cost.
 Drowsy and Asleep move less and so draw less, which is what brings a long idle
 back towards the old cost.
 

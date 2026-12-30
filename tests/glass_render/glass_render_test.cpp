@@ -173,12 +173,17 @@ struct GlassRenderTest {
            r.hardware.battery_.percent = 8;
            learnAll(r);
            r.app.state_ = S::ActivePomodoro; }},
-        {"face view", [](Rig& r) { session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
-        {"face view, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }, true},
-        {"face view on standby", [](Rig& r) { r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
+        // Opened two seconds ago, so Pip is awake rather than opening its eyes.
+        {"face view", [](Rig& r) { session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
+        {"face view, long name", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }, true},
+        {"face view on standby", [](Rig& r) { r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ClockStandby; }},
         // The face follows the appearance, so it is drawn in dark as well.
-        {"face view, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ActivePomodoro; }},
-        {"face view on standby, dark", [](Rig& r) { dark(r); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis; r.app.state_ = S::ClockStandby; }},
+        {"face view, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 86399); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
+        {"face view on standby, dark", [](Rig& r) { dark(r); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ClockStandby; }},
+        // A break is Pip's smiling squint, with the blush - the lids and the
+        // ovals are the shapes most able to reach something they should not.
+        {"face view, break", [](Rig& r) { session(r, "Break", 5, 100); r.app.session_.kind = SessionKind::Break; r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActiveBreak; }},
+        {"face view, break, dark", [](Rig& r) { dark(r); session(r, "Break", 5, 100); r.app.session_.kind = SessionKind::Break; r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActiveBreak; }},
         // The Marks views: an earned mark with the widest name and the widest
         // date, and the next mark with the longest distance each ladder shows,
         // on a timer and on standby, lit dots and all.

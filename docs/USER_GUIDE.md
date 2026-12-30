@@ -803,8 +803,9 @@ as for anyone who finds starting hard every day.
   the name above the time in the larger face. A glance from across the desk is then enough to remember
   what you sat down to do.
 - **The face view.** If a countdown feels like a deadline, drag across the
-  middle of the glass or double tap: the digits become two eyes, a mouth and
-  the time put in so far. The timer runs exactly as before; double tap to get
+  middle of the glass or double tap: the digits become Pip, a small character
+  who keeps you company - looking about, blinking, breathing, and smiling on a
+  break - above the time put in so far. The timer runs exactly as before; double tap to get
   the digits back.
 - **Marks.** Every milestone of tracked work earns a crystal, and every run of
   completed Pomodoros adds a stone to a cairn - the ladders are on the help page

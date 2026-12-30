@@ -5347,13 +5347,10 @@ void AppController::renderMoving() {
 // ---------------------------------------------------------------------------
 // The running timer's other view. It draws the ring from the same call the
 // timer screen uses and the activity name on the same row, so the sideways drag
-// holds both still and changes only what sits between them: two eyes, a mouth,
-// and the time put in where the countdown was.
-//
-// Five shapes, three passes. Arduino_GFX has no blur, so the glow is the same
-// shapes drawn twice more, grown and mixed towards the ground - and drawn as
-// whole passes rather than glow-then-core per shape, because otherwise a later
-// shape's halo paints over an earlier shape's lit core.
+// holds both still and changes only what sits between them: Pip, and the time
+// put in where the countdown was. Pip's pose is a pure function of the time
+// since the view opened (facePoseAt() in CoreLogic.h), so this draws whatever
+// that time says and the loop decides how often to ask (DESIGN.md, The buddy).
 void AppController::renderFace(uint32_t now) {
   Arduino_GFX* d = hardware_->display();
   const bool standby = state_ == DeviceState::ClockStandby;
@@ -5416,46 +5413,15 @@ void AppController::renderFace(uint32_t now) {
     }
   }
 
-  // Both clocks run from the moment the view opened, not from millis().
-  const uint32_t since = now - faceOpenedAt_;
-  const FaceMood mood = standby ? FaceMood::Idle
-                        : session_.kind == SessionKind::Break
-                            ? FaceMood::Resting
-                            : FaceMood::Working;
-  const FaceExpression face = faceFor(mood, faceBlinking(since));
-  // The pair moves together and the mouth does not move at all, which keeps the
-  // whole gesture about the eyes rather than about the head.
-  const FaceGaze gaze = faceGazeAt(since, mood);
-
-  const int16_t grow[3] = {FACE_GLOW_OUTER, FACE_GLOW_INNER, 0};
-  // On paper the rim is the accent, softened on its outer pass, round an ink
-  // core. Standby has no accent, so its rim is a grey drawn from the ink.
-  const uint16_t rim = standby ? mixRgb565(T_PAPER, T_INK, FACE_RIM_STANDBY_MIX)
-                               : colour;
-  const uint16_t shade[3] = {
-      onInk ? mixRgb565(T_INK, colour, FACE_GLOW_OUTER_MIX)
-            : mixRgb565(T_PAPER, rim, FACE_GLOW_INNER_MIX),
-      onInk ? mixRgb565(T_INK, colour, FACE_GLOW_INNER_MIX) : rim,
-      onInk ? colour : T_INK,
-  };
-  for (uint8_t pass = 0; pass < 3; ++pass) {
-    for (int8_t side = -1; side <= 1; side += 2) {
-      const int16_t cx = static_cast<int16_t>(
-          T_CENTRE + side * (FACE_EYE_GAP / 2) + gaze.dx);
-      const int16_t w = static_cast<int16_t>(face.eyeWidth + 2 * grow[pass]);
-      const int16_t h = static_cast<int16_t>(face.eyeHeight + 2 * grow[pass]);
-      // Clamped rather than grown freely: fillRoundRect draws nothing at all
-      // when the corner is wider than half the shape, and a blink frame asks
-      // for exactly that.
-      int16_t r = static_cast<int16_t>(FACE_EYE_R + grow[pass]);
-      if (r > w / 2) r = static_cast<int16_t>(w / 2);
-      if (r > h / 2) r = static_cast<int16_t>(h / 2);
-      d->fillRoundRect(static_cast<int16_t>(cx - w / 2),
-                       static_cast<int16_t>(FACE_EYE_CY + gaze.dy - h / 2), w,
-                       h, r, shade[pass]);
-    }
-    drawMouthArc(face, grow[pass], shade[pass]);
-  }
+  // Pip's clocks run from the moment the view opened, not from millis(), so the
+  // view opens on Pip's eyes opening and a slide's frames agree with its own.
+  // Standby has no activity to wear: on ink Pip is the ground's own text value,
+  // on paper a grey a quarter of the way to ink.
+  const uint16_t fill =
+      standby ? (onInk ? theme().text
+                       : mixRgb565(T_PAPER, T_INK, FACE_RIM_STANDBY_MIX))
+              : colour;
+  drawPip(facePoseAt(now - faceOpenedAt_, faceMood()), fill, onInk);
 
   // The figure the view trades the middle of the glass for. On a timer that is
   // the time put in rather than the time left; on standby it is simply the
@@ -5689,21 +5655,227 @@ void AppController::renderMarks(bool hours, int16_t entryOverride) {
 // fillArc. Two reasons: the partial ring in drawRing() already avoids fillArc
 // for a sub-360 sweep, and discs give the ends the round cap a lit segment has
 // for nothing.
-void AppController::drawMouthArc(const FaceExpression& face, int16_t grow,
-                                 uint16_t colour) {
+FaceMood AppController::faceMood() const {
+  if (state_ == DeviceState::ClockStandby) return FaceMood::Idle;
+  return session_.kind == SessionKind::Break ? FaceMood::Resting
+                                             : FaceMood::Working;
+}
+
+// A stroke along a shallow parabola, as a run of discs: the mouth, and an eye
+// when it is shut. At these spans a parabola is within a pixel of the circular
+// arc and costs no square root; +y is down, so a positive bow is a smile.
+void AppController::drawPipStroke(int16_t cx, int16_t cy, int16_t half,
+                                  int16_t sag, int16_t radius,
+                                  uint16_t colour) {
   Arduino_GFX* d = hardware_->display();
-  const int16_t radius = static_cast<int16_t>(FACE_MOUTH_THICK / 2 + grow);
-  const int16_t half = face.mouthHalfWidth;
-  if (half <= 0) return;
+  if (half <= 0 || radius <= 0) return;
   for (int16_t dx = static_cast<int16_t>(-half); dx <= half; ++dx) {
-    // A parabola through the two ends and the sagitta. At this span it is
-    // within a pixel of the circular arc and costs no square root; +y is down,
-    // so a centre BELOW the ends is the smile.
     const float t = static_cast<float>(dx) / static_cast<float>(half);
-    const int16_t dy =
-        static_cast<int16_t>(face.mouthSagitta * (1.0f - t * t) + 0.5f);
-    d->fillCircle(static_cast<int16_t>(T_CENTRE + dx),
-                  static_cast<int16_t>(FACE_MOUTH_CY + dy), radius, colour);
+    const int16_t dy = static_cast<int16_t>(lroundf(sag * (1.0f - t * t)));
+    d->fillCircle(static_cast<int16_t>(cx + dx), static_cast<int16_t>(cy + dy),
+                  radius, colour);
+  }
+}
+
+// Every lit shape of Pip once, in one colour: the eyes (or the strokes of shut
+// eyes) and the mouth, grown by grow, shrunk by the insets and lifted. Each
+// layer of the finish is one call, and each runs over the whole face before the
+// next, so a later glow step cannot paint over an earlier core.
+void AppController::drawPipShapes(const FacePose& p, int16_t grow,
+                                  int16_t insetW, int16_t insetH, int16_t lift,
+                                  uint16_t colour, bool eyes, bool mouth) {
+  Arduino_GFX* d = hardware_->display();
+  const int16_t cy = static_cast<int16_t>(FACE_EYE_CY + p.eyeDy + p.bob);
+  if (eyes) {
+    for (int8_t side = -1; side <= 1; side += 2) {
+      const int16_t cx = static_cast<int16_t>(
+          T_CENTRE + side * (FACE_EYE_GAP / 2) + p.eyeDx);
+      if (p.closed) {
+        drawPipStroke(cx, static_cast<int16_t>(cy + 8 - lift / 2),
+                      static_cast<int16_t>(p.eyeW / 2 - 6), 5,
+                      static_cast<int16_t>(FACE_MOUTH_THICK / 2 + grow -
+                                           insetW / 4),
+                      colour);
+        continue;
+      }
+      const int16_t w = static_cast<int16_t>(p.eyeW + 2 * grow - insetW);
+      const int16_t h = static_cast<int16_t>(p.eyeH + 2 * grow - insetH);
+      // Clamped: fillRoundRect draws nothing when the corner is wider than
+      // half the shape.
+      int16_t r = static_cast<int16_t>(w / 2);
+      if (r > h / 2) r = static_cast<int16_t>(h / 2);
+      d->fillRoundRect(static_cast<int16_t>(cx - w / 2),
+                       static_cast<int16_t>(cy - h / 2 - lift), w, h, r, colour);
+    }
+  }
+  if (mouth) {
+    drawPipStroke(T_CENTRE,
+                  static_cast<int16_t>(FACE_MOUTH_CY + p.bob / 2 - lift / 2),
+                  p.mouthHalf, p.mouthSag,
+                  static_cast<int16_t>(FACE_MOUTH_THICK / 2 + grow - insetW / 4),
+                  colour);
+  }
+}
+
+// The finish, in the order it has to go on. On ink: four faint glow steps, the
+// shade, then the core drawn smaller and lifted so the shade shows as a
+// crescent along the bottom. On paper there is no glow - an accent may be a
+// fill there but never a light - so the eyes take an ink outline instead and
+// the mouth is drawn in ink, as text on that ground is.
+void AppController::drawPipLit(const FacePose& p, uint16_t fill, bool onInk,
+                               bool eyes) {
+  const uint16_t shade = mixRgb565(fill, T_INK, FACE_SHADE_MIX);
+  if (onInk) {
+    for (uint8_t i = 0; i < FACE_GLOW_RINGS; ++i) {
+      drawPipShapes(p, static_cast<int16_t>(FACE_GLOW_REACH - i * FACE_GLOW_STEP),
+                    0, 0, 0, mixRgb565(T_INK, fill, FACE_GLOW_MIX[i]), eyes,
+                    true);
+    }
+    drawPipShapes(p, 0, 0, 0, 0, shade, eyes, true);
+    drawPipShapes(p, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H,
+                  FACE_SHADE_LIFT, fill, eyes, true);
+  } else {
+    if (eyes) {
+      drawPipShapes(p, FACE_OUTLINE, 0, 0, 0, T_INK, true, false);
+      if (!p.closed) {
+        drawPipShapes(p, 0, 0, 0, 0, shade, true, false);
+        drawPipShapes(p, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H,
+                      FACE_SHADE_LIFT, fill, true, false);
+      }
+    }
+    drawPipShapes(p, 0, 0, 0, 0, T_INK, false, true);
+  }
+}
+
+// Half the width of a vertical capsule of w by h at dy rows from its centre,
+// for the paper face's lid line, which has to stop where the eye does.
+static int16_t pipCapsuleHalf(int16_t w, int16_t h, int16_t dy) {
+  const int16_t r = static_cast<int16_t>(w / 2);
+  const int16_t straight = static_cast<int16_t>(h / 2 - r);
+  const int16_t off = static_cast<int16_t>((dy < 0 ? -dy : dy) - (straight > 0 ? straight : 0));
+  if (off <= 0) return r;
+  if (off >= r) return 0;
+  return static_cast<int16_t>(sqrtf(static_cast<float>(r * r - off * off)));
+}
+
+void AppController::drawPip(const FacePose& p, uint16_t fill, bool onInk) {
+  Arduino_GFX* d = hardware_->display();
+  const uint16_t ground = theme().groundCalm;
+  const int16_t cy = static_cast<int16_t>(FACE_EYE_CY + p.eyeDy + p.bob);
+  // How far past the eye anything of it is drawn: the glow on ink, the outline
+  // on paper. The lids cover that much, so a lowered lid hides the glow above
+  // it too rather than leaving a halo floating over a cut eye.
+  const int16_t pad = static_cast<int16_t>((onInk ? FACE_GLOW_REACH : FACE_OUTLINE) + 1);
+
+  drawPipLit(p, fill, onInk, true);
+
+  if (!p.closed) {
+    // The pupils, with their soft edge and a glint. The glint slides against
+    // the pupil by a sixth of its travel, which is the whole of the depth cue.
+    for (int8_t side = -1; side <= 1; side += 2) {
+      const int16_t px = static_cast<int16_t>(
+          T_CENTRE + side * (FACE_EYE_GAP / 2) + p.eyeDx + p.pupilDx);
+      const int16_t py = static_cast<int16_t>(cy + p.pupilDy);
+      d->fillCircle(px, py, FACE_PUPIL_R + FACE_PUPIL_EDGE,
+                    mixRgb565(fill, T_INK, FACE_PUPIL_EDGE_MIX));
+      d->fillCircle(px, py, FACE_PUPIL_R, T_INK);
+      d->fillCircle(static_cast<int16_t>(px - FACE_PUPIL_R * 36 / 100 - p.pupilDx / 6),
+                    static_cast<int16_t>(py - FACE_PUPIL_R * 38 / 100 - p.pupilDy / 6),
+                    FACE_GLINT_R, T_PAPER);
+      d->fillCircle(static_cast<int16_t>(px + FACE_PUPIL_R * 40 / 100),
+                    static_cast<int16_t>(py + FACE_PUPIL_R * 36 / 100),
+                    FACE_GLINT_SMALL_R, T_PAPER);
+    }
+
+    // The lids, in the ground, over everything lit. Each is kept to its own
+    // eye's box so it can never cut the other eye, the mouth's ends or the
+    // name above.
+    for (int8_t side = -1; side <= 1; side += 2) {
+      const int16_t cx = static_cast<int16_t>(
+          T_CENTRE + side * (FACE_EYE_GAP / 2) + p.eyeDx);
+      const int16_t top = static_cast<int16_t>(cy - p.eyeH / 2);
+      const int16_t left = static_cast<int16_t>(cx - p.eyeW / 2 - pad);
+      const int16_t right = static_cast<int16_t>(cx + p.eyeW / 2 + pad);
+      if (p.lidPct > 0 || p.lidTilt != 0) {
+        const int16_t cut = static_cast<int16_t>(top + p.lidPct * p.eyeH / 100);
+        // The inner corner is the one towards the middle of the glass.
+        const int16_t xi = side < 0 ? right : left;
+        const int16_t xo = side < 0 ? left : right;
+        const int16_t yi = static_cast<int16_t>(cut + p.lidTilt);
+        const int16_t yo = static_cast<int16_t>(cut - p.lidTilt);
+        const int16_t boxTop = static_cast<int16_t>(top - pad);
+        d->fillTriangle(xi, boxTop, xo, boxTop, xo, yo, ground);
+        d->fillTriangle(xi, boxTop, xo, yo, xi, yi, ground);
+        if (!onInk) {
+          // On paper the cut is an edge of an ink-outlined shape, so it gets
+          // the outline too, stopped where the eye stops at each end.
+          const int16_t hi = pipCapsuleHalf(p.eyeW, p.eyeH, static_cast<int16_t>(yi - cy));
+          const int16_t ho = pipCapsuleHalf(p.eyeW, p.eyeH, static_cast<int16_t>(yo - cy));
+          const int16_t x0 = static_cast<int16_t>(side < 0 ? cx + hi : cx - hi);
+          const int16_t x1 = static_cast<int16_t>(side < 0 ? cx - ho : cx + ho);
+          for (int16_t k = 0; k < FACE_OUTLINE; ++k) {
+            d->drawLine(x0, static_cast<int16_t>(yi + k), x1,
+                        static_cast<int16_t>(yo + k), T_INK);
+          }
+        }
+      }
+      if (p.smilePct > 0) {
+        // The smiling squint: a disc rising from below, clipped to the box.
+        const int16_t R = static_cast<int16_t>(p.eyeW * 4 / 5);
+        const int16_t ccy = static_cast<int16_t>(cy + p.eyeH / 2 + R -
+                                                 p.smilePct * p.eyeH * 3 / 400);
+        const int16_t boxBottom = static_cast<int16_t>(cy + p.eyeH / 2 + pad);
+        for (int16_t y = static_cast<int16_t>(ccy - R); y <= boxBottom; ++y) {
+          const int32_t dy = y - ccy;
+          const int32_t sq = static_cast<int32_t>(R) * R - dy * dy;
+          if (sq < 0) continue;
+          const int16_t half = static_cast<int16_t>(sqrtf(static_cast<float>(sq)));
+          int16_t x0 = static_cast<int16_t>(cx - half);
+          int16_t x1 = static_cast<int16_t>(cx + half);
+          if (x0 < left) x0 = left;
+          if (x1 > right) x1 = right;
+          if (x1 >= x0) d->drawFastHLine(x0, y, static_cast<int16_t>(x1 - x0 + 1), ground);
+        }
+        if (!onInk) {
+          // And its edge in ink, where it crosses the eye.
+          for (int16_t x = static_cast<int16_t>(cx - p.eyeW / 2);
+               x <= cx + p.eyeW / 2; ++x) {
+            const int32_t dx = x - cx;
+            const int16_t y = static_cast<int16_t>(
+                ccy - sqrtf(static_cast<float>(static_cast<int32_t>(R) * R - dx * dx)));
+            const int16_t half = pipCapsuleHalf(p.eyeW, p.eyeH, static_cast<int16_t>(y - cy));
+            if (half > 0 && (dx < 0 ? -dx : dx) <= half) {
+              d->fillRect(x, y, 1, FACE_OUTLINE, T_INK);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // The squint's lid can reach the ends of the mouth's glow, so the mouth goes
+  // on again whole.
+  if (p.smilePct > 0) drawPipLit(p, fill, onInk, false);
+
+  if (p.blush) {
+    // Two soft ovals under the eyes' outer halves, in the strongest glow step
+    // on ink - a colour the glow has already spent - and the accent on paper,
+    // where it may be a fill.
+    const uint16_t blush = onInk
+        ? mixRgb565(T_INK, fill, FACE_GLOW_MIX[FACE_GLOW_RINGS - 1])
+        : fill;
+    const int16_t by = static_cast<int16_t>(FACE_EYE_CY + p.bob + p.eyeH / 2 + 8);
+    for (int8_t side = -1; side <= 1; side += 2) {
+      const int16_t bx = static_cast<int16_t>(
+          T_CENTRE + side * (FACE_EYE_GAP / 2 + 10) + p.eyeDx);
+      for (int16_t dy = -5; dy <= 5; ++dy) {
+        const float t = dy / 5.5f;
+        const int16_t half = static_cast<int16_t>(11.0f * sqrtf(1.0f - t * t));
+        d->drawFastHLine(static_cast<int16_t>(bx - half),
+                         static_cast<int16_t>(by + dy),
+                         static_cast<int16_t>(2 * half + 1), blush);
+      }
+    }
   }
 }
 
@@ -7277,15 +7449,17 @@ void AppController::loop(uint32_t now) {
     }
   }
 
-  // The face carries its own tick rather than joining the animated screens at
-  // four frames a second. Two reasons, and the second is the one that decides
-  // it: a blink lands on the millisecond it is due rather than on the next
-  // quarter-second boundary, and a face sitting on standby for an hour costs a
-  // frame per fixation instead of fourteen thousand. loop() does not block, so
-  // this is sampled far faster than either edge it is watching for.
-  const uint32_t faceKey = showingView(GlassView::Face)
-                               ? faceFrameKey(now - faceOpenedAt_)
-                               : 0;
+  // Pip carries its own tick rather than joining the animated screens at four
+  // frames a second. It is asked every pass what it would draw now, in whole
+  // pixels, and a frame goes out only when that differs - at most one every
+  // FACE_FRAME_MS while a look, a blink or the wake is moving, and otherwise
+  // only when the breath or a fixation moves a pixel. So a look is smooth, and
+  // an idle minute still costs a few frames a second rather than a steady
+  // thirty. loop() does not block, so this is sampled far faster than the cap.
+  const uint32_t faceKey =
+      showingView(GlassView::Face)
+          ? facePoseKey(facePoseAt(now - faceOpenedAt_, faceMood()))
+          : 0;
 
   // A slide draws its own frames, and only when the picture has moved; what
   // the loop would otherwise have drawn waits for it to land, which is at most
@@ -7311,7 +7485,9 @@ void AppController::loop(uint32_t now) {
           ? dimFaceMinutes(shownSecond, session_.valid && session_.targetMs > 0)
           : shownSecond;
   if (redraw_ || renderSecond != lastRenderedSecond_ ||
-      faceKey != lastFaceKey_ || (dealing && menuDealAt_ != 0) ||
+      (faceKey != lastFaceKey_ &&
+       elapsedMs(now, lastRenderAt_, FACE_FRAME_MS)) ||
+      (dealing && menuDealAt_ != 0) ||
       (animated && elapsedMs(now, lastRenderAt_, 250)) || standbyTick) {
     render(now);
     redraw_ = false;

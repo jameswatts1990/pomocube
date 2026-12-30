@@ -295,10 +295,10 @@ class AppController {
   // How many marks of each ladder the owner has had on the glass. A dot lights
   // for a ladder holding more than this, and goes out when its view opens.
   HistoryStore::MarksSeen marksSeen_{};
-  // When the face went up. The blink and the gaze are pure functions of time
-  // SINCE THEN rather than of millis(), so the view opens with its eyes open and
-  // looking at you instead of a third of the way through someone else's
-  // schedule - and an unsigned difference cannot be caught out by the rollover.
+  // When the face went up. Pip's pose is a pure function of time SINCE THEN
+  // rather than of millis(), so the view opens on its eyes opening and looking
+  // at you instead of a third of the way through someone else's schedule - and
+  // an unsigned difference cannot be caught out by the rollover.
   uint32_t faceOpenedAt_ = 0;
 
   // The slide (CoreLogic.h): a swipe that follows the finger and settles. A
@@ -351,10 +351,10 @@ class AppController {
   bool suppressDip_ = false;
   // The menu ring dealing itself in after a long press; 0 when it is not.
   uint32_t menuDealAt_ = 0;
-  // What the face looked like when it was last drawn. The face is the only
-  // screen whose picture changes without the clock or the countdown changing,
-  // so it carries its own "has this changed?" the way they carry theirs - and
-  // that is what keeps an idle minute of it costing no frames at all.
+  // What Pip looked like when it was last drawn (facePoseKey()). Pip is the
+  // only screen whose picture changes without the clock or the countdown
+  // changing, so it carries its own "has this changed?" the way they carry
+  // theirs - which is what keeps a still pixel from costing a frame.
   uint32_t lastFaceKey_ = 0;
   bool customBreakMode_ = false;
   uint16_t customBreakMinutes_ = 10;
@@ -925,7 +925,16 @@ class AppController {
   void drawHeldRim();
   void openGlance();
   void raiseEndQuestion();
-  void drawMouthArc(const FaceExpression& face, int16_t grow, uint16_t colour);
+  // Pip (DESIGN.md, "The buddy"). The mood comes from the screen; the pose
+  // from facePoseAt(); these draw it in the finish, layer by layer.
+  FaceMood faceMood() const;
+  void drawPip(const FacePose& pose, uint16_t fill, bool onInk);
+  void drawPipLit(const FacePose& pose, uint16_t fill, bool onInk, bool eyes);
+  void drawPipShapes(const FacePose& pose, int16_t grow, int16_t insetW,
+                     int16_t insetH, int16_t lift, uint16_t colour, bool eyes,
+                     bool mouth);
+  void drawPipStroke(int16_t cx, int16_t cy, int16_t half, int16_t sag,
+                     int16_t radius, uint16_t colour);
   void renderMoving();
   void renderTimerEnded();
   void renderCompletion(uint32_t now);

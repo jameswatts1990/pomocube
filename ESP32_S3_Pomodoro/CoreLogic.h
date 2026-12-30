@@ -2137,68 +2137,151 @@ static_assert(!beyondSlop(100, 100, 100 + TOUCH_SLOP_PX, 100) &&
               "the slop is inclusive, and measured on either axis");
 
 // ---------------------------------------------------------------------------
-// The face
+// The buddy
 // ---------------------------------------------------------------------------
-// The running timer's second view, reached by the middle band's sideways drag.
-// It keeps what the timer screen keeps - the ring, and the activity name at the
-// row the timer screen already puts it on, so the drag holds the name still and
-// changes everything under it - and trades the countdown for two eyes, a mouth,
-// and the time put in rather than the time left.
+// Pip, the character on the face view (DESIGN.md, "The buddy"). It keeps what
+// the timer screen keeps - the ring, and the activity name at the row the timer
+// screen already puts it on, so the drag holds the name still and changes
+// everything under it - and trades the countdown for Pip and the time put in.
 //
 // The geometry lives here rather than in the renderer for the reason the swipe
-// bands do: the ring is up on this screen, so every box has to clear
+// bands do: the ring is up on this screen, so every lit pixel has to clear
 // T_SAFE_R_RING rather than the plain radius, and a host test is the only thing
 // that can prove it. The panel drops whatever falls outside the circle without
-// a word, and a face is all shapes - there is no string for check_layout.py to
-// catch.
-constexpr int16_t FACE_EYE_CY = 120;
-constexpr int16_t FACE_EYE_W = 46;  // the widest any mood asks for
-constexpr int16_t FACE_EYE_R = 23;   // half the width, so the eye is a capsule
-constexpr int16_t FACE_EYE_GAP = 74;  // between centres
-// 162 rather than 166. At the break's sagitta the arc bows to 174 and its halo
-// to 181, which left three pixels above the figure on row 188 - the haloes may
-// blend, that is what a bloom does, but a lit core three pixels off a digit
-// reads as a collision. Four pixels up costs nothing above: the eye cores stop
-// at 143 and the mouth core starts at 159.
-constexpr int16_t FACE_MOUTH_CY = 162;
+// a word, and Pip is all shapes - there is no string for check_layout.py to
+// catch. The host test sweeps a simulated day of poses, not a worst case
+// assembled by hand, because squash, breath and gaze peak at different moments
+// and the sum of their peaks is a pose Pip never makes.
+constexpr int16_t FACE_EYE_CY = 117;
+// Taller than wide reads as attentive and large reads as warm - the one
+// finding on faces that is about the size of the eyes alone. 46 by 44 before.
+constexpr int16_t FACE_EYE_W = 54;
+constexpr int16_t FACE_EYE_H = 62;
+constexpr int16_t FACE_EYE_GAP = 88;  // between centres
+// The pupils do the looking. A whole lit eye moving two pixels is a quarter of
+// a millimetre on this glass; a dark disc moving nine inside a light one is a
+// look anyone can read from across a desk.
+constexpr int16_t FACE_PUPIL_R = 15;
+constexpr int16_t FACE_PUPIL_EDGE = 2;    // the soft ring round each pupil
+constexpr int16_t FACE_PUPIL_MARGIN = 3;  // between the pupil and the eye's edge
+constexpr int16_t FACE_GLINT_R = 5;
+constexpr int16_t FACE_GLINT_SMALL_R = 2;
+// 160 with a small mouth: the eyes do the acting, which is what lets the mouth
+// stay small, and its glow ends clear of the figure on row 184.
+constexpr int16_t FACE_MOUTH_CY = 160;
 constexpr int16_t FACE_MOUTH_THICK = 7;
-// The two halo passes that stand in for a blur. Arduino_GFX has no filter, so
-// the bloom is the same shape drawn twice more, grown and dimmed - see
-// AppController::renderFace().
-constexpr int16_t FACE_GLOW_OUTER = 7;
-constexpr int16_t FACE_GLOW_INNER = 3;
-constexpr float FACE_GLOW_OUTER_MIX = 0.20f;
-constexpr float FACE_GLOW_INNER_MIX = 0.45f;
-// The paper face's rim on standby, where there is no accent to draw it in: a
-// quarter of the way from paper to ink, a grey that reads as an edge rather
-// than as a second, lighter face.
+
+// The finish (DESIGN.md, "Finish"): a faint glow, a shaded surface and pupils
+// with a soft edge. The old face's two hard rings read as a cut-out outline
+// round a character, and ink pupils as holes.
+//
+// The glow is four 1 px-wide steps of 2 px, outermost first, standing in for a
+// blur the library does not have. Each is a distinct RGB565 value and
+// Arduino_Canvas_Indexed keeps every value it has seen until a restart, so the
+// finish is budgeted: four glow steps, the shade and the pupil edge, six per
+// colour Pip is drawn in on ink, against the old face's two. The blush reuses
+// the strongest glow step rather than taking a seventh.
+constexpr uint8_t FACE_GLOW_RINGS = 4;
+constexpr int16_t FACE_GLOW_STEP = 2;
+constexpr int16_t FACE_GLOW_REACH = FACE_GLOW_RINGS * FACE_GLOW_STEP;
+constexpr float FACE_GLOW_MIX[FACE_GLOW_RINGS] = {0.05f, 0.10f, 0.16f, 0.24f};
+// The shade is the lit colour taken a third of the way to ink, showing as a
+// crescent under a core drawn smaller and lifted, so an eye reads as a bead.
+constexpr float FACE_SHADE_MIX = 0.32f;
+constexpr int16_t FACE_SHADE_INSET_W = 4;  // the core is this much narrower,
+constexpr int16_t FACE_SHADE_INSET_H = 8;  // this much shorter,
+constexpr int16_t FACE_SHADE_LIFT = 2;     // and lifted, leaving 6 px below
+constexpr float FACE_PUPIL_EDGE_MIX = 0.55f;
+// The paper face's outline. An accent sits within a few percent of paper's
+// luminance, so on paper the accent is the eye's fill - which an accent may be
+// there - and an ink outline is what holds the shape against the ground.
+constexpr int16_t FACE_OUTLINE = 2;
+// Standby on paper has no accent to fill with: a grey a quarter of the way from
+// paper to ink, which reads as an uncoloured eye rather than as a second face.
 constexpr float FACE_RIM_STANDBY_MIX = 0.25f;
 
-// A blink is the same rounded rect a few rows tall, which is why the eye is a
-// rect: nothing new is drawn for it, and nothing new can be clipped by it.
-constexpr int16_t FACE_BLINK_H = 4;
-constexpr uint32_t FACE_BLINK_MS = 250;
-// A thing on a desk that blinks every few seconds reads as agitated. A person
-// does it fifteen times a minute and a person is not what this is, so the floor
-// is a deliberate 25 s - and the jitter above it is what stops the rest reading
-// as a pulse, because a fixed rhythm is the one thing that makes a face look
-// mechanical however good the shapes are.
-constexpr uint32_t FACE_BLINK_MIN_GAP_MS = 25000;
-constexpr uint32_t FACE_BLINK_JITTER_MS = 10000;
-// The blink is placed at a hashed offset inside a FIXED slot rather than by
-// accumulating random intervals, which keeps the whole schedule a pure function
-// of the clock: no state to carry across frames, and a host test can sweep it
-// exhaustively instead of sampling a generator.
+// Three moods, one per screen the view can be reached from today: the two a
+// running timer can be in, and the one a cube with no timer is in. More belong
+// to later work (PRODUCT_GUIDELINES.md, "Pip's life").
+enum class FaceMood : uint8_t { Working, Resting, Idle };
+
+// What Pip looks like in a mood, before it moves.
+struct FaceShape {
+  int16_t eyeW;
+  int16_t eyeH;
+  uint8_t lidPct;     // top lid, as a share of the eye's height
+  int8_t lidTilt;     // px; positive lowers the inner corner, negative the outer
+  uint8_t smilePct;   // the round bottom lid of a smiling squint
+  int16_t mouthHalf;  // from the centre line to either end
+  int16_t mouthSag;   // how far the arc bows below its ends; negative frowns
+  bool blush;
+};
+
+// Working is attentive and level, the lids just lowered. A break is a soft
+// smiling squint with a wider smile and a blush. Standby is round-eyed and
+// curious, the lids right up. One character in three postures.
+constexpr FaceShape faceShapeFor(FaceMood mood) {
+  return mood == FaceMood::Resting
+             ? FaceShape{FACE_EYE_W, FACE_EYE_H, 8, -2, 28, 14, 7, true}
+         : mood == FaceMood::Idle
+             ? FaceShape{52, 58, 0, 0, 0, 10, 5, false}
+             : FaceShape{FACE_EYE_W, FACE_EYE_H, 10, 1, 0, 9, 3, false};
+}
+
+// How Pip moves in a mood.
 //
-// Making the slot the floor PLUS the jitter is what turns the floor into a
-// guarantee rather than an average. The closest two blinks can fall is one at
-// the very end of its slot and the next at the very start of the following one,
-// which is still a whole floor apart; the furthest is the floor plus twice the
-// jitter. See the sweep in tests/core_logic_test.cpp.
-constexpr uint32_t FACE_BLINK_SLOT_MS =
-    FACE_BLINK_MIN_GAP_MS + FACE_BLINK_JITTER_MS;
+// Blinks follow people's. About seventeen a minute at rest, more in
+// conversation, four or five while reading: so a timing Pip blinks like a
+// reader, every 5 to 15 s and 10 on average, and a resting or idle one like
+// someone at rest, every 2.5 to 8.5 s and 5.5 on average. The interval is
+// placed as the old face's was, at a hashed offset inside a fixed slot of
+// floor plus jitter: consecutive blinks fall between the floor and the floor
+// plus twice the jitter apart, which makes the floor a guarantee rather than
+// an average and leaves no rhythm to catch.
+//
+// The gaze steps every stepMs and a fixation lasts one, two or three steps, so
+// the longest Pip holds still is three steps: 3 s timing, 3.6 s on a break and
+// 3.3 s idle, inside the 4 s and 6 s PRODUCT_GUIDELINES.md promises.
+struct FaceMotion {
+  uint16_t stepMs;
+  uint8_t centreOf8;      // how often an even fixation comes back to the owner
+  uint8_t eyeSharePct;    // how much of the pupils' travel the eyes follow
+  uint16_t blinkFloorMs;
+  uint16_t blinkJitterMs;
+  uint16_t blinkMs;
+  uint16_t breathMs;
+  uint8_t breathPx;
+};
+
+constexpr FaceMotion faceMotionFor(FaceMood mood) {
+  return mood == FaceMood::Resting
+             ? FaceMotion{1200, 5, 30, 2500, 3000, 190, 6800, 2}
+         : mood == FaceMood::Idle
+             ? FaceMotion{1100, 3, 50, 2500, 3000, 190, 4500, 1}
+             : FaceMotion{1000, 5, 30, 5000, 5000, 190, 5200, 1};
+}
+
+// The two blinks of a double are one event, so the second has to fit in the
+// same slot as the first however late the first falls.
+constexpr bool faceBlinkFits(FaceMood mood) {
+  return faceMotionFor(mood).blinkFloorMs >
+         2U * faceMotionFor(mood).blinkMs + 90U;
+}
+static_assert(faceBlinkFits(FaceMood::Working) &&
+                  faceBlinkFits(FaceMood::Resting) &&
+                  faceBlinkFits(FaceMood::Idle),
+              "a double blink must close inside its own slot");
+static_assert(faceMotionFor(FaceMood::Working).blinkFloorMs >= 2500 &&
+                  faceMotionFor(FaceMood::Resting).blinkFloorMs >= 2500 &&
+                  faceMotionFor(FaceMood::Idle).blinkFloorMs >= 2500,
+              "no two blinks closer than 2.5 s");
+static_assert(3U * faceMotionFor(FaceMood::Working).stepMs <= 4000U &&
+                  3U * faceMotionFor(FaceMood::Resting).stepMs <= 4000U &&
+                  3U * faceMotionFor(FaceMood::Idle).stepMs <= 6000U,
+              "the longest fixation is three steps, inside the stillness cap");
+
 // lowbias32. Any cheap integer hash would do; what earns this one its place is
-// that it is constexpr, so the schedule it drives can be asserted at compile
+// that it is constexpr, so the schedules it drives can be asserted at compile
 // time rather than trusted at runtime.
 constexpr uint32_t faceHash(uint32_t x) {
   x ^= x >> 16;
@@ -2209,145 +2292,233 @@ constexpr uint32_t faceHash(uint32_t x) {
   return x;
 }
 
-// Salted, and never zero. faceHash(0) is 0 - the one input that family of
-// hashes fixes rather than spreads - which would put the very first blink at
-// the instant the view opens, the one moment it must not be: running the clock
-// from the view rather than from millis() is precisely so it opens with the eyes
-// open. Bounding the offset away from zero makes that structural instead of a
-// property of the salt, and costs one millisecond of the jitter's range.
-constexpr uint32_t faceBlinkOffsetMs(uint32_t slot) {
-  return 1U + faceHash(slot + 0x51ed2701U) % (FACE_BLINK_JITTER_MS - 1U);
-}
+// Where the pupils can rest: five columns and three rows, in pupil pixels.
+constexpr int16_t FACE_GAZE_X[5] = {-9, -5, 0, 5, 9};
+constexpr int16_t FACE_GAZE_Y[3] = {-6, 0, 6};
 
-// elapsed is time since the view opened, not millis(). Two reasons: the face
-// should open with its eyes open rather than mid-blink, and an unsigned
-// difference is rollover-safe where a raw millis() would put one irregular gap
-// in the schedule every 49 days.
-constexpr bool faceBlinking(uint32_t elapsed) {
-  const uint32_t at = faceBlinkOffsetMs(elapsed / FACE_BLINK_SLOT_MS);
-  const uint32_t within = elapsed % FACE_BLINK_SLOT_MS;
-  return within >= at && within < at + FACE_BLINK_MS;
-}
+// Fixations come three to a block of six steps, in one of seven orders of
+// lengths: 1+2+3 in any order, or 2+2+2. A fixed count per block is what gives
+// every fixation an ordinal without walking back through the schedule, and the
+// ordinal is what keeps two in a row from landing in the same place (below).
+constexpr uint8_t FACE_FIX_PATTERNS[7][3] = {{1, 2, 3}, {1, 3, 2}, {2, 1, 3},
+                                             {2, 3, 1}, {3, 1, 2}, {3, 2, 1},
+                                             {2, 2, 2}};
 
-// Three moods, one per screen the view can be reached from: the two a running
-// timer can be in, and the one a cube with no timer at all is in. The
-// nine-expression sheet the study drew covers states this view cannot be
-// reached from, and adding those here would be inventing a second state machine
-// for screens that never show it.
-enum class FaceMood : uint8_t { Working, Resting, Idle };
-
-struct FaceExpression {
-  int16_t eyeWidth;        // the lit width of each eye
-  int16_t eyeHeight;       // and its height; the corner radius clamps to half
-  int16_t mouthHalfWidth;  // from the centre line to either end
-  int16_t mouthSagitta;    // how far the arc bows below its ends; 0 is a bar
+struct FaceFixation {
+  uint32_t ordinal;
+  uint32_t startStep;
 };
 
-// Work is narrowed and level - attention, not pleasure. A break lowers the lids
-// and opens the mouth into a curve, which is the same face at rest. Standby is
-// neither: nothing is being timed, so the eyes are the tallest and narrowest
-// they get - rounder, reading as awake rather than as concentrating - over a
-// small unhurried smile. One character in three postures, not three characters.
-constexpr FaceExpression faceFor(FaceMood mood, bool blinking) {
-  return mood == FaceMood::Resting
-             ? FaceExpression{46, blinking ? FACE_BLINK_H : int16_t(34), 21, 9}
-         : mood == FaceMood::Idle
-             // 42 by 42, which the corner radius rounds into an actual circle -
-             // the one shape the two timing moods never take, and the cheapest
-             // way for standby to read as a different posture rather than a
-             // different character. It is also the shortest of the three, which
-             // is what keeps the tallest eye from crowding the mouth.
-             ? FaceExpression{42, blinking ? FACE_BLINK_H : int16_t(42), 18, 6}
-             : FaceExpression{46, blinking ? FACE_BLINK_H : int16_t(44), 15, 2};
+constexpr FaceFixation faceFixationAt(uint32_t step) {
+  const uint32_t block = step / 6U;
+  const uint32_t within = step % 6U;
+  const uint8_t* p = FACE_FIX_PATTERNS[faceHash(block + 0x2545f491U) % 7U];
+  return within < p[0]          ? FaceFixation{block * 3U, block * 6U}
+         : within < p[0] + p[1] ? FaceFixation{block * 3U + 1U, block * 6U + p[0]}
+                                : FaceFixation{block * 3U + 2U,
+                                               block * 6U + p[0] + p[1]};
 }
 
-// ---------------------------------------------------------------------------
-// Where it is looking
-// ---------------------------------------------------------------------------
-// The pair holds a position for a couple of seconds and then jumps together -
-// both eyes at one thing, no drift between them. That is the shape of a real
-// saccade, and it is also the only one worth drawing here: at four pixels the
-// difference between a snap and a glide is a single frame.
-//
-// The amplitude is deliberately under a fifth of an eye. Enough to read as alive
-// from across a desk, not enough to read as the face looking away from you -
-// and small enough that the mouth can stay still, which keeps the whole
-// movement about the eyes rather than about the head.
-// The slot is short, and a hashed share of slots are HOLDS - they repeat the
-// previous slot's position instead of drawing a new one - so a fixation comes
-// out at one, two or three slots rather than always the same length. A fixed
-// hold would be a metronome for the eyes exactly as a fixed gap would be for the
-// blink, and the eyes are the half of this a person actually watches.
-constexpr uint32_t FACE_GAZE_SLOT_MS = 1500;
-constexpr int16_t FACE_GAZE_X_PX = 4;
-constexpr int16_t FACE_GAZE_Y_PX = 2;
-// A cube with nothing to time is not concentrating on anything, so its gaze
-// travels further and returns to centre less often. That is the whole of the
-// behavioural difference between the two faces - everything else about them is
-// the same five shapes on the same schedule.
-constexpr int16_t FACE_GAZE_IDLE_X_PX = 8;
-constexpr int16_t FACE_GAZE_IDLE_Y_PX = 4;
-
-struct FaceGaze {
-  int16_t dx;
-  int16_t dy;
+struct FaceGazePoint {
+  int16_t x;
+  int16_t y;
 };
 
-// One slot in four is a hold. Salted away from both the blink's slot hash and
-// the gaze's own position hash, so the three schedules cannot fall into step.
-constexpr bool faceGazeHolds(uint32_t slot) {
-  return (faceHash(slot + 0x2545f491U) & 3U) == 0U;
+// Even fixations come back to the owner centreOf8 times in eight and otherwise
+// rest where column plus row is odd; odd fixations rest where it is even, never
+// on the centre. The two sets share no point and any two points differ by at
+// least four pixels, so consecutive fixations always differ visibly - which is
+// what turns "never still for long" from a hope into a property the host test
+// sweeps.
+constexpr FaceGazePoint faceGazePoint(uint32_t ordinal, FaceMood mood) {
+  const uint32_t h = faceHash(ordinal + 0x9e3779b9U);
+  const bool even = (ordinal & 1U) == 0U;
+  if (even && (h & 7U) < faceMotionFor(mood).centreOf8) return {0, 0};
+  // The seventh point of the chosen parity, counting columns then rows.
+  uint32_t pick = (h >> 3) % 7U;
+  for (uint8_t y = 0; y < 3; ++y) {
+    for (uint8_t x = 0; x < 5; ++x) {
+      const bool odd = ((x + y) & 1U) == 1U;  // (x-2)+(y-1) has x+y's parity
+      if (even != odd) continue;
+      if (x == 2 && y == 1) continue;
+      if (pick == 0) return {FACE_GAZE_X[x], FACE_GAZE_Y[y]};
+      --pick;
+    }
+  }
+  return {0, 0};
 }
 
-// Which fixation a moment belongs to. It walks back over at most two holds,
-// which is what caps a fixation at three slots and keeps this bounded rather
-// than recursive: it has to stay constexpr, and a walk that could run away
-// would not be.
-constexpr uint32_t faceGazeIndex(uint32_t elapsed) {
-  const uint32_t slot = elapsed / FACE_GAZE_SLOT_MS;
-  return (slot > 0 && faceGazeHolds(slot))
-             ? ((slot > 1 && faceGazeHolds(slot - 1)) ? slot - 2 : slot - 1)
-             : slot;
+// How shut the eyes are, 0 to 1, from the blink schedule alone. A blink closes
+// over its first third, holds, and opens over its second half; one in five is
+// doubled.
+inline float faceBlinkAmount(uint32_t since, FaceMood mood) {
+  const FaceMotion m = faceMotionFor(mood);
+  const uint32_t slotMs = static_cast<uint32_t>(m.blinkFloorMs) + m.blinkJitterMs;
+  const uint32_t slot = since / slotMs;
+  const uint32_t at = faceHash(slot + 0x51ed2701U) % m.blinkJitterMs;
+  const int32_t into = static_cast<int32_t>(since % slotMs) - static_cast<int32_t>(at);
+  const bool twice = faceHash(slot + 77U) % 5U == 0U;
+  const auto one = [&](int32_t t) -> float {
+    const float d = m.blinkMs;
+    if (t < 0 || t > static_cast<int32_t>(m.blinkMs)) return 0.0f;
+    const float u = t / d;
+    if (u < 0.35f) {
+      const float k = 1.0f - u / 0.35f;
+      return 1.0f - k * k * k;
+    }
+    if (u < 0.5f) return 1.0f;
+    const float k = (u - 0.5f) / 0.5f;
+    return (1.0f - k) * (1.0f - k) * (1.0f - k);
+  };
+  float a = one(into);
+  if (twice) {
+    const float b = one(into - static_cast<int32_t>(m.blinkMs) - 90);
+    if (b > a) a = b;
+  }
+  return a;
 }
 
-// Three slots in eight are dead centre, so the face keeps returning to looking
-// at you rather than wandering evenly around the glass. It also gives the even
-// slot an uneven rhythm for nothing: consecutive slots that draw the same
-// position - usually two centres - read as one hold of twice the length, which
-// happens often enough to break the metre without needing a second clock.
-constexpr FaceGaze faceGazeAt(uint32_t elapsed, FaceMood mood) {
-  const uint32_t h = faceHash(faceGazeIndex(elapsed) + 0x9e3779b9U);
-  const bool idle = mood == FaceMood::Idle;
-  // Two slots in eight dead centre when idle against three when timing: the
-  // same face paying less attention, rather than a different face.
-  return (h & 7U) < (idle ? 2U : 3U)
-             ? FaceGaze{0, 0}
-             : FaceGaze{static_cast<int16_t>(
-                            (static_cast<int16_t>((h >> 3) % 5U) - 2) *
-                            ((idle ? FACE_GAZE_IDLE_X_PX : FACE_GAZE_X_PX) / 2)),
-                        static_cast<int16_t>(
-                            (static_cast<int16_t>((h >> 8) % 3U) - 1) *
-                            (idle ? FACE_GAZE_IDLE_Y_PX : FACE_GAZE_Y_PX))};
+// When a blink starts, for the host test: the slot's offset.
+inline uint32_t faceBlinkStartMs(uint32_t slot, FaceMood mood) {
+  const FaceMotion m = faceMotionFor(mood);
+  const uint32_t slotMs = static_cast<uint32_t>(m.blinkFloorMs) + m.blinkJitterMs;
+  return slot * slotMs + faceHash(slot + 0x51ed2701U) % m.blinkJitterMs;
 }
 
-// Everything about the face that can change from one frame to the next, packed
-// into one number so the render loop can ask "has this changed?" exactly as it
-// already does for the clock and the countdown. Nothing else on the face moves,
-// so this is what lets the screen cost a frame only when it has something new to
-// show: a blink lands on its own millisecond, and an idle minute costs nothing.
-// It is also what makes the standby face affordable at all - that screen has no
-// per-second repaint of its own to ride on.
-constexpr uint32_t faceFrameKey(uint32_t elapsed) {
-  return faceGazeIndex(elapsed) * 2U + (faceBlinking(elapsed) ? 1U : 0U);
+// A view opens on Pip's eyes opening rather than on a stare.
+constexpr uint32_t FACE_WAKE_MS = 400;
+// A look takes this long, eased out with a slight overshoot.
+constexpr uint32_t FACE_SACCADE_MS = 120;
+// At most one frame of Pip this often while something is moving.
+constexpr uint32_t FACE_FRAME_MS = 33;
+
+// Everything about Pip that can change from one frame to the next, in whole
+// pixels - so the render loop draws only when a pixel would.
+struct FacePose {
+  int16_t eyeDx, eyeDy;      // both eyes together
+  int16_t pupilDx, pupilDy;  // the pupils within the eyes
+  int16_t eyeW, eyeH;
+  int16_t bob;               // the whole face, with the breath
+  uint8_t lidPct;
+  int8_t lidTilt;
+  uint8_t smilePct;
+  bool closed;
+  int16_t mouthHalf, mouthSag;
+  bool blush;
+};
+
+// Pip at a moment, sinceMs after the view opened. A pure function of time, so
+// a slide's frames and Pip's own agree, and the host test can replay any
+// moment of a day.
+inline FacePose facePoseAt(uint32_t since, FaceMood mood) {
+  const FaceShape s = faceShapeFor(mood);
+  const FaceMotion m = faceMotionFor(mood);
+
+  // Where the pupils are: the current fixation, eased in from the last.
+  const FaceFixation fix = faceFixationAt(since / m.stepMs);
+  const FaceGazePoint to = faceGazePoint(fix.ordinal, mood);
+  const FaceGazePoint from = fix.ordinal == 0
+                                 ? FaceGazePoint{0, 0}
+                                 : faceGazePoint(fix.ordinal - 1U, mood);
+  const uint32_t into = since - fix.startStep * m.stepMs;
+  float q = 1.0f, squash = 0.0f;
+  const float ddx = static_cast<float>(to.x - from.x);
+  const float ddy = static_cast<float>(to.y - from.y);
+  const float dist = sqrtf(ddx * ddx + ddy * ddy);
+  if (into < FACE_SACCADE_MS && fix.ordinal > 0) {
+    // Ease-out-back: past the target by a few per cent, then settled.
+    const float t = static_cast<float>(into) / FACE_SACCADE_MS - 1.0f;
+    q = 1.0f + 2.6f * t * t * t + 1.6f * t * t;
+    squash = sinf(3.14159265f * into / FACE_SACCADE_MS) *
+             (dist >= 8.0f ? 1.0f : dist / 8.0f);
+  }
+  const float gx = from.x + ddx * q;
+  const float gy = from.y + ddy * q;
+  const float ux = dist > 0.0f ? fabsf(ddx) / dist : 0.0f;
+  const float uy = dist > 0.0f ? fabsf(ddy) / dist : 0.0f;
+
+  // The blink, and the eyes opening as the view arrives.
+  float shut = faceBlinkAmount(since, mood);
+  if (since < FACE_WAKE_MS) {
+    const float k = static_cast<float>(since) / FACE_WAKE_MS;
+    const float open = 1.0f - (1.0f - k) * (1.0f - k) * (1.0f - k);
+    if (1.0f - open > shut) shut = 1.0f - open;
+  }
+
+  // The breath, which never stops.
+  const float breath =
+      sinf(6.2831853f * static_cast<float>(since % m.breathMs) / m.breathMs);
+  const int16_t breathPx = static_cast<int16_t>(lroundf(breath * m.breathPx));
+
+  FacePose p{};
+  const float share = m.eyeSharePct / 100.0f;
+  const int16_t travelX = static_cast<int16_t>(s.eyeW / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+  const int16_t travelY = static_cast<int16_t>(s.eyeH / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+  int16_t px = static_cast<int16_t>(lroundf(gx));
+  int16_t py = static_cast<int16_t>(lroundf(gy));
+  p.pupilDx = px < -travelX ? static_cast<int16_t>(-travelX) : px > travelX ? travelX : px;
+  p.pupilDy = py < -travelY ? static_cast<int16_t>(-travelY) : py > travelY ? travelY : py;
+  p.eyeDx = static_cast<int16_t>(lroundf(gx * share));
+  p.eyeDy = static_cast<int16_t>(lroundf(gy * share * 0.6f));
+  p.eyeW = static_cast<int16_t>(lroundf(
+      s.eyeW * (1.0f + 0.09f * squash * ux - 0.045f * squash * uy + 0.06f * shut)));
+  p.eyeH = static_cast<int16_t>(lroundf(
+      (s.eyeH + breathPx) * (1.0f + 0.09f * squash * uy - 0.045f * squash * ux)));
+  p.bob = breathPx;
+  const float lid = s.lidPct + (100.0f - s.lidPct) * shut;
+  p.lidPct = static_cast<uint8_t>(lroundf(lid));
+  p.closed = p.lidPct >= 97;
+  p.lidTilt = s.lidTilt;
+  p.smilePct = s.smilePct;
+  p.mouthHalf = s.mouthHalf;
+  p.mouthSag = s.mouthSag;
+  p.blush = s.blush;
+  return p;
 }
 
-// The furthest any lit pixel of an expression sits from the centre of the
-// glass, halo included. Written as the worst corner of each box rather than as
-// a bound to trust, so the host test can compare it with T_SAFE_R_RING and fail
-// on a geometry edit that quietly puts an eye under the ring.
-constexpr int16_t FACE_EYE_CX_OUTER =
-    static_cast<int16_t>(120 + FACE_EYE_GAP / 2 + FACE_EYE_W / 2 +
-                         FACE_GLOW_OUTER);
+// One number for a pose, so the render loop can ask "would this frame differ?"
+// as it asks of the clock and the countdown.
+constexpr uint32_t facePoseKey(const FacePose& p) {
+  return faceHash(faceHash(faceHash(faceHash(static_cast<uint16_t>(p.eyeDx) * 65536U +
+                                             static_cast<uint16_t>(p.eyeDy)) ^
+                                    (static_cast<uint16_t>(p.pupilDx) * 65536U +
+                                     static_cast<uint16_t>(p.pupilDy))) ^
+                           (static_cast<uint16_t>(p.eyeW) * 65536U +
+                            static_cast<uint16_t>(p.eyeH))) ^
+                  (static_cast<uint16_t>(p.bob) * 65536U + p.lidPct * 256U +
+                   static_cast<uint8_t>(p.lidTilt))) ^
+         (p.smilePct * 65536U + static_cast<uint16_t>(p.mouthSag) * 256U +
+          (p.closed ? 2U : 0U) + (p.blush ? 1U : 0U));
+}
+
+// The furthest any lit pixel of a pose sits from the centre of the glass, glow
+// included. An eye is a capsule - a vertical segment swept by a disc - so its
+// furthest point is an end of the segment plus the radius; the mouth's is an
+// end of its stroke plus the cap and the glow, or the bottom of its bow.
+inline float facePoseReach(const FacePose& p) {
+  const float r = p.eyeW / 2.0f + FACE_GLOW_REACH;
+  const float half = p.eyeH / 2.0f - p.eyeW / 2.0f;
+  const float cx = 120.0f - FACE_EYE_GAP / 2.0f + p.eyeDx;  // the left eye,
+  const float cxR = 120.0f + FACE_EYE_GAP / 2.0f + p.eyeDx;  // the right
+  const float cy = FACE_EYE_CY + p.eyeDy + p.bob;
+  float worst = 0.0f;
+  const float ends[2] = {cy - (half > 0 ? half : 0), cy + (half > 0 ? half : 0)};
+  const float xs[2] = {cx, cxR};
+  for (float ey : ends) {
+    for (float ex : xs) {
+      const float d = sqrtf((ex - 120.0f) * (ex - 120.0f) + (ey - 120.0f) * (ey - 120.0f)) + r;
+      if (d > worst) worst = d;
+    }
+  }
+  const float cap = FACE_MOUTH_THICK / 2.0f + FACE_GLOW_REACH;
+  const float my = FACE_MOUTH_CY + p.bob / 2.0f;
+  const float endD = sqrtf(static_cast<float>(p.mouthHalf * p.mouthHalf) +
+                           (my - 120.0f) * (my - 120.0f)) + cap;
+  const float bowD = my + (p.mouthSag > 0 ? p.mouthSag : 0) + cap - 120.0f;
+  if (endD > worst) worst = endD;
+  if (bowD > worst) worst = bowD;
+  return worst;
+}
 
 // ---------------------------------------------------------------------------
 // Colour interchange

@@ -639,12 +639,12 @@ held at rest.
 
 ## The Face View
 
-> **Status: agreed, not yet in firmware.** The buddy, its blink rates, tap to
-> react, the remembered view and cameos below are the agreed behaviour the buddy
-> work builds towards (`docs/DESIGN.md`, *The buddy*). Until it lands, the cube
-> behaves as the git history of this section describes: a single tap on the face
-> view of a timer pauses it, a tap on the standby face returns to the clock,
-> blinks are at least 25 s apart, and the choice of view is not remembered.
+> **Status: partly in firmware.** Pip, its gaze, blink rates and breath are in
+> the firmware. Tap to react, the remembered view and cameos below are the
+> agreed behaviour the buddy work still builds towards (`docs/DESIGN.md`, *The
+> buddy*). Until they land, a single tap on the face view of a timer pauses it,
+> a tap on the standby face returns to the clock, and the choice of view is not
+> remembered.
 
 A running timer has four views, and so does clock standby: the timer or the
 clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways
