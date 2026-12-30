@@ -786,7 +786,10 @@ session is closed and the chip restarts.
 Schema 21 appends `buddyFlags`, the buddy's switches (`BUDDY_*` in
 `CoreLogic.h`), each bit set to turn something of Pip's *off*, so zero - what
 `factoryDefaults()` and the 20 -> 21 step leave - is the buddy as designed. Bit 0
-is `BUDDY_NO_CAMEOS`, *Buddy cameos* on Appearance unticked. A `uint32_t` for
+is `BUDDY_NO_CAMEOS`, *Buddy cameos* on Appearance unticked; bit 1 is
+`BUDDY_SAME_ON_USB`, *When plugged in* on Screen and power set to *Same as on
+battery*, which `powerProfileFor()` reads. Both landed inside schema 21 before
+it was released, so neither needed a step of its own. A `uint32_t` for
 `dailyTargetOffMask`'s reason; a schema-20 payload, frozen as
 `DeviceConfigV20`, is the new layout's prefix and is read straight in, and
 `validate()` keeps only the known bits.
