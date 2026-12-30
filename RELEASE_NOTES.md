@@ -1,11 +1,17 @@
 # Release notes
 
-## Unreleased
+## 1.4.0
+
+Pip, a small character in place of the face view; a livelier cube on USB
+power; a picture that swings upright when the cube rolls; a way back in when
+the network stops answering; and the focus lock's allow lists. It passes the
+host tests and the script checks, and compiles with the pinned core. It has
+not been run on a board: `docs/HARDWARE_TEST_PLAN.md` 3.3d to 3.3h, 3.6b, 4.5m
+and 5.10 to 5.15 are the steps for it.
 
 Settings move to schema 21: one field, `buddyFlags`, appended and set to zero,
 so an upgraded cube has Pip as designed with cameos on and *When plugged in* at
-*Livelier*. History is unchanged. None of this has been run on a board yet:
-`docs/HARDWARE_TEST_PLAN.md` 5.15 is the list.
+*Livelier*. History stays on record version 5.
 
 ### Pip
 
@@ -39,6 +45,15 @@ so an upgraded cube has Pip as designed with cameos on and *When plugged in* at
 
 ### Elsewhere
 
+- **The picture swings upright when the cube rolls** onto a new wall, rather
+  than snapping round in one frame: it starts where the old wall left it and
+  eases upright over about a quarter of a second, half a turn a little longer.
+  Nothing swings while the glass is dark.
+- **Setup's sides step can start from an example**: Student, Freelancer,
+  Software developer, Researcher or Remote worker. Choosing one fills in the
+  four side names and which of them are Pomodoros and which count up; minutes,
+  colours and targets are left as they were, and nothing is saved until the
+  sides form is.
 - **Focus lock 0.6.0: allow lists and site groups.** The lock now allows
   only the sites you choose while you focus, with a switch to block a list
   instead. Ready-made groups - Social, News, Video and streaming, Shopping,

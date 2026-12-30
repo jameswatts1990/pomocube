@@ -1,7 +1,11 @@
-# Pomocube hardware test plan (firmware 1.3.0)
+# Pomocube hardware test plan (firmware 1.4.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.3.0. 1.3.0 adds 1.5a, the session list by day; 4.5h,
+through after flashing 1.4.0. 1.4.0 adds 3.3d to 3.3f, the setup network on
+its own, the offline reasons and About's help code; 3.3g and 3.3h, the taps on
+Device PIN and Today; 3.6b, the focus lock's allow and block modes; 4.5m, the
+swing onto a new wall; 5.10 to 5.14, the battery estimate and the browser's
+warnings; and 5.15, Pip and external power. 1.3.0 added 1.5a, the session list by day; 4.5h,
 4.5j and 4.5k, the lessons from the Watch; 4.5l, the lit reminder icons; 4.6f, the
 standby polish; and 4.6g, the factory reset. 1.2.0 added 1.1b, the schema 20 migration, the
 day rim and Today; 3.7, rewritten for no timers outside a session; 3.13, the
