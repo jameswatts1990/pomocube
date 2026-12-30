@@ -313,6 +313,26 @@ struct GlassRenderTest {
       r.app.menuItem_ = MENU_TODAY;
       r.app.state_ = S::DeviceMenu;
     }});
+    // Storage, in each state its two rows can be in: a young store, one that
+    // has trimmed and names the date it keeps from, one that has stopped
+    // saving, and one that cannot be read.
+    struct StorageCase { const char* name; bool valid, trimmed, dropping; uint32_t used; const char* keptFrom; };
+    for (const StorageCase& c : {StorageCase{"young", true, false, false, 8192, ""},
+                                 StorageCase{"trimmed", true, true, false, 917504, "30 May"},
+                                 StorageCase{"not saving", true, false, true, 917504, ""},
+                                 StorageCase{"unreadable", false, false, false, 0, ""}}) {
+      list.push_back({std::string("menu, storage, ") + c.name, [c](Rig& r) {
+        r.app.standbyStorageRead_ = true;
+        r.app.standbyStorageValid_ = c.valid;
+        r.app.standbyStorageTrimmed_ = c.trimmed;
+        r.app.standbyStorageDropping_ = c.dropping;
+        r.app.standbyStorageUsed_ = c.used;
+        r.app.standbyStorageTotal_ = c.valid ? 917504 : 0;
+        strncpy(r.app.standbyKeptFrom_, c.keptFrom, sizeof(r.app.standbyKeptFrom_) - 1);
+        r.app.menuItem_ = MENU_STORAGE;
+        r.app.state_ = S::DeviceMenu;
+      }});
+    }
     // WiFi status, which carries the two values that must never be cut: the
     // address, at every width a home or office network hands out, and offline,
     // the reason and the MAC.

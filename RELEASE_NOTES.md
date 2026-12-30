@@ -9,6 +9,13 @@
   or the firmware needs an active
   [Trinkify3D commercial tier licence](https://makerworld.com/en/@Jameswatts1990).
   Copies obtained under MIT keep those terms.
+- **Storage in the device menu reads properly.** It used to say *Not
+  measured yet* on any cube whose store was under one percent full - most of
+  them - because it took 0% for a missing reading. It now reads *Under 1%
+  full*, with a second line giving the space left (*888 KB free*), how far back
+  history reaches once the oldest sessions have gone (*Kept from 3 Mar*), or
+  that the cube has stopped saving. The figure is measured each time the menu
+  opens.
 - **The menu nudge is gone** (pull request #57). Turning the cube on the
   desk no longer steps the menu: it was not reliable on the board and
   confused people reaching for the ring. Tap the rim to choose an entry, as
