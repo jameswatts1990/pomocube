@@ -109,10 +109,6 @@ class AppController {
   // never mistaken for it.
   bool dimWakeFinger_ = false;
   uint32_t dimWakePressAt_ = 0;
-  // The menu nudge (DESIGN.md 14c): the turn gathered so far, and the IMU
-  // sample it last took, so each 40 ms reading is integrated exactly once.
-  NudgeTracker nudge_;
-  uint32_t nudgeSampleAt_ = 0;
   // The rim hint (DESIGN.md 21c): when the bright timer face arrived (zero
   // while it is not up), the step under way (PEEK_HINT_STEPS when none), when
   // the last step ended, and when a hint last played.
@@ -884,7 +880,6 @@ class AppController {
   void renderDimTimer();
   void updateCompletionLook(uint32_t now);
   void revealCompletion(uint32_t now);
-  void updateMenuNudge();
   void updatePeekHint(uint32_t now);
   void drawGrabbers();
   void renderProvisional(uint32_t now, uint16_t colour);

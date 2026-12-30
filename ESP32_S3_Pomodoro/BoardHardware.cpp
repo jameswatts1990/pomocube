@@ -298,20 +298,12 @@ OrientationSample BoardHardware::pollOrientation(uint32_t now,
   orientation_.az = filteredAz_;
   const float gyro = sqrtf(gx * gx + gy * gy + gz * gz);
   orientation_.gyroDps = gyro;
-  // Against the filtered gravity, which is steady through a turn on the desk
-  // where the raw reading would carry the turn's own small acceleration.
-  const GyroSplit split = splitGyro(gx, gy, gz, filteredAx_, filteredAy_,
-                                    filteredAz_);
-  orientation_.yawDps = split.yawDps;
-  orientation_.tiltDps = split.tiltDps;
-  orientation_.sampledAt = now;
 
   const float magnitude = sqrtf(filteredAx_ * filteredAx_ +
                                 filteredAy_ * filteredAy_ +
                                 filteredAz_ * filteredAz_);
   const bool gravityReadable = isfinite(magnitude) && magnitude > 0.12f;
-  orientation_.moving =
-      !gravityReadable || (yawIsNotMovement_ ? split.tiltDps : gyro) > 80.0f;
+  orientation_.moving = !gravityReadable || gyro > 80.0f;
   if (orientation_.moving) {
     orientation_.stable = false;
     orientation_.side = 0;

@@ -899,13 +899,6 @@ fit the name row inside the ring. With nothing running the menu opens on
 **Sleep now**; with a session running it opens on **Screen**, so the first stray
 press in the middle never arms anything that stops the timer.
 
-With the menu open and the cube resting on a side, **a small turn of the whole
-cube on the desk steps the selection** one entry - clockwise seen from above to
-the next, anticlockwise to the one before (`DESIGN.md` 14c). One turn is one
-step, out and back. While the menu is up, turning on the desk is not movement:
-only tipping the cube counts, so a nudge never pauses the timer behind the menu
-and lifting the cube still does.
-
 Three things are deliberately not on this list, and the reasoning is the same
 reasoning that keeps side names and reminder intervals in the browser: the glass
 is for what has to be reachable with the cube in your hand, and everything else
@@ -1041,7 +1034,7 @@ appearance, or, with End session armed, ended the session.
 Moving the cube does not close the menu. Every other face over a running timer
 collapses when the cube is lifted, because the lift is an answer to the timer;
 the menu is not about the timer, and an owner reading the address or stepping
-the brightness with the cube in hand lost it to the first nudge. The timer
+the brightness with the cube in hand lost it to the first movement. The timer
 still pauses - movement never counts - but behind the menu
 (`motionKeepsMenu()`), and closing the menu lands on the paused face, where
 setting the cube down resumes it. The one exception is a turn-started session

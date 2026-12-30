@@ -479,13 +479,6 @@ struct OrientationSample {
   float ay = 0;
   float az = 0;
   float gyroDps = 0;
-  // gyroDps split against gravity (splitGyro() in CoreLogic.h): the turn on the
-  // desk, signed, and the tipping that can change which side is down.
-  float yawDps = 0;
-  float tiltDps = 0;
-  // When the sample above was read, so a reader that integrates it - the menu
-  // nudge - takes each reading once and knows the time between them.
-  uint32_t sampledAt = 0;
 };
 
 // What the gauge currently believes, held rather than measured on demand. Every

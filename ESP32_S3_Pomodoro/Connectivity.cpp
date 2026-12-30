@@ -7527,35 +7527,6 @@ String gGlassDown() {
          " font-size='12' font-weight='800'>DOWN</text>";
 }
 
-// The menu nudge (DESIGN.md 14c), seen from above: the cube on the desk with
-// its glass towards the reader, drawn again turned to NUDGE_STEP_DEGREES each
-// way - the turn that steps - and an arc over it. Built from the firmware's
-// own threshold, so a step that moves takes its drawing with it.
-String gNudge() {
-  const String step = String(NUDGE_STEP_DEGREES, 0);
-  String out = "<g fill='none' stroke='#aeb6af' stroke-width='2'"
-               " stroke-dasharray='5 5'>";
-  for (const char* sign : {"-", ""}) {
-    out += "<rect x='70' y='110' width='120' height='120' rx='12'"
-           " transform='rotate(";
-    out += sign;
-    out += step;
-    out += " 130 170)'/>";
-  }
-  out += "</g><rect x='70' y='110' width='120' height='120' rx='12'"
-         " fill='#39413a' stroke='#0b0f0d' stroke-width='3'/>"
-         "<rect x='86' y='222' width='88' height='10' rx='5' fill='#f3f1eb'/>"
-         "<path d='M62 84 Q130 40 198 84' fill='none' stroke='";
-  out += G_LIME;
-  out += "' stroke-width='8' stroke-linecap='round'/><path d='M212 94 L184 90"
-         " L202 68 Z' fill='";
-  out += G_LIME;
-  out += "'/><path d='M48 94 L76 90 L58 68 Z' fill='";
-  out += G_LIME;
-  out += "'/>";
-  return out;
-}
-
 }  // namespace
 
 String Connectivity::helpSprite() {
@@ -9470,20 +9441,6 @@ void Connectivity::handleHelp() {
           "<circle cx='130' cy='118' r='28' fill='none' stroke='#dfff72'"
           " stroke-width='7' opacity='.95'/>" +
           gHand(G_CX, G_CY));
-
-  // The menu nudge (DESIGN.md 14c). Its threshold is quoted from the firmware.
-  {
-    String nudgeText = "With the menu open, turn the whole cube on the desk "
-                       "by about ";
-    nudgeText += String(NUDGE_STEP_DEGREES, 0);
-    nudgeText += " degrees and back, keeping the glass towards you. Clockwise, "
-                 "seen from above, selects the next entry round the ring; "
-                 "anticlockwise the one before. One turn is one step, and "
-                 "turning on the desk never pauses the timer behind the menu. "
-                 "Tap the middle to act, as ever.";
-    body += helpGesture("Nudge", "Step through the menu", nudgeText,
-                        "The menu, cube on the desk", gNudge());
-  }
 
   // The hold carried on. Its figure and its numbers come from the firmware's
   // own constants, so a grace or a sweep that changes takes this card with it.
