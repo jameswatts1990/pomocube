@@ -1592,25 +1592,21 @@ not dip at all.
 blackout, and at which brightness. The floor is `GROUND_DIP_FLOOR_LIGHTNESS`
 and the length `GROUND_DIP_MS` in `CoreLogic.h`.
 
-### 4.5h The dimmed timer face
+### 4.5h The dimmed timer
 
 *Do.* Start a Pomodoro and leave it untouched until it dims (a minute on
-*Balanced*). Read it from your seat and from across the desk. Watch it across a
-minute boundary. Then tap the middle of the dimmed glass once, and wait for it
-to dim again. Then start an open timer and let that dim too. Repeat once with
-larger text on, and once below 20% battery if you can.
+*Balanced*). Read it from your seat and from across the desk. Then tap the
+middle of the dimmed glass once, and wait for it to dim again. Then start an
+open timer and let that dim too.
 
-*Expect.* Dimmed, the glass shows the activity name, the whole minutes left
-with *min left* under them, and a thin ring at the rim; no *Tap to pause*, no
-*hold for menu*, no dots. The figure changes once a minute and the ring creeps
-on with it. The tap brings the full face back at full brightness and does not
-pause the timer; a second tap then pauses it as usual. The open timer reads
-*min so far* and shows no ring when dimmed. Under larger text the name is in
-the larger face; on a low cell *Battery low* sits under the unit.
+*Expect.* Dimmed, the glass shows the same full timer face as before it dimmed
+- the seconds still counting, the ring, the kind, *Tap to pause*, *hold for
+menu* and the dots - only in less light. The tap brings it back to full
+brightness and does not pause the timer; a second tap then pauses it as usual.
+The open timer behaves the same way.
 
-*If not.* Note what was still drawn, whether the tap paused the timer, and
-whether the minutes read across the desk. The rows are `renderDimTimer()`'s in
-`AppController.cpp`; the ring is `T_DIM_RING_INNER` in `Theme.h`.
+*If not.* Note whether the face changed when it dimmed and whether the tap
+paused the timer. The rule is `timerTouchWakesFirst()` in `CoreLogic.h`.
 
 ### 4.5j The grabbers and the rim bounce
 
@@ -1621,7 +1617,7 @@ for the clock and tap back. Then touch the glass in the middle of a bounce.
 Finally use each pull twice and start a new timer.
 
 *Expect.* A short bar sits in the top and bottom band of the running and
-tap-paused faces, clear of the ring and the view dots. About a second after
+tap-paused faces, clear of the ring and the view dots, dimmed or not. About a second after
 the timer starts, the face dips a little to show a line of the clock, lifts a
 little to show a line of the end question, and does both again, then stands
 still; the count never pauses. Waking from dim within two minutes does not
@@ -2239,9 +2235,9 @@ to 40 and Brightest's from 30 to 50, and Settings now describes 30 as the level
 read at a glance across a desk.
 
 A finer version of 4.4 for one question: at each timer brightness, does a
-running timer stay readable or dim to a glow? Since the dimmed timer got its own
-face (4.5h) the figure read here is whole minutes in the same hero digits. The answer decides how Settings
-describes each choice.
+running timer stay readable or dim to a glow? The dimmed timer keeps its full
+face (4.5h), so the figure read here is the same minutes and seconds. The
+answer decides how Settings describes each choice.
 
 *Set up.* The cube on your desk where it normally sits, on the open-ended side,
 with a timer running for a few minutes so the minutes are not all zeros. Three

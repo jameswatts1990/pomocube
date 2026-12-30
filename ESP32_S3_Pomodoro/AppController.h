@@ -102,16 +102,17 @@ class AppController {
   // The Keep pill's minute, as last drawn: the completion face is otherwise
   // still, so this is what asks for its repaint. Zero while it reads +5.
   uint32_t shownKeepKey_ = 0;
-  // A running timer wearing the dim face (DESIGN.md 10a), recomputed by
-  // updatePower() on every pass from the same phase that sets the backlight,
-  // so the face and the level cannot disagree.
+  // A running timer on its own view with its backlight at the timer level
+  // (DESIGN.md 10a), recomputed by updatePower() on every pass from the same
+  // phase that sets the backlight, so the touch rule and the level cannot
+  // disagree. The face itself is unchanged: it stays the full timer.
   bool timerDimmed_ = false;
-  // The finger that woke a dimmed timer is spent on the wake, as the finger
-  // that wakes dim standby is: the face it pressed was not the one it would
-  // have acted on. Held as that finger's press time, so a later finger is
-  // never mistaken for it.
-  bool dimWakeFinger_ = false;
-  uint32_t dimWakePressAt_ = 0;
+  // A finger spent on something other than the screen under it - waking a
+  // dimmed timer, skipping a cameo - as the finger that wakes dim standby is.
+  // Held as that finger's press time, so a later finger is never mistaken
+  // for it.
+  bool spentFinger_ = false;
+  uint32_t spentFingerPressAt_ = 0;
   // The rim hint (DESIGN.md 21c): when the bright timer face arrived (zero
   // while it is not up), the step under way (PEEK_HINT_STEPS when none), when
   // the last step ended, and when a hint last played.
@@ -892,10 +893,6 @@ class AppController {
                      bool moon, int16_t safeRadius = T_SAFE_R_PLAIN);
   void drawStepDots(int16_t y, uint8_t step, uint8_t total);
   void drawRing(float fraction, uint16_t colour);
-  // drawRing()'s sweep between any two radii, for the dim face's thinner cut
-  // of the same band.
-  void drawRingBand(float fraction, uint16_t colour, int16_t inner,
-                    int16_t outer, uint16_t track);
   // The open-ended timer's mark: a fixed-length arc whose START moves, rather
   // than a fixed start whose length grows. phase is 0..1 of one revolution.
   void drawOrbitPip(float phase, uint16_t colour);
@@ -962,7 +959,6 @@ class AppController {
   void renderEndConfirmation();
   void renderSessionSummary();
   void renderTimer(uint32_t now);
-  void renderDimTimer();
   void updateCompletionLook(uint32_t now);
   void revealCompletion(uint32_t now);
   void updatePeekHint(uint32_t now);

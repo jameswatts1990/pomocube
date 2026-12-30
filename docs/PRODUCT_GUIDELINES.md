@@ -824,8 +824,8 @@ cube, then hands the glass to the screen that was owed it.
   The glass has to have been lit before the change too: a completion that
   lights a dimmed timer is news enough without Pip in front of it. A cameo
   that finds the glass dimming or travel starting under it ends there.
-- A cameo is a timed phase drawn in front of the screen, as the dim face is, not
-  a state: it changes nothing underneath.
+- A cameo is a timed phase drawn in front of the screen, not a state: it
+  changes nothing underneath.
 - **Buddy cameos** in Settings turns them off. It is on by default.
 
 ### On standby
@@ -1367,13 +1367,12 @@ in `CoreLogic.h`, under host test:
   raises to be seen: a reminder, a completion, the glance, the end-session
   question, the menu. A screen that interrupted the owner may never arrive
   already dimmed.
-- **A dimmed running timer wears its own face** (`DESIGN.md` 10a): the name,
-  whole minutes and a thin ring, with no hints and no view dots, repainted once
-  a minute. It is a phase of the running timer, not a state: the timer is
-  unchanged underneath, and leaving the Timing context in any way - a pause, a
-  finish, the menu - takes it away. A touch on it **only wakes it**, as on dim
-  standby: the whole finger is spent on the wake, so a tap never pauses a timer
-  through a face that did not offer to.
+- **A dimmed running timer keeps its full face** (`DESIGN.md` 10a): only the
+  backlight changes, so the timer can be read continually. The dim is a phase
+  of the running timer, not a state, and leaving the Timing context in any way
+  - a pause, a finish, the menu - ends it. A touch on it **only wakes it**, as
+  on dim standby: the whole finger is spent on the wake, so a tap never pauses
+  a timer the owner could barely read.
 - Hold each screen lit for as long as what it is for deserves, not for one
   shared delay. With the Balanced defaults:
 

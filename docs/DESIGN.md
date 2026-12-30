@@ -722,42 +722,26 @@ failing, and a dim glass is not bright enough for the cut to be harsh. It
 never rises above the level it started from, draws nothing, and takes no
 palette slot.
 
-### 10a. A dimmed timer is a quieter face, not a darker one
+### 10a. A dimmed timer is the same face in less light
 
-The Watch's always-on display taught this one: a screen at rest is drawn again
-for rest, not shown in less light. A running timer falls to the timer level
-after a minute untouched (*Balanced*), and for most of a Pomodoro that is the
-face on the desk. It used to be the bright face with the backlight turned
-down - seconds ticking, *Tap to pause* and *hold for menu* asking for a finger
-in 13 px text that nobody could read at that level, and the view dots under
-them.
+A running timer falls to the timer level after a minute untouched
+(*Balanced*), and for most of a Pomodoro that is the face on the desk. It
+stays the full timer face: the seconds, the ring, the kind, the hints and the
+view dots, exactly as the bright face draws them, so the time can be read at
+any moment without touching the cube. How dim it goes is the owner's choice -
+*A running timer, once untouched*, or *Keep the timer readable* at setup.
 
-So the dimmed timer draws its own face, `renderDimTimer()`:
-
-- **The name stays** in the row the bright face draws it in (58, or 54 in the
-  body face under larger text), in the activity colour.
-- **Whole minutes** take the digits' row at 88 in the hero face, and a muted
-  unit line at 134 says which way they run: *min left* for a countdown, *min
-  so far* for an open timer. A countdown rounds up and time put in rounds down
-  (`dimFaceMinutes()`), so the last minute of a Pomodoro reads 1, never 0
-  with time left on it.
-- **The ring keeps its place and gives up its weight**: the outer 3 px of the
-  band, `T_DIM_RING_INNER` to `T_RING_OUTER`, over the ink track. An open timer
-  draws no ring here. Its pip turns once a minute, so on a face repainted once
-  a minute it would stand still in one place - a mark that says stopped, over
-  a timer that is running.
-- **Nothing that asks for a finger**: no hints, no kind eyebrow, no view dots.
-  *Battery low* is the one line that stays, at 156, since this is the face
-  left up for half an hour at a time.
-- **Repainted once a minute**, when the figure changes. The browser's live
-  snapshot still goes out each second.
+An earlier release swapped in a quieter face here - whole minutes, a thin ring
+and no hints, repainted once a minute. It was taken out: the timer is the one
+screen someone wants to read continually, and a face that hid the seconds
+until it was touched worked against that.
 
 A touch on it only wakes it, as a touch on dim standby only wakes the clock:
 the finger that lands is spent on the wake, its drag and its hold included,
-and the bright face is back before it lifts. It used to pause the timer,
-through a *Tap to pause* the owner could not read. The face view and the marks
-keep their own drawings when the timer dims behind them; the dim face is only
-ever the timer's own view.
+and the backlight is back before it lifts. It used to pause the timer, through
+a *Tap to pause* that is hard to read at the timer level. That rule is the
+timer's own view only; the face view and the marks answer a touch as they are.
+The rim bounce (21c) and cameos wait for a lit glass.
 
 ### 11. Quiet notification
 
@@ -1718,7 +1702,7 @@ and the text hints retire after two uses each. So the edges say it in a mark:
   (`T_GRABBER_*`, `drawGrabbers()`). The bottom one sits at 198, above the view
   dots, because below them the ring leaves 4 px; the top one mirrors it about
   the centre at 38. They stay for good: a mark costs the face no row and needs
-  no reading. Not on the dim face (10a), which offers nothing to pull.
+  no reading.
 - **The way back.** The two faces a pull brings in carry one grabber each, on
   the edge that sends them back, in the calm ground's muted colour: the end
   question at the top (38, the timer's own row), the glance at the foot, on the

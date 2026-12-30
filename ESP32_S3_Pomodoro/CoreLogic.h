@@ -5187,31 +5187,14 @@ constexpr ScreenPhase screenPhase(ScreenContext context, uint32_t sinceMs,
              : ScreenPhase::Full;
 }
 
-// The dimmed timer face (DESIGN.md 10a) counts whole minutes, as the Watch's
-// always-on face drops its seconds: at the timer level nobody reads a second
-// hand across a desk, and a figure that changes once a minute costs one frame a
-// minute rather than sixty. A countdown rounds up, so the last minute reads 1
-// rather than 0 while there is still time on it and 25 is shown for the whole
-// first minute of a 25-minute timer; time put in rounds down, so a minute is
-// shown once it has been worked. Capped at three digits, which is all the
-// face's row was measured for (check_layout.py) and more than the idle guard
-// lets an open timer reach.
-constexpr uint32_t DIM_FACE_MINUTES_MAX = 999;
-constexpr uint32_t dimFaceMinutesUncapped(uint32_t seconds, bool countdown) {
-  return countdown ? seconds / 60UL + (seconds % 60UL != 0 ? 1UL : 0UL)
-                   : seconds / 60UL;
-}
-constexpr uint32_t dimFaceMinutes(uint32_t seconds, bool countdown) {
-  return dimFaceMinutesUncapped(seconds, countdown) > DIM_FACE_MINUTES_MAX
-             ? DIM_FACE_MINUTES_MAX
-             : dimFaceMinutesUncapped(seconds, countdown);
-}
-
-// Whether a running timer wears the dim face. Only while it is dimmed, only on
-// the timer's own view - the face and the marks keep theirs - and never while
-// it is still settling, whose countdown is the reason to look at it.
-constexpr bool dimTimerFaceWanted(ScreenContext context, ScreenPhase phase,
-                                  bool provisional, bool mainView) {
+// Whether a touch on a running timer only wakes it (DESIGN.md 10a): while its
+// backlight is at the timer level, where "Tap to pause" is hard to read, so a
+// finger there is someone asking to see the timer. Only on the timer's own
+// view - the face and the marks answer as they are - and never while it is
+// still settling, whose countdown is the reason to look at it. The face itself
+// never changes with the dim: it stays the full timer.
+constexpr bool timerTouchWakesFirst(ScreenContext context, ScreenPhase phase,
+                                    bool provisional, bool mainView) {
   return context == ScreenContext::Timing && phase == ScreenPhase::Dim &&
          !provisional && mainView;
 }

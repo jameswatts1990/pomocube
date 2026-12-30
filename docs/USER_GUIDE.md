@@ -361,9 +361,9 @@ is why upgrading needs no migration for it.
 On **Balanced**, with nothing running, the clock dims after 2 minutes and the
 screen switches off after 10. A running timer dims after a minute, to 30 of
 255 - a level that still reads at a glance across a desk - and never switches
-off. Dimmed, it shows a quieter face: the activity, the whole minutes left (or
-put in, on an open timer) and a thin ring, with the hints gone. A touch on the
-dimmed timer only brings the full face back; it does not pause it. A paused timer dims on its own face and switches off with the clock. A
+off. Dimmed, it keeps the full timer face, seconds and all, so you can read it
+at any moment. A touch on the dimmed timer only brightens it; it does not
+pause it. A paused timer dims on its own face and switches off with the clock. A
 finished Pomodoro stays bright for 5 minutes and lit for at least half an
 hour. A touch, picking the cube up or turning it to another side brings
 the screen back, and the touch that wakes it does nothing else. With the
