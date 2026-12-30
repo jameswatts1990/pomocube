@@ -214,7 +214,17 @@ Implement explicit states rather than scattered Boolean flags:
   after that another side starts as usual, and the cancelled side only once
   the cube has been lifted, so a cube left where it was does not count in
   again (`cancelHoldsStart()` in CoreLogic.h).
-- When an established timer is picked up, pause it at the moment movement begins.
+- When an established timer is picked up, pause it as soon as the movement
+  reads as a lift rather than a knock (`liftStep()` in CoreLogic.h): motion
+  that lasts 0.3 seconds, three separate jolts within two seconds, or the cube
+  at rest off the side it was timing - turned, tipped or face down. A single
+  nudge, or the jolt of a finger tapping or swiping the glass, does not pause
+  the timer, play the picked-up cameo or move the glass off the view it is on;
+  a touch forgets the jolts counted so far and the next 0.4 seconds count
+  none. A lift with a thumb on the glass still lasts, or still turns the cube.
+- A tap pressed within 250 ms of the view changing is not a tap on the new
+  view, so the hurried third tap of a double tap home from Pip cannot pause
+  the timer it lands on.
 - Returning to the same side within the configurable resume window — five
   minutes by default — resumes the same timer. Any screen that reports that
   window names the configured value rather than the default.

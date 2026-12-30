@@ -3556,6 +3556,74 @@ int main() {
     // No sensor reads as moving for ever, and must not hold the glass lit.
     assert(!motionWakes(false, true, UINT32_MAX, true, 2, 1));
 
+    // A running timer pauses on a lift, not a knock.
+    {
+      // One spike - a nudge - is not a lift, however long the cube then rests.
+      LiftGate g;
+      g = liftStep(g, true, true, false, 1000);
+      assert(!g.lifted);
+      g = liftStep(g, true, false, false, 1050);
+      g = liftStep(g, true, false, false, 5000);
+      assert(!g.lifted);
+      // Motion that lasts is, with the gaps between readings bridged.
+      g = LiftGate{};
+      g = liftStep(g, true, true, false, 0);
+      g = liftStep(g, true, false, false, 100);
+      g = liftStep(g, true, true, false, 180);
+      g = liftStep(g, true, true, false, LIFT_SUSTAIN_MS - 1);
+      assert(!g.lifted);
+      g = liftStep(g, true, true, false, LIFT_SUSTAIN_MS);
+      assert(g.lifted);
+      // A gap longer than the bridge starts a new spell, and its clock over.
+      g = LiftGate{};
+      g = liftStep(g, true, true, false, 0);
+      g = liftStep(g, true, true, false, LIFT_SPELL_GAP_MS + 100);
+      g = liftStep(g, true, true, false, LIFT_SPELL_GAP_MS + 300);
+      assert(!g.lifted);
+      // Several knocks in quick succession are a lift...
+      g = LiftGate{};
+      for (uint8_t i = 0; i < LIFT_JOLTS; ++i) {
+        const uint32_t at = 1000 + i * 500U;
+        assert(!g.lifted);
+        g = liftStep(g, true, true, false, at);
+        g = liftStep(g, true, false, false, at + LIFT_SPELL_GAP_MS + 1);
+      }
+      assert(g.lifted);
+      // ...but not spread out beyond the window.
+      g = LiftGate{};
+      for (uint8_t i = 0; i < LIFT_JOLTS; ++i) {
+        const uint32_t at = 1000 + i * (LIFT_JOLT_WINDOW_MS / 2 + 100);
+        g = liftStep(g, true, true, false, at);
+        g = liftStep(g, true, false, false, at + LIFT_SPELL_GAP_MS + 1);
+      }
+      assert(!g.lifted);
+      // A finger on the glass forgets the jolts and spends the ones after it:
+      // the double tap that goes home from Pip does not pause the timer.
+      g = LiftGate{};
+      g = liftStep(g, true, true, false, 1000);
+      g = liftStep(g, true, false, false, 1300);
+      g = liftNoteTouch(g, 1400);
+      g = liftStep(g, true, true, false, 1410);
+      g = liftStep(g, true, false, false, 1700);
+      g = liftNoteTouch(g, 1650);
+      g = liftStep(g, true, true, false, 1700 + LIFT_SPELL_GAP_MS + 1);
+      g = liftStep(g, true, false, false, 2200);
+      assert(!g.lifted && g.jolts == 0);
+      // A held lift with a thumb on the glass still lasts.
+      g = liftNoteTouch(LiftGate{}, 0);
+      g = liftStep(g, true, true, false, 10);
+      g = liftStep(g, true, true, false, 160);
+      g = liftStep(g, true, true, false, 10 + LIFT_SUSTAIN_MS);
+      assert(g.lifted);
+      // Turned or tipped off the face it was timing, once still, is a lift.
+      g = liftStep(LiftGate{}, true, false, true, 0);
+      assert(g.lifted);
+      g = liftStep(LiftGate{}, true, false, false, 0);
+      assert(!g.lifted);
+      // No sensor reads as lifted, as it always read as moving.
+      assert(liftStep(LiftGate{}, false, false, false, 0).lifted);
+    }
+
     // A cube on an older layout keeps its own proportion, within a day.
     assert(migratedScreenOffSeconds(900UL) == 3600UL);
     assert(migratedScreenOffSeconds(86400UL) == 86400UL);

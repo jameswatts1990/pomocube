@@ -895,7 +895,7 @@ void AppController::startExtension(uint32_t now, uint16_t minutes) {
   // Movement is detected on its leading edge, and the same re-arm resumeSession()
   // needs applies here: without it a cube nudged while the prompt was up would
   // carry a stale moving reading into the new timer.
-  wasMoving_ = false;
+  rearmLift();
   pausedHadSession_ = false;
   decisionRequired_ = false;
   changeState(DeviceState::ActivePomodoro);
@@ -1514,7 +1514,7 @@ void AppController::startRemoteSide(uint8_t side, uint32_t now) {
   pausedHadSession_ = false;
   decisionRequired_ = false;
   // The leading-edge re-arm resumeSession() documents.
-  wasMoving_ = false;
+  rearmLift();
   applySideRotation(side);
   startProvisional(side, now);
   if (!session_.valid) return;
@@ -1729,7 +1729,7 @@ void AppController::resumeSession() {
   // cube is still in the air. Clearing the previous sample re-arms that edge so
   // the next moving reading parks the session in MovingPaused instead of
   // letting held time count towards it.
-  wasMoving_ = false;
+  rearmLift();
   changeState(activeStateForSession());
 }
 
@@ -1778,9 +1778,29 @@ void AppController::startOfferedSide(uint32_t now) {
   // detected on its leading edge, and the cube is still being let go of here, so
   // without clearing this the new timer would carry the old moving reading and
   // count the last of the settling towards the activity.
-  wasMoving_ = false;
+  rearmLift();
   applySideRotation(side);
   startProvisional(side, now);
+}
+
+// Movement is detected on its leading edge, so a timer that starts or resumes
+// clears the previous sample to re-arm it. The jolts counted towards a lift go
+// with it: the handling that set the cube back must not add up, a moment later,
+// to a lift of the timer it has just resumed.
+void AppController::rearmLift() {
+  wasMoving_ = false;
+  liftGate_.jolts = 0;
+}
+
+// At rest off the face the running timer belongs to - turned, tipped past the
+// axis threshold, or face down - which a knock does not do and a hand does.
+bool AppController::offRestingFace() const {
+  if (!orientation_.sensorAvailable || orientation_.moving) return false;
+  if (!session_.valid || session_.side < 1 || session_.side > 5) {
+    return orientation_.dominantAxis == 0;
+  }
+  return orientation_.dominantAxis !=
+         config_->data().sideAxis[session_.side - 1];
 }
 
 void AppController::updateOrientation(uint32_t now) {
@@ -1788,9 +1808,10 @@ void AppController::updateOrientation(uint32_t now) {
   updateTravel(now);
   updateMotionWake(now);
   updateCompletionLook(now);
-  const bool effectivelyMoving = !orientation_.sensorAvailable ||
-                                 orientation_.moving ||
-                                 !orientation_.stable;
+  // A lift, not any one moving reading: liftStep() in CoreLogic.h says why.
+  liftGate_ = liftStep(liftGate_, orientation_.sensorAvailable,
+                       orientation_.moving, offRestingFace(), now);
+  const bool lifted = liftGate_.lifted;
   if (!focusSessionActive_) {
     // Standby is the face the cube wears for hours at a time, and no session
     // hand-over runs here to re-apply a rotation, so it follows the resting
@@ -1810,7 +1831,7 @@ void AppController::updateOrientation(uint32_t now) {
                          (state_ == DeviceState::LifeSupportReminder &&
                           lifeSupportReturnState_ == DeviceState::ClockStandby);
     if (standby) followGravityRotation();
-    wasMoving_ = effectivelyMoving;
+    wasMoving_ = lifted;
     return;
   }
 
@@ -1831,7 +1852,7 @@ void AppController::updateOrientation(uint32_t now) {
                       effective == DeviceState::ActiveOpenEndedTimer ||
                       effective == DeviceState::ActiveBreak;
 
-  if (effectivelyMoving && !wasMoving_ && timing) {
+  if (lifted && !wasMoving_ && timing) {
     movementStartedAt_ = now;
     const bool keepMenu = motionKeepsMenu(menuOnGlass());
     // Collapse whichever face was standing over the timer, so the pause lands on
@@ -2004,7 +2025,7 @@ void AppController::updateOrientation(uint32_t now) {
     }
   }
 
-  wasMoving_ = effectivelyMoving;
+  wasMoving_ = lifted;
 }
 
 // Setup's practice step. The page's poll is what keeps it: the glass leaves
@@ -2514,6 +2535,8 @@ uint8_t AppController::lifeSupportArmedCount() const {
 void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   if (touch.pressed || touch.gesture != TouchGesture::None) {
     lastInteractionAt_ = now;
+    // A finger on the glass jolts the cube; that is someone at it, not a lift.
+    liftGate_ = liftNoteTouch(liftGate_, now);
     if (focusSessionActive_) {
       focusSessionIdle_ = true;
       focusSessionIdleStartedAt_ = now;
@@ -2794,6 +2817,16 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // moment it was uncovered rather than from when it arrived underneath.
   if (cameoEndedAt_ != 0 &&
       static_cast<int32_t>(touch.pressedAt - cameoEndedAt_) <
+          static_cast<int32_t>(TAP_SETTLE_MS)) {
+    if (highlighted) redraw_ = true;
+    return;
+  }
+
+  // And for a view. A press from before the view arrived - the third tap of a
+  // hurried double tap home from Pip, or a finger that came down as the slide
+  // landed - was aimed at the view that went, and on the timer it would pause.
+  if (viewChangedAt_ != 0 &&
+      static_cast<int32_t>(touch.pressedAt - viewChangedAt_) <
           static_cast<int32_t>(TAP_SETTLE_MS)) {
     if (highlighted) redraw_ = true;
     return;
@@ -5707,6 +5740,7 @@ void AppController::renderFace(uint32_t now) {
 void AppController::openView(GlassView view, uint32_t now, bool keepFaceClock) {
   if (view == view_) return;
   view_ = view;
+  viewChangedAt_ = now | 1U;  // never zero, which means "none yet"
   // Arriving is what the screen remembers; a Marks view leaves the memory as
   // it was, so leaving from one remembers the view before it.
   config_->rememberViews(viewMemoryAfter(config_->viewMemory(),

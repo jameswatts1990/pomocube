@@ -230,7 +230,12 @@ class AppController {
   // unconfirmed, because nobody was there to say the minutes were work.
   bool finishUnconfirmed_ = false;
   DeviceState idleGuardReturnState_ = DeviceState::ActiveOpenEndedTimer;
+  // Lifted, as liftStep() judges it, on the last pass: the leading edge of a
+  // lift is what pauses a running timer.
   bool wasMoving_ = true;
+  LiftGate liftGate_;
+  // When the view last changed, so a press from before it is not a tap on it.
+  uint32_t viewChangedAt_ = 0;
   bool pausedHadSession_ = false;
   bool decisionRequired_ = false;
   // The side the five-minute decision is about, tracked while the prompt is up.
@@ -1007,6 +1012,9 @@ class AppController {
   // the frame drawn in front of the screen while it does.
   bool cameoAllowed() const;
   void updateFaceTilt(uint32_t now);
+  // The movement pause's leading edge, and what counts as the cube turned.
+  void rearmLift();
+  bool offRestingFace() const;
   void startCameo(Cameo cameo, uint32_t now);
   void endCameo(uint32_t now);
   void noteTransitionCameo(DeviceState from, bool litBefore);
