@@ -1,7 +1,7 @@
 # Pomocube focus lock
 
-A small browser extension for Chrome and Edge that watches your cube, blocks
-distracting sites while a work timer is running, and tells you on the desktop
+A small browser extension for Chrome and Edge that watches your cube, holds
+back distracting sites while a work timer is running, and tells you on the desktop
 when a Pomodoro or a break is over. When the timer ends, pauses, or the session
 closes, the sites come back on their own.
 
@@ -13,7 +13,8 @@ It is deliberately easy to switch off: it is friction, not a cage.
 |---|---|
 | **Works in** | Chrome and Edge (Manifest V3), loaded unpacked |
 | **Reads** | The cube's read-only focus link, `/focus.json?token=…` |
-| **Blocks** | Only the sites you list, and only while a work timer runs |
+| **Holds back** | Every site but the ones you allow (the default), or only the ones you block; only while a work timer runs |
+| **Groups** | Ready-made lists to tick - Social, News, Video, Google Workspace, Code and more - plus sites of your own |
 | **Breaks** | Sites open, unless you choose to keep blocking |
 | **Tells you** | Pomodoro complete, break over, *Still on?*, and a cube that stops answering during a session |
 | **If the cube goes quiet** | Sites open again by default; you can choose to hold the last block |
@@ -36,11 +37,14 @@ paste with a button that tests it.
 3. Select **Load unpacked** and choose the unzipped folder.
 4. The lock's settings open by themselves. Paste the link from the cube's
    **Focus link** page.
-5. Check the sites to block. The list starts with six common distractions -
-   `reddit.com`, `youtube.com`, `x.com`, `facebook.com`, `instagram.com` and
-   `tiktok.com` - so edit it before saving.
-6. Select **Save**, then **Allow** when the browser asks. That grant lets the
-   lock read the cube and redirect only the sites listed.
+5. Choose your sites. **Allow only these** is selected, with Google
+   Workspace, Microsoft 365, Chat and meetings, and Search and reference
+   ticked: while you focus, those open and every other site steps aside. Tick
+   the groups you work in, add any sites of your own, or switch to **Block
+   only these** to hold back just the groups and sites you choose instead.
+6. Select **Save**, then **Allow** when the browser asks. In allow mode that
+   grant covers every site, because any site may need to step aside; in block
+   mode it covers the cube and the sites you chose, nothing more.
 
 If the cube's `.local` name does not resolve in this browser, or two cubes
 share a network, paste the numeric-address version of the link from the same
@@ -54,13 +58,48 @@ that says what the lock is doing and a **Check now** button.
 | Setting | Default | What it does |
 |---|---|---|
 | **Focus link** | empty | The whole link copied from the cube's Focus link page, token and all. A link with no token is refused at Save. |
-| **Sites to block** | six starter sites | One per line. Bare domains; `reddit.com` also covers `www.reddit.com` and other subdomains. A pasted address such as `https://www.reddit.com/r/x` is reduced to `reddit.com`. |
-| **Keep blocking during breaks** | off | A break is time the cube hands back, so sites open during one unless this is on. |
+| **Allow only these** / **Block only these** | Allow | Allow: while you focus only the chosen sites open, and every other page goes to the pause page. Block: only the chosen sites go to the pause page. The cube's own pages always stay open. |
+| **Groups** | Allow: Google Workspace, Microsoft 365, Chat and meetings, Search and reference. Block: Social, Video and streaming | Ready-made lists, below. Each mode keeps its own ticks, so switching back and forth loses nothing. |
+| **Other sites to allow** / **to block** | empty | One per line, kept separately for each mode. Bare domains; `reddit.com` also covers `www.reddit.com` and other subdomains. A pasted address such as `https://www.reddit.com/r/x` is reduced to `reddit.com`. |
+| **Keep the lock on during breaks** | off | A break is time the cube hands back, so sites open during one unless this is on. |
 | **Check the cube every (seconds)** | 30 | From 15 to 600. The browser allows no less than about 30 seconds, whatever is set here. |
 | **If the cube can't be reached, leave sites open** | on | With it off, a cube that is asleep or off the network keeps the last block in place until it answers again. |
 | **Tell me when a Pomodoro or a break is over, or the cube stops answering** | on | One silent desktop notice for each change, never one for each check. |
 
 The last three are under **More options**.
+
+A lock set up before 0.6.0 stays in block mode with its list as it was: it
+only becomes an allow list if you choose **Allow only these**.
+
+### Groups
+
+Any group can be allowed or blocked. The ones usually chosen in the mode on
+show come first; the rest are under **More groups**. The full lists are in
+[`sites.js`](sites.js).
+
+| Group | Usually | For example |
+|---|---|---|
+| Social | blocked | facebook.com, instagram.com, x.com, tiktok.com, reddit.com, linkedin.com |
+| News | blocked | bbc.co.uk, cnn.com, theguardian.com, nytimes.com, reuters.com, news.google.com |
+| Video and streaming | blocked | youtube.com, netflix.com, twitch.tv, disneyplus.com, primevideo.com |
+| Shopping | blocked | amazon.com, amazon.co.uk, ebay.com, etsy.com, temu.com (never the AWS console) |
+| Games | blocked | steampowered.com, roblox.com, chess.com, epicgames.com |
+| Sport | blocked | espn.com, skysports.com, theathletic.com, premierleague.com |
+| Messaging | blocked | whatsapp.com, messenger.com, discord.com, telegram.org |
+| Google Workspace | allowed | Docs, Drive, Gmail, Calendar, Meet, and Google sign-in |
+| Microsoft 365 | allowed | office.com, sharepoint.com, Outlook, Teams, OneDrive, and Microsoft sign-in |
+| Chat and meetings | allowed | slack.com, zoom.us, Teams, Meet, webex.com |
+| Notes and projects | allowed | notion.so, trello.com, asana.com, atlassian.net, figma.com, overleaf.com |
+| Code | allowed | github.com, gitlab.com, stackoverflow.com, developer.mozilla.org, pypi.org |
+| Search and reference | allowed | Google search, bing.com, duckduckgo.com, wikipedia.org, dictionaries |
+| Research papers | allowed | scholar.google.com, ncbi.nlm.nih.gov, arxiv.org, nature.com, doi.org |
+| AI assistants | allowed | claude.ai, chatgpt.com, gemini.google.com, perplexity.ai |
+
+Allow mode redirects only the page you navigate to, never what an allowed page
+loads, so a document's fonts, scripts and embedded frames still arrive from
+wherever they are served. A sign-in that sends you to another site does need
+that site allowed: the office groups carry their own sign-in pages, and a
+work single sign-on page can be added under **Other sites to allow**.
 
 A cube that answers but *refuses the token* never causes a block, whichever
 way the fail-open setting is set: you would have no working link to lift it
@@ -96,7 +135,7 @@ Hover over the button for the same thing in a sentence.
 
 ### The pause page
 
-A blocked site is redirected to a calm page, *Back to it.*, that names the site
+A held-back site is redirected to a calm page, *Back to it.*, that names the site
 and, while the cube can be reached, what you are focusing on and how many
 minutes are left. Once the timer has ended it says so and offers to reload the
 page.
@@ -105,11 +144,11 @@ page.
 
 | Permission | Why it is needed |
 |---|---|
-| `declarativeNetRequest` | To redirect the blocked sites to the pause page without reading page content |
+| `declarativeNetRequest` | To redirect held-back sites to the pause page without reading page content |
 | `storage` | To keep your settings |
 | `alarms` | To check the cube on a schedule that survives the browser putting the extension to sleep, and to catch the end of a countdown on time |
 | `notifications` | For the Pomodoro complete, Break over, *Still on?* and Cube unreachable notices |
-| Host access (optional) | Asked for at Save, for exactly the cube's address and the sites you list, nothing more. Reading the cube needs access to its address; redirecting a site needs access to that site. |
+| Host access (optional) | Asked for at Save. Reading the cube needs access to its address, and redirecting a site needs access to that site. In block mode that is the cube and the sites you chose, nothing more; in allow mode any site may need redirecting, so it is every site. The lock still reads no page content. |
 
 ## Limits
 
@@ -160,9 +199,12 @@ A wrong token is answered with **401**.
 
 The extension polls this every interval and, while `focus` is true (or, with
 **Keep blocking during breaks**, while a timer is running and not paused),
-installs `declarativeNetRequest` rules that redirect your blocklist to the
-pause page. Only the page you navigate to is redirected, not the requests a
-page makes. When the verdict goes false, the rules come off.
+installs `declarativeNetRequest` rules that send pages to the pause page. In
+block mode that is one rule for the chosen domains; in allow mode, one rule for
+every web address except the chosen domains, and a higher-priority rule that
+lets the cube's own address through. Only the page you navigate to is
+redirected, not the requests a page makes. When the verdict goes false, the
+rules come off.
 
 A notice is raised on a *change* of phase, not on every poll: the last phase is
 kept in session storage, which outlives the service worker sleeping, and polls

@@ -776,6 +776,23 @@ unplugging raises no notice.
 
 *If not.* Note what the extension showed and how long it took.
 
+### 3.6b The focus lock's allow and block modes (focus lock 0.6.0)
+
+*Do.* In Chrome, load the extension unpacked, paste the focus link and keep
+**Allow only these** with its starter groups. Save, select **Allow**, and start
+a work timer on the cube. Open `docs.google.com`, `bbc.co.uk/news` and the
+cube's own dashboard by its numeric address. Then switch to **Block only
+these**, tick **News**, save, and open the same three plus `wikipedia.org`.
+Finally, in Edge, repeat the allow-mode half.
+
+*Expect.* Allow mode: Docs opens; BBC News lands on *Back to it.* naming
+`www.bbc.co.uk`; the dashboard opens. Block mode: only BBC News is held back.
+Ending the timer opens everything within about 30 seconds.
+
+*If not.* Note which page went where, and any *Focus lock rules refused* line
+in the extension's service worker console (`chrome://extensions`, **Inspect
+views**).
+
 ### 3.7 No session, no timer; cancelling the count; the break side
 
 *Do.* From standby, with no session open, turn the cube to each wall in turn

@@ -3,8 +3,10 @@
 // The cube is the single source of truth for "am I focusing"; this worker is one
 // consumer of that truth. It polls the cube's /focus.json every interval, and
 // while the cube reports a running work timer it installs declarativeNetRequest
-// rules that redirect the owner's blocklist to a calm pause page. When the timer
-// ends, pauses, or the session closes, the rules come off and the sites return.
+// rules that redirect distracting sites to a calm pause page: by default every
+// site but the ones the owner allows, or, in block mode, only the ones they
+// block. When the timer ends, pauses, or the session closes, the rules come off
+// and the sites return.
 //
 // Why poll rather than subscribe: the cube's HTTP server is synchronous and
 // cannot hold a live push open to every watcher, so /focus.json is a plain GET
@@ -14,14 +16,9 @@
 // about 30 s, so blocking can lag the glass by up to that much — the one real
 // cost of the browser route, and acceptable for keeping someone off Reddit.
 
-const DEFAULTS = {
-  link: '', // full link copied from the cube dashboard's Focus link card
-  blocklist: [], // bare domains, e.g. "reddit.com"
-  blockDuringBreaks: false, // by default a break is time the cube hands back
-  intervalSec: 30, // floored to 30 s by chrome.alarms regardless
-  failOpen: true, // an unreachable cube must not wall the whole browser
-  notify: true, // say so on the desktop when a Pomodoro or a break is over
-};
+// SITE_GROUPS, SETTINGS_DEFAULTS, effectiveMode and resolveSites, shared with
+// the options page so both read the settings the same way.
+importScripts('sites.js');
 
 const ALARM = 'pomo-focus-poll';
 // A one-shot alarm at the moment a countdown is due to end, so the notice lands
@@ -37,8 +34,8 @@ const FETCH_TIMEOUT_MS = 4000;
 let status = { state: 'idle', blocking: false, at: 0, activity: '', endsInSec: 0 };
 
 async function getSettings() {
-  const stored = await chrome.storage.local.get(DEFAULTS);
-  return { ...DEFAULTS, ...stored };
+  const stored = await chrome.storage.local.get(SETTINGS_DEFAULTS);
+  return { ...SETTINGS_DEFAULTS, ...stored };
 }
 
 // One place that turns the saved link into the thing fetch() needs, so a
@@ -118,25 +115,73 @@ async function pollCube() {
 }
 
 // Rules are replaced atomically: every rule we currently own is cleared and, when
-// blocking, rebuilt from the blocklist. Cheaper to reason about than diffing, and
-// there are only ever a handful of rules. resourceTypes is main_frame alone — we
-// redirect the page the owner navigates to, and let sub-resources simply fail
-// rather than redirecting a hundred beacons to the pause page.
+// blocking, rebuilt from the settings. Cheaper to reason about than diffing.
+// resourceTypes is main_frame alone - we redirect the page the owner navigates
+// to, and let a page's own requests through. That matters most in allow mode:
+// an allowed document still loads its fonts, scripts and sign-in frames from
+// hosts nobody would think to list.
 async function applyBlocking(shouldBlock, settings) {
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
   const removeRuleIds = existing.map((r) => r.id);
-  const addRules = shouldBlock
-    ? settings.blocklist.map((domain, i) => ({
-        id: i + 1,
-        priority: 1,
-        action: {
-          type: 'redirect',
-          redirect: { extensionPath: '/blocked.html?site=' + encodeURIComponent(domain) },
-        },
-        condition: { requestDomains: [domain], resourceTypes: ['main_frame'] },
-      }))
-    : [];
-  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+  const addRules = shouldBlock ? buildRules(settings) : [];
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+  } catch (err) {
+    // A rule the browser refuses must not read as an unreachable cube, and
+    // must not leave yesterday's rules standing: clear them and say why.
+    console.error('Focus lock rules refused:', err);
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds });
+  }
+}
+
+const PAUSE_PAGE = '/blocked.html';
+
+function buildRules(settings) {
+  const { mode, domains, except } = resolveSites(settings);
+  if (mode === 'block') {
+    if (!domains.length) return [];
+    const condition = { requestDomains: domains, resourceTypes: ['main_frame'] };
+    if (except.length) condition.excludedRequestDomains = except;
+    return [{
+      id: 1,
+      priority: 1,
+      // One rule for the whole list, so the pause page names the host rather
+      // than the list entry: the regex captures it from the address.
+      action: { type: 'redirect', redirect: { regexSubstitution: pauseUrl() } },
+      condition: { ...condition, regexFilter: SITE_PATTERN },
+    }];
+  }
+  // Allow mode: every web page goes to the pause page except the listed
+  // domains and the cube itself. The cube is let through by its origin rather
+  // than as a domain, because a numeric link has no domain to list, and an
+  // owner walled off from their own dashboard could not end the timer there.
+  const rules = [{
+    id: 1,
+    priority: 1,
+    action: { type: 'redirect', redirect: { regexSubstitution: pauseUrl() } },
+    condition: {
+      regexFilter: SITE_PATTERN,
+      resourceTypes: ['main_frame'],
+      ...(domains.length ? { excludedRequestDomains: domains } : {}),
+    },
+  }];
+  const cube = parseLink(settings.link);
+  if (cube) {
+    rules.push({
+      id: 2,
+      priority: 2,
+      action: { type: 'allow' },
+      condition: { urlFilter: '|' + cube.origin + '/', resourceTypes: ['main_frame'] },
+    });
+  }
+  return rules;
+}
+
+// The whole address is matched, so the substitution replaces all of it; the
+// first group is the host, handed to the pause page to name.
+const SITE_PATTERN = '^https?://([^/:?#]+)[^#]*';
+function pauseUrl() {
+  return chrome.runtime.getURL(PAUSE_PAGE) + '?site=\\1';
 }
 
 // The glass is the only thing on the cube that can say a Pomodoro has finished,
@@ -199,7 +244,7 @@ async function announceUnreachable(settings) {
   await chrome.storage.session.set({ lastReach: 'unreachable' });
   if (!settings.notify || lastReach !== 'ok' || !lastActive) return;
   const message = settings.failOpen
-    ? 'Focus lock off: your blocked sites are open until the cube answers again. ' +
+    ? 'Focus lock off: every site is open until the cube answers again. ' +
       'Check it is on and on the same network.'
     : 'Keeping the last block in place until the cube answers again. ' +
       'Check it is on and on the same network.';

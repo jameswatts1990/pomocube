@@ -961,8 +961,9 @@ as for anyone who finds starting hard every day.
   whole climb. Excluding a timer from History takes its time out of your marks
   too, so a mark it alone carried goes back on the shelf as the next one.
 - **Quieter notifications.** The **focus link** (**Set up focus** at the foot
-  of **Today**) lets a computer block distracting sites for as long as a work
-  timer runs, and an iPhone turn on a Focus, which silences notifications, until
+  of **Today**) lets a computer hold back distracting sites for as long as a
+  work timer runs - by default every site but the groups and sites you allow,
+  or only the ones you block - and an iPhone turn on a Focus, which silences notifications, until
   the Pomodoro ends. The browser lock follows the cube by itself; iOS needs the
   shortcut run as you start, which an NFC tag beside the cube turns into one
   tap.

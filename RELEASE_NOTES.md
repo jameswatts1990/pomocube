@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Focus lock 0.6.0: allow lists and site groups.** The lock now allows
+  only the sites you choose while you focus, with a switch to block a list
+  instead. Ready-made groups - Social, News, Video and streaming, Shopping,
+  Games, Sport, Messaging, Google Workspace, Microsoft 365, Chat and meetings,
+  Notes and projects, Code, Search and reference, Research papers and AI
+  assistants - can be ticked in either mode, alongside sites of your own. A
+  lock already set up keeps blocking its list until you switch. Allow mode asks
+  the browser for access to every site, because any site may need to step aside.
 - **A new licence: free for personal use, not for sale.** The software is
   now under the PolyForm Noncommercial License 1.0.0, and the documentation
   and enclosure design under CC BY-NC 4.0, in place of MIT. Building, changing
