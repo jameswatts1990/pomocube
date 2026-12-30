@@ -38,7 +38,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "ESP32_S3_Pomodoro" / "Connectivity.cpp"
+# Connectivity is split across one file per page or route family; the checks
+# below read them as one, so a function is found whichever file it lives in.
+SOURCES = sorted((ROOT / "ESP32_S3_Pomodoro").glob("Connectivity*.cpp"))
 HISTORY = ROOT / "ESP32_S3_Pomodoro" / "HistoryStore.cpp"
 
 # Calls that return a String, so a + beside one is a String operator+.
@@ -128,14 +130,15 @@ def function_body(lines, signature):
 
 
 def main():
-    lines = SOURCE.read_text(encoding="utf-8").split("\n")
+    lines = "\n".join(path.read_text(encoding="utf-8")
+                      for path in SOURCES).split("\n")
     failures = []
 
     # ---------------------------------------------------------------- the sheet
     start = next((i for i, l in enumerate(lines)
                   if l.startswith("static const char STYLESHEET[] =")), None)
     if start is None:
-        print("FAIL: no STYLESHEET literal in Connectivity.cpp")
+        print("FAIL: no STYLESHEET literal in ConnectivityShell.cpp")
         return 1
     end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() == ";")
     sheet = literal_text(lines[start + 1:end])

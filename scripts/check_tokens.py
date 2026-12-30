@@ -10,7 +10,7 @@ value one step off is invisible in review and only shows when two cards are
 next to each other in a browser.
 
 What it reads: the device stylesheet (the STYLESHEET literal in
-Connectivity.cpp, as the browser receives it) and the installer's <style> block
+ConnectivityShell.cpp, as the browser receives it) and the installer's <style> block
 in web/flash/index.html.
 
 What it holds to the scale:
@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEVICE = ROOT / "ESP32_S3_Pomodoro" / "Connectivity.cpp"
+DEVICE = ROOT / "ESP32_S3_Pomodoro" / "ConnectivityShell.cpp"
 INSTALLER = ROOT / "web" / "flash" / "index.html"
 
 BACKSLASH = chr(92)

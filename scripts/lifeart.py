@@ -55,7 +55,8 @@ import markart as M  # noqa: E402  (its renderer, so the two families light alik
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADER = ROOT / "ESP32_S3_Pomodoro" / "LifeArt.h"
-CORE = ROOT / "ESP32_S3_Pomodoro" / "CoreLogic.h"
+# CoreLogic.h is split across the Core*.h topic headers it includes.
+CORE = sorted((ROOT / "ESP32_S3_Pomodoro").glob("Core*.h"))
 SHEET = ROOT / "docs" / "images" / "life-art-sheet.png"
 
 PX = 64          # LIFE_ART_PX: the old 56 px box, plus the reach of the legs
@@ -70,7 +71,7 @@ U = 100 / PX     # 100-unit box per glass pixel
 
 
 def core_constant(name: str) -> int:
-    m = re.search(rf"constexpr uint8_t {name} = (\d+);", CORE.read_text(encoding="utf-8"))
+    m = re.search(rf"constexpr uint8_t {name} = (\d+);", "".join(p.read_text(encoding="utf-8") for p in CORE))
     if not m:
         raise SystemExit(f"{name} not found in CoreLogic.h")
     return int(m.group(1))
@@ -461,7 +462,7 @@ def write_header(icons):
         "// starting with @, both filled in by Connectivity::appendLifeArt().",
         "//",
         "// inline rather than static: AppController.cpp draws the runs and",
-        "// Connectivity.cpp serves the templates, and a static table would put a",
+        "// the Connectivity pages serve the templates, and a static table would put a",
         "// copy of both into each.",
         "#pragma once",
         "",

@@ -629,7 +629,7 @@ class Connectivity {
   void handleRestart();
   void handleFactoryResetCheck();
   void handleFactoryReset();
-  // The Sides page's daily-target pieces; see Connectivity.cpp.
+  // The Sides page's daily-target pieces; see ConnectivitySides.cpp.
   String dayTargetPanel() const;
   String sideTargetBlock(uint8_t side, uint32_t dayTotal) const;
   void handleRevokeSession();
