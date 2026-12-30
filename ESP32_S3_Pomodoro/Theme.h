@@ -245,13 +245,6 @@ constexpr int16_t T_SAFE_R_RING = 100;   // 6 px inside the ring
 // 2 px inside the glass.
 constexpr int16_t T_DAY_RIM_OUTER = 118;
 constexpr int16_t T_DAY_RIM_INNER = 114;
-// The dimmed timer face's ring (DESIGN.md 10a): the outer 3 px of the running
-// face's own band, so the dim face keeps the rim where the bright one draws it
-// and gives up its weight rather than its place. A ring that moved inwards
-// would read as a second mark, not the same one resting.
-constexpr int16_t T_DIM_RING_INNER = 113;
-static_assert(T_DIM_RING_INNER > T_RING_INNER && T_DIM_RING_INNER < T_RING_OUTER,
-              "the dim ring is a thinner cut of the running ring's band");
 static_assert(T_DAY_RIM_INNER > T_SAFE_R_PLAIN + 1 && T_DAY_RIM_OUTER < 120,
               "the day ring sits between the text budget and the glass edge");
 

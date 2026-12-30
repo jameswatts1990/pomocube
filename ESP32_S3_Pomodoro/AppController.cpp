@@ -2528,39 +2528,36 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     // A dark glass the same way, and for a stronger reason: the finger landed
     // on a screen the owner could not see, so nothing it touched was meant.
     if (wakeScreen(now)) return;
-    // And a dimmed timer (DESIGN.md 10a), for the reason the Watch's resting
-    // face gives: it draws no control and no hint, so a touch on it is someone
-    // asking to see the timer, not to pause it. It used to pause it - the tap
-    // landed on the bright face's "Tap to pause", which was unreadable at the
-    // timer level. Everything that finger goes on to do is spent as well, its
-    // drag and its hold included, keyed on its press time so a later finger
-    // is never caught.
-    if (dimWakeFinger_ &&
-        static_cast<int32_t>(touch.pressedAt - dimWakePressAt_) <= 0) {
-      if (touch.gesture != TouchGesture::None) dimWakeFinger_ = false;
+    // And a dimmed timer (DESIGN.md 10a): a touch on it is someone asking to
+    // see the timer, not to pause it. It used to pause it - the tap landed on
+    // "Tap to pause", which is hard to read at the timer level. Everything
+    // that finger goes on to do is spent as well, its drag and its hold
+    // included, keyed on its press time so a later finger is never caught.
+    if (spentFinger_ &&
+        static_cast<int32_t>(touch.pressedAt - spentFingerPressAt_) <= 0) {
+      if (touch.gesture != TouchGesture::None) spentFinger_ = false;
       return;
     }
     if (timerDimmed_ && touch.pressed) {
-      dimWakeFinger_ = true;
-      dimWakePressAt_ = touch.pressedAt;
-      redraw_ = true;
+      spentFinger_ = true;
+      spentFingerPressAt_ = touch.pressedAt;
       return;
     }
     // A touch during a cameo only skips it. The whole finger is spent on the
-    // skip, on dimWakeFinger_'s terms, so it never pauses a timer, answers a
+    // skip, on spentFinger_'s terms, so it never pauses a timer, answers a
     // pill or starts anything on the screen that appears under it.
     if (cameo_ != Cameo::None) {
       endCameo(now);
       if (touch.gesture == TouchGesture::None) {
-        dimWakeFinger_ = true;
-        dimWakePressAt_ = touch.pressedAt;
+        spentFinger_ = true;
+        spentFingerPressAt_ = touch.pressedAt;
       }
       return;
     }
   }
-  if (dimWakeFinger_ && touch.cancelled &&
-      static_cast<int32_t>(touch.pressedAt - dimWakePressAt_) <= 0) {
-    dimWakeFinger_ = false;
+  if (spentFinger_ && touch.cancelled &&
+      static_cast<int32_t>(touch.pressedAt - spentFingerPressAt_) <= 0) {
+    spentFinger_ = false;
     return;
   }
 
@@ -3643,16 +3640,13 @@ void AppController::updatePower(uint32_t now) {
   if (state_ == DeviceState::DimStandby && phase == ScreenPhase::Full) {
     phase = ScreenPhase::Dim;
   }
-  // The dim face is a phase of the running timer, not a state: the timer is
-  // unchanged underneath it, and every departure - a pause, a finish, the menu
-  // - takes it away by leaving the Timing context.
-  const bool dimFace = dimTimerFaceWanted(
+  // A dimmed timer is a phase of the running timer, not a state, and only its
+  // backlight changes: the full face stays up (DESIGN.md 10a), so the timer
+  // can be read at any moment. Every departure - a pause, a finish, the menu -
+  // ends it by leaving the Timing context.
+  timerDimmed_ = timerTouchWakesFirst(
       context, phase, state_ == DeviceState::ProvisionalActivity,
       view_ == GlassView::Main);
-  if (dimFace != timerDimmed_) {
-    timerDimmed_ = dimFace;
-    redraw_ = true;
-  }
   uint8_t level = phaseBrightness(
       context, phase, c.activeBrightness,
       timerDimTarget(c.timerLevel, c.activeBrightness, c.timerBrightness),
@@ -3748,8 +3742,8 @@ void AppController::updatePower(uint32_t now) {
 // The rim hint (DESIGN.md 21c; the schedule is peekHintDue() in CoreLogic.h).
 // Played through the slide, so it needs the back buffer a slide needs; a unit
 // without one keeps the text hints alone. Only over a running timer's own
-// bright face - a paused face is in someone's hand or waiting on them, and the
-// dim face offers nothing to pull until it is woken.
+// bright face - a paused face is in someone's hand or waiting on them, and a
+// dimmed one answers its first touch with a wake rather than a pull.
 void AppController::updatePeekHint(uint32_t now) {
   const bool running = state_ == DeviceState::ActivePomodoro ||
                        state_ == DeviceState::ActiveOpenEndedTimer ||
@@ -4389,15 +4383,11 @@ void AppController::centredClock(const ClockText& clock, int16_t y, Text role,
 // still starts at twelve and still runs clockwise; half-degree steps keep its
 // outer edge solid at this radius.
 void AppController::drawRing(float fraction, uint16_t colour) {
-  drawRingBand(fraction, colour, T_RING_INNER, T_RING_OUTER,
-               ground_ == T_INK ? T_TRACK_INK : T_TRACK);
-}
-
-void AppController::drawRingBand(float fraction, uint16_t colour,
-                                 int16_t inner, int16_t outer,
-                                 uint16_t track) {
   if (skipRim_) return;
   Arduino_GFX* d = hardware_->display();
+  const int16_t inner = T_RING_INNER;
+  const int16_t outer = T_RING_OUTER;
+  const uint16_t track = ground_ == T_INK ? T_TRACK_INK : T_TRACK;
   fraction = constrain(fraction, 0.0f, 1.0f);
   d->fillArc(T_CENTRE, T_CENTRE, outer, inner, 0, 360, track);
   if (fraction <= 0.0f) return;
@@ -5285,11 +5275,6 @@ void AppController::renderTimer(uint32_t now) {
     renderProvisional(now, colour);
     return;
   }
-  if (timerDimmed_ && state_ != DeviceState::ManualPaused &&
-      state_ != DeviceState::MovingPaused) {
-    renderDimTimer();
-    return;
-  }
 
   // An open-ended timer has no target, so it orbits a pip instead of filling a
   // ring. Filling one swept a full circle every hour, which at 59 minutes was
@@ -5471,47 +5456,6 @@ void AppController::renderTimer(uint32_t now) {
   }
   centredSecondary("hold for menu", 172, Text::Meta, T_MUTED_ON_INK,
                    T_SAFE_R_RING);
-}
-
-// The running timer, dimmed (DESIGN.md 10a). The Watch learned that a resting
-// screen should be a quieter drawing rather than the same drawing in less
-// light, and the timer level is exactly that rest: 24 minutes of a Pomodoro
-// nobody is looking at. So the rows that ask for a finger - Tap to pause, hold
-// for menu, the view dots - go, because a touch here only wakes the face; the
-// seconds go, because nobody reads them across a desk and they cost a frame
-// each; and the ring keeps its place at a third of its weight. The name and
-// the figure stay in the rows the bright face draws them in, so the wake
-// changes what is around them rather than moving them.
-//
-// An open-ended timer draws no ring at all here. Its pip orbits once a minute,
-// and a face repainted once a minute would show it standing still in the same
-// place for ever - a mark that says "stopped" over a timer that is running.
-void AppController::renderDimTimer() {
-  const uint16_t colour = session_.valid ? session_.colour : T_MINT;
-  const bool countdown = session_.valid && session_.targetMs > 0;
-  if (countdown) {
-    drawRingBand(progress(), colour, T_DIM_RING_INNER, T_RING_OUTER,
-                 T_TRACK_INK);
-  }
-  if (largerText()) {
-    centred(fitted(session_.name, 130, Text::Body), 54, Text::Body, colour,
-            T_SAFE_R_RING);
-  } else {
-    centredEyebrow(session_.name, 58, colour, T_SAFE_R_RING);
-  }
-  const String dimMinutes(dimFaceMinutes(displaySeconds(), countdown));
-  centred(dimMinutes, 88, Text::Hero, T_TEXT_ON_INK, T_SAFE_R_RING);
-  if (countdown) {
-    centred("min left", 134, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
-  } else {
-    centred("min so far", 134, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
-  }
-  // The one warning the running face carries stays on this one, which is the
-  // face left up for half an hour at a time - in the row under the unit, as
-  // the bright face puts it under the digits.
-  if (batteryLowNow() && session_.established) {
-    centredEyebrow("Battery low", 156, T_CORAL, T_SAFE_R_RING);
-  }
 }
 
 // The short look becomes the long one when someone comes to the cube. A pickup
@@ -6458,9 +6402,9 @@ void AppController::updateSlide(uint32_t now) {
   }
 
   const DragSample drag = hardware_->drag();
-  // Not the finger that woke a dimmed timer, which is spent on the wake; its
+  // Not a spent finger - one that woke a dimmed timer or skipped a cameo; its
   // swipe arrives at the lift and handleTouch() drops it there.
-  if (slide_.phase == SlidePhase::Idle && drag.active && !dimWakeFinger_) {
+  if (slide_.phase == SlidePhase::Idle && drag.active && !spentFinger_) {
     beginSlide(drag.edge, drag.x >= drag.originX, now);
   }
 
@@ -7682,8 +7626,7 @@ void AppController::render(uint32_t now) {
   }
   // The dots, on every screen that has views and on all four of them - drawn
   // here once rather than by four renderers that would each have to remember.
-  // Not on the dim face, which offers nothing to swipe to until it is woken.
-  if (viewsAvailable() && !timerDimmed_ && cameo_ == Cameo::None) {
+  if (viewsAvailable() && cameo_ == Cameo::None) {
     drawViewDots(ground_);
   }
   // A frame that changes register - paper to ink or back - goes out under the
@@ -8062,14 +8005,7 @@ void AppController::loop(uint32_t now) {
     redraw_ = true;
   }
 
-  // The dim face shows whole minutes, so it is repainted when the minute it
-  // draws changes rather than every second (DESIGN.md 10a). The live snapshot
-  // above still goes out each second: the browser is not dimmed.
-  const uint32_t renderSecond =
-      timerDimmed_
-          ? dimFaceMinutes(shownSecond, session_.valid && session_.targetMs > 0)
-          : shownSecond;
-  if (redraw_ || renderSecond != lastRenderedSecond_ ||
+  if (redraw_ || shownSecond != lastRenderedSecond_ ||
       (faceKey != lastFaceKey_ &&
        elapsedMs(now, lastRenderAt_, power_.faceFrameMs)) ||
       (dealing && menuDealAt_ != 0) ||
@@ -8077,7 +8013,7 @@ void AppController::loop(uint32_t now) {
     render(now);
     redraw_ = false;
     lastRenderAt_ = now;
-    lastRenderedSecond_ = renderSecond;
+    lastRenderedSecond_ = shownSecond;
     lastFaceKey_ = faceKey;
   }
 }

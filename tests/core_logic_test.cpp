@@ -3403,28 +3403,15 @@ int main() {
     assert(screenPhase(C::Raised, off - 1, timerDim, idleDim, off) == P::Full);
     assert(screenPhase(C::Raised, off, timerDim, idleDim, off) == P::Off);
 
-    // The dim face (DESIGN.md 10a): a dimmed, settled timer on its own view,
-    // and nothing else - not a paused one, not the face or the marks, not a
-    // timer still counting itself in.
-    assert(dimTimerFaceWanted(C::Timing, P::Dim, false, true));
-    assert(!dimTimerFaceWanted(C::Timing, P::Full, false, true));
-    assert(!dimTimerFaceWanted(C::Timing, P::Dim, true, true));
-    assert(!dimTimerFaceWanted(C::Timing, P::Dim, false, false));
-    assert(!dimTimerFaceWanted(C::Paused, P::Dim, false, true));
-    assert(!dimTimerFaceWanted(C::Awaiting, P::Dim, false, true));
-    // A countdown rounds up, so the whole first minute of a 25-minute timer
-    // reads 25 and its last 59 seconds read 1, never 0 with time left.
-    assert(dimFaceMinutes(1500, true) == 25);
-    assert(dimFaceMinutes(1499, true) == 25);
-    assert(dimFaceMinutes(1441, true) == 25);
-    assert(dimFaceMinutes(1440, true) == 24);
-    assert(dimFaceMinutes(59, true) == 1);
-    assert(dimFaceMinutes(1, true) == 1);
-    assert(dimFaceMinutes(0, true) == 0);
-    // Time put in rounds down: a minute is shown once it has been worked.
-    assert(dimFaceMinutes(59, false) == 0);
-    assert(dimFaceMinutes(60, false) == 1);
-    assert(dimFaceMinutes(3599, false) == 59);
+    // A dimmed timer's first touch only wakes it (DESIGN.md 10a): a dimmed,
+    // settled timer on its own view, and nothing else - not a paused one, not
+    // the face or the marks, not a timer still counting itself in.
+    assert(timerTouchWakesFirst(C::Timing, P::Dim, false, true));
+    assert(!timerTouchWakesFirst(C::Timing, P::Full, false, true));
+    assert(!timerTouchWakesFirst(C::Timing, P::Dim, true, true));
+    assert(!timerTouchWakesFirst(C::Timing, P::Dim, false, false));
+    assert(!timerTouchWakesFirst(C::Paused, P::Dim, false, true));
+    assert(!timerTouchWakesFirst(C::Awaiting, P::Dim, false, true));
     // Each finish its own light (DESIGN.md 11a): work rings three pulses, a
     // break one long swell, the same three seconds, so the reminder ring and
     // everything after the bell are phased as before.
@@ -3498,9 +3485,6 @@ int main() {
     // A bounce small enough to stay a hint and never reach the commit point.
     static_assert(PEEK_HINT_PX > 0 && PEEK_HINT_PX < SLIDE_SPAN / 4,
                   "the hint peeks; it never threatens to commit");
-    // Three digits is the row's measured width.
-    assert(dimFaceMinutes(1000UL * 60UL, false) == DIM_FACE_MINUTES_MAX);
-    assert(dimFaceMinutes(UINT32_MAX, true) == DIM_FACE_MINUTES_MAX);
 
     // A screen that raised itself to be seen outranks every timeout, and so
     // does one someone is working through.

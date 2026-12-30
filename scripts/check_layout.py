@@ -161,9 +161,6 @@ SAMPLES = {
                     "Kept from 30 May", "Kept from May 30", "See Device page"],
     "status": "100%  Setup AP",
     "elapsed": "00:00",
-    # The dim face's whole minutes (dimFaceMinutes() in CoreLogic.h), capped
-    # at DIM_FACE_MINUTES_MAX.
-    "dimMinutes": "999",
     # The face view shows time PUT IN rather than time left, so unlike the
     # countdown it only grows: an open-ended timer left running all day reaches
     # a third pair of digits and stays there. renderFace() steps the face down

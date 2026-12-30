@@ -8552,44 +8552,6 @@ String Connectivity::helpScreens() const {
                     "The ring fills towards the target. Tap to pause.",
                     running);
 
-  // The same timer dimmed (DESIGN.md 10a): renderDimTimer()'s band from
-  // T_DIM_RING_INNER to T_RING_OUTER, the name kept at 58, the whole minutes
-  // at 88 - 18:42 left reads 19, as dimFaceMinutes() rounds a countdown up -
-  // and the unit at 134. No hints and no view dots: a touch only wakes it.
-  {
-    const float dimR = (T_DIM_RING_INNER + T_RING_OUTER) / 2.0f;
-    const float dimC = 2.0f * 3.14159265f * dimR;
-    const float dimLit = dimC * 0.62f;
-    String dim = disc;
-    dim += ink;
-    dim += "'/><circle cx='120' cy='120' r='";
-    dim += String(dimR, 1);
-    dim += "' fill='none' stroke='";
-    dim += trackInk;
-    dim += "' stroke-width='";
-    dim += String(T_RING_OUTER - T_DIM_RING_INNER);
-    dim += "'/><circle cx='120' cy='120' r='";
-    dim += String(dimR, 1);
-    dim += "' fill='none' stroke='";
-    dim += accent;
-    dim += "' stroke-width='";
-    dim += String(T_RING_OUTER - T_DIM_RING_INNER);
-    dim += "' stroke-dasharray='";
-    dim += String(dimLit, 0);
-    dim += " ";
-    dim += String(dimC - dimLit, 0);
-    dim += "' transform='rotate(-90 120 120)'/>";
-    dim += sEyebrow(name, 58, accent);
-    dim += sText(String(dimFaceMinutes(18UL * 60UL + 42UL, true)), 88, S_HERO,
-                 34, onInk, "800", "-1.5");
-    dim += sMeta("min left", 134, mutedInk);
-    out += helpScreen(
-        "Dimmed",
-        "When the timer dims, it rests: whole minutes, a thin ring, "
-        "no hints. A touch only wakes it, so it never pauses by accident.",
-        dim);
-  }
-
   // Larger text: the same face as renderTimer() draws it with the setting on -
   // the name in the body face at 54, fitted to 130 px, "Tap to pause" in the
   // 12 pt face at 156, and "hold for menu" given up. Drawn whatever the
@@ -9983,11 +9945,12 @@ void Connectivity::handleHelp() {
       "Tap", "Pause the timer",
       "The figure and ring freeze where they stopped. Tap anywhere off the "
       "buttons to resume. Once the timer has dimmed, the first tap only "
-      "brings the full face back.",
+      "brightens it, so it never pauses by accident.",
       "Any running timer",
       gGlass() + gRing(accent) + gRipple() + gHand(G_CX, G_CY));
-  // The dim face's wake (DESIGN.md 10a) is said here rather than given a card:
-  // it is the same tap, answered with the bright face instead of the pause.
+  // A dimmed timer's wake (DESIGN.md 10a) is said here rather than given a
+  // card: it is the same tap on the same face, answered with the backlight
+  // instead of the pause.
 
   body += helpGesture(
       "Hold", "Open the menu",
