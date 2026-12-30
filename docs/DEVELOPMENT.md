@@ -986,6 +986,16 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
 - **The setup wizard** (`web-setup.png`) is only served before setup is
   finished, so it needs `--setup` and a cube freshly installed with **Erase
   device** ticked. On a set-up cube it is skipped with a note.
+- **The glass** (`docs/images/glass/*.png`, and `session-strip.png` at the top
+  of the README) is drawn on the host by `scripts/render_glass_screens.py`,
+  through the same harness as `tests/glass_render_test.py`, so it needs only a
+  C++ compiler and Pillow. Each frame is cut to the panel's circle and given a
+  bezel. Rerun it after any change to a screen's layout or copy; a test case
+  that is renamed makes it fail rather than leave an old picture behind.
+
+```bash
+python scripts/render_glass_screens.py
+```
 - `--only dashboard,history` limits a run to some of the images. The script
   uses the Chromium it finds (or `CHROMIUM`), honours `HTTPS_PROXY` for the
   installer's CDN script, and always reaches the cube directly.
