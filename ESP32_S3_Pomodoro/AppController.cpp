@@ -6711,8 +6711,15 @@ void AppController::renderMenu() {
   }
   // The result of an action wins while it stands; otherwise the item shows its
   // own current value, without needing to be pressed for it.
-  const String detail =
-      menuMessage_.length() ? menuMessage_ : menuDetail(menuItem_);
+  //
+  // Except Device PIN's refusal, which takes the hint row instead, so the PIN
+  // stays on the glass beside the reason there is no code. Under larger text
+  // the hint row is given up, so there it takes the value row as any other.
+  const bool pinMessageAsHint =
+      menuItem_ == MENU_DEVICE_PIN && menuMessage_.length() && !largerText();
+  const String detail = menuMessage_.length() && !pinMessageAsHint
+                            ? menuMessage_
+                            : menuDetail(menuItem_);
   // The WiFi status entry's two states that draw more than its value.
   const bool wifiEntryShown = menuItem_ == MENU_WIFI_STATUS &&
                               !menuMessage_.length() &&
@@ -6840,13 +6847,12 @@ void AppController::renderMenu() {
   // glass said the middle was a button; a readout carries no line here, which
   // is how the two kinds of entry are told apart. Named locals, so
   // check_layout.py measures the widest of them.
-  if (!menuMessage_.length()) {
+  if (!menuMessage_.length() || pinMessageAsHint) {
     const bool armed = menuArmedItem_ == menuItem_;
-    // Device PIN offers its code only with an address to put in it, and Today
-    // pages only once there is a day to page through and a side to page to.
-    const bool pinCode = menuItem_ == MENU_DEVICE_PIN &&
-                         !config_->data().offlineMode &&
-                         connectivity_->wifiConnected();
+    // Device PIN always offers its code, beside the PIN itself: offline, the
+    // press says why there is none, as Sleep's refusals do. Today pages only
+    // once there is a day to page through and a side to page to.
+    const bool pinCode = menuItem_ == MENU_DEVICE_PIN;
     const bool todayPages = menuItem_ == MENU_TODAY && standbyStatsValid_ &&
                             todaySidesEnabled() != 0;
     const bool action =
@@ -6865,7 +6871,8 @@ void AppController::renderMenu() {
           todayPages ? (todayPageSide() == TODAY_DAY_PAGE ? "Tap for each side"
                         : todayNext == TODAY_DAY_PAGE     ? "Tap for the day"
                                                           : "Tap for next side")
-          : menuItem_ == MENU_DEVICE_PIN ? "Tap for app code"
+          : menuItem_ == MENU_DEVICE_PIN
+              ? (pinMessageAsHint ? menuMessage_ : String("Tap for QR code"))
           : menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
           : menuItem_ == MENU_SLEEP ? (armed ? "Tap again to sleep"
                                    : "Tap twice to sleep")

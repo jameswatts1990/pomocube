@@ -1138,13 +1138,15 @@ a cube walked away from does not keep a credential on the glass.
 **Device PIN** also takes a press: one tap shows a code for the web app's
 address (`webAppUrl()`, `http://` and the station address), drawn over the
 whole menu the way About's is, with *PIN* and the PIN under it, until the next
-tap. Its hint reads *Tap for app code*. The address and the PIN are the two
+tap. The entry shows the PIN as its value and *Tap for QR code* as its hint. The address and the PIN are the two
 things the sign-in page needs, so they share an entry; the code carries the
 address and never the PIN, because an address in a phone's history is harmless
-and a PIN in it is not. It is offered only while the cube is on a network: in
-offline mode, or with the setup network alone, the entry has no hint and a
-press reads *Not on a network*, since a code for an address the phone cannot
-reach would open nothing. The code is a single tap, not a counted run, because
+and a PIN in it is not. The hint stands whatever the radio is doing, so the
+owner learns the press is there; in offline mode, or with the setup network
+alone, a press puts *Not on a network* in the hint's place, under the PIN
+rather than over it (in the value row under larger text, which gives the hint
+row up), since a code for an address
+the phone cannot reach would open nothing. The code is a single tap, not a counted run, because
 it is not a second meaning of a press that already does something. WiFi
 status was the other candidate, and was passed over for that reason: a press
 there already arms offline mode or retries.

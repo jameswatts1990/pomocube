@@ -1076,13 +1076,15 @@ a hint is the first thing a curious owner tries.
 **WiFi password** and **Device PIN** show their values as the ring reaches
 them: turning to the entry is the asking, and a second tap to see it was one
 step more than the owner wanted. **Device PIN** later took a press as well, and
-says *Tap for app code*: the code for the web app's address, drawn as About's
+says *Tap for QR code* under the PIN - *QR* because the PIN is itself a code: the code for the web app's address, drawn as About's
 is, at the same version 3 and the same size - the address, a version 2 text at
 its longest, is padded up rather than given a second geometry - with *PIN* and
 the PIN as its caption where About's says where its code goes. The caption is
 the PIN rather than an instruction because the code is self-evident and the
-page it opens asks for the PIN next. Offline it has no hint, and a press says
-*Not on a network* in the value row.
+page it opens asks for the PIN next. Offline the hint stays, and a press puts
+*Not on a network* in the hint row, so the PIN is never taken off the glass
+by a refusal; under larger text, which gives the hint row up, it takes the
+value row as other entries' messages do.
 
 **Today** pages rather than acts. A press steps to a side: the name row takes
 the side's name, fitted to 170 px and in the text colour - an accent may not

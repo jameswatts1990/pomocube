@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **Two menu entries take a tap.** Tap the middle on **Device PIN** for a
-  code your phone can scan to open the web app, with the PIN under it, so
+- **Two menu entries take a tap.** **Device PIN** shows the PIN and *Tap for QR
+  code*: tap the middle for a QR code your phone can scan to open the web app, with the PIN under it, so
   there is no address to type. On **Today**, each tap steps to the next side:
   its name and its time against its own target. The tap after the last side
   brings back the day. Not yet run on a board: `docs/HARDWARE_TEST_PLAN.md`

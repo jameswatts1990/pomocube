@@ -769,8 +769,8 @@ is still enough to capture:
   time: each shows its name, its time today against its own target (*1h 20m
   of 2h*, *Target not met yet*), or its time alone with *No daily target*.
   The tap after the last side brings back the day, and selecting Today again
-  always opens on the day. **Device PIN** shows the PIN; tap the middle for a
-  code your phone can scan to open the web app, with the PIN under it, so you
+  always opens on the day. **Device PIN** shows the PIN and *Tap for QR code*; tap
+  the middle for a QR code your phone can scan to open the web app, with the PIN under it, so you
   need not type the address. Your phone must be on the same network as the
   cube. Offline, the tap reads *Not on a network*. Tap anywhere to put the
   code away. **About** shows the firmware version. Tap it once

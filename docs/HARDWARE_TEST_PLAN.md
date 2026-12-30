@@ -693,11 +693,12 @@ phone at a hand's width, in both appearances. Sign in with the PIN under the
 code. Tap the glass. Turn offline mode on under **WiFi status**, then select
 **Device PIN** again and tap the middle.
 
-*Expect.* The hint reads *Tap for app code*. One tap shows the code with *PIN*
+*Expect.* The entry shows the PIN, and the hint under it reads *Tap for QR code*. One tap shows the code with *PIN*
 and the six digits under it, whole inside the glass. A phone camera reads it at
 10 to 20 cm and opens the web app's sign-in page at the cube's address; the PIN
-signs in. A tap puts the menu back on Device PIN. Offline, there is no hint
-and the tap reads *Not on a network*.
+signs in. A tap puts the menu back on Device PIN. Offline, the PIN and hint
+still show, and the tap turns the hint to *Not on a network* with the PIN still
+above it.
 
 *If not.* Note the distance, appearance and phone the code failed with, and the
 address it opened.

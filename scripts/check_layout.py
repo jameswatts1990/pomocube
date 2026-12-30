@@ -145,7 +145,7 @@ SAMPLES = {
     "menuHint": ["Tap twice to end", "Tap again to end", "Tap twice to sleep",
                  "Tap again to sleep", "Tap to try now", "Tap for help code",
                  "Tap twice: offline", "Tap again: offline", "Tap to change",
-                 "Tap for app code", "Tap for each side", "Tap for next side",
+                 "Tap for QR code", "Not on a network", "Tap for each side", "Tap for next side",
                  "Tap for the day"],
     # The Today entry's second line (todayMenuText() and todaySideText() in
     # CoreLogic.h), every wording it has; "Target not met yet" and "4 of 4
