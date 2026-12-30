@@ -112,8 +112,12 @@ cube teaches itself. A gesture that exists in `AppController` and not in
 are built from the firmware's own constants - `SWIPE_BAND_ROWS` for the bands,
 the `FACE_*` geometry for the face, the pill rectangles and text rows the render
 functions pass - rather than redrawn by eye, so a threshold that moves takes its
-drawing with it. Adding a side, a reminder, a screen, or a menu entry means
-adding it there too.
+drawing with it. Adding a side, a reminder, a screen, or a line to a menu entry
+means adding it there too.
+
+**The menu ring stays at twelve entries.** A new feature extends an existing
+entry or lives in the web app; it never adds a segment to the ring
+(`docs/DESIGN.md` 14a).
 
 **Keep the three surfaces in step.** A change to the palette, a side colour, or
 a piece of copy is made in `Theme.h` *and* both web surfaces, or it is a

@@ -1132,6 +1132,13 @@ to the ring as width than they were as shortcuts: a segment is now 55 px of arc
 at the icon's radius rather than 47. A menu entry earns its segment by being
 something you would reach for with the cube in your hand.
 
+**The ring is closed at twelve.** A new feature joins an existing entry - a
+line on its card, a choice inside it, or a setting in the web app - and never
+adds a segment. Twelve is what keeps each segment wide enough to hit with a
+thumb on a round glass, and a thirteenth would narrow every one of them. If a
+feature seems to need an entry of its own, it goes to the browser, or it
+replaces an entry the owner reaches for less.
+
 Touch and paint are not the same ring, and the difference is the point. Each
 entry answers a wedge in line with the segment the owner can see, running from
 `T_RING_OUTER` all the way in to r 72 — so the ring that is *touched* is 44 px
@@ -1812,14 +1819,15 @@ self-contained file and the figures are inline rather than files of their own.
 
 ## The buddy
 
-> **Status: partly in firmware.** Pip's drawing, finish, moods (working,
+> **Status: in firmware.** Pip's drawing, finish, moods (working,
 > resting, standby), gaze, blinks, breath and frame pacing are in the firmware
 > (milestone 2 of the buddy plan), and so are the tap reactions (milestone 3)
 > and the remembered view (milestone 4) and cameos (milestone 5):
 > `facePoseAt()`, `faceReact()`, `faceCameoPose()`, `viewMemory*` and the
 > `FACE_*` geometry in `CoreLogic.h`, drawn by `AppController::drawPip()`. The
 > moods are in too (milestone 6), and so are the external-power boosts and the
-> Plugged in cameo (milestone 7). Where a number here and the firmware
+> Plugged in cameo (milestone 7), and the tilt (milestone 8). Where a number
+> here and the firmware
 > disagree, the firmware is what owners have and this is what it is moving to.
 
 The running timer's second view, and standby's, is a buddy: a small character
@@ -2047,6 +2055,28 @@ any mood between 1,500 and 9,000 frames - around two thousand in practice,
 against the eighteen thousand a steady thirty a second would cost.
 Drowsy and Asleep move less and so draw less, which is what brings a long idle
 back towards the old cost.
+
+### Tilt
+
+The pupils lean towards the side of the glass that is low, as a marble rolls,
+and the eyes a third as far (`faceWithTilt()`). Gravity is read from the
+filtered accelerometer and turned into the drawn picture through the rotation
+the panel actually has (`glassGravity()`), so the lean is towards what is low
+as the owner sees it, on every wall. Standing on a wall the picture's floor is
+always the low edge, so only a roll leans; the up-and-down lean fades in only
+once the glass is within about 37° of facing the ceiling, and is whole by 18°,
+so a cube held laid back in a hand does not look at its feet.
+
+Nothing leans within 5° of level, so a desk a little out does not leave Pip
+looking sideways; the whole 7 px by 30°. The lean eases over about a quarter
+of a second and is drawn in whole pixels held with three quarters of a pixel's
+hysteresis, so a still cube costs no frames for it and a knock is not a
+twitch. The pupils stay inside the eye, clamped to the pose's own size rather
+than the mood's, since a breath out makes the eye a pixel shorter. Asleep
+nothing leans. A host test builds the picture's right and down in the board's
+frame forwards, through the panel's clockwise turn, and checks the inverse on
+all four walls and lying flat; another holds every mood, leaning the whole way
+in every direction, inside the safe circle and clear of the name.
 
 ### The slide
 

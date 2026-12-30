@@ -2224,6 +2224,13 @@ start edge and holds the CPU at 160 MHz on power until they are measured.
   the small clock still readable; a tap wakes it. Check the asleep dim draws a
   frame or two a second, against the dim clock's one a minute, and record the
   current difference (M13).
+- **Tilt.** With Pip on the glass, stand the cube on each of the four walls
+  and roll it slowly left and right: the pupils lean towards whichever side of
+  the picture is low, on every wall, and stay centred within a few degrees of
+  upright. Lay it on its base and tip it each way: Pip leans towards the low
+  edge. Hold it laid back at about 45° in a hand: Pip does not look down. Leave
+  it still on a desk for a minute: no twitching. Note anything that leans the
+  wrong way, and on which wall.
 - **On USB power.** On battery with Pip on the glass, plug USB in and time how
   long until the Device page says *On USB power* and Pip squints (the
   three-minute rise, or sooner at full). Then check each row: Pip's looks are

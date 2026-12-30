@@ -306,6 +306,13 @@ class AppController {
   // The taps on Pip and the reaction the last one earned (faceNoteTap()).
   // Cleared whenever the face opens, so a reaction never carries across views.
   FaceTaps faceTaps_{};
+  // Pip's lean towards the low side (faceTiltTarget()): eased, then held to
+  // whole pixels with a little hysteresis, so only a real change of tilt costs
+  // a frame. Eased only while Pip is on the glass, and back to level when not.
+  FaceTiltLean tiltLean_{0.0f, 0.0f};
+  int16_t tiltPxX_ = 0;
+  int16_t tiltPxY_ = 0;
+  uint32_t tiltAt_ = 0;
   // The cameo in front of the screen, if any (PRODUCT_GUIDELINES.md, Cameos):
   // a timed phase, not a state. cameoEndedAt_ is when the last one ended or
   // was skipped, so the screen behind gets its own first TAP_SETTLE_MS from
@@ -969,6 +976,7 @@ class AppController {
   // Cameos: whether one may play now, the one a change of state earns, and
   // the frame drawn in front of the screen while it does.
   bool cameoAllowed() const;
+  void updateFaceTilt(uint32_t now);
   void startCameo(Cameo cameo, uint32_t now);
   void endCameo(uint32_t now);
   void noteTransitionCameo(DeviceState from, bool litBefore);

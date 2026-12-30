@@ -5779,7 +5779,27 @@ FacePose AppController::facePose(uint32_t now) const {
                       static_cast<float>(now - moodAt_) / FACE_MOOD_BLEND_MS);
   }
   if (power_.restingDrift) p = faceWithDrift(p, since, moodTo_);
+  p = faceWithTilt(p, tiltPxX_, tiltPxY_, moodTo_);
   return faceReact(p, faceTaps_.reaction, now - faceTaps_.reactAt);
+}
+
+// The tilt is read off the filtered gravity on every pass Pip is on the glass,
+// mapped into the drawn picture through the panel's own rotation - the turn
+// actually applied, not the one the resting side would ask for - so the lean
+// is towards the side that is low on the glass as the owner sees it.
+void AppController::updateFaceTilt(uint32_t now) {
+  const uint32_t dt = now - tiltAt_;
+  tiltAt_ = now;
+  FaceTiltLean target{0.0f, 0.0f};
+  if (pipOnGlass() && orientation_.sensorAvailable) {
+    target = faceTiltTarget(glassGravity(orientation_.ax, orientation_.ay,
+                                         orientation_.az, hardware_->rotation()));
+  }
+  // Off the glass the lean is dropped rather than eased, so Pip opens level and
+  // finds the slope as its eyes open.
+  tiltLean_ = pipOnGlass() ? faceTiltEase(tiltLean_, target, dt) : target;
+  tiltPxX_ = faceTiltPixel(tiltPxX_, tiltLean_.x);
+  tiltPxY_ = faceTiltPixel(tiltPxY_, tiltLean_.y);
 }
 
 // ---------------------------------------------------------------------------
@@ -7720,6 +7740,7 @@ void AppController::loop(uint32_t now) {
     batteryCameoSpent_ = false;
   }
   if (pipOnGlass()) updateFaceMood(now);
+  updateFaceTilt(now);
   const uint32_t faceKey =
       cameo_ != Cameo::None
           ? facePoseKey(faceCameoPose(cameo_, now - cameoAt_, faceMood())) ^ 0x5A5A5A5AU

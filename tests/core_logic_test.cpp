@@ -1633,6 +1633,121 @@ int main() {
         assert(frames < 600000UL / FACE_FRAME_PLUGGED_MS / 2);
       }
 
+      // Tilt (PRODUCT_GUIDELINES.md, Pip's life). Built from the geometry
+      // forwards - the picture's right and down in the board's frame, through
+      // the clockwise turn the panel applies - and checked against
+      // glassGravity()'s inverse on all four walls, as every rotation is.
+      {
+        struct V { float x, y, z; };
+        // Native picture: down is +X, right is -Y (left is +Y).
+        const auto boardOf = [](float px, float py, uint8_t r) {
+          for (uint8_t i = 0; i < r; ++i) {  // clockwise: (x, y) -> (-y, x)
+            const float t = px;
+            px = -py;
+            py = t;
+          }
+          return V{py, -px, 0.0f};
+        };
+        const int8_t walls[4] = {-1, -2, 1, 2};
+        for (const int8_t axis : walls) {
+          const uint8_t r = rotationForAxis(axis);
+          const V down = boardOf(0, 1, r), right = boardOf(1, 0, r);
+          // The picture's floor is the wall the cube rests on: the reading's up
+          // axis is the other way.
+          const int idx = abs(axis) - 1;
+          const float upAlong[3] = {-down.x, -down.y, -down.z};
+          assert(fabsf(upAlong[idx] - (axis > 0 ? 1.0f : -1.0f)) < 1e-5f);
+          // Upright: gravity straight down the picture, no lean.
+          GlassGravity g = glassGravity(-down.x, -down.y, -down.z, r);
+          assert(fabsf(g.x) < 1e-5f && fabsf(g.y - 1.0f) < 1e-5f && g.n < 1e-5f);
+          FaceTiltLean l = faceTiltTarget(g);
+          assert(l.x == 0.0f && l.y == 0.0f);
+          // Rolled so the picture's right side is low: Pip leans right, and
+          // the further the roll the further, up to the whole lean.
+          float last = 0.0f;
+          for (int deg = 0; deg <= 60; deg += 5) {
+            const float th = deg * 3.14159265f / 180.0f;
+            const V grav{down.x * cosf(th) + right.x * sinf(th),
+                         down.y * cosf(th) + right.y * sinf(th), 0.0f};
+            g = glassGravity(-grav.x, -grav.y, -grav.z, r);
+            l = faceTiltTarget(g);
+            assert(l.x >= last && l.y == 0.0f);
+            if (deg <= 5) assert(l.x == 0.0f);  // a desk a little out is level
+            if (deg >= 30) assert(l.x == FACE_TILT_PX);
+            last = l.x;
+            // And the mirror image leans left.
+            const V mirror{down.x * cosf(th) - right.x * sinf(th),
+                           down.y * cosf(th) - right.y * sinf(th), 0.0f};
+            assert(faceTiltTarget(glassGravity(-mirror.x, -mirror.y, 0.0f, r)).x == -l.x);
+          }
+          // Laid back towards the base, the floor of the picture is still the
+          // floor: tipping the glass to the ceiling leans nothing until it
+          // faces up, and a roll still leans the same way.
+          const float th = 40.0f * 3.14159265f / 180.0f;
+          g = glassGravity(-down.x * cosf(th), -down.y * cosf(th), sinf(th), r);
+          assert(faceTiltTarget(g).y == 0.0f && faceTiltTarget(g).x == 0.0f);
+        }
+        // The anchor itself: USB-C edge on the desk (rotation 0) and the
+        // board's +Y side - the native left - dipped: Pip leans left.
+        {
+          const float th = 20.0f * 3.14159265f / 180.0f;
+          // Up reads -X; gravity gains +Y, so the reading gains -Y.
+          const GlassGravity g = glassGravity(-cosf(th), -sinf(th), 0.0f, 0);
+          assert(g.x < 0.0f && faceTiltTarget(g).x < 0.0f);
+        }
+        // Flat on the base, glass up: both ways lean, towards the low edge.
+        for (uint8_t r = 0; r < 4; ++r) {
+          const V down = boardOf(0, 1, r), right = boardOf(1, 0, r);
+          const float th = 25.0f * 3.14159265f / 180.0f;
+          // Gravity mostly into the base (+Z out of the back of the board,
+          // so the reading is -Z up... either sign is a glass normal).
+          GlassGravity g = glassGravity(-down.x * sinf(th), -down.y * sinf(th), -cosf(th), r);
+          FaceTiltLean l = faceTiltTarget(g);
+          assert(g.n > 0.8f && l.y > 0.0f && l.x == 0.0f);
+          g = glassGravity(-right.x * sinf(th), -right.y * sinf(th), cosf(th), r);
+          l = faceTiltTarget(g);
+          assert(l.x > 0.0f && l.y == 0.0f);
+          // Level on the base: nothing.
+          g = glassGravity(0.0f, 0.0f, -1.0f, r);
+          assert(faceTiltTarget(g).x == 0.0f && faceTiltTarget(g).y == 0.0f);
+        }
+        // No reading, no lean.
+        assert(glassGravity(0, 0, 0, 1).x == 0.0f && glassGravity(NAN, 0, 0, 0).y == 0.0f);
+
+        // Eased: settles inside a second, and holds whole pixels against noise.
+        FaceTiltLean shown{0.0f, 0.0f};
+        for (uint32_t t = 0; t < 1000; t += 10)
+          shown = faceTiltEase(shown, FaceTiltLean{FACE_TILT_PX, 0.0f}, 10);
+        assert(fabsf(shown.x - FACE_TILT_PX) < 0.25f);  // under the hysteresis
+        {
+          FaceTiltLean half = faceTiltEase(FaceTiltLean{0, 0}, FaceTiltLean{FACE_TILT_PX, 0}, 10);
+          assert(half.x > 0.0f && half.x < FACE_TILT_PX / 2);
+        }
+        int16_t px = 3;
+        for (float n = 2.4f; n <= 3.6f; n += 0.05f) px = faceTiltPixel(px, n);
+        assert(px == 3);
+        assert(faceTiltPixel(3, 3.8f) == 4 && faceTiltPixel(3, 2.2f) == 2);
+
+        // Leaning, every mood stays inside the circle, the pupils inside the
+        // eye and the eyes clear of the name; asleep, nothing leans.
+        const int16_t full = static_cast<int16_t>(FACE_TILT_PX);
+        for (const FaceMood mood : allMoods) {
+          for (uint32_t t = 0; t < 1800000UL; t += 37) {
+            const FacePose base = facePoseAt(t, mood);
+            for (int16_t dx = -full; dx <= full; dx += full) {
+              for (int16_t dy = -full; dy <= full; dy += full) {
+                const FacePose p = faceWithTilt(base, dx, dy, mood);
+                assert(facePoseReach(p) <= T_SAFE_R_RING);
+                assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+                assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
+                assert(FACE_EYE_CY + p.eyeDy + p.bob - p.eyeH / 2 - FACE_GLOW_REACH >= 70);
+                if (mood == FaceMood::Asleep) assert(facePoseKey(p) == facePoseKey(base));
+              }
+            }
+          }
+        }
+      }
+
       // Asleep the eyes stay shut and still.
       for (uint32_t t = FACE_WAKE_MS; t < 3600000UL; t += 7) {
         const FacePose p = facePoseAt(t, FaceMood::Asleep);

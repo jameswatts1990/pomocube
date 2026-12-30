@@ -838,7 +838,8 @@ as for anyone who finds starting hard every day.
   showing, Pip sleeps above a small clock instead of the dim clock. Tap Pip and it looks at you, smiles
   and hops; tap again within a few seconds and it smiles wider, then giggles.
   Tap it more than six times in ten seconds and it pulls a cross face for a
-  moment. A tap here never pauses the timer: pause from the timer view, the
+  moment. Tilt the cube and Pip's eyes lean towards the low side, as a marble
+  would roll; lying flat on its base, it leans whichever way you tip it. A tap here never pauses the timer: pause from the timer view, the
   menu or by lifting the cube. The timer runs exactly as before; double tap to get
   the digits back.
 - **Marks.** Every milestone of tracked work earns a crystal, and every run of

@@ -1538,6 +1538,10 @@ enum MenuEntry : uint8_t {
   MENU_TODAY,
   MENU_ENTRY_COUNT
 };
+// The ring is closed at twelve (DESIGN.md 14a): a new feature extends an entry
+// or goes to the browser. Swapping one entry for another is allowed; growing
+// the ring is not, and this is what stops it quietly.
+static_assert(MENU_ENTRY_COUNT == 12, "no new entries on the menu ring");
 
 // "WiFi" without the hyphen, in these two labels only: at y 92 the menu's
 // name row has 174 px inside the ring, and "Wi-Fi password" took 171 of them.
@@ -2590,6 +2594,19 @@ inline FacePose facePoseAt(uint32_t since, FaceMood mood) {
   return p;
 }
 
+// How far the pupils may sit from the eye's centre in a pose: the mood's own
+// travel, and never past the pose's eye with its soft edge - a breath out or a
+// squash makes the eye a pixel or two smaller than the mood's shape.
+inline void facePupilTravel(const FacePose& p, FaceMood mood, int16_t& x, int16_t& y) {
+  const FaceShape s = faceShapeFor(mood);
+  x = static_cast<int16_t>(s.eyeW / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+  y = static_cast<int16_t>(s.eyeH / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+  const int16_t px = static_cast<int16_t>(p.eyeW / 2 - FACE_PUPIL_R - FACE_PUPIL_EDGE);
+  const int16_t py = static_cast<int16_t>(p.eyeH / 2 - FACE_PUPIL_R - FACE_PUPIL_EDGE);
+  if (px < x) x = px;
+  if (py < y) y = py;
+}
+
 // Tiny resting eye movements, on external power only (powerProfileFor()): a
 // pixel's drift of the pupils every FACE_DRIFT_MS, the flicker a living eye
 // never stops making. On battery each one would be a frame, and Pip at rest
@@ -2599,13 +2616,102 @@ constexpr uint32_t FACE_DRIFT_MS = 700;
 inline FacePose faceWithDrift(FacePose p, uint32_t since, FaceMood mood) {
   if (mood == FaceMood::Asleep || p.closed) return p;
   const uint32_t h = faceHash(since / FACE_DRIFT_MS + 0x7f4a7c15U);
-  const FaceShape s = faceShapeFor(mood);
-  const int16_t travelX = static_cast<int16_t>(s.eyeW / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
-  const int16_t travelY = static_cast<int16_t>(s.eyeH / 2 - FACE_PUPIL_R - FACE_PUPIL_MARGIN);
+  int16_t travelX, travelY;
+  facePupilTravel(p, mood, travelX, travelY);
   const int16_t x = static_cast<int16_t>(p.pupilDx + static_cast<int16_t>(h % 3) - 1);
   const int16_t y = static_cast<int16_t>(p.pupilDy + static_cast<int16_t>((h / 3) % 3) - 1);
   p.pupilDx = x < -travelX ? static_cast<int16_t>(-travelX) : x > travelX ? travelX : x;
   p.pupilDy = y < -travelY ? static_cast<int16_t>(-travelY) : y > travelY ? travelY : y;
+  return p;
+}
+
+// Pip notices a tilt (PRODUCT_GUIDELINES.md, Pip's life): the pupils lean
+// towards the low side, as a marble would roll, and the eyes follow a little.
+//
+// The accelerometer reads +1 g on the axis pointing up, in the board's frame:
+// +X towards the USB-C edge, which is the panel's native bottom, and +Y towards
+// the native left (see defaultSideAxis() and rotationForAxis(), both confirmed
+// on a real cube). Gravity is the reading reversed, so on the native picture it
+// points right by +ay and down by -ax. The drawn picture is that one turned
+// rotation quarter-turns clockwise by the panel, so a direction in the picture
+// is the native one turned back anticlockwise. The rotation inverse bug lived
+// exactly here once (CLAUDE.md), and the host test checks all four walls.
+//
+// x and y are fractions of g in the plane of the glass, +x right and +y down
+// as drawn; n is the share along the glass's normal, which is about 1 lying
+// on the base and about 0 standing on a wall.
+struct GlassGravity {
+  float x, y, n;
+};
+inline GlassGravity glassGravity(float ax, float ay, float az, uint8_t rotation) {
+  const float m = sqrtf(ax * ax + ay * ay + az * az);
+  if (!(m > 0.12f)) return GlassGravity{0.0f, 0.0f, 0.0f};  // no reading, or NaN
+  float x = ay / m, y = -ax / m;
+  for (uint8_t i = 0; i < (rotation & 0x03); ++i) {
+    const float t = x;
+    x = y;
+    y = -t;
+  }
+  return GlassGravity{x, y, fabsf(az) / m};
+}
+
+// How far Pip leans, in pixels, for a gravity on the glass. Nothing inside
+// FACE_TILT_DEAD of level, so a desk a few degrees out does not leave Pip
+// permanently looking sideways; the whole lean by FACE_TILT_FULL, about thirty
+// degrees. Standing on a wall, "down" is simply the floor of the picture and
+// no side of it is lower, so only a roll leans: the upright lean is the share
+// of the reading lying across the glass rather than up it, faded in as the
+// cube is laid back towards its base.
+constexpr float FACE_TILT_DEAD = 0.09f;  // about 5 degrees
+constexpr float FACE_TILT_FULL = 0.5f;   // 30 degrees
+constexpr float FACE_TILT_PX = 7.0f;
+inline float faceTiltAxis(float g) {
+  const float a = fabsf(g);
+  if (a <= FACE_TILT_DEAD) return 0.0f;
+  const float k = a >= FACE_TILT_FULL ? 1.0f
+                                      : (a - FACE_TILT_DEAD) / (FACE_TILT_FULL - FACE_TILT_DEAD);
+  return (g < 0 ? -k : k) * FACE_TILT_PX;
+}
+struct FaceTiltLean {
+  float x, y;
+};
+inline FaceTiltLean faceTiltTarget(const GlassGravity& g) {
+  // Up the glass only counts once the glass faces the ceiling: from n 0.8
+  // (about 37 degrees from flat) to fully by 0.95 (about 18). A cube held laid
+  // back in a hand is still standing, and Pip should not stare at its feet.
+  const float w = g.n <= 0.8f ? 0.0f : g.n >= 0.95f ? 1.0f : (g.n - 0.8f) / 0.15f;
+  return FaceTiltLean{faceTiltAxis(g.x), faceTiltAxis(g.y) * w};
+}
+
+// Smoothed in time as a weight eases: about a quarter of a second to settle,
+// on top of the sensor's own filter, so a knock on the desk is not a twitch.
+constexpr uint32_t FACE_TILT_EASE_MS = 250;
+inline FaceTiltLean faceTiltEase(FaceTiltLean shown, FaceTiltLean target,
+                                 uint32_t dtMs) {
+  if (dtMs > 2000) return target;
+  const float k = static_cast<float>(dtMs) / static_cast<float>(FACE_TILT_EASE_MS + dtMs);
+  return FaceTiltLean{shown.x + (target.x - shown.x) * k,
+                      shown.y + (target.y - shown.y) * k};
+}
+
+// The whole pixel drawn, with a little hysteresis: a lean sitting on a half
+// pixel would flip on the sensor's noise and cost a frame each time.
+inline int16_t faceTiltPixel(int16_t drawn, float lean) {
+  return fabsf(lean - drawn) < 0.75f ? drawn : static_cast<int16_t>(lroundf(lean));
+}
+
+// The lean applied to a pose: the pupils all the way, inside the eye, and the
+// eyes a third of it. Not asleep, where the lids are shut on it anyway.
+inline FacePose faceWithTilt(FacePose p, int16_t dx, int16_t dy, FaceMood mood) {
+  if (mood == FaceMood::Asleep || (dx == 0 && dy == 0)) return p;
+  int16_t travelX, travelY;
+  facePupilTravel(p, mood, travelX, travelY);
+  const int16_t x = static_cast<int16_t>(p.pupilDx + dx);
+  const int16_t y = static_cast<int16_t>(p.pupilDy + dy);
+  p.pupilDx = x < -travelX ? static_cast<int16_t>(-travelX) : x > travelX ? travelX : x;
+  p.pupilDy = y < -travelY ? static_cast<int16_t>(-travelY) : y > travelY ? travelY : y;
+  p.eyeDx = static_cast<int16_t>(p.eyeDx + dx / 3);
+  p.eyeDy = static_cast<int16_t>(p.eyeDy + dy / 3);
   return p;
 }
 

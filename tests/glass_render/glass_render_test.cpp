@@ -204,6 +204,8 @@ struct GlassRenderTest {
         {"cameo, glance, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Glance; r.app.cameoAt_ = g_millis - 300; }},
         // Every mood, at a moment it is fully itself: deep in focus, the last
         // minute, a low battery, drowsy on standby, and asleep on the dim.
+        {"face view, tilted right", [](Rig& r) { session(r, LONG_NAME, 25, 300); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; r.app.tiltPxX_ = 7; }, true},
+        {"face view, tilted left, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 300); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; r.app.tiltPxX_ = -7; r.app.tiltPxY_ = -7; }},
         {"face view, deep focus", [](Rig& r) { session(r, "Writing", 50, 25 * 60); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
         {"face view, final minute, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 25 * 60 - 30); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
         {"face view, battery low", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.hardware.battery_.valid = true; r.hardware.battery_.millivolts = 3500; r.hardware.battery_.percent = 8; r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }, true},

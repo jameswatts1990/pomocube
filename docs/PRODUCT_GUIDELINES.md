@@ -640,8 +640,8 @@ held at rest.
 ## The Face View
 
 > **Status: in firmware, except where noted.** Pip, its gaze, blink rates,
-> breath, moods, tap reactions, the remembered view, cameos and the
-> plugged-in cameo are in the firmware. Still to come: noticing a tilt.
+> breath, moods, tap reactions, the remembered view, cameos, the
+> plugged-in cameo and noticing a tilt are all in the firmware.
 
 A running timer has four views, and so does clock standby: the timer or the
 clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways
@@ -753,7 +753,10 @@ armed separately, and why `setSwipeArmed()` takes them as separate arguments.
   - A change of mood is blended over 300 ms, never cut.
 - **Pip notices the cube being tilted.** The pupils lean towards the low side,
   smoothed, from the IMU's gravity vector — mapped and tested on all four sides,
-  as every rotation is.
+  as every rotation is. Standing on a wall only a roll leans, since the floor
+  of the picture is always the low edge; lying flat on the base it leans every
+  way. A desk a few degrees out of level leans nothing, and asleep nothing
+  leans.
 - **The view belongs to the screen; Pip does not.** Any departure — a pause, a
   completion, the menu, the end of the session, standby dimming — still hands
   the glass back to the screen owed it, and a face or a mark must never be left
@@ -1002,6 +1005,9 @@ A long press opens a menu containing:
 - Device PIN
 - About
 - Today
+
+These twelve are fixed. New features extend an existing entry or go to the web
+app; none adds an entry to the ring (`docs/DESIGN.md` 14a).
 
 End session sits at twelve o'clock and Sleep now one clockwise of it. The hold
 that opens the menu can still carry on into sleep (see *Hold to sleep* below);
