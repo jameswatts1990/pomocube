@@ -174,6 +174,18 @@ class AppController {
   uint32_t batteryCriticalSince_ = 0;
   // The battery closed the last session; standby says so until a charge.
   bool batteryClosedNotice_ = false;
+  // When the battery closed it, in epoch seconds, for the browser's notice;
+  // 1 when the clock was unset, which the browser reads as "a time unknown".
+  time_t batteryClosedAt_ = 0;
+  // Battery learning (B, C) - see updateBatteryLearning(). The profile the
+  // last fold was measured under, so a change of preset restarts the wait.
+  uint8_t batteryLearnProfile_ = 0xFF;
+  uint32_t lastBatteryLearnAt_ = 0;
+  // The run sighting last written, in epoch seconds, for the half-hour throttle.
+  uint32_t batteryRunSavedAt_ = 0;
+  // Set at boot from the reset reason: power-on or brown-out means the clock
+  // and the cell went together, so an open run ended at its last sighting.
+  bool batteryPowerLost_ = false;
   // The standby frame on the glass offers Start session (true) or says
   // "Charge to start" (false). A render cache like shownDarkMode_.
   bool shownStartAllowed_ = true;
@@ -593,6 +605,7 @@ class AppController {
   void writeCheckpoint(uint32_t now);
   void updateCheckpoint(uint32_t now);
   void updateBatteryGuard(uint32_t now);
+  void updateBatteryLearning(uint32_t now);
   bool sessionStartAllowedNow() const;
   // The break selector's four minutes, in the order breakChoices() gives;
   // returns the index of the long break or BREAK_CHOICE_NONE.

@@ -16,6 +16,7 @@
 #include "FontNunitoBold24pt.h"
 #include "LifeArt.h"
 #include "MarkArt.h"
+#include <esp_system.h>
 #include <math.h>
 
 namespace {
@@ -322,6 +323,10 @@ void AppController::begin(ConfigStore& config, HistoryStore& history,
   hardware_ = &hardware;
   connectivity_ = &connectivity;
   marksSeen_ = history_->marksSeen();
+  {
+    const esp_reset_reason_t reason = esp_reset_reason();
+    batteryPowerLost_ = reason == ESP_RST_POWERON || reason == ESP_RST_BROWNOUT;
+  }
   bootStartedAt_ = lastLoopAt_ = lastInteractionAt_ = millis();
   // The only push left outside updatePower(), and only because nothing has
   // derived a level yet: the first loop pass has not run. Every other site that
@@ -1240,6 +1245,72 @@ const char* AppController::livePhase() const {
   }
 }
 
+// What the cube learns about its own cell (B, C). The learned drain for the
+// screen profile in use is handed to BoardHardware every pass, so a change of
+// preset changes the prior at once; a measured window of half an hour is
+// folded into it every half hour. Each discharge run is logged against the
+// wall clock - see batteryRunStep() - and written at its two ends and at most
+// every half hour between, which is all a brown-out can lose.
+void AppController::updateBatteryLearning(uint32_t now) {
+  const BatteryReading& cell = hardware_->battery();
+  if (!cell.valid) return;
+  BatteryLearning& learning = config_->batteryLearning();
+  bool save = false;
+  if (batteryPowerLost_) {
+    batteryPowerLost_ = false;
+    if (batteryRunPowerLost(learning.run)) {
+      Log.println("[battery] power was lost; closing the open run at its last sighting");
+      save = true;
+    }
+  }
+  const uint8_t profile =
+      batteryProfileFor(matchPowerPreset(powerSettingsOf(config_->data())));
+  if (profile != batteryLearnProfile_) {
+    batteryLearnProfile_ = profile;
+    lastBatteryLearnAt_ = now;
+  }
+  hardware_->setBatteryPrior(learning.drain[profile]);
+
+  const BatteryDrain measured = hardware_->batteryMeasuredDrain();
+  if (!cell.charging && measured.windowMs >= BATTERY_BLEND_FULL_MS &&
+      elapsedMs(now, lastBatteryLearnAt_, BATTERY_LEARN_INTERVAL_MS)) {
+    lastBatteryLearnAt_ = now;
+    const uint16_t next = batteryLearnStep(learning.drain[profile], measured.centiPerHour);
+    if (next != learning.drain[profile]) {
+      Log.printf("[battery] learned drain, profile %u: %u -> %u (1/100 %%/h)\n",
+                 static_cast<unsigned>(profile),
+                 static_cast<unsigned>(learning.drain[profile]),
+                 static_cast<unsigned>(next));
+      learning.drain[profile] = next;
+      save = true;
+    }
+  }
+
+  const uint32_t epoch =
+      connectivity_->timeValid() ? static_cast<uint32_t>(time(nullptr)) : 0;
+  const BatteryRunEvent event =
+      batteryRunStep(learning.run, cell.charging,
+                     batteryCritical(cell.millivolts, cell.charging), cell.percent,
+                     profile, epoch);
+  if (event == BatteryRunEvent::Opened || event == BatteryRunEvent::Closed) {
+    if (event == BatteryRunEvent::Closed && learning.run.runStart == 0 &&
+        learning.run.lastSeconds != 0) {
+      Log.printf("[battery] run closed: %lu s, %u%% to %u%%\n",
+                 static_cast<unsigned long>(learning.run.lastSeconds),
+                 static_cast<unsigned>(learning.run.lastFrom),
+                 static_cast<unsigned>(learning.run.lastTo));
+    }
+    save = true;
+  } else if (event == BatteryRunEvent::Progress &&
+             learning.run.runSeen - batteryRunSavedAt_ >= BATTERY_RUN_SAVE_SECONDS) {
+    save = true;
+  }
+  if (save) {
+    config_->saveBatteryLearning();
+    batteryRunSavedAt_ = learning.run.runSeen;
+  }
+}
+
 bool AppController::batteryLowNow() const {
   const BatteryReading& battery = hardware_->battery();
   return batteryLow(battery.millivolts, battery.percent, battery.charging);
@@ -1280,6 +1351,7 @@ void AppController::updateBatteryGuard(uint32_t now) {
   // Said on the standby face until the cube goes on charge (B1): a session
   // that vanished with no reason looks like a crash.
   batteryClosedNotice_ = true;
+  batteryClosedAt_ = connectivity_->timeValid() ? time(nullptr) : 1;
   redraw_ = true;
 }
 
@@ -7010,6 +7082,7 @@ void AppController::loop(uint32_t now) {
   // this pass lets a cube still lying on its glass sleep on the same pass.
   updateGlassDown(now);
   updateBatteryGuard(now);
+  updateBatteryLearning(now);
   updateCheckpoint(now);
   updateCalibrationLink(now);
   // After the calibration link, which hands the glass back to BootSetup when
@@ -7152,6 +7225,7 @@ void AppController::loop(uint32_t now) {
       if (offered) live.offer = offered->name;
     }
     live.practiceStage = practice_ ? static_cast<int8_t>(practiceStage_) : -1;
+    live.batteryClosedAt = batteryClosedNotice_ ? batteryClosedAt_ : 0;
     connectivity_->setLiveTimer(live);
   }
   const bool animated = state_ == DeviceState::ProvisionalActivity ||

@@ -505,6 +505,12 @@ struct BatteryReading {
   // Inferred from the voltage alone; the board has no charge-status line. See
   // batteryChargingInferred() and the note in docs/HARDWARE_NOTES.md.
   bool charging = false;
+  // What the time left was worked out from, and at what rate - hundredths of
+  // a point an hour - for the browser's Device card. measuredMinutes is the
+  // span the measured slope covers, zero until there is one.
+  BatteryEstimateSource source = BatteryEstimateSource::None;
+  uint16_t drainCentiPerHour = 0;
+  uint16_t measuredMinutes = 0;
 };
 
 struct SessionRecord {

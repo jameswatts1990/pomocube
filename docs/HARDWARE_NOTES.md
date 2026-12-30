@@ -145,20 +145,61 @@ formula is the problem, and the firmware no longer uses it.
   for the first 192 seconds after any seed (three of the filter's time
   constants).
 
-**Time remaining is measured, not modelled** - and measured as a median across
-several short intervals, not as one slope from the oldest reading in hand to
-the newest. A single end-to-end slope is exactly one unusual span from being
-wrong: whatever the cube happened to be doing across that one stretch is what
-the answer claims for every hour afterwards, and the span is at its shortest
-and most easily distorted in the twenty minutes right after a boot - which
-sitting on the Settings page watching the figure, at full brightness, is a
-good way to produce. The cube instead keeps roughly an hour of five-minute
-anchors and takes the median of the interval-to-interval rates between them,
-the same reasoning already applied one level down to the raw ADC reads: one
-busy five minutes among a dozen calm ones no longer gets to speak for the
-hour. It says *estimating* for the first twenty minutes rather than guessing,
-and the estimate re-tunes itself: nothing had to be re-derived when modem
-sleep and the timer dim changed the load out from under it.
+**Time remaining is measured, not modelled - and measured on the filter, not
+the figure.** The estimate used to be a median of rates between five-minute
+anchors of the *displayed* percent: a whole number, held so it never rises. At
+the ~50 mA modelled below, one point goes every eleven minutes, so almost every
+interval fell by exactly 0 or exactly 1, and the median of those is either 0
+(*Estimating*) or one point per five minutes, more than twice the real drain.
+Nothing in between could come out. Simulated on that code at the README's 18
+hours, it never came within 30% of the truth in eight hours, and on Longest
+battery it never gave a figure at all.
+
+It now reads the filter itself, which carries the cell to 1/1024 mV, through
+the discharge curve to a hundredth of a point (`batteryCentiPercentFor()`), and
+anchors it once a minute for an hour. The slope is a repeated median (Siegel's):
+for each anchor, the median of its slopes to every other anchor at least three
+minutes away, then the median of those. That keeps the robustness the old median
+was chosen for, so a quarter of the anchors can be wildly wrong and it still
+answers from the rest, in under a kilobyte of stack where a full Theil-Sen pair
+list would need seven. Pairs are only compared like for like: each anchor is
+tagged dim or lit from the backlight duty, and anchors taken within the filter's
+64-second lag of a change are tagged as settling and compared with nothing. The
+cell sits lower under a lit glass and a busy radio, so a slope from a dim anchor
+to a lit one measures the owner picking the cube up, not charge leaving. No
+anchors are taken while the filter is still closing on its seed. On the host
+test's drains from 2.5 to 12 %/h, with half a point of read noise, it is within
+30% by twenty minutes (half an hour at 2.5 %/h) and stays there.
+
+**A learned prior covers the wait.** For each screen preset, and one slot for
+custom settings, the cube keeps the drain it has measured before, folded in a
+quarter at a time from every full half-hour window. It is kept in NVS under its
+own versioned key (`battLearn`), apart from the settings, and written at most
+every half hour. After a restart, a wake from deep sleep or unplugging, the
+estimate starts from that rate at once and blends linearly into the measured
+slope, which stands alone once its window reaches 30 minutes. The Device card
+says which it is quoting.
+
+**Every discharge is timed.** A run opens when the cube is off charge at 90% or
+more with its clock set, and closes when a charge starts or the cell reaches
+3.45 V. It is timed on the wall clock, because a run spans deep sleeps and
+restarts and the RTC keeps time through both. A power-on or brown-out reset means
+the clock and the cell went together, so an open run is closed at its last
+sighting, which is written every half hour. Runs under half an hour, or over
+two weeks (a clock that jumped), are dropped. The last one is the *Last charge
+lasted* line on the Device card. It is the measured runtime that the table
+above still lacks (`HARDWARE_TEST_PLAN.md`, Part 5).
+
+**Not done: correcting the reading for load.** The cube changes its own load
+many times a day: the backlight fades between levels, and the radio dozes and
+wakes. The voltage step across a known change is the cell's internal resistance
+times the change in current. Measured, it would let every reading be corrected
+to resting voltage, settling the filter in seconds rather than 192, and over
+months it would track the cell ageing. It needs a meter to confirm the current
+steps first, so it is a bench item (`HARDWARE_TEST_PLAN.md`, Part 5) rather than
+firmware. A fuel-gauge IC such as the MAX17048 would answer all of this
+directly, but whether the board brings out usable I²C pads has not been checked
+against the schematic.
 
 **Charging is inferred, and can be wrong for a minute or so.** The board
 exposes no charge-status line, so the firmware reads it from the voltage alone.
