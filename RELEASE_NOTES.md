@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A new licence: free for personal use, not for sale.** The software is
+  now under the PolyForm Noncommercial License 1.0.0, and the documentation
+  and enclosure design under CC BY-NC 4.0, in place of MIT. Building, changing
+  and sharing a cube for non-commercial use is unchanged. Selling cubes, kits
+  or the firmware needs an active
+  [Trinkify3D commercial tier licence](https://makerworld.com/en/@Jameswatts1990).
+  Copies obtained under MIT keep those terms.
 - **The menu nudge is gone** (pull request #57). Turning the cube on the
   desk no longer steps the menu: it was not reliable on the board and
   confused people reaching for the ring. Tap the rim to choose an entry, as

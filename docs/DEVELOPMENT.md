@@ -584,7 +584,9 @@ Nunito is licensed under the SIL Open Font License 1.1. The upstream file is
 `ofl/nunito/Nunito[wght].ttf` from `github.com/google/fonts`
 (sha256 `bb55a5ca5c2042335b3991af27c4d0705d0ef41cac6164ac737fd8f2a1e85207`); the
 generated headers carry the licence note, and only the headers are committed.
-The rest of the project is under the MIT licence; `LICENSE` lists both.
+The rest of the software is under the PolyForm Noncommercial License 1.0.0,
+and the documentation and design under CC BY-NC 4.0 (`LICENSE-DESIGN`);
+`LICENSE` sets out which covers what.
 
 `scripts/fontconvert.py` is a Python port of `fontconvert.c` from the Adafruit
 GFX Library, kept here because that tool ships as C source needing libfreetype

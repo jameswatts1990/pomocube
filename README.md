@@ -7,7 +7,7 @@ goes to the cloud.
 
 [![Latest release](https://img.shields.io/github/v/release/jameswatts1990/pomocube?label=firmware)](https://github.com/jameswatts1990/pomocube/releases/latest)
 [![Install in the browser](https://img.shields.io/badge/install-in%20the%20browser-1f2321)](https://jameswatts1990.github.io/pomocube/)
-[![Licence: MIT](https://img.shields.io/badge/licence-MIT-1f2321)](LICENSE)
+[![Licence: personal use](https://img.shields.io/badge/licence-personal%20use%20only-1f2321)](#licence)
 
 <p align="center">
   <img src="docs/images/glass/session-strip.png" alt="Five of the cube's screens, one session from start to finish: the standby clock, a running Pomodoro, Pomodoro complete, choosing a break length, and the session summary" width="860">
@@ -587,5 +587,26 @@ the firmware.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The display font, Nunito, is under the SIL Open
-Font License 1.1.
+Pomocube is **free for personal and other non-commercial use**. It is not
+open source: you may not sell cubes, kits, boards with the firmware on them, or
+the firmware itself.
+
+| You want to… | Allowed? |
+| --- | --- |
+| Build a cube for yourself, or as a gift | ✅ Yes |
+| Print the enclosure, change the firmware, share your changes for free | ✅ Yes, non-commercially, with credit |
+| Use it at school, at a charity or in research | ✅ Yes |
+| Sell cubes, kits, prints of the enclosure or the firmware | ❌ Not without a commercial licence |
+
+**Buying or selling a cube.** Cubes can be bought from me, James Watts
+(Trinkify3D). To sell them yourself, you need an active
+[Trinkify3D commercial tier licence](https://makerworld.com/en/@Jameswatts1990).
+
+| Part | Licence |
+| --- | --- |
+| Firmware, web pages, browser extension, scripts and tests | [PolyForm Noncommercial 1.0.0](LICENSE) |
+| README, documentation, images and the enclosure model | [CC BY-NC 4.0](LICENSE-DESIGN) |
+| Display font (Nunito) | SIL Open Font License 1.1 |
+
+Versions published before this change were released under the MIT licence;
+copies obtained then keep those terms.
