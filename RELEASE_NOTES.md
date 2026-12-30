@@ -7,7 +7,7 @@ the core logic, so the larger changes planned for 2.0 can be reviewed file by
 file. The split itself changes nothing an owner sees or stores: same pages, same
 glass, same settings schema (21), same history record version (5). It passes the
 host tests and the script checks, and compiles with the pinned core to an image
-2.7 KB (0.14%) larger than 1.4.0's, from constants each page file now holds its
+2.7 KB (0.13%) larger than the same code unsplit, from constants each page file now holds its
 own copy of. It has not been run on a board: the smoke check at the top of
 `docs/HARDWARE_TEST_PLAN.md` is the step for it.
 
@@ -24,6 +24,28 @@ Also in 1.5.0, the changes made since 1.4.0:
   sessions** for the sessions and their timers. A timer's **Edit** now takes a
   start as well as an end, so it can be shortened from either side; **Remove**
   is the existing exclusion, still undoable.
+- **Fixed: the cube froze on standby.** 1.4.0's swing, which turns the picture
+  upright when the cube rolls onto a new wall, sends the picture a row at a
+  time. A row with an odd number of pixels meets a bug in GFX Library for
+  Arduino 1.6.7, which writes the odd pixel past the SPI controller's data
+  buffer and into its control registers. That could stop the controller's clock
+  and leave the cube waiting for the screen for ever. Every row is now an even
+  width, held by a compile-time check. Found from a watchdog crash dump.
+- **A frozen cube restarts itself.** The firmware loop now runs under the task
+  watchdog. If it goes a minute without coming round, the cube restarts and
+  records the crash, and the diagnostic report's crash dump names the code that
+  held it (`docs/HARDWARE_TEST_PLAN.md` 4.6h). That is how the freeze above was
+  found. Any hang still unknown now ends in a restart and a report rather than
+  a stuck glass.
+- **The cube says where it stopped.** Each part of the firmware loop records
+  itself, with the screen and view, in memory a restart keeps. The next start
+  logs where the run before ended, and so does the diagnostic report's list of
+  restarts, even when the owner pressed RESET rather than waiting. Passes slower
+  than half a second are logged with the part that took longest. So are each
+  change of view, where each swipe landed, and the display palette being
+  coarsened.
+- **The Device page reports a crash restart** and links to the diagnostic
+  report.
 - **A knock no longer ends a pause.** A timer paused by a tap now resumes only
   from its **Resume** button. A tap anywhere on empty glass used to resume it,
   and a knock on the desk was enough to register as one.

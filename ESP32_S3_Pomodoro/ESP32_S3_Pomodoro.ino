@@ -5,6 +5,7 @@
 #include "DiagnosticLog.h"
 #include "HistoryStore.h"
 #include "FirmwareInfo.h"
+#include <esp_task_wdt.h>
 
 ConfigStore configStore;
 HistoryStore historyStore;
@@ -21,6 +22,7 @@ void setup() {
                 POMO_FIRMWARE_VERSION,
                 static_cast<unsigned long>(POMO_CONFIG_SCHEMA_VERSION));
   Log.recordBoot();
+  Log.step(LoopStep::Setup);
 
   if (!configStore.begin()) {
     Log.println("[boot] Preferences unavailable; using RAM defaults");
@@ -45,23 +47,50 @@ void setup() {
 
   connectivity.begin(configStore, historyStore, boardHardware);
   app.begin(configStore, historyStore, boardHardware, connectivity);
+
+  // Last, so nothing slow in setup() counts against it. The core starts the
+  // task watchdog at 5 s watching core 0's idle task only; the loop joins it
+  // at LOOP_WATCHDOG_MS (CoreLogic.h), and core 0's idle task keeps its watch
+  // at the same length rather than being dropped.
+  const esp_task_wdt_config_t watchdog = {
+      .timeout_ms = LOOP_WATCHDOG_MS,
+      .idle_core_mask = 1U << 0,
+      .trigger_panic = true,
+  };
+  if (esp_task_wdt_reconfigure(&watchdog) == ESP_OK) {
+    enableLoopWDT();
+    Log.printf("[boot] loop watchdog %lu s\n",
+               static_cast<unsigned long>(LOOP_WATCHDOG_MS / 1000UL));
+  } else {
+    Log.println("[boot] loop watchdog unavailable");
+  }
 }
 
 void loop() {
   const uint32_t now = millis();
+  // Each part names itself as it starts (DiagnosticLog::step()), so a pass
+  // that never finishes leaves behind the part it stopped in.
+  Log.beginPass();
   // Touch is sampled on both sides of the web server's turn, which can take a
   // page's worth of time, so a flick made during one is seen while it travels.
+  Log.step(LoopStep::Touch);
   boardHardware.sampleTouch(now);
+  Log.step(LoopStep::Network);
   connectivity.loop(now);
+  Log.step(LoopStep::Touch);
   boardHardware.sampleTouch(millis());
+  Log.step(LoopStep::App);
   app.loop(millis());
   // After the app, so a pass that drew a new frame has already sent it turned
   // and this only sends one where the swing has moved on since.
+  Log.step(LoopStep::Swing);
   boardHardware.updateSwing(millis());
+  Log.step(LoopStep::Power);
   boardHardware.updateBrightness(now);
   boardHardware.updateBattery(now);
   boardHardware.repeatBoardWarning(now);
   Log.tick(now);
+  Log.endPass(millis());
   // Idle time is time both cores spend waiting for an interrupt, which is
   // most of what modem sleep leaves the cube drawing. See loopDelayMs(). On
   // external power the battery is not paying for it (powerProfileFor()).

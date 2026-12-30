@@ -763,6 +763,17 @@ constexpr int16_t swingAngleAt(int16_t start, uint32_t elapsed,
 // The span of row y that lies on the glass, with a pixel's margin each side.
 // Only the inscribed circle is sent while the picture swings: the corners are
 // glass that does not exist, and skipping them is a fifth of every frame.
+//
+// Always an even number of pixels. GFX Library for Arduino 1.6.7 sends a row
+// in pieces of up to 32 pixels through the SPI controller's sixteen data words,
+// two pixels a word, and puts the odd last pixel of a piece in word len - 1
+// rather than len / 2. For a piece of 19 or 21 pixels that is past the sixteen
+// words, into the S3's SPI_SLAVE and SPI_CLK_GATE registers: a pixel's colour
+// can put the controller in slave mode or stop its clock, and the library then
+// waits for a transfer that never ends. That was 1.4.0's standby freeze - the
+// watchdog's backtrace ended in Arduino_ESP32SPI::POLL() under flushTurned().
+// A whole frame is 57,600 pixels and never meets it; only these rows did. An
+// even row is whole 32-pixel pieces and an even remainder, so no piece is odd.
 struct SwingSpan {
   int16_t x;
   int16_t w;
@@ -777,8 +788,26 @@ constexpr SwingSpan swingRowSpan(int16_t y) {
   int32_t hi = (PANEL_MAX + half) / 2 + 1;
   if (lo < 0) lo = 0;
   if (hi > PANEL_MAX) hi = PANEL_MAX;
+  // Made even outward, past the circle, where the extra pixel is never seen.
+  if ((hi - lo + 1) & 1) {
+    if (hi < PANEL_MAX) {
+      ++hi;
+    } else {
+      --lo;
+    }
+  }
   return SwingSpan{static_cast<int16_t>(lo), static_cast<int16_t>(hi - lo + 1)};
 }
+
+constexpr bool swingSpansEven() {
+  for (int16_t y = 0; y <= PANEL_MAX; ++y) {
+    const SwingSpan span = swingRowSpan(y);
+    if ((span.w & 1) || span.x < 0 || span.x + span.w > PANEL_MAX + 1) return false;
+  }
+  return true;
+}
+static_assert(swingSpansEven(),
+              "an odd row sends an odd SPI piece, which corrupts the controller");
 
 // One angle's sine and cosine in 1/65536ths, worked out once a frame.
 struct SwingTurn {

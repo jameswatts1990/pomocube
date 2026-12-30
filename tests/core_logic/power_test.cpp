@@ -488,4 +488,36 @@ void testPower() {
       assert(!restsOnGlass(defaultSideAxis(side), base));
     }
   }
+
+  // Where a stopped loop was: every step, every screen and every view comes back
+  // out of the two bytes exactly, and a record from before they existed - zero -
+  // reads as unknown rather than as "setup on the boot screen".
+  {
+    assert(!loopWhereUnpack(0).known);
+    for (uint8_t step = 0; step < LOOP_STEP_COUNT; ++step) {
+      for (uint8_t state = 0; state < 64; ++state) {
+        for (uint8_t view = 0; view < GLASS_VIEW_COUNT; ++view) {
+          const LoopWhere w =
+              loopWhereUnpack(loopWherePack(static_cast<LoopStep>(step), state, view));
+          assert(w.known && static_cast<uint8_t>(w.step) == step &&
+                 w.state == state && w.view == view);
+        }
+      }
+    }
+    // Each step has its own name, and none reads as unrecorded but None.
+    for (uint8_t a = 1; a < LOOP_STEP_COUNT; ++a) {
+      assert(strcmp(loopStepName(static_cast<LoopStep>(a)), "not recorded") != 0);
+      for (uint8_t b = static_cast<uint8_t>(a + 1); b < LOOP_STEP_COUNT; ++b) {
+        assert(strcmp(loopStepName(static_cast<LoopStep>(a)),
+                      loopStepName(static_cast<LoopStep>(b))) != 0);
+      }
+    }
+    // A slow pass is logged at once the first time, then at most once per gap;
+    // a working pass never is.
+    assert(!loopSlowPassLogged(LOOP_SLOW_PASS_MS - 1, false, 0));
+    assert(loopSlowPassLogged(LOOP_SLOW_PASS_MS, false, 0));
+    assert(!loopSlowPassLogged(5000, true, LOOP_SLOW_LOG_GAP_MS - 1));
+    assert(loopSlowPassLogged(5000, true, LOOP_SLOW_LOG_GAP_MS));
+    assert(LOOP_SLOW_PASS_MS * 10 < LOOP_WATCHDOG_MS);
+  }
 }

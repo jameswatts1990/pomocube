@@ -50,6 +50,21 @@ class DiagnosticLog : public Print {
   uint32_t lowestLargestBlock() const;
   uint32_t bootNumber() const { return bootNumber_; }
 
+  // Where the loop is (LoopStep, CoreLogic.h). Each part of a pass names itself
+  // as it starts; the record sits in RTC memory beside the rings, so the start
+  // after a hang - a watchdog restart or a RESET - can say what the run before
+  // was doing. step() returns the step it replaces, so a part called from
+  // inside another (a flush inside a render) hands the loop back to it.
+  LoopStep step(LoopStep next);
+  // The screen (DeviceState) and the view the loop is on, kept with the step.
+  void where(uint8_t state, uint8_t view);
+  // Around every pass, not its pause: a pass past LOOP_SLOW_PASS_MS is logged
+  // with the step that took longest.
+  void beginPass();
+  void endPass(uint32_t now);
+  // What the run before was doing when it ended. Unknown after power loss.
+  LoopWhere previousWhere() const { return loopWhereUnpack(previousWhere_); }
+
   // The sections of the report the log owns: restarts, the crash dump, the
   // kept log and both rings. Written through out in pieces.
   void writeReport(Print& out);
@@ -76,6 +91,34 @@ class DiagnosticLog : public Print {
   uint32_t previousLowestHeap_ = 0;
   uint32_t bootNumber_ = 0;
   uint32_t lastTick_ = 0;
+
+  uint16_t previousWhere_ = 0;
+  uint32_t previousStepAt_ = 0;
+  uint32_t previousPassAt_ = 0;
+  LoopStep step_ = LoopStep::None;
+  uint8_t state_ = 0;
+  uint8_t view_ = 0;
+  uint32_t passStartedUs_ = 0;
+  uint32_t stepStartedUs_ = 0;
+  uint32_t longestUs_ = 0;
+  LoopStep longestStep_ = LoopStep::None;
+  bool slowLogged_ = false;
+  uint32_t slowLoggedAt_ = 0;
+  uint32_t slowHeldBack_ = 0;
 };
 
 extern DiagnosticLog Log;
+
+// A part of the pass that runs inside another: names itself for as long as it
+// is in scope and hands the loop back to the part that called it, on every
+// return path.
+class LoopStepScope {
+ public:
+  explicit LoopStepScope(LoopStep step) : was_(Log.step(step)) {}
+  ~LoopStepScope() { Log.step(was_); }
+  LoopStepScope(const LoopStepScope&) = delete;
+  LoopStepScope& operator=(const LoopStepScope&) = delete;
+
+ private:
+  LoopStep was_;
+};

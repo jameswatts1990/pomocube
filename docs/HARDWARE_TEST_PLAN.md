@@ -3,7 +3,7 @@
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
 through after flashing 1.5.0. 1.5.0 adds the smoke check below, for the split
 of the source into more files, which changes nothing the cube does; its other
-changes since 1.4.0 brought their own steps (4.5h, 4.5n). 1.4.0 added 3.3d to 3.3f, the setup network on
+changes since 1.4.0 brought their own steps (4.5h, 4.5n, 4.6h). 1.4.0 added 3.3d to 3.3f, the setup network on
 its own, the offline reasons and About's help code; 3.3g and 3.3h, the taps on
 Device PIN and Today; 3.6b, the focus lock's allow and block modes; 4.5m, the
 swing onto a new wall; 5.10 to 5.14, the battery estimate and the browser's
@@ -111,7 +111,7 @@ the plan relies on them:
 
 **Not yet run on a board.** 1.5.0 moves code between files and nothing else:
 the host tests, the script checks and the compile all pass, and the image is
-within 0.14% of 1.4.0's. This is the short check that the move left
+within 0.13% of the same code unsplit. This is the short check that the move left
 the cube as it was. If anything here fails, stop and report it with the
 serial log; it is a fault in the split, not in the feature.
 
@@ -1869,6 +1869,41 @@ frame while the file system formatted.
 
 *If not.* Note the step, the page's sentence, and the serial log's `[reset]`
 lines - the NVS namespace count and whether the file system formatted.
+
+### 4.6h The loop watchdog, and the swing that froze 1.4.0
+
+*Do.* On standby, roll the cube from wall to wall and back, then lay it down
+and stand it up again, fifty times, both straight after a start and after a few
+minutes. Each roll swings the picture, which is what froze 1.4.0.
+
+*Expect.* No freeze, no watchdog restart, and every swing ends upright.
+
+*Then.* Flash the build and watch the serial log through start-up. Use the cube
+on standby on USB power: swipe between the clock, Pip and the marks views for a
+few minutes, and leave it between swipes. That is where 1.4.0 froze. If it
+freezes, time how long until the boot mark returns. Then open **Device**,
+**Diagnostic report**.
+
+*Expect.* `[boot] loop watchdog 60 s` is the last boot line. Each swipe logs
+`[slide] ... , <where it went>` and each change of view `[view] ...`. After the
+restart, the second boot line reads `[diag] the run before ended <step>, on
+<screen>, <view>`, with a step start well before its last whole pass. The Device
+page opens with *The cube restarted itself because it stopped responding*. A freeze lasts no
+more than a minute and ends in a restart. The report's last start reads *crash
+(task watchdog)*. The crash dump's reason is *Task watchdog got triggered*, its
+task is `loopTask`, and its build is *this firmware*. The kept log ends with the
+lines before the freeze. A factory reset (4.6g) still completes without a
+watchdog restart.
+
+Press **RESET** once during normal use. The next start's `[diag] the run before
+ended` line names a step, most often *idle between passes*, and the Device page
+shows no crash notice. Over a day of ordinary use, note any `[loop] slow pass`
+and `[display] palette full` lines.
+
+*If not.* If the cube stays frozen past a minute, note whether the log still
+shows `[boot] loop watchdog unavailable`. In every case, attach the report and
+decode the backtrace (`docs/DEVELOPMENT.md`, *Decoding a backtrace*) against
+this build's ELF.
 
 ### 4.7 Week-long impressions
 

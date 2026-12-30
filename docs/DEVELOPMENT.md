@@ -381,6 +381,56 @@ addresses, the PIN and passwords stay out of log lines altogether.
 | The log from before the last crash or brownout | LittleFS `/diag-crash.txt` | Until the next one, or **Clear crash records** |
 | The crash dump | The `coredump` partition, written by ESP-IDF on a panic | Until the next crash, or **Clear crash records** |
 
+**A library bug the swing works around.** GFX Library for Arduino 1.6.7's
+`Arduino_ESP32SPI::writeIndexedPixels()` puts the odd last pixel of a piece in
+data word `len - 1` rather than `len / 2`. For a piece of 19 or 21 pixels that
+writes past the sixteen data words into the S3's `SPI_SLAVE` and
+`SPI_CLK_GATE` registers, and the next transfer can then never finish. 1.4.0's
+swing sent rows of any width and froze that way. `swingRowSpan()` now keeps
+every row even, and a `static_assert` holds all 240. Any new caller of
+`drawIndexedBitmap()` on the panel must send an even number of pixels in every
+call, until the library is fixed or replaced.
+
+**The loop watchdog.** The end of `setup()` sets the task watchdog to
+`LOOP_WATCHDOG_MS` (60 s, `CoreLogic.h`) and adds the loop task to it with
+`enableLoopWDT()`. The core feeds it once per `loop()`. Core 0's idle task, which
+the core already watches at 5 s, stays watched at the new length. A pass that
+blocks for a minute panics with *Task watchdog got triggered*, so the dump's
+task is `loopTask` and its backtrace is the code that held the loop. Without
+the watchdog a hang is silent: the glass keeps its frame, touch is ignored and
+the log stops. A minute is twice the longest legitimate stall, a network write
+to a browser that has stopped reading, which the client abandons after about
+30 s. Nothing in the loop may block that long. A new step that could, such as a
+long flash format, has to call `feedLoopWDT()` as it goes.
+
+**Where the loop was.** Each part of a pass names itself as it starts
+(`Log.step()`, with `LoopStep` in `CoreLogic.h`): touch, network, the state
+machine, drawing, the flush, the swing, power, storage writes, and the pause
+between passes. A part that runs inside another uses `LoopStepScope`, which
+hands the loop back when it returns. With the step go the screen and view
+(`Log.where()`), the time the step began and the time the last whole pass ended.
+All of it is in the RTC block, so the next start can read it whether a watchdog
+or the owner's RESET ended the run. That start logs `[diag] the run before ended
+<step>, on <screen>, <view>`. The report gives the same line under *Restarts*, and
+each boot record keeps it packed into two bytes (`loopWherePack()`). A step
+that began long before the last whole pass ended means the run was stuck in that
+step. Adding a part to the loop means naming it: a new `LoopStep` is appended,
+never renumbered, and the four bits allow sixteen.
+
+**Slow passes.** A pass of `LOOP_SLOW_PASS_MS` (500 ms) or more logs `[loop] slow
+pass N ms, longest <step> M ms, on <screen>, <view>`. That is at most one line
+every ten seconds, with a count of those held back, so a cube that has turned
+slow cannot flush the kept log. The pause between passes is not counted.
+
+**The display palette.** The back buffer is `Arduino_Canvas_Indexed`, whose
+256-entry palette is never emptied. When it fills, the library coarsens every
+colour to 12-bit and then 7-bit, rewriting the whole buffer each time. The flush
+logs `[display] palette full: colours coarsened to ...` when that happens, and the
+report's *Board* section gives the palette's size and depth.
+
+**Views.** `[view] <view> on <screen>` is logged whenever the view changes. A
+`[slide]` line says where the slide went, or that it went back.
+
 A wake from deep sleep is not a new start: the ring and the awake count carry
 on, and no start is recorded, so picking the cube up does not push crashes out
 of the ten-start window. The RTC block has a magic number and a layout version

@@ -269,6 +269,97 @@ constexpr uint32_t loopDelayMs(bool busy) {
   return busy ? LOOP_BUSY_DELAY_MS : LOOP_IDLE_DELAY_MS;
 }
 
+// How long loop() may go without coming round before the task watchdog
+// restarts the cube. A loop that stops is otherwise silent: the glass keeps its
+// last frame, touch goes unanswered and nothing more reaches the log, which is
+// how 1.4.0's standby freeze reached an owner with no trace of where it was.
+// Restarted by the watchdog, the cube comes back by itself, the run before is
+// kept as a crash (DiagnosticLog), and the core dump's backtrace names the code
+// that held it. A minute, far above any pass that is working: the slowest is a
+// write to a browser that has stopped reading, which the network client gives
+// up on after about 30 s.
+constexpr uint32_t LOOP_WATCHDOG_MS = 60000;
+static_assert(LOOP_WATCHDOG_MS >= 2 * 30000UL,
+              "a stalled browser write must not be mistaken for a hang");
+
+// Where the loop is (DiagnosticLog::step()). Each part of a pass names itself
+// as it starts, into memory a restart leaves alone, so a cube that stopped -
+// whether the watchdog restarted it or the owner pressed RESET - can say on its
+// next start what it was doing. A backtrace answers the same question better
+// when there is one; this answers it when there is not (a dump cleared, or a
+// RESET pressed before the watchdog fired), and it is read by an owner's
+// report without a matching ELF. Values are stored: append, never renumber.
+enum class LoopStep : uint8_t {
+  None,     // nothing recorded
+  Setup,    // setup(), before the first pass
+  Touch,    // reading the touch controller
+  Network,  // the web server, Wi-Fi and time
+  App,      // the state machine
+  Render,   // drawing a frame into the back buffer
+  Flush,    // sending the frame to the panel
+  Swing,    // the turned frames of a swing
+  Power,    // backlight, battery gauge
+  Storage,  // a settings or history write the loop waits on
+  Idle,     // the pause between passes
+  Sleep,    // entering deep sleep
+};
+constexpr uint8_t LOOP_STEP_COUNT = 12;
+
+constexpr const char* loopStepName(LoopStep step) {
+  return step == LoopStep::Setup     ? "setup"
+         : step == LoopStep::Touch   ? "reading touch"
+         : step == LoopStep::Network ? "network"
+         : step == LoopStep::App     ? "state machine"
+         : step == LoopStep::Render  ? "drawing a frame"
+         : step == LoopStep::Flush   ? "sending a frame to the panel"
+         : step == LoopStep::Swing   ? "swinging the picture"
+         : step == LoopStep::Power   ? "backlight and battery"
+         : step == LoopStep::Storage ? "writing settings or history"
+         : step == LoopStep::Idle    ? "idle between passes"
+         : step == LoopStep::Sleep   ? "entering deep sleep"
+                                     : "not recorded";
+}
+
+constexpr const char* glassViewName(uint8_t view) {
+  return view == 0 ? "main view" : view == 1 ? "Pip" : view == 2 ? "hour marks"
+                                                                 : "Pomodoro marks";
+}
+
+// The step, the screen (DeviceState, 6 bits) and the view (2 bits) in the two
+// bytes a boot record has spare, with a top bit so that a record written before
+// this existed - all zero - reads as unknown rather than as "setup, boot".
+struct LoopWhere {
+  bool known;
+  LoopStep step;
+  uint8_t state;
+  uint8_t view;
+};
+constexpr uint16_t loopWherePack(LoopStep step, uint8_t state, uint8_t view) {
+  return static_cast<uint16_t>(0x8000U | (static_cast<uint8_t>(step) & 0x0FU) |
+                               ((view & 0x03U) << 4) | ((state & 0x3FU) << 6));
+}
+constexpr LoopWhere loopWhereUnpack(uint16_t packed) {
+  return LoopWhere{(packed & 0x8000U) != 0,
+                   static_cast<LoopStep>(packed & 0x0FU),
+                   static_cast<uint8_t>((packed >> 6) & 0x3FU),
+                   static_cast<uint8_t>((packed >> 4) & 0x03U)};
+}
+static_assert(LOOP_STEP_COUNT <= 16, "the step has four bits");
+
+// A pass this long is logged, with the step that took most of it: far above a
+// working pass (a full frame and its flush are about 40 ms), far below the
+// watchdog, so a stall that recovers by itself still leaves a line. At most one
+// line per LOOP_SLOW_LOG_GAP_MS, with a count of the ones held back, because a
+// cube that has turned slow on every pass would otherwise fill the 2.5 KB kept
+// log with one line and push out everything that led up to it.
+constexpr uint32_t LOOP_SLOW_PASS_MS = 500;
+constexpr uint32_t LOOP_SLOW_LOG_GAP_MS = 10000;
+constexpr bool loopSlowPassLogged(uint32_t passMs, bool loggedBefore,
+                                  uint32_t sinceLastLogMs) {
+  return passMs >= LOOP_SLOW_PASS_MS &&
+         (!loggedBefore || sinceLastLogMs >= LOOP_SLOW_LOG_GAP_MS);
+}
+
 // ---------------------------------------------------------------------------
 // External power
 // ---------------------------------------------------------------------------

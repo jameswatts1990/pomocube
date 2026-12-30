@@ -8,6 +8,7 @@
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 
+#include "AppTypes.h"
 #include "FirmwareInfo.h"
 
 DiagnosticLog Log;
@@ -35,7 +36,7 @@ namespace {
 constexpr uint32_t RTC_MAGIC = 0x50434447;  // "PCDG"
 // Bumped whenever RtcState changes shape, so a firmware update never reads an
 // older layout's bytes as its own. The rings are lost on that one boot.
-constexpr uint32_t RTC_LAYOUT = 1;
+constexpr uint32_t RTC_LAYOUT = 2;
 constexpr uint32_t TICK_MS = 5000;
 constexpr char PREFS_NAMESPACE[] = "pomodiag";
 constexpr char PREFS_KEY[] = "boots";
@@ -57,6 +58,14 @@ struct RtcState {
   uint32_t awake;
   uint32_t lowestHeap;
   uint32_t lowestBlock;
+  // Where the loop was (DiagnosticLog::step()): the packed step, screen and
+  // view, when the step began and when the last whole pass ended, in ms awake
+  // since this start. A hang leaves the step it stopped in and a pass time
+  // that has stopped moving.
+  uint16_t where;
+  uint16_t whereReserved;
+  uint32_t stepAt;
+  uint32_t passAt;
   RtcRun run[2];
 };
 
@@ -71,7 +80,9 @@ struct BootRecord {
   char version[12];
   uint8_t cause;
   uint8_t previousKnown;
-  uint8_t reserved[2];
+  // loopWherePack() of where the run before was when it ended, little-endian:
+  // two bytes that layout 1 left reserved and zero, which unpack as unknown.
+  uint8_t previousWhere[2];
 };
 
 struct BootHistory {
@@ -154,6 +165,12 @@ void DiagnosticLog::begin(unsigned long baud) {
     previousKnown_ = true;
     previousAwake_ = rtc.awake;
     previousLowestHeap_ = rtc.lowestHeap;
+    previousWhere_ = rtc.where;
+    previousStepAt_ = rtc.stepAt;
+    previousPassAt_ = rtc.passAt;
+    rtc.where = 0;
+    rtc.stepAt = 0;
+    rtc.passAt = 0;
     rtc.active ^= 1U;
     clearRun(rtc.run[rtc.active]);
     rtc.awakeBase = 0;
@@ -186,6 +203,8 @@ void DiagnosticLog::recordBoot() {
   record.previousKnown = previousKnown_ ? 1 : 0;
   record.previousAwake = previousAwake_;
   record.previousLowestHeap = previousLowestHeap_;
+  record.previousWhere[0] = static_cast<uint8_t>(previousWhere_ & 0xFF);
+  record.previousWhere[1] = static_cast<uint8_t>(previousWhere_ >> 8);
   strlcpy(record.version, POMO_FIRMWARE_VERSION, sizeof(record.version));
   if (history.count < BOOT_RECORDS) ++history.count;
   bootNumber_ = history.boots;
@@ -197,6 +216,68 @@ void DiagnosticLog::recordBoot() {
   }
   printf("[diag] start #%lu: %s\n", static_cast<unsigned long>(bootNumber_),
          resetCauseText(cause_));
+  const LoopWhere before = previousWhere();
+  if (previousKnown_ && before.known) {
+    // Said at every start, not only after a crash: an owner who pressed RESET
+    // on a frozen cube made it look like a plain restart.
+    printf("[diag] the run before ended %s, on %s, %s; step began %lu.%03lu s "
+           "awake, last whole pass %lu.%03lu s\n",
+           loopStepName(before.step), deviceStateName(before.state),
+           glassViewName(before.view),
+           static_cast<unsigned long>(previousStepAt_ / 1000UL),
+           static_cast<unsigned long>(previousStepAt_ % 1000UL),
+           static_cast<unsigned long>(previousPassAt_ / 1000UL),
+           static_cast<unsigned long>(previousPassAt_ % 1000UL));
+  }
+}
+
+LoopStep DiagnosticLog::step(LoopStep next) {
+  const uint32_t nowUs = micros();
+  const uint32_t spent = nowUs - stepStartedUs_;
+  if (spent > longestUs_) {
+    longestUs_ = spent;
+    longestStep_ = step_;
+  }
+  const LoopStep was = step_;
+  step_ = next;
+  stepStartedUs_ = nowUs;
+  rtc.where = loopWherePack(next, state_, view_);
+  rtc.stepAt = rtc.awakeBase * 1000UL + millis();
+  return was;
+}
+
+void DiagnosticLog::where(uint8_t state, uint8_t view) {
+  state_ = state;
+  view_ = view;
+  rtc.where = loopWherePack(step_, state_, view_);
+}
+
+void DiagnosticLog::beginPass() {
+  passStartedUs_ = stepStartedUs_ = micros();
+  longestUs_ = 0;
+  longestStep_ = LoopStep::None;
+}
+
+void DiagnosticLog::endPass(uint32_t now) {
+  step(LoopStep::Idle);
+  rtc.passAt = rtc.awakeBase * 1000UL + now;
+  const uint32_t passMs = (micros() - passStartedUs_) / 1000UL;
+  if (passMs < LOOP_SLOW_PASS_MS) return;
+  if (!loopSlowPassLogged(passMs, slowLogged_, now - slowLoggedAt_)) {
+    ++slowHeldBack_;
+    return;
+  }
+  printf("[loop] slow pass %lu ms, longest %s %lu ms, on %s, %s",
+         static_cast<unsigned long>(passMs), loopStepName(longestStep_),
+         static_cast<unsigned long>(longestUs_ / 1000UL), deviceStateName(state_),
+         glassViewName(view_));
+  if (slowHeldBack_) {
+    printf(" (%lu more since the last)", static_cast<unsigned long>(slowHeldBack_));
+  }
+  println();
+  slowLogged_ = true;
+  slowLoggedAt_ = now;
+  slowHeldBack_ = 0;
 }
 
 void DiagnosticLog::keepCrashLog() {
@@ -332,6 +413,17 @@ void DiagnosticLog::writeBootHistory(Print& out) {
     out.print(", lowest free memory ");
     kilobytes(out, previousLowestHeap_);
     out.println();
+    const LoopWhere before = previousWhere();
+    if (before.known) {
+      out.printf("It ended %s, on %s, %s. That step began %lu.%03lu s awake; "
+                 "the last whole pass ended %lu.%03lu s awake.\n",
+                 loopStepName(before.step), deviceStateName(before.state),
+                 glassViewName(before.view),
+                 static_cast<unsigned long>(previousStepAt_ / 1000UL),
+                 static_cast<unsigned long>(previousStepAt_ % 1000UL),
+                 static_cast<unsigned long>(previousPassAt_ / 1000UL),
+                 static_cast<unsigned long>(previousPassAt_ % 1000UL));
+    }
   }
   durationShortText(awakeSeconds(), text, sizeof(text));
   out.print("Awake since: ");
@@ -359,6 +451,12 @@ void DiagnosticLog::writeBootHistory(Print& out) {
       durationShortText(record.previousAwake, text, sizeof(text));
       out.printf("; run before: %s awake, lowest %lu KB", text,
                  static_cast<unsigned long>(record.previousLowestHeap / 1024UL));
+      const LoopWhere ended = loopWhereUnpack(static_cast<uint16_t>(
+          record.previousWhere[0] | (record.previousWhere[1] << 8)));
+      if (ended.known) {
+        out.printf(", ended %s on %s, %s", loopStepName(ended.step),
+                   deviceStateName(ended.state), glassViewName(ended.view));
+      }
     }
     out.println();
   }

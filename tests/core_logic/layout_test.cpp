@@ -133,6 +133,8 @@ void testLayout() {
     for (int16_t y = 0; y < 240; ++y) {
       const SwingSpan span = swingRowSpan(y);
       assert(span.x >= 0 && span.x + span.w <= 240 && span.w > 0);
+      // Even, so no piece the SPI library sends is odd (swingRowSpan()).
+      assert(span.w % 2 == 0 && (span.w % 32) % 2 == 0);
       for (int16_t x = 0; x < 240; ++x) {
         const double dx = x - 119.5, dy = y - 119.5;
         if (dx * dx + dy * dy <= 120.0 * 120.0) {

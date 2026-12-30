@@ -103,6 +103,45 @@ enum class DeviceState : uint8_t {
   DeepSleep
 };
 
+// The screen's name for the serial log, the report and the diagnostic record of
+// where a stopped cube was (DiagnosticLog), which reads it from a stored number.
+constexpr uint8_t DEVICE_STATE_COUNT = static_cast<uint8_t>(DeviceState::DeepSleep) + 1;
+static_assert(DEVICE_STATE_COUNT <= 64, "the diagnostic record keeps six bits");
+inline const char* deviceStateName(DeviceState state) {
+  switch (state) {
+    case DeviceState::BootSetup: return "boot/setup";
+    case DeviceState::Calibrating: return "web calibration";
+    case DeviceState::ClockStandby: return "clock standby";
+    case DeviceState::StartSessionConfirmation: return "start-session confirmation";
+    case DeviceState::ProvisionalActivity: return "provisional activity";
+    case DeviceState::ActivePomodoro: return "active Pomodoro";
+    case DeviceState::ActiveOpenEndedTimer: return "active open-ended timer";
+    case DeviceState::MovingPaused: return "moving/paused";
+    case DeviceState::ManualPaused: return "paused by tap";
+    case DeviceState::TimerEnded: return "timer ended";
+    case DeviceState::PomodoroComplete: return "Pomodoro complete";
+    case DeviceState::BreakDurationSelection: return "break-duration selection";
+    case DeviceState::ActiveBreak: return "active break";
+    case DeviceState::BreakComplete: return "break complete";
+    case DeviceState::TimerGlance: return "timer glance";
+    case DeviceState::EndSessionConfirmation: return "end-session confirmation";
+    case DeviceState::SessionSummary: return "session summary";
+    case DeviceState::ScreenPreview: return "screen preview";
+    case DeviceState::LifeSupportReminder: return "life-support reminder";
+    case DeviceState::IdleGuardPrompt: return "idle guard";
+    case DeviceState::DeviceMenu: return "device menu";
+    case DeviceState::SleepHold: return "sleep hold";
+    case DeviceState::DimStandby: return "dim standby";
+    case DeviceState::ScreenOff: return "screen off";
+    case DeviceState::DeepSleep: return "deep sleep";
+  }
+  return "unknown";
+}
+inline const char* deviceStateName(uint8_t state) {
+  return state < DEVICE_STATE_COUNT ? deviceStateName(static_cast<DeviceState>(state))
+                                    : "unknown";
+}
+
 enum class SessionKind : uint8_t { Work, Break };
 
 // What DeviceState::ScreenPreview draws: the help page's screen cards that

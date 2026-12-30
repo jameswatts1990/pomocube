@@ -826,7 +826,16 @@ void BoardHardware::updateSwing(uint32_t now) {
   sendSwingFrame(now);
 }
 
+uint8_t BoardHardware::paletteUsed() const {
+  return canvas_ ? canvas_->paletteUsed() : 0;
+}
+
+uint8_t BoardHardware::paletteLevel() const {
+  return canvas_ ? canvas_->paletteLevel() : 0;
+}
+
 void BoardHardware::flushDisplay() {
+  LoopStepScope step(LoopStep::Flush);
   // The dip goes down before the flush rather than after it, so the scan of
   // the new frame down the panel happens in the dark half of the curve too.
   // Only from a glass that is settled: a fade, a reveal or a sleeping panel
@@ -850,6 +859,14 @@ void BoardHardware::flushDisplay() {
   if (dipping) {
     reveal_ = Reveal::Dip;
     revealAt_ = millis();
+  }
+  // The palette coarsening is a full rewrite of the buffer inside some drawing
+  // call, so it shows only as a slow pass; this names it.
+  if (canvas_ && canvas_->paletteLevel() != loggedPaletteLevel_) {
+    loggedPaletteLevel_ = canvas_->paletteLevel();
+    Log.printf("[display] palette full: colours coarsened to %s, %u held\n",
+               loggedPaletteLevel_ == 1 ? "12-bit" : "7-bit",
+               static_cast<unsigned>(canvas_->paletteUsed()));
   }
   // Only the app flushes through here, so this is the moment the panel first
   // holds a face rather than the init's fill.
@@ -1193,6 +1210,7 @@ void BoardHardware::setCpuMhz(uint32_t mhz) {
 }
 
 bool BoardHardware::enterDeepSleep() {
+  Log.step(LoopStep::Sleep);
   // The last frame before sleep is the one the glass keeps, so it goes out
   // upright even if a swing was still under way.
   if (swinging_) {
