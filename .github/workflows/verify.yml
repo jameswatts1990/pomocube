@@ -13,7 +13,7 @@ jobs:
       - name: Verify release metadata
         run: python tests/release_metadata_test.py
       - name: Run host-side core tests
-        run: g++ -std=c++17 -Wall -Wextra -Werror tests/core_logic_test.cpp -o /tmp/core_logic_test && /tmp/core_logic_test
+        run: g++ -std=c++17 -Wall -Wextra -Werror tests/core_logic_test.cpp tests/core_logic/*.cpp -o /tmp/core_logic_test && /tmp/core_logic_test
       # History is append-only and amendable (record version 5). These drive an
       # in-memory store through the same fold, import and export code the cube
       # runs - every amendment kind, a mixed v4/v5 store, a power cut at every
