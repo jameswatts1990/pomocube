@@ -57,16 +57,18 @@ against coursework, or a freelancer making sure the invoicing gets done as well
 as the client work.
 
 Setup offers five example people to start from. Choosing one fills in the four
-sides as Pomodoros. Side 5 is the break whichever you choose, and you can rename
-any side before you save, or later on **Sides**.
+sides: most as Pomodoros, and those marked *timer* as a timer that counts up,
+for work that runs as long as it takes or is billed by the hour. Side 5 is the
+break whichever you choose, and you can change any side before you save, or
+later on **Sides**.
 
 | Example | Side 1 | Side 2 | Side 3 | Side 4 |
 | --- | --- | --- | --- | --- |
-| **Student** | Revision | Coursework | Reading | Research |
-| **Freelancer** | Designing | Writing | Admin | Invoicing |
-| **Software developer** | Coding | Code review | Debugging | Docs |
-| **Researcher** | Lab work | Analysis | Writing | Reading |
-| **Remote worker** | Deep work | Email | Planning | Learning |
+| **Student** | Revision | Coursework | Reading | Research *(timer)* |
+| **Freelancer** | Designing *(timer)* | Writing *(timer)* | Admin | Invoicing |
+| **Software developer** | Coding *(timer)* | Code review | Debugging *(timer)* | Docs |
+| **Researcher** | Lab work *(timer)* | Analysis | Writing | Reading |
+| **Remote worker** | Deep work | Email | Planning | Learning *(timer)* |
 
 ## Features
 

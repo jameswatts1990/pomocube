@@ -4020,6 +4020,10 @@ void Connectivity::handleSetup() {
         if (i) body += "|";
         body += SIDE_PERSONAS[p].sides[i];
       }
+      body += "' data-pomo='";
+      for (uint8_t i = 0; i < POMO_ACTIVITY_SIDES; ++i) {
+        body += personaSideIsPomodoro(SIDE_PERSONAS[p], i) ? "1" : "0";
+      }
       body += "'";
       if (persona == &SIDE_PERSONAS[p]) body += " selected";
       body += ">";
@@ -4033,14 +4037,15 @@ void Connectivity::handleSetup() {
       body += "</option>";
     }
     body += "</select></label><button class='secondary persona-use'>Use these names</button>"
-            "<p class='muted'>Fills the four names below and makes each a Pomodoro. "
-            "Side 5 stays your break. Change any of them before you save.</p></form>";
+            "<p class='muted'>Fills the four names below, each as a Pomodoro or a "
+            "timer that counts up. Side 5 stays your break. Change any of them "
+            "before you save.</p></form>";
     body += "<form class='setup-sides' method='post' action='/setup/activities'>";
     for (uint8_t i = 0; i < 4; ++i) {
       const ActivityConfig& a = c.activities[i];
       const String n = String(i + 1);
       const char* const sideName = persona ? persona->sides[i] : a.name;
-      const bool sidePomodoro = persona ? true : a.pomodoro;
+      const bool sidePomodoro = persona ? personaSideIsPomodoro(*persona, i) : a.pomodoro;
       // The Pomodoro switch sits in the card's header because it decides what
       // the rest of the card means. It is the appearance switch's markup - a
       // real checkbox, so it posts pomoN as it always did and needs no script.
@@ -4074,16 +4079,17 @@ void Connectivity::handleSetup() {
             "clearTimeout(timer);timer=setTimeout(function(){send(m[1]);},250);}"
             "form.addEventListener('input',later);form.addEventListener('change',later);"
             "form.addEventListener('focusin',later);"
-            // The persona picker, filled in place: the names and switches
-            // change, the minutes and the page do not, and the glass previews
+            // The persona picker, filled in place: the names and Pomodoro
+            // switches change, the minutes and the page do not, and the glass previews
             // side 1 as it now reads.
             "const pick=document.querySelector('.setup-persona select');"
             "const use=document.querySelector('.persona-use');"
             "if(pick&&use){use.style.display='none';pick.addEventListener('change',function(){"
             "const o=pick.options[pick.selectedIndex];const sides=(o.dataset.sides||'').split('|');"
-            "if(sides.length!==4)return;sides.forEach(function(name,i){"
+            "const kinds=o.dataset.pomo||'';"
+            "if(sides.length!==4||kinds.length!==4)return;sides.forEach(function(name,i){"
             "const n=form.elements['name'+(i+1)],p=form.elements['pomo'+(i+1)];"
-            "if(n)n.value=name;if(p)p.checked=true;});send('1');});}"
+            "if(n)n.value=name;if(p)p.checked=kinds[i]==='1';});send('1');});}"
             "})();</script>";
   } else if (step == 5) {
     body += "<div class='page-intro'><h1>Show the cube which side is which.</h1><p class='lede'>Put each numbered side on the desk when asked. There are five.</p></div>";

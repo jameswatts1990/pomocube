@@ -93,8 +93,10 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    Then name sides 1-4. Each card already shows the timing you chose.
    **Start from an example** above the cards fills all four from one of five
    people - Student, Freelancer, Software developer, Researcher or Remote
-   worker - and makes each a Pomodoro, leaving the minutes as they were. Side 5
-   stays the break. The names are only a start: change any before you save.
+   worker - and sets each side as a Pomodoro or a timer that counts up, leaving
+   the minutes as they were. Client work, experiments and debugging count up;
+   revision, admin and email are boxed into Pomodoros. Side 5 stays the break.
+   The names are only a start: change any before you save.
 
    Saving the network step **tries the credentials** rather than taking them on
    trust: the cube adds station mode, attempts the join, and holds a checking

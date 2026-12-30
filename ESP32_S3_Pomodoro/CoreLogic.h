@@ -882,32 +882,34 @@ constexpr const char* sideDescriptionShort(uint8_t side) {
 
 // Example starting points offered on setup's sides step: who the owner is,
 // and the four activities that person most often has to protect time for.
-// Every one is a Pomodoro, because each is work that is started and stopped,
-// and none names a break - side 5 is the break for everyone, so a persona
-// never spends one of the four on it. Choosing one only fills the cards; the
-// owner can still rename any side before saving, and nothing records which
-// was chosen. Names stay well inside ActivityConfig::name (24 characters) so
-// the glass's fitted() never has to cut one.
+// Each side is a Pomodoro where the work is best boxed in - revision, admin,
+// a review - and a timer that counts up where it runs as long as it takes or
+// is billed by the hour: client work, an experiment, a bug, a flow of code.
+// None names a break - side 5 is the break for everyone, so a persona never
+// spends one of the four on it. Choosing one only fills the cards; the owner
+// can still change any side before saving, and nothing records which was
+// chosen. Names stay well inside ActivityConfig::name (24 characters) so the
+// glass's fitted() never has to cut one.
 struct SidePersona {
   const char* name;
-  const char* summary;
   const char* sides[POMO_ACTIVITY_SIDES];
+  // Bit i set: side i + 1 is a Pomodoro; clear: a timer that counts up.
+  uint8_t pomodoroMask;
 };
 
 constexpr SidePersona SIDE_PERSONAS[] = {
-  {"Student", "Lectures, coursework and exams",
-   {"Revision", "Coursework", "Reading", "Research"}},
-  {"Freelancer", "Client work and running the business",
-   {"Designing", "Writing", "Admin", "Invoicing"}},
-  {"Software developer", "Building, reviewing and fixing",
-   {"Coding", "Code review", "Debugging", "Docs"}},
-  {"Researcher", "Experiments, data and papers",
-   {"Lab work", "Analysis", "Writing", "Reading"}},
-  {"Remote worker", "A desk job, away from the office",
-   {"Deep work", "Email", "Planning", "Learning"}},
+  {"Student", {"Revision", "Coursework", "Reading", "Research"}, 0b0111},
+  {"Freelancer", {"Designing", "Writing", "Admin", "Invoicing"}, 0b1100},
+  {"Software developer", {"Coding", "Code review", "Debugging", "Docs"}, 0b1010},
+  {"Researcher", {"Lab work", "Analysis", "Writing", "Reading"}, 0b1110},
+  {"Remote worker", {"Deep work", "Email", "Planning", "Learning"}, 0b0111},
 };
 constexpr uint8_t SIDE_PERSONA_COUNT =
     sizeof(SIDE_PERSONAS) / sizeof(SIDE_PERSONAS[0]);
+
+constexpr bool personaSideIsPomodoro(const SidePersona& persona, uint8_t index) {
+  return index < POMO_ACTIVITY_SIDES && (persona.pomodoroMask >> index) & 1;
+}
 
 // True when a measured axis agrees with the factory map for that side, which
 // lets calibration tell the owner whether the face on the desk is the one the
