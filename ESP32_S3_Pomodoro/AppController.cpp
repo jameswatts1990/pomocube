@@ -346,34 +346,7 @@ void AppController::begin(ConfigStore& config, HistoryStore& history,
 }
 
 const char* AppController::stateName() const {
-  switch (state_) {
-    case DeviceState::BootSetup: return "boot/setup";
-    case DeviceState::Calibrating: return "web calibration";
-    case DeviceState::ClockStandby: return "clock standby";
-    case DeviceState::StartSessionConfirmation: return "start-session confirmation";
-    case DeviceState::ProvisionalActivity: return "provisional activity";
-    case DeviceState::ActivePomodoro: return "active Pomodoro";
-    case DeviceState::ActiveOpenEndedTimer: return "active open-ended timer";
-    case DeviceState::MovingPaused: return "moving/paused";
-    case DeviceState::ManualPaused: return "paused by tap";
-    case DeviceState::TimerEnded: return "timer ended";
-    case DeviceState::PomodoroComplete: return "Pomodoro complete";
-    case DeviceState::BreakDurationSelection: return "break-duration selection";
-    case DeviceState::ActiveBreak: return "active break";
-    case DeviceState::BreakComplete: return "break complete";
-    case DeviceState::TimerGlance: return "timer glance";
-    case DeviceState::EndSessionConfirmation: return "end-session confirmation";
-    case DeviceState::SessionSummary: return "session summary";
-    case DeviceState::ScreenPreview: return "screen preview";
-    case DeviceState::LifeSupportReminder: return "life-support reminder";
-    case DeviceState::IdleGuardPrompt: return "idle guard";
-    case DeviceState::DeviceMenu: return "device menu";
-    case DeviceState::SleepHold: return "sleep hold";
-    case DeviceState::DimStandby: return "dim standby";
-    case DeviceState::ScreenOff: return "screen off";
-    case DeviceState::DeepSleep: return "deep sleep";
-  }
-  return "unknown";
+  return deviceStateName(state_);
 }
 
 void AppController::changeState(DeviceState state) {
@@ -548,6 +521,8 @@ void AppController::enterState(DeviceState state) {
 }
 
 void AppController::refreshStandbyStats() {
+  // A scan of the history files, waited on by the pass that asks for it.
+  LoopStepScope readHistory(LoopStep::Storage);
   if (!history_ || !connectivity_) return;
   standbyStatsDate_ = connectivity_->dateText();
   // Item 14 asks for this scan to move off the loop, measured first. It reads
@@ -577,6 +552,7 @@ void AppController::refreshStandbyStats() {
       pomodoroMarksEarned(marks_.pomodoros), marksSeen_.pomodoros);
   if (before.hours != marksSeen_.hours ||
       before.pomodoros != marksSeen_.pomodoros) {
+    LoopStepScope step(LoopStep::Storage);
     history_->saveMarksSeen(marksSeen_);
   }
   standbyTodaySeconds_ = summary.todaySeconds;
@@ -5707,11 +5683,16 @@ void AppController::renderFace(uint32_t now) {
 void AppController::openView(GlassView view, uint32_t now, bool keepFaceClock) {
   if (view == view_) return;
   view_ = view;
+  Log.printf("[view] %s on %s\n", glassViewName(static_cast<uint8_t>(view)),
+             stateName());
   // Arriving is what the screen remembers; a Marks view leaves the memory as
   // it was, so leaving from one remembers the view before it.
-  config_->rememberViews(viewMemoryAfter(config_->viewMemory(),
-                                         state_ == DeviceState::ClockStandby,
-                                         view));
+  {
+    LoopStepScope step(LoopStep::Storage);
+    config_->rememberViews(viewMemoryAfter(config_->viewMemory(),
+                                           state_ == DeviceState::ClockStandby,
+                                           view));
+  }
   if (view == GlassView::Face && !keepFaceClock) {
     faceOpenedAt_ = now;
     faceTaps_ = FaceTaps{};
@@ -5737,6 +5718,7 @@ void AppController::noteMarksSeen(GlassView view) {
   }
   if (before.hours != marksSeen_.hours ||
       before.pomodoros != marksSeen_.pomodoros) {
+    LoopStepScope step(LoopStep::Storage);
     history_->saveMarksSeen(marksSeen_);
   }
 }
@@ -6418,8 +6400,13 @@ void AppController::finishSlide(uint32_t now, bool drawNow) {
   const SwipeEdge edge = slide_.edge;
   const GlassView toView = slide_.toView;
   if (slide_.frames) {
-    Log.printf("[slide] %u frames, %lu us each\n", slide_.frames,
-                  static_cast<unsigned long>(slide_.frameUs / slide_.frames));
+    // Where it went, so a report can say which screen a stop followed.
+    const char* landed = !commit                     ? "back where it started"
+                         : edge == SwipeEdge::Top    ? "to the timer glance"
+                         : edge == SwipeEdge::Bottom ? "to the end question"
+                                                     : glassViewName(static_cast<uint8_t>(toView));
+    Log.printf("[slide] %u frames, %lu us each, %s\n", slide_.frames,
+               static_cast<unsigned long>(slide_.frameUs / slide_.frames), landed);
   }
   slide_ = Slide{};
   hardware_->setAnimating(false);
@@ -7617,6 +7604,8 @@ void AppController::renderSleeping() {
 }
 
 void AppController::render(uint32_t now) {
+  LoopStepScope step(LoopStep::Render);
+  Log.where(static_cast<uint8_t>(state_), static_cast<uint8_t>(view_));
   // What this frame is carrying, recorded before anything is drawn so the
   // comparison in updateOrientation() is always against the face actually on the
   // glass. startOfferSide() answers 0 on every face but the two paused ones, so
@@ -7708,6 +7697,7 @@ void AppController::render(uint32_t now) {
 void AppController::loop(uint32_t now) {
   const uint32_t delta = now - lastLoopAt_;
   lastLoopAt_ = now;
+  Log.where(static_cast<uint8_t>(state_), static_cast<uint8_t>(view_));
 
   updateOrientation(now);
   // Back-off's settled retry is the network's decision; the motion reading

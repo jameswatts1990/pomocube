@@ -127,6 +127,10 @@ class BoardHardware {
   const uint8_t* touchChipInfo() const { return touchChip_; }
   uint8_t imuAddress() const { return imuAddress_; }
   bool buffered() const { return canvas_ != nullptr; }
+  // The back buffer's palette (SlideCanvas::paletteUsed()): colours held and
+  // how far they have been coarsened, 0 being none. Zero without a buffer.
+  uint8_t paletteUsed() const;
+  uint8_t paletteLevel() const;
   int8_t currentDominantAxis() const { return orientation_.dominantAxis; }
   bool currentAxisStable() const { return axisStable_; }
   bool enterDeepSleep();
@@ -150,6 +154,7 @@ class BoardHardware {
   Arduino_DataBus* bus_ = nullptr;
   Arduino_GC9A01* panel_ = nullptr;
   SlideCanvas* canvas_ = nullptr;
+  uint8_t loggedPaletteLevel_ = 0;
   bool swipeFollow_ = false;
   bool animating_ = false;
   // The swing: the angle owed when it started, when, for how long, and the

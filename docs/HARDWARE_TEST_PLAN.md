@@ -1795,6 +1795,41 @@ frame while the file system formatted.
 *If not.* Note the step, the page's sentence, and the serial log's `[reset]`
 lines - the NVS namespace count and whether the file system formatted.
 
+### 4.6h The loop watchdog, and the swing that froze 1.4.0
+
+*Do.* On standby, roll the cube from wall to wall and back, then lay it down
+and stand it up again, fifty times, both straight after a start and after a few
+minutes. Each roll swings the picture, which is what froze 1.4.0.
+
+*Expect.* No freeze, no watchdog restart, and every swing ends upright.
+
+*Then.* Flash the build and watch the serial log through start-up. Use the cube
+on standby on USB power: swipe between the clock, Pip and the marks views for a
+few minutes, and leave it between swipes. That is where 1.4.0 froze. If it
+freezes, time how long until the boot mark returns. Then open **Device**,
+**Diagnostic report**.
+
+*Expect.* `[boot] loop watchdog 60 s` is the last boot line. Each swipe logs
+`[slide] ... , <where it went>` and each change of view `[view] ...`. After the
+restart, the second boot line reads `[diag] the run before ended <step>, on
+<screen>, <view>`, with a step start well before its last whole pass. The Device
+page opens with *The cube restarted itself because it stopped responding*. A freeze lasts no
+more than a minute and ends in a restart. The report's last start reads *crash
+(task watchdog)*. The crash dump's reason is *Task watchdog got triggered*, its
+task is `loopTask`, and its build is *this firmware*. The kept log ends with the
+lines before the freeze. A factory reset (4.6g) still completes without a
+watchdog restart.
+
+Press **RESET** once during normal use. The next start's `[diag] the run before
+ended` line names a step, most often *idle between passes*, and the Device page
+shows no crash notice. Over a day of ordinary use, note any `[loop] slow pass`
+and `[display] palette full` lines.
+
+*If not.* If the cube stays frozen past a minute, note whether the log still
+shows `[boot] loop watchdog unavailable`. In every case, attach the report and
+decode the backtrace (`docs/DEVELOPMENT.md`, *Decoding a backtrace*) against
+this build's ELF.
+
 ### 4.7 Week-long impressions
 
 Not pass-or-fail; note them in the template when you have them. A life-support

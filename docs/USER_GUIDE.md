@@ -1869,6 +1869,13 @@ and your activity names, so it is safe to post in public. The log is kept in
 memory that survives a crash or a restart but not losing power, so send the
 report before unplugging a cube that has just misbehaved.
 
+If the cube ever freezes, with the picture stuck and taps doing nothing, it
+restarts itself within a minute. Leave it plugged in until it does, then send
+the report: the crash it records shows where the cube was stuck. After a restart
+like this, the **Device** page says so at the top, with a link to the report. If
+you pressed **RESET** on a frozen cube rather than waiting, still send the
+report: the cube records what it was doing when it stopped, either way.
+
 **Clear crash records**, under the report, wipes the start history, the crash
 dump and the kept log, so that the next report starts clean once a problem is
 fixed. It does not touch settings or history.
