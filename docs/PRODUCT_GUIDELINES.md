@@ -1967,6 +1967,18 @@ serial cable or a developer at their elbow.
   the earlier log is also copied to flash, so the next restart cannot overwrite
   it. The last ten starts are recorded with why each happened, and the chip's
   own crash dump is read back.
+- A cube that stops never stays stopped. If the firmware's loop goes a minute
+  without coming round, the task watchdog restarts the cube. The run before is
+  kept as a crash, and the crash dump names the code that held it. A hang
+  otherwise leaves the last frame on the glass, touch unanswered and nothing in
+  the log, which is how 1.4.0's standby freeze reached owners.
+- The firmware records which part of its loop is running, with the screen and
+  the view, in memory that survives a restart. The next start says where the run
+  before ended, whether the watchdog restarted it or the owner pressed RESET.
+  Passes slower than half a second are logged with the part that took longest.
+- After a crash restart, the Device page says so and points to the diagnostic
+  report, because the owner is the only way it reaches anyone. The glass says
+  nothing: it comes back to the screen it would have shown.
 - The Device page offers a **Diagnostic report**: plain text, copied with one
   press or downloaded, for pasting into a bug report. It covers the firmware
   and build, the board check, memory, storage, state, Wi-Fi, the battery,

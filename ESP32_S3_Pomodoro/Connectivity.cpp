@@ -4659,6 +4659,17 @@ void Connectivity::handleStatus() {
     body += "<p class='cal-live'>The clock has not been set yet. Until it is, the "
             "cube shows no time and sessions are stored without a date.</p>";
   }
+  // A crash is otherwise invisible: the cube is simply back on its clock. The
+  // owner is the only way its report reaches anyone, so this start says so
+  // until the next one - by which time the report has the crash either way.
+  if (resetCauseIsCrash(Log.resetCause())) {
+    body += "<p class='cal-live'>The cube restarted itself because it ";
+    body += Log.resetCause() == ResetCause::TaskWatchdog ? "stopped responding"
+                                                         : "ran into an error";
+    body += ". Your settings and history are safe. Copying the <a "
+            "href='/status?diag=open#diagnostics'>diagnostic report</a> into a "
+            "bug report helps get it fixed.</p>";
+  }
   body += "<div class='grid'>";
   body += "<article><b>State</b><strong>" + htmlEscape(deviceState_) + "</strong></article>";
   // The address when joined; otherwise why not, which used to be shown only
@@ -5387,6 +5398,14 @@ void Connectivity::handleDiagnostics() {
   }
   out.print("Display buffer: ");
   out.println(yesNo(hardware_->buffered()));
+  if (hardware_->buffered()) {
+    static const char* const DEPTH[] = {"16-bit", "12-bit", "7-bit"};
+    const uint8_t level = hardware_->paletteLevel();
+    out.printf("Display palette: %u colours held, %s%s\n",
+               static_cast<unsigned>(hardware_->paletteUsed()),
+               DEPTH[level < 3 ? level : 2],
+               level ? " (coarsened since this start)" : "");
+  }
 
   out.println("\n== Memory ==");
   out.printf("Free now: %lu KB, largest block %lu KB\n",

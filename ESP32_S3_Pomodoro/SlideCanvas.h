@@ -73,6 +73,14 @@ class SlideCanvas : public Arduino_Canvas_Indexed {
     }
   }
 
+  // The palette Arduino_Canvas_Indexed builds as colours are drawn: 256 entries,
+  // never emptied. When it fills, the library coarsens every colour it holds
+  // (16-bit, then 12-bit, then 7-bit) and rewrites the whole buffer to match, a
+  // long pass that leaves the glass banded from then on. Read for the log and
+  // the report: a level that rises is that rewrite having happened.
+  uint8_t paletteUsed() const { return _indexed_size; }
+  uint8_t paletteLevel() const { return _current_mask_level; }
+
   void resetSlide() {
     dx_ = dy_ = 0;
     clipR_ = 0;

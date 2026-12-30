@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Fixed: the cube froze on standby.** 1.4.0's swing, which turns the picture
+  upright when the cube rolls onto a new wall, sends the picture a row at a
+  time. A row with an odd number of pixels meets a bug in GFX Library for
+  Arduino 1.6.7, which writes the odd pixel past the SPI controller's data
+  buffer and into its control registers. That could stop the controller's clock
+  and leave the cube waiting for the screen for ever. Every row is now an even
+  width, held by a compile-time check. Found from a watchdog crash dump.
+- **A frozen cube restarts itself.** The firmware loop now runs under the task
+  watchdog. If it goes a minute without coming round, the cube restarts and
+  records the crash, and the diagnostic report's crash dump names the code that
+  held it (`docs/HARDWARE_TEST_PLAN.md` 4.6h). That is how the freeze above was
+  found. Any hang still unknown now ends in a restart and a report rather than
+  a stuck glass.
+- **The cube says where it stopped.** Each part of the firmware loop records
+  itself, with the screen and view, in memory a restart keeps. The next start
+  logs where the run before ended, and so does the diagnostic report's list of
+  restarts, even when the owner pressed RESET rather than waiting. Passes slower
+  than half a second are logged with the part that took longest. So are each
+  change of view, where each swipe landed, and the display palette being
+  coarsened.
+- **The Device page reports a crash restart** and links to the diagnostic
+  report.
 - **A knock no longer ends a pause.** A timer paused by a tap now resumes only
   from its **Resume** button. A tap anywhere on empty glass used to resume it,
   and a knock on the desk was enough to register as one.

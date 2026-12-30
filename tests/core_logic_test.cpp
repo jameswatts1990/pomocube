@@ -363,6 +363,8 @@ int main() {
     for (int16_t y = 0; y < 240; ++y) {
       const SwingSpan span = swingRowSpan(y);
       assert(span.x >= 0 && span.x + span.w <= 240 && span.w > 0);
+      // Even, so no piece the SPI library sends is odd (swingRowSpan()).
+      assert(span.w % 2 == 0 && (span.w % 32) % 2 == 0);
       for (int16_t x = 0; x < 240; ++x) {
         const double dx = x - 119.5, dy = y - 119.5;
         if (dx * dx + dy * dy <= 120.0 * 120.0) {
@@ -6275,6 +6277,38 @@ int main() {
                                                  sizeof(payload));
     assert(length > HISTORY_NOTE_MAX_CHARS);
     assert(length + 17 + 4 <= HISTORY_LINE_MAX_BYTES);
+  }
+
+  // Where a stopped loop was: every step, every screen and every view comes back
+  // out of the two bytes exactly, and a record from before they existed - zero -
+  // reads as unknown rather than as "setup on the boot screen".
+  {
+    assert(!loopWhereUnpack(0).known);
+    for (uint8_t step = 0; step < LOOP_STEP_COUNT; ++step) {
+      for (uint8_t state = 0; state < 64; ++state) {
+        for (uint8_t view = 0; view < GLASS_VIEW_COUNT; ++view) {
+          const LoopWhere w =
+              loopWhereUnpack(loopWherePack(static_cast<LoopStep>(step), state, view));
+          assert(w.known && static_cast<uint8_t>(w.step) == step &&
+                 w.state == state && w.view == view);
+        }
+      }
+    }
+    // Each step has its own name, and none reads as unrecorded but None.
+    for (uint8_t a = 1; a < LOOP_STEP_COUNT; ++a) {
+      assert(strcmp(loopStepName(static_cast<LoopStep>(a)), "not recorded") != 0);
+      for (uint8_t b = static_cast<uint8_t>(a + 1); b < LOOP_STEP_COUNT; ++b) {
+        assert(strcmp(loopStepName(static_cast<LoopStep>(a)),
+                      loopStepName(static_cast<LoopStep>(b))) != 0);
+      }
+    }
+    // A slow pass is logged at once the first time, then at most once per gap;
+    // a working pass never is.
+    assert(!loopSlowPassLogged(LOOP_SLOW_PASS_MS - 1, false, 0));
+    assert(loopSlowPassLogged(LOOP_SLOW_PASS_MS, false, 0));
+    assert(!loopSlowPassLogged(5000, true, LOOP_SLOW_LOG_GAP_MS - 1));
+    assert(loopSlowPassLogged(5000, true, LOOP_SLOW_LOG_GAP_MS));
+    assert(LOOP_SLOW_PASS_MS * 10 < LOOP_WATCHDOG_MS);
   }
 
   return 0;
