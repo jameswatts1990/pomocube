@@ -1,7 +1,28 @@
 # Release notes
 
-## Unreleased
+## 1.5.0
 
+The source is split into smaller files, one per web page and one per topic of
+the core logic, so the larger changes planned for 2.0 can be reviewed file by
+file. The split itself changes nothing an owner sees or stores: same pages, same
+glass, same settings schema (21), same history record version (5). It passes the
+host tests and the script checks, and compiles with the pinned core to an image
+of the same size. It has not been run on a board: the smoke check at the top of
+`docs/HARDWARE_TEST_PLAN.md` is the step for it.
+
+Also in 1.5.0, the changes made since 1.4.0:
+
+- **A nudge no longer pauses the timer.** It pauses when the cube is lifted:
+  motion lasting a third of a second, three jolts within two seconds, or the
+  cube at rest off the side it was timing. A firm tap or swipe on the glass,
+  or a knock on the desk, leaves it running.
+- **A dimmed timer keeps its full face.** Seconds, ring and all; only the
+  backlight changes. The first touch on a dimmed timer still only brightens it.
+- **History lists each day as an overview first.** Work against target,
+  sessions, Pomodoros, breaks, paused time and work by activity, then **Show
+  sessions** for the sessions and their timers. A timer's **Edit** now takes a
+  start as well as an end, so it can be shortened from either side; **Remove**
+  is the existing exclusion, still undoable.
 - **A knock no longer ends a pause.** A timer paused by a tap now resumes only
   from its **Resume** button. A tap anywhere on empty glass used to resume it,
   and a knock on the desk was enough to register as one.
