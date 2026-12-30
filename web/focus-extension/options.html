@@ -59,14 +59,31 @@
   details { margin: 0 0 1rem; }
   summary { cursor: pointer; color: var(--muted); font-size: .85rem; margin: 0 0 .6rem; }
   .actions { align-items: center; }
+  h3 { font-size: .8rem; color: var(--label); font-weight: 600; margin: 1rem 0 .5rem; }
+  .mode { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 0 0 .6rem; }
+  .mode-option { display: flex; gap: .5rem; align-items: flex-start; margin: 0;
+    padding: .6rem .7rem; border: 1px solid var(--hairline); border-radius: 11px;
+    background: var(--field-bg); color: var(--ink); font-size: .85rem; cursor: pointer; }
+  .mode-option:has(input:checked) { border-color: var(--ink); background: var(--accent);
+    color: #141916; }
+  .mode-option:has(input:checked) .muted { color: #525952; }
+  .mode-option input { margin: .2rem 0 0; }
+  .groups { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin: 0 0 .6rem; }
+  .group { display: flex; gap: .45rem; align-items: flex-start; margin: 0;
+    padding: .45rem .55rem; border: 1px solid var(--hairline); border-radius: 9px;
+    color: var(--ink); font-size: .85rem; cursor: pointer; }
+  .group input { margin: .2rem 0 0; }
+  .group .muted { display: block; font-size: .72rem; line-height: 1.35; }
+  .more-groups { margin: 0 0 .9rem; }
+  @media (max-width: 26rem) { .mode, .groups { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <main>
   <p class="eyebrow">Pomocube</p>
   <h1>Focus lock.</h1>
-  <p class="lede">While your cube reports a running work timer, the sites below step
-    aside. When the timer ends, pauses, or the session closes, they come back.</p>
+  <p class="lede">While your cube reports a running work timer, distracting sites
+    step aside. When the timer ends, pauses, or the session closes, they come back.</p>
 
   <section>
     <h2>Now</h2>
@@ -85,13 +102,33 @@
   </section>
 
   <section>
-    <h2>2. Choose the sites to block</h2>
-    <label>One per line. <code>reddit.com</code> also covers <code>www.reddit.com</code>.
-      <textarea id="blocklist" spellcheck="false"></textarea>
+    <h2>2. Choose your sites</h2>
+    <div class="mode" role="radiogroup" aria-label="How the lock treats sites">
+      <label class="mode-option">
+        <input type="radio" name="mode" value="allow">
+        <span><b>Allow only these</b><br><span class="muted">Everything else steps aside</span></span>
+      </label>
+      <label class="mode-option">
+        <input type="radio" name="mode" value="block">
+        <span><b>Block only these</b><br><span class="muted">Everything else stays open</span></span>
+      </label>
+    </div>
+    <p class="muted" id="modeNote"></p>
+
+    <h3 id="groupsHeading">Groups</h3>
+    <div class="groups" id="groupsMain"></div>
+    <details class="more-groups">
+      <summary id="moreGroupsSummary">More groups</summary>
+      <div class="groups" id="groupsMore"></div>
+    </details>
+
+    <label><span id="ownLabel">Your own sites</span>, one per line.
+      <code>example.com</code> also covers <code>www.example.com</code>.
+      <textarea id="sites" spellcheck="false"></textarea>
     </label>
     <div class="row">
       <input type="checkbox" id="blockDuringBreaks">
-      <label for="blockDuringBreaks">Keep blocking during breaks</label>
+      <label for="blockDuringBreaks">Keep the lock on during breaks</label>
     </div>
   </section>
 
@@ -123,9 +160,10 @@
     <button type="button" id="save">Save</button>
     <span class="muted" id="saveNote" role="status" aria-live="polite"></span>
   </div>
-  <p class="muted">When you save, the browser asks to let the lock read the cube
-    and the sites you listed. Select <b>Allow</b>.</p>
+  <p class="muted" id="permNote">When you save, the browser asks to let the lock read
+    the cube and redirect the sites it holds back. Select <b>Allow</b>.</p>
 </main>
+<script src="sites.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

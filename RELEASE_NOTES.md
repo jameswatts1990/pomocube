@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Focus lock 0.6.0: allow lists and site groups.** The lock now allows
+  only the sites you choose while you focus, with a switch to block a list
+  instead. Ready-made groups - Social, News, Video and streaming, Shopping,
+  Games, Sport, Messaging, Google Workspace, Microsoft 365, Chat and meetings,
+  Notes and projects, Code, Search and reference, Research papers and AI
+  assistants - can be ticked in either mode, alongside sites of your own. A
+  lock already set up keeps blocking its list until you switch. Allow mode asks
+  the browser for access to every site, because any site may need to step aside.
 - **Two menu entries take a tap.** **Device PIN** shows the PIN and *Tap for QR
   code*: tap the middle for a QR code your phone can scan to open the web app, with the PIN under it, so
   there is no address to type. On **Today**, each tap steps to the next side:

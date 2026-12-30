@@ -401,8 +401,11 @@ automation option, is in the [user guide](docs/USER_GUIDE.md).
 
 ### The focus lock (optional)
 
-The focus lock blocks distracting sites in your browser while a work timer is
-running, and lets them back when the timer ends, pauses or you take a break.
+The focus lock holds back distracting sites in your browser while a work timer
+is running, and lets them back when the timer ends, pauses or you take a break.
+By default only the sites you allow stay open; it can block a list instead.
+Ready-made groups - Social, News, Google Workspace, Code and others - save
+typing out the sites.
 It works in desktop **Chrome** and **Edge**.
 
 1. Download [`focus-lock.zip`](https://jameswatts1990.github.io/pomocube/focus-lock.zip)
@@ -412,7 +415,8 @@ It works in desktop **Chrome** and **Edge**.
 3. Press **Load unpacked** and choose the unzipped folder.
 4. The lock's settings open by themselves. In the web app, press **Set up
    focus** at the foot of the Today page, copy the **focus link**, paste it
-   into the lock, check the list of sites and press **Save**, then **Allow**.
+   into the lock, tick the groups of sites to allow (or switch to blocking)
+   and press **Save**, then **Allow**.
 
 > [!TIP]
 > The same **Set up focus** page has illustrated guides for silencing an
