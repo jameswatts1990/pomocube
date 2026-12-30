@@ -193,6 +193,19 @@ in the break colour, where today it shows nothing.
 
 ### E. Pip and the glass (1.9)
 
+**E0. One countdown when a running timer is turned.** Today a turn shows
+three screens in a row: the paused screen on the lift, the same screen
+counting the switch down (*Writing in 3*, with **Keep** and **Start**), and
+then the new side's circle countdown. Only the circle countdown is wanted.
+Landing on another enabled side goes straight to it; a short turn in the hand
+leaves the running face frozen rather than changing to the paused screen; a
+tap or a lift during the count returns to the previous timer, held paused,
+which replaces **Keep**. The previous timer is closed as switched only when
+the new one is kept. A tap-paused timer still asks *Start name?*, and the
+break side still opens its selector at once. The switching rule in
+`PRODUCT_GUIDELINES.md`, the user guide and the switch on `/help` are
+rewritten with it.
+
 **E1. Pip notices the day.** A cameo when a side's target is met (once a day
 per side) and when a mark is earned, each at most a second and a half, under
 the existing *Buddy cameos* switch and a new *day cameos* bit. Drawn on
@@ -245,7 +258,7 @@ the setting is on. It says which version is out and links to it.
 | **1.6** | B1 to B5: the clean cut and schema 22 | schema 22; history v5 only | settings reset; history keep or wipe; browsers signed out |
 | **1.7** | C1 to C5: rest days, weekly targets, the year, patterns, weekly review | none | best streak kept as it is |
 | **1.8** | D1 to D7: Today's buttons, home screen, backup, Help search, focus lock 0.7.0, Firefox, badge | none (extension lists change) | focus lock lists |
-| **1.9** | E1 to E3: Pip and the glass | none | none |
+| **1.9** | E0 to E3: one countdown on a turn, Pip and the glass | none | none |
 | **2.0** | F1, F2: the updater and the notice | none | rollback across a schema |
 
 1.7, 1.8 and 1.9 touch mostly different files once the split has landed, and
