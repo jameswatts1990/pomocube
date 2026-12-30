@@ -19,13 +19,25 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
   multiple `.ino`/`.h`/`.cpp` files in the one sketch folder.
   - `AppController` — state machine, screen drawing, touch dispatch
   - `BoardHardware` — display, touch, IMU, battery, brightness, sleep
-  - `Connectivity` — Wi-Fi, NTP, HTTP server, the on-device site
+  - `Connectivity` — Wi-Fi, NTP, HTTP server, the on-device site. One class
+    across one `.cpp` per page or route family: `Connectivity.cpp` (Wi-Fi,
+    time, sign-in, the route table), `ConnectivityShell.cpp` (navigation,
+    stylesheet, page shell, shared fragments), `ConnectivityToday.cpp`,
+    `ConnectivitySetup.cpp`, `ConnectivityHistory.cpp`, `ConnectivitySides.cpp`,
+    `ConnectivitySettings.cpp`, `ConnectivityDevice.cpp`, `ConnectivityHelp.cpp`
+    and `ConnectivityRoutes.cpp` (the JSON and control routes, `/focus`);
+    `ConnectivityPages.h` holds the few non-member helpers more than one uses
   - `ConfigStore` — Preferences/NVS settings and schema migration
   - `HistoryStore` — LittleFS session records
   - `DiagnosticLog` — the serial log kept through crashes, the start history
     and the crash dump, for the Device page's diagnostic report; log through
     `Log`, never `Serial`
-  - `CoreLogic.h` — hardware-independent logic, shared with the host tests
+  - `CoreLogic.h` — hardware-independent logic, shared with the host tests. It
+    includes one `Core*.h` header per topic - `CoreSides`, `CoreColour`,
+    `CoreTimer`, `CoreReminders`, `CoreSettings`, `CoreTime`, `CoreNetwork`,
+    `CoreLayout`, `CoreBattery`, `CorePip`, `CorePower`, `CoreDiagnostics`,
+    `CoreHistory`, `CoreMarks`, `CoreQr` - in an order where each follows the
+    ones it uses; include `CoreLogic.h`, not a topic header
   - `Theme.h` — the palette and geometry, shared with the web surfaces
   - `FocusGuide.h` — the fixed guides and figures on `/focus`, streamed from flash
   - `SlideCanvas.h` — the back buffer, able to shift and clip a whole screen for the slide
@@ -41,7 +53,9 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
   hardware notes and the bench test plan; `docs/images/` holds README screenshots
 - `scripts/` — font generation and verification, layout, theme and web-shell
   checks, release build
-- `tests/` — host C++ core-logic tests, release-metadata test
+- `tests/` — host C++ core-logic tests (`core_logic_test.cpp` runs one file per
+  topic header in `tests/core_logic/`), the history amendment test, the glass
+  render test, release-metadata test
 
 ## Principles
 
@@ -56,7 +70,8 @@ safest fallback (see the deep-sleep note in `docs/HARDWARE_NOTES.md`).
 
 **Logic that can be tested off-hardware lives in `CoreLogic.h`.** Anything
 pure — elapsed-time arithmetic, progress, rotation mapping, safe-area chords,
-colour conversion — belongs there with a host test in `tests/core_logic_test.cpp`.
+colour conversion — belongs in the topic header it fits, with a host test in
+that topic's `tests/core_logic/<topic>_test.cpp`.
 The rotation inverse bug is the standing example: it was invisible on two of
 four sides and only a host test made it cheap to catch.
 
@@ -174,7 +189,7 @@ goes in `docs/`.
 - Power, battery, deep sleep and other board research → `docs/HARDWARE_NOTES.md`
 - Anything still needing a physical board → `docs/HARDWARE_TEST_PLAN.md`
 - Anything the owner has to learn to use the cube - a gesture, a screen, a side,
-  a reminder → the `/help` page in `Connectivity.cpp`, as well as the file above
+  a reminder → the `/help` page in `ConnectivityHelp.cpp`, as well as the file above
 
 Prose is British English, sentence case, calm and specific — the same register
 as the product copy.

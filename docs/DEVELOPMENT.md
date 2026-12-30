@@ -118,6 +118,64 @@ back's gestures with `/help`:
 >
 > PIN: hold, then **Device PIN**. More at `pomocube.local/help`
 
+## Source layout
+
+Everything is one Arduino IDE sketch folder, `ESP32_S3_Pomodoro/`, with no
+subfolders: the IDE compiles every `.cpp` beside the `.ino`, so a file is part
+of the build by being there. Two parts are split across several files so that
+each reviews on its own. Neither split changes what the cube does (1.5.0).
+
+**`Connectivity`** is one class, declared in `Connectivity.h`, with one file per
+page or route family:
+
+| File | Holds |
+| --- | --- |
+| `Connectivity.cpp` | Wi-Fi, time, browser sessions and sign-in, the route table |
+| `ConnectivityShell.cpp` | navigation, the stylesheet, the page head and foot, `sendPage()`, the icon and manifest, the marks sprite and shelf, escaping and field helpers |
+| `ConnectivityToday.cpp` | Today (`/`) and the live panel |
+| `ConnectivitySetup.cpp` | `/setup`, the Wi-Fi scan and trial, setup's previews and practice |
+| `ConnectivityHistory.cpp` | `/history`, the printed week, exports, import, history editing |
+| `ConnectivitySides.cpp` | `/sides` and guided calibration |
+| `ConnectivitySettings.cpp` | `/config` and its saves, the Wi-Fi card's save |
+| `ConnectivityDevice.cpp` | `/status`, the diagnostic report, restart, factory reset, security |
+| `ConnectivityHelp.cpp` | `/help` and the figures setup borrows from it |
+| `ConnectivityRoutes.cpp` | `/live`, `/focus.json`, `/summary.json`, `/clock`, `/control`, the webhook, `/focus` |
+
+A helper that is not a member stays file-local where only one file uses it.
+The few that more than one file uses - the setup network's sentinel values,
+the project's URLs, the two drawn navigation icons, and the folded-card and
+field builders - are `inline` in `ConnectivityPages.h`, so each is still one
+definition. `scripts/check_web_shell.py` reads every `Connectivity*.cpp` as
+one source; `check_theme.py` and `check_tokens.py` read the stylesheet from
+`ConnectivityShell.cpp`.
+
+**`CoreLogic.h`** includes one header per topic, in an order where each comes
+after the ones it uses, and each topic header includes those itself, so any
+of them compiles alone:
+
+| Header | Topic |
+| --- | --- |
+| `CoreSides.h` | side numbering, calibration, axes |
+| `CoreColour.h` | blending, luminance, backlight duty, the ground dip, hex interchange |
+| `CoreTimer.h` | elapsed time, progress, finished screens, breaks, offers, overtime, idle guard, lessons, the summary, setup's preview and practice |
+| `CoreReminders.h` | life-support reminders, their pulse and icon colours |
+| `CoreSettings.h` | the schema 19 fields, the named groups (presets) |
+| `CoreTime.h` | clock and date wording, time zones, local days, the browser's clock |
+| `CoreNetwork.h` | network attempts and recovery, the setup network's name, signal bars, `/focus.json`, `/control`, the PIN, sessions, the webhook |
+| `CoreLayout.h` | the safe area, the menu ring, rotation, swipes, the slide and swing, touch targets, the four views |
+| `CoreBattery.h` | sampling, filtering, charge, the figure and the time remaining |
+| `CorePip.h` | Pip |
+| `CorePower.h` | screen phases, CPU clock, external power, the three ways to sleep |
+| `CoreDiagnostics.h` | reset causes, the board verdict, the log ring |
+| `CoreHistory.h` | daily statistics, the day ring, strips, streaks, storage, record version 5, export and import, summaries |
+| `CoreMarks.h` | the ladders, the ledger, browsing them |
+| `CoreQr.h` | the help page's QR code |
+
+The compile-time checks that span topics stay in `CoreLogic.h` after the
+includes. The sketch, the host tests and the glass render test all include
+`CoreLogic.h`; the scripts that read constants out of it (`check_layout.py`,
+`lifeart.py`, `verify_markart.py`) read every `Core*.h`.
+
 ## Arduino IDE requirements
 
 Install through Arduino IDE's Boards and Library managers:
@@ -298,7 +356,7 @@ erased by the installer. The glass render test compiles `ConfigStore.cpp` on the
 
 The cube keeps enough of its own history for an owner to send a useful bug
 report without a serial cable. The pieces are in `DiagnosticLog.h/.cpp`, the
-report route in `Connectivity.cpp`, and the board check in `BoardHardware.cpp`.
+report route in `ConnectivityDevice.cpp`, and the board check in `BoardHardware.cpp`.
 
 **Log through `Log`, never `Serial`.** `Log` is a `Print` that writes to the
 UART as `Serial` did and also into a ring in RTC memory. A line written with
@@ -450,7 +508,7 @@ The enclosure decides the rest: the reference mounting puts the USB-C edge on
 side 3 (`POMO_USB_EDGE_SIDE`), so +X points at side 3 and +Y at side 4, giving
 `1: +X, 2: +Y, 3: -X, 4: -Y, 5: -Z` as the axis pointing up. Resting on side 3
 is the panel's native rotation; side 4 is a quarter turn from it.
-`tests/core_logic_test.cpp` rebuilds that map and each wall's screen turn from
+`tests/core_logic/sides_test.cpp` rebuilds that map and each wall's screen turn from
 the geometry alone and checks both against `defaultSideAxis()` and
 `rotationForAxis()`.
 
@@ -808,7 +866,7 @@ minutes, a new cube's intervals exactly, so it reads Regular; a cube on the old
 Regular (30, 60, 20) keeps its figures and reads Custom. The clocks are also
 phase-staggered (`LIFE_SUPPORT_STAGGER_MS`) so the three never fall due
 together. The defaults, the migration and
-the range checks are host-tested in `tests/core_logic_test.cpp`.
+the range checks are host-tested in `tests/core_logic/settings_test.cpp`.
 
 Schema 15 appends the glass settings (the running timer's level, the switch
 wait, large names and the gentle-start sides). A schema-14 payload is the new
@@ -926,9 +984,12 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
 
 Hardware-independent timer, orientation, calibration, migration, and
 `millis()` rollover logic lives in `ESP32_S3_Pomodoro/CoreLogic.h`, and so does
-the history amendment logic (record version 5). Compile-time assertions run
-with every Arduino build. `tests/run-tests.ps1` builds and runs both host suites,
-`tests/core_logic_test.cpp` and `tests/history_amendment_test.cpp`; CI runs the
+the history amendment logic (record version 5); see *Source layout* for the
+topic headers it is split across. Compile-time assertions run with every
+Arduino build. `tests/run-tests.ps1` builds and runs both host suites: the core
+tests, `tests/core_logic_test.cpp` with one file per topic header in
+`tests/core_logic/` (`<topic>_test.cpp`, each a `test<Topic>()` that `main()`
+calls), and `tests/history_amendment_test.cpp`; CI runs the
 second under the address and undefined-behaviour sanitisers. On a computer with
 `g++` or `clang++`, run:
 
@@ -1001,7 +1062,7 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
   this one.
 - **The web app** (`web-dashboard.png`, `web-dashboard-phone.png`,
   `web-history.png`, `web-help-gestures.png`, `web-help-screens.png`) comes from
-  a real cube: there is no host build of `Connectivity.cpp`. The script signs in
+  a real cube: there is no host build of the `Connectivity*.cpp` pages. The script signs in
   with the PIN (or `POMO_PIN`), captures, and signs out again. Prepare the cube
   first - the example side names *Writing*, *Email*, *Reading* and *Admin*, a
   week or so of history, and a work timer running so the live panel shows.
