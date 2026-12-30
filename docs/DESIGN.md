@@ -990,6 +990,40 @@ and an owner at a new desk had no way to tell it from a fault without opening
 the menu. The menu's **WiFi status** entry carries the same verdict, shortened
 to *No known network* to fit inside the ring, above the setup network's name.
 
+### 13a. The battery, in the browser
+
+The browser warns when the glass does, and nowhere else: the same two
+predicates, `batteryLow()` and `batteryCritical()`, pass through
+`batteryLevelFor()` to both. For a long time the web app had no low state at
+all. A cube at 14% looked the same on the Device page as one at 80%, and the
+dashboard said nothing while the glass read *Battery low*.
+
+- **Low, below 20% and not charging, is coral, not danger.** It arrives hours
+  before it matters, and a warning that shouts that early is one the owner
+  learns to scroll past (the same reason the standby mark waits for 19%). On
+  the live panel it is a chip under the hint, in the place the glass puts
+  *Battery low* under its timer: a small battery glyph filled to the charge,
+  and *Battery 14% · about 2 hours*. On **Today** it is the tip card, coral
+  where the focus card is lime, with the remedy and a link to the battery card.
+- **Critical and closed are the danger register**, `.error`, as on the glass.
+  At the cut-off the chip reads *closing soon* and its glyph pulses gently,
+  unless the reader has asked for less motion. The closed notice says when the
+  battery ended the session, that it was saved, and links to History. Both
+  clear on charge.
+- **The Device card leads with time left**, as the menu does, beside the
+  dashboard's own rhythm dial filled to the charge: mint when fine, coral when
+  low. Under it is what the figure rests on (*Measured over 34 minutes* or
+  *From earlier charges*), because an owner can weigh the two differently, and
+  then the last timed charge, the one figure on the card that was measured
+  rather than extrapolated. On a phone the card takes the whole row of the
+  two-up grid, since it carries sentences rather than a figure.
+- **Every warning carries its remedy**: plug it in, and when. This is the rule
+  the storage banner already follows.
+
+The Screen and battery choices still quote no hours (14b). The learned drain
+per preset would now let them quote this cube's own figures rather than a
+model's, but that is a change to that rule, not a consequence of this one.
+
 ### 14. Readouts are not buttons
 
 In the on-device menu, each entry shows its current value as you select it. Only

@@ -490,6 +490,7 @@ bool ConfigStore::begin() {
     preferences_.putUShort("taught", taught_);
   }
   calibrationMask_ = preferences_.getUChar("calMask", 0);
+  loadBatteryLearning();
   const size_t storedSize = preferences_.getBytesLength("config");
   if (storedSize == sizeof(config_)) {
     preferences_.getBytes("config", &config_, sizeof(config_));
@@ -1139,6 +1140,25 @@ bool ConfigStore::markSetupComplete() {
 
 // The flag is set in RAM first and written only on its first transition, so
 // an add-on polling every few seconds costs flash one write in its lifetime.
+void ConfigStore::loadBatteryLearning() {
+  batteryLearning_ = BatteryLearning{};
+  if (preferences_.getBytesLength("battLearn") == sizeof(batteryLearning_)) {
+    preferences_.getBytes("battLearn", &batteryLearning_, sizeof(batteryLearning_));
+    // Another version's bytes are not this one's fields: start again rather
+    // than read a rate out of what used to be a timestamp.
+    if (batteryLearning_.version != BATTERY_LEARNING_VERSION) {
+      batteryLearning_ = BatteryLearning{};
+    }
+  }
+  batteryLearningValidate(batteryLearning_);
+}
+
+bool ConfigStore::saveBatteryLearning() {
+  batteryLearningValidate(batteryLearning_);
+  return preferences_.putBytes("battLearn", &batteryLearning_, sizeof(batteryLearning_)) ==
+         sizeof(batteryLearning_);
+}
+
 void ConfigStore::markFocusLinkUsed() {
   if (focusLinkUsed_) return;
   focusLinkUsed_ = true;

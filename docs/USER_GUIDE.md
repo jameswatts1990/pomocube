@@ -1142,6 +1142,49 @@ The cube has no travel mode to remember: it notices it is being carried.
   Settings. Then every lift lights the glass and every set-down can start a
   turn or a network retry, as on a desk.
 
+### The battery
+
+**How long is left.** The cube works out its time left by watching the charge
+fall, a minute at a time. It only compares readings taken under the same load:
+a lit glass and a busy radio pull the cell lower than a dimmed timer, and
+picking the cube up should not look like the battery emptying. A first
+measured figure comes about ten minutes after a restart, a wake from sleep or
+unplugging. On a slow drain, such as Longest battery, it can take up to half
+an hour to settle.
+
+Before then, the cube uses what it has learned. For each screen setting
+(Longest battery, Balanced, Brightest and custom) it remembers how fast it
+drained last time, and keeps that through restarts and sleep. A cube that has
+run on battery before therefore has a figure as soon as it starts, and the
+measured one takes over as it builds up.
+
+The **Battery** card on the **Device** page says which of the two it is
+quoting: *Measured over 34 minutes*, or *From earlier charges*. It also gives
+the drain rate, the voltage, and how long your last charge lasted, such as
+*Last charge lasted 17 h 40 m, 98% to 12%, on Balanced*. A charge is timed
+when the cube comes off charge at 90% or more with its clock set. It ends when
+charging starts again, or at the cut-off. If the cell runs out completely, the
+charge ends at the last check, which is never more than half an hour before
+the cube switched off.
+
+**When it is low.** The glass and the browser warn at the same points:
+
+- **Below 20%**, not charging: a small battery beside the Wi-Fi mark on the
+  standby face, and *Battery low* under a running timer. In the browser, a
+  coral chip under the live timer (*Battery 14% · about 2 hours*), a note at
+  the top of **Today** with a link to the battery card, and a coral ring on
+  the card.
+- **At the cut-off** (3.45 V): the browser's note turns red. With a session
+  open, the cube saves it and ends it within a minute. With none, it will not
+  start one until it is charging.
+- **After the battery closed a session**: the standby face says *Session
+  closed: battery*, and **Today** says when, with a link to History. Both
+  clear once the cube is charging or a new session starts.
+
+`/live` carries the same state for scripts: `battery` (`fine`, `low` or
+`critical`), `batteryPercent`, `batteryMinutes` (0 while estimating),
+`batteryCharging`, `batteryClosed` and `batteryText`, the chip's own sentence.
+
 ## Life support breaks
 
 Four reminders for the things a focused hour costs. They are notices rather than
@@ -1569,7 +1612,9 @@ The report holds:
 - free memory now and the lowest it has been since the cube started
 - history storage, the cube's state, whether setup is finished and the clock set
 - whether Wi-Fi is joined and how strong the signal is, or why it is not
-- the battery reading
+- the battery reading, the time-left estimate and where it came from, the
+  drain this cube has learned for each screen setting, and its last timed
+  charge
 - the last ten starts and why each happened: switched on, restarted, or crashed
 - the crash dump the chip saved, if it crashed
 - the end of the cube's log since it started, from the run before, and the log

@@ -843,6 +843,17 @@ older firmware still does too. The open-session checkpoint moved to a second
 layout for the same reason (it carries the extension flag and the zone); a
 first-layout checkpoint left by older firmware is still recovered at boot.
 
+**Battery learning is not a setting.** The drain the cube has learned for
+each screen preset, and its discharge-run log (`BatteryLearning` in
+`CoreLogic.h`), live in the `pomocube` namespace under their own key,
+`battLearn`, beside `taught` and `focusUsed` rather than inside the `config`
+blob. They carry their own `BATTERY_LEARNING_VERSION`. A blob of any other
+version or size is dropped and relearned, which costs a few charges, and every
+field is range-checked on load (`batteryLearningValidate()`). Change the struct's
+shape and you bump that version; the settings schema is not involved, and a
+settings migration never touches it. `AppController::updateBatteryLearning()`
+writes it at a run's two ends and at most every half hour in between.
+
 When changing the release version, also update `web/flash/manifest.json` and
 `web/flash/index.html`. `python tests/release_metadata_test.py` rejects version
 drift.

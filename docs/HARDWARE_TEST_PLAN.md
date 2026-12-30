@@ -1847,6 +1847,10 @@ unplugging, any looks, and the room. If you happened to see the cube's own
 estimate on the menu's **Battery status** during a look ("… % / about N
 hours"), note it and when: it shows how well the gauge's estimate matches
 what happened.
+When the run is over and the cube is back on charge, the Device page's
+**Battery** card should read *Last charge lasted …* with a length close to
+unplug-to-dark. Note both; the difference is what the half-hour sighting
+interval (5.12) costs.
 
 *If not.* If the session ended for another reason (it shows in History as
 shorter, or the glass shows a question), note what was on the glass and which
@@ -2124,6 +2128,75 @@ Timer brightness                    60 cm   1.2 m   2.5 m   Running visible at 2
 Lowest level read at a glance from your seat: ...
 Notes (glare, angle of the glass, side colour): ...
 ```
+
+### 5.10 How soon the time-left estimate settles
+
+*Do.* With the cube on battery above 60%, restart it from **Device**, leave it
+on the desk with a Pomodoro running, and read the **Battery** card on the
+Device page at 5, 10, 20, 30 and 60 minutes. Note the line under the figure
+each time (*Measured over N minutes*, *From earlier charges* or *Measuring the
+slope*). Do it once on a cube that has never run on battery since this
+firmware was installed, and once on one that has run on the same screen setting
+for at least an hour.
+
+*Expect.* The fresh cube shows *Estimating* until about 10 minutes, then a
+measured figure. The one that has run before shows a figure *From earlier
+charges* straight away, then *Measured over …* from about 10 minutes. By 20
+minutes (30 on Longest battery), both figures are within a third of what the
+run actually lasted (5.1 or 5.2), and do not swing by more than that between
+readings.
+
+*If not.* Send the diagnostic report: it carries the estimate, the drain, the
+source and the learned rates.
+
+### 5.11 The learned rate survives a restart and a sleep
+
+*Do.* After 5.10's second run, note the drain on the card (*Draining N% an
+hour*). Restart the cube, and separately lay it on its glass until it sleeps
+and then wake it.
+
+*Expect.* Both times the card shows a figure at once, *From earlier charges*,
+at a drain close to the one noted. The diagnostic report's *Learned drain* line
+is the same after the restart as before it.
+
+### 5.12 A flat battery closes the timed charge at its last sighting
+
+*Do.* During R1 (5.1), let the cube run until it goes dark and leave it there
+for an hour. Then plug it in and let it rejoin the network.
+
+*Expect.* The **Battery** card reads *Last charge lasted …*, ending no more than
+half an hour before the cube went dark, not at the moment it was plugged in.
+The log has `[battery] power was lost; closing the open run at its last
+sighting`.
+
+### 5.13 The voltage cost of a load step (research)
+
+Not a pass or fail, and needs a USB power meter between the cell and the board.
+The result decides whether the firmware can correct its readings for load (see
+HARDWARE_NOTES, *Not done: correcting the reading for load*).
+
+*Do.* On battery, with the glass at full brightness and the radio idle, note the
+current and the Device card's voltage after a minute. Let the timer dim to its
+level and note both again after a minute. Repeat with Wi-Fi switched off from
+the menu.
+
+*Record.* The current and voltage at each step. The voltage difference over the
+current difference is the cell's internal resistance under this load. Record it
+with the cell's age and capacity. A value that holds steady across the steps is
+what a load correction needs.
+
+### 5.14 The browser warns when the glass does
+
+*Do.* As 4.3a, with the dashboard open and a timer running. Watch the live
+panel and the top of **Today** as the cube passes 20%, and again at the 3.45 V
+cut-off.
+
+*Expect.* At 19%, within a poll (five seconds), a coral battery chip appears
+under the live timer, reading *Battery 19% · about N hours* (or just *Battery
+19%* while estimating), and a coral note appears above the figures. Neither is
+there at 20%, or while charging. At the cut-off, the note turns red and the
+chip reads *closing soon*. Once the cube has closed the session, the red note
+says when and links to History; it clears on charge.
 
 ### 5.9 Contributing a power measurement (A60)
 

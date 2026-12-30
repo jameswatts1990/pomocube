@@ -973,45 +973,40 @@ uint16_t BoardHardware::sampleBatteryMillivolts() {
   return medianMillivolts(reads, BATTERY_SAMPLE_READS);
 }
 
-uint16_t BoardHardware::estimateBatteryMinutes(uint32_t now) const {
-  // Walked from the head rather than from index 0. The head always points at
-  // either the next empty slot or, once the ring has wrapped at least once,
-  // the oldest occupied one about to be overwritten - so one lap from there,
-  // keeping only the occupied slots, visits them oldest first for free.
-  // Reasoning about which slot is eldest by comparing indices, the way the
-  // two-point form used to, is exactly the sort of arithmetic that survives
-  // review and then fails at the wrap; a fixed walk order needs none of it.
-  uint32_t ages[BATTERY_ESTIMATE_MAX_POINTS];
-  uint8_t percents[BATTERY_ESTIMATE_MAX_POINTS];
-  uint8_t count = 0;
-  for (uint8_t i = 0; i < BATTERY_HISTORY_SLOTS; ++i) {
-    const uint8_t slot =
-        static_cast<uint8_t>((batteryHistoryHead_ + i) % BATTERY_HISTORY_SLOTS);
-    if (!batteryHistory_[slot].used) continue;
-    ages[count] = batteryHistory_[slot].at;
-    percents[count] = batteryHistory_[slot].percent;
-    ++count;
-  }
-  // The live reading, newer than the last stored anchor by up to one history
-  // interval - appended rather than waited for, so the estimate always uses
-  // the most current figure the owner is actually looking at.
-  ages[count] = now;
-  percents[count] = battery_.percent;
-  ++count;
-  return batteryMinutesRemainingFromHistory(ages, percents, count,
-                                            battery_.percent);
+void BoardHardware::resetBatteryEstimate(uint32_t now) {
+  batteryAnchorHead_ = 0;
+  batteryAnchorCount_ = 0;
+  batteryDrain_ = BatteryDrain{0, 0};
+  // Backdated a whole interval so the first anchor lands on the very next
+  // sample rather than a minute late.
+  lastBatteryAnchorAt_ = now - BATTERY_ANCHOR_INTERVAL_MS;
 }
 
-void BoardHardware::resetBatteryEstimate(uint32_t now) {
-  for (uint8_t i = 0; i < BATTERY_HISTORY_SLOTS; ++i) {
-    batteryHistory_[i].used = false;
+void BoardHardware::setBatteryPrior(uint16_t centiPerHour) {
+  if (centiPerHour == batteryPrior_) return;
+  batteryPrior_ = centiPerHour;
+  refreshBatteryEstimate();
+}
+
+// The figure the surfaces read, from the slope held since the last anchor and
+// the prior. Run on every sample, so the minutes fall with the charge between
+// anchors, but the repeated median itself only runs when an anchor lands.
+void BoardHardware::refreshBatteryEstimate() {
+  if (!battery_.valid || battery_.charging) {
+    battery_.minutesRemaining = 0;
+    battery_.source = BatteryEstimateSource::None;
+    battery_.drainCentiPerHour = 0;
+    battery_.measuredMinutes = 0;
+    return;
   }
-  batteryHistoryHead_ = 0;
-  // Backdated a whole interval so the first anchor lands on the very next
-  // sample. Left at now, the ring would sit empty for five minutes and the
-  // window would start five minutes short of where the owner thinks it did.
-  lastBatteryHistoryAt_ = now - BATTERY_HISTORY_INTERVAL_MS;
-  battery_.minutesRemaining = 0;
+  const BatteryRate rate = batteryBlendedRate(batteryDrain_, batteryPrior_);
+  const uint32_t centi = batteryRemainingCenti(
+      batteryCentiPercentFor(batteryScaled_), battery_.percent);
+  battery_.minutesRemaining = batteryMinutesAt(centi, rate.centiPerHour);
+  battery_.source = rate.source;
+  battery_.drainCentiPerHour =
+      static_cast<uint16_t>(rate.centiPerHour > 0xFFFF ? 0xFFFF : rate.centiPerHour);
+  battery_.measuredMinutes = static_cast<uint16_t>(batteryDrain_.windowMs / 60000UL);
 }
 
 void BoardHardware::updateBattery(uint32_t now) {
@@ -1086,18 +1081,31 @@ void BoardHardware::updateBattery(uint32_t now) {
   battery_.charging = charging;
   battery_.valid = true;
 
-  if (!charging &&
-      elapsedMs(now, lastBatteryHistoryAt_, BATTERY_HISTORY_INTERVAL_MS)) {
-    lastBatteryHistoryAt_ = now;
-    batteryHistory_[batteryHistoryHead_] =
-        BatteryHistoryEntry{now, battery_.percent, true};
-    batteryHistoryHead_ =
-        static_cast<uint8_t>((batteryHistoryHead_ + 1) % BATTERY_HISTORY_SLOTS);
+  // Like for like: the backlight's class is tracked on every sample, so the
+  // settle window starts at the change itself rather than at the next anchor.
+  const bool lit = brightness_ > BATTERY_LOAD_DIM_MAX;
+  if (lit != batteryLoadLit_) {
+    batteryLoadLit_ = lit;
+    batteryLoadChangedAt_ = now;
   }
-  // Anchored on the held percent, which only ever falls, so the slope can never
-  // come out negative and the sentence can never lengthen while the cube sits
-  // there discharging.
-  battery_.minutesRemaining = charging ? 0 : estimateBatteryMinutes(now);
+  // No anchors while the filter is still closing on its seed: those samples
+  // describe the seed's distance from the truth, a fall that is all arithmetic.
+  if (!charging && !settling &&
+      elapsedMs(now, lastBatteryAnchorAt_, BATTERY_ANCHOR_INTERVAL_MS)) {
+    lastBatteryAnchorAt_ = now;
+    const BatteryLoad load = batteryLoadFor(brightness_, now - batteryLoadChangedAt_);
+    batteryAnchors_[batteryAnchorHead_] = BatteryAnchor{
+        now, batteryCentiPercentFor(batteryScaled_), static_cast<uint8_t>(load)};
+    batteryAnchorHead_ = static_cast<uint8_t>((batteryAnchorHead_ + 1) % BATTERY_ANCHOR_SLOTS);
+    if (batteryAnchorCount_ < BATTERY_ANCHOR_SLOTS) ++batteryAnchorCount_;
+    BatteryAnchor ordered[BATTERY_ANCHOR_SLOTS];
+    const uint8_t oldest = batteryAnchorCount_ < BATTERY_ANCHOR_SLOTS ? 0 : batteryAnchorHead_;
+    for (uint8_t i = 0; i < batteryAnchorCount_; ++i) {
+      ordered[i] = batteryAnchors_[(oldest + i) % BATTERY_ANCHOR_SLOTS];
+    }
+    batteryDrain_ = ::batteryMeasuredDrain(ordered, batteryAnchorCount_);
+  }
+  refreshBatteryEstimate();
 }
 
 void BoardHardware::setCpuMhz(uint32_t mhz) {
