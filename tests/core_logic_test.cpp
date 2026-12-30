@@ -902,6 +902,25 @@ int main() {
   assert(strcmp(sideDescriptionShort(POMO_BREAK_SIDE), "behind the glass") == 0);
   assert(strcmp(sideDescriptionShort(POMO_GLASS_SIDE),
                 sideDescription(POMO_GLASS_SIDE)) == 0);
+
+  // Setup's example personas: five of them, four named sides each, every name
+  // short enough for the activity name field and none of them the break. Each
+  // mixes the two kinds, and the mask names no side past the fourth.
+  assert(SIDE_PERSONA_COUNT == 5);
+  for (uint8_t p = 0; p < SIDE_PERSONA_COUNT; ++p) {
+    assert(SIDE_PERSONAS[p].name && SIDE_PERSONAS[p].name[0]);
+    assert((SIDE_PERSONAS[p].pomodoroMask & ~0x0F) == 0);
+    assert(SIDE_PERSONAS[p].pomodoroMask != 0 && SIDE_PERSONAS[p].pomodoroMask != 0x0F);
+    assert(!personaSideIsPomodoro(SIDE_PERSONAS[p], POMO_ACTIVITY_SIDES));
+    for (uint8_t i = 0; i < POMO_ACTIVITY_SIDES; ++i) {
+      const char* side = SIDE_PERSONAS[p].sides[i];
+      assert(side && side[0] && strlen(side) <= 24);
+      assert(strcmp(side, "Break") != 0);
+      for (uint8_t j = 0; j < i; ++j) assert(strcmp(side, SIDE_PERSONAS[p].sides[j]) != 0);
+    }
+  }
+  // The freelancer's client work counts up, to be billed; their admin is boxed in.
+  assert(!personaSideIsPomodoro(SIDE_PERSONAS[1], 0) && personaSideIsPomodoro(SIDE_PERSONAS[1], 3));
   // -------------------------------------------------------------------------
   // Colour blending
   // -------------------------------------------------------------------------

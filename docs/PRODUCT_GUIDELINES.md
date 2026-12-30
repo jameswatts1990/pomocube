@@ -1386,6 +1386,16 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   between any two of them and has to rejoin to carry on. The sides keep a step
   of their own because they are the owner's activities rather than the cube's
   habits.
+- Step 4 offers *Start from an example*: five personas (`SIDE_PERSONAS` in
+  `CoreLogic.h`), each four sides that mix the two kinds: a Pomodoro where
+  the work is best boxed in, a count-up timer where it runs as long as it
+  takes or is billed by the hour (so the freelancer's client work counts up,
+  in keeping with the step 3 note above). Choosing one fills the names and
+  sets each side's Pomodoro switch; minutes, colours and targets are left
+  alone, and side 5 is the break for every persona. With script the cards fill
+  in place; without it the button reloads step 4 with `persona=N` and the cards
+  are drawn from it. Nothing is saved until the sides form is, and which persona
+  was chosen is not stored.
 - Keep first-time orientation calibration exclusively in the web setup flow;
   the round display shows connection details and otherwise follows the
   browser rather than running a setup of its own.
