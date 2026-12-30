@@ -957,13 +957,27 @@ first - and rare; a readout of the day is something an owner opens daily. The
 browser's Restart closes the timer the same way, and the board's RESET key still
 restarts a cube that cannot be reached.
 
-**Today** is a readout. Its value is today's work on the counted sides against
+**Today** opens on the day. Its value is today's work on the counted sides against
 the sum of their targets (*3h 10m of 5h 30m*), and the line under it says how
 many are met (*2 of 3 targets met*, or *Target met* / *Target not met yet* with
 one side counted). With no side counted it gives the day's work alone and *No
 daily targets*; without a set clock, *Clock not set*. The figures are gathered
 when the menu opens, as standby's are, and the met line is left out under
-larger text and when the value has taken both rows. Its icon is the standby rim
+larger text and when the value has taken both rows.
+
+A press in the middle steps through the enabled work sides, one at a time
+(`nextTodayPage()`), and the press after the last brings back the day. A side's
+page puts the side's name in the name row - the filled segment still says which
+entry this is - its work today against its own target in the value row (*1h
+20m of 2h*), and *Target met* or *Target not met yet* under it. A side whose
+target is switched off is still visited, with its time alone (*1h 20m today*)
+and *No daily target*: its work is still the day's. The hint reads *Tap for
+each side* on the day, *Tap for next side* on a side, and *Tap for the day* on
+the last. It is the one press in the menu that changes nothing: it pages a
+readout, so it takes a single tap and is not counted. Selecting another entry,
+or opening the menu again, puts Today back on the day, so the entry always
+opens on the question its name asks. It answers the question the day's line
+raises - *2 of 3 targets met*, but which? - without a trip to the browser. Its icon is the standby rim
 in miniature - a thin ring with its first quarter thickened - and does not move
 with the day.
 
@@ -1126,6 +1140,22 @@ address, which is one row and leaves the row beneath free.
 reaches them; there is no tap to reveal them. The menu closes after a minute
 without a touch, back to the screen it opened over (`menuTimeoutAction()`), so
 a cube walked away from does not keep a credential on the glass.
+
+**Device PIN** also takes a press: one tap shows a code for the web app's
+address (`webAppUrl()`, `http://` and the station address), drawn over the
+whole menu the way About's is, with *PIN* and the PIN under it, until the next
+tap. The entry shows the PIN as its value and *Tap for QR code* as its hint. The address and the PIN are the two
+things the sign-in page needs, so they share an entry; the code carries the
+address and never the PIN, because an address in a phone's history is harmless
+and a PIN in it is not. The hint stands whatever the radio is doing, so the
+owner learns the press is there; in offline mode, or with the setup network
+alone, a press puts *Not on a network* in the hint's place, under the PIN
+rather than over it (in the value row under larger text, which gives the hint
+row up), since a code for an address
+the phone cannot reach would open nothing. The code is a single tap, not a counted run, because
+it is not a second meaning of a press that already does something. WiFi
+status was the other candidate, and was passed over for that reason: a press
+there already arms offline mode or retries.
 
 ### Hold to sleep
 

@@ -1036,8 +1036,9 @@ In the on-device menu, each entry shows its current value as you select it. Only
 entries that perform an action take a press.
 
 The ring is where this rule is under the most strain, and it is worth saying why
-it stands. Fourteen segments look alike, so six of them fill and light an icon
-exactly as the eight that act do, and answer a press with nothing. The
+it stands. Twelve segments look alike, so three of them - WiFi password,
+Battery status and Storage - fill and light an icon exactly as the nine that
+take a press do, and answer a press with nothing. The
 alternative — a quieter segment for a readout — was rejected twice over: it
 would say "unavailable" about the entries an owner comes to the menu to read,
 and the ring would then carry two visual weights for a distinction that the
@@ -1073,8 +1074,25 @@ glass's text budget, which an emissive panel with nothing printed beside the
 code can afford. Two taps restart the cube, and the hint does not offer that:
 a hint is the first thing a curious owner tries.
 **WiFi password** and **Device PIN** show their values as the ring reaches
-them, with no hint under them: turning to the entry is the asking, and a second
-tap to see it was one step more than the owner wanted.
+them: turning to the entry is the asking, and a second tap to see it was one
+step more than the owner wanted. **Device PIN** later took a press as well, and
+says *Tap for QR code* under the PIN - *QR* because the PIN is itself a code: the code for the web app's address, drawn as About's
+is, at the same version 3 and the same size - the address, a version 2 text at
+its longest, is padded up rather than given a second geometry - with *PIN* and
+the PIN as its caption where About's says where its code goes. The caption is
+the PIN rather than an instruction because the code is self-evident and the
+page it opens asks for the PIN next. Offline the hint stays, and a press puts
+*Not on a network* in the hint row, so the PIN is never taken off the glass
+by a refusal; under larger text, which gives the hint row up, it takes the
+value row as other entries' messages do.
+
+**Today** pages rather than acts. A press steps to a side: the name row takes
+the side's name, fitted to 170 px and in the text colour - an accent may not
+be text on paper - while the filled segment keeps saying which entry this is;
+the value and met rows keep their places and say the same things of one side.
+Its hint names where the next tap goes - *Tap for each side*, *Tap for next
+side*, *Tap for the day* - since a press that only turns a page has nothing
+else to promise.
 
 ### 14b. A named choice, and Custom as its readout
 

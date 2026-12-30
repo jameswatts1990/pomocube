@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Two menu entries take a tap.** **Device PIN** shows the PIN and *Tap for QR
+  code*: tap the middle for a QR code your phone can scan to open the web app, with the PIN under it, so
+  there is no address to type. On **Today**, each tap steps to the next side:
+  its name and its time against its own target. The tap after the last side
+  brings back the day. Not yet run on a board: `docs/HARDWARE_TEST_PLAN.md`
+  3.3g and 3.3h are the steps for it.
 - **A new licence: free for personal use, not for sale.** The software is
   now under the PolyForm Noncommercial License 1.0.0, and the documentation
   and enclosure design under CC BY-NC 4.0, in place of MIT. Building, changing

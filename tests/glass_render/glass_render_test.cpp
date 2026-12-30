@@ -23,6 +23,7 @@
 
 #include "AppController.cpp"
 
+#include <cassert>
 #include <functional>
 #include <string>
 #include <vector>
@@ -306,6 +307,33 @@ struct GlassRenderTest {
       r.app.menuItem_ = MENU_TODAY;
       r.app.state_ = S::DeviceMenu;
     }});
+    // Today's side pages: a counted side against its target, a side with its
+    // target switched off, and a side whose name is the longest allowed.
+    list.push_back({"menu, today, side counted", [](Rig& r) {
+      for (auto& a : r.config.data().activities) a.dailyTargetMinutes = 1439;
+      r.app.standbyStatsValid_ = true;
+      r.app.standbySideSeconds_[1] = 86340;
+      r.app.menuItem_ = MENU_TODAY;
+      r.app.menuTodayPage_ = 2;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, today, side without target", [](Rig& r) {
+      r.config.data().dailyTargetOffMask = 0x0F;
+      r.app.standbyStatsValid_ = true;
+      r.app.standbySideSeconds_[3] = 86340;
+      r.app.menuItem_ = MENU_TODAY;
+      r.app.menuTodayPage_ = 4;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, today, side, longest name", [](Rig& r) {
+      strncpy(r.config.data().activities[0].name, "WWWWWWWWWWWWWWWWWWWWWWWW",
+              sizeof(r.config.data().activities[0].name));
+      r.app.standbyStatsValid_ = true;
+      r.app.standbySideSeconds_[0] = 4800;
+      r.app.menuItem_ = MENU_TODAY;
+      r.app.menuTodayPage_ = 1;
+      r.app.state_ = S::DeviceMenu;
+    }, true});
     list.push_back({"menu, today, no targets", [](Rig& r) {
       r.config.data().dailyTargetOffMask = 0x0F;
       r.app.standbyStatsValid_ = true;
@@ -380,13 +408,36 @@ struct GlassRenderTest {
     }});
     list.push_back({"menu, about, help code", [](Rig& r) {
       r.app.menuItem_ = MENU_ABOUT;
-      r.app.installerCodeShown_ = true;
+      r.app.menuCode_ = AppController::MenuCode::Help;
       r.app.state_ = S::DeviceMenu;
+    }});
+    // Device PIN, with the press that offers the code and with its code up,
+    // at the widest address and in both appearances; and offline, refused.
+    list.push_back({"menu, device pin", [](Rig& r) {
+      r.app.menuItem_ = MENU_DEVICE_PIN;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    for (int night = 0; night < 2; ++night) {
+      list.push_back({std::string("menu, device pin, app code") + (night ? ", dark" : ""), [night](Rig& r) {
+        if (night) dark(r);
+        r.net.ip = "192.168.100.200";
+        r.app.menuItem_ = MENU_DEVICE_PIN;
+        r.app.state_ = S::DeviceMenu;
+        r.app.activateMenuItem(g_millis);
+        assert(r.app.menuCode_ == AppController::MenuCode::WebApp);
+      }});
+    }
+    list.push_back({"menu, device pin, offline", [](Rig& r) {
+      r.net.wifi = false;
+      r.app.menuItem_ = MENU_DEVICE_PIN;
+      r.app.state_ = S::DeviceMenu;
+      r.app.activateMenuItem(g_millis);
+      assert(r.app.menuCode_ == AppController::MenuCode::None);
     }});
     list.push_back({"menu, about, help code, dark", [](Rig& r) {
       dark(r);
       r.app.menuItem_ = MENU_ABOUT;
-      r.app.installerCodeShown_ = true;
+      r.app.menuCode_ = AppController::MenuCode::Help;
       r.app.state_ = S::DeviceMenu;
     }});
     list.push_back({"menu, about, restarting", [](Rig& r) {

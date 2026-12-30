@@ -255,14 +255,16 @@ static_assert(T_DIM_RING_INNER > T_RING_INNER && T_DIM_RING_INNER < T_RING_OUTER
 static_assert(T_DAY_RIM_INNER > T_SAFE_R_PLAIN + 1 && T_DAY_RIM_OUTER < 120,
               "the day ring sits between the text budget and the glass edge");
 
-// About's code for the help page (renderInstallerCode()). A version 3 code is
+// The menu's codes (renderMenuCode()): About's for the help page and Device
+// PIN's for the web app, both encoded at version 3. A version 3 code is
 // 29 modules; at 4 px each it is 116 px, about 16 mm on this glass, which a
 // phone reads from a hand's width. The light square around it carries three
 // modules of quiet zone rather than the standard four - an emissive panel
 // with nothing printed near it does not need the fourth - and its farthest
 // corner must stay inside the glass's text budget. The caption sits one step
 // below it.
-constexpr int16_t T_QR_MODULES = 29;
+constexpr uint8_t T_QR_VERSION = 3;
+constexpr int16_t T_QR_MODULES = 17 + 4 * T_QR_VERSION;
 constexpr int16_t T_QR_MODULE_PX = 4;
 constexpr int16_t T_QR_QUIET_MODULES = 3;
 constexpr int16_t T_QR_BOX =

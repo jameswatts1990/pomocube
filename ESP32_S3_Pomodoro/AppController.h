@@ -444,8 +444,18 @@ class AppController {
   uint8_t menuTapEntry_ = 0xFF;
   uint8_t menuTapCount_ = 0;
   uint32_t menuTapAt_ = 0;
-  // About's code for the help page, standing over the menu until a tap.
-  bool installerCodeShown_ = false;
+  // A code standing over the menu until a tap: About's for the help page, or
+  // Device PIN's for the web app. One at a time, so one field says which.
+  enum class MenuCode : uint8_t { None, Help, WebApp };
+  MenuCode menuCode_ = MenuCode::None;
+  // The web app's code, encoded on the press that shows it rather than on
+  // every frame: the address can change between two visits to the menu, but
+  // not while the code stands.
+  QrCode webAppCode_;
+  // Today's page: 0 for the day, 1 to 4 for a side (nextTodayPage() in
+  // CoreLogic.h). Back to the day whenever the menu opens or Today is
+  // selected again, so the entry always opens on the question its name asks.
+  uint8_t menuTodayPage_ = TODAY_DAY_PAGE;
   // A restart from About: due once the frame saying so has reached the glass.
   bool menuRestartDue_ = false;
   uint32_t menuRestartAt_ = 0;
@@ -959,11 +969,15 @@ class AppController {
   void renderIdleGuard();
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy);
   void renderMenu();
-  void renderInstallerCode();
+  void renderMenuCode();
   void renderSleepHold(uint32_t now);
   void renderSleeping();
   void renderCalibration();
   void activateMenuItem(uint32_t now);
+  uint8_t todaySidesEnabled() const;
+  uint8_t todayPageSide() const;
+  void todayPageText(char* value, size_t valueSize, char* hint,
+                     size_t hintSize) const;
   void raiseSetupNetwork(uint32_t now);
   String menuDetail(uint8_t item) const;
 };

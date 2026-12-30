@@ -685,6 +685,40 @@ timer is in history as stopped, with its time up to the taps.
 
 *If not.* Note the distance and appearance the code failed in, and the phone.
 
+### 3.3g Device PIN: web app code
+
+*Do.* With the cube on your home network and a phone on the same network, open
+the menu, select **Device PIN** and tap the middle once. Scan the code from the
+phone at a hand's width, in both appearances. Sign in with the PIN under the
+code. Tap the glass. Turn offline mode on under **WiFi status**, then select
+**Device PIN** again and tap the middle.
+
+*Expect.* The entry shows the PIN, and the hint under it reads *Tap for QR code*. One tap shows the code with *PIN*
+and the six digits under it, whole inside the glass. A phone camera reads it at
+10 to 20 cm and opens the web app's sign-in page at the cube's address; the PIN
+signs in. A tap puts the menu back on Device PIN. Offline, the PIN and hint
+still show, and the tap turns the hint to *Not on a network* with the PIN still
+above it.
+
+*If not.* Note the distance, appearance and phone the code failed with, and the
+address it opened.
+
+### 3.3h Today: a side at a time
+
+*Do.* With the clock set, two sides counted (one target met, one not) and a
+third enabled with its target switched off, open the menu, select **Today**
+and tap the middle until the day comes back. Then select another entry and
+Today again.
+
+*Expect.* The day first, with *Tap for each side*. Each tap shows the next
+enabled side by name, with its time against its own target and *Target met*
+or *Target not met yet*; the side without a target shows its time and *No
+daily target*. The last side's hint reads *Tap for the day*, and the next tap
+shows the day. Selecting Today again opens on the day.
+
+*If not.* Note which side was skipped or shown out of turn, and its settings
+on the Sides page.
+
 ### 3.3b The clock from the setup network (A15)
 
 *Do.* Let the cell run flat (or unplug a cube with no cell) somewhere no saved
@@ -2365,6 +2399,8 @@ Part 3. Timing, power and network
 3.3d Setup network on its own:    ...  (listed before / after three taps: ... / ...)
 3.3e Why it is offline:           ...  (reasons seen: ...)
 3.3f Help code and restart:       ...  (scanned at ... cm, light / dark)
+3.3g Web app code:                ...  (scanned at ... cm, light / dark)
+3.3h Today, a side at a time:     ...
 3.4 Webhook:                      ...
 3.5 Control refusals:             ...
 3.6 Extension notice:             ...

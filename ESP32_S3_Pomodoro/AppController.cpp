@@ -417,7 +417,7 @@ void AppController::enterState(DeviceState state) {
   // A run of taps belongs to the menu it was tapped on, and so does the code.
   if (state_ == DeviceState::DeviceMenu && state != DeviceState::DeviceMenu) {
     clearMenuTaps();
-    installerCodeShown_ = false;
+    menuCode_ = MenuCode::None;
   }
   // A finished screen left in the hand is owed until one of these: a timer that
   // runs (a provisional one has established, or a break or more time started), a
@@ -2667,6 +2667,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     menuItem_ = menuOpeningEntry(focusSessionActive_);
     menuMessage_ = "";
     menuArmedItem_ = 0xFF;
+    menuTodayPage_ = TODAY_DAY_PAGE;
     // The same finger may carry on into the sleep timer; updateSleepHold()
     // watches it from here.
     menuOpenedAt_ = now;
@@ -2990,10 +2991,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       beginCurrentSide(now);
       break;
     case DeviceState::DeviceMenu:
-      // The help code covers the whole menu and draws nothing to press: any
-      // tap puts the menu back, on About where it was.
-      if (installerCodeShown_) {
-        installerCodeShown_ = false;
+      // A code covers the whole menu and draws nothing to press: any tap puts
+      // the menu back, on the entry that showed it.
+      if (menuCode_ != MenuCode::None) {
+        menuCode_ = MenuCode::None;
         redraw_ = true;
         break;
       }
@@ -3011,6 +3012,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
           // not stand under a different entry's name.
           menuMessage_ = "";
           menuArmedItem_ = 0xFF;
+          menuTodayPage_ = TODAY_DAY_PAGE;
           clearMenuTaps();
               }
       } else if (pressed == HIT_MENU_SELECT) {
@@ -3142,14 +3144,13 @@ String AppController::menuDetail(uint8_t item) const {
       return String("v") + POMO_FIRMWARE_VERSION;
     case MENU_TODAY: {
       // The standby rim in words, for the owner who cannot read an arc and for
-      // the Pomodoro sides, whose own ring is the Pomodoro's. A readout: there
-      // is nothing for a press to do. Without a set clock there is no today to
-      // count, as on the standby face.
+      // the Pomodoro sides, whose own ring is the Pomodoro's. A press steps
+      // through the sides one at a time (todayPageText()). Without a set clock
+      // there is no today to count, as on the standby face.
       if (!standbyStatsValid_) return String("Clock not set");
       char value[TODAY_TEXT_SIZE] = {};
       char hint[TODAY_TEXT_SIZE] = {};
-      todayMenuText(dayRingNow(), standbyTodaySeconds_, value, sizeof(value),
-                    hint, sizeof(hint));
+      todayPageText(value, sizeof(value), hint, sizeof(hint));
       return String(value);
     }
     default:
@@ -3274,11 +3275,79 @@ void AppController::activateMenuItem(uint32_t now) {
     case MENU_SLEEP:
       sleepFromMenu(now);
       break;
-    // Battery, Storage, WiFi password, Device PIN, About and Today are readouts. menuDetail() is already showing them, so a
-    // press has nothing left to do.
+    case MENU_DEVICE_PIN: {
+      // The web app's address as a code, for a phone on the same network.
+      // The PIN stays where it is on the glass - under the code, as its
+      // caption - and out of the code (webAppUrl()). Only with an address to
+      // give: offline, or on the setup network alone, a code would open
+      // nothing, so the press says why instead, as Sleep's refusals do.
+      if (c.offlineMode || !connectivity_->wifiConnected()) {
+        menuMessage_ = "Not on a network";
+        break;
+      }
+      char url[WEB_APP_URL_SIZE] = {};
+      webAppUrl(connectivity_->stationIp().c_str(), url, sizeof(url));
+      webAppCode_ = qrEncode(url, -1, T_QR_VERSION);
+      if (webAppCode_.size == T_QR_MODULES) {
+        menuCode_ = MenuCode::WebApp;
+        // A new screen, though not a new state: without the stamp the second
+        // press of a quick double tap would put the code away as it arrived.
+        // About's needs none - its code waits out a quiet MENU_TAP_RUN_MS.
+        lastStateChangeAt_ = now;
+      }
+      break;
+    }
+    case MENU_TODAY:
+      // The next side, and the day again after the last. A readout that pages
+      // rather than acts: it changes nothing, so it takes one tap and no run.
+      if (standbyStatsValid_) {
+        menuTodayPage_ = nextTodayPage(menuTodayPage_, todaySidesEnabled());
+      }
+      break;
+    // Battery, Storage, WiFi password and About are readouts here: About's
+    // taps are counted and answered in updateMenuTaps(). menuDetail() is
+    // already showing them, so a press has nothing left to do.
     default:
       break;
   }
+}
+
+// The work sides Today steps through: the enabled ones, as a mask of sides
+// 1 to 4. activities[i] is side i + 1, as dayRingNow() reads them.
+uint8_t AppController::todaySidesEnabled() const {
+  const DeviceConfig& c = config_->data();
+  uint8_t mask = 0;
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (c.activities[i].enabled) mask = static_cast<uint8_t>(mask | (1U << i));
+  }
+  return mask;
+}
+
+// Today's value and the line under it, for the page on the glass: the day, or
+// one side. A page whose side has since been disabled in the browser reads as
+// the day rather than as a side the cube no longer has.
+void AppController::todayPageText(char* value, size_t valueSize, char* hint,
+                                  size_t hintSize) const {
+  const uint8_t side = todayPageSide();
+  if (side == TODAY_DAY_PAGE) {
+    todayMenuText(dayRingNow(), standbyTodaySeconds_, value, valueSize, hint,
+                  hintSize);
+    return;
+  }
+  const DeviceConfig& c = config_->data();
+  const ActivityConfig& a = c.activities[side - 1];
+  todaySideText(standbySideSeconds_[side - 1], a.dailyTargetMinutes,
+                dailyTargetCounted(a.enabled, c.dailyTargetOffMask, side),
+                value, valueSize, hint, hintSize);
+}
+
+// The side Today's page shows, or 0 for the day - checked as todayPageText()
+// checks it, so the name row and the value row never disagree.
+uint8_t AppController::todayPageSide() const {
+  const uint8_t side = menuTodayPage_;
+  return side >= 1 && side <= 4 && ((todaySidesEnabled() >> (side - 1)) & 1U)
+             ? side
+             : TODAY_DAY_PAGE;
 }
 
 // What the screen on the glass is for. Read from state_ and not
@@ -3691,7 +3760,7 @@ void AppController::updateMenuTaps(uint32_t now) {
       raiseSetupNetwork(now);
       break;
     case MenuTapAction::InstallerCode:
-      installerCodeShown_ = true;
+      menuCode_ = MenuCode::Help;
       break;
     case MenuTapAction::Restart:
       // Asked for in so many words: two taps on the entry that names the
@@ -6568,13 +6637,19 @@ void AppController::renderCalibration() {
   centredSecondary("Capture in the browser", 170, Text::Meta, theme().muted);
 }
 
-// About's code: the installer site's help, for an owner whose cube cannot be
-// reached by any other route - which is exactly when the web app's own Help is
-// out of reach too. Dark modules on a light square in both appearances: a
-// phone's reader expects a light quiet zone, and an inverted code is one some
-// readers refuse. Encoded once, on first show; it never changes.
-void AppController::renderInstallerCode() {
-  static const QrCode code = qrEncode(POMO_HELP_URL);
+// The two codes the menu can stand over the glass. About's is the installer
+// site's help, for an owner whose cube cannot be reached by any other route -
+// which is exactly when the web app's own Help is out of reach too; encoded
+// once, on first show, since it never changes. Device PIN's is the web app's
+// address, encoded on the press (activateMenuItem()), with the PIN as its
+// caption: the address opens the sign-in page and the PIN is what it asks for.
+//
+// Dark modules on a light square in both appearances: a phone's reader expects
+// a light quiet zone, and an inverted code is one some readers refuse. Both
+// are version 3, so one geometry in Theme.h holds them.
+void AppController::renderMenuCode() {
+  static const QrCode help = qrEncode(POMO_HELP_URL, -1, T_QR_VERSION);
+  const QrCode& code = menuCode_ == MenuCode::WebApp ? webAppCode_ : help;
   clear(theme().groundCalm);
   Arduino_GFX* d = hardware_->display();
   const int16_t left = T_CENTRE - T_QR_BOX / 2;
@@ -6590,14 +6665,20 @@ void AppController::renderInstallerCode() {
       }
     }
   }
-  // Read before it is scanned, so it says where the code goes, not how to
-  // close it: a tap anywhere does that, as the owner will find at once.
-  centred("Scan for help", T_QR_CAPTION_Y, Text::Meta, theme().muted);
+  // Read before it is scanned, so it says where the code goes, or what the
+  // page it opens will ask for - not how to close it: a tap anywhere does
+  // that, as the owner will find at once.
+  if (menuCode_ == MenuCode::WebApp) {
+    centred("PIN " + String(config_->data().devicePin), T_QR_CAPTION_Y,
+            Text::Meta, theme().muted);
+  } else {
+    centred("Scan for help", T_QR_CAPTION_Y, Text::Meta, theme().muted);
+  }
 }
 
 void AppController::renderMenu() {
-  if (installerCodeShown_) {
-    renderInstallerCode();
+  if (menuCode_ != MenuCode::None) {
+    renderMenuCode();
     return;
   }
   clear(theme().groundCalm);
@@ -6620,11 +6701,31 @@ void AppController::renderMenu() {
   // Everything inside the rim is measured against T_SAFE_R_MENU: the glass is
   // no longer the bound, the band is. The name row is the tight one - at 92
   // there are 174 px, and "WiFi password" is the widest label.
-  centred(menuLabel(menuItem_), 92, Text::Body, theme().text, T_SAFE_R_MENU);
+  //
+  // Today's side pages put the side's name here instead: the selected segment
+  // still says which entry this is, and the name is what the figures below it
+  // are about. Fitted, since the owner chose it, and in the text colour - an
+  // accent may not be text on paper (DESIGN.md).
+  const uint8_t todaySide =
+      menuItem_ == MENU_TODAY && !menuMessage_.length() ? todayPageSide()
+                                                        : TODAY_DAY_PAGE;
+  if (todaySide != TODAY_DAY_PAGE) {
+    centred(fitted(config_->data().activities[todaySide - 1].name, 170, Text::Body),
+            92, Text::Body, theme().text, T_SAFE_R_MENU);
+  } else {
+    centred(menuLabel(menuItem_), 92, Text::Body, theme().text, T_SAFE_R_MENU);
+  }
   // The result of an action wins while it stands; otherwise the item shows its
   // own current value, without needing to be pressed for it.
-  const String detail =
-      menuMessage_.length() ? menuMessage_ : menuDetail(menuItem_);
+  //
+  // Except Device PIN's refusal, which takes the hint row instead, so the PIN
+  // stays on the glass beside the reason there is no code. Under larger text
+  // the hint row is given up, so there it takes the value row as any other.
+  const bool pinMessageAsHint =
+      menuItem_ == MENU_DEVICE_PIN && menuMessage_.length() && !largerText();
+  const String detail = menuMessage_.length() && !pinMessageAsHint
+                            ? menuMessage_
+                            : menuDetail(menuItem_);
   // The WiFi status entry's two states that draw more than its value.
   const bool wifiEntryShown = menuItem_ == MENU_WIFI_STATUS &&
                               !menuMessage_.length() &&
@@ -6735,8 +6836,8 @@ void AppController::renderMenu() {
         advanceWidth(detail, Text::Meta) <= T_MENU_VALUE_BUDGET) {
       char todayValue[TODAY_TEXT_SIZE] = {};
       char todayHint[TODAY_TEXT_SIZE] = {};
-      todayMenuText(dayRingNow(), standbyTodaySeconds_, todayValue,
-                    sizeof(todayValue), todayHint, sizeof(todayHint));
+      todayPageText(todayValue, sizeof(todayValue), todayHint,
+                    sizeof(todayHint));
       const String todayMet = todayHint;
       centredSecondary(todayMet, 138, Text::Meta, theme().muted,
                        T_SAFE_R_MENU);
@@ -6769,16 +6870,33 @@ void AppController::renderMenu() {
   // glass said the middle was a button; a readout carries no line here, which
   // is how the two kinds of entry are told apart. Named locals, so
   // check_layout.py measures the widest of them.
-  if (!menuMessage_.length()) {
+  if (!menuMessage_.length() || pinMessageAsHint) {
     const bool armed = menuArmedItem_ == menuItem_;
+    // Device PIN always offers its code, beside the PIN itself: offline, the
+    // press says why there is none, as Sleep's refusals do. Today pages only
+    // once there is a day to page through and a side to page to.
+    const bool pinCode = menuItem_ == MENU_DEVICE_PIN;
+    const bool todayPages = menuItem_ == MENU_TODAY && standbyStatsValid_ &&
+                            todaySidesEnabled() != 0;
     const bool action =
         (menuItem_ == MENU_END_SESSION && focusSessionActive_) ||
         menuItem_ == MENU_SCREEN || menuItem_ == MENU_APPEARANCE ||
         menuItem_ == MENU_LIFE_SUPPORT || menuItem_ == MENU_WIFI_STATUS ||
-        menuItem_ == MENU_SLEEP || menuItem_ == MENU_ABOUT;
+        menuItem_ == MENU_SLEEP || menuItem_ == MENU_ABOUT || pinCode ||
+        todayPages;
     if (action) {
+      // Today says where the next tap goes: to each side from the day, to the
+      // next side from a side, and home from the last.
+      const uint8_t todayNext =
+          todayPages ? nextTodayPage(todayPageSide(), todaySidesEnabled())
+                     : TODAY_DAY_PAGE;
       const String menuHint =
-          menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
+          todayPages ? (todayPageSide() == TODAY_DAY_PAGE ? "Tap for each side"
+                        : todayNext == TODAY_DAY_PAGE     ? "Tap for the day"
+                                                          : "Tap for next side")
+          : menuItem_ == MENU_DEVICE_PIN
+              ? (pinMessageAsHint ? menuMessage_ : String("Tap for QR code"))
+          : menuItem_ == MENU_END_SESSION ? (armed ? "Tap again to end" : "Tap twice to end")
           : menuItem_ == MENU_SLEEP ? (armed ? "Tap again to sleep"
                                    : "Tap twice to sleep")
           : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode &&

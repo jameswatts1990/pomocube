@@ -851,6 +851,35 @@ int main() {
       todayMenuText(ring, 86340, value, sizeof(value), hint, sizeof(hint));
       assert(strcmp(value, "23h 59m of 95h 56m") == 0);
 
+      // A press on Today steps through the enabled sides and back to the day.
+      assert(nextTodayPage(TODAY_DAY_PAGE, 0x0F) == 1);
+      assert(nextTodayPage(1, 0x0F) == 2);
+      assert(nextTodayPage(4, 0x0F) == TODAY_DAY_PAGE);
+      // A disabled side is passed over, and the last enabled one leads home.
+      assert(nextTodayPage(TODAY_DAY_PAGE, 0x0A) == 2);
+      assert(nextTodayPage(2, 0x0A) == 4);
+      assert(nextTodayPage(4, 0x0A) == TODAY_DAY_PAGE);
+      assert(nextTodayPage(TODAY_DAY_PAGE, 0x00) == TODAY_DAY_PAGE);
+      // A page past the sides, however it got there, goes home.
+      assert(nextTodayPage(9, 0x0F) == TODAY_DAY_PAGE);
+
+      // One side's page: against its own target, or alone without one.
+      todaySideText(80 * 60, 120, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "1h 20m of 2h") == 0);
+      assert(strcmp(hint, "Target not met yet") == 0);
+      todaySideText(120 * 60, 120, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(hint, "Target met") == 0);
+      todaySideText(0, 45, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "0m of 45m") == 0);
+      todaySideText(80 * 60, 120, false, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "1h 20m today") == 0);
+      assert(strcmp(hint, "No daily target") == 0);
+      todaySideText(80 * 60, 0, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(hint, "No daily target") == 0);
+      // The widest a side can be asked for fits the day's own budget.
+      todaySideText(86340, 1439, true, value, sizeof(value), hint, sizeof(hint));
+      assert(strcmp(value, "23h 59m of 23h 59m") == 0);
+
       // The history page's day heading: a past day is over, today is not.
       char said[40];
       ring = dayRing(worked, targets, 0x07);
@@ -4220,6 +4249,55 @@ int main() {
     // Every forced mask is the mask written, format bits and all.
     for (int mask = 0; mask < 8; ++mask) {
       assert(qrEncode(POMO_HELP_URL, mask).mask == mask);
+    }
+    // A short text lifted to a larger version, as the glass draws one size.
+    // Raising the floor changes nothing for a text already at or above it.
+    assert(qrEncode("A", -1, 3).version == 3 && qrEncode("A", -1, 3).size == 29);
+    assert(qrEncode(POMO_HELP_URL, -1, 3).version == 3);
+    for (uint8_t y = 0; y < 29; ++y) {
+      for (uint8_t x = 0; x < 29; ++x) {
+        assert(qrEncode(POMO_HELP_URL, -1, 3).module(x, y) == help.module(x, y));
+      }
+    }
+    assert(qrEncode(std::string(60, 'x').c_str(), -1, 3).version == 4);
+    assert(qrEncode("A", -1, 6).version == 0);
+  }
+
+  // Device PIN's code: the web app's address, padded to version 3. The
+  // matrix below was read back by a QR decoder (zxing-cpp) as the address,
+  // with each of the eight masks, before it was pinned here.
+  {
+    char url[WEB_APP_URL_SIZE];
+    webAppUrl("192.168.100.200", url, sizeof(url));
+    assert(strcmp(url, "http://192.168.100.200/") == 0);
+    webAppUrl("255.255.255.255", url, sizeof(url));
+    assert(strcmp(url, "http://255.255.255.255/") == 0);
+    assert(qrEncode(url).version == 2);
+    webAppUrl("10.0.0.5", url, sizeof(url));
+    assert(strcmp(url, "http://10.0.0.5/") == 0);
+    webAppUrl("192.168.100.200", url, sizeof(url));
+    const QrCode app = qrEncode(url, -1, 3);
+    assert(app.version == 3 && app.size == 29 && app.mask == 0);
+    static const char* const rows[29] = {
+        "11111110001000100111101111111", "10000010010001000011001000001",
+        "10111010100100010000101011101", "10111010010011001101101011101",
+        "10111010010011001111101011101", "10000010001110111011001000001",
+        "11111110101010101010101111111", "00000000100100010001000000000",
+        "11101111100010001000011000100", "00010100110111011100001101001",
+        "00110110101110111010111110111", "11111000011011101110011101010",
+        "01000111101100110010001101011", "10011100101100110010001101101",
+        "10010111001001000100100000011", "01000100000100010000110011010",
+        "01010010000010001001101000011", "01011001001111011100011100101",
+        "10000110010110111010110001011", "01011101111011101111011101010",
+        "10110011010100110010111110000", "00000000101100110010100010111",
+        "11111110101001000101101011011", "10000010101100010001100011001",
+        "10111010111010001000111111011", "10111010001111011101010011000",
+        "10111010101110111010110011101", "10000010100011101110110001010",
+        "11111110101100110010111001011"};
+    for (uint8_t y = 0; y < 29; ++y) {
+      for (uint8_t x = 0; x < 29; ++x) {
+        assert(app.module(x, y) == (rows[y][x] == '1'));
+      }
     }
   }
 
