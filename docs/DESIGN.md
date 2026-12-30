@@ -1818,8 +1818,8 @@ self-contained file and the figures are inline rather than files of their own.
 > and the remembered view (milestone 4) and cameos (milestone 5):
 > `facePoseAt()`, `faceReact()`, `faceCameoPose()`, `viewMemory*` and the
 > `FACE_*` geometry in `CoreLogic.h`, drawn by `AppController::drawPip()`. The
-> further moods and the external-power boosts are still the target
-> (milestones 6-7). Where a number here and the firmware
+> moods are in too (milestone 6), but for Plugged in; the external-power boosts
+> are still the target (milestone 7). Where a number here and the firmware
 > disagree, the firmware is what owners have and this is what it is moving to.
 
 The running timer's second view, and standby's, is a buddy: a small character
@@ -1964,13 +1964,32 @@ Pip's own frames always agree, and a host test can replay any moment.
 The mood is chosen by one function from what the cube already knows: the state,
 how long the timer has run on this side, the time since the last touch, the
 battery, whether external power is present and the hour. It adds no flag to the
-state machine (CLAUDE.md, *Explicit states*). The proposed set: Working, Deep
-focus, Final minute, On a break, Waiting, Standby, Noticed you, Drowsy, Asleep,
-Celebrating, Surprised, Low battery, Plugged in and Too many taps. Each is a set
-of shapes (eye size, pupil size, lids, mouth, blush) and a motion profile (how
-far the pupils travel, how long a fixation lasts, how often Pip looks back at
-the owner, blink spacing and length, breath rate). The set may grow; a new mood
-needs its shapes inside the safe circle and a drawing on `/help`.
+state machine (CLAUDE.md, *Explicit states*). Each mood is a shape
+(`faceShapeFor()`: eye size, lids and their tilt, smile, mouth, blush) and a
+motion profile (`faceMotionFor()`: fixation step, how often Pip comes back to
+the owner, the eyes' share of a look, blink spacing and length, breath):
+
+| Mood | Shape | Motion |
+| --- | --- | --- |
+| Working | 54×62, lids 10 %, inner corners a touch low | 1.0 s steps, blinks 5-15 s |
+| Deep focus | 54×60, lids 18 %, mouth small and flat | 1.25 s steps, eyes follow less, blinks 6-18 s |
+| Final minute | 56×64, lids up, a small smile | 0.8 s steps, rarely back to the owner |
+| On a break | the smiling squint and blush | 1.2 s steps, blinks 2.5-8.5 s |
+| Low battery | 54×58, lids 28 %, outer corners low, a flat mouth | 1.2 s steps, slower blinks and breath |
+| Standby | 52×58, lids up | 1.1 s steps, eyes follow half, blinks 2.5-8.5 s |
+| Drowsy | 52×58, lids 38 %, outer corners lower | 1.9 s steps, 420 ms blinks, a deep slow breath |
+| Asleep | shut | no gaze and no blinks: the breath only |
+
+Every mood keeps a double blink inside its slot, no two blinks closer than
+2.5 s and its longest fixation inside its screen's stillness cap - a
+compile-time assertion over the whole list - and the host test holds every
+mood, and every blend between two, inside the safe circle. Low battery's eyes
+keep the full width: at 52 the outer gaze column clamps a pixel in, and a look
+between it and its neighbour falls under what reads as a move. Noticed you,
+Celebrating, Surprised and Too many taps are the tap reactions and cameos;
+Plugged in waits for external power; Waiting has no Pip to draw. The set may
+grow; a new mood needs its shapes inside the safe circle and a drawing or a
+line on `/help`.
 
 ### Cameos
 

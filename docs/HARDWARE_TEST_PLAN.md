@@ -2217,6 +2217,12 @@ are listed so the numbers the design rests on are measured before it ships.
   is ignored for a quarter of a second. Let the timer dim and finish: no cameo.
   Untick *Buddy cameos*: none at all. Note any that feel too long or arrive
   late.
+- **Moods.** Run a timer past twenty minutes (Pip settles), into a Pomodoro's
+  last minute (wide-eyed), and on a low cell (heavy lids). Leave standby on
+  Pip untouched: drowsy about half way to the dim, then asleep on the dim with
+  the small clock still readable; a tap wakes it. Check the asleep dim draws a
+  frame or two a second, against the dim clock's one a minute, and record the
+  current difference (M13).
 
 ### 5.9 Contributing a power measurement (A60)
 

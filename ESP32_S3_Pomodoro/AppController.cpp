@@ -479,6 +479,7 @@ void AppController::enterState(DeviceState state) {
     view_ = GlassView::Face;
     faceOpenedAt_ = lastLoopAt_;
     faceTaps_ = FaceTaps{};
+    settleFaceMood();
   }
   redraw_ = true;
   lastRenderedSecond_ = UINT32_MAX;
@@ -3588,7 +3589,11 @@ void AppController::updatePower(uint32_t now) {
       state_ != DeviceState::DimStandby) {
     dimReturnState_ = DeviceState::ClockStandby;
     darkSide_ = orientation_.side;
+    // Pip falls asleep where it stands rather than giving way to the clock.
+    // Its clock runs on, so the dim opens on the breath, not on a wake.
+    dimPip_ = showingView(GlassView::Face);
     changeState(DeviceState::DimStandby);
+    if (dimPip_) updateFaceMood(now);
   }
   if (phase == ScreenPhase::Off && !dark) {
     enterScreenOff();
@@ -5398,7 +5403,8 @@ void AppController::renderMoving() {
 // that time says and the loop decides how often to ask (DESIGN.md, The buddy).
 void AppController::renderFace(uint32_t now) {
   Arduino_GFX* d = hardware_->display();
-  const bool standby = state_ == DeviceState::ClockStandby;
+  const bool standby = state_ == DeviceState::ClockStandby ||
+                       state_ == DeviceState::DimStandby;
 
   // The face follows the appearance: on ink in dark, on paper in light. It
   // used to be ink in both, which made the one view owners keep up for company
@@ -5513,6 +5519,7 @@ void AppController::openView(GlassView view, uint32_t now, bool keepFaceClock) {
   if (view == GlassView::Face && !keepFaceClock) {
     faceOpenedAt_ = now;
     faceTaps_ = FaceTaps{};
+    settleFaceMood();
   }
   if (glassViewShowsMarks(view)) {
     markEntry_ = markOpeningEntry(view == GlassView::HourMarks
@@ -5709,14 +5716,50 @@ void AppController::renderMarks(bool hours, int16_t entryOverride) {
 // for a sub-360 sweep, and discs give the ends the round cap a lit segment has
 // for nothing.
 FaceMood AppController::faceMood() const {
-  if (state_ == DeviceState::ClockStandby) return FaceMood::Idle;
-  return session_.kind == SessionKind::Break ? FaceMood::Resting
-                                             : FaceMood::Working;
+  const DeviceConfig& c = config_->data();
+  FaceMoodInputs in{};
+  in.standby = state_ == DeviceState::ClockStandby ||
+               state_ == DeviceState::DimStandby;
+  in.dim = state_ == DeviceState::DimStandby;
+  in.breakTimer = session_.kind == SessionKind::Break;
+  in.pomodoro = state_ == DeviceState::ActivePomodoro && session_.targetMs > 0;
+  in.trackedMs = session_.trackedMs;
+  in.remainingMs = session_.targetMs > session_.trackedMs
+                       ? session_.targetMs - session_.trackedMs
+                       : 0;
+  in.untouchedMs = lastLoopAt_ - lastInteractionAt_;
+  in.drowsyAfterMs = faceDrowsyAfterMs(c.dimAfterSeconds);
+  in.batteryLow = batteryLowNow();
+  in.night = faceNight(localMinuteOfDay(), c.s19.quietHoursEnabled,
+                       c.s19.quietStartMinute, c.s19.quietEndMinute);
+  return faceMoodFor(in);
+}
+
+bool AppController::pipOnGlass() const {
+  return showingView(GlassView::Face) ||
+         (state_ == DeviceState::DimStandby && dimPip_);
+}
+
+void AppController::updateFaceMood(uint32_t now) {
+  const FaceMood mood = faceMood();
+  if (mood == moodTo_) return;
+  moodFrom_ = moodTo_;
+  moodTo_ = mood;
+  moodAt_ = now;
+}
+
+void AppController::settleFaceMood() {
+  moodTo_ = moodFrom_ = faceMood();
 }
 
 FacePose AppController::facePose(uint32_t now) const {
-  return faceReact(facePoseAt(now - faceOpenedAt_, faceMood()),
-                   faceTaps_.reaction, now - faceTaps_.reactAt);
+  const uint32_t since = now - faceOpenedAt_;
+  FacePose p = facePoseAt(since, moodTo_);
+  if (moodFrom_ != moodTo_ && now - moodAt_ < FACE_MOOD_BLEND_MS) {
+    p = faceBlendPose(facePoseAt(since, moodFrom_), p,
+                      static_cast<float>(now - moodAt_) / FACE_MOOD_BLEND_MS);
+  }
+  return faceReact(p, faceTaps_.reaction, now - faceTaps_.reactAt);
 }
 
 // ---------------------------------------------------------------------------
@@ -6090,6 +6133,7 @@ void AppController::aimSlide(GlassView target, uint32_t now) {
   if (target == GlassView::Face) {
     faceOpenedAt_ = now;
     faceTaps_ = FaceTaps{};
+    settleFaceMood();
   }
 }
 
@@ -7273,7 +7317,9 @@ void AppController::render(uint32_t now) {
     // The same face, deliberately: one function, one layout, and no second
     // renderer to drift out of step with it.
     case DeviceState::TimerGlance: renderClock(false); break;
-    case DeviceState::DimStandby: renderClock(true); break;
+    case DeviceState::DimStandby:
+      if (dimPip_) renderFace(now); else renderClock(true);
+      break;
     // Nothing to draw: the panel is asleep, and a wake redraws the screen it
     // brings back.
     case DeviceState::ScreenOff: break;
@@ -7652,10 +7698,11 @@ void AppController::loop(uint32_t now) {
   } else if (!batteryLowNow()) {
     batteryCameoSpent_ = false;
   }
+  if (pipOnGlass()) updateFaceMood(now);
   const uint32_t faceKey =
       cameo_ != Cameo::None
           ? facePoseKey(faceCameoPose(cameo_, now - cameoAt_, faceMood())) ^ 0x5A5A5A5AU
-      : showingView(GlassView::Face)
+      : pipOnGlass()
           ? facePoseKey(facePose(now))
           : 0;
 

@@ -2200,10 +2200,22 @@ constexpr int16_t FACE_OUTLINE = 2;
 // paper to ink, which reads as an uncoloured eye rather than as a second face.
 constexpr float FACE_RIM_STANDBY_MIX = 0.25f;
 
-// Three moods, one per screen the view can be reached from today: the two a
-// running timer can be in, and the one a cube with no timer is in. More belong
-// to later work (PRODUCT_GUIDELINES.md, "Pip's life").
-enum class FaceMood : uint8_t { Working, Resting, Idle };
+// Pip's moods (PRODUCT_GUIDELINES.md, "Pip's life"), chosen by faceMoodFor()
+// below from what the cube already knows. Appended in the order they arrived,
+// so the first three keep the values the host tests were written against.
+// Waiting, on a paused timer, is not here: the paused screen offers no views,
+// so there is no Pip on it to wait. Plugged in arrives with external power.
+enum class FaceMood : uint8_t {
+  Working,
+  Resting,
+  Idle,
+  DeepFocus,    // twenty minutes unbroken on one timer
+  FinalMinute,  // the last minute of a Pomodoro
+  LowBattery,
+  Drowsy,       // a long idle on standby
+  Asleep,       // standby at night, or dimmed on Pip
+};
+constexpr uint8_t FACE_MOOD_COUNT = 8;
 
 // What Pip looks like in a mood, before it moves.
 struct FaceShape {
@@ -2220,11 +2232,25 @@ struct FaceShape {
 // Working is attentive and level, the lids just lowered. A break is a soft
 // smiling squint with a wider smile and a blush. Standby is round-eyed and
 // curious, the lids right up. One character in three postures.
+//
+// Deep focus narrows a little and settles; the final minute is wide-eyed and
+// keen; a low battery is heavy-lidded with the outer corners down; drowsy
+// more so; asleep the eyes are shut.
 constexpr FaceShape faceShapeFor(FaceMood mood) {
   return mood == FaceMood::Resting
              ? FaceShape{FACE_EYE_W, FACE_EYE_H, 8, -2, 28, 14, 7, true}
          : mood == FaceMood::Idle
              ? FaceShape{52, 58, 0, 0, 0, 10, 5, false}
+         : mood == FaceMood::DeepFocus
+             ? FaceShape{FACE_EYE_W, 60, 18, 1, 0, 8, 2, false}
+         : mood == FaceMood::FinalMinute
+             ? FaceShape{56, 64, 0, 0, 10, 11, 5, false}
+         : mood == FaceMood::LowBattery
+             ? FaceShape{FACE_EYE_W, 58, 28, -2, 0, 9, 0, false}
+         : mood == FaceMood::Drowsy
+             ? FaceShape{52, 58, 38, -3, 0, 8, 2, false}
+         : mood == FaceMood::Asleep
+             ? FaceShape{FACE_EYE_W, 60, 100, 0, 0, 7, 3, false}
              : FaceShape{FACE_EYE_W, FACE_EYE_H, 10, 1, 0, 9, 3, false};
 }
 
@@ -2253,12 +2279,36 @@ struct FaceMotion {
   uint8_t breathPx;
 };
 
+//
+// Deep focus looks about less and blinks least, as someone deep in reading
+// does; the final minute looks about quickly and keeps glancing at the owner;
+// drowsy is slow, with long blinks and a deep breath. Asleep does not look
+// about at all (facePoseAt() holds its gaze), and its blinks are hidden behind
+// shut lids: only the breath moves, which is what lets a sleeping Pip cost the
+// glass a frame or two a second.
 constexpr FaceMotion faceMotionFor(FaceMood mood) {
   return mood == FaceMood::Resting
              ? FaceMotion{1200, 5, 30, 2500, 3000, 190, 6800, 2}
          : mood == FaceMood::Idle
              ? FaceMotion{1100, 3, 50, 2500, 3000, 190, 4500, 1}
+         : mood == FaceMood::DeepFocus
+             ? FaceMotion{1250, 6, 20, 6000, 6000, 190, 6000, 1}
+         : mood == FaceMood::FinalMinute
+             ? FaceMotion{800, 2, 35, 4000, 4000, 170, 4200, 1}
+         : mood == FaceMood::LowBattery
+             ? FaceMotion{1200, 5, 25, 3500, 3500, 260, 7000, 1}
+         : mood == FaceMood::Drowsy
+             ? FaceMotion{1900, 4, 30, 3000, 4000, 420, 7500, 2}
+         : mood == FaceMood::Asleep
+             ? FaceMotion{2000, 8, 0, 9000, 9000, 190, 8000, 2}
              : FaceMotion{1000, 5, 30, 5000, 5000, 190, 5200, 1};
+}
+
+// Whether a mood is shown on standby, whose stillness cap is 6 s, or on a
+// running timer, whose cap is 4 s. Low battery is either; it is held to 4.
+constexpr bool faceMoodIdle(FaceMood mood) {
+  return mood == FaceMood::Idle || mood == FaceMood::Drowsy ||
+         mood == FaceMood::Asleep;
 }
 
 // The two blinks of a double are one event, so the second has to fit in the
@@ -2267,18 +2317,71 @@ constexpr bool faceBlinkFits(FaceMood mood) {
   return faceMotionFor(mood).blinkFloorMs >
          2U * faceMotionFor(mood).blinkMs + 90U;
 }
-static_assert(faceBlinkFits(FaceMood::Working) &&
-                  faceBlinkFits(FaceMood::Resting) &&
-                  faceBlinkFits(FaceMood::Idle),
-              "a double blink must close inside its own slot");
-static_assert(faceMotionFor(FaceMood::Working).blinkFloorMs >= 2500 &&
-                  faceMotionFor(FaceMood::Resting).blinkFloorMs >= 2500 &&
-                  faceMotionFor(FaceMood::Idle).blinkFloorMs >= 2500,
-              "no two blinks closer than 2.5 s");
-static_assert(3U * faceMotionFor(FaceMood::Working).stepMs <= 4000U &&
-                  3U * faceMotionFor(FaceMood::Resting).stepMs <= 4000U &&
-                  3U * faceMotionFor(FaceMood::Idle).stepMs <= 6000U,
-              "the longest fixation is three steps, inside the stillness cap");
+constexpr bool faceMotionHolds(uint8_t i) {
+  return i >= FACE_MOOD_COUNT ||
+         (faceBlinkFits(static_cast<FaceMood>(i)) &&
+          faceMotionFor(static_cast<FaceMood>(i)).blinkFloorMs >= 2500 &&
+          3U * faceMotionFor(static_cast<FaceMood>(i)).stepMs <=
+              (faceMoodIdle(static_cast<FaceMood>(i)) ? 6000U : 4000U) &&
+          faceMotionHolds(static_cast<uint8_t>(i + 1)));
+}
+static_assert(faceMotionHolds(0),
+              "in every mood a double blink closes inside its own slot, no two "
+              "blinks fall closer than 2.5 s, and the longest fixation - three "
+              "steps - sits inside the stillness cap");
+
+// Which mood Pip is in: one pure function of what the cube already knows, so
+// no flag joins the state machine (CLAUDE.md, Explicit states).
+struct FaceMoodInputs {
+  bool standby;          // the standby face, or its dim
+  bool dim;              // standby dimmed with Pip on the glass
+  bool breakTimer;
+  bool pomodoro;         // a running Pomodoro, which has a final minute
+  uint32_t trackedMs;    // on this timer
+  uint32_t remainingMs;  // of a Pomodoro
+  uint32_t untouchedMs;
+  uint32_t drowsyAfterMs;
+  bool batteryLow;
+  bool night;
+};
+constexpr uint32_t FACE_DEEP_FOCUS_MS = 20UL * 60UL * 1000UL;
+constexpr uint32_t FACE_FINAL_MINUTE_MS = 60UL * 1000UL;
+// At night Pip sleeps once it has been left a minute, so a tap still wakes it
+// for long enough to be seen.
+constexpr uint32_t FACE_NIGHT_SETTLE_MS = 60UL * 1000UL;
+constexpr FaceMood faceMoodFor(const FaceMoodInputs& in) {
+  return in.standby
+             ? (in.dim || (in.night && in.untouchedMs >= FACE_NIGHT_SETTLE_MS)
+                    ? FaceMood::Asleep
+                : in.untouchedMs >= in.drowsyAfterMs ? FaceMood::Drowsy
+                : in.batteryLow                      ? FaceMood::LowBattery
+                                                     : FaceMood::Idle)
+         : in.breakTimer ? FaceMood::Resting
+         : in.batteryLow ? FaceMood::LowBattery
+         : in.pomodoro && in.remainingMs <= FACE_FINAL_MINUTE_MS
+             ? FaceMood::FinalMinute
+         : in.trackedMs >= FACE_DEEP_FOCUS_MS ? FaceMood::DeepFocus
+                                              : FaceMood::Working;
+}
+// Drowsy comes on half way to standby's dim, so it is seen before the glass
+// dims - the dim itself is when Pip falls asleep - and never later than ten
+// minutes, nor sooner than thirty seconds. A glass that never dims takes the
+// ten minutes.
+constexpr uint32_t faceDrowsyAfterMs(uint32_t dimAfterSeconds) {
+  return dimAfterSeconds == 0 ? 600000UL
+       : dimAfterSeconds * 500UL > 600000UL ? 600000UL
+       : dimAfterSeconds * 500UL < 30000UL  ? 30000UL
+                                            : dimAfterSeconds * 500UL;
+}
+// Night is the quiet hours where the owner has set them, and otherwise ten at
+// night to seven in the morning. With no clock it is never night.
+constexpr bool faceNight(int16_t minute, bool quietEnabled, uint16_t quietStart,
+                         uint16_t quietEnd) {
+  return minute != MINUTE_OF_DAY_UNKNOWN &&
+         (quietEnabled
+              ? withinDailyWindow(static_cast<uint16_t>(minute), quietStart, quietEnd)
+              : withinDailyWindow(static_cast<uint16_t>(minute), 22 * 60, 7 * 60));
+}
 
 // lowbias32. Any cheap integer hash would do; what earns this one its place is
 // that it is constexpr, so the schedules it drives can be asserted at compile
@@ -2437,8 +2540,11 @@ inline FacePose facePoseAt(uint32_t since, FaceMood mood) {
     squash = sinf(3.14159265f * into / FACE_SACCADE_MS) *
              (dist >= 8.0f ? 1.0f : dist / 8.0f);
   }
-  const float gx = from.x + ddx * q;
-  const float gy = from.y + ddy * q;
+  // Asleep, Pip does not look about.
+  const bool still = mood == FaceMood::Asleep;
+  if (still) squash = 0.0f;
+  const float gx = still ? 0.0f : from.x + ddx * q;
+  const float gy = still ? 0.0f : from.y + ddy * q;
   const float ux = dist > 0.0f ? fabsf(ddx) / dist : 0.0f;
   const float uy = dist > 0.0f ? fabsf(ddy) / dist : 0.0f;
 
@@ -2449,6 +2555,9 @@ inline FacePose facePoseAt(uint32_t since, FaceMood mood) {
     const float open = 1.0f - (1.0f - k) * (1.0f - k) * (1.0f - k);
     if (1.0f - open > shut) shut = 1.0f - open;
   }
+  // Shut lids hide the blink, and a blink's widening would cost frames for
+  // nothing the owner can see.
+  if (mood == FaceMood::Asleep) shut = 0.0f;
 
   // The breath, which never stops.
   const float breath =
@@ -2496,6 +2605,38 @@ constexpr uint32_t facePoseKey(const FacePose& p) {
                   (p.closed ? 2U : 0U) + (p.blush ? 1U : 0U)) ^
          (static_cast<uint32_t>(static_cast<uint16_t>(p.mouthHalf)) << 20) ^
          (static_cast<uint32_t>(static_cast<uint16_t>(p.mouthOpen)) << 10);
+}
+
+// A change of mood is blended over FACE_MOOD_BLEND_MS rather than cut: every
+// shape interpolates, and the flags follow the newer pose past half way. A
+// change of colour is not blended (it would spend palette slots); the mood
+// carries none.
+constexpr uint32_t FACE_MOOD_BLEND_MS = 300;
+inline FacePose faceBlendPose(const FacePose& a, const FacePose& b, float k) {
+  if (k <= 0.0f) return a;
+  if (k >= 1.0f) return b;
+  const float e = k * k * (3.0f - 2.0f * k);
+  const auto mix = [e](int16_t x, int16_t y) {
+    return static_cast<int16_t>(lroundf(x + (y - x) * e));
+  };
+  FacePose p = b;
+  p.eyeDx = mix(a.eyeDx, b.eyeDx);
+  p.eyeDy = mix(a.eyeDy, b.eyeDy);
+  p.pupilDx = mix(a.pupilDx, b.pupilDx);
+  p.pupilDy = mix(a.pupilDy, b.pupilDy);
+  p.eyeW = mix(a.eyeW, b.eyeW);
+  p.eyeH = mix(a.eyeH, b.eyeH);
+  p.bob = mix(a.bob, b.bob);
+  p.lidPct = static_cast<uint8_t>(mix(a.lidPct, b.lidPct));
+  p.lidTilt = static_cast<int8_t>(mix(a.lidTilt, b.lidTilt));
+  p.smilePct = static_cast<uint8_t>(mix(a.smilePct, b.smilePct));
+  p.mouthHalf = mix(a.mouthHalf, b.mouthHalf);
+  p.mouthSag = mix(a.mouthSag, b.mouthSag);
+  p.mouthOpen = mix(a.mouthOpen, b.mouthOpen);
+  if (p.mouthOpen < FACE_MOUTH_THICK) p.mouthOpen = 0;
+  p.blush = e < 0.5f ? a.blush : b.blush;
+  p.closed = p.lidPct >= 97;
+  return p;
 }
 
 // Taps on Pip (PRODUCT_GUIDELINES.md, The Face View). A single tap on the face

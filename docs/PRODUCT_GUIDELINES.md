@@ -639,11 +639,10 @@ held at rest.
 
 ## The Face View
 
-> **Status: partly in firmware.** Pip, its gaze, blink rates, breath, tap
-> reactions, the remembered view and cameos are in the firmware. The further
-> moods below are the agreed behaviour the buddy work still builds towards
-> (`docs/DESIGN.md`, *The buddy*). Until they land there is no sleeping Pip for
-> a tap to wake.
+> **Status: in firmware, except where noted.** Pip, its gaze, blink rates,
+> breath, moods, tap reactions, the remembered view and cameos are in the
+> firmware. Still to come: the plugged-in mood and cameo (with external power)
+> and noticing a tilt.
 
 A running timer has four views, and so does clock standby: the timer or the
 clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways
@@ -734,13 +733,24 @@ armed separately, and why `setSwipeArmed()` takes them as separate arguments.
   little, and Pip keeps coming back to looking at the owner. On standby nothing
   is being timed, so Pip looks further and comes back less often.
 - **Pip has moods**, chosen from what the cube already knows rather than from
-  new flags: working, deep focus after twenty minutes unbroken on one side, the
-  final minute of a Pomodoro, a break, waiting on a paused timer (glancing round
-  after two minutes, a hint to come back), standby, drowsy after ten minutes
-  untouched on standby, asleep after twenty or at night, low battery, and the
-  reactions — noticed you, celebrating, surprised, plugged in. The mood is a pure
-  function of the state, the time on this side, the time since the last touch,
-  the battery, external power and the hour, under host test.
+  new flags (`faceMoodFor()` in `CoreLogic.h`, under host test):
+  - On a timer: **working**; **deep focus** after twenty minutes on one timer;
+    **the final minute** of a Pomodoro, wide-eyed and glancing about; **on a
+    break**; and **low battery** under the low line, heavy-lidded, which
+    outranks all but the break.
+  - On standby: **standby**, round-eyed and curious; **low battery**;
+    **drowsy** half way to the moment standby dims - never later than ten
+    minutes untouched nor sooner than thirty seconds, and ten minutes on a
+    glass that never dims, so it is seen at full brightness; and **asleep**,
+    eyes shut and breathing only, at night once Pip has been left a minute
+    (the quiet hours where they are set, otherwise ten at night to seven) and
+    whenever standby dims on Pip.
+  - The reactions - noticed you, celebrating, surprised - are the tap
+    reactions and the cameos. **Plugged in** arrives with external power.
+  - **Waiting** on a paused timer is not drawn: the paused screen offers no
+    views, so there is no Pip on it to wait. It returns if the paused screen
+    ever gains them.
+  - A change of mood is blended over 300 ms, never cut.
 - **Pip notices the cube being tilted.** The pupils lean towards the low side,
   smoothed, from the IMU's gravity vector — mapped and tested on all four sides,
   as every rotation is.
@@ -811,8 +821,12 @@ a new cube opens on.
   paper on ink, and ink with a grey rim on paper. The cube wears an activity's
   colour only while it is keeping that activity's time.
 - **Pip looks around more**, and over a long idle grows drowsy and falls asleep,
-  which also lets the glass draw fewer frames. A tap, a turn or a pick-up wakes
-  it.
+  which also lets the glass draw fewer frames. **When standby dims on Pip, the
+  dim screen is Pip asleep** above the small clock and the date, rather than the
+  dim clock: the time is still there to read, and a sleeping Pip moves only with
+  its breath, a frame or two a second. The dim clock stays for an owner who left
+  standby on the clock. A tap, a turn or a pick-up wakes it, and the face opens
+  on its eyes opening.
 - **A single tap is for Pip and a double tap hands the clock back**, as on the
   timers. The Start Session button is on the clock view, one double tap away.
   The Marks views keep a single tap as the way home, because they have nothing

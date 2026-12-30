@@ -1397,6 +1397,15 @@ int main() {
     {
       const FaceMood moods[3] = {FaceMood::Working, FaceMood::Resting,
                                  FaceMood::Idle};
+      // Every mood, and every mood with its eyes open.
+      const FaceMood allMoods[FACE_MOOD_COUNT] = {
+          FaceMood::Working,    FaceMood::Resting,     FaceMood::Idle,
+          FaceMood::DeepFocus,  FaceMood::FinalMinute, FaceMood::LowBattery,
+          FaceMood::Drowsy,     FaceMood::Asleep};
+      const FaceMood awakeMoods[FACE_MOOD_COUNT - 1] = {
+          FaceMood::Working,    FaceMood::Resting,     FaceMood::Idle,
+          FaceMood::DeepFocus,  FaceMood::FinalMinute, FaceMood::LowBattery,
+          FaceMood::Drowsy};
       // The ring is up on a timer, so the budget is T_SAFE_R_RING. Every
       // pose of six simulated hours is measured, glow and all, in every mood:
       // squash, breath and gaze peak at different moments, and the panel drops
@@ -1404,7 +1413,7 @@ int main() {
       // the plainer 112 px, but holding it to the tighter budget too keeps the
       // moods interchangeable between the two screens.
       int16_t widestEye = 0;
-      for (const FaceMood mood : moods) {
+      for (const FaceMood mood : allMoods) {
         float worst = 0;
         for (uint32_t t = 0; t < 6UL * 3600UL * 1000UL; t += 5) {
           const FacePose p = facePoseAt(t, mood);
@@ -1431,8 +1440,9 @@ int main() {
       // from where they last visibly were, or the eyes starting to shut. The
       // breath is not counted, because a one-pixel move is not seen from
       // across a desk; the promise has to hold without it.
-      for (const FaceMood mood : moods) {
-        const uint32_t cap = mood == FaceMood::Idle ? 6000 : 4000;
+      // Asleep is the one mood exempt: only its breath moves, by design.
+      for (const FaceMood mood : awakeMoods) {
+        const uint32_t cap = faceMoodIdle(mood) ? 6000 : 4000;
         uint32_t lastChange = 0, longest = 0;
         int16_t refX = 0, refY = 0;
         bool wasShutting = true;
@@ -1457,7 +1467,7 @@ int main() {
       // differ by at least four pixels - five and more on the glass once the
       // eyes' own share of the look is added. The stillness promise stands on
       // this.
-      for (const FaceMood mood : moods) {
+      for (const FaceMood mood : awakeMoods) {
         for (uint32_t o = 1; o < 200000; ++o) {
           const FaceGazePoint a = faceGazePoint(o - 1, mood);
           const FaceGazePoint b = faceGazePoint(o, mood);
@@ -1508,7 +1518,7 @@ int main() {
 
       // The blink schedule, swept rather than sampled: every gap over four
       // hours of slots, from the schedule itself.
-      for (const FaceMood mood : moods) {
+      for (const FaceMood mood : awakeMoods) {
         const FaceMotion m = faceMotionFor(mood);
         const uint32_t slotMs = static_cast<uint32_t>(m.blinkFloorMs) + m.blinkJitterMs;
         uint32_t shortest = UINT32_MAX, longest = 0;
@@ -1534,11 +1544,16 @@ int main() {
         // The average, against people's: a reader blinks every ten seconds or
         // so, someone at rest every five or six.
         const uint32_t mean = static_cast<uint32_t>(sum / gaps);
+        // Deep focus reads deeper still, and the final minute and a low
+        // battery sit between; a drowsy Pip blinks slowly and often.
         if (mood == FaceMood::Working) assert(mean >= 8000 && mean <= 12000);
+        else if (mood == FaceMood::DeepFocus) assert(mean >= 10000 && mean <= 14000);
+        else if (mood == FaceMood::FinalMinute || mood == FaceMood::LowBattery)
+          assert(mean >= 5000 && mean <= 9000);
         else assert(mean >= 4000 && mean <= 7000);
       }
       // Pip's eyes are open far more often than shut: under 3 % of an hour.
-      for (const FaceMood mood : moods) {
+      for (const FaceMood mood : awakeMoods) {
         uint32_t shut = 0;
         for (uint32_t t = 0; t < 3600000UL; t += 10) {
           if (facePoseAt(t, mood).closed) shut += 10;
@@ -1547,7 +1562,7 @@ int main() {
       }
       // A view opens on Pip's eyes opening: shut at once, open by the end of
       // the wake unless a blink happens to fall there.
-      for (const FaceMood mood : moods) {
+      for (const FaceMood mood : allMoods) {
         assert(facePoseAt(0, mood).closed);
         const FacePose awake = facePoseAt(FACE_WAKE_MS, mood);
         assert(awake.lidPct == faceShapeFor(mood).lidPct ||
@@ -1556,7 +1571,7 @@ int main() {
 
       // The pose key changes when, and only when, the picture would - and a
       // look is drawn as a movement, several frames, not as one cut.
-      for (const FaceMood mood : moods) {
+      for (const FaceMood mood : allMoods) {
         uint32_t changes = 0;
         FacePose last = facePoseAt(0, mood);
         uint32_t key = facePoseKey(last), drawn = key, drawnAt = 0;
@@ -1581,7 +1596,85 @@ int main() {
         // Ten minutes is a couple of thousand frames - well under the eighteen
         // thousand a steady thirty a second would cost - and a good deal more
         // than the old face's few hundred, which is what alive costs.
-        assert(changes > 1500 && changes < 9000);
+        // Asleep moves only with its breath, and so costs a small fraction:
+        // that is what lets a sleeping Pip stand in for the dim clock.
+        if (mood == FaceMood::Asleep) assert(changes > 50 && changes < 1500);
+        else assert(changes > 1500 && changes < 9000);
+      }
+      // Asleep the eyes stay shut and still.
+      for (uint32_t t = FACE_WAKE_MS; t < 3600000UL; t += 7) {
+        const FacePose p = facePoseAt(t, FaceMood::Asleep);
+        assert(p.closed && p.pupilDx == 0 && p.pupilDy == 0 && p.eyeDx == 0);
+      }
+
+      // Which mood: standby idles, drowses half way to its dim and sleeps
+      // when dimmed or at night once left a minute; a low battery shows on
+      // either; a timer works, focuses deep after twenty minutes, perks up in
+      // a Pomodoro's last minute, and rests on a break.
+      {
+        FaceMoodInputs in{};
+        in.drowsyAfterMs = faceDrowsyAfterMs(120);
+        assert(in.drowsyAfterMs == 60000);
+        in.trackedMs = 5 * 60000;
+        in.remainingMs = 20 * 60000;
+        assert(faceMoodFor(in) == FaceMood::Working);
+        in.trackedMs = 21 * 60000;
+        assert(faceMoodFor(in) == FaceMood::DeepFocus);
+        in.pomodoro = true;
+        in.remainingMs = 59000;
+        assert(faceMoodFor(in) == FaceMood::FinalMinute);
+        in.batteryLow = true;
+        assert(faceMoodFor(in) == FaceMood::LowBattery);
+        in.breakTimer = true;
+        assert(faceMoodFor(in) == FaceMood::Resting);
+        FaceMoodInputs sb{};
+        sb.standby = true;
+        sb.drowsyAfterMs = faceDrowsyAfterMs(120);
+        assert(faceMoodFor(sb) == FaceMood::Idle);
+        sb.batteryLow = true;
+        assert(faceMoodFor(sb) == FaceMood::LowBattery);
+        sb.untouchedMs = 61000;
+        assert(faceMoodFor(sb) == FaceMood::Drowsy);
+        sb.untouchedMs = 10000;
+        sb.night = true;
+        assert(faceMoodFor(sb) != FaceMood::Asleep);  // just tapped: awake
+        sb.untouchedMs = FACE_NIGHT_SETTLE_MS;
+        assert(faceMoodFor(sb) == FaceMood::Asleep);
+        sb.night = false;
+        sb.untouchedMs = 0;
+        sb.dim = true;
+        assert(faceMoodFor(sb) == FaceMood::Asleep);
+        // Drowsy is always before the dim it leads to, inside 30 s to 10 min.
+        for (uint32_t dim = 1; dim < 20000; ++dim) {
+          const uint32_t d = faceDrowsyAfterMs(dim);
+          assert(d >= 30000 && d <= 600000);
+          if (dim * 1000UL > 30000UL) assert(d < dim * 1000UL);
+        }
+        assert(faceDrowsyAfterMs(0) == 600000);
+        // Night: the quiet hours where set, else ten to seven; never without
+        // a clock.
+        assert(faceNight(23 * 60, false, 0, 0) && faceNight(6 * 60 + 59, false, 0, 0));
+        assert(!faceNight(7 * 60, false, 0, 0) && !faceNight(12 * 60, false, 0, 0));
+        assert(faceNight(13 * 60, true, 12 * 60, 14 * 60) &&
+               !faceNight(23 * 60, true, 12 * 60, 14 * 60));
+        assert(!faceNight(MINUTE_OF_DAY_UNKNOWN, false, 0, 0));
+      }
+      // A change of mood blends: the ends are the two poses, and every frame
+      // between stays inside the circle and keeps its pupils in its eyes.
+      for (const FaceMood a : allMoods) {
+        for (const FaceMood b : allMoods) {
+          for (uint32_t t = 900; t < 60000; t += 997) {
+            const FacePose pa = facePoseAt(t, a), pb = facePoseAt(t, b);
+            assert(facePoseKey(faceBlendPose(pa, pb, 0.0f)) == facePoseKey(pa));
+            assert(facePoseKey(faceBlendPose(pa, pb, 1.0f)) == facePoseKey(pb));
+            for (int k = 1; k < 10; ++k) {
+              const FacePose p = faceBlendPose(pa, pb, k / 10.0f);
+              assert(facePoseReach(p) <= T_SAFE_R_RING);
+              assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+              assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
+            }
+          }
+        }
       }
       {
         // A look in progress: the pupils pass through the points between, so
@@ -1685,7 +1778,7 @@ int main() {
       {
         const FaceReaction kinds[4] = {FaceReaction::Noticed, FaceReaction::Happier,
                                        FaceReaction::Giggle, FaceReaction::Cross};
-        for (const FaceMood mood : moods) {
+        for (const FaceMood mood : allMoods) {
           for (const FaceReaction r : kinds) {
             const uint32_t len = faceReactionMs(r);
             // Laid over many moments of the day: inside the circle, pupils
@@ -1747,7 +1840,7 @@ int main() {
         for (const Cameo c : cameos) {
           const uint32_t len = cameoMs(c);
           assert(len > 0 && len <= CAMEO_MAX_MS);
-          for (const FaceMood mood : moods) {
+          for (const FaceMood mood : allMoods) {
             assert(facePoseKey(faceCameoPose(c, 0, mood)) ==
                    facePoseKey(facePoseAt(CAMEO_AWAKE_MS, mood)));
             assert(facePoseKey(faceCameoPose(c, len, mood)) ==

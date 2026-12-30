@@ -200,6 +200,14 @@ struct GlassRenderTest {
         {"cameo, tired, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Tired; r.app.cameoAt_ = g_millis - 400; }},
         {"cameo, proud", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; r.app.cameo_ = Cameo::Proud; r.app.cameoAt_ = g_millis - 700; }},
         {"cameo, glance, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Glance; r.app.cameoAt_ = g_millis - 300; }},
+        // Every mood, at a moment it is fully itself: deep in focus, the last
+        // minute, a low battery, drowsy on standby, and asleep on the dim.
+        {"face view, deep focus", [](Rig& r) { session(r, "Writing", 50, 25 * 60); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
+        {"face view, final minute, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 25 * 60 - 30); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }},
+        {"face view, battery low", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.hardware.battery_.valid = true; r.hardware.battery_.millivolts = 3500; r.hardware.battery_.percent = 8; r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ActivePomodoro; }, true},
+        {"face view on standby, drowsy, dark", [](Rig& r) { dark(r); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.lastInteractionAt_ = g_millis - 9 * 60000UL; r.app.state_ = S::ClockStandby; }},
+        {"standby dimmed on Pip, asleep", [](Rig& r) { r.app.dimPip_ = true; r.app.faceOpenedAt_ = g_millis - 60000; r.app.state_ = S::DimStandby; }},
+        {"standby dimmed on Pip, asleep, dark", [](Rig& r) { dark(r); r.app.dimPip_ = true; r.app.faceOpenedAt_ = g_millis - 60000; r.app.state_ = S::DimStandby; }},
         // The Marks views: an earned mark with the widest name and the widest
         // date, and the next mark with the longest distance each ladder shows,
         // on a timer and on standby, lit dots and all.
@@ -476,6 +484,9 @@ struct GlassRenderTest {
         strcpy(r->app.standbyStreakText_, "4 day streak");
         strcpy(r->app.standbyFocusShortText_, "2h 15m today");
         scenario.setup(*r);
+        // Pip's mood follows the state the scenario left, as it does when the
+        // face opens on the cube.
+        r->app.settleFaceMood();
         Serial.log.clear();
         r->hardware.gfx.reset();
         r->app.resetHits();

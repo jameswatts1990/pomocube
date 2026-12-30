@@ -308,6 +308,15 @@ class AppController {
   // was skipped, so the screen behind gets its own first TAP_SETTLE_MS from
   // then; zero before any. batteryCameoSpent_ holds the low-battery cameo to
   // once a discharge, so a reading wavering at the line cannot replay it.
+  // The mood Pip is blending from and to, and since when (faceBlendPose()).
+  // Settled - from equal to to - whenever the face opens.
+  FaceMood moodFrom_ = FaceMood::Working;
+  FaceMood moodTo_ = FaceMood::Working;
+  uint32_t moodAt_ = 0;
+  // Standby dimmed while Pip was on the glass, so the dim draws Pip asleep
+  // above the small clock rather than the dim clock (PRODUCT_GUIDELINES.md,
+  // On standby). Read only in DimStandby.
+  bool dimPip_ = false;
   Cameo cameo_ = Cameo::None;
   uint32_t cameoAt_ = 0;
   uint32_t cameoEndedAt_ = 0;
@@ -942,6 +951,12 @@ class AppController {
   FaceMood faceMood() const;
   // Pip as it stands at now: the mood's pose with any tap reaction over it.
   FacePose facePose(uint32_t now) const;
+  // Pip is on the glass: the face view, or standby's dim on Pip.
+  bool pipOnGlass() const;
+  // Follows faceMood() into moodTo_, starting a blend when it changes; and
+  // settles the blend outright, for a face that has just opened.
+  void updateFaceMood(uint32_t now);
+  void settleFaceMood();
   // Cameos: whether one may play now, the one a change of state earns, and
   // the frame drawn in front of the screen while it does.
   bool cameoAllowed() const;

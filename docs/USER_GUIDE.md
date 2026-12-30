@@ -821,7 +821,11 @@ as for anyone who finds starting hard every day.
 - **The face view.** If a countdown feels like a deadline, drag across the
   middle of the glass or double tap: the digits become Pip, a small character
   who keeps you company - looking about, blinking, breathing, and smiling on a
-  break - above the time put in so far. Tap Pip and it looks at you, smiles
+  break - above the time put in so far. Pip's mood follows what you are
+  doing: it settles in after twenty minutes on one timer, perks up in a
+  Pomodoro's last minute, looks tired when the battery is low, and on standby
+  grows drowsy and falls asleep if left alone. If standby dims while Pip is
+  showing, Pip sleeps above a small clock instead of the dim clock. Tap Pip and it looks at you, smiles
   and hops; tap again within a few seconds and it smiles wider, then giggles.
   Tap it more than six times in ten seconds and it pulls a cross face for a
   moment. A tap here never pauses the timer: pause from the timer view, the

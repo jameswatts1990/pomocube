@@ -8606,7 +8606,8 @@ String Connectivity::helpScreens() const {
   face += sViewDots(1, false, calmIsInk ? onInk : calmText, trackCalm, !calmIsInk);
   out += helpScreen("Pip",
                     "The same timer, showing the time put in. Pip looks about, "
-                    "blinks and breathes, and smiles on a break. Tap Pip and it "
+                    "blinks and breathes, smiles on a break, settles in on a "
+                    "long timer and grows drowsy on a quiet standby. Tap Pip and it "
                     "looks at you and hops; keep tapping and it giggles - but "
                     "not too many. Pip also steps in for a moment when "
                     "something happens, then hands back; a tap skips it, and "
