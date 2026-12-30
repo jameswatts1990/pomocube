@@ -479,13 +479,6 @@ struct OrientationSample {
   float ay = 0;
   float az = 0;
   float gyroDps = 0;
-  // gyroDps split against gravity (splitGyro() in CoreLogic.h): the turn on the
-  // desk, signed, and the tipping that can change which side is down.
-  float yawDps = 0;
-  float tiltDps = 0;
-  // When the sample above was read, so a reader that integrates it - the menu
-  // nudge - takes each reading once and knows the time between them.
-  uint32_t sampledAt = 0;
 };
 
 // What the gauge currently believes, held rather than measured on demand. Every
@@ -505,6 +498,12 @@ struct BatteryReading {
   // Inferred from the voltage alone; the board has no charge-status line. See
   // batteryChargingInferred() and the note in docs/HARDWARE_NOTES.md.
   bool charging = false;
+  // What the time left was worked out from, and at what rate - hundredths of
+  // a point an hour - for the browser's Device card. measuredMinutes is the
+  // span the measured slope covers, zero until there is one.
+  BatteryEstimateSource source = BatteryEstimateSource::None;
+  uint16_t drainCentiPerHour = 0;
+  uint16_t measuredMinutes = 0;
 };
 
 struct SessionRecord {

@@ -28,13 +28,14 @@ class BoardHardware {
   uint8_t rotation() const { return 0; }
   void setBrightness(uint8_t) {}
   const BatteryReading& battery() const { return battery_; }
+  void setBatteryPrior(uint16_t) {}
+  BatteryDrain batteryMeasuredDrain() const { return BatteryDrain{0, 0}; }
   bool busy() const { return false; }
   bool currentAxisStable() const { return true; }
   int8_t currentDominantAxis() const { return 3; }
   bool enterDeepSleep() { return false; }
   void setCpuMhz(uint32_t) {}
   void setPanelAwake(bool) {}
-  void setYawIsNotMovement(bool) {}
   bool touchReady() const { return touchReady_; }
   BoardVerdict boardCheck_ = BoardVerdict::Supported;
   BoardVerdict boardCheck() const { return boardCheck_; }

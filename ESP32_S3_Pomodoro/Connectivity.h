@@ -68,6 +68,10 @@ struct LiveTimer {
   // Setup's practice: the strip frame the owner has reached, PRACTICE_DONE
   // once it is over, and -1 when the glass is not in practice.
   int8_t practiceStage = -1;
+  // When the battery closed the last session (B1), while the standby face still
+  // says so - until the cube goes on charge or a session starts. Zero with no
+  // notice; 1 when the clock was unset at the time.
+  time_t batteryClosedAt = 0;
 };
 
 // The outcome of actually trying the credentials the owner typed, rather than
@@ -760,6 +764,7 @@ class Connectivity {
   // and the history page rather than written twice: they are the two pages an
   // owner lands on, and a warning that appeared on only one of them would be
   // missed by whichever half of the habit they have.
+  String batteryBanner() const;
   String storageBanner() const;
   String storageBannerText() const;
   // A chart series' name, with "(earlier name)" when the side has since been

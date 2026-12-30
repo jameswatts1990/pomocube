@@ -26,6 +26,13 @@ class ConfigStore {
   bool lessonLearned(Lesson lesson) const { return ::lessonLearned(taught_, lesson); }
   uint16_t lessons() const { return taught_; }
   void noteLesson(Lesson lesson);
+  // What the cube has learned about its cell: the drain per screen profile
+  // and the last discharge run. See BatteryLearning. The caller changes it in
+  // place and saves; AppController writes it at most once every half hour
+  // while a run is open, and at a run's two ends.
+  BatteryLearning& batteryLearning() { return batteryLearning_; }
+  const BatteryLearning& batteryLearning() const { return batteryLearning_; }
+  bool saveBatteryLearning();
   uint8_t calibrationMask() const { return calibrationMask_; }
   bool sideCalibrated(uint8_t side) const;
   bool markSideCalibrated(uint8_t side);
@@ -48,6 +55,8 @@ class ConfigStore {
   bool setupComplete_ = false;
   bool focusLinkUsed_ = false;
   uint16_t taught_ = 0;
+  BatteryLearning batteryLearning_{};
+  void loadBatteryLearning();
   uint8_t calibrationMask_ = 0;
   bool migrate(DeviceConfig& config);
   // Points Theme.h's palette at the stored appearance. See the note beside the

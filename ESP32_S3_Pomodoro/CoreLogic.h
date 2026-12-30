@@ -3734,110 +3734,364 @@ constexpr uint8_t batteryDisplayPercent(uint8_t held, uint8_t measured,
   return measured < held ? measured : held;
 }
 
-// Time remaining, measured rather than modelled. The cube's load is about to
-// change - modem sleep and the timer dim both land in this same firmware - so
-// the estimate comes from watching the gauge actually fall rather than from a
-// current budget that would need re-tuning every time the firmware got
-// thriftier. Watching the slope costs nothing and re-tunes itself.
+// Time remaining, measured rather than modelled. The cube's load changes with
+// every firmware that makes it thriftier - modem sleep, the timer dim, the
+// idle clock - so the estimate comes from watching the cell actually fall
+// rather than from a current budget that would need re-tuning each time.
 //
-// It used to be one slope, oldest anchor to newest reading, across the whole
-// window in hand. That is exactly one sample from being wrong: whatever the
-// cube was doing in that single span is what the answer claims for every
-// hour after it, and the span is at its shortest and most easily distorted in
-// the twenty minutes right after a boot or a charge - which a debugging
-// session spent poking at the very screen showing the figure is a good way to
-// produce. A single lively stretch read as "minutes, not hours" and stayed
-// wrong for the better part of an hour, because nothing in the maths could
-// tell a real trend from one unusual span.
+// It used to watch the wrong thing. The slope was taken over the DISPLAYED
+// percent - a whole number, held so it never rises - sampled five minutes
+// apart. At the ~50 mA the cube draws on Balanced, one point goes every eleven
+// minutes, so almost every five-minute interval fell by exactly 0 or exactly
+// 1. The median of those is 0 (the glass said Estimating) or one point per
+// five minutes (more than twice the real drain), and nothing in between could
+// ever come out, however long the cube ran. Simulated on that code at the
+// README's own 18-hour runtime, it never came within 30% of the truth in eight
+// hours, and on Longest battery it never gave a figure at all.
 //
-// Below is a median over every interval the ring still holds instead - the
-// same reasoning already applied one level down to the raw ADC reads, where a
-// median of nine discards the S3's occasional wild single conversion outright
-// rather than letting a mean carry it into the filter. One busy five minutes
-// among a dozen calmer ones no longer gets to speak for the hour.
+// So the slope is now read from the filter itself, which already carries the
+// cell to a 1/1024 of a millivolt, passed through the discharge curve to a
+// fractional percent (batteryCentiPercentFor()). Anchors are a minute apart.
+// The robustness the median was chosen for is kept, one level up: a repeated
+// median (Siegel's) - for each anchor the median of its slopes to every other,
+// then the median of those - shrugs off up to half the anchors being wrong,
+// as the old median shrugged off one busy interval, and needs a few hundred
+// bytes of scratch rather than the kilobytes a full Theil-Sen pair list would
+// take from the loop's stack.
 //
-// Below this the answer is mostly the filter still settling. Twenty minutes
-// out of a day is a small enough sample to be wrong by hours and a large
-// enough one to be right about the order of magnitude, which is all the
-// sentence claims.
-constexpr uint32_t BATTERY_ESTIMATE_MIN_MS = 1200000UL;
+// Like for like (F): each anchor carries the load it was taken under (see
+// BatteryLoad), and only anchors under the same load are compared. The cell
+// sits lower under a lit glass and a busy radio than under a dim one, so a
+// slope from a dim anchor to a bright one measures the owner picking the cube
+// up, not charge leaving.
+struct BatteryAnchor {
+  uint32_t at;
+  uint16_t centiPercent;  // 0-10000
+  uint8_t load;           // BatteryLoad
+};
+
+// Two classes is all the board can tell apart honestly: it knows its own
+// backlight duty, and the radio's busy spells follow a lit glass (a finger, a
+// page being served) far more often than not. Settling covers the filter's
+// own lag, a minute either side of a change, when the reading belongs to
+// neither.
+enum class BatteryLoad : uint8_t { Dim = 0, Lit = 1, Settling = 2 };
+
+// The level at or under which the glass counts as dim: every preset's timer
+// and standby level, and none of their active ones.
+constexpr uint8_t BATTERY_LOAD_DIM_MAX = 50;
+// The filter's time constant (BATTERY_FILTER_DIVISOR samples a second apart).
+// An anchor this soon after a load change is still mostly the old load.
+constexpr uint32_t BATTERY_LOAD_SETTLE_MS =
+    BATTERY_FILTER_DIVISOR * BATTERY_SAMPLE_INTERVAL_MS;
+
+constexpr BatteryLoad batteryLoadFor(uint8_t backlight, uint32_t sinceChangeMs) {
+  return sinceChangeMs < BATTERY_LOAD_SETTLE_MS ? BatteryLoad::Settling
+         : backlight <= BATTERY_LOAD_DIM_MAX     ? BatteryLoad::Dim
+                                                 : BatteryLoad::Lit;
+}
+
+// The curve again, in the filter's fixed point and to a hundredth of a point.
+// Clamped at both ends for batteryPercentFor()'s reasons.
+constexpr uint16_t batteryCentiPercentFor(int32_t scaled) {
+  if (scaled >= batteryScaled(BATTERY_CURVE[0].millivolts)) return 10000;
+  for (uint8_t i = 1; i < BATTERY_CURVE_POINTS; ++i) {
+    const int32_t below = batteryScaled(BATTERY_CURVE[i].millivolts);
+    if (scaled >= below) {
+      const int32_t above = batteryScaled(BATTERY_CURVE[i - 1].millivolts);
+      const uint32_t rise = static_cast<uint32_t>(BATTERY_CURVE[i - 1].percent -
+                                                  BATTERY_CURVE[i].percent) * 100U;
+      const uint64_t into = static_cast<uint64_t>(scaled - below);
+      return static_cast<uint16_t>(
+          BATTERY_CURVE[i].percent * 100U +
+          (into * rise) / static_cast<uint64_t>(above - below));
+    }
+  }
+  return 0;
+}
+
+// An hour of anchors a minute apart, as the old ring held an hour at five.
+constexpr uint8_t BATTERY_ANCHOR_SLOTS = 60;
+constexpr uint32_t BATTERY_ANCHOR_INTERVAL_MS = 60000UL;
+// Neighbouring anchors are a minute apart and their difference is mostly the
+// filter's wander, so a pair closer than this does not get a vote.
+constexpr uint32_t BATTERY_PAIR_MIN_MS = 3UL * 60000UL;
+// Below this span the measured slope says nothing yet. Ten minutes, not the
+// old twenty: a fractional reading sees a slow slope in half the time a whole
+// point could, and the learned prior (below) covers the wait.
+constexpr uint32_t BATTERY_ESTIMATE_MIN_MS = 10UL * 60000UL;
+constexpr uint8_t BATTERY_ESTIMATE_MIN_ANCHORS = 6;
 // A cube on a nearly flat slope would otherwise report a number of days that
 // is arithmetically true and says nothing. Capped at four days.
 constexpr uint16_t BATTERY_ESTIMATE_MAX_MINUTES = 5760;
-// One more than the ring can hold, for the live reading appended after the
-// stored anchors - see BoardHardware::estimateBatteryMinutes(). Held apart
-// from BoardHardware's own BATTERY_HISTORY_SLOTS so this header does not have
-// to know the board's ring size; BoardHardware.h asserts the two agree.
-constexpr uint8_t BATTERY_ESTIMATE_MAX_POINTS = 14;
-// Scales a percent-per-millisecond rate into a whole integer worth sorting.
-// The ring's anchors sit five minutes apart, so an unscaled one-point fall
-// over that span is itself a few thousandths of a percent per millisecond -
-// small enough that two different intervals could round to the same integer
-// and the median would stop discriminating between them.
-constexpr uint64_t BATTERY_RATE_SCALE = 1000000000ULL;
+// Drain is carried in hundredths of a point per hour: Balanced's ~5.5 %/h is
+// 550. Anything outside these bounds is a fault, not a cube - a quarter of a
+// point an hour is over two weeks awake, and a full point a minute is a short.
+constexpr uint16_t BATTERY_DRAIN_MIN = 25;
+constexpr uint16_t BATTERY_DRAIN_MAX = 6000;
 
-// Reorders the caller's scratch array, in the manner of medianMillivolts()
-// above. The upper of two middles on a tie, and for the mirror-image reason:
-// that filter reads sag cautiously by refusing to believe the cell emptied
-// faster than it did, and this one reads the slope cautiously by refusing to
-// believe it emptied slower. Overstating the rate costs nothing but an early
-// warning; understating it costs the warning itself.
-inline uint32_t medianRate(uint32_t* rates, uint8_t count) {
-  if (!rates || count == 0) return 0;
-  for (uint8_t i = 1; i < count; ++i) {
-    const uint32_t key = rates[i];
-    uint8_t j = i;
-    while (j > 0 && rates[j - 1] > key) {
-      rates[j] = rates[j - 1];
-      --j;
-    }
-    rates[j] = key;
-  }
-  return rates[count / 2];
+constexpr bool batteryDrainPlausible(uint32_t centiPerHour) {
+  return centiPerHour >= BATTERY_DRAIN_MIN && centiPerHour <= BATTERY_DRAIN_MAX;
 }
 
-// ages must be ascending (oldest first), and percents non-increasing alongside
-// them - which the caller gets for free, since the only percent ever written
-// into an anchor is the already-clamped, monotonic displayed figure
-// batteryDisplayPercent() produces. currentPercent is the live reading, newer
-// than the last anchor by up to one history interval.
-inline uint16_t batteryMinutesRemainingFromHistory(const uint32_t* ages,
-                                                    const uint8_t* percents,
-                                                    uint8_t count,
-                                                    uint8_t currentPercent) {
-  if (!ages || !percents || count < 2) return 0;
-  if (ages[count - 1] - ages[0] < BATTERY_ESTIMATE_MIN_MS) return 0;
-
-  uint32_t rates[BATTERY_ESTIMATE_MAX_POINTS - 1];
-  uint8_t rateCount = 0;
-  for (uint8_t i = 1; i < count && rateCount < BATTERY_ESTIMATE_MAX_POINTS - 1;
-       ++i) {
-    const uint32_t dt = ages[i] - ages[i - 1];
-    // Zero-width or actually rising: neither has a rate worth a vote. A rise
-    // should not occur - the anchors are meant to be non-increasing - but a
-    // defensive skip here costs nothing and an underflowed subtraction would.
-    if (dt == 0 || percents[i] > percents[i - 1]) continue;
-    const uint32_t fall =
-        static_cast<uint32_t>(percents[i - 1] - percents[i]);
-    const uint64_t scaled =
-        (static_cast<uint64_t>(fall) * BATTERY_RATE_SCALE) / dt;
-    rates[rateCount++] =
-        scaled > 0xFFFFFFFFULL ? 0xFFFFFFFFU : static_cast<uint32_t>(scaled);
+// In place, upper of two middles on a tie. A rate is read cautiously by
+// refusing to believe the cell is emptying slower than it is: overstating the
+// drain costs an early warning; understating it costs the warning itself.
+inline int32_t medianSigned(int32_t* values, uint8_t count) {
+  if (!values || count == 0) return 0;
+  for (uint8_t i = 1; i < count; ++i) {
+    const int32_t key = values[i];
+    uint8_t j = i;
+    while (j > 0 && values[j - 1] > key) {
+      values[j] = values[j - 1];
+      --j;
+    }
+    values[j] = key;
   }
-  if (rateCount == 0) return 0;
+  return values[count / 2];
+}
 
-  const uint32_t rate = medianRate(rates, rateCount);  // scaled percent/ms
-  if (rate == 0) return 0;  // The typical interval was flat; nothing to say yet.
+struct BatteryDrain {
+  uint32_t centiPerHour;  // zero: nothing measured yet
+  uint32_t windowMs;      // the span of the anchors that voted
+};
 
-  // Time to empty at the median rate, inverted the same way the old two-point
-  // form was: currentPercent divided by the rate, in minutes.
-  const uint64_t minutes =
-      (static_cast<uint64_t>(currentPercent) * BATTERY_RATE_SCALE) /
-      (static_cast<uint64_t>(rate) * 60000ULL);
-  if (minutes >= BATTERY_ESTIMATE_MAX_MINUTES) {
-    return BATTERY_ESTIMATE_MAX_MINUTES;
+// anchors oldest first. Falling is positive. A cell that is level or rising
+// across the window reports nothing, as the old form did.
+inline BatteryDrain batteryMeasuredDrain(const BatteryAnchor* anchors,
+                                         uint8_t count) {
+  BatteryDrain result{0, 0};
+  if (!anchors || count < 2) return result;
+  if (count > BATTERY_ANCHOR_SLOTS) count = BATTERY_ANCHOR_SLOTS;
+  int32_t perAnchor[BATTERY_ANCHOR_SLOTS];
+  int32_t slopes[BATTERY_ANCHOR_SLOTS];
+  uint8_t voters = 0;
+  uint32_t first = 0, last = 0;
+  bool any = false;
+  for (uint8_t i = 0; i < count; ++i) {
+    const BatteryAnchor& a = anchors[i];
+    if (a.load == static_cast<uint8_t>(BatteryLoad::Settling)) continue;
+    uint8_t n = 0;
+    for (uint8_t j = 0; j < count; ++j) {
+      const BatteryAnchor& b = anchors[j];
+      if (j == i || b.load != a.load) continue;
+      const uint32_t dt = i < j ? b.at - a.at : a.at - b.at;
+      if (dt < BATTERY_PAIR_MIN_MS) continue;
+      const BatteryAnchor& older = i < j ? a : b;
+      const BatteryAnchor& newer = i < j ? b : a;
+      const int64_t fall = static_cast<int64_t>(older.centiPercent) -
+                           static_cast<int64_t>(newer.centiPercent);
+      slopes[n++] = static_cast<int32_t>(fall * 3600000LL / static_cast<int64_t>(dt));
+    }
+    if (n == 0) continue;
+    perAnchor[voters++] = medianSigned(slopes, n);
+    if (!any) first = a.at;
+    last = a.at;
+    any = true;
   }
-  return static_cast<uint16_t>(minutes);
+  if (voters < BATTERY_ESTIMATE_MIN_ANCHORS) return result;
+  const uint32_t window = last - first;
+  if (window < BATTERY_ESTIMATE_MIN_MS) return result;
+  const int32_t rate = medianSigned(perAnchor, voters);
+  if (rate <= 0) return result;
+  result.centiPerHour = static_cast<uint32_t>(rate);
+  result.windowMs = window;
+  return result;
+}
+
+// Where the figure came from, said beside it in the browser: an owner can
+// weigh "measured over 34 minutes" and "from earlier charges" differently, and
+// should be allowed to.
+enum class BatteryEstimateSource : uint8_t { None = 0, Learned = 1, Measured = 2 };
+
+// The learned rate (B) is what this cube has drained at on this screen profile
+// before, kept across restarts and sleeps. It answers at once, and gives way
+// to the measured slope as the window grows: wholly measured at half an hour.
+constexpr uint32_t BATTERY_BLEND_FULL_MS = 30UL * 60000UL;
+
+struct BatteryRate {
+  uint32_t centiPerHour;
+  BatteryEstimateSource source;
+};
+
+constexpr BatteryRate batteryBlendedRate(BatteryDrain measured, uint32_t learned) {
+  return measured.centiPerHour == 0
+             ? (batteryDrainPlausible(learned)
+                    ? BatteryRate{learned, BatteryEstimateSource::Learned}
+                    : BatteryRate{0, BatteryEstimateSource::None})
+         : (!batteryDrainPlausible(learned) ||
+            measured.windowMs >= BATTERY_BLEND_FULL_MS)
+             ? BatteryRate{measured.centiPerHour, BatteryEstimateSource::Measured}
+             : BatteryRate{static_cast<uint32_t>(
+                               (static_cast<uint64_t>(measured.centiPerHour) *
+                                    measured.windowMs +
+                                static_cast<uint64_t>(learned) *
+                                    (BATTERY_BLEND_FULL_MS - measured.windowMs)) /
+                               BATTERY_BLEND_FULL_MS),
+                           BatteryEstimateSource::Measured};
+}
+
+inline uint16_t batteryMinutesAt(uint32_t centiPercent, uint32_t centiPerHour) {
+  if (centiPerHour == 0) return 0;
+  const uint64_t minutes = static_cast<uint64_t>(centiPercent) * 60ULL / centiPerHour;
+  if (minutes >= BATTERY_ESTIMATE_MAX_MINUTES) return BATTERY_ESTIMATE_MAX_MINUTES;
+  // Zero reads as "estimating" everywhere, so a cell with seconds left says
+  // the shortest true thing instead.
+  return minutes == 0 ? 1 : static_cast<uint16_t>(minutes);
+}
+
+// The charge the time is counted from: the live fractional figure, but never
+// more than the held whole one shows, so the sentence and the percentage
+// beside it cannot disagree about which way the cube is going.
+constexpr uint32_t batteryRemainingCenti(uint16_t measuredCenti, uint8_t heldPercent) {
+  return measuredCenti < static_cast<uint32_t>(heldPercent) * 100U + 99U
+             ? measuredCenti
+             : static_cast<uint32_t>(heldPercent) * 100U + 99U;
+}
+
+// Learning (B). A measured window that has run its full half hour is folded
+// into the profile's learned rate a quarter at a time, so one odd afternoon
+// moves it but does not replace it. The first measurement is taken whole.
+constexpr uint32_t BATTERY_LEARN_INTERVAL_MS = 30UL * 60000UL;
+
+constexpr uint16_t batteryLearnStep(uint16_t learned, uint32_t measured) {
+  return !batteryDrainPlausible(measured) ? learned
+         : !batteryDrainPlausible(learned)
+             ? static_cast<uint16_t>(measured)
+             : static_cast<uint16_t>((3U * learned + measured + 2U) / 4U);
+}
+
+// Four rates: one per screen preset, and one for settings that match none.
+constexpr uint8_t BATTERY_PROFILE_COUNT = 4;
+constexpr uint8_t batteryProfileFor(uint8_t presetIndex) {
+  return presetIndex < BATTERY_PROFILE_COUNT - 1 ? presetIndex
+                                                 : BATTERY_PROFILE_COUNT - 1;
+}
+
+// Every discharge is a benchmark (C). A run opens when the cube is off charge
+// at 90% or more with a clock to stamp it, and closes when a charge begins or
+// the cell reaches the critical line. Wall-clock seconds, not millis(): a run
+// spans deep sleeps and restarts, and the RTC keeps time through both. A run
+// a brown-out cut short is closed at its last saved sighting the next time
+// the cube sees a charger.
+constexpr uint8_t BATTERY_RUN_OPEN_PERCENT = 90;
+// Shorter than this is a cube unplugged for a moment, not a run.
+constexpr uint32_t BATTERY_RUN_MIN_SECONDS = 1800;
+// Longer than this is a clock that jumped, not a cell that lasted.
+constexpr uint32_t BATTERY_RUN_MAX_SECONDS = 14UL * 86400UL;
+// How often an open run's sighting is written, which bounds what a brown-out
+// can lose and what the run costs the flash.
+constexpr uint32_t BATTERY_RUN_SAVE_SECONDS = 1800;
+
+struct BatteryRunLog {
+  uint32_t runStart;      // epoch seconds; zero: no run open
+  uint32_t runSeen;       // last sighting of the open run
+  uint8_t runFrom;        // percent at the start
+  uint8_t runSeenPercent;
+  uint8_t runProfile;
+  uint8_t lastProfile;
+  uint32_t lastSeconds;   // zero: no run has completed
+  uint8_t lastFrom;
+  uint8_t lastTo;
+};
+
+enum class BatteryRunEvent : uint8_t { None, Progress, Opened, Closed };
+
+inline void batteryRunClose(BatteryRunLog& log) {
+  const uint32_t seconds = log.runSeen >= log.runStart ? log.runSeen - log.runStart : 0;
+  if (seconds >= BATTERY_RUN_MIN_SECONDS && seconds <= BATTERY_RUN_MAX_SECONDS &&
+      log.runSeenPercent < log.runFrom) {
+    log.lastSeconds = seconds;
+    log.lastFrom = log.runFrom;
+    log.lastTo = log.runSeenPercent;
+    log.lastProfile = log.runProfile;
+  }
+  log.runStart = 0;
+  log.runSeen = 0;
+}
+
+// epoch is zero when the cube has no clock: an open run then simply waits.
+inline BatteryRunEvent batteryRunStep(BatteryRunLog& log, bool charging,
+                                      bool critical, uint8_t percent,
+                                      uint8_t profile, uint32_t epoch) {
+  if (log.runStart != 0) {
+    if (charging) {
+      batteryRunClose(log);
+      return BatteryRunEvent::Closed;
+    }
+    if (epoch == 0) return BatteryRunEvent::None;
+    // A clock that went backwards past the start is not a run anyone can
+    // measure; dropped rather than kept with a negative length.
+    if (epoch < log.runStart) {
+      log.runStart = 0;
+      log.runSeen = 0;
+      return BatteryRunEvent::Closed;
+    }
+    log.runSeen = epoch;
+    log.runSeenPercent = percent;
+    if (critical) {
+      batteryRunClose(log);
+      return BatteryRunEvent::Closed;
+    }
+    return BatteryRunEvent::Progress;
+  }
+  if (charging || critical || epoch == 0 || percent < BATTERY_RUN_OPEN_PERCENT) {
+    return BatteryRunEvent::None;
+  }
+  log.runStart = epoch;
+  log.runSeen = epoch;
+  log.runFrom = percent;
+  log.runSeenPercent = percent;
+  log.runProfile = profile;
+  return BatteryRunEvent::Opened;
+}
+
+// A cube that restarted from power-on or a brown-out lost its clock and its
+// cell together: whatever run was open ended at its last saved sighting, not
+// at whatever the clock reads once the network restores it hours later.
+inline bool batteryRunPowerLost(BatteryRunLog& log) {
+  if (log.runStart == 0) return false;
+  batteryRunClose(log);
+  return true;
+}
+
+// What comes back from flash is checked before it is believed.
+inline void batteryRunValidate(BatteryRunLog& log) {
+  if (log.runStart != 0 &&
+      (log.runSeen < log.runStart || log.runFrom > 100 || log.runSeenPercent > 100 ||
+       log.runProfile >= BATTERY_PROFILE_COUNT)) {
+    log.runStart = 0;
+    log.runSeen = 0;
+  }
+  if (log.lastSeconds != 0 &&
+      (log.lastSeconds < BATTERY_RUN_MIN_SECONDS || log.lastSeconds > BATTERY_RUN_MAX_SECONDS ||
+       log.lastFrom > 100 || log.lastTo >= log.lastFrom ||
+       log.lastProfile >= BATTERY_PROFILE_COUNT)) {
+    log.lastSeconds = 0;
+  }
+}
+
+// Everything the cube has learned about its own cell, kept in flash beside
+// the settings rather than among them (ConfigStore, "battLearn"): it is a fact
+// about this cube's history, like the lessons, and a change to the settings
+// layout must never cost it, nor a change to it cost the settings. Versioned
+// on its own; a blob of another version or size is dropped, which costs only
+// a few charges of relearning.
+constexpr uint8_t BATTERY_LEARNING_VERSION = 1;
+
+struct BatteryLearning {
+  uint8_t version;
+  uint8_t reserved[3];
+  uint16_t drain[BATTERY_PROFILE_COUNT];  // hundredths of a point an hour
+  BatteryRunLog run;
+};
+
+inline void batteryLearningValidate(BatteryLearning& learning) {
+  learning.version = BATTERY_LEARNING_VERSION;
+  for (uint8_t i = 0; i < BATTERY_PROFILE_COUNT; ++i) {
+    if (!batteryDrainPlausible(learning.drain[i])) learning.drain[i] = 0;
+  }
+  batteryRunValidate(learning.run);
 }
 
 // ASCII only, in the manner of the stat wordings above: the generated faces are
@@ -3879,6 +4133,63 @@ inline void batteryMenuText(uint8_t percent, uint16_t minutes, bool charging,
     snprintf(out, size, "%s / %u%%", remaining, static_cast<unsigned>(percent));
   } else {
     snprintf(out, size, "%u%% / %s", static_cast<unsigned>(percent), remaining);
+  }
+}
+
+// The three states the browser shows (B1 on the glass), from the same two
+// predicates the glass uses, so the web app warns exactly when the standby
+// face and the running timer do and never in between.
+enum class BatteryLevel : uint8_t { Fine = 0, Low = 1, Critical = 2 };
+
+constexpr BatteryLevel batteryLevelFor(uint16_t millivolts, uint8_t percent,
+                                       bool charging) {
+  return batteryCritical(millivolts, charging) ? BatteryLevel::Critical
+         : batteryLow(millivolts, percent, charging) ? BatteryLevel::Low
+                                                     : BatteryLevel::Fine;
+}
+
+// One word for /live, which scripts switch on.
+constexpr const char* batteryLevelCode(BatteryLevel level) {
+  return level == BatteryLevel::Critical ? "critical"
+         : level == BatteryLevel::Low    ? "low"
+                                         : "fine";
+}
+
+// The live panel's chip, mirroring the glass's "Battery low" line beneath the
+// running timer, with the figures the glass leaves to the menu. Empty when the
+// cell is fine, which is when the chip is not drawn at all. Web only, so the
+// middle dot is UTF-8 rather than the ASCII the glass's subset fonts carry.
+constexpr size_t BATTERY_WEB_TEXT_SIZE = 48;
+inline void batteryChipText(BatteryLevel level, uint8_t percent, uint16_t minutes,
+                            char* out, size_t size) {
+  if (!out || size == 0) return;
+  out[0] = '\0';
+  if (level == BatteryLevel::Fine) return;
+  if (level == BatteryLevel::Critical) {
+    snprintf(out, size, "Battery %u%% \xC2\xB7 closing soon", static_cast<unsigned>(percent));
+    return;
+  }
+  if (minutes == 0) {
+    snprintf(out, size, "Battery %u%%", static_cast<unsigned>(percent));
+    return;
+  }
+  char remaining[BATTERY_TEXT_SIZE];
+  batteryRemainingText(minutes, false, remaining, sizeof(remaining));
+  // "About 2 hours" reads as a clause after the dot, so it starts lower case.
+  if (remaining[0] >= 'A' && remaining[0] <= 'Z') remaining[0] = static_cast<char>(remaining[0] + 32);
+  snprintf(out, size, "Battery %u%% \xC2\xB7 %s", static_cast<unsigned>(percent), remaining);
+}
+
+// Whole hours and minutes, for the last run: "17 h 40 m". ASCII, as above.
+constexpr size_t BATTERY_RUN_TEXT_SIZE = 16;
+inline void batteryRunLengthText(uint32_t seconds, char* out, size_t size) {
+  if (!out || size == 0) return;
+  const uint32_t minutes = seconds / 60U;
+  if (minutes < 60U) {
+    snprintf(out, size, "%lu m", static_cast<unsigned long>(minutes));
+  } else {
+    snprintf(out, size, "%lu h %lu m", static_cast<unsigned long>(minutes / 60U),
+             static_cast<unsigned long>(minutes % 60U));
   }
 }
 
@@ -4115,9 +4426,9 @@ struct PowerPreset {
   const char* name;
   // What it does on the desk, never what it yields. The backlight is around
   // 8 mA of a ~115 mA budget (docs/HARDWARE_NOTES.md, "Where the current goes"), and the cube's
-  // own time-remaining figure is a measured slope that takes twenty minutes to
-  // notice a change - so a preset quoting hours would be quoting the load it
-  // had just replaced. So each says what the glass looks like first - how a
+  // own time-remaining figure is a measured slope that takes the better part
+  // of half an hour to notice a change - so a preset quoting hours would be
+  // quoting the load it had just replaced. So each says what the glass looks like first - how a
   // running timer dims and when the idle clock goes dark, the figures below -
   // and only the direction of the battery cost after it (A53). Setup and
   // Settings both print it. The timer levels rest on docs/HARDWARE_TEST_PLAN.md
@@ -7680,92 +7991,9 @@ inline uint32_t fnv1a32(const char* data, size_t length) {
 // Every other face is an answer the timer is owed, and picking the cube up is
 // the answer, so they collapse and the pause lands on the timer. The menu is
 // not about the timer at all: an owner reading the address or stepping the
-// brightness with the cube in their hand lost the menu to the first nudge. It
+// brightness with the cube in their hand lost the menu to the first movement. It
 // stays, and the timer pauses behind it - movement still counts nothing.
 constexpr bool motionKeepsMenu(bool menuOpen) { return menuOpen; }
-
-// The cube as its own crown (DESIGN.md 14c). The Watch's lesson is that turning
-// something physical beats aiming at a small target on a small round glass,
-// and the menu ring is twelve 30 degree segments in a 22 px band. The cube is
-// already the thing the owner turns, so while the menu is up, a small turn of
-// the whole cube on the desk - its glass still facing them - steps one entry.
-//
-// The gyro is split against gravity: the part about the vertical is the turn on
-// the desk (yaw), and the rest is the cube tipping (tilt). Only tilt can change
-// which side is down, so while the menu is up the movement pause reads tilt
-// alone, and a turn on the desk is not a lift. The accelerometer at rest reads
-// the reaction to gravity, so its unit vector points up and a positive yaw is
-// anticlockwise seen from above. NOT VERIFIED ON THE BOARD: that the
-// QMI8658's gyro axes share the accelerometer's handedness is the datasheet's
-// claim, and which way a turn feels like "forward" is a bench question
-// (HARDWARE_TEST_PLAN.md 4.5i). NUDGE_FORWARD_YAW_SIGN is the one switch.
-struct GyroSplit {
-  float yawDps = 0;   // signed, about the vertical
-  float tiltDps = 0;  // unsigned, everything else
-};
-inline GyroSplit splitGyro(float gx, float gy, float gz, float ax, float ay,
-                           float az) {
-  GyroSplit out;
-  const float total2 = gx * gx + gy * gy + gz * gz;
-  const float a = sqrtf(ax * ax + ay * ay + az * az);
-  // No readable gravity (the cube in free fall, or a failed read that left
-  // zeros): no vertical to turn about, so all of it is tilt.
-  if (!(a > 0.12f)) {
-    out.tiltDps = sqrtf(total2);
-    return out;
-  }
-  out.yawDps = (gx * ax + gy * ay + gz * az) / a;
-  const float rest = total2 - out.yawDps * out.yawDps;
-  out.tiltDps = rest > 0.0f ? sqrtf(rest) : 0.0f;
-  return out;
-}
-
-// A nudge: a turn of NUDGE_STEP_DEGREES steps once, on the way out. The turn
-// back home steps nothing, so out-and-back is one step, which is the gesture
-// people make. Below the deadband the cube counts as still, and a still cube
-// that has not stepped forgets any angle it gathered - which is also what keeps
-// the gyro's own bias from adding up into a phantom step across a minute of
-// the menu standing open. Once a nudge has stepped it re-arms when the cube is
-// back within NUDGE_HOME_DEGREES of where it started, or has been still for
-// NUDGE_SETTLE_MS wherever it was left.
-constexpr float NUDGE_DEADBAND_DPS = 6.0f;
-constexpr float NUDGE_STEP_DEGREES = 10.0f;
-constexpr float NUDGE_HOME_DEGREES = 4.0f;
-constexpr uint32_t NUDGE_SETTLE_MS = 500;
-// Clockwise seen from above steps forward, clockwise round the ring - so a
-// negative yaw, by the sign rule above.
-constexpr int8_t NUDGE_FORWARD_YAW_SIGN = -1;
-
-struct NudgeTracker {
-  float degrees = 0;
-  bool stepped = false;
-  uint32_t stillMs = 0;
-};
-
-// +1 forward, -1 back, 0 nothing. Fed every IMU sample while the menu is up and
-// the cube is resting; reset (a fresh NudgeTracker) whenever it is not.
-inline int8_t stepNudge(NudgeTracker& t, float yawDps, uint32_t dtMs) {
-  if (fabsf(yawDps) < NUDGE_DEADBAND_DPS) {
-    t.stillMs = t.stillMs + dtMs < t.stillMs ? UINT32_MAX : t.stillMs + dtMs;
-    if (!t.stepped) {
-      t.degrees = 0;
-    } else if (t.stillMs >= NUDGE_SETTLE_MS) {
-      t.stepped = false;
-      t.degrees = 0;
-    }
-    return 0;
-  }
-  t.stillMs = 0;
-  t.degrees += yawDps * static_cast<float>(dtMs) / 1000.0f;
-  if (!t.stepped && fabsf(t.degrees) >= NUDGE_STEP_DEGREES) {
-    t.stepped = true;
-    return (t.degrees > 0.0f) == (NUDGE_FORWARD_YAW_SIGN > 0) ? 1 : -1;
-  }
-  if (t.stepped && fabsf(t.degrees) <= NUDGE_HOME_DEGREES) {
-    t.stepped = false;
-  }
-  return 0;
-}
 
 // A starting timer cancelled by a tap holds the next start back. For
 // PROVISIONAL_CANCEL_HOLD_MS nothing starts at all, so the hand that tapped has

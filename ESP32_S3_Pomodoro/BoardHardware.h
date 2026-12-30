@@ -24,10 +24,6 @@ class BoardHardware {
   // Whether the screen up gives a double tap a meaning. While armed, a tap is
   // held for DOUBLE_TAP_MS after its lift in case a second one follows.
   void setDoubleTapArmed(bool armed) { doubleTapArmed_ = armed; }
-  // While the menu is up a turn on the desk is a nudge, not a lift
-  // (DESIGN.md 14c): the movement test reads tilt alone, so the side stays
-  // stable and nothing behind the menu pauses for it.
-  void setYawIsNotMovement(bool exempt) { yawIsNotMovement_ = exempt; }
   // A finger is down and has not moved: what a press-and-hold repeat on a
   // stepper needs to know between reports.
   // A long press does not end it: the stepper's hold outlasts that threshold.
@@ -106,6 +102,13 @@ class BoardHardware {
   // triggers a conversion of its own - see BatteryReading.
   void updateBattery(uint32_t now);
   const BatteryReading& battery() const { return battery_; }
+  // The rate this cube has drained at before on the screen profile in use, in
+  // hundredths of a point an hour, or zero for none. It answers until the
+  // measured slope has a window of its own, then gives way to it - see
+  // batteryBlendedRate(). Cheap to call every pass.
+  void setBatteryPrior(uint16_t centiPerHour);
+  // The measured slope alone, for AppController to learn from.
+  BatteryDrain batteryMeasuredDrain() const { return batteryDrain_; }
   bool touchAvailable() const { return touchAvailable_; }
   bool touchReady() const { return touchAvailable_ && touchInputArmed_; }
   bool imuAvailable() const { return imuAvailable_; }
@@ -223,7 +226,6 @@ class BoardHardware {
   // The first tap of a possible double, held until DOUBLE_TAP_MS passes or a
   // second press lands near it.
   bool doubleTapArmed_ = false;
-  bool yawIsNotMovement_ = false;
   bool heldTap_ = false;
   uint16_t heldTapX_ = 0;
   uint16_t heldTapY_ = 0;
@@ -238,22 +240,6 @@ class BoardHardware {
   uint8_t touchQueueHead_ = 0;
   uint8_t touchQueueCount_ = 0;
   uint32_t lastTouchEventAt_ = 0;
-
-  // How long apart the estimator's anchor points sit, and how many it keeps.
-  // Twelve intervals of five minutes plus the one being written is an hour of
-  // history in 65 bytes, and the ring overwriting itself is what bounds the
-  // window - there is no expiry pass, the oldest entry simply stops existing.
-  static constexpr uint32_t BATTERY_HISTORY_INTERVAL_MS = 300000UL;
-  static constexpr uint8_t BATTERY_HISTORY_SLOTS = 13;
-  static_assert(BATTERY_HISTORY_SLOTS + 1 <= BATTERY_ESTIMATE_MAX_POINTS,
-                "estimateBatteryMinutes() appends the live reading to every "
-                "stored anchor, so CoreLogic.h's scratch array must hold one "
-                "more point than the ring does");
-  struct BatteryHistoryEntry {
-    uint32_t at;
-    uint8_t percent;
-    bool used;
-  };
 
   BatteryReading battery_{};
   // The filter state, in the fixed point CoreLogic.h documents. Separate from
@@ -274,13 +260,27 @@ class BoardHardware {
   // When the filter was last seeded outright, which starts the settle window
   // in which the displayed figure may still rise. See BATTERY_SETTLE_MS.
   uint32_t batterySeededAt_ = 0;
-  BatteryHistoryEntry batteryHistory_[BATTERY_HISTORY_SLOTS]{};
-  uint8_t batteryHistoryHead_ = 0;
-  uint32_t lastBatteryHistoryAt_ = 0;
+  // A minute apart, an hour of them, overwriting the oldest - see
+  // batteryMeasuredDrain(). Walked from the head, which is either the next
+  // empty slot or the oldest occupied one, so one lap visits them oldest first.
+  BatteryAnchor batteryAnchors_[BATTERY_ANCHOR_SLOTS]{};
+  uint8_t batteryAnchorHead_ = 0;
+  uint8_t batteryAnchorCount_ = 0;
+  uint32_t lastBatteryAnchorAt_ = 0;
+  // The backlight class the last anchor saw and when it last changed, for
+  // batteryLoadFor(): an anchor inside the filter's lag after a change is
+  // marked as settling and compared with nothing.
+  bool batteryLoadLit_ = false;
+  uint32_t batteryLoadChangedAt_ = 0;
+  // The measured slope, recomputed once a minute when an anchor lands rather
+  // than every second: the repeated median is a few thousand comparisons.
+  BatteryDrain batteryDrain_{};
+  // This profile's learned rate, handed in by AppController. See setBatteryPrior().
+  uint16_t batteryPrior_ = 0;
 
   uint16_t sampleBatteryMillivolts();
-  uint16_t estimateBatteryMinutes(uint32_t now) const;
   void resetBatteryEstimate(uint32_t now);
+  void refreshBatteryEstimate();
 
   OrientationSample orientation_{};
   uint32_t lastImuRead_ = 0;

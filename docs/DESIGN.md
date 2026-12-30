@@ -996,6 +996,40 @@ itself, raised with three taps on **WiFi status**, and for the same reason:
 the owner who put the menu away should still be able to see why the cube is
 offline. The entry itself reads *Setup network only* above the network's name.
 
+### 13a. The battery, in the browser
+
+The browser warns when the glass does, and nowhere else: the same two
+predicates, `batteryLow()` and `batteryCritical()`, pass through
+`batteryLevelFor()` to both. For a long time the web app had no low state at
+all. A cube at 14% looked the same on the Device page as one at 80%, and the
+dashboard said nothing while the glass read *Battery low*.
+
+- **Low, below 20% and not charging, is coral, not danger.** It arrives hours
+  before it matters, and a warning that shouts that early is one the owner
+  learns to scroll past (the same reason the standby mark waits for 19%). On
+  the live panel it is a chip under the hint, in the place the glass puts
+  *Battery low* under its timer: a small battery glyph filled to the charge,
+  and *Battery 14% · about 2 hours*. On **Today** it is the tip card, coral
+  where the focus card is lime, with the remedy and a link to the battery card.
+- **Critical and closed are the danger register**, `.error`, as on the glass.
+  At the cut-off the chip reads *closing soon* and its glyph pulses gently,
+  unless the reader has asked for less motion. The closed notice says when the
+  battery ended the session, that it was saved, and links to History. Both
+  clear on charge.
+- **The Device card leads with time left**, as the menu does, beside the
+  dashboard's own rhythm dial filled to the charge: mint when fine, coral when
+  low. Under it is what the figure rests on (*Measured over 34 minutes* or
+  *From earlier charges*), because an owner can weigh the two differently, and
+  then the last timed charge, the one figure on the card that was measured
+  rather than extrapolated. On a phone the card takes the whole row of the
+  two-up grid, since it carries sentences rather than a figure.
+- **Every warning carries its remedy**: plug it in, and when. This is the rule
+  the storage banner already follows.
+
+The Screen and battery choices still quote no hours (14b). The learned drain
+per preset would now let them quote this cube's own figures rather than a
+model's, but that is a change to that rule, not a consequence of this one.
+
 ### 14. Readouts are not buttons
 
 In the on-device menu, each entry shows its current value as you select it. Only
@@ -1215,36 +1249,6 @@ visible - so under larger text *Tap again to sleep*, *Tap again to end* and
 *Tap again: offline* take the value row while the entry is armed. **Close**
 widens to 78 px for its 12 pt label. No entry is added for the gestures: they
 are taught on `/help` and the printed card, not in the ring.
-
-### 14c. The cube is its own crown
-
-The Digital Crown's lesson: turning something physical beats aiming at a small
-target on a small round glass. The menu is twelve 30° segments in a 22 px band,
-and the cube is already the thing the owner turns. So with the menu open and
-the cube resting on a side, a turn of the whole cube on the desk - about
-`NUDGE_STEP_DEGREES` (10°) and back, the glass still facing the owner - steps
-the selection one entry: clockwise seen from above to the next entry clockwise
-round the ring, anticlockwise to the one before. A tap on the rim still
-selects and the middle still acts; the nudge only adds a way to reach an entry
-without aiming at it.
-
-- **One turn, one step.** The step lands on the way out (`stepNudge()` in
-  `CoreLogic.h`); the turn back home steps nothing. A turn left where it ended
-  re-arms after half a second still.
-- **A turn on the desk is not a lift.** The gyro is split against gravity
-  (`splitGyro()`): the part about the vertical is the turn, the rest is tipping.
-  While the menu is up the movement test reads tipping alone, so the side stays
-  stable and the timer behind the menu does not pause for a nudge. Lifting the
-  cube still pauses it, as before.
-- **Still means still.** Below a 6 °/s deadband the cube counts as still and an
-  unstepped turn is forgotten, so the gyro's own bias never adds up to a step
-  while the menu stands open, and a knock on the desk turns too little to count.
-- **A step is a selection**, exactly as a tap on the rim is: it clears the last
-  result, disarms an armed entry, and keeps the menu from closing on its own.
-
-Not verified on the board: the threshold, the deadband, and which way feels
-forward are bench questions (`HARDWARE_TEST_PLAN.md` 4.5i), and
-`NUDGE_FORWARD_YAW_SIGN` is the one switch if forward turns out backwards.
 
 ### 15. Never interrupt a running timer
 

@@ -2450,72 +2450,236 @@ int main() {
   }
 
   {
-    // Too few points, or not enough time between the oldest and the live
-    // reading, to mean anything.
-    assert(batteryMinutesRemainingFromHistory(nullptr, nullptr, 0, 50) == 0);
-    {
-      const uint32_t ages[2] = {0, BATTERY_ESTIMATE_MIN_MS - 1};
-      const uint8_t percents[2] = {90, 80};
-      assert(batteryMinutesRemainingFromHistory(ages, percents, 2, 80) == 0);
+    // The fractional curve agrees with the whole one at every point and in
+    // between, and is clamped at both ends.
+    for (uint16_t mv = 3200; mv <= 4250; ++mv) {
+      const uint16_t centi = batteryCentiPercentFor(batteryScaled(mv));
+      assert(centi / 100 == batteryPercentFor(mv));
     }
+    assert(batteryCentiPercentFor(batteryScaled(4300)) == 10000);
+    assert(batteryCentiPercentFor(batteryScaled(3000)) == 0);
+    // A sixty-fourth of a millivolt moves it, which a whole point never could.
+    assert(batteryCentiPercentFor(batteryScaled(3830)) <
+           batteryCentiPercentFor(batteryScaled(3830) + 512));
+  }
 
-    // A flat or rising gauge yields no slope to extrapolate.
-    {
-      const uint32_t ages[2] = {0, 60UL * 60000};
-      const uint8_t flat[2] = {80, 80};
-      assert(batteryMinutesRemainingFromHistory(ages, flat, 2, 80) == 0);
-      const uint8_t rising[2] = {80, 82};
-      assert(batteryMinutesRemainingFromHistory(ages, rising, 2, 82) == 0);
-    }
-
-    // Two steady thirty-minute intervals reduce to the same answer the old
-    // two-point form gave for the same overall fall: 60 to 50 across an hour
-    // is five hours left; 84 to 80 is twenty.
-    {
-      const uint32_t ages[3] = {0, 30UL * 60000, 60UL * 60000};
-      const uint8_t percentsA[3] = {60, 55, 50};
-      assert(batteryMinutesRemainingFromHistory(ages, percentsA, 3, 50) ==
-             300);
-      const uint8_t percentsB[3] = {84, 82, 80};
-      assert(batteryMinutesRemainingFromHistory(ages, percentsB, 3, 80) ==
-             1200);
-    }
-
-    // The reason this replaced the two-point form. Four calm five-minute
-    // intervals falling one point each, and one - the kind a stuck-then-
-    // corrected reading, or just an unusually active few minutes, produces -
-    // falling forty-one. The old oldest-vs-newest slope had no way to tell
-    // that stretch apart from a real trend and reported thirty minutes left;
-    // a median across the five intervals puts the outlier at one end and
-    // answers from the four that agree, at 275.
-    {
-      const uint32_t ages[6] = {0, 5UL * 60000, 10UL * 60000, 15UL * 60000,
-                                20UL * 60000, 25UL * 60000};
-      const uint8_t percents[6] = {100, 99, 98, 97, 56, 55};
-      assert(batteryMinutesRemainingFromHistory(ages, percents, 6, 55) ==
-             275);
-    }
-
-    // A barely-moving gauge is capped rather than reporting a fortnight.
-    {
-      const uint32_t ages[2] = {0, 60UL * 60000};
-      const uint8_t percents[2] = {100, 99};
-      assert(batteryMinutesRemainingFromHistory(ages, percents, 2, 99) ==
-             BATTERY_ESTIMATE_MAX_MINUTES);
+  {
+    // Load classes: settling inside the filter's lag, then dim or lit.
+    assert(batteryLoadFor(30, 0) == BatteryLoad::Settling);
+    assert(batteryLoadFor(30, BATTERY_LOAD_SETTLE_MS - 1) == BatteryLoad::Settling);
+    assert(batteryLoadFor(30, BATTERY_LOAD_SETTLE_MS) == BatteryLoad::Dim);
+    assert(batteryLoadFor(BATTERY_LOAD_DIM_MAX, BATTERY_LOAD_SETTLE_MS) == BatteryLoad::Dim);
+    assert(batteryLoadFor(BATTERY_LOAD_DIM_MAX + 1, BATTERY_LOAD_SETTLE_MS) == BatteryLoad::Lit);
+    // Every preset's timer level counts as dim, so a Pomodoro is one class.
+    for (uint8_t i = 0; i < POWER_PRESET_COUNT; ++i) {
+      assert(POWER_PRESETS[i].values.timerBrightness <= BATTERY_LOAD_DIM_MAX);
     }
   }
 
   {
-    // medianRate() on its own: the same upper-of-two-middles rule as
-    // medianMillivolts(), read the opposite way - a rate is never understated
-    // on a tie, because understating it is the one failure that costs the
-    // warning itself.
-    uint32_t rates[4] = {40, 10, 10, 10};
-    assert(medianRate(rates, 4) == 10);
-    uint32_t tie[2] = {5, 15};
-    assert(medianRate(tie, 2) == 15);
-    assert(medianRate(nullptr, 3) == 0);
-    assert(medianRate(rates, 0) == 0);
+    // Too little to say anything: no anchors, too few, too short a span, a
+    // level or rising cell.
+    assert(batteryMeasuredDrain(nullptr, 0).centiPerHour == 0);
+    BatteryAnchor a[BATTERY_ANCHOR_SLOTS];
+    for (uint8_t i = 0; i < 9; ++i) a[i] = BatteryAnchor{i * 60000U, static_cast<uint16_t>(8000 - i * 10), 0};
+    assert(batteryMeasuredDrain(a, 9).centiPerHour == 0);  // eight minutes
+    for (uint8_t i = 0; i < 30; ++i) a[i] = BatteryAnchor{i * 60000U, 8000, 0};
+    assert(batteryMeasuredDrain(a, 30).centiPerHour == 0);
+    for (uint8_t i = 0; i < 30; ++i) a[i] = BatteryAnchor{i * 60000U, static_cast<uint16_t>(5000 + i * 5), 0};
+    assert(batteryMeasuredDrain(a, 30).centiPerHour == 0);
+    // Settling anchors vote for nothing, however many there are.
+    for (uint8_t i = 0; i < 30; ++i) a[i] = BatteryAnchor{i * 60000U, static_cast<uint16_t>(8000 - i * 9), 2};
+    assert(batteryMeasuredDrain(a, 30).centiPerHour == 0);
+  }
+
+  {
+    // A clean 5.5 %/h fall, a minute apart, reads back as 550.
+    BatteryAnchor a[BATTERY_ANCHOR_SLOTS];
+    for (uint8_t i = 0; i < 60; ++i) {
+      a[i] = BatteryAnchor{1000 + i * 60000U, static_cast<uint16_t>(8000 - (i * 550) / 60), 0};
+    }
+    const BatteryDrain d = batteryMeasuredDrain(a, 60);
+    assert(d.centiPerHour >= 540 && d.centiPerHour <= 560);
+    assert(d.windowMs == 59UL * 60000UL);
+
+    // Like for like: lit anchors sit 3 points lower under the extra load. A
+    // slope across classes would see a sawtooth; within them the fall is the
+    // same 5.5 %/h.
+    for (uint8_t i = 0; i < 60; ++i) {
+      const bool lit = (i / 7) % 2 == 1;
+      a[i] = BatteryAnchor{1000 + i * 60000U,
+                           static_cast<uint16_t>(8000 - (i * 550) / 60 - (lit ? 300 : 0)),
+                           static_cast<uint8_t>(lit ? 1 : 0)};
+    }
+    const BatteryDrain mixed = batteryMeasuredDrain(a, 60);
+    assert(mixed.centiPerHour >= 520 && mixed.centiPerHour <= 580);
+
+    // A quarter of the anchors wildly wrong - a stuck reading, a reseed - and
+    // the repeated median still answers from the rest.
+    for (uint8_t i = 0; i < 60; ++i) {
+      a[i] = BatteryAnchor{1000 + i * 60000U, static_cast<uint16_t>(8000 - (i * 550) / 60), 0};
+      if (i % 4 == 1) a[i].centiPercent = static_cast<uint16_t>(a[i].centiPercent - 1500);
+    }
+    const BatteryDrain robust = batteryMeasuredDrain(a, 60);
+    assert(robust.centiPerHour >= 500 && robust.centiPerHour <= 600);
+  }
+
+  {
+    // The regression this replaced the whole-point median for. Linear drains
+    // from 2.5 to 12 %/h with read noise of up to half a point either way: the
+    // estimate must be within 30% of the truth by twenty minutes (half an hour
+    // at the slowest) and stay there for four hours. The old estimator, on the same drains, never came within 30% in
+    // eight hours at 4-8 %/h and gave no figure at all at 2.5.
+    const uint32_t drains[] = {250, 400, 550, 800, 1200};
+    for (uint32_t drain : drains) {
+      BatteryAnchor ring[BATTERY_ANCHOR_SLOTS];
+      uint8_t head = 0, count = 0;
+      uint32_t seed = 12345u + drain;
+      for (uint32_t minute = 0; minute <= 240; ++minute) {
+        seed = seed * 1103515245u + 12345u;
+        const int32_t noise = static_cast<int32_t>((seed >> 16) % 101) - 50;
+        const int32_t truth = 8000 - static_cast<int32_t>((minute * drain) / 60);
+        ring[head] = BatteryAnchor{minute * 60000U + 7, static_cast<uint16_t>(truth + noise), 0};
+        head = static_cast<uint8_t>((head + 1) % BATTERY_ANCHOR_SLOTS);
+        if (count < BATTERY_ANCHOR_SLOTS) ++count;
+        BatteryAnchor ordered[BATTERY_ANCHOR_SLOTS];
+        const uint8_t oldest = count < BATTERY_ANCHOR_SLOTS ? 0 : head;
+        for (uint8_t i = 0; i < count; ++i) ordered[i] = ring[(oldest + i) % BATTERY_ANCHOR_SLOTS];
+        const BatteryDrain d = batteryMeasuredDrain(ordered, count);
+        // The slowest drain moves less in twenty minutes than the noise
+        // does, so it is held to half an hour; the learned prior answers
+        // before then on a cube that has run before.
+        if (minute < (drain < 400 ? 30u : 20u)) continue;
+        assert(d.centiPerHour > 0);
+        const uint16_t shown = batteryMinutesAt(static_cast<uint32_t>(truth), d.centiPerHour);
+        const uint32_t real = static_cast<uint32_t>(truth) * 60u / drain;
+        assert(shown * 10u >= real * 7u && shown * 10u <= real * 13u);
+      }
+    }
+  }
+
+  {
+    // Blending: the prior answers alone, gives way as the window grows, and
+    // a measured window of half an hour stands alone.
+    const BatteryRate none = batteryBlendedRate(BatteryDrain{0, 0}, 0);
+    assert(none.centiPerHour == 0 && none.source == BatteryEstimateSource::None);
+    const BatteryRate learned = batteryBlendedRate(BatteryDrain{0, 0}, 500);
+    assert(learned.centiPerHour == 500 && learned.source == BatteryEstimateSource::Learned);
+    // An implausible prior is ignored rather than quoted.
+    assert(batteryBlendedRate(BatteryDrain{0, 0}, 5).source == BatteryEstimateSource::None);
+    const BatteryRate half = batteryBlendedRate(BatteryDrain{700, BATTERY_BLEND_FULL_MS / 2}, 500);
+    assert(half.centiPerHour == 600 && half.source == BatteryEstimateSource::Measured);
+    const BatteryRate full = batteryBlendedRate(BatteryDrain{700, BATTERY_BLEND_FULL_MS}, 500);
+    assert(full.centiPerHour == 700);
+    assert(batteryBlendedRate(BatteryDrain{700, 60000}, 0).centiPerHour == 700);
+
+    assert(batteryMinutesAt(5000, 0) == 0);
+    assert(batteryMinutesAt(5000, 500) == 600);
+    assert(batteryMinutesAt(5, 6000) == 1);  // seconds left still reads as time
+    assert(batteryMinutesAt(10000, BATTERY_DRAIN_MIN) == BATTERY_ESTIMATE_MAX_MINUTES);
+    // Never counted from more than the held figure shows.
+    assert(batteryRemainingCenti(1580, 14) == 1499);
+    assert(batteryRemainingCenti(1420, 14) == 1420);
+
+    // Learning a quarter at a time; the first measurement whole; nonsense refused.
+    assert(batteryLearnStep(0, 600) == 600);
+    assert(batteryLearnStep(500, 900) == 600);
+    assert(batteryLearnStep(500, 1) == 500);
+    assert(batteryLearnStep(500, 99999) == 500);
+    assert(batteryProfileFor(0) == 0 && batteryProfileFor(2) == 2);
+    assert(batteryProfileFor(PRESET_CUSTOM) == BATTERY_PROFILE_COUNT - 1);
+  }
+
+  {
+    // The discharge log. Opens off charge at 90% or more with a clock.
+    BatteryRunLog log{};
+    assert(batteryRunStep(log, false, false, 95, 1, 0) == BatteryRunEvent::None);   // no clock
+    assert(batteryRunStep(log, false, false, 80, 1, 1000) == BatteryRunEvent::None);  // too low
+    assert(batteryRunStep(log, true, false, 99, 1, 1000) == BatteryRunEvent::None);   // charging
+    assert(batteryRunStep(log, false, false, 98, 1, 1000) == BatteryRunEvent::Opened);
+    assert(batteryRunStep(log, false, false, 60, 1, 1000 + 30000) == BatteryRunEvent::Progress);
+    assert(batteryRunStep(log, false, false, 60, 1, 0) == BatteryRunEvent::None);  // clock lost
+    assert(batteryRunStep(log, false, false, 12, 1, 1000 + 63600) == BatteryRunEvent::Progress);
+    // A charge closes it, at the last sighting.
+    assert(batteryRunStep(log, true, false, 12, 1, 1000 + 70000) == BatteryRunEvent::Closed);
+    assert(log.runStart == 0 && log.lastSeconds == 63600 && log.lastFrom == 98 &&
+           log.lastTo == 12 && log.lastProfile == 1);
+    // The critical line closes it too.
+    assert(batteryRunStep(log, false, false, 100, 0, 200000) == BatteryRunEvent::Opened);
+    assert(batteryRunStep(log, false, true, 3, 0, 200000 + 72000) == BatteryRunEvent::Closed);
+    assert(log.lastSeconds == 72000 && log.lastTo == 3 && log.lastProfile == 0);
+    // A run shorter than half an hour is not a run, and leaves the last one.
+    assert(batteryRunStep(log, false, false, 99, 2, 300000) == BatteryRunEvent::Opened);
+    assert(batteryRunStep(log, false, false, 97, 2, 300600) == BatteryRunEvent::Progress);
+    assert(batteryRunStep(log, true, false, 97, 2, 300700) == BatteryRunEvent::Closed);
+    assert(log.lastSeconds == 72000);
+    // A clock that went backwards past the start drops the run.
+    assert(batteryRunStep(log, false, false, 99, 2, 400000) == BatteryRunEvent::Opened);
+    assert(batteryRunStep(log, false, false, 98, 2, 100) == BatteryRunEvent::Closed);
+    assert(log.runStart == 0 && log.lastSeconds == 72000);
+
+    // Power lost with a run open closes it where it was last seen.
+    assert(batteryRunStep(log, false, false, 99, 1, 500000) == BatteryRunEvent::Opened);
+    assert(batteryRunStep(log, false, false, 40, 1, 500000 + 40000) == BatteryRunEvent::Progress);
+    assert(batteryRunPowerLost(log));
+    assert(log.runStart == 0 && log.lastSeconds == 40000 && log.lastTo == 40);
+    assert(!batteryRunPowerLost(log));
+
+    // Validation of what comes back from flash.
+    BatteryRunLog bad{};
+    bad.runStart = 500; bad.runSeen = 100; bad.runFrom = 99;
+    bad.lastSeconds = 60; bad.lastFrom = 90; bad.lastTo = 10;
+    batteryRunValidate(bad);
+    assert(bad.runStart == 0 && bad.lastSeconds == 0);
+    BatteryRunLog good = log;
+    batteryRunValidate(good);
+    assert(good.lastSeconds == 40000);
+
+    BatteryLearning learning{};
+    learning.version = 9;
+    learning.drain[0] = 550;
+    learning.drain[1] = 3;       // implausible
+    learning.drain[2] = 60000;   // implausible
+    batteryLearningValidate(learning);
+    assert(learning.version == BATTERY_LEARNING_VERSION);
+    assert(learning.drain[0] == 550 && learning.drain[1] == 0 && learning.drain[2] == 0);
+  }
+
+  {
+    // The browser's three states follow the glass's two predicates exactly.
+    assert(batteryLevelFor(3900, 60, false) == BatteryLevel::Fine);
+    assert(batteryLevelFor(3720, BATTERY_LOW_PERCENT, false) == BatteryLevel::Low);
+    assert(batteryLevelFor(3720, BATTERY_LOW_PERCENT + 1, false) == BatteryLevel::Fine);
+    assert(batteryLevelFor(BATTERY_CRITICAL_MV, 2, false) == BatteryLevel::Critical);
+    // Charging, or no cell at all, is never a warning.
+    assert(batteryLevelFor(BATTERY_CRITICAL_MV, 2, true) == BatteryLevel::Fine);
+    assert(batteryLevelFor(0, 0, false) == BatteryLevel::Fine);
+    assert(strcmp(batteryLevelCode(BatteryLevel::Low), "low") == 0);
+    assert(strcmp(batteryLevelCode(BatteryLevel::Critical), "critical") == 0);
+    assert(strcmp(batteryLevelCode(BatteryLevel::Fine), "fine") == 0);
+
+    char chip[BATTERY_WEB_TEXT_SIZE];
+    batteryChipText(BatteryLevel::Fine, 60, 300, chip, sizeof(chip));
+    assert(chip[0] == '\0');
+    batteryChipText(BatteryLevel::Low, 14, 120, chip, sizeof(chip));
+    assert(strcmp(chip, "Battery 14% \xC2\xB7 about 2 hours") == 0);
+    batteryChipText(BatteryLevel::Low, 14, 0, chip, sizeof(chip));
+    assert(strcmp(chip, "Battery 14%") == 0);
+    batteryChipText(BatteryLevel::Low, 4, 6, chip, sizeof(chip));
+    assert(strcmp(chip, "Battery 4% \xC2\xB7 under 10 minutes") == 0);
+    batteryChipText(BatteryLevel::Critical, 3, 6, chip, sizeof(chip));
+    assert(strcmp(chip, "Battery 3% \xC2\xB7 closing soon") == 0);
+    // The widest it can be still fits whole.
+    batteryChipText(BatteryLevel::Low, 100, 89, chip, sizeof(chip));
+    assert(strlen(chip) + 1 < sizeof(chip));
+
+    char run[BATTERY_RUN_TEXT_SIZE];
+    batteryRunLengthText(63600, run, sizeof(run));
+    assert(strcmp(run, "17 h 40 m") == 0);
+    batteryRunLengthText(1800, run, sizeof(run));
+    assert(strcmp(run, "30 m") == 0);
+    batteryRunLengthText(BATTERY_RUN_MAX_SECONDS, run, sizeof(run));
+    assert(strcmp(run, "336 h 0 m") == 0);
   }
 
   {
@@ -2642,76 +2806,6 @@ int main() {
     assert(dimFaceMinutes(59, false) == 0);
     assert(dimFaceMinutes(60, false) == 1);
     assert(dimFaceMinutes(3599, false) == 59);
-    // The menu nudge (DESIGN.md 14c). Gravity straight up the z axis: a spin
-    // about z is all yaw, a roll about x all tilt, and the split keeps the
-    // total.
-    {
-      const GyroSplit spin = splitGyro(0, 0, 40, 0, 0, 1);
-      assert(fabsf(spin.yawDps - 40) < 0.01f && spin.tiltDps < 0.01f);
-      const GyroSplit roll = splitGyro(90, 0, 0, 0, 0, 1);
-      assert(fabsf(roll.yawDps) < 0.01f && fabsf(roll.tiltDps - 90) < 0.01f);
-      const GyroSplit both = splitGyro(30, 0, 40, 0, 0, 0.98f);
-      assert(fabsf(both.yawDps - 40) < 0.01f &&
-             fabsf(both.tiltDps - 30) < 0.01f);
-      // On another wall the vertical is another axis; a 1 g scale error moves
-      // nothing because only the direction of gravity is used.
-      const GyroSplit wall = splitGyro(0, -25, 0, 0, -1.07f, 0);
-      assert(fabsf(wall.yawDps - 25) < 0.01f);
-      // No gravity to turn about: all tilt, never a phantom yaw.
-      const GyroSplit falling = splitGyro(0, 0, 40, 0, 0, 0.01f);
-      assert(falling.yawDps == 0 && fabsf(falling.tiltDps - 40) < 0.01f);
-    }
-    {
-      // A clockwise nudge (negative yaw) of 15 degrees over 0.3 s and back
-      // home over the same: one step forward, none on the way back.
-      NudgeTracker t;
-      int forward = 0, back = 0;
-      for (int i = 0; i < 8; ++i) {
-        const int8_t s = stepNudge(t, -50.0f, 40);
-        forward += s > 0;
-        back += s < 0;
-      }
-      for (int i = 0; i < 8; ++i) {
-        const int8_t s = stepNudge(t, 50.0f, 40);
-        forward += s > 0;
-        back += s < 0;
-      }
-      assert(forward == 1 && back == 0);
-      // Back home it is armed again at once: the next nudge the other way
-      // steps back.
-      for (int i = 0; i < 8; ++i) back += stepNudge(t, 50.0f, 40) < 0;
-      assert(back == 1);
-    }
-    {
-      // A turn left where it was re-arms after NUDGE_SETTLE_MS of stillness,
-      // and only then.
-      NudgeTracker t;
-      int steps = 0;
-      for (int i = 0; i < 8; ++i) steps += stepNudge(t, -50.0f, 40) != 0;
-      assert(steps == 1);
-      for (uint32_t ms = 0; ms + 40 < NUDGE_SETTLE_MS; ms += 40) {
-        stepNudge(t, 0.0f, 40);
-      }
-      for (int i = 0; i < 8; ++i) steps += stepNudge(t, -50.0f, 40) != 0;
-      assert(steps == 1);  // still the same nudge
-      NudgeTracker u;
-      steps = 0;
-      for (int i = 0; i < 8; ++i) steps += stepNudge(u, -50.0f, 40) != 0;
-      for (uint32_t ms = 0; ms <= NUDGE_SETTLE_MS; ms += 40) {
-        stepNudge(u, 0.0f, 40);
-      }
-      for (int i = 0; i < 8; ++i) steps += stepNudge(u, -50.0f, 40) != 0;
-      assert(steps == 2);
-    }
-    {
-      // The gyro's own bias, under the deadband, never adds up to a step
-      // however long the menu stands; nor does a knock that turns 5 degrees.
-      NudgeTracker t;
-      for (int i = 0; i < 60 * 25; ++i) assert(stepNudge(t, 4.0f, 40) == 0);
-      for (int i = 0; i < 2; ++i) assert(stepNudge(t, 60.0f, 40) == 0);
-      for (int i = 0; i < 20; ++i) assert(stepNudge(t, 0.0f, 40) == 0);
-      assert(t.degrees == 0);
-    }
     // Each finish its own light (DESIGN.md 11a): work rings three pulses, a
     // break one long swell, the same three seconds, so the reminder ring and
     // everything after the bell are phased as before.

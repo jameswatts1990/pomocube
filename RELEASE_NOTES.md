@@ -2,10 +2,39 @@
 
 ## Unreleased
 
-A way back in for a cube whose network has stopped answering. Not yet run on a
-board: `docs/HARDWARE_TEST_PLAN.md` 3.3d to 3.3f are the steps for it.
+- **A new licence: free for personal use, not for sale.** The software is
+  now under the PolyForm Noncommercial License 1.0.0, and the documentation
+  and enclosure design under CC BY-NC 4.0, in place of MIT. Building, changing
+  and sharing a cube for non-commercial use is unchanged. Selling cubes, kits
+  or the firmware needs an active
+  [Trinkify3D commercial tier licence](https://makerworld.com/en/@Jameswatts1990).
+  Copies obtained under MIT keep those terms.
+- **The menu nudge is gone** (pull request #57). Turning the cube on the
+  desk no longer steps the menu: it was not reliable on the board and
+  confused people reaching for the ring. Tap the rim to choose an entry, as
+  before. With it goes the exemption that let a turn on the desk pass as
+  stillness, so any movement with the menu open pauses the timer behind it,
+  as it did before 1.3.0.
+- **Battery time left that settles** (pull request #56). The estimate is now
+  measured on the fractional charge, a minute at a time, comparing only
+  readings taken under the same backlight load, so a slow drain such as
+  Longest battery gets a figure instead of *Estimating*. A first measured
+  figure comes about ten minutes after a restart, wake or unplugging. Until
+  then the cube uses the drain it has learned for the screen setting in use,
+  kept through restarts and sleep.
+- **The battery card on Device** says whether it is quoting a measured or a
+  learned figure, gives the drain rate and the voltage, and how long the last
+  charge lasted from 90% or more.
+- **The browser warns when the battery is low**, at the same points as the
+  glass: below 20%, a coral chip under the live timer and a note at the top of
+  **Today**; at the cut-off, the note turns red; after the battery has closed
+  a session, a red note says when and that it was saved. `/live` carries the
+  same level for scripts.
 
-### Networks
+### A way back in when the network stops answering
+
+Not yet run on a board: `docs/HARDWARE_TEST_PLAN.md` 3.3d to 3.3f are the
+steps for it.
 
 - **Three taps on WiFi status raise the setup network on its own**, with the
   saved networks paused so the one radio stays on its channel and a phone can
@@ -18,9 +47,6 @@ board: `docs/HARDWARE_TEST_PLAN.md` 3.3d to 3.3f are the steps for it.
   signal* rather than *Password refused*: a wrong password usually causes it,
   but so does a weak signal. *Password refused* is kept for a network that said
   no. The setup check and the Device page say the same.
-
-### On the glass
-
 - **About** shows a code for the installer site's help with one tap, and
   restarts the cube with two. The installer page has a new section, *Help with
   a cube that is already set up*, which the code opens.

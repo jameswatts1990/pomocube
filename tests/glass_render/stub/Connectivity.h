@@ -7,7 +7,7 @@
 #include "CoreLogic.h"
 #include "HistoryStore.h"
 using RemoteCommand = RemoteVerb;
-struct LiveTimer { bool sessionActive = false, timing = false, paused = false, onBreak = false, countdown = false, pomodoro = false; uint32_t seconds = 0, targetSeconds = 0; uint16_t colour = 0; String activity; String offer; const char* phase = "idle"; uint32_t trackedSeconds = 0; uint8_t side = 0; time_t sessionStart = 0; int8_t practiceStage = -1; };
+struct LiveTimer { bool sessionActive = false, timing = false, paused = false, onBreak = false, countdown = false, pomodoro = false; uint32_t seconds = 0, targetSeconds = 0; uint16_t colour = 0; String activity; String offer; const char* phase = "idle"; uint32_t trackedSeconds = 0; uint8_t side = 0; time_t sessionStart = 0; int8_t practiceStage = -1; time_t batteryClosedAt = 0; };
 class Connectivity {
  public:
   bool apLive = true, signedIn = false, joined = false, wifi = true, noKnown = false, backoff = false, clock12 = false, setupOnly = false;

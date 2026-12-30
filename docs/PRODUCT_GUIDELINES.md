@@ -143,6 +143,19 @@ Implement explicit states rather than scattered Boolean flags:
 - The device menu's Battery entry leads with the estimated time left once
   there is one, then the percentage; without an estimate it leads with the
   percentage and says *Estimating* or *Charging*.
+- The browser warns at the same points as the glass. Below 20% and not
+  charging: a coral chip under the live timer giving the percentage and time
+  left, and a note at the top of the dashboard with the remedy. At the 3.45 V
+  cut-off the note turns red. After the battery has closed a session, a red
+  note says when and that it was saved, until the cube is charging or a new
+  session starts. `/live` carries the same level for scripts.
+- The time left is a slope measured on the fractional charge, a minute at a
+  time over an hour, comparing only readings taken under the same backlight
+  load. Until it has ten minutes of its own, it uses the drain the cube has
+  learned for the screen preset in use, kept through restarts and sleep. The
+  Device page's battery card says which it is quoting, and gives the length
+  of the last timed charge (off charge at 90% or more, until the next charge
+  or the cut-off).
 - The standby figures count work only, never breaks and never session wall time.
   A timer that runs across midnight gives each local day the minutes that fell
   on it (taken as running from its start), so work after midnight counts
@@ -899,13 +912,6 @@ fit the name row inside the ring. With nothing running the menu opens on
 **Sleep now**; with a session running it opens on **Screen**, so the first stray
 press in the middle never arms anything that stops the timer.
 
-With the menu open and the cube resting on a side, **a small turn of the whole
-cube on the desk steps the selection** one entry - clockwise seen from above to
-the next, anticlockwise to the one before (`DESIGN.md` 14c). One turn is one
-step, out and back. While the menu is up, turning on the desk is not movement:
-only tipping the cube counts, so a nudge never pauses the timer behind the menu
-and lifting the cube still does.
-
 Three things are deliberately not on this list, and the reasoning is the same
 reasoning that keeps side names and reminder intervals in the browser: the glass
 is for what has to be reachable with the cube in your hand, and everything else
@@ -1041,7 +1047,7 @@ appearance, or, with End session armed, ended the session.
 Moving the cube does not close the menu. Every other face over a running timer
 collapses when the cube is lifted, because the lift is an answer to the timer;
 the menu is not about the timer, and an owner reading the address or stepping
-the brightness with the cube in hand lost it to the first nudge. The timer
+the brightness with the cube in hand lost it to the first movement. The timer
 still pauses - movement never counts - but behind the menu
 (`motionKeepsMenu()`), and closing the menu lands on the paused face, where
 setting the cube down resumes it. The one exception is a turn-started session
@@ -1306,6 +1312,7 @@ in `CoreLogic.h`, under host test:
   refused, stay at screen off rather than sleep; and the owner guide names
   RESET as the way back from a cube a tap does not wake.
 - Read and display battery voltage using the board's battery ADC circuit and official conversion formula. Lead with the charge estimate wherever it is shown, and quote the same estimate on the glass and in the browser.
+- Never measure a discharge slope on the displayed whole percentage: it cannot see a drain slower than its own step. Learned battery state is kept apart from the settings, under its own version, and validated on load.
 - Report charging only while the cell is actually being charged: detect both the start of a charge and its end, so unplugging is noticed within a minute or two and the low-battery warning and automatic close are never held off by a charge that has finished.
 - Never let the displayed percentage rise while discharging, except while the gauge is still settling after boot, so a first reading taken under load is not defended.
 - Run the CPU at its lower clock whenever nobody is touching the cube or using the web app, and at its full clock while they are.

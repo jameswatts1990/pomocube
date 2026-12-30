@@ -2009,6 +2009,24 @@ static const char STYLESHEET[] =
          "@media(min-width:960px){.faq-groups{display:block;columns:2;column-gap:var(--space-3)}.faq-groups>.faq-group{break-inside:avoid;margin:0 0 var(--space-3)}}"
          ".help-tabs i svg{width:1em;height:1em}"
          ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}"
+         // The battery, low (DESIGN.md 13a): the tip card in coral rather than
+         // lime, a chip under the live timer, and the Device card's ring. The
+         // danger register stays with critical and closed, which use .error.
+         ".battery-tip{border-left-color:var(--coral)}"
+         ".battery-row{display:flex;align-items:center;gap:var(--space-4);margin-top:var(--space-2)}"
+         ".battery-row strong{display:block}"
+         // The card carries a sentence, not a figure, so on a phone's two-up
+         // grid it takes the whole row rather than wrapping a word a line.
+         "@media(max-width:719px){.grid .battery-card{grid-column:1/-1}}"
+         ".battery-card .rhythm-dial{--side-accent:var(--mint)}.battery-card.low .rhythm-dial{--side-accent:var(--coral)}"
+         ".session-flag.warn{background:#ffe3df;color:#8d281e}"
+         ".live-battery{position:relative;z-index:1;display:inline-flex;align-items:center;gap:var(--space-2);margin:var(--space-3) 0 0;padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);background:rgba(255,158,140,.14);box-shadow:inset 0 0 0 1px rgba(255,158,140,.35);color:#ff9e8c;font-size:var(--text-xs);font-weight:800}"
+         ".live-battery[hidden]{display:none}"
+         ".battery-glyph{position:relative;flex:none;width:20px;height:11px;border:2px solid currentColor;border-radius:3px}"
+         ".battery-glyph:after{content:'';position:absolute;right:-5px;top:2px;width:2px;height:3px;background:currentColor}"
+         ".battery-glyph i{position:absolute;left:1px;top:1px;bottom:1px;max-width:calc(100% - 2px);background:currentColor}"
+         "@media(prefers-reduced-motion:no-preference){.live-battery.critical .battery-glyph i{animation:battery-pulse 2.4s ease-in-out infinite}}"
+         "@keyframes battery-pulse{50%{opacity:.25}}"
          // The dashboard before its first record: the session strip, carded.
          ".first-run{border-left:6px solid var(--lime)}.first-run h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.first-run>p{margin:0}"
          ".lesson-list{margin:var(--space-2) 0 0;padding-left:var(--space-5)}.lesson-list li{margin:0 0 var(--space-1)}"
@@ -3168,6 +3186,7 @@ void Connectivity::handleDashboard() {
   // Above the tiles, not below them: the tiles are what the page is for, and a
   // warning printed under them is read after the reader has decided they are
   // done. Below the intro, though - the banner is not the page's subject.
+  body += batteryBanner();
   body += storageBanner();
   // Before the first record, the page has nothing of the owner's to show, and
   // the tiles below read as zeros on a cube that has not been used. So it
@@ -3347,10 +3366,11 @@ void Connectivity::handleDashboard() {
   body += "<script>(function(){"
           "const el=function(id){return document.getElementById(id);};"
           // Bound again after a swap, which replaces the nodes they name.
-          "let panel,strip,lead,figEl,hint,nameEl,clockEl,kindEl;"
+          "let panel,strip,lead,figEl,hint,nameEl,clockEl,kindEl,battEl,battText;"
           "function bind(){panel=el('live-panel');strip=el('live-strip');"
           "lead=el('live-lead');figEl=el('live-figure');hint=el('live-hint');"
-          "nameEl=el('live-name');clockEl=el('live-clock');kindEl=el('live-kind');}"
+          "nameEl=el('live-name');clockEl=el('live-clock');kindEl=el('live-kind');"
+          "battEl=el('live-battery');battText=el('live-battery-text');}"
           "bind();if(!panel&&!strip)return;"
           // Seeded with the object the panel above was built from, so the clock
           // is already ticking rather than holding its first value until the
@@ -3431,6 +3451,13 @@ void Connectivity::handleDashboard() {
           // - so the browser's pip sits where the glass's pip sits.
           "else{panel.style.setProperty('--live-sweep',ORBIT);"
           "panel.style.setProperty('--live-spin',(s.seconds%60)*6);}"
+          // The battery chip: shown only below the glass's low line, and its
+          // glyph filled to the figure. Hidden is an attribute, not a class,
+          // so a reader skips it with the chip.
+          "if(battEl){const low=s.battery&&s.battery!=='fine';battEl.hidden=!low;"
+          "battEl.className='live-battery'+(s.battery==='critical'?' critical':'');"
+          "set(battText,s.batteryText||'');const g=battEl.querySelector('i');"
+          "if(g)g.style.width=Math.min(100,s.batteryPercent||0)+'%';}"
           "set(lead,s['break']?'On a break.':('Working on '+s.name+'.'));"
           "set(figEl,(s.paused?'Paused '+String.fromCharCode(183)+' ':'')+figure(s));"
           "set(hint,s.phase==='asking'"
@@ -3482,7 +3509,9 @@ void Connectivity::handleDashboard() {
           "if(!r.ok)throw 0;const s=await r.json();"
           // face is in the key because the two forms of this element are chosen
           // server-side: the panel appearing or leaving is a different page.
-          "const key=s.session+'|'+s.timing+'|'+s.face+'|'+s.name;"
+          // The battery's level and closed notice are in it too, so the banner
+          // above the figures comes and goes with them without a reload.
+          "const key=s.session+'|'+s.timing+'|'+s.face+'|'+s.name+'|'+s.battery+'|'+s.batteryClosed;"
           "const swap=last!==null&&last!==key,faceSwap=swap&&state&&state.face!==s.face;"
           "last=key;state=s;"
           "if(swap)await refresh(faceSwap);"
@@ -4651,29 +4680,95 @@ void Connectivity::handleStatus() {
   // milliseconds apart, so the figure and the number said to justify it could
   // and did disagree.
   const BatteryReading& cell = hardware_->battery();
-  body += "<article><b>Battery</b><strong>";
+  const BatteryLevel level =
+      cell.valid ? batteryLevelFor(cell.millivolts, cell.percent, cell.charging)
+                 : BatteryLevel::Fine;
+  // The card leads with time left, as the glass's menu does, beside a ring that
+  // is the dashboard's own rhythm dial filled to the charge. Under it, what the
+  // figure rests on - a slope measured over so many minutes, or this cube's
+  // earlier charges - because an owner can weigh the two differently and
+  // should be allowed to; and the last discharge run, the one figure here that
+  // is a measurement rather than an extrapolation.
+  body += "<article id='battery' class='battery-card";
+  if (level != BatteryLevel::Fine) body += " low";
+  body += "'><b>Battery</b>";
   if (!cell.valid) {
-    body += "Reading";
+    body += "<strong>Reading</strong><span class='metric-note'>The first sample "
+            "lands a second after boot.</span></article>";
   } else {
-    body += String(cell.percent) + "%";
-  }
-  body += "</strong><span class='metric-note'>";
-  if (!cell.valid) {
-    body += "The first sample lands a second after boot.";
-  } else {
+    const uint8_t pct = cell.percent > 100 ? 100 : cell.percent;
+    body += "<div class='battery-row'><div class='rhythm-dial share-dial' role='img' "
+            "aria-label='";
+    body += pct;
+    body += "% charge' style='--fill:";
+    body += static_cast<uint32_t>(pct) * 36U / 10U;
+    body += "'><span class='rhythm-pct'>";
+    body += pct;
+    body += "<small>%</small></span></div><div><strong>";
     char remaining[BATTERY_TEXT_SIZE];
     batteryRemainingText(cell.minutesRemaining, cell.charging, remaining,
                          sizeof(remaining));
-    body += String(remaining);
-    // Said plainly rather than left to be inferred from the word above it. The
-    // cube has no charge-status line to read - the cell reaches it through a
-    // divider and nothing else - so "charging" is a reading of the voltage's
-    // behaviour, and an owner comparing it against a lit charger LED deserves
-    // to know which of the two is guessing.
-    if (cell.charging) body += " (inferred from the voltage rising)";
-    body += ". " + String(cell.millivolts / 1000.0f, 2) + " V at the cell.";
+    body += remaining;
+    if (!cell.charging && cell.minutesRemaining > 0) body += " left";
+    body += "</strong><span class='metric-note'>";
+    if (cell.charging) {
+      // Said plainly rather than left to be inferred from the word above it.
+      // The cube has no charge-status line to read, so "charging" is a reading
+      // of the voltage's behaviour, and an owner comparing it against a lit
+      // charger LED deserves to know which of the two is guessing.
+      body += "Inferred from the voltage rising. ";
+    } else if (cell.drainCentiPerHour > 0) {
+      body += "Draining ";
+      body += cell.drainCentiPerHour / 100U;
+      body += '.';
+      body += (cell.drainCentiPerHour % 100U) / 10U;
+      body += "% an hour. ";
+    }
+    body += String(cell.millivolts / 1000.0f, 2);
+    body += " V at the cell.</span>";
+    body += "<span class='metric-note'>";
+    if (level == BatteryLevel::Critical) {
+      body += "<span class='session-flag warn'>Critical</span> ";
+    } else if (level == BatteryLevel::Low) {
+      body += "<span class='session-flag warn'>Low</span> ";
+    }
+    if (cell.charging) {
+      body += "The estimate starts again once it is unplugged.";
+    } else if (cell.source == BatteryEstimateSource::Measured) {
+      body += "Measured over ";
+      body += cell.measuredMinutes;
+      body += cell.measuredMinutes == 1 ? " minute." : " minutes.";
+    } else if (cell.source == BatteryEstimateSource::Learned) {
+      body += "From earlier charges, until a new slope is measured.";
+    } else {
+      body += "Measuring the slope; a first figure takes about ten minutes.";
+    }
+    body += "</span></div></div>";
+    const BatteryRunLog& run = config_->batteryLearning().run;
+    body += "<span class='metric-note'>";
+    if (run.lastSeconds != 0) {
+      char length[BATTERY_RUN_TEXT_SIZE];
+      batteryRunLengthText(run.lastSeconds, length, sizeof(length));
+      body += "Last charge lasted <b>";
+      body += length;
+      body += "</b>, ";
+      body += run.lastFrom;
+      body += "% to ";
+      body += run.lastTo;
+      body += "%, on ";
+      body += run.lastProfile < POWER_PRESET_COUNT ? POWER_PRESETS[run.lastProfile].name
+                                                   : "custom screen settings";
+      body += ".";
+    } else if (run.runStart != 0) {
+      body += "Timing this charge from ";
+      body += run.runFrom;
+      body += "%; its length appears here once it ends.";
+    } else {
+      body += "Unplug at 90% or more with the clock set, and the next charge's "
+              "length appears here.";
+    }
+    body += "</span></article>";
   }
-  body += "</span></article>";
   body += "<article><b>Touch / motion sensor</b><strong>";
   body += hardware_->touchAvailable() ? "Working" : "Not responding";
   body += " / ";
@@ -5259,9 +5354,27 @@ void Connectivity::handleDiagnostics() {
     out.printf("Battery: %u%%, %u mV, charging (inferred from the voltage): %s\n",
                static_cast<unsigned>(cell.percent),
                static_cast<unsigned>(cell.millivolts), yesNo(cell.charging));
+    static const char* const SOURCES[] = {"none", "learned", "measured"};
+    out.printf("Estimate: %u min, drain %u (1/100 %%/h), source %s, measured over %u min\n",
+               static_cast<unsigned>(cell.minutesRemaining),
+               static_cast<unsigned>(cell.drainCentiPerHour),
+               SOURCES[static_cast<uint8_t>(cell.source) % 3],
+               static_cast<unsigned>(cell.measuredMinutes));
   } else {
     out.println("Battery: no reading yet");
   }
+  // What the cube has learned about its cell, so a report on a bad estimate
+  // carries the prior it was blended with and the last run it rests on.
+  const BatteryLearning& learning = config_->batteryLearning();
+  out.printf("Learned drain (1/100 %%/h): longest %u, balanced %u, brightest %u, custom %u\n",
+             static_cast<unsigned>(learning.drain[0]), static_cast<unsigned>(learning.drain[1]),
+             static_cast<unsigned>(learning.drain[2]), static_cast<unsigned>(learning.drain[3]));
+  out.printf("Last run: %lu s, %u%% to %u%%, profile %u; open run: %s\n",
+             static_cast<unsigned long>(learning.run.lastSeconds),
+             static_cast<unsigned>(learning.run.lastFrom),
+             static_cast<unsigned>(learning.run.lastTo),
+             static_cast<unsigned>(learning.run.lastProfile),
+             learning.run.runStart != 0 ? "yes" : "no");
 
   Log.writeReport(out);
   out.flush();
@@ -5837,9 +5950,9 @@ void Connectivity::handleConfig() {
   }
   // No runtime figure anywhere in this group, and that is not modesty. The
   // backlight is a small share of a budget the radio dominates (docs/HARDWARE_NOTES.md), and
-  // the cube's own estimate is a measured slope that takes twenty minutes to
-  // notice a change - so an hours figure printed beside a choice would be
-  // quoting the load it had just replaced.
+  // the cube's own estimate is a measured slope that takes the better part of
+  // half an hour to notice a change - so an hours figure printed beside a
+  // choice would be quoting the load it had just replaced.
   body += choiceGroup("Brightness and dimming", "power", power, powerOptions,
                       POWER_PRESET_COUNT,
                       "Sets brightness, dimming and screen-off together. A "
@@ -7657,35 +7770,6 @@ String gGlassDown() {
          " font-size='26' font-weight='850'>6</text>"
          "<text x='130' y='252' text-anchor='middle' fill='#aeb6af'"
          " font-size='12' font-weight='800'>DOWN</text>";
-}
-
-// The menu nudge (DESIGN.md 14c), seen from above: the cube on the desk with
-// its glass towards the reader, drawn again turned to NUDGE_STEP_DEGREES each
-// way - the turn that steps - and an arc over it. Built from the firmware's
-// own threshold, so a step that moves takes its drawing with it.
-String gNudge() {
-  const String step = String(NUDGE_STEP_DEGREES, 0);
-  String out = "<g fill='none' stroke='#aeb6af' stroke-width='2'"
-               " stroke-dasharray='5 5'>";
-  for (const char* sign : {"-", ""}) {
-    out += "<rect x='70' y='110' width='120' height='120' rx='12'"
-           " transform='rotate(";
-    out += sign;
-    out += step;
-    out += " 130 170)'/>";
-  }
-  out += "</g><rect x='70' y='110' width='120' height='120' rx='12'"
-         " fill='#39413a' stroke='#0b0f0d' stroke-width='3'/>"
-         "<rect x='86' y='222' width='88' height='10' rx='5' fill='#f3f1eb'/>"
-         "<path d='M62 84 Q130 40 198 84' fill='none' stroke='";
-  out += G_LIME;
-  out += "' stroke-width='8' stroke-linecap='round'/><path d='M212 94 L184 90"
-         " L202 68 Z' fill='";
-  out += G_LIME;
-  out += "'/><path d='M48 94 L76 90 L58 68 Z' fill='";
-  out += G_LIME;
-  out += "'/>";
-  return out;
 }
 
 }  // namespace
@@ -9711,20 +9795,6 @@ void Connectivity::handleHelp() {
           " stroke-width='7' opacity='.95'/>" +
           gHand(G_CX, G_CY));
 
-  // The menu nudge (DESIGN.md 14c). Its threshold is quoted from the firmware.
-  {
-    String nudgeText = "With the menu open, turn the whole cube on the desk "
-                       "by about ";
-    nudgeText += String(NUDGE_STEP_DEGREES, 0);
-    nudgeText += " degrees and back, keeping the glass towards you. Clockwise, "
-                 "seen from above, selects the next entry round the ring; "
-                 "anticlockwise the one before. One turn is one step, and "
-                 "turning on the desk never pauses the timer behind the menu. "
-                 "Tap the middle to act, as ever.";
-    body += helpGesture("Nudge", "Step through the menu", nudgeText,
-                        "The menu, cube on the desk", gNudge());
-  }
-
   // The hold carried on. Its figure and its numbers come from the firmware's
   // own constants, so a grace or a sweep that changes takes this card with it.
   {
@@ -10177,7 +10247,19 @@ void Connectivity::handleHelp() {
           "low</b>. The menu's <b>Battery</b> entry leads with the time left "
           "once the cube has an estimate. Near empty, the cube saves and ends "
           "the session itself, and will not start another until it is "
-          "charging.";
+          "charging. The browser says the same: a coral battery under the "
+          "live timer, a note at the top of <b>Today</b>, and a red one when "
+          "the cell is nearly flat or the battery has closed a session.";
+  faqEnd();
+  faq("", "How does the cube know how long the battery will last?");
+  tail += "It watches the charge fall, a minute at a time, and compares like "
+          "with like, so picking the cube up does not look like the battery "
+          "emptying. A first figure comes after about ten minutes. Before "
+          "that it uses how fast it drained on the same screen setting "
+          "before, which it remembers through restarts and sleep. The "
+          "<b>Battery</b> card on <a href='/status#battery'>Device</a> says "
+          "which of the two it is quoting, and how long your last full charge "
+          "lasted.";
   faqEnd();
   faq("", "What happens to a timer if the cube restarts?");
   tail += "It is saved as stopped early at its last note. The cube notes a running "
@@ -10450,6 +10532,59 @@ String Connectivity::lastExportText() const {
     return String("Exported before, on a date the cube did not record.");
   }
   return String("Never exported from this cube.");
+}
+
+// The battery, said on the dashboard when it needs doing something about, in
+// the three states the glass already has (B1, A50): low below 20%, critical at
+// the cut-off, and the notice that the battery closed a session. Low is a
+// tip card, calm and coral, because it arrives hours before it matters and a
+// warning that shouts that early is one the owner learns to scroll past;
+// critical and closed are the danger register, as on the glass. Every one
+// carries its remedy, which is the rule storageBanner() follows too.
+String Connectivity::batteryBanner() const {
+  const BatteryReading& cell = hardware_->battery();
+  String banner;
+  if (live_.batteryClosedAt != 0) {
+    banner += "<p class='error'>The battery closed your last session";
+    if (live_.batteryClosedAt > 1) {
+      banner += " at ";
+      banner += clockTextAt(live_.batteryClosedAt);
+    }
+    banner += " and saved it, so nothing you tracked was lost. "
+              "<a href='/history'>See it in History</a>. Plug the cube in to "
+              "start another.</p>";
+    return banner;
+  }
+  if (!cell.valid) return banner;
+  const BatteryLevel level = batteryLevelFor(cell.millivolts, cell.percent, cell.charging);
+  if (level == BatteryLevel::Critical) {
+    banner += "<p class='error'>";
+    banner += live_.sessionActive
+                  ? "The battery is nearly flat. Within a minute the cube saves "
+                    "this session and ends it. Plug it in to keep going."
+                  : "The battery is nearly flat, so the cube will not start a "
+                    "session. Plug it in to start one.";
+    banner += "</p>";
+    return banner;
+  }
+  if (level != BatteryLevel::Low) return banner;
+  char remaining[BATTERY_TEXT_SIZE];
+  batteryRemainingText(cell.minutesRemaining, false, remaining, sizeof(remaining));
+  banner += "<section class='tip-card battery-tip'><div><h2>Battery is low: ";
+  banner += static_cast<unsigned>(cell.percent);
+  banner += '%';
+  if (cell.minutesRemaining > 0) {
+    banner += ", ";
+    remaining[0] = static_cast<char>(tolower(remaining[0]));
+    banner += remaining;
+    banner += " left";
+  }
+  banner += "</h2><p>";
+  banner += live_.sessionActive
+                ? "Plug the cube in when this session ends. It keeps timing while it charges."
+                : "Plug the cube in before you start a long session. It keeps timing while it charges.";
+  banner += "</p></div><a class='button secondary' href='/status#battery'>Battery details</a></section>";
+  return banner;
 }
 
 String Connectivity::storageBanner() const {
@@ -11666,6 +11801,32 @@ String Connectivity::liveJson() const {
                 sizeof(hhmm));
     json += hhmm;
   }
+  json += '"';
+  // The cell, as the glass judges it (batteryLevelFor()), so a script - and
+  // the panel's chip - warns when the standby face does and not otherwise.
+  // batteryText is the chip's own sentence, empty while the cell is fine.
+  const BatteryReading& cell = hardware_->battery();
+  const BatteryLevel level = cell.valid
+                                 ? batteryLevelFor(cell.millivolts, cell.percent, cell.charging)
+                                 : BatteryLevel::Fine;
+  char chip[BATTERY_WEB_TEXT_SIZE];
+  batteryChipText(level, cell.percent, cell.minutesRemaining, chip, sizeof(chip));
+  json += ",\"battery\":\"";
+  json += batteryLevelCode(level);
+  json += "\",\"batteryPercent\":";
+  if (cell.valid) {
+    json += static_cast<unsigned>(cell.percent);
+  } else {
+    json += "null";
+  }
+  json += ",\"batteryMinutes\":";
+  json += static_cast<unsigned>(cell.minutesRemaining);
+  json += ",\"batteryCharging\":";
+  json += cell.charging ? "true" : "false";
+  json += ",\"batteryClosed\":";
+  json += live_.batteryClosedAt != 0 ? "true" : "false";
+  json += ",\"batteryText\":\"";
+  json += jsonEscape(String(chip));
   json += "\"}";
   return json;
 }
@@ -11799,7 +11960,28 @@ String Connectivity::livePanel() const {
                  "<p class='eyebrow'>Live on the cube</p>"
                  "<p class='live-lead' id='live-lead'>" + lead + "</p>"
                  "<p class='live-figure' id='live-figure'>" + figure + "</p>"
-                 "<p class='live-hint' id='live-hint'>" + hint + "</p></div>";
+                 "<p class='live-hint' id='live-hint'>" + hint + "</p>";
+  // The glass's "Battery low" line beneath the timer, said here too, with the
+  // figures the glass leaves to its menu. Always present, hidden while the
+  // cell is fine, so the script can show it without a swap.
+  {
+    const BatteryReading& cell = hardware_->battery();
+    const BatteryLevel level =
+        cell.valid ? batteryLevelFor(cell.millivolts, cell.percent, cell.charging)
+                   : BatteryLevel::Fine;
+    char chip[BATTERY_WEB_TEXT_SIZE];
+    batteryChipText(level, cell.percent, cell.minutesRemaining, chip, sizeof(chip));
+    panel += "<p class='live-battery";
+    if (level == BatteryLevel::Critical) panel += " critical";
+    panel += "' id='live-battery'";
+    if (level == BatteryLevel::Fine) panel += " hidden";
+    panel += "><span class='battery-glyph' aria-hidden='true'><i style='width:";
+    panel += static_cast<unsigned>(cell.percent > 100 ? 100 : cell.percent);
+    panel += "%'></i></span><span id='live-battery-text'>";
+    panel += htmlEscape(String(chip));
+    panel += "</span></p>";
+  }
+  panel += "</div>";
   // aria-hidden because every word on it is already in .live-say, and a face
   // that announced itself would read the activity name and the figure twice.
   panel += "<div class='live-face' id='live-face' aria-hidden='true'>"
