@@ -456,6 +456,7 @@ The wizard reports each failure separately:
 | --- | --- |
 | *Not found* | The cube only joins 2.4 GHz. If your router uses one name for both bands, it may need a separate 2.4 GHz name. |
 | *Password refused* | Check the password. WPA2-Enterprise (username and password) is not supported. |
+| *Didn't finish checking the password* | Usually a wrong password, but a weak signal does the same. Try with the cube near the router first. |
 | *Timed out* | Move the cube nearer the router and try again. |
 
 **University or office Wi-Fi:** register the cube on your IT service's device
@@ -484,6 +485,28 @@ it. Join it from a phone, sign in, and add this network on **Device**; the cube
 holds up to four. Otherwise leave it: it retries every fifteen minutes, or
 straight away if you move the cube or tap **Wi-Fi** in the menu. Timers and
 history carry on regardless.
+</details>
+
+<details>
+<summary><strong>The cube is offline and its setup network will not show</strong></summary>
+
+Open the menu, select **WiFi status**, and tap the middle three times, quickly.
+The setup network comes up on its own and the cube stops trying its saved
+networks, so your phone can find it; the clock reads *Setup network on*. Then
+fix the network on **Device** as above.
+
+If **WiFi status** says *Password or signal*, the network never finished
+checking the password. Usually the password is wrong, but a weak signal does
+the same, so try the cube next to the router first. *Password refused* means
+the network said no outright.
+</details>
+
+<details>
+<summary><strong>Help without a browser, or restarting the cube</strong></summary>
+
+In the menu, one tap on **About** shows a code that opens the installer site's
+help on your phone. Two quick taps restart the cube, saving any running timer
+first.
 </details>
 
 <details>

@@ -31,6 +31,26 @@
   a session, a red note says when and that it was saved. `/live` carries the
   same level for scripts.
 
+### A way back in when the network stops answering
+
+Not yet run on a board: `docs/HARDWARE_TEST_PLAN.md` 3.3d to 3.3f are the
+steps for it.
+
+- **Three taps on WiFi status raise the setup network on its own**, with the
+  saved networks paused so the one radio stays on its channel and a phone can
+  find it. It works from offline mode and from a cube on a network. The clock
+  reads *Setup network on*; one tap on WiFi status ends it.
+- **A phone on the setup network comes first.** During an ordinary recovery
+  window, the cube stops trying its saved networks while a phone or laptop is
+  joined to the setup network, and starts again when it leaves.
+- **Honest reasons.** A handshake that never finished now reads *Password or
+  signal* rather than *Password refused*: a wrong password usually causes it,
+  but so does a weak signal. *Password refused* is kept for a network that said
+  no. The setup check and the Device page say the same.
+- **About** shows a code for the installer site's help with one tap, and
+  restarts the cube with two. The installer page has a new section, *Help with
+  a cube that is already set up*, which the code opens.
+
 ## 1.3.0
 
 Lit reminder icons drawn the way the marks are, five lessons from the Watch, a

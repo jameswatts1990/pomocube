@@ -120,6 +120,7 @@ struct GlassRenderTest {
            r.app.standbySideSeconds_[2] = 7200;
            r.app.state_ = S::ClockStandby; }},
         {"standby, no known network", [](Rig& r) { r.net.noKnown = true; r.net.wifi = false; r.app.state_ = S::ClockStandby; }},
+        {"standby, setup network only", [](Rig& r) { r.net.setupOnly = true; r.net.wifi = false; r.app.state_ = S::ClockStandby; }},
         {"standby, closed by the battery", [](Rig& r) { r.app.batteryClosedNotice_ = true; r.app.state_ = S::ClockStandby; }},
         {"standby, charge to start", [](Rig& r) {
            r.hardware.battery_.valid = true;
@@ -336,6 +337,41 @@ struct GlassRenderTest {
       r.net.noKnown = true;
       r.net.wifi = false;
       r.app.menuItem_ = MENU_WIFI_STATUS;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, setup network only", [](Rig& r) {
+      r.net.setupOnly = true;
+      r.net.wifi = false;
+      r.app.menuItem_ = MENU_WIFI_STATUS;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    // Offline with the reason the glass is most likely to be read for: a
+    // handshake that never finished, the widest of the reasons.
+    list.push_back({"menu, offline, password or signal", [](Rig& r) {
+      r.net.wifi = false;
+      r.net.cause = DisconnectCause::NoHandshake;
+      r.net.mac = "DD:DD:DD:DD:DD:DD";
+      r.app.menuItem_ = MENU_WIFI_STATUS;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, about", [](Rig& r) {
+      r.app.menuItem_ = MENU_ABOUT;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, about, help code", [](Rig& r) {
+      r.app.menuItem_ = MENU_ABOUT;
+      r.app.installerCodeShown_ = true;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, about, help code, dark", [](Rig& r) {
+      dark(r);
+      r.app.menuItem_ = MENU_ABOUT;
+      r.app.installerCodeShown_ = true;
+      r.app.state_ = S::DeviceMenu;
+    }});
+    list.push_back({"menu, about, restarting", [](Rig& r) {
+      r.app.menuItem_ = MENU_ABOUT;
+      r.app.menuMessage_ = "Restarting";
       r.app.state_ = S::DeviceMenu;
     }});
     list.push_back({"menu, a message standing", [](Rig& r) {

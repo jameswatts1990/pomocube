@@ -1062,6 +1062,12 @@ An entry that acts says so in a muted line under its value - *Tap to change*,
 *Tap twice to sleep*, *Tap twice to end*, *Tap again to end* once armed - and a
 readout carries no such line. Nothing on the glass said the middle was a button.
 
+Two entries count their taps before acting: **WiFi status** and **About**. A
+press there is held until 400 ms pass with no further tap
+(`MENU_TAP_RUN_MS`), and the whole run is answered at once
+(`menuTapAction()`), so a third tap is never preceded by what the first two
+would have done alone. Everywhere else a press acts on its lift.
+
 **WiFi status** is an action as well as the place the owner reads the cube's
 address. Turning offline mode on takes two presses, the first arming it
 (*Tap twice: offline*, then *Tap again: offline*), because setup sends owners
@@ -1072,6 +1078,36 @@ with the MAC address, without separators, on the second row. While the cube is
 backing off from a lost network it reads *Retrying every 15m* over the MAC, and
 the press becomes *Tap to try now* instead, which retries at once and raises
 the setup network for a fresh ten-minute window.
+
+Three quick taps on **WiFi status** raise the setup network on its own, from
+any state the radio is in - offline mode, a recovery window, back-off, or
+joined to a network, which it leaves. The station stops trying the saved
+networks, so the one radio stays on the setup network's channel; an attempt in
+an ordinary recovery window takes it away every half minute to scan and to the
+router's channel, and a phone looking for the setup network may never catch
+it. The entry reads *Setup network only* (*Setup only* under larger text) above
+the network's name, the standby face reads *Setup network on* (*Setup network*)
+in the streak's row, and the press becomes *Tap to try now*, which ends it and
+tries the saved networks with the setup network beside them as usual. It lasts
+the recovery window, renewed while a phone is joined; ends when a network saved
+from its pages is joined; and refuses (*Busy, try again*) while a network typed
+in the browser is being tried. It is the way back in for an owner whose saved
+network has stopped answering, so it depends on nothing that network does.
+
+Offline, the reason separates a refusal from a handshake that never finished.
+*Password refused* is AUTH_FAIL: the network said no. *Password or signal* is
+a handshake timeout, which a wrong WPA2 passphrase usually produces and a weak
+signal produces too - so an owner whose password is right is not sent to
+retype it. The Device page and the setup check say the same, at more length
+(`disconnectCause()`).
+
+**About** shows the firmware version. One tap shows a code for the installer
+site's help (`POMO_HELP_URL`), drawn over the whole menu until the next tap: it
+is the help an owner can still reach when the cube cannot be reached. Two quick
+taps restart the cube, closing a running timer properly first, as the
+browser's restart does; the glass reads *Restarting* for 750 ms before it goes.
+The hint offers the code and not the restart, which Help and the installer
+site's help describe.
 
 Under the address, a fixed muted line reads *Can't open? See Help*, pointing to
 Help's answer for networks that keep their devices apart (client isolation).
@@ -1383,6 +1419,13 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   Wi-Fi status entry says *No known network* above the setup network's name. A
   refusal or a silence does not count: the network may be there with a new
   password. Both lines go when a network is joined or the window closes.
+- While a phone or laptop is joined to the setup network during a recovery
+  window, the station stops trying the saved networks and starts again the
+  pass it leaves (`homeRetryAllowed()`). Someone on the setup network is almost
+  always repairing the cube, and every attempt pulls the radio, and with it
+  the setup network, off its channel under them. A network that fails its try
+  from the setup network's pages leaves the station held, so the phone can try
+  another; one that passes ends the hold.
 - A network changed on the Device page is joined before it is saved. The old
   one stays saved, and is rejoined, unless the new one connects; Device says
   why it did not. Several changed in one save are tried one after another.
