@@ -756,6 +756,15 @@ These are under **Timers** and **Pausing and walking away** on Settings, and
   timer level, to a quarter or half of the active brightness, or stays at full
   brightness. Schema 15 carried the old *Keep the timer bright* box over as
   *Stays at full brightness*.
+- **Buddy cameos** (on by default, under Appearance) lets Pip step in front of
+  the screen for a moment when something happens: a celebration when a
+  Pomodoro finishes, a start when you pick the cube up or turn it, a nod when a
+  session starts, a stretch and a yawn when a break is over, a glance at a
+  reminder as it arrives, a tired look when the battery runs low, and a proud
+  one on the session summary. None lasts more than a second and a half, the
+  timer keeps running behind it, and a tap only skips it - it never pauses or
+  presses anything. Cameos never light a dim or dark screen, and are skipped
+  while the cube is being carried.
 - **Larger text on the glass** (off by default) sets notes and button labels
   on the cube in the larger face, and puts the running timer's name above the
   time in its own case rather than in small capitals. It replaces *Large

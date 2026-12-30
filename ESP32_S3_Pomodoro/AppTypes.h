@@ -317,6 +317,11 @@ struct DeviceConfig {
   // for the reason screenOffAfterSeconds gives: a byte would sit in the tail
   // padding, and ConfigStore tells the layouts apart by size.
   uint32_t dailyTargetOffMask;
+  // ---- Schema 21: the buddy's switches (BUDDY_* in CoreLogic.h), each SET to
+  // turn something of Pip's OFF, so the zero factoryDefaults() and the
+  // migration leave is the buddy as designed. uint32_t for the reason
+  // dailyTargetOffMask gives.
+  uint32_t buddyFlags;
 };
 
 // The four saved networks by slot, 1..NETWORK_SLOTS. Networks 1 and 2 predate

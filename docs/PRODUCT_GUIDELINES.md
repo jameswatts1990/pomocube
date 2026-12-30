@@ -640,7 +640,7 @@ held at rest.
 ## The Face View
 
 > **Status: partly in firmware.** Pip, its gaze, blink rates, breath, tap
-> reactions and the remembered view are in the firmware. Cameos and the further
+> reactions, the remembered view and cameos are in the firmware. The further
 > moods below are the agreed behaviour the buddy work still builds towards
 > (`docs/DESIGN.md`, *The buddy*). Until they land there is no sleeping Pip for
 > a tap to wake.
@@ -764,18 +764,32 @@ cube, then hands the glass to the screen that was owed it.
 | Break complete | A stretch and a yawn | 1.2 s |
 | Reminder due | A glance at the card as it arrives | 0.9 s |
 | External power arrives | A contented squint | 1.2 s |
-| Battery falls under 15% | Tired, beside the warning | 1.5 s |
+| Battery falls under the low line (20%) | Tired, beside the warning | 1.5 s |
 | Session summary | Proud | 1.5 s |
-| New mark earned | Celebrating | 1.5 s |
+| New mark earned | Celebrating (the Pomodoro complete cameo) | 1.5 s |
+
+- **Each is read off the change of state that brings its screen**, in
+  `AppController::noteTransitionCameo()`: a completion, the movement pause
+  holding a timer, a provisional timer after a running or paused one (a turn),
+  any timer straight after the start question (a nod), the break's end, a
+  reminder, the summary. The low battery is the one moment that is not a
+  screen: it plays the first time a running timer's *Battery low* line would
+  show, and not again until the cell charges or is back above the line, so a
+  reading wavering at the line cannot replay it. The external-power cameo waits
+  for the external-power work.
 
 - **No cameo lasts longer than 1.5 seconds**, and the screen behind it is
   already live: a timer keeps running, a completion's delays are measured from
   the moment the completion appeared, not from the end of the cameo.
-- **A tap during a cameo only skips it.** It is spent on the skip and never
-  pauses a timer, answers a pill or starts anything. The first-250 ms rule
-  applies to the screen behind from the moment the cameo ends.
+- **A tap during a cameo only skips it.** The whole finger is spent on the
+  skip and never pauses a timer, answers a pill or starts anything. The
+  first-250 ms rule applies to the screen behind from the moment the cameo
+  ends, whether it ran out or was skipped.
 - **A cameo plays only on a lit glass.** It never wakes a dim or dark one, never
   raises the brightness by itself, and is skipped while the cube is travelling.
+  The glass has to have been lit before the change too: a completion that
+  lights a dimmed timer is news enough without Pip in front of it. A cameo
+  that finds the glass dimming or travel starting under it ends there.
 - A cameo is a timed phase drawn in front of the screen, as the dim face is, not
   a state: it changes nothing underneath.
 - **Buddy cameos** in Settings turns them off. It is on by default.

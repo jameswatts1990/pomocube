@@ -364,7 +364,20 @@ static_assert(offsetof(DeviceConfig, s19) == offsetof(DeviceConfigV19, s19) &&
               "schema 20 must only append, so a schema-19 blob is its prefix");
 static_assert(sizeof(DeviceConfigV19) > sizeof(DeviceConfigV18),
               "every stored layout must have its own size");
-static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV19),
+// Schema 20, frozen: schema 19 with the daily-target switches appended.
+// Schema 21 appended the buddy's switches after it, so a schema-20 blob is the
+// new layout's prefix.
+struct DeviceConfigV20 {
+  DeviceConfigV19 v19;
+  uint32_t dailyTargetOffMask;
+};
+static_assert(offsetof(DeviceConfig, dailyTargetOffMask) ==
+                      offsetof(DeviceConfigV20, dailyTargetOffMask) &&
+                  offsetof(DeviceConfig, buddyFlags) >= sizeof(DeviceConfigV20),
+              "schema 21 must only append, so a schema-20 blob is its prefix");
+static_assert(sizeof(DeviceConfigV20) > sizeof(DeviceConfigV19),
+              "every stored layout must have its own size");
+static_assert(sizeof(DeviceConfig) > sizeof(DeviceConfigV20),
               "the current layout must stay distinguishable by size from the "
               "one before it, since that is how begin() tells them apart");
 
@@ -623,6 +636,11 @@ bool ConfigStore::begin() {
     memcpy(config_.manualLifeSupportName, old.manualLifeSupportName,
            sizeof(old.manualLifeSupportName));
     memcpy(config_.focusToken, old.focusToken, sizeof(old.focusToken));
+  }
+  else if (storedSize == sizeof(DeviceConfigV20)) {
+    // Schema 20 is the current layout's prefix (asserted above), so its bytes
+    // are read straight in; the buddy's switches are schema 21's.
+    preferences_.getBytes("config", &config_, sizeof(DeviceConfigV20));
   }
   else if (storedSize == sizeof(DeviceConfigV19)) {
     // Schema 19 is the current layout's prefix (asserted above), so its bytes
@@ -913,6 +931,12 @@ bool ConfigStore::migrate(DeviceConfig& config) {
       // touched.
       config.dailyTargetOffMask = 0;
     }
+    if (next == 21) {
+      // Schema 21 holds the buddy's switches. Every cube takes the buddy as
+      // designed, cameos on; an owner who would rather not see them has the
+      // switch on Appearance.
+      config.buddyFlags = 0;
+    }
     config.version = next;
   }
   Log.printf("[config] migrated schema %lu -> %lu\n",
@@ -1085,6 +1109,7 @@ void ConfigStore::validate(DeviceConfig& c) {
   }
   c.gentleStartMask &= 0x0F;
   c.dailyTargetOffMask &= 0x0FU;
+  c.buddyFlags &= BUDDY_FLAGS_KNOWN;
   c.idleGuardMinutes = heldIdleGuardMinutes(c.idleGuardMinutes);
   if (c.hyperfocusMinutes != 0) c.hyperfocusMinutes = constrain(c.hyperfocusMinutes, 30, 480);
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {

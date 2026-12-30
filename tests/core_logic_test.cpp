@@ -245,7 +245,8 @@ int main() {
   assert(nextConfigSchemaVersion(17) == 18);
   assert(nextConfigSchemaVersion(18) == 19);
   assert(nextConfigSchemaVersion(19) == 20);
-  assert(nextConfigSchemaVersion(20) == 0);
+  assert(nextConfigSchemaVersion(20) == 21);
+  assert(nextConfigSchemaVersion(21) == 0);
 
   // ---------------------------------------------------------------------
   // Circular safe area
@@ -1734,6 +1735,49 @@ int main() {
             }
           }
         }
+      }
+
+      // Cameos: none longer than a second and a half, each inside the circle
+      // and clear of the name in every mood, starting and ending on the pose
+      // beneath, and drawn as a movement rather than a still.
+      {
+        const Cameo cameos[8] = {Cameo::Celebrating, Cameo::PickedUp, Cameo::Turned,
+                                 Cameo::Nod, Cameo::Yawn, Cameo::Glance,
+                                 Cameo::Tired, Cameo::Proud};
+        for (const Cameo c : cameos) {
+          const uint32_t len = cameoMs(c);
+          assert(len > 0 && len <= CAMEO_MAX_MS);
+          for (const FaceMood mood : moods) {
+            assert(facePoseKey(faceCameoPose(c, 0, mood)) ==
+                   facePoseKey(facePoseAt(CAMEO_AWAKE_MS, mood)));
+            assert(facePoseKey(faceCameoPose(c, len, mood)) ==
+                   facePoseKey(facePoseAt(CAMEO_AWAKE_MS + len, mood)));
+            uint32_t frames = 0, key = 0;
+            for (uint32_t t = 0; t < len; ++t) {
+              const FacePose p = faceCameoPose(c, t, mood);
+              assert(facePoseReach(p) <= T_SAFE_R_RING);
+              assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+              assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
+              assert(FACE_EYE_CY + p.eyeDy + p.bob - p.eyeH / 2 - FACE_GLOW_REACH >= 70);
+              if (t % FACE_FRAME_MS == 0) {
+                const uint32_t k = facePoseKey(p);
+                if (k != key) ++frames;
+                key = k;
+              }
+            }
+            assert(frames >= 6);
+          }
+        }
+        // The ones that say something with the eyes do: a yawn shuts them, a
+        // start widens them, tiredness lowers the lids, celebration smiles.
+        const FaceMood m = FaceMood::Working;
+        assert(faceCameoPose(Cameo::Yawn, 500, m).closed);
+        assert(faceCameoPose(Cameo::PickedUp, 300, m).eyeW >
+               facePoseAt(CAMEO_AWAKE_MS + 300, m).eyeW);
+        assert(faceCameoPose(Cameo::Tired, 400, m).lidPct >= 40);
+        assert(faceCameoPose(Cameo::Celebrating, 700, m).smilePct >= 50 &&
+               faceCameoPose(Cameo::Celebrating, 700, m).blush);
+        assert(faceCameoPose(Cameo::Glance, 400, m).pupilDy > 3);
       }
 
       // The finish's palette cost: Arduino_Canvas_Indexed never gives a slot

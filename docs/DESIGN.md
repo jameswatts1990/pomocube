@@ -1815,10 +1815,11 @@ self-contained file and the figures are inline rather than files of their own.
 > **Status: partly in firmware.** Pip's drawing, finish, moods (working,
 > resting, standby), gaze, blinks, breath and frame pacing are in the firmware
 > (milestone 2 of the buddy plan), and so are the tap reactions (milestone 3)
-> and the remembered view (milestone 4): `facePoseAt()`, `faceReact()`,
-> `viewMemory*` and the `FACE_*` geometry in `CoreLogic.h`, drawn by
-> `AppController::drawPip()`. Cameos, the further moods and the external-power
-> boosts are still the target (milestones 5-7). Where a number here and the firmware
+> and the remembered view (milestone 4) and cameos (milestone 5):
+> `facePoseAt()`, `faceReact()`, `faceCameoPose()`, `viewMemory*` and the
+> `FACE_*` geometry in `CoreLogic.h`, drawn by `AppController::drawPip()`. The
+> further moods and the external-power boosts are still the target
+> (milestones 6-7). Where a number here and the firmware
 > disagree, the firmware is what owners have and this is what it is moving to.
 
 The running timer's second view, and standby's, is a buddy: a small character
@@ -1979,6 +1980,31 @@ pick-up, a turn to another side, power arriving (see `PRODUCT_GUIDELINES.md`,
 the same ring, name and figure that screen would draw, so the hand-over is a
 change of the middle of the circle only. It never lasts longer than 1.5 s, and
 the screen behind it is already live.
+
+`AppController::renderCameo()` draws that frame on the calm ground: the ring
+(full, for a completion) and the name where the screen has a timer, Pip in the
+timer's colour; with no timer under it - standby, the summary - Pip alone in
+its standby colour. Tired adds *Battery low* on the figure's row in the 9 pt
+face in both text sizes, since the larger face needs 126 px where the row has
+108. No dots: a cameo is not a view. Each cameo is a set of target shapes
+blended in over 90 ms and out over 150 ms (`faceCameoPose()`), taken from a
+Pip already awake rather than one opening its eyes:
+
+- **Celebrating**: the widest smile and the blush, two bounces of 5 and 3 px.
+- **Picked up, turned**: eyes 4 px wider and 6 taller, an open mouth 16 by
+  17, a 3 px start.
+- **Nod**: a small smile and a 4 px dip.
+- **Yawn**: eyes shut and an open mouth 20 by 22 while Pip stretches up 2 px,
+  then open again.
+- **Glance**: the pupils down and aside at the card, and back.
+- **Tired**: lids at 45 %, outer corners lower, a flat mouth and one long slow
+  blink.
+- **Proud**: a content smile, lids at 15 %, the blush and the chin 2 px up.
+
+The open mouth is an oval of `mouthOpen` px by twice `mouthHalf`, drawn in the
+mouth's layers and colours, so it spends no colour the stroke does not. The
+host test holds every cameo inside the safe circle and clear of the name in
+every mood.
 
 ### Frames
 

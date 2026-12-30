@@ -2210,6 +2210,13 @@ are listed so the numbers the design rests on are measured before it ships.
   clock and restart the cube: standby opens on the clock. Leave a screen on a
   Marks view: it opens on the view before it. A factory reset brings back Pip
   on standby.
+- **Cameos.** Finish a Pomodoro, pick the cube up mid-timer, turn it to
+  another side, start a session, end a break, let a reminder fall due and end
+  a session: each shows Pip for a moment and hands back to the right screen. A
+  tap during one skips it and does nothing else; a tap straight after it ends
+  is ignored for a quarter of a second. Let the timer dim and finish: no cameo.
+  Untick *Buddy cameos*: none at all. Note any that feel too long or arrive
+  late.
 
 ### 5.9 Contributing a power measurement (A60)
 

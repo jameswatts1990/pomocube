@@ -303,6 +303,15 @@ class AppController {
   // The taps on Pip and the reaction the last one earned (faceNoteTap()).
   // Cleared whenever the face opens, so a reaction never carries across views.
   FaceTaps faceTaps_{};
+  // The cameo in front of the screen, if any (PRODUCT_GUIDELINES.md, Cameos):
+  // a timed phase, not a state. cameoEndedAt_ is when the last one ended or
+  // was skipped, so the screen behind gets its own first TAP_SETTLE_MS from
+  // then; zero before any. batteryCameoSpent_ holds the low-battery cameo to
+  // once a discharge, so a reading wavering at the line cannot replay it.
+  Cameo cameo_ = Cameo::None;
+  uint32_t cameoAt_ = 0;
+  uint32_t cameoEndedAt_ = 0;
+  bool batteryCameoSpent_ = false;
 
   // The slide (CoreLogic.h): a swipe that follows the finger and settles. A
   // presentation of the three swipes rather than a state of the device - the
@@ -933,6 +942,13 @@ class AppController {
   FaceMood faceMood() const;
   // Pip as it stands at now: the mood's pose with any tap reaction over it.
   FacePose facePose(uint32_t now) const;
+  // Cameos: whether one may play now, the one a change of state earns, and
+  // the frame drawn in front of the screen while it does.
+  bool cameoAllowed() const;
+  void startCameo(Cameo cameo, uint32_t now);
+  void endCameo(uint32_t now);
+  void noteTransitionCameo(DeviceState from, bool litBefore);
+  void renderCameo(uint32_t now);
   void drawPip(const FacePose& pose, uint16_t fill, bool onInk);
   void drawPipLit(const FacePose& pose, uint16_t fill, bool onInk, bool eyes);
   void drawPipShapes(const FacePose& pose, int16_t grow, int16_t insetW,

@@ -1005,7 +1005,7 @@ constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
        : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
        : current == 15 ? 16
        : current == 16 ? 17 : current == 17 ? 18 : current == 18 ? 19
-       : current == 19 ? 20 : 0;
+       : current == 19 ? 20 : current == 20 ? 21 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -2407,6 +2407,9 @@ struct FacePose {
   bool closed;
   int16_t mouthHalf, mouthSag;
   bool blush;
+  // An open mouth - surprise, a yawn - as an oval this many pixels tall and
+  // 2 x mouthHalf wide, in place of the stroke. Zero is the stroke.
+  int16_t mouthOpen;
 };
 
 // Pip at a moment, sinceMs after the view opened. A pure function of time, so
@@ -2491,7 +2494,8 @@ constexpr uint32_t facePoseKey(const FacePose& p) {
                    static_cast<uint8_t>(p.lidTilt))) ^
          faceHash(p.smilePct * 65536U + static_cast<uint16_t>(p.mouthSag) * 256U +
                   (p.closed ? 2U : 0U) + (p.blush ? 1U : 0U)) ^
-         (static_cast<uint32_t>(static_cast<uint16_t>(p.mouthHalf)) << 20);
+         (static_cast<uint32_t>(static_cast<uint16_t>(p.mouthHalf)) << 20) ^
+         (static_cast<uint32_t>(static_cast<uint16_t>(p.mouthOpen)) << 10);
 }
 
 // Taps on Pip (PRODUCT_GUIDELINES.md, The Face View). A single tap on the face
@@ -2637,6 +2641,137 @@ inline FacePose faceReact(FacePose p, FaceReaction r, uint32_t sinceTap) {
   return p;
 }
 
+// Cameos (PRODUCT_GUIDELINES.md, Cameos; DESIGN.md, Cameos). Pip steps in
+// front of a screen for a moment when something happens to the cube, then
+// hands the glass to the screen that was owed it. A cameo is a timed phase
+// drawn in front of that screen, not a state: the screen behind is already
+// live, and nothing underneath waits for it.
+enum class Cameo : uint8_t {
+  None,
+  Celebrating,  // a Pomodoro complete, and a new mark with it
+  PickedUp,     // surprised, then the paused screen
+  Turned,       // surprised, then that side's timer
+  Nod,          // a session started; the timer is already running
+  Yawn,         // a break complete: a stretch and a yawn
+  Glance,       // a reminder arriving
+  Tired,        // the battery falling under the low line
+  Proud,        // the session summary
+};
+constexpr uint32_t cameoMs(Cameo c) {
+  return c == Cameo::Celebrating ? 1500
+       : c == Cameo::PickedUp    ? 600
+       : c == Cameo::Turned      ? 500
+       : c == Cameo::Nod         ? 700
+       : c == Cameo::Yawn        ? 1200
+       : c == Cameo::Glance      ? 900
+       : c == Cameo::Tired       ? 1500
+       : c == Cameo::Proud       ? 1500
+                                 : 0;
+}
+constexpr uint32_t CAMEO_MAX_MS = 1500;
+// Settings -> Appearance -> Buddy cameos, off. DeviceConfig::buddyFlags.
+constexpr uint32_t BUDDY_NO_CAMEOS = 0x01;
+constexpr uint32_t BUDDY_FLAGS_KNOWN = BUDDY_NO_CAMEOS;
+static_assert(cameoMs(Cameo::Celebrating) <= CAMEO_MAX_MS &&
+                  cameoMs(Cameo::Yawn) <= CAMEO_MAX_MS &&
+                  cameoMs(Cameo::Tired) <= CAMEO_MAX_MS &&
+                  cameoMs(Cameo::Proud) <= CAMEO_MAX_MS,
+              "no cameo lasts longer than 1.5 seconds");
+// A cameo pops in already awake, rather than opening its eyes as a view does:
+// its pose is taken this far into Pip's own schedule.
+constexpr uint32_t CAMEO_AWAKE_MS = 2000;
+constexpr uint32_t CAMEO_IN_MS = 90;
+constexpr uint32_t CAMEO_OUT_MS = 150;
+
+// Pip in a cameo, t ms in. Each is a set of target shapes blended over the
+// pose beneath by one weight, plus a little motion of its own - geometry only,
+// so no cameo spends a colour the face view has not.
+inline FacePose faceCameoPose(Cameo c, uint32_t t, FaceMood mood) {
+  FacePose p = facePoseAt(CAMEO_AWAKE_MS + t, mood);
+  const uint32_t len = cameoMs(c);
+  if (c == Cameo::None || t >= len) return p;
+  float w = 1.0f;
+  if (t < CAMEO_IN_MS) {
+    const float k = 1.0f - static_cast<float>(t) / CAMEO_IN_MS;
+    w = 1.0f - k * k;
+  } else if (t > len - CAMEO_OUT_MS) {
+    const float k = static_cast<float>(len - t) / CAMEO_OUT_MS;
+    w = k * k * (3.0f - 2.0f * k);
+  }
+  const auto mix = [w](int16_t from, int16_t to) {
+    return static_cast<int16_t>(lroundf(from + (to - from) * w));
+  };
+  const float pi = 3.14159265f;
+  int16_t lidTo = 0, tiltTo = 0, smileTo = 0, halfTo = p.mouthHalf, sagTo = p.mouthSag;
+  int16_t lookX = 0, lookY = 0, grow = 0, bob = 0, openTo = 0;
+  bool blush = false;
+  switch (c) {
+    case Cameo::Celebrating:
+      smileTo = 52; halfTo = 16; sagTo = 9; blush = true;
+      // Two bounces, the second smaller.
+      if (t < 1000) {
+        const float u = static_cast<float>(t % 500) / 500.0f;
+        bob = static_cast<int16_t>(-lroundf((t < 500 ? 5.0f : 3.0f) * sinf(pi * u)));
+      }
+      break;
+    case Cameo::PickedUp:
+    case Cameo::Turned:
+      // Eyes wide, the mouth a small o, and a start.
+      grow = 4; halfTo = 8; sagTo = 0; openTo = 17;
+      if (t < 260) bob = static_cast<int16_t>(-lroundf(3.0f * sinf(pi * t / 260.0f)));
+      break;
+    case Cameo::Nod:
+      lidTo = 10; smileTo = 24; halfTo = 12; sagTo = 6;
+      if (t < 380) bob = static_cast<int16_t>(lroundf(4.0f * sinf(pi * t / 380.0f)));
+      break;
+    case Cameo::Yawn:
+      // Eyes squeezed shut and the mouth wide and deep while Pip stretches up,
+      // then open again for the last third.
+      halfTo = 10; sagTo = 0;
+      if (t >= 120 && t < 820) {
+        lidTo = 100;
+        openTo = 22;
+      }
+      if (t < 820) bob = static_cast<int16_t>(-lroundf(2.0f * sinf(pi * t / 820.0f)));
+      break;
+    case Cameo::Glance:
+      // Down at the card as it arrives, and back.
+      lookY = t < 600 ? 6 : 0;
+      lookX = t < 600 ? 3 : 0;
+      break;
+    case Cameo::Tired:
+      lidTo = 45; tiltTo = -3; halfTo = 9; sagTo = 0;
+      // One long, slow blink.
+      if (t >= 700 && t < 1150) lidTo = static_cast<int16_t>(
+          45 + lroundf(55.0f * faceBlinkCurve(static_cast<int32_t>(t - 700), 450)));
+      break;
+    case Cameo::Proud:
+      lidTo = 15; tiltTo = -1; smileTo = 40; halfTo = 14; sagTo = 7; blush = true;
+      bob = -2;  // chin up
+      break;
+    case Cameo::None:
+      break;
+  }
+  p.pupilDx = mix(p.pupilDx, lookX);
+  p.pupilDy = mix(p.pupilDy, lookY);
+  p.eyeDx = mix(p.eyeDx, 0);
+  p.eyeDy = mix(p.eyeDy, 0);
+  p.eyeW = mix(p.eyeW, static_cast<int16_t>(p.eyeW + grow));
+  p.eyeH = mix(p.eyeH, static_cast<int16_t>(p.eyeH + grow + grow / 2));
+  p.bob = static_cast<int16_t>(p.bob + lroundf(bob * w));
+  p.lidPct = static_cast<uint8_t>(mix(p.lidPct, lidTo));
+  p.lidTilt = static_cast<int8_t>(mix(p.lidTilt, tiltTo));
+  p.smilePct = static_cast<uint8_t>(mix(p.smilePct, smileTo));
+  p.mouthHalf = mix(p.mouthHalf, halfTo);
+  p.mouthSag = mix(p.mouthSag, sagTo);
+  p.mouthOpen = mix(0, openTo);
+  // Below a few pixels an oval is only a fat stroke; the stroke stands in.
+  if (p.mouthOpen < FACE_MOUTH_THICK) p.mouthOpen = 0;
+  if (w > 0.5f) p.blush = blush;
+  p.closed = p.lidPct >= 97;
+  return p;
+}
+
 // The furthest any lit pixel of a pose sits from the centre of the glass, glow
 // included. An eye is a capsule - a vertical segment swept by a disc - so its
 // furthest point is an end of the segment plus the radius; the mouth's is an
@@ -2660,7 +2795,9 @@ inline float facePoseReach(const FacePose& p) {
   const float my = FACE_MOUTH_CY + p.bob / 2.0f;
   const float endD = sqrtf(static_cast<float>(p.mouthHalf * p.mouthHalf) +
                            (my - 120.0f) * (my - 120.0f)) + cap;
-  const float bowD = my + (p.mouthSag > 0 ? p.mouthSag : 0) + cap - 120.0f;
+  const float bowD = my + (p.mouthOpen > 0 ? p.mouthOpen / 2.0f + FACE_GLOW_REACH
+                                           : (p.mouthSag > 0 ? p.mouthSag : 0) + cap) -
+                     120.0f;
   if (endD > worst) worst = endD;
   if (bowD > worst) worst = bowD;
   return worst;
@@ -3356,7 +3493,8 @@ static_assert(nextConfigSchemaVersion(3) == 4 &&
                   nextConfigSchemaVersion(16) == 17 &&
                   nextConfigSchemaVersion(17) == 18 &&
                   nextConfigSchemaVersion(18) == 19 &&
-                  nextConfigSchemaVersion(19) == 20,
+                  nextConfigSchemaVersion(19) == 20 &&
+                  nextConfigSchemaVersion(20) == 21,
               "the supported migration chain must be retained");
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.

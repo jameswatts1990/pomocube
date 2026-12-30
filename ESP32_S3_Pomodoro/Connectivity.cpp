@@ -5786,6 +5786,16 @@ void Connectivity::handleConfig() {
           "<p class='muted'>Notes and buttons in the larger face, and the "
           "activity name above the time. Where a screen has no room for a "
           "second line it leaves it out; Help shows which.</p>";
+  // Pip's moments outside its own view (PRODUCT_GUIDELINES.md, Cameos). Here
+  // rather than on Screen and power: it is about what the glass shows, and it
+  // costs no battery worth a setting of its own.
+  body += "<label><input type='checkbox' name='buddyCameos'";
+  if (!(c.buddyFlags & BUDDY_NO_CAMEOS)) body += " checked";
+  body += "> Buddy cameos</label>"
+          "<p class='muted'>Pip steps in for a moment when something happens - "
+          "a Pomodoro finished, the cube picked up or turned, a break over - "
+          "then hands back to the screen. Never longer than a second and a "
+          "half; a tap skips it.</p>";
   // How a time and a date are written, here and on the glass (A39), and which
   // day a week starts on (A40). Beside the time zone because all four answer
   // the same question: what the cube's clock should look like where it lives.
@@ -6307,6 +6317,11 @@ void Connectivity::handleSaveConfig() {
   c.timerLevel = boundedArg(server_, "timerLevel", c.timerLevel, TIMER_LEVEL_DIM,
                             TIMER_LEVEL_FULL);
   c.s19.largerText = server_.hasArg("largerText");
+  if (server_.hasArg("buddyCameos")) {
+    c.buddyFlags &= ~BUDDY_NO_CAMEOS;
+  } else {
+    c.buddyFlags |= BUDDY_NO_CAMEOS;
+  }
   // Kept in step for a downgrade: firmware before schema 19 reads only this.
   c.largeNames = c.s19.largerText;
   c.switchWaitSeconds = boundedArg(server_, "switchWait", c.switchWaitSeconds, 0,
@@ -8593,7 +8608,9 @@ String Connectivity::helpScreens() const {
                     "The same timer, showing the time put in. Pip looks about, "
                     "blinks and breathes, and smiles on a break. Tap Pip and it "
                     "looks at you and hops; keep tapping and it giggles - but "
-                    "not too many.",
+                    "not too many. Pip also steps in for a moment when "
+                    "something happens, then hands back; a tap skips it, and "
+                    "Settings, Appearance turns it off.",
                     face);
 
   // The two Marks views, from renderMarks()'s rows: the art in its box from

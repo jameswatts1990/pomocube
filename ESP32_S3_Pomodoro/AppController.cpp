@@ -390,11 +390,17 @@ void AppController::changeState(DeviceState state) {
       return;
     }
   }
+  const DeviceState from = state_;
+  const bool litBefore = cameoAllowed();
   enterState(state);
+  noteTransitionCameo(from, litBefore);
 }
 
 void AppController::enterState(DeviceState state) {
   if (state_ == state && state != DeviceState::BootSetup) return;
+  // A cameo stands in front of one screen; a new screen is owed the glass, so
+  // whatever was playing goes. changeState() may start the next.
+  cameo_ = Cameo::None;
   // A life-support notice is retired here rather than at each of the places it
   // can be left, because it can be left by four quite different routes: its own
   // pulse ending, a touch anywhere on it, a long press into the menu, and the
@@ -2525,6 +2531,17 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       redraw_ = true;
       return;
     }
+    // A touch during a cameo only skips it. The whole finger is spent on the
+    // skip, on dimWakeFinger_'s terms, so it never pauses a timer, answers a
+    // pill or starts anything on the screen that appears under it.
+    if (cameo_ != Cameo::None) {
+      endCameo(now);
+      if (touch.gesture == TouchGesture::None) {
+        dimWakeFinger_ = true;
+        dimWakePressAt_ = touch.pressedAt;
+      }
+      return;
+    }
   }
   if (dimWakeFinger_ && touch.cancelled &&
       static_cast<int32_t>(touch.pressedAt - dimWakePressAt_) <= 0) {
@@ -2754,6 +2771,14 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // brought it. Either way it was aimed at a screen that is not on the glass.
   if (static_cast<int32_t>(touch.pressedAt - lastStateChangeAt_) <
       static_cast<int32_t>(TAP_SETTLE_MS)) {
+    if (highlighted) redraw_ = true;
+    return;
+  }
+  // The same rule for the screen a cameo stood in front of, counted from the
+  // moment it was uncovered rather than from when it arrived underneath.
+  if (cameoEndedAt_ != 0 &&
+      static_cast<int32_t>(touch.pressedAt - cameoEndedAt_) <
+          static_cast<int32_t>(TAP_SETTLE_MS)) {
     if (highlighted) redraw_ = true;
     return;
   }
@@ -5694,6 +5719,110 @@ FacePose AppController::facePose(uint32_t now) const {
                    faceTaps_.reaction, now - faceTaps_.reactAt);
 }
 
+// ---------------------------------------------------------------------------
+// Cameos
+// ---------------------------------------------------------------------------
+// Only on a lit glass, and only where the owner has not switched them off: a
+// cameo never wakes a dim or dark glass, never raises the brightness, and is
+// skipped while the cube is travelling.
+bool AppController::cameoAllowed() const {
+  if (config_->data().buddyFlags & BUDDY_NO_CAMEOS) return false;
+  if (timerDimmed_ || travel_.travelling) return false;
+  return state_ != DeviceState::DimStandby && state_ != DeviceState::ScreenOff &&
+         state_ != DeviceState::DeepSleep && state_ != DeviceState::SleepHold &&
+         state_ != DeviceState::BootSetup;
+}
+
+void AppController::startCameo(Cameo cameo, uint32_t now) {
+  if (cameo == Cameo::None || !cameoAllowed()) return;
+  cameo_ = cameo;
+  cameoAt_ = now;
+  redraw_ = true;
+}
+
+void AppController::endCameo(uint32_t now) {
+  if (cameo_ == Cameo::None) return;
+  cameo_ = Cameo::None;
+  cameoEndedAt_ = now | 1U;  // never zero, which means "none yet"
+  redraw_ = true;
+}
+
+// The moment a screen arrives is the moment the table in PRODUCT_GUIDELINES.md
+// names, so each cameo is read off the change of state that brought it. The
+// glass has to have been lit before the change too: a completion that lights
+// a dim timer is news enough without Pip in front of it.
+void AppController::noteTransitionCameo(DeviceState from, bool litBefore) {
+  if (state_ == from || !litBefore) return;
+  const bool wasRunning = from == DeviceState::ActivePomodoro ||
+                          from == DeviceState::ActiveOpenEndedTimer ||
+                          from == DeviceState::ActiveBreak;
+  Cameo cameo = Cameo::None;
+  switch (state_) {
+    case DeviceState::PomodoroComplete: cameo = Cameo::Celebrating; break;
+    case DeviceState::BreakComplete: cameo = Cameo::Yawn; break;
+    case DeviceState::LifeSupportReminder: cameo = Cameo::Glance; break;
+    case DeviceState::SessionSummary: cameo = Cameo::Proud; break;
+    case DeviceState::MovingPaused:
+      if ((wasRunning || from == DeviceState::ManualPaused) && holdingTimer()) {
+        cameo = Cameo::PickedUp;
+      }
+      break;
+    case DeviceState::ProvisionalActivity:
+    case DeviceState::ActivePomodoro:
+    case DeviceState::ActiveOpenEndedTimer:
+    case DeviceState::ActiveBreak:
+      if (from == DeviceState::StartSessionConfirmation) {
+        cameo = Cameo::Nod;
+      } else if (state_ == DeviceState::ProvisionalActivity &&
+                 (wasRunning || from == DeviceState::MovingPaused ||
+                  from == DeviceState::ManualPaused)) {
+        cameo = Cameo::Turned;
+      }
+      break;
+    default:
+      break;
+  }
+  startCameo(cameo, lastLoopAt_);
+}
+
+// Pip's view of the screen it stands in front of: the ring and the name that
+// screen carries, where it has a timer, so the hand-over changes only the
+// middle of the circle. With no timer under it - standby, the summary - Pip
+// stands alone on the calm ground in the colour it wears on standby.
+void AppController::renderCameo(uint32_t now) {
+  const bool onInk = themeIsDark();
+  clear(theme().groundCalm);
+  const bool framed = session_.valid && state_ != DeviceState::ClockStandby &&
+                      state_ != DeviceState::SessionSummary;
+  const uint16_t colour = framed ? session_.colour : theme().text;
+  if (framed) {
+    if (session_.targetMs == 0 && state_ != DeviceState::PomodoroComplete) {
+      drawOrbitPip(orbitPhase(session_.trackedMs), colour);
+    } else {
+      drawRing(state_ == DeviceState::PomodoroComplete ? 1.0f : progress(), colour);
+    }
+    if (largerText()) {
+      centred(fitted(session_.name, 130, Text::Body), 54, Text::Body,
+              onInk ? colour : theme().text, T_SAFE_R_RING);
+    } else {
+      centredEyebrow(fitted(session_.name, 157, Text::Eyebrow), 58,
+                     onInk ? colour : theme().muted, T_SAFE_R_RING);
+    }
+  }
+  const uint16_t fill =
+      framed ? colour
+             : (onInk ? theme().text
+                      : mixRgb565(T_PAPER, T_INK, FACE_RIM_STANDBY_MIX));
+  drawPip(faceCameoPose(cameo_, now - cameoAt_, faceMood()), fill, onInk);
+  // Tired stands beside the warning it is about, on the figure's row - in the
+  // 9 pt face under either text size, since the larger one leaves the row
+  // 108 px and the words need 126.
+  if (cameo_ == Cameo::Tired) {
+    centred("Battery low", 184, Text::MetaStandard, onInk ? T_CORAL : theme().dangerText,
+            T_SAFE_R_RING);
+  }
+}
+
 // A stroke along a shallow parabola, as a run of discs: the mouth, and an eye
 // when it is shut. At these spans a parabola is within a pixel of the circular
 // arc and costs no square root; +y is down, so a positive bow is a smile.
@@ -5741,7 +5870,16 @@ void AppController::drawPipShapes(const FacePose& p, int16_t grow,
                        static_cast<int16_t>(cy - h / 2 - lift), w, h, r, colour);
     }
   }
-  if (mouth) {
+  if (mouth && p.mouthOpen > 0) {
+    // The open mouth: an oval, grown and inset as the eyes are.
+    const int16_t w = static_cast<int16_t>(2 * p.mouthHalf + 2 * grow - insetW / 2);
+    const int16_t h = static_cast<int16_t>(p.mouthOpen + 2 * grow - insetH / 2);
+    int16_t r = static_cast<int16_t>(w / 2);
+    if (r > h / 2) r = static_cast<int16_t>(h / 2);
+    d->fillRoundRect(static_cast<int16_t>(T_CENTRE - w / 2),
+                     static_cast<int16_t>(FACE_MOUTH_CY + p.bob / 2 - h / 2 - lift / 2),
+                     w, h, r, colour);
+  } else if (mouth) {
     drawPipStroke(T_CENTRE,
                   static_cast<int16_t>(FACE_MOUTH_CY + p.bob / 2 - lift / 2),
                   p.mouthHalf, p.mouthSag,
@@ -7113,7 +7251,10 @@ void AppController::render(uint32_t now) {
   // permanently out of step behind the menu and repaint it at the loop rate.
   shownOfferSide_ = startOfferSide();
 
-  switch (state_) {
+  // A cameo is drawn in front of the screen, which goes on running behind it.
+  if (cameo_ != Cameo::None) {
+    renderCameo(now);
+  } else switch (state_) {
     case DeviceState::BootSetup: renderBoot(); break;
     case DeviceState::ClockStandby:
       // The same handover the running timer makes, on the one other screen that
@@ -7165,7 +7306,9 @@ void AppController::render(uint32_t now) {
   // The dots, on every screen that has views and on all four of them - drawn
   // here once rather than by four renderers that would each have to remember.
   // Not on the dim face, which offers nothing to swipe to until it is woken.
-  if (viewsAvailable() && !timerDimmed_) drawViewDots(ground_);
+  if (viewsAvailable() && !timerDimmed_ && cameo_ == Cameo::None) {
+    drawViewDots(ground_);
+  }
   // A frame that changes register - paper to ink or back - goes out under the
   // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
   // the ground the eye sees; BoardHardware decides whether the glass is in a
@@ -7492,8 +7635,27 @@ void AppController::loop(uint32_t now) {
   // only when the breath or a fixation moves a pixel. So a look is smooth, and
   // an idle minute still costs a few frames a second rather than a steady
   // thirty. loop() does not block, so this is sampled far faster than the cap.
+  // A cameo is paced the same way, and ends here when its time is up - or
+  // when the glass stops being lit under it.
+  if (cameo_ != Cameo::None &&
+      (elapsedMs(now, cameoAt_, cameoMs(cameo_)) || !cameoAllowed())) {
+    endCameo(now);
+  }
+  // The low-battery cameo, once a discharge: on the first pass the timer's
+  // "Battery low" line would show, and not again until the cell is charging
+  // or back above the line.
+  if (batteryLowNow() && session_.established && activeTimer()) {
+    if (!batteryCameoSpent_) {
+      batteryCameoSpent_ = true;
+      if (cameo_ == Cameo::None) startCameo(Cameo::Tired, now);
+    }
+  } else if (!batteryLowNow()) {
+    batteryCameoSpent_ = false;
+  }
   const uint32_t faceKey =
-      showingView(GlassView::Face)
+      cameo_ != Cameo::None
+          ? facePoseKey(faceCameoPose(cameo_, now - cameoAt_, faceMood())) ^ 0x5A5A5A5AU
+      : showingView(GlassView::Face)
           ? facePoseKey(facePose(now))
           : 0;
 

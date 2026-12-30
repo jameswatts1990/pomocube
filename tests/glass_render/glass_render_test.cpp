@@ -190,6 +190,16 @@ struct GlassRenderTest {
         {"face view, tapped, hop, dark", [](Rig& r) { dark(r); session(r, LONG_NAME, 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.faceTaps_.reaction = FaceReaction::Giggle; r.app.faceTaps_.reactAt = g_millis - (FACE_HOP_DIP_MS + FACE_HOP_MS / 2); r.app.state_ = S::ActivePomodoro; }, true},
         {"face view, too many taps, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.faceTaps_.reaction = FaceReaction::Cross; r.app.faceTaps_.reactAt = g_millis - 700; r.app.state_ = S::ActivePomodoro; }},
         {"face view on standby, tapped", [](Rig& r) { r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.faceTaps_.reaction = FaceReaction::Happier; r.app.faceTaps_.reactAt = g_millis - 600; r.app.state_ = S::ClockStandby; }},
+        // Cameos, each at its fullest, in front of the screen it plays over.
+        // Tired is the one with words of its own, on the figure's row.
+        {"cameo, celebrating", [](Rig& r) { session(r, LONG_NAME, 25, 1500); r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; r.app.cameo_ = Cameo::Celebrating; r.app.cameoAt_ = g_millis - 250; }, true},
+        {"cameo, celebrating, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 1500); r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; r.app.cameo_ = Cameo::Celebrating; r.app.cameoAt_ = g_millis - 250; }},
+        {"cameo, picked up, dark", [](Rig& r) { dark(r); paused(r, 1); r.app.state_ = S::MovingPaused; r.app.cameo_ = Cameo::PickedUp; r.app.cameoAt_ = g_millis - 130; }},
+        {"cameo, yawn", [](Rig& r) { session(r, "Break", 5, 300); r.app.session_.kind = SessionKind::Break; r.app.state_ = S::BreakComplete; r.app.cameo_ = Cameo::Yawn; r.app.cameoAt_ = g_millis - 400; }},
+        {"cameo, tired", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Tired; r.app.cameoAt_ = g_millis - 900; }, true},
+        {"cameo, tired, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Tired; r.app.cameoAt_ = g_millis - 400; }},
+        {"cameo, proud", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; r.app.cameo_ = Cameo::Proud; r.app.cameoAt_ = g_millis - 700; }},
+        {"cameo, glance, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Glance; r.app.cameoAt_ = g_millis - 300; }},
         // The Marks views: an earned mark with the widest name and the widest
         // date, and the next mark with the longest distance each ladder shows,
         // on a timer and on standby, lit dots and all.
