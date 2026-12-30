@@ -7,7 +7,8 @@ the core logic, so the larger changes planned for 2.0 can be reviewed file by
 file. The split itself changes nothing an owner sees or stores: same pages, same
 glass, same settings schema (21), same history record version (5). It passes the
 host tests and the script checks, and compiles with the pinned core to an image
-of the same size. It has not been run on a board: the smoke check at the top of
+2.7 KB (0.14%) larger than 1.4.0's, from constants each page file now holds its
+own copy of. It has not been run on a board: the smoke check at the top of
 `docs/HARDWARE_TEST_PLAN.md` is the step for it.
 
 Also in 1.5.0, the changes made since 1.4.0:

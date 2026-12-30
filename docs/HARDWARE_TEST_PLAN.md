@@ -111,7 +111,7 @@ the plan relies on them:
 
 **Not yet run on a board.** 1.5.0 moves code between files and nothing else:
 the host tests, the script checks and the compile all pass, and the image is
-the same size within a few bytes. This is the short check that the move left
+within 0.14% of 1.4.0's. This is the short check that the move left
 the cube as it was. If anything here fails, stop and report it with the
 serial log; it is a fault in the split, not in the feature.
 
