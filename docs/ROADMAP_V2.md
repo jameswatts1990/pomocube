@@ -1,321 +1,280 @@
 # Roadmap to 2.0
 
-Features, polish and updates for the next major version, written on
-30 December 2026 against 1.4.0. It changes no firmware.
-`PRODUCT_GUIDELINES.md` stays the authority on behaviour: an item that changes
-a rule written there names the decision it needs (D1 to D9, at the end), and
-the decision goes into the guidelines before any code.
+The plan for the next major version, written on 30 December 2026 against
+1.4.0 and revised the same day with the owner's choices. It changes no
+firmware. `PRODUCT_GUIDELINES.md` stays the authority on behaviour: each item
+that changes a rule written there rewrites that rule in the same pull request.
 
-## What 2.0 is about
+## Decisions taken (30 December 2026)
 
-1.x made the cube good at **recording** focus time honestly. 2.0 makes it good
-at the two ends either side of that:
+| Decision | Answer |
+| --- | --- |
+| Who the cube is for, for now | One owner, as a prototype. No other cube needs to survive an update. |
+| Backwards compatibility | **Stop.** One clean cut removes every path that exists only to carry older firmware's data forward. After it, nothing is migrated unless the owner says so. |
+| Clashes with older versions | Every change that would break data, settings, an export or the focus lock written by an earlier build is listed, here or in its pull request, as a **go / no-go** for the owner before it is built. |
+| Settings | One new schema, **22**, holds every field the features below need. It is the only schema 2.0 reads. |
+| Features | The list in *What 2.0 contains*. Everything else from the earlier draft is out. |
 
-- **Before** the work: deciding what the day or the session is for, and
-  stopping in time for the next thing.
-- **After** the work: seeing patterns, reviewing the week, and getting the
-  hours out in a form someone else will pay for.
+## What backwards compatibility exists today
 
-Around those, a round of glass and web polish, a focus lock that knows which
-side is up, and firmware updates without a cable.
+1.4.0 carries a good deal of code whose only job is to read what earlier
+firmware left behind. All of it goes in the clean cut:
 
-### Ground rules every item keeps
+| Where | What it carries forward |
+| --- | --- |
+| `ConfigStore.cpp` | A migration step for every settings schema from 4 to 21, reading each older layout (`DeviceConfigV6` to `DeviceConfigV20`, about 70 references) and filling in the fields each release added |
+| `ConfigStore.cpp` | Rules that treat an upgraded cube differently from a new one: deep sleep, the dark appearance, reminder intervals and calibration are kept as they were rather than taking today's defaults |
+| `CoreLogic.h` | The four power presets of 1.0 and earlier (`POWER_PRESETS_V15`, `POWER_PRESETS_V18`, `POWER_BRIGHTER_SCREEN_1_0`, `legacyPowerPresetValues()`), the old default side colours, and the factory rotation map that assumed USB-C on side 4 |
+| `HistoryStore.cpp`, `CoreLogic.h` | Readers for history records version 1 to 4: activity lines with no `record` field, *open* mode from before version 3, the compact *legacy session* card on History |
+| `HistoryStore.cpp`, `AppTypes.h` | The version 1 timer checkpoint (`PKC1`, `TimerCheckpointV1`) |
+| `CoreLogic.h`, `Connectivity.cpp` | The export mark from before record version 3 (`legacyThrough`) |
+| `Connectivity.cpp`, `Connectivity.h` | The signed-in browsers table, layout 1 (`SessionTableV1`) |
+| `AppController.cpp`, `ConfigStore.cpp` | Lessons on the glass marked learned for cubes set up before 1.2, and both screens kept on the digits for cubes from before Pip |
+| `web/focus-extension` | A lock set up before 0.6.0 keeps blocking its old list until switched |
+| `docs/` | Upgrade notes in `USER_GUIDE.md`, the schema steps in `DEVELOPMENT.md`, and the upgrade steps in `HARDWARE_TEST_PLAN.md` (1.1, 1.1a, 1.1b and others) |
 
-- No cloud, no account, nothing sent off the network unasked.
-- The menu ring stays at twelve entries (`DESIGN.md` 14a). New controls go in
-  an existing entry, a screen that already exists, or the web app.
-- Time that was not tracked is not counted.
-- The board has no speaker and no motor. Anything that must reach an owner who
-  is not looking goes through the focus link, a webhook or the browser.
-- Every new gesture, screen or reminder is drawn on `/help`.
-- Each format moves once per release: one batch owns the settings schema bump,
-  one owns the history record bump.
+The history import reads exports from every earlier version as well; after
+the cut it reads exports from 2.0's format only.
 
-Sizes are S (a day or two), M (about a week), L (more). *Schema* and *Record*
-mark items that need a new settings field or history record field.
+## What 2.0 contains
 
----
+### A. The code, split (1.5)
 
-## 1. Plan the day
+**A1. Split `Connectivity.cpp`** (12,800 lines) into one file per page or
+route family: the shell and stylesheet, setup, Today, History, Sides,
+Settings, Device, Help, and the JSON and control routes. Still one Arduino IDE
+sketch folder; `check_web_shell.py` follows the files.
 
-The cube knows each side's daily target, but not what today is for or when it
-has to stop.
+**A2. Split `CoreLogic.h`** (10,400 lines) into topic headers - time and
+locale, history records and summaries, power and battery, layout and text
+fit, marks, Pip, QR - behind a `CoreLogic.h` that includes them all, so the
+sketch and the host tests include what they do today.
+`tests/core_logic_test.cpp` splits along the same lines.
 
-**1.1 Session goal** (M, Schema, Record). **Ready to start?** gains a choice
-of goal under the question: *Open*, or a number of Pomodoros (*2*, *4*, *6*),
-or a length (*1 h*, *2 h*), stepped with the same − and + as the break picker.
-The running face's ring is untouched; the session summary says *3 of 4
-Pomodoros* or *1h 40m of 2h*, and History's session card carries the goal.
-Owners who just want to start press **Start** as now.
+**No change in behaviour.** Every check in `CLAUDE.md`'s Verification passes
+unchanged, the compiled image is the same size give or take the linker's
+ordering, and nothing an owner sees moves. The split lands before the cut so
+that the cut's deletions are easy to review file by file.
 
-**1.2 Hard stop** (M, Schema). *I need to stop at 14:00.* Set from the web
-app's Today page, from the control API (so a calendar automation in Home
-Assistant or Shortcuts can set it), or on the glass from **Ready to start?**.
-Five minutes before, the running face's hint row says *Stop at 14:00*; a
-Pomodoro that would not finish before the stop offers its remaining minutes
-rather than the full length; at the stop the finish screen arrives as for a
-Pomodoro. The cube fetches no calendar itself.
+*Clashes: none.*
 
-**1.3 Targets by weekday, and rest days** (M, Schema, D1). Each side's target
-can differ on weekdays and at the weekend, or by day. A day with no target on
-any side is a **rest day**: it does not break a streak and is not counted in
-*5 of last 7 days*. The standby rim, **Today** in the menu and the dashboard
-all read the day's own targets.
+### B. The clean cut (1.6)
 
-**1.4 Weekly targets** (S, Schema). An optional weekly figure per side, for
-work that does not happen every day (*Invoicing: 2 h a week*). Shown on the
-dashboard's week tile and on History's week; the glass keeps its daily rim.
+**B1. Settings schema 22.** One new layout with every field 2.0 needs (listed
+below), and today's first-boot defaults for all of them. `ConfigStore` reads
+schema 22 and nothing else. Any other version, older or newer, is treated as
+a new cube: first-time setup with defaults.
 
-**1.5 Today's plan on the web** (M). The Today page, before a session starts,
-shows the day's targets as a short list of what is left (*Writing: 2
-Pomodoros to go*), and can start the session with a goal from 1.1.
+**B2. Every migration removed.** The steps for schemas 4 to 21, the older
+layout structs, the legacy power presets and colours, the old rotation map,
+and the *upgraded cube keeps its setting* rules. A new cube's defaults are the
+only defaults.
 
-## 2. Understand the time
+**B3. One history format.** History stays on record version 5, which already
+has what every chosen feature needs. The readers for versions 1 to 4, the
+legacy session card, the `PKC1` checkpoint and the pre-version-3 export mark
+are removed. Import accepts version 5 exports only.
 
-History answers *how much*. 2.0 adds *when*, *how well* and *compared to what*.
+**B4. One browsers table.** `SessionTableV1` is removed.
 
-**2.1 The year at a glance** (M). A calendar of the last twelve months on
-History, one cell per day shaded by work against that day's targets, in the
-day ring's colours. A tap on a day opens that day's sessions. The history
-window already reaches 400 days, so it needs no new storage.
+**B5. Docs follow.** Upgrade notes come out of `USER_GUIDE.md`, the schema
+history out of `DEVELOPMENT.md` is replaced by a short note that 2.0 starts
+at 22, and the upgrade steps in `HARDWARE_TEST_PLAN.md` are retired.
 
-**2.2 Patterns** (M). A card on History, from records the cube already keeps:
-the hours of the day the owner focuses most, the average unbroken run per
+**The fields schema 22 adds**, so no later release in this plan needs a bump:
+
+| Field | For |
+| --- | --- |
+| Rest days: one bit per weekday | C1 |
+| Weekly target per side, minutes, and an on switch per side | C2 |
+| Appearance mode: light, dark, or follow the time; the light-from and dark-from times | E2 |
+| Night brightness: on, start, end, and the scale applied | E3 |
+| A bit in `buddyFlags` for day cameos (target met, new mark) | E1 |
+| Update notice on or off | G2 |
+
+The *Dark appearance* switch becomes the appearance mode; it is not kept
+alongside it.
+
+**Clashes - go / no-go for the owner before 1.6 is built:**
+
+- **Settings are reset.** Flashing 1.6 onto your 1.4 cube starts first-time
+  setup: side names, colours, targets, Wi-Fi networks, reminders, PIN and
+  calibration are all set again. *Go / no-go.*
+- **History.** Your store may hold records older than version 5, from before
+  1.0. Two ways:
+  - *Keep it*: version 5 records are read as now; any older line is skipped
+    and counted in the serial log. Older days disappear from totals and the
+    streak.
+  - *Wipe it*: 1.6 formats the history on first start, as factory reset does.
+  A JSON export taken on 1.4 imports into 1.6 only if every record in it is
+  version 5. *Choose one, then go / no-go.*
+- **Signed-in browsers** are all signed out once. *Go / no-go.*
+- **Going back** to 1.4 after 1.6 is first-time setup on 1.4 too, because 1.4
+  does not know schema 22. *For information.*
+
+### C. Time and targets (1.7)
+
+**C1. Rest days.** On Sides, under the targets: tick the days of the week
+that are rest days. A rest day with no work does not break a streak and is
+left out of *5 of last 7 days*; work done on one still counts, and counts
+towards the streak. The standby rim and **Today** in the menu show no target
+on a rest day. `PRODUCT_GUIDELINES.md`'s streak rule is rewritten in the same
+pull request, with a host test for a streak across a weekend.
+
+*Clash:* the best streak already kept in the marks ledger was counted under
+the old rule. It is kept as it is, not recounted. *Go / no-go.*
+
+**C2. Weekly targets.** An optional weekly figure per side, for work that
+does not happen every day (*Invoicing: 2 h a week*), set on Sides beside the
+daily one. Shown on the dashboard's week tile and in History's week table as a
+ring per side. The glass keeps its daily rim; a side with only a weekly
+target is not on it.
+
+**C3. The year at a glance.** On History, the last twelve months as a
+calendar: one cell per day, shaded by work against that day's targets in the
+day ring's colours, rest days marked. A tap on a day lists its sessions. The
+history window already reaches 400 days, so nothing new is stored. Its table
+form is on the same page, as for every chart.
+
+**C4. Patterns.** A card on History built from the records the cube already
+keeps: the hours of the day you focus most, the average unbroken run on each
 side, Pomodoros stopped early by side, and each side this week against its
 four-week average. Plain sentences first (*You do most of your Writing before
-11:00*), the figures behind them in a table.
+11:00*), the figures under them in a table. Nothing is shown until there are
+two weeks of history.
 
-**2.3 Weekly review** (M). On the first day of the week, Today opens with last
-week in one card: work by side against targets, the best day, the streak, the
-marks earned, and a link to adjust targets on Sides. Dismissed with one tap
-and not shown again that week. The printed week (`?print=week`) gains the same
-summary at its head.
+**C5. Weekly review.** On the first day of the week (by the week start under
+Appearance), Today opens with last week in one card: work by side against
+daily and weekly targets, the best day, the streak, marks earned, and a link
+to Sides to change the targets. **Done** hides it until next week; which week
+was last seen is kept per browser, not on the cube. The printed week gains
+the same summary at its head.
 
-**2.4 Rate the Pomodoro** (S, Record, D2). An optional one-tap rating on
-**Pomodoro complete**: three small marks for *scattered*, *okay*, *flowing*,
-on the row the buttons already use, or ignored entirely. Off by default under
-Settings → Timers. Patterns (2.2) then reports which sides and hours flow.
+*Clashes: none beyond C1's.*
 
-**2.5 Compare two periods** (S). History's charts gain *against the previous
-period*: this week against last, this month against last, drawn as a fainter
-bar beside each.
+### D. The web app and the focus lock (1.8)
 
-## 3. Hours someone will pay for
+**D1. Pause, Resume and End session on Today.** The live timer gains the
+three buttons, under the same rules and refusals as `POST /control`, signed in
+by the browser's own session rather than the control token. Each asks the
+cube and shows the answer; the dashboard never assumes it worked.
 
-For the freelancer persona in `RELEASE_REVIEW_PLAN.md`, who bills by the hour
-and today copies the CSV into a spreadsheet.
-
-**3.1 Rates and clients** (M, Schema). On Sides, an optional client name and
-hourly rate per side. The summary CSV gains `client`, `rate` and `amount`
-columns; History's week and month tables gain an amount column when any side
-has a rate. Currency is a symbol the owner types, never converted.
-
-**3.2 Rounding for billing** (S, Schema). Round each timer, or each day per
-side, up or to the nearest 6, 15 or 30 minutes, applied to the billing columns
-only. Tracked time and every figure on the glass stay exact.
-
-**3.3 An invoice-ready export** (S). A range picker on History (*this month*,
-*last month*, or two dates) that produces one CSV per client: date, side,
-note, hours, amount. Session notes, which already exist, become the line
-descriptions.
-
-## 4. The glass and Pip
-
-**4.1 Pip notices the day** (M). Pip already has moods for the timer, the
-battery and the night. Add moods for the day's work: pleased when a side's
-target is met (a cameo, once a day per side), proud on a new mark, and a
-stretch when a life-support reminder is answered. Each is a cameo of at most
-a second and a half, under the existing *Buddy cameos* switch.
-
-**4.2 A sign for the room** (M, D3). For shared offices: a fifth view on a
-running timer, large and plain, that says *Focusing* and *Free at 14:25* (the
-Pomodoro's end, or the hard stop from 1.2), readable from across the room. It
-follows the four-view drag and the remembered view. Help draws it.
-
-**4.3 Appearance by the clock** (S, Schema). *Dark appearance* becomes
-*Light*, *Dark* or *Follow the time*: light from a morning hour, dark from an
-evening hour, both set under Appearance. The ground dip already covers the
-change.
-
-**4.4 Night brightness** (S, Schema). The board has no light sensor, so a
-schedule: between two times, every brightness level is scaled down, and a
-finished Pomodoro's flash is softer. Off by default.
-
-**4.5 Break suggestions** (S). The break timer's hint row suggests something
-to do with the break, drawn from the life-support reminders the owner has
-switched on (*Stand and stretch*, *Fetch water*, *Look out of the window*),
-so the reminders and the breaks work together.
-
-**4.6 The end of the day** (S). The first time the cube returns to standby
-after the owner's working hours end (the hours already set for reminders
-outside sessions), standby shows the day's summary for fifteen seconds, as
-*Session ended* does for a session.
-
-## 5. The web app
-
-**5.1 Control the cube from Today** (M). The live timer on Today gains
-**Pause**, **Resume** and **End session** buttons, using the same rules and
-refusals as `POST /control` and the signed-in browser rather than the control
-token. Remote start keeps its condition: only the side the cube rests on.
-
-**5.2 Add to home screen** (S). A web app manifest and icons, served from
-flash and cached, so the dashboard installs on a phone as an app with its own
-icon and no browser bar. Still local, still no CDN; nothing works offline that
+**D2. Add to home screen.** A web app manifest and icons, served from flash
+on a versioned, cached route like the stylesheet, so the dashboard installs on
+a phone with its own icon and no browser bar. No offline mode: every page
 needs the cube.
 
-**5.3 Settings backup and restore** (M). Today an export carries history but
-not settings. One JSON file of every setting, side, colour, target and
-reminder (never the PIN, the passwords or the Wi-Fi keys), importable into a
-new cube or after a factory reset. Validated on the device field by field, as
-the forms are.
+**D3. Settings backup and restore.** On Device, one JSON file of every
+setting, side, colour, target, rest day and reminder, with the schema version
+in it. Never the PIN, the setup password, Wi-Fi passwords or the tokens.
+Restore validates every field on the device, as the forms do, and refuses a
+file from another schema version.
 
-**5.4 Help you can search** (S). A filter box at the top of `/help` that
-narrows the cards and answers as you type, and a jump list of sections.
+**D4. A search box on Help.** A filter at the top of `/help` that narrows the
+cards and answers as you type, with a jump list of sections. Works without
+script too: the jump list is plain links.
 
-**5.5 Faster pages on a full store** (M, measured first). Today, History and
-`summary.json` each read the whole history. `HARDWARE_TEST_PLAN.md` 1.5
-measures how long that takes on a near-full store; if it is more than a frame
-or two, a small daily index of per-side totals takes the reading instead, with
-a host test that it always agrees with the records.
+**D5. Lists per side in the focus lock.** Each side can have its own allow or
+block list, or use the shared one; a break allows everything unless told
+otherwise. The cube already reports which side is in use. Focus lock 0.7.0.
 
-## 6. The focus lock
+*Clash:* the extension's stored lists change shape. The cleanest cut is to
+start 0.7.0 from its defaults and set the lists again; the alternative is to
+copy the 0.6.0 list into *shared*. *Go / no-go, and which.*
 
-**6.1 Rules per side** (M). The allow or block list can differ by side:
-*Writing* allows the docs and the library, *Email* allows mail and blocks the
-rest, a break allows everything. The cube already reports which side is in
-use; the extension chooses the list from it. Version 0.7.0.
+**D6. Firefox.** A Firefox build of the extension from the same source, with
+the differences between the two browsers in one file, packaged by the release
+script beside the Chrome one.
 
-**6.2 Firefox** (M). The extension is Manifest V3 for Chrome and Edge. A
-Firefox build from the same source, with the differences kept in one file.
+**D7. The badge in a break.** The toolbar badge shows a break's minutes left
+in the break colour, where today it shows nothing.
 
-**6.3 A quieter badge during a break** (S). The toolbar badge shows the
-break's minutes left in the break colour, so the browser says *break* without
-the owner looking at the cube.
+*Clashes: D5 only.*
 
-## 7. Connections
+### E. Pip and the glass (1.9)
 
-**7.1 Home Assistant discovery** (M, D4). An optional MQTT connection that
-announces the cube to Home Assistant with its sensors (activity, phase, time
-left, today's work) and buttons (pause, resume, end), so no YAML is needed.
-The REST recipes in `USER_GUIDE.md` stay for everything else.
+**E1. Pip notices the day.** A cameo when a side's target is met (once a day
+per side) and when a mark is earned, each at most a second and a half, under
+the existing *Buddy cameos* switch and a new *day cameos* bit. Drawn on
+`/help` with the other cameos.
 
-**7.2 HTTPS webhook with a shared secret** (M, measured first). Waiting since
-0.11 on the heap figure for a TLS handshake beside the larger pages
-(`HARDWARE_TEST_PLAN.md` 3.9a). If the figure allows it, the relay script
-becomes optional; if not, the guide gives the number and keeps the relay.
+**E2. Appearance by the time of day.** Appearance becomes *Light*, *Dark* or
+*Follow the time*, with the hour each starts. The change arrives under the
+ground dip the cube already uses for a swap of paper and ink. The web app's
+appearance follows the cube's.
 
-**7.3 A hard stop from a calendar** (S). Not a calendar fetch on the cube: a
-`stop_at` action on `POST /control`, and a recipe for Shortcuts and Home
-Assistant that sets it from the next event. Goes with 1.2.
+**E3. Dimmer at night.** The board has no light sensor, so a schedule:
+between two times every brightness level is scaled down, and a finish flashes
+more softly. Off by default. The lowest levels need a board to confirm they
+still read.
 
-## 8. Accessibility
+*Clashes: none (the fields arrive in B1).*
 
-**8.1 High-contrast glass** (M, Schema). A third appearance with pure black
-and white, thicker rings and no tints, checked by `glass_render_test.py` and
-`check_theme.py` like the other two.
+### F. 2.0 - Updates without a cable
 
-**8.2 Colour-blind-safe side palettes** (S). Two alternative sets of side
-colours on Sides, chosen so neighbouring sides differ in lightness as well as
-hue. The break colour against side 1, unchanged since 0.11, is fixed in the
-same pass. Every surface changes in step: `Theme.h` and both web surfaces.
-
-**8.3 Larger touch targets** (S, needs a board). The pills on the glass grow
-to the size the low-vision persona needed, with `check_layout.py` and the
-glass render test guarding the fit.
-
-**8.4 Screen reader pass** (S). Each web page read through with a screen
-reader; live regions on the timer that announce changes of phase, not every
-second.
-
-## 9. Updates and the cube itself
-
-**9.1 Update from the Device page** (L, D5). The partition table has had two
-3 MB update slots since before 1.0, and nothing uses them. The owner chooses a
-release `.bin` in the browser; the cube writes it to the idle slot, checks
-it, and restarts into it. The new firmware confirms itself only once it has
+**F1. Update from the Device page.** The partition table has had two 3 MB
+update slots since before 1.0, unused. The owner chooses a release `.bin`;
+the browser sends it to the cube, which writes it to the idle slot, checks it
+and restarts into it. The new firmware confirms itself only once it has
 started, read its settings and reached the network; otherwise the cube rolls
-back by itself. Refused while a session is open or on a low battery. PIN
-required.
+back to the previous slot on its own. Refused while a session is open or
+below a battery floor. PIN required.
 
-**9.2 An update notice** (S, D6). The Device page can say a newer release
-exists. The browser asks GitHub, never the cube, and only when the owner has
-switched it on.
+**F2. An optional notice when a new release exists.** The Device page asks
+GitHub's release list from the browser, never from the cube, and only when
+the setting is on. It says which version is out and links to it.
 
-**9.3 Battery hours, measured** (S, needs a board). The README's 18 hours is
-an estimate. Measured hours per screen choice replace it, and the diagnostic
-report gains an optional line of learned drain so owners can share figures.
+**Clashes - go / no-go before 2.0 is built:**
 
-**9.4 Code that the next contributor can hold** (M). `Connectivity.cpp` is
-12,800 lines and `CoreLogic.h` 10,400. Split by page and by topic, still one
-Arduino IDE sketch, with no change in behaviour, before the features above
-add to them.
-
----
-
-## Polish
-
-Smaller things, any of which can ride with a release:
-
-- Today's empty state, before the first timer of the day, leads with the
-  day's plan (1.5) rather than zeros.
-- The session summary on the glass names the side the most time went to.
-- Sides previews each side's colour on a drawn cube face, not only a swatch.
-- The installer remembers the last cube it flashed and offers *Update* first.
-- `/help`'s figures gain alt text built from the same constants they draw.
-- The CSV gains an ISO week column for spreadsheets that group by week.
-- The marks shelf shows each mark's date earned on hover and in its table.
-- Reminder icons gain a short fade in rather than appearing in one frame.
-- The printable box card carries the web app's QR code, as **Device PIN** does.
-
-## Considered, and not in 2.0
-
-- **Adding time by hand** (D7). Useful when away from the desk, but it is
-  time the cube did not track. Default: not built; History's notes and trims
-  stay the way to correct the record.
-- **Other languages** on the glass and the web. The glass fonts are generated
-  headers, and every copy fit is checked against them; a second language is a
-  project of its own and would cost flash. Default: later than 2.0.
-- **A Gestures menu entry**, a reminder log, and an opt-in overtime pill (A21)
-  were declined for 1.0 and stay declined unless owners ask (D8).
-- **A second cube on the same history.** Two cubes, one account, is the cloud
-  by another name.
+- **Rollback across a schema change.** If a later release moves the schema
+  and fails to confirm, rolling back would start the old firmware on newer
+  settings, which it reads as a new cube. Proposed: the updater refuses a
+  rollback across a schema change and stays on the new firmware, saying so;
+  or it accepts it and the owner sets up again. *Choose one.*
+- **The cached web app (D2)** must not outlive the firmware that served it:
+  the manifest's and the stylesheet's routes carry the firmware version, so an
+  update fetches them afresh. *For information.*
+- The first install of 2.0 is through the browser installer as now; every
+  update after it can come from the Device page. *For information.*
 
 ## Releases
 
-Formats move once: the settings schema in 1.7, the history record in 1.8.
-
-| Release | Contents | Formats |
-| --- | --- | --- |
-| **1.5** | 9.4 code split; 9.3 battery hours; 5.4 Help search; 5.2 home screen; 6.3 badge; polish | none |
-| **1.6** | 5.1 control from Today; 5.3 settings backup; 2.1 the year; 2.5 compare; 6.1 per-side rules (focus lock 0.7.0) | none |
-| **1.7** | Settings schema 22 with every field below; 1.3 weekday targets and rest days; 1.4 weekly targets; 4.3 appearance by the clock; 4.4 night brightness; 8.1 high contrast; 8.2 palettes | schema 22 |
-| **1.8** | History record version 6; 1.1 session goal; 2.4 rate the Pomodoro; 1.2 and 7.3 hard stop; 1.5 the day's plan | record 6 |
-| **1.9** | 2.2 patterns; 2.3 weekly review; 3.1 to 3.3 billing; 4.1 Pip; 4.5 break suggestions; 4.6 end of the day | none |
-| **2.0** | 9.1 update from the Device page; 9.2 update notice; 4.2 the sign; 7.1 Home Assistant; 7.2 HTTPS if measured; 5.5 the index if measured; 6.2 Firefox; 8.3 and 8.4 | none |
-
-2.0 takes the major number for the updater: after it, an owner never needs a
-USB cable or Chrome again to stay current.
-
-## Decisions to take before the work they block
-
-| # | Decision | Blocks | Default if nobody decides |
+| Release | Contents | Formats | Go / no-go needed |
 | --- | --- | --- | --- |
-| D1 | Rest days do not break a streak (changes the streak rule) | 1.3 | Yes, for days with every target at zero |
-| D2 | A rating on Pomodoro complete (adds a choice to the finish screen) | 2.4 | Built, off by default |
-| D3 | A fifth view on the running timer | 4.2 | Built, off by default, under Appearance |
-| D4 | An MQTT client on the cube (a new library and a connection kept open) | 7.1 | Built, off by default |
-| D5 | Signed firmware images for the updater | 9.1 | Checksum and rollback, no signature, said plainly |
-| D6 | The browser asking GitHub for releases | 9.2 | Built, off by default |
-| D7 | Adding time by hand | not planned | Not built |
-| D8 | Reopen the 1.0 declines (Gestures entry, reminder log, overtime pill) | not planned | Stay declined |
-| D9 | The order of the releases above | all | As written |
+| **1.5** | A1, A2: the split | none | none |
+| **1.6** | B1 to B5: the clean cut and schema 22 | schema 22; history v5 only | settings reset; history keep or wipe; browsers signed out |
+| **1.7** | C1 to C5: rest days, weekly targets, the year, patterns, weekly review | none | best streak kept as it is |
+| **1.8** | D1 to D7: Today's buttons, home screen, backup, Help search, focus lock 0.7.0, Firefox, badge | none (extension lists change) | focus lock lists |
+| **1.9** | E1 to E3: Pip and the glass | none | none |
+| **2.0** | F1, F2: the updater and the notice | none | rollback across a schema |
+
+1.7, 1.8 and 1.9 touch mostly different files once the split has landed, and
+can be built side by side after 1.6.
+
+## Open questions
+
+| # | Question | Default if not answered |
+| --- | --- | --- |
+| Q1 | History at the cut: keep version 5 records, or wipe | Keep |
+| Q2 | Focus lock 0.7.0: start from defaults, or copy the old list into *shared* | Copy into *shared* |
+| Q3 | The updater and a rollback across a schema change | Refuse the rollback, stay on the new firmware |
+| Q4 | Signed firmware images for the updater | Checksum and rollback only, said plainly |
+| Q5 | The release notice: on or off for a new cube | Off |
+
+## Out of 2.0
+
+From the earlier draft and not chosen: session goals, the hard stop,
+Pomodoro ratings, comparing periods, billing and invoices, the sign for the
+room, break suggestions, the end-of-day summary, Home Assistant over MQTT,
+the HTTPS webhook, the daily history index, a larger history partition, the
+accessibility pass, and the polish list. Any of them can come back as its own
+item later.
 
 ## Needs a physical board
 
-Every glass change, and in particular: the session goal and hard stop on
-**Ready to start?** and the finish screen, the sign's legibility across a
-room, night brightness at its lowest levels, larger touch targets, Pip's new
-cameos, battery hours, the full-store reading time behind 5.5, the TLS heap
-behind 7.2, and the updater's write, restart and rollback on two boards. Each
-gets its steps in `HARDWARE_TEST_PLAN.md` in the release that adds it, and
-none is claimed until it has been run.
+The split (1.5) needs one quick pass: boot, a session, the web pages. Then:
+first-time setup after the cut; a streak across rest days on the standby
+face; Pip's day cameos; the appearance change at its hour; the night levels'
+legibility; and the updater's write, restart, confirm and rollback, run with a
+deliberately broken image. Each gets its steps in `HARDWARE_TEST_PLAN.md` in
+the release that adds it, and none is claimed until it has been run.
