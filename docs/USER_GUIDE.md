@@ -805,7 +805,11 @@ as for anyone who finds starting hard every day.
 - **The face view.** If a countdown feels like a deadline, drag across the
   middle of the glass or double tap: the digits become Pip, a small character
   who keeps you company - looking about, blinking, breathing, and smiling on a
-  break - above the time put in so far. The timer runs exactly as before; double tap to get
+  break - above the time put in so far. Tap Pip and it looks at you, smiles
+  and hops; tap again within a few seconds and it smiles wider, then giggles.
+  Tap it more than six times in ten seconds and it pulls a cross face for a
+  moment. A tap here never pauses the timer: pause from the timer view, the
+  menu or by lifting the cube. The timer runs exactly as before; double tap to get
   the digits back.
 - **Marks.** Every milestone of tracked work earns a crystal, and every run of
   completed Pomodoros adds a stone to a cairn - the ladders are on the help page

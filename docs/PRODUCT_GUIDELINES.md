@@ -639,12 +639,12 @@ held at rest.
 
 ## The Face View
 
-> **Status: partly in firmware.** Pip, its gaze, blink rates and breath are in
-> the firmware. Tap to react, the remembered view and cameos below are the
-> agreed behaviour the buddy work still builds towards (`docs/DESIGN.md`, *The
-> buddy*). Until they land, a single tap on the face view of a timer pauses it,
-> a tap on the standby face returns to the clock, and the choice of view is not
-> remembered.
+> **Status: partly in firmware.** Pip, its gaze, blink rates, breath and tap
+> reactions are in the firmware. The remembered view, cameos and the further
+> moods below are the agreed behaviour the buddy work still builds towards
+> (`docs/DESIGN.md`, *The buddy*). Until they land, the choice of view is not
+> remembered, and with no sleeping mood yet there is no sleeping Pip for a tap
+> to wake.
 
 A running timer has four views, and so does clock standby: the timer or the
 clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways

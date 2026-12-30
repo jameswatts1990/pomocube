@@ -1614,6 +1614,91 @@ int main() {
       assert(faceMotionFor(FaceMood::Idle).eyeSharePct >
              faceMotionFor(FaceMood::Working).eyeSharePct);
 
+      // Taps on Pip (PRODUCT_GUIDELINES.md, The Face View). Taps within four
+      // seconds build up to a giggle and stay there; a pause starts again; a
+      // seventh inside ten seconds earns the cross squint and wipes the slate.
+      // Run from just short of the rollover, since every comparison is a
+      // difference of millis() values.
+      {
+        FaceTaps taps{};
+        uint32_t now = 0xFFFFF000U;
+        assert(faceNoteTap(taps, now) == FaceReaction::Noticed);
+        assert(faceNoteTap(taps, now += 1000) == FaceReaction::Happier);
+        assert(faceNoteTap(taps, now += 1000) == FaceReaction::Giggle);
+        assert(faceNoteTap(taps, now += 1000) == FaceReaction::Giggle);
+        assert(faceNoteTap(taps, now += 4000) == FaceReaction::Noticed);
+        FaceTaps flood{};
+        now = 0xFFFFE000U;
+        FaceReaction last = FaceReaction::None;
+        for (int i = 0; i < 7; ++i) {
+          last = faceNoteTap(flood, now);
+          if (i < 6) assert(last != FaceReaction::Cross);
+          now += 1400;
+        }
+        assert(last == FaceReaction::Cross);
+        assert(faceNoteTap(flood, now) == FaceReaction::Noticed);
+        // Six in ten seconds is not "more than six".
+        FaceTaps six{};
+        for (int i = 0; i < 6; ++i) assert(faceNoteTap(six, 500U * i) != FaceReaction::Cross);
+        // Seven spread past ten seconds is not a flood either.
+        FaceTaps slow{};
+        for (int i = 0; i < 7; ++i) assert(faceNoteTap(slow, 1700U * i) != FaceReaction::Cross);
+      }
+      {
+        const FaceReaction kinds[4] = {FaceReaction::Noticed, FaceReaction::Happier,
+                                       FaceReaction::Giggle, FaceReaction::Cross};
+        for (const FaceMood mood : moods) {
+          for (const FaceReaction r : kinds) {
+            const uint32_t len = faceReactionMs(r);
+            // Laid over many moments of the day: inside the circle, pupils
+            // inside the eyes, and starting and ending on the pose beneath.
+            for (uint32_t base = FACE_WAKE_MS; base < 3600000UL; base += 7919) {
+              const FacePose under = facePoseAt(base, mood);
+              assert(facePoseKey(faceReact(under, r, 0)) == facePoseKey(under));
+              assert(facePoseKey(faceReact(facePoseAt(base + len, mood), r, len)) ==
+                     facePoseKey(facePoseAt(base + len, mood)));
+              for (uint32_t t = 0; t < len; t += 5) {
+                const FacePose p = faceReact(facePoseAt(base + t, mood), r, t);
+                assert(facePoseReach(p) <= T_SAFE_R_RING);
+                assert(abs(p.pupilDx) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeW / 2);
+                assert(abs(p.pupilDy) + FACE_PUPIL_R + FACE_PUPIL_EDGE <= p.eyeH / 2);
+                // The hop never lifts Pip into the name: the eye's top, glow and
+                // all, stays on row 70 or below - three rows above the highest
+                // a resting Pip reaches, and a dozen clear of the name's
+                // baseline at 58 (54, with descenders, under larger text).
+                assert(FACE_EYE_CY + p.eyeDy + p.bob - p.eyeH / 2 - FACE_GLOW_REACH >= 70);
+              }
+            }
+            // Drawn as a movement: a reaction is many frames, not one cut.
+            uint32_t frames = 0, key = 0;
+            int16_t lowest = 0;
+            uint8_t lidMid = 0, smileMid = 0;
+            bool shutAtEnd = false;
+            for (uint32_t t = 0; t < len; t += FACE_FRAME_MS) {
+              const FacePose under = facePoseAt(60000 + t, mood);
+              const FacePose p = faceReact(under, r, t);
+              const uint32_t k = facePoseKey(p);
+              if (k != key) ++frames;
+              key = k;
+              if (p.bob - under.bob < lowest) lowest = static_cast<int16_t>(p.bob - under.bob);
+              if (t >= len / 2 && t < len / 2 + FACE_FRAME_MS) {
+                lidMid = p.lidPct;
+                smileMid = p.smilePct;
+              }
+              if (t + FACE_REACT_BLINK_MS + 40 > len && p.closed) shutAtEnd = true;
+            }
+            assert(frames > 15);
+            assert(shutAtEnd);  // it ends on a blink
+            if (r == FaceReaction::Cross) {
+              assert(lidMid >= 25 && smileMid == 0);
+            } else {
+              assert(lowest <= -3);  // the hop is seen
+              assert(smileMid >= 30 && lidMid <= 5);
+            }
+          }
+        }
+      }
+
       // The finish's palette cost: Arduino_Canvas_Indexed never gives a slot
       // back, so each colour Pip is drawn in may add at most six on ink and
       // three on paper, whatever the owner picks.

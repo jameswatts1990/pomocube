@@ -8591,7 +8591,9 @@ String Connectivity::helpScreens() const {
   face += sViewDots(1, false, calmIsInk ? onInk : calmText, trackCalm, !calmIsInk);
   out += helpScreen("Pip",
                     "The same timer, showing the time put in. Pip looks about, "
-                    "blinks and breathes, and smiles on a break.",
+                    "blinks and breathes, and smiles on a break. Tap Pip and it "
+                    "looks at you and hops; keep tapping and it giggles - but "
+                    "not too many.",
                     face);
 
   // The two Marks views, from renderMarks()'s rows: the art in its box from
@@ -9677,8 +9679,9 @@ void Connectivity::handleHelp() {
       "face, your hour marks and your Pomodoro marks. Drag left for the next, "
       "right for the one before; each slides in with your finger and slides "
       "back if you let go before halfway. The dots at the foot say where you "
-      "are. Double tap for the face, or from further along straight back. On "
-      "standby a tap brings the clock back.",
+      "are. Double tap for the face, or from further along straight back. A "
+      "tap on the face is for Pip, who notices you; it never pauses the timer. "
+      "On standby a tap on a marks view brings the clock back.",
       "Running timers and standby",
       gGlass() + gRing(accent) +
           gBand(G_TOP + G_BAND, 2 * G_R - 2 * G_BAND, true, true) +

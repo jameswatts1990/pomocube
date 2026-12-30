@@ -2750,6 +2750,17 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
     return;
   }
 
+  // A tap on the face view is for Pip, and only for Pip: it never pauses the
+  // timer and never leaves the view (PRODUCT_GUIDELINES.md, The Face View).
+  // Pause is on the timer view, the menu and the lift; home is the double tap.
+  // It reads no hit rectangles, so it goes ahead of the stale-frame guard: Pip
+  // is redrawn many times a second and a pending frame is no reason to ignore
+  // a touch aimed at it.
+  if (showingView(GlassView::Face)) {
+    faceNoteTap(faceTaps_, now);
+    return;
+  }
+
   // The hit rectangles describe the frame currently on the glass, and loop()
   // samples touch before it renders. A repaint still outstanding means the
   // picture the owner aimed at is not the one those rectangles came from.
@@ -2799,9 +2810,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       if (pressed == HIT_START_SESSION) {
         changeState(DeviceState::StartSessionConfirmation);
       } else if (view_ != GlassView::Main) {
-        // Except in the other views, which draw no control at all: the face and
-        // the marks have nothing to press and no start button to miss, so a
-        // touch anywhere hands the glass back to the clock - the same
+        // Except on the Marks views, which draw no control at all - nothing to
+        // press and no start button to miss - so a touch anywhere hands the
+        // glass back to the clock (the face never reaches here: a tap there is
+        // Pip's) - the same
         // forgiveness the glance below is given, and what keeps the button one
         // tap away from wherever standby has been left.
         openView(GlassView::Main, now);
@@ -5421,7 +5433,7 @@ void AppController::renderFace(uint32_t now) {
       standby ? (onInk ? theme().text
                        : mixRgb565(T_PAPER, T_INK, FACE_RIM_STANDBY_MIX))
               : colour;
-  drawPip(facePoseAt(now - faceOpenedAt_, faceMood()), fill, onInk);
+  drawPip(facePose(now), fill, onInk);
 
   // The figure the view trades the middle of the glass for. On a timer that is
   // the time put in rather than the time left; on standby it is simply the
@@ -5460,7 +5472,10 @@ void AppController::renderFace(uint32_t now) {
 void AppController::openView(GlassView view, uint32_t now, bool keepFaceClock) {
   if (view == view_) return;
   view_ = view;
-  if (view == GlassView::Face && !keepFaceClock) faceOpenedAt_ = now;
+  if (view == GlassView::Face && !keepFaceClock) {
+    faceOpenedAt_ = now;
+    faceTaps_ = FaceTaps{};
+  }
   if (glassViewShowsMarks(view)) {
     markEntry_ = markOpeningEntry(view == GlassView::HourMarks
                                       ? hourMarksEarned(marks_.workSeconds)
@@ -5659,6 +5674,11 @@ FaceMood AppController::faceMood() const {
   if (state_ == DeviceState::ClockStandby) return FaceMood::Idle;
   return session_.kind == SessionKind::Break ? FaceMood::Resting
                                              : FaceMood::Working;
+}
+
+FacePose AppController::facePose(uint32_t now) const {
+  return faceReact(facePoseAt(now - faceOpenedAt_, faceMood()),
+                   faceTaps_.reaction, now - faceTaps_.reactAt);
 }
 
 // A stroke along a shallow parabola, as a run of discs: the mouth, and an eye
@@ -5916,7 +5936,10 @@ void AppController::aimSlide(GlassView target, uint32_t now) {
   if (slide_.toView == target && slide_.to == slideViewOf(target)) return;
   slide_.toView = target;
   slide_.to = slideViewOf(target);
-  if (target == GlassView::Face) faceOpenedAt_ = now;
+  if (target == GlassView::Face) {
+    faceOpenedAt_ = now;
+    faceTaps_ = FaceTaps{};
+  }
 }
 
 bool AppController::slideOffered() const {
@@ -7458,7 +7481,7 @@ void AppController::loop(uint32_t now) {
   // thirty. loop() does not block, so this is sampled far faster than the cap.
   const uint32_t faceKey =
       showingView(GlassView::Face)
-          ? facePoseKey(facePoseAt(now - faceOpenedAt_, faceMood()))
+          ? facePoseKey(facePose(now))
           : 0;
 
   // A slide draws its own frames, and only when the picture has moved; what

@@ -2348,9 +2348,22 @@ constexpr FaceGazePoint faceGazePoint(uint32_t ordinal, FaceMood mood) {
   return {0, 0};
 }
 
-// How shut the eyes are, 0 to 1, from the blink schedule alone. A blink closes
-// over its first third, holds, and opens over its second half; one in five is
-// doubled.
+// One blink of d ms, t ms in: closes over the first third, holds, and opens
+// over the second half. Shared by the schedule and the blink a tap ends on.
+inline float faceBlinkCurve(int32_t t, uint32_t d) {
+  if (t < 0 || t > static_cast<int32_t>(d)) return 0.0f;
+  const float u = static_cast<float>(t) / static_cast<float>(d);
+  if (u < 0.35f) {
+    const float k = 1.0f - u / 0.35f;
+    return 1.0f - k * k * k;
+  }
+  if (u < 0.5f) return 1.0f;
+  const float k = (u - 0.5f) / 0.5f;
+  return (1.0f - k) * (1.0f - k) * (1.0f - k);
+}
+
+// How shut the eyes are, 0 to 1, from the blink schedule alone. One blink in
+// five is doubled.
 inline float faceBlinkAmount(uint32_t since, FaceMood mood) {
   const FaceMotion m = faceMotionFor(mood);
   const uint32_t slotMs = static_cast<uint32_t>(m.blinkFloorMs) + m.blinkJitterMs;
@@ -2358,18 +2371,7 @@ inline float faceBlinkAmount(uint32_t since, FaceMood mood) {
   const uint32_t at = faceHash(slot + 0x51ed2701U) % m.blinkJitterMs;
   const int32_t into = static_cast<int32_t>(since % slotMs) - static_cast<int32_t>(at);
   const bool twice = faceHash(slot + 77U) % 5U == 0U;
-  const auto one = [&](int32_t t) -> float {
-    const float d = m.blinkMs;
-    if (t < 0 || t > static_cast<int32_t>(m.blinkMs)) return 0.0f;
-    const float u = t / d;
-    if (u < 0.35f) {
-      const float k = 1.0f - u / 0.35f;
-      return 1.0f - k * k * k;
-    }
-    if (u < 0.5f) return 1.0f;
-    const float k = (u - 0.5f) / 0.5f;
-    return (1.0f - k) * (1.0f - k) * (1.0f - k);
-  };
+  const auto one = [&](int32_t t) { return faceBlinkCurve(t, m.blinkMs); };
   float a = one(into);
   if (twice) {
     const float b = one(into - static_cast<int32_t>(m.blinkMs) - 90);
@@ -2487,8 +2489,152 @@ constexpr uint32_t facePoseKey(const FacePose& p) {
                             static_cast<uint16_t>(p.eyeH))) ^
                   (static_cast<uint16_t>(p.bob) * 65536U + p.lidPct * 256U +
                    static_cast<uint8_t>(p.lidTilt))) ^
-         (p.smilePct * 65536U + static_cast<uint16_t>(p.mouthSag) * 256U +
-          (p.closed ? 2U : 0U) + (p.blush ? 1U : 0U));
+         faceHash(p.smilePct * 65536U + static_cast<uint16_t>(p.mouthSag) * 256U +
+                  (p.closed ? 2U : 0U) + (p.blush ? 1U : 0U)) ^
+         (static_cast<uint32_t>(static_cast<uint16_t>(p.mouthHalf)) << 20);
+}
+
+// Taps on Pip (PRODUCT_GUIDELINES.md, The Face View). A single tap on the face
+// view is for Pip, never for the timer: Pip looks at the owner, squints
+// happily, blushes and hops. Taps within FACE_TAP_RUN_MS of each other build
+// up - a bigger smile, then a giggle - and more than six inside
+// FACE_TAP_FLOOD_MS earn a mock-cross squint before Pip settles.
+//
+// The record is a handful of times rather than a mood flag, and the reaction
+// is a pure function of the time since the tap that set it, so a slide's
+// frames and Pip's own agree and the host test can replay any moment.
+enum class FaceReaction : uint8_t { None, Noticed, Happier, Giggle, Cross };
+constexpr uint32_t FACE_TAP_RUN_MS = 4000;
+constexpr uint32_t FACE_TAP_FLOOD_MS = 10000;
+constexpr uint8_t FACE_TAP_FLOOD = 7;  // "more than six"
+constexpr uint32_t FACE_REACT_MS = 1300;
+constexpr uint32_t FACE_REACT_GIGGLE_MS = 1500;
+constexpr uint32_t FACE_REACT_CROSS_MS = 1400;
+// The look in and back out, and the blink the reaction ends on.
+constexpr uint32_t FACE_REACT_IN_MS = 120;
+constexpr uint32_t FACE_REACT_OUT_MS = 220;
+constexpr uint32_t FACE_REACT_BLINK_MS = 190;
+// The hop: a 2 px dip for 80 ms, then up and down again over 300.
+constexpr uint32_t FACE_HOP_DIP_MS = 80;
+constexpr uint32_t FACE_HOP_MS = 300;
+constexpr int16_t FACE_HOP_DIP_PX = 2;
+constexpr int16_t FACE_HOP_PX[3] = {4, 5, 5};
+
+struct FaceTaps {
+  uint32_t at[FACE_TAP_FLOOD];  // the most recent first
+  uint8_t count;                // how many of at[] are real
+  uint8_t level;                // 1-3 within a run, 0 before any
+  FaceReaction reaction;
+  uint32_t reactAt;
+};
+
+constexpr uint32_t faceReactionMs(FaceReaction r) {
+  return r == FaceReaction::None    ? 0
+         : r == FaceReaction::Giggle ? FACE_REACT_GIGGLE_MS
+         : r == FaceReaction::Cross  ? FACE_REACT_CROSS_MS
+                                     : FACE_REACT_MS;
+}
+
+// Records a tap at now and answers the reaction it earns. Rollover-safe: every
+// comparison is a difference of two millis() values.
+inline FaceReaction faceNoteTap(FaceTaps& t, uint32_t now) {
+  const bool inRun = t.count > 0 && now - t.at[0] < FACE_TAP_RUN_MS;
+  for (uint8_t i = FACE_TAP_FLOOD - 1; i > 0; --i) t.at[i] = t.at[i - 1];
+  t.at[0] = now;
+  if (t.count < FACE_TAP_FLOOD) ++t.count;
+  t.level = inRun ? static_cast<uint8_t>(t.level < 3 ? t.level + 1 : 3) : 1;
+  if (t.count == FACE_TAP_FLOOD &&
+      now - t.at[FACE_TAP_FLOOD - 1] < FACE_TAP_FLOOD_MS) {
+    // Enough. The record starts again, so the next tap is a fresh hello
+    // rather than a second telling-off.
+    t.count = 0;
+    t.level = 0;
+    t.reaction = FaceReaction::Cross;
+  } else {
+    t.reaction = t.level == 1   ? FaceReaction::Noticed
+                 : t.level == 2 ? FaceReaction::Happier
+                                : FaceReaction::Giggle;
+  }
+  t.reactAt = now;
+  return t.reaction;
+}
+
+// The reaction laid over a pose, sinceTap ms after the tap that set it. Every
+// shape is blended in and back out by one weight, so the reaction starts and
+// ends on whatever Pip was doing; motion stays geometry and spends no colour.
+inline FacePose faceReact(FacePose p, FaceReaction r, uint32_t sinceTap) {
+  const uint32_t len = faceReactionMs(r);
+  if (r == FaceReaction::None || sinceTap >= len) return p;
+  const uint32_t t = sinceTap;
+  float w = 1.0f;
+  if (t < FACE_REACT_IN_MS) {
+    const float k = 1.0f - static_cast<float>(t) / FACE_REACT_IN_MS;
+    w = 1.0f - k * k * k;
+  } else if (t > len - FACE_REACT_OUT_MS) {
+    const float k = static_cast<float>(len - t) / FACE_REACT_OUT_MS;
+    w = k * k * (3.0f - 2.0f * k);
+  }
+  const auto mix = [w](int16_t from, int16_t to) {
+    return static_cast<int16_t>(lroundf(from + (to - from) * w));
+  };
+  // Looking at the owner: the pupils and the eyes come to the middle.
+  p.pupilDx = mix(p.pupilDx, 0);
+  p.pupilDy = mix(p.pupilDy, 0);
+  p.eyeDx = mix(p.eyeDx, 0);
+  p.eyeDy = mix(p.eyeDy, 0);
+  uint8_t lidTo = 0;
+  if (r == FaceReaction::Cross) {
+    // Mock-cross: lids down and tilted in, the smile gone, the mouth a little
+    // turned down, and a short shake of the head.
+    lidTo = 30;
+    p.lidTilt = static_cast<int8_t>(mix(p.lidTilt, 5));
+    p.smilePct = static_cast<uint8_t>(mix(p.smilePct, 0));
+    p.mouthHalf = mix(p.mouthHalf, 10);
+    p.mouthSag = mix(p.mouthSag, -2);
+    if (w > 0.5f) p.blush = false;
+    if (t < 360) {
+      p.eyeDx = static_cast<int16_t>(
+          p.eyeDx + lroundf(2.0f * sinf(6.2831853f * t / 120.0f)));
+    }
+  } else {
+    const uint8_t level = r == FaceReaction::Noticed ? 0 : r == FaceReaction::Happier ? 1 : 2;
+    const uint8_t smile[3] = {34, 46, 52};
+    const int16_t half[3] = {13, 15, 16};
+    const int16_t sag[3] = {7, 8, 9};
+    p.lidTilt = static_cast<int8_t>(mix(p.lidTilt, 0));
+    if (smile[level] > p.smilePct) p.smilePct = static_cast<uint8_t>(mix(p.smilePct, smile[level]));
+    p.mouthHalf = mix(p.mouthHalf, half[level]);
+    p.mouthSag = mix(p.mouthSag, sag[level]);
+    if (w > 0.5f) p.blush = true;
+    // The hop, with its anticipation.
+    float hop = 0.0f;
+    if (t < FACE_HOP_DIP_MS) {
+      hop = FACE_HOP_DIP_PX * static_cast<float>(t) / FACE_HOP_DIP_MS;
+    } else if (t < FACE_HOP_DIP_MS + FACE_HOP_MS) {
+      const float u = static_cast<float>(t - FACE_HOP_DIP_MS) / FACE_HOP_MS;
+      hop = FACE_HOP_DIP_PX * (1.0f - u) - FACE_HOP_PX[level] * sinf(3.14159265f * u);
+    }
+    p.bob = static_cast<int16_t>(p.bob + lroundf(hop));
+    if (r == FaceReaction::Giggle && t >= FACE_HOP_DIP_MS + FACE_HOP_MS) {
+      // A small sideways wiggle that dies away.
+      const uint32_t g = t - FACE_HOP_DIP_MS - FACE_HOP_MS;
+      if (g < 640) {
+        const float decay = 1.0f - g / 640.0f;
+        p.eyeDx = static_cast<int16_t>(
+            p.eyeDx + lroundf(3.0f * decay * sinf(6.2831853f * g / 130.0f)));
+      }
+    }
+  }
+  // The lids follow the weight, the scheduled blink included: a reaction holds
+  // its look, and ends on a blink of its own, as people do in conversation.
+  float lid = p.lidPct + (static_cast<float>(lidTo) - p.lidPct) * w;
+  const float shut = faceBlinkCurve(
+      static_cast<int32_t>(t) - static_cast<int32_t>(len - FACE_REACT_BLINK_MS - 10),
+      FACE_REACT_BLINK_MS);
+  lid = lid + (100.0f - lid) * shut;
+  p.lidPct = static_cast<uint8_t>(lroundf(lid));
+  p.closed = p.lidPct >= 97;
+  return p;
 }
 
 // The furthest any lit pixel of a pose sits from the centre of the glass, glow

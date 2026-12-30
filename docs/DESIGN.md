@@ -1814,10 +1814,10 @@ self-contained file and the figures are inline rather than files of their own.
 
 > **Status: partly in firmware.** Pip's drawing, finish, moods (working,
 > resting, standby), gaze, blinks, breath and frame pacing are in the firmware
-> (milestone 2 of the buddy plan): `facePoseAt()` and the `FACE_*` geometry in
-> `CoreLogic.h`, drawn by `AppController::drawPip()`. Tap to react, the
-> remembered view, cameos, the further moods and the external-power boosts are
-> still the target (milestones 3-7). Where a number here and the firmware
+> (milestone 2 of the buddy plan), and so are the tap reactions (milestone 3):
+> `facePoseAt()`, `faceReact()` and the `FACE_*` geometry in `CoreLogic.h`,
+> drawn by `AppController::drawPip()`. The remembered view, cameos, the further
+> moods and the external-power boosts are still the target (milestones 4-7). Where a number here and the firmware
 > disagree, the firmware is what owners have and this is what it is moving to.
 
 The running timer's second view, and standby's, is a buddy: a small character
@@ -1943,6 +1943,16 @@ Pip's own frames always agree, and a host test can replay any moment.
   doubled. A view opens on its eyes opening, not on a fixed stare.
 - **Anticipation before a big move.** A hop dips 2 px for 80 ms first; a
   celebration bounces; a giggle is a small sideways wiggle that dies away.
+- **A tap is answered.** `faceReact()` lays a reaction over whatever Pip was
+  doing, blended in over 120 ms and out over 220: the pupils and eyes come to
+  the middle to look at the owner, the lids lift, the mouth widens into a
+  smile, the blush comes up and Pip hops - 2 px down, then 4-5 up over 300 ms.
+  A second tap within 4 s smiles wider and a third giggles (1.3 s, the giggle
+  1.5 s). More than six taps in 10 s earn the mock-cross squint instead: lids
+  down 30 % and tilted in, the smile gone, the mouth turned down, a short shake
+  of the head, 1.4 s. Each ends on a blink. The top of the hop is the highest
+  Pip ever reaches, three rows above a resting Pip and well clear of the name,
+  and the host test holds every reaction inside the safe circle.
 - **Moods blend.** A change of mood interpolates every shape over 300 ms. A
   change of colour does not interpolate - it switches at the halfway point - so
   the blend spends no palette slots.

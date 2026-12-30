@@ -300,6 +300,9 @@ class AppController {
   // at you instead of a third of the way through someone else's schedule - and
   // an unsigned difference cannot be caught out by the rollover.
   uint32_t faceOpenedAt_ = 0;
+  // The taps on Pip and the reaction the last one earned (faceNoteTap()).
+  // Cleared whenever the face opens, so a reaction never carries across views.
+  FaceTaps faceTaps_{};
 
   // The slide (CoreLogic.h): a swipe that follows the finger and settles. A
   // presentation of the three swipes rather than a state of the device - the
@@ -928,6 +931,8 @@ class AppController {
   // Pip (DESIGN.md, "The buddy"). The mood comes from the screen; the pose
   // from facePoseAt(); these draw it in the finish, layer by layer.
   FaceMood faceMood() const;
+  // Pip as it stands at now: the mood's pose with any tap reaction over it.
+  FacePose facePose(uint32_t now) const;
   void drawPip(const FacePose& pose, uint16_t fill, bool onInk);
   void drawPipLit(const FacePose& pose, uint16_t fill, bool onInk, bool eyes);
   void drawPipShapes(const FacePose& pose, int16_t grow, int16_t insetW,

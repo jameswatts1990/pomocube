@@ -2174,11 +2174,12 @@ there at 20%, or while charging. At the cut-off, the note turns red and the
 chip reads *closing soon*. Once the cube has closed the session, the red note
 says when and links to History; it clears on charge.
 
-### 5.15 The buddy and external power (not yet in firmware)
+### 5.15 The buddy and external power (partly in firmware)
 
 For the buddy work (`DESIGN.md`, *The buddy*; `PRODUCT_GUIDELINES.md`, *On
-external power*). Nothing here can be run until that firmware exists; it is
-listed now so the numbers the design rests on are measured before it ships.
+external power*). Pip's drawing, motion and tap reactions are in the firmware
+and can be checked now; the external-power items wait for that firmware, and
+are listed so the numbers the design rests on are measured before it ships.
 
 *Do and record.*
 
@@ -2198,6 +2199,12 @@ listed now so the numbers the design rests on are measured before it ships.
   drowsy and asleep, against the old face (M13).
 - **Readability.** From your seat, can you tell where Pip is looking at each of
   the pupils' extremes, and see a breath?
+- **Taps.** On the face view of each running timer and on standby: one tap
+  makes Pip look, smile and hop, and never pauses the timer or leaves the view;
+  three taps a second or so apart giggle; seven inside ten seconds give the
+  cross face, and the next tap is a plain hello again. A double tap still goes
+  home, and a single tap still arrives about a quarter of a second after the
+  lift. Record any tap that was missed or read as a double.
 
 ### 5.9 Contributing a power measurement (A60)
 
