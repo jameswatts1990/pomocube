@@ -235,6 +235,9 @@ Implement explicit states rather than scattered Boolean flags:
   pause instead. Picking the cube up again before the count ends cancels it, which
   is what protects a cube moved out of the way. The switch closes the previous
   timer as switched, so its work is written to history either way.
+- A timer paused by a tap is resumed only by its **Resume** button. A tap on
+  empty space used to resume it too, and a knock on the desk is enough for the
+  touch controller to report one, so a deliberate pause ended by itself.
 - A timer paused by a tap is never switched by itself: the owner stopped it on
   purpose. Turned to another side, its screen asks — "Start *name*?" — with
   **Start** and **End**, and only a press answers it.
@@ -636,8 +639,10 @@ held at rest.
 - The timer keeps running and keeps accruing tracked time throughout. Reaching
   the glance and leaving it are changes of face, not of the count, and neither
   pauses, ends, nor re-times anything.
-- A tap anywhere returns to the timer. A tap here never starts a session, because
-  one is already running, and the face does not offer to start one.
+- A tap anywhere returns to the timer, and so does an upward swipe from the
+  bottom band - the pull that brought the clock down, undone - which a grabber
+  at the foot of the face marks. A tap here never starts a session, because one
+  is already running, and the face does not offer to start one.
 - The day's two figures are gathered on the way in, as they are for standby, so
   the glance reports the work already recorded today rather than the reading the
   cube last took before the session began.
@@ -860,8 +865,8 @@ An upward swipe that begins near the bottom of the glass raises the end-session
 question. It is offered from exactly the screens the glance is offered from — a
 running work timer, a running open-ended timer, a running break and a
 tap-paused timer — and from nowhere else. On the paused face it used to fall
-through to a tap, and a tap on empty space there means resume: the gesture that
-asks to end the session resumed the timer instead.
+through to a tap, and a tap on empty space there meant resume: the gesture that
+asked to end the session resumed the timer instead.
 
 - The two bands are mirror images, each a quarter of the picture deep, and both
   gestures share one set of thresholds: the travel, the sideways drift, and the
@@ -886,7 +891,10 @@ asks to end the session resumed the timer instead.
   seconds spent deciding are worked seconds like any others.
 - Only the two pills answer it. A press on empty space does nothing, where a
   press anywhere on the clock glance hands the glass back: the glance has one
-  possible outcome and this face has two, one of which writes history.
+  possible outcome and this face has two, one of which writes history. A
+  downward swipe from the top band is the one other way back - the pull up,
+  undone - and does exactly what **Cancel** does; a grabber at the top of the
+  face marks it.
 - The question stands until it is answered, like every other prompt on the
   device. A completed Pomodoro, a completed break, a hand-over prompt, or picking
   the cube up takes the glass from it exactly as it would from the timer, and a

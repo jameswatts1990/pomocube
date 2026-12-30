@@ -8162,24 +8162,28 @@ String sRing(float progress, const String& accent, const String& track) {
   return out;
 }
 
-// drawGrabbers(): a bar in each rim band, from Theme.h's rows.
+// drawGrabber(): one bar, at a row from Theme.h.
+String sGrabber(int16_t row, const String& fill) {
+  String out = "<rect x='";
+  out += String(T_CENTRE - T_GRABBER_W / 2);
+  out += "' y='";
+  out += String(row);
+  out += "' width='";
+  out += String(T_GRABBER_W);
+  out += "' height='";
+  out += String(T_GRABBER_H);
+  out += "' rx='";
+  out += String(T_GRABBER_H / 2);
+  out += "' fill='";
+  out += fill;
+  out += "'/>";
+  return out;
+}
+
+// drawGrabbers(): a bar in each rim band.
 String sGrabbers(const String& fill) {
-  String out;
-  for (const int16_t row : {T_GRABBER_TOP_Y, T_GRABBER_BOTTOM_Y}) {
-    out += "<rect x='";
-    out += String(T_CENTRE - T_GRABBER_W / 2);
-    out += "' y='";
-    out += String(row);
-    out += "' width='";
-    out += String(T_GRABBER_W);
-    out += "' height='";
-    out += String(T_GRABBER_H);
-    out += "' rx='";
-    out += String(T_GRABBER_H / 2);
-    out += "' fill='";
-    out += fill;
-    out += "'/>";
-  }
+  String out = sGrabber(T_GRABBER_TOP_Y, fill);
+  out += sGrabber(T_GRABBER_BOTTOM_Y, fill);
   return out;
 }
 
@@ -9604,10 +9608,10 @@ String Connectivity::sessionStrip(int8_t current) const {
 
   // 7. renderEndConfirmation().
   frames[7].art = calmDisc;
-  frames[7].art += sEyebrow("Focus session", 52, calmMuted);
-  frames[7].art += sText("End this", 76, S_TITLE, 25, calmText, "800", "-1");
-  frames[7].art += sText("session?", 108, S_TITLE, 25, calmText, "800", "-1");
-  frames[7].art += sMeta("1:12:40 will be saved", 132, calmMuted);
+  frames[7].art += sGrabber(T_GRABBER_TOP_Y, calmMuted);
+  frames[7].art += sText("End this", 56, S_TITLE, 25, calmText, "800", "-1");
+  frames[7].art += sText("session?", 88, S_TITLE, 25, calmText, "800", "-1");
+  frames[7].art += sMeta("1:12:40 will be saved", 134, calmMuted);
   frames[7].art += sPill(36, 152, 80, 36, "Cancel", hairFill, hairInk, hairLine);
   frames[7].art += sPill(124, 152, 80, 36, "End", colourHex(T_DANGER_FILL),
                          colourHex(T_DANGER_INK), "");
@@ -9981,9 +9985,10 @@ void Connectivity::handleHelp() {
 
   body += helpGesture(
       "Tap", "Pause the timer",
-      "The figure and ring freeze where they stopped. Tap anywhere off the "
-      "buttons to resume. Once the timer has dimmed, the first tap only "
-      "brings the full face back.",
+      "The figure and ring freeze where they stopped, and only <b>Resume</b> "
+      "starts them again - a knock on the desk will not. Turn the cube to "
+      "another side and it asks before starting that one. Once the timer has "
+      "dimmed, the first tap only brings the full face back.",
       "Any running timer",
       gGlass() + gRing(accent) + gRipple() + gHand(G_CX, G_CY));
   // The dim face's wake (DESIGN.md 10a) is said here rather than given a card:
@@ -10021,7 +10026,8 @@ void Connectivity::handleHelp() {
       "From the top quarter, where the short bar is. The clock slides down "
       "with your finger; let go before it is halfway and it slides back up, "
       "so a slow pull is a peek. Past halfway it stays, with the timer's "
-      "digits in a chip; nothing stops. Tap to go back. Until you have used "
+      "digits in a chip; nothing stops. Tap, or push up from the bar at the "
+      "bottom, to go back. Until you have used "
       "both pulls, a new timer bounces once each way to show you.",
       "Running and paused timers",
       gGlass() + gRing(accent) + gGrabbers() +
@@ -10033,7 +10039,8 @@ void Connectivity::handleHelp() {
       "From the bottom quarter, where the other bar is. The question rises "
       "with your finger and falls back if you let go before halfway. Past "
       "that it asks first and says what would be saved; the timer runs on "
-      "behind the question.",
+      "behind the question. Cancel, or pull down from the bar at the top, "
+      "to go back.",
       "Running and paused timers",
       gGlass() + gRing(accent) + gGrabbers() +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
