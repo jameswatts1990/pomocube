@@ -639,9 +639,17 @@ held at rest.
 
 ## The Face View
 
+> **Status: agreed, not yet in firmware.** The buddy, its blink rates, tap to
+> react, the remembered view and cameos below are the agreed behaviour the buddy
+> work builds towards (`docs/DESIGN.md`, *The buddy*). Until it lands, the cube
+> behaves as the git history of this section describes: a single tap on the face
+> view of a timer pauses it, a tap on the standby face returns to the clock,
+> blinks are at least 25 s apart, and the choice of view is not remembered.
+
 A running timer has four views, and so does clock standby: the timer or the
 clock, the face, the hour marks and the Pomodoro marks (see Marks). A sideways
-drag anywhere across the middle of the glass steps between them.
+drag anywhere across the middle of the glass steps between them. The face view
+is where the buddy, **Pip**, lives: a character, not a machine showing a face.
 
 They are offered from four screens: the three running timers, and standby. The
 two rim gestures stay on the timers alone — standby has no session to end, and
@@ -663,6 +671,19 @@ armed separately, and why `setSwipeArmed()` takes them as separate arguments.
   steps. It is the more dependable gesture: a drag across a 32 mm glass has
   little room to be recognised in. On these four screens a single tap therefore
   waits 260 ms after the lift in case a second follows.
+- **A single tap on the face view is for Pip.** Pip looks at the owner, squints
+  happily, blushes and gives a small hop. Taps within four seconds of each other
+  build up — a bigger smile, then a giggle on the third — and more than six in
+  ten seconds earn a mock-cross squint for a second before Pip settles. A tap
+  never pauses a timer from this view and never leaves it: pause is on the timer
+  view, the menu, and the lift; home is the double tap. A tap on a sleeping Pip
+  wakes it.
+- **The view is remembered.** The view the owner leaves a screen on is the one
+  it opens on next time — kept separately for the running timers and for
+  standby, and stored with the settings (`ConfigStore`, with a schema version and
+  migration) so a restart keeps it. A new cube opens standby on Pip and timers on
+  the digits. Only the timer or clock and Pip are remembered: the Marks views are
+  for browsing, and leaving one remembers the view before it.
 - The face view keeps what the timer view keeps and in the same places: the ring
   around the edge, still filling, and the activity name on the row the timer
   view already puts it on — so the drag holds the name still and changes only
@@ -671,13 +692,9 @@ armed separately, and why `setSwipeArmed()` takes them as separate arguments.
   is the trade the view makes, and it is the one case where an open-ended timer
   is better served here: it has no target to count down to, so elapsed is the
   only figure it has.
-- Between the two it draws two eyes and a mouth. **It follows the appearance.**
-  In dark they are lit segments on the ink ground in the activity's own colour.
-  In light the face is on paper, and is drawn in ink with the activity's colour
-  as a rim round each shape: the accents sit within a few percent of the paper
-  ground's luminance, so a glow there would be a smudge, but a rim is a fill,
-  which is what an accent may be on paper. Work is narrowed and level; a break
-  lowers the lids and opens the mouth into a curve.
+- Between the two sits Pip. **It follows the appearance**: lit in the
+  activity's colour on ink in dark; in light, ink on paper with the activity's
+  colour as a rim, because an accent may be a fill on paper but never a glow.
 - **Every step slides with the finger**, as every swipe does: the view leaving
   and the view arriving drawn side by side at the finger's offset, settling on
   whichever side of halfway it is let go. Which view arrives is chosen by the
@@ -691,25 +708,79 @@ armed separately, and why `setSwipeArmed()` takes them as separate arguments.
 - **An upright drag on a Marks view does not slide.** It browses the ladder in
   place (see Marks), so the picture follows only a drag whose larger travel is
   sideways (`swipeFollowed()`).
-- **It blinks rarely and it is never on a beat.** No two blinks fall closer than
-  25 seconds, and the gap above that floor varies — roughly 28 to 42 seconds in
-  practice. A face on a desk that blinks every few seconds reads as agitated,
-  and one that blinks on a fixed rhythm reads as a machine pretending.
-- **The eyes move.** The pair holds a position for a couple of seconds and then
-  jumps together, by at most four pixels sideways and two up or down, returning
-  to centre about a third of the time. Small enough that the mouth need not
-  move with them, so the movement stays about the eyes rather than the head.
-- **The view belongs to the screen, not to the cube.** Any departure at all — a
-  pause, a completion, the menu, the end of the session, standby dimming — hands
-  the glass back to the digits. A completed Pomodoro draws pills, and a face or
-  a mark must never be left standing over them.
-- The choice is not remembered across timers. Whether it should be, and whether
-  per activity, is open.
+
+### Pip's life
+
+- **Pip is never still for long.** While a timer runs, Pip is never visibly
+  still for more than 4 seconds; on standby, 6. Something always moves — the
+  pupils, a breath, a blink — and a move that is too small to see from across a
+  desk does not count towards that.
+- **Pip blinks as a person does, and never on a beat.** People blink about
+  seventeen times a minute at rest, more in conversation and four or five times
+  a minute while reading. So while a timer runs Pip blinks like someone
+  reading, about every 6 to 14 seconds; on a break, on standby and while waiting
+  on a paused timer, like someone at rest, about every 3 to 8 seconds; and it
+  blinks as a tap reaction ends, as people do in conversation. Drowsy blinks
+  are long and slow; asleep, none. No two blinks fall closer than 2.5 seconds,
+  each falls at a hashed point within its interval so there is no rhythm to
+  catch, and one in five is a double blink. The old rule — no closer than 25
+  seconds — was written to stop a machine looking agitated; Pip is not a
+  machine, and a character that blinks twice a minute looks like it is staring.
+- **Pip looks around.** The pupils do the looking, inside eyes that move only a
+  little, and Pip keeps coming back to looking at the owner. On standby nothing
+  is being timed, so Pip looks further and comes back less often.
+- **Pip has moods**, chosen from what the cube already knows rather than from
+  new flags: working, deep focus after twenty minutes unbroken on one side, the
+  final minute of a Pomodoro, a break, waiting on a paused timer (glancing round
+  after two minutes, a hint to come back), standby, drowsy after ten minutes
+  untouched on standby, asleep after twenty or at night, low battery, and the
+  reactions — noticed you, celebrating, surprised, plugged in. The mood is a pure
+  function of the state, the time on this side, the time since the last touch,
+  the battery, external power and the hour, under host test.
+- **Pip notices the cube being tilted.** The pupils lean towards the low side,
+  smoothed, from the IMU's gravity vector — mapped and tested on all four sides,
+  as every rotation is.
+- **The view belongs to the screen; Pip does not.** Any departure — a pause, a
+  completion, the menu, the end of the session, standby dimming — still hands
+  the glass back to the screen owed it, and a face or a mark must never be left
+  standing over a completed Pomodoro's pills. Pip may step in front of those
+  screens for a moment, under the rules of *Cameos*.
+
+### Cameos
+
+Pip appears outside its own view for a moment when something happens to the
+cube, then hands the glass to the screen that was owed it.
+
+| Moment | Pip | At most |
+| --- | --- | --- |
+| Pomodoro complete | Celebrating, then the pills | 1.5 s |
+| Picked up | Surprised, then the paused screen | 0.6 s |
+| Turned to another side | Surprised, then that side's timer | 0.5 s |
+| Session started | A nod; the timer is already running | 0.7 s |
+| Break complete | A stretch and a yawn | 1.2 s |
+| Reminder due | A glance at the card as it arrives | 0.9 s |
+| External power arrives | A contented squint | 1.2 s |
+| Battery falls under 15% | Tired, beside the warning | 1.5 s |
+| Session summary | Proud | 1.5 s |
+| New mark earned | Celebrating | 1.5 s |
+
+- **No cameo lasts longer than 1.5 seconds**, and the screen behind it is
+  already live: a timer keeps running, a completion's delays are measured from
+  the moment the completion appeared, not from the end of the cameo.
+- **A tap during a cameo only skips it.** It is spent on the skip and never
+  pauses a timer, answers a pill or starts anything. The first-250 ms rule
+  applies to the screen behind from the moment the cameo ends.
+- **A cameo plays only on a lit glass.** It never wakes a dim or dark one, never
+  raises the brightness by itself, and is skipped while the cube is travelling.
+- A cameo is a timed phase drawn in front of the screen, as the dim face is, not
+  a state: it changes nothing underneath.
+- **Buddy cameos** in Settings turns them off. It is on by default.
 
 ### On standby
 
 Standby is the emptiest screen the cube draws and the one that spends the
-longest in front of the owner, so it is the screen the face is most for.
+longest in front of the owner, so it is the screen Pip is most for — and the one
+a new cube opens on.
 
 - It keeps **the date** on the row standby already puts it on, and **the Wi-Fi
   dot** where standby already puts it — a status the calm face owes, and four
@@ -718,22 +789,19 @@ longest in front of the owner, so it is the screen the face is most for.
   are a swipe back.
 - **It is on the standby ground**: paper in light, ink in dark, as the timer's
   face is.
-- **The face is uncoloured here** — the ground's own text value, not an
-  accent: paper on ink, and ink with a grey rim on paper. The cube wears an
-  activity's colour only while it is keeping that activity's time.
-- **It looks around more.** Nothing is being timed, so the gaze travels twice as
-  far and returns to centre less often than a timing face does. The eyes are
-  round rather than capsules. It is one character in three postures, not three
-  characters.
-- **A tap anywhere hands the clock back**, on the face and on both Marks views,
-  because they draw no control: the Start Session button is on the clock face
-  and there is nothing here to press or to miss. That is also what keeps the button one
-  tap from wherever standby has been left, rather than behind a drag the owner
-  has to remember the direction of.
+- **Pip is uncoloured here** — the ground's own text value, not an accent:
+  paper on ink, and ink with a grey rim on paper. The cube wears an activity's
+  colour only while it is keeping that activity's time.
+- **Pip looks around more**, and over a long idle grows drowsy and falls asleep,
+  which also lets the glass draw fewer frames. A tap, a turn or a pick-up wakes
+  it.
+- **A single tap is for Pip and a double tap hands the clock back**, as on the
+  timers. The Start Session button is on the clock view, one double tap away.
+  The Marks views keep a single tap as the way home, because they have nothing
+  of their own for a tap to do.
 
 Taps fire on the lift everywhere (see Touch), so a drag that begins on the Start
-Session button presses nothing, and tap-to-pause behaves on these screens as a
-tap does on every other.
+Session button presses nothing.
 
 ## End-Session Swipe
 
@@ -1154,7 +1222,8 @@ in `CoreLogic.h`, under host test:
   session first (see *Hold to sleep*); the cube never sleeps with a timer still
   open. Laying the cube on its glass with a session open darkens the glass and
   no more (see *Glass down to sleep*).
-- **Dim** while a timer is active, though. After 60 seconds untouched, fall to
+- **Dim** while a timer is active, though (on battery; on external power a
+  running timer stays bright, see *On external power*). After 60 seconds untouched, fall to
   the timer level: 30/255 on Balanced, about 12%, which the owner's bench read
   at a glance across a desk (`HARDWARE_TEST_PLAN.md` 5.8). It is set by
   legibility, not by what draws least. A 25-minute Pomodoro is 24 minutes of a
@@ -1271,6 +1340,7 @@ in `CoreLogic.h`, under host test:
   (`HARDWARE_TEST_PLAN.md` 5.7, owner-reported, 28 December 2026). Only the
   first-boot default changed: an upgrading cube keeps its stored setting.
 - Allow automatic deep sleep to be disabled.
+- Never deep sleep on external power (see *On external power*).
 - Wake from deep sleep only through a touchscreen event.
 - Keep the fallback documented. If INT is already low or the wake source is
   refused, stay at screen off rather than sleep; and the owner guide names
@@ -1279,7 +1349,53 @@ in `CoreLogic.h`, under host test:
 - Never measure a discharge slope on the displayed whole percentage: it cannot see a drain slower than its own step. Learned battery state is kept apart from the settings, under its own version, and validated on load.
 - Report charging only while the cell is actually being charged: detect both the start of a charge and its end, so unplugging is noticed within a minute or two and the low-battery warning and automatic close are never held off by a charge that has finished.
 - Never let the displayed percentage rise while discharging, except while the gauge is still settling after boot, so a first reading taken under load is not defended.
-- Run the CPU at its lower clock whenever nobody is touching the cube or using the web app, and at its full clock while they are.
+- Run the CPU at its lower clock whenever nobody is touching the cube or using the web app, and at its full clock while they are — on battery. On external power see below.
+
+### On external power
+
+> **Status: agreed, not yet in firmware.** Until it lands the cube behaves the
+> same on USB as on battery.
+
+While the cube runs from USB the battery is not paying for anything, so the
+cube spends more: Pip moves more smoothly and the whole cube answers faster.
+
+- **What counts as external power.** The board has no charge-status line and
+  no VBUS sense, and its native USB pins are not wired (`docs/HARDWARE_NOTES.md`),
+  so external power is inferred, as charging already is: the cube is on external
+  power while it is charging, or while a finished charge is held at 4.1 V or
+  above on the cable. A step rise of 40 mV or more held for 10 seconds also
+  counts as power arriving, once the bench has confirmed that a charger puts
+  such a step in the reading (`HARDWARE_TEST_PLAN.md`); until then the existing
+  three-minute rise is the only start edge.
+- **Every boost ends the moment external power ends.** The unplug edge is the
+  existing 30 mV fall, so a wrong inference costs at most the minutes before
+  that edge, never a day. The decision is one pure function
+  (`powerProfileFor()` in `CoreLogic.h`), under host test, so that no path can
+  keep a boost on battery.
+- **What changes**, with **When plugged in** set to **Livelier**, the default:
+
+  | | On battery | On external power |
+  | --- | --- | --- |
+  | Pip's frames while moving | at most one every 33 ms | at most one every 20 ms |
+  | Pip at rest | breath, blinks and gaze steps | the same, plus tiny resting eye movements |
+  | CPU | 80 MHz idle, 160 MHz when touched or serving | 160 MHz held; 240 MHz once a charge has finished, only after the bench's temperature check |
+  | Main loop pause | 10 ms | 2 ms |
+  | Wi-Fi | dozes between beacons | listens continuously |
+  | Dashboard live poll | every 5 s | every 2 s |
+  | Running timer | dims to the timer level after 60 s | stays at its active brightness |
+  | Deep sleep | after the idle hour, if on | never: the cube stays on the network |
+  | Screen off | after the screen's delay | unchanged, so a dark room stays dark; Pip sleeps behind it |
+  | Housekeeping | waits | history tidy, time resync and log flush run now |
+
+- **Heat is the limit, not current.** The cube is a closed box and the charger
+  delivers up to 1 A into the cell while charging. The CPU stays at 160 MHz
+  while a charge is in progress, and 240 MHz is allowed only once the charge has
+  finished and a bench measurement has shown the case stays comfortable.
+- **Same as on battery** turns every row above off.
+- The Device page says *On USB power* while external power is inferred, and the
+  inference's limits are stated beside it, as the charging card already does.
+- Pip plays the *Plugged in* cameo when external power arrives, if the glass is
+  lit.
 
 ## Timekeeping
 

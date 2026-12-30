@@ -2174,6 +2174,31 @@ there at 20%, or while charging. At the cut-off, the note turns red and the
 chip reads *closing soon*. Once the cube has closed the session, the red note
 says when and links to History; it clears on charge.
 
+### 5.15 The buddy and external power (not yet in firmware)
+
+For the buddy work (`DESIGN.md`, *The buddy*; `PRODUCT_GUIDELINES.md`, *On
+external power*). Nothing here can be run until that firmware exists; it is
+listed now so the numbers the design rests on are measured before it ships.
+
+*Do and record.*
+
+- **Plug-in step.** On battery at 40-90%, log the battery voltage once a second
+  for a minute before and after plugging USB in, three times at different
+  charge levels. Record the size of the step and how long it takes. The 40 mV,
+  10-second plug-in edge is adopted only if every step clears it with room.
+- **Unplug edge.** Unplug a cube sitting full on its cable and record how long
+  until it stops reporting external power.
+- **Heat.** Charging from 20% with the CPU at 160 MHz and Pip on screen, record
+  the case temperature over the hottest side every five minutes until full;
+  repeat with 240 MHz after the charge has finished. 240 MHz is allowed only if
+  the case stays comfortable to hold.
+- **Frame pacing.** Microseconds per Pip frame at 80, 160 and 240 MHz, from the
+  serial log, and whether a 20 ms cap is reachable.
+- **Standby cost.** Average current over an hour on standby with Pip awake,
+  drowsy and asleep, against the old face (M13).
+- **Readability.** From your seat, can you tell where Pip is looking at each of
+  the pupils' extremes, and see a breath?
+
 ### 5.9 Contributing a power measurement (A60)
 
 Every figure from one cell on one board is a sample of one. Anyone who has
@@ -2248,6 +2273,7 @@ from, and the README's battery hours follow from 5.1 and 5.3.
 | M10 | The lowest timer level read at a glance from your seat, per preset | The grid in 5.8 | How Settings describes each level (A53) |
 | M11 | Average current with no tab, a hidden dashboard tab and a visible one | Multimeter or USB power meter and the `[power]` line (3.10a) | A02, and H1's runtime figures |
 | M12 | Microseconds per slide frame, for the middle, top and bottom slides and the standby face | `[slide] N frames, U us each` (4.5d) | Whether the slide's gain and settle time suit the board's frame rate |
+| M13 | Standby current with Pip awake, drowsy and asleep; the plug-in voltage step; case temperature while charging at 160 and 240 MHz | A meter, the serial log and a thermometer (5.15) | Pip's frame budget, the plug-in edge, and whether 240 MHz is allowed on power |
 
 ---
 
