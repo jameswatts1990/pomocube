@@ -2,11 +2,27 @@
 
 ## Unreleased
 
-- **The menu nudge is gone.** Turning the cube on the desk no longer steps the
-  menu: it was not reliable on the board and confused people reaching for the
-  ring. Tap the rim to choose an entry, as before. With it goes the exemption
-  that let a turn on the desk pass as stillness, so any movement with the menu
-  open pauses the timer behind it, as it did before 1.3.0.
+- **The menu nudge is gone** (pull request #57). Turning the cube on the
+  desk no longer steps the menu: it was not reliable on the board and
+  confused people reaching for the ring. Tap the rim to choose an entry, as
+  before. With it goes the exemption that let a turn on the desk pass as
+  stillness, so any movement with the menu open pauses the timer behind it,
+  as it did before 1.3.0.
+- **Battery time left that settles** (pull request #56). The estimate is now
+  measured on the fractional charge, a minute at a time, comparing only
+  readings taken under the same backlight load, so a slow drain such as
+  Longest battery gets a figure instead of *Estimating*. A first measured
+  figure comes about ten minutes after a restart, wake or unplugging. Until
+  then the cube uses the drain it has learned for the screen setting in use,
+  kept through restarts and sleep.
+- **The battery card on Device** says whether it is quoting a measured or a
+  learned figure, gives the drain rate and the voltage, and how long the last
+  charge lasted from 90% or more.
+- **The browser warns when the battery is low**, at the same points as the
+  glass: below 20%, a coral chip under the live timer and a note at the top of
+  **Today**; at the cut-off, the note turns red; after the battery has closed
+  a session, a red note says when and that it was saved. `/live` carries the
+  same level for scripts.
 
 ## 1.3.0
 
