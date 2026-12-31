@@ -740,7 +740,7 @@ uint8_t AppController::startOfferSide() const {
   // pill drawn on a weaker test than its handler applies is painted and inert.
   // The rule itself is offersSideStart() in CoreLogic.h, under host test.
   const ActivityConfig* activity = activityForSide(orientation_.side);
-  return offersSideStart(holdingTimer(), orientation_.stable, orientation_.side,
+  return offersSideStart(holdingTimer(), setDownOnSide(), orientation_.side,
                          session_.side, activity && activity->enabled)
              ? orientation_.side
              : 0;
@@ -2050,19 +2050,21 @@ void AppController::updateOrientation(uint32_t now) {
       // it was evaluated first it also fired on a face the cube had been sitting
       // on all along, silently rewriting a standing "Start Writing?" into
       // "Close and start" five minutes after the cube was set down and left.
-      if (orientation_.side != session_.side) {
+      // Every arm needs the cube set down (liftedRest()): held still in the
+      // hand to be read, it stays paused, on whichever face points down.
+      const LiftedRest rest = liftedRest(
+          setDownOnSide(), orientation_.side, session_.side,
+          elapsedMs(now, movementStartedAt_,
+                    config_->data().resumeWindowSeconds * 1000UL));
+      if (rest == LiftedRest::OtherSide) {
         // Set down on another face: straight to that side's count, with this
-        // timer held aside (beginTurn()). Set down rather than merely stable,
-        // because a cube held up to the eye reads as resting glass-up, on the
-        // break side. With "Only when I press Start" the face asks instead,
-        // and the press answers it (startOfferedSide()).
-        if (setDownOnSide() &&
-            turnLanding(startOfferSide() != 0, true, offerWaitNowMs()) ==
-                TurnLanding::Count) {
+        // timer held aside (beginTurn()). With "Only when I press Start" the
+        // face asks instead, and the press answers it (startOfferedSide()).
+        if (turnLanding(startOfferSide() != 0, true, offerWaitNowMs()) ==
+            TurnLanding::Count) {
           beginTurn(orientation_.side, now);
         }
-      } else if (elapsedMs(now, movementStartedAt_,
-                           config_->data().resumeWindowSeconds * 1000UL)) {
+      } else if (rest == LiftedRest::Away) {
         // Latch the flag on the transition only. This arm is re-evaluated on
         // every loop iteration, so requesting a redraw unconditionally
         // repainted the panel at the loop rate for as long as the cube sat
@@ -2077,7 +2079,7 @@ void AppController::updateOrientation(uint32_t now) {
           decisionRequired_ = true;
           redraw_ = true;
         }
-      } else {
+      } else if (rest == LiftedRest::Resume) {
         config_->noteLesson(Lesson::SetBack);
         notePractice(PracticeEvent::SetBack);
         resumeSession();
@@ -3199,7 +3201,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         // which the arm in updateOrientation() answers on the next landing.
         // Starting one here regardless would have been discarded a pass later
         // by the movement edge anyway, after a frame of the wrong screen.
-        if (orientation_.stable) {
+        if (setDownOnSide()) {
           startProvisional(decisionSide_, now);
         } else {
           redraw_ = true;
@@ -5705,7 +5707,7 @@ void AppController::renderTimer(uint32_t now) {
     }
     // Resting on a face that cannot be started - one switched off in the
     // browser - owes a reason rather than a button (DESIGN.md 7).
-    if (orientation_.stable && orientation_.side != session_.side) {
+    if (setDownOnSide() && orientation_.side != session_.side) {
       centred("That side is off", 134, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
     } else if (state_ == DeviceState::MovingPaused &&

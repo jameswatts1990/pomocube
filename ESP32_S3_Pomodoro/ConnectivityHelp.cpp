@@ -2034,7 +2034,8 @@ String Connectivity::sessionStrip(int8_t current) const {
   frames[3].title = "Lift to pause";
   frames[3].text = "Held for ";
   frames[3].text += String(TURN_GRACE_MS / 1000.0f, 1);
-  frames[3].text += " s, it says so. Set it back on the same side within ";
+  frames[3].text += " s, it says so, and stays paused while it is in your hand. "
+                    "Set it back down on the same side within ";
   frames[3].text += resume;
   frames[3].text += " and it carries on.";
 
@@ -2620,7 +2621,7 @@ void Connectivity::handleHelp() {
   body += helpGesture(
       "Turn it over", "Choose an activity",
       "Rest a numbered face on the desk for " + settle +
-          ". Lift the cube and the timer pauses; put it back within " + resume +
+          ". Lift the cube and the timer pauses; set it back down within " + resume +
           " to carry on. Turn it to a different face and that face counts in at "
           "once; a tap on the count keeps the first timer, paused.",
       "Any time in a session",

@@ -293,10 +293,14 @@ constexpr bool sideDefinesScreenUp(uint8_t side) {
 // restingSideEnabled is read from the activity configuration and ignored for the
 // break side, which carries no ActivityConfig and opens the break selector -
 // still something the press can start.
-constexpr bool offersSideStart(bool holdingTimer, bool stable,
+//
+// setDown is setDownOnSide(), not mere stillness. A cube held up to read the
+// paused face is still, glass-up, on the break side, and used to be offered
+// "Start a break?" in the hand.
+constexpr bool offersSideStart(bool holdingTimer, bool setDown,
                                uint8_t restingSide, uint8_t timerSide,
                                bool restingSideEnabled) {
-  return holdingTimer && stable && restingSide != 0 &&
+  return holdingTimer && setDown && restingSide != 0 &&
          restingSide != timerSide &&
          (restingSide == POMO_BREAK_SIDE || restingSideEnabled);
 }

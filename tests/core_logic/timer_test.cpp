@@ -231,8 +231,27 @@ void testTimer() {
   assert(timerDisplaySeconds(0, extensionTargetMs()) == 300);
   assert(timerComplete(extensionTargetMs(), extensionTargetMs()));
 
+  // Where a lifted timer has come to rest (liftedRest). Arguments: setDown,
+  // side, timerSide, awayWindowPassed.
+  {
+    // Set back down on its own face inside the window: it resumes.
+    assert(liftedRest(true, 1, 1, false) == LiftedRest::Resume);
+    // Held still in the hand on its own face - the reading that used to resume
+    // a timer still being looked at - holds the pause, and so does every other
+    // face in the hand, the break side under an upturned glass included.
+    assert(liftedRest(false, 1, 1, false) == LiftedRest::Held);
+    assert(liftedRest(false, POMO_BREAK_SIDE, 1, false) == LiftedRest::Held);
+    assert(liftedRest(false, 1, 1, true) == LiftedRest::Held);
+    assert(liftedRest(true, 0, 1, false) == LiftedRest::Held);
+    // Set down on another face, window or not: a turn.
+    assert(liftedRest(true, 2, 1, false) == LiftedRest::OtherSide);
+    assert(liftedRest(true, POMO_BREAK_SIDE, 1, true) == LiftedRest::OtherSide);
+    // Back on its own face after the window: asked, not resumed.
+    assert(liftedRest(true, 1, 1, true) == LiftedRest::Away);
+  }
+
   // The offer a paused timer makes when the cube is set down on another face.
-  // Arguments: holdingTimer, stable, restingSide, timerSide, restingSideEnabled.
+  // Arguments: holdingTimer, setDown, restingSide, timerSide, restingSideEnabled.
   {
     // The one true case: an established timer for side 1, cube at rest on an
     // enabled side 2.
@@ -244,7 +263,8 @@ void testTimer() {
     assert(!offersSideStart(false, true, 2, 1, true));
 
     // In the hand, or on a face no calibration answers to. Both report
-    // stable=false with side 0, so held time can never be handed to an activity
+    // setDown=false - a cube held up to read reads still, glass-up, on the
+    // break side, and is still not set down - so held time can never be handed to an activity
     // by a press on a screen that is describing a cube in mid-air.
     assert(!offersSideStart(true, false, 2, 1, true));
     assert(!offersSideStart(true, false, 0, 1, true));

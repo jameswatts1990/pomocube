@@ -472,6 +472,24 @@ constexpr bool turnGraceHoldsFace(bool liftedFromRunning, uint32_t sinceLiftMs) 
   return liftedFromRunning && sinceLiftMs < TURN_GRACE_MS;
 }
 
+// Where a timer paused by a lift has come to rest, and so what the paused face
+// does next. Set down, not merely still: a cube held up to read its glass is
+// still for seconds at a time, and the face pointing at the floor is then as
+// often the timer's own as the break side. Resuming on stillness alone meant
+// a cube looked at in the hand - offered a break, then Keep and End - went
+// back to timing while it was still in the hand. Only a face within about 20
+// degrees of level (setDownSquare() in CoreSides.h) is a landing; anything
+// else holds the pause, however still.
+enum class LiftedRest : uint8_t { Held, OtherSide, Away, Resume };
+
+constexpr LiftedRest liftedRest(bool setDown, uint8_t side, uint8_t timerSide,
+                                bool awayWindowPassed) {
+  return !setDown || side == 0  ? LiftedRest::Held
+         : side != timerSide    ? LiftedRest::OtherSide
+         : awayWindowPassed     ? LiftedRest::Away
+                                : LiftedRest::Resume;
+}
+
 // What landing on another face does to a timer paused by a lift. The offer
 // itself is offersSideStart()'s to judge; this decides only how it is answered.
 // A timer paused by a tap always asks, and so does every timer when the owner
