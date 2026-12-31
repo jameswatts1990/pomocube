@@ -1945,7 +1945,12 @@ see it, with a lime callout on **Copy link** as the focus guides number theirs
 
 A group of sites shows its first six as their own logos, in their own colours,
 on round chips - other people's marks drawn as they draw them, for §21a's
-reason - with a hairline ring so a black mark holds on the dark ground. A site
+reason - with a hairline ring so a black mark holds on the dark ground.
+**Show all** opens the card's whole list in place and widens the card to the
+row, so the domains read as lines; it is a button beside the card's label
+rather than inside it, so opening a list never ticks a group. The guide to
+finding the link is setting-up material: once the link in the field has had
+an answer from the cube it is hidden, and stays hidden while the cube sleeps. A site
 whose owner keeps its mark out of Simple Icons shows its initial on the plain
 chip instead; a hand-drawn stand-in would be a guess at somebody else's brand.
 

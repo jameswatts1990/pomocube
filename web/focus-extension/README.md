@@ -40,7 +40,9 @@ paste with a button that tests it.
 4. The lock's settings open by themselves, in a tab. Paste the link from the
    cube's **Focus link** page and select **Check now**, then **Allow**: the
    lock asks the cube there and then and says what it is doing, before
-   anything is saved.
+   anything is saved. Once the cube has answered, the guide to finding the
+   link steps out of the way; it comes back for a different link, or one the
+   cube refuses.
 5. Choose your sites. **Allow only these** is selected, with Google
    Workspace, Microsoft 365, Chat and meetings, and Search and reference
    ticked: while you focus, those open and every other site steps aside. Tick
@@ -132,7 +134,8 @@ show come first; the rest are under **More groups**. The full lists are in
 | AI assistants | allowed | claude.ai, chatgpt.com, gemini.google.com, perplexity.ai, mistral.ai |
 
 Each card shows the logos of its first six sites, so a group says what it
-holds at a glance; a site with no logo shows its initial. The logos are the
+holds at a glance; a site with no logo shows its initial. **Show all** on a
+card opens its whole list in place, without ticking the group. The logos are the
 sites' own marks, from [Simple Icons](https://simpleicons.org) (CC0), bundled
 in `logos.js` rather than fetched, so the lock asks nothing of the network but
 your cube. Some companies have asked Simple Icons not to carry their marks -
