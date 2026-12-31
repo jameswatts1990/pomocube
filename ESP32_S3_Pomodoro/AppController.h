@@ -118,6 +118,9 @@ class AppController {
   // way began with Pip on the glass, and whether it has had its cameo.
   bool pipAtMotionStart_ = false;
   bool movedCameoSpent_ = false;
+  // When the last moved cameo started, for MOVED_CAMEO_COOLDOWN_MS; zero
+  // before any.
+  uint32_t movedCameoAt_ = 0;
   // The Keep pill's minute, as last drawn: the completion face is otherwise
   // still, so this is what asks for its repaint. Zero while it reads +5.
   uint32_t shownKeepKey_ = 0;

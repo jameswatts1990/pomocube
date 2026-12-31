@@ -926,12 +926,18 @@ void testPip() {
                  facePoseKey(faceCameoPose(Cameo::PickedUp, t, m)));
         }
         // ...due once a run, 0.8 s in, and only with Pip up at both ends.
-        assert(!movedCameoDue(true, true, true, false, MOVED_CAMEO_GRACE_MS - 1));
-        assert(movedCameoDue(true, true, true, false, MOVED_CAMEO_GRACE_MS));
-        assert(!movedCameoDue(true, true, true, true, MOVED_CAMEO_GRACE_MS));
-        assert(!movedCameoDue(false, true, true, false, MOVED_CAMEO_GRACE_MS));
-        assert(!movedCameoDue(true, false, true, false, MOVED_CAMEO_GRACE_MS));
-        assert(!movedCameoDue(true, true, false, false, MOVED_CAMEO_GRACE_MS));
+        constexpr uint32_t G = MOVED_CAMEO_GRACE_MS;
+        assert(!movedCameoDue(true, true, true, false, G - 1, false, 0));
+        assert(movedCameoDue(true, true, true, false, G, false, 0));
+        assert(!movedCameoDue(true, true, true, true, G, false, 0));
+        assert(!movedCameoDue(false, true, true, false, G, false, 0));
+        assert(!movedCameoDue(true, false, true, false, G, false, 0));
+        assert(!movedCameoDue(true, true, false, false, G, false, 0));
+        // ...and not inside the cooldown after the last one, on a new run too.
+        assert(!movedCameoDue(true, true, true, false, G, true, MOVED_CAMEO_COOLDOWN_MS - 1));
+        assert(movedCameoDue(true, true, true, false, G, true, MOVED_CAMEO_COOLDOWN_MS));
+        // The first ever is not held back by an unset clock.
+        assert(movedCameoDue(true, true, true, false, G, false, 5));
         assert(MOVED_CAMEO_GRACE_MS + cameoMs(Cameo::Moved) <= TURN_GRACE_MS);
         assert(faceCameoPose(Cameo::Celebrating, 700, m).smilePct >= 50 &&
                faceCameoPose(Cameo::Celebrating, 700, m).blush);

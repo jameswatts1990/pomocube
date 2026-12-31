@@ -3834,10 +3834,12 @@ void AppController::updateMotionWake(uint32_t now) {
   // run that wakes a dim Pip, or waits out another cameo, still gets it.
   if (cameo_ == Cameo::None &&
       movedCameoDue(moving, pipAtMotionStart_, pipOnGlass(), movedCameoSpent_,
-                    now - motionStartedAt_)) {
+                    now - motionStartedAt_, movedCameoAt_ != 0,
+                    now - movedCameoAt_)) {
     startCameo(Cameo::Moved, now);
     if (cameo_ == Cameo::Moved) {
       movedCameoSpent_ = true;
+      movedCameoAt_ = now | 1U;  // never zero, which means "none yet"
       if (liftedFromRunning_) liftCameoPlayed_ = true;
     }
   }

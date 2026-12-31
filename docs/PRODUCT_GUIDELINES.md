@@ -879,8 +879,11 @@ cube, then hands the glass to the screen that was owed it.
 - **Moved while Pip is on the glass** is read off the motion rather than a
   screen: one unbroken run of movement that began with Pip up - on a running
   timer, on standby, or dimmed asleep and woken by the handling - and still
-  has Pip up 0.8 s in (`MOVED_CAMEO_GRACE_MS`) plays it, once a run. A knock or
-  a nudge is over before then. A running timer lifted from Pip keeps Pip, not
+  has Pip up 0.8 s in (`MOVED_CAMEO_GRACE_MS`) plays it, once a run, and not
+  again within 30 s of the last one starting (`MOVED_CAMEO_COOLDOWN_MS`), so a
+  cube wavering in the hand does not start Pip at every waver. A knock or a
+  nudge is over before then. A lift from Pip inside the cooldown gets the
+  picked-up cameo when the grace ends instead. A running timer lifted from Pip keeps Pip, not
   the frozen digits, through the turn's grace, so this is that lift's cameo:
   it ends inside the grace, and the paused screen then arrives without the
   picked-up cameo. A turn that lands while it plays ends it, since the turn's

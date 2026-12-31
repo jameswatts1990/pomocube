@@ -929,12 +929,22 @@ constexpr bool markCameoDue(uint8_t marksCrossed, bool onCelebratingScreen) {
 // hand gets its reaction while still in the hand.
 constexpr uint32_t MOVED_CAMEO_GRACE_MS = 800;
 
-// Once a run, and only for a run that began with Pip up and still has Pip up
-// - which, for a timer lifted from Pip, is Pip held through the turn's grace.
+// And not again for this long after the last one started, however many runs
+// come between. A cube held near still in the hand reads as one run after
+// another as it wavers, and Pip starting at every waver would stop being a
+// reaction. A lift from Pip inside the cooldown still gets the picked-up
+// cameo when the grace ends, so a pause is never left without its start.
+constexpr uint32_t MOVED_CAMEO_COOLDOWN_MS = 30000;
+
+// Once a run, outside the cooldown, and only for a run that began with Pip up
+// and still has Pip up - which, for a timer lifted from Pip, is Pip held
+// through the turn's grace. sinceLastMs is ignored until one has played.
 constexpr bool movedCameoDue(bool moving, bool pipAtRunStart, bool pipNow,
-                             bool spentThisRun, uint32_t sinceRunStartMs) {
+                             bool spentThisRun, uint32_t sinceRunStartMs,
+                             bool playedBefore, uint32_t sinceLastMs) {
   return moving && pipAtRunStart && pipNow && !spentThisRun &&
-         sinceRunStartMs >= MOVED_CAMEO_GRACE_MS;
+         sinceRunStartMs >= MOVED_CAMEO_GRACE_MS &&
+         (!playedBefore || sinceLastMs >= MOVED_CAMEO_COOLDOWN_MS);
 }
 
 // A timer lifted from Pip plays this cameo instead of Picked up, so it has to
