@@ -946,10 +946,10 @@ is still enough to read, and fills a thin rim round its edge as it holds:
   **Security**, and **Sync time now**). Reminder intervals are on **Settings**
   and side names on **Sides**. Ending a focus session records its full wall
   time, including time spent paused or waiting, and returns to the clock.
-  Long-press again, or tap **Close** at the foot of the middle, to close the
+  Long-press again, or tap **Close** at the top of the middle, to close the
   menu.
 
-  <img src="images/glass/menu.png" alt="The menu: twelve icons round the rim, End session selected at the top, Tap twice to end and Close in the middle" width="180">
+  <img src="images/glass/menu.png" alt="The menu: twelve icons round the rim, End session selected at the top, Close above the entry's name and Tap twice to end below it" width="180">
 
   The twelve entries, clockwise from the top:
 

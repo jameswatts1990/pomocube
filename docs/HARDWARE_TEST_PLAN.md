@@ -1494,13 +1494,13 @@ menu rather than counting as a press on the middle.
 ### 4.3a Touch targets (A6)
 
 *Do.* On standby, press just above and just below **Start session**, about a
-fingertip's width from its edge. In the menu, press **Close** from below,
-towards the ring, and press the hint line above it. On a paused timer, tap
+fingertip's width from its edge. In the menu, press **Close** from above,
+towards the ring, and press the entry's name below it. On a paused timer, tap
 empty space a little above and below **End**. If you can, have someone with a
 less steady hand try the same.
 
 *Expect.* The near misses on Start session and Close still press them. The
-hint line above Close presses the middle, not Close. On the paused timer,
+entry's name below Close presses the middle, not Close. On the paused timer,
 empty space does nothing, a press on Resume resumes and only a press close to
 End ends.
 

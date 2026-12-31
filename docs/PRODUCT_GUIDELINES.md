@@ -75,7 +75,7 @@ different things.
 - **Touch targets are larger than they are drawn**: at least 12 px beyond every
   pill, and at least 68 px (9 mm) on each axis, so a 28 px pill answers 68 px
   tall (A6). A press between two goes to the nearer. The menu's Close reaches
-  only 12 px upwards, towards the line that says what the middle does.
+  only 12 px downwards, towards the entry's name, which presses the middle.
 - **A press in the first 250 ms of a new screen is not answered.** It was meant
   for the screen before - most often the second half of a nervous double tap on
   the control that brought this one.
@@ -1299,9 +1299,9 @@ still pauses - movement never counts - but behind the menu
 setting the cube down resumes it. The one exception is a turn-started session
 that never established, which the lift closes outright.
 
-The middle also holds a **Close** pill at 176, which leaves the menu the way
-the hold does; it is the way out for anyone who cannot hold 700 ms within
-20 px (A5). A drawn control inside the middle keeps its own rectangle, with no
+The middle also holds a **Close** pill at its top, above the entry's name
+(y 45), which leaves the menu the way the hold does; it is the way out for
+anyone who cannot hold 700 ms within 20 px (A5). A drawn control inside the middle keeps its own rectangle, with no
 slop. The menu timeout is batch E's.
 
 An entry that acts says so in a muted line under its value - *Tap to change*,

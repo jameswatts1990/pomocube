@@ -327,15 +327,23 @@ void testLayout() {
     assert(44 + 2 * targetSlop(44) >= MIN_TARGET_PX);
     assert(inTarget(38 - 12, 159, 38, 144, 44, 30));
 
-    // The menu's Close, 64 x 28 at (88, 176), under the hint row: it reaches
-    // only the ordinary slop upwards, and the full growth downwards.
-    assert(inTarget(120, 176 - HIT_SLOP_PX, 88, 176, 64, 28, HIT_SLOP_PX));
-    assert(!inTarget(120, 176 - HIT_SLOP_PX - 1, 88, 176, 64, 28,
-                     HIT_SLOP_PX));
-    assert(inTarget(120, 176 + 28 + 19, 88, 176, 64, 28, HIT_SLOP_PX));
-    // A cap larger than the growth changes nothing.
-    assert(inTarget(120, 176 - 20, 88, 176, 64, 28, 40) &&
-           !inTarget(120, 176 - 21, 88, 176, 64, 28, 40));
+    // The menu's Close, 64 x 28 at (88, T_MENU_CLOSE_Y), over the entry's
+    // name: it reaches only the ordinary slop downwards, stopping short of the
+    // name, and the full growth upwards.
+    {
+      const int16_t top = T_MENU_CLOSE_Y;
+      const int16_t below = top + 28;
+      assert(inTarget(120, below + HIT_SLOP_PX - 1, 88, top, 64, 28,
+                      HIT_SLOP_PX));
+      assert(!inTarget(120, below + HIT_SLOP_PX, 88, top, 64, 28,
+                       HIT_SLOP_PX));
+      assert(below + HIT_SLOP_PX <= T_MENU_NAME_Y);
+      assert(inTarget(120, top - 20, 88, top, 64, 28, HIT_SLOP_PX));
+      assert(!inTarget(120, top - 21, 88, top, 64, 28, HIT_SLOP_PX));
+      // A cap larger than the growth changes nothing.
+      assert(inTarget(120, below + 19, 88, top, 64, 28, 40) &&
+             !inTarget(120, below + 20, 88, top, 64, 28, 40));
+    }
   }
 
   // -------------------------------------------------------------------------

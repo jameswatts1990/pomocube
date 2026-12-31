@@ -1602,15 +1602,16 @@ String Connectivity::helpScreens() const {
           "' r='7' fill='none' stroke='" + calm + "' stroke-width='2'/>"
           "<path d='M" + n(brightX) + " " + n(brightY - 7) + " A7 7 0 0 1 " +
           n(brightX) + " " + n(brightY + 7) + " Z' fill='" + calm + "'/>" +
-          sText(menuLabel(MENU_SCREEN), 92, S_BODY, 17, calmText) +
-          sMeta("Balanced 60/255", 120, calmLabel) +
-          sMeta("Tap to change", 158, calmMuted) +
-          sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine));
+          sText(menuLabel(MENU_SCREEN), T_MENU_NAME_Y, S_BODY, 17, calmText) +
+          sMeta("Balanced 60/255", T_MENU_VALUE_Y, calmLabel) +
+          sMeta("Tap to change", T_MENU_HINT_Y, calmMuted) +
+          sPill(88, T_MENU_CLOSE_Y, 64, 28, "Close", hairFill, hairInk,
+                hairLine));
 
-  // Today, the last segment: renderMenu()'s rows, the value at 120, the met
-  // line at 138 and the hint at 158, and drawMenuIcon()'s mark - a thin ring
-  // with its first quarter thickened and a dot at the centre - in its own
-  // segment. Built with += (CLAUDE.md, operator+).
+  // Today, the last segment: renderMenu()'s rows - the value, the met line and
+  // the hint on the T_MENU_* rows, Close above the name - and drawMenuIcon()'s
+  // mark - a thin ring with its first quarter thickened and a dot at the
+  // centre - in its own segment. Built with += (CLAUDE.md, operator+).
   {
     const float todayAngle =
         static_cast<float>(MENU_TODAY) * T_MENU_SEGMENT_DEGREES * DEG_TO_RAD;
@@ -1667,11 +1668,12 @@ String Connectivity::helpScreens() const {
     today += "' r='2' fill='";
     today += calm;
     today += "'/>";
-    today += sText(menuLabel(MENU_TODAY), 92, S_BODY, 17, calmText);
-    today += sMeta("3h 10m of 5h 30m", 120, calmLabel);
-    today += sMeta("2 of 3 targets met", 138, calmMuted);
-    today += sMeta("Tap for each side", 158, calmMuted);
-    today += sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine);
+    today += sText(menuLabel(MENU_TODAY), T_MENU_NAME_Y, S_BODY, 17, calmText);
+    today += sMeta("3h 10m of 5h 30m", T_MENU_VALUE_Y, calmLabel);
+    today += sMeta("2 of 3 targets met", T_MENU_SECOND_Y, calmMuted);
+    today += sMeta("Tap for each side", T_MENU_HINT_Y, calmMuted);
+    today += sPill(88, T_MENU_CLOSE_Y, 64, 28, "Close", hairFill, hairInk,
+                   hairLine);
     out += helpScreen(
         "Today, in the menu",
         "The day ring in words: today's work on the sides with a target, "
@@ -1718,14 +1720,15 @@ String Connectivity::helpScreens() const {
   };
 
   // Three taps on WiFi status: renderMenu()'s wifiSetupOnlyNow rows, the
-  // reason at 120 and the setup network's name at 138, and the hint at 158.
+  // reason, the setup network's name and the hint on the T_MENU_* rows.
   {
     String alone = menuRimFor(MENU_WIFI_STATUS);
-    alone += sText(menuLabel(MENU_WIFI_STATUS), 92, S_BODY, 17, calmText);
-    alone += sMeta("Setup network only", 120, calmLabel);
-    alone += sMeta(setupSsid_, 138, calmText);
-    alone += sMeta("Tap to try now", 158, calmMuted);
-    alone += sPill(88, 176, 64, 28, "Close", hairFill, hairInk, hairLine);
+    alone += sText(menuLabel(MENU_WIFI_STATUS), T_MENU_NAME_Y, S_BODY, 17, calmText);
+    alone += sMeta("Setup network only", T_MENU_VALUE_Y, calmLabel);
+    alone += sMeta(setupSsid_, T_MENU_SECOND_Y, calmText);
+    alone += sMeta("Tap to try now", T_MENU_HINT_Y, calmMuted);
+    alone += sPill(88, T_MENU_CLOSE_Y, 64, 28, "Close", hairFill, hairInk,
+                   hairLine);
     String text = "Three quick taps on <b>WiFi status</b> put up the setup "
                   "network by itself, with the saved networks paused so a "
                   "phone can find it. It stays ";
@@ -2881,8 +2884,8 @@ void Connectivity::handleHelp() {
   faq("", "How does the device menu work?");
   tail += "Tap an entry on the rim to select it and press the middle to act; an "
           "entry that acts says so under its value. The PIN and the setup "
-          "password show as you reach them. <b>Close</b>, or a hold, leaves, and "
-          "a minute untouched closes the menu.";
+          "password show as you reach them. Tap <b>Close</b> at the top, or "
+          "hold, to leave; a minute untouched closes the menu.";
   faqEnd();
   faq("", "Does moving the cube close the menu?");
   tail += "No. The menu stays on the glass. If a timer is running it pauses "
