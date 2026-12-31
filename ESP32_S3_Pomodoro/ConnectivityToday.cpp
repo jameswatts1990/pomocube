@@ -370,7 +370,17 @@ void Connectivity::handleDashboard() {
           // Seeded with the object the panel above was built from, so the clock
           // is already ticking rather than holding its first value until the
           // first poll lands.
-          "let state=" + scriptJson(liveJson()) + ",last=null,stale=false,timer=0,busy=false;"
+          "let state=" + scriptJson(liveJson()) + ",stale=false,timer=0,busy=false;"
+          // face is in the key because the two forms of this element are chosen
+          // server-side: the panel appearing or leaving is a different page.
+          // The battery's level and closed notice are in it too, so the banner
+          // above the figures comes and goes with them without a reload.
+          "function keyOf(s){return s.session+'|'+s.timing+'|'+s.face+'|'+s.name+'|'+s.battery+'|'+s.batteryClosed;}"
+          // Keyed from the state the page was rendered from, not from nothing:
+          // a first poll that only took note of what it found let a timer
+          // started between the page loading and that poll keep the one-line
+          // strip for the whole of its run, with the face never arriving.
+          "let last=keyOf(state);"
           "const ORBIT=" + String(static_cast<uint32_t>(T_ORBIT_PIP_DEGREES)) + ";"
           "function pad(n){return (n<10?'0':'')+n;}"
           // timerDigitsText(), in the browser. The one place that rule is
@@ -504,12 +514,8 @@ void Connectivity::handleDashboard() {
           // A lapsed session must not be reported as an idle cube.
           "if(r.status===401){busy=false;halt('Signed out. Reload to sign in again.');return;}"
           "if(!r.ok)throw 0;const s=await r.json();"
-          // face is in the key because the two forms of this element are chosen
-          // server-side: the panel appearing or leaving is a different page.
-          // The battery's level and closed notice are in it too, so the banner
-          // above the figures comes and goes with them without a reload.
-          "const key=s.session+'|'+s.timing+'|'+s.face+'|'+s.name+'|'+s.battery+'|'+s.batteryClosed;"
-          "const swap=last!==null&&last!==key,faceSwap=swap&&state&&state.face!==s.face;"
+          "const key=keyOf(s);"
+          "const swap=last!==key,faceSwap=swap&&state.face!==s.face;"
           "last=key;state=s;"
           "if(swap)await refresh(faceSwap);"
           // An answer that lands after the tab was hidden is already old by the
