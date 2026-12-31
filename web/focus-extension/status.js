@@ -33,6 +33,12 @@ function describeStatus(st) {
   } else if (st.state === 'badtoken') {
     Object.assign(out, { tone: 'warn', pill: 'Refused', title: 'The cube refused this link.' });
     out.detail = 'Copy it again from Focus link in the cube\u2019s web app.';
+  } else if (st.state === 'refused') {
+    // The cube asked for a list and the browser would not take the rules:
+    // said as plainly as an unreachable cube, never as Locked.
+    Object.assign(out, { tone: 'warn', pill: 'Not held', title: 'The browser refused the rules. Every site is open.' });
+    out.detail = 'Update the focus lock. If it is already the latest, the browser\u2019s ' +
+      'extension console names the rule it refused.';
   } else if (st.state === 'unconfigured') {
     Object.assign(out, { pill: 'Not set up', title: 'Paste your focus link to start.' });
   }

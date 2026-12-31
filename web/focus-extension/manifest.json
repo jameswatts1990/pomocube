@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pomocube focus lock",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Blocks distracting sites while your Pomocube reports a running focus timer, and tells you when a Pomodoro or a break is over.",
   "permissions": [
     "declarativeNetRequest",

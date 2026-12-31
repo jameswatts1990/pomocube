@@ -109,7 +109,9 @@ async function pollCube() {
       colour: typeof data.colour === 'string' ? data.colour : '',
       sharedList: !onBreak && list === settings.shared,
     };
-    await applyBlocking(list, settings);
+    if (!(await applyBlocking(list, settings)) && list) {
+      status = { ...status, state: 'refused', blocking: false };
+    }
   } catch (_) {
     // Timed out, offline, cube asleep. Fail-open unblocks; fail-closed holds the
     // last rules in place rather than inventing a new verdict from no data.
@@ -170,21 +172,26 @@ async function testLink(link) {
 // to, and let a page's own requests through. That matters most in allow mode:
 // an allowed document still loads its fonts, scripts and sign-in frames from
 // hosts nobody would think to list.
+// Resolves to false when the browser refused the rules, so the caller can say
+// the lock is off rather than show Locked over an open browser.
 async function applyBlocking(list, settings) {
   const existing = await api.declarativeNetRequest.getDynamicRules();
   const removeRuleIds = existing.map((r) => r.id);
   const addRules = list ? buildRules(list, settings) : [];
   try {
     await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+    return true;
   } catch (err) {
     // A rule the browser refuses must not read as an unreachable cube, and
     // must not leave yesterday's rules standing: clear them and say why.
     console.error('Focus lock rules refused:', err);
     await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds });
+    return false;
   }
 }
 
 const PAUSE_PAGE = '/blocked.html';
+const LOCAL_RULE_ID = 3; // and up, one per local pattern
 
 function buildRules(list, settings) {
   const { mode, domains, except } = resolveList(list);
@@ -210,14 +217,15 @@ function buildRules(list, settings) {
     priority: 1,
     action: { type: 'redirect', redirect: { regexSubstitution: pauseUrl() } },
     condition: redirect,
-  }, {
-    // The owner's own network is never held back, in either mode (sites.js,
-    // LOCAL_PATTERN): the cube's web app at whatever address it has today.
-    id: 3,
+  }];
+  // The owner's own network is never held back, in either mode (sites.js,
+  // LOCAL_PATTERNS): the cube's web app at whatever address it has today.
+  LOCAL_PATTERNS.forEach((pattern, i) => rules.push({
+    id: LOCAL_RULE_ID + i,
     priority: 3,
     action: { type: 'allow' },
-    condition: { regexFilter: LOCAL_PATTERN, resourceTypes: ['main_frame'] },
-  }];
+    condition: { regexFilter: pattern, resourceTypes: ['main_frame'] },
+  }));
   // And the cube by the link's own origin, for a cube reached by a name the
   // pattern cannot know - a router's DNS name, say. An owner walled off from
   // their own dashboard could not end the timer there.
@@ -331,6 +339,7 @@ const TITLES = {
   unreachable: 'Pomocube: cube unreachable, focus lock off',
   unreachableHeld: 'Pomocube: cube unreachable, keeping the last block',
   badtoken: 'Pomocube: the cube refused this link',
+  refused: 'Pomocube: the browser refused the lock\'s rules, every site is open',
   unconfigured: 'Pomocube: no focus link yet',
   idle: 'Pomocube focus lock',
 };
@@ -349,6 +358,7 @@ function updateBadge() {
     unreachable: { text: 'OFF', colour: '#b54500' },
     unreachableHeld: { text: 'ON', colour: '#b54500' },
     badtoken: { text: '!', colour: '#b54500' },
+    refused: { text: '!', colour: '#b54500' },
     unconfigured: { text: '', colour: '#525952' },
     idle: { text: '', colour: '#525952' },
   };
