@@ -554,7 +554,7 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
             // the cube moved on by itself, so the last refusal is history. The
             // count rides in the Sides address so a fragment-only change cannot
             // leave the page where it was.
-            "const home=" + String(duringSetup ? "function(n){return '/setup?step=5';}"
+            "const home=" + String(duringSetup ? "function(n){return '/setup?step=4';}"
                                               : "function(n){return '/sides?at='+n+'#calibration';}") + ";"
             "function show(text,ready){live.textContent=text;live.className='cal-live '+(ready?'ready':'muted');}"
             "async function tick(){let reading=null;"
@@ -613,7 +613,7 @@ void Connectivity::handleCalibration() {
   // Every outcome returns to the panel the owner was working in, carrying any
   // refusal as a code the panel renders above the step it failed on. A bare
   // error page would drop them out of a sequence they are halfway through.
-  const String panel = duringSetup ? String("/setup?step=5") : String("/sides");
+  const String panel = duringSetup ? String("/setup?step=4") : String("/sides");
   const String noticeParam = duringSetup ? String("&cal=") : String("?cal=");
   // The sides page carries six cards above the panel, so returning to its top
   // loses the panel and the refusal message with it. The setup step is a page
@@ -625,11 +625,11 @@ void Connectivity::handleCalibration() {
                             "The factory positions did not save.",
                             "The cube could not store its default orientation map. "
                             "Nothing was changed - try again.",
-                            duringSetup ? "/setup?step=5" : "/sides#calibration",
+                            duringSetup ? "/setup?step=4" : "/sides#calibration",
                             duringSetup ? "Back to orientation" : "Back to sides"));
       return;
     }
-    server_.sendHeader("Location", duringSetup ? "/setup?step=6" : "/sides");
+    server_.sendHeader("Location", duringSetup ? "/setup?step=5" : "/sides");
     server_.send(303);
     return;
   }

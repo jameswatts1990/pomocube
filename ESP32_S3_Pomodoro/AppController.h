@@ -464,7 +464,7 @@ class AppController {
   // breath is: the unsigned difference wraps exactly, and the pulse then opens
   // on the ink end rather than wherever millis() happened to be.
   uint32_t lifeSupportShownAt_ = 0;
-  // A reminder switched on in setup's step 3, pulsing once over the setup
+  // A reminder switched on in setup's habits step, pulsing once over the setup
   // glass (renderBoot()); LIFE_SUPPORT_NONE otherwise. It borrows the
   // notice's ground, name and phase above, which nothing else is using while
   // the cube is in setup, and never enters LifeSupportReminder: there is no
@@ -503,6 +503,15 @@ class AppController {
   // every frame: the address can change between two visits to the menu, but
   // not while the code stands.
   QrCode webAppCode_;
+  // The hand-over: the web app's code on the clock standby, from the end of
+  // setup until the dashboard has been opened over home Wi-Fi
+  // (ConfigStore::dashboardOpened()). Its own copy of the code, encoded when
+  // the address changes, so the menu's can come and go without it. A tap
+  // puts it away until the next restart; the menu's Device PIN still has it.
+  QrCode handOverCode_;
+  char handOverIp_[16] = {};
+  bool handOverDismissed_ = false;
+  bool handOverDrawn_ = false;
   // Today's page: 0 for the day, 1 to 4 for a side (nextTodayPage() in
   // CoreLogic.h). Back to the day whenever the menu opens or Today is
   // selected again, so the entry always opens on the question its name asks.
@@ -966,6 +975,8 @@ class AppController {
                         int16_t maxAbove = MIN_TARGET_PX) const;
   void renderBoot();
   void updateSetupGlass(uint32_t now);
+  bool handOverShowing() const;
+  void updateHandOver();
   void renderSetupPreview(const SetupPreview& preview, uint32_t now);
   void renderPreviewScreen(uint32_t now);
   void renderClock(bool dimmed);
@@ -1052,6 +1063,8 @@ class AppController {
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy);
   void renderMenu();
   void renderMenuCode();
+  void drawCode(const QrCode& code);
+  void renderHandOver();
   void renderSleepHold(uint32_t now);
   void renderSleeping();
   void renderCalibration();

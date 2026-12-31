@@ -220,7 +220,7 @@ class Connectivity {
   // The setup step the browser last opened, 1 to SETUP_STEPS, or 0 before it
   // has opened one. The glass names it once a browser is signed in.
   uint8_t setupStep() const { return setupStep_; }
-  // A reminder switched on in step 3, to pulse once on the glass: its index,
+  // A reminder switched on in the habits step, to pulse once on the glass: its index,
   // handed over once, or LIFE_SUPPORT_NONE.
   uint8_t takeSetupReminder() {
     const uint8_t asked = setupReminder_;
@@ -499,7 +499,7 @@ class Connectivity {
   // dropped packet does not blink the screen back to the clock mid-capture.
   // Long enough, too, that a phone put down on the desk while the cube
   // captures by itself - which may poll late - does not end it. Leaving
-  // setup's step 5 clears it at once (handleSetup()).
+  // setup's calibration step clears it at once (handleSetup()).
   static constexpr uint32_t CALIBRATION_PROMPT_MS = 15000;
   CalibrationHold calibrationHold_;
   bool calibrationTaken_ = false;

@@ -531,7 +531,7 @@ static const char STYLESHEET[] =
          "form>button,form>.button{margin-top:var(--space-2)}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:var(--space-3) var(--space-3);border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
          // Setup's head, on the scale. The back link is a fixed 24 px row, and
          // step 1 - which has none - pads its title down by the row and its gap,
-         // so all seven steps start their title on the same line and the page does
+         // so all five steps start their title on the same line and the page does
          // not jump when Back appears. Padding rather than margin: a margin would
          // collapse into the bar's and leave step 1 short by that much.
          ".setup-progress{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-4)}.setup-progress span{height:5px;flex:1;border-radius:var(--radius-pill);background:var(--step-track)}.setup-progress .done{background:var(--ink)}"
@@ -567,7 +567,7 @@ static const char STYLESHEET[] =
          "@keyframes said{from{opacity:0;transform:translateY(-6px)}}.cal-live.ready[role=status]{animation:said .18s ease-out}"
          "@keyframes changed{0%,25%{background-color:color-mix(in srgb,#1f5130 18%,var(--surface))}}main:has(.cal-live.ready[role=status]) .session-card:target{animation:changed 1.6s ease-out}"
          "@media(prefers-reduced-motion:reduce){.cal-live.ready[role=status]{animation:none}main:has(.cal-live.ready[role=status]) .session-card:target{animation:none;outline:2px solid #1f5130;outline-offset:2px}}"
-         // Setup step 2's time and date: a card whose closed face is the
+         // Setup step 1's time and date: a card whose closed face is the
          // summary - each setting named, with what it looks like - and whose
          // open face is the four fields.
          "details.setup-locale{margin:var(--space-4) 0;padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg)}"
@@ -1061,7 +1061,7 @@ static const char STYLESHEET[] =
          ".setup form p.muted,.setup .choice p.muted{margin:var(--space-3) 0 0}.setup form>button{margin-top:var(--space-6)}.setup form>button.link-button,.setup .cal-skip button,.setup .cal-step button,.setup .cal-redo button{margin-top:0}.setup .error{margin:0 0 var(--space-4)}"
          ".setup .grid{margin:var(--space-4) 0}.setup .actions{margin:var(--space-5) 0 0}.setup .cal-live{margin:0 0 var(--space-3)}.setup .cal-mirror{margin:var(--space-3) 0 var(--space-4)}"
          ".setup-h2{margin:var(--space-6) 0 var(--space-1);font-size:var(--text-lg)}.setup .choice{margin:var(--space-6) 0 0}.setup .choice legend{margin-bottom:var(--space-1);color:var(--ink);font-size:var(--text-lg);font-weight:800;letter-spacing:-.03em}"
-         // Step 3's reminders. The figure and its caption share one card; the
+         // Step 2's reminders. The figure and its caption share one card; the
          // reminders are the side cards' kin - a colour stripe, the switch top
          // right - standing upright, three across from 720 px. Switched off,
          // a card greys its icon and quietens its interval.
@@ -1082,10 +1082,14 @@ static const char STYLESHEET[] =
          ".reminder-card{display:flex;flex-direction:column;align-items:stretch}.rem-top{display:flex;align-items:center;justify-content:space-between}"
          ".reminder-card h2{margin:var(--space-4) 0 var(--space-1)}.reminder-card h2,.setup form .reminder-card>p.muted{align-self:auto}.every{margin-top:auto;padding-top:var(--space-4)}}"
          "@media(prefers-reduced-motion:reduce){.rem-icon{transition:none}}.setup .cal-restart{margin:var(--space-4) 0 var(--space-2)}"
-         // Step 1's cube: each wall lit in turn for two of eight seconds, the
-         // glass naming its activity while it is. Negative delays start the
-         // later walls mid-cycle, so the first frame already has one lit.
+         // The setup sign-in page's cube: each wall lit in turn for two of
+         // eight seconds, the glass naming its activity while it is. Negative
+         // delays start the later walls mid-cycle, so the first frame already
+         // has one lit.
          ".welcome{max-width:230px;margin:var(--space-1) auto var(--space-6)}.welcome svg{display:block;width:100%;height:auto;font-family:inherit}"
+         // Smaller on the sign-in page, where it heads the PIN field rather
+         // than a page of its own, so the field stays above a phone's fold.
+         ".login .welcome{max-width:170px;margin-top:calc(-1 * var(--space-5));margin-bottom:var(--space-4)}"
          "@keyframes wl{0%,22%{opacity:1}28%,94%{opacity:.25}100%{opacity:1}}@keyframes wg{0%,22%{opacity:1}26%,96%{opacity:0}100%{opacity:1}}"
          ".wl{animation:wl 8s ease-in-out infinite both}.wg{opacity:0;animation:wg 8s ease-in-out infinite both}"
          ".wl1,.wg1{animation-delay:-6s}.wl2,.wg2{animation-delay:-4s}.wl3,.wg3{animation-delay:-2s}"

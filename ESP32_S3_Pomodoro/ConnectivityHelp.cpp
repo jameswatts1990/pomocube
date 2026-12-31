@@ -1693,9 +1693,11 @@ String Connectivity::helpScreens() const {
     return art;
   };
 
-  // Device PIN's code, for this cube's own address, so the figure scans as
-  // the glass's does; pomocube.local when the cube has no address of its own
-  // to give, which is the name the README sends owners to. The PIN is not
+  // Device PIN's code, and the hand-over's on the first standby, which is the
+  // same face (AppController::renderHandOver()). For this cube's own address,
+  // so the figure scans as the glass's does; pomocube.local when the cube has
+  // no address of its own to give, which is the name the README sends owners
+  // to. The PIN is not
   // printed: this page can be on a shared screen, and the glass is where the
   // PIN is read.
   {
@@ -1707,7 +1709,9 @@ String Connectivity::helpScreens() const {
         "One tap on <b>Device PIN</b> shows a code for this app's address, "
         "with the PIN under it, so a phone on the same network can open the "
         "app without typing the address. Tap again to put it away. It needs "
-        "the cube on a network: offline, the tap says so instead.",
+        "the cube on a network: offline, the tap says so instead. After setup "
+        "the clock wears this code until the app has been opened from home "
+        "Wi-Fi; a tap puts it away there too.",
         codeArt(qrEncode(url, -1, T_QR_VERSION), "PIN &#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"));
   }
 

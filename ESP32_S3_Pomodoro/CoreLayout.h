@@ -167,12 +167,18 @@ constexpr const char* menuLabel(uint8_t entry) {
                                        : "";
 }
 
-// The setup wizard: welcome, Wi-Fi, how the cube works, sides, orientation,
-// practice. Practice asks for nothing and can be skipped, and it is the last
-// step: its Finish setup is where setup ends, rather than a seventh page of
-// credentials after it. Setup saved still gives the PIN and address.
-constexpr uint8_t SETUP_STEPS = 6;
-constexpr uint8_t SETUP_PRACTICE_STEP = 6;
+// The setup wizard: Wi-Fi, how the cube works, sides, orientation, practice.
+// Practice asks for nothing and can be skipped, and it is the last step: its
+// Finish setup is where setup ends, rather than a page of credentials after
+// it. Setup saved still gives the PIN and address. There is no welcome step:
+// the sign-in page the owner meets first carries the welcome, so the first
+// step asks something.
+constexpr uint8_t SETUP_WIFI_STEP = 1;
+constexpr uint8_t SETUP_HABITS_STEP = 2;
+constexpr uint8_t SETUP_SIDES_STEP = 3;
+constexpr uint8_t SETUP_CALIBRATION_STEP = 4;
+constexpr uint8_t SETUP_PRACTICE_STEP = 5;
+constexpr uint8_t SETUP_STEPS = SETUP_PRACTICE_STEP;
 
 // What the glass says the browser is doing, once a browser is signed in: the
 // step's name in the 12 pt face and a line under it, above the PIN. Short on
@@ -180,22 +186,20 @@ constexpr uint8_t SETUP_PRACTICE_STEP = 6;
 // cube knows where the owner is. Step 0 is a browser signed in that has not
 // opened a setup page yet. check_layout.py measures every string here.
 constexpr const char* setupStepTitle(uint8_t step) {
-  return step == 1   ? "Welcome"
-         : step == 2 ? "Wi-Fi"
-         : step == 3 ? "How it works"
-         : step == 4 ? "Your sides"
-         : step == 5 ? "Calibration"
-         : step == 6 ? "Practice"
-                     : "Setup continues";
+  return step == SETUP_WIFI_STEP          ? "Wi-Fi"
+         : step == SETUP_HABITS_STEP      ? "How it works"
+         : step == SETUP_SIDES_STEP       ? "Your sides"
+         : step == SETUP_CALIBRATION_STEP ? "Calibration"
+         : step == SETUP_PRACTICE_STEP    ? "Practice"
+                                          : "Setup continues";
 }
 constexpr const char* setupStepLine(uint8_t step) {
-  return step == 1   ? "Read on your phone"
-         : step == 2 ? "Choose your network"
-         : step == 3 ? "Timing, screen, reminders"
-         : step == 4 ? "Name what each times"
-         : step == 5 ? "Each side in turn"
-         : step == 6 ? "Follow your phone"
-                     : "in your browser";
+  return step == SETUP_WIFI_STEP          ? "Choose your network"
+         : step == SETUP_HABITS_STEP      ? "Timing, screen, reminders"
+         : step == SETUP_SIDES_STEP       ? "Name what each times"
+         : step == SETUP_CALIBRATION_STEP ? "Each side in turn"
+         : step == SETUP_PRACTICE_STEP    ? "Follow your phone"
+                                          : "in your browser";
 }
 
 // Where the menu opens. On Sleep when nothing is running - End session has

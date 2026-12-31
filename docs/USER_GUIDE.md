@@ -59,10 +59,11 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    rather than accepting an accidentally hidden AP. Invalid saved AP security
    credentials are regenerated at boot.
 2. Open `http://192.168.4.1/` if the captive page does not appear.
-3. Open the browser wizard and enter the six-digit PIN. It runs as six steps,
-   numbered *Step 1 of 6* to *Step 6 of 6*: a welcome; the network and the
-   time; how the cube works; the four work sides; orientation calibration; and
-   a practice session, which is the last step. Choose normal
+3. Open the browser wizard and enter the six-digit PIN. The sign-in page
+   welcomes you and says how long setup takes. The wizard runs as five steps,
+   numbered *Step 1 of 5* to *Step 5 of 5*: the network and the time; how the
+   cube works; the four work sides; orientation calibration; and a practice
+   session, which is the last step. Choose normal
    Wi-Fi from the detected networks (or use the hidden-network fallback), and
    check the time zone - preselected from the browser's own zone, by name or
    failing that by its January and July offsets.
@@ -82,8 +83,8 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    once, the colour pulsing up and back with its icon and name, as it will
    over your timer.
 
-   Once the browser is signed in, the glass names the step it is on - *Step 3
-   of 6*, *How it works* - with the PIN underneath. While the network step
+   Once the browser is signed in, the glass names the step it is on - *Step 2
+   of 5*, *How it works* - with the PIN underneath. While the network step
    tries your Wi-Fi password the glass says *Trying your Wi-Fi* and names the
    network, then *Wi-Fi joined* when it has.
 
@@ -534,7 +535,7 @@ The cube learns which printed numeral is which face by being shown each one in
 turn. Setup does this once; redo it from **Sides** if a side ever starts the
 wrong activity.
 
-1. Open the web **Sides** page, or setup step 5 on a new cube.
+1. Open the web **Sides** page, or setup step 4 on a new cube.
 2. Under **Orientation calibration**, press **Recalibrate** if a
    complete map is already stored. The panel then asks for one numeral at a
    time, in the order 4, 1, 2, 3, 5.

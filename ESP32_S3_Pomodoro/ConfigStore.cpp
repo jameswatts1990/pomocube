@@ -51,14 +51,15 @@ void applyDefaultOrientation(DeviceConfig& config) {
 // Schema 22 is the only record this firmware reads (docs/ROADMAP_V2.md B1).
 // Anything else in NVS - an earlier firmware's record, a later one's, a short
 // write, nothing at all - makes this a new cube: first-time setup on the
-// defaults, with the calibration, the lessons, the remembered views and the
-// focus link's first read forgotten with it, since each belonged to the setup
-// that is being replaced. What the cube has learned about its cell is kept: it
+// defaults, with the calibration, the lessons, the remembered views, the
+// focus link's first read and the dashboard's first opening forgotten with it,
+// since each belonged to the setup that is being replaced. What the cube has learned about its cell is kept: it
 // is a fact about the battery rather than a setting, and versioned on its own.
 bool ConfigStore::begin() {
   if (!preferences_.begin("pomocube", false)) return false;
   setupComplete_ = preferences_.getBool("setupDone", false);
   focusLinkUsed_ = preferences_.getBool("focusUsed", false);
+  dashboardOpened_ = preferences_.getBool("dashSeen", false);
   taught_ = preferences_.getUShort("taught", 0);
   viewMemory_ = viewMemoryLoaded(preferences_.getUChar("views", 0),
                                  preferences_.isKey("views"));
@@ -116,11 +117,13 @@ void ConfigStore::startAsNewCube() {
   factoryDefaults();
   setupComplete_ = false;
   focusLinkUsed_ = false;
+  dashboardOpened_ = false;
   calibrationMask_ = 0;
   taught_ = 0;
   viewMemory_ = viewMemoryDefault();
   preferences_.putBool("setupDone", false);
   preferences_.putBool("focusUsed", false);
+  preferences_.putBool("dashSeen", false);
   preferences_.putUChar("calMask", 0);
   preferences_.putUShort("taught", taught_);
   preferences_.putUChar("views", viewMemory_);
@@ -400,6 +403,12 @@ void ConfigStore::markFocusLinkUsed() {
   if (focusLinkUsed_) return;
   focusLinkUsed_ = true;
   preferences_.putBool("focusUsed", true);
+}
+
+void ConfigStore::markDashboardOpened() {
+  if (dashboardOpened_) return;
+  dashboardOpened_ = true;
+  preferences_.putBool("dashSeen", true);
 }
 
 // Written only when the count moves, which is at most LESSON_USES times a

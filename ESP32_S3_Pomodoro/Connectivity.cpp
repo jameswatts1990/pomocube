@@ -1198,6 +1198,14 @@ bool Connectivity::authenticated(bool countsAsActivity) {
   // scanner on the LAN cannot hold the cube awake - and the dashboard's own
   // background poll opts out, or an open tab would do exactly that.
   if (countsAsActivity) lastRequestAt_ = loopNow_;
+  // The hand-over is done once the owner has reached the dashboard from home
+  // Wi-Fi, which is what the code on the first standby is for. A request that
+  // came in on the setup network does not count: that phone found the cube
+  // through the captive page, and will not find it again that way.
+  if (!config_->dashboardOpened() && config_->isSetupComplete() &&
+      wifiConnected() && server_.client().localIP() == WiFi.localIP()) {
+    config_->markDashboardOpened();
+  }
   return true;
 }
 
@@ -1218,10 +1226,24 @@ void Connectivity::requireLogin(bool invalidPin, uint32_t waitMs) {
   if (server_.header("Accept").indexOf("text/html") >= 0) {
     pinPromptServed_ = true;
   }
-  String body = "<main class='login'><div class='login-mark' aria-hidden='true'><span></span></div>"
-                "<p class='eyebrow'>Pomocube</p><h1>Your focus, in view.</h1>"
-                "<p class='lede'>Enter the six-digit PIN shown on your cube to open your private dashboard.</p>"
-                "<form method='post' action='/login'>";
+  // A cube not yet set up is met here first, from the captive page, so the
+  // welcome is here too rather than a setup step of its own that asked
+  // nothing: the cube whose walls the owner is about to name, and how long it
+  // takes. The PIN is on the glass already (AppController::renderBoot()).
+  const bool setup = !config_->isSetupComplete();
+  String body = "<main class='login'>";
+  if (setup) {
+    body += setupWelcome();
+    body += "<p class='eyebrow'>Pomocube</p><h1>Let&rsquo;s set up your cube.</h1>"
+            "<p class='lede'>It takes five to ten minutes. Keep the cube nearby "
+            "&mdash; you&rsquo;ll turn it over near the end. Enter the six-digit "
+            "PIN on its glass to begin.</p>";
+  } else {
+    body += "<div class='login-mark' aria-hidden='true'><span></span></div>"
+            "<p class='eyebrow'>Pomocube</p><h1>Your focus, in view.</h1>"
+            "<p class='lede'>Enter the six-digit PIN shown on your cube to open your private dashboard.</p>";
+  }
+  body += "<form method='post' action='/login'>";
   // Above the field and announced. It used to sit below the input, after the
   // autofocus had already moved past it, so a screen-reader owner heard the
   // form again with no word of why they were back on it. aria-describedby ties
@@ -1246,16 +1268,21 @@ void Connectivity::requireLogin(bool invalidPin, uint32_t waitMs) {
   body += "<label>Device PIN<input name='pin' inputmode='numeric' pattern='[0-9]{6}' "
           "maxlength='6' autocomplete='off' required autofocus";
   if (invalidPin || waitMs > 0) body += " aria-invalid='true' aria-describedby='pin-error'";
-  body += "></label>"
-          "<button>Open dashboard <span aria-hidden='true'>&rarr;</span></button></form>"
-          // The PIN is only ever on the cube, and someone reaching this page
-          // after a regeneration has no way to know that.
-          "<p class='privacy-note'>The PIN is shown on the cube itself: long-press "
-          "the glass, turn to <b>Device PIN</b> and read it. Your focus data stays on this device.</p></main>";
+  body += "></label>";
+  if (setup) {
+    body += "<button>Begin setup <span aria-hidden='true'>&rarr;</span></button></form>"
+            "<p class='privacy-note'>Your focus data stays on this device.</p></main>";
+  } else {
+    body += "<button>Open dashboard <span aria-hidden='true'>&rarr;</span></button></form>"
+            // The PIN is only ever on the cube, and someone reaching this page
+            // after a regeneration has no way to know that.
+            "<p class='privacy-note'>The PIN is shown on the cube itself: long-press "
+            "the glass, turn to <b>Device PIN</b> and read it. Your focus data stays on this device.</p></main>";
+  }
   server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   // Captive assistants frequently suppress or retry a 401 response. This is
   // application-level PIN authentication, so a normal HTML 200 is appropriate.
-  sendPage(200, "Sign in", body);
+  sendPage(200, setup ? "Set up your cube" : "Sign in", body);
 }
 
 void Connectivity::handleLogin() {

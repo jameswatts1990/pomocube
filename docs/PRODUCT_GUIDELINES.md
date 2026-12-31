@@ -1582,24 +1582,35 @@ cube spends more: Pip moves more smoothly and the whole cube answers faster.
 The ESP32 should host a responsive, entirely local webpage with no CDN dependencies.
 
 - First setup creates a Wi-Fi access point and captive configuration page.
-- First-time setup runs as six steps, numbered *Step 1 of 6* to *Step 6 of
-  6*, and the README's table uses the same numbers: a welcome; the network,
-  time zone and how the clock is written; how the cube works; the four work
-  sides; orientation calibration; and a practice session. Each step asks one
+- First-time setup runs as five steps, numbered *Step 1 of 5* to *Step 5 of
+  5*, and the README's table uses the same numbers: the network, time zone and
+  how the clock is written; how the cube works; the four work sides;
+  orientation calibration; and a practice session. There is no welcome step:
+  the sign-in page a cube not yet set up serves is the welcome - the animated
+  cube, *Let's set up your cube*, how long it takes - and its button reads
+  *Begin setup*, so the first step after it asks something. Each step asks one
   thing; the practice asks for nothing and can be skipped. The practice is the
   last step: its **Finish setup** and its skip both finish setup, so there is
   no separate finishing page to read before *Setup saved*. That page gives the
   cube's `.local` address on a card of its own, the IP fallback, the PIN, and
-  the recovery note about the setup network coming back.
-- Step 2's time zone, clock, date order and week start sit in one *Time and
+  the recovery note about the setup network coming back, and says the glass
+  shows a code for the dashboard too.
+- The hand-over: once setup is complete and the cube is on home Wi-Fi, the
+  clock standby shows the web app's code - the menu's Device PIN face, the
+  address by number with the PIN under it - until the dashboard has been
+  opened over home Wi-Fi. A request on the setup network does not count. That
+  first opening is stored (`dashSeen`, beside `focusUsed`, cleared with a new
+  cube); a tap on the code puts it away until the next restart. Only the clock
+  itself wears it: the views, the glance and the dim face keep their own.
+- Step 1's time zone, clock, date order and week start sit in one *Time and
   date* card, closed by default, that names each setting in words with an
   example (*Clock: 24-hour (13:05)*), so an owner can check them without
   decoding a terse summary. A custom time zone opens it.
-- Step 2 preselects the time zone, the 12- or 24-hour clock, the date order and
+- Step 1 preselects the time zone, the 12- or 24-hour clock, the date order and
   the week start from the browser, and the card says so. It suggests
   only while they are still the factory's, so an owner who comes back to the
   step keeps what they chose.
-- Step 3, *How the cube works*, asks in this order: *Count down in Pomodoros, or count up
+- Step 2, *How the cube works*, asks in this order: *Count down in Pomodoros, or count up
   until you stop?* (applied to all four sides, each still switchable on its
   own); *Keep the timer readable across the room?* (the running-timer level:
   yes is full brightness, no lets it dim); *Screen and battery*, each choice
@@ -1609,29 +1620,29 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   leaves the sides to their own switches. It comes before the sides so the side
   cards already show the answer, and an owner who bills by the hour meets the
   word Pomodoro only if they choose it.
-- Step 3 stays one step although it asks four things. They are one question -
+- Step 2 stays one step although it asks four things. They are one question -
   how the cube should behave while you work - each answered with a glance at a
   row that is right for most people, and none depends on the sides. Split up,
-  setup would be nine steps, on a phone that can drop off the setup network
+  setup would be eight steps, on a phone that can drop off the setup network
   between any two of them and has to rejoin to carry on. The sides keep a step
   of their own because they are the owner's activities rather than the cube's
   habits.
-- Step 4 offers *Start from a template*: five personas (`SIDE_PERSONAS` in
+- Step 3 offers *Start from a template*: five personas (`SIDE_PERSONAS` in
   `CoreLogic.h`), each four sides that mix the two kinds: a Pomodoro where
   the work is best boxed in, a count-up timer where it runs as long as it
   takes or is billed by the hour (so the freelancer's client work counts up,
-  in keeping with the step 3 note above). Choosing one fills the names and
+  in keeping with the step 2 note above). Choosing one fills the names and
   sets each side's Pomodoro switch; minutes, colours and targets are left
   alone, and side 5 is the break for every persona. With script the cards fill
-  in place; without it the button reloads step 4 with `persona=N` and the cards
+  in place; without it the button reloads step 3 with `persona=N` and the cards
   are drawn from it. Nothing is saved until the sides form is, and which persona
   was chosen is not stored.
 - Keep first-time orientation calibration exclusively in the web setup flow;
   the round display shows connection details and otherwise follows the
   browser rather than running a setup of its own.
-- While steps 3 and 4 are being answered, the glass previews the choice: step
-  3's timing question runs side 1 counting down or up as a row is picked, and
-  step 4 runs whichever side's card is being edited, in that side's colour and
+- While steps 2 and 3 are being answered, the glass previews the choice: step
+  2's timing question runs side 1 counting down or up as a row is picked, and
+  step 3 runs whichever side's card is being edited, in that side's colour and
   with the name as typed. The page posts `/setup/preview` (fire and forget,
   bounded and escaped like the real save, refused once setup is finished);
   nothing is stored. The preview runs at the browser figure's speed (a
@@ -1642,18 +1653,18 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   at it) gives the glass back to the PIN page. It used to go back after 30
   seconds, which read as the cube forgetting the choice while the owner was
   still making it.
-- Switching a reminder on in step 3 pulses that reminder once on the glass
+- Switching a reminder on in step 2 pulses that reminder once on the glass
   (`/setup/preview` with `reminder=0..2`, a quarter second after the last
   switch, never for switching one off): the notice's own face, one
   `LIFE_PULSE_MS` up and back, then whatever was on the glass before. Nothing
   is stored and the reminder schedule does not move.
 - Once a browser is signed in, the PIN page names the browser's step - *Step
-  N of 6*, the step's name and a line under it (`setupStepTitle()` and
+  N of 5*, the step's name and a line under it (`setupStepTitle()` and
   `setupStepLine()` in `CoreLayout.h`) - above the PIN, which keeps its rows.
   While the network step tries the password the step reads *Trying your
   Wi-Fi* over the network's name, and *Wi-Fi joined* once it has passed, so
   the cube is visibly doing what the phone is waiting on.
-- Step 6 is a practice session (see *Setup Practice* below), offered with a
+- Step 5 is a practice session (see *Setup Practice* below), offered with a
   visible skip above it, and finishes setup.
 - The on-device setup pages follow the browser, not the radio. The network page
   keeps the setup network name and password on the glass until a browser has

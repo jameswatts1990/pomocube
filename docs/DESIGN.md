@@ -878,9 +878,20 @@ credential printed permanently on the one surface that faces the room is not
 something the face is for. It is on the onboarding page, where it is needed and
 where it stays whether or not a browser has signed in, and in the menu. Signed
 in, that page names the browser's step above the PIN - the eyebrow *Step N of
-6*, the step's name in the 12 pt face, and a muted line under it that larger
+5*, the step's name in the 12 pt face, and a muted line under it that larger
 text gives up - so the cube reads as the thing being set up rather than as a
 card holding a credential.
+
+One exception, and it ends by itself: the hand-over. Setup finishes on the
+setup network's captive page, and the phone has to find the cube again on
+home Wi-Fi, where not every phone resolves `pomocube.local`. So until the
+dashboard has been opened from home Wi-Fi, the clock standby wears the menu's
+Device PIN face instead - the web app's address as a code, the PIN as its
+caption, nothing else - and a tap puts it away until the next restart. It is
+the same face, not a second design of it, so the owner who later looks for
+the code in the menu finds the one they first scanned. The views, the glance
+and the dim face are untouched, and so is every standby after the first
+opening.
 
 The clock is the hero and holds the middle of the glass. The two figures flank
 it, one above and one below, in the meta face - the quietest weight on the
@@ -1329,10 +1340,10 @@ prompt on screen, and shows the PIN from that moment. Association is not
 arrival - a phone can be on the network with its captive window still closed, or
 with the passphrase typed wrong - so the join is answered in place, on the page
 that carries the password, rather than by moving off it. Later in setup the
-glass answers the browser in the other direction: a timing chosen on step 3,
-or a side being named on step 4, runs on the glass as it is chosen, labelled
+glass answers the browser in the other direction: a timing chosen on step 2,
+or a side being named on step 3, runs on the glass as it is chosen, labelled
 *Preview*, so the owner judges a side by the object it will be on rather
-than by a drawing of it. Step 6, the practice, hands the glass over entirely:
+than by a drawing of it. Step 5, the practice, hands the glass over entirely:
 the cube runs a real session in five beats, and the glass gives the next
 instruction in the row the gesture hints borrow - *Lift the cube*, *Pull down
 for clock*, *Rest on break* - in the text colour rather than muted, since it

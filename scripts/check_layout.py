@@ -139,7 +139,7 @@ SAMPLES = {
     "sideTextShort": [],
     # Setup's step face: the browser's step at its widest, and every name and
     # line the face can give it, read from CoreLayout.h below.
-    "setupStepText": ["Signed in", "Step 6 of 6"],
+    "setupStepText": ["Signed in", "Step 5 of 5"],
     # Setup's practice: the running face's kind at its widest, and every
     # instruction the glass can give, standard and larger, from CoreTimer.h.
     "practiceKind": "Practice 5 of 5",

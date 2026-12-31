@@ -192,21 +192,23 @@ normally.
 
 ### 3. Follow the setup wizard
 
-The wizard in the browser has six steps and takes five to ten minutes. Its
-page counter and this table use the same numbers:
+The wizard in the browser has five steps and takes five to ten minutes. The
+sign-in page that opens it says what the cube is and what the next few minutes
+hold. Its page counter and this table use the same numbers:
 
 | Step | What you do |
 | :-: | --- |
-| 1 | **Welcome.** What the cube is and what the next few minutes hold. |
-| 2 | **Network and time.** Choose your Wi-Fi. The cube tests the password before moving on and tells you if it fails. The time zone, clock, date order and first day of the week are filled in from your browser and shown as one card; check it, and open it to change anything. |
-| 3 | **How the cube works.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
-| 4 | **Your four sides.** Name them yourself, or start from a template such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
-| 5 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk and hold it still: after a moment the cube captures that side by itself, with a ring on its display filling as it does, and the page moves on. The phone can stay on the desk. |
-| 6 | **Try a session.** A couple of minutes of practice in five beats - start, pause by lifting, glance at the clock, rest on break, end. The cube's screen says what to do next and the page keeps up. Nothing is saved. **Finish setup** (or **Skip**) ends the wizard. |
+| 1 | **Network and time.** Choose your Wi-Fi. The cube tests the password before moving on and tells you if it fails. The time zone, clock, date order and first day of the week are filled in from your browser and shown as one card; check it, and open it to change anything. |
+| 2 | **How the cube works.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
+| 3 | **Your four sides.** Name them yourself, or start from a template such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
+| 4 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk and hold it still: after a moment the cube captures that side by itself, with a ring on its display filling as it does, and the page moves on. The phone can stay on the desk. |
+| 5 | **Try a session.** A couple of minutes of practice in five beats - start, pause by lifting, glance at the clock, rest on break, end. The cube's screen says what to do next and the page keeps up. Nothing is saved. **Finish setup** (or **Skip**) ends the wizard. |
 
 The last page tells you to rejoin your normal Wi-Fi and gives the cube's
 address, usually `http://pomocube.local/`. Your browser asks for the PIN once
-more there.
+more there. If your phone cannot open that address, scan the code on the
+cube's display instead: until the dashboard has been opened from home Wi-Fi,
+the cube's first standby shows it, with the PIN underneath.
 
 <p align="center">
   <img src="docs/images/glass/calibrating.png" alt="The display during calibration, asking for side 1, the wall on your left" width="180">

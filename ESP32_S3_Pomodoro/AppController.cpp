@@ -2883,6 +2883,14 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       changeState(DeviceState::ClockStandby);
       break;
     case DeviceState::ClockStandby:
+      // The hand-over's code has no button under it: a tap anywhere puts it
+      // away and brings the clock, until the next restart.
+      if (handOverShowing()) {
+        handOverDismissed_ = true;
+        handOverDrawn_ = false;
+        redraw_ = true;
+        break;
+      }
       // The button, and nothing else. Empty space on the calm face used to raise
       // the start question, which made every long press on it a question raised
       // and withdrawn - see HIT_START_SESSION. A press that misses now does
@@ -7174,24 +7182,28 @@ void AppController::renderCalibration() {
 // Dark modules on a light square in both appearances: a phone's reader expects
 // a light quiet zone, and an inverted code is one some readers refuse. Both
 // are version 3, so one geometry in Theme.h holds them.
-void AppController::renderMenuCode() {
-  static const QrCode help = qrEncode(POMO_HELP_URL, -1, T_QR_VERSION);
-  const QrCode& code = menuCode_ == MenuCode::WebApp ? webAppCode_ : help;
-  clear(theme().groundCalm);
+// A code in its paper box, ink on paper in both themes: a scanner wants the
+// dark modules on the light ground, whichever the glass is wearing.
+void AppController::drawCode(const QrCode& code) {
+  if (code.size != T_QR_MODULES) return;
   Arduino_GFX* d = hardware_->display();
   const int16_t left = T_CENTRE - T_QR_BOX / 2;
-  if (code.size == T_QR_MODULES) {
-    d->fillRoundRect(left, T_QR_TOP, T_QR_BOX, T_QR_BOX, 8, T_PAPER);
-    const int16_t origin = T_QR_QUIET_MODULES * T_QR_MODULE_PX;
-    for (uint8_t y = 0; y < code.size; ++y) {
-      for (uint8_t x = 0; x < code.size; ++x) {
-        if (!code.module(x, y)) continue;
-        d->fillRect(left + origin + x * T_QR_MODULE_PX,
-                    T_QR_TOP + origin + y * T_QR_MODULE_PX, T_QR_MODULE_PX,
-                    T_QR_MODULE_PX, T_INK);
-      }
+  d->fillRoundRect(left, T_QR_TOP, T_QR_BOX, T_QR_BOX, 8, T_PAPER);
+  const int16_t origin = T_QR_QUIET_MODULES * T_QR_MODULE_PX;
+  for (uint8_t y = 0; y < code.size; ++y) {
+    for (uint8_t x = 0; x < code.size; ++x) {
+      if (!code.module(x, y)) continue;
+      d->fillRect(left + origin + x * T_QR_MODULE_PX,
+                  T_QR_TOP + origin + y * T_QR_MODULE_PX, T_QR_MODULE_PX,
+                  T_QR_MODULE_PX, T_INK);
     }
   }
+}
+
+void AppController::renderMenuCode() {
+  static const QrCode help = qrEncode(POMO_HELP_URL, -1, T_QR_VERSION);
+  clear(theme().groundCalm);
+  drawCode(menuCode_ == MenuCode::WebApp ? webAppCode_ : help);
   // Read before it is scanned, so it says where the code goes, or what the
   // page it opens will ask for - not how to close it: a tap anywhere does
   // that, as the owner will find at once.
@@ -7523,10 +7535,10 @@ void AppController::renderSetupPreview(const SetupPreview& preview,
   centred("Preview", 156, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
 }
 
-// The setup glass follows the browser: a reminder switched on in step 3 is
-// taken here and pulses once, and a change to what the step face says - the
-// browser's step, the Wi-Fi trial, the sign-in - asks for a frame, since the
-// PIN page has no tick of its own.
+// The setup glass follows the browser: a reminder switched on in the habits
+// step is taken here and pulses once, and a change to what the step face says
+// - the browser's step, the Wi-Fi trial, the sign-in - asks for a frame, since
+// the PIN page has no tick of its own.
 void AppController::updateSetupGlass(uint32_t now) {
   const uint8_t asked = connectivity_->takeSetupReminder();
   if (state_ != DeviceState::BootSetup) {
@@ -7560,9 +7572,63 @@ void AppController::updateSetupGlass(uint32_t now) {
   }
 }
 
+// The hand-over. Setup ends on the phone's captive page, on the setup
+// network, and that way back to the cube closes with it: the phone has to find
+// the cube again on home Wi-Fi, and not every phone resolves pomocube.local.
+// So the first standby wears the code Device PIN draws in the menu - the
+// address by number - with the PIN under it, until the dashboard has been
+// opened from home (ConfigStore::dashboardOpened()). Only on the clock itself:
+// the views, the glance and the dim face keep their own faces.
+bool AppController::handOverShowing() const {
+  return state_ == DeviceState::ClockStandby && view_ == GlassView::Main &&
+         !handOverDismissed_ && !practice_ && config_->isSetupComplete() &&
+         !config_->dashboardOpened() && !config_->data().offlineMode &&
+         connectivity_->wifiConnected() && handOverIp_[0] != '\0' &&
+         handOverCode_.size == T_QR_MODULES;
+}
+
+// Encodes the code when the address changes, and asks for a frame when the
+// face comes or goes - the dashboard opened elsewhere, the network dropped -
+// since standby otherwise redraws only on its own tick. Nothing once the
+// dashboard has been opened, which is every pass on a cube past its first day.
+void AppController::updateHandOver() {
+  if (config_->dashboardOpened() || !config_->isSetupComplete()) {
+    if (handOverDrawn_) redraw_ = true;
+    handOverDrawn_ = false;
+    return;
+  }
+  if (state_ == DeviceState::ClockStandby && connectivity_->wifiConnected()) {
+    const String ip = connectivity_->stationIp();
+    if (ip != handOverIp_) {
+      char url[WEB_APP_URL_SIZE] = {};
+      webAppUrl(ip.c_str(), url, sizeof(url));
+      handOverCode_ = qrEncode(url, -1, T_QR_VERSION);
+      strlcpy(handOverIp_, ip.c_str(), sizeof(handOverIp_));
+      if (handOverDrawn_) redraw_ = true;
+    }
+  }
+  const bool showing = handOverShowing();
+  if (showing != handOverDrawn_) {
+    handOverDrawn_ = showing;
+    redraw_ = true;
+  }
+}
+
+// The menu's Device PIN face, word for word: the owner who later looks for the
+// code finds the one they first scanned. The PIN is the caption here too, so
+// the page the code opens can be answered from the glass. It is the one time
+// the standby carries the PIN (DESIGN.md 13), and it goes once the dashboard
+// has been opened or the face tapped.
+void AppController::renderHandOver() {
+  clear(theme().groundCalm);
+  drawCode(handOverCode_);
+  centred("PIN " + String(config_->data().devicePin), T_QR_CAPTION_Y,
+          Text::Meta, theme().muted);
+}
+
 void AppController::renderBoot() {
-  // A reminder switched on in step 3 goes over everything for one pulse,
-  // the preview included: it is the newest choice on the page.
+  // A reminder switched on in the habits step goes over everything for one
+  // pulse, the preview included: it is the newest choice on the page.
   if (setupReminderShowing_ != LIFE_SUPPORT_NONE) {
     renderLifeSupport(lastLoopAt_, setupReminderShowing_);
     return;
@@ -7692,11 +7758,11 @@ void AppController::renderBoot() {
     // The password being tried is the one thing the phone is waiting on, so
     // the glass says the cube is doing it, and names the network it is doing
     // it to. Spelled out rather than as a ternary for check_layout.py.
-    if (step == 2 && trial == WifiTrial::Running) {
+    if (step == SETUP_WIFI_STEP && trial == WifiTrial::Running) {
       centred("Trying your Wi-Fi", 106, Text::Body, theme().text);
       centred(fitted(String(config_->data().wifiSsid), 184, Text::Meta), 132,
               Text::Meta, theme().muted);
-    } else if (step == 2 && trial == WifiTrial::Passed) {
+    } else if (step == SETUP_WIFI_STEP && trial == WifiTrial::Passed) {
       centred("Wi-Fi joined", 106, Text::Body, theme().text);
       centred(fitted(String(config_->data().wifiSsid), 184, Text::Meta), 132,
               Text::Meta, theme().muted);
@@ -7813,6 +7879,8 @@ void AppController::render(uint32_t now) {
       } else if (showingView(GlassView::HourMarks) ||
                  showingView(GlassView::PomodoroMarks)) {
         renderMarks(view_ == GlassView::HourMarks);
+      } else if (handOverShowing()) {
+        renderHandOver();
       } else {
         renderClock(false);
       }
@@ -7854,7 +7922,7 @@ void AppController::render(uint32_t now) {
   }
   // The dots, on every screen that has views and on all four of them - drawn
   // here once rather than by four renderers that would each have to remember.
-  if (viewsAvailable() && cameo_ == Cameo::None) {
+  if (viewsAvailable() && cameo_ == Cameo::None && !handOverShowing()) {
     drawViewDots(ground_);
   }
   // A frame that changes register - paper to ink or back - goes out under the
@@ -7965,10 +8033,12 @@ void AppController::loop(uint32_t now) {
   updateCheckpoint(now);
   updateCalibrationLink(now);
   // After the calibration link, which hands the glass back to BootSetup when
-  // step 5's poll lapses: practice waits for that before taking it.
+  // the calibration step's poll lapses: practice waits for that before taking
+  // it.
   updatePractice(now);
   updatePreviewRequest(now);
   updateSetupGlass(now);
+  updateHandOver();
   // Unbuffered, a panel that has just left Sleep In needs the face drawn to it
   // again; buffered, BoardHardware re-sends the back buffer itself. See
   // panelSleepStep() in CoreLogic.h.

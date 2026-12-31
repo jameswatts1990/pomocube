@@ -271,15 +271,15 @@ struct GlassRenderTest {
         {"setup, browser", [](Rig& r) { r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
         {"setup, signed in", [](Rig& r) { r.net.signedIn = true; r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
         {"setup, trying the Wi-Fi", [](Rig& r) {
-           r.net.signedIn = true; r.net.step = 2; r.net.trial = WifiTrial::Running;
+           r.net.signedIn = true; r.net.step = SETUP_WIFI_STEP; r.net.trial = WifiTrial::Running;
            strcpy(r.config.data().wifiSsid, "A network with a long name 1234");
            r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }, true},
         {"setup, Wi-Fi joined", [](Rig& r) {
-           r.net.signedIn = true; r.net.step = 2; r.net.trial = WifiTrial::Passed;
+           r.net.signedIn = true; r.net.step = SETUP_WIFI_STEP; r.net.trial = WifiTrial::Passed;
            strcpy(r.config.data().wifiSsid, "Home");
            r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
         {"setup, reminder switched on", [](Rig& r) {
-           r.net.signedIn = true; r.net.step = 3;
+           r.net.signedIn = true; r.net.step = SETUP_HABITS_STEP;
            r.app.setupReminderShowing_ = 1;
            r.app.lifeSupportGround_ = lifeSupportColour(LifeSupportKind::Hydration,
                                                            r.config.data().manualLifeSupportColour);
@@ -505,6 +505,20 @@ struct GlassRenderTest {
         r.app.state_ = S::DeviceMenu;
         r.app.activateMenuItem(g_millis);
         assert(r.app.menuCode_ == AppController::MenuCode::WebApp);
+      }});
+    }
+    // The hand-over: the first standby after setup, wearing the web app's
+    // code until the dashboard is opened, at the widest address and in both
+    // appearances. Drawn through updateHandOver(), as the loop reaches it.
+    for (int night = 0; night < 2; ++night) {
+      list.push_back({std::string("hand-over") + (night ? ", dark" : ""), [night](Rig& r) {
+        if (night) dark(r);
+        for (uint8_t side = 1; side <= 5; ++side) r.config.markSideCalibrated(side);
+        assert(r.config.markSetupComplete());
+        r.net.ip = "192.168.100.200";
+        r.app.state_ = S::ClockStandby;
+        r.app.updateHandOver();
+        assert(r.app.handOverShowing());
       }});
     }
     list.push_back({"menu, device pin, offline", [](Rig& r) {

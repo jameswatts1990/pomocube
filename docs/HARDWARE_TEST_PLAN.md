@@ -1317,7 +1317,7 @@ and what the menu said.
 ### 4.3b Setup and the side colours
 
 *Do.* Run first-time setup on a phone (factory reset first, if you can spare
-the cube's data). Look at the welcome animation, the time zone list, the
+the cube's data). Look at the welcome animation on the sign-in page, the time zone list, the
 Pomodoro-or-timer step and the reminder switches. Afterwards open the
 dashboard on a default cube.
 
@@ -1336,23 +1336,23 @@ first, Monday): an English (United States) phone is the clearest, since it
 should change all three. A second run with a phone in English (United Kingdom)
 or German, which should change none, is worth the ten minutes.
 
-*Do.* Join the setup network from the phone and go through all six steps
-without a laptop (skip the practice here, which finishes setup; 4.6d covers it). On step 2, read the
+*Do.* Join the setup network from the phone and go through all five steps
+without a laptop (skip the practice here, which finishes setup; 4.6d covers it). On step 1, read the
 **Time and date** card - time zone, **Clock**, **Dates** and **Weeks start on**, each named in words -
-before opening it, then save with your Wi-Fi. On step 3,
+before opening it, then save with your Wi-Fi. On step 2,
 answer **Count up until I stop**, **Yes, keep it bright** and **Longest
-battery**, and switch one reminder on. On step 4, check every side card, then
-switch side 1 back to **Pomodoro**. Press **Back** from step 4 to step 3 and
+battery**, and switch one reminder on. On step 3, check every side card, then
+switch side 1 back to **Pomodoro**. Press **Back** from step 3 to step 2 and
 look at the first question, then go forward again. Skip the practice to finish, rejoin home Wi-Fi
 and open the cube's address. Afterwards rest side 2 and leave it untouched for
 a minute; open **Settings** and **Sides**.
 
-*Expect.* Step 2 shows *12-hour*, *Month first* and *Sunday* on the US phone,
+*Expect.* Step 1 shows *12-hour*, *Month first* and *Sunday* on the US phone,
 with a line saying they came from the browser's language; nothing changes on
-the UK or German phone. On step 3 the Pomodoro question has no answer chosen
+the UK or German phone. On step 2 the Pomodoro question has no answer chosen
 on a fresh cube, and **Save and continue** will not go on until it has one.
-On step 4 every card's Pomodoro switch is off and its minutes hidden. Back on
-step 3, the first question is unanswered again, since the sides now mix;
+On step 3 every card's Pomodoro switch is off and its minutes hidden. Back on
+step 2, the first question is unanswered again, since the sides now mix;
 answering **Some of each** and going forward keeps side 1 a Pomodoro and the
 rest counting up. The standby clock and the dashboard use the 12-hour clock and
 month-first dates from the first minute. Side 2's timer counts up and, after
@@ -1360,7 +1360,7 @@ month-first dates from the first minute. Side 2's timer counts up and, after
 shows **Longest battery**, *Stays at full brightness* and the reminder as set;
 the Screen and battery rows say what the timer looks like before what it costs.
 No step's page drops the phone off the setup network except, at most, the
-Wi-Fi check on step 2, which says how to come back.
+Wi-Fi check on step 1, which says how to come back.
 
 *If not.* Note the step, the phone and its language, and what was wrong.
 
@@ -1724,12 +1724,12 @@ to the clock. The figure matches the dashboard's session row.
 
 ### 4.6c The glass previews setup's choices
 
-*Do.* In first-time setup, on step 3 pick *Count down*, then *Count up*, then
-*Some of each*. On step 4, type a long name into side 2, switch its Pomodoro
+*Do.* In first-time setup, on step 2 pick *Count down*, then *Count up*, then
+*Some of each*. On step 3, type a long name into side 2, switch its Pomodoro
 off and on, and change its work minutes. Then stop touching the page for a
-minute, tap the glass, and go back to step 3. Switch the stretch reminder on,
+minute, tap the glass, and go back to step 2. Switch the stretch reminder on,
 then off and on three times quickly, then the hydration reminder on.
-Throughout, watch the glass between steps: on step 2 with a real password, and
+Throughout, watch the glass between steps: on step 1 with a real password, and
 on each step after it.
 
 *Expect.* Each choice appears on the glass within a second: side 1 filling
@@ -1739,7 +1739,7 @@ colour with the name as typed, switching between the two as the switch moves.
 brings the PIN page back. Switching a reminder on shows it once, in its colour
 with its icon and name, for about two and a half seconds; the quick run shows
 one pulse, and switching off shows nothing. Between previews the PIN page
-names the browser's step (*Step 3 of 6*, *How it works*), and on step 2 it
+names the browser's step (*Step 2 of 5*, *How it works*), and on step 1 it
 reads *Trying your Wi-Fi* with the network's name while the password is
 checked, then *Wi-Fi joined*. The page stays responsive while the soft-AP
 serves it.
@@ -1749,7 +1749,7 @@ serves it.
 ### 4.6d Setup's practice session
 
 *Set up.* A cube in first-time setup with calibration done, the phone on
-step 6.
+step 5.
 
 *Do.* With the phone on the desk, follow the glass: press **Start session**;
 turn side 1 down; lift it once before it starts, then let it start; pick it up
@@ -1783,6 +1783,29 @@ go; the two rim hints are already gone.
 
 *If not.* Note the beat the page was on, what the glass showed, and the
 serial log's `[practice]` lines.
+
+### 4.6d2 The hand-over code on the first standby
+
+*Set up.* A cube just through first-time setup on home Wi-Fi, with nothing
+yet opened from home: the phone still on the *Setup saved* page.
+
+*Do.* Rejoin home Wi-Fi on the phone. Before opening any address, look at the
+cube, then scan the code on its glass from where you would sit at the desk.
+On a second run, tap the glass instead of scanning, then restart the cube.
+On a third, open the dashboard by typing its address on a laptop.
+
+*Expect.* The setup sign-in page showed the animated cube and *Begin setup*,
+and the wizard started at *Step 1 of 5*, the network. Once setup is done and
+the cube is on home Wi-Fi, its standby shows the code with *PIN* and the PIN
+under it, the same face as the menu's Device PIN. The code scans at the
+standby brightness from a desk's distance and opens the sign-in page at the
+cube's address by number. Signing in there takes the code away for good: the
+standby goes back to the clock within a second or two and stays there after a
+restart. A tap puts it away until the restart, when it comes back. Opening the
+dashboard from the laptop takes it off the glass too.
+
+*If not.* Note the phone, the distance, the brightness level and whether the
+code scanned or the address it opened.
 
 ### 4.6e Show on the cube from Help
 
