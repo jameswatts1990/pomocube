@@ -239,29 +239,49 @@ static_assert(T_DAY_RIM_INNER > T_SAFE_R_PLAIN + 1 && T_DAY_RIM_OUTER < 120,
 
 // The menu's codes (renderMenuCode()): About's for the help page and Device
 // PIN's for the web app, both encoded at version 3. A version 3 code is
-// 29 modules; at 4 px each it is 116 px, about 16 mm on this glass, which a
-// phone reads from a hand's width. The light square around it carries three
-// modules of quiet zone rather than the standard four - an emissive panel
-// with nothing printed near it does not need the fourth - and its farthest
-// corner must stay inside the glass's text budget. The caption sits one step
-// below it.
+// 29 modules; at 5 px each it is 145 px, about 20 mm on this glass. It was
+// 4 px, about 16 mm, in a paper square on the calm ground, and an iPhone would
+// not take it: a code that small has to be read from closer than the main
+// camera focuses, and the hand-over to the macro lens is where it gave up.
+//
+// There is no room for a paper square round a 145 px code and a caption under
+// it inside the circle, so the whole glass turns paper instead and is the
+// quiet zone. The code is set high enough to leave the caption a wide row;
+// its own corners stay inside the text budget, and where those corners come
+// nearest the rim the glass still runs on at least T_QR_QUIET_MIN_MODULES
+// modules of paper, horizontally and vertically, before it ends.
 constexpr uint8_t T_QR_VERSION = 3;
 constexpr int16_t T_QR_MODULES = 17 + 4 * T_QR_VERSION;
-constexpr int16_t T_QR_MODULE_PX = 4;
-constexpr int16_t T_QR_QUIET_MODULES = 3;
-constexpr int16_t T_QR_BOX =
-    (T_QR_MODULES + 2 * T_QR_QUIET_MODULES) * T_QR_MODULE_PX;
-constexpr int16_t T_QR_TOP = 34;
-constexpr int16_t T_QR_CAPTION_Y = T_QR_TOP + T_QR_BOX + 8;
-static_assert((T_QR_BOX / 2) * (T_QR_BOX / 2) +
+constexpr int16_t T_QR_MODULE_PX = 5;
+constexpr int16_t T_QR_SIZE = T_QR_MODULES * T_QR_MODULE_PX;
+constexpr int16_t T_QR_LEFT = T_CENTRE - T_QR_SIZE / 2;
+constexpr int16_t T_QR_TOP = 35;
+constexpr int16_t T_QR_CAPTION_Y = T_QR_TOP + T_QR_SIZE + 10;
+constexpr int16_t T_QR_QUIET_MIN_MODULES = 2;
+static_assert((T_CENTRE - T_QR_LEFT) * (T_CENTRE - T_QR_LEFT) +
                       (T_CENTRE - T_QR_TOP) * (T_CENTRE - T_QR_TOP) <=
                   T_SAFE_R_PLAIN * T_SAFE_R_PLAIN,
               "the code's top corners must stay inside the glass");
-static_assert((T_QR_BOX / 2) * (T_QR_BOX / 2) +
-                      (T_QR_TOP + T_QR_BOX - T_CENTRE) *
-                          (T_QR_TOP + T_QR_BOX - T_CENTRE) <=
+static_assert((T_QR_LEFT + T_QR_SIZE - T_CENTRE) *
+                          (T_QR_LEFT + T_QR_SIZE - T_CENTRE) +
+                      (T_QR_TOP + T_QR_SIZE - T_CENTRE) *
+                          (T_QR_TOP + T_QR_SIZE - T_CENTRE) <=
                   T_SAFE_R_PLAIN * T_SAFE_R_PLAIN,
               "the code's bottom corners must stay inside the glass");
+// The top corners are the nearer pair to the rim (the code sits high).
+static_assert((T_CENTRE - T_QR_LEFT + T_QR_QUIET_MIN_MODULES * T_QR_MODULE_PX) *
+                          (T_CENTRE - T_QR_LEFT +
+                           T_QR_QUIET_MIN_MODULES * T_QR_MODULE_PX) +
+                      (T_CENTRE - T_QR_TOP) * (T_CENTRE - T_QR_TOP) <=
+                  120 * 120,
+              "the paper must run on beside the code's top corners");
+static_assert((T_CENTRE - T_QR_LEFT) * (T_CENTRE - T_QR_LEFT) +
+                      (T_CENTRE - T_QR_TOP +
+                       T_QR_QUIET_MIN_MODULES * T_QR_MODULE_PX) *
+                          (T_CENTRE - T_QR_TOP +
+                           T_QR_QUIET_MIN_MODULES * T_QR_MODULE_PX) <=
+                  120 * 120,
+              "the paper must run on above the code's top corners");
 
 // The four views' dots (drawViewDots()), and the Marks views (renderMarks()).
 //

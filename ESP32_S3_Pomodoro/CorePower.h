@@ -116,6 +116,20 @@ constexpr uint8_t phaseBrightness(ScreenContext context, ScreenPhase phase,
              : (timerDim < active ? timerDim : active);
 }
 
+// A code on the glass - the menu's two, and the hand-over on the first
+// standby - is read by a phone's camera, which wants contrast the owner's
+// level, chosen for an eye across a room, does not give it: a dim LCD is a
+// low-contrast picture, and the backlight's PWM can lay bands across a
+// camera's rolling shutter at low duty. So a code is shown at full, over the
+// owner's level and the night scale alike - only while the screen is in its
+// full phase, though. A code left standing until it dims is not being
+// scanned, and it dims and goes dark as any other screen in its context does.
+constexpr uint8_t CODE_BRIGHTNESS = 255;
+
+constexpr uint8_t codeBacklight(uint8_t level, bool codeShowing, ScreenPhase phase) {
+  return codeShowing && phase == ScreenPhase::Full ? CODE_BRIGHTNESS : level;
+}
+
 // Whether the cube being handled should light a dim or dark glass. A knock on
 // the desk is a gyro spike of a few tens of milliseconds, so movement has to
 // last before it counts; a settled new side always counts, because it is the
