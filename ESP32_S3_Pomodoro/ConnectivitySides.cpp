@@ -40,7 +40,9 @@ static const char SIDES_TARGET_SCRIPT[] =
     "var dial=box.querySelector('.share-dial'),pct=box.querySelector('.rhythm-pct');"
     "dial.style.setProperty('--fill',Math.round(pc*3.6));"
     "pct.textContent=c?pc:'-';if(c){var sm=document.createElement('small');sm.textContent='%';pct.appendChild(sm);}"
-    "box.querySelector('.target-share-say').textContent=c?\"of the day's total target\":(f('enabled'+n).checked?'Not counted: target off':'Not counted: side off');"
+    "var say=c?pc+\"% of the day's total target\":(f('enabled'+n).checked?'Not counted: target off':'Not counted: side off');"
+    "dial.title=say;dial.setAttribute('aria-label',say);"
+    "var wk=box.querySelector('.week-target'),wo=f('weeklyOn'+n);if(wk&&wo)wk.classList.toggle('is-off',!wo.checked);"
     "var p=f('pomo'+n);box.classList.toggle('is-pomo',!!(p&&p.checked));box.querySelector('.target-note').textContent=p&&p.checked?'Each step is one Pomodoro, '+s+' min.':'Each step is '+s+' min.';"
     "var bs=box.querySelectorAll('.target-step');for(var i=0;i<bs.length;i++){var d=+bs[i].dataset.dir;"
     "bs[i].disabled=!on;bs[i].title=(d<0?'-':'+')+s+' min';"
@@ -158,7 +160,27 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   if (on) out += " checked";
   out += " aria-label='Side ";
   out += n;
-  out += " daily target on'> On</label></div><div class='target-row'>"
+  out += " daily target on'> On</label></div><div class='target-row'>";
+  // The side's share of the day's total, at the head of the row it is set
+  // in. The ring and its figure are the reading; what the figure is a share
+  // of is in its name, for a pointer and a screen reader alike.
+  String shareSay;
+  if (counted) {
+    shareSay = String(share);
+    shareSay += "% of the day&#39;s total target";
+  } else {
+    shareSay = a.enabled ? "Not counted: target off" : "Not counted: side off";
+  }
+  out += "<div class='rhythm-dial share-dial' role='img' style='--fill:";
+  out += String(static_cast<uint32_t>(share) * 36UL / 10UL);
+  out += "' title='";
+  out += shareSay;
+  out += "' aria-label='";
+  out += shareSay;
+  out += "'><span class='rhythm-pct' aria-hidden='true'>";
+  out += counted ? String(share) : String("-");
+  out += counted ? "<small>%</small>" : "";
+  out += "</span></div>"
          "<button type='button' class='target-step' data-dir='-1' aria-label='Side ";
   out += n;
   out += " target ";
@@ -195,29 +217,23 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   } else {
     out += "Each step is 15 min.";
   }
-  out += "</p><div class='target-share'><div class='rhythm-dial share-dial' "
-         "style='--fill:";
-  out += String(static_cast<uint32_t>(share) * 36UL / 10UL);
-  out += "'><span class='rhythm-pct'>";
-  out += counted ? String(share) : String("-");
-  out += counted ? "<small>%</small>" : "";
-  out += "</span></div><p class='target-share-say'>";
-  out += counted ? "of the day's total target"
-                 : (a.enabled ? "Not counted: target off"
-                              : "Not counted: side off");
-  out += "</p></div>";
+  out += "</p>";
   // The weekly target (C2), beside the daily one: for work that does not
   // happen every day. Its minutes are kept while it is off, as schema 22 keeps
   // them, so switching it back on finds the figure it had. No step buttons:
   // a week is set once, in hours, and the field takes them as minutes.
+  // While it is off the field is folded away: the switch is all an owner who
+  // does not use weekly targets needs to see. Folded, not removed, so the
+  // kept minutes still post with the form.
   const bool weeklyOn = sideFlag(c.ext.weeklyTargetOnMask, side);
-  char weekSpan[12] = {};
-  minutesSpanText(c.ext.weeklyTargetMinutes[side - 1], weekSpan, sizeof(weekSpan));
   out += "<input type='hidden' name='weeklyShown";
   out += n;
-  out += "' value='1'><div class='target-head week-target-head'><span class='target-title'>"
-         "Weekly target</span><label class='target-switch'><input type='checkbox' "
-         "class='target-on' name='weeklyOn";
+  out += "' value='1'><div class='week-target";
+  if (!weeklyOn) out += " is-off";
+  out += "'><div class='target-head week-target-head'><span class='target-title' "
+         "title='For work that is not every day. Shown as a ring on Today and History; "
+         "the cube keeps to the day.'>Weekly target</span><label class='target-switch'>"
+         "<input type='checkbox' class='target-on' name='weeklyOn";
   out += n;
   out += "'";
   if (weeklyOn) out += " checked";
@@ -232,16 +248,9 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   out += n;
   out += "' aria-label='Side ";
   out += n;
-  out += " weekly target minutes' aria-describedby='weekly-note-";
-  out += n;
-  out += "' value='";
+  out += " weekly target minutes' value='";
   out += String(c.ext.weeklyTargetMinutes[side - 1]);
-  out += "'><span aria-hidden='true'>min</span></label><p class='muted' id='weekly-note-";
-  out += n;
-  out += "'>";
-  out += weekSpan;
-  out += " a week, for work that does not happen every day. Shown on Today and "
-         "History as a ring per side; the cube's rim keeps to the day.</p></div>";
+  out += "'><span aria-hidden='true'>min</span></label></div></div>";
   return out;
 }
 

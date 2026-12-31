@@ -231,8 +231,52 @@ void testTimer() {
   assert(timerDisplaySeconds(0, extensionTargetMs()) == 300);
   assert(timerComplete(extensionTargetMs(), extensionTargetMs()));
 
+  // Where a lifted timer has come to rest (liftedRest). Arguments: setDown,
+  // side, timerSide, awayWindowPassed.
+  {
+    // Set back down on its own face inside the window: it resumes.
+    assert(liftedRest(true, 1, 1, false) == LiftedRest::Resume);
+    // Held still in the hand on its own face - the reading that used to resume
+    // a timer still being looked at - holds the pause, and so does every other
+    // face in the hand, the break side under an upturned glass included.
+    assert(liftedRest(false, 1, 1, false) == LiftedRest::Held);
+    assert(liftedRest(false, POMO_BREAK_SIDE, 1, false) == LiftedRest::Held);
+    assert(liftedRest(false, 1, 1, true) == LiftedRest::Held);
+    assert(liftedRest(true, 0, 1, false) == LiftedRest::Held);
+    // Set down on another face, window or not: a turn.
+    assert(liftedRest(true, 2, 1, false) == LiftedRest::OtherSide);
+    assert(liftedRest(true, POMO_BREAK_SIDE, 1, true) == LiftedRest::OtherSide);
+    // Back on its own face after the window: asked, not resumed.
+    assert(liftedRest(true, 1, 1, true) == LiftedRest::Away);
+
+    // A break started from the Pomodoro complete pill over side 2 owns side 2
+    // as well as the break side: picked up to press the pill and set back on
+    // side 2, it carries on rather than turning to side 2's activity.
+    assert(onOwnFace(2, POMO_BREAK_SIDE, 2));
+    assert(onOwnFace(POMO_BREAK_SIDE, POMO_BREAK_SIDE, 2));
+    assert(!onOwnFace(3, POMO_BREAK_SIDE, 2));
+    assert(!onOwnFace(0, POMO_BREAK_SIDE, 2));
+    assert(!onOwnFace(2, POMO_BREAK_SIDE));
+    assert(liftedRest(true, 2, POMO_BREAK_SIDE, false, 2) == LiftedRest::Resume);
+    assert(liftedRest(true, POMO_BREAK_SIDE, POMO_BREAK_SIDE, false, 2) ==
+           LiftedRest::Resume);
+    assert(liftedRest(true, 3, POMO_BREAK_SIDE, false, 2) == LiftedRest::OtherSide);
+    assert(liftedRest(false, 2, POMO_BREAK_SIDE, false, 2) == LiftedRest::Held);
+    // A break from the break side owns that side alone, as before.
+    assert(liftedRest(true, 2, POMO_BREAK_SIDE, false) == LiftedRest::OtherSide);
+  }
+
+  // Break over on the side the break was resting on (breakOverHolds): the
+  // cube is already there, so nothing starts until it has been lifted.
+  {
+    assert(breakOverHolds(2, 2, false));
+    assert(!breakOverHolds(2, 2, true));
+    assert(!breakOverHolds(2, 3, false));
+    assert(!breakOverHolds(0, 2, false));
+  }
+
   // The offer a paused timer makes when the cube is set down on another face.
-  // Arguments: holdingTimer, stable, restingSide, timerSide, restingSideEnabled.
+  // Arguments: holdingTimer, setDown, restingSide, timerSide, restingSideEnabled.
   {
     // The one true case: an established timer for side 1, cube at rest on an
     // enabled side 2.
@@ -244,7 +288,8 @@ void testTimer() {
     assert(!offersSideStart(false, true, 2, 1, true));
 
     // In the hand, or on a face no calibration answers to. Both report
-    // stable=false with side 0, so held time can never be handed to an activity
+    // setDown=false - a cube held up to read reads still, glass-up, on the
+    // break side, and is still not set down - so held time can never be handed to an activity
     // by a press on a screen that is describing a cube in mid-air.
     assert(!offersSideStart(true, false, 2, 1, true));
     assert(!offersSideStart(true, false, 0, 1, true));
@@ -265,6 +310,10 @@ void testTimer() {
     assert(!offersSideStart(true, true, POMO_BREAK_SIDE, POMO_BREAK_SIDE, false));
     // And a break running on the base offers an enabled activity face normally.
     assert(offersSideStart(true, true, 4, POMO_BREAK_SIDE, true));
+    // Except the work side a pill-started break was resting on: that is the
+    // break's own face, and offering it would close the break.
+    assert(!offersSideStart(true, true, 4, POMO_BREAK_SIDE, true, 4));
+    assert(offersSideStart(true, true, 3, POMO_BREAK_SIDE, true, 4));
 
     // Every activity face behaves the same way, so the rule cannot be right for
     // the side it was written against and wrong for the other three.

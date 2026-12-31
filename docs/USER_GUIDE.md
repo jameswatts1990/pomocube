@@ -507,15 +507,15 @@ its colour, and it changes as you edit, before you save. On each card, the
 buttons either side of the minutes box step the target: on a Pomodoro side
 they are round **−** and **+** and step by one Pomodoro - that side's work
 length; on a side with Pomodoro off they read **−15** and **+15**. The box
-still takes any number you type. The small ring beside
-it is that side's share of the day's total target. Untick **On** to leave a
+still takes any number you type. The small ring at the start of the row is
+that side's share of the day's total target; point at it to have that said. Untick **On** to leave a
 side out of the day altogether: its minutes are kept, but the dashboard, the
 rim on the glass and the **Today** menu entry stop counting it. **Save sides**
 saves the targets with everything else on the page.
 
 **Weekly targets** sit under each side's daily target, for work that does not
-happen every day - *Invoicing, 2 h a week*. Tick **On** and give the minutes
-(30 to 10080). A weekly target is shown as a small ring per side on Today's
+happen every day - *Invoicing, 2 h a week*. Tick **On** and the minutes box
+appears; give the minutes (30 to 10080). A weekly target is shown as a small ring per side on Today's
 **This week** figure and in History's weekly table. It is not on the glass:
 the rim stays the day's, so a side with only a weekly target is not on it.
 Switching one off keeps its minutes for next time.
@@ -801,7 +801,12 @@ is still enough to read, and fills a thin rim round its edge as it holds:
   front of you: the activity name, the figure frozen where it stopped, and the
   ring at the point it reached. Return it to the same side within five minutes
   (**Pick a paused timer back up within** under Settings → Pausing and walking
-  away: 1, 2, 5, 10 or 30 minutes) and it carries on. A single nudge, a knock
+  away: 1, 2, 5, 10 or 30 minutes) and it carries on once it is sitting on the
+  desk; held still in your hand to read, it stays paused. A break you start
+  from *Pomodoro complete* belongs to the side you were working on as well as
+  the break side, so picking the cube up to press *Start break* and setting it
+  back down where it was carries the break on. When that break is over, the
+  cube waits on that side until you tap or pick it up and set it down again. A single nudge, a knock
   on the desk or a firm tap or swipe on the glass is not a pick-up and leaves
   the timer running on whichever view you are on; a lift that lasts a moment,
   a few quick nudges in a row, or tipping the cube off its side all pause it.

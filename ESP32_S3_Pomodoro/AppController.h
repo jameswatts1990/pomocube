@@ -286,6 +286,12 @@ class AppController {
   // since when. Reset as the state is entered.
   SidePick sidePick_{0, 0};
   uint8_t lastActivitySide_ = 1;
+  // The work side a running break was started over, from the Pomodoro complete
+  // pill, and 0 for a break from the break side (onOwnFace() in CoreLogic.h).
+  // Kept through Break over, whose start on that side waits for a lift
+  // (breakOverHolds()); breakRestLifted_ records the lift.
+  uint8_t breakRestSide_ = 0;
+  bool breakRestLifted_ = false;
   uint32_t provisionalStartedAt_ = 0;
   uint32_t movementStartedAt_ = 0;
   uint32_t bootStartedAt_ = 0;
@@ -730,7 +736,7 @@ class AppController {
   void updateChoosingSide(uint32_t now);
   void startProvisional(uint8_t side, uint32_t now);
   void startExtension(uint32_t now, uint16_t minutes);
-  void startBreak(uint16_t minutes, uint32_t now);
+  void startBreak(uint16_t minutes, uint32_t now, uint8_t restSide = 0);
   void pauseSession();
   void resumeSession();
   void endPausedTimer();
@@ -1098,6 +1104,7 @@ class AppController {
   // The movement pause's leading edge, and what counts as the cube turned.
   void rearmLift();
   bool offRestingFace() const;
+  uint8_t breakAlsoSide() const;
   void startCameo(Cameo cameo, uint32_t now);
   void endCameo(uint32_t now);
   void noteTransitionCameo(DeviceState from, bool litBefore);

@@ -737,18 +737,7 @@ void Connectivity::handleHistory() {
           "a day's sessions to edit or remove a timer you forgot to stop, or to "
           "add a note. Export below for the full record the cube is holding.</p>";
   {
-    HistoryStore::SessionDays days;
-    days.now = now;
-    for (uint8_t i = 0; i < 4; ++i) {
-      const ActivityConfig& activity = config_->data().activities[i];
-      days.targetMinutes[i] = activity.dailyTargetMinutes;
-      days.names[i] = activity.name;
-      if (dailyTargetCounted(activity.enabled, config_->data().dailyTargetOffMask,
-                             i + 1)) {
-        days.countedMask |= static_cast<uint8_t>(1U << i);
-      }
-    }
-    days.restMask = config_->data().ext.restDayMask;
+    const HistoryStore::SessionDays days = sessionDays(now);
     tail += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession,
                                    &days);
   }
@@ -855,6 +844,21 @@ void Connectivity::handleHistory() {
   sendSplitPage(200, "History", body, middle, tail);
 }
 
+HistoryStore::SessionDays Connectivity::sessionDays(time_t now) const {
+  HistoryStore::SessionDays days;
+  days.now = now;
+  const DeviceConfig& c = config_->data();
+  for (uint8_t i = 0; i < 4; ++i) {
+    days.targetMinutes[i] = c.activities[i].dailyTargetMinutes;
+    days.names[i] = c.activities[i].name;
+    if (dailyTargetCounted(c.activities[i].enabled, c.dailyTargetOffMask, i + 1)) {
+      days.countedMask = static_cast<uint8_t>(days.countedMask | (1U << i));
+    }
+  }
+  days.restMask = c.ext.restDayMask;
+  return days;
+}
+
 // One day's sessions, from a tap on the year (C3) or its date field: the same
 // editable cards the recent list carries, bounded to the day's two local
 // midnights, under the day's own heading and ring.
@@ -876,17 +880,7 @@ String Connectivity::daySessionsHtml(int32_t day, time_t now, uint32_t openSessi
   String out = "<section id='day' aria-labelledby='day-title'><h2 id='day-title'>Sessions on ";
   out += title;
   out += "</h2>";
-  HistoryStore::SessionDays days;
-  days.now = now;
-  const DeviceConfig& c = config_->data();
-  for (uint8_t i = 0; i < 4; ++i) {
-    days.targetMinutes[i] = c.activities[i].dailyTargetMinutes;
-    days.names[i] = c.activities[i].name;
-    if (dailyTargetCounted(c.activities[i].enabled, c.dailyTargetOffMask, i + 1)) {
-      days.countedMask = static_cast<uint8_t>(days.countedMask | (1U << i));
-    }
-  }
-  days.restMask = c.ext.restDayMask;
+  const HistoryStore::SessionDays days = sessionDays(now);
   out += history_->sessionsHtml(from, 20, true, timeLocale(), true, openSession, &days, until);
   out += "</section>";
   return out;

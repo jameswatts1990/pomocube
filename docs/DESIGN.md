@@ -1822,8 +1822,10 @@ grey *Ended* pill on every card, and no colour until a card was opened. Now:
   with a thinner strip: still listed and editable, no longer level with the
   sessions that hold the work.
 
-The dashboard's Today uses the same sessions inside one card with no day
-heading or overview, its *Show sessions* arriving open.
+The dashboard's Today uses the same list as History, grouped the same way:
+today's heading with its ring, its figures, and its sessions behind *Show
+sessions*, folded as History's are. It is read-only - Edit, Remove and notes
+are History's.
 
 ### 21c. An edge that pulls is marked
 
@@ -1877,8 +1879,9 @@ inventing one.
   The copy says what a rest day does in one sentence each - no target;
   nothing done does not break the streak; anything done still counts.
 - **Weekly targets** sit in each side's target block, under the daily one, as a
-  second switch and a minutes field with its span written beneath (*5h a
-  week*). No step buttons: a week is set once. On Today's week tile each is a
+  second switch and a minutes field, the field folded away while the switch is
+  off (off is the default). What a weekly target is for is the title's
+  tooltip, not a line beneath. No step buttons: a week is set once. On Today's week tile each is a
   small rhythm dial (3rem) in the side's colour - the target mark (§5) - named
   and with its figure, so the colour is never the only channel (§4a). In
   History's weekly table, on the ink card, it is an 18 px ring per side with
@@ -2259,7 +2262,7 @@ Pip already awake rather than one opening its eyes:
 - **Celebrating**: the widest smile and the blush, two bounces of 5 and 3 px.
 - **Picked up, turned, moved**: eyes 4 px wider and 6 taller, an open mouth
   16 by 17, a 3 px start. Moved is the same start, played 0.8 s into handling
-  a cube that has Pip on the glass, at most once every 30 s; a timer lifted from Pip holds Pip through
+  a cube that has Pip on the glass, at most once every 10 s; a timer lifted from Pip holds Pip through
   the turn's grace for it rather than the frozen digits.
 - **Nod**: a small smile and a 4 px dip.
 - **Yawn**: eyes shut and an open mouth 20 by 22 while Pip stretches up 2 px,
