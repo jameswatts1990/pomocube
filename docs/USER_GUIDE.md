@@ -296,12 +296,37 @@ pages:
 
 | Page | What it is for |
 | --- | --- |
-| **Today** | the live timer, *Focused today* against your targets, the daily rhythm, today's sessions, the next marks, **View history** and **Set up focus**; on the first day of your week, last week's review |
+| **Today** | the live timer with **Pause**, **Resume** and **End session**, *Focused today* against your targets, the daily rhythm, today's sessions, the next marks, **View history** and **Set up focus**; on the first day of your week, last week's review |
 | **History** | charts by week and activity, the year at a glance, patterns, recent sessions grouped by day, corrections and notes, the marks shelf, exports, import and **Delete history** |
 | **Sides** | each side's name, colour, Pomodoro or open timing, break presets, gentle start, daily and weekly targets, rest days, and orientation calibration |
 | **Device** | what the cube *is*: network, sensors, battery, time and memory, Wi-Fi, automation, security, restart, the diagnostic report and factory reset |
 | **Settings** | how the cube behaves, in five folded groups (below) |
-| **Help** | every face, gesture and screen drawn with your own sides, and the answers to common questions |
+| **Help** | every face, gesture and screen drawn with your own sides, and the answers to common questions, with a search box |
+
+**The timer from Today.** While a timer runs, the live card on **Today** has
+**Pause** and **End session**; while it is paused, **Resume** takes Pause's
+place. They do what the cube's own controls do, by the same rules as a phone
+shortcut's `POST /control`, and need only this browser to be signed in. The
+page never assumes the cube did it: it shows the cube's answer under the
+buttons - *The cube has paused the timer.*, or why it could not, such as
+*The cube's menu is open. Close it on the cube, then try again.* - and the
+timer moves when the cube says it has. A refused command is not kept for
+later. Starting a timer stays with the cube: you set a side down.
+
+**On a phone's home screen.** The web app can sit on a phone's home screen
+with the cube's own icon and open without the browser's bars. On an iPhone, in
+Safari, select **Share**, then **Add to Home Screen**. On Android, in Chrome,
+open the menu and select **Add to Home screen** (or **Install app**). It is the
+same web app: it needs the cube on the network, as the browser does, and
+signs in the same way. Some Android browsers add only a bookmark-style
+shortcut for a site served over plain `http`, as the cube's is; it opens the
+same pages.
+
+**Searching Help.** The top of **Help** has a list of its sections, as plain
+links that work everywhere. In a browser with scripts on, a search box sits
+above them: type a word or two and the page narrows to the cards and answers
+that mention all of them, opening the answers that match. **Esc** or an empty
+box brings the whole page back.
 
 ### Settings
 
@@ -422,10 +447,26 @@ link's setup, then the folded groups:
 | **Security** | a new PIN, or a new PIN and setup password |
 | **Signed-in browsers** | each browser signed in, with **Sign out** |
 | **Restart** | **Restart cube**, which closes and saves a running timer first |
+| **Back up or restore your settings** | under *Keeping your settings*; see below |
 | **Diagnostic report** | under *Reporting a problem*; see [Reporting a problem](#reporting-a-problem) |
 | **Factory reset** | under *Starting over*; see [Factory reset](#factory-reset) |
 
 Each opens by itself when it is showing the result of what you just did.
+
+**Keeping your settings.** **Download settings** saves one file,
+`pomocube-settings-<date>.json`, holding every side's name, colour, timing,
+targets and break presets, the rest days, the reminders, the screen and power
+figures, the appearance, the clock and time zone, quiet hours and the webhook,
+with the settings schema it was written under. It never holds the PIN, the
+setup password, Wi-Fi networks or their passwords, the focus link or control
+tokens, or the orientation calibration, which belongs to the board. **Restore
+settings** reads such a file back: every value is checked on the cube as the
+forms check it, and if any one fails nothing changes and Device names the
+field. A file from firmware with another settings schema is refused rather
+than guessed at, and so is a file over 8 KB. Restoring replaces the settings
+listed above and keeps the rest, so you stay signed in and on the same
+network. Keep the file somewhere private: it carries your side names and the
+webhook address.
 Naming the sides, their colours, targets and break
 presets, and orientation calibration are all on **Sides**. **Set up focus**,
 at the foot of **Today**, opens the focus link's setup guides for a computer, an
@@ -1156,9 +1197,17 @@ as for anyone who finds starting hard every day.
   the real service. The relay waits 2.5 seconds for the service, inside the
   cube's own three. To keep it running after a restart, start it from cron
   (`@reboot`) or a systemd unit.
+- **The focus lock, per side.** The browser focus lock (set up from **Set up
+  focus** on Today; Chrome, Edge or Firefox) holds back one shared list of
+  sites while a work timer runs. Any side can have a list of its own instead -
+  a writing side that allows only your documents, a coding side that allows
+  the code sites - and the lock follows the side the cube reports. On a break
+  every site opens unless **During a break** is set to the shared list, and
+  the toolbar badge counts the break's minutes down in the break colour. Lock
+  0.7.0 starts from its defaults: after updating from 0.6.0, paste the link and
+  choose the lists again. The lock's README has the detail.
 - **Desktop notices from the focus lock.** The cube makes no sound, so the
-  browser focus lock (set up from **Set up focus** on Today) is its second
-  channel. When the cube's phase changes to *Pomodoro complete* or *Break
+  browser focus lock is its second channel. When the cube's phase changes to *Pomodoro complete* or *Break
   over*, the lock raises one silent desktop notice - "Pomodoro complete:
   *activity*" or "Break over" - and one for *Still on?*, which has a
   ten-minute deadline. It is raised once per change, not on every check, and
@@ -1920,7 +1969,10 @@ When you confirm, the cube erases itself and restarts within a few seconds into
 first-time setup, as it was out of the box, with a new PIN and setup password on
 its glass. It leaves your Wi-Fi, so the web app stops answering: join the setup
 network shown on the glass to set it up again. Export your history first if you
-want to keep it; the export can be imported into the fresh cube.
+want to keep it; the export can be imported into the fresh cube. Download your
+settings too (Device, *Keeping your settings*): once the fresh cube is set up,
+**Restore settings** puts the sides, targets, reminders and the rest back in one
+step.
 
 If you cannot reach the web app at all, reinstalling from the installer with
 **Erase device** ticked does the same, and reinstalls the firmware too.

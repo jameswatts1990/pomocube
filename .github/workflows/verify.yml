@@ -44,6 +44,10 @@ jobs:
       # a near-white card carrying white text, in one appearance only.
       - name: Check both appearances
         run: python scripts/check_theme.py
+      # The focus lock has no browser here, so its background is driven with
+      # a stubbed API through each answer the cube can give.
+      - name: Drive the focus lock
+        run: node tests/focus_lock_test.js
       # The cube serves its own site with no CDN and no second chance: a page
       # that cannot be allocated is not an error, it is a page with its body
       # missing, and the device says nothing. This rejects the assembly that

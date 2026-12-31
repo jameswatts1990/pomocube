@@ -7,6 +7,7 @@
 // few file-local helpers more than one page uses.
 
 #include "Connectivity.h"
+#include "AppIcons.h"
 #include "ConnectivityPages.h"
 #include "FirmwareInfo.h"
 #include "LifeArt.h"
@@ -620,6 +621,22 @@ static const char STYLESHEET[] =
          ".session-flag.warn{background:#ffe3df;color:#8d281e}"
          ".live-battery{position:relative;z-index:1;display:inline-flex;align-items:center;gap:var(--space-2);margin:var(--space-3) 0 0;padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);background:rgba(255,158,140,.14);box-shadow:inset 0 0 0 1px rgba(255,158,140,.35);color:#ff9e8c;font-size:var(--text-xs);font-weight:800}"
          ".live-battery[hidden]{display:none}"
+         // D1: the timer's own Pause, Resume and End session, quiet glass pills
+         // on the ink ground rather than the page's ink buttons, which would
+         // vanish into it. The answer under them is the cube's sentence.
+         ".live-actions{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-4) 0 0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".live-actions button{width:auto;min-height:44px;margin:0;padding:var(--space-2) var(--space-4);font-size:var(--text-sm);background:rgba(255,255,255,.1);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.24)}"
+         ".live-actions button[hidden]{display:none}.live-actions button:disabled{opacity:.6;cursor:progress}"
+         ".live-answer{position:relative;z-index:1;margin:var(--space-3) 0 0;color:#fff;font-size:var(--text-xs);font-weight:700}.live-answer:empty{display:none}.live-answer.refused{color:#ff9e8c}"
+         "@media(max-width:719px){.live-panel .live-actions{justify-content:center}}"
+         // D4: Help's search and jump list. The links are pills of the page's
+         // own line colour; a unit the search has set aside is gone, not dimmed.
+         ".help-find{margin:0 0 var(--space-5)}.help-search{margin:0 0 var(--space-3)}.help-search[hidden]{display:none}"
+         ".help-search label{margin:0}.help-search p{margin:var(--space-2) 0 0;font-size:var(--text-sm)}.help-search p:empty{display:none}"
+         ".jump-list{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0;padding:0;list-style:none}"
+         ".jump-list a{display:inline-block;padding:var(--space-1) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill);color:var(--ink);font-size:var(--text-sm);font-weight:700;text-decoration:none}"
+         ".jump-list a:hover{background:var(--field-bg)}"
+         "main .help-off{display:none}"
          ".battery-glyph{position:relative;flex:none;width:20px;height:11px;border:2px solid currentColor;border-radius:3px}"
          ".battery-glyph:after{content:'';position:absolute;right:-5px;top:2px;width:2px;height:3px;background:currentColor}"
          ".battery-glyph i{position:absolute;left:1px;top:1px;bottom:1px;max-width:calc(100% - 2px);background:currentColor}"
@@ -1214,9 +1231,20 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   html += stylesheetKey();
   html += "'>";
   // The mark, and the manifest that lets a phone keep the dashboard on its home
-  // screen as an app rather than a blank tile. Both are fixed and in flash.
+  // screen as an app rather than a blank tile (D2). All fixed and in flash.
+  // The manifest and the PNG icons carry the firmware version in their URLs,
+  // as the sheet carries its hash: they are cached for good, and an update
+  // asks for new ones. iOS reads none of the manifest's icons, only the
+  // apple-touch-icon, and opens the page without the browser's bar only when
+  // asked to by the apple- meta.
   html += "<link rel='icon' href='/icon.svg' type='image/svg+xml'>"
-          "<link rel='manifest' href='/app.webmanifest'>";
+          "<link rel='manifest' href='/app.webmanifest?v=";
+  html += POMO_FIRMWARE_VERSION;
+  html += "'><link rel='apple-touch-icon' href='/icon-180.png?v=";
+  html += POMO_FIRMWARE_VERSION;
+  html += "'><meta name='apple-mobile-web-app-capable' content='yes'>"
+          "<meta name='mobile-web-app-capable' content='yes'>"
+          "<meta name='apple-mobile-web-app-title' content='Pomocube'>";
   // One colour per side, everywhere (DESIGN.md 4) - declared here rather than
   // inlined at each use because HistoryStore renders the session rows and timer
   // lists without ever seeing the configuration. It names a side; the palette
@@ -1341,11 +1369,6 @@ static const char ICON_SVG[] PROGMEM =
     "<path d='M24.5 14.6A19 19 0 1 0 39.5 14.6' fill='none' stroke='#dfff72' "
     "stroke-width='6' stroke-linecap='round'/></svg>";
 
-static const char WEB_MANIFEST[] PROGMEM =
-    "{\"name\":\"Pomocube\",\"short_name\":\"Pomocube\",\"start_url\":\"/\","
-    "\"display\":\"standalone\",\"background_color\":\"#f3f1eb\","
-    "\"theme_color\":\"#141916\",\"icons\":[{\"src\":\"/icon.svg\","
-    "\"sizes\":\"any\",\"type\":\"image/svg+xml\",\"purpose\":\"any\"}]}";
 
 // Both unauthenticated for the stylesheet's reason: they carry no owner data,
 // and the sign-in page asks for them before there is a session.
@@ -1361,9 +1384,65 @@ void Connectivity::sendFlashSvg(PGM_P svg) {
   server_.send_P(200, "image/svg+xml", svg);
 }
 
+// D2. Unauthenticated, for the icon's reason, and cached as the sheet is: the
+// URL every page names carries the firmware version, so the copy a phone
+// keeps can never outlive the firmware that served it. Built per request
+// because the icons' URLs carry the version too; it is half a kilobyte.
+// No service worker and no offline page: every page needs the cube.
 void Connectivity::handleWebManifest() {
-  server_.sendHeader("Cache-Control", "public, max-age=604800");
-  server_.send_P(200, "application/manifest+json", WEB_MANIFEST);
+  if (versionedNotModified()) return;
+  String json;
+  json.reserve(640);
+  json += "{\"id\":\"/\",\"name\":\"Pomocube\",\"short_name\":\"Pomocube\","
+          "\"description\":\"Your focus, in view.\",\"start_url\":\"/\","
+          "\"scope\":\"/\",\"display\":\"standalone\","
+          "\"background_color\":\"#f3f1eb\",\"theme_color\":\"#141916\","
+          "\"icons\":[{\"src\":\"/icon.svg\",\"sizes\":\"any\","
+          "\"type\":\"image/svg+xml\",\"purpose\":\"any\"}";
+  static const char* const PNGS[][2] = {{"192", "any"}, {"512", "any"}, {"512", "maskable"}};
+  for (const auto& icon : PNGS) {
+    json += ",{\"src\":\"/icon-";
+    json += icon[0];
+    json += ".png?v=";
+    json += POMO_FIRMWARE_VERSION;
+    json += "\",\"sizes\":\"";
+    json += icon[0];
+    json += 'x';
+    json += icon[0];
+    json += "\",\"type\":\"image/png\",\"purpose\":\"";
+    json += icon[1];
+    json += "\"}";
+  }
+  json += "]}";
+  server_.send(200, "application/manifest+json", json);
+}
+
+// The ETag is the firmware version, so a browser revalidating a manifest or an
+// icon after an update is sent the new one, and before it is told 304. Sets
+// the caching headers on the way past when the full body is wanted.
+bool Connectivity::versionedNotModified() {
+  String tag = "\"";
+  tag += POMO_FIRMWARE_VERSION;
+  tag += '"';
+  if (server_.header("If-None-Match") == tag) {
+    server_.send(304);
+    return true;
+  }
+  server_.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+  server_.sendHeader("ETag", tag);
+  return false;
+}
+
+// The home-screen icons (scripts/appicons.py), by pointer out of flash.
+void Connectivity::handleAppIcon(uint16_t size) {
+  const uint8_t* data = size == 180 ? APP_ICON_180 : size == 192 ? APP_ICON_192 : APP_ICON_512;
+  const size_t length = size == 180   ? sizeof(APP_ICON_180)
+                        : size == 192 ? sizeof(APP_ICON_192)
+                                      : sizeof(APP_ICON_512);
+  if (versionedNotModified()) return;
+  server_.setContentLength(length);
+  server_.send(200, "image/png", "");
+  server_.sendContent(reinterpret_cast<const char*>(data), length);
 }
 
 // The sheet's key, from its own bytes rather than the firmware version: see
