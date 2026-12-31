@@ -5,6 +5,9 @@
 
 namespace {
 constexpr uint8_t BUZZER_DUTY_BITS = 10;
+// Beyond this, a step's end is reckoned from when the loop noticed it. Two
+// idle passes (LOOP_IDLE_DELAY_MS) of slack.
+constexpr uint32_t BUZZER_LATE_PASS_MS = 20;
 }
 
 void Buzzer::begin(uint8_t pin) {
@@ -78,9 +81,12 @@ void Buzzer::update(uint32_t now) {
       return;
     }
   }
-  // From the step's planned end rather than now, so a late loop pass does not
-  // push every later note back.
-  startStep(stepStartedAt_ + stepMs_);
+  // From the step's planned end, so the few milliseconds a pass is late do not
+  // pile up across a sequence. A pass that is far later (a frame, a web
+  // request) restarts the clock instead: timing from the planned end would
+  // leave every later step already due, and each would sound for one pass.
+  const uint32_t plannedEnd = stepStartedAt_ + stepMs_;
+  startStep(elapsedMs(now, plannedEnd, BUZZER_LATE_PASS_MS) ? now : plannedEnd);
 }
 
 void Buzzer::release() {
