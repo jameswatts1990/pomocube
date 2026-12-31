@@ -248,6 +248,31 @@ void testTimer() {
     assert(liftedRest(true, POMO_BREAK_SIDE, 1, true) == LiftedRest::OtherSide);
     // Back on its own face after the window: asked, not resumed.
     assert(liftedRest(true, 1, 1, true) == LiftedRest::Away);
+
+    // A break started from the Pomodoro complete pill over side 2 owns side 2
+    // as well as the break side: picked up to press the pill and set back on
+    // side 2, it carries on rather than turning to side 2's activity.
+    assert(onOwnFace(2, POMO_BREAK_SIDE, 2));
+    assert(onOwnFace(POMO_BREAK_SIDE, POMO_BREAK_SIDE, 2));
+    assert(!onOwnFace(3, POMO_BREAK_SIDE, 2));
+    assert(!onOwnFace(0, POMO_BREAK_SIDE, 2));
+    assert(!onOwnFace(2, POMO_BREAK_SIDE));
+    assert(liftedRest(true, 2, POMO_BREAK_SIDE, false, 2) == LiftedRest::Resume);
+    assert(liftedRest(true, POMO_BREAK_SIDE, POMO_BREAK_SIDE, false, 2) ==
+           LiftedRest::Resume);
+    assert(liftedRest(true, 3, POMO_BREAK_SIDE, false, 2) == LiftedRest::OtherSide);
+    assert(liftedRest(false, 2, POMO_BREAK_SIDE, false, 2) == LiftedRest::Held);
+    // A break from the break side owns that side alone, as before.
+    assert(liftedRest(true, 2, POMO_BREAK_SIDE, false) == LiftedRest::OtherSide);
+  }
+
+  // Break over on the side the break was resting on (breakOverHolds): the
+  // cube is already there, so nothing starts until it has been lifted.
+  {
+    assert(breakOverHolds(2, 2, false));
+    assert(!breakOverHolds(2, 2, true));
+    assert(!breakOverHolds(2, 3, false));
+    assert(!breakOverHolds(0, 2, false));
   }
 
   // The offer a paused timer makes when the cube is set down on another face.
@@ -285,6 +310,10 @@ void testTimer() {
     assert(!offersSideStart(true, true, POMO_BREAK_SIDE, POMO_BREAK_SIDE, false));
     // And a break running on the base offers an enabled activity face normally.
     assert(offersSideStart(true, true, 4, POMO_BREAK_SIDE, true));
+    // Except the work side a pill-started break was resting on: that is the
+    // break's own face, and offering it would close the break.
+    assert(!offersSideStart(true, true, 4, POMO_BREAK_SIDE, true, 4));
+    assert(offersSideStart(true, true, 3, POMO_BREAK_SIDE, true, 4));
 
     // Every activity face behaves the same way, so the rule cannot be right for
     // the side it was written against and wrong for the other three.

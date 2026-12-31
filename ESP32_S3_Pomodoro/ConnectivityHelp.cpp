@@ -1458,8 +1458,10 @@ String Connectivity::helpScreens() const {
       "It waits, and the glass flashes three times - work done. A finished "
       "break swells once instead, so you can tell them apart across the "
       "room. The dots count towards a long break. Take the break, or add "
-      "five more minutes. If the Pomodoro earned a mark, a line underneath "
-      "says so; the Marks views show which.",
+      "five more minutes. A break started here stays on the side you were "
+      "working on: set the cube back down there and the break carries on. "
+      "If the Pomodoro earned a mark, a line underneath says so; the Marks "
+      "views show which.",
       complete, "finish");
 
   // Gentle start's finished face: +10 minutes leads, the break steps down to

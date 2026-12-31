@@ -380,6 +380,14 @@ no target to fill towards, and a filling ring reads as one nearing completion.
 - If the Pomodoro just written crossed a mark, say so in one line beneath the
   buttons. See Marks.
 - Start break uses that activity's configured break duration.
+- A break started from that pill belongs to the side the Pomodoro ran on as
+  well as to the break side (`onOwnFace()` in CoreLogic.h). The pill is
+  pressed with the cube on, or in the hand above, that side, so resting there
+  is the break carrying on: picked up and set back down on it, the break
+  resumes rather than reading as a turn to that activity. Any other side is a
+  turn as usual. When the break ends with the cube still on that side, Break
+  over waits (`breakOverHolds()`): work starts with a tap, or once the cube
+  has been lifted and set down again, never by itself.
 - +5 minutes runs five more minutes on the same activity instead of taking the
   break, and returns to this prompt when they are up. It may be taken any
   number of times.

@@ -1118,6 +1118,24 @@ selector at once, with no *Starting* count.
 *If not.* Note which movement started what, and whether the tap on the count
 was ever missed (the count repaints once a second).
 
+### 3.7a A lifted timer, and a break from the pill, set back down
+
+The rules are host-tested (`liftedRest()`, `onOwnFace()`, `breakOverHolds()`);
+what is not known is whether a hand held still at reading angle stays outside
+the set-down test on a built cube.
+
+*Do.* Run a timer on side 1. Pick it up and hold it still at reading angle for
+ten seconds, then set it back on side 1. Then let a short Pomodoro finish on
+side 1, pick the cube up, press **Start break** in the hand, and set it back
+down on side 1. Let that break run out with the cube left there, wait ten
+seconds, then pick the cube up and set it down on side 1 again.
+
+*Expect.* Held still, the timer stays on the paused screen (no "Start a
+break?", no resume) until it is set down; on side 1 it resumes. The break runs
+on side 1 and is not closed, and no side 1 countdown starts over it. Break over
+stays on the glass with the cube resting on side 1; lifted and set down
+again, side 1's countdown starts.
+
 ### 3.7b A finished screen in the hand (1.0.1)
 
 The rule is geometry, host-tested on synthetic readings: on Saved, Pomodoro

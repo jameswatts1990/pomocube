@@ -297,11 +297,15 @@ constexpr bool sideDefinesScreenUp(uint8_t side) {
 // setDown is setDownOnSide(), not mere stillness. A cube held up to read the
 // paused face is still, glass-up, on the break side, and used to be offered
 // "Start a break?" in the hand.
+//
+// alsoOwnSide is a break's work side when it was started from the Pomodoro
+// complete pill (onOwnFace() in CoreTimer.h): resting there is resting on the
+// break's own face, never an offer.
 constexpr bool offersSideStart(bool holdingTimer, bool setDown,
                                uint8_t restingSide, uint8_t timerSide,
-                               bool restingSideEnabled) {
+                               bool restingSideEnabled, uint8_t alsoOwnSide = 0) {
   return holdingTimer && setDown && restingSide != 0 &&
-         restingSide != timerSide &&
+         restingSide != timerSide && restingSide != alsoOwnSide &&
          (restingSide == POMO_BREAK_SIDE || restingSideEnabled);
 }
 
