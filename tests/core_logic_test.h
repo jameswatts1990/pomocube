@@ -21,3 +21,4 @@ void testMarks();
 void testQr();
 void testTargets();
 void testBackup();
+void testUpdate();

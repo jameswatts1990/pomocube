@@ -1919,7 +1919,40 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   Today. There is no offline mode and no service worker: the cube is the
   server, and a page shown without it would be showing an old timer.
 - Store Wi-Fi credentials and settings safely using ESP32 Preferences/NVS.
-- Do not implement browser-based firmware updates in this MVP.
+- **Firmware updates from the browser** (2.0), on Device under *Firmware*.
+  The owner chooses a release's app-only image (`PomoCube-esp32s3-<tag>-app.bin`)
+  and types the PIN again. The upload needs a signed-in browser, a one-time
+  token the Device page issued to that browser (as the factory reset's last
+  step does), and the PIN, all three checked before the first byte is
+  written; a wrong PIN counts towards the sign-in back-off. It is refused
+  while a session is open, on battery below 30% (`UPDATE_MIN_BATTERY_PERCENT`),
+  with less than 32 KB in the largest free block, and while the last update
+  is still confirming itself. The first 36 bytes are checked before the idle
+  slot is touched (`checkUpdateImage()`): an ESP32 image, for the ESP32-S3,
+  carrying an app description - which is what refuses the installer's
+  `-full.bin`, by name. The cube streams the file into the idle slot with the
+  ESP32 `Update` library; setting it to boot reads the whole image back and
+  verifies its checksum and appended SHA-256. Only then does the cube record
+  the update and restart. The browser shows progress and the cube's answer,
+  waits through the restart and reloads Device, which says what happened.
+- **A new image proves itself or is undone.** The bootloader holds a new image
+  pending; it keeps itself only once it has started, read its settings and
+  reached a network - the home network or its own setup network, either of
+  which can carry the next update. Before then a reset of any kind returns
+  the cube to the previous image, and with no network after five minutes
+  (`UPDATE_CONFIRM_DEADLINE_MS`) it rolls itself back. A cube whose owner
+  switched the radio off keeps the image at the bound instead. Deep sleep and
+  another update are refused while it is confirming. An image that moves
+  the settings schema keeps itself at once, before reading its settings, and
+  says so: going back would start the older firmware on settings it reads as
+  a new cube (decided 31 December 2026, `ROADMAP_V2.md` Q3). Images are not
+  signed; the docs say so plainly (Q4).
+- **The release notice** (2.0), on Device under *Firmware*, on for a new cube
+  (Q5). When on, the Device page's script asks GitHub's latest release for
+  `jameswatts1990/pomocube` from the browser, caches the answer for six
+  hours, and says whether it is newer than the cube's version, with a link.
+  The cube never makes the request; with the notice off the page has nothing
+  that makes it.
 
 ## Web Configuration
 

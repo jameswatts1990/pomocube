@@ -30,6 +30,7 @@
 #include "CoreTargets.h"
 #include "CoreQr.h"
 #include "CoreBackup.h"
+#include "CoreUpdate.h"
 
 static_assert(elapsedMs(4U, UINT32_MAX - 5U, 10U),
               "millis rollover arithmetic must remain unsigned");

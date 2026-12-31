@@ -429,3 +429,71 @@ for the ESP32-S3:
   the dump is written, in which case the report has the reset reason and the
   kept log but no dump.
 
+
+## Updates and rollback
+
+The updater (2.0, `ConnectivityUpdate.cpp`, `UpdateGuard.cpp`) leans on three
+things the board does not do for itself. They were read from the ESP32 core
+3.3.11 this project pins, as installed by Arduino CLI, on 31 December 2026,
+and none has yet run on a board (bench tests U1 to U8).
+
+- **The prebuilt bootloader has app rollback on.** The core's
+  `tools/esp32s3-libs/3.3.11/sdkconfig`, from which its bootloaders
+  (`bin/bootloader_qio_80m.elf` and the rest) are built, sets
+  `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y` and leaves
+  `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` and secure boot off; the bootloader
+  binary carries the `ESP_OTA_IMG_PENDING_VERIFY` handling. So no custom
+  bootloader or rebuilt core is needed. ESP-IDF's documented behaviour: a slot
+  set by `esp_ota_set_boot_partition()` is NEW; on its first start the
+  bootloader marks it PENDING_VERIFY; if the chip resets again before the app
+  calls `esp_ota_mark_app_valid_cancel_rollback()`, the bootloader marks it
+  ABORTED and starts the previous valid slot.
+- **The Arduino core would confirm every image at once.** Its `initArduino()`
+  (`cores/esp32/esp32-hal-misc.c`) calls the weak `verifyOta()` - which
+  returns true - and marks a pending image valid before `setup()` runs, unless
+  the weak `verifyRollbackLater()` returns true. `UpdateGuard.cpp` defines
+  `verifyRollbackLater()` returning true, with C linkage (the original is C and
+  declared in no header, so a C++ definition would silently be a different
+  symbol), and confirms the image itself later.
+- **Arduino's `Update` library checks only the first byte.** Its own
+  `_verifyHeader()` looks for 0xE9 and nothing else; the real check is
+  ESP-IDF's, inside `esp_ota_set_boot_partition()`, which `Update.end()` calls:
+  it reads the written image back and verifies its segments, checksum and the
+  SHA-256 the build appends, and refuses to set an image that fails. The cube
+  adds its own check of the first 36 bytes (`checkUpdateImage()`,
+  `CoreUpdate.h`) so a wrong file is refused before the idle slot is erased.
+
+**What confirms an image.** Settings read from NVS, and the web server
+reachable: the station joined, or the setup network up. Either is a way to
+send the next update. Five minutes with neither (`UPDATE_CONFIRM_DEADLINE_MS`)
+and the image calls `esp_ota_mark_app_invalid_rollback_and_reboot()`; with the
+radio switched off by the owner it keeps itself at that bound instead, since
+there is no network to reach. The loop watchdog (60 s) is what turns a hung
+image into a reset, and so into a rollback. While an image is confirming,
+`BoardHardware::enterDeepSleep()` refuses - a wake from deep sleep is a reset,
+which the bootloader would read as a failed start - and another update is
+refused, because the idle slot is the way back.
+
+**What the bootloader cannot tell apart.** Any reset before the image
+confirms is a failed start to it: a crash, the watchdog, the RESET button, a
+restart from Device, a flat battery or the owner unplugging it. All of them
+roll back. Normally the image confirms within seconds of joining Wi-Fi, so
+the window is short; the docs tell the owner not to unplug the cube in its
+first minute after an update.
+
+**Rollback across a settings schema.** The record of an update
+(`UpdateRecord`, NVS namespace `pomo-ota`, outside the settings schema) holds
+the schema of the firmware that wrote it. A new image whose schema differs
+keeps itself at once, before `ConfigStore` reads anything, so a later reset
+cannot start the old firmware on settings it would read as a new cube (the
+owner's choice, `ROADMAP_V2.md` Q3). The cost: such an image has no automatic
+way back; a cable and the installer are the fallback.
+
+**What the updater does not cover.** The bootloader, the partition table and
+`otadata`'s initial state come only from the installer; an update over the
+network replaces the app and nothing else, so it can never move the partition
+table or fix a bootloader. A cube first installed with a core other than
+3.3.11 keeps that core's bootloader, whose rollback setting this note does not
+vouch for. Images are not signed (Q4): the checks prove a file is whole and
+for this chip, not who built it, and the PIN is what stands between a
+stranger on the network and the slot.

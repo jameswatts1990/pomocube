@@ -597,6 +597,11 @@ void Connectivity::handleStatus() {
           "onsubmit=\"return confirm('Restart the cube now?')\">"
           "<button>Restart cube</button></form></div></details>";
 
+  // ------------------------------------------------------ Firmware update
+  // F1 and F2 (ConnectivityUpdate.cpp): the upload, what the last update
+  // did, and the release notice's switch.
+  appendUpdateFold(body);
+
   // --------------------------------------------------------- Settings backup
   // D3. One file of the owner's choices, to take to a reset or a new cube. It
   // never carries a credential or a network (CoreBackup.h), so it is said

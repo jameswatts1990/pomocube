@@ -153,6 +153,13 @@ Open the installer in Chrome or Edge:
 | A new cube | ✅ ticked | The board is cleared and the cube starts at setup. |
 | A cube you already use | ⬜ unticked | Settings and history are kept, and the cube restarts by itself when done. |
 
+**From 2.0, updates need no cable.** Once a cube runs 2.0, install each later
+release from the web app: download the release's file ending **-app.bin**,
+then open **Device → Firmware update**, choose it and type the PIN. Settings
+and history are kept, and if the new firmware cannot start properly the cube
+goes back to the old one by itself. See the
+[user guide](docs/USER_GUIDE.md#updating-the-cube).
+
 > **Moving to 1.6 from an earlier version starts again.** 1.6 begins a new
 > storage format: the cube goes back to first-time setup, its history is
 > cleared and every browser is signed out. Export your history as JSON on
@@ -614,6 +621,34 @@ restart the cube from its menu.
 
 The cube warns you at 80%, then deletes the oldest sessions to make room, so
 export a copy from **History** first. At typical use it holds more than a year.
+</details>
+
+### Updates
+
+<details>
+<summary><strong>Device refuses the update file</strong></summary>
+
+Choose the file ending **-app.bin**. The one ending **-full.bin** is for the
+browser installer. Device says why it refused: end an open session first,
+plug the cube in if its battery is below 30%, or wait a few minutes if the
+last update is still confirming itself.
+</details>
+
+<details>
+<summary><strong>The cube went back to the old version after an update</strong></summary>
+
+The new firmware did not start properly, or reached no network within five
+minutes, so the cube put the old one back by itself; nothing of yours is lost.
+Download the file again and retry, and don't unplug the cube in the first
+minute. If it goes back twice, send the diagnostic report (below).
+</details>
+
+<details>
+<summary><strong>The cube does not come back after an update</strong></summary>
+
+Give it two minutes. If the web app still does not answer, press RESET: a
+reset before the new firmware has kept itself starts the old one. If neither
+works, reinstall from the browser installer with **Erase device** unticked.
 </details>
 
 ### Getting help and starting over

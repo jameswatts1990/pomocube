@@ -139,7 +139,12 @@ page or route family:
 | `ConnectivityDevice.cpp` | `/status`, the diagnostic report, the settings backup and restore, restart, factory reset, security |
 | `ConnectivityHelp.cpp` | `/help` and the figures setup borrows from it |
 | `ConnectivityTargets.cpp` | the week tile's weekly rings, the weekly review, the year at a glance, the patterns card, the weekly target cell in History's table |
+| `ConnectivityUpdate.cpp` | Device's Firmware fold, `/update` (the upload), `/update/state`, `/update/notice`, `/update.js` |
 | `ConnectivityRoutes.cpp` | `/live`, `/live/control`, `/focus.json`, `/summary.json`, `/clock`, `/control`, the webhook, `/focus` |
+
+`UpdateGuard.cpp` is beside them rather than part of the class: it runs
+before the settings are read and holds the record of an update and the new
+image's confirmation (see **Updates from the Device page**).
 
 A helper that is not a member stays file-local where only one file uses it.
 The few that more than one file uses - the setup network's sentinel values,
@@ -172,6 +177,7 @@ of them compiles alone:
 | `CoreTargets.h` | weekly targets, the year's cells, the patterns, the weekly review |
 | `CoreQr.h` | the help page's QR code |
 | `CoreBackup.h` | the settings backup: which fields it holds, writing it, and reading it back field by field within the forms' ranges |
+| `CoreUpdate.h` | the updater: the image check, when it refuses, the update record, confirming or rolling back, release versions |
 
 The compile-time checks that span topics stay in `CoreLogic.h` after the
 includes. The sketch, the host tests and the glass render test all include
@@ -308,8 +314,9 @@ the old partition's address and is not carried across. Export it as JSON from
 The browser installer writes the bootloader, the partition table, `boot_app0`
 and the app at their own offsets. It used to write one merged image padded to the
 whole 16 MB, which overwrote settings and history on every update whether or not
-**Erase device** was ticked. It does not expose an unauthenticated over-the-air
-update endpoint on the device.
+**Erase device** was ticked. From 2.0 the device has an over-the-air update
+endpoint, `/update`, behind a session, a one-time token and the PIN; see
+**Updates from the Device page**.
 
 ## Upload
 
@@ -327,6 +334,55 @@ schemes—use **Tools > Erase All Flash Before Sketch Upload > Enabled** once.
 This is deliberately a first-install action because it erases settings and
 history. Set it back to Disabled for ordinary firmware upgrades: left on, it
 wipes settings, Wi-Fi, PIN, calibration and history on every upload.
+
+## Updates from the Device page
+
+From 2.0 a cube updates itself over the network (`ConnectivityUpdate.cpp`,
+`UpdateGuard.cpp`, `CoreUpdate.h`; the board-level research is in
+`HARDWARE_NOTES.md`, **Updates and rollback**).
+
+**Which file.** `release.yml` attaches two images to every tag:
+`PomoCube-esp32s3-<tag>-full.bin`, the merged image the browser installer
+writes from offset 0 (bootloader, partition table, `boot_app0`, app), and
+`PomoCube-esp32s3-<tag>-app.bin`, the sketch's own `ESP32_S3_Pomodoro.ino.bin`.
+The updater takes the **app** image only. It reads the first 36 bytes before
+touching the idle slot: 0xE9, chip id 9 (ESP32-S3) at offset 12, and
+`esp_app_desc_t`'s magic 0xABCD5432 at offset 32. The full image opens with the
+bootloader, which has the first two and not the third, so it is refused by
+name; the browser also spots the partition table's 0xAA 0x50 at 0x8000 and
+the `-full.bin` name before sending anything. A local build's
+`build/ESP32_S3_Pomodoro.ino.bin` is the same kind of file as `-app.bin`.
+
+**What happens.** The upload is a multipart POST to `/update`, carrying in
+headers the Device page's one-time token (`X-Pomo-Update-Token`), the PIN
+(`X-Pomo-Update-Pin`) and the file's size (`X-Pomo-Update-Size`): headers
+because the upload handler starts writing before any form field after the
+file would be parsed. The cube writes through Arduino's `Update` library,
+feeding the loop watchdog per chunk, and `Update.end()` sets the slot to boot,
+which is where ESP-IDF verifies the whole image. It then writes an
+`UpdateRecord` (NVS namespace `pomo-ota`) and restarts. The new image leaves
+itself pending (`verifyRollbackLater()`), and `UpdateGuard::loop()` confirms it
+once settings were read and `Connectivity::reachable()` is true, or rolls back
+after `UPDATE_CONFIRM_DEADLINE_MS`. A record whose `fromSchema` differs from
+`POMO_CONFIG_SCHEMA_VERSION` makes the new image confirm itself in
+`beginAtBoot()`, before `ConfigStore::begin()` (Q3). Any release that changes
+the schema should say in its notes that there is no automatic way back.
+
+**Testing it.** Host tests: `tests/core_logic/update_test.cpp`. On a board,
+bench tests U1 to U8 in `HARDWARE_TEST_PLAN.md`. For a quick loop, build
+twice with different `POMO_FIRMWARE_VERSION`s and upload each
+`build/ESP32_S3_Pomodoro.ino.bin` from Device. For a deliberately broken
+image that passes every check but fails to confirm, build with
+`Connectivity::reachable()` returning `false` (the firmware's own rollback, after
+five minutes) or with `abort()` first in `loop()` (the bootloader's): either
+installs, restarts, and must come back on the previous version. The same can
+be driven without the page:
+
+```powershell
+curl.exe -b "sid=<cookie>" -H "X-Pomo-Update-Token: <token from the page's data-t>" -H "X-Pomo-Update-Pin: <PIN>" -H "X-Pomo-Update-Size: <bytes>" -F "image=@build/ESP32_S3_Pomodoro.ino.bin" http://pomocube.local/update
+```
+
+`/update/state` answers the running version and the record's state as JSON.
 
 ## Factory reset
 

@@ -1,5 +1,48 @@
 # Release notes
 
+## 2.0.0
+
+Updates without a cable. Nothing stored changes shape: settings stay on
+schema 22, so installing 2.0 over 1.9 from the browser installer keeps your
+settings, history and signed-in browsers. That install is the last one that
+needs a cable.
+
+**Update from the Device page.** Download a later release's file ending
+**-app.bin**, open **Device → Firmware update**, choose it, type the PIN and
+press **Install update**. A bar shows the file going across while the glass
+holds still; the cube checks the whole image, restarts into it, and the page
+reloads to say *Updated from ... to ...*. Settings, history, Wi-Fi, sign-ins
+and calibration are kept. The cube refuses, and says why, while a session is
+open, on battery below 30%, when it is short of memory, or while the last
+update is still confirming itself. The installer's **-full.bin** is refused
+by name before anything is sent.
+
+**An update that cannot start is undone.** A new firmware keeps itself only
+once it has started, read its settings and reached a network - your Wi-Fi or
+the cube's setup network. A crash, a hang or a restart before then, or no
+network within five minutes, and the cube goes back to the firmware it had,
+with a notice on Device. Don't unplug it in the first minute after an update.
+A future release that stores settings in a new format keeps itself at once
+instead, because the firmware before it could not read them; its notes will
+say so.
+
+**Not signed.** The cube checks that a file is a whole, undamaged firmware for
+its chip; it does not check who built it. Install only files from the release
+page. The PIN is asked again for every update for that reason.
+
+**Release notice.** Under Firmware update, **Release notice** has the Device
+page ask GitHub, from your browser, which release is newest and say when a
+newer one is out, with a link. The cube never asks. It is on for a new cube;
+a cube already set up keeps it off until you switch it on.
+
+**For developers.** `CoreUpdate.h` holds the image check, the refusals, the
+update record, the confirm-or-roll-back decision and release versions, with
+host tests in `tests/core_logic/update_test.cpp`. The bootloader's own app
+rollback does the going back: core 3.3.11's prebuilt bootloader has it on,
+and `UpdateGuard.cpp` overrides `verifyRollbackLater()` so the Arduino core no
+longer confirms a new image before `setup()`. None of the update path has run
+on a board yet; `HARDWARE_TEST_PLAN.md` U1 to U8 are the steps.
+
 ## 1.9.0
 
 The glass. Nothing stored changes shape: settings stay on schema 22 and every

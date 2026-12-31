@@ -16,6 +16,7 @@ gesture and screen with your own side names and colours on it.
 | [Operation](#operation) | sessions, timers, gestures, the menu, habits, offline mode, automation, carrying, the battery |
 | [Reminders](#reminders) | the four reminders and when they arrive |
 | [Your history](#your-history) | recent sessions, the year at a glance, patterns, storage, corrections, CSV and JSON exports, the printed week and the weekly review |
+| [Updating the cube](#updating-the-cube) | installing a new release from Device, what is kept, and when it goes back by itself |
 | [Factory reset](#factory-reset) | erasing the cube to start again |
 | [Reporting a problem](#reporting-a-problem) | the diagnostic report, and what to do with the wrong board |
 | [Privacy and security](#privacy-and-security) | what is stored, sign-in, PINs and tokens |
@@ -474,6 +475,7 @@ link's setup, then the folded groups:
 | **Security** | a new PIN, or a new PIN and setup password |
 | **Signed-in browsers** | each browser signed in, with **Sign out** |
 | **Restart** | **Restart cube**, which closes and saves a running timer first |
+| **Firmware update** | installing a release's `-app.bin`, what the last update did, and the release notice - see [Updating the cube](#updating-the-cube) |
 | **Back up or restore your settings** | under *Keeping your settings*; see below |
 | **Diagnostic report** | under *Reporting a problem*; see [Reporting a problem](#reporting-a-problem) |
 | **Factory reset** | under *Starting over*; see [Factory reset](#factory-reset) |
@@ -1973,6 +1975,62 @@ form quotes the date the export was taken.
 **This does not extend how far back the cube can show you.** The store is still
 2 MB. What the cycle buys is control over *which* window lives on the device;
 reading further back than that means reading the export files, not the cube.
+
+## Updating the cube
+
+From 2.0 the cube updates itself from the web app; a cable and the browser
+installer are needed only for the first install of 2.0, or if the cube cannot
+be reached at all.
+
+1. On the [release page](https://github.com/jameswatts1990/pomocube/releases),
+   open the newest release and download the file ending **-app.bin** - for
+   example `PomoCube-esp32s3-v2.0.1-app.bin`. The file ending **-full.bin** is
+   for the browser installer; the cube refuses it and says so.
+2. Open **Device** in the web app and, under *Firmware*, open **Firmware
+   update**.
+3. Choose the file, type the cube's PIN and press **Install update**.
+
+A bar shows the file going across. The glass holds still while it arrives -
+about half a minute on a good connection. The cube then checks the whole
+image, sets it to start, and restarts into it; the page waits and reloads
+Device by itself, which says *Updated from ... to ...* once the new firmware
+has kept itself.
+
+It will not start while a session is open (end it first), on battery below
+30% (plug it in), while the cube is short of memory (restart it first), or
+while the last update is still confirming itself (wait a few minutes).
+
+**What an update keeps.** Everything: settings, history, Wi-Fi networks, the
+PIN, sign-ins, calibration, the focus link and the control token. Only the
+firmware changes. The one exception is a release whose notes say it stores
+settings in a new format; it starts first-time setup, so download your
+settings (Device, *Keeping your settings*) first, though a backup from the
+older format cannot be restored into it either.
+
+**If it goes back by itself.** A new firmware keeps itself only once it has
+started, read its settings and reached a network - your Wi-Fi, or the cube's
+own setup network. If it restarts or stops answering before then, or reaches
+no network within five minutes, the cube starts the firmware it had before,
+and Device says *The last update did not confirm itself*. Nothing of yours is
+lost. Download the file again and retry. If it goes back a second time, copy
+the diagnostic report (below) into a bug report. Do not unplug the cube or
+press RESET in the first minute after an update: to the cube that is a
+failed start, and it goes back.
+
+A release that stores settings in a new format is the exception: it keeps
+itself at once, because the firmware before it could not read the new
+settings. If such a release misbehaves, the way back is the browser installer.
+
+**Is the file checked?** The cube checks that the file is a complete,
+undamaged firmware for this chip before it will start it. It does not check
+who made it: firmware files are not signed. Install only files from the
+release page. Your PIN is asked for again because anyone with it could
+install any firmware.
+
+**Knowing a release is out.** Under Firmware update, **Release notice**
+(on for a new cube) has the Device page ask GitHub, from your browser, which
+release is newest, and say when it is newer than the cube's, with a link. The
+cube itself never asks. Switch it off and nothing is asked.
 
 ## Factory reset
 
