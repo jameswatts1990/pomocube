@@ -94,9 +94,17 @@ void Connectivity::handleConfig() {
   if (!(c.buddyFlags & BUDDY_NO_CAMEOS)) body += " checked";
   body += "> Buddy cameos</label>"
           "<p class='muted'>Pip steps in for a moment when something happens - "
-          "a Pomodoro finished, the cube picked up or turned, a break over - "
+          "a Pomodoro finished, the cube held up, a break over - "
           "then hands back to the screen. Never longer than a second and a "
           "half; a tap skips it.</p>";
+  // The day cameos (1.9, E1): the schema 22 bit beneath Buddy cameos, so the
+  // owner can keep the moments of the cube and lose the moments of the day.
+  body += "<label><input type='checkbox' name='dayCameos'";
+  if (!(c.buddyFlags & BUDDY_NO_DAY_CAMEOS)) body += " checked";
+  body += "> Pip notices the day</label>"
+          "<p class='muted'>With Buddy cameos on, Pip also looks up when a "
+          "side's daily target is met - once a day for each side - and hops "
+          "when you earn a mark.</p>";
   // How a time and a date are written, here and on the glass (A39), and which
   // day a week starts on (A40). Beside the time zone because all four answer
   // the same question: what the cube's clock should look like where it lives.
@@ -657,6 +665,11 @@ void Connectivity::handleSaveConfig() {
     c.buddyFlags &= ~BUDDY_NO_CAMEOS;
   } else {
     c.buddyFlags |= BUDDY_NO_CAMEOS;
+  }
+  if (server_.hasArg("dayCameos")) {
+    c.buddyFlags &= ~BUDDY_NO_DAY_CAMEOS;
+  } else {
+    c.buddyFlags |= BUDDY_NO_DAY_CAMEOS;
   }
   c.switchWaitSeconds = boundedArg(server_, "switchWait", c.switchWaitSeconds, 0,
                                    SWITCH_WAIT_NEVER);

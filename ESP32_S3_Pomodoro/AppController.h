@@ -629,6 +629,16 @@ class AppController {
   // Minutes since local midnight, or MINUTE_OF_DAY_UNKNOWN with no clock.
   int16_t localMinuteOfDay() const;
   void updateAppearance();
+  // Pip notices the day (E1): a side's target crossed, a mark earned.
+  void updateDayCameos(uint32_t now);
+  void noteWrittenToday(uint8_t side, uint32_t seconds);
+  uint32_t sideSecondsToday(uint8_t side) const;
+  uint32_t sideWrittenSinceScan_[4]{};
+  uint32_t targetSeenSeconds_[4]{};
+  bool targetSeenPrimed_ = false;
+  uint8_t targetCameoMask_ = 0;
+  String targetCameoDate_;
+  uint8_t markCameoOwed_ = 0;
   // localtime_r() once per wall minute rather than on every 10 ms pass; a
   // time-zone change reaches it within the minute.
   mutable time_t minuteCacheWall_ = 0;

@@ -1110,7 +1110,8 @@ String Connectivity::helpScreens() const {
   // the finish renderFace() uses: faint glow steps, the shade and a lifted
   // core on ink; an ink outline, the shade and an ink mouth on paper. The glow
   // steps are the same mixes, since an SVG has room for them too.
-  const FaceShape pip = faceShapeFor(FaceMood::Working);
+  // Not const: the day cameos below draw Pip again in their own poses.
+  FaceShape pip = faceShapeFor(FaceMood::Working);
   const uint16_t pipFill = config_->data().activities[0].colour;
   const String pipShade = colourHex(mixRgb565(pipFill, T_INK, FACE_SHADE_MIX));
   // The eye pair, grown by g and shrunk by the insets, and the mouth with it.
@@ -1156,86 +1157,92 @@ String Connectivity::helpScreens() const {
       into += "' stroke-linecap='round'/>";
     }
   };
-  String face = disc;
-  face += calm;
-  face += "'/>";
-  face += sRing(0.62f, accent, trackCalm);
-  face += sEyebrow(name, 58, calmIsInk ? accent : calmMuted);
-  if (calmIsInk) {
-    for (uint8_t i = 0; i < FACE_GLOW_RINGS; ++i) {
-      pipPass(face, FACE_GLOW_REACH - i * FACE_GLOW_STEP, 0, 0, 0,
-              colourHex(mixRgb565(T_INK, pipFill, FACE_GLOW_MIX[i])), true, true);
-    }
-    pipPass(face, 0, 0, 0, 0, pipShade, true, true);
-    pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
-            accent, true, true);
-  } else {
-    pipPass(face, FACE_OUTLINE, 0, 0, 0, ink, true, false);
-    pipPass(face, 0, 0, 0, 0, pipShade, true, false);
-    pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
-            accent, true, false);
-    pipPass(face, 0, 0, 0, 0, ink, false, true);
-  }
-  // The pupils: the soft edge, the ink, the two glints.
-  const String pupilEdge = colourHex(mixRgb565(pipFill, T_INK, FACE_PUPIL_EDGE_MIX));
-  auto pipDot = [&](int cx, int cy, int r, const String& fill) {
-    face += "<circle cx='";
-    face += n(cx);
-    face += "' cy='";
-    face += n(cy);
-    face += "' r='";
-    face += n(r);
-    face += "' fill='";
-    face += fill;
-    face += "'/>";
-  };
-  for (int side = -1; side <= 1; side += 2) {
-    const int px = T_CENTRE + side * (FACE_EYE_GAP / 2);
-    pipDot(px, FACE_EYE_CY, FACE_PUPIL_R + FACE_PUPIL_EDGE, pupilEdge);
-    pipDot(px, FACE_EYE_CY, FACE_PUPIL_R, ink);
-    pipDot(px - FACE_PUPIL_R * 36 / 100, FACE_EYE_CY - FACE_PUPIL_R * 38 / 100,
-          FACE_GLINT_R, paper);
-    pipDot(px + FACE_PUPIL_R * 40 / 100, FACE_EYE_CY + FACE_PUPIL_R * 36 / 100,
-          FACE_GLINT_SMALL_R, paper);
-  }
-  // The working lid: a band of the ground across the top of each eye, wide
-  // enough to take the glow or the outline above it too.
-  const int lidPad = (calmIsInk ? FACE_GLOW_REACH : FACE_OUTLINE) + 1;
-  for (int side = -1; side <= 1; side += 2) {
-    const int cx = T_CENTRE + side * (FACE_EYE_GAP / 2);
-    const int top = FACE_EYE_CY - pip.eyeH / 2;
-    face += "<rect x='";
-    face += n(cx - pip.eyeW / 2 - lidPad);
-    face += "' y='";
-    face += n(top - lidPad);
-    face += "' width='";
-    face += n(pip.eyeW + 2 * lidPad);
-    face += "' height='";
-    face += n(lidPad + pip.lidPct * pip.eyeH / 100);
-    face += "' fill='";
+  // Pip on the glass in the pose `pip` holds, framed by side 1's ring and
+  // name as a cameo over a timer is.
+  auto pipFigure = [&]() {
+    String face = disc;
     face += calm;
     face += "'/>";
-    if (!calmIsInk) {
-      // The cut's ink edge, stopped where the capsule's outline meets it.
-      const int cut = top + pip.lidPct * pip.eyeH / 100;
-      const int r = pip.eyeW / 2;
-      const int off = (FACE_EYE_CY - cut) - (pip.eyeH / 2 - r);
-      const int half = off <= 0 ? r
-                       : off >= r ? 0
-                                  : static_cast<int>(sqrtf(static_cast<float>(r * r - off * off)));
-      face += "<rect x='";
-      face += n(cx - half);
-      face += "' y='";
-      face += n(cut);
-      face += "' width='";
-      face += n(2 * half);
-      face += "' height='";
-      face += n(FACE_OUTLINE);
-      face += "' fill='";
-      face += ink;
-      face += "'/>";
+    face += sRing(0.62f, accent, trackCalm);
+    face += sEyebrow(name, 58, calmIsInk ? accent : calmMuted);
+    if (calmIsInk) {
+      for (uint8_t i = 0; i < FACE_GLOW_RINGS; ++i) {
+        pipPass(face, FACE_GLOW_REACH - i * FACE_GLOW_STEP, 0, 0, 0,
+                colourHex(mixRgb565(T_INK, pipFill, FACE_GLOW_MIX[i])), true, true);
+      }
+      pipPass(face, 0, 0, 0, 0, pipShade, true, true);
+      pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
+              accent, true, true);
+    } else {
+      pipPass(face, FACE_OUTLINE, 0, 0, 0, ink, true, false);
+      pipPass(face, 0, 0, 0, 0, pipShade, true, false);
+      pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
+              accent, true, false);
+      pipPass(face, 0, 0, 0, 0, ink, false, true);
     }
-  }
+    // The pupils: the soft edge, the ink, the two glints.
+    const String pupilEdge = colourHex(mixRgb565(pipFill, T_INK, FACE_PUPIL_EDGE_MIX));
+    auto pipDot = [&](int cx, int cy, int r, const String& fill) {
+      face += "<circle cx='";
+      face += n(cx);
+      face += "' cy='";
+      face += n(cy);
+      face += "' r='";
+      face += n(r);
+      face += "' fill='";
+      face += fill;
+      face += "'/>";
+    };
+    for (int side = -1; side <= 1; side += 2) {
+      const int px = T_CENTRE + side * (FACE_EYE_GAP / 2);
+      pipDot(px, FACE_EYE_CY, FACE_PUPIL_R + FACE_PUPIL_EDGE, pupilEdge);
+      pipDot(px, FACE_EYE_CY, FACE_PUPIL_R, ink);
+      pipDot(px - FACE_PUPIL_R * 36 / 100, FACE_EYE_CY - FACE_PUPIL_R * 38 / 100,
+            FACE_GLINT_R, paper);
+      pipDot(px + FACE_PUPIL_R * 40 / 100, FACE_EYE_CY + FACE_PUPIL_R * 36 / 100,
+            FACE_GLINT_SMALL_R, paper);
+    }
+    // The working lid: a band of the ground across the top of each eye, wide
+    // enough to take the glow or the outline above it too.
+    const int lidPad = (calmIsInk ? FACE_GLOW_REACH : FACE_OUTLINE) + 1;
+    for (int side = -1; side <= 1; side += 2) {
+      const int cx = T_CENTRE + side * (FACE_EYE_GAP / 2);
+      const int top = FACE_EYE_CY - pip.eyeH / 2;
+      face += "<rect x='";
+      face += n(cx - pip.eyeW / 2 - lidPad);
+      face += "' y='";
+      face += n(top - lidPad);
+      face += "' width='";
+      face += n(pip.eyeW + 2 * lidPad);
+      face += "' height='";
+      face += n(lidPad + pip.lidPct * pip.eyeH / 100);
+      face += "' fill='";
+      face += calm;
+      face += "'/>";
+      if (!calmIsInk) {
+        // The cut's ink edge, stopped where the capsule's outline meets it.
+        const int cut = top + pip.lidPct * pip.eyeH / 100;
+        const int r = pip.eyeW / 2;
+        const int off = (FACE_EYE_CY - cut) - (pip.eyeH / 2 - r);
+        const int half = off <= 0 ? r
+                         : off >= r ? 0
+                                    : static_cast<int>(sqrtf(static_cast<float>(r * r - off * off)));
+        face += "<rect x='";
+        face += n(cx - half);
+        face += "' y='";
+        face += n(cut);
+        face += "' width='";
+        face += n(2 * half);
+        face += "' height='";
+        face += n(FACE_OUTLINE);
+        face += "' fill='";
+        face += ink;
+        face += "'/>";
+      }
+    }
+    return face;
+  };
+  String face = pipFigure();
   face += sViewDots(1, false, calmIsInk ? onInk : calmText, trackCalm, !calmIsInk);
   out += helpScreen("Pip",
                     "The same timer, showing the time put in. Pip looks about, "
@@ -1249,6 +1256,26 @@ String Connectivity::helpScreens() const {
                     "more smoothly, and squints contentedly as the power "
                     "arrives.",
                     face);
+
+  // The day cameos (E1), each drawn at its peak from faceCameoPose() - the
+  // pose the glass shows half way through - so a change to the cameo moves
+  // the drawing with it. Pip's eyes and mouth only: the motion is the cameo.
+  pip = faceShapeOfPose(faceCameoPose(Cameo::TargetMet,
+                                      cameoPeakMs(Cameo::TargetMet),
+                                      FaceMood::Working));
+  out += helpScreen("Target met",
+                    "When a side's daily target is reached, Pip looks up at "
+                    "the ring and nods - once a day for each side. Settings, "
+                    "Appearance, Pip notices the day turns it off.",
+                    pipFigure());
+  pip = faceShapeOfPose(faceCameoPose(Cameo::MarkEarned,
+                                      cameoPeakMs(Cameo::MarkEarned),
+                                      FaceMood::Working));
+  out += helpScreen("A mark earned",
+                    "When a timer you have just saved earns a mark, Pip hops. "
+                    "On Pomodoro complete it celebrates instead.",
+                    pipFigure());
+  pip = faceShapeFor(FaceMood::Working);
 
   // The two Marks views, from renderMarks()'s rows: the art in its box from
   // T_MARK_ART_Y, the name at 142, the line at 166, the track beside the art

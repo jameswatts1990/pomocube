@@ -560,6 +560,9 @@ void AppController::refreshStandbyStats() {
   standbyTodaySeconds_ = summary.todaySeconds;
   for (uint8_t i = 0; i < 4; ++i) {
     standbySideSeconds_[i] = summary.sides.today[i];
+    // The scan holds everything written so far, so the day cameos' running
+    // addition starts again from it.
+    sideWrittenSinceScan_[i] = 0;
   }
   focusTodayText(summary.todaySeconds, standbyFocusText_,
                  sizeof(standbyFocusText_));
@@ -1090,12 +1093,14 @@ void AppController::keepOvertime(uint32_t now) {
     // Filed time is tracked work, so a Keep can cross an hour mark, and the
     // completion screen it was pressed on says so.
     if (marksLoaded_) {
-      screenMarks_ = static_cast<uint8_t>(
-          screenMarks_ + tallyMarkRecord(marks_, true, false, seconds,
-                                         record.startTimestamp,
-                                         record.endTimestamp)
-                             .total());
+      const uint8_t crossed = tallyMarkRecord(marks_, true, false, seconds,
+                                              record.startTimestamp,
+                                              record.endTimestamp)
+                                  .total();
+      screenMarks_ = static_cast<uint8_t>(screenMarks_ + crossed);
+      markCameoOwed_ = static_cast<uint8_t>(markCameoOwed_ + crossed);
     }
+    noteWrittenToday(record.side, seconds);
     redraw_ = true;
     marksStale_ = true;
   } else {
@@ -1155,6 +1160,10 @@ void AppController::finishSession(TimerOutcome outcome) {
           work && record.pomodoro && !record.extension &&
               record.outcome == TimerOutcome::Completed,
           record.durationSeconds, record.startTimestamp, record.endTimestamp);
+      markCameoOwed_ = static_cast<uint8_t>(markCameoOwed_ + lastFinishMarks_.total());
+    }
+    if (record.kind == SessionKind::Work) {
+      noteWrittenToday(record.side, record.durationSeconds);
     }
     marksStale_ = true;
   } else {
@@ -6115,6 +6124,76 @@ void AppController::endCameo(uint32_t now) {
   redraw_ = true;
 }
 
+// ---------------------------------------------------------------------------
+// Pip notices the day (1.9, ROADMAP_V2.md E1)
+// ---------------------------------------------------------------------------
+// Work written since the last scan of the store, per side, so the day's
+// figure can be followed between scans without reading flash on the loop.
+void AppController::noteWrittenToday(uint8_t side, uint32_t seconds) {
+  if (side < 1 || side > 4) return;
+  sideWrittenSinceScan_[side - 1] += seconds;
+}
+
+// The day's work on a side, as of this pass: what the last scan found, what
+// has been written since, and the timer running on it now.
+uint32_t AppController::sideSecondsToday(uint8_t side) const {
+  if (side < 1 || side > 4) return 0;
+  uint32_t seconds = standbySideSeconds_[side - 1] + sideWrittenSinceScan_[side - 1];
+  if (session_.valid && session_.established && session_.side == side &&
+      session_.kind == SessionKind::Work) {
+    seconds += session_.trackedMs / 1000UL;
+  }
+  return seconds;
+}
+
+// Once a pass. A target is noticed on the pass the day's figure crosses it -
+// usually under a running timer, sometimes as a record is written - and once a
+// day per side. A mark is noticed once its record is on flash. Both stand in
+// front of whatever screen is up, framed by its ring and name as any cameo
+// is, and both wait for a cameo already playing to end rather than cut it.
+void AppController::updateDayCameos(uint32_t now) {
+  const DeviceConfig& c = config_->data();
+  const bool on = dayCameosOn(c.buddyFlags);
+  // The day: the bits clear and the figures are taken afresh at midnight, as
+  // the scan behind them is. Without a clock there is no day to notice.
+  const bool dated = connectivity_->timeValid() && standbyStatsValid_;
+  if (!dated) {
+    targetSeenPrimed_ = false;
+  } else {
+    const String today = connectivity_->dateText();
+    if (today != targetCameoDate_) {
+      targetCameoDate_ = today;
+      targetCameoMask_ = 0;
+      targetSeenPrimed_ = false;
+    }
+    for (uint8_t side = 1; side <= 4; ++side) {
+      const uint32_t seconds = sideSecondsToday(side);
+      const ActivityConfig& a = c.activities[side - 1];
+      const uint8_t bit = static_cast<uint8_t>(1U << (side - 1));
+      // The first reading of a day, or after the clock came back, is where the
+      // day stands, not a crossing.
+      if (targetSeenPrimed_ &&
+          targetMetCameoDue(dailyTargetCounted(a.enabled, c.dailyTargetOffMask, side),
+                            a.dailyTargetMinutes, targetSeenSeconds_[side - 1],
+                            seconds, (targetCameoMask_ & bit) != 0)) {
+        targetCameoMask_ |= bit;
+        Log.printf("[pip] side %u met its target\n", side);
+        if (on && cameo_ == Cameo::None) startCameo(Cameo::TargetMet, now);
+      }
+      targetSeenSeconds_[side - 1] = seconds;
+    }
+    targetSeenPrimed_ = true;
+  }
+  if (markCameoOwed_ != 0 && cameo_ == Cameo::None) {
+    const bool celebrated = state_ == DeviceState::PomodoroComplete ||
+                            state_ == DeviceState::SessionSummary;
+    if (on && markCameoDue(markCameoOwed_, celebrated)) {
+      startCameo(Cameo::MarkEarned, now);
+    }
+    markCameoOwed_ = 0;
+  }
+}
+
 // The moment a screen arrives is the moment the table in PRODUCT_GUIDELINES.md
 // names, so each cameo is read off the change of state that brought it. The
 // glass has to have been lit before the change too: a completion that lights
@@ -7869,6 +7948,7 @@ void AppController::loop(uint32_t now) {
 
   updateAppearance();
   updateOrientation(now);
+  updateDayCameos(now);
   // Back-off's settled retry is the network's decision; the motion reading
   // that feeds it is this side's.
   connectivity_->noteMotion(orientation_.moving, travel_.travelling, now);
