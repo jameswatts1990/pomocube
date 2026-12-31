@@ -325,10 +325,11 @@ void Connectivity::handleConfig() {
   static const char* const SWITCH_NAMES[] = {"After the usual few seconds",
                                              "After 10 seconds", "After 30 seconds",
                                              "Only when I press Start"};
-  tail += durationSelect("When a paused timer is set down on another side, switch",
+  tail += durationSelect("When a running timer is turned to another side, switch",
                          "switchWait", c.switchWaitSeconds, SWITCH_VALUES,
                          SWITCH_NAMES, 4, "seconds");
-  tail += "<p class='muted'>The glass counts down with <b>Keep</b> beside it.</p>";
+  tail += "<p class='muted'>That side counts in on the glass; a tap keeps the "
+          "first timer, paused.</p>";
   // 30 and 45 for anyone who walks away often (A22); both sit inside
   // heldIdleGuardMinutes(), so the save path keeps them as chosen.
   static const uint16_t GUARD_VALUES[] = {0, 30, 45, 60, 90, 120, 240};

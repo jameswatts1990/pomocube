@@ -828,16 +828,19 @@ String Connectivity::helpCube() const {
          "</p><div class='cube-wrap'>" + svg + list + "</div></section>";
 }
 
+// The turn (E0): with a count, the landing goes straight to the new side's
+// count, and a tap on it keeps the old timer, held. The figures quoted are the
+// cube's own - the switch wait as offerWaitMs() resolves it.
 String Connectivity::handedOverText() const {
   const DeviceConfig& c = config_->data();
-  String out = "On another side, it ";
+  String out = "Turned to another side, ";
   if (c.switchWaitSeconds == SWITCH_WAIT_NEVER) {
-    out += "asks: Start switches, End saves the old timer.";
+    out += "it asks: Start switches, End saves the old timer.";
     return out;
   }
-  out += "switches after ";
+  out += "that side counts in for ";
   out += String(offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds) / 1000UL);
-  out += "s. Keep holds the old timer.";
+  out += " s. Tap to keep the old timer, paused.";
   return out;
 }
 
@@ -1285,23 +1288,44 @@ String Connectivity::helpScreens() const {
         next);
   }
 
-  // The hand-over: the paused timer's own ring and digits, the countdown at
-  // 134 - 12 px under the digits - and the two pills renderTimer() draws
-  // under it at 152.
+  // The hand-over (E0). With a count it is renderProvisional() for the side
+  // turned to, in that side's name and colour: Starting at 92, the seconds at
+  // 138, Tap to cancel at 170 - the one screen a turn shows. With "Only when I
+  // press Start" it is the paused timer's own face asking, at 134 and 152.
   // The owner's own words, so escaped - and so is the first side's name above,
   // which went into the page raw.
   const String switchName =
       config_->data().activities[1].name[0]
           ? htmlEscape(String(config_->data().activities[1].name))
           : String("Reading");
-  out += helpScreen(
-      "Handed over",
-      handedOverText(),
-      disc + ink + "'/>" + sRing(0.34f, accent, trackInk) + sEyebrow(name, 58, accent) +
-          sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5") +
-          sMeta(switchName + " in 3", 134, mutedInk) +
-          sPill(52, 152, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK)) +
-          sPill(124, 152, 64, 32, "Start", paper, ink, ""));
+  {
+    const DeviceConfig& hc = config_->data();
+    String handed = disc;
+    handed += ink;
+    handed += "'/>";
+    if (hc.switchWaitSeconds == SWITCH_WAIT_NEVER) {
+      handed += sRing(0.34f, accent, trackInk);
+      handed += sEyebrow(name, 58, accent);
+      handed += sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5");
+      String ask = "Start ";
+      ask += switchName;
+      ask += "?";
+      handed += sMeta(ask, 134, onInk);
+      handed += sPill(56, 152, 64, 32, "Start", paper, ink, "");
+      handed += sPill(128, 152, 56, 32, "End", colourHex(T_DANGER_FILL),
+                      colourHex(T_DANGER_INK), "");
+    } else {
+      const String second = sideAccent(2);
+      handed += sRing(0.34f, second, trackInk);
+      handed += sEyebrow(switchName, 62, second);
+      handed += sText("Starting", 92, S_TITLE, 25, onInk, "800", "-1");
+      String in = "in ";
+      in += String(offerWaitMs(hc.switchWaitSeconds, hc.provisionalSeconds) / 1000UL);
+      handed += sText(in, 138, S_BODY, 17, mutedInk);
+      handed += sMeta("Tap to cancel", 170, mutedInk);
+    }
+    out += helpScreen("Handed over", handedOverText(), handed);
+  }
 
   // Pomodoro complete: the ring solid on a still ink ground, and the cycle
   // dots in the eyebrow's row at renderCompletion()'s own geometry - two of
@@ -1941,7 +1965,9 @@ String Connectivity::sessionStrip(int8_t current) const {
   frames[3].art += sPill(128, 152, 56, 32, "End", colourHex(T_DANGER_FILL),
                          colourHex(T_DANGER_INK), "");
   frames[3].title = "Lift to pause";
-  frames[3].text = "Set it back on the same side within ";
+  frames[3].text = "Held for ";
+  frames[3].text += String(TURN_GRACE_MS / 1000.0f, 1);
+  frames[3].text += " s, it says so. Set it back on the same side within ";
   frames[3].text += resume;
   frames[3].text += " and it carries on.";
 
@@ -1949,10 +1975,23 @@ String Connectivity::sessionStrip(int8_t current) const {
   const bool asks = c.switchWaitSeconds == SWITCH_WAIT_NEVER;
   const String wait =
       String(offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds) / 1000UL);
+  // With a count, the turn shows one screen: the new side's own count,
+  // renderProvisional() in side 2's name and colour (E0).
   frames[4].art = inkDisc;
-  frames[4].art += runRing(0.34f);
-  frames[4].art += sEyebrow(name, 58, accent);
-  frames[4].art += sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5");
+  if (!asks) {
+    const String second = sideAccent(2);
+    frames[4].art += sRing(0.34f, second, trackInk);
+    frames[4].art += sEyebrow(other, 62, second);
+    frames[4].art += sText("Starting", 92, S_TITLE, 25, onInk, "800", "-1");
+    String in = "in ";
+    in += wait;
+    frames[4].art += sText(in, 138, S_BODY, 17, mutedInk);
+    frames[4].art += sMeta("Tap to cancel", 170, mutedInk);
+  } else {
+    frames[4].art += runRing(0.34f);
+    frames[4].art += sEyebrow(name, 58, accent);
+    frames[4].art += sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5");
+  }
   if (asks) {
     String ask = "Start ";
     ask += other;
@@ -1961,21 +2000,14 @@ String Connectivity::sessionStrip(int8_t current) const {
     frames[4].art += sPill(56, 152, 64, 32, "Start", paper, ink, "");
     frames[4].art += sPill(128, 152, 56, 32, "End", colourHex(T_DANGER_FILL),
                            colourHex(T_DANGER_INK), "");
-  } else {
-    String count = other;
-    count += " in ";
-    count += wait;
-    frames[4].art += sMeta(count, 134, onInk);
-    frames[4].art += sPill(52, 152, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK));
-    frames[4].art += sPill(124, 152, 64, 32, "Start", paper, ink, "");
   }
   frames[4].title = "Turn to switch";
   if (asks) {
     frames[4].text = "Another side asks before it takes over. The first timer is saved.";
   } else {
-    frames[4].text = "Another side takes over after ";
+    frames[4].text = "Another side counts in for ";
     frames[4].text += wait;
-    frames[4].text += " s. The first timer is saved.";
+    frames[4].text += " s, then the first timer is saved. A tap keeps it, paused.";
   }
 
   // 5. The finish: Pomodoro complete for a countdown side, Saved for a timer.
@@ -2091,7 +2123,7 @@ String Connectivity::practiceStep() const {
   say[3] += resume;
   say[3] += " min.";
   say[4] = asks ? "Now turn it onto another numbered side, and press <b>Start</b>."
-                : "Now turn it onto another numbered side, and wait for it to take over.";
+                : "Now turn it onto another numbered side. It counts in, then takes over.";
   say[5] = "End this timer by hand: tap the glass, then press <b>End</b>. "
            "A Pomodoro ends by itself when its time is up.";
   say[6] = "Rest the cube on its base, side 5. That is a break.";
@@ -2488,8 +2520,8 @@ void Connectivity::handleHelp() {
       "Turn it over", "Choose an activity",
       "Rest a numbered face on the desk for " + settle +
           ". Lift the cube and the timer pauses; put it back within " + resume +
-          " to carry on. A different face switches after " + settle +
-          " unless you press Keep.",
+          " to carry on. Turn it to a different face and that face counts in at "
+          "once; a tap on the count keeps the first timer, paused.",
       "Any time in a session",
       gTurn(sideAccent(1), sideAccent(2), sideAccent(3), sideAccent(4)));
 
