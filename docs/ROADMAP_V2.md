@@ -18,6 +18,7 @@ that changes a rule written there rewrites that rule in the same pull request.
 | 1.6: history (31 December 2026) | **Wipe it.** 1.6 formats the history store once on first start; a JSON export of version 5 records imports back. |
 | 1.6: signed-in browsers (31 December 2026) | **Go.** Every browser is signed out once. |
 | 1.6: going back to 1.4 (31 December 2026) | **Understood.** Going back is first-time setup on the older firmware. |
+| 1.8: focus lock lists (31 December 2026) | **Start from defaults.** Focus lock 0.7.0 clears what 0.6.0 stored and opens its settings, with the link and the lists to set again. |
 
 ## What backwards compatibility exists today
 
@@ -180,11 +181,13 @@ script too: the jump list is plain links.
 
 **D5. Lists per side in the focus lock.** Each side can have its own allow or
 block list, or use the shared one; a break allows everything unless told
-otherwise. The cube already reports which side is in use. Focus lock 0.7.0.
+otherwise. `/focus.json` gains the side in use and its colour (it did not carry
+them before 1.8). Focus lock 0.7.0.
 
 *Clash:* the extension's stored lists change shape. The cleanest cut is to
 start 0.7.0 from its defaults and set the lists again; the alternative is to
-copy the 0.6.0 list into *shared*. *Go / no-go, and which.*
+copy the 0.6.0 list into *shared*. *Go / no-go, and which.* **Decided 31
+December 2026: start from defaults.**
 
 **D6. Firefox.** A Firefox build of the extension from the same source, with
 the differences between the two browsers in one file, packaged by the release

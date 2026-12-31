@@ -1707,6 +1707,19 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   open, a question on the glass, nothing running or already paused, the cube
   moving - judged by `remoteVerdict()` and judged again before acting, so no
   command is kept for later.
+- **Pause, Resume and End session on Today.** The live timer carries the same
+  three commands as buttons, posted to `/live/control`. They are the
+  `POST /control` commands with the same verdicts and the same refusals,
+  through the same code (`answerRemoteCommand()`), but authorised by the
+  signed-in browser's session instead of the control token: the session
+  cookie is `SameSite=Lax` and `HttpOnly`, which is what stops another site's
+  form posting one. Start is not offered: a side starts when it is set down.
+  The page never assumes success. With script it shows the cube's sentence
+  under the buttons and polls for the timer to move; without, the post
+  answers with a redirect to Today that carries the cube's answer.
+- **`/focus.json` names the side** (`side`, 1 to 5, or 0 with no timer) and its
+  colour (`colour`, or the break colour on a break), so the browser lock can
+  hold each side to its own list and draw a break in the glass's colour.
 - **Remote start.** `start` names an activity side, 1 to 4, and is a start,
   never a switch. It is refused while a timer runs or is held, on a disabled
   side, at the battery cut-off that refuses a turn, while the cube is moving,
@@ -1724,6 +1737,25 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   pass the standby glass reads, amendments applied, and says no more than the
   dashboard's tiles: no rows, notes or times of day.
 - Offer a way to sign out of a browser session.
+- **Settings backup and restore**, on Device under *Keeping your settings*.
+  The download is one JSON file of every setting an owner chooses - each
+  side, colour, target and break preset, rest days, reminders, the screen
+  and power figures, appearance, clock, quiet hours, the webhook - headed by
+  the settings schema it was written under. It never carries the PIN, the
+  setup password, Wi-Fi networks or passwords, the focus or control token,
+  or the orientation calibration (the board's, not the owner's). It is
+  streamed, never assembled. A restore is uploaded, bounded at 8 KB
+  (`SETTINGS_BACKUP_MAX_BYTES`), and read field by field by the same visitor
+  that wrote it (`CoreBackup.h`, host-tested): every field must be present
+  and pass the range the forms enforce, or nothing changes and Device names
+  the first field that failed. A file from another schema is refused, never
+  migrated (no backwards compatibility). What is not in the file is kept, so
+  a restore leaves the owner signed in and on the same network.
+- **The web app on a home screen.** Every page names a web app manifest and
+  an Apple touch icon, served from flash on routes versioned by the firmware
+  version and cached as immutable, like the stylesheet. It opens standalone at
+  Today. There is no offline mode and no service worker: the cube is the
+  server, and a page shown without it would be showing an old timer.
 - Store Wi-Fi credentials and settings safely using ESP32 Preferences/NVS.
 - Do not implement browser-based firmware updates in this MVP.
 
@@ -1772,7 +1804,10 @@ Provide pages for:
   Device and Help link to it.
 - Help — what the cube does and how to work it, under a **?** in the top-level
   navigation. Its facts are a grouped list of questions with the answer one tap
-  down, not a grid of cards.
+  down, not a grid of cards. It opens with a jump list of its sections as plain
+  links, and with script a search box that narrows the page as the owner types:
+  every word must match, a heading stays while anything under it does, and a
+  matching answer is opened.
 - The footer carries the product name and firmware version only.
 - Export, import, and data deletion
 

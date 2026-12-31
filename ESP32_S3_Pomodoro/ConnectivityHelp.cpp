@@ -819,7 +819,7 @@ String Connectivity::helpCube() const {
           "<li><i style='--side-accent:#39413a;color:#f3f1eb'>6</i><em>Not a side"
           "</em><small>face down pauses, then sleeps</small></li></ul>";
 
-  return "<section class='cube-card'><p class='eyebrow'>The cube</p>"
+  return "<section class='cube-card' id='the-cube'><p class='eyebrow'>The cube</p>"
          "<h2>Six faces. Rest one on the desk.</h2>"
          "<p style='margin:0;color:#aeb6af;font-size:.86rem;max-width:62ch'>"
          "Hold the cube with the glass facing you and the interface upright: "
@@ -2363,6 +2363,23 @@ void Connectivity::handleHelp() {
   opening = "<main><div class='page-intro'>"
             "<h1>The cube, end to end.</h1><p class='lede'>Its sides, its gestures "
             "and every screen it shows.</p></div>"
+            // D4. The jump list is plain links to the page's own headings, so it
+            // works with no script; the search above it is script's, and stays
+            // hidden until the script below shows it.
+            "<nav class='help-find' aria-label='On this page'>"
+            "<div class='help-search' role='search' hidden><label>Search help"
+            "<input type='search' id='help-q' autocomplete='off' spellcheck='false' "
+            "placeholder='Pause, battery, Wi-Fi&hellip;' aria-describedby='help-count'>"
+            "</label><p id='help-count' class='muted' role='status' aria-live='polite'></p></div>"
+            "<ul class='jump-list'>"
+            "<li><a href='#session'>A session</a></li>"
+            "<li><a href='#the-cube'>The cube</a></li>"
+            "<li><a href='#gestures'>Gestures</a></li>"
+            "<li><a href='#screens'>Screens</a></li>"
+            "<li><a href='#worth-knowing'>Worth knowing</a></li>"
+            "<li><a href='#life-support'>Life support</a></li>"
+            "<li><a href='#focus'>Focus link</a></li>"
+            "<li><a href='#this-app'>This app</a></li></ul></nav>"
             "<h2 id='session'>A session, start to finish</h2><p class='muted'>A session runs "
             "from Start to End. Inside it, whichever numbered side is on the desk "
             "runs its own timer, and each timer is saved as it finishes. Only "
@@ -2380,7 +2397,7 @@ void Connectivity::handleHelp() {
   body += helpCube();
 
   // ----------------------------------------------------------------- gestures
-  body += "<h2>Gestures</h2><p class='muted'>A tap acts when your finger "
+  body += "<h2 id='gestures'>Gestures</h2><p class='muted'>A tap acts when your finger "
           "lifts, so a hold or a swipe never presses anything on the way. A "
           "swipe that means nothing on a screen does nothing.</p>";
   body += "<div class='help-grid'>";
@@ -2517,7 +2534,7 @@ void Connectivity::handleHelp() {
   body += "</div>";
 
   // ------------------------------------------------------------------ screens
-  body += "<h2>The screens</h2><p class='muted'>As the cube draws them, in "
+  body += "<h2 id='screens'>The screens</h2><p class='muted'>As the cube draws them, in "
           "your appearance and side colours.</p>";
   body += helpScreens();
 
@@ -2553,7 +2570,7 @@ void Connectivity::handleHelp() {
   auto faqEnd = [&tail]() { tail += "</p></details>"; };
   auto onOff = [](bool on) { return String(on ? " - on" : " - off"); };
 
-  tail += "<h2>Worth knowing</h2><div class='faq-groups'>";
+  tail += "<h2 id='worth-knowing'>Worth knowing</h2><div class='faq-groups'>";
 
   // ------------------------------------------------------------ timing
   tail += "<section class='faq-group'><h3>Sessions and timers</h3>";
@@ -3062,7 +3079,7 @@ void Connectivity::handleHelp() {
   tail += "</section></div>";
 
   // ------------------------------------------------------------ life support
-  tail += "<h2>Life support breaks</h2><p class='muted'>Reminders over a running "
+  tail += "<h2 id='life-support'>Life support breaks</h2><p class='muted'>Reminders over a running "
           "timer: a pulse of colour for ";
   tail += String(c.lifeSupportShowSeconds);
   tail += " seconds, then the timer again. They never pause or end it and are not "
@@ -3099,10 +3116,14 @@ void Connectivity::handleHelp() {
   // --------------------------------------------------------------- focus link
   // Nothing on the cube advertises it, so Help names it - and sends the owner
   // to the one page that sets it up rather than explaining it twice.
-  tail += "<h2>Focus link</h2><p class='muted'>While a work timer runs, your "
+  tail += "<h2 id='focus'>Focus link</h2><p class='muted'>While a work timer runs, your "
           "computer can block distracting sites and your iPhone can turn on a "
           "Focus. <a href='/focus'>Set up the focus link</a> has a guide for each, "
-          "and for a one-tap NFC tag.</p>";
+          "and for a one-tap NFC tag.</p><p class='muted'>The browser lock, for "
+          "Chrome, Edge or Firefox, holds one shared list of sites, or a list of "
+          "its own for any side: it follows the side the cube reports. On a break "
+          "every site opens, and its badge counts the break down in the break "
+          "colour.</p>";
 
   // ------------------------------------------------------------------ the app
   // Settings teaches itself through named choices, so this names them and
@@ -3110,9 +3131,9 @@ void Connectivity::handleHelp() {
   const uint8_t helpPower = matchPowerPreset(powerSettingsOf(c));
   const uint8_t helpDesk = matchDeskPreset(deskSettingsOf(c));
   const uint8_t helpCadence = matchReminderCadenceOf(c);
-  tail += "<h2>This app</h2><ul class='help-tabs'>"
-          "<li><i>&#9675;</i><b>Today</b><span>the live timer, today's focus "
-          "and your targets</span></li>"
+  tail += "<h2 id='this-app'>This app</h2><ul class='help-tabs'>"
+          "<li><i>&#9675;</i><b>Today</b><span>the live timer with Pause, "
+          "Resume and End session, today's focus and your targets</span></li>"
           "<li><i>";
   tail += NAV_CHART;
   tail += "</i><b>History</b><span>past sessions, charts, "
@@ -3120,7 +3141,8 @@ void Connectivity::handleHelp() {
           "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
           "targets and calibration</span></li>"
           "<li><i>&#9679;</i><b>Device</b><span>Wi-Fi, sensors, power, time, "
-          "the PIN, automation and factory reset</span></li>"
+          "the PIN, automation, a backup of your settings and factory "
+          "reset</span></li>"
           "<li><i>";
   tail += NAV_GEAR;
   tail += "</i><b>Settings</b><span>appearance, screen and battery, timers, "
@@ -3137,6 +3159,55 @@ void Connectivity::handleHelp() {
                                        : REMINDER_CADENCES[helpCadence].name;
   tail += "). Every exact value is under <b>Advanced</b>; changing one makes the "
           "choice read Custom.</p>";
+  // D1, D2 and D3: three things the web app does that nothing on the glass
+  // points to.
+  tail += "<p class='muted'><b>Pause</b>, <b>Resume</b> and <b>End session</b> on "
+          "Today do what the cube's own controls do, by the same rules, and the "
+          "page shows the cube's answer - why it could not, too - rather than "
+          "assuming. <b>Download settings</b> on Device keeps your sides, targets, "
+          "reminders and the rest in one file, never the PIN, passwords or "
+          "tokens; <b>Restore settings</b> checks every value before it changes "
+          "anything. To keep this app on a phone's home screen, use Safari's "
+          "<b>Share</b>, then <b>Add to Home Screen</b>, or Chrome's menu on "
+          "Android.</p>";
+  // D4. Narrows the page as the owner types. The units are the cards and the
+  // answers - a gesture, a screen, a reminder, the cube, a question - and a
+  // heading stays only while something under it still matches; a section with
+  // no cards (Focus link, This app) is matched as a whole. Every word typed
+  // must appear, in any order, so "battery low" finds the answer that says
+  // both. A question that matches in its answer is opened to show it, and
+  // closed again when the search is cleared. Nothing is fetched: it reads the
+  // page it is on.
+  tail += "<script>(function(){var box=document.querySelector('.help-search'),"
+          "q=document.getElementById('help-q'),out=document.getElementById('help-count');"
+          "if(!box||!q)return;box.hidden=false;"
+          "var UNITS='article.gesture,article.screen,details.faq,section.reminder-card,section.cube-card';"
+          "var main=document.querySelector('main'),groups=[],g=null;"
+          "Array.prototype.forEach.call(main.children,function(n){"
+          "if(n.tagName==='H2'){g={els:[n],units:[]};groups.push(g);}else if(g){g.els.push(n);}});"
+          "groups.forEach(function(gr){gr.els.forEach(function(n){"
+          "if(n.matches(UNITS))gr.units.push(n);"
+          "Array.prototype.push.apply(gr.units,n.querySelectorAll(UNITS));});});"
+          "var faqGroups=main.querySelectorAll('.faq-group');"
+          "function norm(t){return (t||'').toLowerCase().replace(/\\s+/g,' ');}"
+          "function has(n,words){var t=norm(n.textContent);"
+          "return words.every(function(w){return t.indexOf(w)>=0;});}"
+          "function show(n,on){n.classList.toggle('help-off',!on);}"
+          "function run(){var words=norm(q.value).trim().split(' ').filter(Boolean),found=0;"
+          "groups.forEach(function(gr){var any=false;"
+          "if(!words.length){gr.els.concat(gr.units).forEach(function(n){show(n,true);});"
+          "gr.units.forEach(function(u){if(u.dataset.opened){u.open=false;delete u.dataset.opened;}});return;}"
+          "if(gr.units.length){gr.units.forEach(function(u){var hit=has(u,words);show(u,hit);"
+          "if(hit){any=true;found++;if(u.tagName==='DETAILS'&&!u.open){u.open=true;u.dataset.opened='1';}}});}"
+          "else{any=gr.els.some(function(n){return has(n,words);});if(any)found++;}"
+          "gr.els.forEach(function(n){if(gr.units.indexOf(n)<0)show(n,any);});});"
+          "Array.prototype.forEach.call(faqGroups,function(f){"
+          "show(f,!words.length||!!f.querySelector('details.faq:not(.help-off)'));});"
+          "out.textContent=!words.length?'':found?(found+(found===1?' match':' matches')):"
+          "'Nothing matches. Try another word, or use the links below.';}"
+          "q.addEventListener('input',run);"
+          "q.addEventListener('keydown',function(e){if(e.key==='Escape'){q.value='';run();}});"
+          "})();</script>";
   tail += "</main>";
   sendSplitPage(200, "Help", opening, body, tail);
 }

@@ -28,6 +28,7 @@
 #include "CoreHistory.h"
 #include "CoreMarks.h"
 #include "CoreQr.h"
+#include "CoreBackup.h"
 
 static_assert(elapsedMs(4U, UINT32_MAX - 5U, 10U),
               "millis rollover arithmetic must remain unsigned");

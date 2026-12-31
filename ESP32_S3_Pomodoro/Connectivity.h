@@ -406,6 +406,12 @@ class Connectivity {
   // apart from the store's own count of records that failed their CRC, because
   // the two mean different things to whoever is reading the outcome.
   uint32_t importMalformed_ = 0;
+  // A settings restore (D3) arriving in chunks. Held whole, because the
+  // reader needs all of it, and bounded by SETTINGS_BACKUP_MAX_BYTES: a file
+  // past that is dropped as it arrives rather than grown until the heap goes.
+  String restoreBuffer_;
+  bool restoreAuthorised_ = false;
+  bool restoreTooLarge_ = false;
   bool mdnsStarted_ = false;
   bool ntpStarted_ = false;
   // The station attempt under way: when it began, the saved networks in the
@@ -704,6 +710,21 @@ class Connectivity {
   void handleIcon();
   void handleClock();
   void handleControl();
+  // Today's Pause, Resume and End session (ROADMAP_V2.md D1): /control's
+  // verbs and verdicts, signed in by the browser session.
+  void handleLiveControl();
+  // The verdict and the answer both share. redirect answers a form posted
+  // without script with a 303 back to Today rather than with JSON.
+  void answerRemoteCommand(const String& action, bool redirect);
+  // The settings backup (D3): the download, and the restore's two halves.
+  void handleSettingsBackup();
+  void handleSettingsRestoreUpload();
+  void handleSettingsRestoreDone();
+  // The home-screen icons (D2), PNG from flash, cached by firmware version.
+  void handleAppIcon(uint16_t size);
+  // 304 for a manifest or icon whose ETag (the firmware version) the browser
+  // already holds; otherwise sets the immutable caching headers and is false.
+  bool versionedNotModified();
   void handleSaveAutomation();
   void handleResendWebhook();
   void postWebhook(const LiveTimer& live);

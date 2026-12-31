@@ -1,5 +1,58 @@
 # Release notes
 
+## 1.8.0
+
+The web app and the focus lock. Nothing the cube stores changes: settings stay
+on schema 22 and history on record version 5, so updating from 1.6 keeps both.
+
+**On the cube's web app**
+
+- **Pause, Resume and End session on Today.** The live timer has the cube's
+  own controls as buttons, by the same rules as a phone shortcut's
+  `POST /control` and with the same refusals - the menu open, a question on
+  the glass, the cube moving - but signed in by the browser rather than the
+  control token. The page shows the cube's answer under the buttons and never
+  assumes it worked; without script the press returns to Today with the
+  answer at the top. Starting a timer stays with the cube.
+- **On a phone's home screen.** The app has a manifest and the mark as its
+  icon, served from flash on routes versioned by the firmware like the
+  stylesheet, so it opens standalone at Today. There is no offline mode: every
+  page needs the cube.
+- **Settings backup and restore**, on Device under *Keeping your settings*.
+  One JSON file of every side, colour, target, break preset, rest day and
+  reminder and every other setting you choose, with the schema it was written
+  under - never the PIN, the setup password, Wi-Fi networks or passwords, the
+  tokens or the calibration. A restore checks every field on the cube within
+  the forms' ranges and changes nothing unless all pass; a file from another
+  schema is refused, not converted. The download is streamed and the upload
+  bounded at 8 KB.
+- **Search on Help.** A jump list of sections as plain links, and with script
+  a box that narrows the cards and answers as you type.
+- `/focus.json` adds `side` and `colour`, so a consumer can tell which side is
+  running and draw it in the glass's colour. The other fields are unchanged.
+
+**Focus lock 0.7.0**
+
+- **A list per side.** Each side uses the shared list or one of its own, and
+  the lock follows the side the cube reports.
+- **Breaks** open every site, unless *During a break* is set to the shared
+  list.
+- **The break badge** counts a break's minutes down in the break colour.
+- **Firefox.** `focus-lock-firefox.zip` is built from the same source beside
+  the Chrome and Edge zip; the browsers' differences are in `browser.js` and
+  the packaging script. Release Firefox keeps an unsigned add-on only until it
+  restarts; the lock's README says how to keep it.
+- **It starts from its defaults.** After updating from 0.6.0 the lock opens
+  its settings with no link: paste it and choose the lists again. The owner
+  gave this a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
+
+The image is 2,051,154 bytes, up from 2,009,910 for 1.6.0 built the same way
+(40.3 KB larger, 17.6 KB of it the three home-screen icons). All the host
+tests and script checks pass, the focus lock passes its scripted run, and the
+sketch compiles with the pinned core. None of it has been run on a board, a
+phone or Firefox: the smoke check for 1.8.0 and 3.6c to 3.6e in
+`docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
 ## 1.6.0
 
 **Flashing 1.6 onto a cube you already use starts it again.** Before you

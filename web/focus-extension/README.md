@@ -1,6 +1,6 @@
 # Pomocube focus lock
 
-A small browser extension for Chrome and Edge that watches your cube, holds
+A small browser extension for Chrome, Edge and Firefox that watches your cube, holds
 back distracting sites while a work timer is running, and tells you on the desktop
 when a Pomodoro or a break is over. When the timer ends, pauses, or the session
 closes, the sites come back on their own.
@@ -11,11 +11,12 @@ It is deliberately easy to switch off: it is friction, not a cage.
 
 | | |
 |---|---|
-| **Works in** | Chrome and Edge (Manifest V3), loaded unpacked |
+| **Works in** | Chrome and Edge, loaded unpacked; Firefox 128 or later, as a separate download (Manifest V3, one source) |
 | **Reads** | The cube's read-only focus link, `/focus.json?token=…` |
 | **Holds back** | Every site but the ones you allow (the default), or only the ones you block; only while a work timer runs |
 | **Groups** | Ready-made lists to tick - Social, News, Video, Google Workspace, Code and more - plus sites of your own |
-| **Breaks** | Sites open, unless you choose to keep blocking |
+| **Per side** | One shared list, or a list of its own for any side |
+| **Breaks** | Every site open, unless you choose to hold the shared list; the badge counts the break down in the break colour |
 | **Tells you** | Pomodoro complete, break over, *Still on?*, and a cube that stops answering during a session |
 | **If the cube goes quiet** | Sites open again by default; you can choose to hold the last block |
 | **Lag** | Up to about 30 seconds after the glass, set by the browser |
@@ -46,6 +47,24 @@ paste with a button that tests it.
    grant covers every site, because any site may need to step aside; in block
    mode it covers the cube and the sites you chose, nothing more.
 
+### In Firefox
+
+1. Download [`focus-lock-firefox.zip`](https://jameswatts1990.github.io/pomocube/focus-lock-firefox.zip)
+   and unzip it. (From a clone, run `python scripts/build_focus_lock.py OUT`
+   and unzip `OUT/focus-lock-firefox.zip`.)
+2. Go to `about:debugging`, select **This Firefox**, then **Load Temporary
+   Add-on…**, and choose `manifest.json` in the unzipped folder.
+3. Carry on from step 4 above. Firefox asks for host access at Save in the
+   same way; if it does not, grant it under the add-on's **Permissions** in
+   `about:addons`.
+
+Release Firefox keeps an add-on loaded this way only until it restarts, and
+installs nothing permanently that Mozilla has not signed. To keep the lock
+across restarts, use Firefox Developer Edition or Nightly with
+`xpinstall.signatures.required` set to `false` in `about:config` and install the
+zip from `about:addons` (**Install Add-on From File**), or sign it yourself as
+an unlisted add-on on addons.mozilla.org.
+
 If the cube's `.local` name does not resolve in this browser, or two cubes
 share a network, paste the numeric-address version of the link from the same
 page.
@@ -58,18 +77,21 @@ that says what the lock is doing and a **Check now** button.
 | Setting | Default | What it does |
 |---|---|---|
 | **Focus link** | empty | The whole link copied from the cube's Focus link page, token and all. A link with no token is refused at Save. |
+| **Which list** | Shared | Tabs for the shared list and each of the four sides. A side uses **The shared list** until you give it **Its own list**; the list then holds only while that side runs. Each list has its own mode, groups and sites. |
 | **Allow only these** / **Block only these** | Allow | Allow: while you focus only the chosen sites open, and every other page goes to the pause page. Block: only the chosen sites go to the pause page. The cube's own pages always stay open. |
 | **Groups** | Allow: Google Workspace, Microsoft 365, Chat and meetings, Search and reference. Block: Social, Video and streaming | Ready-made lists, below. Each mode keeps its own ticks, so switching back and forth loses nothing. |
 | **Other sites to allow** / **to block** | empty | One per line, kept separately for each mode. Bare domains; `reddit.com` also covers `www.reddit.com` and other subdomains. A pasted address such as `https://www.reddit.com/r/x` is reduced to `reddit.com`. |
-| **Keep the lock on during breaks** | off | A break is time the cube hands back, so sites open during one unless this is on. |
+| **During a break** | Every site open | A break is time the cube hands back, so every site opens. **The shared list** holds it through breaks as well, whichever side the break follows. |
 | **Check the cube every (seconds)** | 30 | From 15 to 600. The browser allows no less than about 30 seconds, whatever is set here. |
 | **If the cube can't be reached, leave sites open** | on | With it off, a cube that is asleep or off the network keeps the last block in place until it answers again. |
 | **Tell me when a Pomodoro or a break is over, or the cube stops answering** | on | One silent desktop notice for each change, never one for each check. |
 
 The last three are under **More options**.
 
-A lock set up before 0.6.0 stays in block mode with its list as it was: it
-only becomes an allow list if you choose **Allow only these**.
+0.7.0 starts from its defaults: a lock that was set up on 0.6.0 or earlier
+opens its settings on the first start after the update, with the link and the
+lists to set again. That was the owner's go of 31 December 2026
+(`docs/ROADMAP_V2.md`).
 
 ### Groups
 
@@ -126,6 +148,7 @@ either.
 |---|---|
 | **25m** (red) | Blocking; a countdown has that many minutes left |
 | **ON** (red) | Blocking an open-ended timer |
+| **5m** (mint) | On a break with that many minutes left, in the break colour the glass uses, with every site open or the shared list held |
 | *(none)* | Watching, no work timer running, or no link set yet |
 | **OFF** (amber) | The cube cannot be reached and the lock has switched off |
 | **ON** (amber) | The cube cannot be reached and the last block is being held |
@@ -156,6 +179,8 @@ page.
   For the phone, see [Phone recipes](#phone-recipes) below.
 - Up to about 30 to 60 seconds of lag after a timer starts, from the browser's
   alarm floor. The end of a countdown is caught on time by its own alarm.
+- In release Firefox the lock lasts until the browser restarts (see
+  [In Firefox](#in-firefox)).
 - Managed work laptops often refuse extensions loaded with **Load unpacked**.
   Until the extension is published to a store, ask IT to allow it by its ID, or
   use it on a personal machine.
@@ -169,7 +194,7 @@ The cube's firmware serves a small read-only endpoint:
 GET http://pomocube.local/focus.json?token=…
 { "focus": true, "active": true, "timing": true, "paused": false,
   "break": false, "kind": "pomodoro", "phase": "running", "endsInSec": 1200,
-  "activity": "Deep work" }
+  "activity": "Deep work", "side": 1, "colour": "#ffb38a" }
 ```
 
 | Field | Meaning |
@@ -181,6 +206,8 @@ GET http://pomocube.local/focus.json?token=…
 | `phase` | What the cube is waiting on (below) |
 | `endsInSec` | Seconds left on a countdown; `0` for an open-ended timer, which has no end |
 | `activity` | The name of the side in use |
+| `side` | The side whose timer is running or paused, 1 to 4, or 5 for a break taken on the base; `0` when no timer is |
+| `colour` | That side's colour as `#rrggbb`, or the break colour on a break |
 
 `phase` is one of:
 
@@ -198,7 +225,10 @@ GET http://pomocube.local/focus.json?token=…
 A wrong token is answered with **401**.
 
 The extension polls this every interval and, while `focus` is true (or, with
-**Keep blocking during breaks**, while a timer is running and not paused),
+**During a break** set to the shared list, while a break is running and not
+paused), picks the list - the side's own if it has one, otherwise the shared
+one, and always the shared one on a break or from a cube too old to report
+`side` - and
 installs `declarativeNetRequest` rules that send pages to the pause page. In
 block mode that is one rule for the chosen domains; in allow mode, one rule for
 every web address except the chosen domains, and a higher-priority rule that
@@ -211,6 +241,13 @@ kept in session storage, which outlives the service worker sleeping, and polls
 that overlap (the heartbeat and the end-of-countdown alarm firing together)
 share one request. A one-shot alarm is set for the moment a running countdown
 is due to end, so the notice lands with the cube rather than a poll later.
+
+The browser differences are in one file, [`browser.js`](browser.js): which
+API object to call, the notice options Firefox refuses, and the badge's text
+colour, which not every browser can set. The manifest's differences - an event
+page that lists its scripts instead of a service worker, `options_ui`, and the
+add-on's id - are written by `scripts/build_focus_lock.py` when it packages
+the Firefox zip; the folder itself is the Chrome and Edge build.
 
 Polling, not pushing, because the cube's HTTP server cannot hold a live push
 open to every watcher. A Manifest V3 service worker sleeps after about 30
@@ -302,9 +339,14 @@ fields does the same from a home-screen button; on Android, a Tasker *HTTP
 Request* does. Keep the control token to yourself: unlike the focus link, it
 can change what the cube is doing.
 
+On the cube's own **Today** page, a signed-in browser has the same Pause,
+Resume and End session as buttons on the live timer, with the same answers and
+refusals, and needs no token.
+
 ## Surfaces in step
 
 The pause and options pages reuse the palette from `ESP32_S3_Pomodoro/Theme.h`
 (paper `#f3f1eb`, surface `#fbfaf6`, ink `#141916`, muted `#525952`, mint accent
-`#c9efe1`; the dark ground is ink). If those change in `Theme.h`, change them
+`#c9efe1`; the dark ground is ink). The badge's break colour is the same mint,
+or the colour the cube reports, with ink text. If those change in `Theme.h`, change them
 here too: this is a fourth surface of the same product.

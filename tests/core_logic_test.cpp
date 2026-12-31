@@ -22,5 +22,6 @@ int main() {
   testHistory();
   testMarks();
   testQr();
+  testBackup();
   return 0;
 }
