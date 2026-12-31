@@ -558,6 +558,17 @@ An ink disc carrying a lime ring whose top segment is open, haloed by translucen
 lime. Installer hero, login, dashboard topbar — the same shape at three sizes.
 There is no second mark.
 
+The focus lock wears the same mark as a padlock, and it is the one place that
+does: the disc and its open ring are the lock's body, read as the dial of a
+combination lock, with an ink shackle over the top inside the same halo
+(`scripts/focuslockicons.py`). The shackle is the lock's state - seated while
+sites are held back, lifted with one leg out while the lock only watches - so
+the toolbar button says whether at a glance and its badge says how long. The
+halo goes round the shackle a third thinner than round the disc, or at 16 px
+it fills the opening under the arch and the lock closes into a blob; and it
+stays at the web mark's .5 rather than the app icon's .35, because a toolbar
+may be dark and the halo is what keeps an ink shackle visible there.
+
 ### 6. Designed for a circle, not cropped to one
 
 Only the inscribed circle of the 240x240 panel is visible, and the hardware drops
@@ -1885,6 +1896,36 @@ inventing one.
   where the script that keeps it can run. The printed week carries the same
   card without the buttons.
 
+### 21e. The focus lock wears the web app
+
+The browser focus lock is a fourth surface, and it reads as the cube's web app
+rather than as a browser extension with a palette borrowed: `lock.css` declares
+the web app's tokens and scale, its rounded type, cards, fields, pill buttons,
+choice cards marked by fill, folds, the ink top bar on every width and the ink
+hero panel. It is dark by default, as a new cube's web app is (§2b); the lock
+has no way to ask the cube which appearance it is set to, so its own
+**Appearance** control in the top bar keeps the owner's choice in that browser.
+The mark on it is the value, as on the cube: a moon while dark, a sun while
+light.
+
+Its settings open in a tab on a computer, so the page uses the width: the steps
+on the left, numbered on lime discs, and on the right the **Now** panel - the
+hero card again, ink in both appearances, carrying the lock's mark shut or open,
+the state in a pill and the minutes left in large figures - held in view while
+the lists scroll. The toolbar's popup is that panel alone with its three ways
+on. The pause page is the hero card filling the window. Help sits below the
+steps and draws rather than describes (§21): the flow from cube to lock to
+browser, the two modes as two lists, the toolbar's badges on the real icons,
+the pause page in miniature, and the cube's Focus link page as the owner will
+see it, with a lime callout on **Copy link** as the focus guides number theirs
+(§21a).
+
+A group of sites shows its first six as their own logos, in their own colours,
+on round chips - other people's marks drawn as they draw them, for §21a's
+reason - with a hairline ring so a black mark holds on the dark ground. A site
+whose owner keeps its mark out of Simple Icons shows its initial on the plain
+chip instead; a hand-drawn stand-in would be a guess at somebody else's brand.
+
 ## Marks
 
 The art for the marks is drawn by `scripts/markart.py` - in code, as scenes of
@@ -2387,6 +2428,11 @@ always goes out upright, because it is the one the glass keeps.
   script that has not arrived after six seconds says so — a first-run page that
   answers a press with nothing is the one failure it cannot afford.
 
-Change all three, or it is a regression. A colour added to the on-device site
+- Focus lock: CSS custom properties in `web/focus-extension/lock.css`, light
+  in `:root` and dark in `html[data-theme=dark]` as on the device's sheet, and
+  the pause page's few in `blocked.html`. It declares only what it uses, like
+  the installer, plus the scale whole (§21e).
+
+Change all of them, or it is a regression. A colour added to the on-device site
 needs a value in both of its blocks - `scripts/check_theme.py` refuses one that
 has only the light half, because CSS drops the other without a word.

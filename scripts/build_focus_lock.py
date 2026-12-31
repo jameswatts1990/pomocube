@@ -19,6 +19,13 @@ in firefox_manifest(), and nowhere else:
 - It needs an add-on id, and 128 is the first release with every API the lock
   uses (declarativeNetRequest redirects, storage.session, optional host
   permissions in Manifest V3).
+- Its default Manifest V3 policy for extension pages adds
+  upgrade-insecure-requests, which rewrites the lock's read of
+  http://pomocube.local/focus.json to https:// - an address the cube does not
+  serve - so the cube would never answer. The policy is restated without it.
+  The cube is on the owner's own network and serves plain HTTP; nothing else
+  the lock fetches leaves the extension. Chrome's default has no such
+  directive.
 
 Standard library only. The web-flasher workflow and build-release.ps1 both
 call this; tests/release_metadata_test.py --site checks what it wrote.
@@ -37,6 +44,8 @@ SOURCE = ROOT / "web" / "focus-extension"
 LEFT_OUT = {"README.md"}
 FIREFOX_ID = "focus-lock@pomocube"
 FIREFOX_MIN = "128.0"
+# Firefox's Manifest V3 default less upgrade-insecure-requests: see above.
+FIREFOX_CSP = "script-src 'self';"
 
 
 def chrome_manifest() -> dict:
@@ -48,6 +57,7 @@ def firefox_manifest() -> dict:
     worker = manifest["background"]["service_worker"]
     manifest["background"] = {"scripts": ["browser.js", "sites.js", worker]}
     manifest["options_ui"] = {"page": manifest.pop("options_page"), "open_in_tab": True}
+    manifest["content_security_policy"] = {"extension_pages": FIREFOX_CSP}
     manifest["browser_specific_settings"] = {
         "gecko": {"id": FIREFOX_ID, "strict_min_version": FIREFOX_MIN}
     }

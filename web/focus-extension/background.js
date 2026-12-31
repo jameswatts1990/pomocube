@@ -75,10 +75,8 @@ async function pollCube() {
     return updateBadge();
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(url.toString(), { signal: controller.signal, cache: 'no-store' });
+    const res = await readCube(url);
     if (res.status === 401) {
       // A live cube that refuses the token: never block on a link that cannot be
       // read, whatever fail-open says, because the owner has no working link and
@@ -87,7 +85,7 @@ async function pollCube() {
       await applyBlocking(null, settings);
       return updateBadge();
     }
-    const data = await res.json();
+    const data = res.data;
     // The cube derives "focus" as timing && !paused && !break, and names the
     // side the timer belongs to; each side holds back its own list, or the
     // shared one. A running break holds nothing back unless the owner chose the
@@ -119,10 +117,50 @@ async function pollCube() {
       blocking: settings.failOpen ? false : status.blocking };
     if (settings.failOpen) await applyBlocking(null, settings);
     await announceUnreachable(settings);
+  }
+  updateBadge();
+}
+
+// One read of the cube, for the poll and for the settings page's Check now.
+// Resolves to { status, data } for any answer the cube gives, and throws for
+// no answer at all - a timeout, no network, a page that is not JSON.
+async function readCube(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url.toString(), { signal: controller.signal, cache: 'no-store' });
+    if (res.status === 401) return { status: 401, data: null };
+    return { status: res.status, data: await res.json() };
   } finally {
     clearTimeout(timer);
   }
-  updateBadge();
+}
+
+// Check now on the settings page asks about the link in the field, which may
+// not be saved yet: a pasted link is tested at once rather than after Save,
+// and nothing is stored or blocked by the test. The answer says what the
+// cube reports, in the words the status card uses.
+async function testLink(link) {
+  const url = parseLink(link);
+  if (!url) return { state: 'invalid', at: Date.now() };
+  try {
+    const res = await readCube(url);
+    if (res.status === 401) return { state: 'badtoken', at: Date.now() };
+    const data = res.data || {};
+    return {
+      state: 'answered',
+      at: Date.now(),
+      focus: Boolean(data.focus),
+      active: Boolean(data.active),
+      onBreak: Boolean(data['break'] && data.timing && !data.paused),
+      paused: Boolean(data.paused),
+      activity: data.activity || '',
+      side: Number(data.side) || 0,
+      endsInSec: Number(data.endsInSec) || 0,
+    };
+  } catch (_) {
+    return { state: 'unreachable', at: Date.now() };
+  }
 }
 
 // Rules are replaced atomically: every rule we currently own is cleared and, when
@@ -150,33 +188,39 @@ const PAUSE_PAGE = '/blocked.html';
 
 function buildRules(list, settings) {
   const { mode, domains, except } = resolveList(list);
+  if (mode === 'block' && !domains.length) return [];
+  let redirect;
   if (mode === 'block') {
-    if (!domains.length) return [];
     const condition = { requestDomains: domains, resourceTypes: ['main_frame'] };
     if (except.length) condition.excludedRequestDomains = except;
-    return [{
-      id: 1,
-      priority: 1,
-      // One rule for the whole list, so the pause page names the host rather
-      // than the list entry: the regex captures it from the address.
-      action: { type: 'redirect', redirect: { regexSubstitution: pauseUrl() } },
-      condition: { ...condition, regexFilter: SITE_PATTERN },
-    }];
+    // One rule for the whole list, so the pause page names the host rather
+    // than the list entry: the regex captures it from the address.
+    redirect = { ...condition, regexFilter: SITE_PATTERN };
+  } else {
+    // Allow mode: every web page goes to the pause page except the listed
+    // domains.
+    redirect = {
+      regexFilter: SITE_PATTERN,
+      resourceTypes: ['main_frame'],
+      ...(domains.length ? { excludedRequestDomains: domains } : {}),
+    };
   }
-  // Allow mode: every web page goes to the pause page except the listed
-  // domains and the cube itself. The cube is let through by its origin rather
-  // than as a domain, because a numeric link has no domain to list, and an
-  // owner walled off from their own dashboard could not end the timer there.
   const rules = [{
     id: 1,
     priority: 1,
     action: { type: 'redirect', redirect: { regexSubstitution: pauseUrl() } },
-    condition: {
-      regexFilter: SITE_PATTERN,
-      resourceTypes: ['main_frame'],
-      ...(domains.length ? { excludedRequestDomains: domains } : {}),
-    },
+    condition: redirect,
+  }, {
+    // The owner's own network is never held back, in either mode (sites.js,
+    // LOCAL_PATTERN): the cube's web app at whatever address it has today.
+    id: 3,
+    priority: 3,
+    action: { type: 'allow' },
+    condition: { regexFilter: LOCAL_PATTERN, resourceTypes: ['main_frame'] },
   }];
+  // And the cube by the link's own origin, for a cube reached by a name the
+  // pattern cannot know - a router's DNS name, say. An owner walled off from
+  // their own dashboard could not end the timer there.
   const cube = parseLink(settings.link);
   if (cube) {
     rules.push({
@@ -327,9 +371,20 @@ function updateBadge() {
     text = minutes;
   }
   api.action.setTitle({ title: TITLES[key] || TITLES.idle });
+  setLockIcon(status.blocking);
   api.action.setBadgeText({ text });
   api.action.setBadgeBackgroundColor({ color: colour });
   setBadgeTextColour(ink);
+}
+
+// The toolbar mark is the lock itself: shut while it holds sites back, open
+// while it only watches. The badge says how long; the shackle says whether.
+let iconShut = null;
+function setLockIcon(shut) {
+  if (iconShut === shut || !api.action.setIcon) return;
+  iconShut = shut;
+  const name = shut ? 'icon' : 'icon-open';
+  api.action.setIcon({ path: { 16: name + '16.png', 32: name + '32.png' } });
 }
 
 // The alarm is the heartbeat; recreated whenever settings change so a new
@@ -373,6 +428,10 @@ api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg === 'getStatus') {
     sendResponse(status);
+  }
+  if (msg && msg.type === 'testLink') {
+    testLink(msg.link).then(sendResponse);
+    return true;
   }
   return false;
 });

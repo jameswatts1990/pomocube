@@ -8,7 +8,8 @@ a board, and the updater's rollback is not claimed until U5 to U7 have passed.
 turn, Pip's day cameos, the appearance by the time of day, the night levels)
 and 5.16 (whether the night levels read); none of them is claimed until run.
 1.8.0 added the smoke check for 1.8 below, and 3.6c to 3.6e, the focus lock
-per side, in Firefox and its break badge. Neither 1.8.0 nor 1.9.0 changes a
+per side, in Firefox and its break badge. Focus lock 0.8.0 added 3.6f, its
+new look, Check now before Save and the local network left open. Neither 1.8.0 nor 1.9.0 changes a
 stored format, so 1.1 still checks the cut 1.6.0 made. 1.7.0 added rest days,
 weekly targets, the year at a glance, patterns and the weekly review, and its
 steps are in *Checks for 1.7.0* below, after the 1.6.0 smoke check. 1.6.0 is
@@ -1098,6 +1099,32 @@ ends. In Firefox, note whether the text is dark (Firefox may draw its own text
 colour).
 
 *If not.* Note the badge text and colours in each browser.
+
+
+### 3.6f The lock's look, Check now and the local network (focus lock 0.8.0)
+
+*Do.* In Chrome, load the 0.8.0 folder over 0.7.0. Look at the toolbar button,
+then select it. Open **Settings**, clear the link field, paste the link again
+and select **Check now** without saving; then save. Start a work timer on the
+cube, select the button again, and open `reddit.com`, the cube's web app by
+`pomocube.local` and by its numeric address, and your router's page. On the
+pause page, select **Open the cube's web app**. Switch the page to **Light**
+and reload it. Repeat the Check now and the numeric-address steps in Firefox.
+
+*Expect.* 0.7.0's link and lists are kept. The toolbar shows the lock's mark
+with its shackle open; the popup shows the Now panel, **Check now**,
+**Settings** and the web app button, and Settings opens in a tab, dark. Check
+now asks for **Allow** once, then says *Connected* and what the cube is doing
+before anything is saved, and *Save to start the lock with this link* while
+the field differs from the saved link. With the timer running the shackle
+shuts; Reddit lands on *Back to it.* with the lock's mark; the cube by either
+address and the router page open; the pause page's button opens the web app.
+Light survives the reload. In Firefox, Check now answers rather than reporting
+no answer (the Firefox build no longer upgrades the cube's `http://` to
+`https://`).
+
+*If not.* Note which address was held back, the words Check now gave, and
+any error in the extension's console.
 
 ### 3.7 No session, no timer; cancelling the count; the break side
 

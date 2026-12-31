@@ -10,81 +10,171 @@
 //
 // `use` says which mode a group is usually chosen in, and only orders the
 // list: any group can be allowed or blocked. `except` names subdomains a block
-// must never catch, because they are work wearing a shopping site's domain.
+// must never catch, because they are work, or a sign-in step, wearing a
+// distracting site's domain.
+//
+// The first six sites of each group are the ones its card shows as logos
+// (logos.js), so each list leads with the names people know it by. The short
+// link domains (youtu.be, redd.it, wa.me...) are there because a link in an
+// email or a chat arrives on them rather than on the site itself.
+//
+// Reviewed 31 December 2026: Threads moved to threads.com and Max went back to
+// HBO Max at hbomax.com (both 2025); Microsoft 365 is moving its apps to
+// cloud.microsoft; Skype and Pocket have closed and are not listed.
 
 const SITE_GROUPS = [
   // Usually blocked.
   { id: 'social', name: 'Social', use: 'block', sites: [
-    'facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com',
-    'snapchat.com', 'reddit.com', 'threads.net', 'threads.com', 'bsky.app',
-    'linkedin.com', 'pinterest.com', 'tumblr.com', 'mastodon.social'] },
+    'facebook.com', 'instagram.com', 'x.com', 'tiktok.com', 'reddit.com',
+    'snapchat.com', 'threads.com', 'threads.net', 'bsky.app', 'linkedin.com',
+    'pinterest.com', 'tumblr.com', 'quora.com', '9gag.com', 'imgur.com',
+    'mastodon.social', 'nextdoor.com', 'bereal.com', 'vk.com', 'lemmy.world',
+    'truthsocial.com', 'twitter.com', 'fb.com', 'fb.watch', 'instagr.am',
+    'redd.it', 'pin.it'] },
   { id: 'news', name: 'News', use: 'block', sites: [
-    'bbc.co.uk', 'bbc.com', 'cnn.com', 'theguardian.com', 'nytimes.com',
+    'bbc.co.uk', 'theguardian.com', 'nytimes.com', 'cnn.com', 'news.google.com',
+    'news.ycombinator.com', 'bbc.com', 'msn.com', 'news.google.co.uk',
     'washingtonpost.com', 'dailymail.co.uk', 'independent.co.uk',
     'telegraph.co.uk', 'thetimes.co.uk', 'thetimes.com', 'news.sky.com',
-    'reuters.com', 'apnews.com', 'foxnews.com', 'nbcnews.com', 'huffpost.com',
-    'news.google.com', 'news.yahoo.com', 'ft.com', 'economist.com',
-    'metro.co.uk', 'thesun.co.uk', 'mirror.co.uk', 'aljazeera.com', 'npr.org',
-    'bloomberg.com', 'politico.com', 'news.ycombinator.com'] },
-  { id: 'video', name: 'Video and streaming', use: 'block', sites: [
-    'youtube.com', 'netflix.com', 'twitch.tv', 'disneyplus.com',
-    'primevideo.com', 'hulu.com', 'max.com', 'vimeo.com', 'dailymotion.com',
-    'nowtv.com', 'channel4.com', 'itv.com', 'crunchyroll.com', 'tv.apple.com'] },
+    'standard.co.uk', 'inews.co.uk', 'express.co.uk', 'metro.co.uk',
+    'thesun.co.uk', 'mirror.co.uk', 'gbnews.com', 'newsnow.co.uk',
+    'reuters.com', 'apnews.com', 'foxnews.com', 'nbcnews.com', 'cbsnews.com',
+    'abcnews.go.com', 'usatoday.com', 'wsj.com', 'latimes.com', 'huffpost.com',
+    'news.yahoo.com', 'ft.com', 'economist.com', 'bloomberg.com', 'cnbc.com',
+    'axios.com', 'politico.com', 'theatlantic.com', 'newyorker.com', 'vox.com',
+    'businessinsider.com', 'buzzfeed.com', 'aljazeera.com', 'npr.org',
+    'abc.net.au', 'cbc.ca', 'theverge.com', 'wired.com', 'arstechnica.com',
+    'techcrunch.com', 'engadget.com', 'substack.com', 'theonion.com'] },
+  { id: 'video', name: 'Video and streaming', use: 'block',
+    sites: [
+      'youtube.com', 'netflix.com', 'twitch.tv', 'disneyplus.com',
+      'primevideo.com', 'hbomax.com', 'youtu.be', 'max.com', 'hulu.com',
+      'paramountplus.com', 'peacocktv.com', 'tv.apple.com', 'vimeo.com',
+      'dailymotion.com', 'crunchyroll.com', 'nowtv.com', 'channel4.com',
+      'itv.com', 'kick.com', 'rumble.com', 'pluto.tv', 'tubitv.com', 'plex.tv'],
+    // Google's sign-in passes through accounts.youtube.com to set its
+    // cookie, so blocking YouTube must not stop a sign-in to Docs.
+    except: ['accounts.youtube.com'] },
   { id: 'shopping', name: 'Shopping', use: 'block',
     sites: [
-      'amazon.com', 'amazon.co.uk', 'ebay.com', 'ebay.co.uk', 'etsy.com',
-      'aliexpress.com', 'temu.com', 'shein.com', 'asos.com', 'argos.co.uk',
-      'vinted.co.uk', 'vinted.com', 'johnlewis.com'],
+      'amazon.co.uk', 'ebay.co.uk', 'etsy.com', 'aliexpress.com', 'vinted.co.uk',
+      'ikea.com', 'amazon.com', 'ebay.com', 'temu.com', 'shein.com',
+      'vinted.com', 'asos.com', 'argos.co.uk', 'johnlewis.com', 'next.co.uk',
+      'currys.co.uk', 'very.co.uk', 'ao.com', 'zalando.co.uk', 'depop.com',
+      'gumtree.com', 'hotukdeals.com', 'walmart.com', 'target.com',
+      'bestbuy.com', 'wayfair.com', 'wayfair.co.uk', 'craigslist.org',
+      'slickdeals.net', 'wish.com', 'amzn.to', 'amzn.eu', 'a.co'],
     // The AWS console lives under amazon.com.
     except: ['aws.amazon.com'] },
   { id: 'games', name: 'Games', use: 'block', sites: [
-    'steampowered.com', 'steamcommunity.com', 'epicgames.com', 'roblox.com',
-    'chess.com', 'lichess.org', 'ign.com', 'gamespot.com', 'poki.com',
-    'crazygames.com', 'miniclip.com', 'itch.io'] },
+    'steampowered.com', 'roblox.com', 'epicgames.com', 'chess.com',
+    'lichess.org', 'itch.io', 'steamcommunity.com', 'poki.com',
+    'crazygames.com', 'miniclip.com', 'coolmathgames.com', 'kongregate.com',
+    'armorgames.com', 'y8.com', 'geoguessr.com', 'neal.fun', 'agar.io',
+    'slither.io', 'ign.com', 'gamespot.com', 'polygon.com', 'kotaku.com',
+    'pcgamer.com', 'eurogamer.net', 'rockpapershotgun.com', 'gog.com',
+    'xbox.com', 'playstation.com', 'nintendo.com', 'minecraft.net'] },
   { id: 'sport', name: 'Sport', use: 'block', sites: [
-    'espn.com', 'espncricinfo.com', 'skysports.com', 'theathletic.com',
-    'goal.com', 'bleacherreport.com', 'nfl.com', 'nba.com',
-    'premierleague.com', 'flashscore.com', 'flashscore.co.uk'] },
+    'premierleague.com', 'nba.com', 'espn.com', 'skysports.com',
+    'theathletic.com', 'goal.com', 'bleacherreport.com',
+    'flashscore.com', 'flashscore.co.uk', 'livescore.com', 'sofascore.com',
+    'fotmob.com', 'transfermarkt.com', 'transfermarkt.co.uk', 'talksport.com',
+    'espncricinfo.com', 'cricbuzz.com', 'formula1.com', 'autosport.com',
+    'uefa.com', 'fifa.com', 'rugbypass.com', 'ufc.com', 'nfl.com', 'mlb.com',
+    'nhl.com', 'cbssports.com', 'sports.yahoo.com', 'si.com'] },
+  { id: 'gambling', name: 'Betting and gambling', use: 'block', sites: [
+    'betfair.com', 'bet365.com', 'skybet.com', 'paddypower.com',
+    'williamhill.com', 'ladbrokes.com', 'coral.co.uk', 'betfred.com',
+    'betway.com', 'unibet.co.uk', '888.com', 'pokerstars.com', 'pokerstars.uk',
+    'draftkings.com', 'fanduel.com', 'betmgm.com', 'stake.com',
+    'polymarket.com', 'kalshi.com'] },
   { id: 'messaging', name: 'Messaging', use: 'block', sites: [
-    'whatsapp.com', 'messenger.com', 'discord.com', 'telegram.org'] },
+    'whatsapp.com', 'messenger.com', 'discord.com', 'telegram.org',
+    'messages.google.com', 'wechat.com', 'wa.me', 'm.me', 'discord.gg',
+    'discordapp.com', 't.me', 'groupme.com'] },
 
-  // Usually allowed. Each office suite brings its own sign-in page, or allow
+  // Usually allowed. Each office suite brings its own sign-in pages, or allow
   // mode would let the document through and stop the login in front of it.
   { id: 'google', name: 'Google Workspace', use: 'allow', sites: [
     'docs.google.com', 'drive.google.com', 'mail.google.com',
     'calendar.google.com', 'meet.google.com', 'keep.google.com',
-    'chat.google.com', 'accounts.google.com', 'googleusercontent.com'] },
+    'chat.google.com', 'sites.google.com', 'script.google.com',
+    'classroom.google.com', 'contacts.google.com', 'tasks.google.com',
+    'groups.google.com', 'myaccount.google.com', 'admin.google.com',
+    'forms.gle', 'accounts.google.com', 'googleusercontent.com',
+    // A step of Google's own sign-in, not YouTube: see Video's except.
+    'accounts.youtube.com'] },
   { id: 'microsoft', name: 'Microsoft 365', use: 'allow', sites: [
-    'office.com', 'microsoft365.com', 'office365.com', 'sharepoint.com',
-    'onedrive.com', 'live.com', 'teams.microsoft.com', 'outlook.office.com',
-    'login.microsoftonline.com', 'microsoftonline.com'] },
+    'outlook.office.com', 'teams.microsoft.com', 'sharepoint.com',
+    'onedrive.com', 'office.com', 'cloud.microsoft', 'microsoft365.com',
+    'office365.com', 'live.com', 'onenote.com', 'powerbi.com', 'aka.ms',
+    'account.microsoft.com', 'login.microsoftonline.com', 'microsoftonline.com',
+    'login.microsoft.com', 'login.windows.net'] },
   { id: 'meetings', name: 'Chat and meetings', use: 'allow', sites: [
     'slack.com', 'zoom.us', 'teams.microsoft.com', 'meet.google.com',
-    'webex.com', 'whereby.com'] },
+    'webex.com', 'loom.com', 'zoom.com', 'teams.live.com', 'whereby.com',
+    'meet.jit.si', 'goto.com', 'gotomeeting.com', 'calendly.com'] },
   { id: 'projects', name: 'Notes and projects', use: 'allow', sites: [
-    'notion.so', 'notion.site', 'trello.com', 'asana.com', 'atlassian.net',
-    'atlassian.com', 'monday.com', 'linear.app', 'miro.com', 'figma.com',
-    'airtable.com', 'clickup.com', 'todoist.com', 'evernote.com',
-    'dropbox.com', 'box.com', 'overleaf.com'] },
+    'notion.so', 'trello.com', 'asana.com', 'atlassian.net', 'miro.com',
+    'figma.com', 'notion.site', 'atlassian.com', 'monday.com', 'linear.app',
+    'airtable.com', 'clickup.com', 'todoist.com', 'evernote.com', 'coda.io',
+    'basecamp.com', 'smartsheet.com', 'wrike.com', 'canva.com', 'lucid.app',
+    'lucidchart.com', 'excalidraw.com', 'whimsical.com', 'mural.co',
+    'obsidian.md', 'craft.do', 'hackmd.io', 'overleaf.com', 'dropbox.com',
+    'box.com', 'zoho.com', 'quip.com'] },
   { id: 'code', name: 'Code', use: 'allow', sites: [
-    'github.com', 'githubusercontent.com', 'gitlab.com', 'bitbucket.org',
-    'stackoverflow.com', 'stackexchange.com', 'developer.mozilla.org',
-    'npmjs.com', 'pypi.org', 'python.org', 'readthedocs.io', 'readthedocs.org',
-    'devdocs.io', 'cppreference.com', 'arduino.cc', 'espressif.com'] },
+    'github.com', 'gitlab.com', 'stackoverflow.com', 'developer.mozilla.org',
+    'npmjs.com', 'pypi.org', 'githubusercontent.com', 'github.io',
+    'bitbucket.org', 'codeberg.org', 'stackexchange.com', 'superuser.com',
+    'serverfault.com', 'askubuntu.com', 'learn.microsoft.com', 'python.org',
+    'nodejs.org', 'typescriptlang.org', 'react.dev', 'rust-lang.org',
+    'docs.rs', 'crates.io', 'go.dev', 'readthedocs.io', 'readthedocs.org',
+    'devdocs.io', 'cppreference.com', 'w3schools.com', 'regex101.com',
+    'arduino.cc', 'espressif.com', 'huggingface.co', 'kaggle.com',
+    'colab.research.google.com', 'jupyter.org', 'docker.com', 'kubernetes.io',
+    'aws.amazon.com', 'cloud.google.com', 'portal.azure.com', 'vercel.com',
+    'netlify.com', 'codepen.io', 'replit.com', 'codesandbox.io',
+    'sourceforge.net'] },
   { id: 'reference', name: 'Search and reference', use: 'allow', sites: [
-    'www.google.com', 'bing.com', 'duckduckgo.com', 'wikipedia.org',
-    'wiktionary.org', 'britannica.com', 'dictionary.cambridge.org',
-    'merriam-webster.com', 'wolframalpha.com', 'translate.google.com',
-    'deepl.com'] },
+    'www.google.com', 'wikipedia.org', 'duckduckgo.com', 'wolframalpha.com',
+    'translate.google.com', 'deepl.com', 'www.google.co.uk', 'bing.com',
+    'ecosia.org', 'search.brave.com', 'startpage.com', 'kagi.com',
+    'wiktionary.org', 'wikidata.org', 'wikimedia.org', 'britannica.com',
+    'dictionary.cambridge.org', 'merriam-webster.com', 'oed.com',
+    'collinsdictionary.com', 'dictionary.com', 'thesaurus.com',
+    'wordreference.com', 'maps.google.com', 'openstreetmap.org',
+    'archive.org'] },
   { id: 'research', name: 'Research papers', use: 'allow', sites: [
-    'scholar.google.com', 'ncbi.nlm.nih.gov', 'arxiv.org', 'biorxiv.org',
-    'medrxiv.org', 'nature.com', 'sciencedirect.com', 'springer.com',
-    'wiley.com', 'jstor.org', 'researchgate.net', 'semanticscholar.org',
-    'doi.org', 'zotero.org'] },
+    'scholar.google.com', 'pubmed.ncbi.nlm.nih.gov', 'arxiv.org',
+    'researchgate.net', 'semanticscholar.org', 'zotero.org',
+    'ncbi.nlm.nih.gov', 'europepmc.org', 'biorxiv.org', 'medrxiv.org',
+    'nature.com', 'science.org', 'cell.com', 'sciencedirect.com',
+    'springer.com', 'wiley.com', 'tandfonline.com', 'sagepub.com',
+    'academic.oup.com', 'cambridge.org', 'plos.org', 'frontiersin.org',
+    'mdpi.com', 'elifesciences.org', 'pnas.org', 'bmj.com', 'thelancet.com',
+    'nejm.org', 'jstor.org', 'ieee.org', 'acm.org', 'ssrn.com',
+    'connectedpapers.com', 'doi.org', 'orcid.org', 'mendeley.com',
+    'paperpile.com', 'zenodo.org', 'figshare.com', 'osf.io', 'openalex.org',
+    'unpaywall.org', 'ebi.ac.uk', 'ensembl.org', 'uniprot.org',
+    'genome.ucsc.edu', 'bioconductor.org'] },
   { id: 'ai', name: 'AI assistants', use: 'allow', sites: [
-    'claude.ai', 'chatgpt.com', 'openai.com', 'gemini.google.com',
-    'perplexity.ai', 'copilot.microsoft.com'] },
+    'claude.ai', 'chatgpt.com', 'gemini.google.com', 'perplexity.ai',
+    'mistral.ai', 'deepseek.com', 'claude.com', 'anthropic.com', 'openai.com',
+    'notebooklm.google.com', 'aistudio.google.com', 'copilot.microsoft.com',
+    'copilot.cloud.microsoft', 'grok.com', 'meta.ai', 'poe.com'] },
 ];
+
+// Addresses on the owner's own network are never held back, in either mode:
+// the cube above all, whichever of its addresses the browser is using - its
+// .local name, the numeric address its router gave it today, or the setup
+// network's 192.168.4.1 - and with it the router, a printer, a NAS. The cube's
+// pages must stay open while a timer runs, or the owner could not end the
+// timer from the dashboard; and a numeric address that moves with the lease
+// cannot be listed once and trusted. Matched as the whole host, so
+// "192.168.1.5.example.com" is not let through.
+const LOCAL_PATTERN = '^https?://(localhost|127(\\.\\d{1,3}){3}|10(\\.\\d{1,3}){3}|' +
+  '192\\.168(\\.\\d{1,3}){2}|172\\.(1[6-9]|2\\d|3[01])(\\.\\d{1,3}){2}|169\\.254(\\.\\d{1,3}){2}|' +
+  '[a-z0-9.-]+\\.(local|lan|home\\.arpa|internal))(:\\d+)?([/?#]|$)';
 
 // What a list holds when it is first used: the shared list for a new install,
 // and a side's own list the first time a side is given one.

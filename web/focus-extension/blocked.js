@@ -1,11 +1,17 @@
 // The pause page. A redirect target, and an extension page, so it can read the
 // saved link from storage and ask the cube directly how long is left — the same
 // /focus.json the worker polls. Best-effort: if the cube cannot be reached the
-// page still stands on its static message. browser.js and sites.js load first.
+// page still stands on its static message. browser.js, sites.js and mark.js
+// load first.
 
 const params = new URLSearchParams(location.search);
 const site = params.get('site');
 if (site) document.getElementById('site').textContent = site;
+
+// The lock's mark, shut: this page is what a shut lock looks like.
+const markHost = document.getElementById('mark');
+markHost.innerHTML = LOCK_MARKS.closed;
+markHost.firstElementChild.classList.add('mark');
 
 function parseLink(link) {
   try {
@@ -15,6 +21,16 @@ function parseLink(link) {
   } catch (_) {
     return null;
   }
+}
+
+// Always a way to the cube's own pages, which the lock never holds back: the
+// timer can be ended there.
+async function showAppLink() {
+  const url = parseLink((await loadSettings()).link);
+  if (!url) return;
+  const a = document.getElementById('openApp');
+  a.href = url.origin + '/';
+  a.hidden = false;
 }
 
 async function tick() {
@@ -54,5 +70,6 @@ async function tick() {
 }
 
 document.getElementById('reload').addEventListener('click', () => location.reload());
+showAppLink();
 tick();
 setInterval(tick, 10000);

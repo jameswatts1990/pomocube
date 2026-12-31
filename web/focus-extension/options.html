@@ -1,211 +1,441 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pomocube focus lock</title>
+<script src="theme.js"></script>
+<link rel="icon" href="icon32.png">
+<link rel="stylesheet" href="lock.css">
 <style>
-  /* The product palette, so this fourth surface reads as part of the cube's
-     world. Values mirror Theme.h; see web/focus-extension/README.md. */
-  :root {
-    --paper: #f3f1eb; --surface: #fbfaf6; --ink: #141916; --muted: #525952;
-    --hairline: #dedfd8; --label: #4f5650; --accent: #c9efe1;
-    --danger-ink: #8d281e; --danger-fill: #ffe3df; --field-bg: #ffffff;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --paper: #141916; --surface: #212821; --ink: #f3f1eb; --muted: #aeb6af;
-      --hairline: #2b322d; --label: #aeb6af; --field-bg: #0f1411;
-      --danger-ink: #ff9e8c; --danger-fill: #3a201c;
-    }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--paper); color: var(--ink);
-    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  }
-  main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
-  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
-  .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: .7rem;
-    color: var(--muted); margin: 0 0 .4rem; }
-  .lede { color: var(--muted); margin: 0 0 1.5rem; }
-  section { background: var(--surface); border: 1px solid var(--hairline);
-    border-radius: 14px; padding: 1rem 1.1rem; margin: 0 0 1rem; }
-  h2 { font-size: .95rem; margin: 0 0 .75rem; }
-  label { display: block; font-size: .8rem; color: var(--label);
-    margin: 0 0 .9rem; }
-  input[type=text], input[type=number], textarea {
-    display: block; width: 100%; margin-top: .3rem; padding: .5rem .6rem;
-    font: inherit; color: var(--ink); background: var(--field-bg);
-    border: 1px solid var(--hairline); border-radius: 9px;
-  }
-  textarea { min-height: 9.5rem; resize: vertical; }
-  .row { display: flex; align-items: center; gap: .5rem; margin: 0 0 .9rem; }
-  .row label { margin: 0; }
-  .row input[type=checkbox] { margin: 0; }
-  .muted { color: var(--muted); font-size: .8rem; }
-  button { font: inherit; padding: .5rem 1rem; border-radius: 9px;
-    border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
-    cursor: pointer; }
-  button.secondary { background: transparent; color: var(--ink); }
-  .status { display: flex; align-items: baseline; gap: .5rem; }
-  .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--muted);
-    display: inline-block; }
-  .dot.blocking { background: var(--danger-ink); }
-  .dot.watching { background: #007942; }
-  .dot.warn { background: #b54500; }
-  .actions { display: flex; gap: .5rem; margin-top: .5rem; }
-  code { background: var(--paper); padding: .05rem .3rem; border-radius: 5px; }
-  details { margin: 0 0 1rem; }
-  summary { cursor: pointer; color: var(--muted); font-size: .85rem; margin: 0 0 .6rem; }
-  .actions { align-items: center; }
-  h3 { font-size: .8rem; color: var(--label); font-weight: 600; margin: 1rem 0 .5rem; }
-  .mode { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 0 0 .6rem; }
-  .mode-option { display: flex; gap: .5rem; align-items: flex-start; margin: 0;
-    padding: .6rem .7rem; border: 1px solid var(--hairline); border-radius: 11px;
-    background: var(--field-bg); color: var(--ink); font-size: .85rem; cursor: pointer; }
-  .mode-option:has(input:checked) { border-color: var(--ink); background: var(--accent);
-    color: #141916; }
-  .mode-option:has(input:checked) .muted { color: #525952; }
-  .mode-option input { margin: .2rem 0 0; }
-  .groups { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin: 0 0 .6rem; }
-  .group { display: flex; gap: .45rem; align-items: flex-start; margin: 0;
-    padding: .45rem .55rem; border: 1px solid var(--hairline); border-radius: 9px;
-    color: var(--ink); font-size: .85rem; cursor: pointer; }
-  .group input { margin: .2rem 0 0; }
-  .group .muted { display: block; font-size: .72rem; line-height: 1.35; }
-  .more-groups { margin: 0 0 .9rem; }
-  .tabs { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .9rem; }
+  /* The settings page's own layout. It opens in a tab on a computer, so it
+     uses the width: the steps on the left, what the lock is doing on the
+     right where it stays in view, and the help below both. */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-5); align-items: start; }
+  .aside { position: sticky; top: var(--space-4); display: grid; gap: var(--space-3); }
+  .aside section { margin: 0; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } .aside { position: static; order: -1; } }
+
+  .link-row { display: flex; gap: var(--space-2); align-items: stretch; }
+  .link-row input { margin: 0; }
+  .link-row button { flex: none; }
+  .link-result { margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-field);
+    background: var(--inset); font-size: var(--text-sm); font-weight: 700; }
+  .link-result.ok { background: var(--mint); color: #141916; }
+  .link-result.bad { background: var(--danger-fill); color: var(--danger-ink); }
+  .link-result:empty { display: none; }
+  .where { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--space-5); align-items: center;
+    margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--line); }
+  .where ol { margin: 0; padding-left: 1.2em; }
+  .where li { margin: 0 0 var(--space-2); }
+  @media (max-width: 760px) { .where { grid-template-columns: 1fr; } }
+  figure { margin: 0; }
+  figure svg, figure img { display: block; width: 100%; height: auto; }
+  figcaption { margin-top: var(--space-2); color: var(--muted); font-size: var(--text-xs); }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
   .tabs label { margin: 0; cursor: pointer; }
   .tabs input { position: absolute; opacity: 0; pointer-events: none; }
-  .tabs span { display: inline-block; padding: .35rem .8rem; border: 1px solid var(--hairline);
-    border-radius: 999px; background: var(--field-bg); color: var(--ink); font-size: .85rem; }
-  .tabs span.own::after { content: ' \2022'; }
-  .tabs input:checked + span { border-color: var(--ink); background: var(--accent); color: #141916; }
-  .tabs input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
-  [hidden] { display: none !important; }
-  @media (max-width: 26rem) { .mode, .groups { grid-template-columns: 1fr; } }
+  .tabs span { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--field-line); border-radius: var(--radius-pill); background: var(--field-bg);
+    color: var(--ink); font-size: var(--text-sm); font-weight: 750; }
+  .tabs span.own::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .tabs input:checked + span { border-color: var(--ink); background: var(--ink); color: var(--on-invert); }
+  .tabs input:focus-visible + span { outline: 3px solid #7769ef; outline-offset: 2px; }
+  .note { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); }
+
+  .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-3) 0; }
+  @media (max-width: 1240px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .groups, .choice { grid-template-columns: 1fr; } }
+  .group { display: flex; gap: var(--space-3); align-items: flex-start; margin: 0; padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--field-line); border-radius: var(--radius-field); background: var(--field-bg);
+    color: var(--ink); font-size: var(--text-base); letter-spacing: 0; cursor: pointer; }
+  .group:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  .group input { margin-top: 2px; }
+  .group b { display: block; font-weight: 800; }
+  .group .count { display: block; margin-top: var(--space-1); color: var(--muted); font-size: var(--text-xs); font-weight: 700; }
+  .logos { display: flex; flex-wrap: wrap; gap: 5px; margin-top: var(--space-2); }
+  /* Other people's marks, in their own colours (DESIGN.md 21a). The ring
+     keeps a black mark, such as X's, visible on the dark ground. */
+  .logo { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; flex: none;
+    box-shadow: 0 0 0 1px var(--line); font-size: 11px; font-weight: 800; line-height: 1; }
+  .logo svg { width: 13px; height: 13px; }
+  .logo.initial { background: var(--chip-bg); color: var(--chip-ink); }
+  details.more { margin: 0 0 var(--space-3); }
+  details.more > summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); font-weight: 750; }
+
+  details.fold { margin: 0 0 var(--space-3); border: 1px solid var(--card-line); border-radius: var(--radius);
+    background: var(--card-bg); box-shadow: 0 1px 0 var(--card-lift); }
+  details.fold > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+    padding: var(--card-pad); font-size: var(--text-lg); font-weight: 800; cursor: pointer; list-style: none; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary::after { content: ''; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
+  details.fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+  .fold-state { display: block; margin-top: var(--space-1); color: var(--muted); font-size: var(--text-sm); font-weight: 700; }
+  .fold-body { padding: 0 var(--card-pad) var(--card-pad); }
+  .fold-body > :first-child { margin-top: 0; }
+  .fold-body > :last-child { margin-bottom: 0; }
+  .row { display: flex; align-items: flex-start; gap: var(--space-3); margin: var(--space-4) 0 0; color: var(--ink);
+    font-size: var(--text-base); font-weight: 750; letter-spacing: 0; cursor: pointer; }
+  .row input { margin-top: 2px; }
+  .row .note { display: block; font-weight: 600; }
+
+  /* Save stays in reach at the foot of the window while the lists are long. */
+  .savebar { position: sticky; bottom: var(--space-3); z-index: 2; display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--space-3); margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--card-line);
+    border-radius: var(--radius-pill); background: var(--surface); box-shadow: var(--shadow); }
+  .savebar .dirty { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--lime);
+    color: #141916; font-size: var(--text-xs); font-weight: 800; }
+  .savebar .note { margin: 0; }
+  .savebar #saveNote { font-weight: 700; color: var(--ink); }
+  .savebar #saveNote.bad { color: var(--danger-text); }
+
+  .help { margin-top: var(--space-7); }
+  .help > h2 { font-size: var(--text-3xl); letter-spacing: -.05em; margin: 0 0 var(--space-2); }
+  .help-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-4) 0; }
+  .help-grid section { margin: 0; }
+  .help-grid .wide { grid-column: 1 / -1; }
+  @media (max-width: 860px) { .help-grid { grid-template-columns: 1fr; } }
+  .flow { margin-bottom: var(--space-4); color: var(--ink); }
+  .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .mini { border: 1px solid var(--line); border-radius: var(--radius-field); overflow: hidden; background: var(--field-bg); }
+  .mini h3 { margin: 0; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); font-size: var(--text-sm); }
+  .mini ul { margin: 0; padding: var(--space-2) var(--space-4); list-style: none; }
+  .mini li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; font-size: var(--text-sm); }
+  .mini li .site { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .tag { padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 800; }
+  .tag.open { background: var(--mint); color: #141916; }
+  .tag.held { background: var(--danger-fill); color: var(--danger-ink); }
+  .mini li.rest { color: var(--muted); font-style: italic; }
+  .badges { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .badges li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-3); align-items: center; font-size: var(--text-sm); }
+  .tb { position: relative; display: inline-block; width: 32px; height: 32px; }
+  .tb img { width: 32px; height: 32px; }
+  .tb b { position: absolute; left: 14px; bottom: -3px; min-width: 22px; padding: 1px 4px; border-radius: 6px;
+    font-size: 10px; font-weight: 800; line-height: 1.3; text-align: center; color: #fff; }
+  .pause-preview { display: grid; place-items: center; gap: var(--space-1); padding: var(--space-6) var(--space-4);
+    border-radius: var(--radius-field); background: var(--ink-ground); color: #f3f1eb; text-align: center; }
+  .pause-preview .mark { width: 48px; height: 48px; margin-bottom: var(--space-2); }
+  .pause-preview .mark .lock-body { fill: #2b322d; stroke: #2b322d; }
+  .pause-preview .mark .lock-body[fill=none] { fill: none; }
+  .pause-preview b { font-size: var(--text-2xl); letter-spacing: -.04em; }
+  .pause-preview p { margin: 0; color: #aeb6af; font-size: var(--text-sm); }
+  .pause-preview .left { color: var(--mint); font-weight: 700; }
+  .coverage .fold-body p { margin: 0 0 var(--space-3); }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .chips code { padding: 2px var(--space-2); background: var(--chip-bg); color: var(--ink); }
+  .faq h3 { margin: var(--space-4) 0 var(--space-1); font-size: var(--text-base); }
+  .faq p { margin: 0; color: var(--muted); }
 </style>
 </head>
 <body>
-<main>
-  <p class="eyebrow">Pomocube</p>
-  <h1>Focus lock.</h1>
-  <p class="lede">While your cube reports a running work timer, distracting sites
-    step aside. When the timer ends, pauses, or the session closes, they come back.</p>
+<header class="topbar">
+  <a class="brand" href="#top"><span id="brandMark"></span><span>Pomocube <small>Focus lock</small></span></a>
+  <nav aria-label="Focus lock">
+    <a id="openApp" href="#" target="_blank" rel="noopener" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="glyph" d="M9.5 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5"/><path class="glyph" d="M13 4h7v7M20 4l-9 9"/></svg>
+      Cube web app</a>
+    <a href="#help">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle class="glyph" cx="12" cy="12" r="9"/><path class="glyph" d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/></svg>
+      Help</a>
+    <button type="button" id="appearance" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true" id="appearanceIcon"></svg>
+      <span id="appearanceLabel">Light</span></button>
+  </nav>
+</header>
 
-  <section>
-    <h2>Now</h2>
-    <div class="status"><span id="dot" class="dot"></span><span id="statusText">Checking…</span></div>
-    <p class="muted" id="statusDetail"></p>
-    <div class="actions"><button type="button" class="secondary" id="check">Check now</button></div>
-  </section>
+<main id="top">
+  <div class="page-intro">
+    <h1>Quiet the distractions.</h1>
+    <p class="lede">While your cube runs a work timer, the lock holds back the sites you would drift to.
+      When the timer ends, pauses, or you take a break, they come back on their own.</p>
+  </div>
 
-  <section>
-    <h2>1. Paste your focus link</h2>
-    <label>Copy it from <b>Focus link</b> in the cube&rsquo;s web app
-      <input type="text" id="link" placeholder="http://pomocube.local/focus.json?token=&hellip;" spellcheck="false" autocomplete="off">
-    </label>
-    <p class="muted">If the lock cannot reach <code>pomocube.local</code>, paste the
-      numeric version of the link from the same page.</p>
-  </section>
+  <div class="layout">
+    <div class="steps">
+      <section id="connect">
+        <h2><span class="step">1</span>Connect to your cube</h2>
+        <label for="link">Focus link</label>
+        <div class="link-row">
+          <input type="text" id="link" placeholder="http://pomocube.local/focus.json?token=&hellip;" spellcheck="false" autocomplete="off">
+          <button type="button" class="secondary" id="check">Check now</button>
+        </div>
+        <p class="link-result" id="linkResult" role="status" aria-live="polite"></p>
+        <div class="where">
+          <div>
+            <p class="eyebrow">Where to find it &middot; 1 minute</p>
+            <ol>
+              <li>Open your cube&rsquo;s web app, usually <b>pomocube.local</b>, and sign in.</li>
+              <li>Go to <b>Focus link</b>, from <b>Today</b>, <b>Device</b> or <b>Help</b>.</li>
+              <li>Select <b>Copy link</b>, paste it here, then <b>Check now</b>.</li>
+            </ol>
+            <p class="note">If this computer cannot open <b>pomocube.local</b>, paste the numeric version
+              of the link from the same page instead.</p>
+          </div>
+          <figure>
+            <svg viewBox="0 0 400 230" role="img" aria-label="The cube's Focus link page. The Copy link button, under the link, is marked 3." font-family="ui-rounded, 'SF Pro Rounded', system-ui, sans-serif">
+              <rect x="1" y="1" width="398" height="228" rx="16" fill="#141916" stroke="#39413a"/>
+              <g transform="translate(18 16)">
+                <circle cx="9" cy="9" r="9" fill="#2b322d"/>
+                <path d="M6.2 4.4a6 6 0 1 0 5.6 0" fill="none" stroke="#dfff72" stroke-width="2.2" stroke-linecap="round"/>
+                <text x="26" y="14" fill="#f3f1eb" font-size="13" font-weight="800">Pomocube</text>
+              </g>
+              <rect x="210" y="12" width="172" height="26" rx="13" fill="#212821"/>
+              <g font-size="10" font-weight="700" fill="#aeb5af"><text x="224" y="29">Today</text><text x="268" y="29">History</text><text x="318" y="29">Device</text></g>
+              <text x="18" y="74" fill="#f3f1eb" font-size="22" font-weight="800" letter-spacing="-1">Quiet the distractions.</text>
+              <rect x="18" y="90" width="364" height="124" rx="16" fill="#212821"/>
+              <text x="34" y="116" fill="#f3f1eb" font-size="13" font-weight="800">1. Copy your link</text>
+              <text x="34" y="138" fill="#aeb6af" font-size="10" font-weight="700">Focus link</text>
+              <rect x="34" y="144" width="332" height="26" rx="9" fill="#141916" stroke="#39413a"/>
+              <text x="44" y="161" fill="#f3f1eb" font-size="11">http://pomocube.local/focus.json?token=&#8230;</text>
+              <rect x="34" y="178" width="82" height="26" rx="13" fill="#f3f1eb" stroke="#dfff72" stroke-width="2.5"/>
+              <text x="75" y="195" fill="#141916" font-size="11" font-weight="800" text-anchor="middle">Copy link</text>
+              <rect x="122" y="178" width="62" height="26" rx="13" fill="#212821" stroke="#39413a"/>
+              <text x="153" y="195" fill="#f3f1eb" font-size="11" font-weight="800" text-anchor="middle">Test it</text>
+              <circle cx="120" cy="178" r="10" fill="#dfff72" stroke="#141916" stroke-width="2"/>
+              <text x="120" y="182" fill="#141916" font-size="11" font-weight="800" text-anchor="middle">3</text>
+            </svg>
+            <figcaption>The cube&rsquo;s Focus link page, in its default dark appearance.</figcaption>
+          </figure>
+        </div>
+      </section>
 
-  <section>
-    <h2>2. Choose your sites</h2>
-    <p class="muted">One shared list holds back sites for every side. Give a side
-      its own list when it needs something different: the cube says which side is
-      running, and the lock follows it.</p>
-    <div class="tabs" role="radiogroup" aria-label="Which list to edit" id="listTabs">
-      <label><input type="radio" name="list" value="shared"><span>Shared</span></label>
-      <label><input type="radio" name="list" value="1"><span>Side 1</span></label>
-      <label><input type="radio" name="list" value="2"><span>Side 2</span></label>
-      <label><input type="radio" name="list" value="3"><span>Side 3</span></label>
-      <label><input type="radio" name="list" value="4"><span>Side 4</span></label>
-    </div>
-    <div class="mode" role="radiogroup" aria-label="Which list this side uses" id="sideUse" hidden>
-      <label class="mode-option">
-        <input type="radio" name="use" value="shared">
-        <span><b>The shared list</b><br><span class="muted">As every other side</span></span>
-      </label>
-      <label class="mode-option">
-        <input type="radio" name="use" value="own">
-        <span><b>Its own list</b><br><span class="muted">Only while this side runs</span></span>
-      </label>
-    </div>
-    <p class="muted" id="useNote" hidden></p>
+      <section id="sites-card">
+        <h2><span class="step">2</span>Choose what holds back</h2>
+        <p class="note">One shared list serves every side. Give a side its own list when it needs something
+          different: the cube says which side is running, and the lock follows it.</p>
+        <div class="tabs" role="radiogroup" aria-label="Which list to edit" id="listTabs">
+          <label><input type="radio" name="list" value="shared"><span>Shared</span></label>
+          <label><input type="radio" name="list" value="1"><span>Side 1</span></label>
+          <label><input type="radio" name="list" value="2"><span>Side 2</span></label>
+          <label><input type="radio" name="list" value="3"><span>Side 3</span></label>
+          <label><input type="radio" name="list" value="4"><span>Side 4</span></label>
+        </div>
+        <div class="choice" role="radiogroup" aria-label="Which list this side uses" id="sideUse" hidden>
+          <label><input type="radio" name="use" value="shared">
+            <span>The shared list<span>As every other side</span></span></label>
+          <label><input type="radio" name="use" value="own">
+            <span>Its own list<span>Only while this side runs</span></span></label>
+        </div>
+        <p class="note" id="useNote" hidden></p>
 
-    <div id="editor">
-      <div class="mode" role="radiogroup" aria-label="How the lock treats sites">
-        <label class="mode-option">
-          <input type="radio" name="mode" value="allow">
-          <span><b>Allow only these</b><br><span class="muted">Everything else steps aside</span></span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="block">
-          <span><b>Block only these</b><br><span class="muted">Everything else stays open</span></span>
-        </label>
-      </div>
-      <p class="muted" id="modeNote"></p>
+        <div id="editor">
+          <div class="choice" role="radiogroup" aria-label="How the lock treats sites">
+            <label><input type="radio" name="mode" value="allow">
+              <span>Allow only these<span>Everything else steps aside</span></span></label>
+            <label><input type="radio" name="mode" value="block">
+              <span>Block only these<span>Everything else stays open</span></span></label>
+          </div>
+          <p class="note" id="modeNote"></p>
 
-      <h3 id="groupsHeading">Groups</h3>
-      <div class="groups" id="groupsMain"></div>
-      <details class="more-groups">
-        <summary id="moreGroupsSummary">More groups</summary>
-        <div class="groups" id="groupsMore"></div>
+          <h3 id="groupsHeading">Groups</h3>
+          <div class="groups" id="groupsMain"></div>
+          <details class="more">
+            <summary id="moreGroupsSummary">More groups</summary>
+            <div class="groups" id="groupsMore"></div>
+          </details>
+
+          <label for="sites"><span id="ownLabel">Your own sites</span>, one per line</label>
+          <textarea id="sites" spellcheck="false" placeholder="example.com"></textarea>
+          <p class="note"><code>example.com</code> also covers <code>www.example.com</code> and its other
+            subdomains. A pasted address is cut down to its site.</p>
+        </div>
+      </section>
+
+      <section id="breaks-card">
+        <h2><span class="step">3</span>During a break</h2>
+        <div class="choice" role="radiogroup" aria-label="What a break holds back">
+          <label><input type="radio" name="breaks" value="open">
+            <span>Every site open<span>A break is yours</span></span></label>
+          <label><input type="radio" name="breaks" value="shared">
+            <span>The shared list<span>Held through the break</span></span></label>
+        </div>
+      </section>
+
+      <details class="fold" id="more">
+        <summary><span>More options<span class="fold-state" id="moreState"></span></span></summary>
+        <div class="fold-body">
+          <label for="intervalSec">Check the cube every (seconds)</label>
+          <input type="number" id="intervalSec" min="15" max="600" step="5">
+          <p class="note">The browser allows no less than about 30 seconds, so blocking can start up to that
+            long after the cube does. The end of a countdown is caught on time.</p>
+          <label class="row"><input type="checkbox" id="failOpen">
+            <span>If the cube can&rsquo;t be reached, leave sites open
+              <span class="note">Recommended. With this off, a cube that is asleep or off
+                the network keeps the last block in place until it answers again.</span></span></label>
+          <label class="row"><input type="checkbox" id="notify">
+            <span>Tell me when a Pomodoro or a break is over, or the cube stops answering
+              <span class="note">The cube makes no sound, so this is how you hear about it
+                while you look at a screen. One silent notice for each change, never one for each check.</span></span></label>
+        </div>
       </details>
 
-      <label><span id="ownLabel">Your own sites</span>, one per line.
-        <code>example.com</code> also covers <code>www.example.com</code>.
-        <textarea id="sites" spellcheck="false"></textarea>
-      </label>
+      <div class="savebar">
+        <button type="button" id="save">Save</button>
+        <span class="dirty" id="dirty" hidden>Unsaved changes</span>
+        <span class="note" id="saveNote" role="status" aria-live="polite"></span>
+      </div>
+      <p class="note" id="permNote">When you save, the browser asks to let the lock read the cube and redirect
+        the sites it holds back. Select <b>Allow</b>.</p>
     </div>
 
-    <h3>During a break</h3>
-    <div class="mode" role="radiogroup" aria-label="What a break holds back">
-      <label class="mode-option">
-        <input type="radio" name="breaks" value="open">
-        <span><b>Every site open</b><br><span class="muted">A break is yours</span></span>
-      </label>
-      <label class="mode-option">
-        <input type="radio" name="breaks" value="shared">
-        <span><b>The shared list</b><br><span class="muted">Held through the break</span></span>
-      </label>
-    </div>
-  </section>
-
-  <details>
-    <summary>More options</summary>
-    <section>
-      <label>Check the cube every (seconds)
-        <input type="number" id="intervalSec" min="15" max="600" step="5">
-      </label>
-      <p class="muted">The browser allows no less than about 30 seconds, so
-        blocking can start up to that long after the cube does.</p>
-      <div class="row">
-        <input type="checkbox" id="failOpen">
-        <label for="failOpen">If the cube can&rsquo;t be reached, leave sites open</label>
-      </div>
-      <p class="muted">Recommended. With this off, a cube that is asleep or off the
-        network keeps the last block in place until it answers again.</p>
-      <div class="row">
-        <input type="checkbox" id="notify">
-        <label for="notify">Tell me when a Pomodoro or a break is over, or the cube stops answering</label>
-      </div>
-      <p class="muted">The cube makes no sound, so this is how you hear about it
-        while you are looking at a screen instead. One silent notice for each
-        change, never one for each check.</p>
-    </section>
-  </details>
-
-  <div class="actions">
-    <button type="button" id="save">Save</button>
-    <span class="muted" id="saveNote" role="status" aria-live="polite"></span>
+    <aside class="aside" aria-label="What the lock is doing">
+      <section class="ink-panel" id="now">
+        <p class="eyebrow">Now</p>
+        <div class="now-head">
+          <span id="nowMark"></span>
+          <div>
+            <span class="pill" id="nowPill">Checking</span>
+            <p class="now-state" id="nowState">Checking&hellip;</p>
+          </div>
+        </div>
+        <p class="now-left" id="nowLeft" hidden></p>
+        <p class="now-detail" id="nowDetail"></p>
+      </section>
+      <section>
+        <p class="eyebrow">Always open</p>
+        <p class="small">The cube&rsquo;s own pages, and every address on your own network &mdash; your router,
+          a printer &mdash; are never held back, in either mode.</p>
+        <p class="small muted">So you can always end a timer from the cube&rsquo;s web app.</p>
+      </section>
+    </aside>
   </div>
-  <p class="muted" id="permNote">When you save, the browser asks to let the lock read
-    the cube and redirect the sites it holds back. Select <b>Allow</b>.</p>
+
+  <div class="help" id="help">
+    <h2>Help</h2>
+    <p class="lede">How the lock decides, what it looks like when it does, and what to do when it gets in
+      the way.</p>
+
+    <div class="help-grid">
+      <section class="wide">
+        <h3>How it works</h3>
+        <figure class="flow">
+          <svg viewBox="0 0 760 170" role="img" aria-label="The cube runs a timer. Every 30 seconds the lock asks it whether you are focusing. While you are, a held-back site shows the Back to it page instead." font-family="ui-rounded, 'SF Pro Rounded', system-ui, sans-serif">
+            <g transform="translate(30 20)">
+              <rect width="120" height="120" rx="26" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+              <circle cx="60" cy="60" r="44" fill="#141916"/>
+              <circle cx="60" cy="60" r="36" fill="none" stroke="#2b322d" stroke-width="6"/>
+              <path d="M60 24a36 36 0 1 1-34.2 24.9" fill="none" stroke="#ffce94" stroke-width="6" stroke-linecap="round"/>
+              <text x="60" y="58" fill="#aeb6af" font-size="9" font-weight="800" text-anchor="middle">WRITING</text>
+              <text x="60" y="76" fill="#f3f1eb" font-size="18" font-weight="800" text-anchor="middle">18:24</text>
+              <text x="60" y="146" fill="currentColor" font-size="13" font-weight="800" text-anchor="middle">Your cube</text>
+            </g>
+            <g fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round">
+              <path d="M170 80h150"/><path d="M450 80h130"/>
+            </g>
+            <path d="M314 74l8 6-8 6M574 74l8 6-8 6" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="245" y="68" fill="var(--muted)" font-size="12" font-weight="700" text-anchor="middle">Focusing?</text>
+            <text x="245" y="102" fill="var(--muted)" font-size="12" text-anchor="middle">every 30 s</text>
+            <g transform="translate(340 22)" id="flowMark"></g>
+            <text x="385" y="166" fill="currentColor" font-size="13" font-weight="800" text-anchor="middle">The lock shuts</text>
+            <text x="515" y="68" fill="var(--muted)" font-size="12" font-weight="700" text-anchor="middle">reddit.com</text>
+            <g transform="translate(600 20)">
+              <rect width="140" height="120" rx="12" fill="#141916" stroke="var(--line)" stroke-width="2"/>
+              <rect x="1" y="1" width="138" height="18" rx="11" fill="#212821"/>
+              <circle cx="12" cy="10" r="3" fill="#ff826d"/><circle cx="22" cy="10" r="3" fill="#ffce94"/><circle cx="32" cy="10" r="3" fill="#c9efe1"/>
+              <text x="70" y="62" fill="#f3f1eb" font-size="15" font-weight="800" text-anchor="middle">Back to it.</text>
+              <text x="70" y="80" fill="#aeb6af" font-size="9" text-anchor="middle">reddit.com is set aside</text>
+              <text x="70" y="96" fill="#c9efe1" font-size="9" font-weight="700" text-anchor="middle">18 min left</text>
+              <text x="70" y="146" fill="currentColor" font-size="13" font-weight="800" text-anchor="middle">Your browser</text>
+            </g>
+          </svg>
+        </figure>
+        <p>The cube is the only thing that knows whether you are working. The lock asks it, about every
+          30 seconds, through your focus link. While a work timer runs and is not paused, the lock shuts:
+          a site it holds back opens a calm <b>Back to it.</b> page instead. When the timer ends, pauses or
+          the session closes, the lock opens and the sites return. It reads no page content and sends
+          nothing anywhere but to the cube.</p>
+      </section>
+
+      <section>
+        <h3>Allow only, or block only</h3>
+        <div class="modes">
+          <div class="mini">
+            <h3>Allow only these</h3>
+            <ul>
+              <li><span class="site">docs.google.com</span><span class="tag open">Open</span></li>
+              <li><span class="site">github.com</span><span class="tag open">Open</span></li>
+              <li><span class="site">reddit.com</span><span class="tag held">Held</span></li>
+              <li class="rest"><span class="site">Everything else</span><span class="tag held">Held</span></li>
+            </ul>
+          </div>
+          <div class="mini">
+            <h3>Block only these</h3>
+            <ul>
+              <li><span class="site">reddit.com</span><span class="tag held">Held</span></li>
+              <li><span class="site">youtube.com</span><span class="tag held">Held</span></li>
+              <li><span class="site">docs.google.com</span><span class="tag open">Open</span></li>
+              <li class="rest"><span class="site">Everything else</span><span class="tag open">Open</span></li>
+            </ul>
+          </div>
+        </div>
+        <p class="note"><b>Allow only</b> is the stricter: you name where work happens and the rest waits.
+          <b>Block only</b> is gentler: you name the few sites that pull you away. Each list keeps both, so
+          switching loses nothing.</p>
+      </section>
+
+      <section>
+        <h3>The toolbar button</h3>
+        <ul class="badges">
+          <li><span class="tb"><img src="icon32.png" alt=""><b style="background:#8d281e">25m</b></span>
+            <span>Holding sites back, 25 minutes left. <b>ON</b> on an open-ended timer.</span></li>
+          <li><span class="tb"><img src="icon-open32.png" alt=""><b style="background:#c9efe1;color:#141916">5m</b></span>
+            <span>On a break: every site open, unless you hold the shared list through breaks.</span></li>
+          <li><span class="tb"><img src="icon-open32.png" alt=""></span>
+            <span>Watching: no work timer running, or no link yet.</span></li>
+          <li><span class="tb"><img src="icon-open32.png" alt=""><b style="background:#b54500">OFF</b></span>
+            <span>The cube cannot be reached, so the lock has opened.</span></li>
+          <li><span class="tb"><img src="icon-open32.png" alt=""><b style="background:#b54500">!</b></span>
+            <span>The cube refused the link. Copy it again from Focus link.</span></li>
+        </ul>
+        <p class="note">The shackle says whether the lock is shut; the badge says how long. Select the button
+          for a short summary and <b>Check now</b>.</p>
+      </section>
+
+      <section>
+        <h3>What a held-back site shows</h3>
+        <div class="pause-preview">
+          <span id="pauseMark"></span>
+          <b>Back to it.</b>
+          <p>reddit.com is set aside while you focus.</p>
+          <p class="left">Focusing on Writing &middot; 18 min left</p>
+        </div>
+        <p class="note">Once the timer ends the page says so and offers to reload, and it always has a way
+          back to the cube&rsquo;s web app.</p>
+      </section>
+
+      <section class="faq">
+        <h3>Questions</h3>
+        <h3>Why does the browser ask to read every site?</h3>
+        <p>In allow mode any site may need to step aside, so the lock needs leave to redirect any of them.
+          It never reads a page. In block mode it asks only for the cube and the sites you chose.</p>
+        <h3>The cube is asleep or off. Am I locked out?</h3>
+        <p>No. By default an unreachable cube opens the lock. You can choose to keep the last block under
+          <b>More options</b>.</p>
+        <h3>A work sign-in page is held back</h3>
+        <p>Add your company&rsquo;s sign-in site under <b>Other sites to allow</b>. The office groups already
+          carry Google&rsquo;s and Microsoft&rsquo;s.</p>
+        <h3>How do I switch it off?</h3>
+        <p>End or pause the timer on the cube, or turn the lock off on the browser&rsquo;s extensions page.
+          It is friction, not a cage.</p>
+        <h3>Does it reach my phone?</h3>
+        <p>No, only this browser. The cube&rsquo;s Focus link page has a guide for an iPhone shortcut and for
+          Android.</p>
+      </section>
+
+      <details class="fold coverage wide" id="coverage">
+        <summary><span>What each group covers<span class="fold-state">Every site in every group, for both modes</span></span></summary>
+        <div class="fold-body" id="coverageBody"></div>
+      </details>
+    </div>
+  </div>
 </main>
 <script src="browser.js"></script>
 <script src="sites.js"></script>
+<script src="logos.js"></script>
+<script src="mark.js"></script>
+<script src="status.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

@@ -14,10 +14,11 @@ It is deliberately easy to switch off: it is friction, not a cage.
 | **Works in** | Chrome and Edge, loaded unpacked; Firefox 128 or later, as a separate download (Manifest V3, one source) |
 | **Reads** | The cube's read-only focus link, `/focus.json?token=…` |
 | **Holds back** | Every site but the ones you allow (the default), or only the ones you block; only while a work timer runs |
-| **Groups** | Ready-made lists to tick - Social, News, Video, Google Workspace, Code and more - plus sites of your own |
+| **Groups** | Sixteen ready-made lists to tick, each shown by its sites' logos - Social, News, Video, Betting, Google Workspace, Code and more - plus sites of your own |
 | **Per side** | One shared list, or a list of its own for any side |
 | **Breaks** | Every site open, unless you choose to hold the shared list; the badge counts the break down in the break colour |
 | **Tells you** | Pomodoro complete, break over, *Still on?*, and a cube that stops answering during a session |
+| **Always open** | The cube's web app, at any address it has, and everything else on your own network |
 | **If the cube goes quiet** | Sites open again by default; you can choose to hold the last block |
 | **Lag** | Up to about 30 seconds after the glass, set by the browser |
 | **Reaches** | This browser only, not other apps or your phone (see [Phone recipes](#phone-recipes)) |
@@ -36,8 +37,10 @@ paste with a button that tests it.
 2. In Chrome or Edge, go to `chrome://extensions` (`edge://extensions`) and
    turn on **Developer mode**.
 3. Select **Load unpacked** and choose the unzipped folder.
-4. The lock's settings open by themselves. Paste the link from the cube's
-   **Focus link** page.
+4. The lock's settings open by themselves, in a tab. Paste the link from the
+   cube's **Focus link** page and select **Check now**, then **Allow**: the
+   lock asks the cube there and then and says what it is doing, before
+   anything is saved.
 5. Choose your sites. **Allow only these** is selected, with Google
    Workspace, Microsoft 365, Chat and meetings, and Search and reference
    ticked: while you focus, those open and every other site steps aside. Tick
@@ -69,14 +72,17 @@ If the cube's `.local` name does not resolve in this browser, or two cubes
 share a network, paste the numeric-address version of the link from the same
 page.
 
-The lock's toolbar button opens the same page, with a **Now** card at the top
-that says what the lock is doing and a **Check now** button.
+The lock's toolbar button opens a small summary: what the lock is doing, how
+long is left, **Check now**, **Settings** and a way to the cube's web app. The
+settings page has the same **Now** panel beside the steps, and a **Help**
+section under them that draws how the lock works, the two modes, the toolbar
+button and the pause page, and lists every site in every group.
 
 ## Settings
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Focus link** | empty | The whole link copied from the cube's Focus link page, token and all. A link with no token is refused at Save. |
+| **Focus link** | empty | The whole link copied from the cube's Focus link page, token and all. **Check now** beside it tests the link in the field, saved or not, and says whether the cube answered and what it is doing; a link the browser already lets the lock reach is tested as it is pasted. A link with no token is refused. |
 | **Which list** | Shared | Tabs for the shared list and each of the four sides. A side uses **The shared list** until you give it **Its own list**; the list then holds only while that side runs. Each list has its own mode, groups and sites. |
 | **Allow only these** / **Block only these** | Allow | Allow: while you focus only the chosen sites open, and every other page goes to the pause page. Block: only the chosen sites go to the pause page. The cube's own pages always stay open. |
 | **Groups** | Allow: Google Workspace, Microsoft 365, Chat and meetings, Search and reference. Block: Social, Video and streaming | Ready-made lists, below. Each mode keeps its own ticks, so switching back and forth loses nothing. |
@@ -86,12 +92,19 @@ that says what the lock is doing and a **Check now** button.
 | **If the cube can't be reached, leave sites open** | on | With it off, a cube that is asleep or off the network keeps the last block in place until it answers again. |
 | **Tell me when a Pomodoro or a break is over, or the cube stops answering** | on | One silent desktop notice for each change, never one for each check. |
 
-The last three are under **More options**.
+The last three are under **More options**. The page says **Unsaved changes**
+beside **Save** until you save, since Save is where the browser asks for leave
+to redirect sites.
+
+**Appearance** in the page's top bar switches the lock's pages between dark,
+the default - as a new cube's web app starts - and light. It is kept in this
+browser only.
 
 0.7.0 starts from its defaults: a lock that was set up on 0.6.0 or earlier
 opens its settings on the first start after the update, with the link and the
 lists to set again. That was the owner's go of 31 December 2026
-(`docs/ROADMAP_V2.md`).
+(`docs/ROADMAP_V2.md`). 0.8.0 keeps 0.7.0's settings as they are: its new
+sites join the groups they belong to, and its new group starts unticked.
 
 ### Groups
 
@@ -101,27 +114,50 @@ show come first; the rest are under **More groups**. The full lists are in
 
 | Group | Usually | For example |
 |---|---|---|
-| Social | blocked | facebook.com, instagram.com, x.com, tiktok.com, reddit.com, linkedin.com |
-| News | blocked | bbc.co.uk, cnn.com, theguardian.com, nytimes.com, reuters.com, news.google.com |
-| Video and streaming | blocked | youtube.com, netflix.com, twitch.tv, disneyplus.com, primevideo.com |
-| Shopping | blocked | amazon.com, amazon.co.uk, ebay.com, etsy.com, temu.com (never the AWS console) |
-| Games | blocked | steampowered.com, roblox.com, chess.com, epicgames.com |
-| Sport | blocked | espn.com, skysports.com, theathletic.com, premierleague.com |
-| Messaging | blocked | whatsapp.com, messenger.com, discord.com, telegram.org |
-| Google Workspace | allowed | Docs, Drive, Gmail, Calendar, Meet, and Google sign-in |
-| Microsoft 365 | allowed | office.com, sharepoint.com, Outlook, Teams, OneDrive, and Microsoft sign-in |
-| Chat and meetings | allowed | slack.com, zoom.us, Teams, Meet, webex.com |
-| Notes and projects | allowed | notion.so, trello.com, asana.com, atlassian.net, figma.com, overleaf.com |
-| Code | allowed | github.com, gitlab.com, stackoverflow.com, developer.mozilla.org, pypi.org |
-| Search and reference | allowed | Google search, bing.com, duckduckgo.com, wikipedia.org, dictionaries |
-| Research papers | allowed | scholar.google.com, ncbi.nlm.nih.gov, arxiv.org, nature.com, doi.org |
-| AI assistants | allowed | claude.ai, chatgpt.com, gemini.google.com, perplexity.ai |
+| Social | blocked | facebook.com, instagram.com, x.com, tiktok.com, reddit.com, threads.com, bsky.app, linkedin.com, quora.com, and the short links redd.it and fb.com |
+| News | blocked | bbc.co.uk, theguardian.com, nytimes.com, cnn.com, Google News, Hacker News, msn.com (Edge's start page), the UK and US papers, tech news |
+| Video and streaming | blocked | youtube.com and youtu.be, netflix.com, twitch.tv, disneyplus.com, primevideo.com, hbomax.com, ITVX, Channel 4 (never Google's sign-in step at accounts.youtube.com) |
+| Shopping | blocked | amazon.co.uk, ebay.co.uk, etsy.com, temu.com, vinted.co.uk, the UK high street, Amazon's short links (never the AWS console) |
+| Games | blocked | steampowered.com, roblox.com, chess.com, itch.io, browser-game sites, games news |
+| Sport | blocked | premierleague.com, espn.com, skysports.com, score apps such as flashscore.com and fotmob.com, formula1.com |
+| Betting and gambling | blocked | betfair.com, bet365.com, skybet.com, paddypower.com, draftkings.com, polymarket.com |
+| Messaging | blocked | whatsapp.com, messenger.com, discord.com, telegram.org, Google Messages, and their invite links |
+| Google Workspace | allowed | Docs, Drive, Gmail, Calendar, Meet, Keep, Classroom, and every step of Google sign-in |
+| Microsoft 365 | allowed | Outlook, Teams, SharePoint, OneDrive, cloud.microsoft, and Microsoft sign-in |
+| Chat and meetings | allowed | slack.com, zoom.us, Teams, Meet, webex.com, loom.com |
+| Notes and projects | allowed | notion.so, trello.com, asana.com, Jira, miro.com, figma.com, canva.com, overleaf.com |
+| Code | allowed | github.com, gitlab.com, stackoverflow.com, MDN, npm, PyPI, Microsoft Learn, the cloud consoles |
+| Search and reference | allowed | Google search (.com and .co.uk), wikipedia.org, duckduckgo.com, bing.com, dictionaries, maps |
+| Research papers | allowed | Google Scholar, PubMed, arXiv, bioRxiv, Europe PMC, the publishers, EMBL-EBI, Ensembl |
+| AI assistants | allowed | claude.ai, chatgpt.com, gemini.google.com, perplexity.ai, mistral.ai |
+
+Each card shows the logos of its first six sites, so a group says what it
+holds at a glance; a site with no logo shows its initial. The logos are the
+sites' own marks, from [Simple Icons](https://simpleicons.org) (CC0), bundled
+in `logos.js` rather than fetched, so the lock asks nothing of the network but
+your cube. Some companies have asked Simple Icons not to carry their marks -
+Microsoft, Amazon, LinkedIn and the BBC among them - and those show initials.
+
+The lists were last reviewed on 31 December 2026: Threads moved to threads.com
+and Max went back to HBO Max at hbomax.com in 2025, Microsoft 365 is moving to
+cloud.microsoft, and Skype and Pocket have closed.
 
 Allow mode redirects only the page you navigate to, never what an allowed page
 loads, so a document's fonts, scripts and embedded frames still arrive from
 wherever they are served. A sign-in that sends you to another site does need
 that site allowed: the office groups carry their own sign-in pages, and a
 work single sign-on page can be added under **Other sites to allow**.
+
+### Always open
+
+Addresses on your own network are never held back, in either mode: the cube
+by its `.local` name, by the numeric address your router gave it today, or on
+its setup network at `192.168.4.1`, and with it your router, a printer or a
+NAS. Anything under `localhost`, `10.`, `172.16.` to `172.31.`, `192.168.` or
+`169.254.`, or a name ending `.local`, `.lan`, `.home.arpa` or `.internal`,
+always opens, and so does the address your focus link names. You can always
+end a timer from the cube's web app, and the pause page has a button that
+takes you there.
 
 A cube that answers but *refuses the token* never causes a block, whichever
 way the fail-open setting is set: you would have no working link to lift it
@@ -144,6 +180,10 @@ either.
 
 ### The toolbar badge
 
+The button is the lock's own mark: the Pomocube disc and ring as the body of a
+padlock. Its shackle is shut while sites are held back and open otherwise; the
+badge says how long.
+
 | Badge | Meaning |
 |---|---|
 | **25m** (red) | Blocking; a countdown has that many minutes left |
@@ -160,8 +200,8 @@ Hover over the button for the same thing in a sentence.
 
 A held-back site is redirected to a calm page, *Back to it.*, that names the site
 and, while the cube can be reached, what you are focusing on and how many
-minutes are left. Once the timer has ended it says so and offers to reload the
-page.
+minutes are left, with a button to the cube's web app. Once the timer has ended
+it says so and offers to reload the page.
 
 ## Permissions
 
@@ -232,7 +272,8 @@ one, and always the shared one on a break or from a cube too old to report
 installs `declarativeNetRequest` rules that send pages to the pause page. In
 block mode that is one rule for the chosen domains; in allow mode, one rule for
 every web address except the chosen domains, and a higher-priority rule that
-lets the cube's own address through. Only the page you navigate to is
+lets the cube's own address and the local network through (see
+[Always open](#always-open)). Only the page you navigate to is
 redirected, not the requests a page makes. When the verdict goes false, the
 rules come off.
 
@@ -246,8 +287,15 @@ The browser differences are in one file, [`browser.js`](browser.js): which
 API object to call, the notice options Firefox refuses, and the badge's text
 colour, which not every browser can set. The manifest's differences - an event
 page that lists its scripts instead of a service worker, `options_ui`, and the
-add-on's id - are written by `scripts/build_focus_lock.py` when it packages
-the Firefox zip; the folder itself is the Chrome and Edge build.
+add-on's id, and a content security policy without Firefox's default
+`upgrade-insecure-requests`, which would turn the read of
+`http://pomocube.local` into an `https://` request the cube does not serve -
+are written by `scripts/build_focus_lock.py` when it packages the Firefox zip;
+the folder itself is the Chrome and Edge build.
+
+The mark, its PNGs and `mark.js` are drawn by `scripts/focuslockicons.py`, and
+`logos.js` by `scripts/sitelogos.py` from a Simple Icons package; neither is
+edited by hand.
 
 Polling, not pushing, because the cube's HTTP server cannot hold a live push
 open to every watcher. A Manifest V3 service worker sleeps after about 30
@@ -345,8 +393,13 @@ refusals, and needs no token.
 
 ## Surfaces in step
 
-The pause and options pages reuse the palette from `ESP32_S3_Pomodoro/Theme.h`
-(paper `#f3f1eb`, surface `#fbfaf6`, ink `#141916`, muted `#525952`, mint accent
-`#c9efe1`; the dark ground is ink). The badge's break colour is the same mint,
-or the colour the cube reports, with ink text. If those change in `Theme.h`, change them
-here too: this is a fourth surface of the same product.
+The lock's pages wear the cube's web app: `lock.css` declares the same palette
+and scale as `ESP32_S3_Pomodoro/ConnectivityShell.cpp` and
+`ESP32_S3_Pomodoro/Theme.h` (paper `#f3f1eb`, surface `#fbfaf6`, ink `#141916`,
+ink surface `#212821`, muted `#525952` / `#aeb6af`, lime `#dfff72`, mint
+`#c9efe1`, lilac `#d8d0ff`), the same rounded type, cards, fields, pill
+buttons, ink top bar and ink hero panel, and the same dark override. The pause
+page is the ink hero card on its own. The badge's break colour is the same
+mint, or the colour the cube reports, with ink text. If those change in
+`Theme.h`, change them here too: this is a fourth surface of the same product
+(`docs/DESIGN.md` 21e).

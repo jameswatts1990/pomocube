@@ -977,7 +977,10 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   `sites.js` and `background.js` against a stubbed browser API, as Firefox's
   event page loads them, and drives them through a side with the shared list,
   a side with its own, a break open and held, a pause, a cube too old to name
-  its side, and an 0.6.0 store being cleared. CI runs it; it needs Node and
+  its side, and an 0.6.0 store being cleared; and checks that the cube and
+  the owner's own network are let through in both modes, that the toolbar's
+  lock shuts and opens, that Check now tests an unsaved link without storing
+  it, and that blocking Video spares Google's sign-in step. CI runs it; it needs Node and
   nothing else, so `verify_all` leaves it to CI.
 - `python scripts/verify_gfxfont.py <header> ""` confirms a generated font
   header's glyph sizes add up to its bitmap array; pass characters instead of
@@ -1050,11 +1053,16 @@ the installer page, and the focus lock's two zips into `web/flash/`.
 the workflow and `build-release.ps1` call: `focus-lock.zip` for Chrome and Edge
 is the folder as it is, and `focus-lock-firefox.zip` is the same files with the
 manifest rewritten for Firefox (an event page listing its scripts, `options_ui`,
-and the add-on id `focus-lock@pomocube` with a minimum of Firefox 128). That
+the add-on id `focus-lock@pomocube` with a minimum of Firefox 128, and a
+content security policy without Firefox's default `upgrade-insecure-requests`,
+which would send the read of `http://pomocube.local` to `https://`). That
 script is the only place the manifests differ; everything the browsers do
 differently at run time is in `web/focus-extension/browser.js`.
 `release_metadata_test.py --site` opens both zips and checks their versions and
-scripts. Release Firefox loads an unsigned add-on only until it restarts; the
+scripts. Two generators feed the folder and are never hand-edited:
+`scripts/focuslockicons.py` draws the lock's mark (the PNGs, `mark.svg`,
+`mark-open.svg` and `mark.js`), and `scripts/sitelogos.py PACKAGE` writes
+`logos.js` from an unpacked `npm pack simple-icons`. Release Firefox loads an unsigned add-on only until it restarts; the
 lock's README says how an owner keeps it. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.
 

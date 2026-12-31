@@ -1250,7 +1250,13 @@ as for anyone who finds starting hard every day.
   every site opens unless **During a break** is set to the shared list, and
   the toolbar badge counts the break's minutes down in the break colour. Lock
   0.7.0 starts from its defaults: after updating from 0.6.0, paste the link and
-  choose the lists again. The lock's README has the detail.
+  choose the lists again. Lock 0.8.0 keeps them, and wears the web app's look:
+  its settings open in a tab, dark unless you choose light, with **Check now**
+  beside the link to test it before you save, the groups shown by their sites'
+  logos, and a Help section. The toolbar button is a padlock made of the
+  Pomocube mark, shut while sites are held back. The cube's web app and
+  everything else on your own network always stay open. The lock's README has
+  the detail.
 - **Desktop notices from the focus lock.** The cube makes no sound, so the
   browser focus lock is its second channel. When the cube's phase changes to *Pomodoro complete* or *Break
   over*, the lock raises one silent desktop notice - "Pomodoro complete:
