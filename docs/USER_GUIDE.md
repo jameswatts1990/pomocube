@@ -520,8 +520,9 @@ happen every day - *Invoicing, 2 h a week*. Tick **On** and give the minutes
 the rim stays the day's, so a side with only a weekly target is not on it.
 Switching one off keeps its minutes for next time.
 
-**Rest days** are the row of weekdays under the day's target ring. Tick the
-days you do not plan to work. On a rest day no target applies to any side: the
+**Rest days** are the row of weekdays under the day's target ring. Tap the
+days you do not plan to work, and each fills in mint; tap one again to make it
+a working day. On a rest day no target applies to any side: the
 rim on the glass is the plain line, **Today** in the menu says *Rest day*, and
 the dashboard says so in place of the day's rings. If you do nothing on a rest
 day your streak carries on past it, and it is left out of the *5 of last 7

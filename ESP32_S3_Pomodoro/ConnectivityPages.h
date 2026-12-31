@@ -1,7 +1,7 @@
 #pragma once
 
 // What more than one of the Connectivity*.cpp files uses and is not a member of
-// Connectivity: a few fixed values, the two drawn navigation icons, and the
+// Connectivity: a few fixed values, the six drawn navigation marks, and the
 // form fragments Setup, Settings and Device all build from. Inline, so each
 // is one definition however many pages include it.
 
@@ -22,24 +22,75 @@ constexpr char POMO_ISSUES_URL[] =
 // The time zone table lives in CoreLogic.h (TIMEZONE_CHOICES), where the host
 // tests hold it to the daylight-saving rules its labels claim.
 
-// The gear is drawn rather than typed. U+2699 has an emoji presentation, and
-// phones took it: a shaded, coloured cog among five flat glyphs. An outline
-// in currentColor cannot be promoted, and takes the tab's ink like the rest.
-// The teeth are one dashed stroke, eight dashes round a 34.6-unit circle.
-inline const char NAV_GEAR[] =
-    "<svg viewBox='0 0 16 16' fill='none' stroke='currentColor'>"
-    "<circle cx='8' cy='8' r='5.5' stroke-width='3' stroke-dasharray='2.16 2.16'/>"
-    "<circle cx='8' cy='8' r='4.2' stroke-width='1.5'/>"
-    "<circle cx='8' cy='8' r='1.6' stroke-width='1.5'/></svg>";
+// The six tabs' marks, one drawn set (DESIGN.md 2e). The tab bar and Help's
+// "This app" list both use them, so the legend shows the icons the owner will
+// actually tap.
+//
+// They were typed glyphs and two SVGs - a hollow circle, a boxed square, a dot,
+// a bare question mark - each with its own font's weight and baseline, so the
+// bar read as six unrelated symbols. A typed glyph can also be promoted to an
+// emoji: phones drew U+2699 as a shaded, coloured cog. Drawn outlines in
+// currentColor cannot be promoted, and they take the tab's ink.
+//
+// One grid and one pen: a 24-unit box, a 2.25-unit stroke, round caps and
+// joins. The pen lives in the stylesheet's .glyph rule rather than on every
+// <svg>, so these carry only their geometry; outside the tab bar and the
+// legend a mark needs that rule too. Each mark has a closed outline - ring,
+// frame, cube, chip, gear, circle - and keeps a part back at .45 (a track, a
+// frame, the pins) so it has depth while staying one colour.
+//
+// Today is the glass's ring with a run under way. History is a chart, because
+// the page leads with one. Sides is the cube with its top face lit. Device is
+// the board inside it. Settings is a gear. Help is a question, not a place.
+inline const char NAV_TODAY[] =
+    "<svg class='glyph' viewBox='0 0 24 24'>"
+    "<circle cx='12' cy='12' r='8.5' opacity='.45'/>"
+    "<path d='M12 3.5a8.5 8.5 0 1 1-8.5 8.5M12 12h.01'/></svg>";
 
-// History's mark is a bar chart, because what the page leads with is a chart.
-// The arrow it replaced read as "open elsewhere", which History is not. Drawn
-// in currentColor for the gear's reason: no glyph to be promoted to an emoji.
 inline const char NAV_CHART[] =
-    "<svg viewBox='0 0 16 16' fill='currentColor'>"
-    "<rect x='2' y='8' width='3' height='6' rx='1'/>"
-    "<rect x='6.5' y='3' width='3' height='11' rx='1'/>"
-    "<rect x='11' y='6' width='3' height='8' rx='1'/></svg>";
+    "<svg class='glyph' viewBox='0 0 24 24'>"
+    "<rect x='3.5' y='3.5' width='17' height='17' rx='4.5' opacity='.45'/>"
+    "<path d='M8 16.5v-3M12 16.5v-9M16 16.5V11'/></svg>";
+
+// An isometric cube, the top face filled at .4 and the right at .15 so it reads
+// as a solid in light rather than a wireframe.
+inline const char NAV_SIDES[] =
+    "<svg class='glyph' viewBox='0 0 24 24'>"
+    "<path d='M12 2.75 20.25 7.5 12 12.25 3.75 7.5Z' fill='currentColor' "
+    "fill-opacity='.4' stroke='none'/>"
+    "<path d='M12 12.25 20.25 7.5v9L12 21.25Z' fill='currentColor' "
+    "fill-opacity='.15' stroke='none'/>"
+    "<path d='M12 2.75 20.25 7.5v9L12 21.25 3.75 16.5v-9ZM3.75 7.5 12 12.25l8.25-4.75M12 12.25v9'/></svg>";
+
+// A chip, not the cube front-on. A rounded square holding a round glass is the
+// device's true face, but in a tab bar it reads as a camera icon.
+inline const char NAV_DEVICE[] =
+    "<svg class='glyph' viewBox='0 0 24 24'>"
+    "<rect x='6' y='6' width='12' height='12' rx='2.5'/>"
+    "<rect x='9.5' y='9.5' width='5' height='5' rx='1' fill='currentColor' "
+    "fill-opacity='.4' stroke='none'/>"
+    "<path d='M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5' "
+    "opacity='.45'/></svg>";
+
+// Eight teeth, a 9.6-unit tip radius and a 7.2-unit root, as one outline with
+// the set's round joins. The single dashed circle it replaced was a third the
+// bytes but gave square teeth, and drew a heavier cog than the marks beside it.
+inline const char NAV_GEAR[] =
+    "<svg class='glyph' viewBox='0 0 24 24'><path d='"
+    "M10 5.1L10.5 2.5A9.6 9.6 0 0 1 13.5 2.5L14 5.1A7.2 7.2 0 0 1 15.5 5.7"
+    "L17.6 4.2A9.6 9.6 0 0 1 19.8 6.4L18.3 8.5A7.2 7.2 0 0 1 18.9 10"
+    "L21.5 10.5A9.6 9.6 0 0 1 21.5 13.5L18.9 14A7.2 7.2 0 0 1 18.3 15.5"
+    "L19.8 17.6A9.6 9.6 0 0 1 17.6 19.8L15.5 18.3A7.2 7.2 0 0 1 14 18.9"
+    "L13.5 21.5A9.6 9.6 0 0 1 10.5 21.5L10 18.9A7.2 7.2 0 0 1 8.5 18.3"
+    "L6.4 19.8A9.6 9.6 0 0 1 4.2 17.6L5.7 15.5A7.2 7.2 0 0 1 5.1 14"
+    "L2.5 13.5A9.6 9.6 0 0 1 2.5 10.5L5.1 10A7.2 7.2 0 0 1 5.7 8.5"
+    "L4.2 6.4A9.6 9.6 0 0 1 6.4 4.2L8.5 5.7A7.2 7.2 0 0 1 10 5.1Z'/>"
+    "<circle cx='12' cy='12' r='2.75'/></svg>";
+
+inline const char NAV_HELP[] =
+    "<svg class='glyph' viewBox='0 0 24 24'>"
+    "<circle cx='12' cy='12' r='8.75' opacity='.45'/>"
+    "<path d='M9.4 9.3a2.7 2.7 0 0 1 5.25.9c0 1.8-2.65 2.3-2.65 3.8M12 17.25h.01'/></svg>";
 
 // The head of a folded card (details.fold): the title, and under it what the
 // group is set to now, so a page of closed folds still answers "how is this

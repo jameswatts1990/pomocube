@@ -440,10 +440,38 @@ nests inside the bar instead of meeting its edge as a circle. Because the bar is
 always ink, the selected tab is always paper on ink — as a theme variable it
 drew dark ink on the dark bar in the light theme.
 
-Most glyphs are text. History's mark is a small bar chart and Settings' an
-outline gear, both SVG in `currentColor`: the chart says what the page leads
-with, where the arrow it replaced read as "opens elsewhere", and phones drew
-U+2699 as a shaded coloured cog among five flat marks.
+On a phone each tab is as wide as its word plus an equal share of what is
+left, with no gap between tabs. Six equal sixths of a 320 px bar are 45 px and
+*Settings* needs 52, so it broke to *Setting / s* and *History* to *Histor / y*,
+and at 390 the selected *Settings* sat tight against its pill. The six words
+need about 240 of the 290 px a 320 px bar holds, so sharing the rest keeps every
+word whole with room in its pill; a word breaks only when the bar truly cannot
+hold all six, under about 300 px.
+
+Every tab's mark is drawn, and the six are one set: a 24-unit grid, a
+2.25-unit stroke with round caps and joins, in `currentColor`, the pen set once
+in the sheet's `.glyph` rule. Each has a closed outline and holds one part back
+at 45% - a track, a frame, the pins - with the cube's faces filled at 40% and
+15%, so the marks have depth while staying the one colour the tab's ink sets.
+Drawn a quarter larger than the label's em, the stroke lands at the bold
+label's weight: 1.5 px on a desktop, 2 px on a phone.
+
+- **Today** is the glass's ring with a run under way.
+- **History** is a chart in a frame, because the page leads with one. The arrow
+  it once had read as "opens elsewhere".
+- **Sides** is the cube, its top face lit.
+- **Device** is the board inside it. The cube front-on - a rounded square
+  holding a round glass - is truer, but at this size it reads as a camera.
+- **Settings** is a gear.
+- **Help** is a question mark in a circle: the other five name a place, and
+  this one a question.
+
+They were typed glyphs - a hollow circle, a boxed square, a dot, a bare
+question mark - beside two drawn ones, each in its own font's weight and on its
+own baseline, so the bar read as six unrelated symbols. A typed glyph can also
+be promoted to an emoji, as phones did with U+2699, drawing a shaded coloured
+cog. Help's *This app* list draws the same six, so the legend shows the marks
+the owner taps.
 
 ### 3. The accents are fills, not text on paper
 
@@ -1681,7 +1709,10 @@ glass. Only screens that stand without a timer behind them are offered.
 jump list of its sections: plain links in pills drawn in the page's own line
 colour, wrapping, a row of them on a desk and a few on a phone. With script a
 search box sits above, labelled, with the count of what it found in a live
-region (§17). It narrows rather than highlights: a card or answer that does
+region (§17). The box is the lede's measure, not the page's: a query is a word
+or two. The list is a `<nav>`, which is why the tab bar's rules all name
+`.topbar nav` - written against a bare `nav`, they drew this block as a second
+ink bar with the box and the pills forced side by side. It narrows rather than highlights: a card or answer that does
 not match is taken away, not dimmed, a heading goes with the last thing under
 it, and a matching answer opens so the words that matched are on the screen.
 
@@ -1787,10 +1818,23 @@ Release 1.7 adds four pieces to the web app and nothing to the glass but the
 rest day's bare rim. Each reuses a mark the site already has rather than
 inventing one.
 
-- **Rest days** are seven pill-shaped boxes under the day's target on Sides, in
-  the owner's week order, with the weekday's three letters visible and its full
-  name spoken. The copy says what a rest day does in one sentence each - no
-  target; nothing done does not break the streak; anything done still counts.
+- **Rest days** are seven circles in one row under the day's target on Sides,
+  in the owner's week order, with the weekday's three letters visible and its
+  full name spoken. A rest day's circle fills in mint, because mint is the
+  recovery register (§3) and a rest day is recovery by the week; a working day
+  is a hairline ring with muted letters. They are chips, not switches, so the
+  fill is §3's accent filling a chip and setup's Pomodoro switch stays the one
+  switch with an accent track. Mint sits within a few percent of paper's
+  luminance, so on paper a lit day also takes an ink edge and ink letters, and
+  lit from unlit is never hue alone; forced colours draw it in the system's
+  highlight. Each is still a checkbox - posted, focusable, working with no
+  script - hidden as the switches hide theirs, its focus ring drawn on the
+  circle. On a desktop they are 44 px; on a phone the seven share the width
+  rather than wrap four and three, which stops reading as a week, and drop to
+  two letters (*Mo Tu We*), about 31 px a circle at 320 px. The press is the
+  label, which there fills its column edge to edge and stands 44 px tall.
+  The copy says what a rest day does in one sentence each - no target;
+  nothing done does not break the streak; anything done still counts.
 - **Weekly targets** sit in each side's target block, under the daily one, as a
   second switch and a minutes field with its span written beneath (*5h a
   week*). No step buttons: a week is set once. On Today's week tile each is a

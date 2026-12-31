@@ -175,7 +175,7 @@ Implement explicit states rather than scattered Boolean flags:
   such days back from today, and it holds until a working day passes without
   any - so it counts from yesterday before the first timer of the day rather
   than reading zero every morning.
-- Rest days (1.7). The owner may tick any weekdays as rest days on the Sides
+- Rest days (1.7). The owner may mark any weekdays as rest days on the Sides
   page. A rest day with no work is neither kept nor missed: it does not break a
   streak and it is not counted in one, so Thursday, Friday and Monday with the
   weekend at rest is a three-day streak. Work done on a rest day still counts,

@@ -2708,8 +2708,8 @@ void Connectivity::handleHelp() {
           "never do.";
   faqEnd();
   faq("rest-days", "What do rest days and weekly targets do?");
-  tail += "Tick your rest days under the daily target on the <a href='/sides'>Sides</a> "
-          "page. A rest day has no target: the cube's rim is a plain line and "
+  tail += "Tap your rest days in the row of weekdays under the daily target on the "
+          "<a href='/sides'>Sides</a> page; a rest day fills in mint. A rest day has no target: the cube's rim is a plain line and "
           "<b>Today</b> says <b>Rest day</b>. If you do nothing on a rest day, your "
           "streak carries on past it, and it is left out of the days the clock face "
           "counts. Anything you do on one still counts, towards your totals and your "
@@ -3347,24 +3347,27 @@ void Connectivity::handleHelp() {
   const uint8_t helpPower = matchPowerPreset(powerSettingsOf(c));
   const uint8_t helpDesk = matchDeskPreset(deskSettingsOf(c));
   const uint8_t helpCadence = matchReminderCadenceOf(c);
-  tail += "<h2 id='this-app'>This app</h2><ul class='help-tabs'>"
-          "<li><i>&#9675;</i><b>Today</b><span>the live timer with Pause, "
+  // The tab bar's own marks, so the legend matches what the owner will tap.
+  tail += "<h2 id='this-app'>This app</h2><ul class='help-tabs'><li><i aria-hidden='true'>";
+  tail += NAV_TODAY;
+  tail += "</i><b>Today</b><span>the live timer with Pause, "
           "Resume and End session, today's focus, your targets and, once a "
-          "week, last week's review</span></li>"
-          "<li><i>";
+          "week, last week's review</span></li><li><i aria-hidden='true'>";
   tail += NAV_CHART;
   tail += "</i><b>History</b><span>past sessions, charts, the year, "
-          "patterns, and JSON or CSV export</span></li>"
-          "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
-          "targets, rest days and calibration</span></li>"
-          "<li><i>&#9679;</i><b>Device</b><span>Wi-Fi, sensors, power, time, "
+          "patterns, and JSON or CSV export</span></li><li><i aria-hidden='true'>";
+  tail += NAV_SIDES;
+  tail += "</i><b>Sides</b><span>names, colours, durations, "
+          "targets, rest days and calibration</span></li><li><i aria-hidden='true'>";
+  tail += NAV_DEVICE;
+  tail += "</i><b>Device</b><span>Wi-Fi, sensors, power, time, "
           "the PIN, automation, firmware updates, a backup of your settings "
-          "and factory reset</span></li>"
-          "<li><i>";
+          "and factory reset</span></li><li><i aria-hidden='true'>";
   tail += NAV_GEAR;
   tail += "</i><b>Settings</b><span>appearance, screen and battery, timers, "
-          "pauses and reminders</span></li>"
-          "<li><i>?</i><b>Help</b><span>this page</span></li></ul>";
+          "pauses and reminders</span></li><li><i aria-hidden='true'>";
+  tail += NAV_HELP;
+  tail += "</i><b>Help</b><span>this page</span></li></ul>";
   tail += "<p class='muted'>Settings is five folded groups, each saying how it "
           "is set before you open it. Three things are named choices rather than "
           "numbers - <b>Brightness and dimming</b> (";

@@ -24,19 +24,23 @@ String Connectivity::navigation(const String& path) {
     const char* icon;
     const char* label;
   };
-  static const Tab TABS[] = {{"/", "&#9675;", "Today"},
+  // The marks are drawn, one set, in ConnectivityPages.h (DESIGN.md 2e).
+  static const Tab TABS[] = {{"/", NAV_TODAY, "Today"},
                              {"/history", NAV_CHART, "History"},
-                             {"/sides", "&#9635;", "Sides"},
-                             {"/status", "&#9679;", "Device"},
+                             {"/sides", NAV_SIDES, "Sides"},
+                             {"/status", NAV_DEVICE, "Device"},
                              {"/config", NAV_GEAR, "Settings"},
-                             // Last, and a question mark rather than a shape:
+                             // Last, and a question mark rather than an object:
                              // the other five name a place in the app and this
                              // one names a question about the cube, so it reads
                              // as the odd tab out on purpose.
-                             {"/help", "?", "Help"}};
-  String nav = "<header class='topbar'><a class='brand' href='/' aria-label='Pomocube home'>"
-               "<span class='brand-mark' aria-hidden='true'></span><span>Pomocube</span></a>"
-               "<nav aria-label='Primary'>";
+                             {"/help", NAV_HELP, "Help"}};
+  String nav;
+  // The six marks are most of the bar; reserved so the loop does not realloc.
+  nav.reserve(2560);
+  nav = "<header class='topbar'><a class='brand' href='/' aria-label='Pomocube home'>"
+        "<span class='brand-mark' aria-hidden='true'></span><span>Pomocube</span></a>"
+        "<nav aria-label='Primary'>";
   for (const Tab& tab : TABS) {
     // Exact match only. "/" is a prefix of every path, and /config carries a
     // ?cal= notice, so a startsWith test would light two tabs at once.
@@ -45,16 +49,19 @@ String Connectivity::navigation(const String& path) {
     nav += tab.href;
     nav += "'";
     if (current) nav += " aria-current='page'";
-    // The glyphs are ornament beside the word they sit next to. Left exposed a
-    // screen reader read the tab bar as "white circle Today, north east arrow
-    // History, black circle Device, gear Settings".
+    // The marks are ornament beside the word they sit next to. Left exposed,
+    // the typed glyphs they replaced had a screen reader read the tab bar as
+    // "white circle Today, north east arrow History, black circle Device".
     nav += "><span class='nav-icon' aria-hidden='true'>";
     nav += tab.icon;
     nav += "</span>";
     nav += tab.label;
     nav += "</a>";
   }
-  return nav + "</nav></header>";
+  // +=, not a returned operator+: a failed reallocation there empties the
+  // whole bar rather than dropping its last fragment.
+  nav += "</nav></header>";
+  return nav;
 }
 
 // ---------------------------------------------------------------------------
@@ -177,12 +184,24 @@ static const char STYLESHEET[] =
          // Concentric corners: a tab's radius is the bar's less its padding
          // and border (20 - 4 - 1), so the selected tab is a rounded
          // rectangle nested in the bar rather than a circle that meets its edge.
-         "nav{display:flex;gap:var(--space-1);padding:var(--space-1);border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
-         "nav a{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:15px;color:#aeb5af;font-size:var(--text-xs);font-weight:700;text-decoration:none}nav a:hover{background:#29302b;color:#fff}"
-         ".nav-icon{display:inline-grid;place-items:center;width:1.15em;height:1.15em;font-size:.9em;line-height:1}.nav-icon svg{width:100%;height:100%}"
+         //
+         // Every rule names .topbar nav, never a bare nav. Help's jump list is
+         // a <nav> too (D4), and the bare rules dressed it as a second ink
+         // bar: the search field and the links forced side by side on it, and
+         // in the light theme the links' ink on the bar's ink.
+         ".topbar nav{display:flex;gap:var(--space-1);padding:var(--space-1);border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
+         ".topbar nav a{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:15px;color:#aeb5af;font-size:var(--text-xs);font-weight:700;text-decoration:none}.topbar nav a:hover{background:#29302b;color:#fff}"
+         // The marks (ConnectivityPages.h) are drawn a quarter larger than the
+         // label's em, which puts a 2.25-unit stroke at about the weight of
+         // the bold label beside it: 1.5 px on a desktop, 2 px on a phone.
+         ".nav-icon{display:inline-grid;place-items:center;flex:none;width:1.25em;height:1.25em}.nav-icon svg{width:100%;height:100%}"
+         // The pen every mark shares, here once rather than on each <svg> of
+         // every page. A part that keeps its own fill or weight says so in its
+         // own attributes, which win over what it inherits from here.
+         ".glyph{fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}"
          // The tab you are on, marked by fill rather than by colour alone so it
          // survives a greyscale render and a colour-blind reader.
-         "nav a[aria-current=page]{background:#f3f1eb;color:#141916}"
+         ".topbar nav a[aria-current=page]{background:#f3f1eb;color:#141916}"
          // 1320 rather than the 1040 it was: at 1040 a desktop browser showed the
          // app as a column down the middle half of the window. Width goes to
          // the grids, which reflow to more columns. Prose standing on the page
@@ -618,7 +637,9 @@ static const char STYLESHEET[] =
          ".faq>summary:after{content:'+';flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--inset);color:var(--muted);font-weight:800;line-height:1}.faq[open]>summary:after{content:'\\2212'}"
          ".faq>p{margin:0 0 var(--space-4);color:var(--muted);font-size:var(--text-sm);line-height:1.55}"
          "@media(min-width:960px){.faq-groups{display:block;columns:2;column-gap:var(--space-3)}.faq-groups>.faq-group{break-inside:avoid;margin:0 0 var(--space-3)}}"
-         ".help-tabs i svg{width:1em;height:1em}"
+         // The tab bar's marks at the tab bar's desktop size: 1.15 of the
+         // legend's 14 px is the 16 px the bar draws them at.
+         ".help-tabs i svg{width:1.15em;height:1.15em}"
          ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}"
          // The battery, low (DESIGN.md 13a): the tip card in coral rather than
          // lime, a chip under the live timer, and the Device card's ring. The
@@ -643,7 +664,10 @@ static const char STYLESHEET[] =
          "@media(max-width:719px){.live-panel .live-actions{justify-content:center}}"
          // D4: Help's search and jump list. The links are pills of the page's
          // own line colour; a unit the search has set aside is gone, not dimmed.
-         ".help-find{margin:0 0 var(--space-5)}.help-search{margin:0 0 var(--space-3)}.help-search[hidden]{display:none}"
+         // The field is the lede's measure rather than the page's: a query is
+         // a word or two, and across a desktop's full width it read as a row
+         // of some form rather than a search.
+         ".help-find{margin:0 0 var(--space-5)}.help-search{max-width:35rem;margin:0 0 var(--space-3)}.help-search[hidden]{display:none}"
          ".help-search label{margin:0}.help-search p{margin:var(--space-2) 0 0;font-size:var(--text-sm)}.help-search p:empty{display:none}"
          ".jump-list{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0;padding:0;list-style:none}"
          ".jump-list a{display:inline-block;padding:var(--space-1) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill);color:var(--ink);font-size:var(--text-sm);font-weight:700;text-decoration:none}"
@@ -967,13 +991,38 @@ static const char STYLESHEET[] =
          ".target-share-say{margin:0;color:var(--muted);font-size:var(--text-xs);font-weight:700}"
          ".side-target.is-off .target-row,.side-target.is-off .target-note{opacity:.55}"
          // Time and targets (1.7). The weekly target sits under the daily one
-         // in the same block; the rest days are one row of seven boxes.
+         // in the same block; the rest days are one row of seven days.
          ".week-target-head{margin-top:var(--space-4)}.week-field{margin-top:var(--space-2)}"
          ".rest-days{margin:0 0 var(--space-4);padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius)}"
          ".rest-days legend{padding:0 var(--space-2);font-weight:800}.rest-days p{margin:var(--space-3) 0 0;font-size:var(--text-xs)}"
-         ".rest-day-row{display:flex;flex-wrap:wrap;gap:var(--space-2)}"
-         ".side-form .rest-day{display:flex;align-items:center;gap:var(--space-1);margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill);font-size:var(--text-sm);font-weight:700}"
-         ".rest-day input{margin:0}"
+         // Each day is a circle, filled in mint when it is a rest day: mint is
+         // the recovery register (DESIGN.md 3), and a rest day is recovery
+         // by the week. The checkbox stays - posted, focusable, working with
+         // no script - hidden as the switches hide theirs, its focus ring on
+         // the circle. Mint is within a few percent of paper's luminance, so
+         // a lit day also takes an ink edge and ink text, and is not told
+         // from an unlit one by hue alone; forced colours draw it in the
+         // system's highlight instead of a fill that mode would discard.
+         //
+         // Seven 44 px circles in a row. A week wrapped four and three stops
+         // reading as a week, so on a phone they share the width instead and
+         // the third letter goes (ConnectivitySides.cpp): at 320 px a circle
+         // is about 31 px. The press is the label, not the circle, so there
+         // the columns lose their gap and each label fills its own, 44 px
+         // tall - about 35 by 44 to touch, edge to edge with its neighbours,
+         // the space between circles drawn inside the labels. The circle is
+         // a flex row, not a grid: a grid makes the third letter a cell of
+         // its own, under the two.
+         ".rest-day-row{display:grid;grid-template-columns:repeat(7,minmax(0,2.75rem));gap:var(--space-2)}"
+         ".side-form .rest-day{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;margin:0;cursor:pointer}"
+         ".side-form .rest-day input{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;opacity:0}"
+         ".rest-day input:focus-visible{outline:0}.rest-day input:focus-visible+span{outline:3px solid #7769ef;outline-offset:2px}"
+         ".rest-day>span{display:flex;flex:none;align-items:center;justify-content:center;width:100%;max-width:2.75rem;aspect-ratio:1;border:1px solid var(--line);border-radius:50%;color:var(--muted);font-size:var(--text-sm);font-weight:700;letter-spacing:0;transition:background-color .15s,border-color .15s,color .15s}"
+         ".rest-day:hover>span{border-color:var(--muted);color:var(--ink)}"
+         ".rest-day input:checked+span{border-color:#141916;background:var(--mint);color:#141916}"
+         "@media(forced-colors:active){.rest-day input:checked+span{forced-color-adjust:none;border-color:Highlight;background:Highlight;color:HighlightText}}"
+         "@media(prefers-reduced-motion:reduce){.rest-day>span{transition:none}}"
+         "@media(max-width:719px){.rest-day-row{grid-template-columns:repeat(7,minmax(0,3rem));gap:0}.rest-day>span{width:calc(100% - var(--space-1))}.day-tail{display:none}}"
          // A small ring per side: the week tile's weekly targets and the
          // review's. The rhythm dial at the share dial's size.
          ".week-rings{display:flex;flex-wrap:wrap;gap:var(--space-3);margin-top:var(--space-3)}"
@@ -1193,12 +1242,26 @@ static const char STYLESHEET[] =
          "@media(min-width:1100px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}"
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
-         "@media(min-width:720px) and (max-width:900px){nav a{padding:var(--space-2) var(--space-2);gap:var(--space-1)}}"
+         "@media(min-width:720px) and (max-width:900px){.topbar nav a{padding:var(--space-2) var(--space-2);gap:var(--space-1)}}"
          // At 320 px, the width WCAG 1.4.10 reflows to, two tiles across leave
          // each 137 px: the labels take three lines and "155 / 15 m" puts its
          // unit on a line of its own. One across reads as a list instead.
          "@media(max-width:359px){.metrics{grid-template-columns:1fr}}"
-         "@media(max-width:719px){.live-panel{--face:min(15rem,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}.topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-1);padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{min-width:0;flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em;text-align:center;overflow-wrap:anywhere}.nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:min(5.5rem,28vw)}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start;white-space:normal}.chart-table table{display:table;width:100%}.chart-table tbody{display:table-row-group}.chart-table tfoot{display:table-footer-group}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
+         "@media(max-width:719px){.live-panel{--face:min(15rem,64vw);grid-template-columns:1fr;justify-items:center;gap:var(--space-5);text-align:center}.live-panel .live-say{order:2}.live-panel .live-face{order:1}.live-panel:after{right:-104px;top:-124px}.topbar{height:56px;padding:var(--space-3) var(--space-4)}"
+         // Each column is its word and an equal share of what is left, not a
+         // sixth of the bar. Six equal sixths of a 320 px bar are 45 px and
+         // "Settings" is 52, so it broke to "Setting/s" and "Histor/y",
+         // and at 390 the selected Settings tab sat tight on its word. The
+         // six words need about 240 of the 290 px a 320 px bar holds, so
+         // sharing the rest keeps every word whole with room in its pill.
+         // No gap between tabs: only one pill is ever lit on a phone, and
+         // the 20 px goes into the columns. The columns grow evenly toward
+         // their words, so a word breaks only when the bar cannot hold all
+         // six - under 300 px, or a much larger text size - and anywhere
+         // stays for that: with break-word the label, a flex item, refuses
+         // to shrink below its word and is drawn over its neighbour instead.
+         ".topbar nav{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,minmax(0,auto));gap:0;padding:var(--space-1);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);backdrop-filter:blur(14px)}.topbar nav a{min-width:0;flex-direction:column;gap:var(--space-1);padding:var(--space-2) 0;border-radius:15px;letter-spacing:-.01em;text-align:center;overflow-wrap:anywhere}"
+         ".nav-icon{font-size:var(--text-lg)}.hero-card{min-height:190px}.hero-card .rhythm-dial{align-self:start}.table-wrap{border:0;background:transparent;overflow:visible}table,tbody{display:block}thead,th{display:none}tr{display:grid;margin:0 0 var(--space-3);padding:var(--space-4);border:1px solid var(--card-line);border-radius:18px;background:var(--surface)}td{display:flex;justify-content:space-between;gap:var(--space-4);padding:var(--space-2) 0;border:0;text-align:right;font-weight:700}td:before{content:attr(data-label);color:var(--muted);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}.chart-head{flex-direction:column}.chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.chart-scroll .chart-svg{min-width:580px}.rhythm-dial{--dial:min(5.5rem,28vw)}.timer-row{grid-template-columns:auto minmax(0,1fr) auto;row-gap:var(--space-1)}.timer-when{grid-area:1/1}.timer-what{grid-area:1/2}.timer-row b{grid-area:1/3}.timer-badge{grid-area:2/2/auto/4;justify-self:start;white-space:normal}.chart-table table{display:table;width:100%}.chart-table tbody{display:table-row-group}.chart-table tfoot{display:table-footer-group}.chart-table thead{display:table-header-group}.chart-table tr{display:table-row;margin:0;padding:0;border:0;border-radius:0;background:transparent}.chart-table th,.chart-table td{display:table-cell;padding:var(--space-2) var(--space-2);text-align:right;border-bottom:1px solid #2b322d;font-weight:750}.chart-table td:before{content:none}.chart-table th:first-child,.chart-table td:first-child{text-align:left}.actions .button{flex:1}form button{width:100%}h2{margin:var(--space-6) 0 var(--space-3)}}"
          // Paper (A16). Whatever page is printed loses the bar, the footer and
          // its buttons; the printable week is built to need nothing else. A
          // card holding only a table turns to paper with a rule round it,
@@ -1224,9 +1287,10 @@ static const char STYLESHEET[] =
 // between them without ever holding the finished document in memory.
 String Connectivity::pageHead(const String& title, const String& bodyClass) {
   String html;
-  // Without the stylesheet the shell is a little over a kilobyte. Reserved with
-  // room for a long title and the nav, so the assembly below does not realloc.
-  html.reserve(2048);
+  // Without the stylesheet the shell is about 3.4 KB, two thirds of it the tab
+  // bar and most of that its six drawn marks. Reserved with room for a long
+  // title, so the assembly below does not realloc.
+  html.reserve(4096);
   // lang is not decoration: without it a screen reader pronounces this British
   // English copy with whatever voice the reader defaults to, which turns
   // "Pomodoro", "minutes" and the activity names into noise.
