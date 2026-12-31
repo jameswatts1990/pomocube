@@ -252,13 +252,37 @@ Implement explicit states rather than scattered Boolean flags:
 - Returning to the same side within the configurable resume window — five
   minutes by default — resumes the same timer. Any screen that reports that
   window names the configured value rather than the default.
-- Placing it on a different side, after it was picked up, switches to that side
-  once it has rested there for the provisional threshold. The paused screen
-  counts the switch down — "*name of that side* in 3" — with **Keep** and
-  **Start**. Start switches at once; Keep holds the previous timer as a manual
-  pause instead. Picking the cube up again before the count ends cancels it, which
-  is what protects a cube moved out of the way. The switch closes the previous
-  timer as switched, so its work is written to history either way.
+- **A turn reads as one movement** (1.9). Picking up a running timer pauses
+  it at the lift, but for the first 1.5 seconds in the hand
+  (`TURN_GRACE_MS`) the glass keeps the running face, frozen, rather than
+  changing to the paused one: a turn from one side to the next is over
+  inside that, so the paused face and its pills never flash up between the
+  two timers. Held longer, the paused face appears, with Pip's picked-up
+  cameo. The figure is frozen either way; time in the hand is never counted.
+- Set down on a different enabled side, after it was picked up, the cube goes
+  straight to that side's count - the circle, the side's name, *Starting*,
+  *in 3*, *Tap to cancel* - and then its timer. The count runs for the
+  switch wait chosen in Settings (the provisional threshold, 10 or 30
+  seconds). Nothing else is shown between the two timers: the switch count on
+  the paused face ("*name* in 3", with **Keep** and **Start**) is gone.
+- While that count runs, the timer turned away from is held aside, untouched
+  and unwritten (`heldTimerFate()` in CoreLogic.h):
+  - the count running out closes it as switched, its record ending at the
+    lift that paused it, and the new timer establishes;
+  - a tap on the count cancels it and brings the previous timer back held,
+    as a tap-pause holds it - this replaces **Keep**. Resting on the new side,
+    its paused face then asks "Start *name*?" as any held timer does;
+  - lifting the cube again before the count ends brings the previous timer
+    back paused by the lift, which is what still protects a cube moved out
+    of the way: set back on its own side, it resumes;
+  - ending the session closes it as the session closes any timer.
+  A restart during the count recovers the previous timer, not the count.
+- With **Only when I press Start** chosen as the switch wait, a turn does not
+  count: the paused face asks "Start *name*?" with **Start** and **End**, as
+  for a timer paused by a tap.
+- Turned to side 5, the break selector opens at once and the previous timer
+  is held aside the same way until a length is pressed, which closes it as
+  switched; set back on the timer's own side, it resumes.
 - A timer paused by a tap is resumed only by its **Resume** button. A tap on
   empty space used to resume it too, and a knock on the desk is enough for the
   touch controller to report one, so a deliberate pause ended by itself.
@@ -824,21 +848,24 @@ cube, then hands the glass to the screen that was owed it.
 | Moment | Pip | At most |
 | --- | --- | --- |
 | Pomodoro complete | Celebrating, then the pills | 1.5 s |
-| Picked up | Surprised, then the paused screen | 0.6 s |
-| Turned to another side | Surprised, then that side's timer | 0.5 s |
+| Picked up and held past the turn's grace | Surprised, then the paused screen | 0.6 s |
+| Start pressed on "Start *name*?" | Surprised, then that side's count | 0.5 s |
 | Session started | A nod; the timer is already running | 0.7 s |
 | Break complete | A stretch and a yawn | 1.2 s |
 | Reminder due | A glance at the card as it arrives | 0.9 s |
 | External power arrives | A contented squint | 1.2 s |
 | Battery falls under the low line (20%) | Tired, beside the warning | 1.5 s |
 | Session summary | Proud | 1.5 s |
-| New mark earned | Celebrating (the Pomodoro complete cameo) | 1.5 s |
+| New mark earned on Pomodoro complete | Celebrating (the Pomodoro complete cameo) | 1.5 s |
+| A side's daily target met (once a day per side) | A look up at the ring, a nod | 1.3 s |
+| A mark earned anywhere else | Eyes wide, three quick hops | 1.5 s |
 
 - **Each is read off the change of state that brings its screen**, in
   `AppController::noteTransitionCameo()`: a completion, the movement pause
-  holding a timer, a provisional timer after a running or paused one (a turn),
-  any timer straight after the start question (a nod), the break's end, a
-  reminder, the summary. The low battery is the one moment that is not a
+  holding a timer (once the turn's grace is over, from `loop()`), a count
+  started by a press of **Start** on a paused timer, any timer straight after
+  the start question (a nod), the break's end, a reminder, the summary. A
+  turn's own count plays no cameo: it is the one screen a turn shows. The low battery is the one moment that is not a
   screen: it plays the first time a running timer's *Battery low* line would
   show, and not again until the cell charges or is back above the line, so a
   reading wavering at the line cannot replay it. The external-power cameo waits
@@ -858,7 +885,22 @@ cube, then hands the glass to the screen that was owed it.
   that finds the glass dimming or travel starting under it ends there.
 - A cameo is a timed phase drawn in front of the screen, not a state: it
   changes nothing underneath.
-- **Buddy cameos** in Settings turns them off. It is on by default.
+- **Pip notices the day** (1.9). Two cameos are about the day rather than
+  the screen, in `AppController::updateDayCameos()`:
+  - *Target met* plays on the pass a side's work today crosses its daily
+    target - the last scan of the store, what has been written since, and the
+    timer running on it - and only for a side whose target counts. Once a day
+    per side; the bits clear at local midnight. A cube started on a day
+    already done does not play it: the first reading of a day is where the
+    day stands, not a crossing. It needs the clock.
+  - *A mark earned* plays once a record that crossed a mark is on flash,
+    except on Pomodoro complete (Celebrating plays for it) and the session
+    summary (Proud does).
+  Both wait for a cameo already playing to end, and both follow every rule
+  above: lit glass only, a tap skips, at most 1.5 seconds.
+- **Buddy cameos** in Settings turns them all off. It is on by default.
+  **Pip notices the day**, beneath it, turns off only the two day cameos
+  (`BUDDY_NO_DAY_CAMEOS`); it is on by default too.
 
 ### On standby
 
@@ -1198,9 +1240,11 @@ cycle at its first entry.
 how the glass should look in the room it is standing in. Its line prints the
 appearance the cube is currently in — a sun and **Light**, or a moon and
 **Dark** — not the one a press would move it to, since every other entry here
-prints a state and one printing its opposite would read as a label. A press
-toggles it and the repaint that press already asks for arrives in the new
-appearance. The mark is the value and not the control: when a message stands in
+prints a state and one printing its opposite would read as a label. Under
+Follow the time the word is **By time**, beside the mark of the appearance the
+hour has put it in. A press moves Light to Dark, Dark to Follow the time and
+Follow the time to Light, and the repaint that press already asks for arrives
+in the new appearance. The mark is the value and not the control: when a message stands in
 that row instead, it stands there alone.
 
 Ending a session is irreversible from this screen, so it arms on the first
@@ -1486,9 +1530,26 @@ in `CoreLogic.h`, under host test:
   in the cube together, and it buys only a fraction of a second of latency on
   pages nobody is waiting on. Provisioning is the exception: a phone being set
   up feels every pause, so the setup access point stays at full attention.
-- Offer a light or dark appearance, settable both on the cube and in the
-  browser, applying to the cube's screens and the web app alike. Dark is the
-  default.
+- Offer a light or dark appearance, or one that follows the time of day,
+  settable both on the cube and in the browser, applying to the cube's
+  screens and the web app alike. Dark is the default.
+- **Follow the time** (1.9) is light from one hour and dark from another, the
+  owner's two times under Appearance (07:00 and 19:00 on a new cube); either
+  stretch may cross midnight, and the same time twice is dark all day. With no
+  clock it is dark, the appearance the cube waits in until the time is known
+  (`appearanceDarkAt()` in CoreLogic.h). The palette follows the hour on every
+  pass, so the swap goes out under the ground dip like any change of paper and
+  ink, and the web app follows the cube: each page arrives in the appearance
+  the glass is in at that moment.
+- **Dimmer at night** (1.9, off on a new cube). The board has no light sensor
+  (`docs/HARDWARE_NOTES.md`), so it is a schedule: between two times (22:00
+  and 07:00 on a new cube) every backlight level the cube sets is scaled to a
+  quarter, half or three quarters - the timer's, standby's, a dim glass's and
+  a finish's flashes alike, so a finish rises to a softer peak and keeps its
+  rhythm. A level never scales below 3 of 255 (`NIGHT_LEVEL_FLOOR`) or above
+  itself, and a dark backlight stays dark. Without a clock nothing is scaled:
+  a cube that has lost its time keeps its daytime levels rather than guessing
+  at the dark (`nightScaledLevel()` in CoreLogic.h).
 - Present it with the sun and moon the rest of the world already uses for this
   setting, on both surfaces, and always beside the word rather than instead of
   it. The convention is worth borrowing; it is not worth losing a plain
@@ -1752,6 +1813,19 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   open, a question on the glass, nothing running or already paused, the cube
   moving - judged by `remoteVerdict()` and judged again before acting, so no
   command is kept for later.
+- **Pause, Resume and End session on Today.** The live timer carries the same
+  three commands as buttons, posted to `/live/control`. They are the
+  `POST /control` commands with the same verdicts and the same refusals,
+  through the same code (`answerRemoteCommand()`), but authorised by the
+  signed-in browser's session instead of the control token: the session
+  cookie is `SameSite=Lax` and `HttpOnly`, which is what stops another site's
+  form posting one. Start is not offered: a side starts when it is set down.
+  The page never assumes success. With script it shows the cube's sentence
+  under the buttons and polls for the timer to move; without, the post
+  answers with a redirect to Today that carries the cube's answer.
+- **`/focus.json` names the side** (`side`, 1 to 5, or 0 with no timer) and its
+  colour (`colour`, or the break colour on a break), so the browser lock can
+  hold each side to its own list and draw a break in the glass's colour.
 - **Remote start.** `start` names an activity side, 1 to 4, and is a start,
   never a switch. It is refused while a timer runs or is held, on a disabled
   side, at the battery cut-off that refuses a turn, while the cube is moving,
@@ -1771,6 +1845,25 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   pass the standby glass reads, amendments applied, and says no more than the
   dashboard's tiles: no rows, notes or times of day.
 - Offer a way to sign out of a browser session.
+- **Settings backup and restore**, on Device under *Keeping your settings*.
+  The download is one JSON file of every setting an owner chooses - each
+  side, colour, target and break preset, rest days, reminders, the screen
+  and power figures, appearance, clock, quiet hours, the webhook - headed by
+  the settings schema it was written under. It never carries the PIN, the
+  setup password, Wi-Fi networks or passwords, the focus or control token,
+  or the orientation calibration (the board's, not the owner's). It is
+  streamed, never assembled. A restore is uploaded, bounded at 8 KB
+  (`SETTINGS_BACKUP_MAX_BYTES`), and read field by field by the same visitor
+  that wrote it (`CoreBackup.h`, host-tested): every field must be present
+  and pass the range the forms enforce, or nothing changes and Device names
+  the first field that failed. A file from another schema is refused, never
+  migrated (no backwards compatibility). What is not in the file is kept, so
+  a restore leaves the owner signed in and on the same network.
+- **The web app on a home screen.** Every page names a web app manifest and
+  an Apple touch icon, served from flash on routes versioned by the firmware
+  version and cached as immutable, like the stylesheet. It opens standalone at
+  Today. There is no offline mode and no service worker: the cube is the
+  server, and a page shown without it would be showing an old timer.
 - Store Wi-Fi credentials and settings safely using ESP32 Preferences/NVS.
 - Do not implement browser-based firmware updates in this MVP.
 
@@ -1819,7 +1912,10 @@ Provide pages for:
   Device and Help link to it.
 - Help — what the cube does and how to work it, under a **?** in the top-level
   navigation. Its facts are a grouped list of questions with the answer one tap
-  down, not a grid of cards.
+  down, not a grid of cards. It opens with a jump list of its sections as plain
+  links, and with script a search box that narrows the page as the owner types:
+  every word must match, a heading stays while anything under it does, and a
+  matching answer is opened.
 - The footer carries the product name and firmware version only.
 - Export, import, and data deletion
 

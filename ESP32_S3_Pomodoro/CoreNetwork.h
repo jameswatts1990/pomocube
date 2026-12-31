@@ -553,6 +553,27 @@ inline const char* remoteVerdictCode(RemoteVerdict verdict) {
   return "busy";
 }
 
+// remoteVerdictCode() read back. Today's buttons post a form when the page
+// has no script, and the cube answers with a redirect carrying the code, so
+// the page can say the same sentence the script would. Anything unknown is
+// Busy's "try again" rather than a guess at success.
+inline RemoteVerdict remoteVerdictFromCode(const char* code) {
+  static const RemoteVerdict ALL[] = {
+      RemoteVerdict::Accept,        RemoteVerdict::MenuOpen,
+      RemoteVerdict::Asking,        RemoteVerdict::Starting,
+      RemoteVerdict::NothingRunning, RemoteVerdict::AlreadyPaused,
+      RemoteVerdict::NotPaused,     RemoteVerdict::Moving,
+      RemoteVerdict::NoSession,     RemoteVerdict::Busy,
+      RemoteVerdict::NotReady,      RemoteVerdict::SideDisabled,
+      RemoteVerdict::BatteryLow,    RemoteVerdict::TimerRunning,
+      RemoteVerdict::OtherFace};
+  if (code == nullptr) return RemoteVerdict::Busy;
+  for (const RemoteVerdict verdict : ALL) {
+    if (strcmp(code, remoteVerdictCode(verdict)) == 0) return verdict;
+  }
+  return RemoteVerdict::Busy;
+}
+
 // And a sentence a phone shortcut can show as it is.
 inline const char* remoteVerdictText(RemoteVerdict verdict) {
   switch (verdict) {

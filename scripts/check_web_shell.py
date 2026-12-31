@@ -237,6 +237,73 @@ def main():
         failures.append(
             "If-None-Match is not collected, so the sheet can never answer 304")
 
+    # ----------------------------------------------- the home-screen manifest
+    # The manifest and its icons are fixed for a firmware, so they are served
+    # like the sheet: versioned in the page head, immutable, answered 304. A
+    # head that names them unversioned would keep an old icon on a phone
+    # through every update.
+    for route, handler in (("/app.webmanifest", "handleWebManifest()"),
+                           ("/icon-180.png", "handleAppIcon(180)"),
+                           ("/icon-192.png", "handleAppIcon(192)"),
+                           ("/icon-512.png", "handleAppIcon(512)")):
+        if 'server_.on("%s", HTTP_GET, [this]() { %s; });' % (route, handler) not in source:
+            failures.append("%s is not routed to %s" % (route, handler))
+    if head is not None:
+        head_text = literal_text(head)
+        for href in ("/app.webmanifest?v=", "/icon-180.png?v="):
+            if href not in head_text:
+                failures.append("the page head does not name %s with its version" % href)
+    for name in ("void Connectivity::handleWebManifest(", "void Connectivity::handleAppIcon("):
+        body = function_body(lines, name)
+        if body is None or "versionedNotModified()" not in "\n".join(body):
+            failures.append("%s) does not answer through versionedNotModified()" % name[5:])
+            continue
+        for chain in operator_plus_chains(body):
+            failures.append("%s) builds with String operator+: %s" % (name[5:], chain))
+    cached = function_body(lines, "bool Connectivity::versionedNotModified(")
+    if cached is None or "immutable" not in literal_text(cached) or "304" not in "\n".join(cached):
+        failures.append("versionedNotModified() no longer answers 304 or marks the reply immutable")
+    icons = (ROOT / "ESP32_S3_Pomodoro" / "AppIcons.h").read_text(encoding="utf-8")
+    for size in (180, 192, 512):
+        found = re.search(r"APP_ICON_%d\[\] PROGMEM = \{([^}]*)\}" % size, icons)
+        if not found:
+            failures.append("AppIcons.h has no %d px icon" % size)
+            continue
+        data = bytes(int(b, 16) for b in re.findall(r"0x([0-9a-fA-F]{2})", found.group(1)))
+        if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+            failures.append("APP_ICON_%d is not a PNG" % size)
+        elif (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")) != (size, size):
+            failures.append("APP_ICON_%d is not %d px square" % (size, size))
+
+    # ------------------------------------------ the signed-in browser's powers
+    # Pause, Resume and End session on Today, and the settings backup, act for
+    # the signed-in browser. Each asks for the session before anything else, so
+    # the session cookie's SameSite rule is what stops another site's form.
+    for name in ("void Connectivity::handleLiveControl(",
+                 "void Connectivity::handleSettingsBackup(",
+                 "void Connectivity::handleSettingsRestoreDone("):
+        body = function_body(lines, name)
+        if body is None:
+            failures.append("%s) not found" % name[5:])
+            continue
+        code = [l.strip() for l in body[1:] if l.strip() and not l.strip().startswith("//")]
+        signed_in = next((i for i, l in enumerate(code) if "authenticated()" in l), None)
+        acts = next((i for i, l in enumerate(code)
+                     if "answerRemoteCommand(" in l or "writeSettingsBackup(" in l
+                     or "readSettingsBackup(" in l), None)
+        if signed_in is None or acts is None or signed_in > acts:
+            failures.append("%s) acts before it asks for a session" % name[5:])
+        for chain in operator_plus_chains(body):
+            failures.append("%s) builds with String operator+: %s" % (name[5:], chain))
+    upload = function_body(lines, "void Connectivity::handleSettingsRestoreUpload(")
+    if upload is None or "authenticated(false)" not in "\n".join(upload) \
+            or "SETTINGS_BACKUP_MAX_BYTES" not in "\n".join(upload):
+        failures.append("the restore upload no longer checks the session and its bound "
+                        "before keeping what arrives")
+    backup = function_body(lines, "void Connectivity::handleSettingsBackup(")
+    if backup is not None and "CONTENT_LENGTH_UNKNOWN" not in "\n".join(backup):
+        failures.append("the settings backup is assembled whole instead of streamed")
+
     # ------------------------------------------------------ history editing
     history_lines = HISTORY.read_text(encoding="utf-8").split("\n")
     routes = {
@@ -302,6 +369,8 @@ def main():
     print("every page offers the browser's clock, the setup network's sign-in page included")
     print("history editing: %d POST routes, each signed in, answered with a 303, "
           "built with +=" % len(routes))
+    print("the home-screen manifest and three icons served versioned and immutable")
+    print("live controls and the settings backup ask for a session first; the backup streams")
     print("the web shell holds together")
     return 0
 

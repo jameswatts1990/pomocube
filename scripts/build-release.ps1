@@ -31,3 +31,9 @@ Copy-Item -LiteralPath $appBinary -Destination (Join-Path $firmwareDir "PomoCube
 Copy-Item -LiteralPath (Join-Path $buildPath "ESP32_S3_Pomodoro.ino.elf") -Destination (Join-Path $firmwareDir "PomoCube-esp32s3.elf") -Force
 Write-Host "Browser-flash parts ready in $firmwareDir"
 
+
+# The focus lock, packaged for Chrome and Edge and for Firefox from the one
+# source, beside the installer as the web-flasher workflow publishes it.
+$webDir = Join-Path $projectDir "web\flash"
+& python (Join-Path $PSScriptRoot "build_focus_lock.py") $webDir
+if ($LASTEXITCODE -ne 0) { throw "Packaging the focus lock failed." }

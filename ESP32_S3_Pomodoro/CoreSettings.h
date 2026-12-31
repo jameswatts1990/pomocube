@@ -87,7 +87,40 @@ constexpr uint8_t APPEARANCE_FOLLOW_TIME = 2;
 constexpr uint16_t APPEARANCE_LIGHT_FROM_DEFAULT = 7 * 60;   // 07:00
 constexpr uint16_t APPEARANCE_DARK_FROM_DEFAULT = 19 * 60;   // 19:00
 
-constexpr bool appearanceDark(uint8_t mode) { return mode != APPEARANCE_LIGHT; }
+// The stored choice alone, for a control that shows what was chosen: Follow
+// the time reads as neither. What the glass is actually in is
+// appearanceDarkAt(), below.
+constexpr bool appearanceDark(uint8_t mode) { return mode == APPEARANCE_DARK; }
+
+// The menu entry's value and its press: Light, Dark, then Follow the time.
+// "By time" is the glass's word for the third, held to the width the menu row
+// measures (check_layout.py).
+inline const char* appearanceMenuValue(uint8_t mode) {
+  return mode == APPEARANCE_LIGHT  ? "Light"
+         : mode == APPEARANCE_DARK ? "Dark"
+                                   : "By time";
+}
+
+constexpr uint8_t nextAppearanceMode(uint8_t mode) {
+  return mode == APPEARANCE_LIGHT  ? APPEARANCE_DARK
+         : mode == APPEARANCE_DARK ? APPEARANCE_FOLLOW_TIME
+                                   : APPEARANCE_LIGHT;
+}
+
+// The appearance at a minute of the local day (1.9, E2). Follow the time is
+// light from lightFrom until darkFrom and dark the rest of the day; either
+// stretch may run across midnight. With no clock it is dark - the new cube's
+// appearance, which the owner chose to wait in until the time is known - and
+// so it is when both hours are the same, which describes no light stretch at
+// all. The swap itself goes out under the ground dip on the glass, because it
+// is a change of paper and ink (DESIGN.md 10).
+constexpr bool appearanceDarkAt(uint8_t mode, int16_t minuteOfDay,
+                                uint16_t lightFrom, uint16_t darkFrom) {
+  return mode == APPEARANCE_LIGHT  ? false
+         : mode != APPEARANCE_FOLLOW_TIME ? true
+                                          : !dailyWindowNow(true, lightFrom,
+                                                            darkFrom, minuteOfDay);
+}
 
 // Night brightness: between start and end every backlight level is scaled to
 // this percentage. Off on a new cube. The floor keeps the lowest levels from
@@ -97,6 +130,31 @@ constexpr uint16_t NIGHT_END_DEFAULT = 7 * 60;               // 07:00
 constexpr uint8_t NIGHT_SCALE_MIN_PERCENT = 10;
 constexpr uint8_t NIGHT_SCALE_MAX_PERCENT = 90;
 constexpr uint8_t NIGHT_SCALE_DEFAULT_PERCENT = 50;
+
+// Night brightness (1.9, E3). Inside the window, with the clock known, every
+// backlight level the cube sets is scaled - the timer's, standby's, a dim
+// glass's and a finish's flashes alike, so a finish rises to a softer peak and
+// its swing stays the same shape. Outside it, or with no clock, nothing
+// changes: a cube that has lost its time keeps its daytime levels rather than
+// guessing at the dark.
+constexpr bool nightBrightnessNow(bool enabled, uint16_t start, uint16_t end,
+                                  int16_t minuteOfDay) {
+  return dailyWindowNow(enabled, start, end, minuteOfDay);
+}
+
+// A lit glass stays lit: scaling never takes a level the cube chose to show
+// below NIGHT_LEVEL_FLOOR, and never raises one already under it. Zero - the
+// backlight off - stays off. Whether the lowest levels still read is a bench
+// question (HARDWARE_TEST_PLAN.md).
+constexpr uint8_t NIGHT_LEVEL_FLOOR = 3;
+
+constexpr uint8_t nightScaledLevel(uint8_t level, bool night, uint8_t percent) {
+  return !night || level == 0 ? level
+         : static_cast<uint16_t>(level) * percent / 100U >= NIGHT_LEVEL_FLOOR
+             ? static_cast<uint8_t>(static_cast<uint16_t>(level) * percent / 100U)
+         : level < NIGHT_LEVEL_FLOOR ? level
+                                     : NIGHT_LEVEL_FLOOR;
+}
 
 constexpr uint16_t SSID_SIZE = 33;
 

@@ -1,5 +1,112 @@
 # Release notes
 
+## 1.9.0
+
+The glass. Nothing stored changes shape: settings stay on schema 22 and every
+new control uses a field 1.6 already holds, so flashing 1.9 over 1.8 keeps
+your settings, history and signed-in browsers.
+
+**One countdown when a running timer is turned.** Pick the cube up, turn it
+to another side and set it down: the next thing on the glass is that side's
+circle count, then its timer. The paused face with *Writing in 3*, **Keep**
+and **Start** no longer appears in between. While the cube is in your hand
+for the turn the running face stays as it is, frozen - time in the hand is
+still never counted - and only if you hold it longer than a second and a half
+does it change to the paused face. During the count:
+
+- a **tap** cancels it and keeps the first timer, paused, in place of **Keep**;
+- **lifting** the cube again brings the first timer back paused in your hand,
+  so a cube moved out of the way is still protected;
+- only when the count runs out is the first timer saved, as switched, ending
+  where you picked it up.
+
+A tap-paused timer turned to another side still asks *Start name?*; the base
+still opens the break selector at once (the first timer is saved when you
+choose a length); a switched-off side still says it is off. The *switch*
+setting under Pausing and walking away keeps its four choices: the usual few
+seconds, 10 or 30 set the length of the count, and *Only when I press Start*
+asks instead.
+
+**Pip notices the day.** With Buddy cameos on, Pip looks up at the ring and
+nods when a side's daily target is met - once a day for each side - and hops
+when a timer you have just saved earns a mark (on Pomodoro complete it
+celebrates, as before). **Pip notices the day**, under Appearance, turns just
+these two off. Both are drawn on Help.
+
+**Appearance by the time of day.** Appearance is now *Light*, *Dark* or
+*Follow the time*, light from one hour and dark from another (07:00 and 19:00
+to start). The change arrives on the glass under the same brief dip as any
+change between paper and ink, and the web app follows the cube. Until the
+cube knows the time, Follow the time is dark. The menu's Appearance entry
+steps through all three, reading *By time* for the third.
+
+**Dimmer at night.** Off to start, under Screen and battery: between two times
+(22:00 to 07:00 to start) every brightness the cube uses is scaled to a
+quarter, half or three quarters, and a finished Pomodoro flashes more softly.
+The cube has no light sensor, so it follows the clock; without the time it
+does nothing. No level is scaled below 3 of 255.
+
+The pure decisions - the turn's grace, landing and held timer, the appearance
+across midnight and with no clock, the night window and scale, the day
+cameos - are in the core logic with host tests. All the host tests and script
+checks pass and the sketch compiles with the pinned core; the image is
+2,090,238 bytes, up from 2,082,222 for 1.8.0 built
+the same way (7.8 KB larger). None of it has been run on a board: 4.6i to 4.6l and 5.16
+in `docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
+## 1.8.0
+
+The web app and the focus lock. Nothing the cube stores changes: settings stay
+on schema 22 and history on record version 5, so updating from 1.6 or 1.7 keeps both.
+
+**On the cube's web app**
+
+- **Pause, Resume and End session on Today.** The live timer has the cube's
+  own controls as buttons, by the same rules as a phone shortcut's
+  `POST /control` and with the same refusals - the menu open, a question on
+  the glass, the cube moving - but signed in by the browser rather than the
+  control token. The page shows the cube's answer under the buttons and never
+  assumes it worked; without script the press returns to Today with the
+  answer at the top. Starting a timer stays with the cube.
+- **On a phone's home screen.** The app has a manifest and the mark as its
+  icon, served from flash on routes versioned by the firmware like the
+  stylesheet, so it opens standalone at Today. There is no offline mode: every
+  page needs the cube.
+- **Settings backup and restore**, on Device under *Keeping your settings*.
+  One JSON file of every side, colour, target, break preset, rest day and
+  reminder and every other setting you choose, with the schema it was written
+  under - never the PIN, the setup password, Wi-Fi networks or passwords, the
+  tokens or the calibration. A restore checks every field on the cube within
+  the forms' ranges and changes nothing unless all pass; a file from another
+  schema is refused, not converted. The download is streamed and the upload
+  bounded at 8 KB.
+- **Search on Help.** A jump list of sections as plain links, and with script
+  a box that narrows the cards and answers as you type.
+- `/focus.json` adds `side` and `colour`, so a consumer can tell which side is
+  running and draw it in the glass's colour. The other fields are unchanged.
+
+**Focus lock 0.7.0**
+
+- **A list per side.** Each side uses the shared list or one of its own, and
+  the lock follows the side the cube reports.
+- **Breaks** open every site, unless *During a break* is set to the shared
+  list.
+- **The break badge** counts a break's minutes down in the break colour.
+- **Firefox.** `focus-lock-firefox.zip` is built from the same source beside
+  the Chrome and Edge zip; the browsers' differences are in `browser.js` and
+  the packaging script. Release Firefox keeps an unsigned add-on only until it
+  restarts; the lock's README says how to keep it.
+- **It starts from its defaults.** After updating from 0.6.0 the lock opens
+  its settings with no link: paste it and choose the lists again. The owner
+  gave this a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
+
+The image is 2,082,222 bytes, up from 2,041,054 for 1.7.0 built the same way
+(40.2 KB larger, 17.6 KB of it the three home-screen icons). All the host
+tests and script checks pass, the focus lock passes its scripted run, and the
+sketch compiles with the pinned core. None of it has been run on a board, a
+phone or Firefox: the smoke check for 1.8.0 and 3.6c to 3.6e in
+`docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
 ## 1.7.0
 
 Time and targets. Nothing is reset: 1.7 reads the same settings schema (22)
