@@ -100,8 +100,53 @@ enum class DeviceState : uint8_t {
   // in front of whatever screen went dark (screenOffReturnState_), which is
   // the screen a wake brings back.
   ScreenOff,
-  DeepSleep
+  DeepSleep,
+  // "Pick a side": a session Start has just opened, waiting for the cube to be
+  // set down on the side it should time (sidePickStep() in CoreLogic.h). Last
+  // in the list rather than beside the start question, so the numbers the
+  // diagnostic record already holds keep naming the screens they named.
+  ChoosingSide
 };
+
+// The screen's name for the serial log, the report and the diagnostic record of
+// where a stopped cube was (DiagnosticLog), which reads it from a stored number.
+constexpr uint8_t DEVICE_STATE_COUNT = static_cast<uint8_t>(DeviceState::ChoosingSide) + 1;
+static_assert(DEVICE_STATE_COUNT <= 64, "the diagnostic record keeps six bits");
+inline const char* deviceStateName(DeviceState state) {
+  switch (state) {
+    case DeviceState::BootSetup: return "boot/setup";
+    case DeviceState::Calibrating: return "web calibration";
+    case DeviceState::ClockStandby: return "clock standby";
+    case DeviceState::StartSessionConfirmation: return "start-session confirmation";
+    case DeviceState::ProvisionalActivity: return "provisional activity";
+    case DeviceState::ActivePomodoro: return "active Pomodoro";
+    case DeviceState::ActiveOpenEndedTimer: return "active open-ended timer";
+    case DeviceState::MovingPaused: return "moving/paused";
+    case DeviceState::ManualPaused: return "paused by tap";
+    case DeviceState::TimerEnded: return "timer ended";
+    case DeviceState::PomodoroComplete: return "Pomodoro complete";
+    case DeviceState::BreakDurationSelection: return "break-duration selection";
+    case DeviceState::ActiveBreak: return "active break";
+    case DeviceState::BreakComplete: return "break complete";
+    case DeviceState::TimerGlance: return "timer glance";
+    case DeviceState::EndSessionConfirmation: return "end-session confirmation";
+    case DeviceState::SessionSummary: return "session summary";
+    case DeviceState::ScreenPreview: return "screen preview";
+    case DeviceState::LifeSupportReminder: return "life-support reminder";
+    case DeviceState::IdleGuardPrompt: return "idle guard";
+    case DeviceState::DeviceMenu: return "device menu";
+    case DeviceState::SleepHold: return "sleep hold";
+    case DeviceState::DimStandby: return "dim standby";
+    case DeviceState::ScreenOff: return "screen off";
+    case DeviceState::ChoosingSide: return "choosing a side";
+    case DeviceState::DeepSleep: return "deep sleep";
+  }
+  return "unknown";
+}
+inline const char* deviceStateName(uint8_t state) {
+  return state < DEVICE_STATE_COUNT ? deviceStateName(static_cast<DeviceState>(state))
+                                    : "unknown";
+}
 
 enum class SessionKind : uint8_t { Work, Break };
 
@@ -151,194 +196,28 @@ struct SetupPreview {
   uint32_t startedAt = 0;
 };
 
-struct ActivityConfig {
-  char name[25];
-  uint16_t colour;
-  bool enabled;
-  bool pomodoro;
-  uint16_t workMinutes;
-  uint16_t breakMinutes;
-  uint16_t dailyTargetMinutes;
-  uint8_t side;
-};
+// ActivityConfig, LifeSupportConfig and DeviceConfig, the stored record, are
+// in CoreSettings.h, where the host tests can read them.
 
-// One life-support reminder, as stored. Only the two fields an owner can move
-// for every kind are here: the three fixed reminders take their name and colour
-// from the product (lifeSupportName() and lifeSupportColour()), and storing
-// those would be storing four copies of a constant that could then disagree
-// with it. The manual reminder's name and colour sit beside the array below.
-struct LifeSupportConfig {
-  bool enabled;
-  // Of TRACKED WORK, not of wall time. Zero means the reminder has no interval
-  // yet, which is the manual one's shipped state and never fires.
-  uint16_t intervalMinutes;
-};
+// The appearance the palette is drawn in, from the stored mode.
+inline bool appearanceDark(const DeviceConfig& c) {
+  return appearanceDark(c.ext.appearanceMode);
+}
 
-struct DeviceConfig {
-  uint32_t version;
-  ActivityConfig activities[4];
-  uint16_t breakPresets[4];
-  uint16_t provisionalSeconds;
-  uint16_t stableOrientationMs;
-  uint16_t resumeWindowSeconds;
-  uint16_t sessionInactivityMinutes;
-  uint8_t activeBrightness;
-  uint8_t standbyBrightness;
-  uint32_t dimAfterSeconds;
-  uint32_t deepSleepAfterSeconds;
-  bool deepSleepEnabled;
-  char timezone[65];
-  char wifiSsid[33];
-  char wifiPassword[65];
-  char devicePin[7];
-  char setupPassword[17];
-  // Indexed by side number - 1, for sides 1..5 as defined in CoreLogic.h.
-  int8_t sideAxis[5];       // Axis pointing up while that side rests on the
-                            // desk: +1/-1 X, +2/-2 Y, +3/-3 Z.
-  uint8_t sideRotation[5];  // Arduino_GFX rotations 0..3.
-  // The appearance the calm screens and the browser take, false being the paper
-  // ground the product has always had. Appended rather than grouped with the
-  // other screen settings above it: ConfigStore reads the previous layout back
-  // by size, so a field inserted in the middle would make every stored
-  // configuration unreadable rather than merely one version old.
-  bool darkMode;
-  // Appended for the same reason, and the schema-10 layout is read back by an
-  // explicit struct in ConfigStore.cpp because these fields push the payload
-  // past the size that layout had.
-  //
-  // The master switch is asked before any of the four, so an owner can put the
-  // whole system down for one deep session without losing the intervals they
-  // set - which is also the one thing the device menu can change on its own.
-  bool lifeSupportEnabled;
-  // Indexed by LifeSupportKind, in the order it declares.
-  LifeSupportConfig lifeSupport[LIFE_SUPPORT_KINDS];
-  // The manual reminder's, and only its. Held already darkened into legibility
-  // by readableGroundRgb565(), so the panel paints and the browser shows the
-  // one value.
-  uint16_t manualLifeSupportColour;
-  char manualLifeSupportName[LIFE_SUPPORT_NAME_SIZE];
-  // Bearer token for the read-only /focus.json endpoint, so a browser add-on or
-  // a phone shortcut can watch the cube's focus state without holding the
-  // dashboard PIN cookie. Appended for the same reason every field above the
-  // life-support block was: ConfigStore reads older layouts back by size, so a
-  // field inserted mid-struct would make every stored configuration unreadable.
-  // Sixteen characters from the setup-password alphabet (~78 bits); regenerated
-  // alongside the PIN and setup password, and never null in a valid record.
-  char focusToken[17];
-  // The running timer's own backlight level, and how long the glass waits
-  // before falling to it. Appended for the reason every field above was:
-  // ConfigStore reads older layouts back by size.
-  //
-  // Separate from standbyBrightness because they answer different questions. A
-  // cube in standby is not being read and can go almost dark; a cube counting
-  // down is still doing its job across a desk, so this floor is set by
-  // legibility rather than by how little the backlight can draw.
-  uint8_t timerBrightness;
-  // uint32_t, matching dimAfterSeconds and deepSleepAfterSeconds rather than
-  // squeezing into the padding after focusToken. A uint16_t here would have fit
-  // in bytes the layout was already carrying, leaving the new struct exactly the
-  // size of the old one - and size is how ConfigStore::begin() tells stored
-  // layouts apart, so it would have read a schema-13 blob back as a schema-12.
-  uint32_t timerDimAfterSeconds;
-  // ---- Schema 14: how the cube fits a working day. Appended, as above.
-  //
-  // Retired turn-to-start. Turning the cube from standby used to open a
-  // session by itself; a session now opens from Start session alone, so no
-  // timer runs outside one the owner chose to begin. Kept, always false, only
-  // because the stored layout is told apart by its size.
-  bool turnStartsSession;
-  // The running timer keeps its active brightness rather than fading to
-  // timerBrightness. For owners who use the ring as a visual timer across the
-  // room, where the dim level reads as off.
-  bool keepTimerBright;
-  // The radio stays off: timers, history and the clock carry on, and the web
-  // app is unreachable until it is switched back. Toggled from the menu.
-  bool offlineMode;
-  // Every Nth completed Pomodoro in a session offers a long break as its
-  // primary pill. Zero switches it off.
-  uint8_t longBreakEvery;
-  uint16_t longBreakMinutes;
-  // An open-ended timer left untouched and unmoved this long asks whether it is
-  // still being worked; unanswered, it closes at the moment it asked. Zero off.
-  uint16_t idleGuardMinutes;
-  // A notice, in the life-support manner, after this long on one open-ended
-  // timer. Zero off - the shipped state, since it takes the glass.
-  uint16_t hyperfocusMinutes;
-  // A second network, tried when the first is not in range: home and office.
-  char wifiSsid2[33];
-  char wifiPassword2[65];
-  // A local URL the cube POSTs a small JSON body to whenever its phase changes.
-  // Empty is off. http only - the cube carries no certificate store.
-  char webhookUrl[129];
-  // Bearer token for /control, which can pause, resume and end from a script
-  // or the browser add-on. Separate from the read-only focus token, so that
-  // the link pasted into a blocker cannot also stop a session.
-  char controlToken[17];
-  // ---- Schema 15: a glass everyone can read, and a gentle start. Appended,
-  // as above; ConfigStore reads a schema-14 blob back through DeviceConfigV14.
-  //
-  // What a running timer dims to (TIMER_LEVEL_* in CoreLogic.h). Replaces
-  // keepTimerBright as the setting the form offers; that field is kept in step
-  // with it (true at TIMER_LEVEL_FULL) for anything still reading it.
-  uint8_t timerLevel;
-  // How long the switch offer counts down before it switches by itself:
-  // zero for the provisional threshold, or SWITCH_WAIT_NEVER to wait for a
-  // press. See offerWaitMs().
-  uint8_t switchWaitSeconds;
-  // The running face's activity name in the body face, at its own size,
-  // instead of the small capitals of the eyebrow.
-  bool largeNames;
-  // Gentle start, one bit per activity side (sideFlag()). Kept out of
-  // ActivityConfig because that struct is embedded in every frozen layout.
-  uint8_t gentleStartMask;
-  // ---- Schema 16: a screen that goes dark. Appended, as above; ConfigStore
-  // reads a schema-15 blob back as this layout's prefix.
-  //
-  // How long after the last touch the glass switches off, on every screen that
-  // can (screenPhase() in CoreLogic.h). Zero is never. uint32_t like the other
-  // delays, and for the reason timerDimAfterSeconds gives: it has to grow the
-  // struct, or ConfigStore could not tell the layouts apart by size.
-  uint32_t screenOffAfterSeconds;
-  // ---- Schema 18: how long a reminder stands on the glass, in seconds
-  // (lifeSupportShowMs() rounds it to whole pulses). Appended; ConfigStore
-  // reads a schema-16/17 blob back as this layout's prefix. uint32_t so the
-  // struct grows and the layouts stay apart by size.
-  uint32_t lifeSupportShowSeconds;
-  // ---- Schema 19: every setting this release adds, as one appended block
-  // (Schema19Settings in CoreLogic.h, where its defaults and range checks are
-  // host-tested). ConfigStore reads a schema-18 blob back as this layout's
-  // prefix.
-  Schema19Settings s19;
-  // ---- Schema 20: a daily target each side can do without. One bit per
-  // activity side (sideFlag()), SET for a side whose target is switched off, so
-  // the zero a schema-19 blob reads back as means every target stays on - the
-  // way every cube has always counted. The minutes stay in ActivityConfig while
-  // a target is off, so switching it back on finds the figure it had. uint32_t
-  // for the reason screenOffAfterSeconds gives: a byte would sit in the tail
-  // padding, and ConfigStore tells the layouts apart by size.
-  uint32_t dailyTargetOffMask;
-  // ---- Schema 21: the buddy's switches (BUDDY_* in CoreLogic.h), each SET to
-  // turn something of Pip's OFF, so the zero factoryDefaults() and the
-  // migration leave is the buddy as designed. uint32_t for the reason
-  // dailyTargetOffMask gives.
-  uint32_t buddyFlags;
-};
-
-// The four saved networks by slot, 1..NETWORK_SLOTS. Networks 1 and 2 predate
-// schema 19 and sit in the record where they always have; 3 and 4 live in its
-// appended block. Every loop over the networks goes through these, so nothing
-// else has to know the record is split.
+// The four saved networks by slot, 1..NETWORK_SLOTS. Networks 1 and 2 sit in
+// the record itself and 3 and 4 in its extended block. Every loop over the
+// networks goes through these, so nothing else has to know the record is split.
 inline char* networkSsid(DeviceConfig& c, uint8_t slot) {
   return slot == 1 ? c.wifiSsid
          : slot == 2 ? c.wifiSsid2
-         : slot == 3 ? c.s19.wifiSsid3
-                     : c.s19.wifiSsid4;
+         : slot == 3 ? c.ext.wifiSsid3
+                     : c.ext.wifiSsid4;
 }
 inline char* networkPassword(DeviceConfig& c, uint8_t slot) {
   return slot == 1 ? c.wifiPassword
          : slot == 2 ? c.wifiPassword2
-         : slot == 3 ? c.s19.wifiPassword3
-                     : c.s19.wifiPassword4;
+         : slot == 3 ? c.ext.wifiPassword3
+                     : c.ext.wifiPassword4;
 }
 inline const char* networkSsid(const DeviceConfig& c, uint8_t slot) {
   return networkSsid(const_cast<DeviceConfig&>(c), slot);
@@ -548,25 +427,8 @@ struct SessionRecord {
 // as interrupted, at the moment it was last saved: what the cube cannot vouch
 // for after that moment is not counted.
 //
-// Version 2 adds the extension flag and the zone, so a timer recovered at boot
-// is written as what it was and on the day it fell, before the zone is known.
-// The version 1 layout is still read: an upgrade with a session open must not
-// lose it.
-struct TimerCheckpointV1 {
-  uint32_t magic;
-  uint32_t focusSessionId;
-  time_t focusStartTimestamp;
-  uint32_t focusElapsedSeconds;
-  time_t savedAt;
-  bool timerValid;
-  SessionKind kind;
-  bool pomodoro;
-  uint8_t side;
-  char activityName[25];
-  time_t timerStartTimestamp;
-  uint32_t trackedMs;
-};
-
+// It carries the extension flag and the zone, so a timer recovered at boot is
+// written as what it was and on the day it fell, before the zone is known.
 struct TimerCheckpoint {
   uint32_t magic;
   uint32_t focusSessionId;
@@ -585,10 +447,8 @@ struct TimerCheckpoint {
   int16_t utcOffsetMinutes;
 };
 
-constexpr uint32_t TIMER_CHECKPOINT_MAGIC_V1 = 0x504B4331;  // "PKC1"
-constexpr uint32_t TIMER_CHECKPOINT_MAGIC = 0x504B4332;     // "PKC2"
-// Told apart by the magic, not the size: the new fields sit in what was the
-// old layout's tail padding on the ESP32, so the two can be the same length.
+// "PKC2". A checkpoint with any other magic or size is not read.
+constexpr uint32_t TIMER_CHECKPOINT_MAGIC = 0x504B4332;
 
 struct FocusSessionRecord {
   uint32_t id;

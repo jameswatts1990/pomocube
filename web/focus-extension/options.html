@@ -75,6 +75,15 @@
   .group input { margin: .2rem 0 0; }
   .group .muted { display: block; font-size: .72rem; line-height: 1.35; }
   .more-groups { margin: 0 0 .9rem; }
+  .tabs { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .9rem; }
+  .tabs label { margin: 0; cursor: pointer; }
+  .tabs input { position: absolute; opacity: 0; pointer-events: none; }
+  .tabs span { display: inline-block; padding: .35rem .8rem; border: 1px solid var(--hairline);
+    border-radius: 999px; background: var(--field-bg); color: var(--ink); font-size: .85rem; }
+  .tabs span.own::after { content: ' \2022'; }
+  .tabs input:checked + span { border-color: var(--ink); background: var(--accent); color: #141916; }
+  .tabs input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+  [hidden] { display: none !important; }
   @media (max-width: 26rem) { .mode, .groups { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -103,32 +112,64 @@
 
   <section>
     <h2>2. Choose your sites</h2>
-    <div class="mode" role="radiogroup" aria-label="How the lock treats sites">
+    <p class="muted">One shared list holds back sites for every side. Give a side
+      its own list when it needs something different: the cube says which side is
+      running, and the lock follows it.</p>
+    <div class="tabs" role="radiogroup" aria-label="Which list to edit" id="listTabs">
+      <label><input type="radio" name="list" value="shared"><span>Shared</span></label>
+      <label><input type="radio" name="list" value="1"><span>Side 1</span></label>
+      <label><input type="radio" name="list" value="2"><span>Side 2</span></label>
+      <label><input type="radio" name="list" value="3"><span>Side 3</span></label>
+      <label><input type="radio" name="list" value="4"><span>Side 4</span></label>
+    </div>
+    <div class="mode" role="radiogroup" aria-label="Which list this side uses" id="sideUse" hidden>
       <label class="mode-option">
-        <input type="radio" name="mode" value="allow">
-        <span><b>Allow only these</b><br><span class="muted">Everything else steps aside</span></span>
+        <input type="radio" name="use" value="shared">
+        <span><b>The shared list</b><br><span class="muted">As every other side</span></span>
       </label>
       <label class="mode-option">
-        <input type="radio" name="mode" value="block">
-        <span><b>Block only these</b><br><span class="muted">Everything else stays open</span></span>
+        <input type="radio" name="use" value="own">
+        <span><b>Its own list</b><br><span class="muted">Only while this side runs</span></span>
       </label>
     </div>
-    <p class="muted" id="modeNote"></p>
+    <p class="muted" id="useNote" hidden></p>
 
-    <h3 id="groupsHeading">Groups</h3>
-    <div class="groups" id="groupsMain"></div>
-    <details class="more-groups">
-      <summary id="moreGroupsSummary">More groups</summary>
-      <div class="groups" id="groupsMore"></div>
-    </details>
+    <div id="editor">
+      <div class="mode" role="radiogroup" aria-label="How the lock treats sites">
+        <label class="mode-option">
+          <input type="radio" name="mode" value="allow">
+          <span><b>Allow only these</b><br><span class="muted">Everything else steps aside</span></span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="block">
+          <span><b>Block only these</b><br><span class="muted">Everything else stays open</span></span>
+        </label>
+      </div>
+      <p class="muted" id="modeNote"></p>
 
-    <label><span id="ownLabel">Your own sites</span>, one per line.
-      <code>example.com</code> also covers <code>www.example.com</code>.
-      <textarea id="sites" spellcheck="false"></textarea>
-    </label>
-    <div class="row">
-      <input type="checkbox" id="blockDuringBreaks">
-      <label for="blockDuringBreaks">Keep the lock on during breaks</label>
+      <h3 id="groupsHeading">Groups</h3>
+      <div class="groups" id="groupsMain"></div>
+      <details class="more-groups">
+        <summary id="moreGroupsSummary">More groups</summary>
+        <div class="groups" id="groupsMore"></div>
+      </details>
+
+      <label><span id="ownLabel">Your own sites</span>, one per line.
+        <code>example.com</code> also covers <code>www.example.com</code>.
+        <textarea id="sites" spellcheck="false"></textarea>
+      </label>
+    </div>
+
+    <h3>During a break</h3>
+    <div class="mode" role="radiogroup" aria-label="What a break holds back">
+      <label class="mode-option">
+        <input type="radio" name="breaks" value="open">
+        <span><b>Every site open</b><br><span class="muted">A break is yours</span></span>
+      </label>
+      <label class="mode-option">
+        <input type="radio" name="breaks" value="shared">
+        <span><b>The shared list</b><br><span class="muted">Held through the break</span></span>
+      </label>
     </div>
   </section>
 
@@ -163,6 +204,7 @@
   <p class="muted" id="permNote">When you save, the browser asks to let the lock read
     the cube and redirect the sites it holds back. Select <b>Allow</b>.</p>
 </main>
+<script src="browser.js"></script>
 <script src="sites.js"></script>
 <script src="options.js"></script>
 </body>

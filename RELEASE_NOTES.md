@@ -1,5 +1,266 @@
 # Release notes
 
+## 1.9.0
+
+The glass. Nothing stored changes shape: settings stay on schema 22 and every
+new control uses a field 1.6 already holds, so flashing 1.9 over 1.8 keeps
+your settings, history and signed-in browsers.
+
+**One countdown when a running timer is turned.** Pick the cube up, turn it
+to another side and set it down: the next thing on the glass is that side's
+circle count, then its timer. The paused face with *Writing in 3*, **Keep**
+and **Start** no longer appears in between. While the cube is in your hand
+for the turn the running face stays as it is, frozen - time in the hand is
+still never counted - and only if you hold it longer than a second and a half
+does it change to the paused face. During the count:
+
+- a **tap** cancels it and keeps the first timer, paused, in place of **Keep**;
+- **lifting** the cube again brings the first timer back paused in your hand,
+  so a cube moved out of the way is still protected;
+- only when the count runs out is the first timer saved, as switched, ending
+  where you picked it up.
+
+A tap-paused timer turned to another side still asks *Start name?*; the base
+still opens the break selector at once (the first timer is saved when you
+choose a length); a switched-off side still says it is off. The *switch*
+setting under Pausing and walking away keeps its four choices: the usual few
+seconds, 10 or 30 set the length of the count, and *Only when I press Start*
+asks instead.
+
+**Pip notices the day.** With Buddy cameos on, Pip looks up at the ring and
+nods when a side's daily target is met - once a day for each side - and hops
+when a timer you have just saved earns a mark (on Pomodoro complete it
+celebrates, as before). **Pip notices the day**, under Appearance, turns just
+these two off. Both are drawn on Help.
+
+**Appearance by the time of day.** Appearance is now *Light*, *Dark* or
+*Follow the time*, light from one hour and dark from another (07:00 and 19:00
+to start). The change arrives on the glass under the same brief dip as any
+change between paper and ink, and the web app follows the cube. Until the
+cube knows the time, Follow the time is dark. The menu's Appearance entry
+steps through all three, reading *By time* for the third.
+
+**Dimmer at night.** Off to start, under Screen and battery: between two times
+(22:00 to 07:00 to start) every brightness the cube uses is scaled to a
+quarter, half or three quarters, and a finished Pomodoro flashes more softly.
+The cube has no light sensor, so it follows the clock; without the time it
+does nothing. No level is scaled below 3 of 255.
+
+The pure decisions - the turn's grace, landing and held timer, the appearance
+across midnight and with no clock, the night window and scale, the day
+cameos - are in the core logic with host tests. All the host tests and script
+checks pass and the sketch compiles with the pinned core; the image is
+2,090,238 bytes, up from 2,082,222 for 1.8.0 built
+the same way (7.8 KB larger). None of it has been run on a board: 4.6i to 4.6l and 5.16
+in `docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
+## 1.8.0
+
+The web app and the focus lock. Nothing the cube stores changes: settings stay
+on schema 22 and history on record version 5, so updating from 1.6 or 1.7 keeps both.
+
+**On the cube's web app**
+
+- **Pause, Resume and End session on Today.** The live timer has the cube's
+  own controls as buttons, by the same rules as a phone shortcut's
+  `POST /control` and with the same refusals - the menu open, a question on
+  the glass, the cube moving - but signed in by the browser rather than the
+  control token. The page shows the cube's answer under the buttons and never
+  assumes it worked; without script the press returns to Today with the
+  answer at the top. Starting a timer stays with the cube.
+- **On a phone's home screen.** The app has a manifest and the mark as its
+  icon, served from flash on routes versioned by the firmware like the
+  stylesheet, so it opens standalone at Today. There is no offline mode: every
+  page needs the cube.
+- **Settings backup and restore**, on Device under *Keeping your settings*.
+  One JSON file of every side, colour, target, break preset, rest day and
+  reminder and every other setting you choose, with the schema it was written
+  under - never the PIN, the setup password, Wi-Fi networks or passwords, the
+  tokens or the calibration. A restore checks every field on the cube within
+  the forms' ranges and changes nothing unless all pass; a file from another
+  schema is refused, not converted. The download is streamed and the upload
+  bounded at 8 KB.
+- **Search on Help.** A jump list of sections as plain links, and with script
+  a box that narrows the cards and answers as you type.
+- `/focus.json` adds `side` and `colour`, so a consumer can tell which side is
+  running and draw it in the glass's colour. The other fields are unchanged.
+
+**Focus lock 0.7.0**
+
+- **A list per side.** Each side uses the shared list or one of its own, and
+  the lock follows the side the cube reports.
+- **Breaks** open every site, unless *During a break* is set to the shared
+  list.
+- **The break badge** counts a break's minutes down in the break colour.
+- **Firefox.** `focus-lock-firefox.zip` is built from the same source beside
+  the Chrome and Edge zip; the browsers' differences are in `browser.js` and
+  the packaging script. Release Firefox keeps an unsigned add-on only until it
+  restarts; the lock's README says how to keep it.
+- **It starts from its defaults.** After updating from 0.6.0 the lock opens
+  its settings with no link: paste it and choose the lists again. The owner
+  gave this a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
+
+The image is 2,082,222 bytes, up from 2,041,054 for 1.7.0 built the same way
+(40.2 KB larger, 17.6 KB of it the three home-screen icons). All the host
+tests and script checks pass, the focus lock passes its scripted run, and the
+sketch compiles with the pinned core. None of it has been run on a board, a
+phone or Firefox: the smoke check for 1.8.0 and 3.6c to 3.6e in
+`docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
+## 1.7.0
+
+Time and targets. Nothing is reset: 1.7 reads the same settings schema (22)
+and the same history record version (5) as 1.6, so settings, history, the
+marks and the signed-in browsers all carry over. Going back to 1.6 keeps them
+too; 1.6 simply ignores the new choices.
+
+- **Rest days.** On Sides, under the targets, tick the weekdays you rest. A
+  rest day with no work neither breaks nor extends a streak, and is left out
+  of *N of last 7 days*. Work on a rest day still counts towards the totals
+  and the streak. On a rest day the standby rim draws no target and Today in
+  the menu reads *Rest day*.
+- **Weekly targets.** Each side can have a weekly figure in minutes, with its
+  own switch. The dashboard's week tile draws a ring per side and History's
+  week table gains a *Weekly targets* column. The glass keeps its daily rim.
+- **The year at a glance.** History shows the last twelve months, one cell per
+  day, shaded by work against that day's targets in the day ring's colours,
+  with rest days marked. A tap, or the date field, lists that day's sessions;
+  the same figures sit beneath as a table.
+- **Patterns.** A History card, hidden until two weeks of history exist: the
+  hours you focus most, the average unbroken run per side, Pomodoros stopped
+  early by side, and each side this week against its four-week average.
+  Sentences first, figures beneath.
+- **The weekly review.** On the first day of your week, Today opens with last
+  week in one card: work by side against its targets, the best day, the
+  streak, the marks earned and a link to Sides. *Done* hides it until next
+  week, in that browser only. The printed week carries the same card.
+- `/summary.json` gains `countedDaysLast7`, `restDay`, and per side
+  `weeklyTargetMinutes` and `weeklyTargetOn`.
+
+**The best streak is kept as it was counted.** The best streak already in the
+marks ledger was reached under the old rule, where every day counted. It is
+not recounted with rest days; only streaks from now on follow the new rule.
+The owner gave this a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
+
+**New reads of the history store.** The year and the patterns come from one
+extra pass over the store, so History now reads it four times per load (five
+with a day picked), and the printed week three times. Today reads it no more
+often than before: the review reuses the summary the page already makes. How
+long these take on a full store is a board check.
+
+The image is 2,041,054 bytes, 31,144 more than 1.6.0 built the same way, with
+global RAM unchanged. All the host tests and script checks pass and the sketch
+compiles with the pinned core. It has not been run on a board: *Checks for
+1.7.0* in `docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
+## 1.6.0
+
+**Flashing 1.6 onto a cube you already use starts it again.** Before you
+flash, export your history as JSON (History, *Move your history to a new
+cube*). Then, on the first start:
+
+- **Your settings are reset.** The cube goes back to first-time setup: side
+  names, colours and targets, Wi-Fi networks, reminders, the screen and power
+  figures, the PIN and setup password, calibration and the glass's lessons are
+  all set again. Battery learning is kept; it describes the cell, not a choice.
+- **Your history is cleared.** The store is formatted once, with the marks and
+  any timer that was open. The JSON export imports back once the cube is set
+  up: every record from firmware 1.0 or later is accepted.
+- **Every browser is signed out**, by the new PIN setup issues.
+- **Going back** to 1.5 or earlier afterwards is first-time setup on that
+  firmware too, since it does not know the new settings format.
+
+The owner gave each of these a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
+
+This is the clean cut 2.0 starts from. Settings schema 22 is now the only one
+the cube reads, and any other stored record - older, newer or damaged - is
+treated as a new cube. History record version 5 is the only one read or
+imported.
+
+Schema 22 also holds the fields the rest of 2.0 needs, so no later release has
+to change the layout. None of them has a control yet, and each is range-checked
+on the device:
+
+- rest days, one per weekday;
+- a weekly target per side, with its own switch;
+- the appearance as light, dark or *follow the time*, with the times light and
+  dark begin - it replaces the dark switch, and *follow the time* is drawn
+  dark until it is wired up;
+- night brightness: a switch, its start and end, and how far it dims;
+- a switch for Pip's cameos by time of day;
+- the update notice.
+
+Removed with it: every settings migration (schemas 4 to 21) and each frozen
+older layout; the power presets of 1.0 and earlier and the old default side
+colours; the old rotation map; the rules that treated an upgraded cube
+differently from a new one (deep sleep, appearance, reminder intervals,
+calibration, the lessons, Pip's remembered view); the history readers for
+record versions 1 to 4, the legacy session card on History, the first timer
+checkpoint format, the pre-version-3 export mark and the first sign-in table.
+A new cube's hydration reminder is pre-filled at 30 minutes, as before.
+
+The image is 2,009,910 bytes, down from 2,014,650 for 1.5.0 built the same way
+(4.7 KB smaller). All the host tests and script checks pass and the sketch
+compiles with the pinned core. It has not been run on a board: 1.1 and the
+smoke check in `docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
+## 1.5.0
+
+The source is split into smaller files, one per web page and one per topic of
+the core logic, so the larger changes planned for 2.0 can be reviewed file by
+file. The split itself changes nothing an owner sees or stores: same pages, same
+glass, same settings schema (21), same history record version (5). It passes the
+host tests and the script checks, and compiles with the pinned core to an image
+2.7 KB (0.13%) larger than the same code unsplit, from constants each page file now holds its
+own copy of. It has not been run on a board: the smoke check at the top of
+`docs/HARDWARE_TEST_PLAN.md` is the step for it.
+
+Also in 1.5.0, the changes made since 1.4.0:
+
+- **A nudge no longer pauses the timer.** It pauses when the cube is lifted:
+  motion lasting a third of a second, three jolts within two seconds, or the
+  cube at rest off the side it was timing. A firm tap or swipe on the glass,
+  or a knock on the desk, leaves it running.
+- **A dimmed timer keeps its full face.** Seconds, ring and all; only the
+  backlight changes. The first touch on a dimmed timer still only brightens it.
+- **History lists each day as an overview first.** Work against target,
+  sessions, Pomodoros, breaks, paused time and work by activity, then **Show
+  sessions** for the sessions and their timers. A timer's **Edit** now takes a
+  start as well as an end, so it can be shortened from either side; **Remove**
+  is the existing exclusion, still undoable.
+- **Fixed: the cube froze on standby.** 1.4.0's swing, which turns the picture
+  upright when the cube rolls onto a new wall, sends the picture a row at a
+  time. A row with an odd number of pixels meets a bug in GFX Library for
+  Arduino 1.6.7, which writes the odd pixel past the SPI controller's data
+  buffer and into its control registers. That could stop the controller's clock
+  and leave the cube waiting for the screen for ever. Every row is now an even
+  width, held by a compile-time check. Found from a watchdog crash dump.
+- **A frozen cube restarts itself.** The firmware loop now runs under the task
+  watchdog. If it goes a minute without coming round, the cube restarts and
+  records the crash, and the diagnostic report's crash dump names the code that
+  held it (`docs/HARDWARE_TEST_PLAN.md` 4.6h). That is how the freeze above was
+  found. Any hang still unknown now ends in a restart and a report rather than
+  a stuck glass.
+- **The cube says where it stopped.** Each part of the firmware loop records
+  itself, with the screen and view, in memory a restart keeps. The next start
+  logs where the run before ended, and so does the diagnostic report's list of
+  restarts, even when the owner pressed RESET rather than waiting. Passes slower
+  than half a second are logged with the part that took longest. So are each
+  change of view, where each swipe landed, and the display palette being
+  coarsened.
+- **The Device page reports a crash restart** and links to the diagnostic
+  report.
+- **A knock no longer ends a pause.** A timer paused by a tap now resumes only
+  from its **Resume** button. A tap anywhere on empty glass used to resume it,
+  and a knock on the desk was enough to register as one.
+- **Pulls go back the way they came.** The clock glance carries a bar at its
+  foot and *End this session?* one at its top: push the clock back up, or pull
+  the question back down, and the timer slides back in. Pulling the question
+  down is the same as **Cancel**.
+- ***End this session?* has room to breathe.** The *Focus session* eyebrow has
+  gone from it and from *Ready to start?*, and the question has moved up, so the
+  line saying what will be saved no longer meets it.
+
 ## 1.4.0
 
 Pip, a small character in place of the face view; a livelier cube on USB

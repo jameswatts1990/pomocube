@@ -14,6 +14,12 @@ that changes a rule written there rewrites that rule in the same pull request.
 | Clashes with older versions | Every change that would break data, settings, an export or the focus lock written by an earlier build is listed, here or in its pull request, as a **go / no-go** for the owner before it is built. |
 | Settings | One new schema, **22**, holds every field the features below need. It is the only schema 2.0 reads. |
 | Features | The list in *What 2.0 contains*. Everything else from the earlier draft is out. |
+| 1.6: settings are reset (31 December 2026) | **Go.** Flashing 1.6 starts first-time setup. |
+| 1.6: history (31 December 2026) | **Wipe it.** 1.6 formats the history store once on first start; a JSON export of version 5 records imports back. |
+| 1.6: signed-in browsers (31 December 2026) | **Go.** Every browser is signed out once. |
+| 1.6: going back to 1.4 (31 December 2026) | **Understood.** Going back is first-time setup on the older firmware. |
+| 1.7: the best streak already kept (31 December 2026) | **Go.** The best streak in the marks ledger stays as it was counted, without rest days; a longer run under the new rule replaces it. |
+| 1.8: focus lock lists (31 December 2026) | **Start from defaults.** Focus lock 0.7.0 clears what 0.6.0 stored and opens its settings, with the link and the lists to set again. |
 
 ## What backwards compatibility exists today
 
@@ -176,11 +182,13 @@ script too: the jump list is plain links.
 
 **D5. Lists per side in the focus lock.** Each side can have its own allow or
 block list, or use the shared one; a break allows everything unless told
-otherwise. The cube already reports which side is in use. Focus lock 0.7.0.
+otherwise. `/focus.json` gains the side in use and its colour (it did not carry
+them before 1.8). Focus lock 0.7.0.
 
 *Clash:* the extension's stored lists change shape. The cleanest cut is to
 start 0.7.0 from its defaults and set the lists again; the alternative is to
-copy the 0.6.0 list into *shared*. *Go / no-go, and which.*
+copy the 0.6.0 list into *shared*. *Go / no-go, and which.* **Decided 31
+December 2026: start from defaults.**
 
 **D6. Firefox.** A Firefox build of the extension from the same source, with
 the differences between the two browsers in one file, packaged by the release
@@ -205,6 +213,16 @@ the new one is kept. A tap-paused timer still asks *Start name?*, and the
 break side still opens its selector at once. The switching rule in
 `PRODUCT_GUIDELINES.md`, the user guide and the switch on `/help` are
 rewritten with it.
+
+*Built in 1.9 (31 December 2026), with the owner's answers:* the grace in the
+hand is 1.5 s (`TURN_GRACE_MS`); the switch wait keeps all four choices - the
+usual few seconds, 10 and 30 set the length of the turn's count, and *Only
+when I press Start* asks instead of counting; a lift during the count brings
+the previous timer back paused by the lift, so setting it on its own side
+resumes it; the break side holds the previous timer aside until a length is
+pressed. The decisions are `turnGraceHoldsFace()`, `turnLanding()` and
+`heldTimerFate()` in `CoreTimer.h`, host-tested. Follow the time with no clock
+is dark (the owner's answer for E2).
 
 **E1. Pip notices the day.** A cameo when a side's target is met (once a day
 per side) and when a mark is earned, each at most a second and a half, under

@@ -1,7 +1,7 @@
 # Building and maintaining the firmware
 
 Everything a developer needs that an owner does not: building from source,
-board settings, tests, releases, schema migrations and the design system. The
+board settings, tests, releases, the settings schema and the design system. The
 product rules are in [PRODUCT_GUIDELINES.md](PRODUCT_GUIDELINES.md), the look
 and copy in [DESIGN.md](DESIGN.md), power and battery research in
 [HARDWARE_NOTES.md](HARDWARE_NOTES.md), and the bench checklist in
@@ -46,7 +46,8 @@ and copy in [DESIGN.md](DESIGN.md), power and battery research in
   try for it, so reach the second by its IP.
 - Wi-Fi/NTP with POSIX time zones and daylight-saving rules, the zone installed
   at boot and preselected from the browser at setup
-- Explicit firmware/schema versions and non-destructive v3-to-v13 migration
+- Explicit firmware and settings schema versions; any schema other than 22 is
+  a new cube and starts first-time setup
 - Calibrated, filtered battery gauge over Waveshare's GPIO1 divider, mapped
   through a lithium discharge curve and reporting time remaining from the rate
   it is actually falling
@@ -54,12 +55,10 @@ and copy in [DESIGN.md](DESIGN.md), power and battery research in
   a phone is being provisioned
 - Configurable active/timer/standby brightness, dim and sleep delays; the glass
   dims during a running timer and wakes on a touch. Touch-only deep-sleep
-  wake (on for a new cube, kept as stored on an upgrade - while asleep the
-  cube leaves the network entirely)
+  wake (on by default - while asleep the cube leaves the network entirely)
 - A light or dark appearance, set on the cube or in the browser and applied to
   both, with the usual sun and moon marks on the glass and on a switch in the
-  browser (dark on a new cube, kept as stored on an upgrade; the running
-  timer is dark either way)
+  browser (dark by default; the running timer is dark either way)
 - Life support breaks: four opt-in reminders - stretch, hydration, screen and
   one of your own - pulsed over a running timer for ten seconds (adjustable in
   Settings) and then gone, on intervals of tracked work, touching neither the
@@ -117,6 +116,67 @@ back's gestures with `/help`:
 > the face.
 >
 > PIN: hold, then **Device PIN**. More at `pomocube.local/help`
+
+## Source layout
+
+Everything is one Arduino IDE sketch folder, `ESP32_S3_Pomodoro/`, with no
+subfolders: the IDE compiles every `.cpp` beside the `.ino`, so a file is part
+of the build by being there. Two parts are split across several files so that
+each reviews on its own. Neither split changes what the cube does (1.5.0).
+
+**`Connectivity`** is one class, declared in `Connectivity.h`, with one file per
+page or route family:
+
+| File | Holds |
+| --- | --- |
+| `Connectivity.cpp` | Wi-Fi, time, browser sessions and sign-in, the route table |
+| `ConnectivityShell.cpp` | navigation, the stylesheet, the page head and foot, `sendPage()`, the icon and manifest, the marks sprite and shelf, escaping and field helpers |
+| `ConnectivityToday.cpp` | Today (`/`) and the live panel |
+| `ConnectivitySetup.cpp` | `/setup`, the Wi-Fi scan and trial, setup's previews and practice |
+| `ConnectivityHistory.cpp` | `/history`, the printed week, exports, import, history editing |
+| `ConnectivitySides.cpp` | `/sides` and guided calibration |
+| `ConnectivitySettings.cpp` | `/config` and its saves, the Wi-Fi card's save |
+| `ConnectivityDevice.cpp` | `/status`, the diagnostic report, the settings backup and restore, restart, factory reset, security |
+| `ConnectivityHelp.cpp` | `/help` and the figures setup borrows from it |
+| `ConnectivityTargets.cpp` | the week tile's weekly rings, the weekly review, the year at a glance, the patterns card, the weekly target cell in History's table |
+| `ConnectivityRoutes.cpp` | `/live`, `/live/control`, `/focus.json`, `/summary.json`, `/clock`, `/control`, the webhook, `/focus` |
+
+A helper that is not a member stays file-local where only one file uses it.
+The few that more than one file uses - the setup network's sentinel values,
+the project's URLs, the two drawn navigation icons, and the folded-card and
+field builders - are `inline` in `ConnectivityPages.h`, so each is still one
+definition. `scripts/check_web_shell.py` reads every `Connectivity*.cpp` as
+one source; `check_theme.py` and `check_tokens.py` read the stylesheet from
+`ConnectivityShell.cpp`.
+
+**`CoreLogic.h`** includes one header per topic, in an order where each comes
+after the ones it uses, and each topic header includes those itself, so any
+of them compiles alone:
+
+| Header | Topic |
+| --- | --- |
+| `CoreSides.h` | side numbering, calibration, axes |
+| `CoreColour.h` | blending, luminance, backlight duty, the ground dip, hex interchange |
+| `CoreTimer.h` | elapsed time, progress, finished screens, breaks, offers, overtime, idle guard, lessons, the summary, setup's preview and practice |
+| `CoreReminders.h` | life-support reminders, their pulse and icon colours |
+| `CoreSettings.h` | the schema 22 layout and its loader, the extended fields, the named groups (presets) |
+| `CoreTime.h` | clock and date wording, time zones, local days, the browser's clock |
+| `CoreNetwork.h` | network attempts and recovery, the setup network's name, signal bars, `/focus.json`, `/control`, the PIN, sessions, the webhook |
+| `CoreLayout.h` | the safe area, the menu ring, rotation, swipes, the slide and swing, touch targets, the four views |
+| `CoreBattery.h` | sampling, filtering, charge, the figure and the time remaining |
+| `CorePip.h` | Pip |
+| `CorePower.h` | screen phases, CPU clock, external power, the three ways to sleep |
+| `CoreDiagnostics.h` | reset causes, the board verdict, the log ring |
+| `CoreHistory.h` | daily statistics, the day ring, strips, streaks and rest days, storage, record version 5, export and import, summaries |
+| `CoreMarks.h` | the ladders, the ledger, browsing them |
+| `CoreTargets.h` | weekly targets, the year's cells, the patterns, the weekly review |
+| `CoreQr.h` | the help page's QR code |
+| `CoreBackup.h` | the settings backup: which fields it holds, writing it, and reading it back field by field within the forms' ranges |
+
+The compile-time checks that span topics stay in `CoreLogic.h` after the
+includes. The sketch, the host tests and the glass render test all include
+`CoreLogic.h`; the scripts that read constants out of it (`check_layout.py`,
+`lifeart.py`, `verify_markart.py`) read every `Core*.h`.
 
 ## Arduino IDE requirements
 
@@ -289,7 +349,7 @@ them, the driver's and PHY's included, not a list of the firmware's own -
 `DiagnosticLog::forgetEverything()` erases the core dump and clears the RTC
 ring's magic so the next `Log.begin()` starts empty. The app and otadata
 partitions are not touched. On the next boot `ConfigStore::begin()` finds no
-config, reads it as schema 0, fails to migrate and runs `factoryDefaults()`,
+config, so `readStoredConfig()` refuses it and `startAsNewCube()` runs `factoryDefaults()`,
 which generates a fresh PIN and setup password - the same path as a board
 erased by the installer. The glass render test compiles `ConfigStore.cpp` on the host, so
 `tests/glass_render/stub/nvs.h` stands in for the NVS API.
@@ -298,7 +358,7 @@ erased by the installer. The glass render test compiles `ConfigStore.cpp` on the
 
 The cube keeps enough of its own history for an owner to send a useful bug
 report without a serial cable. The pieces are in `DiagnosticLog.h/.cpp`, the
-report route in `Connectivity.cpp`, and the board check in `BoardHardware.cpp`.
+report route in `ConnectivityDevice.cpp`, and the board check in `BoardHardware.cpp`.
 
 **Log through `Log`, never `Serial`.** `Log` is a `Print` that writes to the
 UART as `Serial` did and also into a ring in RTC memory. A line written with
@@ -322,6 +382,56 @@ addresses, the PIN and passwords stay out of log lines altogether.
 | The last ten starts, with their reset reason, and counts of starts, crashes and power faults | NVS namespace `pomodiag`, outside the settings schema like `pomosess` | Everything except **Erase device** |
 | The log from before the last crash or brownout | LittleFS `/diag-crash.txt` | Until the next one, or **Clear crash records** |
 | The crash dump | The `coredump` partition, written by ESP-IDF on a panic | Until the next crash, or **Clear crash records** |
+
+**A library bug the swing works around.** GFX Library for Arduino 1.6.7's
+`Arduino_ESP32SPI::writeIndexedPixels()` puts the odd last pixel of a piece in
+data word `len - 1` rather than `len / 2`. For a piece of 19 or 21 pixels that
+writes past the sixteen data words into the S3's `SPI_SLAVE` and
+`SPI_CLK_GATE` registers, and the next transfer can then never finish. 1.4.0's
+swing sent rows of any width and froze that way. `swingRowSpan()` now keeps
+every row even, and a `static_assert` holds all 240. Any new caller of
+`drawIndexedBitmap()` on the panel must send an even number of pixels in every
+call, until the library is fixed or replaced.
+
+**The loop watchdog.** The end of `setup()` sets the task watchdog to
+`LOOP_WATCHDOG_MS` (60 s, `CoreLogic.h`) and adds the loop task to it with
+`enableLoopWDT()`. The core feeds it once per `loop()`. Core 0's idle task, which
+the core already watches at 5 s, stays watched at the new length. A pass that
+blocks for a minute panics with *Task watchdog got triggered*, so the dump's
+task is `loopTask` and its backtrace is the code that held the loop. Without
+the watchdog a hang is silent: the glass keeps its frame, touch is ignored and
+the log stops. A minute is twice the longest legitimate stall, a network write
+to a browser that has stopped reading, which the client abandons after about
+30 s. Nothing in the loop may block that long. A new step that could, such as a
+long flash format, has to call `feedLoopWDT()` as it goes.
+
+**Where the loop was.** Each part of a pass names itself as it starts
+(`Log.step()`, with `LoopStep` in `CoreLogic.h`): touch, network, the state
+machine, drawing, the flush, the swing, power, storage writes, and the pause
+between passes. A part that runs inside another uses `LoopStepScope`, which
+hands the loop back when it returns. With the step go the screen and view
+(`Log.where()`), the time the step began and the time the last whole pass ended.
+All of it is in the RTC block, so the next start can read it whether a watchdog
+or the owner's RESET ended the run. That start logs `[diag] the run before ended
+<step>, on <screen>, <view>`. The report gives the same line under *Restarts*, and
+each boot record keeps it packed into two bytes (`loopWherePack()`). A step
+that began long before the last whole pass ended means the run was stuck in that
+step. Adding a part to the loop means naming it: a new `LoopStep` is appended,
+never renumbered, and the four bits allow sixteen.
+
+**Slow passes.** A pass of `LOOP_SLOW_PASS_MS` (500 ms) or more logs `[loop] slow
+pass N ms, longest <step> M ms, on <screen>, <view>`. That is at most one line
+every ten seconds, with a count of those held back, so a cube that has turned
+slow cannot flush the kept log. The pause between passes is not counted.
+
+**The display palette.** The back buffer is `Arduino_Canvas_Indexed`, whose
+256-entry palette is never emptied. When it fills, the library coarsens every
+colour to 12-bit and then 7-bit, rewriting the whole buffer each time. The flush
+logs `[display] palette full: colours coarsened to ...` when that happens, and the
+report's *Board* section gives the palette's size and depth.
+
+**Views.** `[view] <view> on <screen>` is logged whenever the view changes. A
+`[slide]` line says where the slide went, or that it went back.
 
 A wake from deep sleep is not a new start: the ring and the awake count carry
 on, and no start is recorded, so picking the cube up does not push crashes out
@@ -450,7 +560,7 @@ The enclosure decides the rest: the reference mounting puts the USB-C edge on
 side 3 (`POMO_USB_EDGE_SIDE`), so +X points at side 3 and +Y at side 4, giving
 `1: +X, 2: +Y, 3: -X, 4: -Y, 5: -Z` as the axis pointing up. Resting on side 3
 is the panel's native rotation; side 4 is a quarter turn from it.
-`tests/core_logic_test.cpp` rebuilds that map and each wall's screen turn from
+`tests/core_logic/sides_test.cpp` rebuilds that map and each wall's screen turn from
 the geometry alone and checks both against `defaultSideAxis()` and
 `rotationForAxis()`.
 
@@ -484,8 +594,9 @@ for the timer hand-overs. Because the paused screens read the axis rather than a
 matched side, they follow a cube that is being handled and one resting on a face
 that has never been calibrated. If every label is turned by the same amount because the board is mounted
 in a different in-plane orientation, step that map round by one; a future UI can
-expose an additional rotation offset. Changing the map needs a config schema
-bump so already-calibrated cubes re-derive their stored rotations on update.
+expose an additional rotation offset. Changing the map changes what a stored
+rotation means, so it is a schema bump and needs the owner's go or a step that
+re-derives the stored rotations.
 
 ## Visual design system
 
@@ -551,8 +662,7 @@ constant the panel is given.
 The four side accents are also the firmware's default activity colours, and the
 dashboard tints each activity card and target row from the colour actually
 stored on the device, so side 3 is the same colour on the glass and in the
-browser. Configuration schema 8 moves cubes still holding the old saturated
-defaults onto this palette, leaving any colour the owner chose alone.
+browser.
 
 ### Type
 
@@ -668,193 +778,70 @@ drew and `handleTouch()` tests against those rectangles, so a tap can only
 activate a control where the current frame actually shows it. There are no
 coordinate thresholds left to drift out of step with a layout change.
 
-## Versions and configuration migration
+## Versions and the settings schema
 
 The firmware version is defined once in `ESP32_S3_Pomodoro/FirmwareInfo.h` and
 is displayed in Serial diagnostics, the device About menu, the authenticated
 status page, mDNS metadata, and release artifacts. Configuration has a separate
-schema number.
+schema number, `POMO_CONFIG_SCHEMA_VERSION`.
 
-Schema 4 safely migrates an existing schema-3 payload without losing activity
-settings, Wi-Fi credentials, PIN/password, setup completion, or calibration.
-Schema 5 re-derives `sideRotation` from the already-calibrated `sideAxis`, so
-the corrected rotation map reaches cubes that were set up on older firmware
-without asking their owners to calibrate again. Schema 6 settles the side
-numbering against the printed inserts: schemas up to 5 numbered the two
-horizontal walls the other way round, so it swaps the stored entries for sides 2
-and 4, along with their captured flags, and re-derives the rotations. That is a
-relabel rather than a remeasure - the faces did not move, only their names did,
-so each face stays bound to the orientation it was actually captured at and
-nobody has to calibrate again. A stored axis the numbering cannot produce, such
-as a wall claiming the glass normal, falls back to the factory entry for that
-one side. Schema 7 adds the focus-session inactivity timeout and imports older
-schema-6 settings with the 30-minute default. Schema 8 moves the four activity
-colours onto the website palette, and schema 9 lowers the default provisional
-threshold from five seconds to three. Both of those touch only values still
-sitting on the old default: a colour or a threshold the owner chose in the web
-form is theirs and is left alone, because silently overwriting a deliberate
-choice is the same class of bug these migrations exist to fix. Schema 10 adds
-the light/dark appearance and starts every existing cube on light, for the same
-reason read the other way: a stored configuration says nothing at all about a
-setting that did not exist when it was written, and guessing dark would repaint
-every screen for an owner who never asked for it. The flag is one byte and
-lands in padding the struct already carried to its alignment, so a schema-9
-payload is still exactly `sizeof(DeviceConfig)` and is read back by the ordinary
-path; a `static_assert` in `ConfigStore.cpp` keeps that true, because the day a
-later field breaks it is the day every stored configuration reads as corrupt.
+**2.0 starts at schema 22.** Release 1.6 is the clean cut: every migration
+(schemas 4 to 21), every frozen `DeviceConfigV*` layout, the legacy power
+presets and old default colours, and every rule that treated an upgraded cube
+differently from a new one were removed together, with the owner's go recorded
+in `docs/ROADMAP_V2.md`. There is one layout, `DeviceConfig` in `CoreSettings.h`,
+and `readStoredConfig()` accepts a stored blob only when its size is
+`sizeof(DeviceConfig)` and its version is 22. Anything else - an older schema,
+a newer one, a blob of the wrong size, no blob at all - is a new cube:
+`ConfigStore::startAsNewCube()` writes first-boot defaults, clears setup,
+calibration, the lessons and the remembered view, and the cube opens on
+first-time setup. The serial log says so in one line,
+`[config] no schema 22 record (N bytes stored); starting first-time setup`.
+Going back to firmware older than 1.6 is the same in reverse: that firmware
+does not know schema 22 and starts setup.
 
-Schema 11 is that day, and it is why the assertion was there. It adds the
-life-support reminders, which take the payload from 384 bytes to 420, so a
-stored 384-byte configuration no longer matches `sizeof(DeviceConfig)` and would
-have been read as neither known size - corrupt - and factory-reset. It is
-therefore read by an explicit `DeviceConfigV10` struct, in the manner of the
-schema-6 reader, and the stored version field says which of schemas 7 to 10 the
-bytes actually are. Every reminder arrives switched off, with its interval
-pre-filled: a reminder takes the glass from whatever is on it, and a migration
-may not turn on a screen its owner never asked for. Unknown or structurally
-incompatible schemas intentionally return to factory defaults and first-time
-setup rather than interpreting unsafe bytes.
+The new PIN that first-time setup generates also signs every browser out,
+since each session is bound to the PIN it was issued under.
 
-Schema 18 appends how long a life-support reminder stands on the glass,
-`lifeSupportShowSeconds`. Schemas 16 and 17 share one layout (17 only moved a
-side colour), read straight in through a frozen `DeviceConfigV16`; the
-migration sets every cube to the new 10-second default, since the old
-2.4-second notice was too short to catch. `validate()` holds it to 3-60.
+Schema 22 carries fields that have no control yet: rest days, a weekly target
+per side, the appearance mode with its light-from and dark-from times (*Follow
+the time* draws dark until it is wired up), night brightness, the day-cameos
+bit in `buddyFlags` and the update notice. Each is declared in
+`ExtendedSettings` with a note saying which release wires it, has a first-boot
+default, and is held to its range by `validateExtendedSettings()` on every load
+and save: an out-of-range value goes back to its default rather than the
+nearest legal one, and a corrupt bool byte is read through `holdStoredBool()`
+rather than as a `bool`. They exist now so that no later 2.0 release has to
+change the layout.
 
-Schema 19 appends every setting this release adds, as one block:
-`Schema19Settings` in `CoreLogic.h`, stored as `DeviceConfig::s19`. It holds
-networks 3 and 4 and the join order (with the slot last joined), the clock
-format and date order, the week start, quiet hours, insistent finish, larger
-text, travel quiet, reminders outside a session with their working hours, and
-the screen break's own display time. It is one schema rather than one per
-feature, because `ConfigStore` migrates a step at a time and every step is a
-chance to strand a cube between two of them. If a later batch in this release
-needs a field, it is added to this block before that batch merges, never as
-schema 20. A schema-18 payload (712 bytes, frozen as `DeviceConfigV18`) is the
-new layout's prefix and is read straight in. The 18 -> 19 step replaces the
-whole block with `schema19FromSchema18()`: every field as the cube already
-behaved, except that *Large names* carries over as larger text and the screen
-break keeps the length every reminder had (`lifeSupportShowSeconds`). The
-batches that build each behaviour wire the block up. The networks batch (B9)
-reads networks 3 and 4, the join order and the slot last joined, and moved the
-join order's default - first boot, migration and the fallback for a corrupt
-value alike - from by-slot to last-joined-first, since that order is the
-behaviour the field was stored for. A cube that joins nothing new keeps by-slot
-behaviour in effect: with no slot recorded yet, the order is by slot.
-`lastJoinedNetwork` is written only when it changes, so a cube that lives on one
-network writes it once. The join loop itself is `networkJoinOrder()`,
-`stationStageOver()`, `stationAttemptMs()` and `recoveryAttemptMs()` in
-`CoreLogic.h`, with host tests.
-`validateSchema19()` runs on every load and save and puts an out-of-range value
-back on its default rather than the nearest legal one, since a quiet-hours
-start of 25:00 says nothing about which hour was meant. The idle guard's range
-(zero for off, otherwise 15-480 minutes) moved into `heldIdleGuardMinutes()`
-unchanged; it already admits 15, 30 and 45.
+**Changing the layout from here** means a new schema number, and by the rule in
+`CLAUDE.md` the clash goes to the owner as a go / no-go before it is built.
+Do not quietly bump the number: a bump is a reset of every cube's settings.
 
-The 18 -> 19 step also moves the screen-and-battery presets' timer levels.
-They rose in this release (Longest battery 6 -> 20, Balanced 12 -> 30,
-Brighter screen 20 -> 40, Brightest 30 -> 50), with 30 the level the owner's
-bench read at a glance across a desk. A named choice is not stored, so a cube
-still exactly on one of schema 18's four presets (`POWER_PRESETS_V18`,
-`matchPowerPresetV18()`) is moved to the same name; a cube with any figure of
-its own, a timer level of 12 included, keeps every figure. Only the timer
-level differs between the two lists. `applyTimerDimDefaults()`, which only the
-12 -> 13 step calls, still fills 12: the 15 -> 16 step recognises schema 15's
-Balanced by that figure, and moves it straight to today's preset.
-
-1.0.1 offers three presets where 1.0.0 had four: *Brighter screen* is gone,
-and nothing is migrated for it, because a preset is not stored. A cube on its
-figures keeps them and reads Custom. The two old lists stay four long
-(`LEGACY_POWER_PRESET_COUNT`), and both migration steps that move a cube by
-name go through `legacyPowerPresetValues()`, which maps an old index to the
-same name's figures today and Brighter screen to the figures 1.0.0 gave it
-(`POWER_BRIGHTER_SCREEN_1_0`). Indexing `POWER_PRESETS` with an old index, as
-the steps used to, would move Brighter screen owners to Brightest and read past
-the end of the list for Brightest itself. Schema is unchanged at 19.
-
-Schema 20 (1.2) appends one field after the schema-19 block,
-`dailyTargetOffMask`: bit *n* set means side *n+1*'s daily target is switched
-off on Sides. It is a `uint32_t` so the struct grows - a narrower field would
-have fitted in the old tail padding and given schema 19 and 20 the same size,
-which is how `ConfigStore` tells layouts apart. A schema-19 payload, frozen as
-`DeviceConfigV19`, is the new layout's prefix and is read straight in; the
-19 -> 20 step sets the mask to zero, so every target stays counted as before.
-`validate()` keeps only the four low bits. The same release takes Restart off
-the glass (the menu's last segment became Today) and puts it on Device as
-`POST /restart`, which sets a flag the main loop reads through
-`Connectivity::restartDue()` 750 ms later, so the page is sent before the
-session is closed and the chip restarts.
-
-Schema 21 appends `buddyFlags`, the buddy's switches (`BUDDY_*` in
-`CoreLogic.h`), each bit set to turn something of Pip's *off*, so zero - what
-`factoryDefaults()` and the 20 -> 21 step leave - is the buddy as designed. Bit 0
-is `BUDDY_NO_CAMEOS`, *Buddy cameos* on Appearance unticked; bit 1 is
-`BUDDY_SAME_ON_USB`, *When plugged in* on Screen and power set to *Same as on
-battery*, which `powerProfileFor()` reads. Both landed inside schema 21 before
-it was released, so neither needed a step of its own. A `uint32_t` for
-`dailyTargetOffMask`'s reason; a schema-20 payload, frozen as
-`DeviceConfigV20`, is the new layout's prefix and is read straight in, and
-`validate()` keeps only the known bits.
-
-Deep sleep is on for a new cube (`factoryDefaults()`), now that touch wake has
-passed on the owner's board. No migration touches `deepSleepEnabled`: an
-upgrading cube keeps what it had stored, which for nearly all is off.
-
-Separately, a new cube's hydration reminder is pre-filled at 30 minutes
-(`HYDRATION_FIRST_BOOT_MINUTES`) instead of 60. No migration applies it, and
-`LIFE_SUPPORT_DEFAULT_MINUTES` keeps 60 because the schema-11 step fills from
-it. B8 re-staggered the named rhythms around it: *Regular* is now 30, 30 and 20
-minutes, a new cube's intervals exactly, so it reads Regular; a cube on the old
-Regular (30, 60, 20) keeps its figures and reads Custom. The clocks are also
-phase-staggered (`LIFE_SUPPORT_STAGGER_MS`) so the three never fall due
-together. The defaults, the migration and
-the range checks are host-tested in `tests/core_logic_test.cpp`.
-
-Schema 15 appends the glass settings (the running timer's level, the switch
-wait, large names and the gentle-start sides). A schema-14 payload is the new
-layout's prefix and is read straight in through a frozen `DeviceConfigV14`;
-the migration carries *Keep the timer bright* over as the full level and
-leaves everything else as the cube behaved before. Side colours now have a
-floor: `ConfigStore::validate()` lightens a colour towards paper until ink
-text clears 4.5:1 on it, so a dark pick reads on the running timer. The four
-shipped colours already clear it.
-
-Schema 14 appends the habit settings (turn to start, long breaks, idle guard,
-step away, keep bright, offline mode), a second Wi-Fi network, the webhook
-address and the `/control` token. A schema-13 payload is read through a frozen
-`DeviceConfigV13`; the migration fills each new field with its documented
-default and generates the control token, and touches nothing that was already
-stored. The idle guard arrives on, because it makes a session do what it
-already looked like it should; nothing visible changes until the cube is left
-alone. Turn to start arrived on too, and has since been retired: a session now
-opens from Start session alone. `turnStartsSession` stays in the layout,
-because a stored layout is told apart by its size, and is always written false
-so firmware from before the retirement, flashed back, agrees.
+`tests/core_logic/settings_test.cpp` holds the round trip (a schema-22 record
+reads back byte for byte), the refusal of every other version and size, and the
+defaults and range checks of each field.
 
 History records are versioned separately from the settings schema. Version 5
-makes history amendable without rewriting it: four new line kinds - `exclude`,
-`restore`, `trim` and `note` - each sealed with the store's CRC like any record,
-naming its target by place (`segBack` segments before its own, `offset` bytes
-in) and by the target's own CRC (`target`). Timer and session lines are
-unchanged from version 4. The parsing, the fold every figure reads through
-(`forEachFoldedRecord`), the export's place markers (`{"seg":S,"offset":O}`
-between lines wherever the next place cannot be worked out from the last) and
-the import that follows them all live in `CoreLogic.h`, and
-`tests/history_amendment_test.cpp` drives them against an in-memory segmented
-store. Two consequences for anything that writes the store: a line must never
-move, so `repair()` pads a damaged line with blank space instead of closing
-the gap; and an amendment line must never carry `start`, `end`, `duration`,
-`side` or `kind`, so firmware older than version 5 adds nothing for it on a
-downgrade (its session list does show each one as a legacy card). Only one
-batch per release may bump `HISTORY_RECORD_VERSION`.
+is the only one read, and arrived in 1.0.0; a line with any other `"v"` folds
+to nothing, and an import refuses it and counts it rejected. 1.6 clears the
+history store once: `HistoryStore::begin()` formats LittleFS when the marker
+file `/v5` is missing, along with the open-session checkpoint and the marks
+seen, then writes the marker. After a factory reset the next boot formats the
+already empty store again, which costs a moment and nothing else.
 
-Version 3 adds the record's zone (`tz`, minutes east of UTC), the
-`extension` mode, the `ended` and `kept` statuses and the `unconfirmed` mark.
-Every reader still takes versions 1 and 2, and the CRC covers the new fields
-like any other, so an export from this firmware imports cleanly and one from
-older firmware still does too. The open-session checkpoint moved to a second
-layout for the same reason (it carries the extension flag and the zone); a
-first-layout checkpoint left by older firmware is still recovered at boot.
+Version 5 makes history amendable without rewriting it: four line kinds -
+`exclude`, `restore`, `trim` and `note` - each sealed with the store's CRC like
+any record, naming its target by place (`segBack` segments before its own,
+`offset` bytes in) and by the target's own CRC (`target`). The parsing, the
+fold every figure reads through (`forEachFoldedRecord`), the export's place
+markers (`{"seg":S,"offset":O}` between lines wherever the next place cannot be
+worked out from the last) and the import that follows them all live in
+`CoreHistory.h`, and `tests/history_amendment_test.cpp` drives them against an
+in-memory segmented store. A line must never move, so `repair()` pads a damaged
+line with blank space instead of closing the gap. Only one batch per release
+may bump `HISTORY_RECORD_VERSION`, and a bump is the same question as a schema
+bump: what happens to the records already stored.
 
 **Battery learning is not a setting.** The drain the cube has learned for
 each screen preset, and its discharge-run log (`BatteryLearning` in
@@ -863,18 +850,18 @@ each screen preset, and its discharge-run log (`BatteryLearning` in
 blob. They carry their own `BATTERY_LEARNING_VERSION`. A blob of any other
 version or size is dropped and relearned, which costs a few charges, and every
 field is range-checked on load (`batteryLearningValidate()`). Change the struct's
-shape and you bump that version; the settings schema is not involved, and a
-settings migration never touches it. `AppController::updateBatteryLearning()`
-writes it at a run's two ends and at most every half hour in between.
+shape and you bump that version; the settings schema is not involved. The cut
+keeps it, because it describes the cell rather than anything the owner chose.
+`AppController::updateBatteryLearning()` writes it at a run's two ends and at
+most every half hour in between.
 
 **The remembered view is not a setting either.** Which view the running
-timers and standby open on (`viewMemory*` in `CoreLogic.h`) is one byte under
+timers and standby open on (`viewMemory*` in `CoreLayout.h`) is one byte under
 its own key, `views`, beside `taught`. Its top two bits are
-`VIEW_MEMORY_VERSION`; a byte of any other version, or with bits that mean
-nothing, loads as the defaults, and an absent key is decided once at boot - Pip
-on standby for a cube still in setup, the clock for one set up before the key
-existed - and written straight away. `ConfigStore::rememberViews()` writes only
-when the byte changes, which is at a swipe or a double tap.
+`VIEW_MEMORY_VERSION`; a byte of any other version, with bits that mean
+nothing, or no byte at all loads as the default - Pip on standby, the timers on
+their main view. `ConfigStore::rememberViews()` writes only when the byte
+changes, which is at a swipe or a double tap.
 
 When changing the release version, also update `web/flash/manifest.json` and
 `web/flash/index.html`. `python tests/release_metadata_test.py` rejects version
@@ -920,15 +907,24 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   against. After a build, `--bin build/ESP32_S3_Pomodoro.ino.bin` also fails if
   the image passes 85% of its slot, and `--boards <boards.txt>` reads the limit
   from the installed core rather than the script's copy.
+- `node tests/focus_lock_test.js` loads the focus lock's `browser.js`,
+  `sites.js` and `background.js` against a stubbed browser API, as Firefox's
+  event page loads them, and drives them through a side with the shared list,
+  a side with its own, a break open and held, a pause, a cube too old to name
+  its side, and an 0.6.0 store being cleared. CI runs it; it needs Node and
+  nothing else, so `verify_all` leaves it to CI.
 - `python scripts/verify_gfxfont.py <header> ""` confirms a generated font
   header's glyph sizes add up to its bitmap array; pass characters instead of
   `""` to render them as ASCII art.
 
-Hardware-independent timer, orientation, calibration, migration, and
+Hardware-independent timer, orientation, calibration, settings loading, and
 `millis()` rollover logic lives in `ESP32_S3_Pomodoro/CoreLogic.h`, and so does
-the history amendment logic (record version 5). Compile-time assertions run
-with every Arduino build. `tests/run-tests.ps1` builds and runs both host suites,
-`tests/core_logic_test.cpp` and `tests/history_amendment_test.cpp`; CI runs the
+the history amendment logic (record version 5); see *Source layout* for the
+topic headers it is split across. Compile-time assertions run with every
+Arduino build. `tests/run-tests.ps1` builds and runs both host suites: the core
+tests, `tests/core_logic_test.cpp` with one file per topic header in
+`tests/core_logic/` (`<topic>_test.cpp`, each a `test<Topic>()` that `main()`
+calls), and `tests/history_amendment_test.cpp`; CI runs the
 second under the address and undefined-behaviour sanitisers. On a computer with
 `g++` or `clang++`, run:
 
@@ -982,7 +978,18 @@ For a local release build, use the Arduino CLI bundled with Arduino IDE:
 ```
 
 It drops the four installer parts into `web/flash/firmware/` for a local test of
-the installer page. The `.ino` sketch and Arduino IDE remain the
+the installer page, and the focus lock's two zips into `web/flash/`.
+
+**The focus lock** is packaged by `scripts/build_focus_lock.py OUT`, which both
+the workflow and `build-release.ps1` call: `focus-lock.zip` for Chrome and Edge
+is the folder as it is, and `focus-lock-firefox.zip` is the same files with the
+manifest rewritten for Firefox (an event page listing its scripts, `options_ui`,
+and the add-on id `focus-lock@pomocube` with a minimum of Firefox 128). That
+script is the only place the manifests differ; everything the browsers do
+differently at run time is in `web/focus-extension/browser.js`.
+`release_metadata_test.py --site` opens both zips and checks their versions and
+scripts. Release Firefox loads an unsigned add-on only until it restarts; the
+lock's README says how an owner keeps it. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.
 
 ### README screenshots
@@ -1001,7 +1008,7 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
   this one.
 - **The web app** (`web-dashboard.png`, `web-dashboard-phone.png`,
   `web-history.png`, `web-help-gestures.png`, `web-help-screens.png`) comes from
-  a real cube: there is no host build of `Connectivity.cpp`. The script signs in
+  a real cube: there is no host build of the `Connectivity*.cpp` pages. The script signs in
   with the PIN (or `POMO_PIN`), captures, and signs out again. Prepare the cube
   first - the example side names *Writing*, *Email*, *Reading* and *Admin*, a
   week or so of history, and a work timer running so the live panel shows.
@@ -1066,6 +1073,16 @@ changed without regenerating the sprite fails CI.
 python scripts/marksprite.py   # after an SVG changed without markart.py
 ```
 
+### The home-screen icons
+
+`ESP32_S3_Pomodoro/AppIcons.h` is generated by `scripts/appicons.py` (standard
+library only) and never edited by hand: the mark on paper as PNGs at 180, 192
+and 512 px, served from flash at `/icon-<size>.png?v=<firmware>` beside
+`/app.webmanifest`, which `handleWebManifest()` writes. `check_web_shell.py`
+decodes each PNG's header and checks its size, and that the routes are
+versioned and answered 304. Re-run the script after a change to the mark's
+geometry or the paper and ink in `Theme.h`.
+
 ### The life-support icons' art
 
 `ESP32_S3_Pomodoro/LifeArt.h` is generated the same way and never edited by
@@ -1106,7 +1123,7 @@ anything that fails it reads as no ledger. `rotateAndTrim()` writes it, through
 a temporary file and a rename, before deleting each segment, and the summary
 scan skips every segment at or below `throughSegment`, so a power cut between
 the write and the delete cannot count a segment twice. `clear()` removes it.
-No settings migration is involved.
+The settings schema is not involved.
 
 ## The on-device site and memory
 

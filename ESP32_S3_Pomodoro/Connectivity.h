@@ -284,15 +284,8 @@ class Connectivity {
     uint8_t used;
     uint8_t reserved[3];
   };
-  // Layout 1, read once to carry an upgrading cube's browsers across.
-  struct SessionTableV1 {
-    uint8_t version;
-    uint8_t next;
-    uint8_t reserved[2];
-    StoredSession slots[SESSION_SLOTS];
-  };
-  // Layout 2 adds which browser each slot is, for the Device page's list,
-  // and a tag of the PIN the hashes were made with. A table whose tag does not
+  // Layout 2, the only one read: which browser each slot is, for the Device
+  // page's list, and a tag of the PIN the hashes were made with. A table whose tag does not
   // match the PIN in force is dead - every hash in it was salted with another
   // PIN - so it no longer tells onboarding that a browser is signed in. That
   // is what a factory reset used to leave behind (stress test 5).
@@ -413,6 +406,12 @@ class Connectivity {
   // apart from the store's own count of records that failed their CRC, because
   // the two mean different things to whoever is reading the outcome.
   uint32_t importMalformed_ = 0;
+  // A settings restore (D3) arriving in chunks. Held whole, because the
+  // reader needs all of it, and bounded by SETTINGS_BACKUP_MAX_BYTES: a file
+  // past that is dropped as it arrives rather than grown until the heap goes.
+  String restoreBuffer_;
+  bool restoreAuthorised_ = false;
+  bool restoreTooLarge_ = false;
   bool mdnsStarted_ = false;
   bool ntpStarted_ = false;
   // The station attempt under way: when it began, the saved networks in the
@@ -629,8 +628,9 @@ class Connectivity {
   void handleRestart();
   void handleFactoryResetCheck();
   void handleFactoryReset();
-  // The Sides page's daily-target pieces; see Connectivity.cpp.
+  // The Sides page's daily-target pieces; see ConnectivitySides.cpp.
   String dayTargetPanel() const;
+  String restDaysPanel() const;
   String sideTargetBlock(uint8_t side, uint32_t dayTotal) const;
   void handleRevokeSession();
   void signOutEveryBrowser();
@@ -708,9 +708,37 @@ class Connectivity {
   String markDistance(bool hours, const MarkTally& marks) const;
   String marksShelfHtml(const HistoryStore::FocusSummary& summary, bool open) const;
   String marksNextHtml(const HistoryStore::FocusSummary& summary) const;
+  // Time and targets (1.7), in ConnectivityTargets.cpp. The arithmetic is
+  // CoreTargets.h's; these write it out.
+  void dailyTargets(uint16_t minutes[4], uint8_t& counted) const;
+  // A side's name as set now, escaped for HTML; "Side N" when it has none.
+  String sideName(uint8_t side) const;
+  String weekRingsHtml(const uint32_t weekSeconds[4], uint8_t liveSide,
+                       uint32_t liveSeconds) const;
+  String weeklyTargetCell(const uint32_t sideSeconds[4]) const;
+  String weekReviewHtml(const WeekReview& review, int32_t firstDay, uint16_t streak,
+                        uint8_t marks, bool printed) const;
+  String yearHtml(const YearScan& scan, int32_t selected) const;
+  String patternsHtml(const Patterns& patterns) const;
+  String daySessionsHtml(int32_t day, time_t now, uint32_t openSession) const;
   void handleIcon();
   void handleClock();
   void handleControl();
+  // Today's Pause, Resume and End session (ROADMAP_V2.md D1): /control's
+  // verbs and verdicts, signed in by the browser session.
+  void handleLiveControl();
+  // The verdict and the answer both share. redirect answers a form posted
+  // without script with a 303 back to Today rather than with JSON.
+  void answerRemoteCommand(const String& action, bool redirect);
+  // The settings backup (D3): the download, and the restore's two halves.
+  void handleSettingsBackup();
+  void handleSettingsRestoreUpload();
+  void handleSettingsRestoreDone();
+  // The home-screen icons (D2), PNG from flash, cached by firmware version.
+  void handleAppIcon(uint16_t size);
+  // 304 for a manifest or icon whose ETag (the firmware version) the browser
+  // already holds; otherwise sets the immutable caching headers and is false.
+  bool versionedNotModified();
   void handleSaveAutomation();
   void handleResendWebhook();
   void postWebhook(const LiveTimer& live);

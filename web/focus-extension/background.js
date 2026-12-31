@@ -5,20 +5,23 @@
 // while the cube reports a running work timer it installs declarativeNetRequest
 // rules that redirect distracting sites to a calm pause page: by default every
 // site but the ones the owner allows, or, in block mode, only the ones they
-// block. When the timer ends, pauses, or the session closes, the rules come off
-// and the sites return.
+// block - from the list of the side the timer belongs to, or the shared list.
+// When the timer ends, pauses, or the session closes, the rules come off and
+// the sites return.
 //
 // Why poll rather than subscribe: the cube's HTTP server is synchronous and
 // cannot hold a live push open to every watcher, so /focus.json is a plain GET
 // the consumer asks for. A Manifest V3 worker is also killed after ~30 s idle,
-// so the schedule lives in chrome.alarms (which survives the worker sleeping)
+// so the schedule lives in api.alarms (which survives the worker sleeping)
 // rather than a setInterval that would die with it. Chrome floors an alarm at
 // about 30 s, so blocking can lag the glass by up to that much — the one real
 // cost of the browser route, and acceptable for keeping someone off Reddit.
 
-// SITE_GROUPS, SETTINGS_DEFAULTS, effectiveMode and resolveSites, shared with
-// the options page so both read the settings the same way.
-importScripts('sites.js');
+// browser.js (the one file of browser differences) and sites.js (the groups
+// and the settings model, shared with the options page). Chrome runs this as a
+// service worker and imports them; Firefox runs it as an event page whose
+// manifest lists them first.
+if (typeof importScripts === 'function') importScripts('browser.js', 'sites.js');
 
 const ALARM = 'pomo-focus-poll';
 // A one-shot alarm at the moment a countdown is due to end, so the notice lands
@@ -31,12 +34,12 @@ const FETCH_TIMEOUT_MS = 4000;
 
 // The last verdict, surfaced to the options/popup page and the toolbar badge so
 // the owner can tell watching from blocking from a cube they cannot reach.
-let status = { state: 'idle', blocking: false, at: 0, activity: '', endsInSec: 0 };
+// side is the side whose list is in force (0 for the shared list on a break or
+// with no timer); onBreak and colour are for the break badge (D7).
+const IDLE = { blocking: false, activity: '', endsInSec: 0, side: 0, onBreak: false, colour: '' };
+let status = { state: 'idle', at: 0, ...IDLE };
 
-async function getSettings() {
-  const stored = await chrome.storage.local.get(SETTINGS_DEFAULTS);
-  return { ...SETTINGS_DEFAULTS, ...stored };
-}
+const getSettings = loadSettings;
 
 // One place that turns the saved link into the thing fetch() needs, so a
 // half-typed or PIN-page link fails here with a clear state rather than deep in
@@ -67,8 +70,8 @@ async function pollCube() {
   const settings = await getSettings();
   const url = parseLink(settings.link);
   if (!url) {
-    status = { state: 'unconfigured', blocking: false, at: Date.now(), activity: '', endsInSec: 0 };
-    await applyBlocking(false, settings);
+    status = { state: 'unconfigured', at: Date.now(), ...IDLE };
+    await applyBlocking(null, settings);
     return updateBadge();
   }
 
@@ -80,33 +83,41 @@ async function pollCube() {
       // A live cube that refuses the token: never block on a link that cannot be
       // read, whatever fail-open says, because the owner has no working link and
       // could not lift the block by finishing a timer.
-      status = { state: 'badtoken', blocking: false, at: Date.now(), activity: '', endsInSec: 0 };
-      await applyBlocking(false, settings);
+      status = { state: 'badtoken', at: Date.now(), ...IDLE };
+      await applyBlocking(null, settings);
       return updateBadge();
     }
     const data = await res.json();
-    // The cube already derives "focus" as timing && !paused && !break. Breaks are
-    // opt-in here: including them means blocking through timing && !paused, which
-    // is focus plus the break case.
-    const shouldBlock = settings.blockDuringBreaks
-      ? Boolean(data.timing && !data.paused)
-      : Boolean(data.focus);
+    // The cube derives "focus" as timing && !paused && !break, and names the
+    // side the timer belongs to; each side holds back its own list, or the
+    // shared one. A running break holds nothing back unless the owner chose the
+    // shared list for breaks.
+    const side = Number(data.side) || 0;
+    const onBreak = Boolean(data['break']);
+    const breakRunning = onBreak && Boolean(data.timing && !data.paused);
+    const list = data.focus ? listFor(settings, side, false)
+      : breakRunning ? listFor(settings, side, true) : null;
     await announcePhase(data, settings);
     await noteReached(data);
     await scheduleEndAlarm(data);
     status = {
-      state: shouldBlock ? 'blocking' : 'watching',
-      blocking: shouldBlock,
+      state: list ? 'blocking' : 'watching',
+      blocking: Boolean(list),
       at: Date.now(),
       activity: data.activity || '',
       endsInSec: Number(data.endsInSec) || 0,
+      side: onBreak ? 0 : side,
+      onBreak: breakRunning,
+      colour: typeof data.colour === 'string' ? data.colour : '',
+      sharedList: !onBreak && list === settings.shared,
     };
-    await applyBlocking(shouldBlock, settings);
+    await applyBlocking(list, settings);
   } catch (_) {
     // Timed out, offline, cube asleep. Fail-open unblocks; fail-closed holds the
     // last rules in place rather than inventing a new verdict from no data.
-    status = { state: 'unreachable', blocking: settings.failOpen ? false : status.blocking, at: Date.now(), activity: '', endsInSec: 0 };
-    if (settings.failOpen) await applyBlocking(false, settings);
+    status = { state: 'unreachable', at: Date.now(), ...IDLE,
+      blocking: settings.failOpen ? false : status.blocking };
+    if (settings.failOpen) await applyBlocking(null, settings);
     await announceUnreachable(settings);
   } finally {
     clearTimeout(timer);
@@ -115,29 +126,30 @@ async function pollCube() {
 }
 
 // Rules are replaced atomically: every rule we currently own is cleared and, when
-// blocking, rebuilt from the settings. Cheaper to reason about than diffing.
+// a list is in force, rebuilt from it. Cheaper to reason about than diffing, and
+// a turn to a side with another list changes the rules on the next poll.
 // resourceTypes is main_frame alone - we redirect the page the owner navigates
 // to, and let a page's own requests through. That matters most in allow mode:
 // an allowed document still loads its fonts, scripts and sign-in frames from
 // hosts nobody would think to list.
-async function applyBlocking(shouldBlock, settings) {
-  const existing = await chrome.declarativeNetRequest.getDynamicRules();
+async function applyBlocking(list, settings) {
+  const existing = await api.declarativeNetRequest.getDynamicRules();
   const removeRuleIds = existing.map((r) => r.id);
-  const addRules = shouldBlock ? buildRules(settings) : [];
+  const addRules = list ? buildRules(list, settings) : [];
   try {
-    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+    await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
   } catch (err) {
     // A rule the browser refuses must not read as an unreachable cube, and
     // must not leave yesterday's rules standing: clear them and say why.
     console.error('Focus lock rules refused:', err);
-    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds });
+    await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds });
   }
 }
 
 const PAUSE_PAGE = '/blocked.html';
 
-function buildRules(settings) {
-  const { mode, domains, except } = resolveSites(settings);
+function buildRules(list, settings) {
+  const { mode, domains, except } = resolveList(list);
   if (mode === 'block') {
     if (!domains.length) return [];
     const condition = { requestDomains: domains, resourceTypes: ['main_frame'] };
@@ -181,7 +193,7 @@ function buildRules(settings) {
 // first group is the host, handed to the pause page to name.
 const SITE_PATTERN = '^https?://([^/:?#]+)[^#]*';
 function pauseUrl() {
-  return chrome.runtime.getURL(PAUSE_PAGE) + '?site=\\1';
+  return api.runtime.getURL(PAUSE_PAGE) + '?site=\\1';
 }
 
 // The glass is the only thing on the cube that can say a Pomodoro has finished,
@@ -191,8 +203,8 @@ function pauseUrl() {
 // browser happened to find the cube in when it started.
 async function announcePhase(data, settings) {
   const phase = typeof data.phase === 'string' ? data.phase : '';
-  const { lastPhase } = await chrome.storage.session.get({ lastPhase: null });
-  await chrome.storage.session.set({ lastPhase: phase });
+  const { lastPhase } = await api.storage.session.get({ lastPhase: null });
+  await api.storage.session.set({ lastPhase: phase });
   if (!settings.notify || lastPhase === null || lastPhase === phase) return;
   let title = '';
   let message = '';
@@ -213,10 +225,10 @@ async function announcePhase(data, settings) {
       'Answer on the cube within ten minutes, or the timer ends at when you were last seen.';
   } else {
     // Any other change retires a notice that is no longer true.
-    chrome.notifications.clear(NOTICE_ID);
+    api.notifications.clear(NOTICE_ID);
     return;
   }
-  chrome.notifications.create(NOTICE_ID, {
+  showNotice(NOTICE_ID, {
     type: 'basic',
     iconUrl: 'icon128.png',
     title,
@@ -234,21 +246,21 @@ async function announcePhase(data, settings) {
 // heard from. A cube that drops off while idle has usually gone to sleep, and
 // saying so every evening would teach the owner to ignore the notice.
 async function noteReached(data) {
-  await chrome.storage.session.set({ lastReach: 'ok', lastActive: Boolean(data.active) });
-  chrome.notifications.clear(REACH_ID);
+  await api.storage.session.set({ lastReach: 'ok', lastActive: Boolean(data.active) });
+  api.notifications.clear(REACH_ID);
 }
 
 async function announceUnreachable(settings) {
   const { lastReach, lastActive } =
-    await chrome.storage.session.get({ lastReach: null, lastActive: false });
-  await chrome.storage.session.set({ lastReach: 'unreachable' });
+    await api.storage.session.get({ lastReach: null, lastActive: false });
+  await api.storage.session.set({ lastReach: 'unreachable' });
   if (!settings.notify || lastReach !== 'ok' || !lastActive) return;
   const message = settings.failOpen
     ? 'Focus lock off: every site is open until the cube answers again. ' +
       'Check it is on and on the same network.'
     : 'Keeping the last block in place until the cube answers again. ' +
       'Check it is on and on the same network.';
-  chrome.notifications.create(REACH_ID, {
+  showNotice(REACH_ID, {
     type: 'basic',
     iconUrl: 'icon128.png',
     title: 'Cube unreachable',
@@ -259,10 +271,10 @@ async function announceUnreachable(settings) {
 }
 
 async function scheduleEndAlarm(data) {
-  await chrome.alarms.clear(END_ALARM);
+  await api.alarms.clear(END_ALARM);
   const ends = Number(data.endsInSec) || 0;
   if (data.timing && !data.paused && ends > 0) {
-    chrome.alarms.create(END_ALARM, { when: Date.now() + ends * 1000 + 1500 });
+    api.alarms.create(END_ALARM, { when: Date.now() + ends * 1000 + 1500 });
   }
 }
 
@@ -270,12 +282,19 @@ async function scheduleEndAlarm(data) {
 const TITLES = {
   blocking: 'Pomocube: blocking',
   watching: 'Pomocube: watching, no timer running',
+  onBreak: 'Pomocube: on a break, every site open',
+  breakHeld: 'Pomocube: on a break, holding the shared list',
   unreachable: 'Pomocube: cube unreachable, focus lock off',
   unreachableHeld: 'Pomocube: cube unreachable, keeping the last block',
   badtoken: 'Pomocube: the cube refused this link',
   unconfigured: 'Pomocube: no focus link yet',
   idle: 'Pomocube focus lock',
 };
+
+// The glass's break colour (Theme.h T_ACCENT_BREAK, mint), for a cube that
+// does not send its own; and ink, the text the glass sets on it.
+const BREAK_COLOUR = '#c9efe1';
+const INK = '#141916';
 
 function updateBadge() {
   const map = {
@@ -289,17 +308,28 @@ function updateBadge() {
     unconfigured: { text: '', colour: '#525952' },
     idle: { text: '', colour: '#525952' },
   };
-  const key = status.state === 'unreachable' && status.blocking ? 'unreachableHeld' : status.state;
+  let key = status.state === 'unreachable' && status.blocking ? 'unreachableHeld' : status.state;
   const badge = map[key] || map.idle;
-  chrome.action.setTitle({ title: TITLES[key] || TITLES.idle });
-  // While blocking a countdown, the badge carries the minutes left instead of
-  // ON: the same fact, plus the one the owner actually wants to know.
   let text = badge.text;
-  if (status.state === 'blocking' && status.endsInSec > 0) {
-    text = Math.ceil(status.endsInSec / 60) + 'm';
+  let colour = badge.colour;
+  let ink = '#ffffff';
+  // While a countdown runs, the badge carries the minutes left instead of ON:
+  // the same fact, plus the one the owner actually wants to know.
+  const minutes = status.endsInSec > 0 ? Math.ceil(status.endsInSec / 60) + 'm' : '';
+  if (status.onBreak && (status.state === 'blocking' || status.state === 'watching')) {
+    // D7. A break counts down too, in the colour the glass gives a break, with
+    // ink on it as the glass sets it. Where it used to show nothing.
+    key = status.state === 'blocking' ? 'breakHeld' : 'onBreak';
+    text = minutes;
+    colour = /^#[0-9a-f]{6}$/i.test(status.colour) ? status.colour : BREAK_COLOUR;
+    ink = INK;
+  } else if (status.state === 'blocking' && minutes) {
+    text = minutes;
   }
-  chrome.action.setBadgeText({ text });
-  chrome.action.setBadgeBackgroundColor({ color: badge.colour });
+  api.action.setTitle({ title: TITLES[key] || TITLES.idle });
+  api.action.setBadgeText({ text });
+  api.action.setBadgeBackgroundColor({ color: colour });
+  setBadgeTextColour(ink);
 }
 
 // The alarm is the heartbeat; recreated whenever settings change so a new
@@ -307,32 +337,36 @@ function updateBadge() {
 async function scheduleAlarm() {
   const settings = await getSettings();
   const minutes = Math.max(0.5, settings.intervalSec / 60);
-  await chrome.alarms.clear(ALARM);
-  chrome.alarms.create(ALARM, { periodInMinutes: minutes });
+  await api.alarms.clear(ALARM);
+  api.alarms.create(ALARM, { periodInMinutes: minutes });
 }
 
 async function init() {
+  await ensureSettingsLayout();
   await scheduleAlarm();
   await pollOnce();
 }
 
 // A fresh install opens the settings, so the owner lands on the one page that
-// finishes the job rather than hunting for the add-on's icon.
-chrome.runtime.onInstalled.addListener((details) => {
+// finishes the job rather than hunting for the add-on's icon. So does an
+// update that found an older layout: 0.7.0 starts from its defaults (see
+// SETTINGS_LAYOUT), and the owner has a link and lists to set again.
+api.runtime.onInstalled.addListener(async (details) => {
+  const cleared = await ensureSettingsLayout();
   init();
-  if (details.reason === 'install') chrome.runtime.openOptionsPage();
+  if (details.reason === 'install' || cleared) api.runtime.openOptionsPage();
 });
-chrome.runtime.onStartup.addListener(init);
-chrome.alarms.onAlarm.addListener((alarm) => {
+api.runtime.onStartup.addListener(init);
+api.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM || alarm.name === END_ALARM) pollOnce();
 });
 
 // The options page changes settings and wants the effect immediately, not on the
 // next tick; it also reads back the live status to show the owner what is going on.
-chrome.storage.onChanged.addListener((changes, area) => {
+api.storage.onChanged.addListener((changes, area) => {
   if (area === 'local') init();
 });
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg === 'pollNow') {
     pollOnce().then(() => sendResponse(status));
     return true; // async response
@@ -340,4 +374,5 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg === 'getStatus') {
     sendResponse(status);
   }
+  return false;
 });

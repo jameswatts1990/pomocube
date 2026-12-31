@@ -1,13 +1,25 @@
-# Pomocube hardware test plan (firmware 1.4.0)
+# Pomocube hardware test plan (firmware 1.9.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.4.0. 1.4.0 adds 3.3d to 3.3f, the setup network on
+through after flashing 1.9.0. 1.9.0 added 4.6i to 4.6l (one countdown on a
+turn, Pip's day cameos, the appearance by the time of day, the night levels)
+and 5.16 (whether the night levels read); none of them is claimed until run.
+1.8.0 added the smoke check for 1.8 below, and 3.6c to 3.6e, the focus lock
+per side, in Firefox and its break badge. Neither 1.8.0 nor 1.9.0 changes a
+stored format, so 1.1 still checks the cut 1.6.0 made. 1.7.0 added rest days,
+weekly targets, the year at a glance, patterns and the weekly review, and its
+steps are in *Checks for 1.7.0* below, after the 1.6.0 smoke check. 1.6.0 is
+the clean cut: it reads settings schema
+22 only and clears the history store once, so the old update steps (1.1 to
+1.1b, which checked migrations) are retired and 1.1 is now first-time setup
+after the cut; the smoke check below is rewritten for it. 1.5.0 added its own
+steps (4.5h, 4.5n, 4.6h). 1.4.0 added 3.3d to 3.3f, the setup network on
 its own, the offline reasons and About's help code; 3.3g and 3.3h, the taps on
 Device PIN and Today; 3.6b, the focus lock's allow and block modes; 4.5m, the
 swing onto a new wall; 5.10 to 5.14, the battery estimate and the browser's
 warnings; and 5.15, Pip and external power. 1.3.0 added 1.5a, the session list by day; 4.5h,
 4.5j and 4.5k, the lessons from the Watch; 4.5l, the lit reminder icons; 4.6f, the
-standby polish; and 4.6g, the factory reset. 1.2.0 added 1.1b, the schema 20 migration, the
+standby polish; and 4.6g, the factory reset. 1.2.0 added the
 day rim and Today; 3.7, rewritten for no timers outside a session; 3.13, the
 diagnostic report; 3.14, the board check; 4.5e to 4.5g, the marks; and 4.6a
 to 4.6e, the lessons, the session summary, setup's previews and practice, and
@@ -105,90 +117,207 @@ the plan relies on them:
 
 ---
 
+## Smoke check for 1.6.0
+
+**Not yet run on a board.** 1.6.0 removes code - every settings migration,
+the older history readers - and adds settings fields that nothing reads yet.
+The host tests, the script checks and the compile all pass. Run 1.1 first:
+it is the one step that checks what the cut does to a cube in use. This is the
+short check that what is left behaves as before on a new cube. If anything
+here fails, stop and report it with the serial log.
+
+1. **Boot.** After 1.1, the glass rises out of dark as before, the serial log
+   shows the version as 1.6.0 and `(config schema 22)` and no reset loop, and
+   after setup the cube joins its network. Restart it once: the second boot
+   logs neither the `[config] no schema 22 record` line nor the `[history]
+   store from before 1.6` line, and the settings and history from the first
+   boot are still there.
+2. **One session.** Rest a work side down and let a short Pomodoro run to its
+   bell (or set a side to a couple of minutes for this). The timer counts,
+   the bell and *Pomodoro complete* come up, and answering it starts the
+   break. The session appears on History with the right side and minutes.
+3. **Every web page opens, whole.** Signed in, open each of these and check
+   each arrives complete - navigation at the top, the footer with its
+   timestamp at the bottom, and the page's own body between them:
+   Today (`/`), History (`/history`, and its printed week), Sides (`/sides`),
+   Settings (`/config`), Device (`/status`), Help (`/help`), and the focus link
+   page (`/focus`). Open `/setup` too: it shows the setup steps. Then
+   `/live`, `/focus.json?token=...` (the link on `/focus`) and
+   `/summary.json?token=...` answer with JSON, and History's JSON and CSV
+   exports download. Sign out, and the sign-in page comes up.
+4. **Appearance.** Toggle light and dark from the menu and from Settings, and
+   restart: the choice is kept, and the glass and the browser agree.
+
+Note: boot fine / version and schema shown; second boot quiet; session
+recorded with side and minutes; any page that arrived short or not at all.
+
+## Checks for 1.7.0
+
+**Not yet run on a board.** The rest-day streak, the year, the patterns and
+the weekly review are host-tested in `tests/core_logic/targets_test.cpp`, the
+glass's strings and screens pass the layout and render checks, and the
+firmware compiles. Nothing below has been seen on the cube or in a browser
+served by it. 1.7.0 adds no settings fields and no history format: schema 22
+already held the rest days and weekly targets, so flashing it over 1.6.0 keeps
+both.
+
+1. **A rest day on the glass.** On **Sides**, tick today's weekday as a rest
+   day and save. Return the cube to standby. *Expect:* the rim is the 1 px
+   hairline, not the day's quarters, within a frame of the save. Open the
+   menu: **Today** reads the day's work and *Rest day*; tap through the sides
+   and each reads its time and *Rest day*. Untick the day and save: the rim's
+   quarters come back. *Note:* a rim that keeps its quarters, or a Today line
+   that clips.
+2. **A streak across rest days.** Over a real weekend (or any two days):
+   tick two days you will not work as rest days, work at least a minute on
+   the day before them and the day after. *Expect:* on the day after, the
+   streak row counts on past the two rest days (*3 day streak* from three
+   working days running), and below three days the week row reads *N of last
+   M days* with the rest days left out of M. The streak reaches the glass on
+   the next return to standby, not the moment the box is saved. *Note:* the
+   row's wording each morning.
+3. **Today with a weekly target.** Switch on a weekly target for one side and
+   run a timer on it with Today open. *Expect:* a ring for that side on the
+   **This week** figure, stepping with the timer like the day's rings, and
+   still right after the timer ends and the page swaps its figures.
+4. **The weekly review.** On the first day of your week (Monday, or Sunday if
+   set), with work recorded last week, open Today. *Expect:* the *Last week*
+   card above the figures, with the week's work, the best day, the streak and
+   each side. **Done** removes it; a reload keeps it away; a second browser
+   still shows it. Open `/history?print=week&week=last`: the same card heads
+   the page, without the buttons, and prints. *Note:* any figure that
+   disagrees with the History charts.
+5. **History, whole, with the year.** With a store holding several months
+   (import a large JSON export into an empty cube, as in 1.5), open History
+   on a phone and on a computer, in both appearances, and note the free heap
+   on Device before and after. *Expect:* the page arrives whole - charts, the
+   year, Patterns, Recent sessions and the folds below - and the year's
+   squares are shaded in the side colours, rest days ringed and today
+   outlined. Tap a square: the page reloads with that day's sessions under
+   the card, editable. **Show a day** does the same. *Note:* a page cut short
+   (the heap refusing it), how long it took to arrive, and the heap figures.
+6. **Patterns after two weeks.** On a store whose oldest work is under two
+   weeks old, Patterns says it will appear once there are two weeks. On one
+   older than that, it reads in sentences with the table beneath, in the
+   clock format set in Settings.
+7. **Scan time (measurement).** 1.7 adds full reads of the store: History
+   now reads it four times (the charts, the year and patterns, the marks, the
+   session list) and five with a day chosen; the printed week reads it three
+   times (its table, the charts, the summary for its streak and marks). Today
+   reads it as often as 1.6 did - the weekly review and the week rings come out
+   of the pass it already made. Time History on the large store of step 5 and
+   compare with the dashboard. *Note:* the seconds each takes, with the storage
+   percentage.
+
+Note: rest-day rim and Today line seen / missed; streak wording each morning;
+week ring steps; review card and Done; History whole or cut short, with heap
+and time; patterns wording.
+
+---
+
+## Smoke check for 1.8.0
+
+**Not yet run on a board, a phone or Firefox.** The host tests, the script
+checks, the focus lock's scripted run and the compile pass; everything here
+needs the real thing. Run it after the 1.6.0 check above.
+
+1. **Today's buttons.** Signed in, start a work timer on the cube and open
+   Today. Press **Pause**: within a poll the line under the buttons reads *The
+   cube has paused the timer.*, the glass pauses, and **Resume** replaces
+   Pause. Press **Resume**, then **End session**: the glass resumes, then
+   shows the session summary. Then open the cube's menu on the glass and press
+   **Pause** in the browser: it is refused with *The cube's menu is open…*
+   and nothing changes on the glass. Repeat one press with script switched
+   off in the browser: the page reloads with the answer at the top. Sign out
+   in another tab and press a button: the page says it is signed out.
+2. **Backup and restore.** On Device, *Keeping your settings*, download the
+   settings. Open the file: it names schema 22 and firmware 1.8.0, and holds
+   no PIN, setup password, Wi-Fi network or token. Rename side 1 and change a
+   reminder on the board, then restore the file: Device says the settings were
+   restored, the glass shows side 1's old name at its next turn, and the
+   browser is still signed in on the same network. Edit the file so
+   `side1WorkMinutes` is 999 and restore it: refused, naming that field, and
+   nothing changed. Change `"schema"` to 21: refused as another schema.
+   Restore a 20 KB file: refused as too large, and the cube stays responsive.
+   Restore while a timer runs: the timer keeps running.
+3. **Home screen.** On an iPhone in Safari, add Today to the home screen: the
+   icon is the mark on paper, the name reads *Pomocube*, and it opens without
+   the browser's bars at Today, signed in. On Android in Chrome, **Add to Home
+   screen** or **Install app**: note which it offers over the cube's plain
+   `http` (a full app or a shortcut) and that the icon's corners are cut by the
+   phone's mask without clipping the mark. Update the firmware afterwards and
+   check the page head now names the new `?v=`.
+4. **Help search.** On a phone and a desktop, type *battery* then *battery
+   low* in Help's search: the page narrows, matching answers open, the count
+   reads sensibly, and **Esc** or clearing the box brings everything back.
+   With script off, the box is absent and the jump list links still work.
+
+Note: each refusal's wording; the Android install behaviour; any delay
+between a press and the glass.
+
+---
+
+## Checks for the pick-a-side step and the break selector swipe
+
+**Not yet run on a board.** The wait is host-tested (`sidePickStep()` in
+`tests/core_logic/sides_test.cpp`) and the screen passes the layout and render
+checks; how it feels in the hand has not been seen.
+
+1. **Start in the hand.** With the cube standing on side 1, tip it back
+   towards you, press **Start session** and **Start**, and keep holding it
+   tipped for a moment. *Expect:* **Pick a side**, not the break selector.
+   Let go so it settles on side 1: about a second and a half later the
+   *Starting* count begins on side 1. *Note:* a break selector, or a wait that
+   feels long enough to wonder whether the cube saw the side.
+2. **Already on a side.** Press Start with the cube resting square on side 2
+   and not touching it again. *Expect:* side 2 starts after the short wait.
+3. **The base on purpose.** After Start, set the cube down on its base.
+   *Expect:* the break selector after the wait.
+4. **Cancel.** After Start, tap **Cancel**. *Expect:* the clock, and no new
+   session on History.
+5. **Ending from the break selector.** Rest the cube on its base, tap
+   **Custom**, and swipe up from the bottom edge. *Expect:* the question rises
+   with the finger over the selector and asks **End this session?** with no
+   *will be saved* line. Pull down: the custom stepper returns at the length it
+   showed. Swipe up again and tap **End**: the session summary, then the clock.
+   Repeat on the preset selector. *Note:* a swipe that presses **Start** or
+   **Custom** on its way.
+
+---
+
 ## Part 1. Data safety
 
-### 1.1 The update keeps settings and history
+### 1.1 First-time setup after the cut
 
-*Do.* Flash 0.13.0 over the existing firmware with **Erase device unticked**
-in the browser installer, or with esptool writing only the app image
-(`PomoCube-esp32s3-app.bin` at 0x10000). Watch the serial log through the
-first boot.
+*Do.* Start from a cube on 1.5.x that has been in use: history on it, a renamed
+side with its own colour, a browser signed in. Export the JSON history first
+(History, *Move your history to a new cube*). Flash 1.6.0 over it with **Erase
+device unticked** in the browser installer, or with esptool writing only the
+app image (`PomoCube-esp32s3-app.bin` at 0x10000), and watch the serial log
+through the first boot. Then go through setup, and import the export.
 
-*Expect.* The installer page promises that "your sides, Wi-Fi, PIN and history
-stay where they are". The log shows `[boot] Pomocube v0.13.0 (config schema
-17)` and `[config] migrated schema 14 -> 17` on a cube that was on 0.10.0, or
-`15 -> 17` on one that was on 0.11.0. A cube already on 0.12.0 is on schema
-17 and shows no migration line.
-No `[config] unsupported schema … starting first-time setup`, no `[history]
-LittleFS mount failed`, no `[boot] history storage unavailable`. The cube
-comes up on its own Wi-Fi without the setup network. History, the dashboard
-figures, the sides and their colours match what you noted in "Before you
-start". A browser that was signed in is still signed in (the session table
-moves from layout 1 to layout 2 and is carried over because setup is
-complete). Settings shows a timer level of full if "keep bright" had been on
-(migration 15 carries it over that way). Side 1 is apricot if it was still
-mint, and any other colour is unchanged (migration 17). Sessions recorded
-before the update still appear in History and the exports: 0.13.0 writes
-history records in format 4 and reads formats 1 to 3 as before.
+*Expect.* The installer page says, before you flash, that moving to 1.6 starts
+first-time setup and clears the history. The first boot logs `[boot] Pomocube
+v1.6.0 (config schema 22)`, `[config] no schema 22 record (N bytes stored);
+starting first-time setup` and `[history] store from before 1.6 formatted`.
+No reset loop, no `[history] LittleFS mount failed`, no `[boot] history
+storage unavailable`. The cube opens the setup network and the glass shows
+setup, as a new cube does; setup asks for calibration again. The browser that
+was signed in is signed out and its old session no longer works. Once set up,
+the sides are on the defaults, History is empty and Today shows nothing
+tracked. Importing the export brings back every session, timer and amendment
+in it: the import reports them accepted and none rejected, and History and the
+CSV match the export. A second import of the same file adds nothing.
 
-*If not.* Stop. Do not erase. Note the boot log in full, which of the above
-is missing, and the installer you used and whether Erase was ticked. Keep the
-JSON export from before: it is the way back (History, "Move your history to a
-new cube", on an empty cube).
+Battery learning is kept: Device's battery estimate is no worse than before
+the flash.
 
-*Note:* a cube on 0.9.0 or earlier loses its history once on this update by
-design (the partition moved; DEVELOPMENT.md, "Moving to this layout erases
-history once"). That is not a failure; import the JSON export afterwards.
+*If not.* Stop. Keep the full boot log and the export, and note which item
+differs. A cube that came up on its old settings, or with history still there,
+means the cut did not run; one that loops at boot is a fault in the loader.
 
-### 1.1a Schema 18 to 19 keeps settings and history
-
-*Do.* Start from a cube on 0.15.0 (config schema 18) that has been in use: at
-least a week of history, a renamed side with its own colour, a second network
-saved, **Large names** on, **Show each reminder for** set to something other
-than 10 seconds, and the idle guard on a value other than 90 minutes. Export
-the JSON history first. Flash this build over it with **Erase device unticked**,
-as in 1.1, and watch the serial log through the first boot. Then restart the
-cube once more.
-
-*Expect.* The first boot logs `(config schema 19)` and `[config] migrated
-schema 18 -> 19`; the second boot logs no migration line. No `unsupported
-schema … starting first-time setup`. The cube joins its saved network without
-the setup network, a signed-in browser stays signed in, and the PIN is
-unchanged. History, the dashboard figures, the sides and their colours, the
-second network, Large names, the reminder length, the reminder intervals
-(hydration included) and the idle guard all read as before. The clock still
-draws 24-hour, and nothing new appears in Settings. Device lists four
-networks, the saved two in slots 1 and 2, with **Always try network 1 first**
-unticked: the join order is the one schema-19 field this build reads, and its
-default is the network joined last. A JSON export afterwards matches the one taken before,
-session for session.
-
-*If not.* Stop. Do not erase. Keep the full boot log and the export, and note
-which item changed. A configuration that came back on factory defaults means
-the stored 712-byte layout was not recognised.
-
-### 1.1b Schema 19 to 20, the day rim and Today
-
-*Do.* Flash this build over a cube on 1.1.x (config schema 19) with **Erase
-device unticked** and watch the first boot. On Sides, give three sides targets
-(one with Pomodoro off), switch the fourth's target off, try the round − and +
-buttons and type a value, and save. Work a few minutes on two sides. Look at
-standby from across the desk in both appearances and with the glass dimmed,
-then open the menu on **Today**. Finally restart from **Device**, Restart,
-with a timer running.
-
-*Expect.* The first boot logs `(config schema 20)` and `[config] migrated
-schema 19 -> 20`, and every target is still on. The Sides ring and the share
-rings move as you edit, before saving; the steps go by the side's work length,
-or 15 minutes with Pomodoro off. The standby rim shows three quarters in the
-sides' colours, filling, and every colour can be told from the track - pale
-lilac and pale sides on paper especially - on the dimmed face too. The Today
-icon reads as a ring at 20 px, and the entry gives the sum and how many
-targets are met. The restart page loads, the cube comes back on its clock, and
-the timer that was running is in History, closed at the restart.
-
-*If not.* Note the side, the appearance and the brightness for a rim that does
-not read; keep the boot log for a migration that did not happen.
+*Note:* going back to 1.5 or earlier after this is first-time setup on that
+firmware too: it does not know schema 22.
 
 ### 1.2 A power cut mid-session is recovered
 
@@ -316,33 +445,40 @@ differs.
 The same round trip, with real corrections made from the page. This is the
 case the history editing batch has to pass on a board before it is merged.
 
-*Do.* On the same cube, open **History** and, in sessions that sit in
-different segments (an old one and one from today):
+*Do.* On the same cube, open **History**, choose **Show sessions** and, in
+sessions that sit in different segments (an old one and one from today):
 
-1. **Exclude** a work timer. Check the notice at the top says it was
-   excluded, the card came back open, the row is struck through and marked
-   *excluded*, and the card's Work figure dropped by its minutes.
-2. **Trim end** on another timer, to a time ten minutes before its recorded
-   end. Check the notice names the new end in your clock format and the row
-   reads *trimmed*, ten minutes shorter.
-3. Exclude a third timer, then **Restore** it. Check it counts again.
+1. **Remove** a work timer. Check the notice at the top says it was removed,
+   the day came back with its sessions shown, the row is struck through and
+   marked *removed*, and the session's work and the day's Work figure dropped
+   by its minutes.
+2. **Edit** another timer: move its **End** ten minutes before the recorded
+   end and choose **Save**. Check the notice names the kept times in your clock
+   format and the row reads *edited*, ten minutes shorter. Edit it again,
+   moving its **Start** five minutes later: it is fifteen minutes shorter than
+   recorded, and **Restore recorded times** puts both ends back.
+3. Remove a third timer, then **Undo** it. Check it counts again.
 4. **Add note** on a session, with an accent, an apostrophe and a `<b>` in
-   it. Check the note shows on the closed card exactly as typed, with no bold.
-5. Try **Trim end** with a time after the recorded end: the notice says nothing
-   was changed and why. Reload a history tab opened before step 1 and submit an
-   old row from it: the notice says the record is not where the page saw it.
+   it. Check the note shows on the session exactly as typed, with no bold.
+5. **Edit** with an end after the recorded end, and again with a start before
+   the recorded start: each notice says nothing was changed and why. Save with
+   both times untouched: the notice says nothing was changed. Reload a history
+   tab opened before step 1 and submit an old row from it: the notice says the
+   record is not where the page saw it.
+6. On a phone, check **Edit** and **Remove** sit on their own line under each
+   timer, the Edit form opens under its row, and **Cancel** closes it.
 
 Note the dashboard, the History table, the standby total and the work-only
 CSV's `SUM(duration_hours)`. Export the JSON, delete the history, import the
 file and restart the cube.
 
 *Expect.* The import outcome counts every record and every correction, with
-none unmatched. The excluded timer is still struck through with **Restore**,
-the trimmed one still reads *trimmed* at its new length, the restored one
-counts, and the note reads as typed. Every figure noted above is unchanged,
-and the CSV's `amended` and `notes` columns read as they did before the
-round trip. **Restore** on the imported excluded timer brings it back, which
-shows the correction still names its record on the new segments.
+none unmatched. The removed timer is still struck through with **Undo**, the
+edited one still reads *edited* at its new length, the restored one counts,
+and the note reads as typed. Every figure noted above is unchanged, and the
+CSV's `amended` and `notes` columns read as they did before the round trip.
+**Undo** on the imported removed timer brings it back, which shows the
+correction still names its record on the new segments.
 
 *If not.* Keep both exports, the CSV from before and after, and the outcome
 message.
@@ -453,8 +589,7 @@ touch wake working on their board (5.7). The full check is 5.7: fifty cycles
 with the cube in its body, on USB and on the cell, through **Sleep now** and
 automatic sleep, and one night. Run that rather than this step on any other
 board or enclosure. **Sleep now** answers "Sleep disabled in settings" while
-**Deep sleep when idle** is unticked on Settings, as it stays on a cube
-upgraded from earlier firmware.
+**Deep sleep when idle** is unticked on Settings.
 
 If it does not wake, remove power to recover, and leave deep sleep off.
 
@@ -830,6 +965,51 @@ Ending the timer opens everything within about 30 seconds.
 *If not.* Note which page went where, and any *Focus lock rules refused* line
 in the extension's service worker console (`chrome://extensions`, **Inspect
 views**).
+
+### 3.6c Lists per side (focus lock 0.7.0)
+
+*Do.* In Chrome, load the 0.7.0 folder over an installed 0.6.0. Then paste the
+link, keep the shared list on **Allow only these** with its starter groups,
+and on the **Side 2** tab choose **Its own list**, **Block only these**, with
+**News** ticked. Save. Start side 1 on the cube and open `bbc.co.uk/news` and
+`wikipedia.org`; turn the cube to side 2 and open both again. Then take a
+break from the glass.
+
+*Expect.* Updating opens the lock's settings with no link and the defaults:
+nothing from 0.6.0 is kept. Side 1: Wikipedia opens and BBC News is held back
+(the shared allow list). Side 2: only BBC News is held back. On the break,
+both open; with **During a break** set to **The shared list**, side 1's result
+holds through the break.
+
+*If not.* Note the side and break the glass showed, the badge, and
+`/focus.json`'s `side` at the time.
+
+### 3.6d The focus lock in Firefox
+
+*Do.* In Firefox 128 or later, load `focus-lock-firefox.zip` (unzipped) from
+`about:debugging`, **This Firefox**, **Load Temporary Add-on**. Paste the
+link and save, granting the host permission if asked (or in `about:addons`,
+**Permissions**). Repeat 3.6b's allow-mode half and 3.6c's side 2 step, let a
+Pomodoro finish, and unplug the cube with a session open.
+
+*Expect.* The same results as Chrome; the Pomodoro complete and Cube
+unreachable notices appear (silently, as Firefox draws them); the pause page
+names the site. Lag after a timer starts stays under about a minute. Restart
+Firefox: the temporary add-on is gone, as documented.
+
+*If not.* Note any error in the add-on's console (`about:debugging`,
+**Inspect**) and which step stopped.
+
+### 3.6e The break badge
+
+*Do.* In Chrome or Edge, and in Firefox, take a five-minute break on the cube.
+
+*Expect.* The toolbar badge reads *5m* on the mint break colour with dark text,
+counting down, and its tooltip says the break is on; it clears when the break
+ends. In Firefox, note whether the text is dark (Firefox may draw its own text
+colour).
+
+*If not.* Note the badge text and colours in each browser.
 
 ### 3.7 No session, no timer; cancelling the count; the break side
 
@@ -1232,7 +1412,8 @@ less steady hand try the same.
 
 *Expect.* The near misses on Start session and Close still press them. The
 hint line above Close presses the middle, not Close. On the paused timer,
-empty space resumes and only a press close to End ends.
+empty space does nothing, a press on Resume resumes and only a press close to
+End ends.
 
 *If not.* Note which press went where. The targets are 68 px (9 mm) on each
 axis, the menu's Close about 50 px tall.
@@ -1285,7 +1466,8 @@ question at the standard size.
 *Do.* With **Larger text** on, repeat 4.3a. Then press each re-sized pill near
 its new ends: **Start** on standby; **Cancel** and **Start** on the start
 question, **Cancel** and **End** on the end question, from the outside edge of
-each; **Keep**, **Start** and **End** on the hand-over face; **Resume** and
+each; **Start** and **End** on the hand-over face under *Only when I press
+Start*, and a tap anywhere on a turn's count; **Resume** and
 **End** on a paused timer; **Start break** and **+5 minutes** on a finished
 Pomodoro; **Custom** and the Custom page's **Back**; the menu's **Close**;
 **End session** on the moving face; **Continue** and **Back** during setup, if
@@ -1409,6 +1591,24 @@ firm swipe does not trip the movement test and pause the timer.
 *If not.* Note how many of how many were recognised, which was mistaken for
 which, and whether the timer went to moving or paused.
 
+### 4.5n A knock is not a lift, on the timer or on Pip
+
+*Do.* Start a Pomodoro and swipe to Pip. Nudge the cube once with a finger
+so it rocks but stays on its side; knock the desk beside it; tap Pip firmly
+several times; double tap home to the timer and back again; swipe back and
+forth between Pip and the timer. Then, on Pip, give the cube three quick
+nudges within two seconds; then pick it up and set it back; then tip it
+about 60 degrees and hold it still.
+
+*Expect.* The single nudge, the knock, the taps, the double taps and the
+swipes never pause the timer: no surprised Pip, no paused card, the view
+stays where it was and the countdown keeps going. The three quick nudges, the
+pick-up and the held tip each pause it at once, with the surprised Pip and
+*Set it back to resume*; setting it back resumes it on the view it left.
+
+*If not.* Note which handling paused when it should not have, or which lift
+was missed, and the `[state]` lines the serial monitor printed.
+
 ### 4.5d The slide and the menu deal (measurement M12)
 
 *Do.* With the serial monitor open, on a running Pomodoro: drag slowly across
@@ -1431,7 +1631,7 @@ fell back.
 
 *Do.* With the serial monitor open, start a timer on side 1 and roll the cube
 onto side 2, then on round 3, 4 and back to 1, pausing on each until the
-switch count appears. Roll it back the other way. Then roll from 1 straight
+new side's count appears. Roll it back the other way. Then roll from 1 straight
 over to 3 in one quick movement. Last, let the screen go off, turn the cube
 and wake it.
 
@@ -1566,25 +1766,21 @@ not dip at all.
 blackout, and at which brightness. The floor is `GROUND_DIP_FLOOR_LIGHTNESS`
 and the length `GROUND_DIP_MS` in `CoreLogic.h`.
 
-### 4.5h The dimmed timer face
+### 4.5h The dimmed timer
 
 *Do.* Start a Pomodoro and leave it untouched until it dims (a minute on
-*Balanced*). Read it from your seat and from across the desk. Watch it across a
-minute boundary. Then tap the middle of the dimmed glass once, and wait for it
-to dim again. Then start an open timer and let that dim too. Repeat once with
-larger text on, and once below 20% battery if you can.
+*Balanced*). Read it from your seat and from across the desk. Then tap the
+middle of the dimmed glass once, and wait for it to dim again. Then start an
+open timer and let that dim too.
 
-*Expect.* Dimmed, the glass shows the activity name, the whole minutes left
-with *min left* under them, and a thin ring at the rim; no *Tap to pause*, no
-*hold for menu*, no dots. The figure changes once a minute and the ring creeps
-on with it. The tap brings the full face back at full brightness and does not
-pause the timer; a second tap then pauses it as usual. The open timer reads
-*min so far* and shows no ring when dimmed. Under larger text the name is in
-the larger face; on a low cell *Battery low* sits under the unit.
+*Expect.* Dimmed, the glass shows the same full timer face as before it dimmed
+- the seconds still counting, the ring, the kind, *Tap to pause*, *hold for
+menu* and the dots - only in less light. The tap brings it back to full
+brightness and does not pause the timer; a second tap then pauses it as usual.
+The open timer behaves the same way.
 
-*If not.* Note what was still drawn, whether the tap paused the timer, and
-whether the minutes read across the desk. The rows are `renderDimTimer()`'s in
-`AppController.cpp`; the ring is `T_DIM_RING_INNER` in `Theme.h`.
+*If not.* Note whether the face changed when it dimmed and whether the tap
+paused the timer. The rule is `timerTouchWakesFirst()` in `CoreLogic.h`.
 
 ### 4.5j The grabbers and the rim bounce
 
@@ -1595,7 +1791,7 @@ for the clock and tap back. Then touch the glass in the middle of a bounce.
 Finally use each pull twice and start a new timer.
 
 *Expect.* A short bar sits in the top and bottom band of the running and
-tap-paused faces, clear of the ring and the view dots. About a second after
+tap-paused faces, clear of the ring and the view dots, dimmed or not. About a second after
 the timer starts, the face dips a little to show a line of the clock, lifts a
 little to show a line of the end question, and does both again, then stands
 still; the count never pauses. Waking from dim within two minutes does not
@@ -1605,6 +1801,26 @@ learned no bounce plays, and the bars stay.
 *If not.* Note whether the bounce read as a fault (a flicker or a jump) rather
 than a hint, and whether the bars looked like buttons. The depth and timing are
 `PEEK_HINT_*` in `CoreLogic.h`; the bars are `T_GRABBER_*` in `Theme.h`.
+
+### 4.5j2 The way back from a pull, and a knock on a paused timer
+
+*Do.* With a timer running, pull down for the clock. Push up from the bar at
+the foot of the clock, slowly, letting go before halfway; then push it all the
+way. Pull up for *End this session?*, then pull down from the bar at its top,
+the same two ways. Then tap a running timer to pause it, knock the desk beside
+the cube a few times, firmly enough to shake it, and tap empty glass away from
+both pills.
+
+*Expect.* The clock carries one bar at the bottom, below the timer's chip,
+and *End this session?* one bar at the top, with clear glass under the
+question before the line saying what will be saved. A short push or pull slides
+back; a full one slides the timer back in, still counting, and the question
+pulled down saves nothing. The paused timer stays paused through the knocks and
+the tap on empty glass; only **Resume** starts it again.
+
+*If not.* Note whether a knock still resumed it (and whether the glass showed
+a press), or whether a pull back did nothing. The rows are
+`T_GRABBER_TOP_Y` and `T_GRABBER_GLANCE_Y` in `Theme.h`.
 
 ### 4.5k Short look, then long look
 
@@ -1662,13 +1878,13 @@ reloading, and the scroll position is kept.
 it inside the settle; turn it down again and let it run; lift it and set it
 back, twice; end the session from the Saved screen, twice; pull down and push
 up twice each. Then restart the cube, and separately let it deep-sleep and
-wake it. Repeat the first look on a cube upgraded from earlier firmware.
+wake it.
 
 *Expect.* The settle count always says *Tap to cancel*; a
 lifted timer says *Set it back to resume* until it has been set back twice;
 Saved and Break over alternate *Session still open* every four seconds until
 two sessions are ended; the swipe hints go after two uses each. None comes
-back after the restart or the wake. The upgraded cube shows none of them.
+back after the restart or the wake.
 
 *If not.* Note which line, and whether it returned after a restart or a wake.
 
@@ -1794,6 +2010,142 @@ frame while the file system formatted.
 
 *If not.* Note the step, the page's sentence, and the serial log's `[reset]`
 lines - the NVS namespace count and whether the file system formatted.
+
+### 4.6h The loop watchdog, and the swing that froze 1.4.0
+
+*Do.* On standby, roll the cube from wall to wall and back, then lay it down
+and stand it up again, fifty times, both straight after a start and after a few
+minutes. Each roll swings the picture, which is what froze 1.4.0.
+
+*Expect.* No freeze, no watchdog restart, and every swing ends upright.
+
+*Then.* Flash the build and watch the serial log through start-up. Use the cube
+on standby on USB power: swipe between the clock, Pip and the marks views for a
+few minutes, and leave it between swipes. That is where 1.4.0 froze. If it
+freezes, time how long until the boot mark returns. Then open **Device**,
+**Diagnostic report**.
+
+*Expect.* `[boot] loop watchdog 60 s` is the last boot line. Each swipe logs
+`[slide] ... , <where it went>` and each change of view `[view] ...`. After the
+restart, the second boot line reads `[diag] the run before ended <step>, on
+<screen>, <view>`, with a step start well before its last whole pass. The Device
+page opens with *The cube restarted itself because it stopped responding*. A freeze lasts no
+more than a minute and ends in a restart. The report's last start reads *crash
+(task watchdog)*. The crash dump's reason is *Task watchdog got triggered*, its
+task is `loopTask`, and its build is *this firmware*. The kept log ends with the
+lines before the freeze. A factory reset (4.6g) still completes without a
+watchdog restart.
+
+Press **RESET** once during normal use. The next start's `[diag] the run before
+ended` line names a step, most often *idle between passes*, and the Device page
+shows no crash notice. Over a day of ordinary use, note any `[loop] slow pass`
+and `[display] palette full` lines.
+
+*If not.* If the cube stays frozen past a minute, note whether the log still
+shows `[boot] loop watchdog unavailable`. In every case, attach the report and
+decode the backtrace (`docs/DEVELOPMENT.md`, *Decoding a backtrace*) against
+this build's ELF.
+
+### 4.6i One countdown on a turn (1.9, E0)
+
+*Needs the board; not yet run.* Settings → Pausing and walking away, switch
+after the usual few seconds.
+
+*Do.* Start a session and a timer on side 1, let it establish and run a
+minute. Pick the cube up and turn it straight onto side 2 in one movement, as
+quickly as feels natural, and set it down.
+
+*Expect.* The glass shows side 1's running face, frozen, while the cube is in
+the hand, then side 2's circle count (*Reading*, *Starting*, *in 3*, *Tap to
+cancel*), then side 2's timer. No paused face, no *Reading in 3*, no **Keep**
+or **Start** pill, and no Pip cameo anywhere in the turn. The serial log shows
+`[session] turned to side 2; side 1 held for its count` and then `the
+turned-from timer closed as switched`. History shows side 1's record as
+*switched*, ending at the moment of the lift, and side 2's starting after it
+with no overlap.
+
+*Do.* Pick the cube up and hold it still in the hand, glass towards you, for
+three seconds.
+
+*Expect.* The frozen running face for about a second and a half, then the
+paused face (*Set it back to resume* or *Paused*, **Keep** and **End**) with
+Pip's picked-up cameo. The figure does not move at any point in the hand.
+
+*Do.* Turn to side 3 and, while it counts, tap the glass. Then turn to side 4
+and, while it counts, lift the cube and set it back on the side the first
+timer was on. Then turn to side 2 and, during the count, open the menu and
+end the session.
+
+*Expect.* The tap brings the first timer back paused by a tap, asking *Start
+Writing?* (side 3's name) with **Start** and **End**; nothing is written. The
+lift brings it back paused in the hand, and setting it on its own side resumes
+it where it stopped. Ending the session during a count writes the first timer
+as ended and nothing for the side that was counting.
+
+*Do.* Turn a running timer onto the base, side 5; set it back on its own side;
+then turn it onto the base again and press a break length. Last, set **Only
+when I press Start** and turn a running timer to side 2.
+
+*Expect.* The break selector opens at once each time; set back, the first
+timer resumes; a length pressed writes it as switched and starts the break.
+Under *Only when I press Start* the paused face asks *Start Reading?* with
+**Start** and **End** and nothing counts.
+
+*If not.* Note which screen appeared between the two timers, how long the cube
+was in the hand, and the serial lines around it.
+
+### 4.6j Pip notices the day (1.9, E1)
+
+*Needs the board and a clock; not yet run.* Buddy cameos and **Pip notices
+the day** on; side 1's daily target set a few minutes above today's total on
+the dashboard.
+
+*Do.* Run a timer on side 1 past the target. Then end a timer long enough to
+cross an hour mark (or import a history a few minutes short of one). Then
+switch **Pip notices the day** off and repeat the first step on side 2.
+
+*Expect.* On the second the target is crossed, Pip looks up at the ring and
+nods, for no more than a second and a half, framed by the timer's ring and
+name, and the timer keeps counting behind it; `[pip] side 1 met its target`
+in the log. It does not play again on side 1 that day, even across a restart
+of the timer. The mark earned plays three hops on the Saved screen (not on
+Pomodoro complete, which celebrates instead). With the switch off neither
+plays; with Buddy cameos off neither plays whatever the other switch says. On
+a dimmed timer nothing plays.
+
+*If not.* Note the totals on the dashboard before and after, and the log.
+
+### 4.6k Appearance by the time of day (1.9, E2)
+
+*Needs the board; not yet run.* Settings → Appearance, *Follow the time*,
+**Light from** and **Dark from** set two minutes and four minutes ahead of the
+cube's clock.
+
+*Do.* Leave the cube on the standby clock and watch both hours pass. Keep a
+page of the web app open and reload it after each. Then power the cube with
+Wi-Fi off (offline mode), so it has no clock, and look at the clock.
+
+*Expect.* At the light hour the glass changes from ink to paper under the
+brief ground dip, within a pass of the minute; at the dark hour it changes
+back the same way. A reload shows the page in the glass's appearance each
+time. The menu's Appearance entry reads *By time* with the mark of the
+appearance the glass is in. Without a clock it stays dark. A running timer
+looks the same throughout.
+
+*If not.* Note the clock, the two hours and what the glass showed.
+
+### 4.6l Dimmer at night (1.9, E3)
+
+*Needs the board; not yet run.* Screen and battery, **Dimmer at night** on, a
+quarter, **Night from** a minute ahead of the clock.
+
+*Do.* Watch standby, then a running timer, then a finished Pomodoro, across
+the start of the window.
+
+*Expect.* Each level drops to about a quarter at the start of the window
+without the glass going dark; a finish's flashes rise to a softer peak in the
+same rhythm. Switching it off, or the window ending, restores the daytime
+levels. Without a clock nothing changes. 5.16 is the legibility half.
 
 ### 4.7 Week-long impressions
 
@@ -2193,9 +2545,9 @@ to 40 and Brightest's from 30 to 50, and Settings now describes 30 as the level
 read at a glance across a desk.
 
 A finer version of 4.4 for one question: at each timer brightness, does a
-running timer stay readable or dim to a glow? Since the dimmed timer got its own
-face (4.5h) the figure read here is whole minutes in the same hero digits. The answer decides how Settings
-describes each choice.
+running timer stay readable or dim to a glow? The dimmed timer keeps its full
+face (4.5h), so the figure read here is the same minutes and seconds. The
+answer decides how Settings describes each choice.
 
 *Set up.* The cube on your desk where it normally sits, on the open-ended side,
 with a timer running for a few minutes so the minutes are not all zeros. Three
@@ -2371,6 +2723,20 @@ start edge and holds the CPU at 160 MHz on power until they are measured.
   plugged in* to *Same as on battery* and check none of it happens. Record the
   case temperature after an hour on the cable at 160 MHz.
 
+### 5.16 Do the night levels still read? (1.9, E3)
+
+*Needs the board in a dark room; not yet run.* **Dimmer at night** on at a
+quarter, then at half.
+
+*Do.* At night, with the room lights off, read the standby clock, the dimmed
+running timer and the finished Pomodoro face from the desk chair and from
+across the room. Then set the Brightness preset to its dimmest and repeat.
+
+*Expect.* Every face still reads from the chair at a quarter; none of them
+lights the room. The dimmest preset at a quarter holds at the floor of 3 of
+255 and is still visibly lit. Record whether the floor is too dark to read,
+and the level at which the dimmed timer stops reading at a glance.
+
 ### 5.9 Contributing a power measurement (A60)
 
 Every figure from one cell on one board is a sample of one. Anyone who has
@@ -2456,13 +2822,28 @@ Copy this, fill it in, and paste it into a session. "Pass", "Fail" or "Skipped"
 for each step, with a line of detail for anything not a pass.
 
 ```text
+Smoke check 1.6.0
+Boot / version / schema 22:       ...  (second boot quiet: yes/no)
+One session recorded:             ...  (side ..., minutes ...)
+Pages whole:                      ...  (any short: ...)
+Appearance kept:                  ...
+
+Checks for 1.7.0
+Rest day on the glass:            ...  (rim hairline: yes/no; Today reads Rest day: yes/no)
+Streak across rest days:          ...  (wording each morning: ...)
+Weekly ring on Today:             ...
+Weekly review and Done:           ...  (printed week card: ...)
+History whole with the year:      ...  (heap before ... after ...; seconds to arrive ...)
+Patterns after two weeks:         ...
+Scan time, History vs Today:      ...  (storage ...%)
+
 Pomocube hardware test results
 Firmware: ... (built from: ...)   Previous firmware: ...
 Date: ...   Board: Waveshare ESP32-S3-Touch-LCD-1.28   Cell: ... mAh, age ...
 Serial port shown as: ...   Browsers/phones used: ...
 
 Part 1. Data safety
-1.1 Update keeps data:            ...  (migration line seen: yes/no)
+1.1 Setup after the cut:          ...  (cut lines seen: yes/no; import accepted ... rejected ...)
 1.2 Power-cut recovery:           ...  (tracked ... s vs ... on the glass)
 1.3 No duplicate after end+cut:   ...
 1.4 Exports in Excel:             ...  (interrupted export count: before ... after ...)
@@ -2513,6 +2894,7 @@ Part 4. The glass
 4.3c 12-hour and month first:     ...
 4.4 Readable across a desk:       ...
 4.5 Swipes:                       ...  (down ... of ..., up ... of ..., moved timer: yes/no)
+4.5n Knock is not a lift:         ...  (nudge/knock/tap/swipe paused: ...; lift/tip/three nudges missed: ...)
 4.5m The swing:                   ...  (started from the old angle: yes/no, wrong way: yes/no)
 4.6 Dashboard in place:           ...
 4.7 Impressions:                  ...

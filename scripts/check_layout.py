@@ -121,10 +121,10 @@ SAMPLES = {
     "detail": "About 89 minutes / 100%",
     # The appearance entry's own value, kept apart from "detail" above. That
     # stand-in is the widest line any of the twelve entries can show; the
-    # marked row can only ever show one of these two words, so measuring it
+    # marked row can only ever show one of these three words, so measuring it
     # against the other would fail a line that fits on a screen that never
-    # draws it. "Light" is the wider of the pair at 38 px against 34.
-    "appearanceValue": "Light",
+    # draws it. "By time" (Follow the time, 1.9) is the widest of the three.
+    "appearanceValue": "By time",
     # The away prompt (1.1.0), in each size: awayWindowShortText() gives
     # "N sec" from 30 to 59 and "N min" from 1 to 30. Every form is listed, so
     # the widest digits are measured whichever they are. These had no stand-in
@@ -150,7 +150,7 @@ SAMPLES = {
     # CoreLogic.h), every wording it has; "Target not met yet" and "4 of 4
     # targets met" are the widest.
     "todayMet": ["Target met", "Target not met yet", "No daily targets",
-                 "No daily target"]
+                 "No daily target", "Rest day"]
                 + ["%d of %d targets met" % (m, n) for n in range(2, 5)
                    for m in range(0, n + 1)],
     # The Storage entry's second line (storageMenuLines() in CoreLogic.h),
@@ -161,9 +161,6 @@ SAMPLES = {
                     "Kept from 30 May", "Kept from May 30", "See Device page"],
     "status": "100%  Setup AP",
     "elapsed": "00:00",
-    # The dim face's whole minutes (dimFaceMinutes() in CoreLogic.h), capped
-    # at DIM_FACE_MINUTES_MAX.
-    "dimMinutes": "999",
     # The face view shows time PUT IN rather than time left, so unlike the
     # countdown it only grows: an open-ended timer left running all day reaches
     # a third pair of digits and stays there. renderFace() steps the face down
@@ -248,9 +245,16 @@ def load_font(path):
     return first, [tuple(int(v) for v in r) for r in rows]
 
 
+def core_source():
+    """CoreLogic.h as the compiler sees it: it is split across the Core*.h topic
+    headers it includes, so a constant is found whichever one holds it."""
+    return "".join(open(path, encoding="utf-8").read()
+                   for path in sorted(glob.glob(SKETCH + "/Core*.h")))
+
+
 def core_strings(function):
     """Every string literal returned by a constexpr helper in CoreLogic.h."""
-    core = open(SKETCH + "/CoreLogic.h", encoding="utf-8").read()
+    core = core_source()
     body = re.search(r"constexpr const char\* " + function + r"\(.*?\n\}",
                      core, re.S)
     if not body:
@@ -796,7 +800,7 @@ def main():
     # never trimmed. The budgets themselves are re-derived from the rows, so a
     # row that moves without its budget is caught too.
     theme = open(SKETCH + "/Theme.h", encoding="utf-8").read()
-    core = open(SKETCH + "/CoreLogic.h", encoding="utf-8").read()
+    core = core_source()
 
     def theme_int(name):
         match = re.search(r"constexpr int16_t " + name + r" = (\d+);", theme)
@@ -846,7 +850,7 @@ def main():
     widest_hex = max("0123456789ABCDEF",
                      key=lambda c: advance_width(c, ROLE_FONT["Text::Meta"]))
     mac = widest_hex * 12
-    # Today's value at its widest (core_logic_test.cpp asserts the wording):
+    # Today's value at its widest (tests/core_logic/history_test.cpp asserts the wording):
     # almost a day of work against four sides of a day's target each.
     menu_values = (["192.168.100.200", "255.255.255.255", SAMPLES["detail"],
                     "100% full, oldest deleted", "100% full, from 30 May",

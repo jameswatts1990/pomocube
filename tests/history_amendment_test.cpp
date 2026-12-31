@@ -1,6 +1,8 @@
 // Host tests for history record version 5: the amendment lines (exclude,
 // restore, trim, note), the fold every figure reads through, and the import
-// and export that have to carry them without moving a single line.
+// and export that have to carry them without moving a single line. Version 5
+// is the only version read: a line of any other is in no figure, and the
+// import refuses it.
 //
 // The store is simulated in memory with the same rules the cube's LittleFS
 // files follow - println line endings, segments sealed at a size, the oldest
@@ -422,9 +424,16 @@ int main() {
 
   // ---- Record kinds ----------------------------------------------------------
   {
-    assert(historyRecordKind("{\"v\":1,\"name\":\"Old\"}") == HistoryRecordKind::Activity);
-    assert(historyRecordKind("{\"v\":4,\"record\":\"activity\"}") == HistoryRecordKind::Activity);
-    assert(historyRecordKind("{\"v\":4,\"record\":\"session\"}") == HistoryRecordKind::Session);
+    assert(historyRecordKind("{\"v\":5,\"record\":\"activity\"}") == HistoryRecordKind::Activity);
+    assert(historyRecordKind("{\"v\":5,\"record\":\"session\"}") == HistoryRecordKind::Session);
+    // Version 5 is the only one read (the clean cut, 1.6). An older line - a
+    // version 1 timer with no "record", a version 4 one with it - or a line
+    // with no version or no kind at all is in no figure.
+    assert(historyRecordKind("{\"v\":1,\"name\":\"Old\"}") == HistoryRecordKind::Unknown);
+    assert(historyRecordKind("{\"v\":4,\"record\":\"activity\"}") == HistoryRecordKind::Unknown);
+    assert(historyRecordKind("{\"v\":4,\"record\":\"session\"}") == HistoryRecordKind::Unknown);
+    assert(historyRecordKind("{\"record\":\"activity\"}") == HistoryRecordKind::Unknown);
+    assert(historyRecordKind("{\"v\":5,\"name\":\"Old\"}") == HistoryRecordKind::Unknown);
     assert(historyRecordKind("{\"v\":5,\"record\":\"exclude\"}") == HistoryRecordKind::Exclude);
     assert(historyRecordKind("{\"v\":5,\"record\":\"restore\"}") == HistoryRecordKind::Restore);
     assert(historyRecordKind("{\"v\":5,\"record\":\"trim\"}") == HistoryRecordKind::Trim);
@@ -457,6 +466,21 @@ int main() {
     assert(parseHistoryAmendment(payload, back));
     assert(back.kind == HistoryRecordKind::Trim && back.segBack == 2 &&
            back.offset == 1234 && back.target == 0xDEADBEEF && back.until == T0 + 600);
+    // A trim of the end alone carries no start, so it is the line it always was.
+    assert(back.from == 0);
+
+    // A moved start is written after the end, and read back.
+    a.from = T0 + 60;
+    char moved[400];
+    assert(formatHistoryAmendment(a, nullptr, moved, sizeof(moved)) > 0);
+    assert(strcmp(moved,
+                  "{\"v\":5,\"record\":\"trim\",\"segBack\":2,\"offset\":1234,"
+                  "\"target\":\"DEADBEEF\",\"until\":1767255000,\"from\":1767254460}") == 0);
+    assert(parseHistoryAmendment(moved, back) && back.from == T0 + 60 && back.until == T0 + 600);
+    assert(!parseHistoryAmendment(
+        "{\"v\":5,\"record\":\"trim\",\"segBack\":0,\"offset\":1,\"target\":\"00000001\","
+        "\"until\":5,\"from\":0}",
+        back));
 
     const char* bad[] = {
         "{\"v\":5,\"record\":\"exclude\",\"offset\":1,\"target\":\"00000001\"}",
@@ -574,6 +598,21 @@ int main() {
     // A timer with pauses inside it: never more than was tracked.
     assert(trimmedSeconds(1000, 300, 900) == 200);
     assert(trimmedSeconds(1000, 300, 500) == 0);
+
+    // Edit: either end, or both, inward only.
+    assert(trimRangeAllowed(100, 200, 120, 200));   // A later start alone.
+    assert(trimRangeAllowed(100, 200, 120, 180));   // Both ends.
+    assert(trimRangeAllowed(100, 200, 150, 150));   // Down to nothing.
+    assert(trimRangeAllowed(100, 200, 100, 150) == trimAllowed(100, 200, 150));
+    assert(!trimRangeAllowed(100, 200, 100, 200));  // Not a change.
+    assert(!trimRangeAllowed(100, 200, 99, 180));   // An earlier start: never.
+    assert(!trimRangeAllowed(100, 200, 120, 201));  // A later end: never.
+    assert(!trimRangeAllowed(100, 200, 160, 150));  // Start after end.
+    assert(!trimRangeAllowed(0, 0, 0, 0));
+    // Seconds cut from either end come off whole, never below nought.
+    assert(rangeTrimmedSeconds(100, 200, 100, 120, 180) == 60);
+    assert(rangeTrimmedSeconds(100, 200, 100, 100, 150) == trimmedSeconds(200, 100, 150));
+    assert(rangeTrimmedSeconds(0, 1000, 300, 400, 900) == 0);
   }
 
   // ---- Each kind, on a store ------------------------------------------------
@@ -624,6 +663,40 @@ int main() {
                                                                  sizeof(payload))));
       // The forged trim replaced the earlier one, and is not honoured: the
       // timer reads as recorded, never longer.
+      assert(fold(forged).on(2) == 3600);
+    }
+
+    // Edit: a start ten minutes late and an end forty minutes in keeps the
+    // thirty between them.
+    HistoryAmendment edit = kindOf(HistoryRecordKind::Trim);
+    edit.from = T0 + 1800 + 600;
+    edit.until = T0 + 1800 + 2400;
+    assert(store.amend(edit, clientA));
+    t = fold(store);
+    assert(t.on(2) == 1800 && t.trimmed == 1);
+    // The start alone, the end as recorded.
+    edit.until = T0 + 5400;
+    assert(store.amend(edit, clientA));
+    assert(fold(store).on(2) == 3000);
+    // Each edit states the whole range, so one that moves only the end puts
+    // the start back as recorded.
+    trim.until = T0 + 1800 + 1200;
+    assert(store.amend(trim, clientA));
+    assert(fold(store).on(2) == 1200);
+    // An earlier start is refused when written, and ignored when read.
+    edit.from = T0 + 1800 - 60;
+    edit.until = T0 + 1800 + 1200;
+    assert(!store.amend(edit, clientA));
+    {
+      SimStore forged = store;
+      HistoryAmendment earlier = kindOf(HistoryRecordKind::Trim);
+      earlier.from = T0 + 60;
+      earlier.until = T0 + 1800 + 1200;
+      earlier.offset = clientA.offset;
+      historyLineCrc(clientA.line.c_str(), clientA.line.size(), earlier.target);
+      char payload[300];
+      forged.append(std::string(payload, formatHistoryAmendment(earlier, nullptr, payload,
+                                                                 sizeof(payload))));
       assert(fold(forged).on(2) == 3600);
     }
 
@@ -704,39 +777,27 @@ int main() {
     assert(fold(store).on(2) == before.on(2) + 600);
   }
 
-  // ---- A mixed version 4 and version 5 store ---------------------------------
+  // ---- Lines older than version 5 count for nothing --------------------------
   {
+    // The cut formats a store written before it, so none should be there; one
+    // that is, or a later firmware's version, is in no figure and never a
+    // guess - while the version 5 lines around it count as ever.
     SimStore store;
     store.segmentBytes = 100000;
     writeMorning(store, 4);
-    // Version 4 lines read exactly as before: the fold changes nothing.
     const Totals v4 = fold(store);
-    assert(v4.work == 6600 && v4.breaks == 300 && v4.timers == 4 && v4.sessions == 2);
+    assert(v4.work == 0 && v4.breaks == 0 && v4.timers == 0 && v4.sessions == 0);
     for (const Placed& p : store.lines()) {
       AmendmentIndex empty;
       FoldedRecord r;
-      assert(foldHistoryLine(p.line.c_str(), p.line.size(), p.segment, p.offset, empty, r));
-      assert(r.start == jsonFieldInt(p.line.c_str(), "start"));
-      assert(r.end == jsonFieldInt(p.line.c_str(), "end"));
-      assert(r.duration == jsonFieldInt(p.line.c_str(), "duration"));
-      assert(!r.trimmed);
+      assert(!foldHistoryLine(p.line.c_str(), p.line.size(), p.segment, p.offset, empty, r));
     }
-    // Version 1 timers, which carry no "record", are timers.
     store.append("{\"v\":1,\"name\":\"Old\",\"side\":3,\"start\":1700000000,"
                  "\"end\":1700000600,\"duration\":600,\"kind\":\"work\"}");
-    // Then version 5 work and amendments of version 4 lines.
-    store.append(timerPayload(5, 33, 4, "Reading", T0 + 9000, T0 + 9600, 600));
-    store.append(sessionPayload(5, 33, T0 + 9000, T0 + 9600, 600));
-    Totals t = fold(store);
-    assert(t.work == 6600 + 600 + 600 && t.on(3) == 600 && t.on(4) == 600);
-    const Placed v4Writing = findLine(store, "\"Writing\"", 1);
-    assert(store.amend(kindOf(HistoryRecordKind::Exclude), v4Writing));
-    const Placed v1 = findLine(store, "\"Old\"");
-    HistoryAmendment trim = kindOf(HistoryRecordKind::Trim);
-    trim.until = 1700000300;
-    assert(store.amend(trim, v1));
-    t = fold(store);
-    assert(t.on(1) == 1500 && t.on(3) == 300 && t.work == 1500 + 3600 + 300 + 600);
+    writeMorning(store);
+    const Totals t = fold(store);
+    assert(t.work == 6600 && t.breaks == 300 && t.timers == 4 && t.sessions == 2);
+    assert(t.on(3) == 0);
     // An unknown kind from newer firmware sits in the store and counts for
     // nothing.
     store.append("{\"v\":6,\"record\":\"reminder\",\"type\":\"water\",\"at\":1767260000}");
@@ -1080,30 +1141,39 @@ int main() {
     assert(fold(store).on(4) == 0 && fold(store).on(3) == 600);
   }
 
-  // ---- An export from older firmware still imports as it always did -----
+  // ---- An export with no markers is sealed by size; older records are refused
   {
-    SimStore old;
-    old.segmentBytes = 700;
-    for (int day = 0; day < 6; ++day) writeMorning(old, 4);
-    // What firmware before version 5 exported: the lines, no markers.
-    std::string json = "[";
-    bool first = true;
-    for (const std::string& line : recordLines(old)) {
-      if (!first) json += ",";
-      json += line;
-      first = false;
-    }
-    json += "]";
-    SimStore restored;
-    restored.segmentBytes = 700;
-    const ImportCounts counts = importJson(json, restored);
-    assert(counts.accepted == old.lines().size() && counts.rejected == 0);
-    assert(recordLines(restored) == recordLines(old));
-    assert(fold(restored) == fold(old));
-    // Sealed by size, as the cube's own rotation seals.
-    for (const auto& segment : restored.sealed) {
-      if (segment.first != restored.sealed.rbegin()->first) {
-        assert(segment.second.size() >= 700);
+    for (const int version : {5, 4}) {
+      SimStore old;
+      old.segmentBytes = 700;
+      for (int day = 0; day < 6; ++day) writeMorning(old, version);
+      // The lines alone, with no markers between them.
+      std::string json = "[";
+      bool first = true;
+      for (const std::string& line : recordLines(old)) {
+        if (!first) json += ",";
+        json += line;
+        first = false;
+      }
+      json += "]";
+      SimStore restored;
+      restored.segmentBytes = 700;
+      const ImportCounts counts = importJson(json, restored);
+      if (version == 4) {
+        // Firmware before 1.0 wrote version 4: every record is refused, as a
+        // damaged one would be, and nothing lands.
+        assert(counts.accepted == 0 && counts.rejected == old.lines().size());
+        assert(recordLines(restored).empty());
+        continue;
+      }
+      assert(counts.accepted == old.lines().size() && counts.rejected == 0);
+      assert(recordLines(restored) == recordLines(old));
+      assert(fold(restored) == fold(old));
+      // Sealed by size, as the cube's own rotation seals.
+      for (const auto& segment : restored.sealed) {
+        if (segment.first != restored.sealed.rbegin()->first) {
+          assert(segment.second.size() >= 700);
+        }
       }
     }
   }
@@ -1210,6 +1280,47 @@ int main() {
     // No date, no trim.
     assert(!trimUntilFromClock(0, 60, 0, 0, 0, until));
     assert(!trimUntilFromClock(start, start, localStart, 9, 0, until));
+  }
+
+  // ---- The two clocks an owner types into Edit -------------------------------
+  {
+    // 09:00:20 to 18:00:40 local, an hour east of UTC: the form shows 09:00
+    // and 18:00, and sending those back is no change at all.
+    const int64_t start = T0 + 20, end = T0 + 9 * 3600 + 40;
+    const int64_t localStart = start + 3600;
+    int64_t from = 0, until = 0;
+    assert(trimRangeFromClock(start, end, localStart, 9, 0, 18, 0, from, until) ==
+           TrimClock::Unchanged);
+    assert(from == start && until == end);
+    // A field that was not sent leaves its end alone too.
+    assert(trimRangeFromClock(start, end, localStart, 24, 0, 24, 0, from, until) ==
+           TrimClock::Unchanged);
+    // The end alone, as Trim end did.
+    assert(trimRangeFromClock(start, end, localStart, 9, 0, 17, 0, from, until) ==
+           TrimClock::Changed);
+    assert(from == start && until == T0 + 8 * 3600);
+    // The start alone: its minute exactly, the end untouched to the second.
+    assert(trimRangeFromClock(start, end, localStart, 9, 30, 18, 0, from, until) ==
+           TrimClock::Changed);
+    assert(from == T0 + 1800 && until == end);
+    // Both.
+    assert(trimRangeFromClock(start, end, localStart, 10, 0, 12, 15, from, until) ==
+           TrimClock::Changed);
+    assert(from == T0 + 3600 && until == T0 + 3 * 3600 + 900);
+    // Outward, or crossed: refused.
+    assert(trimRangeFromClock(start, end, localStart, 8, 59, 18, 0, from, until) ==
+           TrimClock::OutOfRange);
+    assert(trimRangeFromClock(start, end, localStart, 9, 0, 19, 0, from, until) ==
+           TrimClock::OutOfRange);
+    assert(trimRangeFromClock(start, end, localStart, 13, 0, 12, 0, from, until) ==
+           TrimClock::OutOfRange);
+    // Overnight: 23:00 and 07:00 fall inside a timer from 22:00 to 08:00.
+    const int64_t lateStart = T0 + 13 * 3600, lateEnd = lateStart + 10 * 3600;
+    assert(trimRangeFromClock(lateStart, lateEnd, lateStart + 3600, 23, 0, 7, 0, from, until) ==
+           TrimClock::Changed);
+    assert(from == lateStart + 3600 && until == lateEnd - 3600);
+    // No date, nothing to move.
+    assert(trimRangeFromClock(0, 60, 0, 0, 0, 0, 1, from, until) == TrimClock::OutOfRange);
   }
 
   printf("History amendment tests passed.\n");

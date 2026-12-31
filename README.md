@@ -42,7 +42,7 @@ picture of the glass in this README is drawn by the firmware's own render code.<
 | 2 | **Start a session** | Tap **Start session** on the clock. Nothing is timed until you do, so moving the cube around never records anything by accident. |
 | 3 | **Turn to focus** | Rest a side on the desk. After a few seconds its timer starts: a Pomodoro, or an open timer that counts up. |
 | 4 | **Pick it up to pause** | Lift the cube and the timer stops. Put it back on the same side within five minutes to carry on. |
-| 5 | **Turn to switch** | Turn to another side and the cube switches activity after a short countdown. |
+| 5 | **Turn to switch** | Turn to another side and that side counts in, then takes over. Tap the count to keep the first timer. |
 | 6 | **See where the time went** | Open `http://pomocube.local/` for today's figures, targets, streaks and weekly and monthly charts. |
 
 Only time the cube actually tracked counts. Pauses, time in your hand and idle
@@ -77,7 +77,7 @@ later on **Sides**.
 | ⏱️ | **Pomodoro or open timers** | Each side is a Pomodoro or a timer that counts up. Long breaks every few Pomodoros, a **+5 minutes** option when one ends, and custom break lengths. |
 | 🧊 | **Turn to focus** | Up to four named, coloured activities and a break side. Picking the cube up pauses; turning it switches. |
 | 🔵 | **A glanceable round display** | Text stays upright on every face. A progress ring, a clock you can check without stopping the timer, 12- or 24-hour time, larger text if you want it, and a light or dark look. |
-| 📊 | **A local dashboard** | What the cube is doing now, today's focus time and streak, daily targets, and weekly and monthly charts, in any browser on your network. |
+| 📊 | **A local dashboard** | What the cube is doing now, today's focus time and streak, daily and weekly targets with rest days, a review of each week, the year at a glance and the patterns in it, in any browser on your network. |
 | 🗂️ | **History you own** | Sessions are stored on the cube and survive power cuts. Export CSV (ready for a spreadsheet or timesheet) or JSON, which a new cube can import. Exclude or trim a timer that should not count, and add notes. |
 | 💎 | **Marks** | A small collection of earned marks, minerals and cairns, for Pomodoros and hours of focus. |
 | 🌿 | **Life support breaks** (optional) | Gentle reminders to stretch, drink water and rest your eyes, counted in minutes worked, with quiet hours. |
@@ -152,6 +152,12 @@ Open the installer in Chrome or Edge:
 | --- | :-: | --- |
 | A new cube | ✅ ticked | The board is cleared and the cube starts at setup. |
 | A cube you already use | ⬜ unticked | Settings and history are kept, and the cube restarts by itself when done. |
+
+> **Moving to 1.6 from an earlier version starts again.** 1.6 begins a new
+> storage format: the cube goes back to first-time setup, its history is
+> cleared and every browser is signed out. Export your history as JSON on
+> History first; it imports back once the cube is set up. From 1.6 on, an
+> update keeps settings and history as the table says.
 
 #### No Chrome?
 
@@ -266,9 +272,9 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
     <td>Set it back on the same side within five minutes to carry on.</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/glass/switching.png" alt="Switching: Admin in 2 seconds, with Keep and Start buttons" width="170"></td>
-    <td><strong>Switching.</strong> You turned to another side; the cube switches after a short countdown.</td>
-    <td><strong>Keep</strong> the current activity, or <strong>Start</strong> the new one now.</td>
+    <td align="center"><img src="docs/images/glass/switching.png" alt="Switching: Reading starting in 7, tap to cancel" width="170"></td>
+    <td><strong>Switching.</strong> You turned a running timer to another side; that side counts in, then its timer starts and the first one is saved.</td>
+    <td>Tap to cancel and keep the first timer, paused, or lift the cube to put it back.</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/glass/pomodoro-complete.png" alt="Pomodoro complete, with Start break and +5 minutes buttons" width="170"></td>
@@ -314,7 +320,7 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 | Rest a side on the desk | start that activity | in a session |
 | **Tap** a running timer | pause it (**Resume** or **End**) | running timers |
 | **Pick the cube up** | pause; put it back on the same side within 5 minutes to carry on | running timers |
-| **Turn** to another side | switch activity after a short countdown | any time in a session |
+| **Turn** to another side | switch activity after that side's count | any time in a session |
 | **Swipe down** from the top | check the clock without stopping the timer | running and paused timers |
 | **Swipe up** from the bottom | end the session (it asks first) | running and paused timers |
 | **Drag across** the middle | step through the timer, the face and your marks | running timers and standby |
@@ -341,7 +347,7 @@ that end something or take the cube off the network ask for a second tap.
 | End session | whether a session is running | end it (tap twice) |
 | Today | today's focus against your targets | step through the sides, each against its own target |
 | Screen | the brightness preset | step through the three presets |
-| Appearance | light or dark | switch |
+| Appearance | light, dark or by time | step through the three |
 | Life support | how many reminders are set | turn all reminders off, or back on |
 | WiFi status | the IP address, or why it is offline | try now, switch the radio off (tap twice), or back on |
 | Battery status | charge and the time left | — |
@@ -361,12 +367,12 @@ and can be added to the home screen.
 
 | Page | What's there |
 | --- | --- |
-| **Today** | What's running, today's figures, targets and charts. |
+| **Today** | What's running, with Pause, Resume and End session, today's figures, targets and charts. It can sit on a phone's home screen. |
 | **History** | Past sessions, CSV and JSON export, import, exclusions, notes and delete. |
 | **Sides** | Names, colours, timer lengths, targets and orientation calibration. |
 | **Settings** | Screen and battery, appearance, how the cube reads the desk, focus habits and reminders. |
-| **Device** | Wi-Fi and up to three more networks, battery, memory, signed-in browsers, PIN, the diagnostic report, factory reset, and the links for the focus lock and automation. |
-| **Help** | The illustrated guide to every gesture and screen, and answers to common questions. |
+| **Device** | Wi-Fi and up to three more networks, battery, memory, signed-in browsers, PIN, a backup of your settings, the diagnostic report, factory reset, and the links for the focus lock and automation. |
+| **Help** | The illustrated guide to every gesture and screen, and answers to common questions, with a search box. |
 
 <table>
   <tr>
@@ -405,8 +411,10 @@ The focus lock holds back distracting sites in your browser while a work timer
 is running, and lets them back when the timer ends, pauses or you take a break.
 By default only the sites you allow stay open; it can block a list instead.
 Ready-made groups - Social, News, Google Workspace, Code and others - save
-typing out the sites.
-It works in desktop **Chrome** and **Edge**.
+typing out the sites, and any side can have a list of its own.
+It works in desktop **Chrome** and **Edge**, and in **Firefox** from its own
+download, [`focus-lock-firefox.zip`](https://jameswatts1990.github.io/pomocube/focus-lock-firefox.zip),
+which the lock's README walks through.
 
 1. Download [`focus-lock.zip`](https://jameswatts1990.github.io/pomocube/focus-lock.zip)
    from the installer site and unzip it.

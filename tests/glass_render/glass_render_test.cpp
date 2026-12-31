@@ -67,7 +67,7 @@ struct GlassRenderTest {
   }
 
   static void dark(Rig& r) {
-    r.config.data().darkMode = true;
+    r.config.data().ext.appearanceMode = APPEARANCE_DARK;
     setThemeDark(true);
   }
 
@@ -138,6 +138,7 @@ struct GlassRenderTest {
            r.app.state_ = S::ClockStandby; }},
         {"timer glance", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.state_ = S::TimerGlance; }},
         {"start a session?", [](Rig& r) { r.app.state_ = S::StartSessionConfirmation; }},
+        {"pick a side", [](Rig& r) { r.app.focusSessionActive_ = true; r.app.state_ = S::ChoosingSide; }},
         {"standby, practised", [](Rig& r) { learnAll(r); r.app.state_ = S::ClockStandby; }},
         {"session ended", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; }},
         {"session ended, widest figures", [](Rig& r) { r.app.summaryWorkSeconds_ = 359940; r.app.summaryWallSeconds_ = 359940; r.app.state_ = S::SessionSummary; }},
@@ -203,6 +204,10 @@ struct GlassRenderTest {
         {"cameo, proud", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; r.app.cameo_ = Cameo::Proud; r.app.cameoAt_ = g_millis - 700; }},
         {"cameo, plugged in", [](Rig& r) { r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::PluggedIn; r.app.cameoAt_ = g_millis - 500; }},
         {"cameo, plugged in, dark", [](Rig& r) { dark(r); r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::PluggedIn; r.app.cameoAt_ = g_millis - 500; }},
+        {"cameo, target met", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::TargetMet; r.app.cameoAt_ = g_millis - 650; }, true},
+        {"cameo, target met, dark", [](Rig& r) { dark(r); session(r, "Writing", 0, 4000, false); r.app.state_ = S::ActiveOpenEndedTimer; r.app.cameo_ = Cameo::TargetMet; r.app.cameoAt_ = g_millis - 300; }},
+        {"cameo, mark earned", [](Rig& r) { strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; r.app.screenMarks_ = 1; r.app.state_ = S::TimerEnded; r.app.cameo_ = Cameo::MarkEarned; r.app.cameoAt_ = g_millis - 180; }},
+        {"cameo, mark earned, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::MarkEarned; r.app.cameoAt_ = g_millis - 750; }},
         {"cameo, glance, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Glance; r.app.cameoAt_ = g_millis - 300; }},
         // Every mood, at a moment it is fully itself: deep in focus, the last
         // minute, a low battery, drowsy on standby, and asleep on the dim.
@@ -227,11 +232,23 @@ struct GlassRenderTest {
         {"paused on a side that is off", [](Rig& r) { paused(r, 2); r.config.data().activities[1].enabled = false; r.app.state_ = S::ManualPaused; }},
         {"paused, start offered", [](Rig& r) { paused(r, 2); r.app.state_ = S::ManualPaused; }},
         {"paused, start offered, long name", [](Rig& r) { paused(r, 2); strcpy(r.config.data().activities[1].name, LONG_NAME); r.app.state_ = S::ManualPaused; }, true},
-        {"paused, switch counting down", [](Rig& r) {
-           paused(r, 2);
-           r.app.offerSide_ = 2;
-           r.app.offerSince_ = g_millis - 1000;
+        // A turn (E0): the running face held still in the hand for the grace,
+        // then the new side's count with the old timer held aside.
+        {"turn, running face held in the hand", [](Rig& r) {
+           paused(r, 1);
+           r.app.orientation_.stable = false;
+           r.app.liftedFromRunning_ = true;
+           r.app.movementStartedAt_ = g_millis - 500;
            r.app.state_ = S::MovingPaused; }},
+        {"turn, the new side counting in", [](Rig& r) {
+           session(r, "Reading", 25, 1);
+           r.app.session_.established = false;
+           r.app.heldTimer_.valid = true;
+           r.app.heldTimer_.established = true;
+           r.app.heldTimer_.side = 1;
+           r.app.provisionalMs_ = 10000;
+           r.app.provisionalStartedAt_ = g_millis - 3000;
+           r.app.state_ = S::ProvisionalActivity; }},
         {"moving, side switched off", [](Rig& r) {
            r.app.focusSessionActive_ = true;
            r.app.orientation_.stable = true;
@@ -588,7 +605,7 @@ struct GlassRenderTest {
         Serial.log.clear();
         Rig* r = new Rig();
         r->config.factoryDefaults();
-        r->config.data().s19.largerText = larger;
+        r->config.data().ext.largerText = larger;
         r->app.begin(r->config, r->history, r->hardware, r->net);
         r->app.standbyStatsValid_ = true;
         strcpy(r->app.standbyFocusText_, "2h 15m focused today");

@@ -36,7 +36,7 @@ Run from the repository root:
 import re
 import sys
 
-CONNECTIVITY = "ESP32_S3_Pomodoro/Connectivity.cpp"
+CONNECTIVITY = "ESP32_S3_Pomodoro/ConnectivityShell.cpp"
 THEME = "ESP32_S3_Pomodoro/Theme.h"
 QUOTE = chr(34)
 

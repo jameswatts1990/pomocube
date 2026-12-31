@@ -60,14 +60,17 @@ class ConfigStore {
   bool setupComplete_ = false;
   bool focusLinkUsed_ = false;
   uint16_t taught_ = 0;
-  uint8_t viewMemory_ = viewMemoryDefault(false);
+  uint8_t viewMemory_ = viewMemoryDefault();
   BatteryLearning batteryLearning_{};
   void loadBatteryLearning();
   uint8_t calibrationMask_ = 0;
-  bool migrate(DeviceConfig& config);
+  // Everything a new cube starts from, for a cube whose stored record is not
+  // schema 22: see begin().
+  void startAsNewCube();
   // Points Theme.h's palette at the stored appearance. See the note beside the
   // definition for why it lives here rather than at each caller.
   void applyAppearance();
+  bool appearanceApplied_ = false;
   void generateDigits(char* output, size_t digits);
   void generatePassword(char* output, size_t chars);
 };

@@ -98,6 +98,8 @@ struct SerialStub {
   void println(const String& s) { log += s.s + "\n"; }
   void println(const char* s = "") { log += std::string(s) + "\n"; }
   void print(const String& s) { log += s.s; }
+  template <typename T> T step(T s) { return s; }
+  void where(uint8_t, uint8_t) {}
 };
 extern SerialStub Serial;
 struct EspStub { uint32_t getFreeHeap() { return 100000; } uint32_t getMaxAllocHeap() { return 50000; } void restart() {} };

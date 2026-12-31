@@ -90,7 +90,7 @@ constexpr uint16_t T_MUTED_ON_INK = T_MUTED_INK;
 // ---------------------------------------------------------------------------
 // Light and dark
 // ---------------------------------------------------------------------------
-// The owner picks one of two appearances (DeviceConfig::darkMode, and the
+// The owner picks one of two appearances (DeviceConfig::ext.appearanceMode, and the
 // toggle beside it in the browser). The choice moves the CALM ground only: the
 // focused screens - the running timer, a paused timer, the completion face -
 // are already ink and are left exactly as they are. Dark is therefore not an
@@ -147,24 +147,13 @@ inline const ThemePalette& theme() {
 constexpr uint16_t T_ACCENT_BREAK = T_MINT;
 
 // The default activity colours, matching .activity-card.side-N on the web so a
-// side is the same colour on the cube and in the browser. ConfigStore's schema
-// 8 migration moves cubes still holding the old primaries onto these, and its
-// schema 17 migration moves side 1 off mint (sideColourForSchema17()).
+// side is the same colour on the cube and in the browser.
 constexpr uint16_t T_SIDE_DEFAULTS[4] = {T_APRICOT, T_LILAC, T_CORAL, T_LIME};
 static_assert(T_SIDE_DEFAULTS[0] != T_ACCENT_BREAK &&
                   T_SIDE_DEFAULTS[1] != T_ACCENT_BREAK &&
                   T_SIDE_DEFAULTS[2] != T_ACCENT_BREAK &&
                   T_SIDE_DEFAULTS[3] != T_ACCENT_BREAK,
               "no side ships the break's colour (A8)");
-
-// Schema 17: side 1 still on mint is still on the old default, so it takes the
-// new one. Only side 1, and only mint - the colour the old default actually
-// was. An owner who picked mint for side 1 cannot be told apart from one who
-// never looked, and is moved too; an owner who picked it for any other side
-// is not, and nor is any other colour on side 1.
-constexpr uint16_t sideColourForSchema17(uint8_t index, uint16_t colour) {
-  return index == 0 && colour == T_MINT ? T_APRICOT : colour;
-}
 
 // The shipped accents already clear the floor ConfigStore::validate() holds
 // every side colour to (A4), so no owner on the defaults sees one repainted.
@@ -245,13 +234,6 @@ constexpr int16_t T_SAFE_R_RING = 100;   // 6 px inside the ring
 // 2 px inside the glass.
 constexpr int16_t T_DAY_RIM_OUTER = 118;
 constexpr int16_t T_DAY_RIM_INNER = 114;
-// The dimmed timer face's ring (DESIGN.md 10a): the outer 3 px of the running
-// face's own band, so the dim face keeps the rim where the bright one draws it
-// and gives up its weight rather than its place. A ring that moved inwards
-// would read as a second mark, not the same one resting.
-constexpr int16_t T_DIM_RING_INNER = 113;
-static_assert(T_DIM_RING_INNER > T_RING_INNER && T_DIM_RING_INNER < T_RING_OUTER,
-              "the dim ring is a thinner cut of the running ring's band");
 static_assert(T_DAY_RIM_INNER > T_SAFE_R_PLAIN + 1 && T_DAY_RIM_OUTER < 120,
               "the day ring sits between the text budget and the glass edge");
 
@@ -337,6 +319,17 @@ static_assert(T_STORAGE_MARK_Y + T_STORAGE_MARK_RISE / 2 <
 static_assert(T_VIEW_DOTS_Y_PLAIN + T_VIEW_DOT_R_CURRENT + 6 <
                   T_CENTRE + T_DAY_RIM_INNER,
               "standby's view dots keep clear glass above the day rim");
+
+// The two faces a rim pull brings in carry a grabber on the edge that sends
+// them back (DESIGN.md 21c): the end question the top one, at the timer's own
+// row, and the clock glance a bottom one. The glance's button row holds the
+// timer's chip down to 201 and the face draws no view dots, so its grabber
+// takes the dots' row - below the storage mark, above the day rim.
+constexpr int16_t T_GRABBER_GLANCE_Y = T_VIEW_DOTS_Y_PLAIN - T_GRABBER_H / 2;
+static_assert(T_GRABBER_GLANCE_Y > T_STORAGE_MARK_Y + T_STORAGE_MARK_RISE / 2 + 1,
+              "the glance's grabber clears the storage mark");
+static_assert(T_GRABBER_GLANCE_Y + T_GRABBER_H + 6 <= T_CENTRE + T_DAY_RIM_INNER,
+              "the glance's grabber keeps clear glass above the day rim");
 
 // A Marks view: the art high, its name and one line under it, and the track
 // beside it. The art is MARK_ART_PX square with its drawing inside radius 45 of

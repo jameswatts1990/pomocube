@@ -13,11 +13,12 @@ jobs:
       - name: Verify release metadata
         run: python tests/release_metadata_test.py
       - name: Run host-side core tests
-        run: g++ -std=c++17 -Wall -Wextra -Werror tests/core_logic_test.cpp -o /tmp/core_logic_test && /tmp/core_logic_test
-      # History is append-only and amendable (record version 5). These drive an
-      # in-memory store through the same fold, import and export code the cube
-      # runs - every amendment kind, a mixed v4/v5 store, a power cut at every
-      # byte of an append, and an export/import round trip - under the address
+        run: g++ -std=c++17 -Wall -Wextra -Werror tests/core_logic_test.cpp tests/core_logic/*.cpp -o /tmp/core_logic_test && /tmp/core_logic_test
+      # History is append-only and amendable (record version 5, the only one
+      # read). These drive an in-memory store through the same fold, import and
+      # export code the cube runs - every amendment kind, older lines counting
+      # for nothing, a power cut at every byte of an append, and an
+      # export/import round trip - under the address
       # and undefined-behaviour sanitisers, because the amendment index lives
       # on the heap.
       - name: Run history amendment tests
@@ -43,6 +44,10 @@ jobs:
       # a near-white card carrying white text, in one appearance only.
       - name: Check both appearances
         run: python scripts/check_theme.py
+      # The focus lock has no browser here, so its background is driven with
+      # a stubbed API through each answer the cube can give.
+      - name: Drive the focus lock
+        run: node tests/focus_lock_test.js
       # The cube serves its own site with no CDN and no second chance: a page
       # that cannot be allocated is not an error, it is a page with its body
       # missing, and the device says nothing. This rejects the assembly that

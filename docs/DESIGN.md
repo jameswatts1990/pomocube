@@ -144,9 +144,17 @@ differs by what can honestly be pressed:
 | tap-paused on its own side | Paused | **Resume** · **End** |
 | in the hand, or on its own side | Paused | **Keep** · **End** |
 | tap-paused, resting on a side that can be started | *Start Writing?* | **Start** · **End** |
-| set down on a side that can be started | *Writing in 3* | **Keep** · **Start** |
+| in the hand, under *Only when I press Start*, on a side that can be started | *Start Writing?* | **Start** · **End** |
 | resting on a side switched off | That side is off | **Keep** · **End** |
 | back on its own side past the resume window | Away over 5 min | **New timer** |
+
+A running timer turned to another side shows neither paused row (1.9). For
+the first 1.5 s in the hand (`TURN_GRACE_MS`) the glass keeps the running
+face, frozen and without its grabbers, and the landing goes straight to the
+new side's count - the provisional screen in that side's name and colour,
+*Starting*, *in 3*, *Tap to cancel* - so a turn is one screen between two
+timers. The count's ring fills over the switch wait rather than the
+provisional threshold when the owner has set a longer one.
 
 Inside the ring a pair of pills has 156 px, which is why the danger answer is
 **End** rather than **End timer**: the longer label fitted only by running into
@@ -267,12 +275,24 @@ page sat over its most important element and the title read as the panel's
 caption. Throughout the site, the space above a heading is at least twice the
 space below it.
 
+**The panel's controls are the glass's, in the browser.** Under the battery
+chip, **Pause** (or **Resume**, in its place while paused) and **End session**
+are small pills on the ink: a translucent white fill with a hairline, white
+text, 44 px tall to be touched (§7), never the accent pills of the forms,
+which would outshout the timer they sit under. The cube's answer is one line
+beneath them in white, or in the coral `#ff9e8c` that clears 4.5:1 on ink for
+a refusal - never a banner, because the page has not changed, only the glass
+(§16). On a phone they centre under the circle like everything else on the
+panel. Start is not among them: on this product a side starts when it is set
+down.
+
 ### 2b. Dark moves the calm ground and nothing else
 
 The owner may set the cube and the dashboard to a dark appearance. It is one
-setting, stored on the device (`DeviceConfig::darkMode`), offered as
+setting, stored on the device (`DeviceConfig::ext.appearanceMode`), offered as
 **Appearance** in the device menu and as **Dark appearance** in the browser's
-settings. A new cube starts dark; one upgrading keeps what it had stored.
+settings. A new cube starts dark. The stored mode also has *Follow the time*,
+which has no control yet and is drawn dark until it does.
 
 It is also the one setting in this product that arrives with a convention
 already attached, so it uses it: **a sun for light and a moon for dark**, on
@@ -443,13 +463,11 @@ the brand's own idea. Every other switch marks its state with the knob alone.
 A side's configured colour drives the ring on the glass, its card accent in the
 configuration form, and its row on the dashboard. Side 3 is the same colour in
 your hand and in your browser. The four accents are the shipped defaults; a
-colour the owner chose is never overwritten by a migration.
+colour the owner chose is never overwritten.
 
-Side 1 shipped mint until settings schema 17, which made a default cube's
-first side and its breaks one colour (A8). It ships apricot now, the fifth light
-value: ΔE 40 or more from each of the others, 12:1 under ink, exactly encodable.
-The schema 17 migration moves side 1 only while it is still mint, so a colour
-chosen for any side is left alone. `scripts/check_theme.py` holds each side
+Side 1 once shipped mint, which made a default cube's first side and its
+breaks one colour (A8). It ships apricot, the fifth light value: ΔE 40 or more
+from each of the others, 12:1 under ink, exactly encodable. `scripts/check_theme.py` holds each side
 accent's CSS value to its Theme.h constant, so a default changed on one surface
 and not the other fails there.
 
@@ -722,42 +740,26 @@ failing, and a dim glass is not bright enough for the cut to be harsh. It
 never rises above the level it started from, draws nothing, and takes no
 palette slot.
 
-### 10a. A dimmed timer is a quieter face, not a darker one
+### 10a. A dimmed timer is the same face in less light
 
-The Watch's always-on display taught this one: a screen at rest is drawn again
-for rest, not shown in less light. A running timer falls to the timer level
-after a minute untouched (*Balanced*), and for most of a Pomodoro that is the
-face on the desk. It used to be the bright face with the backlight turned
-down - seconds ticking, *Tap to pause* and *hold for menu* asking for a finger
-in 13 px text that nobody could read at that level, and the view dots under
-them.
+A running timer falls to the timer level after a minute untouched
+(*Balanced*), and for most of a Pomodoro that is the face on the desk. It
+stays the full timer face: the seconds, the ring, the kind, the hints and the
+view dots, exactly as the bright face draws them, so the time can be read at
+any moment without touching the cube. How dim it goes is the owner's choice -
+*A running timer, once untouched*, or *Keep the timer readable* at setup.
 
-So the dimmed timer draws its own face, `renderDimTimer()`:
-
-- **The name stays** in the row the bright face draws it in (58, or 54 in the
-  body face under larger text), in the activity colour.
-- **Whole minutes** take the digits' row at 88 in the hero face, and a muted
-  unit line at 134 says which way they run: *min left* for a countdown, *min
-  so far* for an open timer. A countdown rounds up and time put in rounds down
-  (`dimFaceMinutes()`), so the last minute of a Pomodoro reads 1, never 0
-  with time left on it.
-- **The ring keeps its place and gives up its weight**: the outer 3 px of the
-  band, `T_DIM_RING_INNER` to `T_RING_OUTER`, over the ink track. An open timer
-  draws no ring here. Its pip turns once a minute, so on a face repainted once
-  a minute it would stand still in one place - a mark that says stopped, over
-  a timer that is running.
-- **Nothing that asks for a finger**: no hints, no kind eyebrow, no view dots.
-  *Battery low* is the one line that stays, at 156, since this is the face
-  left up for half an hour at a time.
-- **Repainted once a minute**, when the figure changes. The browser's live
-  snapshot still goes out each second.
+An earlier release swapped in a quieter face here - whole minutes, a thin ring
+and no hints, repainted once a minute. It was taken out: the timer is the one
+screen someone wants to read continually, and a face that hid the seconds
+until it was touched worked against that.
 
 A touch on it only wakes it, as a touch on dim standby only wakes the clock:
 the finger that lands is spent on the wake, its drag and its hold included,
-and the bright face is back before it lifts. It used to pause the timer,
-through a *Tap to pause* the owner could not read. The face view and the marks
-keep their own drawings when the timer dims behind them; the dim face is only
-ever the timer's own view.
+and the backlight is back before it lifts. It used to pause the timer, through
+a *Tap to pause* that is hard to read at the timer level. That rule is the
+timer's own view only; the face view and the marks answer a touch as they are.
+The rim bounce (21c) and cameos wait for a lit glass.
 
 ### 11. Quiet notification
 
@@ -864,6 +866,10 @@ tracked eyebrow label. Prompts state the choice and offer two ways out —
 "Ready to start a session?" with Start and Cancel. A session's two bookends ask
 in the same shape: "End this session?" with Cancel and End, on the same face
 and the same two pill rectangles, so the second is recognised before it is read.
+Start answered leads to *Session open* / **Pick a side** / *Set it down to begin*
+(*Set it down* under larger text) on the calm ground, in the empty movement
+pause's rows, with one hairline **Cancel** centred at 152 - where the question's
+own Cancel was, so the way back is under the finger that came.
 Nothing exclaims, nothing congratulates.
 
 Words that only made sense to whoever designed the device are replaced by the
@@ -935,8 +941,8 @@ ring to show; side colours rather than the accent, because the colours are how
 the cube already names a side. Nothing is written
 on the rim and nothing on it answers a touch; the figures stay in words above
 and below the clock, and the Today menu entry gives the sum. With no target
-switched on, or before the clock is set, the rim is the old 1 px hairline at
-117. `dayRing()` in `CoreLogic.h` lays the slots out, host-tested; the pale
+switched on, on a rest day (1.7: no target applies on one), or before the
+clock is set, the rim is the old 1 px hairline at 117. `dayRing()` in `CoreLogic.h` lays the slots out, host-tested; the pale
 sides on paper (lilac above all) are a bench check.
 
 The menu's last entry, **Today**, is the rim in words: *3h 10m of 5h 30m*, with
@@ -1350,16 +1356,17 @@ where it would name the kind - because a rehearsal that writes nothing must
 never pass for a timer that is being kept, and one muted word is enough to say
 so without redrawing a face the owner is meant to learn as it really is.
 
-A correction to the history is answered the same way. Exclude, Trim end,
-Restore and a saved note each return to the history page with a sentence that
-says what changed - "Timer trimmed to end at 5:00 pm" in the owner's clock
-format - and the card the change was made on arrives open, so the sentence and
-the row it describes are on one screen. A refusal says that nothing was changed
-and why: a time outside the timer, a page that has gone stale. An excluded
-timer is not removed from the page, because a row that vanishes is a mis-tap
-with no way back; it stays struck through, with the word *excluded* in its
-badge for anyone who cannot see the strike (§4a), and Restore where Exclude
-was. Every amend button names its row in its accessible name (§17).
+A correction to the history is answered the same way. Remove, Edit, Undo,
+Restore recorded times and a saved note each return to the history page with
+a sentence that says what changed - "Timer changed to 4:02 pm – 4:30 pm" in
+the owner's clock format - and the day the change was made on arrives with its
+sessions shown, so the sentence and the row it describes are on one screen. A
+refusal says that nothing was changed and why: a time outside the timer, a
+page that has gone stale. A removed timer stays on the page, because a row
+that vanishes is a mis-tap with no way back; it stays struck through, with the
+word *removed* in its badge for anyone who cannot see the strike (§4a), and
+Undo where Remove was. Every amend button names its row in its accessible
+name (§17).
 
 The sentence arrives rather than appears - six pixels of drop over 180 ms -
 because the page it lands on has otherwise reloaded looking the same. After a
@@ -1373,9 +1380,10 @@ glass.
 
 A session ended is answered the same way, on the glass. The end confirmation
 says what will be saved; the summary that follows says what was: the focused
-figure, and the wall time it came out of. It shares the start and end
-questions' rows (eyebrow at 52, the title face below it), so the three faces
-that bracket a session read as one family, and it takes itself away after 15
+figure, and the wall time it came out of. Its eyebrow sits at 52, near the top
+of the start and end questions, which carry no eyebrow - "Focus session" over a
+question that already says "session" cost the end face the clear row under its
+question - so the three faces that bracket a session still read as one family, and it takes itself away after 15
 seconds (§20's rule for a notice the cube raises).
 
 ### 17. Reachable without a mouse and without sight
@@ -1391,6 +1399,14 @@ is set on (§1).
 
 The on-device site is entirely local, including fonts and styles. It has to work
 on the setup access point with no route to the internet.
+
+**The home-screen icon is the mark (§5) on paper.** The halo, the ink disc and
+the lime ring open at the top, drawn full-bleed on the paper ground so the
+phone's own mask cuts the corners, with the halo inside the central 80% the
+maskable rule keeps. The PNGs are generated by `scripts/appicons.py` into
+`AppIcons.h` at 180, 192 and 512 px, never hand-edited. The manifest's theme
+is the navigation's ink and its background the paper, so the splash a phone
+draws before Today is the page's own ground.
 
 ### 19. A revealed face borrows the glass, not the count
 
@@ -1568,7 +1584,7 @@ explicitly *not* a pause, though the running screen it covers spends its whole
 life teaching that a tap is one — a notice that arrived unbidden under the
 owner's finger may not turn their press into an action they did not choose.
 
-And it is off until it is asked for, on a new cube and on one upgrading alike.
+And it is off until it is asked for.
 §15 is "never interrupt a running timer"; this feature is the one deliberate
 exception to it, so it is the owner's to switch on rather than the product's to
 assume. The master switch is on the glass, under **Life support** in the menu,
@@ -1636,6 +1652,14 @@ the cards share a three-row subgrid. Its answer is one sentence beside it in
 the caption's muted size, never a banner: the page has not changed, only the
 glass. Only screens that stand without a timer behind them are offered.
 
+**The page can be searched, and still read without script.** It opens with a
+jump list of its sections: plain links in pills drawn in the page's own line
+colour, wrapping, a row of them on a desk and a few on a phone. With script a
+search box sits above, labelled, with the count of what it found in a live
+region (§17). It narrows rather than highlights: a card or answer that does
+not match is taken away, not dimmed, a heading goes with the last thing under
+it, and a matching answer opens so the words that matched are on the screen.
+
 ### 21a. The focus guides draw other people's screens
 
 `/focus` teaches set-up on a browser and an iPhone, which the firmware owns no
@@ -1664,16 +1688,36 @@ grey *Ended* pill on every card, and no colour until a card was opened. Now:
   `dayRing()` - the glass's rim, slot for slot, so a closed ring means every
   target met here too. No target counted, no ring, and the line gives the
   day's work alone. The ring is `aria-hidden`; the line is what it says.
-- **A session is a row, and its heading is its span**, *15:57 – 16:43*, with
-  the sides it touched as dots and names beneath. Work leads on the right at
-  `--text-2xl`, *work, of 46 min* under it in muted.
+- **The day's overview comes first.** Under the heading, six figures on the
+  inset ground - Work, Sessions, Pomodoros, Open timers, Breaks, Paused or
+  idle - each an eyebrow term over an `--text-xl` number, then **By activity**:
+  each side's work with its target in muted beside it. A side with no work and
+  no counted target is left out.
+- **One disclosure per day.** *Show 3 sessions* is a full-width bar on the
+  inset ground with a drawn chevron, reading *Hide sessions* when open. It is
+  the only disclosure: a session inside it is read whole, because a second one
+  per session hid the very rows the owner opened the day to correct. The
+  headings step down with the drill-down - `h2` *Recent sessions*, `h3` the
+  day, `h4` each session - so the outline is the path.
+- **A session is an article, and its heading is its span**, *15:57 – 16:43*,
+  under an eyebrow that numbers it through the day, *Session 2*. Work leads on
+  the right at `--text-2xl`, *work, of 46 min* under it in muted. Then the
+  strip, the shape line, and **Timers**: one row per timer, its span, activity,
+  kind and duration, with **Edit** and **Remove** at the row's end on a wide
+  screen and on a line of their own on a phone. Edit is a link to the row's
+  own form, which `:target` opens across the full row beneath - no script, and
+  Edit does not move. A pause of a minute or more between two timers is a
+  quieter italic row of its own.
 - **A session gets a strip, not a ring.** A ring is a target filling (§6) and
   a session has no target; a ring that closed at every session's end would
   say *finished* about all of them. The strip is the session's span: each
   timer where it ran, in its side's colour (§4), breaks in mint, and the time
   between as hatched track - idle seen as an absence, not read as a number.
   Placement is `stripSpan()` and the sixteen-segment cap `addStripSegment()`,
-  both host-tested. A sliver keeps 3 px so a short timer is still there.
+  both host-tested. The pieces are square and the strip rounds the whole, and
+  timers less than a minute apart are drawn meeting, so a run of timers reads
+  as one seamless bar; a gap shows only where the list says there was a pause.
+  A sliver keeps 3 px so a short timer is still there.
 - **Only news is flagged.** *Ended automatically* sits in a neutral chip on
   the cards the idle guard or a recovery closed; an ordinary ending says
   nothing.
@@ -1681,7 +1725,8 @@ grey *Ended* pill on every card, and no colour until a card was opened. Now:
   with a thinner strip: still listed and editable, no longer level with the
   sessions that hold the work.
 
-The dashboard's Today uses the same rows inside one card with no heading.
+The dashboard's Today uses the same sessions inside one card with no day
+heading or overview, its *Show sessions* arriving open.
 
 ### 21c. An edge that pulls is marked
 
@@ -1695,7 +1740,13 @@ and the text hints retire after two uses each. So the edges say it in a mark:
   (`T_GRABBER_*`, `drawGrabbers()`). The bottom one sits at 198, above the view
   dots, because below them the ring leaves 4 px; the top one mirrors it about
   the centre at 38. They stay for good: a mark costs the face no row and needs
-  no reading. Not on the dim face (10a), which offers nothing to pull.
+  no reading.
+- **The way back.** The two faces a pull brings in carry one grabber each, on
+  the edge that sends them back, in the calm ground's muted colour: the end
+  question at the top (38, the timer's own row), the glance at the foot, on the
+  view dots' row (222), since its chip fills the button row down to 201 and it
+  draws no dots. Push the glance up, or pull the question down, and it slides
+  back the way it came, as it arrived.
 - **The bounce.** Until both rim lessons are learned, a running timer's bright
   face bounces once each way a moment after it arrives - 14 px down, showing a
   sliver of the clock that a pull would bring, then 14 px up, showing a sliver
@@ -1704,6 +1755,45 @@ and the text hints retire after two uses each. So the edges say it in a mark:
   in is exactly what the pull brings. At most every two minutes, never under a
   finger, and any touch ends it where it stands. A unit without a back buffer
   cannot slide and keeps the text hints alone.
+
+### 21d. Time and targets on the web
+
+Release 1.7 adds four pieces to the web app and nothing to the glass but the
+rest day's bare rim. Each reuses a mark the site already has rather than
+inventing one.
+
+- **Rest days** are seven pill-shaped boxes under the day's target on Sides, in
+  the owner's week order, with the weekday's three letters visible and its full
+  name spoken. The copy says what a rest day does in one sentence each - no
+  target; nothing done does not break the streak; anything done still counts.
+- **Weekly targets** sit in each side's target block, under the daily one, as a
+  second switch and a minutes field with its span written beneath (*5h a
+  week*). No step buttons: a week is set once. On Today's week tile each is a
+  small rhythm dial (3rem) in the side's colour - the target mark (§5) - named
+  and with its figure, so the colour is never the only channel (§4a). In
+  History's weekly table, on the ink card, it is an 18 px ring per side with
+  the side's name and *4h 10m of 5h* beside it.
+- **The year at a glance** is an ink card (§4b): 53 columns of 10 px squares
+  with 4 px gaps, the owner's week start at the top, months named over the
+  column holding their first day, every other weekday in the margin. A square
+  is a fill, never text: the track colour for no work, then the side that did
+  the most at 35%, 60% and 80% mixed into the track, and the full colour for
+  every target met. Work on a day with no target is the middle step. A rest
+  day carries a 2 px inset ring in the muted ink grey, today and the chosen
+  day a 2 px white outline. A legend in words beneath, the table of minutes a
+  month a row behind *Show the numbers*, and a date field for the keyboard.
+- **Patterns** is a paper card: sentences first, in the owner's clock format
+  (*You focus most between 10:00 and 11:00*; *Half your Writing is done by
+  11:00, and a stretch of it lasts 34m on average*), then the figures in a
+  table. It says why it is empty rather than vanishing.
+- **The weekly review** is a paper card that opens Today on the first day of
+  the week: eyebrow *Last week*, heading *Week of 21 Dec 2026.*, one
+  paragraph of the week in sentences, then a row per side with a small dial -
+  the weekly target where there is one, otherwise the share of days whose daily
+  target was met - and the figure in words under the name. *Change your
+  targets* is the secondary button; **Done** is the primary, and appears only
+  where the script that keeps it can run. The printed week carries the same
+  card without the buttons.
 
 ## Marks
 
@@ -2128,7 +2218,8 @@ slop, at two pixels per pixel of travel, and the lift decides (`SLIDE_*`,
   towards; drag back across the start and it comes from the other side.
 - **Top**: the glance's clock face drops in from above and pushes the timer
   down ahead of it.
-- **Bottom**: *End this session?* rises from below and pushes the timer up.
+- **Bottom**: *End this session?* rises from below and pushes the timer up -
+  or, on the break selector, the selector, whole, with its ring.
 
 A slow drag commits only past a full fingertip of travel, where the two views
 share the glass exactly; short of that it settles back, so a peek is free. A
@@ -2179,7 +2270,7 @@ always goes out upright, because it is the one the glass keeps.
   The roles that move between appearances are the `ThemePalette` there, resolved
   through `theme()`; everything else is a constant.
 - On-device site: CSS custom properties in the `STYLESHEET` literal in
-  `Connectivity.cpp` - `:root` for light and `html[data-theme=dark]` for the
+  `ConnectivityShell.cpp` - `:root` for light and `html[data-theme=dark]` for the
   overrides. The sheet is served from `/style.css` rather than inlined in each
   page, and cached against the firmware version; `scripts/check_theme.py` reads
   it there. The four side accents are the exception and stay on the page, in
@@ -2190,7 +2281,7 @@ always goes out upright, because it is the one the glass keeps.
   pre-setup page with no device to ask, so it has no appearance setting and
   stays on the light palette; the tokens it shares are unaffected by §2b. It
   declares only the colours it uses, so a value there that has drifted from
-  `Connectivity.cpp` is a difference and not a leftover. The scale of §1a is
+  `ConnectivityShell.cpp` is a difference and not a leftover. The scale of §1a is
   the exception and is declared whole on both, so either page can reach any
   step.
 

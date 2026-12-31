@@ -4,7 +4,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $projectDir = Split-Path -Parent $PSScriptRoot
-$sourcePath = Join-Path $PSScriptRoot "core_logic_test.cpp"
+# main() and one file of tests per topic header of CoreLogic.h.
+$sourcePaths = @(Join-Path $PSScriptRoot "core_logic_test.cpp") +
+  (Get-ChildItem (Join-Path $PSScriptRoot "core_logic") -Filter *.cpp |
+    Sort-Object Name | ForEach-Object { $_.FullName })
 $outputPath = Join-Path $PSScriptRoot "core_logic_test.exe"
 
 if (-not $Compiler) {
@@ -16,7 +19,7 @@ if (-not $Compiler) {
   $Compiler = $candidate.Source
 }
 
-& $Compiler -std=c++17 -Wall -Wextra -Werror $sourcePath -o $outputPath
+& $Compiler -std=c++17 -Wall -Wextra -Werror @sourcePaths -o $outputPath
 if ($LASTEXITCODE -ne 0) { throw "Core logic test compilation failed." }
 & $outputPath
 if ($LASTEXITCODE -ne 0) { throw "Core logic tests failed." }

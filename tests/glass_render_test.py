@@ -49,7 +49,8 @@ def main():
     cxx = compiler()
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
-        for name in SKETCH_FILES + [p.name for p in SKETCH.glob("FontNunito*.h")]:
+        for name in SKETCH_FILES + [p.name for p in SKETCH.glob("FontNunito*.h")] + [
+                p.name for p in SKETCH.glob("Core*.h") if p.name != "CoreLogic.h"]:
             shutil.copy(SKETCH / name, work / name)
         for stub in (HERE / "stub").iterdir():
             shutil.copy(stub, work / stub.name)
