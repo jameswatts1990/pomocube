@@ -184,8 +184,13 @@ static const char STYLESHEET[] =
          // Concentric corners: a tab's radius is the bar's less its padding
          // and border (20 - 4 - 1), so the selected tab is a rounded
          // rectangle nested in the bar rather than a circle that meets its edge.
-         "nav{display:flex;gap:var(--space-1);padding:var(--space-1);border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
-         "nav a{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:15px;color:#aeb5af;font-size:var(--text-xs);font-weight:700;text-decoration:none}nav a:hover{background:#29302b;color:#fff}"
+         //
+         // Every rule names .topbar nav, never a bare nav. Help's jump list is
+         // a <nav> too (D4), and the bare rules dressed it as a second ink
+         // bar: the search field and the links forced side by side on it, and
+         // in the light theme the links' ink on the bar's ink.
+         ".topbar nav{display:flex;gap:var(--space-1);padding:var(--space-1);border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
+         ".topbar nav a{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:15px;color:#aeb5af;font-size:var(--text-xs);font-weight:700;text-decoration:none}.topbar nav a:hover{background:#29302b;color:#fff}"
          // The marks (ConnectivityPages.h) are drawn a quarter larger than the
          // label's em, which puts a 2.25-unit stroke at about the weight of
          // the bold label beside it: 1.5 px on a desktop, 2 px on a phone.
@@ -196,7 +201,7 @@ static const char STYLESHEET[] =
          ".glyph{fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}"
          // The tab you are on, marked by fill rather than by colour alone so it
          // survives a greyscale render and a colour-blind reader.
-         "nav a[aria-current=page]{background:#f3f1eb;color:#141916}"
+         ".topbar nav a[aria-current=page]{background:#f3f1eb;color:#141916}"
          // 1320 rather than the 1040 it was: at 1040 a desktop browser showed the
          // app as a column down the middle half of the window. Width goes to
          // the grids, which reflow to more columns. Prose standing on the page
@@ -659,7 +664,10 @@ static const char STYLESHEET[] =
          "@media(max-width:719px){.live-panel .live-actions{justify-content:center}}"
          // D4: Help's search and jump list. The links are pills of the page's
          // own line colour; a unit the search has set aside is gone, not dimmed.
-         ".help-find{margin:0 0 var(--space-5)}.help-search{margin:0 0 var(--space-3)}.help-search[hidden]{display:none}"
+         // The field is the lede's measure rather than the page's: a query is
+         // a word or two, and across a desktop's full width it read as a row
+         // of some form rather than a search.
+         ".help-find{margin:0 0 var(--space-5)}.help-search{max-width:35rem;margin:0 0 var(--space-3)}.help-search[hidden]{display:none}"
          ".help-search label{margin:0}.help-search p{margin:var(--space-2) 0 0;font-size:var(--text-sm)}.help-search p:empty{display:none}"
          ".jump-list{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0;padding:0;list-style:none}"
          ".jump-list a{display:inline-block;padding:var(--space-1) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill);color:var(--ink);font-size:var(--text-sm);font-weight:700;text-decoration:none}"
@@ -1209,7 +1217,7 @@ static const char STYLESHEET[] =
          "@media(min-width:1100px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.help-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}"
          // Between the phone bar and a window wide enough for six labelled
          // tabs beside the brand, the tabs tighten rather than wrap.
-         "@media(min-width:720px) and (max-width:900px){nav a{padding:var(--space-2) var(--space-2);gap:var(--space-1)}}"
+         "@media(min-width:720px) and (max-width:900px){.topbar nav a{padding:var(--space-2) var(--space-2);gap:var(--space-1)}}"
          // At 320 px, the width WCAG 1.4.10 reflows to, two tiles across leave
          // each 137 px: the labels take three lines and "155 / 15 m" puts its
          // unit on a line of its own. One across reads as a list instead.

@@ -26,7 +26,11 @@ So this checks the shape of the fix rather than the symptom:
      network set a cube that lost its clock with its battery (A15): the only
      page such a phone can open there before the PIN is the sign-in page, and
      nothing on hardware says when the offer has quietly gone missing.
-  6. History editing (B11): /history/exclude, /restore, /trim and /note are
+  6. No rule in the sheet styles a bare nav. The tab bar's rules name
+     .topbar nav, because Help's jump list is a <nav> too and wore the whole
+     bar - ink ground, shadow, field and links forced side by side - when
+     they did not.
+  7. History editing (B11): /history/exclude, /restore, /trim and /note are
      POST routes that ask for a session and answer with a 303 back to the
      page, and the functions that build the editable session list, the
      amendment redirect and its notice use += throughout - the session list is
@@ -154,6 +158,17 @@ def main():
             "every rule after it down with it" % (sheet.count("{"), sheet.count("}")))
     if "<style" in sheet or "</style" in sheet:
         failures.append("the stylesheet contains a <style> tag; it is served as CSS")
+    # The tab bar is not the only <nav>: Help's jump list is one too. Rules
+    # written against a bare nav drew that list as a second ink bar, its links
+    # in ink on ink in the light theme, and nothing anywhere reported it.
+    for block in re.finditer(r"([^{}]+)\{", sheet):
+        for selector in block.group(1).split(","):
+            selector = selector.strip()
+            if (re.search(r"(^|[\s>+~(])nav\b", selector)
+                    and not selector.startswith(".topbar nav")):
+                failures.append(
+                    "the sheet styles a bare nav (%s); the tab bar's rules name "
+                    ".topbar nav, or Help's jump list wears them too" % selector)
 
     # ------------------------------------------------------- how pages are sent
     source = "\n".join(lines)

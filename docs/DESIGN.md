@@ -1709,7 +1709,10 @@ glass. Only screens that stand without a timer behind them are offered.
 jump list of its sections: plain links in pills drawn in the page's own line
 colour, wrapping, a row of them on a desk and a few on a phone. With script a
 search box sits above, labelled, with the count of what it found in a live
-region (§17). It narrows rather than highlights: a card or answer that does
+region (§17). The box is the lede's measure, not the page's: a query is a word
+or two. The list is a `<nav>`, which is why the tab bar's rules all name
+`.topbar nav` - written against a bare `nav`, they drew this block as a second
+ink bar with the box and the pills forced side by side. It narrows rather than highlights: a card or answer that does
 not match is taken away, not dimmed, a heading goes with the last thing under
 it, and a matching answer opens so the words that matched are on the screen.
 
