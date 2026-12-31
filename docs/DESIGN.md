@@ -2192,7 +2192,7 @@ always goes out upright, because it is the one the glass keeps.
   The roles that move between appearances are the `ThemePalette` there, resolved
   through `theme()`; everything else is a constant.
 - On-device site: CSS custom properties in the `STYLESHEET` literal in
-  `Connectivity.cpp` - `:root` for light and `html[data-theme=dark]` for the
+  `ConnectivityShell.cpp` - `:root` for light and `html[data-theme=dark]` for the
   overrides. The sheet is served from `/style.css` rather than inlined in each
   page, and cached against the firmware version; `scripts/check_theme.py` reads
   it there. The four side accents are the exception and stay on the page, in
@@ -2203,7 +2203,7 @@ always goes out upright, because it is the one the glass keeps.
   pre-setup page with no device to ask, so it has no appearance setting and
   stays on the light palette; the tokens it shares are unaffected by §2b. It
   declares only the colours it uses, so a value there that has drifted from
-  `Connectivity.cpp` is a difference and not a leftover. The scale of §1a is
+  `ConnectivityShell.cpp` is a difference and not a leftover. The scale of §1a is
   the exception and is declared whole on both, so either page can reach any
   step.
 

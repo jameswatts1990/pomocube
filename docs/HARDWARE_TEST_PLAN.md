@@ -1,7 +1,9 @@
-# Pomocube hardware test plan (firmware 1.4.0)
+# Pomocube hardware test plan (firmware 1.5.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.4.0. 1.4.0 adds 3.3d to 3.3f, the setup network on
+through after flashing 1.5.0. 1.5.0 adds the smoke check below, for the split
+of the source into more files, which changes nothing the cube does; its other
+changes since 1.4.0 brought their own steps (4.5h, 4.5n, 4.6h). 1.4.0 added 3.3d to 3.3f, the setup network on
 its own, the offline reasons and About's help code; 3.3g and 3.3h, the taps on
 Device PIN and Today; 3.6b, the focus lock's allow and block modes; 4.5m, the
 swing onto a new wall; 5.10 to 5.14, the battery estimate and the browser's
@@ -102,6 +104,37 @@ the plan relies on them:
    receives); a multimeter; and for the battery steps, a bench supply that can
    be set between 3.3 and 4.2 V. Part 5 lists its own: a laptop that can be
    left on for the runtime runs, and a current meter for 5.6 only.
+
+---
+
+## Smoke check for 1.5.0
+
+**Not yet run on a board.** 1.5.0 moves code between files and nothing else:
+the host tests, the script checks and the compile all pass, and the image is
+within 0.13% of the same code unsplit. This is the short check that the move left
+the cube as it was. If anything here fails, stop and report it with the
+serial log; it is a fault in the split, not in the feature.
+
+1. **Boot.** Flash 1.5.0 over the cube as it is. The glass rises out of dark as
+   before, the serial log shows the version as 1.5.0 and no reset loop, and
+   the cube joins its network. Settings and history are as they were: the
+   same side names and colours, the same Today figures.
+2. **One session.** Rest a work side down and let a short Pomodoro run to its
+   bell (or set a side to a couple of minutes for this). The timer counts,
+   the bell and *Pomodoro complete* come up, and answering it starts the
+   break. The session appears on History with the right side and minutes.
+3. **Every web page opens, whole.** Signed in, open each of these and check
+   each arrives complete - navigation at the top, the footer with its
+   timestamp at the bottom, and the page's own body between them:
+   Today (`/`), History (`/history`, and its printed week), Sides (`/sides`),
+   Settings (`/config`), Device (`/status`), Help (`/help`), and the focus link
+   page (`/focus`). Open `/setup` too: it shows the setup steps. Then
+   `/live`, `/focus.json?token=...` (the link on `/focus`) and
+   `/summary.json?token=...` answer with JSON, and History's JSON and CSV
+   exports download. Sign out, and the sign-in page comes up.
+
+Note: boot fine / version shown; session recorded with side and minutes; any
+page that arrived short or not at all.
 
 ---
 
@@ -2533,6 +2566,11 @@ Copy this, fill it in, and paste it into a session. "Pass", "Fail" or "Skipped"
 for each step, with a line of detail for anything not a pass.
 
 ```text
+Smoke check 1.5.0
+Boot / version / network:         ...
+One session recorded:             ...  (side ..., minutes ...)
+Pages whole:                      ...  (any short: ...)
+
 Pomocube hardware test results
 Firmware: ... (built from: ...)   Previous firmware: ...
 Date: ...   Board: Waveshare ESP32-S3-Touch-LCD-1.28   Cell: ... mAh, age ...

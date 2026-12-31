@@ -14,7 +14,7 @@ Two sources, because the pages live in two places:
     http://127.0.0.1 server (Web Serial needs a secure context, and localhost
     counts as one) and captured with no cube at all.
   * Everything else is served by the cube. There is no host build of the web
-    app - Connectivity.cpp needs the board's WebServer, Wi-Fi and stores - so
+    app - the Connectivity pages need the board's WebServer, Wi-Fi and stores - so
     these are captured from a real cube on the network, signed in with its PIN.
 
 Usage:

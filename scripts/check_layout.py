@@ -245,9 +245,16 @@ def load_font(path):
     return first, [tuple(int(v) for v in r) for r in rows]
 
 
+def core_source():
+    """CoreLogic.h as the compiler sees it: it is split across the Core*.h topic
+    headers it includes, so a constant is found whichever one holds it."""
+    return "".join(open(path, encoding="utf-8").read()
+                   for path in sorted(glob.glob(SKETCH + "/Core*.h")))
+
+
 def core_strings(function):
     """Every string literal returned by a constexpr helper in CoreLogic.h."""
-    core = open(SKETCH + "/CoreLogic.h", encoding="utf-8").read()
+    core = core_source()
     body = re.search(r"constexpr const char\* " + function + r"\(.*?\n\}",
                      core, re.S)
     if not body:
@@ -793,7 +800,7 @@ def main():
     # never trimmed. The budgets themselves are re-derived from the rows, so a
     # row that moves without its budget is caught too.
     theme = open(SKETCH + "/Theme.h", encoding="utf-8").read()
-    core = open(SKETCH + "/CoreLogic.h", encoding="utf-8").read()
+    core = core_source()
 
     def theme_int(name):
         match = re.search(r"constexpr int16_t " + name + r" = (\d+);", theme)
@@ -843,7 +850,7 @@ def main():
     widest_hex = max("0123456789ABCDEF",
                      key=lambda c: advance_width(c, ROLE_FONT["Text::Meta"]))
     mac = widest_hex * 12
-    # Today's value at its widest (core_logic_test.cpp asserts the wording):
+    # Today's value at its widest (tests/core_logic/history_test.cpp asserts the wording):
     # almost a day of work against four sides of a day's target each.
     menu_values = (["192.168.100.200", "255.255.255.255", SAMPLES["detail"],
                     "100% full, oldest deleted", "100% full, from 30 May",

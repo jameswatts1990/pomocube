@@ -47,7 +47,8 @@ import marksprite  # noqa: E402  (standard library only, like this script)
 ROOT = Path(__file__).resolve().parent.parent
 HEADER = ROOT / "ESP32_S3_Pomodoro" / "MarkArt.h"
 LIFE_HEADER = ROOT / "ESP32_S3_Pomodoro" / "LifeArt.h"
-CORE = ROOT / "ESP32_S3_Pomodoro" / "CoreLogic.h"
+# CoreLogic.h is split across the Core*.h topic headers it includes.
+CORE = sorted((ROOT / "ESP32_S3_Pomodoro").glob("Core*.h"))
 INK_565 = 0x10C2
 # markart.py fits every drawing inside radius 45 of a 100-unit box. Anti-aliased
 # edges and the ordered dither may reach a pixel past that, never more.
@@ -228,7 +229,7 @@ def main() -> int:
         if far > limit:
             failures.append(f"{key}: draws {far:.1f} px from the centre, beyond {limit:.1f}")
 
-    core = CORE.read_text(encoding="utf-8")
+    core = "".join(p.read_text(encoding="utf-8") for p in CORE)
     for table, array in (("HOUR_MARK_ART", "HOUR_MARK_NAMES"),
                          ("POMODORO_MARK_ART", "POMODORO_MARK_NAMES")):
         m = re.search(table + r"\[\d+\] = \{(.*?)\};", text, re.S)

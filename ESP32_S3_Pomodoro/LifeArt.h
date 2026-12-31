@@ -14,7 +14,7 @@
 // starting with @, both filled in by Connectivity::appendLifeArt().
 //
 // inline rather than static: AppController.cpp draws the runs and
-// Connectivity.cpp serves the templates, and a static table would put a
+// the Connectivity pages serve the templates, and a static table would put a
 // copy of both into each.
 #pragma once
 
