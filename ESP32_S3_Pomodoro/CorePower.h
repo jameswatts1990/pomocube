@@ -207,13 +207,6 @@ inline LiftGate liftStep(LiftGate g, bool sensorAvailable, bool moving,
   return g;
 }
 
-// What a cube on an older layout is given for the off delay it never had. Four
-// times the dim delay keeps the owner's own proportion: someone who chose a
-// slow dim is given a slow dark, and a day's ceiling keeps it in range.
-constexpr uint32_t migratedScreenOffSeconds(uint32_t dimAfterSeconds) {
-  return dimAfterSeconds * 4UL > 86400UL ? 86400UL : dimAfterSeconds * 4UL;
-}
-
 // ---------------------------------------------------------------------------
 // CPU clock and loop pace
 // ---------------------------------------------------------------------------

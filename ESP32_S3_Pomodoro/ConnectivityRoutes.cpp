@@ -575,7 +575,7 @@ void Connectivity::handleSummaryJson() {
     json += summary.sides.week[side - 1];
     json += ",\"dailyTargetMinutes\":";
     json += activity.dailyTargetMinutes;
-    // Schema 20: the minutes are kept while a target is off, so a reader
+    // The minutes are kept while a target is off, so a reader
     // needs this to know whether they count.
     json += ",\"dailyTargetOn\":";
     json += sideFlag(static_cast<uint8_t>(c.dailyTargetOffMask), side)

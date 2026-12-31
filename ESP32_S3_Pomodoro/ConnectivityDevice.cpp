@@ -369,7 +369,7 @@ void Connectivity::handleStatus() {
   // spent on it at every other desk.
   body += "<input type='hidden' name='orderset' value='1'>"
           "<label><input type='checkbox' name='slotorder' value='1'";
-  if (c.s19.networkJoinOrder == NETWORK_ORDER_BY_SLOT) body += " checked";
+  if (c.ext.networkJoinOrder == NETWORK_ORDER_BY_SLOT) body += " checked";
   body += "> Always try network 1 first</label><p class='muted'>Otherwise the "
           "network the cube joined last is tried first, so a cube carried "
           "between home and work finds the right one sooner.</p></details>"
@@ -996,7 +996,7 @@ void Connectivity::handleFactoryResetCheck() {
     body += "<p class='muted'>There is no history on the cube to lose.</p>";
   } else {
     const ExportMark mark = history_->exportMark();
-    const bool everExported = mark.positional || mark.legacyThrough > 0;
+    const bool everExported = mark.positional;
     const uint32_t unexported = everExported ? history_->recordsAfterMark(mark) : 0;
     if (!everExported) {
       body += "<p class='error'>This cube's history has never been exported. "

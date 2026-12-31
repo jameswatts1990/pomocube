@@ -530,22 +530,17 @@ struct JsonObjectFramer {
 // History records and the export (batch B of the second user-journey review)
 // ---------------------------------------------------------------------------
 
-// Version 3 of the history line. It adds the record's UTC offset ("tz", in
-// minutes, so a past day stays where it fell after the owner changes zone),
-// an "extension" mode for +5, the "ended" and "kept" statuses for an owner's
-// own choices, and an "unconfirmed" mark on a timer the idle guard closed with
-// nobody there to answer. Every reader still takes versions 1 and 2: a field a
-// line lacks falls back to what that version meant.
-//
-// Version 4 adds "tzEnd", the offset the end fell in, written only when it is
-// not the start's: a timer across a clock change. Without it the CSV showed
-// such a timer's end an hour out. A version 4 line without "tzEnd" ended in
-// its start's zone; a version 3 line is derived (recordEndOffset below).
-//
-// Version 5 adds the amendment lines - exclude, restore, trim and note - that
-// make history amendable without rewriting it (see "History record version 5"
-// below). Timers and sessions are written exactly as in version 4, so every
-// reader of them is unchanged.
+// The history line, version 5, and the only version read (the clean cut, 1.6:
+// docs/ROADMAP_V2.md B3; a store written before it is formatted once, by the
+// owner's choice). Each line carries "v":5 and a "record" kind. A timer or a
+// session carries its UTC offset ("tz", in minutes, so a past day stays where
+// it fell after the owner changes zone) unless nobody could vouch for one, and
+// "tzEnd" when its end fell in another offset: a timer across a clock change.
+// A timer's mode is pomodoro, open or extension (+5); its status says how it
+// closed; "unconfirmed" marks one the idle guard closed with nobody there to
+// answer. The amendment lines - exclude, restore, trim and note - make history
+// amendable without rewriting it (see "History record version 5" below). A
+// line of any other version is in no figure, and the import refuses it.
 constexpr uint8_t HISTORY_RECORD_VERSION = 5;
 
 // How a timer closed. Owner choices and the cube's own decisions are kept
@@ -575,20 +570,6 @@ constexpr const char* timerModeName(bool pomodoro, bool extension) {
 inline bool countsAsPomodoro(const char* kind, const char* mode) {
   return kind && mode && strcmp(kind, "work") == 0 &&
          strcmp(mode, "pomodoro") == 0;
-}
-
-// The status a line written before version 3 would carry now. An open timer
-// has no target to complete, and those lines say "completed" for the owner
-// ending one; that is "ended". Nothing else on an old line can be told apart
-// from what it was filed as, so the rest is read as written.
-inline const char* recordStatusName(int version, const char* mode,
-                                    const char* status) {
-  if (status == nullptr) return "";
-  if (version < 3 && mode && strcmp(mode, "open") == 0 &&
-      strcmp(status, "completed") == 0) {
-    return "ended";
-  }
-  return status;
 }
 
 // seconds / unitSeconds to exactly four decimal places, rounded half up in
@@ -637,17 +618,20 @@ constexpr int32_t endOffsetMinutes(int32_t startOffset, int32_t installedAtStart
 }
 
 // The offset a record's end is shown in. hasEnd is a "tzEnd" on the line;
-// zoned is a "tz". A line with no zone is shown wholly in the zone installed
-// now, as every reader before version 3 did.
-constexpr int32_t recordEndOffset(int version, bool zoned, int32_t startOffset,
-                                  bool hasEnd, int32_t endOffset,
+// zoned is a "tz". A line with no zone - a timer recovered at boot before the
+// zone was installed - is shown wholly in the zone installed now. A zoned line
+// without "tzEnd" ended in its start's zone, unless its end was trimmed, which
+// is not the end the line describes: then it is worked out afresh.
+constexpr int32_t recordEndOffset(bool zoned, int32_t startOffset, bool hasEnd,
+                                  int32_t endOffset, bool trimmed,
                                   int32_t installedAtStart,
                                   int32_t installedAtEnd) {
-  return hasEnd         ? endOffset
-         : !zoned       ? installedAtEnd
-         : version >= 4 ? startOffset
-                        : endOffsetMinutes(startOffset, installedAtStart,
-                                           installedAtEnd);
+  return trimmed   ? (zoned ? endOffsetMinutes(startOffset, installedAtStart,
+                                                installedAtEnd)
+                            : installedAtEnd)
+         : hasEnd  ? endOffset
+         : !zoned  ? installedAtEnd
+                   : startOffset;
 }
 
 // A timer's tracked seconds shared out across the local days they fall on
@@ -716,8 +700,7 @@ struct ExportMark {
   bool positional = false;
   uint16_t segment = 0;
   uint32_t offset = 0;
-  int64_t takenAt = 0;        // When the export was served; 0 if the clock was unset.
-  int64_t legacyThrough = 0;  // A mark from before version 3: the newest start.
+  int64_t takenAt = 0;  // When the export was served; 0 if the clock was unset.
 };
 
 inline bool parseExportMark(const char* text, ExportMark& out) {
@@ -736,11 +719,7 @@ inline bool parseExportMark(const char* text, ExportMark& out) {
     out.takenAt = static_cast<int64_t>(taken);
     return true;
   }
-  char* end = nullptr;
-  const long long through = strtoll(text, &end, 10);
-  if (end == text || through <= 0) return false;
-  out.legacyThrough = static_cast<int64_t>(through);
-  return true;
+  return false;
 }
 
 inline void exportMarkText(const ExportMark& mark, char* out, size_t size) {
@@ -957,21 +936,24 @@ inline bool jsonFieldText(const char* line, const char* key, char* out, size_t s
 // ---- Record kinds -----------------------------------------------------------
 
 enum class HistoryRecordKind : uint8_t {
-  Activity,  // A timer. Version 1 lines carry no "record" and are timers.
+  Activity,  // A timer.
   Session,
   Exclude,
   Restore,
   Trim,
   Note,
-  Unknown,   // A kind from newer firmware: in no figure, and never a guess.
+  // Another version, or a kind from newer firmware: in no figure, and never
+  // a guess.
+  Unknown,
 };
 
 inline HistoryRecordKind historyRecordKind(const char* line) {
+  if (jsonFieldInt(line, "v") != HISTORY_RECORD_VERSION) return HistoryRecordKind::Unknown;
   char value[12];
-  if (!jsonFieldText(line, "record", value, sizeof(value)) || value[0] == '\0' ||
-      strcmp(value, "activity") == 0) {
-    return HistoryRecordKind::Activity;
+  if (!jsonFieldText(line, "record", value, sizeof(value))) {
+    return HistoryRecordKind::Unknown;
   }
+  if (strcmp(value, "activity") == 0) return HistoryRecordKind::Activity;
   if (strcmp(value, "session") == 0) return HistoryRecordKind::Session;
   if (strcmp(value, "exclude") == 0) return HistoryRecordKind::Exclude;
   if (strcmp(value, "restore") == 0) return HistoryRecordKind::Restore;
@@ -1422,8 +1404,8 @@ inline size_t formatHistoryAmendment(const HistoryAmendment& a, const char* note
                       static_cast<long long>(a.until));
     if (length < 0 || used + static_cast<size_t>(length) >= size) return 0;
     used += static_cast<size_t>(length);
-    // Written only when the start moved, so a trim of the end alone is the
-    // same line it always was and reads the same on older firmware.
+    // Written only when the start moved, so a trim of the end alone carries
+    // no "from".
     if (a.from != 0) {
       if (a.from < 0 || a.from > static_cast<int64_t>(UINT32_MAX)) return 0;
       length = snprintf(out + used, size - used, ",\"from\":%lld",
@@ -1883,8 +1865,7 @@ inline void forEachFoldedRecord(Walk&& walk, const AmendmentIndex& index, Fn&& f
 // where the next line sat - {"seg":S,"offset":O} - wherever that cannot be
 // worked out from the line before: the first line, the first of each segment,
 // and after a gap where a damaged line was skipped. A marker has no checksum
-// and is not a record; firmware from before version 5 refuses it as it would
-// any line without one, and writes nothing for it.
+// and is not a record.
 //
 // The importer follows the markers: a new source segment starts a new import
 // segment the same distance on, and a gap is filled with a blank line of the
@@ -2005,8 +1986,8 @@ struct ImportPlacement {
     return step;
   }
 
-  // Before a line. A file with no markers - every export before version 5 -
-  // is sealed by size exactly as the cube's own rotation seals. A marked file
+  // Before a line. A file with no markers is sealed by size exactly as the
+  // cube's own rotation seals. A marked file
   // that runs on far past any real segment is sealed too, and its places
   // given up.
   Step beforeLine(uint32_t segmentBytes, uint16_t maxIndex) {
@@ -2152,7 +2133,10 @@ inline void importHistoryObject(ImportPlacement& place, ImportCounts& counts,
   // The exported checksum is the only thing standing between the store and
   // whatever a spreadsheet did on the way round, so it is checked before
   // anything reaches the filesystem.
-  if (!historyLineValid(object, length)) {
+  // Version 5 only (the clean cut): an older line is refused as a damaged one
+  // is, its place held so the amendments after it still find their targets.
+  if (!historyLineValid(object, length) ||
+      jsonFieldInt(object, "v") != HISTORY_RECORD_VERSION) {
     ++counts.rejected;
     if (place.positioned) holdPlace();
     return;

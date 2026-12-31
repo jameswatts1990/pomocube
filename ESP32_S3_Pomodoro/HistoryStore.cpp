@@ -14,6 +14,13 @@ constexpr const char* EXPORT_MARK_PATH = "/exported";
 // power cut leaves the old ledger or the new one and never half of either.
 constexpr const char* MARK_LEDGER_PATH = "/marks";
 constexpr const char* MARK_LEDGER_TEMP_PATH = "/marks.tmp";
+// Written by begin() into a store that holds only version 5 records. A store
+// without it was written by firmware before 1.6, and may hold older lines: by
+// the owner's choice at the clean cut (docs/ROADMAP_V2.md, Decisions) it is
+// formatted rather than read. Empty; only its presence is read. A factory
+// reset formats it away, so the boot after one formats an empty store again,
+// which costs a moment and nothing else.
+constexpr const char* STORE_MARK_PATH = "/v5";
 
 // How large the active file grows before it is sealed and a fresh one started.
 // This is the granularity of forgetting: a store at its limit drops one whole
@@ -188,6 +195,20 @@ bool HistoryStore::begin() {
     Log.println("[history] LittleFS mount failed");
     return false;
   }
+  if (!LittleFS.exists(STORE_MARK_PATH)) {
+    // The open timer and the marks already seen belong to the history being
+    // wiped, so they go with it: a checkpoint from older firmware would
+    // otherwise write that firmware's session into the new store.
+    const bool formatted = LittleFS.format();
+    Log.printf("[history] store from before 1.6 %s\n",
+               formatted ? "formatted" : "did not format");
+    if (!formatted) return false;
+    clearCheckpoint();
+    saveMarksSeen(MarksSeen{});
+    File mark = LittleFS.open(STORE_MARK_PATH, FILE_WRITE);
+    if (!mark) return false;
+    mark.close();
+  }
   // Recover a completed repair file if power failed between replacing files.
   if (!LittleFS.exists(MARK_LEDGER_PATH) && LittleFS.exists(MARK_LEDGER_TEMP_PATH)) {
     LittleFS.rename(MARK_LEDGER_TEMP_PATH, MARK_LEDGER_PATH);
@@ -232,7 +253,7 @@ uint32_t HistoryStore::crc32(const String& text) {
 // epoch columns is unchanged and a line without it still means "the zone
 // installed now".
 //
-// The end's zone ("tzEnd", version 4) follows the start's only when they
+// The end's zone ("tzEnd") follows the start's only when they
 // differ, which is a timer across a clock change. It is worked out from the
 // zone installed now, and only trusted when that zone agrees with the start's
 // offset: a recovered timer carries a zone of its own, and if the owner has
@@ -649,13 +670,9 @@ uint32_t HistoryStore::recordsAfterMark(const ExportMark& mark) const {
     });
     return count;
   }
-  // A mark written before version 3 is a start time. Read the old way until
-  // the next export replaces it: a record with start 0 cannot be placed either
-  // side of it and is counted as unexported, because the alternative is
-  // quietly calling it safe to delete.
-  forEachLine([&](const String& line) {
-    const time_t start = static_cast<time_t>(jsonIntField(line, "start"));
-    if (start == 0 || start > mark.legacyThrough) ++count;
+  // No mark: nothing has been exported, so every record is unexported.
+  forEachLine([&](const String&) {
+    ++count;
     return true;
   });
   return count;
@@ -1002,8 +1019,8 @@ HistoryStore::AmendResult HistoryStore::trimTo(const Place& timer, uint8_t fromH
                          untilHour, untilMinute, newFrom, newUntil);
   if (read == TrimClock::Unchanged) return AmendResult::Unchanged;
   if (read != TrimClock::Changed) return AmendResult::Refused;
-  // The start is written only when it moved, so a trim of the end alone is
-  // the line older firmware already reads.
+  // The start is written only when it moved, so a trim of the end alone
+  // carries no "from".
   const AmendResult result =
       trim(timer, static_cast<time_t>(newUntil),
            newFrom == start ? 0 : static_cast<time_t>(newFrom));
@@ -1237,8 +1254,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
       historyPlaceToken(segment, offset, crc, place, sizeof(place));
     }
 
-    // Every timer on a side, in a session or from before sessions, counts to
-    // its day - shared across midnight the way the glass and the dashboard
+    // Every timer on a side counts to its day - shared across midnight the way the glass and the dashboard
     // share it (D11), from the zone it was written in.
     if (days != nullptr && !isSession && !excluded && start > 0 && duration > 0) {
       const int64_t daySide = jsonIntField(line, "side");
@@ -1255,9 +1271,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
       if (currentSessionId != sessionId) resetSession(sessionId);
       const String kind = jsonStringField(line, "kind");
       const String mode = jsonStringField(line, "mode");
-      const String status = recordStatusName(
-          static_cast<int>(jsonIntField(line, "v", 1)), mode.c_str(),
-          jsonStringField(line, "status").c_str());
+      const String status = jsonStringField(line, "status");
       const bool isWork = kind == "work";
       const bool unconfirmed = line.indexOf("\"unconfirmed\":true") >= 0;
       const int side = static_cast<int>(jsonIntField(line, "side"));
@@ -1622,19 +1636,8 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
       card += "</article>";
       resetSession(0);
     } else {
-      // Schema-1 activity records predate parent sessions. Preserve them as
-      // compact cards so upgrading never makes existing history disappear.
-      card = "<article class='session-card legacy-session'><div class='session-head'><div><";
-      card += heading;
-      card += ">";
-      card += escapeHtml(jsonStringField(line, "name"));
-      card += "</";
-      card += heading;
-      card += "><p class='session-sides'>";
-      card += escapeHtml(localTimeLabel(start, locale));
-      card += ", recorded before sessions</p></div><p class='session-lead'><strong>";
-      card += durationLabel(duration);
-      card += "</strong><span>tracked</span></p></div></article>";
+      // A timer outside any session is not a record this firmware writes.
+      return true;
     }
     cardDay[count % limit] =
         record.start > 0 ? localDayOf(localStartOf(line, record.start)) : NO_DAY;
@@ -1965,8 +1968,7 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart,
     const time_t start = static_cast<time_t>(record.start);
     const uint32_t duration = record.duration;
     const bool parentSession = record.kind == HistoryRecordKind::Session;
-    const bool legacyActivity = !parentSession && jsonStringField(line, "record").length() == 0;
-    if (parentSession || legacyActivity) {
+    if (parentSession) {
       if (dayStart && start >= dayStart) {
         today += duration;
         if (parentSession) ++todaySessions;
@@ -2303,8 +2305,9 @@ String HistoryStore::csvEscape(const String& text) {
 // - Exact seconds, and minutes and hours to four places, each rounded once from
 //   the seconds rather than summed from rounded figures (D1).
 // - The zone each row's local times are written in, as an ISO offset (D8). A
-//   record from version 3 carries the zone it was written under; an older one
-//   is shown in the zone installed now, and its offset column says which.
+//   record carries the zone it was written under; one written without (a
+//   timer recovered at boot) is shown in the zone installed now, and its
+//   offset column says which.
 //   utc_offset is the start's; end_utc_offset, last so that no column a
 //   spreadsheet already reads moves, is the end's. They differ only for a
 //   timer across a clock change, whose end used to be shown an hour out.
@@ -2369,7 +2372,6 @@ String HistoryStore::recordToCsv(const String& line, const FoldedRecord& record,
   const String kind = jsonStringField(line, "kind");
   if (workOnly && (type != "activity" || kind != "work")) return "";
   const bool session = type == "session";
-  const int version = static_cast<int>(jsonIntField(line, "v", 1));
   const String mode = jsonStringField(line, "mode");
 
   String csv;
@@ -2390,7 +2392,8 @@ String HistoryStore::recordToCsv(const String& line, const FoldedRecord& record,
   csv += int64Text(end);
   csv += ',';
 
-  // The zone: the record's own, or the one installed now for an older line.
+  // The zone: the record's own, or the one installed now for a line written
+  // without one (a timer recovered at boot before the zone was known).
   constexpr int64_t NO_ZONE = 100000;
   const int64_t tz = jsonIntField(line, "tz", NO_ZONE);
   const bool zoned = tz != NO_ZONE;
@@ -2405,21 +2408,16 @@ String HistoryStore::recordToCsv(const String& line, const FoldedRecord& record,
   csv += ',';
   if (offsetKnown) appendWallTime(csv, start, minutes, locale);
   csv += ',';
-  // The end's zone: its own on a version 4 line that crossed a clock change,
-  // else worked out by recordEndOffset().
+  // The end's zone: its own on a line that crossed a clock change, else
+  // worked out by recordEndOffset().
   const int64_t tzEnd = jsonIntField(line, "tzEnd", NO_ZONE);
   int16_t installedAtStart = 0, installedAtEnd = 0;
   if (start > 0) localOffsetMinutes(static_cast<time_t>(start), installedAtStart);
   const bool endKnown =
       end > 0 && localOffsetMinutes(static_cast<time_t>(end), installedAtEnd);
-  // A trimmed end is not the end the line's tzEnd describes, so its zone is
-  // worked out afresh, the way a version 3 line's is.
   const int32_t endMinutes =
-      record.trimmed
-          ? recordEndOffset(3, zoned, minutes, false, 0, installedAtStart, installedAtEnd)
-          : recordEndOffset(version, zoned, minutes, tzEnd != NO_ZONE,
-                            static_cast<int32_t>(tzEnd), installedAtStart,
-                            installedAtEnd);
+      recordEndOffset(zoned, minutes, tzEnd != NO_ZONE, static_cast<int32_t>(tzEnd),
+                      record.trimmed, installedAtStart, installedAtEnd);
   if (endKnown) appendWallTime(csv, end, endMinutes, locale);
   csv += ',';
 
@@ -2441,7 +2439,7 @@ String HistoryStore::recordToCsv(const String& line, const FoldedRecord& record,
   csv += mode;
   csv += ',';
   const String status = jsonStringField(line, "status");
-  csv += session ? status : String(recordStatusName(version, mode.c_str(), status.c_str()));
+  csv += status;
   csv += ',';
   if (line.indexOf("\"unconfirmed\":true") >= 0) csv += "yes";
   csv += ',';
@@ -2560,8 +2558,7 @@ bool HistoryStore::saveCheckpoint(const TimerCheckpoint& checkpoint) {
   return written == sizeof(checkpoint);
 }
 
-// Both layouts are read. A version 1 checkpoint is what an owner upgrading
-// with a session open has in NVS, and losing it would lose that session.
+// One layout. Anything else in the key is not read.
 bool HistoryStore::loadCheckpoint(TimerCheckpoint& checkpoint) {
   checkpoint = TimerCheckpoint{};
   Preferences prefs;
@@ -2571,29 +2568,6 @@ bool HistoryStore::loadCheckpoint(TimerCheckpoint& checkpoint) {
   if (length == sizeof(TimerCheckpoint)) {
     found = prefs.getBytes(CHECKPOINT_KEY, &checkpoint, sizeof(checkpoint)) ==
             sizeof(checkpoint);
-  }
-  if (length == sizeof(TimerCheckpointV1) &&
-      (!found || checkpoint.magic == TIMER_CHECKPOINT_MAGIC_V1)) {
-    TimerCheckpointV1 old{};
-    found = prefs.getBytes(CHECKPOINT_KEY, &old, sizeof(old)) == sizeof(old) &&
-            old.magic == TIMER_CHECKPOINT_MAGIC_V1;
-    if (found) {
-      checkpoint = TimerCheckpoint{};
-      checkpoint.magic = TIMER_CHECKPOINT_MAGIC;
-      checkpoint.focusSessionId = old.focusSessionId;
-      checkpoint.focusStartTimestamp = old.focusStartTimestamp;
-      checkpoint.focusElapsedSeconds = old.focusElapsedSeconds;
-      checkpoint.savedAt = old.savedAt;
-      checkpoint.timerValid = old.timerValid;
-      checkpoint.kind = old.kind;
-      checkpoint.pomodoro = old.pomodoro;
-      checkpoint.side = old.side;
-      memcpy(checkpoint.activityName, old.activityName, sizeof(old.activityName));
-      checkpoint.timerStartTimestamp = old.timerStartTimestamp;
-      checkpoint.trackedMs = old.trackedMs;
-      // Neither the extension flag nor the zone existed: written as it was
-      // filed then, and with no zone rather than a guessed one.
-    }
   }
   prefs.end();
   return found && checkpoint.magic == TIMER_CHECKPOINT_MAGIC &&
@@ -2677,9 +2651,9 @@ bool HistoryStore::recoverCheckpoint() {
     record.pomodoro = checkpoint.pomodoro;
     record.extension = checkpoint.extension;
     record.outcome = TimerOutcome::Interrupted;
-    // The zone the timer was running in, from the checkpoint. A version 1
-    // checkpoint has none, and at boot the zone may not be installed yet
-    // (D5), so the line goes without one rather than with a guess.
+    // The zone the timer was running in, from the checkpoint. Without one -
+    // at boot the zone may not be installed yet (D5) - the line goes without
+    // one rather than with a guess.
     record.offsetKnown = checkpoint.offsetKnown;
     record.utcOffsetMinutes = checkpoint.utcOffsetMinutes;
     record.offsetOmit = !checkpoint.offsetKnown;

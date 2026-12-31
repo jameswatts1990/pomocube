@@ -149,21 +149,6 @@ void testSides() {
   assert(rotationForAxis(defaultSideAxis(2)) == 3);
   assert(rotationForAxis(defaultSideAxis(POMO_BREAK_SIDE)) == 0);
 
-  // A cube that skipped calibration on earlier firmware stored the retired
-  // map; it is recognised so ConfigStore can move it, and a calibrated map -
-  // including the corrected default - is not mistaken for it.
-  {
-    int8_t retired[POMO_SIDES] = {2, 1, -2, -1, 3};
-    assert(isRetiredDefaultSideMap(retired));
-    int8_t current[POMO_SIDES];
-    for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
-      current[side - 1] = defaultSideAxis(side);
-    }
-    assert(!isRetiredDefaultSideMap(current));
-    retired[POMO_BREAK_SIDE - 1] = -3;  // a capture would read the base as -Z
-    assert(!isRetiredDefaultSideMap(retired));
-  }
-
   // The numbering is checkable by eye: the position reported back for a
   // measured axis is the position the numeral claims.
   assert(strcmp(restingFaceText(defaultSideAxis(1)), "left") == 0);
@@ -191,22 +176,6 @@ void testSides() {
   assert(strcmp(sideDescription(1), "the wall on your left") == 0);
   assert(strcmp(sideDescription(POMO_BREAK_SIDE), "the base behind the glass") == 0);
   assert(strcmp(sideDescription(POMO_GLASS_SIDE), "the glass itself") == 0);
-
-  // Schema 6 relabels rather than remeasures: schemas up to 5 numbered the two
-  // horizontal walls the other way round, so swapping the stored entries for
-  // sides 2 and 4 is exactly what turned that map into the schema-6 factory
-  // map - which is the retired one, so a pre-6 cube that never calibrated is
-  // then recognised and moved onto the corrected map with the rest.
-  const int8_t legacyDefaults[5] = {2, -1, -2, 1, 3};
-  int8_t relabelled[5];
-  for (uint8_t i = 0; i < 5; ++i) relabelled[i] = legacyDefaults[i];
-  const int8_t above = relabelled[3];
-  relabelled[3] = relabelled[1];
-  relabelled[1] = above;
-  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
-    assert(relabelled[side - 1] == retiredDefaultSideAxis(side));
-  }
-  assert(isRetiredDefaultSideMap(relabelled));
 
   // Which way up the picture sits is measured, not looked up: the same axis
   // must give the same turn whether or not a side has been calibrated onto that

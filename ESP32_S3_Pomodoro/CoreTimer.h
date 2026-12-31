@@ -564,22 +564,6 @@ constexpr uint16_t noteLessonUse(uint16_t taught, Lesson lesson) {
                     << (2U * static_cast<uint8_t>(lesson))));
 }
 
-// Every lesson learned: what a cube already set up before lessons were kept
-// is given, so an owner of a year does not meet a beginner's line.
-constexpr uint16_t allLessonsLearned() {
-  uint16_t taught = 0;
-  for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
-    taught = static_cast<uint16_t>(taught | (LESSON_USES << (2U * i)));
-  }
-  return taught;
-}
-
-// The value a cube starts from when no lessons have been stored: a cube that
-// is still in setup has everything to learn; one already set up has nothing.
-constexpr uint16_t initialLessons(bool setupComplete) {
-  return setupComplete ? allLessonsLearned() : 0;
-}
-
 // Which line a finished screen's second row shows: until SessionOpen is
 // learned it takes turns, four seconds apiece, with the line it normally
 // carries - the running face's swipe hints borrow their row the same way.

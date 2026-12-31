@@ -19,28 +19,68 @@
 #include "../core_logic_test.h"
 
 void testSettings() {
-  assert(nextConfigSchemaVersion(3) == 4);
-  assert(nextConfigSchemaVersion(4) == 5);
-  assert(nextConfigSchemaVersion(5) == 6);
-  assert(nextConfigSchemaVersion(6) == 7);
-  assert(nextConfigSchemaVersion(2) == 0);
-  assert(nextConfigSchemaVersion(7) == 8);
-  assert(nextConfigSchemaVersion(8) == 9);
-  assert(nextConfigSchemaVersion(9) == 10);
-  assert(nextConfigSchemaVersion(10) == 11);
-  assert(nextConfigSchemaVersion(11) == 12);
-  assert(nextConfigSchemaVersion(12) == 13);
-  assert(nextConfigSchemaVersion(13) == 14);
-  // The head of the chain, which is what makes an unknown schema a refusal
-  // rather than an endless migration loop.
-  assert(nextConfigSchemaVersion(14) == 15);
-  assert(nextConfigSchemaVersion(15) == 16);
-  assert(nextConfigSchemaVersion(16) == 17);
-  assert(nextConfigSchemaVersion(17) == 18);
-  assert(nextConfigSchemaVersion(18) == 19);
-  assert(nextConfigSchemaVersion(19) == 20);
-  assert(nextConfigSchemaVersion(20) == 21);
-  assert(nextConfigSchemaVersion(21) == 0);
+  // -------------------------------------------------------------------------
+  // The stored record: schema 22, and nothing else
+  // -------------------------------------------------------------------------
+  {
+    static_assert(POMO_CONFIG_SCHEMA_VERSION == 22, "2.0 starts at schema 22");
+    // A record in every field, as a cube that has been used would hold one.
+    DeviceConfig saved;
+    memset(&saved, 0, sizeof(saved));
+    saved.version = POMO_CONFIG_SCHEMA_VERSION;
+    strcpy(saved.activities[0].name, "Writing");
+    saved.activities[2].dailyTargetMinutes = 95;
+    saved.breakPresets[3] = 45;
+    saved.activeBrightness = 120;
+    saved.screenOffAfterSeconds = 900;
+    strcpy(saved.wifiSsid2, "Office");
+    strcpy(saved.devicePin, "042917");
+    saved.sideAxis[4] = -3;
+    saved.lifeSupport[1].intervalMinutes = 45;
+    saved.dailyTargetOffMask = 0x05;
+    saved.buddyFlags = BUDDY_NO_DAY_CAMEOS;
+    saved.ext = extendedSettingsFirstBoot();
+    saved.ext.restDayMask = 0x41;  // Saturday and Sunday.
+    saved.ext.weeklyTargetOnMask = 0x02;
+    saved.ext.weeklyTargetMinutes[1] = 120;
+    saved.ext.appearanceMode = APPEARANCE_FOLLOW_TIME;
+    saved.ext.nightBrightnessEnabled = true;
+    saved.ext.nightScalePercent = 30;
+    saved.ext.updateNotice = true;
+    // Round trip: the bytes NVS holds come back as the record that was saved.
+    uint8_t blob[sizeof(DeviceConfig)];
+    memcpy(blob, &saved, sizeof(saved));
+    DeviceConfig loaded;
+    memset(&loaded, 0xA5, sizeof(loaded));
+    assert(readStoredConfig(blob, sizeof(blob), POMO_CONFIG_SCHEMA_VERSION, loaded));
+    assert(memcmp(&loaded, &saved, sizeof(saved)) == 0);
+    assert(strcmp(loaded.activities[0].name, "Writing") == 0);
+    assert(loaded.ext.appearanceMode == APPEARANCE_FOLLOW_TIME);
+    assert(loaded.ext.weeklyTargetMinutes[1] == 120);
+
+    // Any other schema is a new cube: refused whole, with nothing of it read,
+    // so ConfigStore starts first-time setup on the defaults. 21 is 1.4 and
+    // 1.5's; 23 is a later firmware's; 0 is erased or never written.
+    const uint32_t others[] = {0, 3, 20, 21, 23, 0xFFFFFFFFu};
+    for (uint32_t version : others) {
+      DeviceConfig stale = saved;
+      stale.version = version;
+      memcpy(blob, &stale, sizeof(stale));
+      DeviceConfig untouched;
+      memset(&untouched, 0xA5, sizeof(untouched));
+      const DeviceConfig before = untouched;
+      assert(!readStoredConfig(blob, sizeof(blob), POMO_CONFIG_SCHEMA_VERSION, untouched));
+      assert(memcmp(&untouched, &before, sizeof(before)) == 0);
+    }
+    // Schema 22 at any other size - an older layout that happens to carry the
+    // number, a short write, nothing at all - is refused too.
+    memcpy(blob, &saved, sizeof(saved));
+    assert(!readStoredConfig(blob, sizeof(blob) - 4, POMO_CONFIG_SCHEMA_VERSION, loaded));
+    assert(!readStoredConfig(blob, 0, POMO_CONFIG_SCHEMA_VERSION, loaded));
+    assert(!readStoredConfig(nullptr, sizeof(blob), POMO_CONFIG_SCHEMA_VERSION, loaded));
+    // A day cameo bit is a known one, so validation keeps it.
+    assert((BUDDY_FLAGS_KNOWN & BUDDY_NO_DAY_CAMEOS) != 0);
+  }
 
   // -------------------------------------------------------------------------
   // Named settings groups
@@ -73,55 +113,10 @@ void testSettings() {
       assert(POWER_PRESETS[index].values.timerBrightness >
              POWER_PRESETS[index - 1].values.timerBrightness);
     }
-    // Schema 18's presets are recognised by name so the schema-19 step can
-    // move them, and differ from today's in the timer level alone - so moving
-    // one changes nothing else the owner chose. The old Balanced is the 12
-    // every cube up to this release shipped with.
-    for (uint8_t index = 0; index < LEGACY_POWER_PRESET_COUNT; ++index) {
-      assert(matchPowerPresetV18(POWER_PRESETS_V18[index]) == index);
-      assert(matchPowerPreset(POWER_PRESETS_V18[index]) == PRESET_CUSTOM);
-      PowerSettings moved = POWER_PRESETS_V18[index];
-      moved.timerBrightness = legacyPowerPresetValues(index).timerBrightness;
-      assert(powerSettingsEqual(moved, legacyPowerPresetValues(index)));
-    }
-    // Three names now. The four old ones land on the same name, and the
-    // retired Brighter screen on the figures 1.0.0 gave it - which read as
-    // Custom, as any hand-set screen does, rather than as its neighbour.
-    assert(powerSettingsEqual(legacyPowerPresetValues(0), POWER_PRESETS[0].values));
-    assert(powerSettingsEqual(legacyPowerPresetValues(1), POWER_PRESETS[1].values));
-    assert(powerSettingsEqual(legacyPowerPresetValues(2), POWER_BRIGHTER_SCREEN_1_0));
-    assert(matchPowerPreset(POWER_BRIGHTER_SCREEN_1_0) == PRESET_CUSTOM);
-    assert(powerSettingsEqual(legacyPowerPresetValues(3), POWER_PRESETS[2].values));
-    assert(strcmp(POWER_PRESETS[2].name, "Brightest") == 0);
-    const PowerSettings oldBalanced = {60, 3, 12, 60, 120UL, 600UL, 3600UL};
-    assert(matchPowerPresetV18(oldBalanced) == 1);
-    // An owner who chose 12 with anything else of their own is left alone.
-    const PowerSettings ownTwelve = {60, 3, 12, 90, 120UL, 600UL, 3600UL};
-    assert(matchPowerPresetV18(ownTwelve) == PRESET_CUSTOM);
-    // Today's presets are not mistaken for schema 18's, so the step cannot
-    // fire twice on a cube the schema-16 step has already moved.
-    for (uint8_t index = 0; index < POWER_PRESET_COUNT; ++index) {
-      assert(matchPowerPresetV18(POWER_PRESETS[index].values) == PRESET_CUSTOM);
-    }
     const DeskSettings shippedDesk = {3, 800};
     assert(matchDeskPreset(shippedDesk) == 1);
-    // The reminder intervals a migration fills are Regular. A new cube's
-    // hydration pre-fill (HYDRATION_FIRST_BOOT_MINUTES) departs from them until
-    // the named rhythms are re-staggered around it.
-    // Regular is what a new cube ships with: the migration table with the
-    // drink at HYDRATION_FIRST_BOOT_MINUTES rather than an hour (A62).
-    {
-      uint16_t firstBoot[LIFE_SUPPORT_FIXED_KINDS];
-      for (uint8_t kind = 0; kind < LIFE_SUPPORT_FIXED_KINDS; ++kind) {
-        firstBoot[kind] = LIFE_SUPPORT_DEFAULT_MINUTES[kind];
-      }
-      firstBoot[lifeSupportIndex(LifeSupportKind::Hydration)] =
-          HYDRATION_FIRST_BOOT_MINUTES;
-      assert(matchReminderCadence(firstBoot) == 1);
-      // The old Regular is an owner's own figures now, and reads Custom.
-      assert(matchReminderCadence(LIFE_SUPPORT_DEFAULT_MINUTES) ==
-             PRESET_CUSTOM);
-    }
+    // Regular is what a new cube ships with, the drink at half an hour (A62).
+    assert(matchReminderCadence(LIFE_SUPPORT_DEFAULT_MINUTES) == 1);
 
     // One field moved by hand is Custom, not the nearest neighbour. The page
     // opens its Advanced block on this and says so.
@@ -209,11 +204,9 @@ void testSettings() {
     assert(!presetChosen(REMINDER_CADENCE_COUNT, 1, REMINDER_CADENCE_COUNT));
   }
 
-  // Schema 19: the release's settings, stored before anything reads them.
+  // The extended settings: first boot, and the range checks.
   {
-    // First boot: every field exactly as the cube behaved without it, but the
-    // join order, which B9 turns to the behaviour it was stored for.
-    const Schema19Settings fresh = schema19FirstBoot();
+    const ExtendedSettings fresh = extendedSettingsFirstBoot();
     assert(fresh.wifiSsid3[0] == '\0' && fresh.wifiPassword3[0] == '\0');
     assert(fresh.wifiSsid4[0] == '\0' && fresh.wifiPassword4[0] == '\0');
     assert(fresh.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS);
@@ -231,44 +224,33 @@ void testSettings() {
     assert(fresh.workdayStartMinute == 9 * 60);
     assert(fresh.workdayEndMinute == 17 * 60 + 30);
     assert(fresh.screenBreakShowSeconds == 10);
+    // Schema 22's new fields, which have no control yet: no rest days, weekly
+    // targets off with five hours in the box, dark, night brightness off,
+    // no update notice.
+    assert(fresh.restDayMask == 0);
+    assert(fresh.weeklyTargetOnMask == 0);
+    for (uint8_t i = 0; i < 4; ++i) {
+      assert(fresh.weeklyTargetMinutes[i] == WEEKLY_TARGET_DEFAULT_MINUTES);
+    }
+    assert(fresh.appearanceMode == APPEARANCE_DARK && appearanceDark(fresh.appearanceMode));
+    assert(!appearanceDark(APPEARANCE_LIGHT));
+    // Follow the time is drawn dark until 1.9 reads the clock for it.
+    assert(appearanceDark(APPEARANCE_FOLLOW_TIME));
+    assert(fresh.lightFromMinute == 7 * 60 && fresh.darkFromMinute == 19 * 60);
+    assert(!fresh.nightBrightnessEnabled);
+    assert(fresh.nightScalePercent == 50);
+    assert(fresh.nightStartMinute == 22 * 60 && fresh.nightEndMinute == 7 * 60);
+    assert(!fresh.updateNotice);
     // The defaults are themselves valid: validating them changes nothing.
-    Schema19Settings checked = fresh;
-    validateSchema19(checked);
+    ExtendedSettings checked = fresh;
+    validateExtendedSettings(checked);
     assert(memcmp(&checked, &fresh, sizeof(fresh)) == 0);
-
-    // A new cube's hydration pre-fill is thirty minutes; the table every
-    // migration fills from is not moved, so an upgrade keeps the owner's.
-    assert(HYDRATION_FIRST_BOOT_MINUTES == 30);
-    assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
-               LifeSupportKind::Hydration)] == 60);
-    assert(HYDRATION_FIRST_BOOT_MINUTES <= LIFE_SUPPORT_MAX_MINUTES);
-
-    // Migrating a schema-18 configuration: everything the first-boot value,
-    // except what the schema-18 record already said.
-    const Schema19Settings plain = schema19FromSchema18(false, 10);
-    assert(memcmp(&plain, &fresh, sizeof(fresh)) == 0);
-    const Schema19Settings large = schema19FromSchema18(true, 10);
-    assert(large.largerText);
-    assert(large.travelQuiet && !large.quietHoursEnabled &&
-           !large.insistentFinish && !large.remindOutsideSessions);
-    // The screen break keeps the length every reminder had, held to its range.
-    assert(schema19FromSchema18(false, 25).screenBreakShowSeconds == 25);
-    assert(schema19FromSchema18(false, 3).screenBreakShowSeconds == 3);
-    assert(schema19FromSchema18(false, 60).screenBreakShowSeconds == 60);
-    assert(schema19FromSchema18(false, 0).screenBreakShowSeconds == 3);
-    assert(schema19FromSchema18(false, 9999).screenBreakShowSeconds == 60);
-    // Whatever the bytes past the schema-18 prefix held, the migration step
-    // replaces them whole, so a stale or erased tail cannot leak through.
-    Schema19Settings stale;
-    memset(&stale, 0xFF, sizeof(stale));
-    stale = schema19FromSchema18(false, 10);
-    assert(memcmp(&stale, &fresh, sizeof(fresh)) == 0);
 
     // Range checks. A corrupt record - every byte 0xFF, as erased flash reads -
     // comes back with each field on its default and every string terminated.
-    Schema19Settings corrupt;
+    ExtendedSettings corrupt;
     memset(&corrupt, 0xFF, sizeof(corrupt));
-    validateSchema19(corrupt);
+    validateExtendedSettings(corrupt);
     assert(strlen(corrupt.wifiSsid3) == sizeof(corrupt.wifiSsid3) - 1);
     assert(strlen(corrupt.wifiPassword3) == sizeof(corrupt.wifiPassword3) - 1);
     assert(strlen(corrupt.wifiSsid4) == sizeof(corrupt.wifiSsid4) - 1);
@@ -283,9 +265,22 @@ void testSettings() {
     assert(corrupt.workdayStartMinute == 9 * 60);
     assert(corrupt.workdayEndMinute == 17 * 60 + 30);
     assert(corrupt.screenBreakShowSeconds == 60);
+    assert(corrupt.restDayMask == REST_DAY_MASK_ALL);
+    assert(corrupt.weeklyTargetOnMask == 0x0F);
+    for (uint8_t i = 0; i < 4; ++i) {
+      assert(corrupt.weeklyTargetMinutes[i] == WEEKLY_TARGET_DEFAULT_MINUTES);
+    }
+    assert(corrupt.appearanceMode == APPEARANCE_DARK);
+    assert(corrupt.lightFromMinute == 7 * 60 && corrupt.darkFromMinute == 19 * 60);
+    assert(corrupt.nightScalePercent == 50);
+    assert(corrupt.nightStartMinute == 22 * 60 && corrupt.nightEndMinute == 7 * 60);
+    uint8_t night = 0, notice = 0;
+    memcpy(&night, &corrupt.nightBrightnessEnabled, 1);
+    memcpy(&notice, &corrupt.updateNotice, 1);
+    assert(night == 1 && notice == 1);
 
     // Every legal value survives.
-    Schema19Settings chosen = fresh;
+    ExtendedSettings chosen = fresh;
     chosen.networkJoinOrder = NETWORK_ORDER_BY_SLOT;
     chosen.lastJoinedNetwork = 4;
     chosen.clockFormat = CLOCK_FORMAT_12H;
@@ -296,10 +291,22 @@ void testSettings() {
     chosen.workdayStartMinute = 23 * 60 + 59;
     chosen.workdayEndMinute = 0;
     chosen.screenBreakShowSeconds = 20;
+    chosen.restDayMask = 0x7F;
+    chosen.weeklyTargetOnMask = 0x0F;
+    chosen.weeklyTargetMinutes[0] = WEEKLY_TARGET_MIN_MINUTES;
+    chosen.weeklyTargetMinutes[3] = WEEKLY_TARGET_MAX_MINUTES;
+    chosen.appearanceMode = APPEARANCE_LIGHT;
+    chosen.lightFromMinute = 0;
+    chosen.darkFromMinute = 23 * 60 + 59;
+    chosen.nightBrightnessEnabled = true;
+    chosen.nightScalePercent = NIGHT_SCALE_MIN_PERCENT;
+    chosen.nightStartMinute = 21 * 60 + 30;
+    chosen.nightEndMinute = 6 * 60;
+    chosen.updateNotice = true;
     strcpy(chosen.wifiSsid4, "Office");
     strcpy(chosen.wifiPassword4, "correct horse");
-    const Schema19Settings before = chosen;
-    validateSchema19(chosen);
+    const ExtendedSettings before = chosen;
+    validateExtendedSettings(chosen);
     assert(memcmp(&chosen, &before, sizeof(chosen)) == 0);
     // And one past each edge does not.
     chosen.lastJoinedNetwork = NETWORK_SLOTS + 1;
@@ -307,7 +314,26 @@ void testSettings() {
     chosen.quietStartMinute = 24 * 60;
     chosen.workdayEndMinute = 24 * 60;
     chosen.screenBreakShowSeconds = 2;
-    validateSchema19(chosen);
+    chosen.restDayMask = 0x80 | 0x01;
+    chosen.weeklyTargetOnMask = 0x10 | 0x02;
+    chosen.weeklyTargetMinutes[0] = WEEKLY_TARGET_MIN_MINUTES - 1;
+    chosen.weeklyTargetMinutes[3] = WEEKLY_TARGET_MAX_MINUTES + 1;
+    chosen.appearanceMode = APPEARANCE_FOLLOW_TIME + 1;
+    chosen.darkFromMinute = 24 * 60;
+    chosen.nightScalePercent = NIGHT_SCALE_MAX_PERCENT + 1;
+    chosen.nightEndMinute = 24 * 60;
+    validateExtendedSettings(chosen);
+    assert(chosen.restDayMask == 0x01);
+    assert(chosen.weeklyTargetOnMask == 0x02);
+    assert(chosen.weeklyTargetMinutes[0] == WEEKLY_TARGET_DEFAULT_MINUTES);
+    assert(chosen.weeklyTargetMinutes[3] == WEEKLY_TARGET_DEFAULT_MINUTES);
+    assert(chosen.appearanceMode == APPEARANCE_DARK);
+    assert(chosen.darkFromMinute == 19 * 60);
+    assert(chosen.nightScalePercent == 50);
+    assert(chosen.nightEndMinute == 7 * 60);
+    chosen.nightScalePercent = NIGHT_SCALE_MIN_PERCENT - 1;
+    validateExtendedSettings(chosen);
+    assert(chosen.nightScalePercent == 50);
     assert(chosen.lastJoinedNetwork == 0);
     assert(chosen.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS);
     assert(chosen.quietStartMinute == 22 * 60);

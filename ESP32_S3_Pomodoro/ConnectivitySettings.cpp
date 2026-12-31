@@ -54,10 +54,10 @@ void Connectivity::handleConfig() {
   // the size of the type, and what the clock looks like. Larger text moved
   // here from Screen and power, which is about light and battery, not words.
   {
-    String state = c.darkMode ? "Dark" : "Light";
-    state += c.s19.clockFormat == CLOCK_FORMAT_12H ? ", 12-hour clock"
+    String state = appearanceDark(c) ? "Dark" : "Light";
+    state += c.ext.clockFormat == CLOCK_FORMAT_12H ? ", 12-hour clock"
                                                    : ", 24-hour clock";
-    if (c.s19.largerText) state += ", larger text";
+    if (c.ext.largerText) state += ", larger text";
     foldStart(body, "appearance", "Appearance", state, false);
   }
   // The two marks the whole convention rests on, drawn rather than set: the
@@ -78,7 +78,7 @@ void Connectivity::handleConfig() {
   // labelled with - a sun and a moon are a convention, not a label, and a
   // control announced as "sun, moon" would be worse than one announced plainly.
   body += "<label class='ap-row'><input type='checkbox' name='darkMode'";
-  if (c.darkMode) body += " checked";
+  if (appearanceDark(c)) body += " checked";
   body += "><span class='ap-track' aria-hidden='true'><span class='ap-knob'>"
           "<svg class='ap-sun' viewBox='0 0 24 24' width='17' height='17' "
           "fill='none' stroke='currentColor' stroke-width='2.4' "
@@ -98,7 +98,7 @@ void Connectivity::handleConfig() {
   // screen rather than one per screen: an owner who needs the larger face on
   // the timer needs it on the menu and the questions too.
   body += "<label><input type='checkbox' name='largerText'";
-  if (c.s19.largerText) body += " checked";
+  if (c.ext.largerText) body += " checked";
   body += "> Larger text on the glass</label>"
           "<p class='muted'>Notes and buttons in the larger face, and the "
           "activity name above the time. Where a screen has no room for a "
@@ -118,11 +118,11 @@ void Connectivity::handleConfig() {
   // the same question: what the cube's clock should look like where it lives.
   body += "<h3>Clock and calendar</h3>";
   body += timezoneField("Time zone", c.timezone);
-  body += pairSelect("Clock", "clockFormat", c.s19.clockFormat,
+  body += pairSelect("Clock", "clockFormat", c.ext.clockFormat,
                      "24-hour (13:05)", "12-hour (1:05 pm)");
-  body += pairSelect("Dates", "dateOrder", c.s19.dateOrder,
+  body += pairSelect("Dates", "dateOrder", c.ext.dateOrder,
                      "Day first (28 Dec)", "Month first (Dec 28)");
-  body += pairSelect("Weeks start on", "weekStart", c.s19.weekStart, "Monday",
+  body += pairSelect("Weeks start on", "weekStart", c.ext.weekStart, "Monday",
                      "Sunday");
   body += "<p class='muted'>For the glass, the history, the dashboard and the "
           "exports. The week start also sets the weekly chart and this week's "
@@ -192,7 +192,7 @@ void Connectivity::handleConfig() {
   // On by default, and only ever darkens a screen nobody is reading; the box
   // exists for the owner whose cube rides on a moving desk or a lap.
   body += "<label><input type='checkbox' name='travelQuiet'";
-  if (c.s19.travelQuiet) body += " checked";
+  if (c.ext.travelQuiet) body += " checked";
   body += "> Stay dark while carried</label>"
           "<p class='muted'>After a minute of movement with no session open, the "
           "glass stays off until the cube has rested a minute. A touch still "
@@ -284,13 +284,13 @@ void Connectivity::handleConfig() {
   tail += "<h3>When a timer finishes</h3><p class='muted'>The glass flashes, "
           "breathes for two minutes, then flashes once a minute until you "
           "answer it.</p><label><input type='checkbox' name='insistent'";
-  if (c.s19.insistentFinish) tail += " checked";
+  if (c.ext.insistentFinish) tail += " checked";
   tail += "> Flash every minute from the start</label>"
           "<label><input type='checkbox' name='quietHours'";
-  if (c.s19.quietHoursEnabled) tail += " checked";
+  if (c.ext.quietHoursEnabled) tail += " checked";
   tail += "> Quiet hours</label>";
-  tail += timeField("Quiet from", "quietStart", c.s19.quietStartMinute);
-  tail += timeField("Quiet until", "quietEnd", c.s19.quietEndMinute);
+  tail += timeField("Quiet from", "quietStart", c.ext.quietStartMinute);
+  tail += timeField("Quiet until", "quietEnd", c.ext.quietEndMinute);
   tail += "<p class='muted'>In quiet hours a finish flashes once, then waits "
           "dim. Needs the cube's clock.</p></div></details>";
 
@@ -537,7 +537,7 @@ void Connectivity::appendLifeSupportFold(String& out, bool open) const {
         out += "' step='1' name='screenShow'";
         out += aria;
         out += "display time in seconds' value='";
-        out += String(c.s19.screenBreakShowSeconds);
+        out += String(c.ext.screenBreakShowSeconds);
         out += "'></label><p class='muted'>20 suits the 20-20-20 rule.</p>";
       }
       out += "</details>";
@@ -565,10 +565,10 @@ void Connectivity::appendLifeSupportFold(String& out, bool open) const {
   // A63: opt-in, and bounded by the owner's working hours, which need the
   // cube's clock to mean anything.
   out += "<label><input type='checkbox' name='remindOutside'";
-  if (c.s19.remindOutsideSessions) out += " checked";
+  if (c.ext.remindOutsideSessions) out += " checked";
   out += "> Remind me outside sessions too</label>";
-  out += timeField("Working hours from", "workStart", c.s19.workdayStartMinute);
-  out += timeField("Working hours until", "workEnd", c.s19.workdayEndMinute);
+  out += timeField("Working hours from", "workStart", c.ext.workdayStartMinute);
+  out += timeField("Working hours until", "workEnd", c.ext.workdayEndMinute);
   out += "<p class='muted'>On the standby clock, in these hours, counting the "
          "wall clock rather than tracked work, even with the glass dark. Every "
          "day; needs the cube's clock.</p></details></div></details>";
@@ -640,22 +640,15 @@ void Connectivity::handleSaveConfig() {
   } else {
     c.buddyFlags &= ~BUDDY_SAME_ON_USB;
   }
-  c.s19.travelQuiet = server_.hasArg("travelQuiet");
-  // Retired: a session opens from Start session and nothing else. Written off
-  // so firmware from before the retirement, if flashed back, agrees.
-  c.turnStartsSession = false;
-  // The level replaces the old keep-bright box; validate() keeps that field
-  // in step with it.
+  c.ext.travelQuiet = server_.hasArg("travelQuiet");
   c.timerLevel = boundedArg(server_, "timerLevel", c.timerLevel, TIMER_LEVEL_DIM,
                             TIMER_LEVEL_FULL);
-  c.s19.largerText = server_.hasArg("largerText");
+  c.ext.largerText = server_.hasArg("largerText");
   if (server_.hasArg("buddyCameos")) {
     c.buddyFlags &= ~BUDDY_NO_CAMEOS;
   } else {
     c.buddyFlags |= BUDDY_NO_CAMEOS;
   }
-  // Kept in step for a downgrade: firmware before schema 19 reads only this.
-  c.largeNames = c.s19.largerText;
   c.switchWaitSeconds = boundedArg(server_, "switchWait", c.switchWaitSeconds, 0,
                                    SWITCH_WAIT_NEVER);
   // ConfigStore::validate() has the final word on all four; these bounds only
@@ -666,38 +659,41 @@ void Connectivity::handleSaveConfig() {
   c.hyperfocusMinutes = boundedArg(server_, "hyperfocus", c.hyperfocusMinutes, 0, 480);
   // An unchecked box posts nothing at all, so absence is the false value here -
   // the same reading the other checkboxes on this form get.
-  c.darkMode = server_.hasArg("darkMode");
+  // The form's switch is light or dark. Follow the time has no control until
+  // 1.9 (ROADMAP_V2.md E2). The checkbox still posts as darkMode.
+  c.ext.appearanceMode =
+      server_.hasArg("darkMode") ? APPEARANCE_DARK : APPEARANCE_LIGHT;
   // Absent keeps the stored choice: an older page posting without these
   // fields does not reset them. ConfigStore's validation is the final word.
-  c.s19.clockFormat = static_cast<uint8_t>(
-      boundedArg(server_, "clockFormat", c.s19.clockFormat, CLOCK_FORMAT_24H,
+  c.ext.clockFormat = static_cast<uint8_t>(
+      boundedArg(server_, "clockFormat", c.ext.clockFormat, CLOCK_FORMAT_24H,
                  CLOCK_FORMAT_12H));
-  c.s19.dateOrder = static_cast<uint8_t>(
-      boundedArg(server_, "dateOrder", c.s19.dateOrder, DATE_ORDER_DAY_MONTH,
+  c.ext.dateOrder = static_cast<uint8_t>(
+      boundedArg(server_, "dateOrder", c.ext.dateOrder, DATE_ORDER_DAY_MONTH,
                  DATE_ORDER_MONTH_DAY));
-  c.s19.weekStart = static_cast<uint8_t>(
-      boundedArg(server_, "weekStart", c.s19.weekStart, WEEK_START_MONDAY,
+  c.ext.weekStart = static_cast<uint8_t>(
+      boundedArg(server_, "weekStart", c.ext.weekStart, WEEK_START_MONDAY,
                  WEEK_START_SUNDAY));
   c.lifeSupportEnabled = server_.hasArg("lifeSupport");
   c.lifeSupportShowSeconds =
       boundedArg(server_, "lifeShow", c.lifeSupportShowSeconds,
                  LIFE_SHOW_MIN_SECONDS, LIFE_SHOW_MAX_SECONDS);
-  c.s19.screenBreakShowSeconds = static_cast<uint16_t>(
-      boundedArg(server_, "screenShow", c.s19.screenBreakShowSeconds,
+  c.ext.screenBreakShowSeconds = static_cast<uint16_t>(
+      boundedArg(server_, "screenShow", c.ext.screenBreakShowSeconds,
                  LIFE_SHOW_MIN_SECONDS, LIFE_SHOW_MAX_SECONDS));
   // The schema-19 finish and reminder settings. A malformed time leaves the
-  // stored one where it was; validateSchema19() has the last word on save.
-  c.s19.insistentFinish = server_.hasArg("insistent");
-  c.s19.quietHoursEnabled = server_.hasArg("quietHours");
-  c.s19.quietStartMinute = parseMinuteOfDay(server_.arg("quietStart").c_str(),
-                                            c.s19.quietStartMinute);
-  c.s19.quietEndMinute = parseMinuteOfDay(server_.arg("quietEnd").c_str(),
-                                          c.s19.quietEndMinute);
-  c.s19.remindOutsideSessions = server_.hasArg("remindOutside");
-  c.s19.workdayStartMinute = parseMinuteOfDay(server_.arg("workStart").c_str(),
-                                              c.s19.workdayStartMinute);
-  c.s19.workdayEndMinute = parseMinuteOfDay(server_.arg("workEnd").c_str(),
-                                            c.s19.workdayEndMinute);
+  // stored one where it was; validateExtendedSettings() has the last word on save.
+  c.ext.insistentFinish = server_.hasArg("insistent");
+  c.ext.quietHoursEnabled = server_.hasArg("quietHours");
+  c.ext.quietStartMinute = parseMinuteOfDay(server_.arg("quietStart").c_str(),
+                                            c.ext.quietStartMinute);
+  c.ext.quietEndMinute = parseMinuteOfDay(server_.arg("quietEnd").c_str(),
+                                          c.ext.quietEndMinute);
+  c.ext.remindOutsideSessions = server_.hasArg("remindOutside");
+  c.ext.workdayStartMinute = parseMinuteOfDay(server_.arg("workStart").c_str(),
+                                              c.ext.workdayStartMinute);
+  c.ext.workdayEndMinute = parseMinuteOfDay(server_.arg("workEnd").c_str(),
+                                            c.ext.workdayEndMinute);
   for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
     const String n = String(i);
     c.lifeSupport[i].enabled = server_.hasArg("life" + n);
@@ -885,8 +881,8 @@ void Connectivity::handleSaveWifi() {
   if (server_.hasArg("orderset")) {
     const uint8_t order = server_.hasArg("slotorder") ? NETWORK_ORDER_BY_SLOT
                                                       : NETWORK_ORDER_LAST_SUCCESS;
-    reordered = order != c.s19.networkJoinOrder;
-    c.s19.networkJoinOrder = order;
+    reordered = order != c.ext.networkJoinOrder;
+    c.ext.networkJoinOrder = order;
   }
   if ((removed || reordered) && !config_->save()) {
     server_.sendHeader("Location", "/status?wifi=notsaved#wifi");

@@ -244,8 +244,8 @@ inline uint16_t longestStreak(const uint32_t* daySeconds, uint16_t count,
 // What the store can no longer show: the totals and mark dates of segments it
 // has trimmed, and the best streak ever reached (the streak window is 400 days
 // and the store may outlive it). A marker file beside the export mark, for the
-// same reasons - it belongs to the history, clear() takes it, and it costs no
-// settings migration.
+// same reasons - it belongs to the history, clear() takes it, and it is not a
+// setting.
 //
 // throughSegment is the newest segment folded in. The ledger is written before
 // the segment is deleted, so a power cut between the two leaves a segment that

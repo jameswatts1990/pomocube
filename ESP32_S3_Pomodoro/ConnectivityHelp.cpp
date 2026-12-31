@@ -860,7 +860,7 @@ String Connectivity::helpScreens() const {
   // drawPill() decides its hairline treatment from the GROUND it is painting
   // on, not from the appearance setting - and in dark the calm ground IS T_INK,
   // so the same pill takes the ink treatment there and the paper one in light.
-  // Asked the way drawPill() asks it, rather than inferred from darkMode, which
+  // Asked the way drawPill() asks it, rather than inferred from the setting, which
   // would be a second rule to keep in step with the first.
   const bool calmIsInk = theme().groundCalm == T_INK;
   // drawRing() chooses its track from the ROLE a screen cleared to rather than
@@ -1022,7 +1022,7 @@ String Connectivity::helpScreens() const {
     larger += sGrabbers(mutedInk);
     out += helpScreen(
         "Larger text",
-        config_->data().s19.largerText
+        config_->data().ext.largerText
             ? "Your setting. Notes and buttons on the glass use the larger "
               "face, the name sits above the time, and where a screen has no "
               "room for a second line it leaves it out. A hold still opens "
@@ -1908,9 +1908,7 @@ String Connectivity::sessionStrip(int8_t current) const {
   frames[0].art += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
   frames[0].art += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
   frames[0].title = "Start";
-  frames[0].text = c.turnStartsSession
-                       ? "Turn a numbered side down, or press <b>Start session</b>."
-                       : "Press <b>Start session</b>, then turn a side down.";
+  frames[0].text = "Press <b>Start session</b>, then turn a side down.";
 
   // 1. renderProvisional(): the ring filling towards the threshold.
   frames[1].art = inkDisc;
@@ -2082,7 +2080,7 @@ String Connectivity::practiceStep() const {
   // One line a stage, the frame the cube says the owner has reached.
   const uint8_t STAGES = PRACTICE_DONE + 1;
   String say[STAGES];
-  say[0] = c.turnStartsSession ? "Turn the cube so side 1, <b>" : "Press <b>Start session</b> on the glass, then turn side 1, <b>";
+  say[0] = "Press <b>Start session</b> on the glass, then turn side 1, <b>";
   say[0] += name;
   say[0] += "</b>, face down on the desk.";
   say[1] = "Leave it still. It starts after ";
@@ -2618,17 +2616,17 @@ void Connectivity::handleHelp() {
   // answer it; the two settings that bend it are named where they live.
   faq("", "What happens when a timer finishes?");
   tail += "The glass flashes three times and waits for you. ";
-  tail += c.s19.insistentFinish
+  tail += c.ext.insistentFinish
               ? "It flashes again every minute until you answer."
               : "It breathes for two minutes, then flashes once a minute until "
                 "you answer.";
-  if (c.s19.quietHoursEnabled) {
-    const uint8_t fmt = timeLocaleOf(c.s19).clockFormat;
+  if (c.ext.quietHoursEnabled) {
+    const uint8_t fmt = timeLocaleOf(c.ext).clockFormat;
     char from[12];
     char until[12];
-    formatClock(c.s19.quietStartMinute / 60, c.s19.quietStartMinute % 60, fmt,
+    formatClock(c.ext.quietStartMinute / 60, c.ext.quietStartMinute % 60, fmt,
                 from, sizeof(from));
-    formatClock(c.s19.quietEndMinute / 60, c.s19.quietEndMinute % 60, fmt,
+    formatClock(c.ext.quietEndMinute / 60, c.ext.quietEndMinute % 60, fmt,
                 until, sizeof(until));
     tail += " Between ";
     tail += from;
@@ -2856,7 +2854,7 @@ void Connectivity::handleHelp() {
   // Travel quiet (A49): the thresholds are TRAVEL_AFTER_MS and TRAVEL_REST_MS,
   // both a minute, and the answer names the owner's current choice.
   faq("", "What does the cube do in a bag?");
-  if (c.s19.travelQuiet) {
+  if (c.ext.travelQuiet) {
     tail += "After a minute of movement with no session open it counts as "
             "carried: the glass goes dark and stays dark, turning it starts "
             "nothing, and it stops looking for its network. All three come back "
@@ -3075,20 +3073,20 @@ void Connectivity::handleHelp() {
     // The two settings beside the shared display time, said where an owner
     // reading about reminders will look for them.
     tail += "<p class='muted'>The screen break stands for its own ";
-    tail += String(c.s19.screenBreakShowSeconds);
+    tail += String(c.ext.screenBreakShowSeconds);
     tail += " seconds; 20 suits the 20-20-20 rule, looking about six metres "
             "away for twenty seconds. The three are staggered so two never "
             "arrive together.</p>";
     // In the owner's clock format (B7); the form's own fields stay 24-hour.
-    const uint8_t fmt = timeLocaleOf(c.s19).clockFormat;
+    const uint8_t fmt = timeLocaleOf(c.ext).clockFormat;
     char from[12];
     char until[12];
-    formatClock(c.s19.workdayStartMinute / 60, c.s19.workdayStartMinute % 60,
+    formatClock(c.ext.workdayStartMinute / 60, c.ext.workdayStartMinute % 60,
                 fmt, from, sizeof(from));
-    formatClock(c.s19.workdayEndMinute / 60, c.s19.workdayEndMinute % 60, fmt,
+    formatClock(c.ext.workdayEndMinute / 60, c.ext.workdayEndMinute % 60, fmt,
                 until, sizeof(until));
     tail += "<p class='muted'><b>Outside sessions";
-    tail += onOff(c.s19.remindOutsideSessions);
+    tail += onOff(c.ext.remindOutsideSessions);
     tail += ".</b> When on, the same reminders come on the standby clock between ";
     tail += from;
     tail += " and ";

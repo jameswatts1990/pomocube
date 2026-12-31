@@ -398,7 +398,7 @@ String Connectivity::focusDonutChart(const HistoryStore::FocusBuckets& buckets) 
         "tracked time by side, with breaks counted together. The figures are in the "
         "list beside the chart.'>";
   // A break is mint, and an owner may give a side mint, or a colour close to
-  // it - side 1 shipped mint until schema 16. The hatch is what tells the
+  // it. The hatch is what tells the
   // break apart whatever the sides are, and it keeps working in greyscale, on
   // paper, and for a reader who cannot separate the two hues at all.
   svg += "<defs><pattern id='breakhatch' width='7' height='7' patternUnits='userSpaceOnUse' "
@@ -701,7 +701,8 @@ void Connectivity::handleHistory() {
     body += "<p class='muted'>Upload a <b>JSON</b> export to restore it here. "
             "Every record carries a checksum, so the cube verifies each one and "
             "refuses any that were altered on the way — which also means the CSV "
-            "cannot be imported, as it has no checksum to check.</p>"
+            "cannot be imported, as it has no checksum to check. Records kept "
+            "before firmware 1.0 are refused too.</p>"
             "<form method='post' action='/import' enctype='multipart/form-data'>"
             // accept is a hint to the file picker, not a check. The cube
             // decides what it will take from the contents, not the extension.
@@ -723,7 +724,7 @@ void Connectivity::handleHistory() {
   // exported an hour ago and to one who never has; this says which they are.
   {
     const ExportMark mark = history_->exportMark();
-    const bool everExported = mark.positional || mark.legacyThrough > 0;
+    const bool everExported = mark.positional;
     const uint32_t unexported = everExported ? history_->recordsAfterMark(mark) : 0;
     // When the export was TAKEN, which is what "taken" says. The old mark
     // could only offer the newest record's start (D12).
@@ -767,15 +768,14 @@ void Connectivity::handleHistory() {
 // The figure is the partition rather than the record file: settings and the
 // repair copy share the space, and a warning that quoted only the records would
 // under-report the room actually left.
-// When the last export was taken. The old mark held the newest record's start,
-// which the delete form quoted as the date the export was "taken" (D12); a
-// mark from that firmware is still honoured, but its date is not repeated.
+// When the last export was taken: the mark's own time, which is zero when the
+// clock was not set at the export (D12).
 String Connectivity::lastExportText() const {
   const ExportMark mark = history_->exportMark();
   if (mark.positional && mark.takenAt > 0) {
     return "Last exported " + stampText(static_cast<time_t>(mark.takenAt)) + ".";
   }
-  if (mark.positional || mark.legacyThrough > 0) {
+  if (mark.positional) {
     return String("Exported before, on a date the cube did not record.");
   }
   return String("Never exported from this cube.");
@@ -1347,9 +1347,11 @@ String Connectivity::importNotice(const String& code, uint32_t accepted,
   }
   if (code == "importnone") {
     return bad ? "Nothing was imported: all " + String(bad) +
-                     " records in that file failed their checksum. Export files "
-                     "carry a checksum per record, so this usually means the "
-                     "file was edited or is not a cube export."
+                     " records in that file were refused. A record is refused "
+                     "when it fails its checksum, which usually means the file "
+                     "was edited or is not a cube export, or when it was "
+                     "recorded before firmware 1.0, which this cube no longer "
+                     "reads."
                : String("Nothing was imported. That file contained no records "
                         "the cube recognised — it needs the JSON export, not "
                         "the CSV.");
@@ -1365,9 +1367,9 @@ String Connectivity::importNotice(const String& code, uint32_t accepted,
     if (bad) {
       notice += " ";
       notice += String(bad);
-      notice += " were refused because they failed their checksum — those are "
-                "skipped rather than guessed at, so what is on the cube is only "
-                "what it could verify.";
+      notice += " were refused because they failed their checksum or were "
+                "recorded before firmware 1.0 — those are skipped rather than "
+                "guessed at, so what is on the cube is only what it could verify.";
     }
     // An exclusion, trim or note that names a record the file does not hold -
     // usually one the old cube had already deleted to make room. Refused

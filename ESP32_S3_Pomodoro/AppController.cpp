@@ -2346,7 +2346,7 @@ void AppController::updateLifeSupport(uint32_t now) {
     if (elapsedMs(now, lifeSupportShownAt_,
                   lifeSupportShowMs(lifeSupportShowSecondsFor(
                       lifeSupportShowing_, shown.lifeSupportShowSeconds,
-                      shown.s19.screenBreakShowSeconds)))) {
+                      shown.ext.screenBreakShowSeconds)))) {
       // changeState() clears the notice and stamps the gap on the way out.
       changeState(lifeSupportReturnState_);
     }
@@ -2469,9 +2469,9 @@ bool AppController::onStandbyClock() const {
 bool AppController::remindersCountingOutside() const {
   const DeviceConfig& c = config_->data();
   return c.lifeSupportEnabled &&
-         remindersCountOutside(c.s19.remindOutsideSessions, focusSessionActive_,
-                               onStandbyClock(), c.s19.workdayStartMinute,
-                               c.s19.workdayEndMinute, localMinuteOfDay());
+         remindersCountOutside(c.ext.remindOutsideSessions, focusSessionActive_,
+                               onStandbyClock(), c.ext.workdayStartMinute,
+                               c.ext.workdayEndMinute, localMinuteOfDay());
 }
 
 int16_t AppController::localMinuteOfDay() const {
@@ -3137,7 +3137,7 @@ String AppController::menuDetail(uint8_t item) const {
       // The appearance the cube is in, not the one a press would move it to.
       // Every other entry on this screen prints its current value, and one
       // that printed its opposite would read as a label rather than a state.
-      return config_->data().darkMode ? "Dark" : "Light";
+      return appearanceDark(config_->data()) ? "Dark" : "Light";
     case MENU_LIFE_SUPPORT: {
       // Two facts, because either alone is misleading: the switch, and how many
       // reminders would actually run under it. A cube reading "On" with nothing
@@ -3305,7 +3305,7 @@ void AppController::activateMenuItem(uint32_t now) {
       // press has already asked for lands in the appearance it just chose.
       // Nothing else needs telling - which is the whole argument for keeping
       // the setting in the palette rather than in the renderer.
-      c.darkMode = !c.darkMode;
+      c.ext.appearanceMode = appearanceDark(c) ? APPEARANCE_LIGHT : APPEARANCE_DARK;
       if (!config_->save()) menuMessage_ = "Not saved";
       break;
     case MENU_LIFE_SUPPORT:
@@ -3503,7 +3503,7 @@ bool AppController::wakeScreen(uint32_t now) {
 // does not apply at all.
 void AppController::updateTravel(uint32_t now) {
   const bool wasTravelling = travel_.travelling;
-  travel_ = travelStep(travel_, config_->data().s19.travelQuiet,
+  travel_ = travelStep(travel_, config_->data().ext.travelQuiet,
                        orientation_.sensorAvailable, focusSessionActive_,
                        orientation_.moving, now);
   if (travel_.travelling == wasTravelling) return;
@@ -3697,11 +3697,11 @@ void AppController::updatePower(uint32_t now) {
       phase != ScreenPhase::Off) {
     const uint32_t sinceAnswered = now - lastStateChangeAt_;
     const FinishCue cue = finishCue(
-        sinceAnswered, c.s19.insistentFinish, c.s19.quietHoursEnabled,
-        c.s19.quietStartMinute, c.s19.quietEndMinute,
-        c.s19.quietHoursEnabled ? localMinuteOfDay() : MINUTE_OF_DAY_UNKNOWN);
+        sinceAnswered, c.ext.insistentFinish, c.ext.quietHoursEnabled,
+        c.ext.quietStartMinute, c.ext.quietEndMinute,
+        c.ext.quietHoursEnabled ? localMinuteOfDay() : MINUTE_OF_DAY_UNKNOWN);
     level = finishBacklight(
-        now - completionShownAt_, sinceAnswered, cue, c.s19.insistentFinish,
+        now - completionShownAt_, sinceAnswered, cue, c.ext.insistentFinish,
         c.activeBrightness, level,
         phaseBrightness(context, ScreenPhase::Dim, c.activeBrightness,
                         timerDimTarget(c.timerLevel, c.activeBrightness,
@@ -4145,7 +4145,7 @@ uint8_t AppController::nearestTarget(uint16_t x, uint16_t y,
 }
 
 bool AppController::largerText() const {
-  return config_ != nullptr && config_->data().s19.largerText;
+  return config_ != nullptr && config_->data().ext.largerText;
 }
 
 const GFXfont* AppController::fontFor(Text role) const {
@@ -4626,7 +4626,7 @@ void AppController::drawMenuRing(uint8_t selected) {
                                 lroundf(cosf(angle) * T_MENU_ICON_R)),
                  T_CENTRE + static_cast<int16_t>(
                                 lroundf(sinf(angle) * T_MENU_ICON_R)),
-                 ink, fill, config_->data().darkMode);
+                 ink, fill, appearanceDark(config_->data()));
   }
   // No rim closes the band's inner edge. One was drawn there first, on the
   // assumption that T_TRACK against T_PAPER is too faint to read as a band -
@@ -5047,15 +5047,6 @@ void AppController::renderClock(bool dimmed) {
     // 12 pt, and even "No known network" is 4 px over this row.
     centred(sized("No known network here", "Unknown network"), sized(150, 147),
             Text::Meta, theme().muted);
-  } else if (state_ == DeviceState::ClockStandby && !focusSessionActive_ &&
-             config_->data().turnStartsSession &&
-             !config_->lessonLearned(Lesson::TurnToStart)) {
-    // A new owner's first standby. The streak row has nothing to report on a
-    // cube that has never timed anything - "No focus this week", on day one,
-    // reads as a verdict - and the one thing worth knowing is that the button
-    // is not the only way in. Retires after two timers (Lesson::TurnToStart).
-    centred(sized("Turn a side down to start", "Turn a side down"),
-            sized(150, 147), Text::Meta, theme().muted);
   } else if (standbyStatsValid_) {
     centredSecondary(standbyStreakText_, 150, Text::Meta, theme().muted);
     // 147 rather than 150 under larger text: the closest row the digits rule
@@ -5924,8 +5915,8 @@ FaceMood AppController::faceMood() const {
   in.untouchedMs = lastLoopAt_ - lastInteractionAt_;
   in.drowsyAfterMs = faceDrowsyAfterMs(c.dimAfterSeconds);
   in.batteryLow = batteryLowNow();
-  in.night = faceNight(localMinuteOfDay(), c.s19.quietHoursEnabled,
-                       c.s19.quietStartMinute, c.s19.quietEndMinute);
+  in.night = faceNight(localMinuteOfDay(), c.ext.quietHoursEnabled,
+                       c.ext.quietStartMinute, c.ext.quietEndMinute);
   return faceMoodFor(in);
 }
 
@@ -7230,7 +7221,7 @@ void AppController::renderMenu() {
     // name, so the name is how the real bound gets stated.
     const String appearanceValue = detail;
     centredMarked(appearanceValue, 120, Text::Meta, theme().label,
-                  config_->data().darkMode, T_SAFE_R_MENU);
+                  appearanceDark(config_->data()), T_SAFE_R_MENU);
   } else if (wifiSetupOnlyNow) {
     // The same two rows as "No known network" below, for the same reason: the
     // name is what a phone needs first. "Setup only" under larger text, where
