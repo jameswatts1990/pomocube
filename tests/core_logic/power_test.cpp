@@ -239,9 +239,6 @@ void testPower() {
       assert(!finishFloodShown(ring + COMPLETION_PULSE_MS,
                                ring + COMPLETION_PULSE_MS, FinishCue::Pulse,
                                false, 100));
-      // White over ink, black over paper.
-      assert(finishFloodColour(T_INK) == FINISH_FLOOD_ON_DARK);
-      assert(finishFloodColour(T_PAPER) == FINISH_FLOOD_ON_LIGHT);
     }
     // The rim hint (DESIGN.md 21c): both ways, twice, top first.
     assert(peekHintEdge(0) == SwipeEdge::Top);

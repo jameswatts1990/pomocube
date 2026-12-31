@@ -90,6 +90,11 @@ class AppController {
   // in CoreLogic.h): the face is otherwise still, so the bell's beats ask for
   // their own repaints, one at each edge.
   bool lastFloodShown_ = false;
+  // Whether the frame being drawn is a flooded one, set at the top of render():
+  // the two finished faces draw themselves on the opposite ground while it is.
+  // frameFlooded_ is the frame on the glass, so the edge can skip the dip.
+  bool flooded_ = false;
+  bool frameFlooded_ = false;
   uint8_t repeatHit_ = 0;
   uint32_t repeatNextAt_ = 0;
   uint8_t repeatCount_ = 0;

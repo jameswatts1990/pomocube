@@ -851,7 +851,7 @@ is still enough to read, and fills a thin rim round its edge as it holds:
   it. A tap does the same thing again - another timer on that side, or another
   break.
 - A completed Pomodoro never rolls into the break by itself. The screen fills
-  the ring in the activity colour, flashes the whole glass white twice a
+  the ring in the activity colour, flashes between dark and light twice a
   second for five seconds to catch your eye (a finished break flashes twice,
   slowly, so you can tell which it is from across the room), and at first shows only **Complete** and the
   activity's name, big enough to read from your chair, with *Tap or lift for
@@ -1070,8 +1070,9 @@ its own choice and kept, rather than rounded to the nearest one on offer.
   device menu the hint under an entry is left out, and a double-tap entry says
   *Tap again* in place of its value once it is waiting for the second tap.
   `/help` draws the larger face.
-- **How a finish calls you.** A finished Pomodoro flashes the whole glass
-  white and back, twice a second for five seconds; a finished break flashes
+- **How a finish calls you.** A finished Pomodoro flashes its background
+  from dark to light and back, twice a second for five seconds, with the ring
+  and words staying put; a finished break flashes
   twice, slowly, over the same five seconds, so you can tell which it is from
   across the room. The glass then swings slowly between dim and your
   brightness for two minutes, then rings the same bell - the quick flashes, or
@@ -1082,7 +1083,7 @@ its own choice and kept, rather than rounded to the nearest one on offer.
   instead of two. For when you look away and stay away.
 - **Quiet hours.** Inside these hours
   an unanswered finish rings its opening bell on the backlight alone, without
-  the white flashes, and then stays at the
+  the light flashes, and then stays at the
   dim level, with no breathing and no once-a-minute bell, so a cube in a
   shared bedroom or flat does not pulse all night. The finish still waits for
   you, and the session can still close on its inactive-session time. Quiet

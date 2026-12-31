@@ -797,7 +797,7 @@ in a drawer.
 
 The finished screens - Pomodoro complete and Break over - are the ones waiting
 to be answered, so they are the ones that ask, and they ask with the
-**backlight**, and on the bell with a **flood**. Between bells the picture holds
+**backlight**, and on the bell with a **flood** - the ground swapping. Between bells the picture holds
 still. An earlier version breathed the ink ground 18% towards a pale tint of the
 activity colour; on the glass that read as the screen washing out and going dark
 again, never as light, and the eye takes only a change of duty as *brighter*.
@@ -808,10 +808,13 @@ Three phases, all `COMPLETION_*` in `CoreLogic.h` and under host test:
 
 - **The bell.** For the first five seconds, ten flashes: 250 ms lit, then
   250 ms of the face at the low level, twice a second. On each lit beat the
-  backlight goes to full and the whole glass floods in the opposite tone to the
-  face - white over an ink face, black over a paper one - pure `0xFFFF` and
-  `0x0000` rather than paper and ink, because the full swing is the point
-  (`finishFloodShown()`, `finishFloodColour()`). This is the finish itself,
+  backlight goes to full and the face is drawn again on the opposite ground -
+  paper under Pomodoro complete's ink, and Break over in the other
+  appearance's palette (`finishFloodShown()`). The ring keeps its colour and
+  every word stays in place; what sat on ink in the accent (the activity's
+  name, the eyebrow, the cycle dots, the mark line) turns ink on paper, since
+  an accent is never text on paper (1). The glass never goes blank: an earlier
+  build flooded it plain white and lost the face. This is the finish itself,
   meant for the corner of an eye. Break over rings two long flashes in its
   place (11a). Two a second keeps clear of the photosensitivity bound of three
   (WCAG 2.3.1), and a host test holds it there.
@@ -823,11 +826,11 @@ Three phases, all `COMPLETION_*` in `CoreLogic.h` and under host test:
   answers it.
 
 The flood leaves a ring alone once someone has touched or lifted the cube
-during it, so the choices they came for are not under a flash, and it clears
-the frame's taps while it covers the face: a press on a white glass must not
-land on a pill nobody can see. It skips the ground dip (10) on every beat,
-which would otherwise swallow the swing. Quiet hours ring the opening bell with
-the backlight only - a white glass at night is what they exist to prevent.
+during it, so the choices they came for hold still. The pills are drawn on
+both grounds and stay pressable throughout. It skips the ground dip (10) on
+every beat, which would otherwise swallow the swing. Quiet hours ring the
+opening bell with the backlight only - a glass swinging to paper at night is
+what they exist to prevent.
 
 The low level is a quarter of the active one, floored at 6 so a dark room's cube
 does not pulse to black, and never above active. The firmware hands over only
@@ -873,7 +876,7 @@ finished screens used to ring the same bell. Now they ring differently
 
 They differ in speed and in count. Speed alone was once ruled out, because
 `BoardHardware` fades up over 250 ms and down over 900 ms and blurred anything
-quick; the flood is paint and lands on the next frame, so a fast pattern now
+quick; the ground swap is paint and lands on the next frame, so a fast pattern now
 arrives crisp, and the count is kept as well so the two read apart from the
 corner of an eye. Both bells are five seconds long, so the breath, the
 once-a-minute ring (which repeats the same shape), insistent finish and quiet

@@ -1455,7 +1455,7 @@ String Connectivity::helpScreens() const {
       shortLook, nullptr);
   out += helpScreen(
       "Pomodoro complete",
-      "It waits, and the glass flashes white, quickly, for five seconds - "
+      "It waits, and the glass flashes dark to light, quickly, for five seconds - "
       "work done. A finished break flashes twice, slowly, so you can tell "
       "them apart across the room. The dots count towards a long break. Take the break, or add "
       "five more minutes. If the Pomodoro earned a mark, a line underneath "
@@ -2768,7 +2768,7 @@ void Connectivity::handleHelp() {
   // than anyone needs to know to live with a cube that flashes until you
   // answer it; the two settings that bend it are named where they live.
   faq("", "What happens when a timer finishes?");
-  tail += "The glass flashes white for five seconds and waits for you. "
+  tail += "The glass flashes between dark and light for five seconds and waits for you. "
           "Touching or lifting the cube stops the flashing. ";
   tail += c.ext.insistentFinish
               ? "It flashes again every minute until you answer."
@@ -2787,7 +2787,7 @@ void Connectivity::handleHelp() {
     tail += " and ";
     tail += until;
     tail += ", your quiet hours, it only brightens and dims, without the "
-            "white flashes, and then waits dim.";
+            "light flashes, and then waits dim.";
   }
   tail += " Both are under <b>Timers</b> in <a href='/config#timers'>Settings</a>.";
   faqEnd();

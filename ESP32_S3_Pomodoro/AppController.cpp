@@ -7151,7 +7151,20 @@ void AppController::renderTimerEnded() {
 // the eyebrow was only repeating what the ring and "Complete" already say.
 void AppController::renderCompletion(uint32_t now) {
   const uint16_t colour = completionColour_;
-  clear(T_GROUND_FOCUS, T_INK);
+  // On a flooded beat the same face stands on paper (finishFloodShown()). The
+  // ring keeps the activity colour, being a fill; what the colour set as text
+  // or as small marks goes to ink, because an accent is never text on paper
+  // (DESIGN.md 1) and lime or mint dots vanish into it.
+  const bool paper = flooded_;
+  const uint16_t text = paper ? T_INK : T_TEXT_ON_INK;
+  const uint16_t muted = paper ? T_MUTED : T_MUTED_ON_INK;
+  const uint16_t marked = paper ? T_INK : colour;
+  const uint16_t markLineColour = paper ? T_INK : T_APRICOT;
+  if (paper) {
+    clear(T_PAPER);
+  } else {
+    clear(T_GROUND_FOCUS, T_INK);
+  }
 
   drawRing(1.0f, colour);
 
@@ -7168,33 +7181,33 @@ void AppController::renderCompletion(uint32_t now) {
     for (uint8_t i = 0; i < count; ++i) {
       const int16_t x = x0 + i * CYCLE_DOT_PITCH;
       if (i < filled) {
-        d->fillCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R, colour);
+        d->fillCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R, marked);
       } else {
         // Two pixels of ring, so an outlined dot holds its shape at a glance.
-        d->drawCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R, colour);
-        d->drawCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R - 1, colour);
+        d->drawCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R, marked);
+        d->drawCircle(x, CYCLE_DOT_Y, CYCLE_DOT_R - 1, marked);
       }
     }
   } else {
-    centredEyebrow("Pomodoro", 50, colour, T_SAFE_R_RING);
+    centredEyebrow("Pomodoro", 50, paper ? T_MUTED : colour, T_SAFE_R_RING);
   }
   // The short look: what finished and that it did, large enough to read
   // from the chair, and nothing to press (DESIGN.md 11b). The rows sit lower
   // than the long look's, centred in the space the pills will take.
   if (!completionShowsChoices(completionLong_, orientation_.sensorAvailable,
                               false)) {
-    centred("Complete", 78, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+    centred("Complete", 78, Text::Title, text, T_SAFE_R_RING);
     centred(fitted(overtimeName_, sized(150, 140), Text::Body), 114,
-            Text::Body, colour, T_SAFE_R_RING);
+            Text::Body, marked, T_SAFE_R_RING);
     centred(sized("Tap or lift for choices", "Tap for choices"), 140,
-            Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
+            Text::Meta, muted, T_SAFE_R_RING);
     if (screenMarks_) {
       centred(sized(screenMarks_ > 1 ? "New marks" : "New mark", "New mark"),
-              180, Text::Meta, T_APRICOT, T_SAFE_R_RING);
+              180, Text::Meta, markLineColour, T_SAFE_R_RING);
     }
     return;
   }
-  centred("Complete", 68, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+  centred("Complete", 68, Text::Title, text, T_SAFE_R_RING);
 
   // The Pomodoro just written - or a Keep filed since - crossed a mark. One
   // line under the pills, in apricot, the colour of the dot that now lights on
@@ -7206,7 +7219,7 @@ void AppController::renderCompletion(uint32_t now) {
   if (screenMarks_) {
     const char* markLine = screenMarks_ > 1 ? "New marks" : "New mark";
     const char* markLineShort = "New mark";
-    centred(sized(markLine, markLineShort), 180, Text::Meta, T_APRICOT,
+    centred(sized(markLine, markLineShort), 180, Text::Meta, markLineColour,
             T_SAFE_R_RING);
   }
 
@@ -7314,21 +7327,25 @@ uint8_t AppController::breakChoiceMinutes(uint16_t out[4]) const {
 }
 
 void AppController::renderBreakComplete() {
-  clear(theme().groundCalm);
+  // On a flooded beat the face is drawn in the other appearance's palette, so
+  // a paper face swings to ink and an ink one to paper (finishFloodShown()).
+  const ThemePalette& p =
+      !flooded_ ? theme() : themeIsDark() ? T_PALETTE_LIGHT : T_PALETTE_DARK;
+  clear(p.groundCalm);
   drawRing(1, T_MINT);
-  centredEyebrow("Break", 68, theme().muted, T_SAFE_R_RING);
-  centred("Break over", 92, Text::Title, theme().text, T_SAFE_R_RING);
+  centredEyebrow("Break", 68, p.muted, T_SAFE_R_RING);
+  centred("Break over", 92, Text::Title, p.text, T_SAFE_R_RING);
   // Turning to an activity starts it, as it does from every other finished
   // screen; this one used to ask for the turn and then a tap as well.
   // The timer-ended face's shorter wording under larger text, and its second
   // row given up the same way (A52).
   centred(sized("Turn to an activity", "Turn to a side"), 140, Text::Meta,
-          theme().muted, T_SAFE_R_RING);
+          p.muted, T_SAFE_R_RING);
   if (showSessionOpenHint(config_->lessons(), lastLoopAt_)) {
-    centredSecondary("Session still open", 156, Text::Meta, theme().muted,
+    centredSecondary("Session still open", 156, Text::Meta, p.muted,
                      T_SAFE_R_RING);
   } else {
-    centredSecondary("or tap to rest again", 156, Text::Meta, theme().muted,
+    centredSecondary("or tap to rest again", 156, Text::Meta, p.muted,
                      T_SAFE_R_RING);
   }
 }
@@ -8242,6 +8259,7 @@ void AppController::render(uint32_t now) {
   // paused timer; a cache written only by the paused face would then sit
   // permanently out of step behind the menu and repaint it at the loop rate.
   shownOfferSide_ = startOfferSide();
+  flooded_ = finishFloodNow(now);
 
   // A cameo is drawn in front of the screen, which goes on running behind it.
   if (cameo_ != Cameo::None) {
@@ -8305,17 +8323,11 @@ void AppController::render(uint32_t now) {
   if (viewsAvailable() && cameo_ == Cameo::None && !handOverShowing()) {
     drawViewDots(ground_);
   }
-  // The finish's flood (finishFloodShown() in CoreLogic.h): the face is drawn
-  // first and then covered, so the frame between beats is the face as it
-  // always is. Its taps go with it - a press on a glass showing nothing must
-  // not land on a pill the owner cannot see - and the dip is held off, since a
-  // dip on every beat would swallow the very swing the flood is for. The
-  // shown ground stays the face's, so the return to it does not dip either.
-  if (finishFloodNow(now)) {
-    resetHits();
-    hardware_->display()->fillScreen(finishFloodColour(groundTone_));
-    suppressDip_ = true;
-  }
+  // The finish's flood (finishFloodShown() in CoreLogic.h) changes register
+  // on every beat by design, so neither edge of it goes out under the dip,
+  // which would swallow the very swing the flood is for.
+  if (flooded_ != frameFlooded_) suppressDip_ = true;
+  frameFlooded_ = flooded_;
   // A frame that changes register - paper to ink or back - goes out under the
   // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
   // the ground the eye sees; BoardHardware decides whether the glass is in a

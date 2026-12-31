@@ -69,16 +69,17 @@ constexpr float timerProgress(uint32_t trackedMs, uint32_t targetMs) {
 // going washed-out and then dark again, never as light. A duty change is the
 // one thing the eye takes as brighter, and it is free to draw: the frame stays
 // still, so the canvas is flushed only when a label changes. The bell is the
-// exception - it floods the glass black or white on its lit beats - because a
-// tint is a half-measure and a full swing is not.
+// exception - on its lit beats the face swaps its ground for the opposite one,
+// ink for paper or paper for ink - because a tint is a half-measure and a full
+// swing of the ground is not.
 //
 // Three phases, on two clocks:
 //
 // The bell. For the first five seconds after the timer ends, the glass flashes
 // - the finish itself, and the part meant to be caught from the corner of an
-// eye. Each lit beat floods the whole glass in the opposite tone to the face
+// eye. Each lit beat draws the same face on the opposite ground
 // (finishFloodShown(), below) with the backlight at full, and each dark beat
-// shows the face at the low level. Phased from the bell, so a press that
+// shows the face on its own ground at the low level. Phased from the bell, so a press that
 // restarts the calm period does not ring it again at the person pressing.
 //
 // The breath. Until two minutes have passed without an answer, a slow swing
@@ -91,7 +92,7 @@ constexpr float timerProgress(uint32_t trackedMs, uint32_t targetMs) {
 // Only targets are returned. BoardHardware fades towards them (250 ms up, 900 ms
 // down from full), so a square wave here arrives on the glass as a quick rise
 // and a slower fall, and the high slots are kept short for that reason.
-// Two flashes a second. A full-glass flood is the one flash on this cube
+// Two flashes a second. A swing of the whole ground is the one flash on this cube
 // that photosensitivity guidance has to bound - no more than three a second
 // (WCAG 2.3.1) - and two keeps clear of it while still reading as urgent.
 constexpr uint32_t COMPLETION_PULSE_MS = 500UL;
@@ -126,7 +127,7 @@ constexpr uint8_t completionLowBacklight(uint8_t active) {
 // ten short flashes, two a second. Break over rings slow: two long ones, each
 // lit for half its beat. They differ in speed AND count. Speed alone used to
 // be ruled out because BoardHardware's fades (250 ms up, 900 ms down) blurred
-// anything quick, but the flood is paint and lands on the next frame, so a
+// anything quick, but the ground swap is paint and lands on the next frame, so a
 // fast pattern now arrives crisp; the count is kept as well, so the two still
 // read apart from the corner of an eye. Same length, so everything phased from
 // the end of the bell is shared.
@@ -270,11 +271,13 @@ constexpr uint8_t completionBacklight(uint32_t sinceBellMs,
 // ---------------------------------------------------------------------------
 // The backlight alone was too quiet. Pomodoro complete is nearly all ink, and
 // ink under a full backlight is still ink - the duty change moved only the
-// ring and a few words, a small share of a small glass. So each lit beat of a
-// bell also paints the whole glass in the opposite tone to the face: white
-// over an ink face, black over a paper one. Black against white is the largest
-// change the panel can make, and paint arrives on the next frame rather than
-// through the backlight's fade.
+// ring and a few words, a small share of a small glass. So on each lit beat of
+// a bell the face is drawn again on the opposite ground: paper under an ink
+// face, ink under a paper one. The ring keeps its colour and the words stay
+// where they are, recoloured for the new ground, so the glass swings between
+// its two registers - the largest change it can make - without ever being
+// blank; and paint arrives on the next frame rather than through the
+// backlight's fade. (A plain white flood came first, and lost the face.)
 //
 // sinceRungMs is how far into the current ring the glass is, or none when no
 // bell is ringing: the opening bell, and the once-a-minute ring while the cue
@@ -312,17 +315,6 @@ constexpr bool finishFloodShown(uint32_t sinceBellMs, uint32_t sinceAnsweredMs,
          completionBellLit(
              finishRingElapsed(sinceBellMs, sinceAnsweredMs, cue, insistent),
              kind);
-}
-
-// Pure white and pure black rather than paper and ink: the flood is not a
-// ground anything is set on, and the full swing is the point of it.
-constexpr uint16_t FINISH_FLOOD_ON_DARK = 0xFFFF;
-
-constexpr uint16_t FINISH_FLOOD_ON_LIGHT = 0x0000;
-
-constexpr uint16_t finishFloodColour(uint16_t faceGround) {
-  return groundIsLight(faceGround) ? FINISH_FLOOD_ON_LIGHT
-                                   : FINISH_FLOOD_ON_DARK;
 }
 
 // The cycle dots on Pomodoro complete, in the row the eyebrow would hold. They

@@ -358,8 +358,9 @@ no target to fill towards, and a filling ring reads as one nearing completion.
   glass and waits to be answered, for as long as that takes.
 - Fill the circular progress ring solid in the activity colour on a still ink
   ground, and catch the eye with a bell: for five seconds at the finish the
-  glass flashes twice a second, each flash flooding the whole glass white over
-  the ink face (black over a paper one) at full backlight; then a slow swing
+  glass flashes twice a second, each flash swapping the face's ground for the
+  opposite one - the ink face drawn on paper, a paper face on ink, ring and
+  words kept - at full backlight; then a slow swing
   between dim and the owner's brightness for two minutes; then the bell again
   once a minute until answered. Break over keeps the same rhythm but rings two
   long flashes where work rings ten quick ones, so the two finishes are told
