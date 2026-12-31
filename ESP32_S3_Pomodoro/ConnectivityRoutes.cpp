@@ -8,6 +8,7 @@
 #include "Connectivity.h"
 #include "DiagnosticLog.h"
 #include "FocusGuide.h"
+#include "Theme.h"
 
 #include <HTTPClient.h>
 #include <atomic>
@@ -182,6 +183,14 @@ String Connectivity::focusJson() const {
   json += String(endsInSec);
   json += ",\"activity\":\"";
   json += jsonEscape(live_.activity);
+  // The side the timer belongs to (1 to 4, 5 for a break, 0 with none), so the
+  // focus lock can hold each side to its own list (D5), and the timer's colour,
+  // so its badge counts a break down in the break colour the glass uses (D7).
+  // Both are added fields: a consumer that does not read them is unchanged.
+  json += "\",\"side\":";
+  json += String(live_.timing || live_.paused ? live_.side : 0);
+  json += ",\"colour\":\"";
+  json += live_.onBreak ? colourHex(T_ACCENT_BREAK) : colourHex(live_.colour);
   json += "\"}";
   return json;
 }
@@ -287,7 +296,41 @@ void Connectivity::handleControl() {
     server_.send(401, "application/json", "{\"error\":\"bad token\"}");
     return;
   }
+  answerRemoteCommand(server_.arg("action"), false);
+}
+
+// D1: Pause, Resume and End session on Today. The same verbs, judged by the
+// same remoteVerdict() and answered in the same words as /control, but signed
+// in by the browser's own session instead of the control token: the dashboard
+// must never hold that token, which is the one credential a script is given.
+// The session cookie is HttpOnly and SameSite=Lax, so another site can neither
+// read it nor send it with a post - the protection every other write on the
+// site rests on, /show among them. Start is not offered: a side starts when it
+// is set down, and the dashboard has no way to know which face is on the desk
+// that the glass does not already show better.
+//
+// The script asks for JSON (reply=json) and shows the cube's sentence beside
+// the buttons. A form posted with no script is answered with a redirect back
+// to Today carrying the verdict's code, so the page can say the same sentence;
+// neither form of the page ever assumes the command worked.
+void Connectivity::handleLiveControl() {
+  server_.sendHeader("Cache-Control", "no-store");
+  const bool script = server_.arg("reply") == "json";
+  if (!authenticated()) {
+    if (!script) return requireLogin();
+    server_.send(401, "application/json", "{\"error\":\"signed out\"}");
+    return;
+  }
   const String action = server_.arg("action");
+  if (action != "pause" && action != "resume" && action != "end") {
+    server_.send(400, "application/json",
+                 "{\"error\":\"action must be pause, resume or end\"}");
+    return;
+  }
+  answerRemoteCommand(action, !script);
+}
+
+void Connectivity::answerRemoteCommand(const String& action, bool redirect) {
   RemoteCommand command = RemoteCommand::None;
   if (action == "pause") command = RemoteCommand::Pause;
   else if (action == "resume") command = RemoteCommand::Resume;
@@ -320,6 +363,21 @@ void Connectivity::handleControl() {
   if (verdict == RemoteVerdict::Accept && remoteCommand_ != RemoteCommand::None) {
     verdict = RemoteVerdict::Busy;
   }
+  if (verdict == RemoteVerdict::Accept) {
+    remoteCommand_ = command;
+    remoteCommandSide_ = side;
+  }
+  if (redirect) {
+    String location;
+    location.reserve(64);
+    location += "/?control=";
+    location += remoteVerdictCode(verdict);
+    location += "&did=";
+    location += action;
+    server_.sendHeader("Location", location);
+    server_.send(303);
+    return;
+  }
   String body;
   body.reserve(160);
   if (verdict != RemoteVerdict::Accept) {
@@ -340,8 +398,6 @@ void Connectivity::handleControl() {
     server_.send(409, "application/json", body);
     return;
   }
-  remoteCommand_ = command;
-  remoteCommandSide_ = side;
   body += "{\"accepted\":\"";
   body += action;
   body += '"';

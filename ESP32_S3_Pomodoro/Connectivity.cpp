@@ -1404,6 +1404,9 @@ void Connectivity::configureRoutes() {
   });
   server_.on("/icon.svg", HTTP_GET, [this]() { handleIcon(); });
   server_.on("/app.webmanifest", HTTP_GET, [this]() { handleWebManifest(); });
+  server_.on("/icon-180.png", HTTP_GET, [this]() { handleAppIcon(180); });
+  server_.on("/icon-192.png", HTTP_GET, [this]() { handleAppIcon(192); });
+  server_.on("/icon-512.png", HTTP_GET, [this]() { handleAppIcon(512); });
   server_.on("/style.css", HTTP_GET, [this]() { handleStylesheet(); });
   server_.on("/marks.svg", HTTP_GET, [this]() { handleMarkSprite(); });
   server_.on("/setup", HTTP_GET, [this]() { handleSetup(); });
@@ -1440,6 +1443,11 @@ void Connectivity::configureRoutes() {
   server_.on(
       "/import", HTTP_POST, [this]() { handleImportDone(); },
       [this]() { handleImportUpload(); });
+  server_.on("/settings-backup.json", HTTP_GET, [this]() { handleSettingsBackup(); });
+  // As /import: the upload handler runs first, chunk by chunk.
+  server_.on(
+      "/settings/restore", HTTP_POST, [this]() { handleSettingsRestoreDone(); },
+      [this]() { handleSettingsRestoreUpload(); });
   server_.on("/calibrate", HTTP_POST, [this]() { handleCalibration(); });
   server_.on("/orientation", HTTP_GET, [this]() { handleOrientation(); });
   server_.on("/security/regenerate", HTTP_POST, [this]() { handleRegenerateSecurity(); });
@@ -1459,6 +1467,7 @@ void Connectivity::configureRoutes() {
   server_.on("/focus/ios-nfc.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_IOS_NFC); });
   server_.on("/clock", HTTP_POST, [this]() { handleClock(); });
   server_.on("/control", HTTP_POST, [this]() { handleControl(); });
+  server_.on("/live/control", HTTP_POST, [this]() { handleLiveControl(); });
   server_.on("/automation", HTTP_POST, [this]() { handleSaveAutomation(); });
   server_.on("/automation/resend", HTTP_POST, [this]() { handleResendWebhook(); });
   server_.on("/setup/network-check", HTTP_GET, [this]() { handleNetworkCheck(); });

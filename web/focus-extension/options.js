@@ -1,9 +1,10 @@
 // Options + status page. Extension pages run under a strict CSP that forbids
 // inline script, so this is a separate file rather than a <script> block.
 
-// SITE_GROUPS, STARTER_GROUPS, SETTINGS_DEFAULTS, effectiveMode and
-// resolveSites come from sites.js, loaded first, so this page and the worker
-// read the settings the same way.
+// api, IS_FIREFOX and EXTENSIONS_PAGE come from browser.js; SITE_GROUPS,
+// SETTINGS_DEFAULTS, starterList, listFor, resolveList, listsInUse and
+// ensureSettingsLayout from sites.js, both loaded first, so this page and the
+// background script read the settings the same way.
 
 const el = (id) => document.getElementById(id);
 
@@ -19,31 +20,56 @@ function normaliseDomain(line) {
   return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : '';
 }
 
-// The page keeps a draft for each mode, so flicking between Allow and Block
-// to compare loses nothing typed into the other. Only the mode on show when
-// Save is pressed becomes the lock's mode, but both drafts are kept.
+function ownSites(text) {
+  return [...new Set(text.split('\n').map(normaliseDomain).filter(Boolean))];
+}
+
+// The page keeps a draft of every list, so moving between the shared list and
+// the sides, or between Allow and Block, loses nothing typed. Each list keeps
+// a draft for each mode too: only the mode on show when Save is pressed
+// becomes that list's mode, but both are kept.
+function toDraft(list) {
+  return {
+    mode: list.mode === 'block' ? 'block' : 'allow',
+    allow: { groups: [...(list.allowGroups || [])], sites: (list.allowlist || []).join('\n') },
+    block: { groups: [...(list.blockGroups || [])], sites: (list.blocklist || []).join('\n') },
+  };
+}
+
+function fromDraft(d) {
+  return {
+    mode: d.mode,
+    allowGroups: d.allow.groups,
+    allowlist: ownSites(d.allow.sites),
+    blockGroups: d.block.groups,
+    blocklist: ownSites(d.block.sites),
+  };
+}
+
 const draft = {
-  mode: 'allow',
-  allow: { groups: [], sites: '' },
-  block: { groups: [], sites: '' },
+  editing: 'shared', // 'shared' or a side, 1 to 4
+  shared: toDraft(starterList()),
+  sideUse: { 1: 'shared', 2: 'shared', 3: 'shared', 4: 'shared' },
+  lists: { 1: toDraft(starterList()), 2: toDraft(starterList()),
+    3: toDraft(starterList()), 4: toDraft(starterList()) },
 };
+
+// The list the editor is showing, or null when a side on the shared list is
+// selected and there is nothing of its own to edit.
+function editingDraft() {
+  if (draft.editing === 'shared') return draft.shared;
+  return draft.sideUse[draft.editing] === 'own' ? draft.lists[draft.editing] : null;
+}
 
 const MODE_COPY = {
   allow: {
     note: 'While you focus, only the sites below open. Every other page steps ' +
       'aside, and the cube\'s own pages always stay open.',
     own: 'Other sites to allow',
-    saved: 'Saved. Only these sites open while a work timer runs.',
-    perm: 'When you save, the browser asks to let the lock read the cube and ' +
-      'redirect any site, because in this mode any site may need to step aside. ' +
-      'Select <b>Allow</b>.',
   },
   block: {
     note: 'While you focus, the sites below step aside. Everything else stays open.',
     own: 'Other sites to block',
-    saved: 'Saved. These sites are blocked whenever a work timer runs.',
-    perm: 'When you save, the browser asks to let the lock read the cube and ' +
-      'redirect the sites you chose, nothing more. Select <b>Allow</b>.',
   },
 };
 
@@ -55,7 +81,7 @@ function groupCard(g) {
   const box = document.createElement('input');
   box.type = 'checkbox';
   box.value = g.id;
-  box.addEventListener('change', readGroups);
+  box.addEventListener('change', readEditor);
   const text = document.createElement('span');
   const name = document.createElement('b');
   name.textContent = g.name;
@@ -70,56 +96,73 @@ function groupCard(g) {
 
 // The groups usually chosen in this mode come first; the rest wait under
 // More groups, still choosable - someone may well allow YouTube for lectures.
-function renderGroups() {
-  const mode = draft.mode;
+function renderGroups(d) {
+  const mode = d.mode;
   const main = el('groupsMain');
   const more = el('groupsMore');
   main.textContent = '';
   more.textContent = '';
   for (const g of SITE_GROUPS) {
     const card = groupCard(g);
-    card.querySelector('input').checked = draft[mode].groups.includes(g.id);
+    card.querySelector('input').checked = d[mode].groups.includes(g.id);
     (g.use === mode ? main : more).append(card);
   }
-  const otherTicked = SITE_GROUPS.some((g) => g.use !== mode && draft[mode].groups.includes(g.id));
+  const otherTicked = SITE_GROUPS.some((g) => g.use !== mode && d[mode].groups.includes(g.id));
   el('groupsMore').parentElement.open = otherTicked;
   el('groupsHeading').textContent = mode === 'allow' ? 'Groups to allow' : 'Groups to block';
 }
 
-function readGroups() {
-  draft[draft.mode].groups = [...document.querySelectorAll('.group input:checked')].map((b) => b.value);
+// The form into the list being edited. Called before anything redraws it.
+function readEditor() {
+  const d = editingDraft();
+  if (!d) return;
+  d[d.mode].groups = [...document.querySelectorAll('.group input:checked')].map((b) => b.value);
+  d[d.mode].sites = el('sites').value;
 }
 
-function showMode(mode) {
-  // Keep what was typed for the mode being left before drawing the other.
-  draft[draft.mode].sites = el('sites').value;
-  draft.mode = mode;
-  for (const r of document.querySelectorAll('input[name=mode]')) r.checked = r.value === mode;
-  el('modeNote').textContent = MODE_COPY[mode].note;
-  el('ownLabel').textContent = MODE_COPY[mode].own;
-  el('permNote').innerHTML = MODE_COPY[mode].perm;
-  el('sites').value = draft[mode].sites;
-  renderGroups();
+function render() {
+  const side = draft.editing === 'shared' ? 0 : draft.editing;
+  for (const r of document.querySelectorAll('input[name=list]')) {
+    r.checked = r.value === String(draft.editing);
+    // A dot on a side's tab says it has its own list, without opening it.
+    const own = r.value !== 'shared' && draft.sideUse[r.value] === 'own';
+    r.nextElementSibling.classList.toggle('own', own);
+  }
+  el('sideUse').hidden = !side;
+  for (const r of document.querySelectorAll('input[name=use]')) {
+    r.checked = side ? r.value === draft.sideUse[side] : false;
+  }
+  const d = editingDraft();
+  el('editor').hidden = !d;
+  el('useNote').hidden = Boolean(d) || !side;
+  if (side && !d) {
+    el('useNote').textContent = 'Side ' + side + ' uses the shared list. Give it its own ' +
+      'list to hold back something different while it runs.';
+  }
+  if (!d) return;
+  for (const r of document.querySelectorAll('input[name=mode]')) r.checked = r.value === d.mode;
+  el('modeNote').textContent = MODE_COPY[d.mode].note;
+  el('ownLabel').textContent = MODE_COPY[d.mode].own;
+  el('sites').value = d[d.mode].sites;
+  renderGroups(d);
 }
 
-function load() {
-  chrome.storage.local.get(SETTINGS_DEFAULTS, (s) => {
-    el('link').value = s.link || '';
-    // A new owner (no link saved yet) starts from the starter groups; anyone
-    // who has saved sees exactly what they saved, even an empty choice.
-    const fresh = !s.link;
-    draft.allow.groups = fresh && !s.allowGroups.length ? STARTER_GROUPS.allow : s.allowGroups;
-    draft.block.groups = fresh && !s.blockGroups.length ? STARTER_GROUPS.block : s.blockGroups;
-    draft.allow.sites = (s.allowlist || []).join('\n');
-    draft.block.sites = (s.blocklist || []).join('\n');
-    draft.mode = effectiveMode(s);
-    el('sites').value = draft[draft.mode].sites;
-    showMode(draft.mode);
-    el('blockDuringBreaks').checked = Boolean(s.blockDuringBreaks);
-    el('intervalSec').value = s.intervalSec || 30;
-    el('failOpen').checked = s.failOpen !== false;
-    el('notify').checked = s.notify !== false;
-  });
+async function load() {
+  await ensureSettingsLayout();
+  const s = await loadSettings();
+  el('link').value = s.link || '';
+  draft.shared = toDraft(s.shared);
+  for (const side of SIDES) {
+    draft.sideUse[side] = s.sideUse[side] === 'own' ? 'own' : 'shared';
+    draft.lists[side] = toDraft(s.lists[side] || starterList());
+  }
+  render();
+  for (const r of document.querySelectorAll('input[name=breaks]')) {
+    r.checked = r.value === (s.breaks === 'shared' ? 'shared' : 'open');
+  }
+  el('intervalSec').value = s.intervalSec || 30;
+  el('failOpen').checked = s.failOpen !== false;
+  el('notify').checked = s.notify !== false;
   refreshStatus();
 }
 
@@ -139,13 +182,22 @@ function renderStatus(st) {
     unconfigured: ['', 'Not set up yet. Paste your focus link below.'],
     idle: ['', 'Idle.'],
   };
-  const key = st.state === 'unreachable' && st.blocking ? 'unreachableHeld' : st.state;
-  const [cls, label] = table[key] || table.idle;
+  let key = st.state === 'unreachable' && st.blocking ? 'unreachableHeld' : st.state;
+  let [cls, label] = table[key] || table.idle;
+  if (st.onBreak) {
+    [cls, label] = st.state === 'blocking'
+      ? ['blocking', 'On a break, holding the shared list.']
+      : ['watching', 'On a break — every site open.'];
+  }
   if (cls) dot.classList.add(cls);
   text.textContent = label;
   let d = '';
   if (st.state === 'blocking' || st.state === 'watching') {
     if (st.activity) d = 'Cube: ' + st.activity;
+    if (st.side) d += (d ? ' · ' : 'Cube: ') + 'side ' + st.side;
+    if (st.state === 'blocking' && !st.onBreak) {
+      d += (d ? ' · ' : '') + (st.sharedList ? 'the shared list' : 'its own list');
+    }
     if (st.endsInSec > 0) d += (d ? ' · ' : 'Cube: ') + Math.ceil(st.endsInSec / 60) + ' min left';
   }
   if (st.state === 'unreachable') {
@@ -155,100 +207,133 @@ function renderStatus(st) {
   detail.textContent = d;
 }
 
-function refreshStatus() {
-  chrome.runtime.sendMessage('getStatus', (st) => {
-    if (chrome.runtime.lastError || !st) return;
-    renderStatus(st);
-  });
+async function ask(message) {
+  try {
+    return await api.runtime.sendMessage(message);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function refreshStatus() {
+  const st = await ask('getStatus');
+  if (st) renderStatus(st);
 }
 
 // Origins we must hold to do the job: the cube itself (to fetch /focus.json)
 // and each site a rule may redirect (a declarativeNetRequest redirect needs
 // host access to the request it redirects). Requested at Save because
-// permissions.request must run inside a user gesture. Block mode asks for only
-// the sites chosen; allow mode cannot know in advance which site the owner
-// will wander to, so it has to ask for them all.
-function requiredOrigins(link, mode, domains) {
-  if (mode === 'allow') return ['*://*/*'];
-  const origins = [];
+// permissions.request must run inside a user gesture. Lists in block mode ask
+// for only the sites chosen; a list in allow mode cannot know in advance which
+// site the owner will wander to, so one is enough to ask for them all.
+function requiredOrigins(link, lists) {
+  const resolved = lists.map(resolveList);
+  if (resolved.some((r) => r.mode === 'allow')) return ['*://*/*'];
+  const origins = new Set();
   try {
-    origins.push(new URL(link).origin + '/*');
+    origins.add(new URL(link).origin + '/*');
   } catch (_) {
     /* an unparseable link is reported separately */
   }
-  for (const d of domains) {
-    origins.push(`*://${d}/*`, `*://*.${d}/*`);
+  for (const r of resolved) {
+    for (const d of r.domains) {
+      origins.add(`*://${d}/*`);
+      origins.add(`*://*.${d}/*`);
+    }
   }
-  return origins;
+  return [...origins];
 }
 
-function ownSites(text) {
-  return [...new Set(text.split('\n').map(normaliseDomain).filter(Boolean))];
+function note(text, clearAfter) {
+  el('saveNote').textContent = text;
+  if (clearAfter) setTimeout(() => (el('saveNote').textContent = ''), clearAfter);
 }
 
-function save() {
-  readGroups();
-  draft[draft.mode].sites = el('sites').value;
+async function save() {
+  readEditor();
   const link = el('link').value.trim();
+  const breaks = document.querySelector('input[name=breaks]:checked');
   const settings = {
+    layout: SETTINGS_LAYOUT,
     link,
-    mode: draft.mode,
-    allowGroups: draft.allow.groups,
-    allowlist: ownSites(draft.allow.sites),
-    blockGroups: draft.block.groups,
-    blocklist: ownSites(draft.block.sites),
-    blockDuringBreaks: el('blockDuringBreaks').checked,
+    shared: fromDraft(draft.shared),
+    sideUse: { ...draft.sideUse },
+    lists: {},
+    breaks: breaks && breaks.value === 'shared' ? 'shared' : 'open',
     intervalSec: Math.max(15, Math.min(600, Number(el('intervalSec').value) || 30)),
     failOpen: el('failOpen').checked,
     notify: el('notify').checked,
   };
+  for (const side of SIDES) settings.lists[side] = fromDraft(draft.lists[side]);
 
   let parsed;
   try {
     parsed = new URL(link);
   } catch (_) {
-    el('saveNote').textContent = 'That focus link is not a valid address.';
+    note('That focus link is not a valid address.');
     return;
   }
   if (!parsed.searchParams.get('token')) {
-    el('saveNote').textContent = 'That link has no token. Copy the whole link from the cube.';
+    note('That link has no token. Copy the whole link from the cube.');
     return;
   }
 
-  const { mode, domains } = resolveSites(settings);
-  const origins = requiredOrigins(link, mode, domains);
-  chrome.permissions.request({ origins }, (granted) => {
-    if (!granted) {
-      el('saveNote').textContent = mode === 'allow'
-        ? 'Not saved. Allow mode needs Allow to reach the cube and hold back other sites.'
-        : 'Not saved. The lock needs Allow to reach the cube and block those sites.';
-      return;
-    }
-    chrome.storage.local.set(settings, () => {
-      el('saveNote').textContent = mode === 'allow' && !domains.length
-        ? 'Saved. With nothing allowed, every site but the cube steps aside while a work timer runs.'
-        : MODE_COPY[mode].saved;
-      // Show the tidied list, so the owner sees what the rules were built from.
-      el('sites').value = (mode === 'allow' ? settings.allowlist : settings.blocklist).join('\n');
-      // storage.onChanged reschedules and re-polls in the worker; ask for the
-      // fresh verdict so the status card here updates at once.
-      chrome.runtime.sendMessage('pollNow', (st) => {
-        if (!chrome.runtime.lastError && st) renderStatus(st);
-      });
-      setTimeout(() => (el('saveNote').textContent = ''), 6000);
-    });
-  });
+  const inUse = listsInUse(settings);
+  const origins = requiredOrigins(link, inUse);
+  let granted = false;
+  try {
+    granted = await api.permissions.request({ origins });
+  } catch (_) {
+    granted = false;
+  }
+  if (!granted) {
+    note('Not saved. The lock needs Allow to reach the cube and hold back the sites ' +
+      'your lists name.');
+    return;
+  }
+  await api.storage.local.set(settings);
+  const allowNothing = inUse.map(resolveList).some((r) => r.mode === 'allow' && !r.domains.length);
+  note(allowNothing
+    ? 'Saved. A list that allows nothing sets every site but the cube aside while it runs.'
+    : 'Saved. Each side holds back its list whenever its work timer runs.', 6000);
+  // Show the tidied lists, so the owner sees what the rules were built from.
+  draft.shared = toDraft(settings.shared);
+  for (const side of SIDES) draft.lists[side] = toDraft(settings.lists[side]);
+  render();
+  // storage.onChanged reschedules and re-polls in the background; ask for the
+  // fresh verdict so the status card here updates at once.
+  const st = await ask('pollNow');
+  if (st) renderStatus(st);
 }
 
-for (const r of document.querySelectorAll('input[name=mode]')) {
-  r.addEventListener('change', () => { readGroups(); showMode(r.value); });
-}
-el('save').addEventListener('click', save);
-el('check').addEventListener('click', () => {
-  el('statusText').textContent = 'Checking…';
-  chrome.runtime.sendMessage('pollNow', (st) => {
-    if (!chrome.runtime.lastError && st) renderStatus(st);
+for (const r of document.querySelectorAll('input[name=list]')) {
+  r.addEventListener('change', () => {
+    readEditor();
+    draft.editing = r.value === 'shared' ? 'shared' : Number(r.value);
+    render();
   });
+}
+for (const r of document.querySelectorAll('input[name=use]')) {
+  r.addEventListener('change', () => {
+    readEditor();
+    draft.sideUse[draft.editing] = r.value === 'own' ? 'own' : 'shared';
+    render();
+  });
+}
+for (const r of document.querySelectorAll('input[name=mode]')) {
+  r.addEventListener('change', () => {
+    readEditor();
+    const d = editingDraft();
+    if (d) d.mode = r.value === 'block' ? 'block' : 'allow';
+    render();
+  });
+}
+el('sites').addEventListener('input', readEditor);
+el('save').addEventListener('click', save);
+el('check').addEventListener('click', async () => {
+  el('statusText').textContent = 'Checking…';
+  const st = await ask('pollNow');
+  if (st) renderStatus(st);
 });
 
 document.addEventListener('DOMContentLoaded', load);

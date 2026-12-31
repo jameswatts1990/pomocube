@@ -1,9 +1,12 @@
-# Pomocube hardware test plan (firmware 1.7.0)
+# Pomocube hardware test plan (firmware 1.8.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.7.0. 1.7.0 adds rest days, weekly targets, the year
-at a glance, patterns and the weekly review, and its steps are in *Checks for
-1.7.0* below, after the 1.6.0 smoke check. 1.6.0 is the clean cut: it reads settings schema
+through after flashing 1.8.0. 1.8.0 adds the smoke check for 1.8 below, and
+3.6c to 3.6e, the focus lock per side, in Firefox and its break badge; it
+changes no stored format, so 1.1 still checks the cut 1.6.0 made. 1.7.0 added
+rest days, weekly targets, the year at a glance, patterns and the weekly
+review, and its steps are in *Checks for 1.7.0* below, after the 1.6.0 smoke
+check. 1.6.0 is the clean cut: it reads settings schema
 22 only and clears the history store once, so the old update steps (1.1 to
 1.1b, which checked migrations) are retired and 1.1 is now first-time setup
 after the cut; the smoke check below is rewritten for it. 1.5.0 added its own
@@ -206,6 +209,48 @@ both.
 Note: rest-day rim and Today line seen / missed; streak wording each morning;
 week ring steps; review card and Done; History whole or cut short, with heap
 and time; patterns wording.
+
+---
+
+## Smoke check for 1.8.0
+
+**Not yet run on a board, a phone or Firefox.** The host tests, the script
+checks, the focus lock's scripted run and the compile pass; everything here
+needs the real thing. Run it after the 1.6.0 check above.
+
+1. **Today's buttons.** Signed in, start a work timer on the cube and open
+   Today. Press **Pause**: within a poll the line under the buttons reads *The
+   cube has paused the timer.*, the glass pauses, and **Resume** replaces
+   Pause. Press **Resume**, then **End session**: the glass resumes, then
+   shows the session summary. Then open the cube's menu on the glass and press
+   **Pause** in the browser: it is refused with *The cube's menu is open…*
+   and nothing changes on the glass. Repeat one press with script switched
+   off in the browser: the page reloads with the answer at the top. Sign out
+   in another tab and press a button: the page says it is signed out.
+2. **Backup and restore.** On Device, *Keeping your settings*, download the
+   settings. Open the file: it names schema 22 and firmware 1.8.0, and holds
+   no PIN, setup password, Wi-Fi network or token. Rename side 1 and change a
+   reminder on the board, then restore the file: Device says the settings were
+   restored, the glass shows side 1's old name at its next turn, and the
+   browser is still signed in on the same network. Edit the file so
+   `side1WorkMinutes` is 999 and restore it: refused, naming that field, and
+   nothing changed. Change `"schema"` to 21: refused as another schema.
+   Restore a 20 KB file: refused as too large, and the cube stays responsive.
+   Restore while a timer runs: the timer keeps running.
+3. **Home screen.** On an iPhone in Safari, add Today to the home screen: the
+   icon is the mark on paper, the name reads *Pomocube*, and it opens without
+   the browser's bars at Today, signed in. On Android in Chrome, **Add to Home
+   screen** or **Install app**: note which it offers over the cube's plain
+   `http` (a full app or a shortcut) and that the icon's corners are cut by the
+   phone's mask without clipping the mark. Update the firmware afterwards and
+   check the page head now names the new `?v=`.
+4. **Help search.** On a phone and a desktop, type *battery* then *battery
+   low* in Help's search: the page narrows, matching answers open, the count
+   reads sensibly, and **Esc** or clearing the box brings everything back.
+   With script off, the box is absent and the jump list links still work.
+
+Note: each refusal's wording; the Android install behaviour; any delay
+between a press and the glass.
 
 ---
 
@@ -889,6 +934,51 @@ Ending the timer opens everything within about 30 seconds.
 *If not.* Note which page went where, and any *Focus lock rules refused* line
 in the extension's service worker console (`chrome://extensions`, **Inspect
 views**).
+
+### 3.6c Lists per side (focus lock 0.7.0)
+
+*Do.* In Chrome, load the 0.7.0 folder over an installed 0.6.0. Then paste the
+link, keep the shared list on **Allow only these** with its starter groups,
+and on the **Side 2** tab choose **Its own list**, **Block only these**, with
+**News** ticked. Save. Start side 1 on the cube and open `bbc.co.uk/news` and
+`wikipedia.org`; turn the cube to side 2 and open both again. Then take a
+break from the glass.
+
+*Expect.* Updating opens the lock's settings with no link and the defaults:
+nothing from 0.6.0 is kept. Side 1: Wikipedia opens and BBC News is held back
+(the shared allow list). Side 2: only BBC News is held back. On the break,
+both open; with **During a break** set to **The shared list**, side 1's result
+holds through the break.
+
+*If not.* Note the side and break the glass showed, the badge, and
+`/focus.json`'s `side` at the time.
+
+### 3.6d The focus lock in Firefox
+
+*Do.* In Firefox 128 or later, load `focus-lock-firefox.zip` (unzipped) from
+`about:debugging`, **This Firefox**, **Load Temporary Add-on**. Paste the
+link and save, granting the host permission if asked (or in `about:addons`,
+**Permissions**). Repeat 3.6b's allow-mode half and 3.6c's side 2 step, let a
+Pomodoro finish, and unplug the cube with a session open.
+
+*Expect.* The same results as Chrome; the Pomodoro complete and Cube
+unreachable notices appear (silently, as Firefox draws them); the pause page
+names the site. Lag after a timer starts stays under about a minute. Restart
+Firefox: the temporary add-on is gone, as documented.
+
+*If not.* Note any error in the add-on's console (`about:debugging`,
+**Inspect**) and which step stopped.
+
+### 3.6e The break badge
+
+*Do.* In Chrome or Edge, and in Firefox, take a five-minute break on the cube.
+
+*Expect.* The toolbar badge reads *5m* on the mint break colour with dark text,
+counting down, and its tooltip says the break is on; it clears when the break
+ends. In Firefox, note whether the text is dark (Firefox may draw its own text
+colour).
+
+*If not.* Note the badge text and colours in each browser.
 
 ### 3.7 No session, no timer; cancelling the count; the break side
 

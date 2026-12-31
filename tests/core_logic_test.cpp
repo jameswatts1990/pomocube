@@ -23,5 +23,6 @@ int main() {
   testMarks();
   testTargets();
   testQr();
+  testBackup();
   return 0;
 }

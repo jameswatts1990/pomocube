@@ -367,12 +367,12 @@ and can be added to the home screen.
 
 | Page | What's there |
 | --- | --- |
-| **Today** | What's running, today's figures, targets and charts. |
+| **Today** | What's running, with Pause, Resume and End session, today's figures, targets and charts. It can sit on a phone's home screen. |
 | **History** | Past sessions, CSV and JSON export, import, exclusions, notes and delete. |
 | **Sides** | Names, colours, timer lengths, targets and orientation calibration. |
 | **Settings** | Screen and battery, appearance, how the cube reads the desk, focus habits and reminders. |
-| **Device** | Wi-Fi and up to three more networks, battery, memory, signed-in browsers, PIN, the diagnostic report, factory reset, and the links for the focus lock and automation. |
-| **Help** | The illustrated guide to every gesture and screen, and answers to common questions. |
+| **Device** | Wi-Fi and up to three more networks, battery, memory, signed-in browsers, PIN, a backup of your settings, the diagnostic report, factory reset, and the links for the focus lock and automation. |
+| **Help** | The illustrated guide to every gesture and screen, and answers to common questions, with a search box. |
 
 <table>
   <tr>
@@ -411,8 +411,10 @@ The focus lock holds back distracting sites in your browser while a work timer
 is running, and lets them back when the timer ends, pauses or you take a break.
 By default only the sites you allow stay open; it can block a list instead.
 Ready-made groups - Social, News, Google Workspace, Code and others - save
-typing out the sites.
-It works in desktop **Chrome** and **Edge**.
+typing out the sites, and any side can have a list of its own.
+It works in desktop **Chrome** and **Edge**, and in **Firefox** from its own
+download, [`focus-lock-firefox.zip`](https://jameswatts1990.github.io/pomocube/focus-lock-firefox.zip),
+which the lock's README walks through.
 
 1. Download [`focus-lock.zip`](https://jameswatts1990.github.io/pomocube/focus-lock.zip)
    from the installer site and unzip it.

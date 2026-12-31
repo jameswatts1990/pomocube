@@ -1,6 +1,6 @@
-// The site groups and the settings model, shared by the worker (importScripts)
-// and the options page (<script>), so the two can never disagree about what
-// "News" covers or which mode an existing install is in.
+// The site groups and the settings model, shared by the background script and
+// the options page, so the two can never disagree about what "News" covers or
+// which list a side uses. Loaded after browser.js, which supplies `api`.
 //
 // Every entry is a bare domain, matched as declarativeNetRequest's
 // requestDomains does: "bbc.co.uk" also covers "www.bbc.co.uk" and
@@ -86,43 +86,82 @@ const SITE_GROUPS = [
     'perplexity.ai', 'copilot.microsoft.com'] },
 ];
 
-// Ticked for a new owner until their first save, so the page opens on a
-// sensible list to edit rather than an empty one. Never saved on their behalf.
+// What a list holds when it is first used: the shared list for a new install,
+// and a side's own list the first time a side is given one.
 const STARTER_GROUPS = {
   allow: ['google', 'microsoft', 'meetings', 'reference'],
   block: ['social', 'video'],
 };
 
+function starterList() {
+  return {
+    // 'allow': only the chosen sites open while focusing. 'block': only the
+    // chosen sites are held back.
+    mode: 'allow',
+    allowGroups: [...STARTER_GROUPS.allow],
+    allowlist: [], // bare domains of the owner's own
+    blockGroups: [...STARTER_GROUPS.block],
+    blocklist: [],
+  };
+}
+
+// The stored layout's version. 0.7.0 holds a shared list and a list per side
+// where 0.6.0 held one list. The owner chose to start 0.7.0 from its defaults
+// rather than carry the old list across (31 December 2026), so a stored
+// layout of any other version is cleared whole, link included, and the
+// settings page opens to set it again. See ensureSettingsLayout().
+const SETTINGS_LAYOUT = 2;
+
+const SIDES = [1, 2, 3, 4];
+
 const SETTINGS_DEFAULTS = {
+  layout: SETTINGS_LAYOUT,
   link: '', // full link copied from the cube dashboard's Focus link card
-  // 'allow': only the chosen sites open while focusing. 'block': only the
-  // chosen sites are held back. Left unset here: see effectiveMode().
-  mode: '',
-  allowGroups: [],
-  allowlist: [], // bare domains of the owner's own
-  blockGroups: [],
-  blocklist: [],
-  blockDuringBreaks: false, // by default a break is time the cube hands back
-  intervalSec: 30, // floored to 30 s by chrome.alarms regardless
+  shared: starterList(),
+  // Per side, 'shared' or 'own'; a side's own list lives in lists[side].
+  sideUse: { 1: 'shared', 2: 'shared', 3: 'shared', 4: 'shared' },
+  lists: { 1: starterList(), 2: starterList(), 3: starterList(), 4: starterList() },
+  // A break is time the cube hands back: every site open unless the owner
+  // asks for the shared list to hold through it ('shared').
+  breaks: 'open',
+  intervalSec: 30, // floored to about 30 s by the browser's alarms
   failOpen: true, // an unreachable cube must not wall the whole browser
   notify: true, // say so on the desktop when a Pomodoro or a break is over
 };
 
-// Allow is the default for a new install. An install from before 0.6.0 has a
-// saved link and a blocklist, and no mode: it stays in block mode, because
-// switching it silently to allow would wall off everything the owner did not
-// think to list the next time a timer started.
-function effectiveMode(s) {
-  if (s.mode === 'allow' || s.mode === 'block') return s.mode;
-  return s.link ? 'block' : 'allow';
+// True when it cleared something an earlier version stored, so the update
+// can open the settings page for the owner to set the lock up again.
+async function ensureSettingsLayout() {
+  const stored = await api.storage.local.get(null);
+  if (stored.layout === SETTINGS_LAYOUT) return false;
+  await api.storage.local.clear();
+  await api.storage.local.set({ layout: SETTINGS_LAYOUT });
+  return Object.keys(stored).length > 0;
 }
 
-// The domains a mode resolves to: its ticked groups plus the owner's own list,
+async function loadSettings() {
+  const stored = await api.storage.local.get(SETTINGS_DEFAULTS);
+  return { ...SETTINGS_DEFAULTS, ...stored };
+}
+
+// The list that governs this moment, or null for "hold nothing back". A work
+// timer uses its side's list - its own, or the shared one; a side the cube
+// does not name (0, or a cube from before 1.8) uses the shared list. A break
+// holds nothing back unless the owner chose the shared list for breaks.
+function listFor(s, side, onBreak) {
+  if (onBreak) return s.breaks === 'shared' ? s.shared : null;
+  if (SIDES.includes(side) && s.sideUse && s.sideUse[side] === 'own' && s.lists && s.lists[side]) {
+    return s.lists[side];
+  }
+  return s.shared;
+}
+
+// The domains a list resolves to: its ticked groups plus the owner's own,
 // without repeats, and the subdomains a block must step around.
-function resolveSites(s) {
-  const mode = effectiveMode(s);
-  const groupIds = (mode === 'allow' ? s.allowGroups : s.blockGroups) || [];
-  const own = (mode === 'allow' ? s.allowlist : s.blocklist) || [];
+function resolveList(list) {
+  const mode = list.mode === 'block' ? 'block' : 'allow';
+  const groupIds = (mode === 'allow' ? list.allowGroups : list.blockGroups) || [];
+  const own = (mode === 'allow' ? list.allowlist : list.blocklist) || [];
   const domains = new Set(own);
   const except = new Set();
   for (const g of SITE_GROUPS) {
@@ -131,4 +170,13 @@ function resolveSites(s) {
     (g.except || []).forEach((d) => except.add(d));
   }
   return { mode, domains: [...domains], except: [...except] };
+}
+
+// Every list the settings can put in force, for the permissions asked at Save.
+function listsInUse(s) {
+  const used = [s.shared];
+  for (const side of SIDES) {
+    if (s.sideUse[side] === 'own') used.push(s.lists[side]);
+  }
+  return used;
 }
