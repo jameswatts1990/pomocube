@@ -982,6 +982,17 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   lock shuts and opens, that Check now tests an unsaved link without storing
   it, and that blocking Video spares Google's sign-in step. CI runs it; it needs Node and
   nothing else, so `verify_all` leaves it to CI.
+- `node tests/focus_lock_browser_test.js` loads the focus lock unpacked in
+  Playwright's Chromium, with a stand-in cube on 127.0.0.1 reporting a running
+  timer, and opens real pages: under an allow list of Google Workspace alone,
+  `example.com` must land on the pause page while Docs and the cube's own
+  address do not; under a block list, only the named site steps aside. It also
+  asks Chromium whether it will take every pattern the lock hands it. The stub
+  above accepts any rule, where Chromium compiles each `regexFilter` with RE2
+  under a 2 KB memory limit and refuses the whole update when one is over -
+  which is how a single local-network pattern left every site open behind a
+  Locked badge. Needs `npm i playwright` and `npx playwright install chromium`
+  (the full browser: the headless shell loads no extensions); CI installs both.
 - `python scripts/verify_gfxfont.py <header> ""` confirms a generated font
   header's glyph sizes add up to its bitmap array; pass characters instead of
   `""` to render them as ASCII art.

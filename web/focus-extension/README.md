@@ -192,7 +192,7 @@ badge says how long.
 | *(none)* | Watching, no work timer running, or no link set yet |
 | **OFF** (amber) | The cube cannot be reached and the lock has switched off |
 | **ON** (amber) | The cube cannot be reached and the last block is being held |
-| **!** (amber) | The cube refused this link: copy it again from Focus link |
+| **!** (amber) | The cube refused this link: copy it again from Focus link. Or, with *Not held* in the popup, the browser refused the lock's rules and every site is open |
 
 Hover over the button for the same thing in a sentence.
 

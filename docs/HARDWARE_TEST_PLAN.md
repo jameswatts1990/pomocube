@@ -1124,6 +1124,9 @@ before anything is saved, and *Save to start the lock with this link* while
 the field differs from the saved link. With the timer running the shackle
 shuts; Reddit lands on *Back to it.* with the lock's mark; the cube by either
 address and the router page open; the pause page's button opens the web app.
+The Now panel never says *Locked* while Reddit still opens: before the
+local-network rule was split in three, Chrome refused it and every site stayed
+open behind a Locked badge. A refusal now reads *Not held* with a "!" badge.
 Light survives the reload. In Firefox, Check now answers rather than reporting
 no answer (the Firefox build no longer upgrades the cube's `http://` to
 `https://`).

@@ -172,9 +172,19 @@ const SITE_GROUPS = [
 // timer from the dashboard; and a numeric address that moves with the lease
 // cannot be listed once and trusted. Matched as the whole host, so
 // "192.168.1.5.example.com" is not let through.
-const LOCAL_PATTERN = '^https?://(localhost|127(\\.\\d{1,3}){3}|10(\\.\\d{1,3}){3}|' +
-  '192\\.168(\\.\\d{1,3}){2}|172\\.(1[6-9]|2\\d|3[01])(\\.\\d{1,3}){2}|169\\.254(\\.\\d{1,3}){2}|' +
-  '[a-z0-9.-]+\\.(local|lan|home\\.arpa|internal))(:\\d+)?([/?#]|$)';
+//
+// Three patterns, one rule each, rather than one alternation: Chromium
+// compiles a rule's regexFilter with RE2 under a 2 KB memory limit, and the
+// single pattern this replaced was over it. The browser refused that rule,
+// the lock cleared every rule rather than leave half a set standing, and the
+// badge said Locked while every site stayed open.
+// tests/focus_lock_browser_test.js asks a real Chromium about each one.
+const LOCAL_PATTERNS = [
+  '^https?://(localhost|127(\\.\\d{1,3}){3}|10(\\.\\d{1,3}){3})(:\\d+)?([/?#]|$)',
+  '^https?://(192\\.168(\\.\\d{1,3}){2}|172\\.(1[6-9]|2\\d|3[01])(\\.\\d{1,3}){2}|' +
+    '169\\.254(\\.\\d{1,3}){2})(:\\d+)?([/?#]|$)',
+  '^https?://[a-z0-9.-]+\\.(local|lan|home\\.arpa|internal)(:\\d+)?([/?#]|$)',
+];
 
 // What a list holds when it is first used: the shared list for a new install,
 // and a side's own list the first time a side is given one.

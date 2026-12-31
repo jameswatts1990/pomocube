@@ -48,6 +48,15 @@ jobs:
       # a stubbed API through each answer the cube can give.
       - name: Drive the focus lock
         run: node tests/focus_lock_test.js
+      # The stub accepts any rule. Chromium compiles each regexFilter with RE2
+      # under a 2 KB limit and refuses the whole update when one is over, which
+      # left every site open behind a Locked badge. This loads the lock in a
+      # real Chromium and opens pages through it.
+      - name: Hold sites back in Chromium
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          node tests/focus_lock_browser_test.js
       # The cube serves its own site with no CDN and no second chance: a page
       # that cannot be allocated is not an error, it is a page with its body
       # missing, and the device says nothing. This rejects the assembly that
