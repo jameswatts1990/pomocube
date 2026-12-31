@@ -24,8 +24,10 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
     time, sign-in, the route table), `ConnectivityShell.cpp` (navigation,
     stylesheet, page shell, shared fragments), `ConnectivityToday.cpp`,
     `ConnectivitySetup.cpp`, `ConnectivityHistory.cpp`, `ConnectivitySides.cpp`,
-    `ConnectivitySettings.cpp`, `ConnectivityDevice.cpp`, `ConnectivityHelp.cpp`
-    and `ConnectivityRoutes.cpp` (the JSON and control routes, `/focus`);
+    `ConnectivitySettings.cpp`, `ConnectivityDevice.cpp`, `ConnectivityHelp.cpp`,
+    `ConnectivityTargets.cpp` (the week rings, the weekly review, the year and
+    the patterns) and `ConnectivityRoutes.cpp` (the JSON and control routes,
+    `/focus`);
     `ConnectivityPages.h` holds the few non-member helpers more than one uses
   - `ConfigStore` — Preferences/NVS settings. It reads settings schema 22
     only (the `DeviceConfig` layout in `CoreSettings.h`); any other stored
@@ -38,7 +40,7 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
     includes one `Core*.h` header per topic - `CoreSides`, `CoreColour`,
     `CoreTimer`, `CoreReminders`, `CoreSettings`, `CoreTime`, `CoreNetwork`,
     `CoreLayout`, `CoreBattery`, `CorePip`, `CorePower`, `CoreDiagnostics`,
-    `CoreHistory`, `CoreMarks`, `CoreQr` - in an order where each follows the
+    `CoreHistory`, `CoreMarks`, `CoreTargets`, `CoreQr` - in an order where each follows the
     ones it uses; include `CoreLogic.h`, not a topic header
   - `Theme.h` — the palette and geometry, shared with the web surfaces
   - `FocusGuide.h` — the fixed guides and figures on `/focus`, streamed from flash
