@@ -1,5 +1,84 @@
 # Release notes
 
+## 2.1.0
+
+Handling and finishing. Nothing stored changes shape: settings stay on
+schema 22 and history, exports and the checkpoint are untouched, so updating
+from 2.0 on the Device page keeps everything.
+
+**A lifted timer waits until it is set down.** Holding the cube up to read the
+glass used to count as resting on its own side, so the paused face offered a
+break, then Keep and End, then started the timer again while it was still in
+your hand. Now resuming on its own side, *Away over*, the *Start name?* offer
+and *That side is off* all wait until a face is within about 20° of level.
+
+**A break from the Start break pill keeps its work side.** Setting the cube
+back on the side you were working on no longer counts as a turn that closes
+the break and counts a Pomodoro over it: that side is the break's own as well,
+and resting there resumes it. When such a break ends with the cube still on
+the work side, *Break over* waits for a tap, or a lift and set-down, rather
+than starting work by itself. A break started from the break side is
+unchanged.
+
+**The finish bell swaps the ground.** On *Pomodoro complete* and *Break over*
+each lit beat of the bell redraws the face on the opposite background at full
+backlight - ink to paper for a finished Pomodoro, the other appearance for a
+finished break - with the ring and every word in place. The bell lasts 5 s: a
+finished Pomodoro gives ten quick flashes, two a second; a finished break two
+long ones. That stays under three flashes a second, and a host test holds it
+there. A tap or a pickup stops the flashing; quiet hours keep to the backlight.
+
+**Pip notices being handled.** With Pip on the glass, keep the cube moving for
+0.8 s and Pip starts - eyes wide, a little jump - at most once every 10 s.
+Knocks and nudges are over too soon to count. Lifting a running timer from
+Pip keeps Pip on the glass through the turn grace instead of flicking back to
+the digits.
+
+**Larger QR codes, lit at full.** About's code, Device PIN's code and the
+hand-over code are 5 px a module (about 20 mm) on an all-paper glass, with the
+backlight at full while they show, so an iPhone can read them from 15 to 25 cm.
+
+**The menu.** *Close* moves to the top of the middle, above the name, and the
+rows below it are evenly spaced. A tap on the name still presses the middle.
+
+**The web app.**
+
+- The six tab marks are one drawn set; on a 320 px phone *History* and
+  *Settings* no longer break mid-word; Help's jump list is no longer drawn as
+  a second dark bar.
+- Rest days on Sides are seven day circles that fill in mint.
+- Each side's share ring sits at the start of its daily target row, and the
+  weekly target's minutes fold away while it is off.
+- Today lists its sessions as History does, grouped and folded, read-only.
+- The battery card on Device spans two columns on a wide screen.
+
+**Focus lock 0.8.0**
+
+- The settings page, a new toolbar popup and the *Back to it.* page take the
+  web app's look, dark by default with a light/dark switch, and settings open
+  in a tab with a drawn Help section.
+- A padlock mark made from the Pomocube disc; its shackle shuts while sites
+  are held back.
+- **Check now** tests a pasted link before you save it, and the page shows
+  *Unsaved changes* until you do.
+- The cube's own pages are never blocked: `.local`, `.lan`, `.home.arpa` and
+  `.internal` names, private addresses including the setup network's
+  192.168.4.1, and the focus link's own origin. The pause page links to the
+  web app.
+- The lists are reviewed - 447 sites in 16 groups, with short-link domains, a
+  new *Betting and gambling* group and more - and group cards show the sites'
+  logos, bundled rather than fetched.
+
+**Elsewhere.** The buzzer and its startup tone test, which never sounded on the
+bench, are removed.
+
+**For developers.** New pure rules with host tests: `liftedRest()`,
+`onOwnFace()` and `breakOverHolds()` in `CoreTimer.h` with the bell's timings;
+`movedCameoDue()` in `CorePip.h`; `codeBacklight()` in `CorePower.h`. The
+menu's rows are named in `Theme.h` (`T_MENU_*`). None of this has run on a
+board yet; `HARDWARE_TEST_PLAN.md` 3.7a, 4.2a, 4.3a and the QR and Pip steps
+are the checks.
+
 ## 2.0.0
 
 Updates without a cable. Nothing stored changes shape: settings stay on

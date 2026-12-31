@@ -1,7 +1,12 @@
-# Pomocube hardware test plan (firmware 2.0.0)
+# Pomocube hardware test plan (firmware 2.1.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 2.0.0. 2.0.0 added U1 to U8, updates from the Device
+through after flashing 2.1.0. 2.1.0 added 3.6f, focus lock 0.8.0's look,
+Check now and the local network; 3.7a, a lifted timer and a break from the
+pill set back down (the first of two steps numbered 3.7a); 4.2a, the finish
+flood; and *Moved with Pip up* under 5.15. It also changed 3.3f, 3.3g and
+4.6d2, the larger QR codes at full backlight, and 4.3a, the menu's Close at
+the top. None of them has run on a board. 2.0.0 added U1 to U8, updates from the Device
 page and their rollback, in *Checks for 2.0.0* below; none of them has run on
 a board, and the updater's rollback is not claimed until U5 to U7 have passed.
 1.9.0 added 4.6i to 4.6l (one countdown on a
