@@ -421,6 +421,14 @@ nests inside the bar instead of meeting its edge as a circle. Because the bar is
 always ink, the selected tab is always paper on ink — as a theme variable it
 drew dark ink on the dark bar in the light theme.
 
+On a phone each tab is as wide as its word plus an equal share of what is
+left, with no gap between tabs. Six equal sixths of a 320 px bar are 45 px and
+*Settings* needs 52, so it broke to *Setting / s* and *History* to *Histor / y*,
+and at 390 the selected *Settings* sat tight against its pill. The six words
+need about 240 of the 290 px a 320 px bar holds, so sharing the rest keeps every
+word whole with room in its pill; a word breaks only when the bar truly cannot
+hold all six, under about 300 px.
+
 Every tab's mark is drawn, and the six are one set: a 24-unit grid, a
 2.25-unit stroke with round caps and joins, in `currentColor`, the pen set once
 in the sheet's `.glyph` rule. Each has a closed outline and holds one part back
