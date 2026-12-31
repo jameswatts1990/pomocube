@@ -20,6 +20,11 @@ class ConfigStore {
   // setting, and it is written once - the first good read - never per poll.
   bool focusLinkUsed() const { return focusLinkUsed_; }
   void markFocusLinkUsed();
+  // Whether the dashboard has been opened over home Wi-Fi. Until it has, the
+  // first standby shows its code (AppController::renderHandOver()). Kept
+  // beside focusUsed for the same reason, and written once.
+  bool dashboardOpened() const { return dashboardOpened_; }
+  void markDashboardOpened();
   // The lessons the glass has taught (CoreLogic.h, Lesson). Kept beside
   // setupDone for focusUsed's reason: a fact about this cube's history rather
   // than a setting, written at most twice a lesson in its lifetime.
@@ -42,6 +47,9 @@ class ConfigStore {
   bool sideCalibrated(uint8_t side) const;
   bool markSideCalibrated(uint8_t side);
   SideCapture captureSideCalibration(uint8_t side, int8_t axis);
+  // Another captured side already answers to this face, so capturing it for
+  // `side` would be refused (SideCapture::AxisInUse).
+  bool axisTakenByOther(uint8_t side, int8_t axis) const;
   // The axis measured with the cube on its base, which names the two glass
   // normal directions for restingFaceText() without assuming a sign.
   int8_t baseAxis() const { return config_.sideAxis[POMO_BREAK_SIDE - 1]; }
@@ -60,6 +68,7 @@ class ConfigStore {
   bool setupComplete_ = false;
   bool focusLinkUsed_ = false;
   uint16_t taught_ = 0;
+  bool dashboardOpened_ = false;
   uint8_t viewMemory_ = viewMemoryDefault();
   BatteryLearning batteryLearning_{};
   void loadBatteryLearning();

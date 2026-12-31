@@ -864,12 +864,17 @@ already an answer.
 Sentence case, British English, plain words. Uppercase is reserved for the small
 tracked eyebrow label. Prompts state the choice and offer two ways out —
 "Ready to start a session?" with Start and Cancel. A session's two bookends ask
-in the same shape: "End this session?" with Cancel and End, on the same face
-and the same two pill rectangles, so the second is recognised before it is read.
+in the same shape: "End this session?" with Continue and End, on the same face
+and the same rows, so the second is recognised before it is read. Continue,
+not Cancel: the timer runs behind the question, and declining carries on with
+it rather than undoing anything. Its label needs a wider pill than Cancel's,
+so the end face's pair is 96 and 74 px where the start face's is two of 80.
 Start answered leads to *Session open* / **Pick a side** / *Set it down to begin*
 (*Set it down* under larger text) on the calm ground, in the empty movement
 pause's rows, with one hairline **Cancel** centred at 152 - where the question's
-own Cancel was, so the way back is under the finger that came.
+own Cancel was, so the way back is under the finger that came. In setup's
+practice that face's line gives the practice's instruction, *Turn side 1 down*,
+in the text colour instead.
 Nothing exclaims, nothing congratulates.
 
 Words that only made sense to whoever designed the device are replaced by the
@@ -896,7 +901,22 @@ measures. The row should never read as a reproach for a missed day. Battery perc
 belong in the device menu and the web app, and so does the device PIN — a
 credential printed permanently on the one surface that faces the room is not
 something the face is for. It is on the onboarding page, where it is needed and
-where it stays whether or not a browser has signed in, and in the menu.
+where it stays whether or not a browser has signed in, and in the menu. Signed
+in, that page names the browser's step above the PIN - the eyebrow *Step N of
+5*, the step's name in the 12 pt face, and a muted line under it that larger
+text gives up - so the cube reads as the thing being set up rather than as a
+card holding a credential.
+
+One exception, and it ends by itself: the hand-over. Setup finishes on the
+setup network's captive page, and the phone has to find the cube again on
+home Wi-Fi, where not every phone resolves `pomocube.local`. So until the
+dashboard has been opened from home Wi-Fi, the clock standby wears the menu's
+Device PIN face instead - the web app's address as a code, the PIN as its
+caption, nothing else - and a tap puts it away until the next restart. It is
+the same face, not a second design of it, so the owner who later looks for
+the code in the menu finds the one they first scanned. The views, the glance
+and the dim face are untouched, and so is every standby after the first
+opening.
 
 The clock is the hero and holds the middle of the glass. The two figures flank
 it, one above and one below, in the meta face - the quietest weight on the
@@ -1159,7 +1179,7 @@ running timer fills with progress, so the cube has one rim and one card rather
 than a second geometry for its one list.
 
 The order is **End session** at twelve, then Sleep now, Screen, Appearance,
-Life support, WiFi status, WiFi password, Battery status, Storage, Device PIN,
+Reminders, WiFi status, WiFi password, Battery status, Storage, Device PIN,
 About and Today. End session has the top because it is the entry reached for
 most while a session runs; Sleep sits one clockwise of it. The hold-to-sleep
 timer fills the whole ring from twelve, so it needs no particular entry there.
@@ -1345,16 +1365,20 @@ prompt on screen, and shows the PIN from that moment. Association is not
 arrival - a phone can be on the network with its captive window still closed, or
 with the passphrase typed wrong - so the join is answered in place, on the page
 that carries the password, rather than by moving off it. Later in setup the
-glass answers the browser in the other direction: a timing chosen on step 3,
-or a side being named on step 4, runs on the glass as it is chosen, labelled
+glass answers the browser in the other direction: a timing chosen on step 2,
+or a side being named on step 3, runs on the glass as it is chosen, labelled
 *Preview*, so the owner judges a side by the object it will be on rather
-than by a drawing of it. Step 6, the practice, hands the glass over entirely:
-the cube runs a real session and the page follows it, the strip's current
-frame outlined in lime and the next instruction in one line above it. The
-glass changes one word for it - the eyebrow under the figure reads *Practice*
-where it would name the kind - because a rehearsal that writes nothing must
-never pass for a timer that is being kept, and one muted word is enough to say
-so without redrawing a face the owner is meant to learn as it really is.
+than by a drawing of it. Step 5, the practice, hands the glass over entirely:
+the cube runs a real session in five beats, and the glass gives the next
+instruction in the row the gesture hints borrow - *Lift the cube*, *Pull down
+for clock*, *Rest on break* - in the text colour rather than muted, since it
+is the line the owner is reading the glass for. The clock carries it in the
+streak's row and the empty session face under *Place on a side*. The page is
+the map: the five beats, the current one outlined in lime. The eyebrow under
+the figure reads *Practice 2 of 5* where it would name the kind, because a
+rehearsal that writes nothing must never pass for a timer that is being kept,
+and the end question's line reads *Practice: nothing saved* for the same
+reason.
 
 A correction to the history is answered the same way. Remove, Edit, Undo,
 Restore recorded times and a saved note each return to the history page with
@@ -1587,7 +1611,7 @@ owner's finger may not turn their press into an action they did not choose.
 And it is off until it is asked for.
 §15 is "never interrupt a running timer"; this feature is the one deliberate
 exception to it, so it is the owner's to switch on rather than the product's to
-assume. The master switch is on the glass, under **Life support** in the menu,
+assume. The master switch is on the glass, under **Reminders** in the menu,
 because "not for the next hour" is a thing you want to say without opening a
 browser.
 
@@ -1640,9 +1664,10 @@ The strip above it (`sessionStrip()`) is the same frames, smaller, in the
 order a session meets them, each captioned with the single action that leads
 on. It is a numbered list, so it reads in order without sight. A phone
 scrolls it sideways a frame at a time rather than stacking nine figures;
-from 720 px it wraps three across. Setup's practice lights the stage reached
-(lime ring, the number on a lime disc) and ticks the ones behind it: lime as a
-fill and an outline, never as text on paper (§3).
+from 720 px it wraps three across. Setup's practice draws its five beats as a
+plain numbered list in the same discs, lighting the beat reached (lime ring,
+the number on a lime disc) and fading the ones behind it: lime as a fill and an
+outline, never as text on paper (§3).
 
 **A drawing can be checked against the object.** Three screen cards -
 Pomodoro complete, the break selector and Session ended - carry a small

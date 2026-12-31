@@ -14,7 +14,7 @@ gesture and screen with your own side names and colours on it.
 | [Mounting the board](#mounting-the-board) | which way the board sits in the body |
 | [Orientation calibration](#orientation-calibration) | teaching the cube its numerals |
 | [Operation](#operation) | sessions, timers, gestures, the menu, habits, offline mode, automation, carrying, the battery |
-| [Life support breaks](#life-support-breaks) | the four reminders and when they arrive |
+| [Reminders](#reminders) | the four reminders and when they arrive |
 | [Your history](#your-history) | recent sessions, the year at a glance, patterns, storage, corrections, CSV and JSON exports, the printed week and the weekly review |
 | [Factory reset](#factory-reset) | erasing the cube to start again |
 | [Reporting a problem](#reporting-a-problem) | the diagnostic report, and what to do with the wrong board |
@@ -59,23 +59,36 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    rather than accepting an accidentally hidden AP. Invalid saved AP security
    credentials are regenerated at boot.
 2. Open `http://192.168.4.1/` if the captive page does not appear.
-3. Open the browser wizard and enter the six-digit PIN. It runs as seven steps:
-   a welcome; the network, time zone and clock; the cube's habits; the four
-   work sides; orientation calibration; a practice session; and the finish. Choose normal
+3. Open the browser wizard and enter the six-digit PIN. The sign-in page
+   welcomes you and says how long setup takes. The wizard runs as five steps,
+   numbered *Step 1 of 5* to *Step 5 of 5*: the network and the time; how the
+   cube works; the four work sides; orientation calibration; and a practice
+   session, which is the last step. Choose normal
    Wi-Fi from the detected networks (or use the hidden-network fallback), and
    check the time zone - preselected from the browser's own zone, by name or
-   failing that by its January and July offsets, and said so under the field.
-   The clock (12- or 24-hour), the date order and the week start beneath it are
-   preselected from the browser's language in the same way.
+   failing that by its January and July offsets.
+   The clock (12- or 24-hour), the date order and the week start are
+   preselected from the browser's language in the same way. All four sit in
+   one **Time and date** card that names each in words - *Time zone*,
+   *Clock* with an example time, *Dates* with an example date, *Weeks start
+   on* - and says whether they were filled in from the browser. Tap
+   **Change any of these** to open the fields.
 
    While you answer the habits and name the sides, the glass shows your
    choice running: side 1 counting down or up as you pick, then each side in
    its own colour as you type its name. It runs fast, a Pomodoro filling in
    ten seconds, and says *Preview*: nothing is timed or saved until you press
-   **Save and continue**. The PIN comes back on the glass half a minute after
-   your last change.
+   **Save and continue**. The preview stays while you are on that step; tap the
+   glass to see the PIN again. Switch on a reminder and the glass shows it
+   once, the colour pulsing up and back with its icon and name, as it will
+   over your timer.
 
-   The habits step asks three questions and then the reminders:
+   Once the browser is signed in, the glass names the step it is on - *Step 2
+   of 5*, *How it works* - with the PIN underneath. While the network step
+   tries your Wi-Fi password the glass says *Trying your Wi-Fi* and names the
+   network, then *Wi-Fi joined* when it has.
+
+   The **How the cube works** step asks three questions and then the reminders:
    - **Count down in Pomodoros, or count up until you stop?** Your answer is
      set on all four sides; *Some of each* leaves the choice to each side's
      own switch on the next step. Either way, the **Pomodoro** switch on a
@@ -91,7 +104,7 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
      here, and live under **Settings** afterwards.
 
    Then name sides 1-4. Each card already shows the timing you chose.
-   **Start from an example** above the cards fills all four from one of five
+   **Start from a template** above the cards fills all four from one of five
    people - Student, Freelancer, Software developer, Researcher or Remote
    worker - and sets each side as a Pomodoro or a timer that counts up, leaving
    the minutes as they were. Client work, experiments and debugging count up;
@@ -119,40 +132,54 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    reopening the page shows the answer. This needs confirming on hardware.
 4. The browser calibration step is guided: it asks for one numeral at a time,
    starting with side 4 face down so the screen faces the owner, then sides 1,
-   2, 3 and the base. Rest the numeral it names on the desk, wait for the live
-   line to report the cube is steady, and capture. Refusals - a repeated
-   orientation, a wall offered for side 5, the base offered for sides 1-4, or a
-   cube still moving - come back to the same step with the reason above it.
+   2, 3 and the base. Rest the numeral it names on the desk and hold it still:
+   after a second and a half steady on a face that side could be, the cube
+   captures it by itself and the page moves on to the next. A wall offered for
+   side 5, the base offered for sides 1-4, or a face another side has already
+   taken is never captured; the live line says which, and so does the glass.
+   **Capture side N now**, a small link under the live line, captures at once
+   instead, and a refusal from it comes back to the same step with the reason
+   above it.
    **Start again** clears the captures and returns to the first prompt. Use
    **Back** to revisit an earlier stage, or **Skip and use the
-   standard layout** - offered above the captures, in the warning colour - when the
+   standard layout** - a small line above the captures, after *Can't do this
+   now?* - when the
    board is in the reference mounting (see [Mounting the board](#mounting-the-board))
    and manual calibration is
    unavailable. Skipping leaves the sides on an assumed map, so it is worth
    coming back to the orientation panel in settings.
    While that panel is open the cube's own screen follows it: it names the
-   same numeral, warns when the wrong kind of face is down, and turns green
-   once the cube is still enough to read. Captures are still committed only in
-   the browser.
-5. **Try a session.** With the cube in your hand, the page walks through one
-   real session: turn side 1 down, hold still while it starts, pick it up and
-   set it back, turn to another side, end that timer by hand, rest the cube on
-   its base, and swipe up to end the session. The line at the top says what to
-   do next and the session strip below marks where you are; both move on only
-   when the cube has seen the step. The glass is the real thing, with
-   *Practice* where it would say *Pomodoro* or *Open timer*, and the session
-   ends on its summary card. **Nothing is saved.** A Pomodoro takes its whole
-   length to finish, so **Show a Pomodoro finishing** puts that screen on the
-   glass for ten seconds whenever it is showing the clock. **Skip, I'll learn
-   as I go** leaves at any point; so does Back or Continue. If the page stops
+   same numeral, warns when the wrong kind of face is down, and fills a thin
+   rim round its edge while it holds, then says *Saved*. The page keeps the
+   panel alive by asking about once every half second; with it closed, or left
+   on another step, the glass goes back to setup.
+5. **Try a session.** With the cube in your hand, one real session in five
+   beats: **Start** (press **Start session**, turn side 1 down and let it
+   settle), **Pause by lifting** (pick it up, set it back), **Glance** (pull
+   down from the top edge for the clock, then push up or tap to go back),
+   **Break** (rest it on break, side 5) and **End** (push up from the bottom
+   edge, then **End**). The cube's own screen says what to do next - *Press
+   Start session*, *Turn side 1 down*, *Lift the cube*, *Pull down for clock*,
+   *Rest on break*, *Push up to end* - and the running face counts the beats,
+   *Practice 2 of 5*, where it would say *Pomodoro* or *Open timer*. The page
+   keeps a list of the five beats and marks the one you are on, moving on only
+   when the cube has seen it, so you can put the phone down. The session ends
+   on its summary card. **Nothing is saved.** A practice seen through counts
+   the pull down and the push up as learned, so the running face does not go
+   on teaching them. A Pomodoro takes its whole length to finish, so once the
+   practice is over **See a Pomodoro finish** puts that screen on the glass for
+   ten seconds whenever it is showing the clock. **Finish setup**
+   ends the wizard, and **Skip, I'll learn as I go** does the same at any
+   point; Back leaves the practice without finishing. If the page stops
    asking for a minute (the phone locked, or dropped off the setup network) the
    practice is dropped and the glass goes back to the PIN page; reopening the
    step starts it again.
-6. Finish setup in the browser. The cube leaves its waiting screen
-   automatically; there is no separate calibration or Finish action on the
-   device.
-7. After setup, the captive AP stops and the cube uses station-only mode. The
-   *Setup saved* page names the cube's `http://pomocube.local/` address,
+   Finishing happens in the browser; there is no separate calibration or
+   Finish action on the device, and the cube leaves its waiting screen by
+   itself.
+6. After setup, the captive AP stops and the cube uses station-only mode. The
+   *Setup saved* page gives the cube's `http://pomocube.local/` address on a
+   card of its own, with a note to bookmark it once signed in,
    the IP the router gave it when the password was tried (usually the one it
    gets again), and the PIN, and warns that the browser will ask for the PIN
    once more: the new address is a different site to it. Rejoin normal Wi-Fi
@@ -340,7 +367,7 @@ keeps the lot:
 | Screen and battery | brightness and dimming, how a running timer dims, deep sleep, staying dark while carried |
 | Timers | long breaks, the nudge after a long unbroken timer, and how a finish asks for an answer |
 | Pausing and walking away | how long a paused timer can be picked back up, switching sides while paused, the idle guard, the inactive-session time and how the cube reads the desk |
-| Life support breaks | the reminders, how often they arrive, and when they may come outside sessions |
+| Reminders | the reminders, how often they arrive, and when they may come outside sessions |
 
 Three things inside them are offered as named choices rather than as numbers,
 because they are the values that only make sense set together:
@@ -581,20 +608,22 @@ The cube learns which printed numeral is which face by being shown each one in
 turn. Setup does this once; redo it from **Sides** if a side ever starts the
 wrong activity.
 
-1. Open the web **Sides** page, or setup step 5 on a new cube.
+1. Open the web **Sides** page, or setup step 4 on a new cube.
 2. Under **Orientation calibration**, press **Recalibrate** if a
    complete map is already stored. The panel then asks for one numeral at a
    time, in the order 4, 1, 2, 3, 5.
-3. Rest the numeral it names on the desk and wait for the live line to report the cube steady. It also says when the wrong
-   kind of face is down, checking wall against base only, because which numeral
-   sits where is what the capture is about to measure.
-4. Press **Capture side N**. The prompt advances to the next numeral; a
-   reload resumes at the right face rather than starting again.
+3. Rest the numeral it names on the desk and hold it still. The live line says
+   when the wrong kind of face is down, checking wall against base only,
+   because which numeral sits where is what the capture is about to measure,
+   and when the face is one another side has already taken.
+4. After a second and a half steady, the cube captures the side by itself and
+   the panel moves to the next numeral; **Capture side N now** does it at
+   once. A reload resumes at the right face rather than starting again.
 
-While the panel is open the glass names the same numeral and says when the cube
-is still enough to capture:
+While the panel is open the glass names the same numeral, says when the cube
+is still enough to read, and fills a thin rim round its edge as it holds:
 
-<img src="images/glass/calibrating.png" alt="The glass during calibration: Calibration, Side 1, the wall on your left, Hold it still, Capture in the browser" width="180">
+<img src="images/glass/calibrating.png" alt="The glass during calibration: Calibration, Side 1, the wall on your left, Hold it still, Captures by itself" width="180">
 
 ## Operation
 
@@ -714,7 +743,7 @@ is still enough to capture:
   once you have done what it says twice, and a restart does not bring it back.
 - Swipe up from the bottom of the glass while a timer runs to end the whole
   focus session. The swipe asks rather than ends: it raises *End this session?*
-  with **Cancel** and **End**, and states the tracked time that ending would
+  with **Continue** and **End**, and states the tracked time that ending would
   write to history, so you can see what you are about to save. The timer carries
   on running behind the question, so declining costs nothing and no worked second
   is lost to thinking about it. Confirming is the same ending as **End session**
@@ -927,7 +956,7 @@ is still enough to capture:
   | **Sleep now** | *Ready*, or *Disabled in settings* | two presses send the cube to sleep |
   | **Screen** | the brightness choice in force and its level, such as *Balanced 60/255* | cycles Longest battery, Balanced and Brightest |
   | **Appearance** | a sun and *Light*, or a moon and *Dark* | switches between them |
-  | **Life support** | `Off`, `On, none set` or `On, 3 reminders` | switches the reminders' master switch |
+  | **Reminders** | `Off`, `On, none set` or `On, 3 reminders` | switches the reminders' master switch |
   | **WiFi status** | the address; offline, why, with the MAC; *Radio off* in offline mode | two presses turn offline mode on; one turns it back off |
   | **WiFi password** | the setup network's password | - |
   | **Battery status** | time left and charge, such as *About 3 hours / 64%* | - |
@@ -1504,7 +1533,7 @@ the cube switched off.
 timer runs: 2000 on USB power with *When plugged in* at *Livelier*, otherwise
 5000.
 
-## Life support breaks
+## Reminders
 
 <img src="images/glass/life-support.png" alt="A stretch break notice: a lit figure reaching up, and the words Stretch break" width="180">
 
@@ -1543,8 +1572,8 @@ twenty seconds: across the room, or out of a window. That is the 20-20-20 rule
 (every twenty minutes, twenty feet, twenty seconds) in metric. The notice may
 leave the glass before the twenty seconds are up; keep looking anyway.
 
-- **Settings → Life support breaks** in the browser has the master switch
-  (**Enable life support breaks**), **How often the first three arrive**,
+- **Settings → Reminders** in the browser has the master switch
+  (**Enable reminders**), **How often the first three arrive**,
   setting the stretch, water and screen intervals together
   — *Occasional*, *Regular*, *Frequent*, with the figures in the table under
   [Settings](#settings) — the four reminders' own switches, and
@@ -1552,7 +1581,7 @@ leave the glass before the twenty seconds are up; keep looking anyway.
   **Advanced** on its card, as **Every (minutes of tracked work)**, up to 240
   minutes; the manual one's name and colour are there too. **Show each reminder
   for** and **Remind me outside sessions too** are under **More options**.
-- **Life support** in the device menu (long-press the glass) toggles the master
+- **Reminders** in the device menu (long-press the glass) toggles the master
   switch alone, and its line reads `Off`, `On, none set`, or `On, 3 reminders`.
   That is there so "not for the next hour" does not need a browser.
 

@@ -179,9 +179,13 @@ void Connectivity::handleDashboard() {
   // saved: the same lifetime as the focus link's card, keyed on the history
   // itself so there is nothing extra to store.
   if (history_->isEmpty() && !live_.sessionActive) {
+    // Start session comes first: a side set down on the standby clock starts
+    // nothing since turn to start was retired, and this is the first thing a
+    // new owner reads on their own network. Worded as the strip's first frame.
     body += "<section class='first-run'><h2>Your first session</h2><p class='muted'>"
-            "Rest a numbered side on the desk. These are the screens you will "
-            "meet, in order. <a href='/help'>Help</a> has every gesture.</p>";
+            "Press <b>Start session</b> on the clock, then rest a numbered side "
+            "on the desk. These are the screens you will meet, in order. "
+            "<a href='/help'>Help</a> has every gesture.</p>";
     body += sessionStrip(-1);
     body += "</section>";
   }

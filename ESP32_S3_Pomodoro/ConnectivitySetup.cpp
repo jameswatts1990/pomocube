@@ -15,7 +15,7 @@
 
 // Setup's clock, date and week controls: Settings' own, with the browser's
 // locale suggested over them as the time zone is. Suggested only while all
-// three are still the factory's, so someone returning to step 2 after
+// three are still the factory's, so someone returning to step 1 after
 // choosing keeps their choice. Silent where the browser cannot say: Firefox
 // has no week information, so a short list of the regions whose calendars
 // start on Sunday stands in for it, and a region outside both keeps Monday.
@@ -57,6 +57,15 @@ static String setupLocaleFields(const DeviceConfig& c) {
   return out;
 }
 
+// The name the time zone list gives a stored zone, for step 1's summary: the
+// list's own label, so the summary and the field read the same.
+static String timezoneLabel(const char* posix) {
+  for (const TimezoneChoice& choice : TIMEZONE_CHOICES) {
+    if (strcmp(posix, choice.posix) == 0) return String(choice.label);
+  }
+  return String("Custom");
+}
+
 void Connectivity::handleSetup() {
   if (!authenticated()) return requireLogin();
   if (config_->isSetupComplete()) {
@@ -69,12 +78,19 @@ void Connectivity::handleSetup() {
   // Practice belongs to its own step: Back, Skip and Continue all end it at
   // once rather than leaving the glass in practice for PRACTICE_KEEPALIVE_MS.
   if (step != SETUP_PRACTICE_STEP) practiceAsked_ = false;
+  // The glass names the step the browser is on (renderBoot()), and drops a
+  // preview sent from another step.
+  setupStep_ = step;
+  // The calibration prompt now outlives a lapsed poll by CALIBRATION_PROMPT_MS,
+  // so a page that has left calibration ends it here: the practice waits for
+  // the glass to leave calibration, and must not wait out the prompt.
+  if (step != SETUP_CALIBRATION_STEP) noteCalibrationPrompt(0);
   // The checking and result screens replace the form, and a channel-hopping
   // scan while the radio is mid-association would only slow the verdict down.
   const bool checkingCredentials =
-      step == 2 && server_.arg("checking") == "1" &&
+      step == SETUP_WIFI_STEP && server_.arg("checking") == "1" &&
       (trial_ == WifiTrial::Running || trial_ == WifiTrial::Passed);
-  const bool shouldStartWifiScan = step == 2 && !checkingCredentials;
+  const bool shouldStartWifiScan = step == SETUP_WIFI_STEP && !checkingCredentials;
   const DeviceConfig& c = config_->data();
   String body = "<main class='setup'><p class='eyebrow'>First-time setup &nbsp;·&nbsp; Step ";
   body += String(step);
@@ -88,18 +104,13 @@ void Connectivity::handleSetup() {
   if (step > 1) {
     body += "<a class='back-link' href='/setup?step=" + String(step - 1) + "'>&larr; Back</a>";
   }
-  if (step == 1) {
-    body += "<div class='page-intro'><h1>Let&rsquo;s set up your cube.</h1>"
-            "<p class='lede'>It takes a few minutes. Keep the cube nearby &mdash; you&rsquo;ll turn it over near the end.</p></div>";
-    body += setupWelcome();
-    body += "<a class='button' href='/setup?step=2'>Begin setup &rarr;</a>";
-  } else if (checkingCredentials && trial_ == WifiTrial::Passed) {
+  if (checkingCredentials && trial_ == WifiTrial::Passed) {
     body += "<div class='page-intro'>"
             "<h1>The cube joined your Wi-Fi.</h1><p class='lede'>It switches to <b>" +
             htmlEscape(c.wifiSsid) +
             "</b> when setup finishes. Until then it stays on its setup "
             "network so you can carry on here.</p></div>"
-            "<a class='button' href='/setup?step=3'>Continue &rarr;</a>";
+            "<a class='button' href='/setup?step=2'>Continue &rarr;</a>";
   } else if (checkingCredentials) {
     body += "<div class='page-intro'>"
             "<h1>Trying your Wi-Fi.</h1><p class='lede'>The cube is joining <b>" +
@@ -112,16 +123,16 @@ void Connectivity::handleSetup() {
             // stored, so saying how to come back to it is enough.
             "<p class='muted'>This takes a few seconds. If your phone drops off <b>" +
             htmlEscape(setupSsid_) + "</b>, rejoin it and reload this page.</p>"
-            "<p class='actions'><a class='button' href='/setup?step=2'>Enter different details</a></p>"
+            "<p class='actions'><a class='button' href='/setup?step=1'>Enter different details</a></p>"
             "<script>(function(){const live=document.getElementById('trial-live');"
             "async function tick(){try{"
             "const r=await fetch('/setup/network-check',{cache:'no-store'});"
             "if(!r.ok)throw 0;const state=(await r.text()).trim();"
-            "if(state==='ok'){location.href='/setup?step=3';return;}"
-            "if(state==='failed'||state==='idle'){location.href='/setup?step=2';return;}"
+            "if(state==='ok'){location.href='/setup?step=2';return;}"
+            "if(state==='failed'||state==='idle'){location.href='/setup?step=1';return;}"
             "}catch(e){live.textContent='Lost contact with the cube. Rejoin the setup network and reload this page.';return;}"
             "setTimeout(tick,1500);}setTimeout(tick,1500);})();</script>";
-  } else if (step == 2) {
+  } else if (step == SETUP_WIFI_STEP) {
     body += "<div class='page-intro'><h1>Connect to Wi-Fi.</h1><p class='lede'>Wi-Fi sets the clock and lets you open the dashboard from any device at home.</p></div>";
     // Rendering the form is what consumes a failed trial: the reason is shown
     // once, above the field it is about, and a later reload is a clean form
@@ -147,19 +158,70 @@ void Connectivity::handleSetup() {
     // returning to this step after choosing keeps their choice. The factory
     // zone is London, which was right for few owners and silently wrong for
     // the rest.
+    // The four time and date settings, folded behind a summary that names each
+    // one and shows what it looks like. They are filled in from the browser,
+    // so most owners only need to check them, and four fields under a password
+    // made the step read as six questions. A <details>, so the fold needs no
+    // script and the fields inside still post while it is closed. The script
+    // after it keeps the summary in step with the fields, including after the
+    // browser's suggestions above have changed them, and opens the fold for a
+    // custom zone, whose required input could not be reached while closed.
+    body += "<details class='setup-locale' id='setup-locale'><summary>"
+            "<span class='setup-locale-head'><b>Time and date</b>"
+            "<span class='muted'>";
+    // Said only when the browser is asked: the same factory conditions under
+    // which timezoneField() and setupLocaleFields() suggest from it.
+    const bool suggested = strcmp(c.timezone, FACTORY_TIMEZONE) == 0 ||
+                           (c.ext.clockFormat == CLOCK_FORMAT_24H &&
+                            c.ext.dateOrder == DATE_ORDER_DAY_MONTH &&
+                            c.ext.weekStart == WEEK_START_MONDAY);
+    body += suggested ? "Filled in from this browser. Check they look right."
+                      : "As you chose them.";
+    body += "</span></span><span class='setup-locale-rows'>";
+    // Filled here from what is stored, so the summary reads before any script
+    // runs; the script below then follows the fields.
+    const char* const localeRow[4][2] = {
+        {"Time zone", "timezone"},
+        {"Clock", "clockFormat"},
+        {"Dates", "dateOrder"},
+        {"Weeks start on", "weekStart"}};
+    const String localeNow[4] = {
+        timezoneLabel(c.timezone),
+        c.ext.clockFormat == CLOCK_FORMAT_24H ? "24-hour (13:05)" : "12-hour (1:05 pm)",
+        c.ext.dateOrder == DATE_ORDER_DAY_MONTH ? "Day first (28 Dec)" : "Month first (Dec 28)",
+        c.ext.weekStart == WEEK_START_MONDAY ? "Monday" : "Sunday"};
+    for (uint8_t i = 0; i < 4; ++i) {
+      body += "<span class='setup-locale-key'>";
+      body += localeRow[i][0];
+      body += "</span><span data-of='";
+      body += localeRow[i][1];
+      body += "'>";
+      body += htmlEscape(localeNow[i]);
+      body += "</span>";
+    }
+    body += "</span><span class='setup-locale-change'>Change any of these</span>"
+            "</summary>";
     body += timezoneField("Time zone", c.timezone,
                           strcmp(c.timezone, FACTORY_TIMEZONE) == 0);
     body += setupLocaleFields(c);
-    // Said as it is. "Returns whenever home Wi-Fi is unavailable" stopped being
-    // true when recovery gained its ten-minute window and fifteen-minute
-    // back-off, and an owner who believed it waited for a network that had
-    // already gone quiet.
-    body += "<p class='muted'>If home Wi-Fi goes away later, this setup network "
-            "comes back for ten minutes so you can fix it from a phone. After that "
-            "the cube switches its radio off and tries home Wi-Fi every fifteen "
-            "minutes, and at once when it is moved and set down. While it waits, "
-            "a tap on <b>WiFi status</b> in its menu tries again straight away "
-            "and brings the setup network back for another ten minutes.</p>"
+    body += "</details>"
+            "<script>(function(){const box=document.getElementById('setup-locale');"
+            "if(!box)return;"
+            "function fill(){box.querySelectorAll('[data-of]').forEach(function(v){"
+            "const s=box.querySelector('select[name='+v.dataset.of+']');"
+            "if(s&&s.selectedIndex>=0)v.textContent=s.options[s.selectedIndex].text;});"
+            "const tz=box.querySelector('select[name=timezone]');"
+            "if(tz&&tz.value==='";
+    body += CUSTOM_TIMEZONE_VALUE;
+    body += "')box.open=true;}"
+            "box.addEventListener('change',fill);fill();})();</script>"
+            // The recovery story - ten minutes of setup network, then a radio
+            // that wakes every fifteen - used to be told here, under the
+            // password field, before the owner had any reason to need it. It
+            // is on Setup saved now, beside the address it is about, and in
+            // Help.
+            "<p class='muted'>If home Wi-Fi goes away later, the cube tells you "
+            "how to fix it.</p>"
             "<button>Save and continue &rarr;</button></form>"
             "<script>(function(){const list=document.getElementById('wifi-network');"
             "const wrap=document.getElementById('manual-network');const manual=document.getElementById('manual-ssid');"
@@ -182,7 +244,7 @@ void Connectivity::handleSetup() {
             "if(match)list.value=keep;}sync();}"
             "return;}}catch(error){}"
             "setTimeout(poll,1200);}poll();})();</script>";
-  } else if (step == 3) {
+  } else if (step == SETUP_HABITS_STEP) {
     // The cube's habits, met once here rather than found later on a settings
     // page nobody visits until something is wrong. Before the sides, because
     // the first answer is what the four side cards then show: an owner who
@@ -194,8 +256,11 @@ void Connectivity::handleSetup() {
     // most people. Split across four pages, the wizard would be nine steps on a
     // phone that may drop off the setup network between any two of them.
     // PRODUCT_GUIDELINES "Local Configuration Website" records this.
-    body += "<div class='page-intro'><h1>How the cube keeps time.</h1>"
-            "<p class='lede'>Three questions about its habits, then the breaks "
+    // "How the cube works", not "keeps time": the page asks how sides count,
+    // whether the timer stays readable, screen against battery and which
+    // reminders run, and only the first of those is timekeeping.
+    body += "<div class='page-intro'><h1>How the cube works.</h1>"
+            "<p class='lede'>Three questions about its habits, then the reminders "
             "you want. Each can be changed later.</p></div>"
             "<form method='post' action='/setup/preferences'>";
     // A11. Applied to all four sides on save, and each side's switch on the
@@ -264,18 +329,29 @@ void Connectivity::handleSetup() {
                         setupPowerOptions, POWER_PRESET_COUNT,
                         "A timer kept readable above stays bright whichever "
                         "you choose; the rest still applies.");
-    body += "<h2 class='setup-h2'>Reminders</h2>";
+    body += "<h2 class='setup-h2'>Reminders</h2><p class='muted'>Switch one on "
+            "and the cube shows it, as it will look over your timer.</p>";
     body += setupReminders();
     body += "<button>Save and continue &rarr;</button></form>";
     // The glass shows the answer as it is chosen (handleSetupPreview()):
     // side 1, counting the way the row just picked says. Fire and forget - a
     // phone that has dropped off the setup network loses only the preview.
+    // A reminder switched on pulses once on the glass. Only on, never off -
+    // switching one off is not something to see - and a quarter second after
+    // the last switch, as the sides step waits after the last keystroke, so a run of
+    // quick toggles shows one pulse rather than a queue of them.
     body += "<script>(function(){"
+            "function post(o){fetch('/setup/preview',{method:'POST',body:new URLSearchParams(o)})"
+            ".catch(function(){});}"
             "document.querySelectorAll('input[name=timing]').forEach(function(r){"
-            "r.addEventListener('change',function(){"
-            "fetch('/setup/preview',{method:'POST',body:new URLSearchParams({side:'1',timing:r.value})})"
-            ".catch(function(){});});});})();</script>";
-  } else if (step == 4) {
+            "r.addEventListener('change',function(){post({step:'2',side:'1',timing:r.value});});});"
+            "let timer=0;"
+            "document.querySelectorAll('input[type=checkbox][name^=life]').forEach(function(c){"
+            "const m=/^life(\\d)$/.exec(c.name);if(!m)return;"
+            "c.addEventListener('change',function(){clearTimeout(timer);if(!c.checked)return;"
+            "timer=setTimeout(function(){post({step:'2',reminder:m[1]});},250);});});"
+            "})();</script>";
+  } else if (step == SETUP_SIDES_STEP) {
     body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later on Sides.</p></div>"
             "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own. The cube shows the side you are editing.</p>";
     // An example to start from (SIDE_PERSONAS in CoreLogic.h). With script the
@@ -289,7 +365,7 @@ void Connectivity::handleSetup() {
         personaArg > 0 ? &SIDE_PERSONAS[personaArg - 1] : nullptr;
     body += "<form class='setup-persona' method='get' action='/setup'>"
             "<input type='hidden' name='step' value='4'>"
-            "<label>Start from an example<select name='persona'>"
+            "<label>Start from a template<select name='persona'>"
             "<option value='0'>Choose who the cube is for</option>";
     for (uint8_t p = 0; p < SIDE_PERSONA_COUNT; ++p) {
       body += "<option value='";
@@ -351,7 +427,7 @@ void Connectivity::handleSetup() {
             "if(!form)return;let timer=0;"
             "function send(n){const v=function(k){const e=form.elements[k+n];return e?e:null;};"
             "const name=v('name'),pomo=v('pomo'),work=v('work');"
-            "const body=new URLSearchParams({side:n,timing:'3',"
+            "const body=new URLSearchParams({step:'3',side:n,timing:'3',"
             "name:name?name.value:'',pomo:pomo&&pomo.checked?'1':'0',work:work?work.value:''});"
             "fetch('/setup/preview',{method:'POST',body:body}).catch(function(){});}"
             "function later(e){const m=/(\\d)$/.exec(e.target.name||'');if(!m)return;"
@@ -370,35 +446,35 @@ void Connectivity::handleSetup() {
             "const n=form.elements['name'+(i+1)],p=form.elements['pomo'+(i+1)];"
             "if(n)n.value=name;if(p)p.checked=kinds[i]==='1';});send('1');});}"
             "})();</script>";
-  } else if (step == 5) {
+  } else if (step == SETUP_CALIBRATION_STEP) {
     body += "<div class='page-intro'><h1>Show the cube which side is which.</h1><p class='lede'>Put each numbered side on the desk when asked. There are five.</p></div>";
     noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
     const bool allCaptured = (config_->calibrationMask() & 0x1F) == 0x1F;
     // The way out sits above the captures, not after them: someone who cannot
     // teach the cube now - no desk, no time, an enclosure that already matches
     // the reference mounting - should find that out before reading five steps
-    // rather than after. It carries the palette's danger fill because the
-    // factory map is an assumption: every side may read wrong until they come
-    // back and capture them, which is not what a quiet secondary link implies.
+    // rather than after. It was a full-width danger button, which made a
+    // warning the first thing on a step that had not yet been explained. It is
+    // a line now, and the line carries the consequence in words - the factory
+    // map is an assumption, and every side may read wrong until they come back
+    // and capture them - which is what the danger fill was standing in for.
     if (!allCaptured) {
       body += "<form class='cal-skip' method='post' action='/calibrate'>"
               "<input type='hidden' name='setup' value='1'>"
               "<input type='hidden' name='defaults' value='1'>"
-              "<button class='danger'>Skip and use the standard layout</button></form>";
+              "Can&rsquo;t do this now? <button class='link-button'>Skip and use "
+              "the standard layout</button>. The sides may read wrong until you "
+              "capture them on Sides.</form>";
     }
     body += calibrationPanel(true, calibrationNotice(server_.arg("cal")));
     if (allCaptured) {
-      body += "<a class='button' href='/setup?step=6'>Continue &rarr;</a>";
+      body += "<a class='button' href='/setup?step=5'>Continue &rarr;</a>";
     } else {
       body += "<p class='muted'>Continue appears after all five.</p>";
     }
-  } else if (step == SETUP_PRACTICE_STEP) {
-    body += practiceStep();
   } else {
-    body += "<div class='page-intro'><h1>All set.</h1><p class='lede'>Note these down. You&rsquo;ll need them to sign in, or if the cube loses Wi-Fi.</p></div>"
-            "<div class='grid setup-keep'><article><b>Setup network</b><strong>" + htmlEscape(setupSsid_) + "</strong></article>"
-            "<article><b>Device PIN</b><strong>" + String(c.devicePin) + "</strong></article></div>"
-            "<form method='post' action='/setup/complete'><button>Finish setup &rarr;</button></form>";
+    // SETUP_PRACTICE_STEP, the last: a link past it is bounded here.
+    body += practiceStep();
   }
   body += "</main>";
   sendPage(200, "First-time setup", body);
@@ -746,18 +822,18 @@ void Connectivity::handleSetupNetwork() {
                           "Those network details did not save.",
                           "The cube could not store the network, time zone and "
                           "clock you entered. Nothing was lost - go back and save them again.",
-                          "/setup?step=2", "Back to step 2"));
+                          "/setup?step=1", "Back to step 1"));
     return;
   }
   // An empty name is the "skip Wi-Fi for now" answer, and there is nothing to
   // try; everything else is tried before the owner is walked any further.
   if (c.wifiSsid[0] == '\0') {
-    server_.sendHeader("Location", "/setup?step=3");
+    server_.sendHeader("Location", "/setup?step=2");
     server_.send(303);
     return;
   }
   beginWifiTrial();
-  server_.sendHeader("Location", "/setup?step=2&checking=1");
+  server_.sendHeader("Location", "/setup?step=1&checking=1");
   server_.send(303);
 }
 
@@ -779,10 +855,10 @@ void Connectivity::handleSetupActivities() {
                           "Those sides did not save.",
                           "The cube could not store the activities you set up. "
                           "Nothing was lost - go back and save them again.",
-                          "/setup?step=4", "Back to step 4"));
+                          "/setup?step=3", "Back to step 3"));
     return;
   }
-  server_.sendHeader("Location", "/setup?step=5");
+  server_.sendHeader("Location", "/setup?step=4");
   server_.send(303);
 }
 
@@ -830,10 +906,10 @@ void Connectivity::handleSetupPreferences() {
                           "The cube could not store the timing, screen and "
                           "reminder choices you made. Nothing was lost - go back "
                           "and save them again.",
-                          "/setup?step=3", "Back to step 3"));
+                          "/setup?step=2", "Back to step 2"));
     return;
   }
-  server_.sendHeader("Location", "/setup?step=4");
+  server_.sendHeader("Location", "/setup?step=3");
   server_.send(303);
 }
 
@@ -849,7 +925,7 @@ void Connectivity::handleSetupComplete() {
                           "resting positions. Go back to the orientation step to "
                           "capture the ones still outstanding, or accept the "
                           "factory positions there.",
-                          "/setup?step=5", "Back to orientation"));
+                          "/setup?step=4", "Back to orientation"));
     return;
   }
   if (config_->data().wifiSsid[0] != '\0') {
@@ -858,22 +934,44 @@ void Connectivity::handleSetupComplete() {
     // password was tried, the PIN, and fair warning that the browser will ask
     // for it again - the new address is a different site to the browser, so
     // the sign-in on this one does not carry over.
+    //
+    // The address the owner will use every day stands on a line of its own,
+    // with the bookmark said outright: inside a sentence among the others it
+    // was read once, on a page that is gone a minute later.
     String body = "<main class='login'><h1>Setup saved</h1>"
                   "<p>The cube will leave its setup network in a moment and connect to <b>";
     body += htmlEscape(config_->data().wifiSsid);
-    body += "</b>.</p><p>Reconnect this phone to your normal Wi-Fi, then open "
-            "<b>http://";
+    body += "</b>. Reconnect this phone to that network too.</p>"
+            "<p class='setup-address'>From now on your cube is at<br><b>http://";
     body += hostname_;
-    body += ".local/</b>";
+    body += ".local/</b><span class='muted'>Bookmark it once you have signed in.</span></p>";
     if (trialIp_.length() && trialIp_ != "0.0.0.0") {
-      body += ", or <b>http://";
+      body += "<p class='muted'>If your phone cannot open that, use <b>http://";
       body += htmlEscape(trialIp_);
-      body += "/</b> - the address your router gave it a minute ago, which is "
-              "usually the one it gets again";
+      body += "/</b>: the address your router gave the cube a minute ago, which "
+              "is usually the one it gets again.</p>";
     }
-    body += ".</p><p>You will be asked for the PIN once more there: <b>";
+    // The hand-over (AppController::renderHandOver()): the same address by
+    // number, for the phone that cannot resolve the name, said here so the
+    // code on the glass is expected rather than found.
+    body += "<p>Or scan the code on the cube&rsquo;s glass once this phone is "
+            "back on your Wi-Fi. It stays there until the dashboard has been "
+            "opened.</p>";
+    body += "<p>You will be asked for the PIN once more there: <b>";
     body += String(config_->data().devicePin);
     body += "</b>. Your browser treats the new address as a different site.</p>"
+            // Moved here from the Wi-Fi step, where it was read before it
+            // could matter.
+            // Said as it is: recovery has a ten-minute window and a
+            // fifteen-minute back-off, and an owner who believed "it returns
+            // whenever Wi-Fi is unavailable" waited for a network that had
+            // already gone quiet.
+            "<p class='muted'>If home Wi-Fi goes away later, the setup network "
+            "comes back for ten minutes so you can fix it from a phone. After that "
+            "the cube switches its radio off and tries home Wi-Fi every fifteen "
+            "minutes, and at once when it is moved and set down. While it waits, "
+            "a tap on <b>WiFi status</b> in its menu tries again straight away "
+            "and brings the setup network back for another ten minutes.</p>"
             "<p class='muted'>If neither address opens, long-press the glass to "
             "open the cube's menu: <b>WiFi status</b> shows its address. Read it "
             "without pressing - a press there switches the radio off after a "
@@ -900,11 +998,20 @@ void Connectivity::handleSetupPreview() {
     server_.send(409, "text/plain", "setup is finished");
     return;
   }
+  // A reminder switched on: one pulse, and the timer preview under it is left
+  // as it was, so the glass goes back to it afterwards. Only the three a new
+  // owner is offered; the manual one waits for Settings.
+  if (server_.hasArg("reminder")) {
+    setupReminder_ = boundedArg(server_, "reminder", 0, 0, LIFE_SUPPORT_FIXED_KINDS - 1);
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(204);
+    return;
+  }
   const DeviceConfig& c = config_->data();
   SetupPreview next;
   next.side = boundedArg(server_, "side", 1, 1, 4);
   const ActivityConfig& a = c.activities[next.side - 1];
-  // The step-3 question sends only the kind: 0 counts down, 1 counts up, and
+  // The habits step's question sends only the kind: 0 counts down, 1 counts up, and
   // 2, "Some of each", shows side 1 as its own switch has it.
   const uint8_t timing = boundedArg(server_, "timing", 3, 0, 3);
   next.pomodoro = timing == 0 ? true
@@ -913,6 +1020,11 @@ void Connectivity::handleSetupPreview() {
                                            : a.pomodoro;
   next.workMinutes = boundedArg(server_, "work", a.workMinutes, 1, 240);
   next.colour = a.colour;
+  // The habits step sends a kind and the sides step a card, and each names
+  // its step.
+  next.step = boundedArg(server_, "step",
+                         timing < 3 ? SETUP_HABITS_STEP : SETUP_SIDES_STEP,
+                         SETUP_HABITS_STEP, SETUP_SIDES_STEP);
   String name = server_.arg("name");
   name.trim();
   utf8Copy(next.name, name.length() ? name.c_str() : a.name, sizeof(next.name));
@@ -929,6 +1041,7 @@ void Connectivity::handleSetupPreview() {
 
 SetupPreview Connectivity::setupPreview(uint32_t now) const {
   if (preview_.side == 0 || previewSeenAt_ == 0 || config_->isSetupComplete() ||
+      preview_.step != setupStep_ ||
       elapsedMs(now, previewSeenAt_, SETUP_PREVIEW_MS)) {
     return SetupPreview{};
   }

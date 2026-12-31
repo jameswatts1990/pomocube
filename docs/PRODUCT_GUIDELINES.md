@@ -518,7 +518,11 @@ style, under a *Long break* eyebrow, and the presets follow without repeating
 it (`breakChoices()`). Any break at least as long as the long break settles the
 cycle, from the selector, its custom stepper or the completion pill (H1).
 
-## Life Support Breaks
+## Reminders
+
+Called *life support* in the code (`LifeSupport`, `LIFE_SUPPORT_*`); the
+owner sees *Reminders* everywhere: the menu entry, the Settings fold and Help.
+
 
 Four reminders that ask for the things a focused hour costs: water, a stretch, a
 look away from the glass, and one the owner defines. They are notices, not
@@ -605,7 +609,7 @@ are pre-filled so that asking for one costs a single checkbox.
 - The cube neither dims nor sleeps while a notice is up. A reminder exists to be
   looked at, so it takes the glass at full brightness however long the timer
   underneath it has been dimmed, and hands back whatever the timer was on.
-- The master switch is on the cube, under **Life support** in its menu, so a
+- The master switch is on the cube, under **Reminders** in its menu, so a
   session can be left alone without opening a browser. Which reminders run, how
   often, and what the manual one is called and coloured are set in the web app,
   the way side names and colours are.
@@ -955,7 +959,7 @@ question carries no *will be saved* line.
   time the pull must complete in. A finger that starts at a rim and slides
   further out over it is never the gesture.
 - **The swipe asks; it does not end.** It raises a confirmation reading *End this
-  session?* with **Cancel** and **End**. A closed session is written to flash
+  session?* with **Continue** and **End**. A closed session is written to flash
   and cannot be taken back, and no single movement of one finger may do that. The
   gesture's precision is not the safeguard — it only makes reaching the question
   cheap, where the menu costs a long press, a tap on the rim and a press.
@@ -1053,45 +1057,60 @@ and never changes the count. Every face whose rims are armed carries a short
 
 ## Setup Practice
 
-Setup's sixth step runs one real session on the cube, with the phone in the
-other hand, and records nothing. It is where the session strip stops being a
-picture: the page shows the strip with the frame the owner has reached marked,
-and above it one line saying what to do next.
+Setup's sixth step runs one real session on the cube and records nothing. It
+runs in five beats, each one thing done with the cube: **Start** (Start
+session, side 1 down, the settle), **Pause by lifting** (lift and set back),
+**Glance** (pull the clock down), **Break** (rest on break, side 5) and
+**End** (push up, then End). The glass says what to do next; the page is the
+map. Reading and doing are on one surface, the cube, and the phone can be put
+down.
 
-- **Offered, not required.** *Skip, I'll learn as I go* sits above the first
-  instruction, and Back, Skip and Continue all end the practice at once.
+- **Offered, not required.** *Skip, I'll learn as I go* sits above the beats
+  and finishes setup, as **Finish setup** below them does; Back leaves the
+  practice without finishing. All three end it at once.
 - **Real states, real thresholds.** The glass leaves the PIN page for the
   clock and runs the ordinary state machine: the settle, the movement pause and
-  resume window, the switch wait, the break selector, the swipe up and the
-  session summary, as they will run afterwards. A practice session opens from
-  **Start session**, as every session does. The one visible difference is the eyebrow, which
-  reads *Practice* where it would say *Pomodoro*, *Open timer* or *Break*.
+  resume window, the glance, the break selector, the swipe up and the session
+  summary, as they will run afterwards. A practice session opens from **Start
+  session**, as every session does. The eyebrow under the figure reads
+  *Practice N of 5* where it would say *Pomodoro*, *Open timer* or *Break*.
+- **The glass gives the instruction.** `practiceCue()` in `CoreTimer.h`,
+  host-tested, chooses the line for the beat and the screen: *Press Start
+  session* in the clock's streak row, *Turn side 1 down* under *Pick a
+  side*, then on the running face *Lift the cube*, *Pull down for clock*,
+  *Rest on break* and *Push up to end*, in the row the gesture hints borrow,
+  where it replaces the hints and *Tap to pause*. A lifted timer says *Set it
+  back to resume* throughout, learned or not. The glance carries *Push up to
+  go back*. Larger text has shorter forms (`practiceCueShort()`).
 - **Nothing is recorded.** History, the focus-session record and the timer
-  checkpoint are not written while the glass is in practice. The summary card
-  shows the practice's own figure, kept in RAM. A restart drops the practice
-  and setup resumes at its PIN page. The last line says so: *That was
-  practice. Nothing was saved.*
-- **The cube moves the page on.** The page polls `POST /setup/practice` every
-  1.5 s; the answer is the strip frame the cube has seen the owner reach
-  (`practiceStageAfter()`, host-tested: forward only, and a later step carries
-  it past anything skipped). Frames are passed by a side turned down, the timer
-  establishing, a lift, a set-back on the same side, a second side
-  establishing, a timer ended (Saved or Pomodoro complete), the break selector,
-  the end question and the summary.
+  checkpoint are not written while the glass is in practice. The end question
+  reads *Practice: nothing saved* where it would name the time to be saved.
+  The summary card shows the practice's own figure, kept in RAM. A restart
+  drops the practice and setup resumes at its PIN page. The page's last line
+  says so: *That was practice. Nothing was saved.*
+- **The cube moves the page on.** The page polls `POST /setup/practice` twice
+  a second, so the map keeps up with the hand; the answer is the beat the cube
+  has seen the owner reach (`practiceStageAfter()`, host-tested: forward only,
+  and a later beat carries it past anything skipped). Beats are completed by
+  the timer establishing, a set-back on the same side, the glance, the break
+  selector and the summary.
 - **The poll keeps it alive.** A minute without one (`PRACTICE_KEEPALIVE_MS`)
   ends the practice: long enough for a phone that locked its screen while both
   hands were on the cube, short enough that a closed tab does not hold the
   glass. Finishing setup ends it whatever the page did. It starts only from the
   PIN page once calibration is complete, never over the calibration mirror,
   and clears any setup preview still showing.
-- **The finish it cannot reach.** A Pomodoro takes its whole length, so step 5
-  asks the owner to end the timer by hand, and *Show a Pomodoro finishing* puts
+- **The finish it cannot reach.** A Pomodoro takes its whole length, so once
+  the practice is over the page offers *See a Pomodoro finish*, which puts
   Pomodoro complete on the glass for ten seconds (`SCREEN_PREVIEW_MS`). The
   preview is a state of its own (`ScreenPreview`), shown only over the clock
   with no session open; its pills answer nothing, and a tap, a turn or the ten
-  seconds give the clock back. It does not count as a frame passed.
+  seconds give the clock back.
 - Lessons count in practice as anywhere else (see *Lessons on the Glass*), so
-  most retire after one more real use.
+  most retire after one more real use. A practice seen through counts both rim
+  gestures, the glance and the push up to end, as learned: the owner has just
+  done each with the glass naming it, and the running face's turns teaching
+  them would only repeat that. An owner who skipped keeps the turns.
 
 ## On-Device Menu
 
@@ -1101,7 +1120,7 @@ A long press opens a menu containing:
 - Sleep now
 - Screen
 - Appearance
-- Life support
+- Reminders
 - WiFi status
 - WiFi password
 - Battery status
@@ -1669,15 +1688,35 @@ cube spends more: Pip moves more smoothly and the whole cube answers faster.
 The ESP32 should host a responsive, entirely local webpage with no CDN dependencies.
 
 - First setup creates a Wi-Fi access point and captive configuration page.
-- First-time setup runs as seven steps: a welcome; the network, time zone and
-  how the clock is written; the cube's habits; the four work sides; orientation
-  calibration; a practice session; and the finish. Each step asks one thing;
-  the practice asks for nothing and can be skipped.
-- Step 2 preselects the time zone, the 12- or 24-hour clock, the date order and
-  the week start from the browser, and says so under the fields. It suggests
+- First-time setup runs as five steps, numbered *Step 1 of 5* to *Step 5 of
+  5*, and the README's table uses the same numbers: the network, time zone and
+  how the clock is written; how the cube works; the four work sides;
+  orientation calibration; and a practice session. There is no welcome step:
+  the sign-in page a cube not yet set up serves is the welcome - the animated
+  cube, *Let's set up your cube*, how long it takes - and its button reads
+  *Begin setup*, so the first step after it asks something. Each step asks one
+  thing; the practice asks for nothing and can be skipped. The practice is the
+  last step: its **Finish setup** and its skip both finish setup, so there is
+  no separate finishing page to read before *Setup saved*. That page gives the
+  cube's `.local` address on a card of its own, the IP fallback, the PIN, and
+  the recovery note about the setup network coming back, and says the glass
+  shows a code for the dashboard too.
+- The hand-over: once setup is complete and the cube is on home Wi-Fi, the
+  clock standby shows the web app's code - the menu's Device PIN face, the
+  address by number with the PIN under it - until the dashboard has been
+  opened over home Wi-Fi. A request on the setup network does not count. That
+  first opening is stored (`dashSeen`, beside `focusUsed`, cleared with a new
+  cube); a tap on the code puts it away until the next restart. Only the clock
+  itself wears it: the views, the glance and the dim face keep their own.
+- Step 1's time zone, clock, date order and week start sit in one *Time and
+  date* card, closed by default, that names each setting in words with an
+  example (*Clock: 24-hour (13:05)*), so an owner can check them without
+  decoding a terse summary. A custom time zone opens it.
+- Step 1 preselects the time zone, the 12- or 24-hour clock, the date order and
+  the week start from the browser, and the card says so. It suggests
   only while they are still the factory's, so an owner who comes back to the
   step keeps what they chose.
-- Step 3, the habits, asks in this order: *Count down in Pomodoros, or count up
+- Step 2, *How the cube works*, asks in this order: *Count down in Pomodoros, or count up
   until you stop?* (applied to all four sides, each still switchable on its
   own); *Keep the timer readable across the room?* (the running-timer level:
   yes is full brightness, no lets it dim); *Screen and battery*, each choice
@@ -1687,37 +1726,52 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   leaves the sides to their own switches. It comes before the sides so the side
   cards already show the answer, and an owner who bills by the hour meets the
   word Pomodoro only if they choose it.
-- Step 3 stays one step although it asks four things. They are one question -
+- Step 2 stays one step although it asks four things. They are one question -
   how the cube should behave while you work - each answered with a glance at a
   row that is right for most people, and none depends on the sides. Split up,
-  setup would be nine steps, on a phone that can drop off the setup network
+  setup would be eight steps, on a phone that can drop off the setup network
   between any two of them and has to rejoin to carry on. The sides keep a step
   of their own because they are the owner's activities rather than the cube's
   habits.
-- Step 4 offers *Start from an example*: five personas (`SIDE_PERSONAS` in
+- Step 3 offers *Start from a template*: five personas (`SIDE_PERSONAS` in
   `CoreLogic.h`), each four sides that mix the two kinds: a Pomodoro where
   the work is best boxed in, a count-up timer where it runs as long as it
   takes or is billed by the hour (so the freelancer's client work counts up,
-  in keeping with the step 3 note above). Choosing one fills the names and
+  in keeping with the step 2 note above). Choosing one fills the names and
   sets each side's Pomodoro switch; minutes, colours and targets are left
   alone, and side 5 is the break for every persona. With script the cards fill
-  in place; without it the button reloads step 4 with `persona=N` and the cards
+  in place; without it the button reloads step 3 with `persona=N` and the cards
   are drawn from it. Nothing is saved until the sides form is, and which persona
   was chosen is not stored.
 - Keep first-time orientation calibration exclusively in the web setup flow;
   the round display shows connection details and otherwise follows the
   browser rather than running a setup of its own.
-- While steps 3 and 4 are being answered, the glass previews the choice: step
-  3's timing question runs side 1 counting down or up as a row is picked, and
-  step 4 runs whichever side's card is being edited, in that side's colour and
+- While steps 2 and 3 are being answered, the glass previews the choice: step
+  2's timing question runs side 1 counting down or up as a row is picked, and
+  step 3 runs whichever side's card is being edited, in that side's colour and
   with the name as typed. The page posts `/setup/preview` (fire and forget,
   bounded and escaped like the real save, refused once setup is finished);
   nothing is stored. The preview runs at the browser figure's speed (a
   countdown fills in ten seconds, a count-up gains a minute every four),
-  reads *Preview* under the kind, and gives the glass back to the PIN page
-  30 seconds after the last change (`SETUP_PREVIEW_MS`).
-- Step 6 is a practice session (see *Setup Practice* below), offered with a
-  visible skip above it.
+  reads *Preview* under the kind, and stays while the browser is on the step
+  that sent it. Leaving the step, a tap on the glass, or five minutes without
+  a change (`SETUP_PREVIEW_MS`, the ceiling for a page left open with nobody
+  at it) gives the glass back to the PIN page. It used to go back after 30
+  seconds, which read as the cube forgetting the choice while the owner was
+  still making it.
+- Switching a reminder on in step 2 pulses that reminder once on the glass
+  (`/setup/preview` with `reminder=0..2`, a quarter second after the last
+  switch, never for switching one off): the notice's own face, one
+  `LIFE_PULSE_MS` up and back, then whatever was on the glass before. Nothing
+  is stored and the reminder schedule does not move.
+- Once a browser is signed in, the PIN page names the browser's step - *Step
+  N of 5*, the step's name and a line under it (`setupStepTitle()` and
+  `setupStepLine()` in `CoreLayout.h`) - above the PIN, which keeps its rows.
+  While the network step tries the password the step reads *Trying your
+  Wi-Fi* over the network's name, and *Wi-Fi joined* once it has passed, so
+  the cube is visibly doing what the phone is waiting on.
+- Step 5 is a practice session (see *Setup Practice* below), offered with a
+  visible skip above it, and finishes setup.
 - The on-device setup pages follow the browser, not the radio. The network page
   keeps the setup network name and password on the glass until a browser has
   been shown the PIN prompt, and hands over to the PIN page at that moment. A
@@ -1882,7 +1936,7 @@ Provide pages for:
   share a Save button with the ones set once at setup.
 - Settings — how the cube behaves, as five folded groups in the order owners
   come looking: Appearance (with the time zone and clock), Screen and battery,
-  Timers, Pausing and walking away, and Life support breaks. Each fold's
+  Timers, Pausing and walking away, and Reminders. Each fold's
   summary says how the group is set, so a page of closed folds still answers
   the question, and one Save keeps them all. The three things an owner cannot
   reason about one value at a time — brightness and dimming, how the cube

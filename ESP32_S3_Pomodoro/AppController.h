@@ -80,7 +80,6 @@ class AppController {
   // written. While it is set, isSetupComplete() is false by construction.
   bool practice_ = false;
   uint8_t practiceStage_ = 0;        // the strip frame reached; PRACTICE_DONE at the end
-  uint8_t practiceFirstSide_ = 0;    // the first side established, for the switch
   uint32_t practiceWorkSeconds_ = 0; // what the summary card shows, never written
   // DeviceState::ScreenPreview's screen, and when it went up.
   PreviewScreen previewScreen_ = PreviewScreen::None;
@@ -479,6 +478,15 @@ class AppController {
   // breath is: the unsigned difference wraps exactly, and the pulse then opens
   // on the ink end rather than wherever millis() happened to be.
   uint32_t lifeSupportShownAt_ = 0;
+  // A reminder switched on in setup's habits step, pulsing once over the setup
+  // glass (renderBoot()); LIFE_SUPPORT_NONE otherwise. It borrows the
+  // notice's ground, name and phase above, which nothing else is using while
+  // the cube is in setup, and never enters LifeSupportReminder: there is no
+  // timer under it to hand back to, and nothing in the reminder schedule moves.
+  uint8_t setupReminderShowing_ = LIFE_SUPPORT_NONE;
+  // What the setup glass last drew from the browser's side - its step, the
+  // Wi-Fi trial, the sign-in - so a change asks for a frame. See loop().
+  uint16_t lastSetupGlassKey_ = 0;
   // When the last notice came down, so two reminders that fell due together are
   // separated by a beat of the timer rather than reading as one long flash.
   uint32_t lifeSupportLastAt_ = 0;
@@ -509,6 +517,15 @@ class AppController {
   // every frame: the address can change between two visits to the menu, but
   // not while the code stands.
   QrCode webAppCode_;
+  // The hand-over: the web app's code on the clock standby, from the end of
+  // setup until the dashboard has been opened over home Wi-Fi
+  // (ConfigStore::dashboardOpened()). Its own copy of the code, encoded when
+  // the address changes, so the menu's can come and go without it. A tap
+  // puts it away until the next restart; the menu's Device PIN still has it.
+  QrCode handOverCode_;
+  char handOverIp_[16] = {};
+  bool handOverDismissed_ = false;
+  bool handOverDrawn_ = false;
   // Today's page: 0 for the day, 1 to 4 for a side (nextTodayPage() in
   // CoreLogic.h). Back to the day whenever the menu opens or Today is
   // selected again, so the entry always opens on the question its name asks.
@@ -565,6 +582,11 @@ class AppController {
   bool calibrationResultSaved_ = false;
   bool calibrationSteady_ = false;
   bool calibrationRightKind_ = false;
+  // The hold that captures the side by itself, as Connectivity reports it:
+  // how far through (the ring fills with it), and whether the face down is
+  // one another side has already taken.
+  float calibrationHeld_ = 0.0f;
+  bool calibrationTaken_ = false;
   String menuMessage_;
   // What the Battery status row last showed, compared rather than timed: the
   // reading itself only moves in whole percentage points and named minute
@@ -988,6 +1010,9 @@ class AppController {
   uint8_t nearestTarget(uint16_t x, uint16_t y,
                         int16_t maxAbove = MIN_TARGET_PX) const;
   void renderBoot();
+  void updateSetupGlass(uint32_t now);
+  bool handOverShowing() const;
+  void updateHandOver();
   void renderSetupPreview(const SetupPreview& preview, uint32_t now);
   void renderPreviewScreen(uint32_t now);
   void renderClock(bool dimmed);
@@ -1070,11 +1095,13 @@ class AppController {
   // snapshot taken when it was raised rather than from live configuration, so a
   // colour or a name edited in the browser cannot change the notice halfway
   // through its own pulse.
-  void renderLifeSupport(uint32_t now);
+  void renderLifeSupport(uint32_t now, uint8_t index);
   void renderIdleGuard();
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy);
   void renderMenu();
   void renderMenuCode();
+  void drawCode(const QrCode& code);
+  void renderHandOver();
   void renderSleepHold(uint32_t now);
   void renderSleeping();
   void renderCalibration();

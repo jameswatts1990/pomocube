@@ -179,6 +179,10 @@ struct CalibrationPrompt {
   uint8_t side = 0;
   uint8_t resultSide = 0;
   bool resultSaved = false;
+  // How far through the hold that captures it by itself, 0 to 1, and whether
+  // the face down is one another side has already taken.
+  float held = 0.0f;
+  bool taken = false;
 };
 
 // What a setup page is choosing, for the glass to show while it is chosen:
@@ -187,6 +191,9 @@ struct CalibrationPrompt {
 // page has sent one lately (SETUP_PREVIEW_MS).
 struct SetupPreview {
   uint8_t side = 0;
+  // The setup step that sent it, 3 or 4: the glass keeps it while the browser
+  // is still on that step, and goes back to the step face when it leaves.
+  uint8_t step = 0;
   bool pomodoro = true;
   uint16_t workMinutes = 25;
   uint16_t colour = 0;
