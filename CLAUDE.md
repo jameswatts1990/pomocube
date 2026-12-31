@@ -27,7 +27,9 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
     `ConnectivitySettings.cpp`, `ConnectivityDevice.cpp`, `ConnectivityHelp.cpp`
     and `ConnectivityRoutes.cpp` (the JSON and control routes, `/focus`);
     `ConnectivityPages.h` holds the few non-member helpers more than one uses
-  - `ConfigStore` — Preferences/NVS settings and schema migration
+  - `ConfigStore` — Preferences/NVS settings. It reads settings schema 22
+    only (the `DeviceConfig` layout in `CoreSettings.h`); any other stored
+    record is a new cube and starts first-time setup with defaults
   - `HistoryStore` — LittleFS session records
   - `DiagnosticLog` — the serial log kept through crashes, the start history
     and the crash dump, for the Device page's diagnostic report; log through
@@ -106,9 +108,17 @@ never accrue to an activity. Session wall time may include them; work and break
 totals may not.
 
 **Persisted data is defended.** Settings go through `ConfigStore` with a schema
-version and a migration; history is appended, not rewritten each tick, and must
-survive a reset or power loss mid-write. Validate every configuration value
-before saving and provide sensible first-boot defaults.
+version; history is appended, not rewritten each tick, and must survive a reset
+or power loss mid-write. Validate every configuration value before saving and
+provide sensible first-boot defaults.
+
+**No backwards compatibility without a go.** The cube is a one-owner prototype
+(decided 30 December 2026, `docs/ROADMAP_V2.md`). Do not write migrations,
+readers for older formats, or rules that treat an upgraded cube differently
+from a new one. Before building anything that would clash with what an
+earlier build left behind - settings, history, exports, the signed-in
+browsers, the focus lock's stored lists, rolling back to older firmware -
+list the clash for the owner as a go / no-go and wait for the answer.
 
 **Treat owner input as hostile.** Escape activity names before rendering them in
 HTML, bound their length, and range-check numeric settings on the device rather

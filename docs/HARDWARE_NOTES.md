@@ -387,9 +387,8 @@ deep-sleep command, because that controller mode requires reset to wake.
 owner-reported on 28 December 2026). The owner reports that a touch woke the
 cube from deep sleep reliably; the cycles were not counted, so this is a
 reported pass rather than the plan's counted fifty. On that basis automatic
-deep sleep is **on by default for a new cube**. An upgrading cube keeps its
-stored setting, which for almost every cube is off. It never sleeps while a
-timer runs.
+deep sleep is **on by default**, and since 1.6 every cube starts from that
+default. It never sleeps while a timer runs.
 
 The fallback stays. When enabled, firmware refuses to sleep if INT is already
 low or the ESP sleep API rejects the wake source; it stays at screen off

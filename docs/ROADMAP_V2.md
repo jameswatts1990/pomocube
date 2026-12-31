@@ -14,6 +14,10 @@ that changes a rule written there rewrites that rule in the same pull request.
 | Clashes with older versions | Every change that would break data, settings, an export or the focus lock written by an earlier build is listed, here or in its pull request, as a **go / no-go** for the owner before it is built. |
 | Settings | One new schema, **22**, holds every field the features below need. It is the only schema 2.0 reads. |
 | Features | The list in *What 2.0 contains*. Everything else from the earlier draft is out. |
+| 1.6: settings are reset (31 December 2026) | **Go.** Flashing 1.6 starts first-time setup. |
+| 1.6: history (31 December 2026) | **Wipe it.** 1.6 formats the history store once on first start; a JSON export of version 5 records imports back. |
+| 1.6: signed-in browsers (31 December 2026) | **Go.** Every browser is signed out once. |
+| 1.6: going back to 1.4 (31 December 2026) | **Understood.** Going back is first-time setup on the older firmware. |
 
 ## What backwards compatibility exists today
 
