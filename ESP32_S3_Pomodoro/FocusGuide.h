@@ -175,7 +175,7 @@ static const char FOCUS_FIG_BROWSER[] PROGMEM =
     "<path d='M26.43 27.58A14.07 14.07 0 1 0 37.57 27.58' fill='none' stroke='#dfff72' stroke-width='4.44' stroke-linecap='round'/>"
     "</g>"
     "<text x='76' y='224' font-weight='600'>Pomocube focus lock</text>"
-    "<text x='76' y='242' font-size='12' fill='#5f6368'>0.8.0</text>"
+    "<text x='76' y='242' font-size='12' fill='#5f6368'>0.8.1</text>"
     "<text x='38' y='270' font-size='12' fill='#5f6368'>Blocks distracting sites while your</text>"
     "<text x='38' y='286' font-size='12' fill='#5f6368'>cube reports a running focus timer.</text>"
     "<rect x='270' y='284' width='34' height='18' rx='9' fill='#8ab4f8'/>"

@@ -14,7 +14,8 @@ turn, Pip's day cameos, the appearance by the time of day, the night levels)
 and 5.16 (whether the night levels read); none of them is claimed until run.
 1.8.0 added the smoke check for 1.8 below, and 3.6c to 3.6e, the focus lock
 per side, in Firefox and its break badge. Focus lock 0.8.0 added 3.6f, its
-new look, Check now before Save and the local network left open. Neither 1.8.0 nor 1.9.0 changes a
+new look, Check now before Save and the local network left open; 0.8.1
+changed 3.6f's expectation, that Chrome holds sites back at all. Neither 1.8.0 nor 1.9.0 changes a
 stored format, so 1.1 still checks the cut 1.6.0 made. 1.7.0 added rest days,
 weekly targets, the year at a glance, patterns and the weekly review, and its
 steps are in *Checks for 1.7.0* below, after the 1.6.0 smoke check. 1.6.0 is
@@ -1108,7 +1109,7 @@ colour).
 
 ### 3.6f The lock's look, Check now and the local network (focus lock 0.8.0)
 
-*Do.* In Chrome, load the 0.8.0 folder over 0.7.0. Look at the toolbar button,
+*Do.* In Chrome, load the 0.8.1 folder over 0.7.0. Look at the toolbar button,
 then select it. Open **Settings**, clear the link field, paste the link again
 and select **Check now** without saving; then save. Start a work timer on the
 cube, select the button again, and open `reddit.com`, the cube's web app by
@@ -1124,9 +1125,9 @@ before anything is saved, and *Save to start the lock with this link* while
 the field differs from the saved link. With the timer running the shackle
 shuts; Reddit lands on *Back to it.* with the lock's mark; the cube by either
 address and the router page open; the pause page's button opens the web app.
-The Now panel never says *Locked* while Reddit still opens: before the
-local-network rule was split in three, Chrome refused it and every site stayed
-open behind a Locked badge. A refusal now reads *Not held* with a "!" badge.
+The Now panel never says *Locked* while Reddit still opens: in 0.8.0 Chrome
+refused the local-network rule and every site stayed open behind a Locked
+badge. A refusal now reads *Not held* with a "!" badge.
 Light survives the reload. In Firefox, Check now answers rather than reporting
 no answer (the Firefox build no longer upgrades the cube's `http://` to
 `https://`).

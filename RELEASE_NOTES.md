@@ -1,5 +1,24 @@
 # Release notes
 
+## Focus lock 0.8.1
+
+A fix for the browser focus lock alone; the firmware stays at 2.1.0 and
+nothing on the cube changes. Settings are kept as 0.8.0 left them.
+
+**The lock holds sites back in Chrome and Edge again.** The rule that keeps
+your own network open was written as one pattern too large for Chrome, which
+refused it - and with it every rule the lock had - so every site stayed open
+while the badge said the lock was on. It is now three smaller rules that let
+through the same addresses. Firefox gets the same rules.
+
+**A refused rule is said plainly.** If the browser ever turns the rules down
+again, the popup and settings say *Not held* and the badge shows an amber
+"!", rather than claiming the lock is shut.
+
+**For developers.** `tests/focus_lock_browser_test.js` loads the lock in
+Playwright's Chromium with a stand-in cube and opens real pages through it;
+CI runs it.
+
 ## 2.1.0
 
 Handling and finishing. Nothing stored changes shape: settings stay on
