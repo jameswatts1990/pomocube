@@ -1120,12 +1120,19 @@ so the line stands whenever the address does and Help carries the answer.
 **About** became an action later, and says *Tap for help code*. The code
 covers the whole menu, dark modules on the paper colour in both appearances -
 a reader expects a light quiet zone, and an inverted code is one some readers
-refuse - with *Scan for help* under it and nothing to press: any tap puts the
-menu back. A version 3 code is 29 modules, drawn at 4 px with three modules of
-quiet zone (`T_QR_*` in Theme.h), about 16 mm across; the standard's fourth
-module of quiet zone is given up so the square's corners stay inside the
-glass's text budget, which an emissive panel with nothing printed beside the
-code can afford. Two taps restart the cube, and the hint does not offer that:
+refuse - with *Scan for help* under it (*For help* under larger text, whose
+row there is narrower) and nothing to press: any tap puts the menu back. A
+version 3 code is 29 modules, drawn at 5 px (`T_QR_*` in Theme.h), about
+20 mm across, on a glass turned wholly paper, which is its quiet zone. It was
+4 px in a paper square on the calm ground, about 16 mm, and an iPhone would
+not take it: so small a code has to be read from closer than the phone's main
+camera focuses. A square round the larger code and a caption under it do not
+both fit the circle, so the whole glass turns paper instead; the code sits as
+high as its corners allow, and where they come nearest the rim the paper still
+runs on two modules before the glass ends. While a code is on the glass the
+backlight is at full, over the owner's level and the night scale - a camera
+wants the contrast, and a low PWM duty can band its picture - until the
+screen dims as any other in its context does. Two taps restart the cube, and the hint does not offer that:
 a hint is the first thing a curious owner tries.
 **WiFi password** and **Device PIN** show their values as the ring reaches
 them: turning to the entry is the asking, and a second tap to see it was one

@@ -1469,6 +1469,11 @@ in `CoreLogic.h`, under host test:
   raises to be seen: a reminder, a completion, the glance, the end-session
   question, the menu. A screen that interrupted the owner may never arrive
   already dimmed.
+- **A code on the glass is at full backlight** - About's, Device PIN's and the
+  hand-over on the first standby - above the owner's active level and the
+  night scale, because a phone's camera needs the contrast an eye does not
+  (`codeBacklight()`). Only while the screen is in its full phase: once it
+  dims, the code is not being scanned and the screen's own levels stand.
 - **A dimmed running timer keeps its full face** (`DESIGN.md` 10a): only the
   backlight changes, so the timer can be read continually. The dim is a phase
   of the running timer, not a state, and leaving the Timing context in any way

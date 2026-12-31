@@ -1100,7 +1100,7 @@ class AppController {
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy);
   void renderMenu();
   void renderMenuCode();
-  void drawCode(const QrCode& code);
+  void drawCode(const QrCode& code, const String& caption);
   void renderHandOver();
   void renderSleepHold(uint32_t now);
   void renderSleeping();

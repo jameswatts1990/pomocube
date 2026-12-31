@@ -902,8 +902,10 @@ refused*. Device says the same at more length.
 from a phone at a hand's width, in both appearances. Tap the glass. Start a
 timer, open the menu, and tap **About** twice quickly.
 
-*Expect.* One tap shows the code with *Scan for help* under it, whole inside the
-glass. A phone camera reads it at 10 to 20 cm and opens the installer page with
+*Expect.* One tap turns the whole glass paper, in both appearances, and shows
+the code with *Scan for help* under it (*For help* under larger text), whole
+inside the glass, at full backlight even with the brightness set low or at
+night. An iPhone's Camera app reads it at 15 to 25 cm and opens the installer page with
 *Help with a cube that is already set up* open. A tap puts the menu back on
 About. Two taps show *Restarting*, and within a second the cube restarts; the
 timer is in history as stopped, with its time up to the taps.
@@ -919,8 +921,8 @@ code. Tap the glass. Turn offline mode on under **WiFi status**, then select
 **Device PIN** again and tap the middle.
 
 *Expect.* The entry shows the PIN, and the hint under it reads *Tap for QR code*. One tap shows the code with *PIN*
-and the six digits under it, whole inside the glass. A phone camera reads it at
-10 to 20 cm and opens the web app's sign-in page at the cube's address; the PIN
+and the six digits under it, whole inside the glass, on a paper glass at full
+backlight. An iPhone's Camera app reads it at 15 to 25 cm and opens the web app's sign-in page at the cube's address; the PIN
 signs in. A tap puts the menu back on Device PIN. Offline, the PIN and hint
 still show, and the tap turns the hint to *Not on a network* with the PIN still
 above it.
@@ -2069,8 +2071,8 @@ On a third, open the dashboard by typing its address on a laptop.
 *Expect.* The setup sign-in page showed the animated cube and *Begin setup*,
 and the wizard started at *Step 1 of 5*, the network. Once setup is done and
 the cube is on home Wi-Fi, its standby shows the code with *PIN* and the PIN
-under it, the same face as the menu's Device PIN. The code scans at the
-standby brightness from a desk's distance and opens the sign-in page at the
+under it, the same face as the menu's Device PIN, at full backlight until the
+standby dims. The code scans from a desk's distance and opens the sign-in page at the
 cube's address by number. Signing in there takes the code away for good: the
 standby goes back to the clock within a second or two and stays there after a
 restart. A tap puts it away until the restart, when it comes back. Opening the

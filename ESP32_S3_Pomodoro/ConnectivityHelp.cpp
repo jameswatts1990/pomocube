@@ -1739,25 +1739,16 @@ String Connectivity::helpScreens() const {
   // geometry (Theme.h), so each is the code the glass shows and it scans.
   // Built with += (CLAUDE.md, operator+).
   auto codeArt = [&](const QrCode& code, const String& caption) {
+    // The whole glass paper, in both appearances, as drawCode() paints it.
     String art = disc;
-    art += calm;
-    art += "'/><rect x='";
-    art += n(T_CENTRE - T_QR_BOX / 2);
-    art += "' y='";
-    art += n(T_QR_TOP);
-    art += "' width='";
-    art += n(T_QR_BOX);
-    art += "' height='";
-    art += n(T_QR_BOX);
-    art += "' rx='8' fill='";
     art += colourHex(T_PAPER);
     art += "'/><path fill='";
     art += colourHex(T_INK);
     art += "' d='";
     // One run of dark modules per subpath, so the figure is a few kilobytes
     // rather than a rectangle for every module.
-    const int left = T_CENTRE - T_QR_BOX / 2 + T_QR_QUIET_MODULES * T_QR_MODULE_PX;
-    const int top = T_QR_TOP + T_QR_QUIET_MODULES * T_QR_MODULE_PX;
+    const int left = T_QR_LEFT;
+    const int top = T_QR_TOP;
     for (uint8_t y = 0; y < code.size; ++y) {
       for (uint8_t x = 0; x < code.size;) {
         if (!code.module(x, y)) {
@@ -1781,7 +1772,7 @@ String Connectivity::helpScreens() const {
       }
     }
     art += "'/>";
-    art += sMeta(caption, T_QR_CAPTION_Y, calmMuted);
+    art += sMeta(caption, T_QR_CAPTION_Y, colourHex(T_PALETTE_LIGHT.muted));
     return art;
   };
 

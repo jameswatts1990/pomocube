@@ -3936,6 +3936,13 @@ void AppController::updatePower(uint32_t now) {
                          c.ext.nightBrightnessEnabled ? localMinuteOfDay()
                                                       : MINUTE_OF_DAY_UNKNOWN),
       c.ext.nightScalePercent);
+  // Last of all, over the night scale too: a code on the glass is at full
+  // while it can be scanned (codeBacklight()).
+  level = codeBacklight(
+      level,
+      (state_ == DeviceState::DeviceMenu && menuCode_ != MenuCode::None) ||
+          handOverShowing(),
+      phase);
   hardware_->setBrightness(level);
   hardware_->setPanelAwake(panelWantedAwake(dark));
   hardware_->setCpuMhz(
@@ -7491,39 +7498,47 @@ void AppController::renderCalibration() {
 // address, encoded on the press (activateMenuItem()), with the PIN as its
 // caption: the address opens the sign-in page and the PIN is what it asks for.
 //
-// Dark modules on a light square in both appearances: a phone's reader expects
+// Dark modules on a light glass in both appearances: a phone's reader expects
 // a light quiet zone, and an inverted code is one some readers refuse. Both
 // are version 3, so one geometry in Theme.h holds them.
-// A code in its paper box, ink on paper in both themes: a scanner wants the
-// dark modules on the light ground, whichever the glass is wearing.
-void AppController::drawCode(const QrCode& code) {
+//
+// A code on a paper glass, ink on paper in both themes: a scanner wants the
+// dark modules on a light ground, whichever the glass is otherwise wearing, and
+// at 5 px a module the whole glass is the quiet zone (Theme.h). The caption is
+// the light palette's muted for the same reason - it is set on paper.
+void AppController::drawCode(const QrCode& code, const String& caption) {
+  clear(T_PAPER);
   if (code.size != T_QR_MODULES) return;
   Arduino_GFX* d = hardware_->display();
-  const int16_t left = T_CENTRE - T_QR_BOX / 2;
-  d->fillRoundRect(left, T_QR_TOP, T_QR_BOX, T_QR_BOX, 8, T_PAPER);
-  const int16_t origin = T_QR_QUIET_MODULES * T_QR_MODULE_PX;
   for (uint8_t y = 0; y < code.size; ++y) {
-    for (uint8_t x = 0; x < code.size; ++x) {
-      if (!code.module(x, y)) continue;
-      d->fillRect(left + origin + x * T_QR_MODULE_PX,
-                  T_QR_TOP + origin + y * T_QR_MODULE_PX, T_QR_MODULE_PX,
-                  T_QR_MODULE_PX, T_INK);
+    for (uint8_t x = 0; x < code.size;) {
+      if (!code.module(x, y)) {
+        ++x;
+        continue;
+      }
+      // One rectangle per run of dark modules rather than one per module.
+      uint8_t end = x;
+      while (end < code.size && code.module(end, y)) ++end;
+      d->fillRect(T_QR_LEFT + x * T_QR_MODULE_PX, T_QR_TOP + y * T_QR_MODULE_PX,
+                  (end - x) * T_QR_MODULE_PX, T_QR_MODULE_PX, T_INK);
+      x = end;
     }
   }
+  centred(caption, T_QR_CAPTION_Y, Text::Meta, T_PALETTE_LIGHT.muted);
 }
 
 void AppController::renderMenuCode() {
   static const QrCode help = qrEncode(POMO_HELP_URL, -1, T_QR_VERSION);
-  clear(theme().groundCalm);
-  drawCode(menuCode_ == MenuCode::WebApp ? webAppCode_ : help);
   // Read before it is scanned, so it says where the code goes, or what the
   // page it opens will ask for - not how to close it: a tap anywhere does
   // that, as the owner will find at once.
   if (menuCode_ == MenuCode::WebApp) {
-    centred("PIN " + String(config_->data().devicePin), T_QR_CAPTION_Y,
-            Text::Meta, theme().muted);
+    drawCode(webAppCode_, "PIN " + String(config_->data().devicePin));
   } else {
-    centred("Scan for help", T_QR_CAPTION_Y, Text::Meta, theme().muted);
+    // The larger caption's row is narrower than *Scan for help* at that size:
+    // the code sits as high as its corners allow, and the caption cannot come
+    // nearer the code without eating its quiet zone.
+    drawCode(help, largerText() ? "For help" : "Scan for help");
   }
 }
 
@@ -7932,10 +7947,7 @@ void AppController::updateHandOver() {
 // the standby carries the PIN (DESIGN.md 13), and it goes once the dashboard
 // has been opened or the face tapped.
 void AppController::renderHandOver() {
-  clear(theme().groundCalm);
-  drawCode(handOverCode_);
-  centred("PIN " + String(config_->data().devicePin), T_QR_CAPTION_Y,
-          Text::Meta, theme().muted);
+  drawCode(handOverCode_, "PIN " + String(config_->data().devicePin));
 }
 
 void AppController::renderBoot() {

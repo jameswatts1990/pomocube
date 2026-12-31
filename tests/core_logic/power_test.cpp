@@ -19,6 +19,17 @@
 #include "../core_logic_test.h"
 
 void testPower() {
+  // A code on the glass is at full while it can be scanned, over a dark
+  // room's level and the night scale alike; once its screen dims it is not
+  // being scanned, and the level the cube chose stands, off included.
+  {
+    using P = ScreenPhase;
+    assert(codeBacklight(10, true, P::Full) == CODE_BRIGHTNESS);
+    assert(codeBacklight(3, true, P::Full) == 255);
+    assert(codeBacklight(10, true, P::Dim) == 10);
+    assert(codeBacklight(0, true, P::Off) == 0);
+    assert(codeBacklight(10, false, P::Full) == 10);
+  }
   {
     // The CPU clock. Raised for a finger, the setup radio, or a browser, and
     // held across the gaps inside a gesture and between dashboard polls.
