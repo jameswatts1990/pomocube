@@ -15,7 +15,7 @@ gesture and screen with your own side names and colours on it.
 | [Orientation calibration](#orientation-calibration) | teaching the cube its numerals |
 | [Operation](#operation) | sessions, timers, gestures, the menu, habits, offline mode, automation, carrying, the battery |
 | [Life support breaks](#life-support-breaks) | the four reminders and when they arrive |
-| [Your history](#your-history) | recent sessions, storage, corrections, CSV and JSON exports, the printed week |
+| [Your history](#your-history) | recent sessions, the year at a glance, patterns, storage, corrections, CSV and JSON exports, the printed week and the weekly review |
 | [Factory reset](#factory-reset) | erasing the cube to start again |
 | [Reporting a problem](#reporting-a-problem) | the diagnostic report, and what to do with the wrong board |
 | [Privacy and security](#privacy-and-security) | what is stored, sign-in, PINs and tokens |
@@ -296,9 +296,9 @@ pages:
 
 | Page | What it is for |
 | --- | --- |
-| **Today** | the live timer, *Focused today* against your targets, the daily rhythm, today's sessions, the next marks, **View history** and **Set up focus** |
-| **History** | charts by week and activity, recent sessions grouped by day, corrections and notes, the marks shelf, exports, import and **Delete history** |
-| **Sides** | each side's name, colour, Pomodoro or open timing, break presets, gentle start and daily target, and orientation calibration |
+| **Today** | the live timer, *Focused today* against your targets, the daily rhythm, today's sessions, the next marks, **View history** and **Set up focus**; on the first day of your week, last week's review |
+| **History** | charts by week and activity, the year at a glance, patterns, recent sessions grouped by day, corrections and notes, the marks shelf, exports, import and **Delete history** |
+| **Sides** | each side's name, colour, Pomodoro or open timing, break presets, gentle start, daily and weekly targets, rest days, and orientation calibration |
 | **Device** | what the cube *is*: network, sensors, battery, time and memory, Wi-Fi, automation, security, restart, the diagnostic report and factory reset |
 | **Settings** | how the cube behaves, in five folded groups (below) |
 | **Help** | every face, gesture and screen drawn with your own sides, and the answers to common questions |
@@ -427,6 +427,22 @@ side out of the day altogether: its minutes are kept, but the dashboard, the
 rim on the glass and the **Today** menu entry stop counting it. **Save sides**
 saves the targets with everything else on the page.
 
+**Weekly targets** sit under each side's daily target, for work that does not
+happen every day - *Invoicing, 2 h a week*. Tick **On** and give the minutes
+(30 to 10080). A weekly target is shown as a small ring per side on Today's
+**This week** figure and in History's weekly table. It is not on the glass:
+the rim stays the day's, so a side with only a weekly target is not on it.
+Switching one off keeps its minutes for next time.
+
+**Rest days** are the row of weekdays under the day's target ring. Tick the
+days you do not plan to work. On a rest day no target applies to any side: the
+rim on the glass is the plain line, **Today** in the menu says *Rest day*, and
+the dashboard says so in place of the day's rings. If you do nothing on a rest
+day your streak carries on past it, and it is left out of the *5 of last 7
+days* count. Anything you do on a rest day still counts, towards your totals
+and towards your streak. The best streak the cube had already kept before
+rest days arrived (1.7) stays as it was counted; a longer run replaces it.
+
 The cube's own **Screen** menu entry cycles the same three brightness choices,
 and its line names the one in force.
 
@@ -552,12 +568,15 @@ is still enough to capture:
   top, whichever way the cube stands - and the quarter fills clockwise in that
   side's colour as you work towards its target. A side that passes its target
   fills its quarter and stops - extra time on one side never spills into the
-  next. With no target switched on the rim is the plain hairline. A
-  day counts once it holds a minute of work. A run of three days or more reads as
-  a streak (*3 day streak*), and it holds until a whole day passes without any,
-  so it still reads that first thing in the morning. Below three days, or after
-  a gap, the row reports the week instead - *5 of last 7 days* - so one missed
-  day does not turn a good fortnight into "no streak". Neither figure is drawn before the clock has been set - they
+  next. With no target switched on, or on a rest day, the rim is the plain
+  hairline. A day counts once it holds a minute of work. A run of three days or
+  more reads as a streak (*3 day streak*), and it holds until a working day
+  passes without any, so it still reads that first thing in the morning. A rest
+  day with nothing done does not break it and is not counted in it. Below three
+  days, or after a gap, the row reports the week instead - *5 of last 7 days*,
+  with rest days you did not work left out, so *5 of last 5 days* on a Monday
+  after a weekend off - so one missed day does not turn a good fortnight into
+  "no streak". Neither figure is drawn before the clock has been set - they
   appear once NTP answers.
 - Clock standby and both paused screens follow the resting face like the timers
   do, so the cube can be left on — or held on — any of its four walls and still
@@ -788,7 +807,8 @@ is still enough to capture:
   against your targets - *3h 10m of 5h 30m* and *2 of 3 targets met* - from
   the counted sides only. Tap the middle to step through your sides one at a
   time: each shows its name, its time today against its own target (*1h 20m
-  of 2h*, *Target not met yet*), or its time alone with *No daily target*.
+  of 2h*, *Target not met yet*), or its time alone with *No daily target*. On
+  a rest day the day and each side give their time with *Rest day*.
   The tap after the last side brings back the day, and selecting Today again
   always opens on the day. **Device PIN** shows the PIN and *Tap for QR code*; tap
   the middle for a QR code your phone can scan to open the web app, with the PIN under it, so you
@@ -1140,8 +1160,8 @@ as for anyone who finds starting hard every day.
   glass.
 - **Totals for a status bar: `summary.json`.** `GET /summary.json?token=…`
   with the read-only focus token (the one in the focus link) answers with
-  today's and this week's focused time, each side's share of both, and your
-  streak:
+  today's and this week's focused time, each side's share of both and its
+  targets, and your streak:
   `{"valid":true,"todaySeconds":5400,"todayMinutes":90,"weekSeconds":18000,
   "weekMinutes":300,"weekStart":"monday","streakDays":4,"focusDaysLast7":5,
   "sides":[{"side":1,"name":"Writing","enabled":true,"todaySeconds":3600,
@@ -1150,7 +1170,10 @@ as for anyone who finds starting hard every day.
   "marks":{"partial":false,"hours":{"earned":[{"name":"Halite","at":1767000000},…],
   "next":"Spinel","secondsToNext":487800},"pomodoros":{…,"next":"Cairn of six",
   "pomodorosToNext":19}}}`. `dailyTargetOn` is false for a side whose target is
-  switched off on Sides. The figures are tracked
+  switched off on Sides. From 1.7 each side also carries `weeklyTargetMinutes`
+  and `weeklyTargetOn`, and the top level `restDay` (today is a rest day) and
+  `countedDaysLast7` (of the last seven days, those that count: all but rest
+  days with nothing done). The figures are tracked
   work only, as on the glass: breaks, pauses and movement are not in them, an
   excluded timer is not counted and a trimmed one counts to its new end. A
   timer across midnight gives each day its own minutes, and the week starts on
@@ -1518,7 +1541,29 @@ own colour, and beside it the day's work against those targets, for example
 *39 min of 2 h · 1 of 3 targets met so far*. Past days are measured against
 your targets as they are set now, because the history records the work and
 not what a target was on the day. With no target switched on, the heading
-gives the day's work alone.
+gives the day's work alone. A rest day's heading has no ring and says *rest
+day*.
+
+### The year at a glance
+
+Under the charts, **The year at a glance** shows the last twelve months as a
+square a day, a column a week, starting on the day your week starts. A square is
+shaded by that day's work against the day's targets as they are set now, in the
+colour of the side that did the most: darker as more of the targets were met,
+the full colour when every one was. A day with work but no target - a rest day,
+or a day with no target switched on - is shaded half way. Rest days are ringed,
+and today is outlined. Tap a square to list that day's sessions under the card,
+ready to correct; **Show a day** does the same for any date without a pointer.
+**Show the numbers** gives every day's minutes, a month a row.
+
+### Patterns
+
+**Patterns** reads the last four weeks and says what it sees in plain sentences:
+the hour you focus most, the hour by which half of each side's work is done,
+how long a stretch on each side lasts on average, how many Pomodoros you stopped
+early, and each side this week so far against the same days of an average week.
+The figures are in a table under the sentences. It appears once the cube holds
+two weeks of history.
 
 Under the heading is the day at a glance: its **Work**, **Sessions**,
 **Pomodoros**, **Open timers**, **Breaks**, and the time **Paused or idle**
@@ -1742,7 +1787,18 @@ as the daily summary's: excluded timers are left out, trimmed ones count to
 their new end, a timer across midnight gives each day its own minutes, and the
 week starts on the day set in Settings. The address is
 `/history?print=week` (add `&week=last` for last week), so it can be
-bookmarked.
+bookmarked. From 1.7 the page opens with the week in one card: the work and
+the days it fell on, the best day, your streak, the marks earned that week, and
+each side against its daily and weekly targets.
+
+### The weekly review
+
+On the first day of your week, **Today** opens with last week in one card: the
+week's work, your best day, your streak, the marks you earned, and each side
+against its daily target (met on so many days) and its weekly one. **Change
+your targets** goes to Sides. **Done** puts the card away until next week; it is
+remembered in that browser, not on the cube, so another browser still shows it.
+A week with no work has no card.
 
 ### Moving your history to a new cube
 

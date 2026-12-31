@@ -27,6 +27,7 @@
 #include "CoreDiagnostics.h"
 #include "CoreHistory.h"
 #include "CoreMarks.h"
+#include "CoreTargets.h"
 #include "CoreQr.h"
 
 static_assert(elapsedMs(4U, UINT32_MAX - 5U, 10U),

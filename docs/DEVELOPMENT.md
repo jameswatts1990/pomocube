@@ -138,6 +138,7 @@ page or route family:
 | `ConnectivitySettings.cpp` | `/config` and its saves, the Wi-Fi card's save |
 | `ConnectivityDevice.cpp` | `/status`, the diagnostic report, restart, factory reset, security |
 | `ConnectivityHelp.cpp` | `/help` and the figures setup borrows from it |
+| `ConnectivityTargets.cpp` | the week tile's weekly rings, the weekly review, the year at a glance, the patterns card, the weekly target cell in History's table |
 | `ConnectivityRoutes.cpp` | `/live`, `/focus.json`, `/summary.json`, `/clock`, `/control`, the webhook, `/focus` |
 
 A helper that is not a member stays file-local where only one file uses it.
@@ -166,8 +167,9 @@ of them compiles alone:
 | `CorePip.h` | Pip |
 | `CorePower.h` | screen phases, CPU clock, external power, the three ways to sleep |
 | `CoreDiagnostics.h` | reset causes, the board verdict, the log ring |
-| `CoreHistory.h` | daily statistics, the day ring, strips, streaks, storage, record version 5, export and import, summaries |
+| `CoreHistory.h` | daily statistics, the day ring, strips, streaks and rest days, storage, record version 5, export and import, summaries |
 | `CoreMarks.h` | the ladders, the ledger, browsing them |
+| `CoreTargets.h` | weekly targets, the year's cells, the patterns, the weekly review |
 | `CoreQr.h` | the help page's QR code |
 
 The compile-time checks that span topics stay in `CoreLogic.h` after the

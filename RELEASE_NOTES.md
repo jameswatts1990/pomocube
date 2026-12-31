@@ -1,5 +1,51 @@
 # Release notes
 
+## 1.7.0
+
+Time and targets. Nothing is reset: 1.7 reads the same settings schema (22)
+and the same history record version (5) as 1.6, so settings, history, the
+marks and the signed-in browsers all carry over. Going back to 1.6 keeps them
+too; 1.6 simply ignores the new choices.
+
+- **Rest days.** On Sides, under the targets, tick the weekdays you rest. A
+  rest day with no work neither breaks nor extends a streak, and is left out
+  of *N of last 7 days*. Work on a rest day still counts towards the totals
+  and the streak. On a rest day the standby rim draws no target and Today in
+  the menu reads *Rest day*.
+- **Weekly targets.** Each side can have a weekly figure in minutes, with its
+  own switch. The dashboard's week tile draws a ring per side and History's
+  week table gains a *Weekly targets* column. The glass keeps its daily rim.
+- **The year at a glance.** History shows the last twelve months, one cell per
+  day, shaded by work against that day's targets in the day ring's colours,
+  with rest days marked. A tap, or the date field, lists that day's sessions;
+  the same figures sit beneath as a table.
+- **Patterns.** A History card, hidden until two weeks of history exist: the
+  hours you focus most, the average unbroken run per side, Pomodoros stopped
+  early by side, and each side this week against its four-week average.
+  Sentences first, figures beneath.
+- **The weekly review.** On the first day of your week, Today opens with last
+  week in one card: work by side against its targets, the best day, the
+  streak, the marks earned and a link to Sides. *Done* hides it until next
+  week, in that browser only. The printed week carries the same card.
+- `/summary.json` gains `countedDaysLast7`, `restDay`, and per side
+  `weeklyTargetMinutes` and `weeklyTargetOn`.
+
+**The best streak is kept as it was counted.** The best streak already in the
+marks ledger was reached under the old rule, where every day counted. It is
+not recounted with rest days; only streaks from now on follow the new rule.
+The owner gave this a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
+
+**New reads of the history store.** The year and the patterns come from one
+extra pass over the store, so History now reads it four times per load (five
+with a day picked), and the printed week three times. Today reads it no more
+often than before: the review reuses the summary the page already makes. How
+long these take on a full store is a board check.
+
+The image is 2,041,054 bytes, 31,144 more than 1.6.0 built the same way, with
+global RAM unchanged. All the host tests and script checks pass and the sketch
+compiles with the pinned core. It has not been run on a board: *Checks for
+1.7.0* in `docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
 ## 1.6.0
 
 **Flashing 1.6 onto a cube you already use starts it again.** Before you
