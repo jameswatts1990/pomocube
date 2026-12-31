@@ -1,0 +1,170 @@
+/* The focus lock's pages wear the cube's web app: its palette, its scale, its
+   type and its cards, so the lock reads as part of the same product rather
+   than as a fifth design. Values mirror ConnectivityShell.cpp's sheet and
+   Theme.h (DESIGN.md 1 and 1a); change them there and here together.
+
+   Light is the base and dark the override, as on the cube, and theme.js sets
+   dark unless the owner chose light - a new cube's web app starts dark. */
+:root {
+  color-scheme: light;
+  --paper: #f3f1eb; --surface: #fbfaf6; --ink: #141916; --muted: #525952;
+  --line: #dedfd8; --lime: #dfff72; --lilac: #d8d0ff; --coral: #ff826d;
+  --mint: #c9efe1; --apricot: #ffce94;
+  --ink-ground: #141916; --on-invert: #fff; --brand-disc: #141916;
+  --card-bg: rgba(251, 250, 246, .86); --card-line: rgba(20, 25, 22, .07);
+  --card-lift: rgba(255, 255, 255, .7);
+  --bloom-1: rgba(216, 208, 255, .5); --bloom-2: rgba(201, 239, 225, .65);
+  --field-bg: #fff; --field-line: #d5d8d1; --label: #4f5650; --inset: #f0efe9;
+  --chip-bg: #e7e9e3; --chip-ink: #4e554f; --muted-ink: #aeb6af;
+  --danger-fill: #ffe3df; --danger-ink: #8d281e; --danger-text: #8d281e;
+  --watching: #007942; --warn: #b54500;
+  --shadow: 0 18px 48px rgba(26, 34, 29, .08);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px; --stack: var(--space-4);
+  --text-xs: .8125rem; --text-sm: .875rem; --text-base: .9375rem;
+  --text-lg: 1.0625rem; --text-xl: 1.25rem; --text-2xl: 1.5rem;
+  --text-3xl: 2rem; --text-4xl: 3rem;
+  --radius-sm: 8px; --radius-field: 14px; --radius: 24px; --radius-pill: 999px;
+  --card-pad: var(--space-5);
+}
+html[data-theme=dark] {
+  color-scheme: dark;
+  --paper: #141916; --surface: #212821; --ink: #f3f1eb; --muted: #aeb6af;
+  --line: #2b322d; --on-invert: #141916; --brand-disc: #2b322d;
+  --card-bg: rgba(33, 40, 33, .66); --card-line: rgba(255, 255, 255, .07);
+  --card-lift: rgba(255, 255, 255, .03);
+  --bloom-1: rgba(216, 208, 255, .13); --bloom-2: rgba(201, 239, 225, .11);
+  --field-bg: #212821; --field-line: #39413a; --label: #aeb6af; --inset: #1b211d;
+  --chip-bg: #262d27; --chip-ink: #aeb6af;
+  /* A refusal set as text on a dark ground (DESIGN.md 1). */
+  --danger-text: #ff9e8c;
+  --shadow: 0 18px 48px rgba(0, 0, 0, .5);
+}
+
+* { box-sizing: border-box; }
+html { background: var(--paper); scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: var(--text-base)/1.5 ui-rounded, 'SF Pro Rounded', 'Avenir Next', Avenir, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: ''; position: fixed; z-index: -1; inset: -20vh -20vw auto; height: 55vh;
+  background: radial-gradient(circle at 80% 20%, var(--bloom-1), transparent 45%),
+    radial-gradient(circle at 15% 10%, var(--bloom-2), transparent 40%);
+}
+h1, h2, h3, p { margin-top: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.6rem); line-height: .98; letter-spacing: -.055em; margin-bottom: var(--space-3); }
+h2 { font-size: var(--text-xl); letter-spacing: -.03em; margin: var(--space-6) 0 var(--space-4); }
+h3 { font-size: var(--text-lg); margin: var(--space-5) 0 var(--space-3); }
+a { color: inherit; text-underline-offset: 3px; }
+code { padding: 0 var(--space-1); border-radius: 6px; background: var(--inset); overflow-wrap: anywhere; font-size: .92em; }
+.lede { font-size: var(--text-lg); color: var(--muted); max-width: 40rem; }
+.muted { color: var(--muted); }
+.small { font-size: var(--text-sm); }
+.eyebrow { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-xs); font-weight: 800;
+  letter-spacing: .08em; text-transform: uppercase; }
+[hidden] { display: none !important; }
+
+/* The mark (DESIGN.md 5, as a padlock: scripts/focuslockicons.py). On a dark
+   ground the disc lifts to --brand-disc, as the web app's does. */
+.mark { display: block; flex: none; }
+.mark .lock-body { fill: var(--brand-disc); stroke: var(--brand-disc); }
+.mark .lock-body[fill=none] { fill: none; }
+
+/* The topbar: the brand, then the ink bar the web app uses on every width. */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  max-width: 1240px; margin: auto; padding: var(--space-3) var(--space-5); min-height: 76px; }
+.brand { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-lg); font-weight: 800;
+  letter-spacing: -.03em; text-decoration: none; }
+.brand .mark { width: 34px; height: 34px; }
+.brand small { color: var(--muted); font-size: var(--text-sm); font-weight: 700; letter-spacing: 0; }
+.topbar nav { display: flex; gap: var(--space-1); padding: var(--space-1); border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 20px; background: rgba(20, 25, 22, .94); box-shadow: 0 10px 30px rgba(20, 25, 22, .14); }
+html[data-theme=dark] .topbar nav { background: rgba(33, 40, 33, .95); }
+.topbar nav a, .topbar nav button { display: flex; align-items: center; gap: var(--space-2); min-height: 0;
+  padding: var(--space-2) var(--space-3); border: 0; border-radius: 15px; background: none; box-shadow: none;
+  color: #aeb5af; font: inherit; font-size: var(--text-xs); font-weight: 700; text-decoration: none; cursor: pointer; }
+.topbar nav a:hover, .topbar nav button:hover { background: #29302b; color: #fff; transform: none; }
+.topbar nav svg { width: 1.25em; height: 1.25em; }
+.glyph { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+
+main { width: min(100%, 1240px); margin: auto; padding: var(--space-5) var(--space-5) var(--space-7); }
+.page-intro { margin-bottom: var(--space-5); }
+
+/* Cards, fields and buttons, as the web app draws them. */
+section, .card { border: 1px solid var(--card-line); border-radius: var(--radius); background: var(--card-bg);
+  box-shadow: 0 1px 0 var(--card-lift); padding: var(--card-pad); margin: 0 0 var(--space-3); }
+section > :first-child, .card > :first-child { margin-top: 0; }
+section > :last-child, .card > :last-child { margin-bottom: 0; }
+section h2 { margin-top: 0; }
+.step { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: var(--space-2);
+  border-radius: 50%; background: var(--lime); color: #141916; font-size: var(--text-sm); font-weight: 800;
+  letter-spacing: 0; vertical-align: 2px; }
+label { display: block; margin: var(--space-4) 0 var(--space-2); color: var(--label); font-size: var(--text-xs);
+  font-weight: 750; letter-spacing: .02em; }
+input[type=text], input[type=number], input[type=url], textarea {
+  appearance: none; display: block; width: 100%; min-height: 50px; margin-top: var(--space-2);
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--field-line); border-radius: var(--radius-field);
+  outline: 0; background: var(--field-bg); color: var(--ink); font-family: inherit; font-size: var(--text-base);
+  font-weight: 600; line-height: 1.3; transition: border-color .18s, box-shadow .18s; }
+textarea { min-height: 8.5rem; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--text-sm); }
+input:focus, textarea:focus { border-color: #7769ef; box-shadow: 0 0 0 4px rgba(119, 105, 239, .12); }
+input[type=checkbox], input[type=radio] { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); flex: none; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: 46px; border: 0; border-radius: var(--radius-pill); padding: var(--space-3) var(--space-5);
+  background: var(--ink); color: var(--on-invert); font-family: inherit; font-size: var(--text-base); font-weight: 800;
+  line-height: 1; text-decoration: none; cursor: pointer; box-shadow: 0 8px 20px rgba(20, 25, 22, .14);
+  transition: transform .12s ease; white-space: nowrap; }
+button:hover, .button:hover { transform: translateY(-1px); }
+button:active, .button:active { transform: translateY(1px); }
+button:disabled { opacity: .6; cursor: progress; transform: none; }
+.secondary { box-shadow: none; background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); }
+a:focus-visible, button:focus-visible, .button:focus-visible, input:focus-visible, summary:focus-visible,
+textarea:focus-visible { outline: 3px solid #7769ef; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  button, .button { transition: none; }
+  button:hover, .button:hover, button:active, .button:active { transform: none; }
+}
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--stack); }
+
+/* A choice is a filled card when chosen: marked by fill, never colour alone. */
+.choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-3) 0; }
+.choice label { display: flex; gap: var(--space-3); align-items: flex-start; margin: 0; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--field-line); border-radius: var(--radius-field); background: var(--field-bg); color: var(--ink);
+  font-size: var(--text-base); font-weight: 700; letter-spacing: 0; cursor: pointer; }
+.choice label span span { display: block; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.choice label:has(input:checked) { border-color: var(--mint); background: var(--mint); color: #141916; }
+.choice label:has(input:checked) span span { color: #525952; }
+.choice input { margin-top: 2px; accent-color: #141916; }
+
+/* The ink panel: dark by structure in both appearances (DESIGN.md 2), so it
+   restates muted for its own subtree (DESIGN.md 1). */
+.ink-panel { --muted: var(--muted-ink); position: relative; isolation: isolate; overflow: hidden;
+  background: var(--ink-ground); color: #fff; border: 0; box-shadow: var(--shadow); }
+.ink-panel::after { content: ''; position: absolute; z-index: -1; width: 180px; height: 180px; border-radius: 50%;
+  right: -80px; top: -100px; background: var(--lilac); opacity: .9; }
+.ink-panel .eyebrow { color: #aeb6af; }
+.ink-panel .secondary { background: rgba(255, 255, 255, .1); color: #fff; border: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24); }
+.ink-panel .mark .lock-body { fill: #2b322d; stroke: #2b322d; }
+.ink-panel .mark .lock-body[fill=none] { fill: none; }
+
+/* What the lock is doing, in the Now panel and the popup. */
+.now-head { display: flex; align-items: center; gap: var(--space-4); }
+.now-head .mark { width: 64px; height: 64px; }
+.now-head > div { min-width: 0; }
+.now-state { margin: 0; font-size: var(--text-2xl); font-weight: 800; line-height: 1.1; letter-spacing: -.04em; }
+.now-detail { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); }
+.now-left { margin: var(--space-4) 0 0; font-size: var(--text-4xl); font-weight: 800; line-height: 1;
+  letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.now-left small { margin-left: var(--space-2); color: var(--muted); font-size: var(--text-base); letter-spacing: 0; }
+.pill { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill); background: rgba(255, 255, 255, .1); font-size: var(--text-xs); font-weight: 800;
+  letter-spacing: .08em; text-transform: uppercase; }
+.pill::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.pill.blocking { background: var(--danger-fill); color: var(--danger-ink); }
+.pill.watching { background: var(--mint); color: #141916; }
+.pill.warn { background: var(--warn); color: #f3f1eb; }

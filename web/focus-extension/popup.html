@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Pomocube focus lock</title>
+<script src="theme.js"></script>
+<link rel="stylesheet" href="lock.css">
+<style>
+  /* The toolbar popup: what the lock is doing, at a glance, and the way to
+     everything else. The settings themselves open in a tab, where there is
+     room for them. */
+  body { width: 340px; }
+  body::before { display: none; }
+  .wrap { padding: var(--space-3); }
+  .ink-panel { margin: 0; border-radius: 20px; }
+  .now-head .mark { width: 56px; height: 56px; }
+  .now-state { margin-top: var(--space-2); font-size: var(--text-lg); }
+  .now-left { font-size: var(--text-3xl); }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-3); }
+  .buttons button, .buttons .button { min-height: 42px; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }
+  .buttons .wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="ink-panel">
+    <div class="now-head">
+      <span id="nowMark"></span>
+      <div>
+        <span class="pill" id="nowPill">Checking</span>
+        <p class="now-state" id="nowState">Checking&hellip;</p>
+      </div>
+    </div>
+    <p class="now-left" id="nowLeft" hidden></p>
+    <p class="now-detail" id="nowDetail"></p>
+  </section>
+  <div class="buttons">
+    <button type="button" id="check">Check now</button>
+    <button type="button" class="secondary" id="settings">Settings</button>
+    <a class="button secondary wide" id="openApp" href="#" target="_blank" rel="noopener" hidden>Open the cube&rsquo;s web app</a>
+  </div>
+</div>
+<script src="browser.js"></script>
+<script src="sites.js"></script>
+<script src="mark.js"></script>
+<script src="status.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

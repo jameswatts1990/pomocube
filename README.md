@@ -437,8 +437,9 @@ which the lock's README walks through.
 3. Press **Load unpacked** and choose the unzipped folder.
 4. The lock's settings open by themselves. In the web app, press **Set up
    focus** at the foot of the Today page, copy the **focus link**, paste it
-   into the lock, tick the groups of sites to allow (or switch to blocking)
-   and press **Save**, then **Allow**.
+   into the lock and press **Check now** to test it. Tick the groups of sites
+   to allow (or switch to blocking) and press **Save**, then **Allow**. The
+   cube's web app always stays open.
 
 > [!TIP]
 > The same **Set up focus** page has illustrated guides for silencing an

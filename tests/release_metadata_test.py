@@ -112,6 +112,8 @@ if "--site" in sys.argv:
     assert "service_worker" not in firefox["background"], "Firefox runs the background as an event page"
     assert firefox["browser_specific_settings"]["gecko"]["id"], "Firefox needs the add-on's id"
     assert "options_page" not in firefox and firefox["options_ui"]["page"] == "options.html"
+    # Firefox's default would upgrade the read of http://pomocube.local to https.
+    assert "upgrade-insecure-requests" not in firefox["content_security_policy"]["extension_pages"]
     app_size = (site / "firmware/PomoCube-esp32s3.bin").stat().st_size
     assert app_size <= table["app0"][3], "The app image is larger than its slot"
     assert (site / "firmware/partitions.bin").stat().st_size <= 0x1000

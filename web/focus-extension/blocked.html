@@ -5,41 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Back to it</title>
 <style>
-  /* Mirrors Theme.h — see README. A running timer is the cube's calm ground, so
-     the pause page takes the same ink ground rather than paper. */
-  :root { --ground: #141916; --text: #f3f1eb; --muted: #aeb6af; --accent: #c9efe1; }
+  /* Mirrors Theme.h and the cube's web app (lock.css). A running timer is the
+     cube's calm ground, so the pause page takes the ink ground in either
+     appearance: it is the hero card, dark by structure (DESIGN.md 2). */
+  :root { --ground: #141916; --text: #f3f1eb; --muted: #aeb6af; --mint: #c9efe1; --lilac: #d8d0ff;
+    --line: rgba(255, 255, 255, .24); }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
-    margin: 0; display: grid; place-items: center; text-align: center;
+    margin: 0; display: grid; place-items: center; text-align: center; overflow: hidden;
     background: var(--ground); color: var(--text);
-    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: 2rem;
+    font: 1rem/1.6 ui-rounded, 'SF Pro Rounded', 'Avenir Next', Avenir, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; padding: 2rem;
   }
-  .wrap { max-width: 26rem; }
-  .mark { width: .8rem; height: .8rem; border-radius: 50%; background: var(--accent);
-    margin: 0 auto 1.5rem; }
-  h1 { font-size: 1.6rem; margin: 0 0 .5rem; font-weight: 650; }
-  p { margin: 0 0 .5rem; color: var(--muted); }
-  .site { color: var(--text); }
-  .left { color: var(--accent); font-variant-numeric: tabular-nums; }
-  button { margin-top: 1.5rem; font: inherit; padding: .5rem 1.1rem;
-    border-radius: 9px; border: 1px solid var(--text); background: transparent;
-    color: var(--text); cursor: pointer; }
-  button[hidden] { display: none; }
+  /* The hero card's lilac disc, in the corner, as on the web app's ink card. */
+  body::before { content: ''; position: fixed; z-index: -1; width: 260px; height: 260px; border-radius: 50%;
+    right: -110px; top: -130px; background: var(--lilac); opacity: .9; }
+  .wrap { max-width: 30rem; }
+  .mark { display: block; width: 96px; height: 96px; margin: 0 auto 2rem; }
+  .mark .lock-body { fill: #2b322d; stroke: #2b322d; }
+  .mark .lock-body[fill=none] { fill: none; }
+  h1 { font-size: clamp(2.4rem, 7vw, 4rem); line-height: .98; letter-spacing: -.055em; margin: 0 0 1rem; font-weight: 800; }
+  p { margin: 0 0 .5rem; color: var(--muted); font-size: 1.0625rem; }
+  .site { color: var(--text); font-weight: 700; }
+  .left { margin-top: 1rem; color: var(--mint); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .left:empty { display: none; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 2rem; }
+  button, a.button { display: inline-flex; align-items: center; min-height: 46px; padding: .75rem 1.5rem; border: 0;
+    border-radius: 999px; font: inherit; font-size: .9375rem; font-weight: 800; line-height: 1; text-decoration: none;
+    cursor: pointer; background: rgba(255, 255, 255, .1); color: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+  button.primary { background: var(--text); color: var(--ground); box-shadow: none; }
+  [hidden] { display: none !important; }
+  a:focus-visible, button:focus-visible { outline: 3px solid #7769ef; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="mark" aria-hidden="true"></div>
+  <span id="mark" aria-hidden="true"></span>
   <h1>Back to it.</h1>
   <p><span class="site" id="site">This site</span> is set aside while you focus.</p>
   <p id="left" class="left"></p>
-  <p id="ended" hidden>Your timer has ended — this site is open again.</p>
-  <button id="reload" hidden>Reload the page</button>
+  <p id="ended" hidden>Your timer has ended &mdash; this site is open again.</p>
+  <div class="actions">
+    <button id="reload" class="primary" hidden>Reload the page</button>
+    <a class="button" id="openApp" href="#" hidden>Open the cube&rsquo;s web app</a>
+  </div>
 </div>
 <script src="browser.js"></script>
 <script src="sites.js"></script>
+<script src="mark.js"></script>
 <script src="blocked.js"></script>
 </body>
 </html>
