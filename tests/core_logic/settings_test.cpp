@@ -46,7 +46,7 @@ void testSettings() {
     saved.ext.appearanceMode = APPEARANCE_FOLLOW_TIME;
     saved.ext.nightBrightnessEnabled = true;
     saved.ext.nightScalePercent = 30;
-    saved.ext.updateNotice = true;
+    saved.ext.updateNotice = false;  // Not the default, so the round trip shows.
     // Round trip: the bytes NVS holds come back as the record that was saved.
     uint8_t blob[sizeof(DeviceConfig)];
     memcpy(blob, &saved, sizeof(saved));
@@ -240,7 +240,7 @@ void testSettings() {
     assert(!fresh.nightBrightnessEnabled);
     assert(fresh.nightScalePercent == 50);
     assert(fresh.nightStartMinute == 22 * 60 && fresh.nightEndMinute == 7 * 60);
-    assert(!fresh.updateNotice);
+    assert(fresh.updateNotice);
     // The defaults are themselves valid: validating them changes nothing.
     ExtendedSettings checked = fresh;
     validateExtendedSettings(checked);
@@ -302,7 +302,7 @@ void testSettings() {
     chosen.nightScalePercent = NIGHT_SCALE_MIN_PERCENT;
     chosen.nightStartMinute = 21 * 60 + 30;
     chosen.nightEndMinute = 6 * 60;
-    chosen.updateNotice = true;
+    chosen.updateNotice = false;
     strcpy(chosen.wifiSsid4, "Office");
     strcpy(chosen.wifiPassword4, "correct horse");
     const ExtendedSettings before = chosen;

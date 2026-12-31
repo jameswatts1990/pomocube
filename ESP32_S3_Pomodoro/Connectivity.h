@@ -186,6 +186,11 @@ class Connectivity {
   void setRemoteGlass(const RemoteGlass& glass) { remoteGlass_ = glass; }
   // Offline mode: the owner has switched the radio off from the cube's menu.
   bool radioOff() const { return radioOff_; }
+  // Something a browser can reach the web server on: the home network, or
+  // the setup network the cube raises without it. What a new image has to
+  // show before it keeps itself (UpdateGuard), because either is a way to
+  // send it the next update.
+  bool reachable() const { return wifiConnected() || accessPointLive(); }
   // The home network has been gone for longer than the recovery window, and
   // the radio is off between fifteen-minute retries. See RECOVERY_WINDOW_MS.
   bool networkBackingOff() const { return backoff_; }
@@ -479,6 +484,24 @@ class Connectivity {
   uint32_t resetTokenAt_ = 0;
   int8_t resetTokenSlot_ = -1;
   static constexpr uint32_t RESET_TOKEN_MS = 5UL * 60UL * 1000UL;
+  // The updater (ConnectivityUpdate.cpp). The Device page issues a token
+  // that only the browser it was drawn for can spend, as the factory reset's
+  // last step does; the upload carries it and the PIN in headers, because the
+  // upload handler runs - and would start writing - before any form field
+  // after the file has been read.
+  char updateToken_[17] = "";
+  uint32_t updateTokenAt_ = 0;
+  int8_t updateTokenSlot_ = -1;
+  static constexpr uint32_t UPDATE_TOKEN_MS = 30UL * 60UL * 1000UL;
+  bool updateOpen_ = false;
+  bool updateBegun_ = false;
+  uint8_t updateHead_[UPDATE_HEAD_BYTES] = {};
+  uint8_t updateHeadLen_ = 0;
+  uint32_t updateDeclared_ = 0;
+  uint8_t updateSlot_ = 0xFF;
+  // The answer the upload ends with, as a short code the page's script reads
+  // (updateMessage()). Points at a literal.
+  const char* updateCode_ = nullptr;
   // The webhook's delivery bookkeeping, all on the sketch loop. delivered_ is
   // the last phase a post of which was answered 2xx; attempted_ the last one
   // tried, at attemptAt_, with its HTTP result (negative: no answer). Both
@@ -627,6 +650,14 @@ class Connectivity {
   void handleRegeneratePin();
   void handleRestart();
   void handleFactoryResetCheck();
+  void handleUpdateUpload();
+  void handleUpdateDone();
+  void handleUpdateState();
+  void handleUpdateNotice();
+  void handleUpdateScript();
+  void issueUpdateToken();
+  void appendUpdateFold(String& body);
+  void updateWrite(const uint8_t* data, size_t length);
   void handleFactoryReset();
   // The Sides page's daily-target pieces; see ConnectivitySides.cpp.
   String dayTargetPanel() const;

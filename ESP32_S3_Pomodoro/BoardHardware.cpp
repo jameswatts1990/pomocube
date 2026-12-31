@@ -1,4 +1,5 @@
 #include "BoardHardware.h"
+#include "UpdateGuard.h"
 #include "DiagnosticLog.h"
 
 #include <driver/rtc_io.h>
@@ -1210,6 +1211,14 @@ void BoardHardware::setCpuMhz(uint32_t mhz) {
 }
 
 bool BoardHardware::enterDeepSleep() {
+  // Waking from deep sleep is a reset, and a reset before a new image has
+  // kept itself is what the bootloader reads as a failed start: it would
+  // roll a working update back. Every caller already treats a refusal as
+  // "stay at screen off". The window is minutes (UPDATE_CONFIRM_DEADLINE_MS).
+  if (Updates.confirming()) {
+    Log.println("[power] deep sleep refused: the update is still confirming");
+    return false;
+  }
   Log.step(LoopStep::Sleep);
   // The last frame before sleep is the one the glass keeps, so it goes out
   // upright even if a swing was still under way.

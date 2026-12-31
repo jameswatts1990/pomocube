@@ -1,7 +1,10 @@
-# Pomocube hardware test plan (firmware 1.9.0)
+# Pomocube hardware test plan (firmware 2.0.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.9.0. 1.9.0 added 4.6i to 4.6l (one countdown on a
+through after flashing 2.0.0. 2.0.0 added U1 to U8, updates from the Device
+page and their rollback, in *Checks for 2.0.0* below; none of them has run on
+a board, and the updater's rollback is not claimed until U5 to U7 have passed.
+1.9.0 added 4.6i to 4.6l (one countdown on a
 turn, Pip's day cameos, the appearance by the time of day, the night levels)
 and 5.16 (whether the night levels read); none of them is claimed until run.
 1.8.0 added the smoke check for 1.8 below, and 3.6c to 3.6e, the focus lock
@@ -282,6 +285,89 @@ checks; how it feels in the hand has not been seen.
    showed. Swipe up again and tap **End**: the session summary, then the clock.
    Repeat on the preset selector. *Note:* a swipe that presses **Start** or
    **Custom** on its way.
+
+## Checks for 2.0.0: updates without a cable
+
+**Not yet run on a board.** The image check, the refusals, the start-up
+decisions and the version comparison are host-tested
+(`tests/core_logic/update_test.cpp`); the write, the restart, the
+self-confirmation and the bootloader's rollback have not been seen. The
+research behind them is in `HARDWARE_NOTES.md`, *Updates and rollback*. Run
+them on two boards if you have them - one on battery, one on USB - and note
+which ran which.
+
+*Set-up.* Install 2.0.0 from the browser installer (Erase device unticked if
+the cube is set up). Have three files to hand, all built with the pinned core
+and flags or taken from releases:
+
+- **A** - a good image with a higher version, for example 2.0.0 rebuilt with
+  `POMO_FIRMWARE_VERSION` set to `2.0.1-test` (`build/ESP32_S3_Pomodoro.ino.bin`);
+- **B** - a deliberately broken image that passes every check but cannot
+  confirm itself: 2.0.0 rebuilt with a higher test version and
+  `Connectivity::reachable()` (`Connectivity.h`) returning `false`, so it never
+  counts as having reached a network;
+- **C** - a crashing image: a higher test version with `abort();` as the first
+  line of `loop()`.
+
+Keep the serial console open (115200) throughout; the `[update]` lines are
+what to note.
+
+- **U1 Refusals before a byte.** On Device, open **Firmware update**. (a)
+  Choose the release's `-full.bin`. *Expect:* the page refuses it before
+  sending, naming the full image; nothing in the log. (b) Rename a `-full.bin`
+  to end `-app.bin` and choose it. *Expect:* the same refusal, from the bytes.
+  (c) Choose a settings backup `.json`. *Expect:* "That is not a firmware
+  file". (d) Choose A with a wrong PIN. *Expect:* "That PIN did not match",
+  and `[security] wrong PIN for an update`; five wrong in a row bring the
+  sign-in back-off. (e) Start a session on the cube and choose A with the
+  right PIN. *Expect:* "A session is open on the cube"; end it. (f) On
+  battery below 30%, unplugged. *Expect:* "The battery is too low". *Note:*
+  any refusal that arrives only after the bar has run, or any `[update]
+  writing` line.
+- **U2 An update.** Plugged in, choose A and the PIN, press **Install
+  update**. *Expect:* the bar fills while the glass holds still; "Arrived";
+  "Written and checked"; `[update] slot N written and set to boot`; the cube
+  restarts within a second or two; about 6 s later the page polls and
+  reloads Device. Time the upload. *Note:* a watchdog reset during the
+  upload, the glass doing anything but holding still, a page that never
+  reloads.
+- **U3 Self-confirmation.** On A's first start the log shows `[update] new
+  image 2.0.1-test on slot N; confirming within 300 s`, then, once Wi-Fi joins,
+  `[update] 2.0.1-test confirmed itself after S s`. Device's fold says
+  "Updated from 2.0.0 to 2.0.1-test". Settings, history, sign-in and Wi-Fi
+  are as they were. Restart from Device. *Expect:* still 2.0.1-test - the
+  confirmation held. *Note:* S, and whether Device ever showed "confirming
+  itself".
+- **U4 Back the other way, and the other slot.** From A, install 2.0.0's
+  `-app.bin`. *Expect:* it installs into the other slot (the log names it),
+  confirms, and Device says "Updated from 2.0.1-test to 2.0.0" - a lower
+  version is allowed and is not a rollback.
+- **U5 Rollback from no network.** Install B. *Expect:* it starts on the new
+  slot, `[update] new image ... confirming`, no network, and at five minutes
+  `[update] no network within the bound; rolling back`, then a restart onto
+  the previous firmware, `[update] rolled back: slot N did not confirm`, and
+  Device's fold open with "The last update did not confirm itself, so the
+  cube went back". During the five minutes, try to sleep the cube from the
+  menu. *Expect:* it does not sleep (`[power] deep sleep refused: the update
+  is still confirming`). *Note:* the time to roll back, and the menu's word
+  for the refused sleep.
+- **U6 Rollback from a crash.** Install C. *Expect:* a panic on its first
+  pass, the bootloader starting the previous slot on the next start, and the
+  same Device notice. This is the test of the bootloader's own rollback (as
+  opposed to U5, the firmware's): it is what shows the prebuilt bootloader
+  really has `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` on. *Note:* how many
+  restarts it took, and anything the boot ROM printed.
+- **U7 Unplugged before confirming.** Install A with the cube's Wi-Fi router
+  switched off (the setup network will still come up, so this is about
+  timing). Unplug and re-plug the cube within ten seconds of the restart,
+  before `confirmed itself`. *Expect:* the previous firmware, and the Device
+  notice. Then with the router on, install A again and let it confirm.
+- **U8 The release notice.** On a new cube the notice is on; on a cube set
+  up under 1.9 it is off until switched. With it on, Device shows "This cube
+  runs 2.0.0, the newest release" or names a newer one with a link; the
+  browser's network panel shows one request to `api.github.com` and none from
+  the cube. Switch it off: reload Device, *expect* no request. With the
+  laptop offline and the notice on, *expect* "Could not reach GitHub".
 
 ---
 
@@ -2836,6 +2922,16 @@ Weekly review and Done:           ...  (printed week card: ...)
 History whole with the year:      ...  (heap before ... after ...; seconds to arrive ...)
 Patterns after two weeks:         ...
 Scan time, History vs Today:      ...  (storage ...%)
+
+Checks for 2.0.0 (updates)        board(s): ...
+U1 Refusals before a byte:        ...  (any refused only after the bar: ...)
+U2 An update:                     ...  (upload ... s; glass held still: yes/no)
+U3 Self-confirmation:             ...  (confirmed after ... s; held after restart: yes/no)
+U4 Back to 2.0.0, other slot:     ...
+U5 Rollback, no network:          ...  (rolled back after ... s; sleep refused: yes/no)
+U6 Rollback, crash:               ...  (restarts before the old slot: ...)
+U7 Unplugged before confirming:   ...
+U8 Release notice:                ...  (requests from the cube: none / ...)
 
 Pomocube hardware test results
 Firmware: ... (built from: ...)   Previous firmware: ...

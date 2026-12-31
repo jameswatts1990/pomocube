@@ -3204,6 +3204,43 @@ void Connectivity::handleHelp() {
   faqEnd();
   tail += "</section>";
 
+  // ------------------------------------------------------------ updates
+  // F1 and F2 (ConnectivityUpdate.cpp). Nothing on the glass offers an
+  // update, so this and the Device fold are where the owner learns it exists.
+  tail += "<section class='faq-group'><h3>Updates</h3>";
+  faq("update", "How do I update the cube?");
+  tail += "From a release's page, download the file ending <b>-app.bin</b>. Open "
+          "<a href='/status#update'>Device</a>, open <b>Firmware update</b>, "
+          "choose the file, type the PIN and press <b>Install update</b>. The "
+          "glass holds still while the file arrives; then the cube checks the "
+          "whole image, restarts into it and the page reloads. Settings, "
+          "history, Wi-Fi and sign-ins are kept. It will not start while a "
+          "session is open, on battery below ";
+  tail += String(UPDATE_MIN_BATTERY_PERCENT);
+  tail += "%, or while the last update is still confirming itself. The file "
+          "ending <b>-full.bin</b> is for the browser installer, and is refused "
+          "here.";
+  faqEnd();
+  faq("update-back", "The update went back by itself");
+  tail += "A new firmware keeps itself only once it has started, read its "
+          "settings and reached a network, the home one or the cube's setup "
+          "network. If it restarts or stops answering before then, or reaches "
+          "no network in five minutes, the cube starts the firmware it had "
+          "before and Device says so. Settings and history are as they were. "
+          "Download the file again and retry; if it goes back twice, report it "
+          "with the diagnostic report. Unplugging the cube in its first minute "
+          "after an update sends it back too. One exception: a release that "
+          "stores settings in a new format keeps itself at once, because the "
+          "older firmware could not read them.";
+  faqEnd();
+  faq("update-notice", "How do I know a new release is out?");
+  tail += "With <b>Release notice</b> on, under Firmware update on Device, that "
+          "page asks GitHub from your browser which release is newest and says "
+          "when it is newer than the cube's. The cube itself never asks. Turn it "
+          "off and nothing is asked.";
+  faqEnd();
+  tail += "</section>";
+
   // ------------------------------------------------------------ problems
   // The diagnostic report and the board check (Device page, boot screen): how
   // an owner gets what the cube knows to the person who can fix it.
@@ -3302,8 +3339,8 @@ void Connectivity::handleHelp() {
           "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
           "targets, rest days and calibration</span></li>"
           "<li><i>&#9679;</i><b>Device</b><span>Wi-Fi, sensors, power, time, "
-          "the PIN, automation, a backup of your settings and factory "
-          "reset</span></li>"
+          "the PIN, automation, firmware updates, a backup of your settings "
+          "and factory reset</span></li>"
           "<li><i>";
   tail += NAV_GEAR;
   tail += "</i><b>Settings</b><span>appearance, screen and battery, timers, "

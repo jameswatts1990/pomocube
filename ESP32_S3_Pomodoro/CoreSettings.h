@@ -206,7 +206,9 @@ struct ExtendedSettings {
   uint16_t nightStartMinute;
   uint16_t nightEndMinute;
   // The Device page's notice of a newer release, asked by the browser and
-  // never by the cube. Off on a new cube (ROADMAP_V2.md Q5). Read from 2.0.
+  // never by the cube. On for a new cube (ROADMAP_V2.md Q5, the owner's
+  // answer of 31 December 2026); a cube already set up keeps what it holds.
+  // Read from 2.0.
   bool updateNotice;
 };
 
@@ -306,7 +308,7 @@ inline ExtendedSettings extendedSettingsFirstBoot() {
   s.nightScalePercent = NIGHT_SCALE_DEFAULT_PERCENT;
   s.nightStartMinute = NIGHT_START_DEFAULT;
   s.nightEndMinute = NIGHT_END_DEFAULT;
-  s.updateNotice = false;
+  s.updateNotice = true;
   return s;
 }
 

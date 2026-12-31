@@ -24,5 +24,6 @@ int main() {
   testTargets();
   testQr();
   testBackup();
+  testUpdate();
   return 0;
 }

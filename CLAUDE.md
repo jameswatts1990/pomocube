@@ -26,13 +26,17 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
     `ConnectivitySetup.cpp`, `ConnectivityHistory.cpp`, `ConnectivitySides.cpp`,
     `ConnectivitySettings.cpp`, `ConnectivityDevice.cpp`, `ConnectivityHelp.cpp`,
     `ConnectivityTargets.cpp` (the week rings, the weekly review, the year and
-    the patterns) and `ConnectivityRoutes.cpp` (the JSON and control routes,
-    `/focus`);
+    the patterns), `ConnectivityUpdate.cpp` (the Device page's firmware
+    update, its upload and the release notice) and `ConnectivityRoutes.cpp`
+    (the JSON and control routes, `/focus`);
     `ConnectivityPages.h` holds the few non-member helpers more than one uses
   - `ConfigStore` — Preferences/NVS settings. It reads settings schema 22
     only (the `DeviceConfig` layout in `CoreSettings.h`); any other stored
     record is a new cube and starts first-time setup with defaults
   - `HistoryStore` — LittleFS session records
+  - `UpdateGuard` — after an update: the record of what was written, the new
+    image confirming itself or rolling back (the bootloader's rollback; see
+    `docs/HARDWARE_NOTES.md`, Updates and rollback)
   - `DiagnosticLog` — the serial log kept through crashes, the start history
     and the crash dump, for the Device page's diagnostic report; log through
     `Log`, never `Serial`
@@ -40,7 +44,7 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
     includes one `Core*.h` header per topic - `CoreSides`, `CoreColour`,
     `CoreTimer`, `CoreReminders`, `CoreSettings`, `CoreTime`, `CoreNetwork`,
     `CoreLayout`, `CoreBattery`, `CorePip`, `CorePower`, `CoreDiagnostics`,
-    `CoreHistory`, `CoreMarks`, `CoreTargets`, `CoreQr`, `CoreBackup` - in an order where each follows the
+    `CoreHistory`, `CoreMarks`, `CoreTargets`, `CoreQr`, `CoreBackup`, `CoreUpdate` - in an order where each follows the
     ones it uses; include `CoreLogic.h`, not a topic header
   - `Theme.h` — the palette and geometry, shared with the web surfaces
   - `FocusGuide.h` — the fixed guides and figures on `/focus`, streamed from flash

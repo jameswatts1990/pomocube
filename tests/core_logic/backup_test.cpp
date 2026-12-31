@@ -230,7 +230,7 @@ void testBackup() {
   refused(replaced(json, "\"side4Name\": \"Creative\"", "\"side4Name\": \"a\xC3\""),
           BackupResult::BadField, "side4Name");
   // A field taken out is a refusal, not a default.
-  refused(replaced(json, "\"updateNotice\": false", "\"somethingElse\": false"),
+  refused(replaced(json, "\"updateNotice\": true", "\"somethingElse\": true"),
           BackupResult::BadField, "updateNotice");
   // The pairs: dark after dim, sleep after dark.
   refused(replaced(json, "\"screenOffAfterSeconds\": 600", "\"screenOffAfterSeconds\": 90"),

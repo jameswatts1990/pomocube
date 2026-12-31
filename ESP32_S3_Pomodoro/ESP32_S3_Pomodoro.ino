@@ -5,6 +5,7 @@
 #include "DiagnosticLog.h"
 #include "HistoryStore.h"
 #include "FirmwareInfo.h"
+#include "UpdateGuard.h"
 #include <esp_task_wdt.h>
 
 ConfigStore configStore;
@@ -12,6 +13,9 @@ HistoryStore historyStore;
 BoardHardware boardHardware;
 Connectivity connectivity;
 AppController app;
+// The settings were read from NVS rather than defaulted in RAM: one of the
+// three things a new image has to show before it keeps itself (UpdateGuard).
+bool settingsRead = false;
 
 void setup() {
   // The UART and the kept log together (DiagnosticLog.h): every line from
@@ -24,7 +28,13 @@ void setup() {
   Log.recordBoot();
   Log.step(LoopStep::Setup);
 
-  if (!configStore.begin()) {
+  // Before the settings are read: an image that moves the settings schema
+  // keeps itself here, before ConfigStore can write a record the image it
+  // left would read as a new cube (ROADMAP_V2.md Q3).
+  Updates.beginAtBoot(millis());
+
+  settingsRead = configStore.begin();
+  if (!settingsRead) {
     Log.println("[boot] Preferences unavailable; using RAM defaults");
     configStore.factoryDefaults();
   }
@@ -85,6 +95,9 @@ void loop() {
   // and this only sends one where the swing has moved on since.
   Log.step(LoopStep::Swing);
   boardHardware.updateSwing(millis());
+  Log.step(LoopStep::Network);
+  Updates.loop(millis(), settingsRead, connectivity.reachable(),
+               connectivity.radioOff());
   Log.step(LoopStep::Power);
   boardHardware.updateBrightness(now);
   boardHardware.updateBattery(now);

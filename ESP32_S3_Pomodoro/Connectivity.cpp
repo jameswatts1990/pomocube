@@ -56,8 +56,12 @@ void noteNtpAnswer(struct timeval*) { ntpAnswered.store(true); }
 // in requireLogin(), which is the only thing that reads it.
 // User-Agent names a browser in the Device page's signed-in list, through
 // browserLabel(), which keeps only fixed words from it.
+// The three X-Pomo-Update headers carry the updater's token, the PIN and the
+// file's size, which have to be known before the first byte of the upload is
+// handled (ConnectivityUpdate.cpp).
 const char* KEPT_HEADERS[] = {"Cookie", "If-None-Match", "Accept", "X-Pomo-Token",
-                              "User-Agent"};
+                              "User-Agent", "X-Pomo-Update-Token", "X-Pomo-Update-Pin",
+                              "X-Pomo-Update-Size"};
 
 }
 
@@ -1448,6 +1452,14 @@ void Connectivity::configureRoutes() {
   server_.on(
       "/settings/restore", HTTP_POST, [this]() { handleSettingsRestoreDone(); },
       [this]() { handleSettingsRestoreUpload(); });
+  // As /import: the upload handler runs first, chunk by chunk, and writes
+  // the idle slot as the file arrives.
+  server_.on(
+      "/update", HTTP_POST, [this]() { handleUpdateDone(); },
+      [this]() { handleUpdateUpload(); });
+  server_.on("/update/state", HTTP_GET, [this]() { handleUpdateState(); });
+  server_.on("/update/notice", HTTP_POST, [this]() { handleUpdateNotice(); });
+  server_.on("/update.js", HTTP_GET, [this]() { handleUpdateScript(); });
   server_.on("/calibrate", HTTP_POST, [this]() { handleCalibration(); });
   server_.on("/orientation", HTTP_GET, [this]() { handleOrientation(); });
   server_.on("/security/regenerate", HTTP_POST, [this]() { handleRegenerateSecurity(); });
