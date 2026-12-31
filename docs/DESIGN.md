@@ -873,7 +873,11 @@ measures. The row should never read as a reproach for a missed day. Battery perc
 belong in the device menu and the web app, and so does the device PIN — a
 credential printed permanently on the one surface that faces the room is not
 something the face is for. It is on the onboarding page, where it is needed and
-where it stays whether or not a browser has signed in, and in the menu.
+where it stays whether or not a browser has signed in, and in the menu. Signed
+in, that page names the browser's step above the PIN - the eyebrow *Step N of
+6*, the step's name in the 12 pt face, and a muted line under it that larger
+text gives up - so the cube reads as the thing being set up rather than as a
+card holding a credential.
 
 The clock is the hero and holds the middle of the glass. The two figures flank
 it, one above and one below, in the meta face - the quietest weight on the

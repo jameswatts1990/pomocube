@@ -264,6 +264,23 @@ struct GlassRenderTest {
         {"setup, network not up", [](Rig& r) { r.net.apLive = false; r.app.onboardingPage_ = 1; r.app.state_ = S::BootSetup; }},
         {"setup, browser", [](Rig& r) { r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
         {"setup, signed in", [](Rig& r) { r.net.signedIn = true; r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
+        {"setup, trying the Wi-Fi", [](Rig& r) {
+           r.net.signedIn = true; r.net.step = 2; r.net.trial = WifiTrial::Running;
+           strcpy(r.config.data().wifiSsid, "A network with a long name 1234");
+           r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }, true},
+        {"setup, Wi-Fi joined", [](Rig& r) {
+           r.net.signedIn = true; r.net.step = 2; r.net.trial = WifiTrial::Passed;
+           strcpy(r.config.data().wifiSsid, "Home");
+           r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
+        {"setup, reminder switched on", [](Rig& r) {
+           r.net.signedIn = true; r.net.step = 3;
+           r.app.setupReminderShowing_ = 1;
+           r.app.lifeSupportGround_ = lifeSupportColour(LifeSupportKind::Hydration,
+                                                           r.config.data().manualLifeSupportColour);
+           strncpy(r.app.lifeSupportName_, r.app.lifeSupportLabel(1).c_str(),
+                   sizeof(r.app.lifeSupportName_) - 1);
+           r.app.lifeSupportShownAt_ = g_millis - 1200;
+           r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
         {"setup, previewing a countdown", [](Rig& r) {
            r.net.preview.side = 1; r.net.preview.pomodoro = true; r.net.preview.workMinutes = 25;
            r.net.preview.colour = T_MINT; strcpy(r.net.preview.name, "Writing");
@@ -299,7 +316,7 @@ struct GlassRenderTest {
     }
     // Every life-support name at its longest, and a manual one at the cap.
     for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
-      list.push_back({"life support " + std::to_string(i), [i](Rig& r) {
+      list.push_back({"reminder " + std::to_string(i), [i](Rig& r) {
         r.app.lifeSupportShowing_ = i;
         // The ground raiseLifeSupport() sets, which the icon is tinted from.
         r.app.lifeSupportGround_ = lifeSupportColour(
@@ -309,6 +326,16 @@ struct GlassRenderTest {
                 sizeof(r.app.lifeSupportName_) - 1);
         r.app.lifeSupportShownAt_ = g_millis;
         r.app.state_ = S::LifeSupportReminder;
+      }});
+    }
+    // The setup glass naming each step the browser can be on, and the one
+    // before it has opened any.
+    for (uint8_t step = 0; step <= SETUP_STEPS; ++step) {
+      list.push_back({"setup, step " + std::to_string(step), [step](Rig& r) {
+        r.net.signedIn = true;
+        r.net.step = step;
+        r.app.onboardingPage_ = 2;
+        r.app.state_ = S::BootSetup;
       }});
     }
     // Every menu entry, with a session open and without.

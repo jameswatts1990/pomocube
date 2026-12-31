@@ -448,6 +448,21 @@ void testLayout() {
     assert(menuOpeningEntry(true) != MENU_END_SESSION);
   }
 
+  // The setup glass names every step the browser can be on, each differently,
+  // and says something for a browser that has opened none yet. The practice
+  // is the last step.
+  {
+    assert(SETUP_PRACTICE_STEP == SETUP_STEPS);
+    for (uint8_t step = 0; step <= SETUP_STEPS; ++step) {
+      assert(strlen(setupStepTitle(step)) > 0);
+      assert(strlen(setupStepLine(step)) > 0);
+      for (uint8_t other = 0; other < step; ++other) {
+        assert(strcmp(setupStepTitle(step), setupStepTitle(other)) != 0);
+      }
+    }
+    assert(strcmp(setupStepTitle(SETUP_PRACTICE_STEP), "Practice") == 0);
+  }
+
   // Taps counted on WiFi status and About.
   {
     assert(menuEntryCountsTaps(MENU_WIFI_STATUS));

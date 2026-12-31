@@ -181,6 +181,9 @@ struct CalibrationPrompt {
 // page has sent one lately (SETUP_PREVIEW_MS).
 struct SetupPreview {
   uint8_t side = 0;
+  // The setup step that sent it, 3 or 4: the glass keeps it while the browser
+  // is still on that step, and goes back to the step face when it leaves.
+  uint8_t step = 0;
   bool pomodoro = true;
   uint16_t workMinutes = 25;
   uint16_t colour = 0;

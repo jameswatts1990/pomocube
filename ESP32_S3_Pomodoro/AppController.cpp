@@ -2858,6 +2858,16 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
 
   switch (state_) {
     case DeviceState::BootSetup:
+      // Over a setup preview or a reminder's pulse a tap is "show me the
+      // PIN": the preview has no controls, and it is the one way back to the
+      // PIN while a page is still choosing.
+      if (setupReminderShowing_ != LIFE_SUPPORT_NONE ||
+          connectivity_->setupPreview(lastLoopAt_).side != 0) {
+        setupReminderShowing_ = LIFE_SUPPORT_NONE;
+        connectivity_->clearSetupPreview();
+        redraw_ = true;
+        break;
+      }
       if (pressed == HIT_BOOT_BACK && onboardingPage_ > 0) {
         --onboardingPage_;
       } else if (pressed == HIT_BOOT_NEXT && onboardingPage_ < 2) {
@@ -6915,7 +6925,7 @@ void AppController::renderBreakComplete() {
 // was reached (DESIGN.md 6); no chip of the timer's digits, because unlike the
 // glance this face was not gone to in order to look at something; and no
 // control, because a touch anywhere ends it.
-void AppController::renderLifeSupport(uint32_t now) {
+void AppController::renderLifeSupport(uint32_t now, uint8_t index) {
   const uint8_t step = lifePulseStep(now - lifeSupportShownAt_);
   clear(T_GROUND_FOCUS, lifePulseTone(T_INK, lifeSupportGround_, step));
   // The name is the whole message, so it takes the title face, and it is
@@ -6943,11 +6953,11 @@ void AppController::renderLifeSupport(uint32_t now) {
     return split;
   };
   if (advanceWidth(name, Text::Title) <= LIFE_ONE_ROW_BUDGET) {
-    drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y);
+    drawLifeSupportIcon(index, T_CENTRE, LIFE_ICON_Y);
     centred(name, LIFE_NAME_Y, Text::Title, T_TEXT_ON_INK);
     return;
   }
-  drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y_TWO_ROWS);
+  drawLifeSupportIcon(index, T_CENTRE, LIFE_ICON_Y_TWO_ROWS);
   const int titleSplit = splitAt(Text::Title, LIFE_TWO_ROW_BUDGET);
   if (titleSplit >= 0) {
     centred(name.substring(0, titleSplit), LIFE_ROW_1_Y, Text::Title,
@@ -7457,10 +7467,53 @@ void AppController::renderSetupPreview(const SetupPreview& preview,
   centred("Preview", 156, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
 }
 
+// The setup glass follows the browser: a reminder switched on in step 3 is
+// taken here and pulses once, and a change to what the step face says - the
+// browser's step, the Wi-Fi trial, the sign-in - asks for a frame, since the
+// PIN page has no tick of its own.
+void AppController::updateSetupGlass(uint32_t now) {
+  const uint8_t asked = connectivity_->takeSetupReminder();
+  if (state_ != DeviceState::BootSetup) {
+    setupReminderShowing_ = LIFE_SUPPORT_NONE;
+    return;
+  }
+  if (asked < LIFE_SUPPORT_FIXED_KINDS) {
+    const DeviceConfig& c = config_->data();
+    setupReminderShowing_ = asked;
+    lifeSupportShownAt_ = now;
+    lifeSupportGround_ = lifeSupportColour(static_cast<LifeSupportKind>(asked),
+                                           c.manualLifeSupportColour);
+    strlcpy(lifeSupportName_, lifeSupportLabel(asked).c_str(),
+            sizeof(lifeSupportName_));
+    redraw_ = true;
+  } else if (setupReminderShowing_ != LIFE_SUPPORT_NONE &&
+             elapsedMs(now, lifeSupportShownAt_, LIFE_PULSE_MS)) {
+    // One pulse: up to the colour and back to ink, then the glass returns to
+    // whatever the page had on it.
+    setupReminderShowing_ = LIFE_SUPPORT_NONE;
+    redraw_ = true;
+  }
+  const uint16_t key = static_cast<uint16_t>(
+      connectivity_->setupStep() |
+      (static_cast<uint16_t>(connectivity_->wifiTrial()) << 4) |
+      (connectivity_->browserSignedIn() ? 0x100 : 0) |
+      (connectivity_->setupPreview(now).side != 0 ? 0x200 : 0));
+  if (key != lastSetupGlassKey_) {
+    lastSetupGlassKey_ = key;
+    redraw_ = true;
+  }
+}
+
 void AppController::renderBoot() {
-  // A setup page choosing a side has the glass until it stops sending: the
-  // owner is looking at the cube to see the choice, not to reread the PIN,
-  // which comes back by itself SETUP_PREVIEW_MS after the last change.
+  // A reminder switched on in step 3 goes over everything for one pulse,
+  // the preview included: it is the newest choice on the page.
+  if (setupReminderShowing_ != LIFE_SUPPORT_NONE) {
+    renderLifeSupport(lastLoopAt_, setupReminderShowing_);
+    return;
+  }
+  // A setup page choosing a side has the glass while the browser stays on
+  // that step: the owner is looking at the cube to see the choice, not to
+  // reread the PIN, which a tap brings back (see handleTouch()).
   const SetupPreview preview = connectivity_->setupPreview(lastLoopAt_);
   if (preview.side != 0) {
     renderSetupPreview(preview, lastLoopAt_);
@@ -7565,16 +7618,46 @@ void AppController::renderBoot() {
   // phone that locked, cleared its cookies, or was handed to someone else left
   // the owner with no route to the PIN at all, mid-setup, on a device whose
   // only other surface is behind that PIN.
+  //
+  // Signed in, the page names the browser's step rather than only saying that
+  // setup is elsewhere, so the cube reads as the thing being set up and not
+  // as a card holding a PIN. The PIN keeps its rows under it.
   if (connectivity_->browserSignedIn()) {
-    centredEyebrow("Signed in", 88, theme().muted);
-    centred("Setup continues", 110, Text::Body, theme().text);
-    centred("in your browser", 130, Text::Body, theme().text);
+    const uint8_t step = connectivity_->setupStep();
+    const WifiTrial trial = connectivity_->wifiTrial();
+    String setupStepText = "Signed in";
+    if (step != 0) {
+      setupStepText = "Step ";
+      setupStepText += String(step);
+      setupStepText += " of ";
+      setupStepText += String(SETUP_STEPS);
+    }
+    centredEyebrow(setupStepText, 86, theme().muted);
+    // The password being tried is the one thing the phone is waiting on, so
+    // the glass says the cube is doing it, and names the network it is doing
+    // it to. Spelled out rather than as a ternary for check_layout.py.
+    if (step == 2 && trial == WifiTrial::Running) {
+      centred("Trying your Wi-Fi", 106, Text::Body, theme().text);
+      centred(fitted(String(config_->data().wifiSsid), 184, Text::Meta), 132,
+              Text::Meta, theme().muted);
+    } else if (step == 2 && trial == WifiTrial::Passed) {
+      centred("Wi-Fi joined", 106, Text::Body, theme().text);
+      centred(fitted(String(config_->data().wifiSsid), 184, Text::Meta), 132,
+              Text::Meta, theme().muted);
+    } else {
+      // The line under the name is the page's to say in full, so larger text
+      // gives it up rather than shortening it (A52).
+      centred(setupStepTitle(step), 106, Text::Body, theme().text);
+      centredSecondary(setupStepLine(step), 132, Text::Meta, theme().muted);
+    }
   } else {
     centredEyebrow("Browser setup", 94, theme().muted);
     centred("192.168.4.1", 116, Text::Body, theme().text);
   }
-  centredEyebrow("Device PIN", 152, theme().muted);
-  centred(config_->data().devicePin, 170, Text::Body, theme().text);
+  // Eight rows lower than they were, now that the step face puts three rows
+  // above them: the line under the step's name needs the air.
+  centredEyebrow("Device PIN", 160, theme().muted);
+  centred(config_->data().devicePin, 178, Text::Body, theme().text);
 }
 
 // The ring as a timer. Every segment drops its icon and returns to the track,
@@ -7704,7 +7787,7 @@ void AppController::render(uint32_t now) {
       if (holdingTimer()) renderTimer(now); else renderMoving();
       break;
     case DeviceState::PomodoroComplete: renderCompletion(now); break;
-    case DeviceState::LifeSupportReminder: renderLifeSupport(now); break;
+    case DeviceState::LifeSupportReminder: renderLifeSupport(now, lifeSupportShowing_); break;
     case DeviceState::IdleGuardPrompt: renderIdleGuard(); break;
     case DeviceState::BreakDurationSelection: renderBreakSelection(); break;
     case DeviceState::BreakComplete: renderBreakComplete(); break;
@@ -7829,6 +7912,7 @@ void AppController::loop(uint32_t now) {
   // step 5's poll lapses: practice waits for that before taking it.
   updatePractice(now);
   updatePreviewRequest(now);
+  updateSetupGlass(now);
   // Unbuffered, a panel that has just left Sleep In needs the face drawn to it
   // again; buffered, BoardHardware re-sends the back buffer itself. See
   // panelSleepStep() in CoreLogic.h.
@@ -7971,7 +8055,8 @@ void AppController::loop(uint32_t now) {
   const bool animated = state_ == DeviceState::ProvisionalActivity ||
                         state_ == DeviceState::LifeSupportReminder ||
                         (state_ == DeviceState::BootSetup &&
-                         connectivity_->setupPreview(now).side != 0) ||
+                         (setupReminderShowing_ != LIFE_SUPPORT_NONE ||
+                          connectivity_->setupPreview(now).side != 0)) ||
                         (state_ == DeviceState::BootSetup &&
                          (onboardingPage_ == 1 ||
                           (onboardingPage_ == 0 &&

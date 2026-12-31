@@ -1622,8 +1622,23 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   bounded and escaped like the real save, refused once setup is finished);
   nothing is stored. The preview runs at the browser figure's speed (a
   countdown fills in ten seconds, a count-up gains a minute every four),
-  reads *Preview* under the kind, and gives the glass back to the PIN page
-  30 seconds after the last change (`SETUP_PREVIEW_MS`).
+  reads *Preview* under the kind, and stays while the browser is on the step
+  that sent it. Leaving the step, a tap on the glass, or five minutes without
+  a change (`SETUP_PREVIEW_MS`, the ceiling for a page left open with nobody
+  at it) gives the glass back to the PIN page. It used to go back after 30
+  seconds, which read as the cube forgetting the choice while the owner was
+  still making it.
+- Switching a reminder on in step 3 pulses that reminder once on the glass
+  (`/setup/preview` with `reminder=0..2`, a quarter second after the last
+  switch, never for switching one off): the notice's own face, one
+  `LIFE_PULSE_MS` up and back, then whatever was on the glass before. Nothing
+  is stored and the reminder schedule does not move.
+- Once a browser is signed in, the PIN page names the browser's step - *Step
+  N of 6*, the step's name and a line under it (`setupStepTitle()` and
+  `setupStepLine()` in `CoreLayout.h`) - above the PIN, which keeps its rows.
+  While the network step tries the password the step reads *Trying your
+  Wi-Fi* over the network's name, and *Wi-Fi joined* once it has passed, so
+  the cube is visibly doing what the phone is waiting on.
 - Step 6 is a practice session (see *Setup Practice* below), offered with a
   visible skip above it, and finishes setup.
 - The on-device setup pages follow the browser, not the radio. The network page

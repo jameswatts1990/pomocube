@@ -77,8 +77,15 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    choice running: side 1 counting down or up as you pick, then each side in
    its own colour as you type its name. It runs fast, a Pomodoro filling in
    ten seconds, and says *Preview*: nothing is timed or saved until you press
-   **Save and continue**. The PIN comes back on the glass half a minute after
-   your last change.
+   **Save and continue**. The preview stays while you are on that step; tap the
+   glass to see the PIN again. Switch on a reminder and the glass shows it
+   once, the colour pulsing up and back with its icon and name, as it will
+   over your timer.
+
+   Once the browser is signed in, the glass names the step it is on - *Step 3
+   of 6*, *How it works* - with the PIN underneath. While the network step
+   tries your Wi-Fi password the glass says *Trying your Wi-Fi* and names the
+   network, then *Wi-Fi joined* when it has.
 
    The **How the cube works** step asks three questions and then the reminders:
    - **Count down in Pomodoros, or count up until you stop?** Your answer is

@@ -465,6 +465,15 @@ class AppController {
   // breath is: the unsigned difference wraps exactly, and the pulse then opens
   // on the ink end rather than wherever millis() happened to be.
   uint32_t lifeSupportShownAt_ = 0;
+  // A reminder switched on in setup's step 3, pulsing once over the setup
+  // glass (renderBoot()); LIFE_SUPPORT_NONE otherwise. It borrows the
+  // notice's ground, name and phase above, which nothing else is using while
+  // the cube is in setup, and never enters LifeSupportReminder: there is no
+  // timer under it to hand back to, and nothing in the reminder schedule moves.
+  uint8_t setupReminderShowing_ = LIFE_SUPPORT_NONE;
+  // What the setup glass last drew from the browser's side - its step, the
+  // Wi-Fi trial, the sign-in - so a change asks for a frame. See loop().
+  uint16_t lastSetupGlassKey_ = 0;
   // When the last notice came down, so two reminders that fell due together are
   // separated by a beat of the timer rather than reading as one long flash.
   uint32_t lifeSupportLastAt_ = 0;
@@ -952,6 +961,7 @@ class AppController {
   uint8_t nearestTarget(uint16_t x, uint16_t y,
                         int16_t maxAbove = MIN_TARGET_PX) const;
   void renderBoot();
+  void updateSetupGlass(uint32_t now);
   void renderSetupPreview(const SetupPreview& preview, uint32_t now);
   void renderPreviewScreen(uint32_t now);
   void renderClock(bool dimmed);
@@ -1033,7 +1043,7 @@ class AppController {
   // snapshot taken when it was raised rather than from live configuration, so a
   // colour or a name edited in the browser cannot change the notice halfway
   // through its own pulse.
-  void renderLifeSupport(uint32_t now);
+  void renderLifeSupport(uint32_t now, uint8_t index);
   void renderIdleGuard();
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy);
   void renderMenu();

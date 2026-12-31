@@ -78,6 +78,9 @@ void Connectivity::handleSetup() {
   // Practice belongs to its own step: Back, Skip and Continue all end it at
   // once rather than leaving the glass in practice for PRACTICE_KEEPALIVE_MS.
   if (step != SETUP_PRACTICE_STEP) practiceAsked_ = false;
+  // The glass names the step the browser is on (renderBoot()), and drops a
+  // preview sent from another step.
+  setupStep_ = step;
   // The checking and result screens replace the form, and a channel-hopping
   // scan while the radio is mid-association would only slow the verdict down.
   const bool checkingCredentials =
@@ -327,17 +330,28 @@ void Connectivity::handleSetup() {
                         setupPowerOptions, POWER_PRESET_COUNT,
                         "A timer kept readable above stays bright whichever "
                         "you choose; the rest still applies.");
-    body += "<h2 class='setup-h2'>Reminders</h2>";
+    body += "<h2 class='setup-h2'>Reminders</h2><p class='muted'>Switch one on "
+            "and the cube shows it, as it will look over your timer.</p>";
     body += setupReminders();
     body += "<button>Save and continue &rarr;</button></form>";
     // The glass shows the answer as it is chosen (handleSetupPreview()):
     // side 1, counting the way the row just picked says. Fire and forget - a
     // phone that has dropped off the setup network loses only the preview.
+    // A reminder switched on pulses once on the glass. Only on, never off -
+    // switching one off is not something to see - and a quarter second after
+    // the last switch, as step 4 waits after the last keystroke, so a run of
+    // quick toggles shows one pulse rather than a queue of them.
     body += "<script>(function(){"
+            "function post(o){fetch('/setup/preview',{method:'POST',body:new URLSearchParams(o)})"
+            ".catch(function(){});}"
             "document.querySelectorAll('input[name=timing]').forEach(function(r){"
-            "r.addEventListener('change',function(){"
-            "fetch('/setup/preview',{method:'POST',body:new URLSearchParams({side:'1',timing:r.value})})"
-            ".catch(function(){});});});})();</script>";
+            "r.addEventListener('change',function(){post({step:'3',side:'1',timing:r.value});});});"
+            "let timer=0;"
+            "document.querySelectorAll('input[type=checkbox][name^=life]').forEach(function(c){"
+            "const m=/^life(\\d)$/.exec(c.name);if(!m)return;"
+            "c.addEventListener('change',function(){clearTimeout(timer);if(!c.checked)return;"
+            "timer=setTimeout(function(){post({step:'3',reminder:m[1]});},250);});});"
+            "})();</script>";
   } else if (step == 4) {
     body += "<div class='page-intro'><h1>Choose what each side times.</h1><p class='lede'>Name up to four activities. Colours, goals and timing can all be changed later on Sides.</p></div>"
             "<p class='muted kinds-intro'>Each side starts as you answered on the last step. The switch on its card changes that side on its own. The cube shows the side you are editing.</p>";
@@ -414,7 +428,7 @@ void Connectivity::handleSetup() {
             "if(!form)return;let timer=0;"
             "function send(n){const v=function(k){const e=form.elements[k+n];return e?e:null;};"
             "const name=v('name'),pomo=v('pomo'),work=v('work');"
-            "const body=new URLSearchParams({side:n,timing:'3',"
+            "const body=new URLSearchParams({step:'4',side:n,timing:'3',"
             "name:name?name.value:'',pomo:pomo&&pomo.checked?'1':'0',work:work?work.value:''});"
             "fetch('/setup/preview',{method:'POST',body:body}).catch(function(){});}"
             "function later(e){const m=/(\\d)$/.exec(e.target.name||'');if(!m)return;"
@@ -978,6 +992,15 @@ void Connectivity::handleSetupPreview() {
     server_.send(409, "text/plain", "setup is finished");
     return;
   }
+  // A reminder switched on: one pulse, and the timer preview under it is left
+  // as it was, so the glass goes back to it afterwards. Only the three a new
+  // owner is offered; the manual one waits for Settings.
+  if (server_.hasArg("reminder")) {
+    setupReminder_ = boundedArg(server_, "reminder", 0, 0, LIFE_SUPPORT_FIXED_KINDS - 1);
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(204);
+    return;
+  }
   const DeviceConfig& c = config_->data();
   SetupPreview next;
   next.side = boundedArg(server_, "side", 1, 1, 4);
@@ -991,6 +1014,8 @@ void Connectivity::handleSetupPreview() {
                                            : a.pomodoro;
   next.workMinutes = boundedArg(server_, "work", a.workMinutes, 1, 240);
   next.colour = a.colour;
+  // Step 3 sends a kind and step 4 a card, and each names its step.
+  next.step = boundedArg(server_, "step", timing < 3 ? 3 : 4, 3, 4);
   String name = server_.arg("name");
   name.trim();
   utf8Copy(next.name, name.length() ? name.c_str() : a.name, sizeof(next.name));
@@ -1007,6 +1032,7 @@ void Connectivity::handleSetupPreview() {
 
 SetupPreview Connectivity::setupPreview(uint32_t now) const {
   if (preview_.side == 0 || previewSeenAt_ == 0 || config_->isSetupComplete() ||
+      preview_.step != setupStep_ ||
       elapsedMs(now, previewSeenAt_, SETUP_PREVIEW_MS)) {
     return SetupPreview{};
   }

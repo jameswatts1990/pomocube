@@ -1723,14 +1723,23 @@ to the clock. The figure matches the dashboard's session row.
 
 *Do.* In first-time setup, on step 3 pick *Count down*, then *Count up*, then
 *Some of each*. On step 4, type a long name into side 2, switch its Pomodoro
-off and on, and change its work minutes. Then stop touching the page for 30
-seconds.
+off and on, and change its work minutes. Then stop touching the page for a
+minute, tap the glass, and go back to step 3. Switch the stretch reminder on,
+then off and on three times quickly, then the hydration reminder on.
+Throughout, watch the glass between steps: on step 2 with a real password, and
+on each step after it.
 
 *Expect.* Each choice appears on the glass within a second: side 1 filling
 for a countdown, an orbiting pip counting up for a count-up; side 2 in its own
 colour with the name as typed, switching between the two as the switch moves.
-*Preview* under the kind. The PIN page returns 30 seconds after the last
-change. The page stays responsive while the soft-AP serves it.
+*Preview* under the kind. The preview stays after a minute untouched; the tap
+brings the PIN page back. Switching a reminder on shows it once, in its colour
+with its icon and name, for about two and a half seconds; the quick run shows
+one pulse, and switching off shows nothing. Between previews the PIN page
+names the browser's step (*Step 3 of 6*, *How it works*), and on step 2 it
+reads *Trying your Wi-Fi* with the network's name while the password is
+checked, then *Wi-Fi joined*. The page stays responsive while the soft-AP
+serves it.
 
 *If not.* Note the step, the change, and how long the glass took.
 

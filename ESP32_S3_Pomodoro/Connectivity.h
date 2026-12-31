@@ -23,12 +23,7 @@ using RemoteCommand = RemoteVerb;
 // The screens sessionStrip() draws, Start to End.
 constexpr uint8_t SESSION_STRIP_STAGES = 9;
 
-// The setup wizard: welcome, Wi-Fi, habits, sides, orientation, practice.
-// Practice asks for nothing and can be skipped, and it is the last step: its
-// summary is where setup ends, with Finish beside it, rather than a seventh
-// page of credentials after it. Setup saved still gives the PIN and address.
-constexpr uint8_t SETUP_STEPS = 6;
-constexpr uint8_t SETUP_PRACTICE_STEP = 6;
+// SETUP_STEPS and SETUP_PRACTICE_STEP are in CoreLayout.h, which the glass shares.
 // The practice marker walks the strip, one frame per stage.
 static_assert(SESSION_STRIP_STAGES == PRACTICE_DONE, "practice stages are the strip's frames");
 
@@ -219,10 +214,21 @@ class Connectivity {
   // what keeps this alive: close the tab and the prompt lapses on its own, so
   // the screen never asks for a side nobody is waiting on.
   CalibrationPrompt calibrationPrompt(uint32_t now) const;
-  // The side a setup page is previewing, if one was sent in the last
-  // SETUP_PREVIEW_MS; side 0 otherwise. Only before setup has finished.
+  // The side a setup page is previewing, while the browser is still on the
+  // step that sent it and for at most SETUP_PREVIEW_MS after the last change;
+  // side 0 otherwise. Only before setup has finished.
   SetupPreview setupPreview(uint32_t now) const;
   void clearSetupPreview() { preview_ = SetupPreview{}; }
+  // The setup step the browser last opened, 1 to SETUP_STEPS, or 0 before it
+  // has opened one. The glass names it once a browser is signed in.
+  uint8_t setupStep() const { return setupStep_; }
+  // A reminder switched on in step 3, to pulse once on the glass: its index,
+  // handed over once, or LIFE_SUPPORT_NONE.
+  uint8_t takeSetupReminder() {
+    const uint8_t asked = setupReminder_;
+    setupReminder_ = LIFE_SUPPORT_NONE;
+    return asked;
+  }
   // Whether setup's practice step is open and asking, kept alive by its poll
   // like the calibration prompt; see PRACTICE_KEEPALIVE_MS. Leaving the step,
   // in either direction, or finishing setup ends it at once.
@@ -494,10 +500,15 @@ class Connectivity {
   // Comfortably longer than the panel's poll interval, so a slow reply or a
   // dropped packet does not blink the screen back to the clock mid-capture.
   static constexpr uint32_t CALIBRATION_PROMPT_MS = 4000;
-  // Long enough to read the preview after the last change; short enough that
-  // a page left open on step 3 does not hide the PIN for the rest of setup.
-  static constexpr uint32_t SETUP_PREVIEW_MS = 30000;
+  // The preview stays while its step is open - the owner is still choosing,
+  // and a glass that gave up after half a minute looked as though the cube had
+  // forgotten the choice. This is only the ceiling for a page left open with
+  // nobody at it, so the PIN is not hidden for the rest of setup; a tap on the
+  // glass gives it back at once.
+  static constexpr uint32_t SETUP_PREVIEW_MS = 5UL * 60UL * 1000UL;
   SetupPreview preview_;
+  uint8_t setupStep_ = 0;
+  uint8_t setupReminder_ = LIFE_SUPPORT_NONE;
   uint32_t previewSeenAt_ = 0;
   bool practiceAsked_ = false;
   uint32_t practiceSeenAt_ = 0;

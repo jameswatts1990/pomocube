@@ -137,6 +137,11 @@ SAMPLES = {
     # side is measured as written - see core_strings().
     "sideText": [],
     "sideTextShort": [],
+    # Setup's step face: the browser's step at its widest, and every name and
+    # line the face can give it, read from CoreLayout.h below.
+    "setupStepText": ["Signed in", "Step 6 of 6"],
+    "setupStepTitle(step)": [],
+    "setupStepLine(step)": [],
     # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
     "sleepHoldDigits": "3",
     # The menu's action hint, every wording: "Tap twice to sleep" was the
@@ -264,6 +269,8 @@ def core_strings(function):
 
 SAMPLES["sideText"] = core_strings("sideDescription")
 SAMPLES["sideTextShort"] = core_strings("sideDescriptionShort")
+SAMPLES["setupStepTitle(step)"] = core_strings("setupStepTitle")
+SAMPLES["setupStepLine(step)"] = core_strings("setupStepLine")
 
 
 def wraps_whole(text, font_file, budget):

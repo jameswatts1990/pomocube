@@ -7,6 +7,7 @@
 #include "CoreLogic.h"
 #include "HistoryStore.h"
 using RemoteCommand = RemoteVerb;
+enum class WifiTrial : uint8_t { Idle, Running, Passed, NotFound, AuthFailed, NoHandshake, Failed };
 struct LiveTimer { bool sessionActive = false, timing = false, paused = false, onBreak = false, countdown = false, pomodoro = false; uint32_t seconds = 0, targetSeconds = 0; uint16_t colour = 0; String activity; String offer; const char* phase = "idle"; uint32_t trackedSeconds = 0; uint8_t side = 0; time_t sessionStart = 0; int8_t practiceStage = -1; time_t batteryClosedAt = 0; };
 class Connectivity {
  public:
@@ -55,6 +56,11 @@ class Connectivity {
   SetupPreview setupPreview(uint32_t) const { return preview; }
   void clearSetupPreview() { preview = SetupPreview{}; }
   bool practiceLive(uint32_t) const { return false; }
+  uint8_t step = 0;
+  uint8_t setupStep() const { return step; }
+  WifiTrial trial = WifiTrial::Idle;
+  WifiTrial wifiTrial() const { return trial; }
+  uint8_t takeSetupReminder() { return LIFE_SUPPORT_NONE; }
   PreviewScreen takePreviewRequest() { return PreviewScreen::None; }
   void setPreviewGlass(const PreviewGlass&) {}
 };
