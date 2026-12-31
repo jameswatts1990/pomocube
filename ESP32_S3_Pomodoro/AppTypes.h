@@ -16,9 +16,6 @@ constexpr uint8_t PIN_I2C_SDA = 6;
 constexpr uint8_t PIN_I2C_SCL = 7;
 constexpr uint8_t PIN_TOUCH_RST = 13;
 constexpr uint8_t PIN_BATTERY_ADC = 1;
-// External passive buzzer through 220 ohm, on one of the six GPIOs Waveshare
-// bring out on the SH1.0 header. Not a strapping pin, and unused on the board.
-constexpr uint8_t PIN_BUZZER = 15;
 
 constexpr uint8_t CST816S_ADDRESS = 0x15;
 constexpr uint8_t QMI8658_ADDRESS_HIGH = 0x6B;
