@@ -204,6 +204,11 @@ struct GlassRenderTest {
         // Tired is the one with words of its own, on the figure's row.
         {"cameo, celebrating", [](Rig& r) { session(r, LONG_NAME, 25, 1500); r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; r.app.cameo_ = Cameo::Celebrating; r.app.cameoAt_ = g_millis - 250; }, true},
         {"cameo, celebrating, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 1500); r.app.overtimeSince_ = g_millis; r.app.state_ = S::PomodoroComplete; r.app.cameo_ = Cameo::Celebrating; r.app.cameoAt_ = g_millis - 250; }},
+        // Lifted from Pip: Pip, not the digits, held through the turn's grace,
+        // then its start in front of it.
+        {"face view, lifted, held in the grace", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.faceOpenedAt_ = g_millis - 2000; r.app.liftedFromRunning_ = true; r.app.liftedFromPip_ = true; r.app.lastLoopAt_ = g_millis; r.app.movementStartedAt_ = g_millis - 300; r.app.state_ = S::MovingPaused; }, true},
+        {"cameo, moved, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.faceOpenedAt_ = g_millis - 2000; r.app.liftedFromRunning_ = true; r.app.liftedFromPip_ = true; r.app.lastLoopAt_ = g_millis; r.app.movementStartedAt_ = g_millis - 930; r.app.state_ = S::MovingPaused; r.app.cameo_ = Cameo::Moved; r.app.cameoAt_ = g_millis - 130; }},
+        {"cameo, moved, standby", [](Rig& r) { r.app.view_ = GlassView::Face; r.app.faceOpenedAt_ = g_millis - 2000; r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::Moved; r.app.cameoAt_ = g_millis - 130; }},
         {"cameo, picked up, dark", [](Rig& r) { dark(r); paused(r, 1); r.app.state_ = S::MovingPaused; r.app.cameo_ = Cameo::PickedUp; r.app.cameoAt_ = g_millis - 130; }},
         {"cameo, yawn", [](Rig& r) { session(r, "Break", 5, 300); r.app.session_.kind = SessionKind::Break; r.app.state_ = S::BreakComplete; r.app.cameo_ = Cameo::Yawn; r.app.cameoAt_ = g_millis - 400; }},
         {"cameo, tired", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Tired; r.app.cameoAt_ = g_millis - 900; }, true},

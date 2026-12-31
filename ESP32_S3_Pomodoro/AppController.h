@@ -109,6 +109,18 @@ class AppController {
   // the hand for TURN_GRACE_MS before the paused face replaces it
   // (turnGraceHoldsFace()). Cleared once the paused face is up.
   bool liftedFromRunning_ = false;
+  // That lift was from Pip, so Pip - not the digits - is the face held through
+  // the grace (pipHeldInGrace()), and liftCameoPlayed_ once its moved cameo has
+  // played there, so the grace's end does not start Pip a second time.
+  bool liftedFromPip_ = false;
+  bool liftCameoPlayed_ = false;
+  // Pip's moved cameo (movedCameoDue()): whether the run of movement now under
+  // way began with Pip on the glass, and whether it has had its cameo.
+  bool pipAtMotionStart_ = false;
+  bool movedCameoSpent_ = false;
+  // When the last moved cameo started, for MOVED_CAMEO_COOLDOWN_MS; zero
+  // before any.
+  uint32_t movedCameoAt_ = 0;
   // The Keep pill's minute, as last drawn: the completion face is otherwise
   // still, so this is what asks for its repaint. Zero while it reads +5.
   uint32_t shownKeepKey_ = 0;
@@ -1063,6 +1075,7 @@ class AppController {
   FacePose facePose(uint32_t now) const;
   // Pip is on the glass: the face view, or standby's dim on Pip.
   bool pipOnGlass() const;
+  bool pipHeldInGrace() const;
   // Follows faceMood() into moodTo_, starting a blend when it changes; and
   // settles the blend outright, for a face that has just opened.
   void updateFaceMood(uint32_t now);

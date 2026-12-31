@@ -852,6 +852,7 @@ enum class Cameo : uint8_t {
   // Pip noticing the day (1.9, E1), under Buddy cameos and the day-cameos bit.
   TargetMet,    // a side's daily target reached: a look up at the ring, a nod
   MarkEarned,   // a mark earned away from a finish: a delighted hop
+  Moved,        // handled while Pip is on the glass: the picked-up start
 };
 
 constexpr uint32_t cameoMs(Cameo c) {
@@ -866,6 +867,7 @@ constexpr uint32_t cameoMs(Cameo c) {
        : c == Cameo::PluggedIn   ? 1200
        : c == Cameo::TargetMet   ? 1300
        : c == Cameo::MarkEarned  ? 1500
+       : c == Cameo::Moved       ? 600
                                  : 0;
 }
 
@@ -921,6 +923,35 @@ constexpr bool markCameoDue(uint8_t marksCrossed, bool onCelebratingScreen) {
   return marksCrossed != 0 && !onCelebratingScreen;
 }
 
+// Pip on the glass and the cube handled: past this much of one unbroken run
+// of movement, Pip starts as it does when picked up. Long enough that a knock,
+// a nudge or a swipe's wobble shows nothing, short enough that a cube in the
+// hand gets its reaction while still in the hand.
+constexpr uint32_t MOVED_CAMEO_GRACE_MS = 800;
+
+// And not again for this long after the last one started, however many runs
+// come between. A cube held near still in the hand reads as one run after
+// another as it wavers, and Pip starting at every waver would stop being a
+// reaction. A lift from Pip inside the cooldown still gets the picked-up
+// cameo when the grace ends, so a pause is never left without its start.
+constexpr uint32_t MOVED_CAMEO_COOLDOWN_MS = 30000;
+
+// Once a run, outside the cooldown, and only for a run that began with Pip up
+// and still has Pip up - which, for a timer lifted from Pip, is Pip held
+// through the turn's grace. sinceLastMs is ignored until one has played.
+constexpr bool movedCameoDue(bool moving, bool pipAtRunStart, bool pipNow,
+                             bool spentThisRun, uint32_t sinceRunStartMs,
+                             bool playedBefore, uint32_t sinceLastMs) {
+  return moving && pipAtRunStart && pipNow && !spentThisRun &&
+         sinceRunStartMs >= MOVED_CAMEO_GRACE_MS &&
+         (!playedBefore || sinceLastMs >= MOVED_CAMEO_COOLDOWN_MS);
+}
+
+// A timer lifted from Pip plays this cameo instead of Picked up, so it has to
+// be over before the turn's grace ends and the paused face arrives under it.
+static_assert(MOVED_CAMEO_GRACE_MS + cameoMs(Cameo::Moved) <= TURN_GRACE_MS,
+              "the moved cameo ends inside the turn's grace");
+
 // The moment /help draws a cameo at: the middle of it, where the pose is held
 // fully rather than easing in or out.
 constexpr uint32_t cameoPeakMs(Cameo c) { return cameoMs(c) / 2; }
@@ -966,6 +997,7 @@ inline FacePose faceCameoPose(Cameo c, uint32_t t, FaceMood mood) {
       break;
     case Cameo::PickedUp:
     case Cameo::Turned:
+    case Cameo::Moved:
       // Eyes wide, the mouth a small o, and a start.
       grow = 4; halfTo = 8; sagTo = 0; openTo = 17;
       if (t < 260) bob = static_cast<int16_t>(-lroundf(3.0f * sinf(pi * t / 260.0f)));

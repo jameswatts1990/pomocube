@@ -2223,8 +2223,10 @@ blended in over 90 ms and out over 150 ms (`faceCameoPose()`), taken from a
 Pip already awake rather than one opening its eyes:
 
 - **Celebrating**: the widest smile and the blush, two bounces of 5 and 3 px.
-- **Picked up, turned**: eyes 4 px wider and 6 taller, an open mouth 16 by
-  17, a 3 px start.
+- **Picked up, turned, moved**: eyes 4 px wider and 6 taller, an open mouth
+  16 by 17, a 3 px start. Moved is the same start, played 0.8 s into handling
+  a cube that has Pip on the glass, at most once every 30 s; a timer lifted from Pip holds Pip through
+  the turn's grace for it rather than the frozen digits.
 - **Nod**: a small smile and a 4 px dip.
 - **Yawn**: eyes shut and an open mouth 20 by 22 while Pip stretches up 2 px,
   then open again.
