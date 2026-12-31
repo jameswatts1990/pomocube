@@ -958,16 +958,16 @@ constexpr int16_t targetSlop(int16_t extent) {
 // than one above it. Where two targets overlap the caller picks the nearer
 // drawn rectangle with rectDistanceSq().
 //
-// maxAbove caps the reach upwards alone, for a control that sits under text a
-// finger may aim at for some other reason: the menu's Close pill, under the
-// line that says what tapping the middle does.
+// maxBelow caps the reach downwards alone, for a control that sits over text a
+// finger may aim at for some other reason: the menu's Close pill, over the
+// entry's name, which is part of the middle and presses it.
 constexpr bool inTarget(int16_t px, int16_t py, int16_t x, int16_t y,
                         int16_t width, int16_t height,
-                        int16_t maxAbove = MIN_TARGET_PX) {
+                        int16_t maxBelow = MIN_TARGET_PX) {
   return px >= x - targetSlop(width) && px < x + width + targetSlop(width) &&
-         py >= y - (targetSlop(height) < maxAbove ? targetSlop(height)
-                                                  : maxAbove) &&
-         py < y + height + targetSlop(height);
+         py >= y - targetSlop(height) &&
+         py < y + height + (targetSlop(height) < maxBelow ? targetSlop(height)
+                                                          : maxBelow);
 }
 
 static_assert(28 + 2 * targetSlop(28) >= MIN_TARGET_PX,

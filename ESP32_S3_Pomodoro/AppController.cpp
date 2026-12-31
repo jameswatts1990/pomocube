@@ -4350,11 +4350,11 @@ uint8_t AppController::hitAt(uint16_t x, uint16_t y) const {
     // grown target there, as it would anywhere else (A6), and the middle gives
     // way to it: a press meant for Close that the middle took would act on the
     // entry, while a press meant for the middle that Close took only leaves.
-    // It reaches down into the wedges' undershoot, short of the drawn band,
-    // where the alternative was selecting the bottom entry - without it the
-    // pill's lower half belonged to the ring and Close was 16 rows deep. It
-    // reaches up only the ordinary slop, because the line above it says what
-    // tapping the middle does and a finger may land on those words.
+    // It reaches up into the wedges' undershoot, short of the drawn band,
+    // where the alternative was selecting End session at twelve - which only
+    // selects, but would leave a press meant for Close doing nothing visible.
+    // It reaches down only the ordinary slop, because the entry's name is
+    // under it and a finger may land on those words meaning the middle.
     if (zone == RingTouch::Press ||
         (zone == RingTouch::Band &&
          ringTouchZone(dx, dy, T_MENU_RING_INNER, ringHit_.outer) ==
@@ -4382,14 +4382,14 @@ uint8_t AppController::hitAt(uint16_t x, uint16_t y) const {
 // that falls between two neighbouring pills goes to the one it was closer to
 // rather than to whichever happened to be listed first.
 uint8_t AppController::nearestTarget(uint16_t x, uint16_t y,
-                                     int16_t maxAbove) const {
+                                     int16_t maxBelow) const {
   const int16_t px = static_cast<int16_t>(x);
   const int16_t py = static_cast<int16_t>(y);
   uint8_t best = 0;
   int32_t bestDistance = INT32_MAX;
   for (uint8_t i = 0; i < hitCount_; ++i) {
     const Hit& hit = hits_[i];
-    if (!inTarget(px, py, hit.x, hit.y, hit.width, hit.height, maxAbove)) {
+    if (!inTarget(px, py, hit.x, hit.y, hit.width, hit.height, maxBelow)) {
       continue;
     }
     const int32_t distance =
@@ -7593,11 +7593,10 @@ void AppController::renderMenu() {
   // about how many there were.
   drawMenuRing(menuItem_);
 
-  // 92, 120 and 158: the rows this screen has always had, every one lifted
-  // 4 px. At 162 the hint's ink ran to y 177 and its descenders sat on the
-  // Close pill's top edge at 176; at 158 they stop at 173. The whole stack
-  // moved rather than the hint alone so the gaps between the rows - which are
-  // what make name, value and hint read as one entry - stay as they were.
+  // The rows and the Close pill are named in Theme.h (T_MENU_NAME_Y and the
+  // rest), with the reasoning: every line box 5 px from the next, and Close
+  // above the name, in the space the name's width leaves empty, rather than
+  // 2 px under the hint. The help page draws this screen from the same names.
   // Everything inside the rim is measured against T_SAFE_R_MENU: the glass is
   // no longer the bound, the band is. The name row is the tight one - at 92
   // there are 174 px, and "WiFi password" is the widest label.
@@ -7611,9 +7610,10 @@ void AppController::renderMenu() {
                                                         : TODAY_DAY_PAGE;
   if (todaySide != TODAY_DAY_PAGE) {
     centred(fitted(config_->data().activities[todaySide - 1].name, 170, Text::Body),
-            92, Text::Body, theme().text, T_SAFE_R_MENU);
+            T_MENU_NAME_Y, Text::Body, theme().text, T_SAFE_R_MENU);
   } else {
-    centred(menuLabel(menuItem_), 92, Text::Body, theme().text, T_SAFE_R_MENU);
+    centred(menuLabel(menuItem_), T_MENU_NAME_Y, Text::Body, theme().text,
+            T_SAFE_R_MENU);
   }
   // The result of an action wins while it stands; otherwise the item shows its
   // own current value, without needing to be pressed for it.
@@ -7659,16 +7659,16 @@ void AppController::renderMenu() {
     // above cannot reach. scripts/check_layout.py keys its stand-in on the
     // name, so the name is how the real bound gets stated.
     const String appearanceValue = detail;
-    centredMarked(appearanceValue, 120, Text::Meta, theme().label,
+    centredMarked(appearanceValue, T_MENU_VALUE_Y, Text::Meta, theme().label,
                   themeIsDark(), T_SAFE_R_MENU);
   } else if (wifiSetupOnlyNow) {
     // The same two rows as "No known network" below, for the same reason: the
     // name is what a phone needs first. "Setup only" under larger text, where
     // the full line is wider than the ring leaves at this row.
-    centred(sized("Setup network only", "Setup only"), 120, Text::Meta,
-            theme().label, T_SAFE_R_MENU);
-    centred(connectivity_->setupSsid(), sized(138, 141), Text::MetaStandard,
-            theme().text, T_SAFE_R_MENU);
+    centred(sized("Setup network only", "Setup only"), T_MENU_VALUE_Y,
+            Text::Meta, theme().label, T_SAFE_R_MENU);
+    centred(connectivity_->setupSsid(), sized(T_MENU_SECOND_Y, 140),
+            Text::MetaStandard, theme().text, T_SAFE_R_MENU);
   } else if (wifiAwayNow && !armedLarger) {
     // A51: why the setup network is up, above the one detail of it a phone
     // needs first - its name. The password is the next entry round the rim.
@@ -7680,13 +7680,13 @@ void AppController::renderMenu() {
     // 228 px and the ring leaves 166 at its row. A name to type into a phone
     // cannot be given up or reworded, so it is the one line in the menu that
     // does not grow (Text::MetaStandard).
-    centred(sized("No known network", "None known"), 120, Text::Meta,
-            theme().label, T_SAFE_R_MENU);
-    // Three rows lower under larger text, below the 12 pt reason's ink.
-    centred(connectivity_->setupSsid(), sized(138, 141), Text::MetaStandard,
-            theme().text, T_SAFE_R_MENU);
+    centred(sized("No known network", "None known"), T_MENU_VALUE_Y,
+            Text::Meta, theme().label, T_SAFE_R_MENU);
+    // A pixel lower under larger text, 5 px below the 12 pt reason's ink.
+    centred(connectivity_->setupSsid(), sized(T_MENU_SECOND_Y, 140),
+            Text::MetaStandard, theme().text, T_SAFE_R_MENU);
   } else if (detail.length()) {
-    // 170, down from 200: the second line lands at y=138, where the circle
+    // 170, down from 200: the second line lands at y=136, where the circle
     // inside the rim allows 170 px. A budget the first row could take but the
     // second could not is how a wrapped value loses its tail.
     //
@@ -7694,11 +7694,11 @@ void AppController::renderMenu() {
     // where the ring leaves 168, which check_layout.py found once it began
     // measuring the wrap.
     //
-    // Under larger text the second line drops to 144 and narrows to 158 px,
+    // Under larger text the second line drops to 142 and narrows to 158 px,
     // which is what the ring leaves at that row for the 12 pt face, and an
-    // armed entry shows its "Tap again" here (see armedLarger above). 144
-    // rather than 142: at 22 px apart the first line's descenders ended a
-    // pixel above the second line's capitals.
+    // armed entry shows its "Tap again" here (see armedLarger above). 24 px
+    // apart rather than 22: at 22 the first line's descenders ended a pixel
+    // above the second line's capitals.
     //
     // A value the 12 pt face cannot hold whole keeps the 9 pt face and the
     // standard rows instead, the way a pill keeps its label (pillFont()). An
@@ -7713,10 +7713,10 @@ void AppController::renderMenu() {
                                             : String("Tap again: offline");
     if (largerText() &&
         !wrapsWhole(shown, Text::Meta, T_MENU_VALUE_BUDGET_LARGER)) {
-      centredWrapped(shown, 120, Text::MetaStandard, theme().label,
+      centredWrapped(shown, T_MENU_VALUE_Y, Text::MetaStandard, theme().label,
                      T_MENU_VALUE_BUDGET, T_MENU_VALUE_LINE, T_SAFE_R_MENU);
     } else {
-      centredWrapped(shown, 120, Text::Meta, theme().label,
+      centredWrapped(shown, T_MENU_VALUE_Y, Text::Meta, theme().label,
                      sized(T_MENU_VALUE_BUDGET, T_MENU_VALUE_BUDGET_LARGER),
                      sized(T_MENU_VALUE_LINE, T_MENU_VALUE_LINE_LARGER),
                      T_SAFE_R_MENU);
@@ -7739,7 +7739,7 @@ void AppController::renderMenu() {
       todayPageText(todayValue, sizeof(todayValue), todayHint,
                     sizeof(todayHint));
       const String todayMet = todayHint;
-      centredSecondary(todayMet, 138, Text::Meta, theme().muted,
+      centredSecondary(todayMet, T_MENU_SECOND_Y, Text::Meta, theme().muted,
                        T_SAFE_R_MENU);
     }
     // Storage's second line, the state or the space left (storageMenuLines()),
@@ -7756,13 +7756,13 @@ void AppController::renderMenu() {
                        storageValue, sizeof(storageValue), storageHint,
                        sizeof(storageHint));
       const String storageLeft = storageHint;
-      centredSecondary(storageLeft, 138, Text::Meta, theme().muted,
+      centredSecondary(storageLeft, T_MENU_SECOND_Y, Text::Meta, theme().muted,
                        T_SAFE_R_MENU);
     }
     if (wifiOnlineNow && !armedLarger) {
       // 167 px: the longer wordings ("Can't reach it?", "Not opening?") do
       // not fit the row, and this one has to.
-      centredSecondary("Can't open? See Help", 138, Text::Meta, theme().muted,
+      centredSecondary("Can't open? See Help", T_MENU_SECOND_Y, Text::Meta, theme().muted,
                        T_SAFE_R_MENU);
     }
   }
@@ -7810,15 +7810,15 @@ void AppController::renderMenu() {
           : (menuItem_ == MENU_WIFI_STATUS && !config_->data().offlineMode)
               ? (armed ? "Tap again: offline" : "Tap twice: offline")
               : "Tap to change";
-      centredSecondary(menuHint, 158, Text::Meta, theme().muted,
+      centredSecondary(menuHint, T_MENU_HINT_Y, Text::Meta, theme().muted,
                        T_SAFE_R_MENU);
     }
   }
   // A press to leave, as well as the hold (A5). The hold is 700 ms inside
   // 20 px, which a tremor does not give; a pill is one ordinary tap. It sits
   // inside the middle, which hitAt() lets a drawn control keep.
-  drawPill(sized(88, 81), 176, sized(64, 78), 28, "Close", Pill::Hairline,
-           HIT_MENU_CLOSE, T_MINT, T_SAFE_R_MENU);
+  drawPill(sized(88, 81), T_MENU_CLOSE_Y, sized(64, 78), 28, "Close",
+           Pill::Hairline, HIT_MENU_CLOSE, T_MINT, T_SAFE_R_MENU);
 }
 
 // The connection mark (A1, redrawn in 1.2.1): the Wi-Fi fan everyone already

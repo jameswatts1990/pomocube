@@ -1020,7 +1020,7 @@ class AppController {
                   uint8_t baseId, uint8_t centreId);
   uint8_t hitAt(uint16_t x, uint16_t y) const;
   uint8_t nearestTarget(uint16_t x, uint16_t y,
-                        int16_t maxAbove = MIN_TARGET_PX) const;
+                        int16_t maxBelow = MIN_TARGET_PX) const;
   void renderBoot();
   void updateSetupGlass(uint32_t now);
   bool handOverShowing() const;

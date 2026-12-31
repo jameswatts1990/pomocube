@@ -528,6 +528,32 @@ constexpr int16_t T_MENU_VALUE_LINE = 18;
 constexpr int16_t T_MENU_VALUE_BUDGET_LARGER = 158;
 constexpr int16_t T_MENU_VALUE_LINE_LARGER = 24;
 
+// The menu's rows, as the tops of their capitals, and the Close pill's top.
+// Named here because the help page draws the same screen from them.
+//
+// The name cannot rise above 92: "WiFi password" needs 174 px, and the ring
+// leaves that only from y 90 down. So the text stack has to sit below centre,
+// and the space above the name is the one part of the middle with nothing in
+// it - which is where Close goes. Under the hint it had 2 px; there was no
+// spacing of four rows and a 28 px pill between 92 and the rim that gave it
+// more than 5.
+//
+// Below the name every line box (capital top to descender bottom) is 5 px
+// from the next: the name's ends at 112, the value's at 133, the second line's
+// at 154. Before, the rows were tuned one at a time and the gaps ran 7, 2, 4
+// and 2. A wrapped value keeps its own tighter pitch (T_MENU_VALUE_LINE),
+// because its two lines are one value. The rows are fixed: an entry without a
+// second line leaves that row empty, so the name and the hint never move as
+// the selection goes round.
+//
+// Close sits 18 px below the ring's inner edge and 19 px above the name, so it
+// reads as a control of its own and not as a line of the entry.
+constexpr int16_t T_MENU_NAME_Y = 92;
+constexpr int16_t T_MENU_VALUE_Y = 118;
+constexpr int16_t T_MENU_SECOND_Y = 139;
+constexpr int16_t T_MENU_HINT_Y = 160;
+constexpr int16_t T_MENU_CLOSE_Y = 45;
+
 constexpr float T_MENU_SEGMENT_DEGREES = 360.0f / T_MENU_SEGMENTS;
 // The parting between neighbours: 1.6 degrees is 3.2 px at the outer edge and
 // 2.6 at the inner one, which reads as a deliberate gap at arm's length

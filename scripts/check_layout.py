@@ -742,7 +742,7 @@ def pill_overlaps(flat, larger):
     The panel draws a row over a pill without complaint, so a hint whose
     descenders reach a button's top edge looks merely crowded on the glass and
     is never reported. The menu's hint did exactly that for as long as it sat
-    at 162 over the Close pill at 176.
+    at 162 over the Close pill at 176 (Close has since moved above the name).
     """
     role_font = LARGER_ROLE_FONT if larger else ROLE_FONT
     size = "larger text" if larger else "standard text"
@@ -796,10 +796,12 @@ def main():
     source = open(SKETCH + "/AppController.cpp", encoding="utf-8").read()
     source = re.sub(r"\n\s*//[^\n]*", "", source)  # Drop comment lines.
     flat = re.sub(r"\s+", " ", source)
-    # The menu value row's geometry is named in Theme.h, for the rule below; the
-    # loop above needs the numbers to measure the two calls that use it.
+    # The menu's rows and its value row's geometry are named in Theme.h, for
+    # the help page and the rule below; the loop above needs the numbers.
     for name in ("T_MENU_VALUE_BUDGET_LARGER", "T_MENU_VALUE_LINE_LARGER",
-                 "T_MENU_VALUE_BUDGET", "T_MENU_VALUE_LINE"):
+                 "T_MENU_VALUE_BUDGET", "T_MENU_VALUE_LINE", "T_MENU_NAME_Y",
+                 "T_MENU_VALUE_Y", "T_MENU_SECOND_Y", "T_MENU_HINT_Y",
+                 "T_MENU_CLOSE_Y"):
         flat = re.sub(r"\b" + name + r"\b", str(theme_value(name)), flat)
 
     problems, checked, skipped, kept = [], 0, 0, []
@@ -863,7 +865,8 @@ def main():
     render_menu = dict(split_functions(flat)).get("renderMenu", "")
     if "wrapsWhole(shown, Text::Meta, %d)" % theme_value(
             "T_MENU_VALUE_BUDGET_LARGER") not in render_menu \
-            or "centredWrapped(shown, 120, Text::MetaStandard" not in render_menu:
+            or "centredWrapped(shown, %d, Text::MetaStandard" % theme_value(
+                "T_MENU_VALUE_Y") not in render_menu:
         problems.append("renderMenu no longer keeps the 9 pt face for a value "
                         "the 12 pt one would cut")
     widest_hex = max("0123456789ABCDEF",

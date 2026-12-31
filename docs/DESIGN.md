@@ -616,13 +616,14 @@ guidance settles for a target pressed without looking; the 52 px it replaces was
 about 7 mm, a fingertip with no room for a tremor (A6). Grown targets overlap,
 and where they do the press goes to the nearer drawn rectangle.
 
-The menu's Close pill is the exception, and only upwards. It sits inside the
-ring's middle, which gives way to it, and it reaches down into the wedges'
-undershoot short of the drawn band - before, the ring took the pill's lower half
-and Close was 16 rows deep. Upwards it reaches only `HIT_SLOP_PX`, because the
-line above it says what tapping the middle does and a finger may aim at those
-words. The help figures draw the pills, never the targets, so they still match
-the glass rectangle for rectangle.
+The menu's Close pill is the exception, and only downwards. It sits inside the
+ring's middle, above the entry's name, and the middle gives way to it; it
+reaches up into the wedges' undershoot short of the drawn band, where a press
+meant for it would otherwise only select End session. Downwards it reaches only
+`HIT_SLOP_PX`, stopping short of the name, because the name is part of the
+middle and a finger may aim at it meaning to press the entry. The help figures
+draw the pills, never the targets, so they still match the glass rectangle for
+rectangle.
 
 A press is acknowledged at once: the pill under it is redrawn in its opposite
 register (filled to hairline, hairline or accent to filled) and blitted before
@@ -1290,12 +1291,25 @@ Wrapped values drop from a 200 px budget to 168, which is what the second line
 at y 142 can hold with a descender. *Hold to exit* has since become a **Close** pill, 64 by 28
 at (88, 176), hairline: a press for anyone who cannot hold.
 
-All three rows have since moved up 4 px - name 92, value 120 (second line 138),
-action hint 158 - because at 162 the hint's descenders reached y 177 and sat on
-the Close pill's top edge. The stack moved together so the gaps between name,
-value and hint stay as they were; the name row at 92 has 174 px, and **WiFi
-password** is its widest label. `check_layout.py` now also fails any menu row
-whose box overlaps a pill drawn on the same screen.
+The rows were then lifted 4 px (name 92, value 120, second line 138, hint
+158) to keep the hint's descenders off the Close pill at 176 - which left Close
+2 px under the hint, and the gaps between the rows at 7, 2, 4 and 2 px, each
+row having been tuned on its own. There was no spacing of four rows and a
+28 px pill between 92 and the rim that did better than about 4 px a gap: the
+name cannot rise above 92, since the ring leaves the 174 px **WiFi password**
+needs only from y 90 down.
+
+So **Close moved above the name**, to (88, 45), into the top of the middle -
+the one part of it the name's width already leaves empty. It sits 18 px below
+the ring and 19 px above the name, a control of its own rather than a fifth
+line. Below the name every row is now one rhythm: each line box (capital top
+to descender bottom) 5 px from the next - name 92, value 118, second line 139,
+hint 160 (`T_MENU_NAME_Y` and the rest in `Theme.h`, which the help figures
+draw from too). A wrapped value keeps its own 18 px pitch, because its two
+lines are one value. The rows are fixed: an entry with no second line leaves
+that row empty, so the name and the hint never move as the selection goes
+round. `check_layout.py` also fails any menu row whose box overlaps a pill
+drawn on the same screen.
 
 **The deal.** When the long press opens the menu, the ring deals itself in,
 segment by segment, clockwise from twelve over 180 ms (`MENU_DEAL_MS`) - the
@@ -1328,7 +1342,7 @@ the body face at 54, fitted to 130 px.
 
 Under larger text the menu keeps its three rows but changes what the lower two
 carry. The value takes the 12 pt face and wraps to a second line at 142, 158 px
-wide, which is what the ring leaves there; the hint row at 158 is given up,
+wide, which is what the ring leaves there; the hint row at 160 is given up,
 because no hint fits it at 12 pt. The one hint that cannot go unsaid is the
 armed state of a double-tap entry - the first tap otherwise changes nothing
 visible - so under larger text *Tap again to sleep*, *Tap again to end* and
