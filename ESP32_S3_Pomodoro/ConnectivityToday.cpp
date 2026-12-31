@@ -313,15 +313,17 @@ void Connectivity::handleDashboard() {
   //
   // Each session card lists the timers inside it. A session is the unit an
   // owner recognises - "this morning" - and which timers made it up is the
-  // question they ask second; on Today the sessions arrive shown, since they
-  // are what the owner came to read.
+  // question they ask second. Laid out as History's list is - the day's
+  // heading and figures, then its sessions behind one Show - so a day reads
+  // the same on both pages; on Today that list is the one day.
   // Between the day's targets and its sessions: the other thing the day's work
   // is climbing towards. From the summary pass taken at the top of the page,
   // which the weekly review and the week tile's rings read too.
   body += marksNextHtml(summary);
   body += "<h2>Today's sessions</h2>";
   if (now > 0) {
-    body += history_->sessionsHtml(localMidnight, 8, true, timeLocale());
+    const HistoryStore::SessionDays days = sessionDays(now);
+    body += history_->sessionsHtml(localMidnight, 8, false, timeLocale(), false, 0, &days);
   } else {
     body += "<div class='empty'>The cube's clock has not been set yet, so it cannot "
             "tell which sessions belong to today.</div>";

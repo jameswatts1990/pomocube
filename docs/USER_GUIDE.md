@@ -507,15 +507,15 @@ its colour, and it changes as you edit, before you save. On each card, the
 buttons either side of the minutes box step the target: on a Pomodoro side
 they are round **−** and **+** and step by one Pomodoro - that side's work
 length; on a side with Pomodoro off they read **−15** and **+15**. The box
-still takes any number you type. The small ring beside
-it is that side's share of the day's total target. Untick **On** to leave a
+still takes any number you type. The small ring at the start of the row is
+that side's share of the day's total target; point at it to have that said. Untick **On** to leave a
 side out of the day altogether: its minutes are kept, but the dashboard, the
 rim on the glass and the **Today** menu entry stop counting it. **Save sides**
 saves the targets with everything else on the page.
 
 **Weekly targets** sit under each side's daily target, for work that does not
-happen every day - *Invoicing, 2 h a week*. Tick **On** and give the minutes
-(30 to 10080). A weekly target is shown as a small ring per side on Today's
+happen every day - *Invoicing, 2 h a week*. Tick **On** and the minutes box
+appears; give the minutes (30 to 10080). A weekly target is shown as a small ring per side on Today's
 **This week** figure and in History's weekly table. It is not on the glass:
 the rim stays the day's, so a side with only a weekly target is not on it.
 Switching one off keeps its minutes for next time.

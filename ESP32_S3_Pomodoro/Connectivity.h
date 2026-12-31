@@ -769,6 +769,9 @@ class Connectivity {
   String yearHtml(const YearScan& scan, int32_t selected) const;
   String patternsHtml(const Patterns& patterns) const;
   String daySessionsHtml(int32_t day, time_t now, uint32_t openSession) const;
+  // The targets, names and rest days a grouped session list reads its day
+  // headings from, as they are set now: Today and History list alike.
+  HistoryStore::SessionDays sessionDays(time_t now) const;
   void handleIcon();
   void handleClock();
   void handleControl();

@@ -648,8 +648,11 @@ static const char STYLESHEET[] =
          ".battery-row{display:flex;align-items:center;gap:var(--space-4);margin-top:var(--space-2)}"
          ".battery-row strong{display:block}"
          // The card carries a sentence, not a figure, so on a phone's two-up
-         // grid it takes the whole row rather than wrapping a word a line.
+         // grid it takes the whole row rather than wrapping a word a line, and
+         // on a wider screen two columns: in one, its ring and three notes
+         // stood a word a line and stretched the whole row of cards with them.
          "@media(max-width:719px){.grid .battery-card{grid-column:1/-1}}"
+         "@media(min-width:720px){.grid .battery-card{grid-column:span 2}}"
          ".battery-card .rhythm-dial{--side-accent:var(--mint)}.battery-card.low .rhythm-dial{--side-accent:var(--coral)}"
          ".session-flag.warn{background:#ffe3df;color:#8d281e}"
          ".live-battery{position:relative;z-index:1;display:inline-flex;align-items:center;gap:var(--space-2);margin:var(--space-3) 0 0;padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);background:rgba(255,158,140,.14);box-shadow:inset 0 0 0 1px rgba(255,158,140,.35);color:#ff9e8c;font-size:var(--text-xs);font-weight:800}"
@@ -975,7 +978,7 @@ static const char STYLESHEET[] =
          ".target-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3)}"
          ".target-title{color:var(--label);font-size:var(--text-xs);font-weight:750;letter-spacing:.02em}"
          ".side-form .target-switch{display:flex;align-items:center;margin:0;color:var(--ink);font-size:var(--text-sm);font-weight:700}"
-         ".target-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-3);align-items:center;margin-top:var(--space-2)}"
+         ".target-row{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:var(--space-3);align-items:center;margin-top:var(--space-2)}"
          ".side-form .target-step{display:grid;place-items:center;min-width:56px;height:48px;min-height:48px;padding:0 var(--space-3);border-radius:var(--radius-pill);box-shadow:none;background:var(--field-bg);color:var(--ink);border:1px solid var(--line);font-size:var(--text-sm);font-weight:800;font-variant-numeric:tabular-nums}"
          ".target-step .step-ring{display:none;position:relative;width:30px;height:30px;border:3px solid var(--lime);border-radius:50%}"
          ".target-step .step-ring:before,.target-step[data-dir='1'] .step-ring:after{content:'';position:absolute;left:50%;top:50%;width:12px;height:3px;border-radius:2px;background:var(--lime);transform:translate(-50%,-50%)}"
@@ -986,13 +989,11 @@ static const char STYLESHEET[] =
          ".target-field{position:relative;margin:0}.target-field input{margin:0;padding-right:var(--space-7);text-align:center;font-variant-numeric:tabular-nums}"
          ".target-field span{position:absolute;right:var(--space-4);top:50%;transform:translateY(-50%);color:var(--muted);font-size:var(--text-sm);font-weight:700}"
          ".target-note{margin:var(--space-2) 0 0;font-size:var(--text-xs)}"
-         ".target-share{display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-3)}"
-         ".rhythm-dial.share-dial{--dial:3.5rem;margin:0;flex:none}.share-dial:after{inset:6px}.share-dial .rhythm-pct{font-size:var(--text-sm)}"
-         ".target-share-say{margin:0;color:var(--muted);font-size:var(--text-xs);font-weight:700}"
+         ".rhythm-dial.share-dial{--dial:3rem;margin:0;flex:none;cursor:help}.share-dial:after{inset:5px}.share-dial .rhythm-pct{font-size:var(--text-xs)}"
          ".side-target.is-off .target-row,.side-target.is-off .target-note{opacity:.55}"
          // Time and targets (1.7). The weekly target sits under the daily one
          // in the same block; the rest days are one row of seven days.
-         ".week-target-head{margin-top:var(--space-4)}.week-field{margin-top:var(--space-2)}"
+         ".week-target-head{margin-top:var(--space-4)}.week-target-head .target-title{cursor:help}.week-field{margin-top:var(--space-2)}.week-target.is-off .week-field{display:none}"
          ".rest-days{margin:0 0 var(--space-4);padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius)}"
          ".rest-days legend{padding:0 var(--space-2);font-weight:800}.rest-days p{margin:var(--space-3) 0 0;font-size:var(--text-xs)}"
          // Each day is a circle, filled in mint when it is a rest day: mint is
