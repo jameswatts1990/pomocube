@@ -472,6 +472,43 @@ constexpr bool turnGraceHoldsFace(bool liftedFromRunning, uint32_t sinceLiftMs) 
   return liftedFromRunning && sinceLiftMs < TURN_GRACE_MS;
 }
 
+// Where a timer paused by a lift has come to rest, and so what the paused face
+// does next. Set down, not merely still: a cube held up to read its glass is
+// still for seconds at a time, and the face pointing at the floor is then as
+// often the timer's own as the break side. Resuming on stillness alone meant
+// a cube looked at in the hand - offered a break, then Keep and End - went
+// back to timing while it was still in the hand. Only a face within about 20
+// degrees of level (setDownSquare() in CoreSides.h) is a landing; anything
+// else holds the pause, however still.
+enum class LiftedRest : uint8_t { Held, OtherSide, Away, Resume };
+
+// A timer's own faces: the side it is timed on, and for a break started from
+// the Pomodoro complete screen's pill, the work side it was started over as
+// well (alsoSide, 0 for none). That break is the cube resting where it was:
+// the pill is pressed with the cube on, or lifted from, the side that just
+// finished, and setting it back there used to read as turning to that
+// activity - the break was closed and a Pomodoro counted in over it.
+constexpr bool onOwnFace(uint8_t side, uint8_t timerSide, uint8_t alsoSide = 0) {
+  return side != 0 && (side == timerSide || (alsoSide != 0 && side == alsoSide));
+}
+
+constexpr LiftedRest liftedRest(bool setDown, uint8_t side, uint8_t timerSide,
+                                bool awayWindowPassed, uint8_t alsoSide = 0) {
+  return !setDown || side == 0                    ? LiftedRest::Held
+         : !onOwnFace(side, timerSide, alsoSide) ? LiftedRest::OtherSide
+         : awayWindowPassed                       ? LiftedRest::Away
+                                                  : LiftedRest::Resume;
+}
+
+// Break over, for a break that was resting on its work side: the cube is still
+// on that side when the break ends, and starting it there by itself would be
+// work begun automatically - which a break's end never does. It waits for the
+// cube to be lifted (and set down there again) or for a tap, as Break over
+// says; any other face starts at once, as it always has.
+constexpr bool breakOverHolds(uint8_t restSide, uint8_t side, bool liftedSince) {
+  return restSide != 0 && side == restSide && !liftedSince;
+}
+
 // What landing on another face does to a timer paused by a lift. The offer
 // itself is offersSideStart()'s to judge; this decides only how it is answered.
 // A timer paused by a tap always asks, and so does every timer when the owner

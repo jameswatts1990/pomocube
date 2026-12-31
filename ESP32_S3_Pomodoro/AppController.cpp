@@ -740,8 +740,9 @@ uint8_t AppController::startOfferSide() const {
   // pill drawn on a weaker test than its handler applies is painted and inert.
   // The rule itself is offersSideStart() in CoreLogic.h, under host test.
   const ActivityConfig* activity = activityForSide(orientation_.side);
-  return offersSideStart(holdingTimer(), orientation_.stable, orientation_.side,
-                         session_.side, activity && activity->enabled)
+  return offersSideStart(holdingTimer(), setDownOnSide(), orientation_.side,
+                         session_.side, activity && activity->enabled,
+                         breakAlsoSide())
              ? orientation_.side
              : 0;
 }
@@ -894,7 +895,7 @@ void AppController::startExtension(uint32_t now, uint16_t minutes) {
   changeState(DeviceState::ActivePomodoro);
 }
 
-void AppController::startBreak(uint16_t minutes, uint32_t now) {
+void AppController::startBreak(uint16_t minutes, uint32_t now, uint8_t restSide) {
   // A turn to the break side holds the timer it left until a length is
   // pressed; the press is the count that decides it.
   closeHeldTimer(now);
@@ -912,6 +913,8 @@ void AppController::startBreak(uint16_t minutes, uint32_t now) {
   session_.kind = SessionKind::Break;
   session_.pomodoro = true;
   session_.side = 5;
+  breakRestSide_ = restSide >= 1 && restSide <= POMO_ACTIVITY_SIDES ? restSide : 0;
+  breakRestLifted_ = false;
   strlcpy(session_.name, "Break", sizeof(session_.name));
   // Mint is the recovery register on the website; green was the old
   // saturated primary and had no counterpart there.
@@ -1925,8 +1928,18 @@ bool AppController::offRestingFace() const {
   if (!session_.valid || session_.side < 1 || session_.side > 5) {
     return orientation_.dominantAxis == 0;
   }
+  const uint8_t also = breakAlsoSide();
   return orientation_.dominantAxis !=
-         config_->data().sideAxis[session_.side - 1];
+             config_->data().sideAxis[session_.side - 1] &&
+         (also == 0 ||
+          orientation_.dominantAxis != config_->data().sideAxis[also - 1]);
+}
+
+// The second face a running break owns, if it was started from the Pomodoro
+// complete pill: onOwnFace() in CoreLogic.h says why.
+uint8_t AppController::breakAlsoSide() const {
+  return session_.valid && session_.kind == SessionKind::Break ? breakRestSide_
+                                                               : 0;
 }
 
 void AppController::updateOrientation(uint32_t now) {
@@ -2050,19 +2063,22 @@ void AppController::updateOrientation(uint32_t now) {
       // it was evaluated first it also fired on a face the cube had been sitting
       // on all along, silently rewriting a standing "Start Writing?" into
       // "Close and start" five minutes after the cube was set down and left.
-      if (orientation_.side != session_.side) {
+      // Every arm needs the cube set down (liftedRest()): held still in the
+      // hand to be read, it stays paused, on whichever face points down.
+      const LiftedRest rest = liftedRest(
+          setDownOnSide(), orientation_.side, session_.side,
+          elapsedMs(now, movementStartedAt_,
+                    config_->data().resumeWindowSeconds * 1000UL),
+          breakAlsoSide());
+      if (rest == LiftedRest::OtherSide) {
         // Set down on another face: straight to that side's count, with this
-        // timer held aside (beginTurn()). Set down rather than merely stable,
-        // because a cube held up to the eye reads as resting glass-up, on the
-        // break side. With "Only when I press Start" the face asks instead,
-        // and the press answers it (startOfferedSide()).
-        if (setDownOnSide() &&
-            turnLanding(startOfferSide() != 0, true, offerWaitNowMs()) ==
-                TurnLanding::Count) {
+        // timer held aside (beginTurn()). With "Only when I press Start" the
+        // face asks instead, and the press answers it (startOfferedSide()).
+        if (turnLanding(startOfferSide() != 0, true, offerWaitNowMs()) ==
+            TurnLanding::Count) {
           beginTurn(orientation_.side, now);
         }
-      } else if (elapsedMs(now, movementStartedAt_,
-                           config_->data().resumeWindowSeconds * 1000UL)) {
+      } else if (rest == LiftedRest::Away) {
         // Latch the flag on the transition only. This arm is re-evaluated on
         // every loop iteration, so requesting a redraw unconditionally
         // repainted the panel at the loop rate for as long as the cube sat
@@ -2077,7 +2093,7 @@ void AppController::updateOrientation(uint32_t now) {
           decisionRequired_ = true;
           redraw_ = true;
         }
-      } else {
+      } else if (rest == LiftedRest::Resume) {
         config_->noteLesson(Lesson::SetBack);
         notePractice(PracticeEvent::SetBack);
         resumeSession();
@@ -2119,8 +2135,12 @@ void AppController::updateOrientation(uint32_t now) {
   // A finished break waits on the break side, and turning to an activity is the
   // answer to it - the same answer the Saved and Pomodoro complete screens take.
   // It used to ask for the turn AND a tap, the one finished screen that did.
+  if (state_ == DeviceState::BreakComplete && orientation_.moving) {
+    breakRestLifted_ = true;
+  }
   if (state_ == DeviceState::BreakComplete && setDown &&
-      orientation_.side != POMO_BREAK_SIDE) {
+      orientation_.side != POMO_BREAK_SIDE &&
+      !breakOverHolds(breakRestSide_, orientation_.side, breakRestLifted_)) {
     leaveOwedPrompt(OwedPrompt::BreakComplete);
     beginCurrentSide(now);
   }
@@ -3199,7 +3219,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         // which the arm in updateOrientation() answers on the next landing.
         // Starting one here regardless would have been discarded a pass later
         // by the movement edge anyway, after a frame of the wrong screen.
-        if (orientation_.stable) {
+        if (setDownOnSide()) {
           startProvisional(decisionSide_, now);
         } else {
           redraw_ = true;
@@ -3251,10 +3271,10 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         break;
       }
       if (pressed == HIT_START_BREAK && longBreakOwed()) {
-        startBreak(config_->data().longBreakMinutes, now);
+        startBreak(config_->data().longBreakMinutes, now, lastActivitySide_);
       } else if (pressed == HIT_START_BREAK) {
         const ActivityConfig* activity = activityForSide(lastActivitySide_);
-        startBreak(activity ? activity->breakMinutes : 5, now);
+        startBreak(activity ? activity->breakMinutes : 5, now, lastActivitySide_);
       } else if (pressed == HIT_ADD_FIVE) {
         startExtension(now, POMODORO_EXTENSION_MINUTES);
       } else if (pressed == HIT_ADD_TEN) {
@@ -5705,7 +5725,8 @@ void AppController::renderTimer(uint32_t now) {
     }
     // Resting on a face that cannot be started - one switched off in the
     // browser - owes a reason rather than a button (DESIGN.md 7).
-    if (orientation_.stable && orientation_.side != session_.side) {
+    if (setDownOnSide() &&
+        !onOwnFace(orientation_.side, session_.side, breakAlsoSide())) {
       centred("That side is off", 134, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
     } else if (state_ == DeviceState::MovingPaused &&

@@ -250,7 +250,11 @@ Implement explicit states rather than scattered Boolean flags:
   view, so the hurried third tap of a double tap home from Pip cannot pause
   the timer it lands on.
 - Returning to the same side within the configurable resume window — five
-  minutes by default — resumes the same timer. Any screen that reports that
+  minutes by default — resumes the same timer. Returning means set down: the
+  face within about 20 degrees of level (`liftedRest()` in CoreLogic.h). A
+  cube held still in the hand to read its paused face is not set down,
+  whichever face points at the floor, so it stays paused - it is neither
+  resumed nor offered another side until it is on the desk again. Any screen that reports that
   window names the configured value rather than the default.
 - **A turn reads as one movement** (1.9). Picking up a running timer pauses
   it at the lift, but for the first 1.5 seconds in the hand
@@ -376,6 +380,14 @@ no target to fill towards, and a filling ring reads as one nearing completion.
 - If the Pomodoro just written crossed a mark, say so in one line beneath the
   buttons. See Marks.
 - Start break uses that activity's configured break duration.
+- A break started from that pill belongs to the side the Pomodoro ran on as
+  well as to the break side (`onOwnFace()` in CoreLogic.h). The pill is
+  pressed with the cube on, or in the hand above, that side, so resting there
+  is the break carrying on: picked up and set back down on it, the break
+  resumes rather than reading as a turn to that activity. Any other side is a
+  turn as usual. When the break ends with the cube still on that side, Break
+  over waits (`breakOverHolds()`): work starts with a tap, or once the cube
+  has been lifted and set down again, never by itself.
 - +5 minutes runs five more minutes on the same activity instead of taking the
   break, and returns to this prompt when they are up. It may be taken any
   number of times.
@@ -880,7 +892,7 @@ cube, then hands the glass to the screen that was owed it.
   screen: one unbroken run of movement that began with Pip up - on a running
   timer, on standby, or dimmed asleep and woken by the handling - and still
   has Pip up 0.8 s in (`MOVED_CAMEO_GRACE_MS`) plays it, once a run, and not
-  again within 30 s of the last one starting (`MOVED_CAMEO_COOLDOWN_MS`), so a
+  again within 10 s of the last one starting (`MOVED_CAMEO_COOLDOWN_MS`), so a
   cube wavering in the hand does not start Pip at every waver. A knock or a
   nudge is over before then. A lift from Pip inside the cooldown gets the
   picked-up cameo when the grace ends instead. A running timer lifted from Pip keeps Pip, not

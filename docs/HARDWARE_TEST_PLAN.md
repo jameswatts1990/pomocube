@@ -1118,6 +1118,24 @@ selector at once, with no *Starting* count.
 *If not.* Note which movement started what, and whether the tap on the count
 was ever missed (the count repaints once a second).
 
+### 3.7a A lifted timer, and a break from the pill, set back down
+
+The rules are host-tested (`liftedRest()`, `onOwnFace()`, `breakOverHolds()`);
+what is not known is whether a hand held still at reading angle stays outside
+the set-down test on a built cube.
+
+*Do.* Run a timer on side 1. Pick it up and hold it still at reading angle for
+ten seconds, then set it back on side 1. Then let a short Pomodoro finish on
+side 1, pick the cube up, press **Start break** in the hand, and set it back
+down on side 1. Let that break run out with the cube left there, wait ten
+seconds, then pick the cube up and set it down on side 1 again.
+
+*Expect.* Held still, the timer stays on the paused screen (no "Start a
+break?", no resume) until it is set down; on side 1 it resumes. The break runs
+on side 1 and is not closed, and no side 1 countdown starts over it. Break over
+stays on the glass with the cube resting on side 1; lifted and set down
+again, side 1's countdown starts.
+
 ### 3.7b A finished screen in the hand (1.0.1)
 
 The rule is geometry, host-tested on synthetic readings: on Saved, Pomodoro
@@ -2836,12 +2854,12 @@ start edge and holds the CPU at 160 MHz on power until they are measured.
   late.
 - **Moved with Pip up.** On standby showing Pip, pick the cube up and move it
   about for two seconds: Pip starts once, about 0.8 s in, and not again until
-  the cube has been still. Set it down and move it again within 30 s: no
-  start. Wait out the 30 s and move it: Pip starts again. Knock the desk
-  beside it: nothing. On a running timer showing Pip, at least 30 s after the
+  the cube has been still. Set it down and move it again within 10 s: no
+  start. Wait out the 10 s and move it: Pip starts again. Knock the desk
+  beside it: nothing. On a running timer showing Pip, at least 10 s after the
   last start, pick it up and hold it: Pip stays up (not the digits), starts at
   about 0.8 s, then the paused face arrives at about 1.5 s with no second
-  start. Do it again within 30 s: no start at 0.8 s, and the picked-up cameo
+  start. Do it again within 10 s: no start at 0.8 s, and the picked-up cameo
   with the paused face at 1.5 s. Lift and turn to another side within half a second: no start,
   straight to the count. Repeat on the digits view: the picked-up cameo as
   before, and no moved one.

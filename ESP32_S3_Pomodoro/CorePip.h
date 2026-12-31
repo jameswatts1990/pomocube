@@ -934,7 +934,7 @@ constexpr uint32_t MOVED_CAMEO_GRACE_MS = 800;
 // another as it wavers, and Pip starting at every waver would stop being a
 // reaction. A lift from Pip inside the cooldown still gets the picked-up
 // cameo when the grace ends, so a pause is never left without its start.
-constexpr uint32_t MOVED_CAMEO_COOLDOWN_MS = 30000;
+constexpr uint32_t MOVED_CAMEO_COOLDOWN_MS = 10000;
 
 // Once a run, outside the cooldown, and only for a run that began with Pip up
 // and still has Pip up - which, for a timer lifted from Pip, is Pip held
