@@ -99,6 +99,49 @@ void Connectivity::handleDashboard() {
   body += "</div>";
   body += "<div class='page-intro'>"
           "<h1>Today, at a glance.</h1><p class='lede'>Where your focus went today, side by side with your targets.</p></div>";
+  // The pass the glass reads (focusSummary()): the streak, this week by side,
+  // last week by day and side for the review, and the marks. Taken once, up
+  // here, for every figure on the page that needs it.
+  const DeviceConfig& c = config_->data();
+  const HistoryStore::FocusSummary summary =
+      history_->focusSummary(now, timeLocale().weekStart, c.ext.restDayMask);
+  // The weekly review (C5), on the first day of the owner's week, above the
+  // figures and outside the regions the script swaps, so Done stays done.
+  if (now > 0) {
+    struct tm local{};
+    localtime_r(&now, &local);
+    if (weekReviewDay(static_cast<uint8_t>(local.tm_wday), timeLocale().weekStart)) {
+      uint16_t daily[4];
+      uint8_t dailyCounted = 0;
+      dailyTargets(daily, dailyCounted);
+      uint8_t enabled = 0, weeklyCounted = 0;
+      for (uint8_t side = 1; side <= 4; ++side) {
+        const ActivityConfig& a = c.activities[side - 1];
+        if (a.enabled) enabled = static_cast<uint8_t>(enabled | (1U << (side - 1)));
+        if (weeklyTargetCounted(a.enabled, c.ext.weeklyTargetOnMask, side)) {
+          weeklyCounted = static_cast<uint8_t>(weeklyCounted | (1U << (side - 1)));
+        }
+      }
+      const int32_t today =
+          civilDayNumber(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+      const int32_t lastWeekFirst = today - 7;
+      const WeekReview review = weekReview(
+          summary.sides.lastWeek, weekdayOfCivilDay(lastWeekFirst), enabled, daily,
+          dailyCounted, c.ext.weeklyTargetMinutes, weeklyCounted, c.ext.restDayMask);
+      if (review.seconds > 0) {
+        // Last week's marks: those crossed between its first midnight and this
+        // week's, each the epoch the mark's record ended at.
+        struct tm lastWeekStart = local;
+        lastWeekStart.tm_hour = lastWeekStart.tm_min = lastWeekStart.tm_sec = 0;
+        lastWeekStart.tm_mday -= 7;
+        lastWeekStart.tm_isdst = -1;
+        const time_t from = mktime(&lastWeekStart);
+        body += weekReviewHtml(review, lastWeekFirst, summary.streakDays,
+                               marksEarnedBetween(summary.marks, from, weekMidnight),
+                               false);
+      }
+    }
+  }
   body += "<div id='dash-strip'>";
   if (!liveFace) {
     body += "<p class='cal-live' id='live-strip' role='status' aria-live='polite'>" +
@@ -125,8 +168,9 @@ void Connectivity::handleDashboard() {
 
   // The day's total target: the counted sides only, as the glass's day ring
   // counts them - enabled, and with their daily target switched on.
+  // None at all on a rest day (C1), as on the glass.
   uint32_t targetMinutes = 0;
-  for (uint8_t side = 1; side <= 4; ++side) {
+  for (uint8_t side = 1; side <= 4 && !summary.restToday; ++side) {
     const ActivityConfig& activity = config_->data().activities[side - 1];
     if (dailyTargetCounted(activity.enabled, config_->data().dailyTargetOffMask,
                            side)) {
@@ -147,7 +191,11 @@ void Connectivity::handleDashboard() {
   open.wall = liveWallSeconds();
   open.sessionToday = live_.sessionStart > 0 && live_.sessionStart >= localMidnight;
   open.sessionThisWeek = live_.sessionStart > 0 && live_.sessionStart >= weekMidnight;
-  body += history_->dashboardHtml(now, localMidnight, weekMidnight, targetMinutes, open);
+  body += history_->dashboardHtml(
+      now, localMidnight, weekMidnight, targetMinutes, open,
+      now > 0 ? weekRingsHtml(summary.sides.week, live_.onBreak ? 0 : live_.side,
+                              open.workToday)
+              : String());
   // Offered until something has read the focus link once, then gone for good.
   // The feature is worth having and nothing on the cube points to it, so the
   // one page every owner opens carries the way in.
@@ -214,7 +262,11 @@ void Connectivity::handleDashboard() {
                String(activity.dailyTargetMinutes) + "m</span></article>";
     }
     body += "<h2>Daily rhythm</h2>";
-    if (shown) {
+    if (summary.restToday) {
+      body += "<div class='empty'>A rest day, so no daily targets today. Anything "
+              "you do still counts, towards your totals and your streak. Rest days "
+              "are set in <a href='/sides'>Sides</a>.</div>";
+    } else if (shown) {
       body += "<div class='rhythm'>" + cards + "</div>";
     } else if (enabledSides) {
       body += "<div class='empty'>No side has a daily target switched on. Set "
@@ -240,13 +292,9 @@ void Connectivity::handleDashboard() {
   // question they ask second; on Today the sessions arrive shown, since they
   // are what the owner came to read.
   // Between the day's targets and its sessions: the other thing the day's work
-  // is climbing towards. One more pass over the store, on a page that is
-  // fetched when a timer starts or stops and not on a schedule.
-  {
-    const HistoryStore::FocusSummary marks =
-        history_->focusSummary(now, timeLocale().weekStart);
-    body += marksNextHtml(marks);
-  }
+  // is climbing towards. From the summary pass taken at the top of the page,
+  // which the weekly review and the week tile's rings read too.
+  body += marksNextHtml(summary);
   body += "<h2>Today's sessions</h2>";
   if (now > 0) {
     body += history_->sessionsHtml(localMidnight, 8, true, timeLocale());

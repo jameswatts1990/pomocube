@@ -100,6 +100,14 @@ inline const char* weekdayAbbrev(uint8_t weekday) {  // 0 = Sunday, as tm_wday
   return weekday < 7 ? NAMES[weekday] : "";
 }
 
+// In full, for the rest days on Sides and the weekly review's best day.
+inline const char* weekdayName(uint8_t weekday) {  // 0 = Sunday, as tm_wday
+  static const char* const NAMES[7] = {"Sunday",   "Monday", "Tuesday",
+                                       "Wednesday", "Thursday", "Friday",
+                                       "Saturday"};
+  return weekday < 7 ? NAMES[weekday] : "";
+}
+
 // How a date is written. The day is never padded in words - "3 Mar", not
 // "03 Mar" - and always is in figures, where a column of them should line up.
 enum class DateStyle : uint8_t {
@@ -157,6 +165,31 @@ static_assert(daysIntoWeek(0, WEEK_START_MONDAY) == 6 &&
 // no struct tm.
 constexpr uint8_t weekdayOfCivilDay(int32_t day) {
   return static_cast<uint8_t>(((day % 7) + 7 + 4) % 7);
+}
+
+// The calendar date of a civil day number: civilDayNumber() turned round
+// (Howard Hinnant's days_from_civil inverse), for the year's month labels and
+// cells, which step through days rather than struct tm fields.
+struct CivilDate {
+  int32_t year = 1970;
+  uint8_t month = 1;  // 1..12
+  uint8_t day = 1;    // 1..31
+};
+
+constexpr CivilDate civilDateOf(int32_t days) {
+  const int64_t z = static_cast<int64_t>(days) + 719468;
+  const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  const int64_t doe = z - era * 146097;
+  const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const int64_t mp = (5 * doy + 2) / 153;
+  const int64_t d = doy - (153 * mp + 2) / 5 + 1;
+  const int64_t m = mp < 10 ? mp + 3 : mp - 9;
+  CivilDate date;
+  date.year = static_cast<int32_t>(yoe + era * 400 + (m <= 2 ? 1 : 0));
+  date.month = static_cast<uint8_t>(m);
+  date.day = static_cast<uint8_t>(d);
+  return date;
 }
 
 // ---------------------------------------------------------------------------

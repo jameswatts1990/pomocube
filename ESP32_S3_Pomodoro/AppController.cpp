@@ -534,7 +534,9 @@ void AppController::refreshStandbyStats() {
   // a few milliseconds or the seconds-long freeze the review worried about.
   const uint32_t scanStartedUs = micros();
   const HistoryStore::FocusSummary summary =
-      history_->focusSummary(connectivity_->epochNow());
+      history_->focusSummary(connectivity_->epochNow(),
+                             config_->data().ext.weekStart,
+                             config_->data().ext.restDayMask);
   const uint32_t scanUs = micros() - scanStartedUs;
   // A longer run than the ledger holds is kept now, while the window still
   // shows it: the window is 400 days and the cube may outlive it.
@@ -565,7 +567,7 @@ void AppController::refreshStandbyStats() {
   focusTodayText(summary.todaySeconds, standbyFocusText_,
                  sizeof(standbyFocusText_));
   focusStreakText(summary.streakDays, summary.weekDays, standbyStreakText_,
-                  sizeof(standbyStreakText_));
+                  sizeof(standbyStreakText_), summary.weekWindow);
   focusTodayShortText(summary.todaySeconds, standbyFocusShortText_,
                       sizeof(standbyFocusShortText_));
 
@@ -2488,6 +2490,19 @@ int16_t AppController::localMinuteOfDay() const {
   return minuteCache_;
 }
 
+// Whether today is one of the owner's rest days (C1), read from the clock and
+// the settings as they are now rather than from the last summary, so a rest
+// day ticked in the browser, or a midnight passed, shows on the next frame.
+// No clock, no today: never a rest day, and the rim waits for the clock anyway.
+bool AppController::restDayToday() const {
+  const uint8_t mask = config_->data().ext.restDayMask;
+  if (mask == 0 || !connectivity_->timeValid()) return false;
+  const time_t wall = time(nullptr);
+  struct tm local;
+  localtime_r(&wall, &local);
+  return restDayOn(mask, static_cast<uint8_t>(local.tm_wday));
+}
+
 String AppController::lifeSupportLabel(uint8_t index) const {
   if (index >= LIFE_SUPPORT_KINDS) return String();
   const LifeSupportKind kind = static_cast<LifeSupportKind>(index);
@@ -3406,14 +3421,14 @@ void AppController::todayPageText(char* value, size_t valueSize, char* hint,
   const uint8_t side = todayPageSide();
   if (side == TODAY_DAY_PAGE) {
     todayMenuText(dayRingNow(), standbyTodaySeconds_, value, valueSize, hint,
-                  hintSize);
+                  hintSize, restDayToday());
     return;
   }
   const DeviceConfig& c = config_->data();
   const ActivityConfig& a = c.activities[side - 1];
   todaySideText(standbySideSeconds_[side - 1], a.dailyTargetMinutes,
                 dailyTargetCounted(a.enabled, c.dailyTargetOffMask, side),
-                value, valueSize, hint, hintSize);
+                value, valueSize, hint, hintSize, restDayToday());
 }
 
 // The side Today's page shows, or 0 for the day - checked as todayPageText()
@@ -4938,6 +4953,9 @@ DayRing AppController::dayRingNow() const {
   const DeviceConfig& c = config_->data();
   uint16_t targets[4];
   uint8_t counted = 0;
+  // A rest day has no target (C1): the rim goes back to its hairline and Today
+  // says "Rest day", whatever the Sides page holds for the other days.
+  if (restDayToday()) return DayRing{};
   for (uint8_t i = 0; i < 4; ++i) {
     targets[i] = c.activities[i].dailyTargetMinutes;
     if (dailyTargetCounted(c.activities[i].enabled, c.dailyTargetOffMask,

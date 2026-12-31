@@ -29,20 +29,56 @@ constexpr uint16_t STREAK_WINDOW_DAYS = 400;
 // through a day with no focus in it at all.
 constexpr uint32_t STREAK_MIN_SECONDS = 60;
 
+// Rest days (ROADMAP_V2.md C1): the weekdays the owner has said are not
+// working days, one bit per weekday in struct tm's numbering - Sunday in bit 0
+// - as schema 22 stores them. A rest day with no work is neither a day kept
+// nor a day missed: it does not break a streak, it is not counted in one, and
+// it is left out of "N of last 7 days". Work done on one still counts, towards
+// the totals and towards the streak, because the minutes were real.
+constexpr bool restDayOn(uint8_t mask, uint8_t weekday) {
+  return weekday < 7 && ((mask >> weekday) & 1U) != 0;
+}
+
+// The weekday `back` days before a day whose weekday is `weekday`.
+constexpr uint8_t weekdayBefore(uint8_t weekday, uint32_t back) {
+  return static_cast<uint8_t>((weekday % 7 + 7 - back % 7) % 7);
+}
+
+// The rest days as the day arrays below need them: indexed by days before
+// today, so today's weekday is the anchor.
+struct RestDays {
+  uint8_t mask = 0;
+  uint8_t todayWeekday = 0;
+  constexpr bool at(uint32_t back) const {
+    return mask != 0 && restDayOn(mask, weekdayBefore(todayWeekday, back));
+  }
+};
+
 // daySeconds[0] is today, [1] yesterday, and so on. The count starts at today
 // when today already qualifies and at yesterday when it does not: a streak that
 // reset to zero every midnight would read "no streak" all morning, which is the
-// hour it is least true.
-constexpr uint16_t streakLength(const uint32_t* daySeconds, uint16_t count,
-                                uint32_t minimum = STREAK_MIN_SECONDS) {
+// hour it is least true. A rest day with no work is stepped over: the run goes
+// on past it, one day no longer.
+inline uint16_t streakLength(const uint32_t* daySeconds, uint16_t count,
+                             const RestDays& rest,
+                             uint32_t minimum = STREAK_MIN_SECONDS) {
   if (daySeconds == nullptr || count == 0) return 0;
   uint16_t index = daySeconds[0] >= minimum ? 0 : 1;
   uint16_t days = 0;
-  while (index < count && daySeconds[index] >= minimum) {
-    ++days;
+  while (index < count) {
+    if (daySeconds[index] >= minimum) {
+      ++days;
+    } else if (!rest.at(index)) {
+      break;
+    }
     ++index;
   }
   return days;
+}
+
+inline uint16_t streakLength(const uint32_t* daySeconds, uint16_t count,
+                             uint32_t minimum = STREAK_MIN_SECONDS) {
+  return streakLength(daySeconds, count, RestDays{}, minimum);
 }
 
 // summary.json's per-side figures (A05), tallied inside focusSummary()'s own
@@ -53,9 +89,14 @@ constexpr uint16_t streakLength(const uint32_t* daySeconds, uint16_t count,
 // gone before today (daysIntoWeek()), so the week reaches back to its own
 // first day, Monday or Sunday as the owner chose. Sides outside 1-4 carry no
 // activity and are not tallied.
+//
+// lastWeek is the week before this one, day by day from its first day, for
+// Today's weekly review (C5): the same pass, so the review costs no read of its
+// own and cannot disagree with the streak printed beside it.
 struct SideWorkTally {
   uint32_t today[4] = {0, 0, 0, 0};
   uint32_t week[4] = {0, 0, 0, 0};
+  uint32_t lastWeek[7][4] = {};
 };
 
 inline void tallySideWork(SideWorkTally& tally, int64_t side, int32_t back,
@@ -63,7 +104,11 @@ inline void tallySideWork(SideWorkTally& tally, int64_t side, int32_t back,
   if (side < 1 || side > 4 || back < 0) return;
   const uint8_t i = static_cast<uint8_t>(side - 1);
   if (back == 0) tally.today[i] += seconds;
-  if (back <= static_cast<int32_t>(weekBack)) tally.week[i] += seconds;
+  if (back <= static_cast<int32_t>(weekBack)) {
+    tally.week[i] += seconds;
+  } else if (back <= static_cast<int32_t>(weekBack) + 7) {
+    tally.lastWeek[weekBack + 7 - back][i] += seconds;
+  }
 }
 
 // This week's tracked work from the same day array: today and the weekBack
@@ -218,9 +263,13 @@ inline void minutesSpanText(uint32_t minutes, char* out, size_t size) {
 // the question its name asks.
 constexpr size_t TODAY_TEXT_SIZE = 28;
 
+//
+// On a rest day (C1) no target is set, whatever the Sides page holds: the
+// caller passes an empty ring and restDay, and the hint says why there is no
+// target rather than suggesting none was ever set.
 inline void todayMenuText(const DayRing& ring, uint32_t allSeconds,
                           char* value, size_t valueSize, char* hint,
-                          size_t hintSize) {
+                          size_t hintSize, bool restDay = false) {
   if (value == nullptr || valueSize == 0 || hint == nullptr || hintSize == 0) {
     return;
   }
@@ -228,7 +277,7 @@ inline void todayMenuText(const DayRing& ring, uint32_t allSeconds,
   if (ring.counted == 0) {
     minutesSpanText(allSeconds / 60UL, work, sizeof(work));
     snprintf(value, valueSize, "%s today", work);
-    snprintf(hint, hintSize, "No daily targets");
+    snprintf(hint, hintSize, restDay ? "Rest day" : "No daily targets");
     return;
   }
   char target[12] = {};
@@ -267,15 +316,15 @@ inline uint8_t nextTodayPage(uint8_t page, uint8_t enabledMask) {
 // whether that target is met.
 inline void todaySideText(uint32_t seconds, uint16_t targetMinutes,
                           bool counted, char* value, size_t valueSize,
-                          char* hint, size_t hintSize) {
+                          char* hint, size_t hintSize, bool restDay = false) {
   if (value == nullptr || valueSize == 0 || hint == nullptr || hintSize == 0) {
     return;
   }
   char work[12] = {};
   minutesSpanText(seconds / 60UL, work, sizeof(work));
-  if (!counted || targetMinutes == 0) {
+  if (restDay || !counted || targetMinutes == 0) {
     snprintf(value, valueSize, "%s today", work);
-    snprintf(hint, hintSize, "No daily target");
+    snprintf(hint, hintSize, restDay ? "Rest day" : "No daily target");
     return;
   }
   char target[12] = {};
@@ -413,6 +462,32 @@ constexpr uint8_t daysWithFocus(const uint32_t* daySeconds, uint16_t count,
   return days;
 }
 
+// The same with the rest days left out (C1): `window` is how many of the last
+// STREAK_WEEK_DAYS days count at all - every day but a rest day with no work in
+// it - and `worked` how many of those cleared the floor. A week with Saturday
+// and Sunday as rest days reads "5 of last 5 days" on Monday morning rather
+// than "5 of last 7 days", which scolded the owner for two days off they had
+// planned. A rest day with work in it is in both figures.
+struct RecentDays {
+  uint8_t worked = 0;
+  uint8_t window = STREAK_WEEK_DAYS;
+};
+
+inline RecentDays recentFocusDays(const uint32_t* daySeconds, uint16_t count,
+                                  const RestDays& rest,
+                                  uint32_t minimum = STREAK_MIN_SECONDS) {
+  RecentDays recent;
+  recent.window = 0;
+  if (daySeconds == nullptr) return recent;
+  for (uint16_t index = 0; index < count && index < STREAK_WEEK_DAYS; ++index) {
+    const bool worked = daySeconds[index] >= minimum;
+    if (!worked && rest.at(index)) continue;
+    ++recent.window;
+    if (worked) ++recent.worked;
+  }
+  return recent;
+}
+
 // A streak is only named once it is long enough to be worth protecting. Below
 // that the row reports the week instead, which says the same thing for a new
 // owner ("2 of last 7 days") and something kinder after a gap ("6 of last 7
@@ -420,13 +495,15 @@ constexpr uint8_t daysWithFocus(const uint32_t* daySeconds, uint16_t count,
 constexpr uint16_t STREAK_NAMED_FROM = 3;
 
 inline void focusStreakText(uint16_t streak, uint8_t week, char* out,
-                            size_t size) {
+                            size_t size, uint8_t window = STREAK_WEEK_DAYS) {
   if (out == nullptr || size == 0) return;
   if (streak >= STREAK_NAMED_FROM) {
     snprintf(out, size, "%u day streak", static_cast<unsigned>(streak));
   } else if (week > 0) {
     snprintf(out, size, "%u of last %u days", static_cast<unsigned>(week),
-             static_cast<unsigned>(STREAK_WEEK_DAYS));
+             static_cast<unsigned>(window > STREAK_WEEK_DAYS ? STREAK_WEEK_DAYS
+                                   : window < week          ? week
+                                                            : window));
   } else {
     snprintf(out, size, "No focus this week");
   }

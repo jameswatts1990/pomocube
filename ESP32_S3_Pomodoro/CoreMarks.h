@@ -228,17 +228,30 @@ inline void tallyMarkLine(MarkTally& tally, const char* text, const FoldedRecord
 }
 
 // The longest run of qualifying days anywhere in the window, by the streak's
-// own floor. The current streak is the run that touches today; this is the
-// best one the window still holds.
+// own floor and its rest days: a rest day with no work neither ends a run nor
+// adds to it (C1). The current streak is the run that touches today; this is
+// the best one the window still holds. The ledger's best is not recounted under
+// this rule - the owner's go of 31 December 2026 keeps it as it was counted -
+// so a longer run counted here simply replaces it, as any longer run does.
 inline uint16_t longestStreak(const uint32_t* daySeconds, uint16_t count,
+                              const RestDays& rest,
                               uint32_t minimum = STREAK_MIN_SECONDS) {
   if (daySeconds == nullptr) return 0;
   uint16_t best = 0, run = 0;
   for (uint16_t i = 0; i < count; ++i) {
-    run = daySeconds[i] >= minimum ? static_cast<uint16_t>(run + 1) : 0;
+    if (daySeconds[i] >= minimum) {
+      ++run;
+    } else if (!rest.at(i)) {
+      run = 0;
+    }
     if (run > best) best = run;
   }
   return best;
+}
+
+inline uint16_t longestStreak(const uint32_t* daySeconds, uint16_t count,
+                              uint32_t minimum = STREAK_MIN_SECONDS) {
+  return longestStreak(daySeconds, count, RestDays{}, minimum);
 }
 
 // What the store can no longer show: the totals and mark dates of segments it
