@@ -209,6 +209,25 @@ and time; patterns wording.
 
 ---
 
+## Checks for the pick-a-side step
+
+**Not yet run on a board.** The wait is host-tested (`sidePickStep()` in
+`tests/core_logic/sides_test.cpp`) and the screen passes the layout and render
+checks; how it feels in the hand has not been seen.
+
+1. **Start in the hand.** With the cube standing on side 1, tip it back
+   towards you, press **Start session** and **Start**, and keep holding it
+   tipped for a moment. *Expect:* **Pick a side**, not the break selector.
+   Let go so it settles on side 1: about a second and a half later the
+   *Starting* count begins on side 1. *Note:* a break selector, or a wait that
+   feels long enough to wonder whether the cube saw the side.
+2. **Already on a side.** Press Start with the cube resting square on side 2
+   and not touching it again. *Expect:* side 2 starts after the short wait.
+3. **The base on purpose.** After Start, set the cube down on its base.
+   *Expect:* the break selector after the wait.
+4. **Cancel.** After Start, tap **Cancel**. *Expect:* the clock, and no new
+   session on History.
+
 ## Part 1. Data safety
 
 ### 1.1 First-time setup after the cut

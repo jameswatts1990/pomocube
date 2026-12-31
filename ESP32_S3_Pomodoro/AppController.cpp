@@ -1167,6 +1167,27 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
 // Saves the open session and its established timer. A provisional timer is not
 // included: it has not earned a place in history, and recovery may not grant it
 // one that a cube left alone would have refused.
+// Start pressed and taken back from "Pick a side". No timer has run, so there is
+// no record to write - a session of nothing would only be a row of zeros in
+// history - and the checkpoint updateCheckpoint() may already have taken is
+// cleared so a reset cannot recover it.
+void AppController::cancelFocusSession(uint32_t now) {
+  if (!focusSessionActive_) return;
+  if (!practice_) history_->clearCheckpoint();
+  checkpointHeld_ = false;
+  checkpointStale_ = false;
+  Log.printf("[session] cancelled before a side id=%lu\n",
+             static_cast<unsigned long>(focusSessionId_));
+  focusSessionActive_ = false;
+  focusSessionIdle_ = false;
+  focusSessionId_ = 0;
+  pomodorosSinceLong_ = 0;
+  sidePick_ = SidePick{0, now};
+  resetLifeSupport(now);
+  lastInteractionAt_ = now;
+  changeState(DeviceState::ClockStandby);
+}
+
 void AppController::writeCheckpoint(uint32_t now) {
   // A practice session is not recovered after a restart: setup starts again
   // at its PIN page, and a practice timer reappearing as a real one would be
@@ -1658,6 +1679,21 @@ void AppController::beginCurrentSide(uint32_t now) {
   startProvisional(orientation_.side, now);
 }
 
+// The answer to "Pick a side". Set down, not merely stable: held glass-up at
+// reading angle is stable on the base, and that is the pose Start is pressed
+// in. The face follows gravity while it waits, as the empty movement pause
+// does, so it reads the right way up in the hand.
+void AppController::updateChoosingSide(uint32_t now) {
+  followGravityRotation();
+  sidePick_ = sidePickStep(sidePick_, setDownOnSide() ? orientation_.side : 0, now);
+  if (!sidePickDue(sidePick_, now)) return;
+  const uint8_t side = sidePick_.side;
+  sidePick_ = SidePick{0, now};
+  Log.printf("[session] side %u chosen\n", side);
+  applySideRotation(side);
+  startProvisional(side, now);
+}
+
 // Called from a finished screen at the moment a turn takes the cube away from
 // it, before the hand-over changes state. The break selector the cube may reach
 // on the way is not a prompt of its own: it carries this one through.
@@ -1872,6 +1908,8 @@ void AppController::updateOrientation(uint32_t now) {
       state_ == DeviceState::ManualPaused) {
     followGravityRotation();
   }
+
+  if (state_ == DeviceState::ChoosingSide) updateChoosingSide(now);
 
   if (state_ == DeviceState::MovingPaused && orientation_.stable) {
     if (session_.valid && pausedHadSession_) {
@@ -2947,8 +2985,16 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       } else if (pressed == HIT_CONFIRM) {
         batteryClosedNotice_ = false;
         beginFocusSession(now);
-        beginCurrentSide(now);
+        // Not the side under the press: see SIDE_PICK_SETTLE_MS. The glass
+        // asks for a side, and the cube being set down on one answers it.
+        sidePick_ = SidePick{0, now};
+        changeState(DeviceState::ChoosingSide);
       }
+      break;
+    // Start taken back before a side was chosen. Nothing has been timed, so
+    // nothing is written: the session closes as though Start was never pressed.
+    case DeviceState::ChoosingSide:
+      if (pressed == HIT_CANCEL) cancelFocusSession(now);
       break;
     // The session's other bookend, answered the same way: the two pills, and
     // nothing else. A press on empty space deliberately does nothing here, where
@@ -3461,6 +3507,8 @@ ScreenContext AppController::screenContext() const {
       return ScreenContext::Timing;
     case DeviceState::ManualPaused:
     case DeviceState::MovingPaused:
+    // Waiting to be told what to track, as the empty movement pause is.
+    case DeviceState::ChoosingSide:
       return ScreenContext::Paused;
     // The completion screens arrive exactly when a timer stops, which is the
     // moment the owner looks up; the other two are asked of them by the cube.
@@ -5192,7 +5240,22 @@ void AppController::renderConfirmation() {
            "Start", Pill::Primary, HIT_CONFIRM);
 }
 
-// The same face as the one above, down to both pill rectangles: starting a
+// What Start leads to. The session is open, but no side is: the cube is still
+// in the hand that pressed Start, or tipped back towards the owner, and the
+// face under it then is the base. The rows are renderMoving()'s, on the same
+// calm ground, because it is the same kind of wait; Cancel sits where the
+// start question's Cancel sat, so the way back is under the finger that came.
+void AppController::renderChoosingSide() {
+  clear(theme().groundCalm);
+  centredEyebrow("Session open", 62, theme().muted);
+  centred("Pick a side", 88, Text::Body, theme().text);
+  centred(sized("Set it down to begin", "Set it down"), sized(130, 118),
+          Text::Meta, theme().muted);
+  drawPill(sized(80, 74), sized(152, 148), sized(80, 93), sized(36, 30),
+           "Cancel", Pill::Hairline, HIT_CANCEL);
+}
+
+// The same face as the start question, down to both pill rectangles: starting a
 // session and ending one are the two bookends of the same thing, and an owner
 // who has answered one should recognise the other before reading it. Only the
 // question, the fill on the answering pill, and the line between them differ.
@@ -6038,7 +6101,8 @@ void AppController::noteTransitionCameo(DeviceState from, bool litBefore) {
     case DeviceState::ActivePomodoro:
     case DeviceState::ActiveOpenEndedTimer:
     case DeviceState::ActiveBreak:
-      if (from == DeviceState::StartSessionConfirmation) {
+      if (from == DeviceState::StartSessionConfirmation ||
+          from == DeviceState::ChoosingSide) {
         cameo = Cameo::Nod;
       } else if (state_ == DeviceState::ProvisionalActivity &&
                  (wasRunning || from == DeviceState::MovingPaused ||
@@ -7706,6 +7770,7 @@ void AppController::render(uint32_t now) {
     // brings back.
     case DeviceState::ScreenOff: break;
     case DeviceState::StartSessionConfirmation: renderConfirmation(); break;
+    case DeviceState::ChoosingSide: renderChoosingSide(); break;
     case DeviceState::EndSessionConfirmation: renderEndConfirmation(); break;
     case DeviceState::SessionSummary: renderSessionSummary(); break;
     case DeviceState::ScreenPreview: renderPreviewScreen(now); break;

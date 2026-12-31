@@ -1111,6 +1111,22 @@ String Connectivity::helpScreens() const {
       "start another.",
       flat);
 
+  // What Start leads to: renderChoosingSide()'s rows - the eyebrow at 62, Pick
+  // a side at 88, the instruction at 130 - and its Cancel pill at 80, 152.
+  String choosing = disc;
+  choosing += calm;
+  choosing += "'/>";
+  choosing += sEyebrow("Session open", 62, calmMuted);
+  choosing += sText("Pick a side", 88, S_BODY, 17, calmText, "800", "0");
+  choosing += sMeta("Set it down to begin", 130, calmMuted);
+  choosing += sPill(80, 152, 80, 36, "Cancel", hairFill, hairInk, hairLine);
+  {
+    String text = "After Start. Set the cube down on a side and hold it there for ";
+    text += String(SIDE_PICK_SETTLE_MS / 100UL / 10.0f, 1);
+    text += " s, and that side begins. Cancel takes Start back and saves nothing.";
+    out += helpScreen("Pick a side", text, choosing);
+  }
+
   // The count before a timer establishes: renderProvisional()'s rows - the
   // name at 62, Starting at 92, the seconds at 138 - and Tap to cancel at 170,
   // which is how the owner learns that a tap there takes it back.
@@ -1933,7 +1949,7 @@ String Connectivity::sessionStrip(int8_t current) const {
   frames[0].art += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
   frames[0].art += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
   frames[0].title = "Start";
-  frames[0].text = "Press <b>Start session</b>, then turn a side down.";
+  frames[0].text = "Press <b>Start session</b>, then set a side down.";
 
   // 1. renderProvisional(): the ring filling towards the threshold.
   frames[1].art = inkDisc;
@@ -2413,7 +2429,8 @@ void Connectivity::handleHelp() {
   body += helpGesture(
       "Tap", "Start a session",
       "The button below the time asks <b>Ready to start?</b> Confirm, and the "
-      "face on the desk begins timing. A tap elsewhere on standby does nothing.",
+      "cube asks you to <b>Pick a side</b>: set it down on one and that side "
+      "begins. A tap elsewhere on standby does nothing.",
       "Clock standby",
       gGlass() + gStandby() + gRipple(130, 181) + gHand(130, 181));
 

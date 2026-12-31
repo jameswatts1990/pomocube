@@ -100,6 +100,7 @@ Implement explicit states rather than scattered Boolean flags:
 - Boot/setup
 - Clock standby
 - Start-day confirmation
+- Choosing a side (after Start, until the cube is set down on one)
 - Provisional activity
 - Active Pomodoro
 - Active open-ended timer
@@ -197,7 +198,19 @@ Implement explicit states rather than scattered Boolean flags:
   the device menu made that an ambiguity - a hold fires the screen's tap action
   first, so every reach for the menu raised the start question - and the button
   is what lets both gestures live on the calm face.
-- Start creates a parent focus session and activates the current stable orientation.
+- Start creates a parent focus session and asks for a side: the glass reads
+  *Session open*, **Pick a side**, *Set it down to begin*, with **Cancel**. It
+  no longer starts the side under the press. Start is pressed with the cube in
+  the hand or tipped back towards the owner, and glass-up at reading angle
+  reads as resting on the base, so the old hand-over opened the break selector
+  for nearly every session. A side is taken once the cube has sat set down on
+  it - square, within about 20 degrees, not merely the leading axis - for
+  `SIDE_PICK_SETTLE_MS` (1.5 seconds), timed afresh whenever the side changes
+  (`sidePickStep()` in CoreLogic.h). That side then starts as any turn would:
+  the provisional count for an activity, the selector for the base, the
+  *This side is off* face for a disabled side. **Cancel** closes the session
+  unwritten - nothing was timed, so there is no record to keep - and returns
+  to the clock. Left unanswered, the session times out like any other idle one.
 - A focus session can contain any number of work timers, Pomodoros, and breaks.
 - Ending an individual timer records it without ending the parent focus session.
 - A focus session ends only through the on-device End session action, the

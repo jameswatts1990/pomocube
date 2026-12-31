@@ -847,6 +847,10 @@ tracked eyebrow label. Prompts state the choice and offer two ways out —
 "Ready to start a session?" with Start and Cancel. A session's two bookends ask
 in the same shape: "End this session?" with Cancel and End, on the same face
 and the same two pill rectangles, so the second is recognised before it is read.
+Start answered leads to *Session open* / **Pick a side** / *Set it down to begin*
+(*Set it down* under larger text) on the calm ground, in the empty movement
+pause's rows, with one hairline **Cancel** centred at 152 - where the question's
+own Cancel was, so the way back is under the finger that came.
 Nothing exclaims, nothing congratulates.
 
 Words that only made sense to whoever designed the device are replaced by the
