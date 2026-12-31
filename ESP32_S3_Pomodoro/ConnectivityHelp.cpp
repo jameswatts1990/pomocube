@@ -9,6 +9,7 @@
 #include "ConnectivityPages.h"
 #include "FirmwareInfo.h"
 #include "LifeArt.h"
+#include "LockMark.h"
 #include "Theme.h"
 
 #include <string.h>
@@ -3331,8 +3332,9 @@ void Connectivity::handleHelp() {
 
   // --------------------------------------------------------------- focus link
   // Nothing on the cube advertises it, so Help names it - and sends the owner
-  // to the one page that sets it up rather than explaining it twice.
-  tail += "<h2 id='focus'>Focus link</h2><p class='muted'>While a work timer runs, your "
+  // to the one page that sets it up rather than explaining it twice. The
+  // heading wears the lock's mark, the one the add-on shows in the toolbar.
+  tail += "<h2 id='focus'>" LOCK_MARK_SVG "Focus link</h2><p class='muted'>While a work timer runs, your "
           "computer can block distracting sites and your iPhone can turn on a "
           "Focus. <a href='/focus'>Set up the focus link</a> has a guide for each, "
           "and for a one-tap NFC tag.</p><p class='muted'>The browser lock, for "

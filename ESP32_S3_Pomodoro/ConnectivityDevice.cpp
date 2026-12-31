@@ -10,6 +10,7 @@
 #include "ConnectivityPages.h"
 #include "DiagnosticLog.h"
 #include "FirmwareInfo.h"
+#include "LockMark.h"
 
 #include <ESPmDNS.h>
 #include <esp_app_desc.h>
@@ -280,7 +281,7 @@ void Connectivity::handleStatus() {
   // under the network forms, and owners did not find it; what stays is the
   // way there, above the folds so it is never one of the things put away.
   // Drawn as Today's tip card, so the same way in looks the same on both pages.
-  body += "<section id='focus-link' class='tip-card'><div><h2>Focus link</h2>"
+  body += "<section id='focus-link' class='tip-card'>" LOCK_MARK_SVG "<div><h2>Focus link</h2>"
           "<p class='muted'>Lets a browser add-on or phone shortcut quiet "
           "distractions while you work.</p></div>"
           "<a class='button' href='/focus'>Set up the focus link &rarr;</a></section>";

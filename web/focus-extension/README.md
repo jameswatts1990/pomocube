@@ -296,7 +296,9 @@ add-on's id, and a content security policy without Firefox's default
 are written by `scripts/build_focus_lock.py` when it packages the Firefox zip;
 the folder itself is the Chrome and Edge build.
 
-The mark, its PNGs and `mark.js` are drawn by `scripts/focuslockicons.py`, and
+The mark, its PNGs and `mark.js` are drawn by `scripts/focuslockicons.py`
+(which also writes the firmware's `LockMark.h`, so the cube's Focus link page,
+its tip cards and Help show the same padlock), and
 `logos.js` by `scripts/sitelogos.py` from a Simple Icons package; neither is
 edited by hand.
 

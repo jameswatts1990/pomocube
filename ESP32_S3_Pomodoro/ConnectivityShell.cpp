@@ -640,7 +640,11 @@ static const char STYLESHEET[] =
          // The tab bar's marks at the tab bar's desktop size: 1.15 of the
          // legend's 14 px is the 16 px the bar draws them at.
          ".help-tabs i svg{width:1.15em;height:1.15em}"
-         ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}"
+         ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}.tip-card>div{flex:1 1 12rem}"
+         // The focus lock's mark (LockMark.h), wherever the app talks about the
+         // lock. Its disc and shackle take --brand-disc, as .brand-mark's disc
+         // does, so the padlock lifts off the dark ground instead of sinking.
+         ".lock-mark{display:block;flex:none;width:48px;height:48px}.lock-mark .lock-body{fill:var(--brand-disc);stroke:var(--brand-disc)}.lock-mark .lock-body[fill=none]{fill:none}.page-intro>.lock-mark{width:64px;height:64px;margin-bottom:var(--space-4)}h2>.lock-mark{display:inline-block;width:1.3em;height:1.3em;margin-right:var(--space-2);vertical-align:-.3em}"
          // The battery, low (DESIGN.md 13a): the tip card in coral rather than
          // lime, a chip under the live timer, and the Device card's ring. The
          // danger register stays with critical and closed, which use .error.

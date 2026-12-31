@@ -569,6 +569,15 @@ it fills the opening under the arch and the lock closes into a blob; and it
 stays at the web mark's .5 rather than the app icon's .35, because a toolbar
 may be dark and the halo is what keeps an ink shackle visible there.
 
+The web app shows the padlock, shut, wherever it talks about the focus lock
+and nowhere else: heading the Focus link page, on the focus link tip cards on
+Today and Device, beside Help's Focus link heading, and in the /focus figure
+of the browser's add-on list. Seeing it there first, the owner recognises the
+toolbar button once the add-on is installed. Its disc and shackle take
+`--brand-disc`, as the topbar mark's disc does, so it lifts off the dark
+ground. The same generator writes it into `LockMark.h`, so the pages and the
+toolbar cannot drift apart.
+
 ### 6. Designed for a circle, not cropped to one
 
 Only the inscribed circle of the 240x240 panel is visible, and the hardware drops

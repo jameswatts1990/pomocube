@@ -673,7 +673,9 @@ void Connectivity::handleFocus() {
   const String token = htmlEscape(c.focusToken);
   String body;
   body.reserve(2300);
-  body += "<main><div class='page-intro'>"
+  // The lock's mark heads the page: it is what the add-on wears in the
+  // toolbar, so the owner meets it here before they install it.
+  body += "<main><div class='page-intro'>" LOCK_MARK_SVG
           "<h1>Quiet the distractions.</h1><p class='lede'>While a work timer "
           "runs, your computer and phone hold back distracting sites and "
           "notifications. Breaks and pauses let them back. On a computer, the "

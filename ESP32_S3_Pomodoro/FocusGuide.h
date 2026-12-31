@@ -18,6 +18,7 @@
 // own name in bold, and nothing an owner does not need to finish the job.
 
 #include <Arduino.h>
+#include "LockMark.h"
 
 static const char FOCUS_GUIDE_HTML[] PROGMEM =
     "<div class='focus-guides'>"
@@ -165,15 +166,7 @@ static const char FOCUS_FIG_BROWSER[] PROGMEM =
     "<text x='330' y='169' text-anchor='middle' fill='#1a73e8'>Update</text>"
     "<rect x='22' y='198' width='300' height='112' rx='10' fill='#fff' stroke='#dadce0'/>"
     // The lock's own mark (scripts/focuslockicons.py), as the browser lists it.
-    "<g transform='translate(32 210) scale(.56)'>"
-    "<g fill='#dfff72' stroke='#dfff72' opacity='0.5'>"
-    "<circle cx='32' cy='40.5' r='23' stroke='none'/>"
-    "<path d='M21 26V21a11 11 0 0 1 22 0V26' fill='none' stroke-width='10' stroke-linecap='round'/>"
-    "</g>"
-    "<path d='M21 26V21a11 11 0 0 1 22 0V26' fill='none' stroke='#141916' stroke-width='6' stroke-linecap='round'/>"
-    "<circle cx='32' cy='40.5' r='20' fill='#141916'/>"
-    "<path d='M26.43 27.58A14.07 14.07 0 1 0 37.57 27.58' fill='none' stroke='#dfff72' stroke-width='4.44' stroke-linecap='round'/>"
-    "</g>"
+    "<g transform='translate(32 210) scale(.56)'>" LOCK_MARK_SHAPES "</g>"
     "<text x='76' y='224' font-weight='600'>Pomocube focus lock</text>"
     "<text x='76' y='242' font-size='12' fill='#5f6368'>0.8.0</text>"
     "<text x='38' y='270' font-size='12' fill='#5f6368'>Blocks distracting sites while your</text>"
