@@ -332,13 +332,43 @@ void testTimer() {
     assert(offerWaitMs(0, 3) == 3000UL);
     assert(offerWaitMs(10, 3) == 10000UL);
     assert(offerWaitMs(SWITCH_WAIT_NEVER, 3) == UINT32_MAX);
-    assert(offerCountdownSeconds(3000UL, 0) == 3);
-    assert(offerCountdownSeconds(3000UL, 2500) == 1);
-    assert(offerCountdownSeconds(3000UL, 3000) == 0);
-    assert(offerCountdownSeconds(UINT32_MAX, 5000) == 0);
-    assert(!offerSwitchDue(UINT32_MAX, 999999UL));
-    assert(offerSwitchDue(3000UL, 3000UL));
-    assert(!offerSwitchDue(3000UL, 2999UL));
+  }
+
+  // One countdown on a turn (E0). The running face holds still in the hand
+  // for the grace, and only for a timer the lift paused while it ran.
+  {
+    assert(turnGraceHoldsFace(true, 0));
+    assert(turnGraceHoldsFace(true, TURN_GRACE_MS - 1));
+    assert(!turnGraceHoldsFace(true, TURN_GRACE_MS));
+    // A tap-paused timer lifted is already on its paused face.
+    assert(!turnGraceHoldsFace(false, 0));
+    // The grace is short enough that a turn is over inside it, and no longer
+    // than the shortest provisional threshold the form allows plus a beat.
+    assert(TURN_GRACE_MS >= 1000 && TURN_GRACE_MS <= 2000);
+
+    // Landing on another face: a lift-paused timer counts, a tap-paused one
+    // asks, and "Only when I press Start" asks for both.
+    const uint32_t usual = offerWaitMs(0, 3);
+    assert(turnLanding(true, true, usual) == TurnLanding::Count);
+    assert(turnLanding(true, false, usual) == TurnLanding::Ask);
+    assert(turnLanding(true, true, offerWaitMs(SWITCH_WAIT_NEVER, 3)) ==
+           TurnLanding::Ask);
+    assert(turnLanding(true, true, offerWaitMs(30, 3)) == TurnLanding::Count);
+    // Nothing offered - the timer's own face, a side switched off, the air.
+    assert(turnLanding(false, true, usual) == TurnLanding::None);
+    assert(turnLanding(false, false, usual) == TurnLanding::None);
+
+    // Only the count running out closes the held timer; a tap or a lift gives
+    // it back, held or lift-paused, and the end of the session closes it.
+    assert(heldTimerFate(TurnEvent::CountDone) == HeldFate::CloseSwitched);
+    assert(heldTimerFate(TurnEvent::Tapped) == HeldFate::BackHeld);
+    assert(heldTimerFate(TurnEvent::Lifted) == HeldFate::BackLifted);
+    assert(heldTimerFate(TurnEvent::SessionEnded) == HeldFate::CloseWithSession);
+
+    // The switched record ends at the lift: a three-second count on a cube
+    // lifted 1.4 s before landing ends 4 s back, in whole seconds.
+    assert(heldEndBackdateSeconds(4400) == 4);
+    assert(heldEndBackdateSeconds(999) == 0);
   }
 
   // A finished screen left in the hand comes back when the cube lands on the
@@ -632,26 +662,53 @@ void testTimer() {
     assert(4000UL * SETUP_PREVIEW_SPEED == ORBIT_PERIOD_MS);
   }
 
-  // The practice marker: forward only, carried past anything skipped, and
-  // one frame per strip stage.
+  // The practice marker: forward only, carried past anything skipped, five
+  // beats and then done.
   {
     uint8_t stage = 0;
-    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
+    stage = practiceStageAfter(stage, PracticeEvent::Established);
     assert(stage == 1);
+    stage = practiceStageAfter(stage, PracticeEvent::SetBack);
+    assert(stage == 2);
+    // A second timer establishing does not send it back.
     stage = practiceStageAfter(stage, PracticeEvent::Established);
     assert(stage == 2);
-    // A second Provisional (the switch starting) does not send it back.
-    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
-    assert(stage == 2);
-    // The base before the lift or the finish: straight on to frame 7.
+    // Break before the glance: straight on to the last beat.
     stage = practiceStageAfter(stage, PracticeEvent::BreakSide);
-    assert(stage == 7);
-    stage = practiceStageAfter(stage, PracticeEvent::Lifted);
-    assert(stage == 7);
+    assert(stage == 4);
+    stage = practiceStageAfter(stage, PracticeEvent::Glance);
+    assert(stage == 4);
     stage = practiceStageAfter(stage, PracticeEvent::Summary);
     assert(stage == PRACTICE_DONE);
     assert(static_cast<uint8_t>(PracticeEvent::Summary) + 1 == PRACTICE_DONE);
-    assert(PRACTICE_KEEPALIVE_MS > 1500 * 10);
+    assert(PRACTICE_DONE == PRACTICE_BEATS && PRACTICE_BEATS == 5);
+    // The poll runs twice a second; a lapse is many missed polls, not one.
+    assert(PRACTICE_KEEPALIVE_MS > 500 * 10);
+  }
+
+  // The glass's instruction for each beat: one on every face that has the
+  // next step to give, none once practice is done, and a larger-text form for
+  // each line the standard form has.
+  {
+    assert(strcmp(practiceCue(0, PracticeFace::Clock), "Press Start session") == 0);
+    assert(strcmp(practiceCue(0, PracticeFace::Waiting), "Turn side 1 down") == 0);
+    assert(strcmp(practiceCue(0, PracticeFace::Running), "Lift the cube") == 0);
+    assert(strcmp(practiceCue(1, PracticeFace::Running), "Lift the cube") == 0);
+    assert(strcmp(practiceCue(2, PracticeFace::Running), "Pull down for clock") == 0);
+    assert(strcmp(practiceCue(3, PracticeFace::Running), "Rest on break") == 0);
+    assert(strcmp(practiceCue(3, PracticeFace::Clock), "Push up to go back") == 0);
+    assert(strcmp(practiceCue(4, PracticeFace::Running), "Push up to end") == 0);
+    for (uint8_t face = 0; face < 3; ++face) {
+      const PracticeFace f = static_cast<PracticeFace>(face);
+      assert(strcmp(practiceCue(PRACTICE_DONE, f), "") == 0);
+      for (uint8_t stage = 0; stage <= PRACTICE_DONE; ++stage) {
+        assert((strlen(practiceCue(stage, f)) == 0) ==
+               (strlen(practiceCueShort(stage, f)) == 0));
+      }
+    }
+    assert(practiceBeatShown(0) == 1);
+    assert(practiceBeatShown(4) == 5);
+    assert(practiceBeatShown(PRACTICE_DONE) == 5);
   }
 
   // A screen shown from the browser stands only over the idle clock, and

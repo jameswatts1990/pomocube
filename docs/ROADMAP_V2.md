@@ -18,6 +18,11 @@ that changes a rule written there rewrites that rule in the same pull request.
 | 1.6: history (31 December 2026) | **Wipe it.** 1.6 formats the history store once on first start; a JSON export of version 5 records imports back. |
 | 1.6: signed-in browsers (31 December 2026) | **Go.** Every browser is signed out once. |
 | 1.6: going back to 1.4 (31 December 2026) | **Understood.** Going back is first-time setup on the older firmware. |
+| 1.7: the best streak already kept (31 December 2026) | **Go.** The best streak in the marks ledger stays as it was counted, without rest days; a longer run under the new rule replaces it. |
+| 1.8: focus lock lists (31 December 2026) | **Start from defaults.** Focus lock 0.7.0 clears what 0.6.0 stored and opens its settings, with the link and the lists to set again. |
+| 2.0: rollback across a schema change (31 December 2026, Q3) | **Refuse it.** A new image that moves the settings schema keeps itself at once, before it reads its settings, and Device says so; the way back from such a release is the browser installer. |
+| 2.0: signed images (31 December 2026, Q4) | **No signing.** The cube checks the image header and ESP-IDF's checksum and SHA-256, and rolls back an image that does not confirm itself; the docs say plainly that images are not signed. |
+| 2.0: the release notice on a new cube (31 December 2026, Q5) | **On.** A new cube's Device page asks GitHub from the browser; a cube already set up keeps what it holds (off), and the owner switches it on there. |
 
 ## What backwards compatibility exists today
 
@@ -180,11 +185,13 @@ script too: the jump list is plain links.
 
 **D5. Lists per side in the focus lock.** Each side can have its own allow or
 block list, or use the shared one; a break allows everything unless told
-otherwise. The cube already reports which side is in use. Focus lock 0.7.0.
+otherwise. `/focus.json` gains the side in use and its colour (it did not carry
+them before 1.8). Focus lock 0.7.0.
 
 *Clash:* the extension's stored lists change shape. The cleanest cut is to
 start 0.7.0 from its defaults and set the lists again; the alternative is to
-copy the 0.6.0 list into *shared*. *Go / no-go, and which.*
+copy the 0.6.0 list into *shared*. *Go / no-go, and which.* **Decided 31
+December 2026: start from defaults.**
 
 **D6. Firefox.** A Firefox build of the extension from the same source, with
 the differences between the two browsers in one file, packaged by the release
@@ -209,6 +216,16 @@ the new one is kept. A tap-paused timer still asks *Start name?*, and the
 break side still opens its selector at once. The switching rule in
 `PRODUCT_GUIDELINES.md`, the user guide and the switch on `/help` are
 rewritten with it.
+
+*Built in 1.9 (31 December 2026), with the owner's answers:* the grace in the
+hand is 1.5 s (`TURN_GRACE_MS`); the switch wait keeps all four choices - the
+usual few seconds, 10 and 30 set the length of the turn's count, and *Only
+when I press Start* asks instead of counting; a lift during the count brings
+the previous timer back paused by the lift, so setting it on its own side
+resumes it; the break side holds the previous timer aside until a length is
+pressed. The decisions are `turnGraceHoldsFace()`, `turnLanding()` and
+`heldTimerFate()` in `CoreTimer.h`, host-tested. Follow the time with no clock
+is dark (the owner's answer for E2).
 
 **E1. Pip notices the day.** A cameo when a side's target is met (once a day
 per side) and when a mark is earned, each at most a second and a half, under
@@ -241,16 +258,36 @@ below a battery floor. PIN required.
 GitHub's release list from the browser, never from the cube, and only when
 the setting is on. It says which version is out and links to it.
 
+**Where 2.0 starts (checked against main at 1.9.0, 31 December 2026).** Nothing
+of F1 or F2 is built, and both are still wanted. What is already in place:
+
+- `partitions.csv` is unchanged: two 3 MB update slots, `otadata`, the
+  history store and the core dump, as when this plan was written.
+- Every release already publishes the app-only image
+  (`PomoCube-esp32s3-<tag>-app.bin`, from `release.yml`) beside the full one.
+  That is the file F1 takes; the full image is for the installer only, and the
+  updater refuses it.
+- Schema 22 already holds `updateNotice` (off by default, carried by settings
+  backup), with no control yet. F2 adds the control; no schema bump.
+- The image is 2,090,238 bytes at 1.9.0: 66% of the 3 MB slot, about 580 KB
+  short of the 85% budget `check_partitions.py` enforces. Room for an updater.
+- `PRODUCT_GUIDELINES.md` still says *Do not implement browser-based firmware
+  updates in this MVP*. F1 rewrites that rule in the same pull request.
+- Since 1.6 a cube reads schema 22 only, so Q3 matters from the first schema
+  change after 2.0, not before.
+
 **Clashes - go / no-go before 2.0 is built:**
 
 - **Rollback across a schema change.** If a later release moves the schema
   and fails to confirm, rolling back would start the old firmware on newer
   settings, which it reads as a new cube. Proposed: the updater refuses a
   rollback across a schema change and stays on the new firmware, saying so;
-  or it accepts it and the owner sets up again. *Choose one.*
-- **The cached web app (D2)** must not outlive the firmware that served it:
-  the manifest's and the stylesheet's routes carry the firmware version, so an
-  update fetches them afresh. *For information.*
+  or it accepts it and the owner sets up again. **Chosen (31 December 2026):
+  refuse.** A new image whose schema differs from the one it left keeps
+  itself at once and says so on Device.
+- **The cached web app (D2)** must not outlive the firmware that served it.
+  Already handled: since 1.8 the manifest and icons are requested with the
+  firmware version and the stylesheet with its hash. *For information.*
 - The first install of 2.0 is through the browser installer as now; every
   update after it can come from the Device page. *For information.*
 
@@ -274,9 +311,9 @@ can be built side by side after 1.6.
 | --- | --- | --- |
 | Q1 | History at the cut: keep version 5 records, or wipe | Keep |
 | Q2 | Focus lock 0.7.0: start from defaults, or copy the old list into *shared* | Copy into *shared* |
-| Q3 | The updater and a rollback across a schema change | Refuse the rollback, stay on the new firmware |
-| Q4 | Signed firmware images for the updater | Checksum and rollback only, said plainly |
-| Q5 | The release notice: on or off for a new cube | Off |
+| Q3 | The updater and a rollback across a schema change | Answered: refuse the rollback, stay on the new firmware |
+| Q4 | Signed firmware images for the updater | Answered: checksum and rollback only, said plainly |
+| Q5 | The release notice: on or off for a new cube | Answered: on |
 
 ## Out of 2.0
 

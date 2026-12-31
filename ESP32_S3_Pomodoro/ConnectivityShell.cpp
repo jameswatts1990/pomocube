@@ -7,6 +7,7 @@
 // few file-local helpers more than one page uses.
 
 #include "Connectivity.h"
+#include "AppIcons.h"
 #include "ConnectivityPages.h"
 #include "FirmwareInfo.h"
 #include "LifeArt.h"
@@ -484,11 +485,11 @@ static const char STYLESHEET[] =
          "details.advanced>summary:after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}"
          "details.advanced[open]>summary:after{transform:translateY(1px) rotate(-135deg)}"
          // ------------------------------------------------------------------
-         // The appearance switch
+         // The switch, as setup's Pomodoro switch and the reminders' wear it
          // ------------------------------------------------------------------
          // A real checkbox restyled, rather than a div wearing a role. It keeps
          // the native semantics a screen reader and a keyboard already
-         // understand, the form posts the same darkMode field it always did,
+         // understand, the form posts an ordinary checkbox field,
          // and it needs no script - which matters on a page the cube serves
          // itself with nothing to fall back on.
          //
@@ -520,11 +521,6 @@ static const char STYLESHEET[] =
          ".setup-sides .side-switch input:checked+.ap-track .ap-knob{background:#141916}"
          ".ap-knob{transition:transform .2s ease}"
          "@media(prefers-reduced-motion:reduce){.ap-knob{transition:none}}"
-         // One mark at a time, and it is the one the cube is in rather than the
-         // one a press would move it to: the knob's position and its mark say
-         // the same thing, so neither has to be read against the other.
-         ".ap-knob .ap-moon,.ap-row input[type=checkbox]:checked+.ap-track .ap-sun{display:none}"
-         ".ap-row input[type=checkbox]:checked+.ap-track .ap-moon{display:block}"
          "button,.button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:50px;border:0;border-radius:999px;padding:var(--space-3) var(--space-5);background:var(--ink);color:var(--on-invert);font-family:inherit;font-size:var(--text-base);font-weight:800;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 8px 20px rgba(20,25,22,.14)}button:hover,.button:hover{transform:translateY(-1px)}"
          // The lift eases rather than snapping, and a press sinks a pixel, so
          // the page answers the finger before the cube's reply arrives - the
@@ -545,7 +541,7 @@ static const char STYLESHEET[] =
          "form>button,form>.button{margin-top:var(--space-2)}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:var(--space-3) var(--space-3);border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
          // Setup's head, on the scale. The back link is a fixed 24 px row, and
          // step 1 - which has none - pads its title down by the row and its gap,
-         // so all seven steps start their title on the same line and the page does
+         // so all five steps start their title on the same line and the page does
          // not jump when Back appears. Padding rather than margin: a margin would
          // collapse into the bar's and leave step 1 short by that much.
          ".setup-progress{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-4)}.setup-progress span{height:5px;flex:1;border-radius:var(--radius-pill);background:var(--step-track)}.setup-progress .done{background:var(--ink)}"
@@ -565,6 +561,7 @@ static const char STYLESHEET[] =
          // form with no margin, Continue a link with none, and the two pills
          // touched.
          ".cal-redo,.cal-skip,.cal-step form,.cal-restart{padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".cal-now{color:var(--muted);font-size:var(--text-xs)}"
          ".cal-redo,.cal-step form{margin:0}.cal-step form>button,.cal-redo>button{margin-top:0}.cal-redo+.button{margin-top:var(--space-3)}"
          ".cal-track{display:flex;gap:var(--space-2);margin:0 0 var(--space-4);padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:var(--text-xs);font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
          ".cal-step{margin:0 0 var(--space-4)}.cal-step h3{margin:var(--space-2) 0 var(--space-3);font-size:var(--text-2xl);letter-spacing:-.03em}.cal-live{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-3);border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
@@ -580,7 +577,18 @@ static const char STYLESHEET[] =
          "@keyframes said{from{opacity:0;transform:translateY(-6px)}}.cal-live.ready[role=status]{animation:said .18s ease-out}"
          "@keyframes changed{0%,25%{background-color:color-mix(in srgb,#1f5130 18%,var(--surface))}}main:has(.cal-live.ready[role=status]) .session-card:target{animation:changed 1.6s ease-out}"
          "@media(prefers-reduced-motion:reduce){.cal-live.ready[role=status]{animation:none}main:has(.cal-live.ready[role=status]) .session-card:target{animation:none;outline:2px solid #1f5130;outline-offset:2px}}"
-         ".cal-skip{margin:0 0 var(--space-5)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
+         // Setup step 1's time and date: a card whose closed face is the
+         // summary - each setting named, with what it looks like - and whose
+         // open face is the four fields.
+         "details.setup-locale{margin:var(--space-4) 0;padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg)}"
+         "details.setup-locale>summary{display:grid;gap:var(--space-3);cursor:pointer;list-style:none}"
+         "details.setup-locale>summary::-webkit-details-marker{display:none}"
+         ".setup-locale-head{display:grid;gap:var(--space-1)}.setup-locale-head .muted{font-size:var(--text-sm)}"
+         ".setup-locale-rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-2) var(--space-4);font-size:var(--text-sm)}"
+         ".setup-locale-key{color:var(--muted);font-weight:700}.setup-locale-rows [data-of]{font-weight:800}"
+         ".setup-locale-change{color:var(--ink);font-size:var(--text-sm);font-weight:800;text-decoration:underline}"
+         "details.setup-locale[open] .setup-locale-rows,details.setup-locale[open] .setup-locale-change{display:none}"
+         ".cal-skip{margin:0 0 var(--space-5);color:var(--muted);font-size:var(--text-xs)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
          ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto var(--space-5)}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto var(--space-6);border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs)}"
          ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
          ".session-list{display:grid}.session-card{margin:0;overflow:hidden;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}.session-list>.session-card:first-child{border-top:0}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head :is(h3,h4){margin:0;font-size:var(--text-lg);font-variant-numeric:tabular-nums}.session-sides{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-sm)}.session-sides span{display:inline-flex;align-items:center}.session-lead{flex:none;margin:0;text-align:right}.session-lead strong{display:block;font-size:var(--text-2xl);line-height:1.1;font-variant-numeric:tabular-nums}.session-lead span{color:var(--muted);font-size:var(--text-xs)}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}"
@@ -641,6 +649,22 @@ static const char STYLESHEET[] =
          ".session-flag.warn{background:#ffe3df;color:#8d281e}"
          ".live-battery{position:relative;z-index:1;display:inline-flex;align-items:center;gap:var(--space-2);margin:var(--space-3) 0 0;padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);background:rgba(255,158,140,.14);box-shadow:inset 0 0 0 1px rgba(255,158,140,.35);color:#ff9e8c;font-size:var(--text-xs);font-weight:800}"
          ".live-battery[hidden]{display:none}"
+         // D1: the timer's own Pause, Resume and End session, quiet glass pills
+         // on the ink ground rather than the page's ink buttons, which would
+         // vanish into it. The answer under them is the cube's sentence.
+         ".live-actions{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-4) 0 0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".live-actions button{width:auto;min-height:44px;margin:0;padding:var(--space-2) var(--space-4);font-size:var(--text-sm);background:rgba(255,255,255,.1);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.24)}"
+         ".live-actions button[hidden]{display:none}.live-actions button:disabled{opacity:.6;cursor:progress}"
+         ".live-answer{position:relative;z-index:1;margin:var(--space-3) 0 0;color:#fff;font-size:var(--text-xs);font-weight:700}.live-answer:empty{display:none}.live-answer.refused{color:#ff9e8c}"
+         "@media(max-width:719px){.live-panel .live-actions{justify-content:center}}"
+         // D4: Help's search and jump list. The links are pills of the page's
+         // own line colour; a unit the search has set aside is gone, not dimmed.
+         ".help-find{margin:0 0 var(--space-5)}.help-search{margin:0 0 var(--space-3)}.help-search[hidden]{display:none}"
+         ".help-search label{margin:0}.help-search p{margin:var(--space-2) 0 0;font-size:var(--text-sm)}.help-search p:empty{display:none}"
+         ".jump-list{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0;padding:0;list-style:none}"
+         ".jump-list a{display:inline-block;padding:var(--space-1) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill);color:var(--ink);font-size:var(--text-sm);font-weight:700;text-decoration:none}"
+         ".jump-list a:hover{background:var(--field-bg)}"
+         "main .help-off{display:none}"
          ".battery-glyph{position:relative;flex:none;width:20px;height:11px;border:2px solid currentColor;border-radius:3px}"
          ".battery-glyph:after{content:'';position:absolute;right:-5px;top:2px;width:2px;height:3px;background:currentColor}"
          ".battery-glyph i{position:absolute;left:1px;top:1px;bottom:1px;max-width:calc(100% - 2px);background:currentColor}"
@@ -958,6 +982,54 @@ static const char STYLESHEET[] =
          ".rhythm-dial.share-dial{--dial:3.5rem;margin:0;flex:none}.share-dial:after{inset:6px}.share-dial .rhythm-pct{font-size:var(--text-sm)}"
          ".target-share-say{margin:0;color:var(--muted);font-size:var(--text-xs);font-weight:700}"
          ".side-target.is-off .target-row,.side-target.is-off .target-note{opacity:.55}"
+         // Time and targets (1.7). The weekly target sits under the daily one
+         // in the same block; the rest days are one row of seven boxes.
+         ".week-target-head{margin-top:var(--space-4)}.week-field{margin-top:var(--space-2)}"
+         ".rest-days{margin:0 0 var(--space-4);padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius)}"
+         ".rest-days legend{padding:0 var(--space-2);font-weight:800}.rest-days p{margin:var(--space-3) 0 0;font-size:var(--text-xs)}"
+         ".rest-day-row{display:flex;flex-wrap:wrap;gap:var(--space-2)}"
+         ".side-form .rest-day{display:flex;align-items:center;gap:var(--space-1);margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill);font-size:var(--text-sm);font-weight:700}"
+         ".rest-day input{margin:0}"
+         // A small ring per side: the week tile's weekly targets and the
+         // review's. The rhythm dial at the share dial's size.
+         ".week-rings{display:flex;flex-wrap:wrap;gap:var(--space-3);margin-top:var(--space-3)}"
+         ".week-ring{display:grid;justify-items:center;gap:var(--space-1);font-size:var(--text-xs);font-weight:700;color:var(--muted);text-align:center}"
+         ".rhythm-dial.week-dial{--dial:3rem;margin:0}.week-dial:after{inset:5px}.week-dial .rhythm-pct{font-size:var(--text-xs)}"
+         // The history table's weekly rings, on the ink card.
+         ".mini-ring{width:18px;height:18px;margin-right:var(--space-1);vertical-align:middle}"
+         ".mini-ring circle{fill:none;stroke:#2b322d;stroke-width:4;transform:rotate(-90deg);transform-origin:9px 9px}"
+         ".mini-ring .mr-1{stroke:var(--s1)}.mini-ring .mr-2{stroke:var(--s2)}.mini-ring .mr-3{stroke:var(--s3)}.mini-ring .mr-4{stroke:var(--s4)}"
+         ".week-target-cell{white-space:nowrap}"
+         // The year at a glance: 53 weeks in columns, the owner's week start at
+         // the top. A cell is a fill on the ink card (4b), in the colour of the
+         // side that did the most work, in four steps towards the day's
+         // targets; a rest day carries a ring of its own.
+         ".year-scroll{overflow-x:auto;padding-bottom:var(--space-2)}"
+         ".year-wrap{display:grid;grid-template-columns:auto max-content;gap:var(--space-1) var(--space-2);width:max-content}"
+         ".year-months,.year-grid{display:grid;grid-auto-flow:column;grid-auto-columns:10px;gap:var(--space-1)}"
+         ".year-months{grid-column:2;height:16px;color:#aeb6af;font-size:var(--text-xs);font-weight:700}"
+         ".year-months span{white-space:nowrap}"
+         ".year-days{display:grid;grid-template-rows:repeat(7,10px);gap:var(--space-1);color:#aeb6af;font-size:var(--text-xs);line-height:10px}"
+         ".year-grid{grid-template-rows:repeat(7,10px)}"
+         ".year-grid a,.year-grid i{display:block;width:10px;height:10px;border-radius:2px;background:#2b322d}"
+         ".year-grid .c1{--c:var(--s1)}.year-grid .c2{--c:var(--s2)}.year-grid .c3{--c:var(--s3)}.year-grid .c4{--c:var(--s4)}"
+         ".year-grid .l1{background:color-mix(in srgb,var(--c) 35%,#2b322d)}"
+         ".year-grid .l2{background:color-mix(in srgb,var(--c) 60%,#2b322d)}"
+         ".year-grid .l3{background:color-mix(in srgb,var(--c) 80%,#2b322d)}"
+         ".year-grid .l4{background:var(--c)}"
+         ".year-grid .r{box-shadow:inset 0 0 0 2px #6f786f}.year-grid .t{outline:2px solid #fff;outline-offset:1px}"
+         ".year-grid .gone{visibility:hidden}"
+         ".year-key{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin-top:var(--space-3);color:#aeb6af;font-size:var(--text-xs)}"
+         ".year-key i{display:inline-block;width:10px;height:10px;margin-right:var(--space-1);border-radius:2px;vertical-align:middle;background:#2b322d}"
+         ".year-key .l4{background:#fff}.year-key .l2{background:#8a918b}.year-key .r{box-shadow:inset 0 0 0 2px #6f786f}"
+         ".year-pick{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-3);margin-top:var(--space-4)}"
+         ".year-pick label{margin:0}"
+         // The patterns card and the weekly review: paper cards of sentences,
+         // the figures in a plain table beneath.
+         ".pattern-lines{margin:0;padding-left:var(--space-5)}.pattern-lines li{margin:var(--space-2) 0}"
+         ".review-sides{display:grid;gap:var(--space-3);margin:var(--space-4) 0;padding:0;list-style:none}"
+         ".review-sides li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-3);align-items:center}"
+         ".review-sides p{margin:0}.review-sides small{display:block;color:var(--muted);font-size:var(--text-xs)}"
          // ------------------------------------------------------------------
          // The help page
          // ------------------------------------------------------------------
@@ -1026,10 +1098,24 @@ static const char STYLESHEET[] =
          ".strip .done i{background:var(--ink);color:var(--paper)}.strip .done{opacity:.7}"
          "@media(min-width:720px){.strip{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}}"
          "@media(prefers-reduced-motion:reduce){.strip li{transition:none}}"
-         // Setup's practice: the next thing to do, above the strip it walks.
-         ".practice-now{margin:var(--space-4) 0 0;padding:var(--space-3) var(--space-4);border-left:6px solid var(--lime);border-radius:12px;background:var(--surface);font-size:var(--text-lg)}"
-         ".practice-now p{margin:0}"
+         // Setup's practice: the five beats as a map the cube moves on, numbered
+         // in the strip's own discs. The beat being done is outlined in lime as
+         // the strip's current frame is; beats behind it fade.
+         ".practice-beats{counter-reset:beat;display:grid;gap:var(--space-2);margin:var(--space-4) 0 0;padding:0;list-style:none}"
+         ".practice-beats li{counter-increment:beat;display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 var(--space-3);margin:0;padding:var(--space-3);border:1px solid var(--card-line);border-radius:18px;background:var(--surface);transition:border-color .2s,opacity .2s}"
+         ".practice-beats li::before{content:counter(beat);grid-row:span 2;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--inset);color:var(--muted);font-size:var(--text-xs);font-weight:800}"
+         ".practice-beats b{color:var(--ink);font-size:var(--text-sm)}.practice-beats .muted{font-size:var(--text-xs);line-height:1.4}"
+         ".practice-beats .now{border-color:var(--ink);box-shadow:0 0 0 2px var(--lime)}.practice-beats .now::before{background:var(--lime);color:#141916}"
+         ".practice-beats .done{opacity:.7}.practice-beats .done::before{background:var(--ink);color:var(--paper)}"
+         "@media(prefers-reduced-motion:reduce){.practice-beats li{transition:none}}"
          ".show-on-cube{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0}.show-on-cube button{min-height:0;padding:var(--space-1) var(--space-3);font-size:var(--text-xs)}"
+         // Practice's two ways to finish are forms (they post /setup/complete),
+         // not cards: they stand in the page as the link and button they look like.
+         ".practice-skip,.setup form.actions{margin:var(--space-3) 0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".practice-skip{color:var(--muted);font-size:var(--text-xs)}"
+         ".setup form.actions>button{margin-top:0}"
+         // Setup saved's address: the one line on that page worth keeping.
+         ".setup-address{margin:var(--space-4) 0;padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);text-align:center}.setup-address b{display:block;font-size:var(--text-lg);overflow-wrap:anywhere}.setup-address .muted{display:block;font-size:var(--text-sm)}"
          ".practice-extra{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-4) 0 0}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
@@ -1051,7 +1137,7 @@ static const char STYLESHEET[] =
          ".setup form p.muted,.setup .choice p.muted{margin:var(--space-3) 0 0}.setup form>button{margin-top:var(--space-6)}.setup form>button.link-button,.setup .cal-skip button,.setup .cal-step button,.setup .cal-redo button{margin-top:0}.setup .error{margin:0 0 var(--space-4)}"
          ".setup .grid{margin:var(--space-4) 0}.setup .actions{margin:var(--space-5) 0 0}.setup .cal-live{margin:0 0 var(--space-3)}.setup .cal-mirror{margin:var(--space-3) 0 var(--space-4)}"
          ".setup-h2{margin:var(--space-6) 0 var(--space-1);font-size:var(--text-lg)}.setup .choice{margin:var(--space-6) 0 0}.setup .choice legend{margin-bottom:var(--space-1);color:var(--ink);font-size:var(--text-lg);font-weight:800;letter-spacing:-.03em}"
-         // Step 3's reminders. The figure and its caption share one card; the
+         // Step 2's reminders. The figure and its caption share one card; the
          // reminders are the side cards' kin - a colour stripe, the switch top
          // right - standing upright, three across from 720 px. Switched off,
          // a card greys its icon and quietens its interval.
@@ -1072,17 +1158,21 @@ static const char STYLESHEET[] =
          ".reminder-card{display:flex;flex-direction:column;align-items:stretch}.rem-top{display:flex;align-items:center;justify-content:space-between}"
          ".reminder-card h2{margin:var(--space-4) 0 var(--space-1)}.reminder-card h2,.setup form .reminder-card>p.muted{align-self:auto}.every{margin-top:auto;padding-top:var(--space-4)}}"
          "@media(prefers-reduced-motion:reduce){.rem-icon{transition:none}}.setup .cal-restart{margin:var(--space-4) 0 var(--space-2)}"
-         // Step 1's cube: each wall lit in turn for two of eight seconds, the
-         // glass naming its activity while it is. Negative delays start the
-         // later walls mid-cycle, so the first frame already has one lit.
+         // The setup sign-in page's cube: each wall lit in turn for two of
+         // eight seconds, the glass naming its activity while it is. Negative
+         // delays start the later walls mid-cycle, so the first frame already
+         // has one lit.
          ".welcome{max-width:230px;margin:var(--space-1) auto var(--space-6)}.welcome svg{display:block;width:100%;height:auto;font-family:inherit}"
+         // Smaller on the sign-in page, where it heads the PIN field rather
+         // than a page of its own, so the field stays above a phone's fold.
+         ".login .welcome{max-width:170px;margin-top:calc(-1 * var(--space-5));margin-bottom:var(--space-4)}"
          "@keyframes wl{0%,22%{opacity:1}28%,94%{opacity:.25}100%{opacity:1}}@keyframes wg{0%,22%{opacity:1}26%,96%{opacity:0}100%{opacity:1}}"
          ".wl{animation:wl 8s ease-in-out infinite both}.wg{opacity:0;animation:wg 8s ease-in-out infinite both}"
          ".wl1,.wg1{animation-delay:-6s}.wl2,.wg2{animation-delay:-4s}.wl3,.wg3{animation-delay:-2s}"
          "@media(prefers-reduced-motion:reduce){.wl,.wg{animation:none}.wg0{opacity:1}}"
          // Every setup step ends in one action, and on a phone it is the width
          // of the thumb's reach rather than of its label.
-         "@media(max-width:719px){.setup form>button:not(.link-button),.setup .button{width:100%}.setup-keep{grid-template-columns:1fr}}"
+         "@media(max-width:719px){.setup form>button:not(.link-button),.setup .button{width:100%}}"
          // The four reminders, each on its own ground carrying its own icon -
          // the same pairing the glass shows, so the orange screen that arrives
          // mid-timer is one the owner has already seen here.
@@ -1164,10 +1254,10 @@ static const char STYLESHEET[] =
 // between them without ever holding the finished document in memory.
 String Connectivity::pageHead(const String& title, const String& bodyClass) {
   String html;
-  // Without the stylesheet the shell is about 3 KB, two thirds of it the tab
+  // Without the stylesheet the shell is about 3.4 KB, two thirds of it the tab
   // bar and most of that its six drawn marks. Reserved with room for a long
   // title, so the assembly below does not realloc.
-  html.reserve(3584);
+  html.reserve(4096);
   // lang is not decoration: without it a screen reader pronounces this British
   // English copy with whatever voice the reader defaults to, which turns
   // "Pomodoro", "minutes" and the activity names into noise.
@@ -1175,7 +1265,9 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   // arrives already in it: the attribute is on the element and the palette is
   // resolved before first paint. Nothing flashes and no script is needed.
   // Except the printable week (A16), which is drawn for paper.
-  const bool dark = config_ && appearanceDark(config_->data()) && bodyClass != "paper";
+  // The appearance the cube is in, which under Follow the time is the hour's
+  // (AppController::updateAppearance()), so the web app follows the cube.
+  const bool dark = config_ && themeIsDark() && bodyClass != "paper";
   html = "<!doctype html><html lang='en'";
   if (dark) html += " data-theme='dark'";
   html += "><head><meta charset='utf-8'>"
@@ -1200,9 +1292,20 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   html += stylesheetKey();
   html += "'>";
   // The mark, and the manifest that lets a phone keep the dashboard on its home
-  // screen as an app rather than a blank tile. Both are fixed and in flash.
+  // screen as an app rather than a blank tile (D2). All fixed and in flash.
+  // The manifest and the PNG icons carry the firmware version in their URLs,
+  // as the sheet carries its hash: they are cached for good, and an update
+  // asks for new ones. iOS reads none of the manifest's icons, only the
+  // apple-touch-icon, and opens the page without the browser's bar only when
+  // asked to by the apple- meta.
   html += "<link rel='icon' href='/icon.svg' type='image/svg+xml'>"
-          "<link rel='manifest' href='/app.webmanifest'>";
+          "<link rel='manifest' href='/app.webmanifest?v=";
+  html += POMO_FIRMWARE_VERSION;
+  html += "'><link rel='apple-touch-icon' href='/icon-180.png?v=";
+  html += POMO_FIRMWARE_VERSION;
+  html += "'><meta name='apple-mobile-web-app-capable' content='yes'>"
+          "<meta name='mobile-web-app-capable' content='yes'>"
+          "<meta name='apple-mobile-web-app-title' content='Pomocube'>";
   // One colour per side, everywhere (DESIGN.md 4) - declared here rather than
   // inlined at each use because HistoryStore renders the session rows and timer
   // lists without ever seeing the configuration. It names a side; the palette
@@ -1327,11 +1430,6 @@ static const char ICON_SVG[] PROGMEM =
     "<path d='M24.5 14.6A19 19 0 1 0 39.5 14.6' fill='none' stroke='#dfff72' "
     "stroke-width='6' stroke-linecap='round'/></svg>";
 
-static const char WEB_MANIFEST[] PROGMEM =
-    "{\"name\":\"Pomocube\",\"short_name\":\"Pomocube\",\"start_url\":\"/\","
-    "\"display\":\"standalone\",\"background_color\":\"#f3f1eb\","
-    "\"theme_color\":\"#141916\",\"icons\":[{\"src\":\"/icon.svg\","
-    "\"sizes\":\"any\",\"type\":\"image/svg+xml\",\"purpose\":\"any\"}]}";
 
 // Both unauthenticated for the stylesheet's reason: they carry no owner data,
 // and the sign-in page asks for them before there is a session.
@@ -1347,9 +1445,65 @@ void Connectivity::sendFlashSvg(PGM_P svg) {
   server_.send_P(200, "image/svg+xml", svg);
 }
 
+// D2. Unauthenticated, for the icon's reason, and cached as the sheet is: the
+// URL every page names carries the firmware version, so the copy a phone
+// keeps can never outlive the firmware that served it. Built per request
+// because the icons' URLs carry the version too; it is half a kilobyte.
+// No service worker and no offline page: every page needs the cube.
 void Connectivity::handleWebManifest() {
-  server_.sendHeader("Cache-Control", "public, max-age=604800");
-  server_.send_P(200, "application/manifest+json", WEB_MANIFEST);
+  if (versionedNotModified()) return;
+  String json;
+  json.reserve(640);
+  json += "{\"id\":\"/\",\"name\":\"Pomocube\",\"short_name\":\"Pomocube\","
+          "\"description\":\"Your focus, in view.\",\"start_url\":\"/\","
+          "\"scope\":\"/\",\"display\":\"standalone\","
+          "\"background_color\":\"#f3f1eb\",\"theme_color\":\"#141916\","
+          "\"icons\":[{\"src\":\"/icon.svg\",\"sizes\":\"any\","
+          "\"type\":\"image/svg+xml\",\"purpose\":\"any\"}";
+  static const char* const PNGS[][2] = {{"192", "any"}, {"512", "any"}, {"512", "maskable"}};
+  for (const auto& icon : PNGS) {
+    json += ",{\"src\":\"/icon-";
+    json += icon[0];
+    json += ".png?v=";
+    json += POMO_FIRMWARE_VERSION;
+    json += "\",\"sizes\":\"";
+    json += icon[0];
+    json += 'x';
+    json += icon[0];
+    json += "\",\"type\":\"image/png\",\"purpose\":\"";
+    json += icon[1];
+    json += "\"}";
+  }
+  json += "]}";
+  server_.send(200, "application/manifest+json", json);
+}
+
+// The ETag is the firmware version, so a browser revalidating a manifest or an
+// icon after an update is sent the new one, and before it is told 304. Sets
+// the caching headers on the way past when the full body is wanted.
+bool Connectivity::versionedNotModified() {
+  String tag = "\"";
+  tag += POMO_FIRMWARE_VERSION;
+  tag += '"';
+  if (server_.header("If-None-Match") == tag) {
+    server_.send(304);
+    return true;
+  }
+  server_.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+  server_.sendHeader("ETag", tag);
+  return false;
+}
+
+// The home-screen icons (scripts/appicons.py), by pointer out of flash.
+void Connectivity::handleAppIcon(uint16_t size) {
+  const uint8_t* data = size == 180 ? APP_ICON_180 : size == 192 ? APP_ICON_192 : APP_ICON_512;
+  const size_t length = size == 180   ? sizeof(APP_ICON_180)
+                        : size == 192 ? sizeof(APP_ICON_192)
+                                      : sizeof(APP_ICON_512);
+  if (versionedNotModified()) return;
+  server_.setContentLength(length);
+  server_.send(200, "image/png", "");
+  server_.sendContent(reinterpret_cast<const char*>(data), length);
 }
 
 // The sheet's key, from its own bytes rather than the firmware version: see

@@ -311,4 +311,70 @@ void testSides() {
     assert(!setDownSquare(0.0f, 0.0f, 1.0f, 0));
     assert(!setDownSquare(0.0f, 0.0f, 0.0f, 3));
   }
+
+  // Calibration captures by itself after CALIBRATION_HOLD_MS on one
+  // acceptable face, once, and starts the hold again on any change.
+  {
+    CalibrationHold hold;
+    // Nothing asked for, moving, or a face that would be refused: no hold.
+    assert(!calibrationHoldStep(hold, 0, true, 1, true, 1000));
+    assert(hold.side == 0);
+    assert(!calibrationHoldStep(hold, 4, false, 1, true, 1000));
+    assert(!calibrationHoldStep(hold, 4, true, 3, false, 1000));
+    assert(calibrationHoldFill(hold, 5000) == 0.0f);
+    // A face held: not yet, then once at the hold, then cleared.
+    assert(!calibrationHoldStep(hold, 4, true, 1, true, 1000));
+    assert(calibrationHoldFill(hold, 1750) == 0.5f);
+    assert(!calibrationHoldStep(hold, 4, true, 1, true, 1000 + CALIBRATION_HOLD_MS - 1));
+    assert(calibrationHoldStep(hold, 4, true, 1, true, 1000 + CALIBRATION_HOLD_MS));
+    assert(hold.side == 0);
+    assert(!calibrationHoldStep(hold, 4, true, 1, true, 1000 + CALIBRATION_HOLD_MS + 1));
+    // Turned to another face mid-hold: the hold starts again from the turn.
+    hold = CalibrationHold{};
+    assert(!calibrationHoldStep(hold, 1, true, 2, true, 0));
+    assert(!calibrationHoldStep(hold, 1, true, -2, true, 1000));
+    assert(!calibrationHoldStep(hold, 1, true, -2, true, 1000 + CALIBRATION_HOLD_MS - 1));
+    assert(calibrationHoldStep(hold, 1, true, -2, true, 1000 + CALIBRATION_HOLD_MS));
+    // The page moving to the next side restarts it too, even on the same face.
+    hold = CalibrationHold{};
+    assert(!calibrationHoldStep(hold, 1, true, 2, true, 0));
+    assert(!calibrationHoldStep(hold, 2, true, 2, true, CALIBRATION_HOLD_MS));
+    // A wobble clears it.
+    assert(!calibrationHoldStep(hold, 2, false, 2, true, CALIBRATION_HOLD_MS + 10));
+    assert(hold.side == 0);
+    // Across the millis() rollover.
+    hold = CalibrationHold{};
+    assert(!calibrationHoldStep(hold, 5, true, 3, true, 0xFFFFFF00UL));
+    assert(calibrationHoldStep(hold, 5, true, 3, true,
+                               static_cast<uint32_t>(0xFFFFFF00UL + CALIBRATION_HOLD_MS)));
+  }
+
+  // Choosing a side after Start session: the side is taken only once the cube
+  // has sat set down on it for SIDE_PICK_SETTLE_MS, timed afresh on any change.
+  {
+    SidePick pick{0, 0};
+    // Tipped back for the press: nothing set down, nothing due however long.
+    pick = sidePickStep(pick, 0, 1000);
+    assert(!sidePickDue(pick, 900000));
+    // Let go, and it lands on side 1.
+    pick = sidePickStep(pick, 1, 2000);
+    assert(pick.side == 1 && pick.since == 2000);
+    assert(!sidePickDue(pick, 2000 + SIDE_PICK_SETTLE_MS - 1));
+    // The same side again keeps its stamp.
+    pick = sidePickStep(pick, 1, 2500);
+    assert(pick.since == 2000);
+    assert(sidePickDue(pick, 2000 + SIDE_PICK_SETTLE_MS));
+    // Turned to the base before the wait was up: the wait starts again there.
+    pick = sidePickStep(pick, 1, 2100);
+    pick = sidePickStep(pick, 5, 3000);
+    assert(pick.side == 5 && !sidePickDue(pick, 3000 + SIDE_PICK_SETTLE_MS - 1));
+    assert(sidePickDue(pick, 3000 + SIDE_PICK_SETTLE_MS));
+    // Picked up again: the side is dropped, and with it the wait.
+    pick = sidePickStep(pick, 0, 4000);
+    assert(!sidePickDue(pick, 9000));
+    // Across the millis() rollover.
+    pick = sidePickStep(SidePick{0, 0}, 2, 0xFFFFFF00UL);
+    assert(!sidePickDue(pick, 0x00000100UL));
+    assert(sidePickDue(pick, static_cast<uint32_t>(0xFFFFFF00UL + SIDE_PICK_SETTLE_MS)));
+  }
 }

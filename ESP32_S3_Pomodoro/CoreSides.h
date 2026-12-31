@@ -69,6 +69,53 @@ constexpr bool sideAxisPlausible(uint8_t side, int8_t axis) {
              : (side == POMO_BREAK_SIDE ? glassNormalAxis(axis) : false);
 }
 
+// Calibration captures a side by itself once the cube has rested on a face
+// that side could be, steady, for CALIBRATION_HOLD_MS: the owner's hands are
+// on the cube, and a Capture button on a phone was the one thing pulling
+// them off it five times running. The hold restarts whenever the face or the
+// side asked for changes, so a cube turned mid-hold never captures the face it
+// left. It holds only for a capture that would be accepted - a plausible face
+// that no other side already answers to - so the cube never commits a refusal.
+constexpr uint32_t CALIBRATION_HOLD_MS = 1500;
+
+struct CalibrationHold {
+  uint8_t side = 0;    // the side being held for; 0 when nothing is held
+  int8_t axis = 0;     // the face resting on the desk while it is
+  uint32_t since = 0;  // when that face became steady
+};
+
+// One step of the hold: the side the page asks for (0 for none), whether the
+// reading is steady, the face down, whether that face would be accepted for
+// the side, and now. Returns true on the step the hold completes, and clears
+// the hold then, so a capture is asked for once. Rollover-safe: only
+// differences of uint32_t are compared.
+inline bool calibrationHoldStep(CalibrationHold& hold, uint8_t side, bool steady,
+                                int8_t axis, bool acceptable, uint32_t now) {
+  if (side == 0 || !steady || !acceptable) {
+    hold = CalibrationHold{};
+    return false;
+  }
+  if (hold.side != side || hold.axis != axis) {
+    hold.side = side;
+    hold.axis = axis;
+    hold.since = now;
+    return false;
+  }
+  if (now - hold.since < CALIBRATION_HOLD_MS) return false;
+  hold = CalibrationHold{};
+  return true;
+}
+
+// How far through the hold, for the ring the glass fills: 0 with nothing
+// held, 1 at the moment of capture.
+constexpr float calibrationHoldFill(const CalibrationHold& hold, uint32_t now) {
+  return hold.side == 0 ? 0.0f
+         : now - hold.since >= CALIBRATION_HOLD_MS
+             ? 1.0f
+             : static_cast<float>(now - hold.since) /
+                   static_cast<float>(CALIBRATION_HOLD_MS);
+}
+
 // How the board sits in the reference enclosure: its USB-C edge faces side 3,
 // the wall on the right. This is the mounting "Skip and use the standard
 // layout" assumes, confirmed on a built cube; any other mounting
@@ -341,6 +388,31 @@ constexpr bool setDownSquare(float ax, float ay, float az, int8_t axis,
                                     : 0.0f) >=
              minimum * minimum * (ax * ax + ay * ay + az * az) &&
          axis != 0 && (ax * ax + ay * ay + az * az) > 0.0f;
+}
+
+// Start session no longer starts the side under the press. The press is made
+// with the cube in the hand or tipped back towards the owner, and glass-up at
+// reading angle is "stable" on the base (see setDownSquare above), so the old
+// hand-over opened the break selector for nearly everyone. After Start the
+// glass asks for a side, and the side is taken once the cube has sat set down
+// on it - square, not merely leading - for this long, timed afresh whenever the
+// side it is set down on changes. Long enough to outlast the hand letting go,
+// short enough that a cube already standing on its side starts without a wait
+// anyone would notice ahead of the provisional count.
+constexpr uint32_t SIDE_PICK_SETTLE_MS = 1500;
+
+struct SidePick {
+  uint8_t side;    // The side the cube is set down on, 0 for none.
+  uint32_t since;  // millis() when it was first seen set down there.
+};
+
+constexpr SidePick sidePickStep(SidePick pick, uint8_t setDownSide, uint32_t now) {
+  return setDownSide == pick.side ? pick : SidePick{setDownSide, now};
+}
+
+// Unsigned subtraction, so the wait survives the millis() rollover.
+constexpr bool sidePickDue(SidePick pick, uint32_t now) {
+  return pick.side != 0 && now - pick.since >= SIDE_PICK_SETTLE_MS;
 }
 
 // One bit per activity side, side 1 in bit 0. Sides outside 1-4 have none.

@@ -1,7 +1,18 @@
-# Pomocube hardware test plan (firmware 1.6.0)
+# Pomocube hardware test plan (firmware 2.0.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.6.0. 1.6.0 is the clean cut: it reads settings schema
+through after flashing 2.0.0. 2.0.0 added U1 to U8, updates from the Device
+page and their rollback, in *Checks for 2.0.0* below; none of them has run on
+a board, and the updater's rollback is not claimed until U5 to U7 have passed.
+1.9.0 added 4.6i to 4.6l (one countdown on a
+turn, Pip's day cameos, the appearance by the time of day, the night levels)
+and 5.16 (whether the night levels read); none of them is claimed until run.
+1.8.0 added the smoke check for 1.8 below, and 3.6c to 3.6e, the focus lock
+per side, in Firefox and its break badge. Neither 1.8.0 nor 1.9.0 changes a
+stored format, so 1.1 still checks the cut 1.6.0 made. 1.7.0 added rest days,
+weekly targets, the year at a glance, patterns and the weekly review, and its
+steps are in *Checks for 1.7.0* below, after the 1.6.0 smoke check. 1.6.0 is
+the clean cut: it reads settings schema
 22 only and clears the history store once, so the old update steps (1.1 to
 1.1b, which checked migrations) are retired and 1.1 is now first-time setup
 after the cut; the smoke check below is rewritten for it. 1.5.0 added its own
@@ -142,6 +153,221 @@ here fails, stop and report it with the serial log.
 
 Note: boot fine / version and schema shown; second boot quiet; session
 recorded with side and minutes; any page that arrived short or not at all.
+
+## Checks for 1.7.0
+
+**Not yet run on a board.** The rest-day streak, the year, the patterns and
+the weekly review are host-tested in `tests/core_logic/targets_test.cpp`, the
+glass's strings and screens pass the layout and render checks, and the
+firmware compiles. Nothing below has been seen on the cube or in a browser
+served by it. 1.7.0 adds no settings fields and no history format: schema 22
+already held the rest days and weekly targets, so flashing it over 1.6.0 keeps
+both.
+
+1. **A rest day on the glass.** On **Sides**, tick today's weekday as a rest
+   day and save. Return the cube to standby. *Expect:* the rim is the 1 px
+   hairline, not the day's quarters, within a frame of the save. Open the
+   menu: **Today** reads the day's work and *Rest day*; tap through the sides
+   and each reads its time and *Rest day*. Untick the day and save: the rim's
+   quarters come back. *Note:* a rim that keeps its quarters, or a Today line
+   that clips.
+2. **A streak across rest days.** Over a real weekend (or any two days):
+   tick two days you will not work as rest days, work at least a minute on
+   the day before them and the day after. *Expect:* on the day after, the
+   streak row counts on past the two rest days (*3 day streak* from three
+   working days running), and below three days the week row reads *N of last
+   M days* with the rest days left out of M. The streak reaches the glass on
+   the next return to standby, not the moment the box is saved. *Note:* the
+   row's wording each morning.
+3. **Today with a weekly target.** Switch on a weekly target for one side and
+   run a timer on it with Today open. *Expect:* a ring for that side on the
+   **This week** figure, stepping with the timer like the day's rings, and
+   still right after the timer ends and the page swaps its figures.
+4. **The weekly review.** On the first day of your week (Monday, or Sunday if
+   set), with work recorded last week, open Today. *Expect:* the *Last week*
+   card above the figures, with the week's work, the best day, the streak and
+   each side. **Done** removes it; a reload keeps it away; a second browser
+   still shows it. Open `/history?print=week&week=last`: the same card heads
+   the page, without the buttons, and prints. *Note:* any figure that
+   disagrees with the History charts.
+5. **History, whole, with the year.** With a store holding several months
+   (import a large JSON export into an empty cube, as in 1.5), open History
+   on a phone and on a computer, in both appearances, and note the free heap
+   on Device before and after. *Expect:* the page arrives whole - charts, the
+   year, Patterns, Recent sessions and the folds below - and the year's
+   squares are shaded in the side colours, rest days ringed and today
+   outlined. Tap a square: the page reloads with that day's sessions under
+   the card, editable. **Show a day** does the same. *Note:* a page cut short
+   (the heap refusing it), how long it took to arrive, and the heap figures.
+6. **Patterns after two weeks.** On a store whose oldest work is under two
+   weeks old, Patterns says it will appear once there are two weeks. On one
+   older than that, it reads in sentences with the table beneath, in the
+   clock format set in Settings.
+7. **Scan time (measurement).** 1.7 adds full reads of the store: History
+   now reads it four times (the charts, the year and patterns, the marks, the
+   session list) and five with a day chosen; the printed week reads it three
+   times (its table, the charts, the summary for its streak and marks). Today
+   reads it as often as 1.6 did - the weekly review and the week rings come out
+   of the pass it already made. Time History on the large store of step 5 and
+   compare with the dashboard. *Note:* the seconds each takes, with the storage
+   percentage.
+
+Note: rest-day rim and Today line seen / missed; streak wording each morning;
+week ring steps; review card and Done; History whole or cut short, with heap
+and time; patterns wording.
+
+---
+
+## Smoke check for 1.8.0
+
+**Not yet run on a board, a phone or Firefox.** The host tests, the script
+checks, the focus lock's scripted run and the compile pass; everything here
+needs the real thing. Run it after the 1.6.0 check above.
+
+1. **Today's buttons.** Signed in, start a work timer on the cube and open
+   Today. Press **Pause**: within a poll the line under the buttons reads *The
+   cube has paused the timer.*, the glass pauses, and **Resume** replaces
+   Pause. Press **Resume**, then **End session**: the glass resumes, then
+   shows the session summary. Then open the cube's menu on the glass and press
+   **Pause** in the browser: it is refused with *The cube's menu is open…*
+   and nothing changes on the glass. Repeat one press with script switched
+   off in the browser: the page reloads with the answer at the top. Sign out
+   in another tab and press a button: the page says it is signed out.
+2. **Backup and restore.** On Device, *Keeping your settings*, download the
+   settings. Open the file: it names schema 22 and firmware 1.8.0, and holds
+   no PIN, setup password, Wi-Fi network or token. Rename side 1 and change a
+   reminder on the board, then restore the file: Device says the settings were
+   restored, the glass shows side 1's old name at its next turn, and the
+   browser is still signed in on the same network. Edit the file so
+   `side1WorkMinutes` is 999 and restore it: refused, naming that field, and
+   nothing changed. Change `"schema"` to 21: refused as another schema.
+   Restore a 20 KB file: refused as too large, and the cube stays responsive.
+   Restore while a timer runs: the timer keeps running.
+3. **Home screen.** On an iPhone in Safari, add Today to the home screen: the
+   icon is the mark on paper, the name reads *Pomocube*, and it opens without
+   the browser's bars at Today, signed in. On Android in Chrome, **Add to Home
+   screen** or **Install app**: note which it offers over the cube's plain
+   `http` (a full app or a shortcut) and that the icon's corners are cut by the
+   phone's mask without clipping the mark. Update the firmware afterwards and
+   check the page head now names the new `?v=`.
+4. **Help search.** On a phone and a desktop, type *battery* then *battery
+   low* in Help's search: the page narrows, matching answers open, the count
+   reads sensibly, and **Esc** or clearing the box brings everything back.
+   With script off, the box is absent and the jump list links still work.
+
+Note: each refusal's wording; the Android install behaviour; any delay
+between a press and the glass.
+
+---
+
+## Checks for the pick-a-side step and the break selector swipe
+
+**Not yet run on a board.** The wait is host-tested (`sidePickStep()` in
+`tests/core_logic/sides_test.cpp`) and the screen passes the layout and render
+checks; how it feels in the hand has not been seen.
+
+1. **Start in the hand.** With the cube standing on side 1, tip it back
+   towards you, press **Start session** and **Start**, and keep holding it
+   tipped for a moment. *Expect:* **Pick a side**, not the break selector.
+   Let go so it settles on side 1: about a second and a half later the
+   *Starting* count begins on side 1. *Note:* a break selector, or a wait that
+   feels long enough to wonder whether the cube saw the side.
+2. **Already on a side.** Press Start with the cube resting square on side 2
+   and not touching it again. *Expect:* side 2 starts after the short wait.
+3. **The base on purpose.** After Start, set the cube down on its base.
+   *Expect:* the break selector after the wait.
+4. **Cancel.** After Start, tap **Cancel**. *Expect:* the clock, and no new
+   session on History.
+5. **Ending from the break selector.** Rest the cube on its base, tap
+   **Custom**, and swipe up from the bottom edge. *Expect:* the question rises
+   with the finger over the selector and asks **End this session?** with no
+   *will be saved* line. Pull down: the custom stepper returns at the length it
+   showed. Swipe up again and tap **End**: the session summary, then the clock.
+   Repeat on the preset selector. *Note:* a swipe that presses **Start** or
+   **Custom** on its way.
+
+## Checks for 2.0.0: updates without a cable
+
+**Not yet run on a board.** The image check, the refusals, the start-up
+decisions and the version comparison are host-tested
+(`tests/core_logic/update_test.cpp`); the write, the restart, the
+self-confirmation and the bootloader's rollback have not been seen. The
+research behind them is in `HARDWARE_NOTES.md`, *Updates and rollback*. Run
+them on two boards if you have them - one on battery, one on USB - and note
+which ran which.
+
+*Set-up.* Install 2.0.0 from the browser installer (Erase device unticked if
+the cube is set up). Have three files to hand, all built with the pinned core
+and flags or taken from releases:
+
+- **A** - a good image with a higher version, for example 2.0.0 rebuilt with
+  `POMO_FIRMWARE_VERSION` set to `2.0.1-test` (`build/ESP32_S3_Pomodoro.ino.bin`);
+- **B** - a deliberately broken image that passes every check but cannot
+  confirm itself: 2.0.0 rebuilt with a higher test version and
+  `Connectivity::reachable()` (`Connectivity.h`) returning `false`, so it never
+  counts as having reached a network;
+- **C** - a crashing image: a higher test version with `abort();` as the first
+  line of `loop()`.
+
+Keep the serial console open (115200) throughout; the `[update]` lines are
+what to note.
+
+- **U1 Refusals before a byte.** On Device, open **Firmware update**. (a)
+  Choose the release's `-full.bin`. *Expect:* the page refuses it before
+  sending, naming the full image; nothing in the log. (b) Rename a `-full.bin`
+  to end `-app.bin` and choose it. *Expect:* the same refusal, from the bytes.
+  (c) Choose a settings backup `.json`. *Expect:* "That is not a firmware
+  file". (d) Choose A with a wrong PIN. *Expect:* "That PIN did not match",
+  and `[security] wrong PIN for an update`; five wrong in a row bring the
+  sign-in back-off. (e) Start a session on the cube and choose A with the
+  right PIN. *Expect:* "A session is open on the cube"; end it. (f) On
+  battery below 30%, unplugged. *Expect:* "The battery is too low". *Note:*
+  any refusal that arrives only after the bar has run, or any `[update]
+  writing` line.
+- **U2 An update.** Plugged in, choose A and the PIN, press **Install
+  update**. *Expect:* the bar fills while the glass holds still; "Arrived";
+  "Written and checked"; `[update] slot N written and set to boot`; the cube
+  restarts within a second or two; about 6 s later the page polls and
+  reloads Device. Time the upload. *Note:* a watchdog reset during the
+  upload, the glass doing anything but holding still, a page that never
+  reloads.
+- **U3 Self-confirmation.** On A's first start the log shows `[update] new
+  image 2.0.1-test on slot N; confirming within 300 s`, then, once Wi-Fi joins,
+  `[update] 2.0.1-test confirmed itself after S s`. Device's fold says
+  "Updated from 2.0.0 to 2.0.1-test". Settings, history, sign-in and Wi-Fi
+  are as they were. Restart from Device. *Expect:* still 2.0.1-test - the
+  confirmation held. *Note:* S, and whether Device ever showed "confirming
+  itself".
+- **U4 Back the other way, and the other slot.** From A, install 2.0.0's
+  `-app.bin`. *Expect:* it installs into the other slot (the log names it),
+  confirms, and Device says "Updated from 2.0.1-test to 2.0.0" - a lower
+  version is allowed and is not a rollback.
+- **U5 Rollback from no network.** Install B. *Expect:* it starts on the new
+  slot, `[update] new image ... confirming`, no network, and at five minutes
+  `[update] no network within the bound; rolling back`, then a restart onto
+  the previous firmware, `[update] rolled back: slot N did not confirm`, and
+  Device's fold open with "The last update did not confirm itself, so the
+  cube went back". During the five minutes, try to sleep the cube from the
+  menu. *Expect:* it does not sleep (`[power] deep sleep refused: the update
+  is still confirming`). *Note:* the time to roll back, and the menu's word
+  for the refused sleep.
+- **U6 Rollback from a crash.** Install C. *Expect:* a panic on its first
+  pass, the bootloader starting the previous slot on the next start, and the
+  same Device notice. This is the test of the bootloader's own rollback (as
+  opposed to U5, the firmware's): it is what shows the prebuilt bootloader
+  really has `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` on. *Note:* how many
+  restarts it took, and anything the boot ROM printed.
+- **U7 Unplugged before confirming.** Install A with the cube's Wi-Fi router
+  switched off (the setup network will still come up, so this is about
+  timing). Unplug and re-plug the cube within ten seconds of the restart,
+  before `confirmed itself`. *Expect:* the previous firmware, and the Device
+  notice. Then with the router on, install A again and let it confirm.
+- **U8 The release notice.** On a new cube the notice is on; on a cube set
+  up under 1.9 it is off until switched. With it on, Device shows "This cube
+  runs 2.0.0, the newest release" or names a newer one with a link; the
+  browser's network panel shows one request to `api.github.com` and none from
+  the cube. Switch it off: reload Device, *expect* no request. With the
+  laptop offline and the notice on, *expect* "Could not reach GitHub".
 
 ---
 
@@ -826,6 +1052,51 @@ Ending the timer opens everything within about 30 seconds.
 in the extension's service worker console (`chrome://extensions`, **Inspect
 views**).
 
+### 3.6c Lists per side (focus lock 0.7.0)
+
+*Do.* In Chrome, load the 0.7.0 folder over an installed 0.6.0. Then paste the
+link, keep the shared list on **Allow only these** with its starter groups,
+and on the **Side 2** tab choose **Its own list**, **Block only these**, with
+**News** ticked. Save. Start side 1 on the cube and open `bbc.co.uk/news` and
+`wikipedia.org`; turn the cube to side 2 and open both again. Then take a
+break from the glass.
+
+*Expect.* Updating opens the lock's settings with no link and the defaults:
+nothing from 0.6.0 is kept. Side 1: Wikipedia opens and BBC News is held back
+(the shared allow list). Side 2: only BBC News is held back. On the break,
+both open; with **During a break** set to **The shared list**, side 1's result
+holds through the break.
+
+*If not.* Note the side and break the glass showed, the badge, and
+`/focus.json`'s `side` at the time.
+
+### 3.6d The focus lock in Firefox
+
+*Do.* In Firefox 128 or later, load `focus-lock-firefox.zip` (unzipped) from
+`about:debugging`, **This Firefox**, **Load Temporary Add-on**. Paste the
+link and save, granting the host permission if asked (or in `about:addons`,
+**Permissions**). Repeat 3.6b's allow-mode half and 3.6c's side 2 step, let a
+Pomodoro finish, and unplug the cube with a session open.
+
+*Expect.* The same results as Chrome; the Pomodoro complete and Cube
+unreachable notices appear (silently, as Firefox draws them); the pause page
+names the site. Lag after a timer starts stays under about a minute. Restart
+Firefox: the temporary add-on is gone, as documented.
+
+*If not.* Note any error in the add-on's console (`about:debugging`,
+**Inspect**) and which step stopped.
+
+### 3.6e The break badge
+
+*Do.* In Chrome or Edge, and in Firefox, take a five-minute break on the cube.
+
+*Expect.* The toolbar badge reads *5m* on the mint break colour with dark text,
+counting down, and its tooltip says the break is on; it clears when the break
+ends. In Firefox, note whether the text is dark (Firefox may draw its own text
+colour).
+
+*If not.* Note the badge text and colours in each browser.
+
 ### 3.7 No session, no timer; cancelling the count; the break side
 
 *Do.* From standby, with no session open, turn the cube to each wall in turn
@@ -1147,8 +1418,11 @@ opens the break selector, and screen-down pauses rather than opening it. (The
 standard layout before this release was a quarter turn and a mirror out: it
 swapped 1 with 2 and 3 with 4, and took screen-down for the base.) The summary reads `1 left`, `2 above`, `3 right`, `4 below`,
 `5 base` against the printed inserts. The mirrored calibration screen shows
-the same numeral as the browser, turns green when the page says steady, and
-nothing is clipped by the bezel. Text is upright on every wall. Colours match
+the same numeral as the browser; with the phone put down, each side is captured
+about a second and a half after the cube settles on it, the rim filling round
+the glass's edge, and the page moves to the next side by itself. Turning the
+cube mid-hold restarts the rim; the face just captured, still down, reads
+*Already captured*. Nothing is clipped by the bezel. Text is upright on every wall. Colours match
 (no red and blue swapped), and touches land where the finger is, including
 near the rim.
 
@@ -1281,7 +1555,8 @@ question at the standard size.
 *Do.* With **Larger text** on, repeat 4.3a. Then press each re-sized pill near
 its new ends: **Start** on standby; **Cancel** and **Start** on the start
 question, **Cancel** and **End** on the end question, from the outside edge of
-each; **Keep**, **Start** and **End** on the hand-over face; **Resume** and
+each; **Start** and **End** on the hand-over face under *Only when I press
+Start*, and a tap anywhere on a turn's count; **Resume** and
 **End** on a paused timer; **Start break** and **+5 minutes** on a finished
 Pomodoro; **Custom** and the Custom page's **Back**; the menu's **Close**;
 **End session** on the moving face; **Continue** and **Back** during setup, if
@@ -1314,7 +1589,7 @@ and what the menu said.
 ### 4.3b Setup and the side colours
 
 *Do.* Run first-time setup on a phone (factory reset first, if you can spare
-the cube's data). Look at the welcome animation, the time zone list, the
+the cube's data). Look at the welcome animation on the sign-in page, the time zone list, the
 Pomodoro-or-timer step and the reminder switches. Afterwards open the
 dashboard on a default cube.
 
@@ -1333,22 +1608,23 @@ first, Monday): an English (United States) phone is the clearest, since it
 should change all three. A second run with a phone in English (United Kingdom)
 or German, which should change none, is worth the ten minutes.
 
-*Do.* Join the setup network from the phone and go through all seven steps
-without a laptop (skip the practice here; 4.6d covers it). On step 2, read the time zone, **Clock**, **Dates** and
-**Weeks start on** before touching them, then save with your Wi-Fi. On step 3,
+*Do.* Join the setup network from the phone and go through all five steps
+without a laptop (skip the practice here, which finishes setup; 4.6d covers it). On step 1, read the
+**Time and date** card - time zone, **Clock**, **Dates** and **Weeks start on**, each named in words -
+before opening it, then save with your Wi-Fi. On step 2,
 answer **Count up until I stop**, **Yes, keep it bright** and **Longest
-battery**, and switch one reminder on. On step 4, check every side card, then
-switch side 1 back to **Pomodoro**. Press **Back** from step 4 to step 3 and
-look at the first question, then go forward again. Finish, rejoin home Wi-Fi
+battery**, and switch one reminder on. On step 3, check every side card, then
+switch side 1 back to **Pomodoro**. Press **Back** from step 3 to step 2 and
+look at the first question, then go forward again. Skip the practice to finish, rejoin home Wi-Fi
 and open the cube's address. Afterwards rest side 2 and leave it untouched for
 a minute; open **Settings** and **Sides**.
 
-*Expect.* Step 2 shows *12-hour*, *Month first* and *Sunday* on the US phone,
+*Expect.* Step 1 shows *12-hour*, *Month first* and *Sunday* on the US phone,
 with a line saying they came from the browser's language; nothing changes on
-the UK or German phone. On step 3 the Pomodoro question has no answer chosen
+the UK or German phone. On step 2 the Pomodoro question has no answer chosen
 on a fresh cube, and **Save and continue** will not go on until it has one.
-On step 4 every card's Pomodoro switch is off and its minutes hidden. Back on
-step 3, the first question is unanswered again, since the sides now mix;
+On step 3 every card's Pomodoro switch is off and its minutes hidden. Back on
+step 2, the first question is unanswered again, since the sides now mix;
 answering **Some of each** and going forward keeps side 1 a Pomodoro and the
 rest counting up. The standby clock and the dashboard use the 12-hour clock and
 month-first dates from the first minute. Side 2's timer counts up and, after
@@ -1356,7 +1632,7 @@ month-first dates from the first minute. Side 2's timer counts up and, after
 shows **Longest battery**, *Stays at full brightness* and the reminder as set;
 the Screen and battery rows say what the timer looks like before what it costs.
 No step's page drops the phone off the setup network except, at most, the
-Wi-Fi check on step 2, which says how to come back.
+Wi-Fi check on step 1, which says how to come back.
 
 *If not.* Note the step, the phone and its language, and what was wrong.
 
@@ -1445,7 +1721,7 @@ fell back.
 
 *Do.* With the serial monitor open, start a timer on side 1 and roll the cube
 onto side 2, then on round 3, 4 and back to 1, pausing on each until the
-switch count appears. Roll it back the other way. Then roll from 1 straight
+new side's count appears. Roll it back the other way. Then roll from 1 straight
 over to 3 in one quick movement. Last, let the screen go off, turn the cube
 and wake it.
 
@@ -1720,45 +1996,88 @@ to the clock. The figure matches the dashboard's session row.
 
 ### 4.6c The glass previews setup's choices
 
-*Do.* In first-time setup, on step 3 pick *Count down*, then *Count up*, then
-*Some of each*. On step 4, type a long name into side 2, switch its Pomodoro
-off and on, and change its work minutes. Then stop touching the page for 30
-seconds.
+*Do.* In first-time setup, on step 2 pick *Count down*, then *Count up*, then
+*Some of each*. On step 3, type a long name into side 2, switch its Pomodoro
+off and on, and change its work minutes. Then stop touching the page for a
+minute, tap the glass, and go back to step 2. Switch the stretch reminder on,
+then off and on three times quickly, then the hydration reminder on.
+Throughout, watch the glass between steps: on step 1 with a real password, and
+on each step after it.
 
 *Expect.* Each choice appears on the glass within a second: side 1 filling
 for a countdown, an orbiting pip counting up for a count-up; side 2 in its own
 colour with the name as typed, switching between the two as the switch moves.
-*Preview* under the kind. The PIN page returns 30 seconds after the last
-change. The page stays responsive while the soft-AP serves it.
+*Preview* under the kind. The preview stays after a minute untouched; the tap
+brings the PIN page back. Switching a reminder on shows it once, in its colour
+with its icon and name, for about two and a half seconds; the quick run shows
+one pulse, and switching off shows nothing. Between previews the PIN page
+names the browser's step (*Step 2 of 5*, *How it works*), and on step 1 it
+reads *Trying your Wi-Fi* with the network's name while the password is
+checked, then *Wi-Fi joined*. The page stays responsive while the soft-AP
+serves it.
 
 *If not.* Note the step, the change, and how long the glass took.
 
 ### 4.6d Setup's practice session
 
 *Set up.* A cube in first-time setup with calibration done, the phone on
-step 6.
+step 5.
 
-*Do.* Follow the page: turn side 1 down; lift it once before it starts, then
-let it start; pick it up and set it back; turn it to side 2 and let it take
-over; tap and press **End**; rest it on the base; swipe up and press **End**.
-After the summary, press **Show a Pomodoro finishing**. Then, on a second run:
+*Do.* With the phone on the desk, follow the glass: press **Start session**;
+turn side 1 down; lift it once before it starts, then let it start; pick it up
+and set it back; pull down from the top edge, then push up; rest it on break,
+side 5, and choose the minutes; push up from the bottom and press **Continue**,
+then push up again and press **End**. After the summary, press **See a
+Pomodoro finish** on the phone. Afterwards run a real timer and watch the row
+under its kind for a minute. Then, on a second run:
 lock the phone for two minutes mid-practice; and on a third, press **Finish
 setup** with a practice timer still running. Afterwards open **History**.
 
 *Expect.* The glass leaves the PIN page within a couple of seconds of the step
-opening. Each instruction on the page changes within two seconds of the cube
-doing it, and the strip's outline moves with it; the early lift does not move
-it on. The running face reads *Practice* under the figure. The summary card
+opening. The glass names each next step - *Press Start session*, *Turn side 1
+down*, *Lift the cube*, *Pull down for clock*, *Push up to go back* on the
+clock, *Rest on break*, *Push up to end* - and the running face reads
+*Practice N of 5*, counting with the beats. The page's beat moves within a
+second of the cube's; the early lift does not move it on, and **Continue**
+returns to the break still running. The end question reads *Practice: nothing
+saved*. After the practice the real timer's row says *Tap to pause* only: the
+pull-down and push-up hints do not take turns there. The summary card
 shows the practice's figures. The finish preview shows Pomodoro complete for
 ten seconds in side 1's colour, then the clock; pressing it while a timer runs
 does nothing. With the phone locked, the glass returns to the PIN page about a
 minute later, and unlocking and reloading starts the practice again from the
-first frame. Finishing mid-practice lands on the clock with nothing running.
-History is empty after all three runs. Hints the practice used once show once
-more in real use and then go.
+first beat. Finishing mid-practice lands on the clock with nothing running,
+and the phone goes straight to *Setup saved*, with the `.local` address on its
+own card; there is no page between the practice and it.
+History is empty after all three runs. *Set it back to resume* and the
+session-open hint, used once in practice, show once more in real use and then
+go; the two rim hints are already gone.
 
-*If not.* Note the frame the page was on, what the glass showed, and the
+*If not.* Note the beat the page was on, what the glass showed, and the
 serial log's `[practice]` lines.
+
+### 4.6d2 The hand-over code on the first standby
+
+*Set up.* A cube just through first-time setup on home Wi-Fi, with nothing
+yet opened from home: the phone still on the *Setup saved* page.
+
+*Do.* Rejoin home Wi-Fi on the phone. Before opening any address, look at the
+cube, then scan the code on its glass from where you would sit at the desk.
+On a second run, tap the glass instead of scanning, then restart the cube.
+On a third, open the dashboard by typing its address on a laptop.
+
+*Expect.* The setup sign-in page showed the animated cube and *Begin setup*,
+and the wizard started at *Step 1 of 5*, the network. Once setup is done and
+the cube is on home Wi-Fi, its standby shows the code with *PIN* and the PIN
+under it, the same face as the menu's Device PIN. The code scans at the
+standby brightness from a desk's distance and opens the sign-in page at the
+cube's address by number. Signing in there takes the code away for good: the
+standby goes back to the clock within a second or two and stays there after a
+restart. A tap puts it away until the restart, when it comes back. Opening the
+dashboard from the laptop takes it off the glass too.
+
+*If not.* Note the phone, the distance, the brightness level and whether the
+code scanned or the address it opened.
 
 ### 4.6e Show on the cube from Help
 
@@ -1860,6 +2179,107 @@ shows `[boot] loop watchdog unavailable`. In every case, attach the report and
 decode the backtrace (`docs/DEVELOPMENT.md`, *Decoding a backtrace*) against
 this build's ELF.
 
+### 4.6i One countdown on a turn (1.9, E0)
+
+*Needs the board; not yet run.* Settings → Pausing and walking away, switch
+after the usual few seconds.
+
+*Do.* Start a session and a timer on side 1, let it establish and run a
+minute. Pick the cube up and turn it straight onto side 2 in one movement, as
+quickly as feels natural, and set it down.
+
+*Expect.* The glass shows side 1's running face, frozen, while the cube is in
+the hand, then side 2's circle count (*Reading*, *Starting*, *in 3*, *Tap to
+cancel*), then side 2's timer. No paused face, no *Reading in 3*, no **Keep**
+or **Start** pill, and no Pip cameo anywhere in the turn. The serial log shows
+`[session] turned to side 2; side 1 held for its count` and then `the
+turned-from timer closed as switched`. History shows side 1's record as
+*switched*, ending at the moment of the lift, and side 2's starting after it
+with no overlap.
+
+*Do.* Pick the cube up and hold it still in the hand, glass towards you, for
+three seconds.
+
+*Expect.* The frozen running face for about a second and a half, then the
+paused face (*Set it back to resume* or *Paused*, **Keep** and **End**) with
+Pip's picked-up cameo. The figure does not move at any point in the hand.
+
+*Do.* Turn to side 3 and, while it counts, tap the glass. Then turn to side 4
+and, while it counts, lift the cube and set it back on the side the first
+timer was on. Then turn to side 2 and, during the count, open the menu and
+end the session.
+
+*Expect.* The tap brings the first timer back paused by a tap, asking *Start
+Writing?* (side 3's name) with **Start** and **End**; nothing is written. The
+lift brings it back paused in the hand, and setting it on its own side resumes
+it where it stopped. Ending the session during a count writes the first timer
+as ended and nothing for the side that was counting.
+
+*Do.* Turn a running timer onto the base, side 5; set it back on its own side;
+then turn it onto the base again and press a break length. Last, set **Only
+when I press Start** and turn a running timer to side 2.
+
+*Expect.* The break selector opens at once each time; set back, the first
+timer resumes; a length pressed writes it as switched and starts the break.
+Under *Only when I press Start* the paused face asks *Start Reading?* with
+**Start** and **End** and nothing counts.
+
+*If not.* Note which screen appeared between the two timers, how long the cube
+was in the hand, and the serial lines around it.
+
+### 4.6j Pip notices the day (1.9, E1)
+
+*Needs the board and a clock; not yet run.* Buddy cameos and **Pip notices
+the day** on; side 1's daily target set a few minutes above today's total on
+the dashboard.
+
+*Do.* Run a timer on side 1 past the target. Then end a timer long enough to
+cross an hour mark (or import a history a few minutes short of one). Then
+switch **Pip notices the day** off and repeat the first step on side 2.
+
+*Expect.* On the second the target is crossed, Pip looks up at the ring and
+nods, for no more than a second and a half, framed by the timer's ring and
+name, and the timer keeps counting behind it; `[pip] side 1 met its target`
+in the log. It does not play again on side 1 that day, even across a restart
+of the timer. The mark earned plays three hops on the Saved screen (not on
+Pomodoro complete, which celebrates instead). With the switch off neither
+plays; with Buddy cameos off neither plays whatever the other switch says. On
+a dimmed timer nothing plays.
+
+*If not.* Note the totals on the dashboard before and after, and the log.
+
+### 4.6k Appearance by the time of day (1.9, E2)
+
+*Needs the board; not yet run.* Settings → Appearance, *Follow the time*,
+**Light from** and **Dark from** set two minutes and four minutes ahead of the
+cube's clock.
+
+*Do.* Leave the cube on the standby clock and watch both hours pass. Keep a
+page of the web app open and reload it after each. Then power the cube with
+Wi-Fi off (offline mode), so it has no clock, and look at the clock.
+
+*Expect.* At the light hour the glass changes from ink to paper under the
+brief ground dip, within a pass of the minute; at the dark hour it changes
+back the same way. A reload shows the page in the glass's appearance each
+time. The menu's Appearance entry reads *By time* with the mark of the
+appearance the glass is in. Without a clock it stays dark. A running timer
+looks the same throughout.
+
+*If not.* Note the clock, the two hours and what the glass showed.
+
+### 4.6l Dimmer at night (1.9, E3)
+
+*Needs the board; not yet run.* Screen and battery, **Dimmer at night** on, a
+quarter, **Night from** a minute ahead of the clock.
+
+*Do.* Watch standby, then a running timer, then a finished Pomodoro, across
+the start of the window.
+
+*Expect.* Each level drops to about a quarter at the start of the window
+without the glass going dark; a finish's flashes rise to a softer peak in the
+same rhythm. Switching it off, or the window ending, restores the daytime
+levels. Without a clock nothing changes. 5.16 is the legibility half.
+
 ### 4.7 Week-long impressions
 
 Not pass-or-fail; note them in the template when you have them. A life-support
@@ -1912,7 +2332,7 @@ had to leave different.
   **A running timer, once untouched**: *Dims to the timer level below*.
   **Deep sleep when idle**: off (a new cube ships with it on; untick it, or
   the idle runs end in sleep rather than at the cell's end).
-- Settings, **Life support breaks**: off. A reminder lights the glass on its
+- Settings, **Reminders**: off. A reminder lights the glass on its
   own schedule, and the runs should measure the cube left alone.
 - Settings: **Ask whether an open timer is still in use after**:
   *Never*; **Suggest stepping away after one unbroken timer of**: *Never*.
@@ -2436,6 +2856,20 @@ start edge and holds the CPU at 160 MHz on power until they are measured.
   plugged in* to *Same as on battery* and check none of it happens. Record the
   case temperature after an hour on the cable at 160 MHz.
 
+### 5.16 Do the night levels still read? (1.9, E3)
+
+*Needs the board in a dark room; not yet run.* **Dimmer at night** on at a
+quarter, then at half.
+
+*Do.* At night, with the room lights off, read the standby clock, the dimmed
+running timer and the finished Pomodoro face from the desk chair and from
+across the room. Then set the Brightness preset to its dimmest and repeat.
+
+*Expect.* Every face still reads from the chair at a quarter; none of them
+lights the room. The dimmest preset at a quarter holds at the floor of 3 of
+255 and is still visibly lit. Record whether the floor is too dark to read,
+and the level at which the dimmed timer stops reading at a glance.
+
 ### 5.9 Contributing a power measurement (A60)
 
 Every figure from one cell on one board is a sample of one. Anyone who has
@@ -2526,6 +2960,25 @@ Boot / version / schema 22:       ...  (second boot quiet: yes/no)
 One session recorded:             ...  (side ..., minutes ...)
 Pages whole:                      ...  (any short: ...)
 Appearance kept:                  ...
+
+Checks for 1.7.0
+Rest day on the glass:            ...  (rim hairline: yes/no; Today reads Rest day: yes/no)
+Streak across rest days:          ...  (wording each morning: ...)
+Weekly ring on Today:             ...
+Weekly review and Done:           ...  (printed week card: ...)
+History whole with the year:      ...  (heap before ... after ...; seconds to arrive ...)
+Patterns after two weeks:         ...
+Scan time, History vs Today:      ...  (storage ...%)
+
+Checks for 2.0.0 (updates)        board(s): ...
+U1 Refusals before a byte:        ...  (any refused only after the bar: ...)
+U2 An update:                     ...  (upload ... s; glass held still: yes/no)
+U3 Self-confirmation:             ...  (confirmed after ... s; held after restart: yes/no)
+U4 Back to 2.0.0, other slot:     ...
+U5 Rollback, no network:          ...  (rolled back after ... s; sleep refused: yes/no)
+U6 Rollback, crash:               ...  (restarts before the old slot: ...)
+U7 Unplugged before confirming:   ...
+U8 Release notice:                ...  (requests from the cube: none / ...)
 
 Pomocube hardware test results
 Firmware: ... (built from: ...)   Previous firmware: ...

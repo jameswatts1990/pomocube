@@ -172,7 +172,7 @@ already does with `/orientation`:
 3. **Tap the glass.** Paused. **Tap again.** Resumed.
 4. **Pick it up.** Paused in the hand. **Put it back.** Carries on, with the
    resume window named.
-5. **Turn it onto another side.** "*Name* in 3", with Keep and Start. Let
+5. **Turn it onto another side.** That side's count, *Starting in 3* (since 1.9; it was "*Name* in 3", with Keep and Start). Let
    it switch.
 6. **Rest it on the base.** The break selector appears.
 7. **Push up from the bottom edge.** "End this session?" **End.** The summary

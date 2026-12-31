@@ -23,12 +23,7 @@ using RemoteCommand = RemoteVerb;
 // The screens sessionStrip() draws, Start to End.
 constexpr uint8_t SESSION_STRIP_STAGES = 9;
 
-// The setup wizard: network, Wi-Fi, first side, the others, orientation,
-// practice, finish. Practice asks for nothing and can be skipped.
-constexpr uint8_t SETUP_STEPS = 7;
-constexpr uint8_t SETUP_PRACTICE_STEP = 6;
-// The practice marker walks the strip, one frame per stage.
-static_assert(SESSION_STRIP_STAGES == PRACTICE_DONE, "practice stages are the strip's frames");
+// SETUP_STEPS and SETUP_PRACTICE_STEP are in CoreLayout.h, which the glass shares.
 
 struct LiveTimer {
   bool sessionActive = false;
@@ -65,7 +60,7 @@ struct LiveTimer {
   // When the open session began, for the wall-time tiles. Zero with no session
   // or an unset clock.
   time_t sessionStart = 0;
-  // Setup's practice: the strip frame the owner has reached, PRACTICE_DONE
+  // Setup's practice: the beat the owner has reached, PRACTICE_DONE
   // once it is over, and -1 when the glass is not in practice.
   int8_t practiceStage = -1;
   // When the battery closed the last session (B1), while the standby face still
@@ -186,6 +181,11 @@ class Connectivity {
   void setRemoteGlass(const RemoteGlass& glass) { remoteGlass_ = glass; }
   // Offline mode: the owner has switched the radio off from the cube's menu.
   bool radioOff() const { return radioOff_; }
+  // Something a browser can reach the web server on: the home network, or
+  // the setup network the cube raises without it. What a new image has to
+  // show before it keeps itself (UpdateGuard), because either is a way to
+  // send it the next update.
+  bool reachable() const { return wifiConnected() || accessPointLive(); }
   // The home network has been gone for longer than the recovery window, and
   // the radio is off between fifteen-minute retries. See RECOVERY_WINDOW_MS.
   bool networkBackingOff() const { return backoff_; }
@@ -217,10 +217,21 @@ class Connectivity {
   // what keeps this alive: close the tab and the prompt lapses on its own, so
   // the screen never asks for a side nobody is waiting on.
   CalibrationPrompt calibrationPrompt(uint32_t now) const;
-  // The side a setup page is previewing, if one was sent in the last
-  // SETUP_PREVIEW_MS; side 0 otherwise. Only before setup has finished.
+  // The side a setup page is previewing, while the browser is still on the
+  // step that sent it and for at most SETUP_PREVIEW_MS after the last change;
+  // side 0 otherwise. Only before setup has finished.
   SetupPreview setupPreview(uint32_t now) const;
   void clearSetupPreview() { preview_ = SetupPreview{}; }
+  // The setup step the browser last opened, 1 to SETUP_STEPS, or 0 before it
+  // has opened one. The glass names it once a browser is signed in.
+  uint8_t setupStep() const { return setupStep_; }
+  // A reminder switched on in the habits step, to pulse once on the glass: its index,
+  // handed over once, or LIFE_SUPPORT_NONE.
+  uint8_t takeSetupReminder() {
+    const uint8_t asked = setupReminder_;
+    setupReminder_ = LIFE_SUPPORT_NONE;
+    return asked;
+  }
   // Whether setup's practice step is open and asking, kept alive by its poll
   // like the calibration prompt; see PRACTICE_KEEPALIVE_MS. Leaving the step,
   // in either direction, or finishing setup ends it at once.
@@ -406,6 +417,12 @@ class Connectivity {
   // apart from the store's own count of records that failed their CRC, because
   // the two mean different things to whoever is reading the outcome.
   uint32_t importMalformed_ = 0;
+  // A settings restore (D3) arriving in chunks. Held whole, because the
+  // reader needs all of it, and bounded by SETTINGS_BACKUP_MAX_BYTES: a file
+  // past that is dropped as it arrives rather than grown until the heap goes.
+  String restoreBuffer_;
+  bool restoreAuthorised_ = false;
+  bool restoreTooLarge_ = false;
   bool mdnsStarted_ = false;
   bool ntpStarted_ = false;
   // The station attempt under way: when it began, the saved networks in the
@@ -473,6 +490,24 @@ class Connectivity {
   uint32_t resetTokenAt_ = 0;
   int8_t resetTokenSlot_ = -1;
   static constexpr uint32_t RESET_TOKEN_MS = 5UL * 60UL * 1000UL;
+  // The updater (ConnectivityUpdate.cpp). The Device page issues a token
+  // that only the browser it was drawn for can spend, as the factory reset's
+  // last step does; the upload carries it and the PIN in headers, because the
+  // upload handler runs - and would start writing - before any form field
+  // after the file has been read.
+  char updateToken_[17] = "";
+  uint32_t updateTokenAt_ = 0;
+  int8_t updateTokenSlot_ = -1;
+  static constexpr uint32_t UPDATE_TOKEN_MS = 30UL * 60UL * 1000UL;
+  bool updateOpen_ = false;
+  bool updateBegun_ = false;
+  uint8_t updateHead_[UPDATE_HEAD_BYTES] = {};
+  uint8_t updateHeadLen_ = 0;
+  uint32_t updateDeclared_ = 0;
+  uint8_t updateSlot_ = 0xFF;
+  // The answer the upload ends with, as a short code the page's script reads
+  // (updateMessage()). Points at a literal.
+  const char* updateCode_ = nullptr;
   // The webhook's delivery bookkeeping, all on the sketch loop. delivered_ is
   // the last phase a post of which was answered 2xx; attempted_ the last one
   // tried, at attemptAt_, with its HTTP result (negative: no answer). Both
@@ -491,11 +526,22 @@ class Connectivity {
   uint32_t calibrationResultAt_ = 0;
   // Comfortably longer than the panel's poll interval, so a slow reply or a
   // dropped packet does not blink the screen back to the clock mid-capture.
-  static constexpr uint32_t CALIBRATION_PROMPT_MS = 4000;
-  // Long enough to read the preview after the last change; short enough that
-  // a page left open on step 3 does not hide the PIN for the rest of setup.
-  static constexpr uint32_t SETUP_PREVIEW_MS = 30000;
+  // Long enough, too, that a phone put down on the desk while the cube
+  // captures by itself - which may poll late - does not end it. Leaving
+  // setup's calibration step clears it at once (handleSetup()).
+  static constexpr uint32_t CALIBRATION_PROMPT_MS = 15000;
+  CalibrationHold calibrationHold_;
+  bool calibrationTaken_ = false;
+  void updateCalibrationHold(uint32_t now);
+  // The preview stays while its step is open - the owner is still choosing,
+  // and a glass that gave up after half a minute looked as though the cube had
+  // forgotten the choice. This is only the ceiling for a page left open with
+  // nobody at it, so the PIN is not hidden for the rest of setup; a tap on the
+  // glass gives it back at once.
+  static constexpr uint32_t SETUP_PREVIEW_MS = 5UL * 60UL * 1000UL;
   SetupPreview preview_;
+  uint8_t setupStep_ = 0;
+  uint8_t setupReminder_ = LIFE_SUPPORT_NONE;
   uint32_t previewSeenAt_ = 0;
   bool practiceAsked_ = false;
   uint32_t practiceSeenAt_ = 0;
@@ -621,9 +667,18 @@ class Connectivity {
   void handleRegeneratePin();
   void handleRestart();
   void handleFactoryResetCheck();
+  void handleUpdateUpload();
+  void handleUpdateDone();
+  void handleUpdateState();
+  void handleUpdateNotice();
+  void handleUpdateScript();
+  void issueUpdateToken();
+  void appendUpdateFold(String& body);
+  void updateWrite(const uint8_t* data, size_t length);
   void handleFactoryReset();
   // The Sides page's daily-target pieces; see ConnectivitySides.cpp.
   String dayTargetPanel() const;
+  String restDaysPanel() const;
   String sideTargetBlock(uint8_t side, uint32_t dayTotal) const;
   void handleRevokeSession();
   void signOutEveryBrowser();
@@ -701,9 +756,37 @@ class Connectivity {
   String markDistance(bool hours, const MarkTally& marks) const;
   String marksShelfHtml(const HistoryStore::FocusSummary& summary, bool open) const;
   String marksNextHtml(const HistoryStore::FocusSummary& summary) const;
+  // Time and targets (1.7), in ConnectivityTargets.cpp. The arithmetic is
+  // CoreTargets.h's; these write it out.
+  void dailyTargets(uint16_t minutes[4], uint8_t& counted) const;
+  // A side's name as set now, escaped for HTML; "Side N" when it has none.
+  String sideName(uint8_t side) const;
+  String weekRingsHtml(const uint32_t weekSeconds[4], uint8_t liveSide,
+                       uint32_t liveSeconds) const;
+  String weeklyTargetCell(const uint32_t sideSeconds[4]) const;
+  String weekReviewHtml(const WeekReview& review, int32_t firstDay, uint16_t streak,
+                        uint8_t marks, bool printed) const;
+  String yearHtml(const YearScan& scan, int32_t selected) const;
+  String patternsHtml(const Patterns& patterns) const;
+  String daySessionsHtml(int32_t day, time_t now, uint32_t openSession) const;
   void handleIcon();
   void handleClock();
   void handleControl();
+  // Today's Pause, Resume and End session (ROADMAP_V2.md D1): /control's
+  // verbs and verdicts, signed in by the browser session.
+  void handleLiveControl();
+  // The verdict and the answer both share. redirect answers a form posted
+  // without script with a 303 back to Today rather than with JSON.
+  void answerRemoteCommand(const String& action, bool redirect);
+  // The settings backup (D3): the download, and the restore's two halves.
+  void handleSettingsBackup();
+  void handleSettingsRestoreUpload();
+  void handleSettingsRestoreDone();
+  // The home-screen icons (D2), PNG from flash, cached by firmware version.
+  void handleAppIcon(uint16_t size);
+  // 304 for a manifest or icon whose ETag (the firmware version) the browser
+  // already holds; otherwise sets the immutable caching headers and is false.
+  bool versionedNotModified();
   void handleSaveAutomation();
   void handleResendWebhook();
   void postWebhook(const LiveTimer& live);

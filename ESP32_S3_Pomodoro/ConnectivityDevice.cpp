@@ -14,6 +14,8 @@
 #include <ESPmDNS.h>
 #include <esp_app_desc.h>
 #include <esp_system.h>
+#include <memory>
+#include <new>
 #include <string.h>
 #include <time.h>
 
@@ -595,6 +597,64 @@ void Connectivity::handleStatus() {
           "onsubmit=\"return confirm('Restart the cube now?')\">"
           "<button>Restart cube</button></form></div></details>";
 
+  // ------------------------------------------------------ Firmware update
+  // F1 and F2 (ConnectivityUpdate.cpp): the upload, what the last update
+  // did, and the release notice's switch.
+  appendUpdateFold(body);
+
+  // --------------------------------------------------------- Settings backup
+  // D3. One file of the owner's choices, to take to a reset or a new cube. It
+  // never carries a credential or a network (CoreBackup.h), so it is said
+  // here as plainly as the diagnostic report says what it leaves out.
+  body += "<h2>Keeping your settings</h2>";
+  {
+    const String backup = server_.arg("backup");
+    foldStart(body, "settings-backup", "Settings backup",
+              String("Download, or restore from a file"), backup.length() > 0);
+    if (backup == "restored") {
+      body += "<p class='cal-live ready' role='status'>Settings restored from the "
+              "file. Sides, Settings and Today show them now.</p>";
+    } else if (backup == "failed") {
+      body += "<p class='error' role='alert'>The file was read, but the cube could "
+              "not store it. Nothing has changed. Try again.</p>";
+    } else if (backup == "schema") {
+      body += "<p class='error' role='alert'>Nothing was restored. That file is from "
+              "settings version ";
+      body += htmlEscape(server_.arg("found").substring(0, 10));
+      body += ", and this firmware reads version ";
+      body += POMO_CONFIG_SCHEMA_VERSION;
+      body += " only. Take a new backup from a cube on this firmware.</p>";
+    } else if (backup == "bad") {
+      body += "<p class='error' role='alert'>Nothing was restored. The file's <code>";
+      body += htmlEscape(server_.arg("field").substring(0, 40));
+      body += "</code> is missing or outside what the cube allows. A file edited by "
+              "hand has to keep every field, in range.</p>";
+    } else if (backup == "notbackup") {
+      body += "<p class='error' role='alert'>Nothing was restored. That is not a "
+              "Pomocube settings backup. A history export goes in on the History "
+              "page instead.</p>";
+    } else if (backup == "toolarge") {
+      body += "<p class='error' role='alert'>Nothing was restored. That file is "
+              "empty or far larger than a settings backup.</p>";
+    }
+  }
+  body += "<p class='muted'>One file of every choice on the cube: the sides, their "
+          "names, colours and targets, rest days, breaks, the reminders, the glass "
+          "and the clock. It never holds the PIN, the setup password, the focus or "
+          "control link, or any Wi-Fi network or password, so it is safe to keep "
+          "anywhere.</p>"
+          "<p class='actions'><a class='button' href='/settings-backup.json' "
+          "download>Download settings</a></p>"
+          "<form method='post' action='/settings/restore' enctype='multipart/form-data' "
+          "onsubmit=\"return confirm('Replace this cube\\'s settings with the file\\'s?')\">"
+          "<label>Restore from a backup file<input type='file' name='backup' "
+          "accept='.json,application/json' required></label>"
+          "<p class='muted'>Every field is checked as the forms check it, and a file "
+          "from another settings version is refused whole. This cube keeps its own "
+          "Wi-Fi networks, PIN, links and calibration.</p>"
+          "<button class='secondary'>Restore settings</button></form>"
+          "</div></details>";
+
   // ------------------------------------------------------ Diagnostic report
   // For when something is wrong and the owner is asked what the cube says.
   // The report is fetched and copied by the script below rather than written
@@ -1108,5 +1168,115 @@ void Connectivity::handleRevokeSession() {
     saveSessions();
   }
   server_.sendHeader("Location", String("/status?browsers=") + result + "#browsers");
+  server_.send(303);
+}
+
+// D3. Streamed: writeSettingsBackup() hands out a field at a time and they go
+// in chunks of half a kilobyte, so the file is never held whole.
+void Connectivity::handleSettingsBackup() {
+  if (!authenticated()) return requireLogin();
+  // Dated, so a backup taken before a change does not overwrite the one after.
+  char name[40] = "pomocube-settings.json";
+  const time_t now = timeValid() ? time(nullptr) : 0;
+  if (now > 0) {
+    struct tm local{};
+    localtime_r(&now, &local);
+    strftime(name, sizeof(name), "pomocube-settings-%Y-%m-%d.json", &local);
+  }
+  String disposition = "attachment; filename=";
+  disposition += name;
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.sendHeader("Content-Disposition", disposition);
+  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server_.send(200, "application/json", "");
+  String chunk;
+  chunk.reserve(640);
+  writeSettingsBackup(config_->data(), POMO_CONFIG_SCHEMA_VERSION, POMO_FIRMWARE_VERSION,
+                      static_cast<int64_t>(now), [&](const char* piece) {
+                        chunk += piece;
+                        if (chunk.length() >= 512) {
+                          server_.sendContent(chunk);
+                          chunk = "";
+                        }
+                      });
+  if (chunk.length()) server_.sendContent(chunk);
+}
+
+// Runs for every chunk before handleSettingsRestoreDone(), so it checks the
+// session itself, as the history import does. The file is held whole because
+// the reader needs all of it, and dropped the moment it passes the bound.
+void Connectivity::handleSettingsRestoreUpload() {
+  HTTPUpload& upload = server_.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    restoreAuthorised_ = authenticated(false);
+    restoreTooLarge_ = false;
+    restoreBuffer_ = String();
+    if (restoreAuthorised_) restoreBuffer_.reserve(4096);
+    return;
+  }
+  if (!restoreAuthorised_ || restoreTooLarge_) return;
+  if (upload.status == UPLOAD_FILE_WRITE) {
+    if (restoreBuffer_.length() + upload.currentSize > SETTINGS_BACKUP_MAX_BYTES) {
+      restoreTooLarge_ = true;
+      restoreBuffer_ = String();
+      return;
+    }
+    restoreBuffer_.concat(reinterpret_cast<const char*>(upload.buf), upload.currentSize);
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    restoreBuffer_ = String();
+  }
+}
+
+void Connectivity::handleSettingsRestoreDone() {
+  if (!authenticated()) return requireLogin();
+  String location = "/status?backup=";
+  // On the heap rather than the stack: readSettingsBackup() already holds a
+  // candidate copy of the settings there, and this handler runs deep inside
+  // the server's own frames.
+  std::unique_ptr<DeviceConfig> restored(new (std::nothrow) DeviceConfig());
+  char failed[40] = "";
+  BackupResult result = BackupResult::TooLarge;
+  if (!restoreTooLarge_ && restored) {
+    result = readSettingsBackup(restoreBuffer_.c_str(), restoreBuffer_.length(),
+                                POMO_CONFIG_SCHEMA_VERSION, config_->data(), *restored,
+                                failed, sizeof(failed));
+  }
+  restoreBuffer_ = String();
+  switch (result) {
+    case BackupResult::Restored: {
+      DeviceConfig& c = config_->data();
+      const bool sameHook = strcmp(c.webhookUrl, restored->webhookUrl) == 0;
+      c = *restored;
+      const bool stored = config_->save();
+      // What a saved Settings form puts into effect at once, put into effect
+      // here: the glass's level, the zone, and a new address told afresh.
+      hardware_->setBrightness(c.activeBrightness);
+      installTimezone();
+      ntpStarted_ = false;
+      if (!sameHook) {
+        webhookDelivered_[0] = '\0';
+        webhookAttempted_[0] = '\0';
+      }
+      location += stored ? "restored" : "failed";
+      Log.printf("[config] settings restored from a backup%s\n", stored ? "" : ", not stored");
+      break;
+    }
+    case BackupResult::WrongSchema:
+      location += "schema&found=";
+      location += failed;
+      break;
+    case BackupResult::BadField:
+      location += "bad&field=";
+      location += failed;
+      break;
+    case BackupResult::NotBackup:
+      location += "notbackup";
+      break;
+    case BackupResult::TooLarge:
+      location += "toolarge";
+      break;
+  }
+  location += "#settings-backup";
+  server_.sendHeader("Location", location);
   server_.send(303);
 }

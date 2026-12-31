@@ -103,12 +103,17 @@ enum class DeviceState : uint8_t {
   // in front of whatever screen went dark (screenOffReturnState_), which is
   // the screen a wake brings back.
   ScreenOff,
-  DeepSleep
+  DeepSleep,
+  // "Pick a side": a session Start has just opened, waiting for the cube to be
+  // set down on the side it should time (sidePickStep() in CoreLogic.h). Last
+  // in the list rather than beside the start question, so the numbers the
+  // diagnostic record already holds keep naming the screens they named.
+  ChoosingSide
 };
 
 // The screen's name for the serial log, the report and the diagnostic record of
 // where a stopped cube was (DiagnosticLog), which reads it from a stored number.
-constexpr uint8_t DEVICE_STATE_COUNT = static_cast<uint8_t>(DeviceState::DeepSleep) + 1;
+constexpr uint8_t DEVICE_STATE_COUNT = static_cast<uint8_t>(DeviceState::ChoosingSide) + 1;
 static_assert(DEVICE_STATE_COUNT <= 64, "the diagnostic record keeps six bits");
 inline const char* deviceStateName(DeviceState state) {
   switch (state) {
@@ -136,6 +141,7 @@ inline const char* deviceStateName(DeviceState state) {
     case DeviceState::SleepHold: return "sleep hold";
     case DeviceState::DimStandby: return "dim standby";
     case DeviceState::ScreenOff: return "screen off";
+    case DeviceState::ChoosingSide: return "choosing a side";
     case DeviceState::DeepSleep: return "deep sleep";
   }
   return "unknown";
@@ -176,6 +182,10 @@ struct CalibrationPrompt {
   uint8_t side = 0;
   uint8_t resultSide = 0;
   bool resultSaved = false;
+  // How far through the hold that captures it by itself, 0 to 1, and whether
+  // the face down is one another side has already taken.
+  float held = 0.0f;
+  bool taken = false;
 };
 
 // What a setup page is choosing, for the glass to show while it is chosen:
@@ -184,6 +194,9 @@ struct CalibrationPrompt {
 // page has sent one lately (SETUP_PREVIEW_MS).
 struct SetupPreview {
   uint8_t side = 0;
+  // The setup step that sent it, 3 or 4: the glass keeps it while the browser
+  // is still on that step, and goes back to the step face when it leaves.
+  uint8_t step = 0;
   bool pomodoro = true;
   uint16_t workMinutes = 25;
   uint16_t colour = 0;

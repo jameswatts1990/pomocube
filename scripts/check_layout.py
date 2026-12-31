@@ -121,10 +121,10 @@ SAMPLES = {
     "detail": "About 89 minutes / 100%",
     # The appearance entry's own value, kept apart from "detail" above. That
     # stand-in is the widest line any of the twelve entries can show; the
-    # marked row can only ever show one of these two words, so measuring it
+    # marked row can only ever show one of these three words, so measuring it
     # against the other would fail a line that fits on a screen that never
-    # draws it. "Light" is the wider of the pair at 38 px against 34.
-    "appearanceValue": "Light",
+    # draws it. "By time" (Follow the time, 1.9) is the widest of the three.
+    "appearanceValue": "By time",
     # The away prompt (1.1.0), in each size: awayWindowShortText() gives
     # "N sec" from 30 to 59 and "N min" from 1 to 30. Every form is listed, so
     # the widest digits are measured whichever they are. These had no stand-in
@@ -137,6 +137,19 @@ SAMPLES = {
     # side is measured as written - see core_strings().
     "sideText": [],
     "sideTextShort": [],
+    # Setup's step face: the browser's step at its widest, and every name and
+    # line the face can give it, read from CoreLayout.h below.
+    "setupStepText": ["Signed in", "Step 5 of 5"],
+    # Setup's practice: the running face's kind at its widest, and every
+    # instruction the glass can give, standard and larger, from CoreTimer.h.
+    "practiceKind": "Practice 5 of 5",
+    "practiceCueText": [],
+    "practiceCueShortText": [],
+    "practiceClockCue": [],
+    "practiceClockCueShort": [],
+    "practiceWaitCue": [],
+    "setupStepTitle(step)": [],
+    "setupStepLine(step)": [],
     # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
     "sleepHoldDigits": "3",
     # The menu's action hint, every wording: "Tap twice to sleep" was the
@@ -150,7 +163,7 @@ SAMPLES = {
     # CoreLogic.h), every wording it has; "Target not met yet" and "4 of 4
     # targets met" are the widest.
     "todayMet": ["Target met", "Target not met yet", "No daily targets",
-                 "No daily target"]
+                 "No daily target", "Rest day"]
                 + ["%d of %d targets met" % (m, n) for n in range(2, 5)
                    for m in range(0, n + 1)],
     # The Storage entry's second line (storageMenuLines() in CoreLogic.h),
@@ -264,6 +277,12 @@ def core_strings(function):
 
 SAMPLES["sideText"] = core_strings("sideDescription")
 SAMPLES["sideTextShort"] = core_strings("sideDescriptionShort")
+SAMPLES["setupStepTitle(step)"] = core_strings("setupStepTitle")
+SAMPLES["setupStepLine(step)"] = core_strings("setupStepLine")
+for _name in ("practiceCueText", "practiceClockCue", "practiceWaitCue"):
+    SAMPLES[_name] = core_strings("practiceCue")
+for _name in ("practiceCueShortText", "practiceClockCueShort"):
+    SAMPLES[_name] = core_strings("practiceCueShort")
 
 
 def wraps_whole(text, font_file, budget):

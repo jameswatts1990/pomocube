@@ -51,14 +51,15 @@ void applyDefaultOrientation(DeviceConfig& config) {
 // Schema 22 is the only record this firmware reads (docs/ROADMAP_V2.md B1).
 // Anything else in NVS - an earlier firmware's record, a later one's, a short
 // write, nothing at all - makes this a new cube: first-time setup on the
-// defaults, with the calibration, the lessons, the remembered views and the
-// focus link's first read forgotten with it, since each belonged to the setup
-// that is being replaced. What the cube has learned about its cell is kept: it
+// defaults, with the calibration, the lessons, the remembered views, the
+// focus link's first read and the dashboard's first opening forgotten with it,
+// since each belonged to the setup that is being replaced. What the cube has learned about its cell is kept: it
 // is a fact about the battery rather than a setting, and versioned on its own.
 bool ConfigStore::begin() {
   if (!preferences_.begin("pomocube", false)) return false;
   setupComplete_ = preferences_.getBool("setupDone", false);
   focusLinkUsed_ = preferences_.getBool("focusUsed", false);
+  dashboardOpened_ = preferences_.getBool("dashSeen", false);
   taught_ = preferences_.getUShort("taught", 0);
   viewMemory_ = viewMemoryLoaded(preferences_.getUChar("views", 0),
                                  preferences_.isKey("views"));
@@ -116,11 +117,13 @@ void ConfigStore::startAsNewCube() {
   factoryDefaults();
   setupComplete_ = false;
   focusLinkUsed_ = false;
+  dashboardOpened_ = false;
   calibrationMask_ = 0;
   taught_ = 0;
   viewMemory_ = viewMemoryDefault();
   preferences_.putBool("setupDone", false);
   preferences_.putBool("focusUsed", false);
+  preferences_.putBool("dashSeen", false);
   preferences_.putUChar("calMask", 0);
   preferences_.putUShort("taught", taught_);
   preferences_.putUChar("views", viewMemory_);
@@ -366,7 +369,21 @@ bool ConfigStore::save() {
 // they are made to agree here rather than at each of the places that can change
 // it - the web form, the menu entry, a factory reset. Called on every load and
 // every save, which between them are every moment the setting can move.
-void ConfigStore::applyAppearance() { setThemeDark(appearanceDark(config_)); }
+//
+// Follow the time is the exception: which of the two it is depends on the
+// clock, which this side does not read, so AppController::updateAppearance()
+// keeps the palette in step with the hour on every pass. Here it is only set
+// to dark the first time, so the cube boots in the appearance it waits in
+// until the time is known, and a save during the day does not flash it.
+void ConfigStore::applyAppearance() {
+  const uint8_t mode = config_.ext.appearanceMode;
+  if (mode != APPEARANCE_FOLLOW_TIME || !appearanceApplied_) {
+    setThemeDark(appearanceDarkAt(mode, MINUTE_OF_DAY_UNKNOWN,
+                                  config_.ext.lightFromMinute,
+                                  config_.ext.darkFromMinute));
+  }
+  appearanceApplied_ = true;
+}
 
 bool ConfigStore::markSetupComplete() {
   if (!calibrationComplete(calibrationMask_)) return false;
@@ -400,6 +417,12 @@ void ConfigStore::markFocusLinkUsed() {
   if (focusLinkUsed_) return;
   focusLinkUsed_ = true;
   preferences_.putBool("focusUsed", true);
+}
+
+void ConfigStore::markDashboardOpened() {
+  if (dashboardOpened_) return;
+  dashboardOpened_ = true;
+  preferences_.putBool("dashSeen", true);
 }
 
 // Written only when the count moves, which is at most LESSON_USES times a
@@ -441,17 +464,22 @@ SideCapture ConfigStore::captureSideCalibration(uint8_t side, int8_t axis) {
   if (!sideAxisPlausible(side, axis)) {
     return wallAxis(axis) ? SideCapture::WantsBase : SideCapture::WantsWall;
   }
-  for (uint8_t other = 1; other <= POMO_SIDES; ++other) {
-    if (other != side && sideCalibrated(other) &&
-        config_.sideAxis[other - 1] == axis) {
-      return SideCapture::AxisInUse;
-    }
-  }
+  if (axisTakenByOther(side, axis)) return SideCapture::AxisInUse;
 
   config_.sideAxis[side - 1] = axis;
   config_.sideRotation[side - 1] = rotationForAxis(axis);
   if (!save() || !markSideCalibrated(side)) return SideCapture::StorageFailed;
   return SideCapture::Saved;
+}
+
+bool ConfigStore::axisTakenByOther(uint8_t side, int8_t axis) const {
+  for (uint8_t other = 1; other <= POMO_SIDES; ++other) {
+    if (other != side && sideCalibrated(other) &&
+        config_.sideAxis[other - 1] == axis) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void ConfigStore::clearCalibration() {

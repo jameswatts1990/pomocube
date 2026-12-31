@@ -437,9 +437,9 @@ constexpr bool breakSettlesCycle(bool longOwed, uint16_t minutes,
   return longOwed && minutes >= longMinutes;
 }
 
-// How long the switch offer waits before it switches by itself (A7). Zero
-// means the provisional threshold, as it always has; SWITCH_WAIT_NEVER means
-// it waits for a press.
+// How long the count on a turn runs (A7). Zero means the provisional threshold,
+// as it always has; SWITCH_WAIT_NEVER means the turn does not count at all and
+// asks for a press instead, as a tap-paused timer does.
 constexpr uint8_t SWITCH_WAIT_NEVER = 0xFF;
 
 constexpr uint32_t offerWaitMs(uint8_t switchWaitSeconds,
@@ -450,16 +450,63 @@ constexpr uint32_t offerWaitMs(uint8_t switchWaitSeconds,
              : static_cast<uint32_t>(switchWaitSeconds) * 1000UL;
 }
 
-// Seconds left on the glass; zero when nothing is counting, which includes an
-// offer that waits for a press.
-constexpr uint8_t offerCountdownSeconds(uint32_t waitMs, uint32_t restedMs) {
-  return waitMs == UINT32_MAX || restedMs >= waitMs
-             ? 0
-             : static_cast<uint8_t>((waitMs - restedMs + 999UL) / 1000UL);
+// ---------------------------------------------------------------------------
+// One countdown on a turn (1.9, ROADMAP_V2.md E0)
+// ---------------------------------------------------------------------------
+// A running timer turned to another side used to put three screens on the
+// glass in a row: the paused face on the lift, the same face counting the
+// switch down ("Writing in 3", with Keep and Start), and only then the new
+// side's circle count. The owner asked for the last of them alone, so a turn
+// now reads as one movement: the running face holds still in the hand, and the
+// landing goes straight to the new side's count. The old timer is held aside,
+// untouched, until that count decides what becomes of it.
+
+// How long the running face stays on the glass, frozen, once a lift has paused
+// it. A turn from one side to the next is over well inside this, so the paused
+// face - with its pills - never flashes up between the two timers; a cube held
+// longer than this is being looked at, and gets the face that says it is paused.
+// Time in the hand is not counted either way: the figure is frozen, not running.
+constexpr uint32_t TURN_GRACE_MS = 1500;
+
+constexpr bool turnGraceHoldsFace(bool liftedFromRunning, uint32_t sinceLiftMs) {
+  return liftedFromRunning && sinceLiftMs < TURN_GRACE_MS;
 }
 
-constexpr bool offerSwitchDue(uint32_t waitMs, uint32_t restedMs) {
-  return waitMs != UINT32_MAX && restedMs >= waitMs;
+// What landing on another face does to a timer paused by a lift. The offer
+// itself is offersSideStart()'s to judge; this decides only how it is answered.
+// A timer paused by a tap always asks, and so does every timer when the owner
+// has chosen "Only when I press Start"; otherwise the landing starts the count.
+enum class TurnLanding : uint8_t { None, Count, Ask };
+
+constexpr TurnLanding turnLanding(bool offered, bool pausedByLift,
+                                  uint32_t waitMs) {
+  return !offered                               ? TurnLanding::None
+         : pausedByLift && waitMs != UINT32_MAX ? TurnLanding::Count
+                                                : TurnLanding::Ask;
+}
+
+// What becomes of the timer held aside while the new side counts. Only the
+// count running out closes it, as switched; every other way out of the count
+// gives it back. A tap is the owner saying "not that one", so it comes back
+// held, as Keep used to make it. A lift is a cube moved out of the way, so it
+// comes back paused by the lift, and setting it back down resumes it. The
+// session ending closes it the way the session closes any timer.
+enum class TurnEvent : uint8_t { CountDone, Tapped, Lifted, SessionEnded };
+enum class HeldFate : uint8_t { CloseSwitched, BackHeld, BackLifted, CloseWithSession };
+
+constexpr HeldFate heldTimerFate(TurnEvent event) {
+  return event == TurnEvent::CountDone ? HeldFate::CloseSwitched
+         : event == TurnEvent::Tapped  ? HeldFate::BackHeld
+         : event == TurnEvent::Lifted  ? HeldFate::BackLifted
+                                       : HeldFate::CloseWithSession;
+}
+
+// The switched timer's record ends where it stopped counting - at the lift -
+// rather than when the new side established a few seconds later. Its tracked
+// duration never included that time; this keeps its end on the wall clock in
+// step, so the two records do not overlap in History.
+constexpr uint32_t heldEndBackdateSeconds(uint32_t sinceLiftMs) {
+  return sinceLiftMs / 1000UL;
 }
 
 // A finished screen the cube was turned away from without being answered.
@@ -634,28 +681,27 @@ constexpr float setupPreviewFill(uint32_t ranMs) {
 // ---------------------------------------------------------------------------
 // The setup practice
 // ---------------------------------------------------------------------------
-// Setup's sixth step runs one real session with nothing recorded. The browser
-// draws the session strip (SESSION_STRIP_STAGES frames) and highlights the
-// frame the owner has reached; the cube moves that marker on from what really
-// happened on the glass, so the page never claims a step the cube did not see.
+// Setup's sixth step runs one real session with nothing recorded, in five
+// beats: start a timer, pause it by lifting, glance at the clock, rest on
+// break, and end the session. The glass says what to do next in the row the
+// lessons borrow (practiceCue() below), and the page keeps a map of the five
+// beats that follows the stage the cube reports, so neither surface claims a
+// step the cube did not see.
 //
-// Each event is the frame it completes. The marker only goes forward, and an
+// Each event is the beat it completes. The marker only goes forward, and an
 // event further along carries it past anything skipped: resting the cube on
-// its base before the finish has been shown still reaches "Rest on the base".
+// break before glancing still reaches the last beat.
 enum class PracticeEvent : uint8_t {
-  Provisional = 0,  // a side turned down: "Starting in 3"
-  Established = 1,  // the settle passed and the timer counts
-  Lifted = 2,       // a counting timer picked up
-  SetBack = 3,      // ... and set back on the same side
-  Switched = 4,     // a timer established on a second side
-  Finished = 5,     // a finish seen: a timer ended, or the preview shown
-  BreakSide = 6,    // the break selector
-  EndAsked = 7,     // "End this session?"
-  Summary = 8,      // the session added up
+  Established = 0,  // the settle passed and the timer counts
+  SetBack = 1,      // a counting timer lifted and set back on the same side
+  Glance = 2,       // the clock pulled down over the timer
+  BreakSide = 3,    // the break selector
+  Summary = 4,      // the session ended and added up
 };
 
-// The marker after the last frame: practice is over.
-constexpr uint8_t PRACTICE_DONE = 9;
+// The marker after the last beat: practice is over.
+constexpr uint8_t PRACTICE_BEATS = 5;
+constexpr uint8_t PRACTICE_DONE = PRACTICE_BEATS;
 
 constexpr uint8_t practiceStageAfter(uint8_t stage, PracticeEvent event) {
   return static_cast<uint8_t>(event) + 1 > stage
@@ -663,8 +709,52 @@ constexpr uint8_t practiceStageAfter(uint8_t stage, PracticeEvent event) {
              : stage;
 }
 
-// The step's page keeps practice alive by asking for the stage every second
-// and a half. A minute without a request ends it: long enough for a phone
+// Which screen is asking for the next instruction.
+enum class PracticeFace : uint8_t {
+  Clock,     // standby, and the clock pulled down over a timer
+  Waiting,   // a session open with no side read yet
+  Running,   // a counting timer, work or break
+};
+
+// What the glass tells the owner to do next, in the 9 pt face; "" when this
+// face has nothing to add at this beat. practiceCueShort() is the same line
+// for larger text, where the 12 pt face has to fit the same row. Both are
+// measured by check_layout.py.
+constexpr const char* practiceCue(uint8_t stage, PracticeFace face) {
+  return face == PracticeFace::Clock
+             ? (stage == 0 ? "Press Start session"
+                : stage == 3 ? "Push up to go back"
+                             : "")
+         : face == PracticeFace::Waiting
+             ? (stage == 0 ? "Turn side 1 down" : "")
+         : stage <= 1 ? "Lift the cube"
+         : stage == 2 ? "Pull down for clock"
+         : stage == 3 ? "Rest on break"
+         : stage == 4 ? "Push up to end"
+                      : "";
+}
+constexpr const char* practiceCueShort(uint8_t stage, PracticeFace face) {
+  return face == PracticeFace::Clock
+             ? (stage == 0 ? "Press Start"
+                : stage == 3 ? "Push up"
+                             : "")
+         : face == PracticeFace::Waiting
+             ? (stage == 0 ? "Side 1 down" : "")
+         : stage <= 1 ? "Lift the cube"
+         : stage == 2 ? "Pull for clock"
+         : stage == 3 ? "Rest on break"
+         : stage == 4 ? "Push to end"
+                      : "";
+}
+
+// The beat the running face's eyebrow counts, "Practice N of 5": the one the
+// owner is on, held at the last once it is done.
+constexpr uint8_t practiceBeatShown(uint8_t stage) {
+  return stage < PRACTICE_BEATS ? static_cast<uint8_t>(stage + 1) : PRACTICE_BEATS;
+}
+
+// The step's page keeps practice alive by asking for the stage twice a second,
+// so the map keeps up with the hand. A minute without a request ends it: long enough for a phone
 // that locked its screen while both hands were on the cube, short enough that
 // a closed tab does not leave the glass in practice for the rest of setup.
 constexpr uint32_t PRACTICE_KEEPALIVE_MS = 60000;

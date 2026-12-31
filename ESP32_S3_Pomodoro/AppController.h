@@ -80,7 +80,6 @@ class AppController {
   // written. While it is set, isSetupComplete() is false by construction.
   bool practice_ = false;
   uint8_t practiceStage_ = 0;        // the strip frame reached; PRACTICE_DONE at the end
-  uint8_t practiceFirstSide_ = 0;    // the first side established, for the switch
   uint32_t practiceWorkSeconds_ = 0; // what the summary card shows, never written
   // DeviceState::ScreenPreview's screen, and when it went up.
   PreviewScreen previewScreen_ = PreviewScreen::None;
@@ -91,14 +90,25 @@ class AppController {
   uint32_t repeatNextAt_ = 0;
   uint8_t repeatCount_ = 0;
   bool repeatFired_ = false;
-  // The face a movement-paused timer is being offered against, and since when
-  // it has been resting there. The offer switches by itself once the cube has
-  // rested on that face for the provisional threshold; Keep stops it.
-  uint8_t offerSide_ = 0;
-  uint32_t offerSince_ = 0;
-  // The whole seconds left on that switch, as last drawn, so the countdown
-  // costs one repaint per second and not one per pass.
-  uint8_t shownOfferCountdown_ = 0;
+  // A turn (1.9, ROADMAP_V2.md E0). The timer a lift paused, held aside
+  // untouched while the side the cube landed on counts in. Only the count
+  // running out closes it, as switched; a tap or a lift during the count puts
+  // it back (heldTimerFate() in CoreTimer.h). The gentle run and the side it
+  // ran on go aside with it, since startProvisional() resets both for the new
+  // side. heldLiftAt_ is the lift that paused it, so the resume window and the
+  // switched record's end both run from the moment it stopped counting.
+  RuntimeSession heldTimer_;
+  bool heldGentleRun_ = false;
+  uint16_t heldGentleRunMinutes_ = 0;
+  uint8_t heldLastActivitySide_ = 0;
+  uint32_t heldLiftAt_ = 0;
+  // The count's length for the timer now counting in: the provisional
+  // threshold, or the switch wait on a turn (offerWaitMs()).
+  uint32_t provisionalMs_ = 0;
+  // The lift that paused a RUNNING timer, so the running face holds still in
+  // the hand for TURN_GRACE_MS before the paused face replaces it
+  // (turnGraceHoldsFace()). Cleared once the paused face is up.
+  bool liftedFromRunning_ = false;
   // The Keep pill's minute, as last drawn: the completion face is otherwise
   // still, so this is what asks for its repaint. Zero while it reads +5.
   uint32_t shownKeepKey_ = 0;
@@ -251,6 +261,9 @@ class AppController {
   uint8_t cancelledSide_ = 0;
   uint32_t cancelledAt_ = 0;
   bool cancelMoved_ = false;
+  // DeviceState::ChoosingSide's wait: the side the cube is set down on and
+  // since when. Reset as the state is entered.
+  SidePick sidePick_{0, 0};
   uint8_t lastActivitySide_ = 1;
   uint32_t provisionalStartedAt_ = 0;
   uint32_t movementStartedAt_ = 0;
@@ -349,7 +362,7 @@ class AppController {
   // state machine still changes exactly once, when a committed slide lands -
   // so it lives here beside the face view it moves, not in DeviceState.
   enum class SlideView : uint8_t {
-    TimerBody, Face, HourMarks, PomodoroMarks, Clock, Glance, EndConfirm
+    TimerBody, Face, HourMarks, PomodoroMarks, Clock, Glance, EndConfirm, Breaks
   };
   enum class SlidePhase : uint8_t { Idle, Following, Settling };
   struct Slide {
@@ -465,6 +478,15 @@ class AppController {
   // breath is: the unsigned difference wraps exactly, and the pulse then opens
   // on the ink end rather than wherever millis() happened to be.
   uint32_t lifeSupportShownAt_ = 0;
+  // A reminder switched on in setup's habits step, pulsing once over the setup
+  // glass (renderBoot()); LIFE_SUPPORT_NONE otherwise. It borrows the
+  // notice's ground, name and phase above, which nothing else is using while
+  // the cube is in setup, and never enters LifeSupportReminder: there is no
+  // timer under it to hand back to, and nothing in the reminder schedule moves.
+  uint8_t setupReminderShowing_ = LIFE_SUPPORT_NONE;
+  // What the setup glass last drew from the browser's side - its step, the
+  // Wi-Fi trial, the sign-in - so a change asks for a frame. See loop().
+  uint16_t lastSetupGlassKey_ = 0;
   // When the last notice came down, so two reminders that fell due together are
   // separated by a beat of the timer rather than reading as one long flash.
   uint32_t lifeSupportLastAt_ = 0;
@@ -495,6 +517,15 @@ class AppController {
   // every frame: the address can change between two visits to the menu, but
   // not while the code stands.
   QrCode webAppCode_;
+  // The hand-over: the web app's code on the clock standby, from the end of
+  // setup until the dashboard has been opened over home Wi-Fi
+  // (ConfigStore::dashboardOpened()). Its own copy of the code, encoded when
+  // the address changes, so the menu's can come and go without it. A tap
+  // puts it away until the next restart; the menu's Device PIN still has it.
+  QrCode handOverCode_;
+  char handOverIp_[16] = {};
+  bool handOverDismissed_ = false;
+  bool handOverDrawn_ = false;
   // Today's page: 0 for the day, 1 to 4 for a side (nextTodayPage() in
   // CoreLogic.h). Back to the day whenever the menu opens or Today is
   // selected again, so the entry always opens on the question its name asks.
@@ -551,6 +582,11 @@ class AppController {
   bool calibrationResultSaved_ = false;
   bool calibrationSteady_ = false;
   bool calibrationRightKind_ = false;
+  // The hold that captures the side by itself, as Connectivity reports it:
+  // how far through (the ring fills with it), and whether the face down is
+  // one another side has already taken.
+  float calibrationHeld_ = 0.0f;
+  bool calibrationTaken_ = false;
   String menuMessage_;
   // What the Battery status row last showed, compared rather than timed: the
   // reading itself only moves in whole percentage points and named minute
@@ -617,6 +653,17 @@ class AppController {
   bool remindersCountingOutside() const;
   // Minutes since local midnight, or MINUTE_OF_DAY_UNKNOWN with no clock.
   int16_t localMinuteOfDay() const;
+  void updateAppearance();
+  // Pip notices the day (E1): a side's target crossed, a mark earned.
+  void updateDayCameos(uint32_t now);
+  void noteWrittenToday(uint8_t side, uint32_t seconds);
+  uint32_t sideSecondsToday(uint8_t side) const;
+  uint32_t sideWrittenSinceScan_[4]{};
+  uint32_t targetSeenSeconds_[4]{};
+  bool targetSeenPrimed_ = false;
+  uint8_t targetCameoMask_ = 0;
+  String targetCameoDate_;
+  uint8_t markCameoOwed_ = 0;
   // localtime_r() once per wall minute rather than on every 10 ms pass; a
   // time-zone change reaches it within the minute.
   mutable time_t minuteCacheWall_ = 0;
@@ -659,6 +706,7 @@ class AppController {
   void followGravityRotation();
   bool applySideRotation(uint8_t side);
   void beginCurrentSide(uint32_t now);
+  void updateChoosingSide(uint32_t now);
   void startProvisional(uint8_t side, uint32_t now);
   void startExtension(uint32_t now, uint16_t minutes);
   void startBreak(uint16_t minutes, uint32_t now);
@@ -708,6 +756,7 @@ class AppController {
   const char* livePhase() const;
   void beginFocusSession(uint32_t now);
   void endFocusSession(uint32_t now, bool automatic = false);
+  void cancelFocusSession(uint32_t now);
   // The running timer's tracked seconds - what finishSession() would write to
   // history, which is NOT what the timer face is showing. displaySeconds()
   // counts a Pomodoro DOWN, so a confirmation built from it would promise to
@@ -742,6 +791,7 @@ class AppController {
   // drawn control in either band. Splitting the test would invite a second
   // answer to a question that has one.
   bool swipeGesturesAvailable() const;
+  bool endSwipeFromBreaks() const;
   // Which screens offer the four views. A superset of the two rim gestures:
   // standby has views worth reaching but nothing to end and no clock to reveal
   // over itself, so the bands are no longer armed together. That divergence is
@@ -770,7 +820,6 @@ class AppController {
   // so the panel repaints when the answer changes rather than once per loop pass.
   uint8_t startOfferSide() const;
   String startOfferText(uint8_t side) const;
-  String offerCountdownText(uint8_t side, uint8_t seconds) const;
   DeviceState activeStateForSession() const;
   const ActivityConfig* activityForSide(uint8_t side) const;
   uint32_t displaySeconds() const;
@@ -913,6 +962,7 @@ class AppController {
   // Today against the counted daily targets, from the standby scan and the
   // current settings; see dayRing() in CoreLogic.h.
   DayRing dayRingNow() const;
+  bool restDayToday() const;
   // The standby face's rim: the day ring in the sides' colours, or the plain
   // hairline when there is no day to measure.
   void drawDayRim();
@@ -934,10 +984,18 @@ class AppController {
   // Starts, or advances, a press-and-hold repeat on the custom break stepper.
   void updateRepeat(uint32_t now);
   void stepCustomBreak(uint8_t hit, uint8_t step);
-  // Seconds left before a movement-paused offer switches by itself, or 0 when
-  // no switch is counting down.
-  uint8_t offerCountdown(uint32_t now) const;
   uint32_t offerWaitNowMs() const;
+  // The turn's held timer (heldTimer_): set aside for a count, given back, or
+  // closed as switched once the new side establishes.
+  void beginTurn(uint8_t side, uint32_t now);
+  void holdForTurn();
+  bool restoreHeldTimer();
+  void closeHeldTimer(uint32_t now);
+  // The timer a checkpoint carries: the running one, or the one held aside
+  // while another side counts in.
+  const RuntimeSession& checkpointTimer() const {
+    return session_.valid && session_.established ? session_ : heldTimer_;
+  }
   void drawStatusMark(int16_t x, int16_t y, uint8_t bars, bool onInk);
   // Records the band drawn by drawMenuRing(). A touch inside it answers
   // baseId + the index of the segment it landed in, counting clockwise from
@@ -952,6 +1010,9 @@ class AppController {
   uint8_t nearestTarget(uint16_t x, uint16_t y,
                         int16_t maxAbove = MIN_TARGET_PX) const;
   void renderBoot();
+  void updateSetupGlass(uint32_t now);
+  bool handOverShowing() const;
+  void updateHandOver();
   void renderSetupPreview(const SetupPreview& preview, uint32_t now);
   void renderPreviewScreen(uint32_t now);
   void renderClock(bool dimmed);
@@ -1025,6 +1086,7 @@ class AppController {
   void drawPipStroke(int16_t cx, int16_t cy, int16_t half, int16_t sag,
                      int16_t radius, uint16_t colour);
   void renderMoving();
+  void renderChoosingSide();
   void renderTimerEnded();
   void renderCompletion(uint32_t now);
   void renderBreakSelection();
@@ -1033,11 +1095,13 @@ class AppController {
   // snapshot taken when it was raised rather than from live configuration, so a
   // colour or a name edited in the browser cannot change the notice halfway
   // through its own pulse.
-  void renderLifeSupport(uint32_t now);
+  void renderLifeSupport(uint32_t now, uint8_t index);
   void renderIdleGuard();
   void drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy);
   void renderMenu();
   void renderMenuCode();
+  void drawCode(const QrCode& code);
+  void renderHandOver();
   void renderSleepHold(uint32_t now);
   void renderSleeping();
   void renderCalibration();

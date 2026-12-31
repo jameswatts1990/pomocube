@@ -21,6 +21,9 @@ int main() {
   testDiagnostics();
   testHistory();
   testMarks();
+  testTargets();
   testQr();
+  testBackup();
+  testUpdate();
   return 0;
 }

@@ -59,7 +59,7 @@ and copy in [DESIGN.md](DESIGN.md), power and battery research in
 - A light or dark appearance, set on the cube or in the browser and applied to
   both, with the usual sun and moon marks on the glass and on a switch in the
   browser (dark by default; the running timer is dark either way)
-- Life support breaks: four opt-in reminders - stretch, hydration, screen and
+- Reminders (*life support* in the code): four opt-in reminders - stretch, hydration, screen and
   one of your own - pulsed over a running timer for ten seconds (adjustable in
   Settings) and then gone, on intervals of tracked work, touching neither the
   count nor the history
@@ -136,9 +136,15 @@ page or route family:
 | `ConnectivityHistory.cpp` | `/history`, the printed week, exports, import, history editing |
 | `ConnectivitySides.cpp` | `/sides` and guided calibration |
 | `ConnectivitySettings.cpp` | `/config` and its saves, the Wi-Fi card's save |
-| `ConnectivityDevice.cpp` | `/status`, the diagnostic report, restart, factory reset, security |
+| `ConnectivityDevice.cpp` | `/status`, the diagnostic report, the settings backup and restore, restart, factory reset, security |
 | `ConnectivityHelp.cpp` | `/help` and the figures setup borrows from it |
-| `ConnectivityRoutes.cpp` | `/live`, `/focus.json`, `/summary.json`, `/clock`, `/control`, the webhook, `/focus` |
+| `ConnectivityTargets.cpp` | the week tile's weekly rings, the weekly review, the year at a glance, the patterns card, the weekly target cell in History's table |
+| `ConnectivityUpdate.cpp` | Device's Firmware fold, `/update` (the upload), `/update/state`, `/update/notice`, `/update.js` |
+| `ConnectivityRoutes.cpp` | `/live`, `/live/control`, `/focus.json`, `/summary.json`, `/clock`, `/control`, the webhook, `/focus` |
+
+`UpdateGuard.cpp` is beside them rather than part of the class: it runs
+before the settings are read and holds the record of an update and the new
+image's confirmation (see **Updates from the Device page**).
 
 A helper that is not a member stays file-local where only one file uses it.
 The few that more than one file uses - the setup network's sentinel values,
@@ -166,9 +172,12 @@ of them compiles alone:
 | `CorePip.h` | Pip |
 | `CorePower.h` | screen phases, CPU clock, external power, the three ways to sleep |
 | `CoreDiagnostics.h` | reset causes, the board verdict, the log ring |
-| `CoreHistory.h` | daily statistics, the day ring, strips, streaks, storage, record version 5, export and import, summaries |
+| `CoreHistory.h` | daily statistics, the day ring, strips, streaks and rest days, storage, record version 5, export and import, summaries |
 | `CoreMarks.h` | the ladders, the ledger, browsing them |
+| `CoreTargets.h` | weekly targets, the year's cells, the patterns, the weekly review |
 | `CoreQr.h` | the help page's QR code |
+| `CoreBackup.h` | the settings backup: which fields it holds, writing it, and reading it back field by field within the forms' ranges |
+| `CoreUpdate.h` | the updater: the image check, when it refuses, the update record, confirming or rolling back, release versions |
 
 The compile-time checks that span topics stay in `CoreLogic.h` after the
 includes. The sketch, the host tests and the glass render test all include
@@ -305,8 +314,9 @@ the old partition's address and is not carried across. Export it as JSON from
 The browser installer writes the bootloader, the partition table, `boot_app0`
 and the app at their own offsets. It used to write one merged image padded to the
 whole 16 MB, which overwrote settings and history on every update whether or not
-**Erase device** was ticked. It does not expose an unauthenticated over-the-air
-update endpoint on the device.
+**Erase device** was ticked. From 2.0 the device has an over-the-air update
+endpoint, `/update`, behind a session, a one-time token and the PIN; see
+**Updates from the Device page**.
 
 ## Upload
 
@@ -324,6 +334,55 @@ schemes—use **Tools > Erase All Flash Before Sketch Upload > Enabled** once.
 This is deliberately a first-install action because it erases settings and
 history. Set it back to Disabled for ordinary firmware upgrades: left on, it
 wipes settings, Wi-Fi, PIN, calibration and history on every upload.
+
+## Updates from the Device page
+
+From 2.0 a cube updates itself over the network (`ConnectivityUpdate.cpp`,
+`UpdateGuard.cpp`, `CoreUpdate.h`; the board-level research is in
+`HARDWARE_NOTES.md`, **Updates and rollback**).
+
+**Which file.** `release.yml` attaches two images to every tag:
+`PomoCube-esp32s3-<tag>-full.bin`, the merged image the browser installer
+writes from offset 0 (bootloader, partition table, `boot_app0`, app), and
+`PomoCube-esp32s3-<tag>-app.bin`, the sketch's own `ESP32_S3_Pomodoro.ino.bin`.
+The updater takes the **app** image only. It reads the first 36 bytes before
+touching the idle slot: 0xE9, chip id 9 (ESP32-S3) at offset 12, and
+`esp_app_desc_t`'s magic 0xABCD5432 at offset 32. The full image opens with the
+bootloader, which has the first two and not the third, so it is refused by
+name; the browser also spots the partition table's 0xAA 0x50 at 0x8000 and
+the `-full.bin` name before sending anything. A local build's
+`build/ESP32_S3_Pomodoro.ino.bin` is the same kind of file as `-app.bin`.
+
+**What happens.** The upload is a multipart POST to `/update`, carrying in
+headers the Device page's one-time token (`X-Pomo-Update-Token`), the PIN
+(`X-Pomo-Update-Pin`) and the file's size (`X-Pomo-Update-Size`): headers
+because the upload handler starts writing before any form field after the
+file would be parsed. The cube writes through Arduino's `Update` library,
+feeding the loop watchdog per chunk, and `Update.end()` sets the slot to boot,
+which is where ESP-IDF verifies the whole image. It then writes an
+`UpdateRecord` (NVS namespace `pomo-ota`) and restarts. The new image leaves
+itself pending (`verifyRollbackLater()`), and `UpdateGuard::loop()` confirms it
+once settings were read and `Connectivity::reachable()` is true, or rolls back
+after `UPDATE_CONFIRM_DEADLINE_MS`. A record whose `fromSchema` differs from
+`POMO_CONFIG_SCHEMA_VERSION` makes the new image confirm itself in
+`beginAtBoot()`, before `ConfigStore::begin()` (Q3). Any release that changes
+the schema should say in its notes that there is no automatic way back.
+
+**Testing it.** Host tests: `tests/core_logic/update_test.cpp`. On a board,
+bench tests U1 to U8 in `HARDWARE_TEST_PLAN.md`. For a quick loop, build
+twice with different `POMO_FIRMWARE_VERSION`s and upload each
+`build/ESP32_S3_Pomodoro.ino.bin` from Device. For a deliberately broken
+image that passes every check but fails to confirm, build with
+`Connectivity::reachable()` returning `false` (the firmware's own rollback, after
+five minutes) or with `abort()` first in `loop()` (the bootloader's): either
+installs, restarts, and must come back on the previous version. The same can
+be driven without the page:
+
+```powershell
+curl.exe -b "sid=<cookie>" -H "X-Pomo-Update-Token: <token from the page's data-t>" -H "X-Pomo-Update-Pin: <PIN>" -H "X-Pomo-Update-Size: <bytes>" -F "image=@build/ESP32_S3_Pomodoro.ino.bin" http://pomocube.local/update
+```
+
+`/update/state` answers the running version and the record's state as JSON.
 
 ## Factory reset
 
@@ -517,15 +576,25 @@ clock:
   `AppController`, which shows `CALIBRATING / SIDE N` plus the same steadiness
   the page reports. Both read `BoardHardware::currentAxisStable()`, so they
   cannot disagree about when the cube is readable.
-- The poll is the heartbeat. Close the tab and the prompt lapses after four
-  seconds, returning the screen to the clock or to onboarding. Nothing has to
-  be dismissed on the device.
+- The poll is the heartbeat, about twice a second. Close the tab and the
+  prompt lapses after `CALIBRATION_PROMPT_MS` (15 s - long enough for a phone
+  put down while the cube captures by itself), returning the screen to the
+  clock or to onboarding; a setup page on any other step clears it at once.
+  Nothing has to be dismissed on the device.
 - The screen judges the kind of face only - wall against base, by
   `sideAxisPlausible()` - because which numeral sits where is precisely what
   the capture is about to measure.
+- The cube captures by itself. `Connectivity::updateCalibrationHold()` runs
+  `calibrationHoldStep()` (`CoreSides.h`, host-tested) every loop: a face
+  the asked-for side could be, steady and not already taken by another side
+  (`ConfigStore::axisTakenByOther()`), held for `CALIBRATION_HOLD_MS` (1.5 s),
+  is captured through the same `captureSideCalibration()` as the page's
+  **Capture side N now** link. Only an acceptable face is held for, so the
+  hold never stores a refusal. The prompt moves to the next side at once,
+  and `/orientation` reports the count captured, so the panel reloads onto
+  it. The glass fills a thin rim over the hold.
 - A capture is confirmed on the glass as `SAVED` or `NOT SAVED` for a moment
-  before the next numeral appears. The browser button remains the only way to
-  commit a side; the screen never captures anything.
+  before the next numeral appears.
 - Screen rotation during calibration follows the axis the IMU is measuring via
   `rotationForAxis()`, not the stored side map, so the prompt stays upright on
   every wall even before that wall has been taught.
@@ -904,6 +973,12 @@ Design-layer checks, all pure Python and run in CI alongside the firmware build:
   against. After a build, `--bin build/ESP32_S3_Pomodoro.ino.bin` also fails if
   the image passes 85% of its slot, and `--boards <boards.txt>` reads the limit
   from the installed core rather than the script's copy.
+- `node tests/focus_lock_test.js` loads the focus lock's `browser.js`,
+  `sites.js` and `background.js` against a stubbed browser API, as Firefox's
+  event page loads them, and drives them through a side with the shared list,
+  a side with its own, a break open and held, a pause, a cube too old to name
+  its side, and an 0.6.0 store being cleared. CI runs it; it needs Node and
+  nothing else, so `verify_all` leaves it to CI.
 - `python scripts/verify_gfxfont.py <header> ""` confirms a generated font
   header's glyph sizes add up to its bitmap array; pass characters instead of
   `""` to render them as ASCII art.
@@ -969,7 +1044,18 @@ For a local release build, use the Arduino CLI bundled with Arduino IDE:
 ```
 
 It drops the four installer parts into `web/flash/firmware/` for a local test of
-the installer page. The `.ino` sketch and Arduino IDE remain the
+the installer page, and the focus lock's two zips into `web/flash/`.
+
+**The focus lock** is packaged by `scripts/build_focus_lock.py OUT`, which both
+the workflow and `build-release.ps1` call: `focus-lock.zip` for Chrome and Edge
+is the folder as it is, and `focus-lock-firefox.zip` is the same files with the
+manifest rewritten for Firefox (an event page listing its scripts, `options_ui`,
+and the add-on id `focus-lock@pomocube` with a minimum of Firefox 128). That
+script is the only place the manifests differ; everything the browsers do
+differently at run time is in `web/focus-extension/browser.js`.
+`release_metadata_test.py --site` opens both zips and checks their versions and
+scripts. Release Firefox loads an unsigned add-on only until it restarts; the
+lock's README says how an owner keeps it. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.
 
 ### README screenshots
@@ -1052,6 +1138,16 @@ changed without regenerating the sprite fails CI.
 ```bash
 python scripts/marksprite.py   # after an SVG changed without markart.py
 ```
+
+### The home-screen icons
+
+`ESP32_S3_Pomodoro/AppIcons.h` is generated by `scripts/appicons.py` (standard
+library only) and never edited by hand: the mark on paper as PNGs at 180, 192
+and 512 px, served from flash at `/icon-<size>.png?v=<firmware>` beside
+`/app.webmanifest`, which `handleWebManifest()` writes. `check_web_shell.py`
+decodes each PNG's header and checks its size, and that the routes are
+versioned and answered 304. Re-run the script after a change to the mark's
+geometry or the paper and ink in `Theme.h`.
 
 ### The life-support icons' art
 

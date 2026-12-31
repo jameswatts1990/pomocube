@@ -138,6 +138,8 @@ struct GlassRenderTest {
            r.app.state_ = S::ClockStandby; }},
         {"timer glance", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.state_ = S::TimerGlance; }},
         {"start a session?", [](Rig& r) { r.app.state_ = S::StartSessionConfirmation; }},
+        {"pick a side", [](Rig& r) { r.app.focusSessionActive_ = true; r.app.state_ = S::ChoosingSide; }},
+        {"pick a side, practice", [](Rig& r) { r.app.focusSessionActive_ = true; r.app.practice_ = true; r.app.practiceStage_ = 0; r.app.state_ = S::ChoosingSide; }},
         {"standby, practised", [](Rig& r) { learnAll(r); r.app.state_ = S::ClockStandby; }},
         {"session ended", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; }},
         {"session ended, widest figures", [](Rig& r) { r.app.summaryWorkSeconds_ = 359940; r.app.summaryWallSeconds_ = 359940; r.app.state_ = S::SessionSummary; }},
@@ -145,8 +147,14 @@ struct GlassRenderTest {
         {"preview, break length", [](Rig& r) { r.app.previewScreen_ = PreviewScreen::Breaks; r.app.state_ = S::ScreenPreview; }},
         {"preview, session ended", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.previewScreen_ = PreviewScreen::Summary; r.app.state_ = S::ScreenPreview; }},
         {"practice, running", [](Rig& r) { session(r, "Writing", 25, 400); learnAll(r); r.app.practice_ = true; r.app.state_ = S::ActivePomodoro; }},
+        {"practice, clock, start", [](Rig& r) { r.app.practice_ = true; r.app.practiceStage_ = 0; r.app.state_ = S::ClockStandby; }},
+        {"practice, waiting for a side", [](Rig& r) { r.app.practice_ = true; r.app.practiceStage_ = 0; r.app.focusSessionActive_ = true; r.app.state_ = S::MovingPaused; }},
+        {"practice, lifted", [](Rig& r) { session(r, "Writing", 25, 400); learnAll(r); r.app.practice_ = true; r.app.practiceStage_ = 1; r.app.state_ = S::MovingPaused; }},
+        {"practice, glance", [](Rig& r) { session(r, "Writing", 25, 400); r.app.practice_ = true; r.app.practiceStage_ = 3; r.app.glanceReturnState_ = S::ActivePomodoro; r.app.state_ = S::TimerGlance; }},
+        {"practice, break", [](Rig& r) { session(r, "Break", 5, 60); r.app.session_.kind = SessionKind::Break; r.app.practice_ = true; r.app.practiceStage_ = 4; r.app.state_ = S::ActivePomodoro; }},
         {"timer ended, session still open", [](Rig& r) { strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; g_millis = 4001; r.app.state_ = S::TimerEnded; }},
         {"end this session?", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.state_ = S::EndSessionConfirmation; }},
+        {"end this session?, practice", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.practice_ = true; r.app.practiceStage_ = 4; r.app.state_ = S::EndSessionConfirmation; }},
         {"provisional", [](Rig& r) {
            session(r, "Writing", 25, 0);
            r.app.pendingSide_ = 1;
@@ -203,6 +211,10 @@ struct GlassRenderTest {
         {"cameo, proud", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; r.app.cameo_ = Cameo::Proud; r.app.cameoAt_ = g_millis - 700; }},
         {"cameo, plugged in", [](Rig& r) { r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::PluggedIn; r.app.cameoAt_ = g_millis - 500; }},
         {"cameo, plugged in, dark", [](Rig& r) { dark(r); r.app.state_ = S::ClockStandby; r.app.cameo_ = Cameo::PluggedIn; r.app.cameoAt_ = g_millis - 500; }},
+        {"cameo, target met", [](Rig& r) { session(r, LONG_NAME, 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::TargetMet; r.app.cameoAt_ = g_millis - 650; }, true},
+        {"cameo, target met, dark", [](Rig& r) { dark(r); session(r, "Writing", 0, 4000, false); r.app.state_ = S::ActiveOpenEndedTimer; r.app.cameo_ = Cameo::TargetMet; r.app.cameoAt_ = g_millis - 300; }},
+        {"cameo, mark earned", [](Rig& r) { strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; r.app.screenMarks_ = 1; r.app.state_ = S::TimerEnded; r.app.cameo_ = Cameo::MarkEarned; r.app.cameoAt_ = g_millis - 180; }},
+        {"cameo, mark earned, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::MarkEarned; r.app.cameoAt_ = g_millis - 750; }},
         {"cameo, glance, dark", [](Rig& r) { dark(r); session(r, "Writing", 25, 400); r.app.state_ = S::ActivePomodoro; r.app.cameo_ = Cameo::Glance; r.app.cameoAt_ = g_millis - 300; }},
         // Every mood, at a moment it is fully itself: deep in focus, the last
         // minute, a low battery, drowsy on standby, and asleep on the dim.
@@ -227,11 +239,23 @@ struct GlassRenderTest {
         {"paused on a side that is off", [](Rig& r) { paused(r, 2); r.config.data().activities[1].enabled = false; r.app.state_ = S::ManualPaused; }},
         {"paused, start offered", [](Rig& r) { paused(r, 2); r.app.state_ = S::ManualPaused; }},
         {"paused, start offered, long name", [](Rig& r) { paused(r, 2); strcpy(r.config.data().activities[1].name, LONG_NAME); r.app.state_ = S::ManualPaused; }, true},
-        {"paused, switch counting down", [](Rig& r) {
-           paused(r, 2);
-           r.app.offerSide_ = 2;
-           r.app.offerSince_ = g_millis - 1000;
+        // A turn (E0): the running face held still in the hand for the grace,
+        // then the new side's count with the old timer held aside.
+        {"turn, running face held in the hand", [](Rig& r) {
+           paused(r, 1);
+           r.app.orientation_.stable = false;
+           r.app.liftedFromRunning_ = true;
+           r.app.movementStartedAt_ = g_millis - 500;
            r.app.state_ = S::MovingPaused; }},
+        {"turn, the new side counting in", [](Rig& r) {
+           session(r, "Reading", 25, 1);
+           r.app.session_.established = false;
+           r.app.heldTimer_.valid = true;
+           r.app.heldTimer_.established = true;
+           r.app.heldTimer_.side = 1;
+           r.app.provisionalMs_ = 10000;
+           r.app.provisionalStartedAt_ = g_millis - 3000;
+           r.app.state_ = S::ProvisionalActivity; }},
         {"moving, side switched off", [](Rig& r) {
            r.app.focusSessionActive_ = true;
            r.app.orientation_.stable = true;
@@ -264,6 +288,23 @@ struct GlassRenderTest {
         {"setup, network not up", [](Rig& r) { r.net.apLive = false; r.app.onboardingPage_ = 1; r.app.state_ = S::BootSetup; }},
         {"setup, browser", [](Rig& r) { r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
         {"setup, signed in", [](Rig& r) { r.net.signedIn = true; r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
+        {"setup, trying the Wi-Fi", [](Rig& r) {
+           r.net.signedIn = true; r.net.step = SETUP_WIFI_STEP; r.net.trial = WifiTrial::Running;
+           strcpy(r.config.data().wifiSsid, "A network with a long name 1234");
+           r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }, true},
+        {"setup, Wi-Fi joined", [](Rig& r) {
+           r.net.signedIn = true; r.net.step = SETUP_WIFI_STEP; r.net.trial = WifiTrial::Passed;
+           strcpy(r.config.data().wifiSsid, "Home");
+           r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
+        {"setup, reminder switched on", [](Rig& r) {
+           r.net.signedIn = true; r.net.step = SETUP_HABITS_STEP;
+           r.app.setupReminderShowing_ = 1;
+           r.app.lifeSupportGround_ = lifeSupportColour(LifeSupportKind::Hydration,
+                                                           r.config.data().manualLifeSupportColour);
+           strncpy(r.app.lifeSupportName_, r.app.lifeSupportLabel(1).c_str(),
+                   sizeof(r.app.lifeSupportName_) - 1);
+           r.app.lifeSupportShownAt_ = g_millis - 1200;
+           r.app.onboardingPage_ = 2; r.app.state_ = S::BootSetup; }},
         {"setup, previewing a countdown", [](Rig& r) {
            r.net.preview.side = 1; r.net.preview.pomodoro = true; r.net.preview.workMinutes = 25;
            r.net.preview.colour = T_MINT; strcpy(r.net.preview.name, "Writing");
@@ -288,18 +329,22 @@ struct GlassRenderTest {
     }
     // Calibration names each side in turn.
     for (uint8_t side = 1; side <= 6; ++side) {
-      for (int steady = 0; steady < 3; ++steady) {
+      // 0 moving, 1 the wrong kind of face, 2 just steady, 3 half through the
+      // hold that captures it, 4 on a face another side has taken.
+      for (int steady = 0; steady < 5; ++steady) {
         list.push_back({"calibrating side " + std::to_string(side) + "." + std::to_string(steady), [side, steady](Rig& r) {
           r.app.calibrationSide_ = side;
           r.app.calibrationSteady_ = steady > 0;
           r.app.calibrationRightKind_ = steady > 1;
+          r.app.calibrationHeld_ = steady == 3 ? 0.5f : 0.0f;
+          r.app.calibrationTaken_ = steady == 4;
           r.app.state_ = S::Calibrating;
         }});
       }
     }
     // Every life-support name at its longest, and a manual one at the cap.
     for (uint8_t i = 0; i < LIFE_SUPPORT_KINDS; ++i) {
-      list.push_back({"life support " + std::to_string(i), [i](Rig& r) {
+      list.push_back({"reminder " + std::to_string(i), [i](Rig& r) {
         r.app.lifeSupportShowing_ = i;
         // The ground raiseLifeSupport() sets, which the icon is tinted from.
         r.app.lifeSupportGround_ = lifeSupportColour(
@@ -309,6 +354,26 @@ struct GlassRenderTest {
                 sizeof(r.app.lifeSupportName_) - 1);
         r.app.lifeSupportShownAt_ = g_millis;
         r.app.state_ = S::LifeSupportReminder;
+      }});
+    }
+    // The practice's running face at every beat, so every instruction it can
+    // give is drawn.
+    for (uint8_t stage = 0; stage <= PRACTICE_DONE; ++stage) {
+      list.push_back({"practice, beat " + std::to_string(stage), [stage](Rig& r) {
+        session(r, "Writing", 25, 400);
+        r.app.practice_ = true;
+        r.app.practiceStage_ = stage;
+        r.app.state_ = S::ActivePomodoro;
+      }});
+    }
+    // The setup glass naming each step the browser can be on, and the one
+    // before it has opened any.
+    for (uint8_t step = 0; step <= SETUP_STEPS; ++step) {
+      list.push_back({"setup, step " + std::to_string(step), [step](Rig& r) {
+        r.net.signedIn = true;
+        r.net.step = step;
+        r.app.onboardingPage_ = 2;
+        r.app.state_ = S::BootSetup;
       }});
     }
     // Every menu entry, with a session open and without.
@@ -458,6 +523,20 @@ struct GlassRenderTest {
         r.app.state_ = S::DeviceMenu;
         r.app.activateMenuItem(g_millis);
         assert(r.app.menuCode_ == AppController::MenuCode::WebApp);
+      }});
+    }
+    // The hand-over: the first standby after setup, wearing the web app's
+    // code until the dashboard is opened, at the widest address and in both
+    // appearances. Drawn through updateHandOver(), as the loop reaches it.
+    for (int night = 0; night < 2; ++night) {
+      list.push_back({std::string("hand-over") + (night ? ", dark" : ""), [night](Rig& r) {
+        if (night) dark(r);
+        for (uint8_t side = 1; side <= 5; ++side) r.config.markSideCalibrated(side);
+        assert(r.config.markSetupComplete());
+        r.net.ip = "192.168.100.200";
+        r.app.state_ = S::ClockStandby;
+        r.app.updateHandOver();
+        assert(r.app.handOverShowing());
       }});
     }
     list.push_back({"menu, device pin, offline", [](Rig& r) {

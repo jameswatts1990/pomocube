@@ -56,8 +56,12 @@ void noteNtpAnswer(struct timeval*) { ntpAnswered.store(true); }
 // in requireLogin(), which is the only thing that reads it.
 // User-Agent names a browser in the Device page's signed-in list, through
 // browserLabel(), which keeps only fixed words from it.
+// The three X-Pomo-Update headers carry the updater's token, the PIN and the
+// file's size, which have to be known before the first byte of the upload is
+// handled (ConnectivityUpdate.cpp).
 const char* KEPT_HEADERS[] = {"Cookie", "If-None-Match", "Accept", "X-Pomo-Token",
-                              "User-Agent"};
+                              "User-Agent", "X-Pomo-Update-Token", "X-Pomo-Update-Pin",
+                              "X-Pomo-Update-Size"};
 
 }
 
@@ -495,6 +499,7 @@ void Connectivity::loop(uint32_t now) {
     if (elapsedMs(millis(), serviceStart, 2)) break;
   }
   updateWifiTrial(now);
+  updateCalibrationHold(now);
   updateNetworkLifecycle(now);
   // Sampled rather than event-driven. Association is the transition that
   // matters here and it changes no Wi-Fi mode, so none of the call sites above
@@ -1197,6 +1202,14 @@ bool Connectivity::authenticated(bool countsAsActivity) {
   // scanner on the LAN cannot hold the cube awake - and the dashboard's own
   // background poll opts out, or an open tab would do exactly that.
   if (countsAsActivity) lastRequestAt_ = loopNow_;
+  // The hand-over is done once the owner has reached the dashboard from home
+  // Wi-Fi, which is what the code on the first standby is for. A request that
+  // came in on the setup network does not count: that phone found the cube
+  // through the captive page, and will not find it again that way.
+  if (!config_->dashboardOpened() && config_->isSetupComplete() &&
+      wifiConnected() && server_.client().localIP() == WiFi.localIP()) {
+    config_->markDashboardOpened();
+  }
   return true;
 }
 
@@ -1217,10 +1230,24 @@ void Connectivity::requireLogin(bool invalidPin, uint32_t waitMs) {
   if (server_.header("Accept").indexOf("text/html") >= 0) {
     pinPromptServed_ = true;
   }
-  String body = "<main class='login'><div class='login-mark' aria-hidden='true'><span></span></div>"
-                "<p class='eyebrow'>Pomocube</p><h1>Your focus, in view.</h1>"
-                "<p class='lede'>Enter the six-digit PIN shown on your cube to open your private dashboard.</p>"
-                "<form method='post' action='/login'>";
+  // A cube not yet set up is met here first, from the captive page, so the
+  // welcome is here too rather than a setup step of its own that asked
+  // nothing: the cube whose walls the owner is about to name, and how long it
+  // takes. The PIN is on the glass already (AppController::renderBoot()).
+  const bool setup = !config_->isSetupComplete();
+  String body = "<main class='login'>";
+  if (setup) {
+    body += setupWelcome();
+    body += "<p class='eyebrow'>Pomocube</p><h1>Let&rsquo;s set up your cube.</h1>"
+            "<p class='lede'>It takes five to ten minutes. Keep the cube nearby "
+            "&mdash; you&rsquo;ll turn it over near the end. Enter the six-digit "
+            "PIN on its glass to begin.</p>";
+  } else {
+    body += "<div class='login-mark' aria-hidden='true'><span></span></div>"
+            "<p class='eyebrow'>Pomocube</p><h1>Your focus, in view.</h1>"
+            "<p class='lede'>Enter the six-digit PIN shown on your cube to open your private dashboard.</p>";
+  }
+  body += "<form method='post' action='/login'>";
   // Above the field and announced. It used to sit below the input, after the
   // autofocus had already moved past it, so a screen-reader owner heard the
   // form again with no word of why they were back on it. aria-describedby ties
@@ -1245,16 +1272,21 @@ void Connectivity::requireLogin(bool invalidPin, uint32_t waitMs) {
   body += "<label>Device PIN<input name='pin' inputmode='numeric' pattern='[0-9]{6}' "
           "maxlength='6' autocomplete='off' required autofocus";
   if (invalidPin || waitMs > 0) body += " aria-invalid='true' aria-describedby='pin-error'";
-  body += "></label>"
-          "<button>Open dashboard <span aria-hidden='true'>&rarr;</span></button></form>"
-          // The PIN is only ever on the cube, and someone reaching this page
-          // after a regeneration has no way to know that.
-          "<p class='privacy-note'>The PIN is shown on the cube itself: long-press "
-          "the glass, turn to <b>Device PIN</b> and read it. Your focus data stays on this device.</p></main>";
+  body += "></label>";
+  if (setup) {
+    body += "<button>Begin setup <span aria-hidden='true'>&rarr;</span></button></form>"
+            "<p class='privacy-note'>Your focus data stays on this device.</p></main>";
+  } else {
+    body += "<button>Open dashboard <span aria-hidden='true'>&rarr;</span></button></form>"
+            // The PIN is only ever on the cube, and someone reaching this page
+            // after a regeneration has no way to know that.
+            "<p class='privacy-note'>The PIN is shown on the cube itself: long-press "
+            "the glass, turn to <b>Device PIN</b> and read it. Your focus data stays on this device.</p></main>";
+  }
   server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   // Captive assistants frequently suppress or retry a 401 response. This is
   // application-level PIN authentication, so a normal HTML 200 is appropriate.
-  sendPage(200, "Sign in", body);
+  sendPage(200, setup ? "Set up your cube" : "Sign in", body);
 }
 
 void Connectivity::handleLogin() {
@@ -1404,6 +1436,9 @@ void Connectivity::configureRoutes() {
   });
   server_.on("/icon.svg", HTTP_GET, [this]() { handleIcon(); });
   server_.on("/app.webmanifest", HTTP_GET, [this]() { handleWebManifest(); });
+  server_.on("/icon-180.png", HTTP_GET, [this]() { handleAppIcon(180); });
+  server_.on("/icon-192.png", HTTP_GET, [this]() { handleAppIcon(192); });
+  server_.on("/icon-512.png", HTTP_GET, [this]() { handleAppIcon(512); });
   server_.on("/style.css", HTTP_GET, [this]() { handleStylesheet(); });
   server_.on("/marks.svg", HTTP_GET, [this]() { handleMarkSprite(); });
   server_.on("/setup", HTTP_GET, [this]() { handleSetup(); });
@@ -1440,6 +1475,19 @@ void Connectivity::configureRoutes() {
   server_.on(
       "/import", HTTP_POST, [this]() { handleImportDone(); },
       [this]() { handleImportUpload(); });
+  server_.on("/settings-backup.json", HTTP_GET, [this]() { handleSettingsBackup(); });
+  // As /import: the upload handler runs first, chunk by chunk.
+  server_.on(
+      "/settings/restore", HTTP_POST, [this]() { handleSettingsRestoreDone(); },
+      [this]() { handleSettingsRestoreUpload(); });
+  // As /import: the upload handler runs first, chunk by chunk, and writes
+  // the idle slot as the file arrives.
+  server_.on(
+      "/update", HTTP_POST, [this]() { handleUpdateDone(); },
+      [this]() { handleUpdateUpload(); });
+  server_.on("/update/state", HTTP_GET, [this]() { handleUpdateState(); });
+  server_.on("/update/notice", HTTP_POST, [this]() { handleUpdateNotice(); });
+  server_.on("/update.js", HTTP_GET, [this]() { handleUpdateScript(); });
   server_.on("/calibrate", HTTP_POST, [this]() { handleCalibration(); });
   server_.on("/orientation", HTTP_GET, [this]() { handleOrientation(); });
   server_.on("/security/regenerate", HTTP_POST, [this]() { handleRegenerateSecurity(); });
@@ -1459,6 +1507,7 @@ void Connectivity::configureRoutes() {
   server_.on("/focus/ios-nfc.svg", HTTP_GET, [this]() { sendFlashSvg(FOCUS_FIG_IOS_NFC); });
   server_.on("/clock", HTTP_POST, [this]() { handleClock(); });
   server_.on("/control", HTTP_POST, [this]() { handleControl(); });
+  server_.on("/live/control", HTTP_POST, [this]() { handleLiveControl(); });
   server_.on("/automation", HTTP_POST, [this]() { handleSaveAutomation(); });
   server_.on("/automation/resend", HTTP_POST, [this]() { handleResendWebhook(); });
   server_.on("/setup/network-check", HTTP_GET, [this]() { handleNetworkCheck(); });

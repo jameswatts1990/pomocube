@@ -42,7 +42,7 @@ picture of the glass in this README is drawn by the firmware's own render code.<
 | 2 | **Start a session** | Tap **Start session** on the clock. Nothing is timed until you do, so moving the cube around never records anything by accident. |
 | 3 | **Turn to focus** | Rest a side on the desk. After a few seconds its timer starts: a Pomodoro, or an open timer that counts up. |
 | 4 | **Pick it up to pause** | Lift the cube and the timer stops. Put it back on the same side within five minutes to carry on. |
-| 5 | **Turn to switch** | Turn to another side and the cube switches activity after a short countdown. |
+| 5 | **Turn to switch** | Turn to another side and that side counts in, then takes over. Tap the count to keep the first timer. |
 | 6 | **See where the time went** | Open `http://pomocube.local/` for today's figures, targets, streaks and weekly and monthly charts. |
 
 Only time the cube actually tracked counts. Pauses, time in your hand and idle
@@ -77,10 +77,10 @@ later on **Sides**.
 | ⏱️ | **Pomodoro or open timers** | Each side is a Pomodoro or a timer that counts up. Long breaks every few Pomodoros, a **+5 minutes** option when one ends, and custom break lengths. |
 | 🧊 | **Turn to focus** | Up to four named, coloured activities and a break side. Picking the cube up pauses; turning it switches. |
 | 🔵 | **A glanceable round display** | Text stays upright on every face. A progress ring, a clock you can check without stopping the timer, 12- or 24-hour time, larger text if you want it, and a light or dark look. |
-| 📊 | **A local dashboard** | What the cube is doing now, today's focus time and streak, daily targets, and weekly and monthly charts, in any browser on your network. |
+| 📊 | **A local dashboard** | What the cube is doing now, today's focus time and streak, daily and weekly targets with rest days, a review of each week, the year at a glance and the patterns in it, in any browser on your network. |
 | 🗂️ | **History you own** | Sessions are stored on the cube and survive power cuts. Export CSV (ready for a spreadsheet or timesheet) or JSON, which a new cube can import. Exclude or trim a timer that should not count, and add notes. |
 | 💎 | **Marks** | A small collection of earned marks, minerals and cairns, for Pomodoros and hours of focus. |
-| 🌿 | **Life support breaks** (optional) | Gentle reminders to stretch, drink water and rest your eyes, counted in minutes worked, with quiet hours. |
+| 🌿 | **Reminders** (optional) | Gentle reminders to stretch, drink water and rest your eyes, counted in minutes worked, with quiet hours. |
 | 📶 | **Up to four Wi-Fi networks** | Home, the office and anywhere between. Timers and history carry on without any network at all. |
 | 🔋 | **Battery or USB** | Runs from USB, or from an optional LiPo cell with an estimate of the time left. |
 | 🧩 | **Extras** | A browser extension that blocks distracting sites while you focus, a webhook, and a control link for phone shortcuts. |
@@ -153,6 +153,13 @@ Open the installer in Chrome or Edge:
 | A new cube | ✅ ticked | The board is cleared and the cube starts at setup. |
 | A cube you already use | ⬜ unticked | Settings and history are kept, and the cube restarts by itself when done. |
 
+**From 2.0, updates need no cable.** Once a cube runs 2.0, install each later
+release from the web app: download the release's file ending **-app.bin**,
+then open **Device → Firmware update**, choose it and type the PIN. Settings
+and history are kept, and if the new firmware cannot start properly the cube
+goes back to the old one by itself. See the
+[user guide](docs/USER_GUIDE.md#updating-the-cube).
+
 > **Moving to 1.6 from an earlier version starts again.** 1.6 begins a new
 > storage format: the cube goes back to first-time setup, its history is
 > cleared and every browser is signed out. Export your history as JSON on
@@ -192,16 +199,23 @@ normally.
 
 ### 3. Follow the setup wizard
 
-The wizard in the browser takes a few minutes:
+The wizard in the browser has five steps and takes five to ten minutes. The
+sign-in page that opens it says what the cube is and what the next few minutes
+hold. Its page counter and this table use the same numbers:
 
 | Step | What you do |
 | :-: | --- |
-| 1 | **Network and time zone.** Choose your Wi-Fi. The cube tests the password before moving on and tells you if it fails. The time zone, 12- or 24-hour clock, date order and first day of the week are filled in from your browser; check them. |
-| 2 | **How the cube keeps time.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
-| 3 | **Your four sides.** Name them yourself, or start from an example such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
-| 4 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk, wait until the page says the cube is steady, and press **Capture**. The display follows along. |
-| 5 | **Try a session.** A minute of practice with the cube in your hand: the page says what to do next and moves on when the cube sees you do it. Nothing is saved, and you can skip it. |
-| 6 | **Finish.** Rejoin your normal Wi-Fi and open the address on the last page, usually `http://pomocube.local/`. Your browser asks for the PIN once more. |
+| 1 | **Network and time.** Choose your Wi-Fi. The cube tests the password before moving on and tells you if it fails. The time zone, clock, date order and first day of the week are filled in from your browser and shown as one card; check it, and open it to change anything. |
+| 2 | **How the cube works.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
+| 3 | **Your four sides.** Name them yourself, or start from a template such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
+| 4 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk and hold it still: after a moment the cube captures that side by itself, with a ring on its display filling as it does, and the page moves on. The phone can stay on the desk. |
+| 5 | **Try a session.** A couple of minutes of practice in five beats - start, pause by lifting, glance at the clock, rest on break, end. The cube's screen says what to do next and the page keeps up. Nothing is saved. **Finish setup** (or **Skip**) ends the wizard. |
+
+The last page tells you to rejoin your normal Wi-Fi and gives the cube's
+address, usually `http://pomocube.local/`. Your browser asks for the PIN once
+more there. If your phone cannot open that address, scan the code on the
+cube's display instead: until the dashboard has been opened from home Wi-Fi,
+the cube's first standby shows it, with the PIN underneath.
 
 <p align="center">
   <img src="docs/images/glass/calibrating.png" alt="The display during calibration, asking for side 1, the wall on your left" width="180">
@@ -272,9 +286,9 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
     <td>Set it back on the same side within five minutes to carry on.</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/glass/switching.png" alt="Switching: Admin in 2 seconds, with Keep and Start buttons" width="170"></td>
-    <td><strong>Switching.</strong> You turned to another side; the cube switches after a short countdown.</td>
-    <td><strong>Keep</strong> the current activity, or <strong>Start</strong> the new one now.</td>
+    <td align="center"><img src="docs/images/glass/switching.png" alt="Switching: Reading starting in 7, tap to cancel" width="170"></td>
+    <td><strong>Switching.</strong> You turned a running timer to another side; that side counts in, then its timer starts and the first one is saved.</td>
+    <td>Tap to cancel and keep the first timer, paused, or lift the cube to put it back.</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/glass/pomodoro-complete.png" alt="Pomodoro complete, with Start break and +5 minutes buttons" width="170"></td>
@@ -305,8 +319,8 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 
 | | | |
 | :-: | :-: | :-: |
-| <img src="docs/images/glass/face.png" alt="The face view: Pip, the buddy, and the time" width="170"> | <img src="docs/images/glass/marks.png" alt="An earned mark: Diamond, with a column of dots for browsing" width="170"> | <img src="docs/images/glass/life-support.png" alt="A life support reminder: Stretch break" width="170"> |
-| **Pip.** Drag across the middle or double tap; the timer becomes Pip, a small buddy who looks about, blinks and reacts to a tap, above the time. | **Marks.** Earned for Pomodoros and hours of focus. Drag up or down to browse older and newer ones. | **Life support.** A reminder to stretch, drink water or rest your eyes, if you turned them on. |
+| <img src="docs/images/glass/face.png" alt="The face view: Pip, the buddy, and the time" width="170"> | <img src="docs/images/glass/marks.png" alt="An earned mark: Diamond, with a column of dots for browsing" width="170"> | <img src="docs/images/glass/life-support.png" alt="A reminder: Stretch break" width="170"> |
+| **Pip.** Drag across the middle or double tap; the timer becomes Pip, a small buddy who looks about, blinks and reacts to a tap, above the time. | **Marks.** Earned for Pomodoros and hours of focus. Drag up or down to browse older and newer ones. | **Reminders.** A reminder to stretch, drink water or rest your eyes, if you turned them on. |
 | <img src="docs/images/glass/in-the-air.png" alt="In the air: place on a side, with an End session button" width="170"> | <img src="docs/images/glass/still-on.png" alt="Still on Writing? Last seen 12:59 pm, with Yes and End buttons" width="170"> | <img src="docs/images/glass/asleep.png" alt="Resting: tap to wake" width="170"> |
 | **In the air.** The cube is moving and no side is down. | **Still on?** An open timer left untouched for a while. **Yes** keeps it all; **End** keeps it to when you were last seen. | **Resting.** Tap the glass to wake the cube. |
 
@@ -320,7 +334,7 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 | Rest a side on the desk | start that activity | in a session |
 | **Tap** a running timer | pause it (**Resume** or **End**) | running timers |
 | **Pick the cube up** | pause; put it back on the same side within 5 minutes to carry on | running timers |
-| **Turn** to another side | switch activity after a short countdown | any time in a session |
+| **Turn** to another side | switch activity after that side's count | any time in a session |
 | **Swipe down** from the top | check the clock without stopping the timer | running and paused timers |
 | **Swipe up** from the bottom | end the session (it asks first) | running and paused timers |
 | **Drag across** the middle | step through the timer, the face and your marks | running timers and standby |
@@ -347,8 +361,8 @@ that end something or take the cube off the network ask for a second tap.
 | End session | whether a session is running | end it (tap twice) |
 | Today | today's focus against your targets | step through the sides, each against its own target |
 | Screen | the brightness preset | step through the three presets |
-| Appearance | light or dark | switch |
-| Life support | how many reminders are set | turn all reminders off, or back on |
+| Appearance | light, dark or by time | step through the three |
+| Reminders | how many reminders are set | turn all reminders off, or back on |
 | WiFi status | the IP address, or why it is offline | try now, switch the radio off (tap twice), or back on |
 | Battery status | charge and the time left | — |
 | Storage | how full the history is | — |
@@ -367,12 +381,12 @@ and can be added to the home screen.
 
 | Page | What's there |
 | --- | --- |
-| **Today** | What's running, today's figures, targets and charts. |
+| **Today** | What's running, with Pause, Resume and End session, today's figures, targets and charts. It can sit on a phone's home screen. |
 | **History** | Past sessions, CSV and JSON export, import, exclusions, notes and delete. |
 | **Sides** | Names, colours, timer lengths, targets and orientation calibration. |
 | **Settings** | Screen and battery, appearance, how the cube reads the desk, focus habits and reminders. |
-| **Device** | Wi-Fi and up to three more networks, battery, memory, signed-in browsers, PIN, the diagnostic report, factory reset, and the links for the focus lock and automation. |
-| **Help** | The illustrated guide to every gesture and screen, and answers to common questions. |
+| **Device** | Wi-Fi and up to three more networks, battery, memory, signed-in browsers, PIN, a backup of your settings, the diagnostic report, factory reset, and the links for the focus lock and automation. |
+| **Help** | The illustrated guide to every gesture and screen, and answers to common questions, with a search box. |
 
 <table>
   <tr>
@@ -411,8 +425,10 @@ The focus lock holds back distracting sites in your browser while a work timer
 is running, and lets them back when the timer ends, pauses or you take a break.
 By default only the sites you allow stay open; it can block a list instead.
 Ready-made groups - Social, News, Google Workspace, Code and others - save
-typing out the sites.
-It works in desktop **Chrome** and **Edge**.
+typing out the sites, and any side can have a list of its own.
+It works in desktop **Chrome** and **Edge**, and in **Firefox** from its own
+download, [`focus-lock-firefox.zip`](https://jameswatts1990.github.io/pomocube/focus-lock-firefox.zip),
+which the lock's README walks through.
 
 1. Download [`focus-lock.zip`](https://jameswatts1990.github.io/pomocube/focus-lock.zip)
    from the installer site and unzip it.
@@ -605,6 +621,34 @@ restart the cube from its menu.
 
 The cube warns you at 80%, then deletes the oldest sessions to make room, so
 export a copy from **History** first. At typical use it holds more than a year.
+</details>
+
+### Updates
+
+<details>
+<summary><strong>Device refuses the update file</strong></summary>
+
+Choose the file ending **-app.bin**. The one ending **-full.bin** is for the
+browser installer. Device says why it refused: end an open session first,
+plug the cube in if its battery is below 30%, or wait a few minutes if the
+last update is still confirming itself.
+</details>
+
+<details>
+<summary><strong>The cube went back to the old version after an update</strong></summary>
+
+The new firmware did not start properly, or reached no network within five
+minutes, so the cube put the old one back by itself; nothing of yours is lost.
+Download the file again and retry, and don't unplug the cube in the first
+minute. If it goes back twice, send the diagnostic report (below).
+</details>
+
+<details>
+<summary><strong>The cube does not come back after an update</strong></summary>
+
+Give it two minutes. If the web app still does not answer, press RESET: a
+reset before the new firmware has kept itself starts the old one. If neither
+works, reinstall from the browser installer with **Erase device** unticked.
 </details>
 
 ### Getting help and starting over

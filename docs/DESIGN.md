@@ -144,9 +144,17 @@ differs by what can honestly be pressed:
 | tap-paused on its own side | Paused | **Resume** · **End** |
 | in the hand, or on its own side | Paused | **Keep** · **End** |
 | tap-paused, resting on a side that can be started | *Start Writing?* | **Start** · **End** |
-| set down on a side that can be started | *Writing in 3* | **Keep** · **Start** |
+| in the hand, under *Only when I press Start*, on a side that can be started | *Start Writing?* | **Start** · **End** |
 | resting on a side switched off | That side is off | **Keep** · **End** |
 | back on its own side past the resume window | Away over 5 min | **New timer** |
+
+A running timer turned to another side shows neither paused row (1.9). For
+the first 1.5 s in the hand (`TURN_GRACE_MS`) the glass keeps the running
+face, frozen and without its grabbers, and the landing goes straight to the
+new side's count - the provisional screen in that side's name and colour,
+*Starting*, *in 3*, *Tap to cancel* - so a turn is one screen between two
+timers. The count's ring fills over the switch wait rather than the
+provisional threshold when the owner has set a longer one.
 
 Inside the ring a pair of pills has 156 px, which is why the danger answer is
 **End** rather than **End timer**: the longer label fitted only by running into
@@ -266,6 +274,17 @@ above the panel and 20 px between it and the title - so the largest gap on the
 page sat over its most important element and the title read as the panel's
 caption. Throughout the site, the space above a heading is at least twice the
 space below it.
+
+**The panel's controls are the glass's, in the browser.** Under the battery
+chip, **Pause** (or **Resume**, in its place while paused) and **End session**
+are small pills on the ink: a translucent white fill with a hairline, white
+text, 44 px tall to be touched (§7), never the accent pills of the forms,
+which would outshout the timer they sit under. The cube's answer is one line
+beneath them in white, or in the coral `#ff9e8c` that clears 4.5:1 on ink for
+a refusal - never a banner, because the page has not changed, only the glass
+(§16). On a phone they centre under the circle like everything else on the
+panel. Start is not among them: on this product a side starts when it is set
+down.
 
 ### 2b. Dark moves the calm ground and nothing else
 
@@ -873,8 +892,17 @@ already an answer.
 Sentence case, British English, plain words. Uppercase is reserved for the small
 tracked eyebrow label. Prompts state the choice and offer two ways out —
 "Ready to start a session?" with Start and Cancel. A session's two bookends ask
-in the same shape: "End this session?" with Cancel and End, on the same face
-and the same two pill rectangles, so the second is recognised before it is read.
+in the same shape: "End this session?" with Continue and End, on the same face
+and the same rows, so the second is recognised before it is read. Continue,
+not Cancel: the timer runs behind the question, and declining carries on with
+it rather than undoing anything. Its label needs a wider pill than Cancel's,
+so the end face's pair is 96 and 74 px where the start face's is two of 80.
+Start answered leads to *Session open* / **Pick a side** / *Set it down to begin*
+(*Set it down* under larger text) on the calm ground, in the empty movement
+pause's rows, with one hairline **Cancel** centred at 152 - where the question's
+own Cancel was, so the way back is under the finger that came. In setup's
+practice that face's line gives the practice's instruction, *Turn side 1 down*,
+in the text colour instead.
 Nothing exclaims, nothing congratulates.
 
 Words that only made sense to whoever designed the device are replaced by the
@@ -901,7 +929,22 @@ measures. The row should never read as a reproach for a missed day. Battery perc
 belong in the device menu and the web app, and so does the device PIN — a
 credential printed permanently on the one surface that faces the room is not
 something the face is for. It is on the onboarding page, where it is needed and
-where it stays whether or not a browser has signed in, and in the menu.
+where it stays whether or not a browser has signed in, and in the menu. Signed
+in, that page names the browser's step above the PIN - the eyebrow *Step N of
+5*, the step's name in the 12 pt face, and a muted line under it that larger
+text gives up - so the cube reads as the thing being set up rather than as a
+card holding a credential.
+
+One exception, and it ends by itself: the hand-over. Setup finishes on the
+setup network's captive page, and the phone has to find the cube again on
+home Wi-Fi, where not every phone resolves `pomocube.local`. So until the
+dashboard has been opened from home Wi-Fi, the clock standby wears the menu's
+Device PIN face instead - the web app's address as a code, the PIN as its
+caption, nothing else - and a tap puts it away until the next restart. It is
+the same face, not a second design of it, so the owner who later looks for
+the code in the menu finds the one they first scanned. The views, the glance
+and the dim face are untouched, and so is every standby after the first
+opening.
 
 The clock is the hero and holds the middle of the glass. The two figures flank
 it, one above and one below, in the meta face - the quietest weight on the
@@ -946,8 +989,8 @@ ring to show; side colours rather than the accent, because the colours are how
 the cube already names a side. Nothing is written
 on the rim and nothing on it answers a touch; the figures stay in words above
 and below the clock, and the Today menu entry gives the sum. With no target
-switched on, or before the clock is set, the rim is the old 1 px hairline at
-117. `dayRing()` in `CoreLogic.h` lays the slots out, host-tested; the pale
+switched on, on a rest day (1.7: no target applies on one), or before the
+clock is set, the rim is the old 1 px hairline at 117. `dayRing()` in `CoreLogic.h` lays the slots out, host-tested; the pale
 sides on paper (lilac above all) are a bench check.
 
 The menu's last entry, **Today**, is the rim in words: *3h 10m of 5h 30m*, with
@@ -1164,7 +1207,7 @@ running timer fills with progress, so the cube has one rim and one card rather
 than a second geometry for its one list.
 
 The order is **End session** at twelve, then Sleep now, Screen, Appearance,
-Life support, WiFi status, WiFi password, Battery status, Storage, Device PIN,
+Reminders, WiFi status, WiFi password, Battery status, Storage, Device PIN,
 About and Today. End session has the top because it is the entry reached for
 most while a session runs; Sleep sits one clockwise of it. The hold-to-sleep
 timer fills the whole ring from twelve, so it needs no particular entry there.
@@ -1350,16 +1393,20 @@ prompt on screen, and shows the PIN from that moment. Association is not
 arrival - a phone can be on the network with its captive window still closed, or
 with the passphrase typed wrong - so the join is answered in place, on the page
 that carries the password, rather than by moving off it. Later in setup the
-glass answers the browser in the other direction: a timing chosen on step 3,
-or a side being named on step 4, runs on the glass as it is chosen, labelled
+glass answers the browser in the other direction: a timing chosen on step 2,
+or a side being named on step 3, runs on the glass as it is chosen, labelled
 *Preview*, so the owner judges a side by the object it will be on rather
-than by a drawing of it. Step 6, the practice, hands the glass over entirely:
-the cube runs a real session and the page follows it, the strip's current
-frame outlined in lime and the next instruction in one line above it. The
-glass changes one word for it - the eyebrow under the figure reads *Practice*
-where it would name the kind - because a rehearsal that writes nothing must
-never pass for a timer that is being kept, and one muted word is enough to say
-so without redrawing a face the owner is meant to learn as it really is.
+than by a drawing of it. Step 5, the practice, hands the glass over entirely:
+the cube runs a real session in five beats, and the glass gives the next
+instruction in the row the gesture hints borrow - *Lift the cube*, *Pull down
+for clock*, *Rest on break* - in the text colour rather than muted, since it
+is the line the owner is reading the glass for. The clock carries it in the
+streak's row and the empty session face under *Place on a side*. The page is
+the map: the five beats, the current one outlined in lime. The eyebrow under
+the figure reads *Practice 2 of 5* where it would name the kind, because a
+rehearsal that writes nothing must never pass for a timer that is being kept,
+and the end question's line reads *Practice: nothing saved* for the same
+reason.
 
 A correction to the history is answered the same way. Remove, Edit, Undo,
 Restore recorded times and a saved note each return to the history page with
@@ -1404,6 +1451,14 @@ is set on (§1).
 
 The on-device site is entirely local, including fonts and styles. It has to work
 on the setup access point with no route to the internet.
+
+**The home-screen icon is the mark (§5) on paper.** The halo, the ink disc and
+the lime ring open at the top, drawn full-bleed on the paper ground so the
+phone's own mask cuts the corners, with the halo inside the central 80% the
+maskable rule keeps. The PNGs are generated by `scripts/appicons.py` into
+`AppIcons.h` at 180, 192 and 512 px, never hand-edited. The manifest's theme
+is the navigation's ink and its background the paper, so the splash a phone
+draws before Today is the page's own ground.
 
 ### 19. A revealed face borrows the glass, not the count
 
@@ -1584,7 +1639,7 @@ owner's finger may not turn their press into an action they did not choose.
 And it is off until it is asked for.
 §15 is "never interrupt a running timer"; this feature is the one deliberate
 exception to it, so it is the owner's to switch on rather than the product's to
-assume. The master switch is on the glass, under **Life support** in the menu,
+assume. The master switch is on the glass, under **Reminders** in the menu,
 because "not for the next hour" is a thing you want to say without opening a
 browser.
 
@@ -1637,9 +1692,10 @@ The strip above it (`sessionStrip()`) is the same frames, smaller, in the
 order a session meets them, each captioned with the single action that leads
 on. It is a numbered list, so it reads in order without sight. A phone
 scrolls it sideways a frame at a time rather than stacking nine figures;
-from 720 px it wraps three across. Setup's practice lights the stage reached
-(lime ring, the number on a lime disc) and ticks the ones behind it: lime as a
-fill and an outline, never as text on paper (§3).
+from 720 px it wraps three across. Setup's practice draws its five beats as a
+plain numbered list in the same discs, lighting the beat reached (lime ring,
+the number on a lime disc) and fading the ones behind it: lime as a fill and an
+outline, never as text on paper (§3).
 
 **A drawing can be checked against the object.** Three screen cards -
 Pomodoro complete, the break selector and Session ended - carry a small
@@ -1648,6 +1704,14 @@ real screen on the glass for ten seconds. It sits inside the caption because
 the cards share a three-row subgrid. Its answer is one sentence beside it in
 the caption's muted size, never a banner: the page has not changed, only the
 glass. Only screens that stand without a timer behind them are offered.
+
+**The page can be searched, and still read without script.** It opens with a
+jump list of its sections: plain links in pills drawn in the page's own line
+colour, wrapping, a row of them on a desk and a few on a phone. With script a
+search box sits above, labelled, with the count of what it found in a live
+region (§17). It narrows rather than highlights: a card or answer that does
+not match is taken away, not dimmed, a heading goes with the last thing under
+it, and a matching answer opens so the words that matched are on the screen.
 
 ### 21a. The focus guides draw other people's screens
 
@@ -1744,6 +1808,45 @@ and the text hints retire after two uses each. So the edges say it in a mark:
   in is exactly what the pull brings. At most every two minutes, never under a
   finger, and any touch ends it where it stands. A unit without a back buffer
   cannot slide and keeps the text hints alone.
+
+### 21d. Time and targets on the web
+
+Release 1.7 adds four pieces to the web app and nothing to the glass but the
+rest day's bare rim. Each reuses a mark the site already has rather than
+inventing one.
+
+- **Rest days** are seven pill-shaped boxes under the day's target on Sides, in
+  the owner's week order, with the weekday's three letters visible and its full
+  name spoken. The copy says what a rest day does in one sentence each - no
+  target; nothing done does not break the streak; anything done still counts.
+- **Weekly targets** sit in each side's target block, under the daily one, as a
+  second switch and a minutes field with its span written beneath (*5h a
+  week*). No step buttons: a week is set once. On Today's week tile each is a
+  small rhythm dial (3rem) in the side's colour - the target mark (§5) - named
+  and with its figure, so the colour is never the only channel (§4a). In
+  History's weekly table, on the ink card, it is an 18 px ring per side with
+  the side's name and *4h 10m of 5h* beside it.
+- **The year at a glance** is an ink card (§4b): 53 columns of 10 px squares
+  with 4 px gaps, the owner's week start at the top, months named over the
+  column holding their first day, every other weekday in the margin. A square
+  is a fill, never text: the track colour for no work, then the side that did
+  the most at 35%, 60% and 80% mixed into the track, and the full colour for
+  every target met. Work on a day with no target is the middle step. A rest
+  day carries a 2 px inset ring in the muted ink grey, today and the chosen
+  day a 2 px white outline. A legend in words beneath, the table of minutes a
+  month a row behind *Show the numbers*, and a date field for the keyboard.
+- **Patterns** is a paper card: sentences first, in the owner's clock format
+  (*You focus most between 10:00 and 11:00*; *Half your Writing is done by
+  11:00, and a stretch of it lasts 34m on average*), then the figures in a
+  table. It says why it is empty rather than vanishing.
+- **The weekly review** is a paper card that opens Today on the first day of
+  the week: eyebrow *Last week*, heading *Week of 21 Dec 2026.*, one
+  paragraph of the week in sentences, then a row per side with a small dial -
+  the weekly target where there is one, otherwise the share of days whose daily
+  target was met - and the figure in words under the name. *Change your
+  targets* is the secondary button; **Done** is the primary, and appears only
+  where the script that keeps it can run. The printed week carries the same
+  card without the buttons.
 
 ## Marks
 
@@ -2168,7 +2271,8 @@ slop, at two pixels per pixel of travel, and the lift decides (`SLIDE_*`,
   towards; drag back across the start and it comes from the other side.
 - **Top**: the glance's clock face drops in from above and pushes the timer
   down ahead of it.
-- **Bottom**: *End this session?* rises from below and pushes the timer up.
+- **Bottom**: *End this session?* rises from below and pushes the timer up -
+  or, on the break selector, the selector, whole, with its ring.
 
 A slow drag commits only past a full fingertip of travel, where the two views
 share the glass exactly; short of that it settles back, so a peek is free. A

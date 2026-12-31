@@ -4,7 +4,7 @@
 #include "AppTypes.h"
 class HistoryStore {
  public:
-  struct FocusSummary { uint32_t todaySeconds = 0; uint16_t streakDays = 0; uint8_t weekDays = 0; bool valid = false; uint32_t weekSeconds = 0; SideWorkTally sides; MarkTally marks; uint16_t bestStreakDays = 0; bool marksPartial = false; };
+  struct FocusSummary { uint32_t todaySeconds = 0; uint16_t streakDays = 0; uint8_t weekDays = 0; uint8_t weekWindow = 7; bool restToday = false; bool valid = false; uint32_t weekSeconds = 0; SideWorkTally sides; MarkTally marks; uint16_t bestStreakDays = 0; bool marksPartial = false; };
   struct MarksSeen { uint8_t hours = 0; uint8_t pomodoros = 0; };
   MarksSeen marksSeen() const { return seen_; }
   void saveMarksSeen(const MarksSeen& seen) { seen_ = seen; }
@@ -16,7 +16,7 @@ class HistoryStore {
   uint32_t workSecondsForSession(uint32_t) const { return 0; }
   StorageUsage usage() const { return usage_; }
   time_t oldestStart() const { return 0; }
-  FocusSummary focusSummary(time_t, uint8_t = 0) const { return summary_; }
+  FocusSummary focusSummary(time_t, uint8_t, uint8_t) const { return summary_; }
   static bool localOffsetMinutes(time_t, int16_t& o) { o = 0; return true; }
   void rememberBestStreak(uint16_t) {}
   FocusSummary summary_; StorageUsage usage_; MarksSeen seen_;

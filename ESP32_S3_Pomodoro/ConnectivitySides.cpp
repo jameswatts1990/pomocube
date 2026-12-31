@@ -5,6 +5,7 @@
 // few file-local helpers more than one page uses.
 
 #include "Connectivity.h"
+#include "DiagnosticLog.h"
 #include "Theme.h"
 
 #include <string.h>
@@ -204,7 +205,73 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   out += counted ? "of the day's total target"
                  : (a.enabled ? "Not counted: target off"
                               : "Not counted: side off");
-  out += "</p></div></div>";
+  out += "</p></div>";
+  // The weekly target (C2), beside the daily one: for work that does not
+  // happen every day. Its minutes are kept while it is off, as schema 22 keeps
+  // them, so switching it back on finds the figure it had. No step buttons:
+  // a week is set once, in hours, and the field takes them as minutes.
+  const bool weeklyOn = sideFlag(c.ext.weeklyTargetOnMask, side);
+  char weekSpan[12] = {};
+  minutesSpanText(c.ext.weeklyTargetMinutes[side - 1], weekSpan, sizeof(weekSpan));
+  out += "<input type='hidden' name='weeklyShown";
+  out += n;
+  out += "' value='1'><div class='target-head week-target-head'><span class='target-title'>"
+         "Weekly target</span><label class='target-switch'><input type='checkbox' "
+         "class='target-on' name='weeklyOn";
+  out += n;
+  out += "'";
+  if (weeklyOn) out += " checked";
+  out += " aria-label='Side ";
+  out += n;
+  out += " weekly target on'> On</label></div><label class='target-field week-field'>"
+         "<input type='number' min='";
+  out += String(WEEKLY_TARGET_MIN_MINUTES);
+  out += "' max='";
+  out += String(WEEKLY_TARGET_MAX_MINUTES);
+  out += "' step='1' inputmode='numeric' name='weekly";
+  out += n;
+  out += "' aria-label='Side ";
+  out += n;
+  out += " weekly target minutes' aria-describedby='weekly-note-";
+  out += n;
+  out += "' value='";
+  out += String(c.ext.weeklyTargetMinutes[side - 1]);
+  out += "'><span aria-hidden='true'>min</span></label><p class='muted' id='weekly-note-";
+  out += n;
+  out += "'>";
+  out += weekSpan;
+  out += " a week, for work that does not happen every day. Shown on Today and "
+         "History as a ring per side; the cube's rim keeps to the day.</p></div>";
+  return out;
+}
+
+// The rest days (C1), under the day's target: the weekdays with no target at
+// all. Seven boxes in the owner's week order, named by struct tm's weekday so
+// the post needs no week start to be read. The marker says the form carried
+// them, so a post from a page without them leaves the days as they were.
+String Connectivity::restDaysPanel() const {
+  const DeviceConfig& c = config_->data();
+  String out;
+  out.reserve(1400);
+  out += "<fieldset class='rest-days'><legend>Rest days</legend>"
+         "<input type='hidden' name='restShown' value='1'><div class='rest-day-row'>";
+  const uint8_t first = c.ext.weekStart == WEEK_START_SUNDAY ? 0 : 1;
+  for (uint8_t i = 0; i < 7; ++i) {
+    const uint8_t weekday = static_cast<uint8_t>((first + i) % 7);
+    out += "<label class='rest-day'><input type='checkbox' name='rest";
+    out += String(weekday);
+    out += "'";
+    if (restDayOn(c.ext.restDayMask, weekday)) out += " checked";
+    out += " aria-label='";
+    out += weekdayName(weekday);
+    out += " is a rest day'><span aria-hidden='true'>";
+    out += weekdayAbbrev(weekday);
+    out += "</span></label>";
+  }
+  out += "</div><p class='muted'>A rest day has no target. If you do nothing on "
+         "one, your streak carries on past it, and it is left out of the days the "
+         "cube's clock face counts. Anything you do on a rest day still counts, "
+         "towards your totals and your streak.</p></fieldset>";
   return out;
 }
 
@@ -221,7 +288,8 @@ void Connectivity::handleSides() {
   const DeviceConfig& c = config_->data();
   String body = "<main><div class='page-intro'>"
                 "<h1>Six sides, six jobs.</h1><p class='lede'>Name each face, give it a "
-                "colour and a daily target, and tell the cube which way up it is.</p></div>";
+                "colour and its targets, choose your rest days, and tell the cube which "
+                "way up it is.</p></div>";
   const String saved = server_.arg("saved");
   if (saved == "fail") {
     body += "<p class='error' role='alert'>" + saveNotice(saved) + "</p>";
@@ -231,6 +299,7 @@ void Connectivity::handleSides() {
 
   body += "<form class='side-form' method='post' action='/sides/save'>";
   body += dayTargetPanel();
+  body += restDaysPanel();
   body += "<div class='side-grid'>";
   uint32_t dayTotal = 0;
   for (uint8_t side = 1; side <= 4; ++side) {
@@ -425,6 +494,19 @@ void Connectivity::handleSaveSides() {
         c.dailyTargetOffMask |= targetBit;
       }
     }
+    // The weekly target (C2), held to schema 22's range on the device whatever
+    // the form allowed. The minutes are kept while the switch is off.
+    c.ext.weeklyTargetMinutes[i] =
+        boundedArg(server_, "weekly" + n, c.ext.weeklyTargetMinutes[i],
+                   WEEKLY_TARGET_MIN_MINUTES, WEEKLY_TARGET_MAX_MINUTES);
+    if (server_.hasArg("weeklyShown" + n)) {
+      const uint8_t weeklyBit = static_cast<uint8_t>(1U << i);
+      if (server_.hasArg("weeklyOn" + n)) {
+        c.ext.weeklyTargetOnMask |= weeklyBit;
+      } else {
+        c.ext.weeklyTargetOnMask &= static_cast<uint8_t>(~weeklyBit);
+      }
+    }
     // Hidden with the Pomodoro fields but still posted, like the durations.
     const uint8_t bit = static_cast<uint8_t>(1U << i);
     if (server_.hasArg("gentle" + n)) {
@@ -436,6 +518,17 @@ void Connectivity::handleSaveSides() {
   for (uint8_t i = 0; i < 4; ++i) {
     c.breakPresets[i] = boundedArg(server_, "preset" + String(i + 1),
                                    c.breakPresets[i], 1, 240);
+  }
+  // The rest days (C1): an unticked box is not posted, so a day is a rest day
+  // only while its box comes back ticked.
+  if (server_.hasArg("restShown")) {
+    uint8_t rest = 0;
+    for (uint8_t weekday = 0; weekday < 7; ++weekday) {
+      if (server_.hasArg("rest" + String(weekday))) {
+        rest = static_cast<uint8_t>(rest | (1U << weekday));
+      }
+    }
+    c.ext.restDayMask = rest;
   }
   // The result was previously discarded on the combined form, so a save that
   // reached RAM but never reached NVS redirected to a page rendering the
@@ -529,18 +622,32 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
                 ? " ready'>Steady - the cube reads <b>" +
                       String(restingFaceText(live, base)) + "</b> against the desk."
                 : String(" muted'>Set the cube down and let it settle.");
-    body += "</p><p class='muted cal-mirror'>The cube&rsquo;s screen shows the same.</p>"
-            "<form method='post' action='/calibrate'>";
+    // No button to press: the cube captures by itself once the face has been
+    // still for a moment (updateCalibrationHold()), so the owner's hands can
+    // stay on it. The form stays as a quiet way to capture at once, for a
+    // cube whose reading is steady but which the owner would rather not wait
+    // on; the server applies the same checks to both.
+    body += "</p><p class='muted cal-mirror'>The cube captures each side by itself once "
+            "it has been still for a moment, and its screen shows the same. You "
+            "can put the phone down.</p>"
+            "<form class='cal-now' method='post' action='/calibrate'>";
     if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
     body += "<input type='hidden' name='side' value='" + String(next) +
-            "'><button>Capture side " + String(next) + "</button></form></div>";
+            "'><button class='link-button'>Capture side " + String(next) +
+            " now</button></form></div>";
     // Only the kind of face is checked here, wall against base: which numeral
     // sits where is exactly what calibration is measuring, so the page must not
     // pretend to know it in advance. The server re-checks everything anyway.
     body += "<script>(function(){const live=document.getElementById('cal-live');"
             "if(!live)return;const walls=['above','below','left','right'];"
             "const wantsWall=" + String(next <= POMO_ACTIVITY_SIDES ? "true" : "false") +
-            ";const side='" + String(next) + "';"
+            ";const side='" + String(next) + "';const captured=" + String(captured) + ";"
+            // Where the panel lives, without any refusal code in the address:
+            // the cube moved on by itself, so the last refusal is history. The
+            // count rides in the Sides address so a fragment-only change cannot
+            // leave the page where it was.
+            "const home=" + String(duringSetup ? "function(n){return '/setup?step=4';}"
+                                              : "function(n){return '/sides?at='+n+'#calibration';}") + ";"
             "function show(text,ready){live.textContent=text;live.className='cal-live '+(ready?'ready':'muted');}"
             "async function tick(){let reading=null;"
             "try{const response=await fetch('/orientation?side='+side,{cache:'no-store'});"
@@ -550,12 +657,15 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
             // A reply that is not a reading means the session went away: leave
             // the last message standing rather than polling a login page.
             "if(parts[0]!=='steady'&&parts[0]!=='moving')return;"
+            // The cube captured a side by itself: show the next one.
+            "if(parts[2]!==undefined&&Number(parts[2])!==captured){location.replace(home(parts[2]));return;}"
             "const face=parts[1]||'--';const isWall=walls.includes(face);"
             "if(parts[0]!=='steady'){show('Set the cube down and let it settle.',false);}"
             "else if(wantsWall&&!isWall){show('The base or the glass is on the desk - turn side '+side+' face down.',false);}"
             "else if(!wantsWall&&isWall){show('A wall is on the desk - side 5 is the base, so the screen faces the ceiling.',false);}"
-            "else{show('Steady - ready to capture side '+side+'.',true);}"
-            "setTimeout(tick,900);}tick();})();</script>";
+            "else if(parts[3]==='taken'){show('That face is captured already - turn side '+side+' face down.',false);}"
+            "else{show('Steady - hold it there and side '+side+' is captured.',true);}"
+            "setTimeout(tick,500);}tick();})();</script>";
     if (captured > 0) {
       body += "<form class='cal-restart' method='post' action='/calibrate'>";
       if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
@@ -595,7 +705,7 @@ void Connectivity::handleCalibration() {
   // Every outcome returns to the panel the owner was working in, carrying any
   // refusal as a code the panel renders above the step it failed on. A bare
   // error page would drop them out of a sequence they are halfway through.
-  const String panel = duringSetup ? String("/setup?step=5") : String("/sides");
+  const String panel = duringSetup ? String("/setup?step=4") : String("/sides");
   const String noticeParam = duringSetup ? String("&cal=") : String("?cal=");
   // The sides page carries six cards above the panel, so returning to its top
   // loses the panel and the refusal message with it. The setup step is a page
@@ -607,11 +717,11 @@ void Connectivity::handleCalibration() {
                             "The factory positions did not save.",
                             "The cube could not store its default orientation map. "
                             "Nothing was changed - try again.",
-                            duringSetup ? "/setup?step=5" : "/sides#calibration",
+                            duringSetup ? "/setup?step=4" : "/sides#calibration",
                             duringSetup ? "Back to orientation" : "Back to sides"));
       return;
     }
-    server_.sendHeader("Location", duringSetup ? "/setup?step=6" : "/sides");
+    server_.sendHeader("Location", duringSetup ? "/setup?step=5" : "/sides");
     server_.send(303);
     return;
   }
@@ -651,6 +761,36 @@ void Connectivity::handleCalibration() {
   server_.send(303);
 }
 
+// The capture without a button: while the panel is asking for a side, a face
+// that side could be, held steady for CALIBRATION_HOLD_MS, is captured here
+// (calibrationHoldStep() in CoreSides.h, host-tested). Only a capture that
+// would be accepted is held for, so this never stores a refusal; the face a
+// different side already took is reported instead, for the glass and the
+// panel to say so. The outcome is announced as a button press's is, and the
+// prompt moves to the next side at once, so the glass names it before the
+// page has reloaded.
+void Connectivity::updateCalibrationHold(uint32_t now) {
+  const uint8_t side =
+      calibrationSide_ != 0 && !elapsedMs(now, calibrationSeenAt_, CALIBRATION_PROMPT_MS)
+          ? calibrationSide_
+          : 0;
+  const bool steady = hardware_->currentAxisStable();
+  const int8_t axis = hardware_->currentDominantAxis();
+  calibrationTaken_ = side != 0 && steady && sideAxisPlausible(side, axis) &&
+                      config_->axisTakenByOther(side, axis);
+  const bool acceptable = side != 0 && sideAxisPlausible(side, axis) && !calibrationTaken_;
+  if (!calibrationHoldStep(calibrationHold_, side, steady, axis, acceptable, now)) return;
+  const SideCapture outcome = config_->captureSideCalibration(side, axis);
+  calibrationResultSide_ = side;
+  calibrationResultSaved_ = outcome == SideCapture::Saved;
+  calibrationResultAt_ = now;
+  Log.printf("[calibration] side %u held on axis %d: %s\n", static_cast<unsigned>(side),
+             static_cast<int>(axis), calibrationResultSaved_ ? "saved" : "not saved");
+  if (calibrationResultSaved_) {
+    noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
+  }
+}
+
 // Side 0 clears the prompt rather than refreshing it, which is what a finished
 // sequence or a page that has moved on sends: the screen leaves calibration on
 // the same pass instead of waiting out the timeout.
@@ -670,6 +810,10 @@ CalibrationPrompt Connectivity::calibrationPrompt(uint32_t now) const {
     prompt.resultSide = calibrationResultSide_;
     prompt.resultSaved = calibrationResultSaved_;
   }
+  if (prompt.side != 0 && calibrationHold_.side == prompt.side) {
+    prompt.held = calibrationHoldFill(calibrationHold_, now);
+  }
+  prompt.taken = prompt.side != 0 && calibrationTaken_;
   return prompt;
 }
 
@@ -682,8 +826,16 @@ void Connectivity::handleOrientation() {
   // The side rides along on the poll so the screen keeps naming the face the
   // page is asking for, without a second timer to keep the two in step.
   noteCalibrationPrompt(boundedArg(server_, "side", 0, 1, POMO_SIDES));
+  // Then how many sides are captured, so a page can see that the cube
+  // captured one by itself and reload onto the next, and what the hold is
+  // doing: holding, taken (another side has this face), or waiting.
+  String reply = hardware_->currentAxisStable() ? "steady " : "moving ";
+  reply += restingFaceText(hardware_->currentDominantAxis(), config_->baseAxis());
+  reply += " ";
+  reply += String(calibrationCaptured(config_->calibrationMask()));
+  reply += calibrationTaken_ ? " taken"
+           : calibrationHold_.side != 0 ? " holding"
+                                        : " waiting";
   server_.sendHeader("Cache-Control", "no-store");
-  server_.send(200, "text/plain",
-               String(hardware_->currentAxisStable() ? "steady " : "moving ") +
-                   restingFaceText(hardware_->currentDominantAxis(), config_->baseAxis()));
+  server_.send(200, "text/plain", reply);
 }
