@@ -58,6 +58,12 @@ SCREENS = {
 # The strip at the top of the README: one session, start to finish.
 HERO = ["standby", "running", "pomodoro-complete", "break-length", "session-ended"]
 
+# Pip's strip in the README, on ink as a new cube starts: standby, looking about
+# beside a timer, a finished Pomodoro, a break, and asleep on a dimmed standby.
+# Harness labels, drawn only into the strip.
+PIP = ["face-view-on-standby--dark", "face-view--tilted-left--dark", "cameo--celebrating--dark",
+       "face-view--break--dark", "standby-dimmed-on-Pip--asleep--dark"]
+
 PANEL = 240
 SCALE = 2
 BEZEL = 6          # px at panel scale
@@ -121,14 +127,30 @@ def main():
             rendered[name] = image
             print("wrote", (OUT / (name + ".png")).relative_to(ROOT))
 
-        gap = 24 * SCALE
-        side = rendered[HERO[0]].width
-        strip = Image.new("RGBA", (len(HERO) * side + (len(HERO) - 1) * gap, side), (0, 0, 0, 0))
-        for i, name in enumerate(HERO):
-            strip.paste(rendered[name], (i * (side + gap), 0), rendered[name])
-        save(strip, OUT / "session-strip.png")
-        print("wrote", (OUT / "session-strip.png").relative_to(ROOT))
+        pip = []
+        for label in PIP:
+            path = Path(frames) / ("%s-standard.ppm" % label)
+            if not path.exists():
+                print("error: the harness drew no frame called '%s'" % path.name,
+                      file=sys.stderr)
+                return 1
+            pip.append(glass(Image.open(path)))
+
+        for name, images in (("session-strip", [rendered[n] for n in HERO]),
+                             ("pip-strip", pip)):
+            save(strip(images), OUT / (name + ".png"))
+            print("wrote", (OUT / (name + ".png")).relative_to(ROOT))
     return 0
+
+
+def strip(images):
+    from PIL import Image
+    gap = 24 * SCALE
+    side = images[0].width
+    out = Image.new("RGBA", (len(images) * side + (len(images) - 1) * gap, side), (0, 0, 0, 0))
+    for i, image in enumerate(images):
+        out.paste(image, (i * (side + gap), 0), image)
+    return out
 
 
 if __name__ == "__main__":

@@ -1090,8 +1090,15 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
 ```
 
 - **The installer** (`installer.png`) is captured from `web/flash/` through a
-  local server, so it needs no cube. Run with no arguments, the script does only
-  this one.
+  local server, so it needs no cube.
+- **The focus lock** (`focus-lock-settings.png`, `focus-lock-popup.png`,
+  `focus-lock-paused.png`) needs no cube either. The script loads
+  `web/focus-extension/` unpacked into Playwright's full Chromium (the
+  headless shell loads no extensions), with host access granted as the owner
+  grants it at Save. A stand-in cube on 127.0.0.1 answers `/focus.json` with
+  side 1, *Writing*, running, and the browser alone resolves
+  `pomocube.local` to it, so the pictured link reads as an owner's does. Run
+  with no arguments, the script does these and the installer.
 - **The web app** (`web-dashboard.png`, `web-dashboard-phone.png`,
   `web-history.png`, `web-help-gestures.png`, `web-help-screens.png`) comes from
   a real cube: there is no host build of the `Connectivity*.cpp` pages. The script signs in
@@ -1101,8 +1108,9 @@ python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
 - **The setup wizard** (`web-setup.png`) is only served before setup is
   finished, so it needs `--setup` and a cube freshly installed with **Erase
   device** ticked. On a set-up cube it is skipped with a note.
-- **The glass** (`docs/images/glass/*.png`, and `session-strip.png` at the top
-  of the README) is drawn on the host by `scripts/render_glass_screens.py`,
+- **The glass** (`docs/images/glass/*.png`, `session-strip.png` at the top
+  of the README and `pip-strip.png` under *Meet Pip*) is drawn on the host by
+  `scripts/render_glass_screens.py`,
   through the same harness as `tests/glass_render_test.py`, so it needs only a
   C++ compiler and Pillow. Each frame is cut to the panel's circle and given a
   bezel. Rerun it after any change to a screen's layout or copy; a test case

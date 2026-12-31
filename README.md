@@ -2,8 +2,9 @@
 
 **A desk cube that tracks your focus time.** Start a session, then rest a
 numbered face on the desk to work on that activity; the round display shows the timer, and a small web app
-served by the cube itself holds your settings, history and dashboard. Nothing
-goes to the cloud.
+served by the cube itself holds your settings, history and dashboard. Pip, a
+small buddy, keeps you company on the glass, and an optional browser focus lock
+holds back distracting sites while you work. Nothing goes to the cloud.
 
 [![Latest release](https://img.shields.io/github/v/release/jameswatts1990/pomocube?label=firmware)](https://github.com/jameswatts1990/pomocube/releases/latest)
 [![Install in the browser](https://img.shields.io/badge/install-in%20the%20browser-1f2321)](https://jameswatts1990.github.io/pomocube/)
@@ -26,10 +27,11 @@ picture of the glass in this README is drawn by the firmware's own render code.<
 - [Using the cube](#using-the-cube)
   - [Which side is which](#which-side-is-which)
   - [A session, screen by screen](#a-session-screen-by-screen)
+  - [Meet Pip](#meet-pip)
   - [Touch and gestures](#touch-and-gestures)
   - [The menu](#the-menu)
   - [The web app](#the-web-app)
-  - [The focus lock (optional)](#the-focus-lock-optional)
+- [The focus lock](#the-focus-lock)
 - [Troubleshooting](#troubleshooting)
 - [More documentation](#more-documentation)
 - [Licence](#licence)
@@ -39,11 +41,12 @@ picture of the glass in this README is drawn by the firmware's own render code.<
 | | Step | What happens |
 | :-: | --- | --- |
 | 1 | **Name your sides** | Sides 1 to 4 are your activities, such as *Writing*, *Email*, *Reading* and *Admin*. Side 5, the base, is for breaks. |
-| 2 | **Start a session** | Tap **Start session** on the clock. Nothing is timed until you do, so moving the cube around never records anything by accident. |
+| 2 | **Start a session** | Tap **Start session** on the clock. If Pip is on the glass, double tap for the clock first. Nothing is timed until you start, so moving the cube around never records anything by accident. |
 | 3 | **Turn to focus** | Rest a side on the desk. After a few seconds its timer starts: a Pomodoro, or an open timer that counts up. |
 | 4 | **Pick it up to pause** | Lift the cube and the timer stops. Put it back on the same side within five minutes to carry on. |
 | 5 | **Turn to switch** | Turn to another side and that side counts in, then takes over. Tap the count to keep the first timer. |
 | 6 | **See where the time went** | Open `http://pomocube.local/` for today's figures, targets, streaks and weekly and monthly charts. |
+| + | **Quiet the distractions** *(optional)* | Add the [focus lock](#the-focus-lock) to your browser, and the sites you drift to step aside whenever a work timer runs. |
 
 Only time the cube actually tracked counts. Pauses, time in your hand and idle
 time are never added to an activity.
@@ -76,14 +79,17 @@ later on **Sides**.
 | --- | --- | --- |
 | ⏱️ | **Pomodoro or open timers** | Each side is a Pomodoro or a timer that counts up. Long breaks every few Pomodoros, a **+5 minutes** option when one ends, and custom break lengths. |
 | 🧊 | **Turn to focus** | Up to four named, coloured activities and a break side. Picking the cube up pauses; turning it switches. |
-| 🔵 | **A glanceable round display** | Text stays upright on every face. A progress ring, a clock you can check without stopping the timer, 12- or 24-hour time, larger text if you want it, and a light or dark look. |
+| 🔵 | **A glanceable round display** | Text stays upright on every face. A progress ring, a clock you can check without stopping the timer, 12- or 24-hour time, larger text if you want it, and a light or dark look. A finished Pomodoro flashes the glass between dark and light to catch your eye. |
+| 👀 | **[Pip](#meet-pip)** | A small buddy who can take the timer's place. Pip looks about, blinks, celebrates a finished Pomodoro, smiles on a break, hops when you tap, and falls asleep when left alone. |
+| 🔒 | **[The focus lock](#the-focus-lock)** (optional) | A browser extension for Chrome, Edge and Firefox that holds back distracting sites while a work timer runs and lets them back when it stops. Sixteen ready-made groups of sites, and a list of its own for any side. |
 | 📊 | **A local dashboard** | What the cube is doing now, today's focus time and streak, daily and weekly targets with rest days, a review of each week, the year at a glance and the patterns in it, in any browser on your network. |
 | 🗂️ | **History you own** | Sessions are stored on the cube and survive power cuts. Export CSV (ready for a spreadsheet or timesheet) or JSON, which a new cube can import. Exclude or trim a timer that should not count, and add notes. |
-| 💎 | **Marks** | A small collection of earned marks, minerals and cairns, for Pomodoros and hours of focus. |
-| 🌿 | **Reminders** (optional) | Gentle reminders to stretch, drink water and rest your eyes, counted in minutes worked, with quiet hours. |
+| 💎 | **Marks** | A small collection of earned marks: crystals for hours of focus and cairns for Pomodoros. |
+| 🌿 | **Reminders** (optional) | Gentle reminders to stretch, drink water and rest your eyes, and one of your own, counted in minutes worked, with quiet hours. |
 | 📶 | **Up to four Wi-Fi networks** | Home, the office and anywhere between. Timers and history carry on without any network at all. |
 | 🔋 | **Battery or USB** | Runs from USB, or from an optional LiPo cell with an estimate of the time left. |
-| 🧩 | **Extras** | A browser extension that blocks distracting sites while you focus, a webhook, and a control link for phone shortcuts. |
+| ⬆️ | **Updates without a cable** | Install a new release from the web app's **Device** page. Settings and history are kept, and a release that cannot start properly is undone by itself. |
+| 🧩 | **Extras** | A webhook, a control link for phone shortcuts, and guides for silencing an iPhone with a Shortcut or an NFC tag. |
 | ❓ | **Help built in** | The web app's **Help** page draws every face, gesture and screen, using your own side names and colours. |
 
 ## What you need
@@ -224,10 +230,12 @@ the cube's first standby shows it, with the PIN underneath.
 
 ### 4. Start focusing
 
-Tap **Start session** on the clock, then rest the cube on the side you want to
-work on. After a few seconds the timer starts. Swipe up from the bottom of the
-glass when you are done to end the session and see its summary. The **Help** page in the web app draws a whole session, start to
-finish, if you skipped the practice or want a reminder.
+A new cube's standby opens on Pip. Double tap for the clock, tap **Start
+session**, then rest the cube on the side you want to work on. After a few
+seconds the timer starts. Swipe up from the bottom of the glass when you are
+done to end the session and see its summary. The **Help** page in the web app
+draws a whole session, start to finish, if you skipped the practice or want a
+reminder.
 
 ## Using the cube
 
@@ -257,8 +265,8 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
   </tr>
   <tr>
     <td align="center"><img src="docs/images/glass/standby.png" alt="Standby: the date, today's focus total, the time, a streak and a Start session button" width="170"></td>
-    <td><strong>Standby.</strong> The clock, with today's focus time and your streak. The rim fills through the day.</td>
-    <td>Tap <strong>Start session</strong>, then rest a side on the desk. A side does nothing on its own outside a session.</td>
+    <td><strong>Standby.</strong> The clock, with today's focus time and your streak. The rim fills through the day. A new cube shows <a href="#meet-pip">Pip</a> here instead; the cube remembers which you left up.</td>
+    <td>Tap <strong>Start session</strong>, then rest a side on the desk. From Pip, double tap for the clock first. A side does nothing on its own outside a session.</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/glass/provisional.png" alt="Starting: Writing, starting in a moment, tap to cancel" width="170"></td>
@@ -292,17 +300,17 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
   </tr>
   <tr>
     <td align="center"><img src="docs/images/glass/pomodoro-complete.png" alt="Pomodoro complete, with Start break and +5 minutes buttons" width="170"></td>
-    <td><strong>Pomodoro complete.</strong> The screen pulses and waits. The dots count Pomodoros towards a long break.</td>
+    <td><strong>Pomodoro complete.</strong> The glass flashes between dark and light for five seconds, then waits. The dots count Pomodoros towards a long break.</td>
     <td><strong>Start break</strong>, <strong>+5 minutes</strong>, or turn the cube to start something else.</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/glass/break-length.png" alt="The break selector: 5, 15, 30 or 60 minutes, or Custom" width="170"></td>
     <td><strong>Break selector.</strong> Shown on side 5, the base.</td>
-    <td>Choose 5, 15, 30 or 60 minutes, or <strong>Custom</strong>.</td>
+    <td>Choose one of four lengths (5, 15, 30 or 60 minutes until you change them on <strong>Sides</strong>), or <strong>Custom</strong>.</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/glass/break-over.png" alt="Break over: turn to an activity or tap to rest again" width="170"></td>
-    <td><strong>Break over.</strong></td>
+    <td><strong>Break over.</strong> The glass flashes twice to call you back.</td>
     <td>Turn to an activity, or tap to rest again.</td>
   </tr>
   <tr>
@@ -313,18 +321,45 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 </table>
 
 <details>
-<summary><strong>More screens: the face, marks, reminders and sleep</strong></summary>
+<summary><strong>More screens: larger text, marks, reminders and sleep</strong></summary>
 
 <br>
 
 | | | |
 | :-: | :-: | :-: |
-| <img src="docs/images/glass/face.png" alt="The face view: Pip, the buddy, and the time" width="170"> | <img src="docs/images/glass/marks.png" alt="An earned mark: Diamond, with a column of dots for browsing" width="170"> | <img src="docs/images/glass/life-support.png" alt="A reminder: Stretch break" width="170"> |
-| **Pip.** Drag across the middle or double tap; the timer becomes Pip, a small buddy who looks about, blinks and reacts to a tap, above the time. | **Marks.** Earned for Pomodoros and hours of focus. Drag up or down to browse older and newer ones. | **Reminders.** A reminder to stretch, drink water or rest your eyes, if you turned them on. |
+| <img src="docs/images/glass/running-larger.png" alt="A running timer in larger text: Writing above 18:20, Pomodoro, Tap to pause" width="170"> | <img src="docs/images/glass/marks.png" alt="An earned mark: Diamond, with a column of dots for browsing" width="170"> | <img src="docs/images/glass/life-support.png" alt="A reminder: Stretch break" width="170"> |
+| **Larger text.** Under **Settings → Appearance**, for a timer you can read from across the room. | **Marks.** Crystals for hours of focus and cairns for Pomodoros. Drag up or down to browse older and newer ones. | **Reminders.** A reminder to stretch, drink water or rest your eyes, if you turned them on. |
 | <img src="docs/images/glass/in-the-air.png" alt="In the air: place on a side, with an End session button" width="170"> | <img src="docs/images/glass/still-on.png" alt="Still on Writing? Last seen 12:59 pm, with Yes and End buttons" width="170"> | <img src="docs/images/glass/asleep.png" alt="Resting: tap to wake" width="170"> |
 | **In the air.** The cube is moving and no side is down. | **Still on?** An open timer left untouched for a while. **Yes** keeps it all; **End** keeps it to when you were last seen. | **Resting.** Tap the glass to wake the cube. |
 
 </details>
+
+### Meet Pip
+
+<p align="center">
+  <img src="docs/images/glass/pip-strip.png" alt="Pip on five screens, on the dark glass: wide awake on standby, looking sideways beside a five-minute timer, beaming at a finished Pomodoro, smiling on a break, and asleep on a dimmed standby" width="860">
+  <br><sub>Pip on standby, beside a timer, at a finished Pomodoro, on a break, and asleep.</sub>
+</p>
+
+Pip is the cube's buddy: a face that can take the place of the timer's digits,
+for when a countdown feels like a deadline. Drag across the middle of the glass
+or double tap, and the digits become Pip above the time put in so far. Double
+tap again for the digits. The timer runs exactly as before.
+
+- **Pip keeps you company.** Pip looks about, blinks and breathes, settles in
+  after twenty minutes on one timer, perks up in a Pomodoro's last minute and
+  smiles on a break.
+- **Pip notices things.** A tap makes Pip look at you and hop; keep tapping
+  and Pip giggles, then gets cross. Tilt the cube and Pip's eyes follow the low
+  side. Pick the cube up or move it, and Pip starts.
+- **Pip has moments.** With **Buddy cameos** on (the default), Pip steps in
+  for a second or so: a celebration when a Pomodoro finishes, a stretch and a
+  yawn when a break is over, a tired look when the battery runs low.
+- **Pip naps.** On standby Pip grows drowsy and falls asleep if left alone.
+
+A tap on Pip never pauses or presses anything. Pause from the digits, the menu
+or by lifting the cube. A new cube opens standby on Pip and the timers on the
+digits; after that the cube remembers which you left up.
 
 ### Touch and gestures
 
@@ -337,8 +372,9 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 | **Turn** to another side | switch activity after that side's count | any time in a session |
 | **Swipe down** from the top | check the clock without stopping the timer | running and paused timers |
 | **Swipe up** from the bottom | end the session (it asks first) | running and paused timers |
-| **Drag across** the middle | step through the timer, the face and your marks | running timers and standby |
-| **Double tap** | open the face, or go straight back to the timer | running timers and standby |
+| **Drag across** the middle | step through the timer (or clock), Pip and your two kinds of marks | running timers and standby |
+| **Double tap** | open Pip, or go straight back to the timer or clock | running timers and standby |
+| **Tap** Pip | Pip looks at you and hops; nothing pauses | Pip |
 | **Drag up or down** on a mark | browse older and newer marks | marks |
 | **Long press** (about two-thirds of a second) | open the menu | anywhere |
 
@@ -351,25 +387,28 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 
 <img align="right" src="docs/images/glass/menu.png" alt="The menu: a ring of icons around the selected entry, End session, Session running" width="200">
 
-Long press anywhere to open the menu: a ring of entries around the glass. Tap
-an entry to select it and read its line, tap the middle to use it, and tap
-**Close** or hold again to leave. Moving the cube does not close it. Entries
-that end something or take the cube off the network ask for a second tap.
+Long press anywhere to open the menu: a ring of twelve entries around the
+glass. Tap an entry to select it and read its line, tap the middle to use it,
+and tap **Close** at the top of the middle, or hold again, to leave. Moving the
+cube does not close it. Entries that end something or take the cube off the
+network ask for a second tap.
+
+Clockwise from the top:
 
 | Entry | Shows | Tap the middle to |
 | --- | --- | --- |
 | End session | whether a session is running | end it (tap twice) |
-| Today | today's focus against your targets | step through the sides, each against its own target |
+| Sleep now | whether deep sleep is on | sleep (tap twice) |
 | Screen | the brightness preset | step through the three presets |
 | Appearance | light, dark or by time | step through the three |
 | Reminders | how many reminders are set | turn all reminders off, or back on |
 | WiFi status | the IP address, or why it is offline | try now, switch the radio off (tap twice), or back on |
+| WiFi password | the setup network's password | — |
 | Battery status | charge and the time left | — |
 | Storage | how full the history is | — |
-| Sleep now | whether deep sleep is on | sleep (tap twice) |
-| WiFi password | the setup network's password | — |
 | Device PIN | the PIN for the web app | show a QR code your phone can scan to open the web app |
-| About | the firmware version | — |
+| About | the firmware version | show a QR code for the installer site's help; two quick taps restart the cube |
+| Today | today's focus against your targets | step through the sides, each against its own target |
 
 <br clear="right">
 
@@ -381,11 +420,11 @@ and can be added to the home screen.
 
 | Page | What's there |
 | --- | --- |
-| **Today** | What's running, with Pause, Resume and End session, today's figures, targets and charts. It can sit on a phone's home screen. |
-| **History** | Past sessions, CSV and JSON export, import, exclusions, notes and delete. |
-| **Sides** | Names, colours, timer lengths, targets and orientation calibration. |
-| **Settings** | Screen and battery, appearance, how the cube reads the desk, focus habits and reminders. |
-| **Device** | Wi-Fi and up to three more networks, battery, memory, signed-in browsers, PIN, a backup of your settings, the diagnostic report, factory reset, and the links for the focus lock and automation. |
+| **Today** | What's running, with Pause, Resume and End session, today's figures against your targets, today's sessions, the next marks, and **Set up focus** for the [focus lock](#the-focus-lock). On the first day of your week, last week's review. It can sit on a phone's home screen. |
+| **History** | Charts by week and activity, the year at a glance, patterns, past sessions, the marks shelf, CSV and JSON export, import, exclusions, notes and delete. |
+| **Sides** | Names, colours, timer lengths, break lengths, daily and weekly targets, rest days and orientation calibration. |
+| **Settings** | Screen and battery, appearance (including Pip's cameos), how the cube reads the desk, focus habits and reminders. |
+| **Device** | Wi-Fi and up to three more networks, battery, memory, signed-in browsers, PIN, **Firmware update**, a backup of your settings, the diagnostic report, factory reset, and the links for the focus lock and automation. |
 | **Help** | The illustrated guide to every gesture and screen, and answers to common questions, with a search box. |
 
 <table>
@@ -419,34 +458,75 @@ and can be added to the home screen.
 The full reference, covering every setting, reminder, export column and
 automation option, is in the [user guide](docs/USER_GUIDE.md).
 
-### The focus lock (optional)
+## The focus lock
 
-The focus lock holds back distracting sites in your browser while a work timer
-is running, and lets them back when the timer ends, pauses or you take a break.
-By default only the sites you allow stay open; it can block a list instead.
-Ready-made groups - Social, News, Google Workspace, Code and others - save
-typing out the sites, and any side can have a list of its own.
-It works in desktop **Chrome** and **Edge**, and in **Firefox** from its own
-download, [`focus-lock-firefox.zip`](https://jameswatts1990.github.io/pomocube/focus-lock-firefox.zip),
-which the lock's README walks through.
+<img align="right" src="web/focus-extension/mark.svg" alt="The focus lock's mark: a padlock made from the Pomocube disc" width="72">
+
+**Quiet the distractions.** The focus lock is an optional browser extension
+that follows your cube. While a work timer runs, the sites you would drift to
+step aside; when the timer ends, pauses or you take a break, they come back on
+their own. It is deliberately easy to switch off: friction, not a cage.
+
+<p align="center">
+  <img src="docs/images/focus-lock-settings.png" alt="The focus lock's settings in the dark look: Quiet the distractions, the focus link with Check now, the shared list in Allow only these mode with group cards showing their sites' logos, and a Now panel reading Locked, Holding sites back, 19 minutes left, Writing, side 1" width="760">
+  <br><sub>The lock's settings, holding sites back while side 1 runs.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="36%" align="center"><img src="docs/images/focus-lock-popup.png" alt="The toolbar popup: the shut padlock, Locked, Holding sites back, 19 minutes left, with Check now, Settings and Open the cube's web app" width="280"></td>
+    <td width="64%" align="center"><img src="docs/images/focus-lock-paused.png" alt="The pause page: the padlock, Back to it., youtube.com is set aside while you focus, Focusing on Writing, 19 min left, and Open the cube's web app"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The toolbar button</sub></td>
+    <td align="center"><sub>A site that has stepped aside</sub></td>
+  </tr>
+</table>
+
+| | |
+| --- | --- |
+| **Two ways to hold back** | **Allow only these** (the default): only the sites you choose open while you focus. **Block only these**: only the sites you choose step aside. |
+| **Ready-made groups** | Sixteen lists to tick, each shown by its sites' logos - Social, News, Video, Betting, Google Workspace, Microsoft 365, Code, Research papers, AI assistants and more - plus sites of your own. |
+| **A list per side** | One shared list for every side, or a list of its own for any side. The cube says which side is running and the lock follows. |
+| **Always open** | The cube's web app, and everything else on your own network, so you can always end a timer. |
+| **The padlock** | The toolbar button's shackle shuts while sites are held back. Its summary says what the lock is doing and how long is left. |
+| **Back to it.** | A held-back site shows what you are focusing on and the minutes left, with a way to the cube's web app. |
+| **Tells you** | A quiet desktop notice when a Pomodoro or a break is over, at *Still on?*, and if the cube stops answering during a session. |
+| **Works in** | Desktop **Chrome** and **Edge**, and **Firefox** 128 or later from its own download. It follows the glass within about 30 seconds. |
+
+### Setting up the lock
+
+In the cube's web app, press **Set up focus** at the foot of **Today**. The
+**Focus link** page it opens walks through this with pictures, and gives you
+the link ready to paste.
 
 1. Download [`focus-lock.zip`](https://jameswatts1990.github.io/pomocube/focus-lock.zip)
    from the installer site and unzip it.
 2. Go to `chrome://extensions` (or `edge://extensions`) and turn on
    **Developer mode**.
-3. Press **Load unpacked** and choose the unzipped folder.
-4. The lock's settings open by themselves. In the web app, press **Set up
-   focus** at the foot of the Today page, copy the **focus link**, paste it
-   into the lock and press **Check now** to test it. Tick the groups of sites
-   to allow (or switch to blocking) and press **Save**, then **Allow**. The
-   cube's web app always stays open.
+3. Press **Load unpacked** and choose the unzipped folder. The lock's settings
+   open by themselves, in a tab.
+4. Paste the **focus link** from the cube's Focus link page and press **Check
+   now**, then **Allow**. The lock asks the cube there and then, and says what
+   it is doing.
+5. Choose your sites. **Allow only these** starts with Google Workspace,
+   Microsoft 365, Chat and meetings, and Search and reference ticked. Tick the
+   groups you work in, or switch to **Block only these**.
+6. Press **Save**, then **Allow** when the browser asks.
+
+**In Firefox**, download
+[`focus-lock-firefox.zip`](https://jameswatts1990.github.io/pomocube/focus-lock-firefox.zip)
+instead and load it from `about:debugging` (**This Firefox → Load Temporary
+Add-on…**, then `manifest.json`). Release Firefox keeps an add-on loaded this
+way only until it restarts; the
+[lock's README](web/focus-extension/README.md#in-firefox) says how to keep it.
 
 > [!TIP]
-> The same **Set up focus** page has illustrated guides for silencing an
-> iPhone with a Shortcut or an NFC tag. Managed work laptops often refuse
-> extensions loaded this way; use it on a personal machine or ask IT to allow
-> it. The [focus lock's README](web/focus-extension/README.md) covers the
-> settings, permissions and Android recipes.
+> The same **Focus link** page has illustrated guides for silencing an iPhone
+> with a Shortcut or an NFC tag. Managed work laptops often refuse extensions
+> loaded this way; use it on a personal machine or ask IT to allow it. The
+> [focus lock's README](web/focus-extension/README.md) covers every setting,
+> the full lists, permissions and Android recipes.
 
 ## Troubleshooting
 
@@ -533,7 +613,7 @@ After 30 seconds without any of its saved networks (up to a minute with four
 saved), the cube brings back its setup network for ten minutes so you can reach
 it. Join it from a phone, sign in, and add this network on **Device**; the cube
 holds up to four. Otherwise leave it: it retries every fifteen minutes, or
-straight away if you move the cube or tap **Wi-Fi** in the menu. Timers and
+straight away if you move the cube or tap **WiFi status** in the menu. Timers and
 history carry on regardless.
 </details>
 
@@ -604,7 +684,7 @@ Under **Settings → How the cube reads the desk**, choose **Ignores knocks**.
 
 Most of the power goes on Wi-Fi. Choose **Longest battery** under **Settings →
 Screen and battery**, or switch the radio off from the cube's menu (two taps on
-**Wi-Fi**) when you don't need the web app. A new cube goes into deep sleep
+**WiFi status**) when you don't need the web app. A new cube goes into deep sleep
 after an hour idle with no session open, which saves the most; tap the glass to
 wake it. If a tap ever fails to wake it, press RESET on the board, so keep
 RESET reachable. See [hardware notes](docs/HARDWARE_NOTES.md).
@@ -622,6 +702,38 @@ restart the cube from its menu.
 
 The cube warns you at 80%, then deletes the oldest sessions to make room, so
 export a copy from **History** first. At typical use it holds more than a year.
+</details>
+
+### The focus lock
+
+<details>
+<summary><strong>The lock says the cube is unreachable, or refused the link</strong></summary>
+
+*Cube unreachable* means the browser could not reach the cube: check it is on
+and on the same network as this computer. A cube with no session open may
+simply be asleep. If `pomocube.local` does not open in this browser, paste the
+numeric-address version of the link from the cube's **Focus link** page
+instead. *The cube refused this link* means the link is out of date: copy it
+again from the same page.
+</details>
+
+<details>
+<summary><strong>Sites still open while a work timer runs</strong></summary>
+
+Open the lock from the toolbar and press **Check now**: the padlock's shackle
+is shut while sites are held back, and the lock follows the glass within about
+30 seconds. If the browser's permission was declined at **Save**, press
+**Save** again and choose **Allow**; in Firefox, grant it under the add-on's
+**Permissions** in `about:addons`. Sites also stay open on a break unless you
+chose to hold the shared list through breaks.
+</details>
+
+<details>
+<summary><strong>The lock is gone from Firefox</strong></summary>
+
+Release Firefox keeps an add-on loaded from `about:debugging` only until it
+restarts. Load it again the same way, or see the
+[lock's README](web/focus-extension/README.md#in-firefox) for keeping it.
 </details>
 
 ### Updates
