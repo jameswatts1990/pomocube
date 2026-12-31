@@ -845,8 +845,11 @@ already an answer.
 Sentence case, British English, plain words. Uppercase is reserved for the small
 tracked eyebrow label. Prompts state the choice and offer two ways out —
 "Ready to start a session?" with Start and Cancel. A session's two bookends ask
-in the same shape: "End this session?" with Cancel and End, on the same face
-and the same two pill rectangles, so the second is recognised before it is read.
+in the same shape: "End this session?" with Continue and End, on the same face
+and the same rows, so the second is recognised before it is read. Continue,
+not Cancel: the timer runs behind the question, and declining carries on with
+it rather than undoing anything. Its label needs a wider pill than Cancel's,
+so the end face's pair is 96 and 74 px where the start face's is two of 80.
 Nothing exclaims, nothing congratulates.
 
 Words that only made sense to whoever designed the device are replaced by the
@@ -1330,12 +1333,16 @@ glass answers the browser in the other direction: a timing chosen on step 3,
 or a side being named on step 4, runs on the glass as it is chosen, labelled
 *Preview*, so the owner judges a side by the object it will be on rather
 than by a drawing of it. Step 6, the practice, hands the glass over entirely:
-the cube runs a real session and the page follows it, the strip's current
-frame outlined in lime and the next instruction in one line above it. The
-glass changes one word for it - the eyebrow under the figure reads *Practice*
-where it would name the kind - because a rehearsal that writes nothing must
-never pass for a timer that is being kept, and one muted word is enough to say
-so without redrawing a face the owner is meant to learn as it really is.
+the cube runs a real session in five beats, and the glass gives the next
+instruction in the row the gesture hints borrow - *Lift the cube*, *Pull down
+for clock*, *Rest on break* - in the text colour rather than muted, since it
+is the line the owner is reading the glass for. The clock carries it in the
+streak's row and the empty session face under *Place on a side*. The page is
+the map: the five beats, the current one outlined in lime. The eyebrow under
+the figure reads *Practice 2 of 5* where it would name the kind, because a
+rehearsal that writes nothing must never pass for a timer that is being kept,
+and the end question's line reads *Practice: nothing saved* for the same
+reason.
 
 A correction to the history is answered the same way. Remove, Edit, Undo,
 Restore recorded times and a saved note each return to the history page with
@@ -1613,9 +1620,10 @@ The strip above it (`sessionStrip()`) is the same frames, smaller, in the
 order a session meets them, each captioned with the single action that leads
 on. It is a numbered list, so it reads in order without sight. A phone
 scrolls it sideways a frame at a time rather than stacking nine figures;
-from 720 px it wraps three across. Setup's practice lights the stage reached
-(lime ring, the number on a lime disc) and ticks the ones behind it: lime as a
-fill and an outline, never as text on paper (§3).
+from 720 px it wraps three across. Setup's practice draws its five beats as a
+plain numbered list in the same discs, lighting the beat reached (lime ring,
+the number on a lime disc) and fading the ones behind it: lime as a fill and an
+outline, never as text on paper (§3).
 
 **A drawing can be checked against the object.** Three screen cards -
 Pomodoro complete, the break selector and Session ended - carry a small

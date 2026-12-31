@@ -634,28 +634,27 @@ constexpr float setupPreviewFill(uint32_t ranMs) {
 // ---------------------------------------------------------------------------
 // The setup practice
 // ---------------------------------------------------------------------------
-// Setup's sixth step runs one real session with nothing recorded. The browser
-// draws the session strip (SESSION_STRIP_STAGES frames) and highlights the
-// frame the owner has reached; the cube moves that marker on from what really
-// happened on the glass, so the page never claims a step the cube did not see.
+// Setup's sixth step runs one real session with nothing recorded, in five
+// beats: start a timer, pause it by lifting, glance at the clock, rest on
+// break, and end the session. The glass says what to do next in the row the
+// lessons borrow (practiceCue() below), and the page keeps a map of the five
+// beats that follows the stage the cube reports, so neither surface claims a
+// step the cube did not see.
 //
-// Each event is the frame it completes. The marker only goes forward, and an
+// Each event is the beat it completes. The marker only goes forward, and an
 // event further along carries it past anything skipped: resting the cube on
-// its base before the finish has been shown still reaches "Rest on the base".
+// break before glancing still reaches the last beat.
 enum class PracticeEvent : uint8_t {
-  Provisional = 0,  // a side turned down: "Starting in 3"
-  Established = 1,  // the settle passed and the timer counts
-  Lifted = 2,       // a counting timer picked up
-  SetBack = 3,      // ... and set back on the same side
-  Switched = 4,     // a timer established on a second side
-  Finished = 5,     // a finish seen: a timer ended, or the preview shown
-  BreakSide = 6,    // the break selector
-  EndAsked = 7,     // "End this session?"
-  Summary = 8,      // the session added up
+  Established = 0,  // the settle passed and the timer counts
+  SetBack = 1,      // a counting timer lifted and set back on the same side
+  Glance = 2,       // the clock pulled down over the timer
+  BreakSide = 3,    // the break selector
+  Summary = 4,      // the session ended and added up
 };
 
-// The marker after the last frame: practice is over.
-constexpr uint8_t PRACTICE_DONE = 9;
+// The marker after the last beat: practice is over.
+constexpr uint8_t PRACTICE_BEATS = 5;
+constexpr uint8_t PRACTICE_DONE = PRACTICE_BEATS;
 
 constexpr uint8_t practiceStageAfter(uint8_t stage, PracticeEvent event) {
   return static_cast<uint8_t>(event) + 1 > stage
@@ -663,8 +662,52 @@ constexpr uint8_t practiceStageAfter(uint8_t stage, PracticeEvent event) {
              : stage;
 }
 
-// The step's page keeps practice alive by asking for the stage every second
-// and a half. A minute without a request ends it: long enough for a phone
+// Which screen is asking for the next instruction.
+enum class PracticeFace : uint8_t {
+  Clock,     // standby, and the clock pulled down over a timer
+  Waiting,   // a session open with no side read yet
+  Running,   // a counting timer, work or break
+};
+
+// What the glass tells the owner to do next, in the 9 pt face; "" when this
+// face has nothing to add at this beat. practiceCueShort() is the same line
+// for larger text, where the 12 pt face has to fit the same row. Both are
+// measured by check_layout.py.
+constexpr const char* practiceCue(uint8_t stage, PracticeFace face) {
+  return face == PracticeFace::Clock
+             ? (stage == 0 ? "Press Start session"
+                : stage == 3 ? "Push up to go back"
+                             : "")
+         : face == PracticeFace::Waiting
+             ? (stage == 0 ? "Turn side 1 down" : "")
+         : stage <= 1 ? "Lift the cube"
+         : stage == 2 ? "Pull down for clock"
+         : stage == 3 ? "Rest on break"
+         : stage == 4 ? "Push up to end"
+                      : "";
+}
+constexpr const char* practiceCueShort(uint8_t stage, PracticeFace face) {
+  return face == PracticeFace::Clock
+             ? (stage == 0 ? "Press Start"
+                : stage == 3 ? "Push up"
+                             : "")
+         : face == PracticeFace::Waiting
+             ? (stage == 0 ? "Side 1 down" : "")
+         : stage <= 1 ? "Lift the cube"
+         : stage == 2 ? "Pull for clock"
+         : stage == 3 ? "Rest on break"
+         : stage == 4 ? "Push to end"
+                      : "";
+}
+
+// The beat the running face's eyebrow counts, "Practice N of 5": the one the
+// owner is on, held at the last once it is done.
+constexpr uint8_t practiceBeatShown(uint8_t stage) {
+  return stage < PRACTICE_BEATS ? static_cast<uint8_t>(stage + 1) : PRACTICE_BEATS;
+}
+
+// The step's page keeps practice alive by asking for the stage twice a second,
+// so the map keeps up with the hand. A minute without a request ends it: long enough for a phone
 // that locked its screen while both hands were on the cube, short enough that
 // a closed tab does not leave the glass in practice for the rest of setup.
 constexpr uint32_t PRACTICE_KEEPALIVE_MS = 60000;

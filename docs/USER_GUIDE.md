@@ -147,16 +147,22 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    same numeral, warns when the wrong kind of face is down, and turns green
    once the cube is still enough to read. Captures are still committed only in
    the browser.
-5. **Try a session.** With the cube in your hand, the page walks through one
-   real session: turn side 1 down, hold still while it starts, pick it up and
-   set it back, turn to another side, end that timer by hand, rest the cube on
-   its base, and swipe up to end the session. The line at the top says what to
-   do next and the session strip below marks where you are; both move on only
-   when the cube has seen the step. The glass is the real thing, with
-   *Practice* where it would say *Pomodoro* or *Open timer*, and the session
-   ends on its summary card. **Nothing is saved.** A Pomodoro takes its whole
-   length to finish, so **Show a Pomodoro finishing** puts that screen on the
-   glass for ten seconds whenever it is showing the clock. **Finish setup**
+5. **Try a session.** With the cube in your hand, one real session in five
+   beats: **Start** (press **Start session**, turn side 1 down and let it
+   settle), **Pause by lifting** (pick it up, set it back), **Glance** (pull
+   down from the top edge for the clock, then push up or tap to go back),
+   **Break** (rest it on break, side 5) and **End** (push up from the bottom
+   edge, then **End**). The cube's own screen says what to do next - *Press
+   Start session*, *Turn side 1 down*, *Lift the cube*, *Pull down for clock*,
+   *Rest on break*, *Push up to end* - and the running face counts the beats,
+   *Practice 2 of 5*, where it would say *Pomodoro* or *Open timer*. The page
+   keeps a list of the five beats and marks the one you are on, moving on only
+   when the cube has seen it, so you can put the phone down. The session ends
+   on its summary card. **Nothing is saved.** A practice seen through counts
+   the pull down and the push up as learned, so the running face does not go
+   on teaching them. A Pomodoro takes its whole length to finish, so once the
+   practice is over **See a Pomodoro finish** puts that screen on the glass for
+   ten seconds whenever it is showing the clock. **Finish setup**
    ends the wizard, and **Skip, I'll learn as I go** does the same at any
    point; Back leaves the practice without finishing. If the page stops
    asking for a minute (the phone locked, or dropped off the setup network) the
@@ -646,7 +652,7 @@ is still enough to capture:
   once you have done what it says twice, and a restart does not bring it back.
 - Swipe up from the bottom of the glass while a timer runs to end the whole
   focus session. The swipe asks rather than ends: it raises *End this session?*
-  with **Cancel** and **End**, and states the tracked time that ending would
+  with **Continue** and **End**, and states the tracked time that ending would
   write to history, so you can see what you are about to save. The timer carries
   on running behind the question, so declining costs nothing and no worked second
   is lost to thinking about it. Confirming is the same ending as **End session**

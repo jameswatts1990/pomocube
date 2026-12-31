@@ -24,8 +24,6 @@ using RemoteCommand = RemoteVerb;
 constexpr uint8_t SESSION_STRIP_STAGES = 9;
 
 // SETUP_STEPS and SETUP_PRACTICE_STEP are in CoreLayout.h, which the glass shares.
-// The practice marker walks the strip, one frame per stage.
-static_assert(SESSION_STRIP_STAGES == PRACTICE_DONE, "practice stages are the strip's frames");
 
 struct LiveTimer {
   bool sessionActive = false;
@@ -62,7 +60,7 @@ struct LiveTimer {
   // When the open session began, for the wall-time tiles. Zero with no session
   // or an unset clock.
   time_t sessionStart = 0;
-  // Setup's practice: the strip frame the owner has reached, PRACTICE_DONE
+  // Setup's practice: the beat the owner has reached, PRACTICE_DONE
   // once it is over, and -1 when the glass is not in practice.
   int8_t practiceStage = -1;
   // When the battery closed the last session (B1), while the standby face still

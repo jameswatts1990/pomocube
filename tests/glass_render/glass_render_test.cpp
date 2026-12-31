@@ -145,8 +145,14 @@ struct GlassRenderTest {
         {"preview, break length", [](Rig& r) { r.app.previewScreen_ = PreviewScreen::Breaks; r.app.state_ = S::ScreenPreview; }},
         {"preview, session ended", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.previewScreen_ = PreviewScreen::Summary; r.app.state_ = S::ScreenPreview; }},
         {"practice, running", [](Rig& r) { session(r, "Writing", 25, 400); learnAll(r); r.app.practice_ = true; r.app.state_ = S::ActivePomodoro; }},
+        {"practice, clock, start", [](Rig& r) { r.app.practice_ = true; r.app.practiceStage_ = 0; r.app.state_ = S::ClockStandby; }},
+        {"practice, waiting for a side", [](Rig& r) { r.app.practice_ = true; r.app.practiceStage_ = 0; r.app.focusSessionActive_ = true; r.app.state_ = S::MovingPaused; }},
+        {"practice, lifted", [](Rig& r) { session(r, "Writing", 25, 400); learnAll(r); r.app.practice_ = true; r.app.practiceStage_ = 1; r.app.state_ = S::MovingPaused; }},
+        {"practice, glance", [](Rig& r) { session(r, "Writing", 25, 400); r.app.practice_ = true; r.app.practiceStage_ = 3; r.app.glanceReturnState_ = S::ActivePomodoro; r.app.state_ = S::TimerGlance; }},
+        {"practice, break", [](Rig& r) { session(r, "Break", 5, 60); r.app.session_.kind = SessionKind::Break; r.app.practice_ = true; r.app.practiceStage_ = 4; r.app.state_ = S::ActivePomodoro; }},
         {"timer ended, session still open", [](Rig& r) { strcpy(r.app.endedTimerName_, "Writing"); r.app.endedTimerSeconds_ = 36000; g_millis = 4001; r.app.state_ = S::TimerEnded; }},
         {"end this session?", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.state_ = S::EndSessionConfirmation; }},
+        {"end this session?, practice", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.practice_ = true; r.app.practiceStage_ = 4; r.app.state_ = S::EndSessionConfirmation; }},
         {"provisional", [](Rig& r) {
            session(r, "Writing", 25, 0);
            r.app.pendingSide_ = 1;
@@ -326,6 +332,16 @@ struct GlassRenderTest {
                 sizeof(r.app.lifeSupportName_) - 1);
         r.app.lifeSupportShownAt_ = g_millis;
         r.app.state_ = S::LifeSupportReminder;
+      }});
+    }
+    // The practice's running face at every beat, so every instruction it can
+    // give is drawn.
+    for (uint8_t stage = 0; stage <= PRACTICE_DONE; ++stage) {
+      list.push_back({"practice, beat " + std::to_string(stage), [stage](Rig& r) {
+        session(r, "Writing", 25, 400);
+        r.app.practice_ = true;
+        r.app.practiceStage_ = stage;
+        r.app.state_ = S::ActivePomodoro;
       }});
     }
     // The setup glass naming each step the browser can be on, and the one

@@ -632,26 +632,53 @@ void testTimer() {
     assert(4000UL * SETUP_PREVIEW_SPEED == ORBIT_PERIOD_MS);
   }
 
-  // The practice marker: forward only, carried past anything skipped, and
-  // one frame per strip stage.
+  // The practice marker: forward only, carried past anything skipped, five
+  // beats and then done.
   {
     uint8_t stage = 0;
-    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
+    stage = practiceStageAfter(stage, PracticeEvent::Established);
     assert(stage == 1);
+    stage = practiceStageAfter(stage, PracticeEvent::SetBack);
+    assert(stage == 2);
+    // A second timer establishing does not send it back.
     stage = practiceStageAfter(stage, PracticeEvent::Established);
     assert(stage == 2);
-    // A second Provisional (the switch starting) does not send it back.
-    stage = practiceStageAfter(stage, PracticeEvent::Provisional);
-    assert(stage == 2);
-    // The base before the lift or the finish: straight on to frame 7.
+    // Break before the glance: straight on to the last beat.
     stage = practiceStageAfter(stage, PracticeEvent::BreakSide);
-    assert(stage == 7);
-    stage = practiceStageAfter(stage, PracticeEvent::Lifted);
-    assert(stage == 7);
+    assert(stage == 4);
+    stage = practiceStageAfter(stage, PracticeEvent::Glance);
+    assert(stage == 4);
     stage = practiceStageAfter(stage, PracticeEvent::Summary);
     assert(stage == PRACTICE_DONE);
     assert(static_cast<uint8_t>(PracticeEvent::Summary) + 1 == PRACTICE_DONE);
-    assert(PRACTICE_KEEPALIVE_MS > 1500 * 10);
+    assert(PRACTICE_DONE == PRACTICE_BEATS && PRACTICE_BEATS == 5);
+    // The poll runs twice a second; a lapse is many missed polls, not one.
+    assert(PRACTICE_KEEPALIVE_MS > 500 * 10);
+  }
+
+  // The glass's instruction for each beat: one on every face that has the
+  // next step to give, none once practice is done, and a larger-text form for
+  // each line the standard form has.
+  {
+    assert(strcmp(practiceCue(0, PracticeFace::Clock), "Press Start session") == 0);
+    assert(strcmp(practiceCue(0, PracticeFace::Waiting), "Turn side 1 down") == 0);
+    assert(strcmp(practiceCue(0, PracticeFace::Running), "Lift the cube") == 0);
+    assert(strcmp(practiceCue(1, PracticeFace::Running), "Lift the cube") == 0);
+    assert(strcmp(practiceCue(2, PracticeFace::Running), "Pull down for clock") == 0);
+    assert(strcmp(practiceCue(3, PracticeFace::Running), "Rest on break") == 0);
+    assert(strcmp(practiceCue(3, PracticeFace::Clock), "Push up to go back") == 0);
+    assert(strcmp(practiceCue(4, PracticeFace::Running), "Push up to end") == 0);
+    for (uint8_t face = 0; face < 3; ++face) {
+      const PracticeFace f = static_cast<PracticeFace>(face);
+      assert(strcmp(practiceCue(PRACTICE_DONE, f), "") == 0);
+      for (uint8_t stage = 0; stage <= PRACTICE_DONE; ++stage) {
+        assert((strlen(practiceCue(stage, f)) == 0) ==
+               (strlen(practiceCueShort(stage, f)) == 0));
+      }
+    }
+    assert(practiceBeatShown(0) == 1);
+    assert(practiceBeatShown(4) == 5);
+    assert(practiceBeatShown(PRACTICE_DONE) == 5);
   }
 
   // A screen shown from the browser stands only over the idle clock, and

@@ -426,21 +426,11 @@ void AppController::enterState(DeviceState state) {
   // here where every one of them is entered, rather than at each route in.
   if (practice_) {
     switch (state) {
-      case DeviceState::ProvisionalActivity:
-        notePractice(PracticeEvent::Provisional);
-        break;
-      case DeviceState::MovingPaused:
-        if (session_.valid && session_.established) notePractice(PracticeEvent::Lifted);
-        break;
-      case DeviceState::TimerEnded:
-      case DeviceState::PomodoroComplete:
-        notePractice(PracticeEvent::Finished);
+      case DeviceState::TimerGlance:
+        notePractice(PracticeEvent::Glance);
         break;
       case DeviceState::BreakDurationSelection:
         notePractice(PracticeEvent::BreakSide);
-        break;
-      case DeviceState::EndSessionConfirmation:
-        notePractice(PracticeEvent::EndAsked);
         break;
       case DeviceState::SessionSummary:
         notePractice(PracticeEvent::Summary);
@@ -2019,7 +2009,6 @@ void AppController::updatePractice(uint32_t now) {
     Log.println("[practice] started");
     practice_ = true;
     practiceStage_ = 0;
-    practiceFirstSide_ = 0;
     practiceWorkSeconds_ = 0;
     // A setup preview from steps 3 and 4 would otherwise draw over the clock
     // practice starts on, for whatever is left of its thirty seconds.
@@ -2051,7 +2040,6 @@ void AppController::abandonPractice(uint32_t now) {
   owedSide_ = 0;
   offerSide_ = 0;
   practiceStage_ = 0;
-  practiceFirstSide_ = 0;
   practiceWorkSeconds_ = 0;
   previewScreen_ = PreviewScreen::None;
   resetLifeSupport(now);
@@ -2067,6 +2055,16 @@ void AppController::notePractice(PracticeEvent event) {
   if (next == practiceStage_) return;
   practiceStage_ = next;
   Log.printf("[practice] stage %u\n", static_cast<unsigned>(practiceStage_));
+  // A practice seen through has pulled the clock down and pushed up to end
+  // with the glass telling it how. The running face's turns teaching the two
+  // rim gestures would only repeat that, so both count as learned; an owner
+  // who skipped the practice still gets them.
+  if (practiceStage_ >= PRACTICE_DONE) {
+    for (uint8_t use = 0; use < LESSON_USES; ++use) {
+      config_->noteLesson(Lesson::Glance);
+      config_->noteLesson(Lesson::EndSwipe);
+    }
+  }
 }
 
 // What a screen shown from the browser would cover, for previewVerdict().
@@ -2242,16 +2240,7 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
       // something: one use each of the two lessons that teach exactly that.
       config_->noteLesson(Lesson::LiftToCancel);
       if (session_.kind == SessionKind::Work) config_->noteLesson(Lesson::TurnToStart);
-      if (practice_) {
-        notePractice(PracticeEvent::Established);
-        // The second side to establish is the switch the strip's fifth frame
-        // draws; the first is remembered so a lift and set-back is not one.
-        if (practiceFirstSide_ == 0) {
-          practiceFirstSide_ = session_.side;
-        } else if (session_.side != practiceFirstSide_) {
-          notePractice(PracticeEvent::Switched);
-        }
-      }
+      notePractice(PracticeEvent::Established);
       changeState(activeStateForSession());
     }
   }
@@ -5057,6 +5046,15 @@ void AppController::renderClock(bool dimmed) {
     // 12 pt, and even "No known network" is 4 px over this row.
     centred(sized("No known network here", "Unknown network"), sized(150, 147),
             Text::Meta, theme().muted);
+  } else if (practice_ && practiceCue(practiceStage_, PracticeFace::Clock)[0] != '\0') {
+    // Setup's practice: the next step, in the streak's row, which has nothing
+    // to report on a cube that has not kept a session yet. Text, not muted:
+    // it is the line the owner is reading the glass for.
+    const char* practiceClockCue = practiceCue(practiceStage_, PracticeFace::Clock);
+    const char* practiceClockCueShort =
+        practiceCueShort(practiceStage_, PracticeFace::Clock);
+    centredSecondary(practiceClockCue, 150, Text::Meta, theme().text);
+    centredLarger(practiceClockCueShort, 147, Text::Meta, theme().text);
   } else if (standbyStatsValid_) {
     centredSecondary(standbyStreakText_, 150, Text::Meta, theme().muted);
     // 147 rather than 150 under larger text: the closest row the digits rule
@@ -5184,10 +5182,12 @@ void AppController::renderConfirmation() {
            "Start", Pill::Primary, HIT_CONFIRM);
 }
 
-// The same face as the one above, down to both pill rectangles: starting a
-// session and ending one are the two bookends of the same thing, and an owner
-// who has answered one should recognise the other before reading it. Only the
-// question, the fill on the answering pill, and the line between them differ.
+// The same face as the one above, the question and the pair of pills on the
+// same rows: starting a session and ending one are the two bookends of the
+// same thing, and an owner who has answered one should recognise the other
+// before reading it. The question, the fill on the answering pill, the line
+// between them and the pills' widths differ - Continue needs more room than
+// Cancel did.
 //
 // It is raised over a running timer, which DESIGN.md 19 otherwise forbids a face
 // to act on. The distinction that section now draws is that a REVEALED face -
@@ -5198,7 +5198,7 @@ void AppController::renderConfirmation() {
 void AppController::renderEndConfirmation() {
   clear(theme().groundCalm);
   // The way back the pull up came by: a pull down from the top edge answers
-  // Cancel, and lands where Cancel does.
+  // Continue, and lands where Continue does.
   drawGrabber(T_GRABBER_TOP_Y, theme().muted);
   centred("End this", sized(56, 52), Text::Title, theme().text);
   centred("session?", sized(88, 84), Text::Title, theme().text);
@@ -5216,7 +5216,11 @@ void AppController::renderEndConfirmation() {
   // wording needs 244 px at 12 pt, and the consequence is the one row this face
   // may not give up. At standard size it sits at 134, not 132: at 132 the 9 pt
   // digits met the foot of the question with no clear row between them.
-  if (session_.valid) {
+  if (practice_) {
+    // Setup's practice writes nothing, so the row promises nothing.
+    centred(sized("Practice: nothing saved", "Nothing saved"), sized(134, 124),
+            Text::Meta, theme().muted);
+  } else if (session_.valid) {
     const String endConfirmDigits = durationText(sessionSavedSeconds());
     centred(endConfirmDigits + sized(" will be saved", " saved"),
             sized(134, 124), Text::Meta, theme().muted);
@@ -5226,9 +5230,15 @@ void AppController::renderEndConfirmation() {
   // register DESIGN.md 1 reserves for a button whose consequence has to be read
   // before it is pressed, and the only other thing on the glass that wears it is
   // End timer.
-  drawPill(sized(36, 24), sized(152, 148), sized(80, 93), sized(36, 30),
-           "Cancel", Pill::Hairline, HIT_CANCEL);
-  drawPill(sized(124, 123), sized(152, 148), sized(80, 93), sized(36, 30),
+  // "Continue" rather than "Cancel": the timer has been running behind the
+  // question, and what declining does is carry on with it. Cancel read as
+  // undoing something.
+  // Continue takes the wider pill its label needs and End the narrower, the
+  // pair spanning the whole row the glass allows at 152 (148 under larger
+  // text), with the same gap between them as the start face's.
+  drawPill(sized(31, 24), sized(152, 148), sized(96, 112), sized(36, 30),
+           "Continue", Pill::Hairline, HIT_CANCEL);
+  drawPill(sized(135, 142), sized(152, 148), sized(74, 74), sized(36, 30),
            "End", Pill::Danger, HIT_CONFIRM);
 }
 
@@ -5426,7 +5436,7 @@ void AppController::renderTimer(uint32_t now) {
       centred("That side is off", 134, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
     } else if (state_ == DeviceState::MovingPaused &&
-               !config_->lessonLearned(Lesson::SetBack)) {
+               (practice_ || !config_->lessonLearned(Lesson::SetBack))) {
       // Lifted, a timer offers Keep and End and says nothing of the third
       // answer, which is the one most owners want: put it down again. Until
       // that has been done twice (Lesson::SetBack) the row says so in place
@@ -5470,12 +5480,31 @@ void AppController::renderTimer(uint32_t now) {
     centredEyebrow("Battery low", 136, T_CORAL, T_SAFE_R_RING);
   } else {
     // Setup's practice says so where the kind would go, so a rehearsal that
-    // writes nothing is never mistaken for a timer that is being kept.
-    centredEyebrow(!session_.established ? "Starting" :
-                       practice_ ? "Practice" :
-                       (session_.kind == SessionKind::Break ? "Break" :
+    // writes nothing is never mistaken for a timer that is being kept, and
+    // counts the beat the owner is on, as the page's map does.
+    String practiceKind = "Practice ";
+    practiceKind += String(practiceBeatShown(practiceStage_));
+    practiceKind += " of ";
+    practiceKind += String(PRACTICE_BEATS);
+    centredEyebrow(!session_.established ? String("Starting") :
+                       practice_ ? practiceKind :
+                       String(session_.kind == SessionKind::Break ? "Break" :
                        (session_.pomodoro ? "Pomodoro" : "Open timer")),
                    136, T_MUTED_ON_INK, T_SAFE_R_RING);
+  }
+  // In practice the row under the kind says what to do next, in place of the
+  // hints and "Tap to pause": the owner is following the glass, and a line
+  // that took turns with two others would be gone when they looked. Brighter
+  // than the hints, because it is the one thing on the face asking for them.
+  if (practice_ && practiceCue(practiceStage_, PracticeFace::Running)[0] != '\0') {
+    const char* practiceCueText = practiceCue(practiceStage_, PracticeFace::Running);
+    const char* practiceCueShortText =
+        practiceCueShort(practiceStage_, PracticeFace::Running);
+    centredSecondary(practiceCueText, 156, Text::Meta, T_TEXT_ON_INK, T_SAFE_R_RING);
+    centredLarger(practiceCueShortText, 156, Text::Meta, T_TEXT_ON_INK, T_SAFE_R_RING);
+    centredSecondary("hold for menu", 172, Text::Meta, T_MUTED_ON_INK,
+                     T_SAFE_R_RING);
+    return;
   }
   // Until the owner has used each rim gesture twice (Lesson, CoreLogic.h -
   // kept across restarts, so a wake from deep sleep does not start again),
@@ -5573,6 +5602,13 @@ void AppController::renderMoving() {
   } else {
     centredEyebrow("In the air", 62, theme().muted);
     centred("Place on a side", 88, Text::Body, theme().text);
+  }
+  // Setup's practice names the side to start on, in the row the cancelled
+  // face uses for its instruction.
+  if (practice_ && focusSessionActive_ &&
+      practiceCue(practiceStage_, PracticeFace::Waiting)[0] != '\0') {
+    const char* practiceWaitCue = practiceCue(practiceStage_, PracticeFace::Waiting);
+    centred(practiceWaitCue, sized(130, 118), Text::Meta, theme().text);
   }
   if (focusSessionActive_) {
     drawPill(sized(59, 46), 156, sized(122, 148), 38, "End session",

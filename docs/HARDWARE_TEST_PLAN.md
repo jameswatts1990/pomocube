@@ -1748,28 +1748,37 @@ serves it.
 *Set up.* A cube in first-time setup with calibration done, the phone on
 step 6.
 
-*Do.* Follow the page: turn side 1 down; lift it once before it starts, then
-let it start; pick it up and set it back; turn it to side 2 and let it take
-over; tap and press **End**; rest it on the base; swipe up and press **End**.
-After the summary, press **Show a Pomodoro finishing**. Then, on a second run:
+*Do.* With the phone on the desk, follow the glass: press **Start session**;
+turn side 1 down; lift it once before it starts, then let it start; pick it up
+and set it back; pull down from the top edge, then push up; rest it on break,
+side 5, and choose the minutes; push up from the bottom and press **Continue**,
+then push up again and press **End**. After the summary, press **See a
+Pomodoro finish** on the phone. Afterwards run a real timer and watch the row
+under its kind for a minute. Then, on a second run:
 lock the phone for two minutes mid-practice; and on a third, press **Finish
 setup** with a practice timer still running. Afterwards open **History**.
 
 *Expect.* The glass leaves the PIN page within a couple of seconds of the step
-opening. Each instruction on the page changes within two seconds of the cube
-doing it, and the strip's outline moves with it; the early lift does not move
-it on. The running face reads *Practice* under the figure. The summary card
+opening. The glass names each next step - *Press Start session*, *Turn side 1
+down*, *Lift the cube*, *Pull down for clock*, *Push up to go back* on the
+clock, *Rest on break*, *Push up to end* - and the running face reads
+*Practice N of 5*, counting with the beats. The page's beat moves within a
+second of the cube's; the early lift does not move it on, and **Continue**
+returns to the break still running. The end question reads *Practice: nothing
+saved*. After the practice the real timer's row says *Tap to pause* only: the
+pull-down and push-up hints do not take turns there. The summary card
 shows the practice's figures. The finish preview shows Pomodoro complete for
 ten seconds in side 1's colour, then the clock; pressing it while a timer runs
 does nothing. With the phone locked, the glass returns to the PIN page about a
 minute later, and unlocking and reloading starts the practice again from the
-first frame. Finishing mid-practice lands on the clock with nothing running,
+first beat. Finishing mid-practice lands on the clock with nothing running,
 and the phone goes straight to *Setup saved*, with the `.local` address on its
 own card; there is no page between the practice and it.
-History is empty after all three runs. Hints the practice used once show once
-more in real use and then go.
+History is empty after all three runs. *Set it back to resume* and the
+session-open hint, used once in practice, show once more in real use and then
+go; the two rim hints are already gone.
 
-*If not.* Note the frame the page was on, what the glass showed, and the
+*If not.* Note the beat the page was on, what the glass showed, and the
 serial log's `[practice]` lines.
 
 ### 4.6e Show on the cube from Help

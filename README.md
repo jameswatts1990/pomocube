@@ -202,7 +202,7 @@ page counter and this table use the same numbers:
 | 3 | **How the cube works.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
 | 4 | **Your four sides.** Name them yourself, or start from a template such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
 | 5 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk, wait until the page says the cube is steady, and press **Capture**. The display follows along. |
-| 6 | **Try a session.** A couple of minutes of practice with the cube in your hand: the page says what to do next and moves on when the cube sees you do it. Nothing is saved. **Finish setup** (or **Skip**) ends the wizard. |
+| 6 | **Try a session.** A couple of minutes of practice in five beats - start, pause by lifting, glance at the clock, rest on break, end. The cube's screen says what to do next and the page keeps up. Nothing is saved. **Finish setup** (or **Skip**) ends the wizard. |
 
 The last page tells you to rejoin your normal Wi-Fi and gives the cube's
 address, usually `http://pomocube.local/`. Your browser asks for the PIN once

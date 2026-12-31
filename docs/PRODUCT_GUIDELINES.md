@@ -873,7 +873,7 @@ asked to end the session resumed the timer instead.
   time the pull must complete in. A finger that starts at a rim and slides
   further out over it is never the gesture.
 - **The swipe asks; it does not end.** It raises a confirmation reading *End this
-  session?* with **Cancel** and **End**. A closed session is written to flash
+  session?* with **Continue** and **End**. A closed session is written to flash
   and cannot be taken back, and no single movement of one finger may do that. The
   gesture's precision is not the safeguard — it only makes reaching the question
   cheap, where the menu costs a long press, a tap on the rim and a press.
@@ -971,46 +971,60 @@ and never changes the count. Every face whose rims are armed carries a short
 
 ## Setup Practice
 
-Setup's sixth step runs one real session on the cube, with the phone in the
-other hand, and records nothing. It is where the session strip stops being a
-picture: the page shows the strip with the frame the owner has reached marked,
-and above it one line saying what to do next.
+Setup's sixth step runs one real session on the cube and records nothing. It
+runs in five beats, each one thing done with the cube: **Start** (Start
+session, side 1 down, the settle), **Pause by lifting** (lift and set back),
+**Glance** (pull the clock down), **Break** (rest on break, side 5) and
+**End** (push up, then End). The glass says what to do next; the page is the
+map. Reading and doing are on one surface, the cube, and the phone can be put
+down.
 
-- **Offered, not required.** *Skip, I'll learn as I go* sits above the first
-  instruction and finishes setup, as **Finish setup** below the strip does;
-  Back leaves the practice without finishing. All three end it at once.
+- **Offered, not required.** *Skip, I'll learn as I go* sits above the beats
+  and finishes setup, as **Finish setup** below them does; Back leaves the
+  practice without finishing. All three end it at once.
 - **Real states, real thresholds.** The glass leaves the PIN page for the
   clock and runs the ordinary state machine: the settle, the movement pause and
-  resume window, the switch wait, the break selector, the swipe up and the
-  session summary, as they will run afterwards. A practice session opens from
-  **Start session**, as every session does. The one visible difference is the eyebrow, which
-  reads *Practice* where it would say *Pomodoro*, *Open timer* or *Break*.
+  resume window, the glance, the break selector, the swipe up and the session
+  summary, as they will run afterwards. A practice session opens from **Start
+  session**, as every session does. The eyebrow under the figure reads
+  *Practice N of 5* where it would say *Pomodoro*, *Open timer* or *Break*.
+- **The glass gives the instruction.** `practiceCue()` in `CoreTimer.h`,
+  host-tested, chooses the line for the beat and the screen: *Press Start
+  session* in the clock's streak row, *Turn side 1 down* under *Place on a
+  side*, then on the running face *Lift the cube*, *Pull down for clock*,
+  *Rest on break* and *Push up to end*, in the row the gesture hints borrow,
+  where it replaces the hints and *Tap to pause*. A lifted timer says *Set it
+  back to resume* throughout, learned or not. The glance carries *Push up to
+  go back*. Larger text has shorter forms (`practiceCueShort()`).
 - **Nothing is recorded.** History, the focus-session record and the timer
-  checkpoint are not written while the glass is in practice. The summary card
-  shows the practice's own figure, kept in RAM. A restart drops the practice
-  and setup resumes at its PIN page. The last line says so: *That was
-  practice. Nothing was saved.*
-- **The cube moves the page on.** The page polls `POST /setup/practice` every
-  1.5 s; the answer is the strip frame the cube has seen the owner reach
-  (`practiceStageAfter()`, host-tested: forward only, and a later step carries
-  it past anything skipped). Frames are passed by a side turned down, the timer
-  establishing, a lift, a set-back on the same side, a second side
-  establishing, a timer ended (Saved or Pomodoro complete), the break selector,
-  the end question and the summary.
+  checkpoint are not written while the glass is in practice. The end question
+  reads *Practice: nothing saved* where it would name the time to be saved.
+  The summary card shows the practice's own figure, kept in RAM. A restart
+  drops the practice and setup resumes at its PIN page. The page's last line
+  says so: *That was practice. Nothing was saved.*
+- **The cube moves the page on.** The page polls `POST /setup/practice` twice
+  a second, so the map keeps up with the hand; the answer is the beat the cube
+  has seen the owner reach (`practiceStageAfter()`, host-tested: forward only,
+  and a later beat carries it past anything skipped). Beats are completed by
+  the timer establishing, a set-back on the same side, the glance, the break
+  selector and the summary.
 - **The poll keeps it alive.** A minute without one (`PRACTICE_KEEPALIVE_MS`)
   ends the practice: long enough for a phone that locked its screen while both
   hands were on the cube, short enough that a closed tab does not hold the
   glass. Finishing setup ends it whatever the page did. It starts only from the
   PIN page once calibration is complete, never over the calibration mirror,
   and clears any setup preview still showing.
-- **The finish it cannot reach.** A Pomodoro takes its whole length, so step 5
-  asks the owner to end the timer by hand, and *Show a Pomodoro finishing* puts
+- **The finish it cannot reach.** A Pomodoro takes its whole length, so once
+  the practice is over the page offers *See a Pomodoro finish*, which puts
   Pomodoro complete on the glass for ten seconds (`SCREEN_PREVIEW_MS`). The
   preview is a state of its own (`ScreenPreview`), shown only over the clock
   with no session open; its pills answer nothing, and a tap, a turn or the ten
-  seconds give the clock back. It does not count as a frame passed.
+  seconds give the clock back.
 - Lessons count in practice as anywhere else (see *Lessons on the Glass*), so
-  most retire after one more real use.
+  most retire after one more real use. A practice seen through counts both rim
+  gestures, the glance and the push up to end, as learned: the owner has just
+  done each with the glass naming it, and the running face's turns teaching
+  them would only repeat that. An owner who skipped keeps the turns.
 
 ## On-Device Menu
 

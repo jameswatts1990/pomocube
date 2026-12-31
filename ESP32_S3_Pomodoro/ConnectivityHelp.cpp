@@ -2021,8 +2021,8 @@ String Connectivity::sessionStrip(int8_t current) const {
   frames[7].art += sText("End this", 56, S_TITLE, 25, calmText, "800", "-1");
   frames[7].art += sText("session?", 88, S_TITLE, 25, calmText, "800", "-1");
   frames[7].art += sMeta("1:12:40 will be saved", 134, calmMuted);
-  frames[7].art += sPill(36, 152, 80, 36, "Cancel", hairFill, hairInk, hairLine);
-  frames[7].art += sPill(124, 152, 80, 36, "End", colourHex(T_DANGER_FILL),
+  frames[7].art += sPill(31, 152, 96, 36, "Continue", hairFill, hairInk, hairLine);
+  frames[7].art += sPill(135, 152, 74, 36, "End", colourHex(T_DANGER_FILL),
                          colourHex(T_DANGER_INK), "");
   frames[7].title = "Push up to end";
   frames[7].text = "Swipe up from the bottom edge. It asks first.";
@@ -2057,91 +2057,101 @@ String Connectivity::sessionStrip(int8_t current) const {
   return out;
 }
 
-// Setup's sixth step: one real session on the cube, recorded nowhere. The
-// strip is the map, and the line above it says what to do next; both follow
-// the stage the cube reports, so the page moves on when the glass did and
-// never because a button was pressed. Every instruction is in the page from
-// the start, as text, and the script only chooses which one shows: the names
-// in them are the owner's, escaped once here, and never become script.
+// Setup's sixth step: one real session on the cube, recorded nowhere, in five
+// beats. The glass says what to do next (practiceCue() in CoreTimer.h) and
+// this page is the map: the five beats, the one the cube says the owner is on
+// marked, and a line on each saying what it teaches. Reading and doing are on
+// one surface - the cube - and the phone can be put down. Everything is in the
+// page from the start, as text, and the script only marks the beats: the name
+// in them is the owner's, escaped once here, and never becomes script.
 String Connectivity::practiceStep() const {
   const DeviceConfig& c = config_->data();
   const String name = htmlEscape(String(c.activities[0].name));
-  const bool asks = c.switchWaitSeconds == SWITCH_WAIT_NEVER;
   const String settle = String(c.provisionalSeconds);
   const String resume = String(c.resumeWindowSeconds / 60);
 
   String out;
-  out.reserve(12288);
+  out.reserve(6144);
   out += "<div class='page-intro'><h1>Try a session.</h1><p class='lede'>"
-         "One real session, start to finish, with nothing saved. This page "
-         "moves on each time the cube sees you do the step.</p></div>"
+         "Follow the cube: its screen says what to do next, and this list "
+         "keeps up. One real session, start to finish, with nothing saved."
+         "</p></div>"
          // Practice is the last step, so skipping it finishes setup: the same
          // post as the button at the foot of the page.
          "<form class='practice-skip' method='post' action='/setup/complete'>"
          "<button class='link-button'>Skip, I&rsquo;ll learn as I go</button>"
-         " <span class='muted'>and finish setup</span></form>"
-         "<div class='practice-now' aria-live='polite'>";
-  // One line a stage, the frame the cube says the owner has reached.
-  const uint8_t STAGES = PRACTICE_DONE + 1;
-  String say[STAGES];
-  say[0] = "Press <b>Start session</b> on the glass, then turn side 1, <b>";
-  say[0] += name;
-  say[0] += "</b>, face down on the desk.";
-  say[1] = "Leave it still. It starts after ";
-  say[1] += settle;
-  say[1] += " s; lift it before then and nothing is kept.";
-  say[2] = "It is counting. Now pick the cube up.";
-  say[3] = "Paused while it is in your hand. Set it back on the same side within ";
-  say[3] += resume;
-  say[3] += " min.";
-  say[4] = asks ? "Now turn it onto another numbered side, and press <b>Start</b>."
-                : "Now turn it onto another numbered side, and wait for it to take over.";
-  say[5] = "End this timer by hand: tap the glass, then press <b>End</b>. "
-           "A Pomodoro ends by itself when its time is up.";
-  say[6] = "Rest the cube on its base, side 5. That is a break.";
-  say[7] = "Swipe up from the bottom edge of the glass.";
-  say[8] = "Press <b>End</b>. The cube adds the session up.";
-  say[9] = "<b>That was practice. Nothing was saved.</b> From now on, every session is.";
-  for (uint8_t i = 0; i < STAGES; ++i) {
-    out += "<p data-say='";
+         " <span class='muted'>and finish setup</span></form>";
+  struct Beat {
+    const char* title;
+    String text;
+  };
+  Beat beats[PRACTICE_BEATS];
+  beats[0].title = "Start";
+  beats[0].text = "Press <b>Start session</b>, then turn side 1, <b>";
+  beats[0].text += name;
+  beats[0].text += "</b>, face down. It starts after ";
+  beats[0].text += settle;
+  beats[0].text += " s still.";
+  beats[1].title = "Pause by lifting";
+  beats[1].text = "Pick the cube up, then set it back on the same side within ";
+  beats[1].text += resume;
+  beats[1].text += " min.";
+  beats[2].title = "Glance";
+  beats[2].text = "Pull down from the top edge to see the clock. Push up, or "
+                  "tap, to go back.";
+  beats[3].title = "Break";
+  beats[3].text = "Rest the cube on break, side 5, and choose the minutes. "
+                  "Breaks never count as work.";
+  beats[4].title = "End";
+  beats[4].text = "Push up from the bottom edge, then press <b>End</b>. "
+                  "<b>Continue</b> carries on instead.";
+  out += "<ol class='practice-beats' aria-label='The practice, beat by beat'>";
+  for (uint8_t i = 0; i < PRACTICE_BEATS; ++i) {
+    out += "<li data-beat='";
     out += String(i);
     out += "'";
-    if (i != 0) out += " hidden";
-    out += ">";
-    out += say[i];
-    out += "</p>";
+    if (i == 0) out += " class='now' aria-current='step'";
+    out += "><b>";
+    out += beats[i].title;
+    out += "</b><span class='muted'>";
+    out += beats[i].text;
+    out += "</span></li>";
   }
-  out += "</div>";
-  out += sessionStrip(0);
-  // The one finish practice cannot reach: a Pomodoro takes its whole length.
-  out += "<p class='practice-extra'><button type='button' class='secondary' "
-         "id='practice-finish'>Show a Pomodoro finishing</button> "
-         "<span class='muted'>On the glass for ten seconds, whenever it is "
-         "showing the clock.</span></p>"
+  out += "</ol>";
+  // The end, and the one finish practice cannot reach: a Pomodoro takes its
+  // whole length, so it is offered here once the session is over and the
+  // glass is back on its clock, where a screen may be shown.
+  out += "<div class='practice-done' hidden aria-live='polite'>"
+         "<p><b>That was practice. Nothing was saved.</b> From now on, every "
+         "session is.</p>"
+         "<p class='practice-extra'><button type='button' class='secondary' "
+         "id='practice-finish'>See a Pomodoro finish</button> "
+         "<span class='muted'>On the cube for ten seconds, once it is showing "
+         "the clock.</span></p></div>"
          "<form class='actions' method='post' action='/setup/complete'>"
          "<button id='practice-next'>Finish setup &rarr;</button></form>";
   // A failed poll changes nothing on the page; the device keeps the stage
   // for PRACTICE_KEEPALIVE_MS, so a phone that dropped off the setup network
-  // and comes back carries on from where it was.
+  // and comes back carries on from where it was. Twice a second, so the list
+  // keeps up with the hand: the glass already said it, and a map that lagged
+  // a beat behind would read as the cube not having seen it.
   out += "<script>(function(){"
-         "var items=document.querySelectorAll('.strip li');"
-         "var lines=document.querySelectorAll('[data-say]');"
+         "var items=document.querySelectorAll('.practice-beats li');"
+         "var done=document.querySelector('.practice-done');"
          "function show(stage){"
          "for(var i=0;i<items.length;i++){var li=items[i];"
          "li.classList.toggle('done',i<stage);li.classList.toggle('now',i===stage);"
          "if(i===stage){li.setAttribute('aria-current','step');}else{li.removeAttribute('aria-current');}}"
-         "for(var j=0;j<lines.length;j++){lines[j].hidden=Number(lines[j].dataset.say)!==stage;}}"
+         "if(done)done.hidden=stage<items.length;}"
          "var last=0;"
          "function ask(extra){var x=new XMLHttpRequest();"
          "x.open('POST','/setup/practice');"
          "x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
          "x.onload=function(){if(x.status!==200)return;"
          "try{var s=JSON.parse(x.responseText).stage;}catch(e){return;}"
-         "if(typeof s==='number'&&s>=0&&s!==last){last=s;show(s);"
-         "var now=document.querySelector('.strip .now');"
-         "if(now&&now.scrollIntoView)now.scrollIntoView({block:'nearest',inline:'nearest'});}};"
+         "if(typeof s==='number'&&s>=0&&s!==last){last=s;show(s);}};"
          "x.send(extra||'');}"
-         "ask();setInterval(function(){ask();},1500);"
+         "ask();setInterval(function(){ask();},500);"
          "var b=document.getElementById('practice-finish');"
          "if(b)b.addEventListener('click',function(){ask('show=finish');});"
          "})();</script>";
@@ -2454,8 +2464,8 @@ void Connectivity::handleHelp() {
       "From the bottom quarter, where the other bar is. The question rises "
       "with your finger and falls back if you let go before halfway. Past "
       "that it asks first and says what would be saved; the timer runs on "
-      "behind the question. Cancel, or pull down from the bar at the top, "
-      "to go back.",
+      "behind the question. Continue, or pull down from the bar at the top, "
+      "to go back to it.",
       "Running and paused timers",
       gGlass() + gRing(accent) + gGrabbers() +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +

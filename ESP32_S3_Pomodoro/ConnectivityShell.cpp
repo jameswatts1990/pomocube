@@ -1021,9 +1021,16 @@ static const char STYLESHEET[] =
          ".strip .done i{background:var(--ink);color:var(--paper)}.strip .done{opacity:.7}"
          "@media(min-width:720px){.strip{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}}"
          "@media(prefers-reduced-motion:reduce){.strip li{transition:none}}"
-         // Setup's practice: the next thing to do, above the strip it walks.
-         ".practice-now{margin:var(--space-4) 0 0;padding:var(--space-3) var(--space-4);border-left:6px solid var(--lime);border-radius:12px;background:var(--surface);font-size:var(--text-lg)}"
-         ".practice-now p{margin:0}"
+         // Setup's practice: the five beats as a map the cube moves on, numbered
+         // in the strip's own discs. The beat being done is outlined in lime as
+         // the strip's current frame is; beats behind it fade.
+         ".practice-beats{counter-reset:beat;display:grid;gap:var(--space-2);margin:var(--space-4) 0 0;padding:0;list-style:none}"
+         ".practice-beats li{counter-increment:beat;display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 var(--space-3);margin:0;padding:var(--space-3);border:1px solid var(--card-line);border-radius:18px;background:var(--surface);transition:border-color .2s,opacity .2s}"
+         ".practice-beats li::before{content:counter(beat);grid-row:span 2;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--inset);color:var(--muted);font-size:var(--text-xs);font-weight:800}"
+         ".practice-beats b{color:var(--ink);font-size:var(--text-sm)}.practice-beats .muted{font-size:var(--text-xs);line-height:1.4}"
+         ".practice-beats .now{border-color:var(--ink);box-shadow:0 0 0 2px var(--lime)}.practice-beats .now::before{background:var(--lime);color:#141916}"
+         ".practice-beats .done{opacity:.7}.practice-beats .done::before{background:var(--ink);color:var(--paper)}"
+         "@media(prefers-reduced-motion:reduce){.practice-beats li{transition:none}}"
          ".show-on-cube{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0}.show-on-cube button{min-height:0;padding:var(--space-1) var(--space-3);font-size:var(--text-xs)}"
          // Practice's two ways to finish are forms (they post /setup/complete),
          // not cards: they stand in the page as the link and button they look like.

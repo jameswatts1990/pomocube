@@ -80,7 +80,6 @@ class AppController {
   // written. While it is set, isSetupComplete() is false by construction.
   bool practice_ = false;
   uint8_t practiceStage_ = 0;        // the strip frame reached; PRACTICE_DONE at the end
-  uint8_t practiceFirstSide_ = 0;    // the first side established, for the switch
   uint32_t practiceWorkSeconds_ = 0; // what the summary card shows, never written
   // DeviceState::ScreenPreview's screen, and when it went up.
   PreviewScreen previewScreen_ = PreviewScreen::None;
