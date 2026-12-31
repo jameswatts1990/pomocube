@@ -255,6 +255,24 @@ below a battery floor. PIN required.
 GitHub's release list from the browser, never from the cube, and only when
 the setting is on. It says which version is out and links to it.
 
+**Where 2.0 starts (checked against main at 1.9.0, 31 December 2026).** Nothing
+of F1 or F2 is built, and both are still wanted. What is already in place:
+
+- `partitions.csv` is unchanged: two 3 MB update slots, `otadata`, the
+  history store and the core dump, as when this plan was written.
+- Every release already publishes the app-only image
+  (`PomoCube-esp32s3-<tag>-app.bin`, from `release.yml`) beside the full one.
+  That is the file F1 takes; the full image is for the installer only, and the
+  updater refuses it.
+- Schema 22 already holds `updateNotice` (off by default, carried by settings
+  backup), with no control yet. F2 adds the control; no schema bump.
+- The image is 2,090,238 bytes at 1.9.0: 66% of the 3 MB slot, about 580 KB
+  short of the 85% budget `check_partitions.py` enforces. Room for an updater.
+- `PRODUCT_GUIDELINES.md` still says *Do not implement browser-based firmware
+  updates in this MVP*. F1 rewrites that rule in the same pull request.
+- Since 1.6 a cube reads schema 22 only, so Q3 matters from the first schema
+  change after 2.0, not before.
+
 **Clashes - go / no-go before 2.0 is built:**
 
 - **Rollback across a schema change.** If a later release moves the schema
@@ -262,9 +280,9 @@ the setting is on. It says which version is out and links to it.
   settings, which it reads as a new cube. Proposed: the updater refuses a
   rollback across a schema change and stays on the new firmware, saying so;
   or it accepts it and the owner sets up again. *Choose one.*
-- **The cached web app (D2)** must not outlive the firmware that served it:
-  the manifest's and the stylesheet's routes carry the firmware version, so an
-  update fetches them afresh. *For information.*
+- **The cached web app (D2)** must not outlive the firmware that served it.
+  Already handled: since 1.8 the manifest and icons are requested with the
+  firmware version and the stylesheet with its hash. *For information.*
 - The first install of 2.0 is through the browser installer as now; every
   update after it can come from the Device page. *For information.*
 
@@ -277,7 +295,7 @@ the setting is on. It says which version is out and links to it.
 | **1.7** | C1 to C5: rest days, weekly targets, the year, patterns, weekly review | none | best streak kept as it is |
 | **1.8** | D1 to D7: Today's buttons, home screen, backup, Help search, focus lock 0.7.0, Firefox, badge | none (extension lists change) | focus lock lists |
 | **1.9** | E0 to E3: one countdown on a turn, Pip and the glass | none | none |
-| **2.0** | F1, F2: the updater and the notice | none | rollback across a schema |
+| **2.0** | F1, F2: the updater and the notice (next; 1.5 to 1.9 are on main) | none | rollback across a schema; signed images; notice default |
 
 1.7, 1.8 and 1.9 touch mostly different files once the split has landed, and
 can be built side by side after 1.6.
@@ -286,8 +304,8 @@ can be built side by side after 1.6.
 
 | # | Question | Default if not answered |
 | --- | --- | --- |
-| Q1 | History at the cut: keep version 5 records, or wipe | Keep |
-| Q2 | Focus lock 0.7.0: start from defaults, or copy the old list into *shared* | Copy into *shared* |
+| Q1 | History at the cut: keep version 5 records, or wipe | Answered: wipe (1.6) |
+| Q2 | Focus lock 0.7.0: start from defaults, or copy the old list into *shared* | Answered: start from defaults (1.8) |
 | Q3 | The updater and a rollback across a schema change | Refuse the rollback, stay on the new firmware |
 | Q4 | Signed firmware images for the updater | Checksum and rollback only, said plainly |
 | Q5 | The release notice: on or off for a new cube | Off |
