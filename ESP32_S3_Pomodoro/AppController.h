@@ -628,6 +628,7 @@ class AppController {
   bool remindersCountingOutside() const;
   // Minutes since local midnight, or MINUTE_OF_DAY_UNKNOWN with no clock.
   int16_t localMinuteOfDay() const;
+  void updateAppearance();
   // localtime_r() once per wall minute rather than on every 10 ms pass; a
   // time-zone change reaches it within the minute.
   mutable time_t minuteCacheWall_ = 0;

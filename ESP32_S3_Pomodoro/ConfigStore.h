@@ -70,6 +70,7 @@ class ConfigStore {
   // Points Theme.h's palette at the stored appearance. See the note beside the
   // definition for why it lives here rather than at each caller.
   void applyAppearance();
+  bool appearanceApplied_ = false;
   void generateDigits(char* output, size_t digits);
   void generatePassword(char* output, size_t chars);
 };

@@ -2577,6 +2577,23 @@ bool AppController::remindersCountingOutside() const {
                                c.ext.workdayEndMinute, localMinuteOfDay());
 }
 
+// Appearance by the time of day (E2). The palette is one flag that the glass
+// and the web app both read, so following the hour is setting it: the repaint
+// it asks for (shownDarkMode_) goes out under the ground dip, as any change of
+// paper and ink does, and the next page the browser loads arrives in it.
+// Light and Dark are fixed and ConfigStore set them; this moves only Follow
+// the time, and only when the hour says so - with no clock, it stays dark.
+void AppController::updateAppearance() {
+  const DeviceConfig& c = config_->data();
+  if (c.ext.appearanceMode != APPEARANCE_FOLLOW_TIME) return;
+  const bool dark = appearanceDarkAt(c.ext.appearanceMode, localMinuteOfDay(),
+                                     c.ext.lightFromMinute, c.ext.darkFromMinute);
+  if (dark != themeIsDark()) {
+    setThemeDark(dark);
+    Log.printf("[appearance] %s by the time of day\n", dark ? "dark" : "light");
+  }
+}
+
 int16_t AppController::localMinuteOfDay() const {
   if (!connectivity_->timeValid()) return MINUTE_OF_DAY_UNKNOWN;
   const time_t wall = time(nullptr);
@@ -3240,7 +3257,7 @@ String AppController::menuDetail(uint8_t item) const {
       // The appearance the cube is in, not the one a press would move it to.
       // Every other entry on this screen prints its current value, and one
       // that printed its opposite would read as a label rather than a state.
-      return appearanceDark(config_->data()) ? "Dark" : "Light";
+      return appearanceMenuValue(config_->data().ext.appearanceMode);
     case MENU_LIFE_SUPPORT: {
       // Two facts, because either alone is misleading: the switch, and how many
       // reminders would actually run under it. A cube reading "On" with nothing
@@ -3408,7 +3425,8 @@ void AppController::activateMenuItem(uint32_t now) {
       // press has already asked for lands in the appearance it just chose.
       // Nothing else needs telling - which is the whole argument for keeping
       // the setting in the palette rather than in the renderer.
-      c.ext.appearanceMode = appearanceDark(c) ? APPEARANCE_LIGHT : APPEARANCE_DARK;
+      // Light, Dark, then Follow the time, and round again (E2).
+      c.ext.appearanceMode = nextAppearanceMode(c.ext.appearanceMode);
       if (!config_->save()) menuMessage_ = "Not saved";
       break;
     case MENU_LIFE_SUPPORT:
@@ -3813,6 +3831,15 @@ void AppController::updatePower(uint32_t now) {
         state_ == DeviceState::BreakComplete ? FinishKind::Break
                                              : FinishKind::Work);
   }
+  // Dimmer at night (E3): every level above, the finish's flashes included,
+  // scaled inside the owner's hours. Last, so nothing above has to know.
+  level = nightScaledLevel(
+      level,
+      nightBrightnessNow(c.ext.nightBrightnessEnabled, c.ext.nightStartMinute,
+                         c.ext.nightEndMinute,
+                         c.ext.nightBrightnessEnabled ? localMinuteOfDay()
+                                                      : MINUTE_OF_DAY_UNKNOWN),
+      c.ext.nightScalePercent);
   hardware_->setBrightness(level);
   hardware_->setPanelAwake(panelWantedAwake(dark));
   hardware_->setCpuMhz(
@@ -4729,7 +4756,7 @@ void AppController::drawMenuRing(uint8_t selected) {
                                 lroundf(cosf(angle) * T_MENU_ICON_R)),
                  T_CENTRE + static_cast<int16_t>(
                                 lroundf(sinf(angle) * T_MENU_ICON_R)),
-                 ink, fill, appearanceDark(config_->data()));
+                 ink, fill, themeIsDark());
   }
   // No rim closes the band's inner edge. One was drawn there first, on the
   // assumption that T_TRACK against T_PAPER is too faint to read as a band -
@@ -7313,13 +7340,13 @@ void AppController::renderMenu() {
   // nobody asked. The pair never wraps, so it takes the unwrapped line.
   if (menuItem_ == MENU_APPEARANCE && !menuMessage_.length()) {
     // A named local, in the manner of glanceDigits on the standby face: the
-    // widest string THIS line can hold is "Light", while the shared `detail`
+    // widest string THIS line can hold is "By time", while the shared `detail`
     // name carries the widest across all twelve entries - a value the branch
     // above cannot reach. scripts/check_layout.py keys its stand-in on the
     // name, so the name is how the real bound gets stated.
     const String appearanceValue = detail;
     centredMarked(appearanceValue, 120, Text::Meta, theme().label,
-                  appearanceDark(config_->data()), T_SAFE_R_MENU);
+                  themeIsDark(), T_SAFE_R_MENU);
   } else if (wifiSetupOnlyNow) {
     // The same two rows as "No known network" below, for the same reason: the
     // name is what a phone needs first. "Setup only" under larger text, where
@@ -7840,6 +7867,7 @@ void AppController::loop(uint32_t now) {
   lastLoopAt_ = now;
   Log.where(static_cast<uint8_t>(state_), static_cast<uint8_t>(view_));
 
+  updateAppearance();
   updateOrientation(now);
   // Back-off's settled retry is the network's decision; the motion reading
   // that feeds it is this side's.

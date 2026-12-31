@@ -234,8 +234,8 @@ void testSettings() {
     }
     assert(fresh.appearanceMode == APPEARANCE_DARK && appearanceDark(fresh.appearanceMode));
     assert(!appearanceDark(APPEARANCE_LIGHT));
-    // Follow the time is drawn dark until 1.9 reads the clock for it.
-    assert(appearanceDark(APPEARANCE_FOLLOW_TIME));
+    // The stored choice alone: Follow the time is neither.
+    assert(!appearanceDark(APPEARANCE_FOLLOW_TIME));
     assert(fresh.lightFromMinute == 7 * 60 && fresh.darkFromMinute == 19 * 60);
     assert(!fresh.nightBrightnessEnabled);
     assert(fresh.nightScalePercent == 50);
@@ -351,5 +351,78 @@ void testSettings() {
     assert(heldIdleGuardMinutes(480) == 480);
     assert(heldIdleGuardMinutes(1) == 15);
     assert(heldIdleGuardMinutes(481) == 480);
+  }
+
+  // Appearance by the time of day (E2).
+  {
+    const uint16_t L = 7 * 60, D = 19 * 60;
+    // Light and Dark ignore the clock entirely.
+    assert(!appearanceDarkAt(APPEARANCE_LIGHT, 23 * 60, L, D));
+    assert(!appearanceDarkAt(APPEARANCE_LIGHT, MINUTE_OF_DAY_UNKNOWN, L, D));
+    assert(appearanceDarkAt(APPEARANCE_DARK, 12 * 60, L, D));
+    // Follow the time: light from 07:00 up to 19:00, dark otherwise.
+    const uint8_t F = APPEARANCE_FOLLOW_TIME;
+    assert(appearanceDarkAt(F, 6 * 60 + 59, L, D));
+    assert(!appearanceDarkAt(F, 7 * 60, L, D));
+    assert(!appearanceDarkAt(F, 18 * 60 + 59, L, D));
+    assert(appearanceDarkAt(F, 19 * 60, L, D));
+    assert(appearanceDarkAt(F, 0, L, D));
+    assert(appearanceDarkAt(F, 23 * 60 + 59, L, D));
+    // A light stretch across midnight: a night-shift owner, light 22:00-06:00.
+    assert(!appearanceDarkAt(F, 23 * 60, 22 * 60, 6 * 60));
+    assert(!appearanceDarkAt(F, 0, 22 * 60, 6 * 60));
+    assert(!appearanceDarkAt(F, 5 * 60 + 59, 22 * 60, 6 * 60));
+    assert(appearanceDarkAt(F, 6 * 60, 22 * 60, 6 * 60));
+    assert(appearanceDarkAt(F, 12 * 60, 22 * 60, 6 * 60));
+    // No clock: dark, the appearance the cube waits in (the owner's answer).
+    assert(appearanceDarkAt(F, MINUTE_OF_DAY_UNKNOWN, L, D));
+    // The same hour twice describes no light stretch.
+    assert(appearanceDarkAt(F, 12 * 60, 9 * 60, 9 * 60));
+    // A stored mode out of range is read dark, as validate() would repair it.
+    assert(appearanceDarkAt(7, 12 * 60, L, D));
+
+    // The menu entry cycles the three and names each.
+    assert(nextAppearanceMode(APPEARANCE_LIGHT) == APPEARANCE_DARK);
+    assert(nextAppearanceMode(APPEARANCE_DARK) == APPEARANCE_FOLLOW_TIME);
+    assert(nextAppearanceMode(APPEARANCE_FOLLOW_TIME) == APPEARANCE_LIGHT);
+    assert(strcmp(appearanceMenuValue(APPEARANCE_FOLLOW_TIME), "By time") == 0);
+    assert(strcmp(appearanceMenuValue(APPEARANCE_LIGHT), "Light") == 0);
+  }
+
+  // Dimmer at night (E3).
+  {
+    const uint16_t S = NIGHT_START_DEFAULT, E = NIGHT_END_DEFAULT;  // 22:00-07:00
+    assert(!nightBrightnessNow(false, S, E, 23 * 60));
+    assert(nightBrightnessNow(true, S, E, 22 * 60));
+    assert(nightBrightnessNow(true, S, E, 0));
+    assert(nightBrightnessNow(true, S, E, 6 * 60 + 59));
+    assert(!nightBrightnessNow(true, S, E, 7 * 60));
+    assert(!nightBrightnessNow(true, S, E, 21 * 60 + 59));
+    // No clock: the daytime levels, never a guess at the dark.
+    assert(!nightBrightnessNow(true, S, E, MINUTE_OF_DAY_UNKNOWN));
+    // A window inside one day works as well.
+    assert(nightBrightnessNow(true, 1 * 60, 5 * 60, 3 * 60));
+    assert(!nightBrightnessNow(true, 1 * 60, 5 * 60, 6 * 60));
+
+    // Scaled, floored, and off stays off.
+    assert(nightScaledLevel(200, false, 50) == 200);
+    assert(nightScaledLevel(200, true, 50) == 100);
+    assert(nightScaledLevel(255, true, 25) == 63);
+    assert(nightScaledLevel(30, true, 25) == 7);
+    assert(nightScaledLevel(8, true, 25) == NIGHT_LEVEL_FLOOR);
+    assert(nightScaledLevel(2, true, 25) == 2);
+    assert(nightScaledLevel(0, true, 50) == 0);
+    // Never brighter than the level asked for, at any scale the form offers.
+    for (uint16_t level = 0; level <= 255; ++level) {
+      for (uint8_t pct = NIGHT_SCALE_MIN_PERCENT; pct <= NIGHT_SCALE_MAX_PERCENT; ++pct) {
+        const uint8_t scaled = nightScaledLevel(static_cast<uint8_t>(level), true, pct);
+        assert(scaled <= level);
+        assert(level == 0 || scaled >= 1);
+      }
+    }
+    // A finish's flash keeps its shape and loses its height: the bell's peak
+    // at night is the scaled active level.
+    assert(nightScaledLevel(completionBellBacklight(0, 200), true, 50) <=
+           completionBellBacklight(0, 200));
   }
 }
