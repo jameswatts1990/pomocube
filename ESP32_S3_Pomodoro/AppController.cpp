@@ -137,7 +137,6 @@ constexpr uint8_t HIT_START_SIDE = 23;
 // the start question on every hold on its way to the menu.
 constexpr uint8_t HIT_START_SESSION = 24;
 // The movement-paused offer's way of declining the switch it is counting down.
-constexpr uint8_t HIT_KEEP_TIMER = 25;
 // The custom break stepper's way back to the presets.
 constexpr uint8_t HIT_CUSTOM_BACK = 26;
 constexpr uint8_t HIT_KEEP_OVERTIME = 27;
@@ -524,7 +523,9 @@ void AppController::refreshStandbyStats() {
   // a few milliseconds or the seconds-long freeze the review worried about.
   const uint32_t scanStartedUs = micros();
   const HistoryStore::FocusSummary summary =
-      history_->focusSummary(connectivity_->epochNow());
+      history_->focusSummary(connectivity_->epochNow(),
+                             config_->data().ext.weekStart,
+                             config_->data().ext.restDayMask);
   const uint32_t scanUs = micros() - scanStartedUs;
   // A longer run than the ledger holds is kept now, while the window still
   // shows it: the window is 400 days and the cube may outlive it.
@@ -551,11 +552,14 @@ void AppController::refreshStandbyStats() {
   standbyTodaySeconds_ = summary.todaySeconds;
   for (uint8_t i = 0; i < 4; ++i) {
     standbySideSeconds_[i] = summary.sides.today[i];
+    // The scan holds everything written so far, so the day cameos' running
+    // addition starts again from it.
+    sideWrittenSinceScan_[i] = 0;
   }
   focusTodayText(summary.todaySeconds, standbyFocusText_,
                  sizeof(standbyFocusText_));
   focusStreakText(summary.streakDays, summary.weekDays, standbyStreakText_,
-                  sizeof(standbyStreakText_));
+                  sizeof(standbyStreakText_), summary.weekWindow);
   focusTodayShortText(summary.todaySeconds, standbyFocusShortText_,
                       sizeof(standbyFocusShortText_));
 
@@ -676,6 +680,16 @@ bool AppController::swipeGesturesAvailable() const {
          state_ == DeviceState::ManualPaused;
 }
 
+// The break selector, preset or custom, has the swipe up and nothing else.
+// Its only other way out was a turn off the base, so an owner who wanted to
+// stop - with the cube left on its base at the end of the day - had nothing on
+// the glass to do it with: no timer runs there, so neither the end swipe nor
+// the movement pause's End session was offered. The glance stays off it, as it
+// does over every screen that is not a timer.
+bool AppController::endSwipeFromBreaks() const {
+  return state_ == DeviceState::BreakDurationSelection && focusSessionActive_;
+}
+
 // The sideways drag reaches the other three views, and standby has them too: a
 // clock face with nothing running behind it is the emptiest screen the cube draws and
 // the one that spends the longest in front of the owner. The two rim gestures
@@ -700,11 +714,15 @@ bool AppController::activeTimer() const {
   // to the new face. It no longer resolves itself: the timer stays held until it
   // is answered, so this screen can hold unwritten history for as long as the
   // tap-paused one, and Sleep-now must refuse it for the same reason.
+  //
+  // And a turn's held timer, for the same reason: it is unwritten work, set
+  // aside while another side counts in or the break selector stands.
   return effective == DeviceState::ActivePomodoro ||
          effective == DeviceState::ActiveOpenEndedTimer ||
          effective == DeviceState::ActiveBreak ||
          effective == DeviceState::ManualPaused ||
-         (effective == DeviceState::MovingPaused && holdingTimer());
+         (effective == DeviceState::MovingPaused && holdingTimer()) ||
+         heldTimer_.valid;
 }
 
 // The calibrated side the cube rests on, and square enough on it to have been
@@ -745,16 +763,6 @@ String AppController::startOfferText(uint8_t side) const {
   return String("Start ") + fitted(activity->name, 170 - fixed, Text::Meta) + "?";
 }
 
-// "Writing in 3" - the switch counting itself down, named the same way.
-String AppController::offerCountdownText(uint8_t side, uint8_t seconds) const {
-  const String tail = String(" in ") + String(seconds);
-  if (side == POMO_BREAK_SIDE) return String("A break") + tail;
-  const ActivityConfig* activity = activityForSide(side);
-  if (!activity) return String("Next side") + tail;
-  const int16_t fixed = advanceWidth(tail, Text::Meta);
-  return fitted(activity->name, 170 - fixed, Text::Meta) + tail;
-}
-
 DeviceState AppController::activeStateForSession() const {
   if (session_.kind == SessionKind::Break) return DeviceState::ActiveBreak;
   return session_.pomodoro ? DeviceState::ActivePomodoro
@@ -762,7 +770,16 @@ DeviceState AppController::activeStateForSession() const {
 }
 
 void AppController::startProvisional(uint8_t side, uint32_t now) {
+  // A turn's held timer, and the cube set back down on its own side - from the
+  // break selector, say, which a turn opens at once. That is the timer coming
+  // back, not a new one for the same side counting in over it.
+  if (heldTimer_.valid && side == heldTimer_.side) {
+    restoreHeldTimer();
+    resumeSession();
+    return;
+  }
   cancelledSide_ = 0;
+  provisionalMs_ = static_cast<uint32_t>(config_->data().provisionalSeconds) * 1000UL;
   pendingSide_ = side;
   provisionalStartedAt_ = now;
   customBreakMode_ = false;
@@ -780,6 +797,13 @@ void AppController::startProvisional(uint8_t side, uint32_t now) {
 
   const ActivityConfig* activity = activityForSide(side);
   if (!activity || !activity->enabled) {
+    // A turn's held timer comes back paused by the lift, so its own face says
+    // the side is off and setting it back resumes it.
+    if (restoreHeldTimer()) {
+      redraw_ = true;
+      changeState(DeviceState::MovingPaused);
+      return;
+    }
     session_ = RuntimeSession{};
     menuMessage_ = "This side is disabled";
     // Asked for from MovingPaused - answering the five-minute decision onto a
@@ -871,6 +895,9 @@ void AppController::startExtension(uint32_t now, uint16_t minutes) {
 }
 
 void AppController::startBreak(uint16_t minutes, uint32_t now) {
+  // A turn to the break side holds the timer it left until a length is
+  // pressed; the press is the count that decides it.
+  closeHeldTimer(now);
   // A break as long as the long one settles the cycle from whichever screen
   // it was taken: the completion pill, the break side's presets or its custom
   // stepper (H1). The break side used to ignore the count altogether.
@@ -938,14 +965,91 @@ void AppController::discardProvisional() {
   pendingSide_ = 0;
 }
 
+// A running timer lifted, turned and set down on another side. The landing
+// goes straight to that side's count, and the timer it left is set aside
+// untouched - not written, not counting - until the count decides what
+// becomes of it (heldTimerFate() in CoreTimer.h). Nothing between the two is
+// drawn: the paused face's pills, and the "Writing in 3" switch count that used
+// to stand on them, are what the owner asked to lose (ROADMAP_V2.md E0).
+void AppController::beginTurn(uint8_t side, uint32_t now) {
+  holdForTurn();
+  pausedHadSession_ = false;
+  decisionRequired_ = false;
+  liftedFromRunning_ = false;
+  // The re-arm startOfferedSide() documents: the cube is still being let go of.
+  rearmLift();
+  applySideRotation(side);
+  Log.printf("[session] turned to side %u; side %u held for its count\n", side,
+             heldTimer_.side);
+  startProvisional(side, now);
+  // The owner's switch wait (A7) is this count's length; the provisional
+  // threshold unless they chose 10 or 30 seconds.
+  if (state_ == DeviceState::ProvisionalActivity) provisionalMs_ = offerWaitNowMs();
+}
+
+void AppController::holdForTurn() {
+  heldTimer_ = session_;
+  heldGentleRun_ = gentleRun_;
+  heldGentleRunMinutes_ = gentleRunMinutes_;
+  heldLastActivitySide_ = lastActivitySide_;
+  heldLiftAt_ = movementStartedAt_;
+  session_ = RuntimeSession{};
+}
+
+// Gives the held timer back, discarding whatever was counting in over it, and
+// leaves it as a lift left it: paused, with the resume window running from the
+// lift that first paused it. The caller says which pause it comes back to.
+bool AppController::restoreHeldTimer() {
+  if (!heldTimer_.valid) return false;
+  session_ = heldTimer_;
+  heldTimer_ = RuntimeSession{};
+  gentleRun_ = heldGentleRun_;
+  gentleRunMinutes_ = heldGentleRunMinutes_;
+  lastActivitySide_ = heldLastActivitySide_;
+  movementStartedAt_ = heldLiftAt_;
+  pendingSide_ = 0;
+  pausedHadSession_ = true;
+  decisionRequired_ = false;
+  liftedFromRunning_ = false;
+  customBreakMode_ = false;
+  return true;
+}
+
+// The new side established, or a break was started from the selector a turn
+// opened: the held timer is written now, as switched, ending at the lift.
+// finishSession() works on session_, so the new timer steps aside for it.
+void AppController::closeHeldTimer(uint32_t now) {
+  if (!heldTimer_.valid) return;
+  const RuntimeSession next = session_;
+  const bool nextGentle = gentleRun_;
+  session_ = heldTimer_;
+  heldTimer_ = RuntimeSession{};
+  finishEndBackdateSeconds_ = heldEndBackdateSeconds(now - heldLiftAt_);
+  finishSession(TimerOutcome::Switched);
+  finishEndBackdateSeconds_ = 0;
+  session_ = next;
+  gentleRun_ = nextGentle;
+  Log.println("[session] the turned-from timer closed as switched");
+}
+
 // A tap on the count. The timer had not established, so there is nothing to
 // write: it is discarded as a lift would discard it, and the glass says so.
 // The side it was on is remembered, because the cube is still resting there
 // and the landing arm in updateOrientation() would otherwise start the same
 // timer on the next pass - cancelHoldsStart() keeps it from doing that.
 void AppController::cancelProvisional(uint32_t now) {
-  Log.println("[session] starting timer cancelled by tap");
   config_->noteLesson(Lesson::LiftToCancel);
+  // A turn's count: the tap is "not that one", so the timer it was turning
+  // away from comes back held, as Keep used to make it (heldTimerFate()).
+  // Resting on the new side, its paused face asks "Start name?" as any held
+  // timer turned to another side does, and only a press answers it.
+  if (heldTimerFate(TurnEvent::Tapped) == HeldFate::BackHeld && restoreHeldTimer()) {
+    Log.println("[session] turn cancelled by tap; the previous timer is held");
+    menuMessage_ = "";
+    changeState(DeviceState::ManualPaused);
+    return;
+  }
+  Log.println("[session] starting timer cancelled by tap");
   cancelledSide_ = pendingSide_ != 0 ? pendingSide_ : orientation_.side;
   if (cancelledSide_ == 0) cancelledSide_ = lastActivitySide_;
   cancelledAt_ = now;
@@ -991,12 +1095,14 @@ void AppController::keepOvertime(uint32_t now) {
     // Filed time is tracked work, so a Keep can cross an hour mark, and the
     // completion screen it was pressed on says so.
     if (marksLoaded_) {
-      screenMarks_ = static_cast<uint8_t>(
-          screenMarks_ + tallyMarkRecord(marks_, true, false, seconds,
-                                         record.startTimestamp,
-                                         record.endTimestamp)
-                             .total());
+      const uint8_t crossed = tallyMarkRecord(marks_, true, false, seconds,
+                                              record.startTimestamp,
+                                              record.endTimestamp)
+                                  .total();
+      screenMarks_ = static_cast<uint8_t>(screenMarks_ + crossed);
+      markCameoOwed_ = static_cast<uint8_t>(markCameoOwed_ + crossed);
     }
+    noteWrittenToday(record.side, seconds);
     redraw_ = true;
     marksStale_ = true;
   } else {
@@ -1056,6 +1162,10 @@ void AppController::finishSession(TimerOutcome outcome) {
           work && record.pomodoro && !record.extension &&
               record.outcome == TimerOutcome::Completed,
           record.durationSeconds, record.startTimestamp, record.endTimestamp);
+      markCameoOwed_ = static_cast<uint8_t>(markCameoOwed_ + lastFinishMarks_.total());
+    }
+    if (record.kind == SessionKind::Work) {
+      noteWrittenToday(record.side, record.durationSeconds);
     }
     marksStale_ = true;
   } else {
@@ -1100,6 +1210,11 @@ void AppController::beginFocusSession(uint32_t now) {
 
 void AppController::endFocusSession(uint32_t now, bool automatic) {
   if (!focusSessionActive_) return;
+  // A turn's count with its held timer aside: the count is discarded and the
+  // held timer closes as the session closes any timer (heldTimerFate()).
+  if (heldTimerFate(TurnEvent::SessionEnded) == HeldFate::CloseWithSession) {
+    restoreHeldTimer();
+  }
   // The owner ending the session ends the timer inside it; the cube closing
   // it (timeout, battery, nobody there) interrupts it (D4).
   if (session_.valid) {
@@ -1155,6 +1270,27 @@ void AppController::endFocusSession(uint32_t now, bool automatic) {
 // Saves the open session and its established timer. A provisional timer is not
 // included: it has not earned a place in history, and recovery may not grant it
 // one that a cube left alone would have refused.
+// Start pressed and taken back from "Pick a side". No timer has run, so there is
+// no record to write - a session of nothing would only be a row of zeros in
+// history - and the checkpoint updateCheckpoint() may already have taken is
+// cleared so a reset cannot recover it.
+void AppController::cancelFocusSession(uint32_t now) {
+  if (!focusSessionActive_) return;
+  if (!practice_) history_->clearCheckpoint();
+  checkpointHeld_ = false;
+  checkpointStale_ = false;
+  Log.printf("[session] cancelled before a side id=%lu\n",
+             static_cast<unsigned long>(focusSessionId_));
+  focusSessionActive_ = false;
+  focusSessionIdle_ = false;
+  focusSessionId_ = 0;
+  pomodorosSinceLong_ = 0;
+  sidePick_ = SidePick{0, now};
+  resetLifeSupport(now);
+  lastInteractionAt_ = now;
+  changeState(DeviceState::ClockStandby);
+}
+
 void AppController::writeCheckpoint(uint32_t now) {
   // A practice session is not recovered after a restart: setup starts again
   // at its PIN page, and a practice timer reappearing as a real one would be
@@ -1169,7 +1305,10 @@ void AppController::writeCheckpoint(uint32_t now) {
   checkpoint.focusStartTimestamp = focusSessionStartTimestamp_;
   checkpoint.focusElapsedSeconds = (now - focusSessionStartedAt_) / 1000UL;
   checkpoint.savedAt = connectivity_->timeValid() ? time(nullptr) : 0;
-  checkpoint.timerValid = session_.valid && session_.established;
+  // While a turn counts in, the timer it left is the one that holds unwritten
+  // work, so it is the one a restart must find.
+  const RuntimeSession& timer = checkpointTimer();
+  checkpoint.timerValid = timer.valid && timer.established;
   // While "Still on?" stands, the checkpoint holds what closeIdleTimer() would
   // keep, ending where the owner was last seen. A restart during the question
   // used to recover the whole untouched stretch as work - the very time the
@@ -1182,18 +1321,18 @@ void AppController::writeCheckpoint(uint32_t now) {
     if (checkpoint.savedAt != 0) checkpoint.savedAt = idleGuardSeenWall_;
   }
   if (checkpoint.timerValid) {
-    checkpoint.kind = session_.kind;
-    checkpoint.pomodoro = session_.pomodoro;
-    checkpoint.side = session_.side;
-    strlcpy(checkpoint.activityName, session_.name, sizeof(checkpoint.activityName));
-    checkpoint.timerStartTimestamp = session_.startTimestamp;
+    checkpoint.kind = timer.kind;
+    checkpoint.pomodoro = timer.pomodoro;
+    checkpoint.side = timer.side;
+    strlcpy(checkpoint.activityName, timer.name, sizeof(checkpoint.activityName));
+    checkpoint.timerStartTimestamp = timer.startTimestamp;
     checkpoint.trackedMs =
-        asking ? idleGuardKeptMs(idleGuardTrackedMs_, idleGuardSinceMs_) : session_.trackedMs;
-    checkpoint.extension = session_.extension;
+        asking ? idleGuardKeptMs(idleGuardTrackedMs_, idleGuardSinceMs_) : timer.trackedMs;
+    checkpoint.extension = timer.extension;
     // The zone the timer started in, so a timer recovered at boot - before
     // the zone may be installed again - is still filed on its own day.
     checkpoint.offsetKnown = HistoryStore::localOffsetMinutes(
-        session_.startTimestamp, checkpoint.utcOffsetMinutes);
+        timer.startTimestamp, checkpoint.utcOffsetMinutes);
   }
   if (history_->saveCheckpoint(checkpoint)) {
     checkpointHeld_ = true;
@@ -1646,6 +1785,21 @@ void AppController::beginCurrentSide(uint32_t now) {
   startProvisional(orientation_.side, now);
 }
 
+// The answer to "Pick a side". Set down, not merely stable: held glass-up at
+// reading angle is stable on the base, and that is the pose Start is pressed
+// in. The face follows gravity while it waits, as the empty movement pause
+// does, so it reads the right way up in the hand.
+void AppController::updateChoosingSide(uint32_t now) {
+  followGravityRotation();
+  sidePick_ = sidePickStep(sidePick_, setDownOnSide() ? orientation_.side : 0, now);
+  if (!sidePickDue(sidePick_, now)) return;
+  const uint8_t side = sidePick_.side;
+  sidePick_ = SidePick{0, now};
+  Log.printf("[session] side %u chosen\n", side);
+  applySideRotation(side);
+  startProvisional(side, now);
+}
+
 // Called from a finished screen at the moment a turn takes the cube away from
 // it, before the hand-over changes state. The break selector the cube may reach
 // on the way is not a prompt of its own: it carries this one through.
@@ -1831,12 +1985,23 @@ void AppController::updateOrientation(uint32_t now) {
     if (standingOverTimer() && !keepMenu) {
       state_ = effective;
     }
+    // The running face stays on the glass for the turn's grace, frozen: a
+    // turn to another side is over inside it (turnGraceHoldsFace()).
+    liftedFromRunning_ = false;
     if (session_.valid && session_.established) {
       pausedHadSession_ = true;
+      liftedFromRunning_ = effective != DeviceState::ProvisionalActivity;
     } else {
       if (session_.valid) config_->noteLesson(Lesson::LiftToCancel);
       discardProvisional();
       pausedHadSession_ = false;
+      // Lifted during a turn's count: a cube moved out of the way. The timer
+      // it was turning from comes back paused by this lift, as if the count
+      // had never started, so setting it back on its side resumes it.
+      if (heldTimerFate(TurnEvent::Lifted) == HeldFate::BackLifted &&
+          restoreHeldTimer()) {
+        Log.println("[session] turn lifted before its count ended; previous timer paused");
+      }
     }
     if (keepMenu) {
       // Behind the menu rather than in front of it. effectiveState() now
@@ -1861,6 +2026,8 @@ void AppController::updateOrientation(uint32_t now) {
     followGravityRotation();
   }
 
+  if (state_ == DeviceState::ChoosingSide) updateChoosingSide(now);
+
   if (state_ == DeviceState::MovingPaused && orientation_.stable) {
     if (session_.valid && pausedHadSession_) {
       // A different face no longer closes the held timer on its own. The cube
@@ -1876,7 +2043,16 @@ void AppController::updateOrientation(uint32_t now) {
       // on all along, silently rewriting a standing "Start Writing?" into
       // "Close and start" five minutes after the cube was set down and left.
       if (orientation_.side != session_.side) {
-        // The offer is on the glass, and counts itself down below.
+        // Set down on another face: straight to that side's count, with this
+        // timer held aside (beginTurn()). Set down rather than merely stable,
+        // because a cube held up to the eye reads as resting glass-up, on the
+        // break side. With "Only when I press Start" the face asks instead,
+        // and the press answers it (startOfferedSide()).
+        if (setDownOnSide() &&
+            turnLanding(startOfferSide() != 0, true, offerWaitNowMs()) ==
+                TurnLanding::Count) {
+          beginTurn(orientation_.side, now);
+        }
       } else if (elapsedMs(now, movementStartedAt_,
                            config_->data().resumeWindowSeconds * 1000UL)) {
         // Latch the flag on the transition only. This arm is re-evaluated on
@@ -1974,26 +2150,6 @@ void AppController::updateOrientation(uint32_t now) {
   // pass repainted the panel at the loop rate for as long as the cube sat still.
   if (startOfferSide() != shownOfferSide_) redraw_ = true;
 
-  // A timer paused by being picked up, and set down on another face, switches
-  // to that face once the cube has rested there for the provisional threshold -
-  // the same wait any other timer gets before it starts. Picking the cube up
-  // again clears the offer and with it the countdown, which is what still
-  // protects a cube moved out of the way; Keep turns the pause into a held one,
-  // whose offer then waits for a press for as long as it takes. A timer paused
-  // by a tap is never switched by itself: the owner stopped it on purpose.
-  {
-    const uint8_t offer =
-        state_ == DeviceState::MovingPaused ? startOfferSide() : 0;
-    if (offer != offerSide_) {
-      offerSide_ = offer;
-      offerSince_ = now;
-    }
-    if (offerSide_ != 0 && offerSwitchDue(offerWaitNowMs(), now - offerSince_)) {
-      offerSide_ = 0;
-      startOfferedSide(now);
-    }
-  }
-
   wasMoving_ = lifted;
 }
 
@@ -2038,7 +2194,8 @@ void AppController::abandonPractice(uint32_t now) {
   decisionRequired_ = false;
   owedPrompt_ = OwedPrompt::None;
   owedSide_ = 0;
-  offerSide_ = 0;
+  heldTimer_ = RuntimeSession{};
+  liftedFromRunning_ = false;
   practiceStage_ = 0;
   practiceWorkSeconds_ = 0;
   previewScreen_ = PreviewScreen::None;
@@ -2238,9 +2395,14 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
 
   const DeviceState effective = effectiveState();
   if (effective == DeviceState::ProvisionalActivity &&
-      elapsedMs(now, provisionalStartedAt_, config_->data().provisionalSeconds * 1000UL)) {
+      elapsedMs(now, provisionalStartedAt_, provisionalMs_)) {
     if (session_.valid) {
       session_.established = true;
+      // A turn's count ran out: the timer it turned from is written now, as
+      // switched (heldTimerFate()).
+      if (heldTimerFate(TurnEvent::CountDone) == HeldFate::CloseSwitched) {
+        closeHeldTimer(now);
+      }
       if (gentleRun_) gentleUsed_ = true;
       // The settle has been seen through, and a side turned down has started
       // something: one use each of the two lessons that teach exactly that.
@@ -2469,6 +2631,23 @@ bool AppController::remindersCountingOutside() const {
                                c.ext.workdayEndMinute, localMinuteOfDay());
 }
 
+// Appearance by the time of day (E2). The palette is one flag that the glass
+// and the web app both read, so following the hour is setting it: the repaint
+// it asks for (shownDarkMode_) goes out under the ground dip, as any change of
+// paper and ink does, and the next page the browser loads arrives in it.
+// Light and Dark are fixed and ConfigStore set them; this moves only Follow
+// the time, and only when the hour says so - with no clock, it stays dark.
+void AppController::updateAppearance() {
+  const DeviceConfig& c = config_->data();
+  if (c.ext.appearanceMode != APPEARANCE_FOLLOW_TIME) return;
+  const bool dark = appearanceDarkAt(c.ext.appearanceMode, localMinuteOfDay(),
+                                     c.ext.lightFromMinute, c.ext.darkFromMinute);
+  if (dark != themeIsDark()) {
+    setThemeDark(dark);
+    Log.printf("[appearance] %s by the time of day\n", dark ? "dark" : "light");
+  }
+}
+
 int16_t AppController::localMinuteOfDay() const {
   if (!connectivity_->timeValid()) return MINUTE_OF_DAY_UNKNOWN;
   const time_t wall = time(nullptr);
@@ -2481,6 +2660,19 @@ int16_t AppController::localMinuteOfDay() const {
   minuteCacheWall_ = wall;
   minuteCache_ = static_cast<int16_t>(local.tm_hour * 60 + local.tm_min);
   return minuteCache_;
+}
+
+// Whether today is one of the owner's rest days (C1), read from the clock and
+// the settings as they are now rather than from the last summary, so a rest
+// day ticked in the browser, or a midnight passed, shows on the next frame.
+// No clock, no today: never a rest day, and the rim waits for the clock anyway.
+bool AppController::restDayToday() const {
+  const uint8_t mask = config_->data().ext.restDayMask;
+  if (mask == 0 || !connectivity_->timeValid()) return false;
+  const time_t wall = time(nullptr);
+  struct tm local;
+  localtime_r(&wall, &local);
+  return restDayOn(mask, static_cast<uint8_t>(local.tm_wday));
 }
 
 String AppController::lifeSupportLabel(uint8_t index) const {
@@ -2721,7 +2913,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // control it could be dispatched against. The driver only offers it while
   // swipeGesturesAvailable() armed it, and the test is repeated rather than
   // assumed so the branch stands on its own.
-  if (touch.gesture == TouchGesture::SwipeUp && swipeGesturesAvailable()) {
+  if (touch.gesture == TouchGesture::SwipeUp &&
+      (swipeGesturesAvailable() || endSwipeFromBreaks())) {
     if (slideFromGesture(touch.gesture, now)) return;
     raiseEndQuestion();
     return;
@@ -2945,8 +3138,16 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       } else if (pressed == HIT_CONFIRM) {
         batteryClosedNotice_ = false;
         beginFocusSession(now);
-        beginCurrentSide(now);
+        // Not the side under the press: see SIDE_PICK_SETTLE_MS. The glass
+        // asks for a side, and the cube being set down on one answers it.
+        sidePick_ = SidePick{0, now};
+        changeState(DeviceState::ChoosingSide);
       }
+      break;
+    // Start taken back before a side was chosen. Nothing has been timed, so
+    // nothing is written: the session closes as though Start was never pressed.
+    case DeviceState::ChoosingSide:
+      if (pressed == HIT_CANCEL) cancelFocusSession(now);
       break;
     // The session's other bookend, answered the same way: the two pills, and
     // nothing else. A press on empty space deliberately does nothing here, where
@@ -2997,7 +3198,7 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
         }
       } else if (pressed == HIT_END_SESSION) {
         endFocusSession(now, false);
-      } else if (pressed == HIT_HOLD_TIMER || pressed == HIT_KEEP_TIMER) {
+      } else if (pressed == HIT_HOLD_TIMER) {
         // A held timer survives the landing: without this the next stable
         // reading would resume it, which is the opposite of what was asked for.
         pauseSession();
@@ -3150,7 +3351,7 @@ String AppController::menuDetail(uint8_t item) const {
       // The appearance the cube is in, not the one a press would move it to.
       // Every other entry on this screen prints its current value, and one
       // that printed its opposite would read as a label rather than a state.
-      return appearanceDark(config_->data()) ? "Dark" : "Light";
+      return appearanceMenuValue(config_->data().ext.appearanceMode);
     case MENU_LIFE_SUPPORT: {
       // Two facts, because either alone is misleading: the switch, and how many
       // reminders would actually run under it. A cube reading "On" with nothing
@@ -3318,7 +3519,8 @@ void AppController::activateMenuItem(uint32_t now) {
       // press has already asked for lands in the appearance it just chose.
       // Nothing else needs telling - which is the whole argument for keeping
       // the setting in the palette rather than in the renderer.
-      c.ext.appearanceMode = appearanceDark(c) ? APPEARANCE_LIGHT : APPEARANCE_DARK;
+      // Light, Dark, then Follow the time, and round again (E2).
+      c.ext.appearanceMode = nextAppearanceMode(c.ext.appearanceMode);
       if (!config_->save()) menuMessage_ = "Not saved";
       break;
     case MENU_LIFE_SUPPORT:
@@ -3419,14 +3621,14 @@ void AppController::todayPageText(char* value, size_t valueSize, char* hint,
   const uint8_t side = todayPageSide();
   if (side == TODAY_DAY_PAGE) {
     todayMenuText(dayRingNow(), standbyTodaySeconds_, value, valueSize, hint,
-                  hintSize);
+                  hintSize, restDayToday());
     return;
   }
   const DeviceConfig& c = config_->data();
   const ActivityConfig& a = c.activities[side - 1];
   todaySideText(standbySideSeconds_[side - 1], a.dailyTargetMinutes,
                 dailyTargetCounted(a.enabled, c.dailyTargetOffMask, side),
-                value, valueSize, hint, hintSize);
+                value, valueSize, hint, hintSize, restDayToday());
 }
 
 // The side Today's page shows, or 0 for the day - checked as todayPageText()
@@ -3459,6 +3661,8 @@ ScreenContext AppController::screenContext() const {
       return ScreenContext::Timing;
     case DeviceState::ManualPaused:
     case DeviceState::MovingPaused:
+    // Waiting to be told what to track, as the empty movement pause is.
+    case DeviceState::ChoosingSide:
       return ScreenContext::Paused;
     // The completion screens arrive exactly when a timer stops, which is the
     // moment the owner looks up; the other two are asked of them by the cube.
@@ -3723,6 +3927,15 @@ void AppController::updatePower(uint32_t now) {
         state_ == DeviceState::BreakComplete ? FinishKind::Break
                                              : FinishKind::Work);
   }
+  // Dimmer at night (E3): every level above, the finish's flashes included,
+  // scaled inside the owner's hours. Last, so nothing above has to know.
+  level = nightScaledLevel(
+      level,
+      nightBrightnessNow(c.ext.nightBrightnessEnabled, c.ext.nightStartMinute,
+                         c.ext.nightEndMinute,
+                         c.ext.nightBrightnessEnabled ? localMinuteOfDay()
+                                                      : MINUTE_OF_DAY_UNKNOWN),
+      c.ext.nightScalePercent);
   hardware_->setBrightness(level);
   hardware_->setPanelAwake(panelWantedAwake(dark));
   hardware_->setCpuMhz(
@@ -4639,7 +4852,7 @@ void AppController::drawMenuRing(uint8_t selected) {
                                 lroundf(cosf(angle) * T_MENU_ICON_R)),
                  T_CENTRE + static_cast<int16_t>(
                                 lroundf(sinf(angle) * T_MENU_ICON_R)),
-                 ink, fill, appearanceDark(config_->data()));
+                 ink, fill, themeIsDark());
   }
   // No rim closes the band's inner edge. One was drawn there first, on the
   // assumption that T_TRACK against T_PAPER is too faint to read as a band -
@@ -4922,16 +5135,9 @@ void AppController::updateRepeat(uint32_t now) {
   redraw_ = true;
 }
 
-// The seconds left before the offer switches by itself, counting the time the
-// cube has rested on the offered face against the provisional threshold that
-// starts any other timer. Zero while nothing is counting down.
-uint8_t AppController::offerCountdown(uint32_t now) const {
-  if (state_ != DeviceState::MovingPaused || offerSide_ == 0) return 0;
-  return offerCountdownSeconds(offerWaitNowMs(), now - offerSince_);
-}
-
-// The owner's wait (A7): the provisional threshold, ten or thirty seconds, or
-// none at all, in which case the offer stands as Start or End until pressed.
+// The owner's wait (A7): how long a turn's count runs - the provisional
+// threshold, ten or thirty seconds - or none at all, in which case a turn asks
+// "Start name?" with Start and End until pressed.
 uint32_t AppController::offerWaitNowMs() const {
   const DeviceConfig& c = config_->data();
   return offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds);
@@ -4951,6 +5157,9 @@ DayRing AppController::dayRingNow() const {
   const DeviceConfig& c = config_->data();
   uint16_t targets[4];
   uint8_t counted = 0;
+  // A rest day has no target (C1): the rim goes back to its hairline and Today
+  // says "Rest day", whatever the Sides page holds for the other days.
+  if (restDayToday()) return DayRing{};
   for (uint8_t i = 0; i < 4; ++i) {
     targets[i] = c.activities[i].dailyTargetMinutes;
     if (dailyTargetCounted(c.activities[i].enabled, c.dailyTargetOffMask,
@@ -5196,7 +5405,29 @@ void AppController::renderConfirmation() {
            "Start", Pill::Primary, HIT_CONFIRM);
 }
 
-// The same face as the one above, the question and the pair of pills on the
+// What Start leads to. The session is open, but no side is: the cube is still
+// in the hand that pressed Start, or tipped back towards the owner, and the
+// face under it then is the base. The rows are renderMoving()'s, on the same
+// calm ground, because it is the same kind of wait; Cancel sits where the
+// start question's Cancel sat, so the way back is under the finger that came.
+void AppController::renderChoosingSide() {
+  clear(theme().groundCalm);
+  centredEyebrow("Session open", 62, theme().muted);
+  centred("Pick a side", 88, Text::Body, theme().text);
+  // Setup's practice names the side to start on, in the text colour, in place
+  // of the general instruction: it is the line the owner is reading for.
+  if (practice_ && practiceCue(practiceStage_, PracticeFace::Waiting)[0] != '\0') {
+    const char* practiceWaitCue = practiceCue(practiceStage_, PracticeFace::Waiting);
+    centred(practiceWaitCue, sized(130, 118), Text::Meta, theme().text);
+  } else {
+    centred(sized("Set it down to begin", "Set it down"), sized(130, 118),
+            Text::Meta, theme().muted);
+  }
+  drawPill(sized(80, 74), sized(152, 148), sized(80, 93), sized(36, 30),
+           "Cancel", Pill::Hairline, HIT_CANCEL);
+}
+
+// The same face as the start question, the question and the pair of pills on the
 // same rows: starting a session and ending one are the two bookends of the
 // same thing, and an owner who has answered one should recognise the other
 // before reading it. The question, the fill on the answering pill, the line
@@ -5294,8 +5525,11 @@ void AppController::renderSessionSummary() {
 // that face's digits, and check_layout.py measures the gap to the digits one
 // function - one screen - at a time.
 void AppController::renderProvisional(uint32_t now, uint16_t colour) {
+  const uint32_t countMs = provisionalMs_ != 0
+      ? provisionalMs_
+      : static_cast<uint32_t>(config_->data().provisionalSeconds) * 1000UL;
   const float provisional = constrain((now - provisionalStartedAt_) /
-      (config_->data().provisionalSeconds * 1000.0f), 0.0f, 1.0f);
+      static_cast<float>(countMs), 0.0f, 1.0f);
   drawRing(provisional, colour);
   // The name as the running face will carry it a few seconds from now, in
   // either size, so establishing the timer changes nothing but the digits.
@@ -5309,11 +5543,10 @@ void AppController::renderProvisional(uint32_t now, uint16_t colour) {
   // "Starting" rather than the "Settling" this used to say, which read as a
   // calibration or a fault to anyone who had not designed it.
   centred("Starting", 92, Text::Title, T_TEXT_ON_INK, T_SAFE_R_RING);
+  const uint32_t countSeconds = (countMs + 999UL) / 1000UL;
   uint32_t elapsedSeconds = (now - provisionalStartedAt_) / 1000UL;
-  if (elapsedSeconds > config_->data().provisionalSeconds) {
-    elapsedSeconds = config_->data().provisionalSeconds;
-  }
-  const uint32_t remaining = config_->data().provisionalSeconds - elapsedSeconds;
+  if (elapsedSeconds > countSeconds) elapsedSeconds = countSeconds;
+  const uint32_t remaining = countSeconds - elapsedSeconds;
   // Ten rows higher under larger text, where "Tap to cancel" below needs the
   // wider part of the circle to keep 12 px from the ring.
   centred(String("in ") + String(remaining), sized(138, 128), Text::Body,
@@ -5397,22 +5630,16 @@ void AppController::renderTimer(uint32_t now) {
   // one label that stays at 9 pt there: beside End, the row has 152 px and the
   // pair would need 166. A line fitted to 170 px rather than 180 keeps 12 px
   // from the ring at 12 pt.
-  if (state_ == DeviceState::ManualPaused ||
-      state_ == DeviceState::MovingPaused) {
+  //
+  // For the turn's grace a lifted timer keeps its running face, still: a turn
+  // to another side is over inside it, and the paused face's pills would only
+  // flash up between the two timers (turnGraceHoldsFace()).
+  const bool graceFace =
+      state_ == DeviceState::MovingPaused && holdingTimer() &&
+      turnGraceHoldsFace(liftedFromRunning_, now - movementStartedAt_);
+  if ((state_ == DeviceState::ManualPaused ||
+       state_ == DeviceState::MovingPaused) && !graceFace) {
     const uint8_t offer = startOfferSide();
-    const uint8_t countdown = offerCountdown(now);
-    if (offer != 0 && state_ == DeviceState::MovingPaused && countdown != 0) {
-      // Set down on another face after being picked up: the switch counts
-      // itself down from the provisional threshold, and Keep is the way to
-      // stay. Start skips the wait.
-      centred(fitted(offerCountdownText(offer, countdown), 170, Text::Meta),
-              134, Text::Meta, T_TEXT_ON_INK, T_SAFE_R_RING);
-      drawPill(sized(52, 46), sized(152, 158), sized(64, 71), sized(32, 28),
-               "Keep", Pill::Hairline, HIT_KEEP_TIMER);
-      drawPill(sized(124, 123), sized(152, 158), sized(64, 72), sized(32, 28),
-               "Start", Pill::Primary, HIT_START_SIDE);
-      return;
-    }
     if (offer != 0) {
       // The question is Meta rather than Body because an activity name is the
       // owner's own words and up to 24 characters of them. The Start pill
@@ -6056,6 +6283,76 @@ void AppController::endCameo(uint32_t now) {
   redraw_ = true;
 }
 
+// ---------------------------------------------------------------------------
+// Pip notices the day (1.9, ROADMAP_V2.md E1)
+// ---------------------------------------------------------------------------
+// Work written since the last scan of the store, per side, so the day's
+// figure can be followed between scans without reading flash on the loop.
+void AppController::noteWrittenToday(uint8_t side, uint32_t seconds) {
+  if (side < 1 || side > 4) return;
+  sideWrittenSinceScan_[side - 1] += seconds;
+}
+
+// The day's work on a side, as of this pass: what the last scan found, what
+// has been written since, and the timer running on it now.
+uint32_t AppController::sideSecondsToday(uint8_t side) const {
+  if (side < 1 || side > 4) return 0;
+  uint32_t seconds = standbySideSeconds_[side - 1] + sideWrittenSinceScan_[side - 1];
+  if (session_.valid && session_.established && session_.side == side &&
+      session_.kind == SessionKind::Work) {
+    seconds += session_.trackedMs / 1000UL;
+  }
+  return seconds;
+}
+
+// Once a pass. A target is noticed on the pass the day's figure crosses it -
+// usually under a running timer, sometimes as a record is written - and once a
+// day per side. A mark is noticed once its record is on flash. Both stand in
+// front of whatever screen is up, framed by its ring and name as any cameo
+// is, and both wait for a cameo already playing to end rather than cut it.
+void AppController::updateDayCameos(uint32_t now) {
+  const DeviceConfig& c = config_->data();
+  const bool on = dayCameosOn(c.buddyFlags);
+  // The day: the bits clear and the figures are taken afresh at midnight, as
+  // the scan behind them is. Without a clock there is no day to notice.
+  const bool dated = connectivity_->timeValid() && standbyStatsValid_;
+  if (!dated) {
+    targetSeenPrimed_ = false;
+  } else {
+    const String today = connectivity_->dateText();
+    if (today != targetCameoDate_) {
+      targetCameoDate_ = today;
+      targetCameoMask_ = 0;
+      targetSeenPrimed_ = false;
+    }
+    for (uint8_t side = 1; side <= 4; ++side) {
+      const uint32_t seconds = sideSecondsToday(side);
+      const ActivityConfig& a = c.activities[side - 1];
+      const uint8_t bit = static_cast<uint8_t>(1U << (side - 1));
+      // The first reading of a day, or after the clock came back, is where the
+      // day stands, not a crossing.
+      if (targetSeenPrimed_ &&
+          targetMetCameoDue(dailyTargetCounted(a.enabled, c.dailyTargetOffMask, side),
+                            a.dailyTargetMinutes, targetSeenSeconds_[side - 1],
+                            seconds, (targetCameoMask_ & bit) != 0)) {
+        targetCameoMask_ |= bit;
+        Log.printf("[pip] side %u met its target\n", side);
+        if (on && cameo_ == Cameo::None) startCameo(Cameo::TargetMet, now);
+      }
+      targetSeenSeconds_[side - 1] = seconds;
+    }
+    targetSeenPrimed_ = true;
+  }
+  if (markCameoOwed_ != 0 && cameo_ == Cameo::None) {
+    const bool celebrated = state_ == DeviceState::PomodoroComplete ||
+                            state_ == DeviceState::SessionSummary;
+    if (on && markCameoDue(markCameoOwed_, celebrated)) {
+      startCameo(Cameo::MarkEarned, now);
+    }
+    markCameoOwed_ = 0;
+  }
+}
+
 // The moment a screen arrives is the moment the table in PRODUCT_GUIDELINES.md
 // names, so each cameo is read off the change of state that brought it. The
 // glass has to have been lit before the change too: a completion that lights
@@ -6072,7 +6369,9 @@ void AppController::noteTransitionCameo(DeviceState from, bool litBefore) {
     case DeviceState::LifeSupportReminder: cameo = Cameo::Glance; break;
     case DeviceState::SessionSummary: cameo = Cameo::Proud; break;
     case DeviceState::MovingPaused:
-      if ((wasRunning || from == DeviceState::ManualPaused) && holdingTimer()) {
+      // From a running timer the cameo waits for the turn's grace (loop()):
+      // the running face holds still first, and a quick turn shows neither.
+      if (from == DeviceState::ManualPaused && holdingTimer()) {
         cameo = Cameo::PickedUp;
       }
       break;
@@ -6080,11 +6379,16 @@ void AppController::noteTransitionCameo(DeviceState from, bool litBefore) {
     case DeviceState::ActivePomodoro:
     case DeviceState::ActiveOpenEndedTimer:
     case DeviceState::ActiveBreak:
-      if (from == DeviceState::StartSessionConfirmation) {
+      if (from == DeviceState::StartSessionConfirmation ||
+          from == DeviceState::ChoosingSide) {
         cameo = Cameo::Nod;
       } else if (state_ == DeviceState::ProvisionalActivity &&
+                 !heldTimer_.valid &&
                  (wasRunning || from == DeviceState::MovingPaused ||
                   from == DeviceState::ManualPaused)) {
+        // Start pressed on "Start name?". A turn's own count - with a timer
+        // held aside for it - is the one screen the turn shows, so Pip stays
+        // out of it (E0).
         cameo = Cameo::Turned;
       }
       break;
@@ -6379,6 +6683,13 @@ void AppController::raiseEndQuestion() {
 // Which renderer draws a view in a slide. The first view is the screen's own:
 // the clock over standby, the digits over a timer.
 AppController::SlideView AppController::slideViewOf(GlassView view) const {
+  // The break selector draws no views, so whichever one was last up over a
+  // timer does not come into it; and coming back from the end question it
+  // raised, the selector is the screen that returns.
+  const DeviceState under = state_ == DeviceState::EndSessionConfirmation
+                                ? endConfirmReturnState_
+                                : state_;
+  if (under == DeviceState::BreakDurationSelection) return SlideView::Breaks;
   switch (view) {
     case GlassView::Face: return SlideView::Face;
     case GlassView::HourMarks: return SlideView::HourMarks;
@@ -6704,6 +7015,7 @@ void AppController::drawSlideViewAs(SlideView view, uint32_t now,
       break;
     }
     case SlideView::EndConfirm: renderEndConfirmation(); break;
+    case SlideView::Breaks: renderBreakSelection(); break;
   }
 }
 
@@ -7293,13 +7605,13 @@ void AppController::renderMenu() {
   // nobody asked. The pair never wraps, so it takes the unwrapped line.
   if (menuItem_ == MENU_APPEARANCE && !menuMessage_.length()) {
     // A named local, in the manner of glanceDigits on the standby face: the
-    // widest string THIS line can hold is "Light", while the shared `detail`
+    // widest string THIS line can hold is "By time", while the shared `detail`
     // name carries the widest across all twelve entries - a value the branch
     // above cannot reach. scripts/check_layout.py keys its stand-in on the
     // name, so the name is how the real bound gets stated.
     const String appearanceValue = detail;
     centredMarked(appearanceValue, 120, Text::Meta, theme().label,
-                  appearanceDark(config_->data()), T_SAFE_R_MENU);
+                  themeIsDark(), T_SAFE_R_MENU);
   } else if (wifiSetupOnlyNow) {
     // The same two rows as "No known network" below, for the same reason: the
     // name is what a phone needs first. "Setup only" under larger text, where
@@ -7895,6 +8207,7 @@ void AppController::render(uint32_t now) {
     // brings back.
     case DeviceState::ScreenOff: break;
     case DeviceState::StartSessionConfirmation: renderConfirmation(); break;
+    case DeviceState::ChoosingSide: renderChoosingSide(); break;
     case DeviceState::EndSessionConfirmation: renderEndConfirmation(); break;
     case DeviceState::SessionSummary: renderSessionSummary(); break;
     case DeviceState::ScreenPreview: renderPreviewScreen(now); break;
@@ -7949,7 +8262,9 @@ void AppController::loop(uint32_t now) {
   lastLoopAt_ = now;
   Log.where(static_cast<uint8_t>(state_), static_cast<uint8_t>(view_));
 
+  updateAppearance();
   updateOrientation(now);
+  updateDayCameos(now);
   // Back-off's settled retry is the network's decision; the motion reading
   // that feeds it is this side's.
   connectivity_->noteMotion(orientation_.moving, travel_.travelling, now);
@@ -7966,7 +8281,9 @@ void AppController::loop(uint32_t now) {
   const bool backDown = state_ == DeviceState::EndSessionConfirmation;
   const bool backUp = state_ == DeviceState::TimerGlance;
   // The middle's upright axis only while a Marks view is up, where it browses.
-  hardware_->setSwipeArmed(rims || backDown, rims || backUp, viewsAvailable(),
+  hardware_->setSwipeArmed(rims || backDown,
+                           rims || backUp || endSwipeFromBreaks(),
+                           viewsAvailable(),
                            glassViewShowsMarks(view_));
   hardware_->setDoubleTapArmed(viewsAvailable());
   TouchEvent touch = hardware_->pollTouch(now);
@@ -8086,13 +8403,17 @@ void AppController::loop(uint32_t now) {
   // periodic tick of their own. Held as the appearance the frame on the glass
   // was drawn in, in the manner of shownOfferSide_, so the comparison that
   // asks for a repaint and the frame that answers it cannot disagree.
-  // The offer's countdown moves a second at a time on a face whose digits are
-  // frozen, so it asks for its own repaint.
-  {
-    const uint8_t countdown = offerCountdown(now);
-    if (countdown != shownOfferCountdown_) {
-      shownOfferCountdown_ = countdown;
+  // The turn's grace over with the cube still in the hand: the paused face
+  // replaces the frozen running one, and Pip's picked-up cameo comes with it -
+  // the moment the glass first says the timer is paused, which on a quick
+  // turn is never.
+  if (liftedFromRunning_ &&
+      (state_ != DeviceState::MovingPaused ||
+       !turnGraceHoldsFace(true, now - movementStartedAt_))) {
+    liftedFromRunning_ = false;
+    if (state_ == DeviceState::MovingPaused && holdingTimer()) {
       redraw_ = true;
+      startCameo(Cameo::PickedUp, now);
     }
   }
   // The completion face is still now, so the quieter pill asks for its own

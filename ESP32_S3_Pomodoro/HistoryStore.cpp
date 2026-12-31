@@ -1082,7 +1082,7 @@ String HistoryStore::escapeHtml(const String& text) {
 String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
                                   const TimeLocale& locale, bool editable,
                                   uint32_t openSession,
-                                  const SessionDays* days) const {
+                                  const SessionDays* days, time_t until) const {
   // A store that will not open is not an empty store. Reporting the fault as
   // "your first session will appear here" told an owner whose history was
   // unreadable that they had simply never recorded anything. The active file is
@@ -1488,7 +1488,7 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
     }
 
     // Records that close something, and so produce a card.
-    if (since > 0 && start < since) {
+    if ((since > 0 && start < since) || (until > 0 && start >= until)) {
       if (isSession) resetSession(0);
       return true;
     }
@@ -1649,6 +1649,9 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
 
   const uint16_t shown = count < limit ? count : limit;
   if (shown == 0) {
+    if (until > 0) {
+      return String("<div class='empty'>No session ended on this day.</div>");
+    }
     return since > 0
                ? String("<div class='empty'>No session has closed today yet. The one "
                         "you are in appears here when it ends.</div>")
@@ -1683,8 +1686,13 @@ String HistoryStore::sessionsHtml(time_t since, uint16_t limit, bool openFirst,
       if (sums != nullptr) {
         uint32_t work = 0;
         for (uint8_t s = 0; s < 4; ++s) work += sums->seconds[s];
+        // A rest day's sides read without a target, as its heading does (C1).
+        SessionDays dayView = *days;
+        if (day != INT32_MIN && restDayOn(days->restMask, weekdayOfCivilDay(day))) {
+          dayView.countedMask = 0;
+        }
         html += dayOverviewHtml(work, sums->sessions, sums->pomodoros, sums->openTimers,
-                                sums->breaks, sums->pausedSeconds, sums->seconds, *days);
+                                sums->breaks, sums->pausedSeconds, sums->seconds, dayView);
       }
     }
     // The day's one disclosure. Its overview above is what the day was; the
@@ -1788,7 +1796,10 @@ String HistoryStore::dayHeadingHtml(int32_t day, int32_t today, const uint32_t* 
   if (sums != nullptr) {
     for (uint8_t i = 0; i < 4; ++i) seconds[i] = sums[i];
   }
-  const DayRing ring = dayRing(seconds, days.targetMinutes, days.countedMask);
+  // No target on a rest day (C1), however the targets are set for the rest.
+  const bool rest = restDayOn(days.restMask, weekdayOfCivilDay(day));
+  const DayRing ring = dayRing(seconds, days.targetMinutes,
+                               rest ? static_cast<uint8_t>(0) : days.countedMask);
   if (ring.counted) {
     // r 24 and a stroke of 8 in a 56 box: the ring's outer edge meets the box.
     const float circumference = 2.0f * 3.14159265f * 24.0f;
@@ -1839,6 +1850,7 @@ String HistoryStore::dayHeadingHtml(int32_t day, int32_t today, const uint32_t* 
     html += "<b>";
     html += durationLabel(worked);
     html += "</b> of work";
+    if (rest) html += " &middot; rest day";
   }
   html += "</p></div></header>";
   return html;
@@ -1960,7 +1972,8 @@ HistoryStore::FocusBuckets HistoryStore::focusBuckets(time_t now, bool monthly,
 
 String HistoryStore::dashboardHtml(time_t now, time_t dayStart,
                                    time_t weekStart, uint32_t targetMinutes,
-                                   const LiveFigures& live) const {
+                                   const LiveFigures& live,
+                                   const String& weekRings) const {
   uint64_t today = 0, week = 0, month = 0, work = 0, breaks = 0;
   uint32_t todaySessions = 0, weekSessions = 0, monthSessions = 0;
   uint32_t completed = 0, interrupted = 0;
@@ -2082,7 +2095,9 @@ String HistoryStore::dashboardHtml(time_t now, time_t dayStart,
   html += liveFigure(openWeek ? "wall" : "", false, "h", week, week + wallWeek);
   html += " h</strong><span class='metric-note'>";
   html += sessionCountNote(weekSessions, openWeek);
-  html += "</span></article>";
+  html += "</span>";
+  html += weekRings;
+  html += "</article>";
   html += "<article class='metric-card'><b>Past 30 days</b><strong class='metric-value'>";
   html += liveFigure("wall", false, "h", month, month + wallOpen);
   html += " h</strong><span class='metric-note'>";
@@ -2211,7 +2226,8 @@ void HistoryStore::carrySegment(uint16_t index, MarkLedger& ledger) const {
 }
 
 HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now,
-                                                     uint8_t weekStart) const {
+                                                     uint8_t weekStart,
+                                                     uint8_t restMask) const {
   FocusSummary summary;
   // The marks need no clock - a total is a total - so the pass runs either
   // way, and only the day figures wait for a date.
@@ -2270,12 +2286,46 @@ HistoryStore::FocusSummary HistoryStore::focusSummary(time_t now,
 
   summary.weekSeconds = weekSecondsFromDays(daySeconds, STREAK_WINDOW_DAYS, weekBack);
   summary.todaySeconds = daySeconds[0];
-  summary.streakDays = streakLength(daySeconds, STREAK_WINDOW_DAYS);
-  summary.weekDays = daysWithFocus(daySeconds, STREAK_WINDOW_DAYS);
-  const uint16_t windowBest = longestStreak(daySeconds, STREAK_WINDOW_DAYS);
+  // Rest days are read against today's weekday, so a day array indexed by days
+  // back knows which of its entries fell on one (C1).
+  const RestDays rest{static_cast<uint8_t>(restMask & REST_DAY_MASK_ALL),
+                      static_cast<uint8_t>(local.tm_wday)};
+  summary.restToday = rest.at(0);
+  summary.streakDays = streakLength(daySeconds, STREAK_WINDOW_DAYS, rest);
+  const RecentDays recent = recentFocusDays(daySeconds, STREAK_WINDOW_DAYS, rest);
+  summary.weekDays = recent.worked;
+  summary.weekWindow = recent.window;
+  // The ledger's best was counted under the rule before rest days and is kept
+  // as it stands (the owner's go, 31 December 2026): only a longer run found
+  // here replaces it.
+  const uint16_t windowBest = longestStreak(daySeconds, STREAK_WINDOW_DAYS, rest);
   if (windowBest > summary.bestStreakDays) summary.bestStreakDays = windowBest;
   summary.valid = true;
   return summary;
+}
+
+// The year and the patterns (C3, C4), from one pass. Work records only, amended
+// as every figure the browser shows is, filed by the zone each was written
+// under (localStartOf()) - the reading focusSummary() makes, so a day's cell
+// and the day's figure on the glass agree.
+bool HistoryStore::yearScan(time_t now, uint8_t weekStart, YearScan& scan) const {
+  if (now <= 0) return false;
+  struct tm local{};
+  localtime_r(&now, &local);
+  yearScanBegin(scan,
+                civilDayNumber(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday),
+                static_cast<uint8_t>(local.tm_wday), weekStart);
+  forEachRecord([&](const String& line, const FoldedRecord& record) {
+    if (record.kind != HistoryRecordKind::Activity) return true;
+    if (record.start <= 0 || record.duration == 0) return true;
+    if (jsonStringField(line, "kind") != "work") return true;
+    const String mode = jsonStringField(line, "mode");
+    yearScanAdd(scan, jsonIntField(line, "side"), localStartOf(line, record.start),
+                record.duration, countsAsPomodoro("work", mode.c_str()),
+                jsonStringField(line, "status") == "completed");
+    return true;
+  });
+  return true;
 }
 
 String HistoryStore::csvEscape(const String& text) {

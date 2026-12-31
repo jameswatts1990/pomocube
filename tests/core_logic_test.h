@@ -19,3 +19,5 @@ void testDiagnostics();
 void testHistory();
 void testMarks();
 void testQr();
+void testTargets();
+void testBackup();

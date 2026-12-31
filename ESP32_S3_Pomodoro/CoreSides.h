@@ -390,6 +390,31 @@ constexpr bool setDownSquare(float ax, float ay, float az, int8_t axis,
          axis != 0 && (ax * ax + ay * ay + az * az) > 0.0f;
 }
 
+// Start session no longer starts the side under the press. The press is made
+// with the cube in the hand or tipped back towards the owner, and glass-up at
+// reading angle is "stable" on the base (see setDownSquare above), so the old
+// hand-over opened the break selector for nearly everyone. After Start the
+// glass asks for a side, and the side is taken once the cube has sat set down
+// on it - square, not merely leading - for this long, timed afresh whenever the
+// side it is set down on changes. Long enough to outlast the hand letting go,
+// short enough that a cube already standing on its side starts without a wait
+// anyone would notice ahead of the provisional count.
+constexpr uint32_t SIDE_PICK_SETTLE_MS = 1500;
+
+struct SidePick {
+  uint8_t side;    // The side the cube is set down on, 0 for none.
+  uint32_t since;  // millis() when it was first seen set down there.
+};
+
+constexpr SidePick sidePickStep(SidePick pick, uint8_t setDownSide, uint32_t now) {
+  return setDownSide == pick.side ? pick : SidePick{setDownSide, now};
+}
+
+// Unsigned subtraction, so the wait survives the millis() rollover.
+constexpr bool sidePickDue(SidePick pick, uint32_t now) {
+  return pick.side != 0 && now - pick.since >= SIDE_PICK_SETTLE_MS;
+}
+
 // One bit per activity side, side 1 in bit 0. Sides outside 1-4 have none.
 constexpr bool sideFlag(uint8_t mask, uint8_t side) {
   return side >= 1 && side <= 4 && ((mask >> (side - 1)) & 1U) != 0;

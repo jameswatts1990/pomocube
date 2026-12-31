@@ -100,6 +100,7 @@ Implement explicit states rather than scattered Boolean flags:
 - Boot/setup
 - Clock standby
 - Start-day confirmation
+- Choosing a side (after Start, until the cube is set down on one)
 - Provisional activity
 - Active Pomodoro
 - Active open-ended timer
@@ -170,14 +171,25 @@ Implement explicit states rather than scattered Boolean flags:
   clock the record was written under, so changing zone, or travelling, leaves
   past days where they fell. Records from before the zone was kept are read in
   the zone set now.
-- A day counts once it holds a minute of tracked work, and a streak holds until
-  a whole day passes without any - so it counts from yesterday before the first
-  timer of the day rather than reading zero every morning.
+- A day counts once it holds a minute of tracked work. A streak is the run of
+  such days back from today, and it holds until a working day passes without
+  any - so it counts from yesterday before the first timer of the day rather
+  than reading zero every morning.
+- Rest days (1.7). The owner may tick any weekdays as rest days on the Sides
+  page. A rest day with no work is neither kept nor missed: it does not break a
+  streak and it is not counted in one, so Thursday, Friday and Monday with the
+  weekend at rest is a three-day streak. Work done on a rest day still counts,
+  towards the totals and towards the streak, because the minutes were real.
+  The best streak the cube had already kept before 1.7 was counted without
+  rest days and is kept as it was, not recounted (the owner's go, 31 December
+  2026); a longer run under the new rule replaces it, as any longer run does.
 - The streak is named only from three days ("3 day streak"). Below that, or
   after a gap, the row reports the week instead ("5 of last 7 days"), and with
-  nothing in the last seven days it reads "No focus this week". A streak is all
-  or nothing, and one missed Saturday must not turn a good fortnight into a
-  line that reads as failure.
+  nothing in the last seven days it reads "No focus this week". A rest day with
+  no work is left out of that count, so a week with the weekend at rest reads
+  "5 of last 5 days" on Monday rather than scolding the owner for a weekend
+  they planned. A streak is all or nothing, and one missed Saturday must not
+  turn a good fortnight into a line that reads as failure.
 - Both figures are hidden until the clock has been set. A cube that does not
   know the date cannot say what was done today.
 - Start Session is a button, not the whole face: a tap on it shows “Ready to
@@ -186,7 +198,19 @@ Implement explicit states rather than scattered Boolean flags:
   the device menu made that an ambiguity - a hold fires the screen's tap action
   first, so every reach for the menu raised the start question - and the button
   is what lets both gestures live on the calm face.
-- Start creates a parent focus session and activates the current stable orientation.
+- Start creates a parent focus session and asks for a side: the glass reads
+  *Session open*, **Pick a side**, *Set it down to begin*, with **Cancel**. It
+  no longer starts the side under the press. Start is pressed with the cube in
+  the hand or tipped back towards the owner, and glass-up at reading angle
+  reads as resting on the base, so the old hand-over opened the break selector
+  for nearly every session. A side is taken once the cube has sat set down on
+  it - square, within about 20 degrees, not merely the leading axis - for
+  `SIDE_PICK_SETTLE_MS` (1.5 seconds), timed afresh whenever the side changes
+  (`sidePickStep()` in CoreLogic.h). That side then starts as any turn would:
+  the provisional count for an activity, the selector for the base, the
+  *This side is off* face for a disabled side. **Cancel** closes the session
+  unwritten - nothing was timed, so there is no record to keep - and returns
+  to the clock. Left unanswered, the session times out like any other idle one.
 - A focus session can contain any number of work timers, Pomodoros, and breaks.
 - Ending an individual timer records it without ending the parent focus session.
 - A focus session ends only through the on-device End session action, the
@@ -228,13 +252,37 @@ Implement explicit states rather than scattered Boolean flags:
 - Returning to the same side within the configurable resume window — five
   minutes by default — resumes the same timer. Any screen that reports that
   window names the configured value rather than the default.
-- Placing it on a different side, after it was picked up, switches to that side
-  once it has rested there for the provisional threshold. The paused screen
-  counts the switch down — "*name of that side* in 3" — with **Keep** and
-  **Start**. Start switches at once; Keep holds the previous timer as a manual
-  pause instead. Picking the cube up again before the count ends cancels it, which
-  is what protects a cube moved out of the way. The switch closes the previous
-  timer as switched, so its work is written to history either way.
+- **A turn reads as one movement** (1.9). Picking up a running timer pauses
+  it at the lift, but for the first 1.5 seconds in the hand
+  (`TURN_GRACE_MS`) the glass keeps the running face, frozen, rather than
+  changing to the paused one: a turn from one side to the next is over
+  inside that, so the paused face and its pills never flash up between the
+  two timers. Held longer, the paused face appears, with Pip's picked-up
+  cameo. The figure is frozen either way; time in the hand is never counted.
+- Set down on a different enabled side, after it was picked up, the cube goes
+  straight to that side's count - the circle, the side's name, *Starting*,
+  *in 3*, *Tap to cancel* - and then its timer. The count runs for the
+  switch wait chosen in Settings (the provisional threshold, 10 or 30
+  seconds). Nothing else is shown between the two timers: the switch count on
+  the paused face ("*name* in 3", with **Keep** and **Start**) is gone.
+- While that count runs, the timer turned away from is held aside, untouched
+  and unwritten (`heldTimerFate()` in CoreLogic.h):
+  - the count running out closes it as switched, its record ending at the
+    lift that paused it, and the new timer establishes;
+  - a tap on the count cancels it and brings the previous timer back held,
+    as a tap-pause holds it - this replaces **Keep**. Resting on the new side,
+    its paused face then asks "Start *name*?" as any held timer does;
+  - lifting the cube again before the count ends brings the previous timer
+    back paused by the lift, which is what still protects a cube moved out
+    of the way: set back on its own side, it resumes;
+  - ending the session closes it as the session closes any timer.
+  A restart during the count recovers the previous timer, not the count.
+- With **Only when I press Start** chosen as the switch wait, a turn does not
+  count: the paused face asks "Start *name*?" with **Start** and **End**, as
+  for a timer paused by a tap.
+- Turned to side 5, the break selector opens at once and the previous timer
+  is held aside the same way until a length is pressed, which closes it as
+  switched; set back on the timer's own side, it resumes.
 - A timer paused by a tap is resumed only by its **Resume** button. A tap on
   empty space used to resume it too, and a knock on the desk is enough for the
   touch controller to report one, so a deliberate pause ended by itself.
@@ -286,6 +334,18 @@ Each of sides 1–4 supports:
   whose target is off keeps its minutes for when it is switched back on, and
   is left out of the day: the standby rim, the menu's Today entry, the Sides
   page's day ring and the dashboard's rings all skip it.
+- Weekly target, in minutes (30 to 10080), and whether it is switched on; off
+  on a new cube, and kept while off like the daily one (1.7). It is for work
+  that does not happen every day. It is shown as a ring per side on the
+  dashboard's week tile and in History's weekly table, and nowhere on the
+  glass: the rim is the day's, and a side with only a weekly target is not on
+  it.
+
+The rest days are one setting for the whole cube, beside the targets on Sides:
+on a rest day no daily target applies to any side. The standby rim is the bare
+hairline, Today in the menu reads the day's work and *Rest day*, the
+dashboard's day ring and target cards give way to a line saying so, and
+History's heading for that day carries no ring.
 - Side number
 
 Pomodoro activities count down. Open-ended activities count upward until the cube
@@ -792,21 +852,24 @@ cube, then hands the glass to the screen that was owed it.
 | Moment | Pip | At most |
 | --- | --- | --- |
 | Pomodoro complete | Celebrating, then the pills | 1.5 s |
-| Picked up | Surprised, then the paused screen | 0.6 s |
-| Turned to another side | Surprised, then that side's timer | 0.5 s |
+| Picked up and held past the turn's grace | Surprised, then the paused screen | 0.6 s |
+| Start pressed on "Start *name*?" | Surprised, then that side's count | 0.5 s |
 | Session started | A nod; the timer is already running | 0.7 s |
 | Break complete | A stretch and a yawn | 1.2 s |
 | Reminder due | A glance at the card as it arrives | 0.9 s |
 | External power arrives | A contented squint | 1.2 s |
 | Battery falls under the low line (20%) | Tired, beside the warning | 1.5 s |
 | Session summary | Proud | 1.5 s |
-| New mark earned | Celebrating (the Pomodoro complete cameo) | 1.5 s |
+| New mark earned on Pomodoro complete | Celebrating (the Pomodoro complete cameo) | 1.5 s |
+| A side's daily target met (once a day per side) | A look up at the ring, a nod | 1.3 s |
+| A mark earned anywhere else | Eyes wide, three quick hops | 1.5 s |
 
 - **Each is read off the change of state that brings its screen**, in
   `AppController::noteTransitionCameo()`: a completion, the movement pause
-  holding a timer, a provisional timer after a running or paused one (a turn),
-  any timer straight after the start question (a nod), the break's end, a
-  reminder, the summary. The low battery is the one moment that is not a
+  holding a timer (once the turn's grace is over, from `loop()`), a count
+  started by a press of **Start** on a paused timer, any timer straight after
+  the start question (a nod), the break's end, a reminder, the summary. A
+  turn's own count plays no cameo: it is the one screen a turn shows. The low battery is the one moment that is not a
   screen: it plays the first time a running timer's *Battery low* line would
   show, and not again until the cell charges or is back above the line, so a
   reading wavering at the line cannot replay it. The external-power cameo waits
@@ -826,7 +889,22 @@ cube, then hands the glass to the screen that was owed it.
   that finds the glass dimming or travel starting under it ends there.
 - A cameo is a timed phase drawn in front of the screen, not a state: it
   changes nothing underneath.
-- **Buddy cameos** in Settings turns them off. It is on by default.
+- **Pip notices the day** (1.9). Two cameos are about the day rather than
+  the screen, in `AppController::updateDayCameos()`:
+  - *Target met* plays on the pass a side's work today crosses its daily
+    target - the last scan of the store, what has been written since, and the
+    timer running on it - and only for a side whose target counts. Once a day
+    per side; the bits clear at local midnight. A cube started on a day
+    already done does not play it: the first reading of a day is where the
+    day stands, not a crossing. It needs the clock.
+  - *A mark earned* plays once a record that crossed a mark is on flash,
+    except on Pomodoro complete (Celebrating plays for it) and the session
+    summary (Proud does).
+  Both wait for a cameo already playing to end, and both follow every rule
+  above: lit glass only, a tap skips, at most 1.5 seconds.
+- **Buddy cameos** in Settings turns them all off. It is on by default.
+  **Pip notices the day**, beneath it, turns off only the two day cameos
+  (`BUDDY_NO_DAY_CAMEOS`); it is on by default too.
 
 ### On standby
 
@@ -864,9 +942,17 @@ Session button presses nothing.
 An upward swipe that begins near the bottom of the glass raises the end-session
 question. It is offered from exactly the screens the glance is offered from — a
 running work timer, a running open-ended timer, a running break and a
-tap-paused timer — and from nowhere else. On the paused face it used to fall
+tap-paused timer — and from the break selector, presets or custom
+(`endSwipeFromBreaks()`). On the paused face it used to fall
 through to a tap, and a tap on empty space there meant resume: the gesture that
-asked to end the session resumed the timer instead.
+asked to end the session resumed the timer instead. The break selector had no
+way to end the session at all: no timer runs on it, so neither this swipe nor
+the movement pause's End session was offered, and the only way off it was a
+turn off the base. Only the swipe up is armed there - the glance stays a
+timer's - and no grabber is drawn, because the Custom pill reaches the row the
+bar would take; `/help` teaches it. Cancel, or the pull down, returns to the
+selector as it was, custom stepper included. With no timer under it the
+question carries no *will be saved* line.
 
 - The two bands are mirror images, each a quarter of the picture deep, and both
   gestures share one set of thresholds: the travel, the sideways drift, and the
@@ -990,7 +1076,7 @@ down.
   *Practice N of 5* where it would say *Pomodoro*, *Open timer* or *Break*.
 - **The glass gives the instruction.** `practiceCue()` in `CoreTimer.h`,
   host-tested, chooses the line for the beat and the screen: *Press Start
-  session* in the clock's streak row, *Turn side 1 down* under *Place on a
+  session* in the clock's streak row, *Turn side 1 down* under *Pick a
   side*, then on the running face *Lift the cube*, *Pull down for clock*,
   *Rest on break* and *Push up to end*, in the row the gesture hints borrow,
   where it replaces the hints and *Tap to pause*. A lifted timer says *Set it
@@ -1098,7 +1184,8 @@ restarts a cube that cannot be reached.
 the sum of their targets (*3h 10m of 5h 30m*), and the line under it says how
 many are met (*2 of 3 targets met*, or *Target met* / *Target not met yet* with
 one side counted). With no side counted it gives the day's work alone and *No
-daily targets*; without a set clock, *Clock not set*. The figures are gathered
+daily targets*; on a rest day, the day's work and *Rest day*; without a set
+clock, *Clock not set*. The figures are gathered
 when the menu opens, as standby's are, and the met line is left out under
 larger text and when the value has taken both rows.
 
@@ -1108,7 +1195,7 @@ page puts the side's name in the name row - the filled segment still says which
 entry this is - its work today against its own target in the value row (*1h
 20m of 2h*), and *Target met* or *Target not met yet* under it. A side whose
 target is switched off is still visited, with its time alone (*1h 20m today*)
-and *No daily target*: its work is still the day's. The hint reads *Tap for
+and *No daily target* (*Rest day* on one): its work is still the day's. The hint reads *Tap for
 each side* on the day, *Tap for next side* on a side, and *Tap for the day* on
 the last. It is the one press in the menu that changes nothing: it pages a
 readout, so it takes a single tap and is not counted. Selecting another entry,
@@ -1172,9 +1259,11 @@ cycle at its first entry.
 how the glass should look in the room it is standing in. Its line prints the
 appearance the cube is currently in — a sun and **Light**, or a moon and
 **Dark** — not the one a press would move it to, since every other entry here
-prints a state and one printing its opposite would read as a label. A press
-toggles it and the repaint that press already asks for arrives in the new
-appearance. The mark is the value and not the control: when a message stands in
+prints a state and one printing its opposite would read as a label. Under
+Follow the time the word is **By time**, beside the mark of the appearance the
+hour has put it in. A press moves Light to Dark, Dark to Follow the time and
+Follow the time to Light, and the repaint that press already asks for arrives
+in the new appearance. The mark is the value and not the control: when a message stands in
 that row instead, it stands there alone.
 
 Ending a session is irreversible from this screen, so it arms on the first
@@ -1460,9 +1549,26 @@ in `CoreLogic.h`, under host test:
   in the cube together, and it buys only a fraction of a second of latency on
   pages nobody is waiting on. Provisioning is the exception: a phone being set
   up feels every pause, so the setup access point stays at full attention.
-- Offer a light or dark appearance, settable both on the cube and in the
-  browser, applying to the cube's screens and the web app alike. Dark is the
-  default.
+- Offer a light or dark appearance, or one that follows the time of day,
+  settable both on the cube and in the browser, applying to the cube's
+  screens and the web app alike. Dark is the default.
+- **Follow the time** (1.9) is light from one hour and dark from another, the
+  owner's two times under Appearance (07:00 and 19:00 on a new cube); either
+  stretch may cross midnight, and the same time twice is dark all day. With no
+  clock it is dark, the appearance the cube waits in until the time is known
+  (`appearanceDarkAt()` in CoreLogic.h). The palette follows the hour on every
+  pass, so the swap goes out under the ground dip like any change of paper and
+  ink, and the web app follows the cube: each page arrives in the appearance
+  the glass is in at that moment.
+- **Dimmer at night** (1.9, off on a new cube). The board has no light sensor
+  (`docs/HARDWARE_NOTES.md`), so it is a schedule: between two times (22:00
+  and 07:00 on a new cube) every backlight level the cube sets is scaled to a
+  quarter, half or three quarters - the timer's, standby's, a dim glass's and
+  a finish's flashes alike, so a finish rises to a softer peak and keeps its
+  rhythm. A level never scales below 3 of 255 (`NIGHT_LEVEL_FLOOR`) or above
+  itself, and a dark backlight stays dark. Without a clock nothing is scaled:
+  a cube that has lost its time keeps its daytime levels rather than guessing
+  at the dark (`nightScaledLevel()` in CoreLogic.h).
 - Present it with the sun and moon the rest of the world already uses for this
   setting, on both surfaces, and always beside the word rather than instead of
   it. The convention is worth borrowing; it is not worth losing a plain
@@ -1761,6 +1867,19 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   open, a question on the glass, nothing running or already paused, the cube
   moving - judged by `remoteVerdict()` and judged again before acting, so no
   command is kept for later.
+- **Pause, Resume and End session on Today.** The live timer carries the same
+  three commands as buttons, posted to `/live/control`. They are the
+  `POST /control` commands with the same verdicts and the same refusals,
+  through the same code (`answerRemoteCommand()`), but authorised by the
+  signed-in browser's session instead of the control token: the session
+  cookie is `SameSite=Lax` and `HttpOnly`, which is what stops another site's
+  form posting one. Start is not offered: a side starts when it is set down.
+  The page never assumes success. With script it shows the cube's sentence
+  under the buttons and polls for the timer to move; without, the post
+  answers with a redirect to Today that carries the cube's answer.
+- **`/focus.json` names the side** (`side`, 1 to 5, or 0 with no timer) and its
+  colour (`colour`, or the break colour on a break), so the browser lock can
+  hold each side to its own list and draw a break in the glass's colour.
 - **Remote start.** `start` names an activity side, 1 to 4, and is a start,
   never a switch. It is refused while a timer runs or is held, on a disabled
   side, at the battery cut-off that refuses a turn, while the cube is moving,
@@ -1773,11 +1892,32 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   the decision, as with five more minutes. The break side is not offered,
   because a break is chosen from presets on the glass.
 - **`summary.json`**, behind the read-only focus token: today's tracked work,
-  this week's from the owner's week start, each side's share of both, the
-  streak and the days with focus in the last seven. It comes out of the one
+  this week's from the owner's week start, each side's share of both and its
+  daily and weekly targets, the streak, the days with focus in the last seven
+  and how many of the seven count (`countedDaysLast7`, every day but a rest day
+  with no work), and whether today is a rest day. It comes out of the one
   pass the standby glass reads, amendments applied, and says no more than the
   dashboard's tiles: no rows, notes or times of day.
 - Offer a way to sign out of a browser session.
+- **Settings backup and restore**, on Device under *Keeping your settings*.
+  The download is one JSON file of every setting an owner chooses - each
+  side, colour, target and break preset, rest days, reminders, the screen
+  and power figures, appearance, clock, quiet hours, the webhook - headed by
+  the settings schema it was written under. It never carries the PIN, the
+  setup password, Wi-Fi networks or passwords, the focus or control token,
+  or the orientation calibration (the board's, not the owner's). It is
+  streamed, never assembled. A restore is uploaded, bounded at 8 KB
+  (`SETTINGS_BACKUP_MAX_BYTES`), and read field by field by the same visitor
+  that wrote it (`CoreBackup.h`, host-tested): every field must be present
+  and pass the range the forms enforce, or nothing changes and Device names
+  the first field that failed. A file from another schema is refused, never
+  migrated (no backwards compatibility). What is not in the file is kept, so
+  a restore leaves the owner signed in and on the same network.
+- **The web app on a home screen.** Every page names a web app manifest and
+  an Apple touch icon, served from flash on routes versioned by the firmware
+  version and cached as immutable, like the stylesheet. It opens standalone at
+  Today. There is no offline mode and no service worker: the cube is the
+  server, and a page shown without it would be showing an old timer.
 - Store Wi-Fi credentials and settings safely using ESP32 Preferences/NVS.
 - Do not implement browser-based firmware updates in this MVP.
 
@@ -1826,7 +1966,10 @@ Provide pages for:
   Device and Help link to it.
 - Help — what the cube does and how to work it, under a **?** in the top-level
   navigation. Its facts are a grouped list of questions with the answer one tap
-  down, not a grid of cards.
+  down, not a grid of cards. It opens with a jump list of its sections as plain
+  links, and with script a search box that narrows the page as the owner types:
+  every word must match, a heading stays while anything under it does, and a
+  matching answer is opened.
 - The footer carries the product name and firmware version only.
 - Export, import, and data deletion
 
@@ -1915,8 +2058,9 @@ and in the web app. There are two ladders, and nothing else earns a mark:
   marks start again, as the streak and the totals do.
 - **Streaks are encouraged and stay forgiving.** The standby row is unchanged.
   The best streak the cube has seen is kept - the longest run in the 400-day
-  streak window, or the longest the cube has remembered, whichever is longer -
-  and written only when a run beats it. Streaks earn no mark.
+  streak window under the rest-day rule, or the longest the cube has
+  remembered, whichever is longer - and written only when a run beats it.
+  Streaks earn no mark.
 - `summary.json` carries the lifetime totals, the best streak, and each
   ladder's earned marks with their dates and the distance to the next.
 
@@ -2247,6 +2391,27 @@ contains, so a week with no work is a visible gap rather than a week that
 silently disappears and slides the others along. Every figure a chart draws is
 also available as a table on the same page.
 
+From 1.7 History also carries (ROADMAP_V2.md C3, C4):
+
+- **The year at a glance.** The last 53 weeks, a cell a day in columns from the
+  owner's week start, each shaded in four steps by its work against that day's
+  targets as they are set now - none on a rest day - in the colour of the side
+  that did the most, with rest days ringed. A day with work is a link that lists
+  its sessions under the card (`/history?day=YYYY-MM-DD`), and a date field does
+  the same without a pointer; the cells are kept out of the tab order and away
+  from a screen reader, which reads the table of minutes beneath, a month a
+  row. Nothing new is stored: the history window already reaches 400 days.
+- **Patterns.** Read over the last four weeks: the hour of the day with the
+  most work, and for each side the hour by which half its work is done, the
+  average unbroken stretch (one work timer), the Pomodoros stopped early, and
+  this week so far against the same days of the week averaged over the four
+  weeks before. Within a tenth either way is "about level". Plain sentences
+  first, the figures in a table beneath. Hidden until the history reaches back
+  two weeks.
+
+The weekly targets (C2) appear in the weekly chart's table as a ring per side
+for each week, against the target as set now.
+
 ### Dashboard Metrics
 
 - Total tracked time. The headline figure for today is tracked work, matching
@@ -2256,6 +2421,18 @@ also available as a table on the same page.
   target they can never move.
 - Daily target progress counts the sides whose target is switched on; a side
   whose target is off is left out, as a disabled side is.
+- On a rest day there are no daily targets: no day ring, and a line in place of
+  the target cards saying so.
+- Weekly target progress, on the "This week" tile: a ring per side whose
+  weekly target is on, stepped by the running timer like the day's rings.
+- The weekly review (1.7). On the first day of the owner's week, Today opens
+  with last week in one card: the week's work and the days it fell on, the best
+  day, the streak, the marks earned, and each side against its daily target
+  (met on so many of the week's targeted days) and its weekly one, with a link
+  to Sides to change them. **Done** hides it until the next week; which week was
+  last seen is kept in that browser (`localStorage`), never on the cube. A week
+  with no work has no card. The printed week (`/history?print=week`) opens
+  with the same card for the week it prints.
 - Daily target progress is a filling ring, the same mark the glass uses for
   progress towards a target — not a bar, which is an idiom this product uses
   nowhere else.

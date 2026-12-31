@@ -34,7 +34,7 @@ SCREENS = {
     "running": "running",
     "paused": "paused-by-tap",
     "in-the-hand": "paused-in-the-hand",
-    "switching": "paused--switch-counting-down",
+    "switching": "turn--the-new-side-counting-in",
     "glance": "timer-glance",
     "pomodoro-complete": "Pomodoro-complete",
     "break-length": "break-length",

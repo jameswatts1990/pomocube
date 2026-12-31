@@ -819,7 +819,7 @@ String Connectivity::helpCube() const {
           "<li><i style='--side-accent:#39413a;color:#f3f1eb'>6</i><em>Not a side"
           "</em><small>face down pauses, then sleeps</small></li></ul>";
 
-  return "<section class='cube-card'><p class='eyebrow'>The cube</p>"
+  return "<section class='cube-card' id='the-cube'><p class='eyebrow'>The cube</p>"
          "<h2>Six faces. Rest one on the desk.</h2>"
          "<p style='margin:0;color:#aeb6af;font-size:.86rem;max-width:62ch'>"
          "Hold the cube with the glass facing you and the interface upright: "
@@ -828,16 +828,19 @@ String Connectivity::helpCube() const {
          "</p><div class='cube-wrap'>" + svg + list + "</div></section>";
 }
 
+// The turn (E0): with a count, the landing goes straight to the new side's
+// count, and a tap on it keeps the old timer, held. The figures quoted are the
+// cube's own - the switch wait as offerWaitMs() resolves it.
 String Connectivity::handedOverText() const {
   const DeviceConfig& c = config_->data();
-  String out = "On another side, it ";
+  String out = "Turned to another side, ";
   if (c.switchWaitSeconds == SWITCH_WAIT_NEVER) {
-    out += "asks: Start switches, End saves the old timer.";
+    out += "it asks: Start switches, End saves the old timer.";
     return out;
   }
-  out += "switches after ";
+  out += "that side counts in for ";
   out += String(offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds) / 1000UL);
-  out += "s. Keep holds the old timer.";
+  out += " s. Tap to keep the old timer, paused.";
   return out;
 }
 
@@ -948,6 +951,30 @@ String Connectivity::helpScreens() const {
         "own wall in its colour, and a closed quarter means that side's "
         "target is met.",
         standby);
+  }
+
+  // Standby on a rest day (C1): drawDayRim() with nothing counted, so the
+  // hairline the glass draws with no target, and the streak's row going on
+  // past the rest days. Built with += (CLAUDE.md).
+  {
+    String rest = disc;
+    rest += calm;
+    rest += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
+    rest += calmHair;
+    rest += "' stroke-width='1.5'/>";
+    rest += sWifiMark(120, 26, 3, calmText, trackCalm, colourHex(theme().dangerText));
+    rest += sEyebrow(figureDate, 40, calmMuted);
+    rest += sMeta("No focus yet today", 70, calmMuted);
+    rest += sClock(10, 5, 101, calmText, locale.clockFormat);
+    rest += sMeta("5 day streak", 150, calmMuted);
+    rest += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+    rest += sViewDots(0, true, calmText, trackCalm, !calmIsInk, 2, colourHex(T_APRICOT));
+    out += helpScreen(
+        "Clock standby, on a rest day",
+        "On a day you have made a rest day on the Sides page, the rim is a plain "
+        "line: there is no target to fill. A rest day with nothing done does not "
+        "break your streak, and anything you do on one still counts towards it.",
+        rest);
   }
 
   // Standby somewhere no saved network reaches (A51): the same rows, with the
@@ -1087,6 +1114,22 @@ String Connectivity::helpScreens() const {
       "start another.",
       flat);
 
+  // What Start leads to: renderChoosingSide()'s rows - the eyebrow at 62, Pick
+  // a side at 88, the instruction at 130 - and its Cancel pill at 80, 152.
+  String choosing = disc;
+  choosing += calm;
+  choosing += "'/>";
+  choosing += sEyebrow("Session open", 62, calmMuted);
+  choosing += sText("Pick a side", 88, S_BODY, 17, calmText, "800", "0");
+  choosing += sMeta("Set it down to begin", 130, calmMuted);
+  choosing += sPill(80, 152, 80, 36, "Cancel", hairFill, hairInk, hairLine);
+  {
+    String text = "After Start. Set the cube down on a side and hold it there for ";
+    text += String(SIDE_PICK_SETTLE_MS / 100UL / 10.0f, 1);
+    text += " s, and that side begins. Cancel takes Start back and saves nothing.";
+    out += helpScreen("Pick a side", text, choosing);
+  }
+
   // The count before a timer establishes: renderProvisional()'s rows - the
   // name at 62, Starting at 92, the seconds at 138 - and Tap to cancel at 170,
   // which is how the owner learns that a tap there takes it back.
@@ -1107,7 +1150,8 @@ String Connectivity::helpScreens() const {
   // the finish renderFace() uses: faint glow steps, the shade and a lifted
   // core on ink; an ink outline, the shade and an ink mouth on paper. The glow
   // steps are the same mixes, since an SVG has room for them too.
-  const FaceShape pip = faceShapeFor(FaceMood::Working);
+  // Not const: the day cameos below draw Pip again in their own poses.
+  FaceShape pip = faceShapeFor(FaceMood::Working);
   const uint16_t pipFill = config_->data().activities[0].colour;
   const String pipShade = colourHex(mixRgb565(pipFill, T_INK, FACE_SHADE_MIX));
   // The eye pair, grown by g and shrunk by the insets, and the mouth with it.
@@ -1153,86 +1197,92 @@ String Connectivity::helpScreens() const {
       into += "' stroke-linecap='round'/>";
     }
   };
-  String face = disc;
-  face += calm;
-  face += "'/>";
-  face += sRing(0.62f, accent, trackCalm);
-  face += sEyebrow(name, 58, calmIsInk ? accent : calmMuted);
-  if (calmIsInk) {
-    for (uint8_t i = 0; i < FACE_GLOW_RINGS; ++i) {
-      pipPass(face, FACE_GLOW_REACH - i * FACE_GLOW_STEP, 0, 0, 0,
-              colourHex(mixRgb565(T_INK, pipFill, FACE_GLOW_MIX[i])), true, true);
-    }
-    pipPass(face, 0, 0, 0, 0, pipShade, true, true);
-    pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
-            accent, true, true);
-  } else {
-    pipPass(face, FACE_OUTLINE, 0, 0, 0, ink, true, false);
-    pipPass(face, 0, 0, 0, 0, pipShade, true, false);
-    pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
-            accent, true, false);
-    pipPass(face, 0, 0, 0, 0, ink, false, true);
-  }
-  // The pupils: the soft edge, the ink, the two glints.
-  const String pupilEdge = colourHex(mixRgb565(pipFill, T_INK, FACE_PUPIL_EDGE_MIX));
-  auto pipDot = [&](int cx, int cy, int r, const String& fill) {
-    face += "<circle cx='";
-    face += n(cx);
-    face += "' cy='";
-    face += n(cy);
-    face += "' r='";
-    face += n(r);
-    face += "' fill='";
-    face += fill;
-    face += "'/>";
-  };
-  for (int side = -1; side <= 1; side += 2) {
-    const int px = T_CENTRE + side * (FACE_EYE_GAP / 2);
-    pipDot(px, FACE_EYE_CY, FACE_PUPIL_R + FACE_PUPIL_EDGE, pupilEdge);
-    pipDot(px, FACE_EYE_CY, FACE_PUPIL_R, ink);
-    pipDot(px - FACE_PUPIL_R * 36 / 100, FACE_EYE_CY - FACE_PUPIL_R * 38 / 100,
-          FACE_GLINT_R, paper);
-    pipDot(px + FACE_PUPIL_R * 40 / 100, FACE_EYE_CY + FACE_PUPIL_R * 36 / 100,
-          FACE_GLINT_SMALL_R, paper);
-  }
-  // The working lid: a band of the ground across the top of each eye, wide
-  // enough to take the glow or the outline above it too.
-  const int lidPad = (calmIsInk ? FACE_GLOW_REACH : FACE_OUTLINE) + 1;
-  for (int side = -1; side <= 1; side += 2) {
-    const int cx = T_CENTRE + side * (FACE_EYE_GAP / 2);
-    const int top = FACE_EYE_CY - pip.eyeH / 2;
-    face += "<rect x='";
-    face += n(cx - pip.eyeW / 2 - lidPad);
-    face += "' y='";
-    face += n(top - lidPad);
-    face += "' width='";
-    face += n(pip.eyeW + 2 * lidPad);
-    face += "' height='";
-    face += n(lidPad + pip.lidPct * pip.eyeH / 100);
-    face += "' fill='";
+  // Pip on the glass in the pose `pip` holds, framed by side 1's ring and
+  // name as a cameo over a timer is.
+  auto pipFigure = [&]() {
+    String face = disc;
     face += calm;
     face += "'/>";
-    if (!calmIsInk) {
-      // The cut's ink edge, stopped where the capsule's outline meets it.
-      const int cut = top + pip.lidPct * pip.eyeH / 100;
-      const int r = pip.eyeW / 2;
-      const int off = (FACE_EYE_CY - cut) - (pip.eyeH / 2 - r);
-      const int half = off <= 0 ? r
-                       : off >= r ? 0
-                                  : static_cast<int>(sqrtf(static_cast<float>(r * r - off * off)));
-      face += "<rect x='";
-      face += n(cx - half);
-      face += "' y='";
-      face += n(cut);
-      face += "' width='";
-      face += n(2 * half);
-      face += "' height='";
-      face += n(FACE_OUTLINE);
-      face += "' fill='";
-      face += ink;
-      face += "'/>";
+    face += sRing(0.62f, accent, trackCalm);
+    face += sEyebrow(name, 58, calmIsInk ? accent : calmMuted);
+    if (calmIsInk) {
+      for (uint8_t i = 0; i < FACE_GLOW_RINGS; ++i) {
+        pipPass(face, FACE_GLOW_REACH - i * FACE_GLOW_STEP, 0, 0, 0,
+                colourHex(mixRgb565(T_INK, pipFill, FACE_GLOW_MIX[i])), true, true);
+      }
+      pipPass(face, 0, 0, 0, 0, pipShade, true, true);
+      pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
+              accent, true, true);
+    } else {
+      pipPass(face, FACE_OUTLINE, 0, 0, 0, ink, true, false);
+      pipPass(face, 0, 0, 0, 0, pipShade, true, false);
+      pipPass(face, 0, FACE_SHADE_INSET_W, FACE_SHADE_INSET_H, FACE_SHADE_LIFT,
+              accent, true, false);
+      pipPass(face, 0, 0, 0, 0, ink, false, true);
     }
-  }
+    // The pupils: the soft edge, the ink, the two glints.
+    const String pupilEdge = colourHex(mixRgb565(pipFill, T_INK, FACE_PUPIL_EDGE_MIX));
+    auto pipDot = [&](int cx, int cy, int r, const String& fill) {
+      face += "<circle cx='";
+      face += n(cx);
+      face += "' cy='";
+      face += n(cy);
+      face += "' r='";
+      face += n(r);
+      face += "' fill='";
+      face += fill;
+      face += "'/>";
+    };
+    for (int side = -1; side <= 1; side += 2) {
+      const int px = T_CENTRE + side * (FACE_EYE_GAP / 2);
+      pipDot(px, FACE_EYE_CY, FACE_PUPIL_R + FACE_PUPIL_EDGE, pupilEdge);
+      pipDot(px, FACE_EYE_CY, FACE_PUPIL_R, ink);
+      pipDot(px - FACE_PUPIL_R * 36 / 100, FACE_EYE_CY - FACE_PUPIL_R * 38 / 100,
+            FACE_GLINT_R, paper);
+      pipDot(px + FACE_PUPIL_R * 40 / 100, FACE_EYE_CY + FACE_PUPIL_R * 36 / 100,
+            FACE_GLINT_SMALL_R, paper);
+    }
+    // The working lid: a band of the ground across the top of each eye, wide
+    // enough to take the glow or the outline above it too.
+    const int lidPad = (calmIsInk ? FACE_GLOW_REACH : FACE_OUTLINE) + 1;
+    for (int side = -1; side <= 1; side += 2) {
+      const int cx = T_CENTRE + side * (FACE_EYE_GAP / 2);
+      const int top = FACE_EYE_CY - pip.eyeH / 2;
+      face += "<rect x='";
+      face += n(cx - pip.eyeW / 2 - lidPad);
+      face += "' y='";
+      face += n(top - lidPad);
+      face += "' width='";
+      face += n(pip.eyeW + 2 * lidPad);
+      face += "' height='";
+      face += n(lidPad + pip.lidPct * pip.eyeH / 100);
+      face += "' fill='";
+      face += calm;
+      face += "'/>";
+      if (!calmIsInk) {
+        // The cut's ink edge, stopped where the capsule's outline meets it.
+        const int cut = top + pip.lidPct * pip.eyeH / 100;
+        const int r = pip.eyeW / 2;
+        const int off = (FACE_EYE_CY - cut) - (pip.eyeH / 2 - r);
+        const int half = off <= 0 ? r
+                         : off >= r ? 0
+                                    : static_cast<int>(sqrtf(static_cast<float>(r * r - off * off)));
+        face += "<rect x='";
+        face += n(cx - half);
+        face += "' y='";
+        face += n(cut);
+        face += "' width='";
+        face += n(2 * half);
+        face += "' height='";
+        face += n(FACE_OUTLINE);
+        face += "' fill='";
+        face += ink;
+        face += "'/>";
+      }
+    }
+    return face;
+  };
+  String face = pipFigure();
   face += sViewDots(1, false, calmIsInk ? onInk : calmText, trackCalm, !calmIsInk);
   out += helpScreen("Pip",
                     "The same timer, showing the time put in. Pip looks about, "
@@ -1246,6 +1296,26 @@ String Connectivity::helpScreens() const {
                     "more smoothly, and squints contentedly as the power "
                     "arrives.",
                     face);
+
+  // The day cameos (E1), each drawn at its peak from faceCameoPose() - the
+  // pose the glass shows half way through - so a change to the cameo moves
+  // the drawing with it. Pip's eyes and mouth only: the motion is the cameo.
+  pip = faceShapeOfPose(faceCameoPose(Cameo::TargetMet,
+                                      cameoPeakMs(Cameo::TargetMet),
+                                      FaceMood::Working));
+  out += helpScreen("Target met",
+                    "When a side's daily target is reached, Pip looks up at "
+                    "the ring and nods - once a day for each side. Settings, "
+                    "Appearance, Pip notices the day turns it off.",
+                    pipFigure());
+  pip = faceShapeOfPose(faceCameoPose(Cameo::MarkEarned,
+                                      cameoPeakMs(Cameo::MarkEarned),
+                                      FaceMood::Working));
+  out += helpScreen("A mark earned",
+                    "When a timer you have just saved earns a mark, Pip hops. "
+                    "On Pomodoro complete it celebrates instead.",
+                    pipFigure());
+  pip = faceShapeFor(FaceMood::Working);
 
   // The two Marks views, from renderMarks()'s rows: the art in its box from
   // T_MARK_ART_Y, the name at 142, the line at 166, the track beside the art
@@ -1285,23 +1355,44 @@ String Connectivity::helpScreens() const {
         next);
   }
 
-  // The hand-over: the paused timer's own ring and digits, the countdown at
-  // 134 - 12 px under the digits - and the two pills renderTimer() draws
-  // under it at 152.
+  // The hand-over (E0). With a count it is renderProvisional() for the side
+  // turned to, in that side's name and colour: Starting at 92, the seconds at
+  // 138, Tap to cancel at 170 - the one screen a turn shows. With "Only when I
+  // press Start" it is the paused timer's own face asking, at 134 and 152.
   // The owner's own words, so escaped - and so is the first side's name above,
   // which went into the page raw.
   const String switchName =
       config_->data().activities[1].name[0]
           ? htmlEscape(String(config_->data().activities[1].name))
           : String("Reading");
-  out += helpScreen(
-      "Handed over",
-      handedOverText(),
-      disc + ink + "'/>" + sRing(0.34f, accent, trackInk) + sEyebrow(name, 58, accent) +
-          sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5") +
-          sMeta(switchName + " in 3", 134, mutedInk) +
-          sPill(52, 152, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK)) +
-          sPill(124, 152, 64, 32, "Start", paper, ink, ""));
+  {
+    const DeviceConfig& hc = config_->data();
+    String handed = disc;
+    handed += ink;
+    handed += "'/>";
+    if (hc.switchWaitSeconds == SWITCH_WAIT_NEVER) {
+      handed += sRing(0.34f, accent, trackInk);
+      handed += sEyebrow(name, 58, accent);
+      handed += sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5");
+      String ask = "Start ";
+      ask += switchName;
+      ask += "?";
+      handed += sMeta(ask, 134, onInk);
+      handed += sPill(56, 152, 64, 32, "Start", paper, ink, "");
+      handed += sPill(128, 152, 56, 32, "End", colourHex(T_DANGER_FILL),
+                      colourHex(T_DANGER_INK), "");
+    } else {
+      const String second = sideAccent(2);
+      handed += sRing(0.34f, second, trackInk);
+      handed += sEyebrow(switchName, 62, second);
+      handed += sText("Starting", 92, S_TITLE, 25, onInk, "800", "-1");
+      String in = "in ";
+      in += String(offerWaitMs(hc.switchWaitSeconds, hc.provisionalSeconds) / 1000UL);
+      handed += sText(in, 138, S_BODY, 17, mutedInk);
+      handed += sMeta("Tap to cancel", 170, mutedInk);
+    }
+    out += helpScreen("Handed over", handedOverText(), handed);
+  }
 
   // Pomodoro complete: the ring solid on a still ink ground, and the cycle
   // dots in the eyebrow's row at renderCompletion()'s own geometry - two of
@@ -1414,7 +1505,7 @@ String Connectivity::helpScreens() const {
                     ink, "");
   }
   breaks += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
-  out += helpScreen("Break selector", "Rest the cube on its base. Four presets, or your own.", breaks, "breaks");
+  out += helpScreen("Break selector", "Rest the cube on its base. Four presets, or your own. Swipe up to end the session.", breaks, "breaks");
 
   // The same selector with a long break owed: the long break first, in the
   // primary style, and the presets after it without repeating it
@@ -1586,7 +1677,8 @@ String Connectivity::helpScreens() const {
         "The day ring in words: today's work on the sides with a target, "
         "against their total, and how many targets are met. Tap the middle to "
         "step through the sides one at a time, each against its own target, "
-        "and back to the day. Set the targets on the Sides page.",
+        "and back to the day. Set the targets on the Sides page. On a rest "
+        "day it gives the day's work and says Rest day, with no target.",
         today);
   }
 
@@ -1912,7 +2004,7 @@ String Connectivity::sessionStrip(int8_t current) const {
   frames[0].art += sText("09:24", 101, S_HERO, 34, calmText, "800", "-1.5");
   frames[0].art += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
   frames[0].title = "Start";
-  frames[0].text = "Press <b>Start session</b>, then turn a side down.";
+  frames[0].text = "Press <b>Start session</b>, then set a side down.";
 
   // 1. renderProvisional(): the ring filling towards the threshold.
   frames[1].art = inkDisc;
@@ -1945,7 +2037,9 @@ String Connectivity::sessionStrip(int8_t current) const {
   frames[3].art += sPill(128, 152, 56, 32, "End", colourHex(T_DANGER_FILL),
                          colourHex(T_DANGER_INK), "");
   frames[3].title = "Lift to pause";
-  frames[3].text = "Set it back on the same side within ";
+  frames[3].text = "Held for ";
+  frames[3].text += String(TURN_GRACE_MS / 1000.0f, 1);
+  frames[3].text += " s, it says so. Set it back on the same side within ";
   frames[3].text += resume;
   frames[3].text += " and it carries on.";
 
@@ -1953,10 +2047,23 @@ String Connectivity::sessionStrip(int8_t current) const {
   const bool asks = c.switchWaitSeconds == SWITCH_WAIT_NEVER;
   const String wait =
       String(offerWaitMs(c.switchWaitSeconds, c.provisionalSeconds) / 1000UL);
+  // With a count, the turn shows one screen: the new side's own count,
+  // renderProvisional() in side 2's name and colour (E0).
   frames[4].art = inkDisc;
-  frames[4].art += runRing(0.34f);
-  frames[4].art += sEyebrow(name, 58, accent);
-  frames[4].art += sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5");
+  if (!asks) {
+    const String second = sideAccent(2);
+    frames[4].art += sRing(0.34f, second, trackInk);
+    frames[4].art += sEyebrow(other, 62, second);
+    frames[4].art += sText("Starting", 92, S_TITLE, 25, onInk, "800", "-1");
+    String in = "in ";
+    in += wait;
+    frames[4].art += sText(in, 138, S_BODY, 17, mutedInk);
+    frames[4].art += sMeta("Tap to cancel", 170, mutedInk);
+  } else {
+    frames[4].art += runRing(0.34f);
+    frames[4].art += sEyebrow(name, 58, accent);
+    frames[4].art += sText("07:12", 88, S_HERO, 34, onInk, "800", "-1.5");
+  }
   if (asks) {
     String ask = "Start ";
     ask += other;
@@ -1965,21 +2072,14 @@ String Connectivity::sessionStrip(int8_t current) const {
     frames[4].art += sPill(56, 152, 64, 32, "Start", paper, ink, "");
     frames[4].art += sPill(128, 152, 56, 32, "End", colourHex(T_DANGER_FILL),
                            colourHex(T_DANGER_INK), "");
-  } else {
-    String count = other;
-    count += " in ";
-    count += wait;
-    frames[4].art += sMeta(count, 134, onInk);
-    frames[4].art += sPill(52, 152, 64, 32, "Keep", ink, paper, colourHex(T_MUTED_INK));
-    frames[4].art += sPill(124, 152, 64, 32, "Start", paper, ink, "");
   }
   frames[4].title = "Turn to switch";
   if (asks) {
     frames[4].text = "Another side asks before it takes over. The first timer is saved.";
   } else {
-    frames[4].text = "Another side takes over after ";
+    frames[4].text = "Another side counts in for ";
     frames[4].text += wait;
-    frames[4].text += " s. The first timer is saved.";
+    frames[4].text += " s, then the first timer is saved. A tap keeps it, paused.";
   }
 
   // 5. The finish: Pomodoro complete for a countdown side, Saved for a timer.
@@ -2381,6 +2481,23 @@ void Connectivity::handleHelp() {
   opening = "<main><div class='page-intro'>"
             "<h1>The cube, end to end.</h1><p class='lede'>Its sides, its gestures "
             "and every screen it shows.</p></div>"
+            // D4. The jump list is plain links to the page's own headings, so it
+            // works with no script; the search above it is script's, and stays
+            // hidden until the script below shows it.
+            "<nav class='help-find' aria-label='On this page'>"
+            "<div class='help-search' role='search' hidden><label>Search help"
+            "<input type='search' id='help-q' autocomplete='off' spellcheck='false' "
+            "placeholder='Pause, battery, Wi-Fi&hellip;' aria-describedby='help-count'>"
+            "</label><p id='help-count' class='muted' role='status' aria-live='polite'></p></div>"
+            "<ul class='jump-list'>"
+            "<li><a href='#session'>A session</a></li>"
+            "<li><a href='#the-cube'>The cube</a></li>"
+            "<li><a href='#gestures'>Gestures</a></li>"
+            "<li><a href='#screens'>Screens</a></li>"
+            "<li><a href='#worth-knowing'>Worth knowing</a></li>"
+            "<li><a href='#life-support'>Reminders</a></li>"
+            "<li><a href='#focus'>Focus link</a></li>"
+            "<li><a href='#this-app'>This app</a></li></ul></nav>"
             "<h2 id='session'>A session, start to finish</h2><p class='muted'>A session runs "
             "from Start to End. Inside it, whichever numbered side is on the desk "
             "runs its own timer, and each timer is saved as it finishes. Only "
@@ -2398,7 +2515,7 @@ void Connectivity::handleHelp() {
   body += helpCube();
 
   // ----------------------------------------------------------------- gestures
-  body += "<h2>Gestures</h2><p class='muted'>A tap acts when your finger "
+  body += "<h2 id='gestures'>Gestures</h2><p class='muted'>A tap acts when your finger "
           "lifts, so a hold or a swipe never presses anything on the way. A "
           "swipe that means nothing on a screen does nothing.</p>";
   body += "<div class='help-grid'>";
@@ -2406,7 +2523,8 @@ void Connectivity::handleHelp() {
   body += helpGesture(
       "Tap", "Start a session",
       "The button below the time asks <b>Ready to start?</b> Confirm, and the "
-      "face on the desk begins timing. A tap elsewhere on standby does nothing.",
+      "cube asks you to <b>Pick a side</b>: set it down on one and that side "
+      "begins. A tap elsewhere on standby does nothing.",
       "Clock standby",
       gGlass() + gStandby() + gRipple(130, 181) + gHand(130, 181));
 
@@ -2469,8 +2587,10 @@ void Connectivity::handleHelp() {
       "with your finger and falls back if you let go before halfway. Past "
       "that it asks first and says what would be saved; the timer runs on "
       "behind the question. Continue, or pull down from the bar at the top, "
-      "to go back to it.",
-      "Running and paused timers",
+      "to go back to it. The break selector takes it too, presets or your "
+      "own, so a session left on the base can be ended without turning the "
+      "cube.",
+      "Running and paused timers, the break selector",
       gGlass() + gRing(accent) + gGrabbers() +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
           gTrail(178, 190, 44) + gHand(118, 196));
@@ -2506,8 +2626,8 @@ void Connectivity::handleHelp() {
       "Turn it over", "Choose an activity",
       "Rest a numbered face on the desk for " + settle +
           ". Lift the cube and the timer pauses; put it back within " + resume +
-          " to carry on. A different face switches after " + settle +
-          " unless you press Keep.",
+          " to carry on. Turn it to a different face and that face counts in at "
+          "once; a tap on the count keeps the first timer, paused.",
       "Any time in a session",
       gTurn(sideAccent(1), sideAccent(2), sideAccent(3), sideAccent(4)));
 
@@ -2535,7 +2655,7 @@ void Connectivity::handleHelp() {
   body += "</div>";
 
   // ------------------------------------------------------------------ screens
-  body += "<h2>The screens</h2><p class='muted'>As the cube draws them, in "
+  body += "<h2 id='screens'>The screens</h2><p class='muted'>As the cube draws them, in "
           "your appearance and side colours.</p>";
   body += helpScreens();
 
@@ -2571,7 +2691,7 @@ void Connectivity::handleHelp() {
   auto faqEnd = [&tail]() { tail += "</p></details>"; };
   auto onOff = [](bool on) { return String(on ? " - on" : " - off"); };
 
-  tail += "<h2>Worth knowing</h2><div class='faq-groups'>";
+  tail += "<h2 id='worth-knowing'>Worth knowing</h2><div class='faq-groups'>";
 
   // ------------------------------------------------------------ timing
   tail += "<section class='faq-group'><h3>Sessions and timers</h3>";
@@ -2586,6 +2706,26 @@ void Connectivity::handleHelp() {
   tail += "Only tracked time. Moving the cube, pauses and time spent at a prompt "
           "count for nothing. A session's wall time may include them; your totals "
           "never do.";
+  faqEnd();
+  faq("rest-days", "What do rest days and weekly targets do?");
+  tail += "Tick your rest days under the daily target on the <a href='/sides'>Sides</a> "
+          "page. A rest day has no target: the cube's rim is a plain line and "
+          "<b>Today</b> says <b>Rest day</b>. If you do nothing on a rest day, your "
+          "streak carries on past it, and it is left out of the days the clock face "
+          "counts. Anything you do on one still counts, towards your totals and your "
+          "streak. A weekly target, beside each side's daily one, is for work that "
+          "does not happen every day. It is shown as a ring on Today's week figure "
+          "and in History's weekly table; the cube's rim keeps to the day.";
+  faqEnd();
+  faq("year", "What are the year, the patterns and the weekly review?");
+  tail += "History shows the last twelve months as a square a day, shaded by the "
+          "day's work against its targets in the colour of the side that did the "
+          "most, with rest days ringed. Choose a day to list its sessions. "
+          "<b>Patterns</b> beneath it reads the last four weeks: the hours you focus "
+          "most, how long a stretch on each side lasts, the Pomodoros stopped early, "
+          "and each side this week against an average week. It appears once there are "
+          "two weeks of history. On the first day of your week, Today opens with last "
+          "week in one card; <b>Done</b> puts it away in that browser until next week.";
   faqEnd();
   // The ladders from CoreLogic.h's own tables, so a mark that moves takes its
   // answer with it.
@@ -3023,6 +3163,44 @@ void Connectivity::handleHelp() {
           "Week start sets the weekly chart, This week on the dashboard and the "
           "week column of the daily summary.";
   faqEnd();
+  // Appearance by the time of day and dimmer at night (1.9, E2 and E3). The
+  // hours quoted are the owner's own, so the answer is what the cube will do.
+  {
+    const DeviceConfig& hc = config_->data();
+    const uint8_t hfmt = timeLocaleOf(hc.ext).clockFormat;
+    char from[12];
+    char until[12];
+    faq("clock", "Can it change between light and dark by itself?");
+    formatClock(hc.ext.lightFromMinute / 60, hc.ext.lightFromMinute % 60, hfmt,
+                from, sizeof(from));
+    formatClock(hc.ext.darkFromMinute / 60, hc.ext.darkFromMinute % 60, hfmt,
+                until, sizeof(until));
+    tail += "Yes. Under Appearance in <a href='/config#appearance'>Settings</a>, "
+            "choose <b>Follow the time</b>: light from ";
+    tail += from;
+    tail += " and dark from ";
+    tail += until;
+    tail += ", or the hours you set. The glass changes with a brief dip and "
+            "these pages follow it. Until the cube knows the time it stays "
+            "dark. The menu's Appearance entry reads <i>By time</i>.";
+    faqEnd();
+    faq("clock", "Can it be dimmer at night?");
+    formatClock(hc.ext.nightStartMinute / 60, hc.ext.nightStartMinute % 60, hfmt,
+                from, sizeof(from));
+    formatClock(hc.ext.nightEndMinute / 60, hc.ext.nightEndMinute % 60, hfmt,
+                until, sizeof(until));
+    tail += "Yes. <b>Dimmer at night</b>, under Screen and battery in <a "
+            "href='/config#screen'>Settings</a>, scales every brightness to a "
+            "quarter, half or three quarters from ";
+    tail += from;
+    tail += " to ";
+    tail += until;
+    tail += ", and a finished Pomodoro flashes more softly. The cube has no "
+            "light sensor, so it follows the clock; without the time it does "
+            "nothing.";
+    tail += hc.ext.nightBrightnessEnabled ? " It is on." : " It is off.";
+    faqEnd();
+  }
   faq("", "Can other things react to the cube?");
   tail += "Yes. A webhook hears each change of phase, and a control token lets a "
           "shortcut start, pause, resume or end. Both are on <a "
@@ -3080,8 +3258,8 @@ void Connectivity::handleHelp() {
   tail += "</section></div>";
 
   // ------------------------------------------------------------ life support
-  tail += "<h2>Reminders</h2><p class='muted'>Reminders over a running "
-          "timer are a pulse of colour for ";
+  tail += "<h2 id='life-support'>Reminders</h2><p class='muted'>Reminders over "
+          "a running timer are a pulse of colour for ";
   tail += String(c.lifeSupportShowSeconds);
   tail += " seconds, then the timer again. They never pause or end it and are not "
           "recorded. A touch clears one early. Switch them on in <a "
@@ -3117,10 +3295,14 @@ void Connectivity::handleHelp() {
   // --------------------------------------------------------------- focus link
   // Nothing on the cube advertises it, so Help names it - and sends the owner
   // to the one page that sets it up rather than explaining it twice.
-  tail += "<h2>Focus link</h2><p class='muted'>While a work timer runs, your "
+  tail += "<h2 id='focus'>Focus link</h2><p class='muted'>While a work timer runs, your "
           "computer can block distracting sites and your iPhone can turn on a "
           "Focus. <a href='/focus'>Set up the focus link</a> has a guide for each, "
-          "and for a one-tap NFC tag.</p>";
+          "and for a one-tap NFC tag.</p><p class='muted'>The browser lock, for "
+          "Chrome, Edge or Firefox, holds one shared list of sites, or a list of "
+          "its own for any side: it follows the side the cube reports. On a break "
+          "every site opens, and its badge counts the break down in the break "
+          "colour.</p>";
 
   // ------------------------------------------------------------------ the app
   // Settings teaches itself through named choices, so this names them and
@@ -3128,17 +3310,19 @@ void Connectivity::handleHelp() {
   const uint8_t helpPower = matchPowerPreset(powerSettingsOf(c));
   const uint8_t helpDesk = matchDeskPreset(deskSettingsOf(c));
   const uint8_t helpCadence = matchReminderCadenceOf(c);
-  tail += "<h2>This app</h2><ul class='help-tabs'>"
-          "<li><i>&#9675;</i><b>Today</b><span>the live timer, today's focus "
-          "and your targets</span></li>"
+  tail += "<h2 id='this-app'>This app</h2><ul class='help-tabs'>"
+          "<li><i>&#9675;</i><b>Today</b><span>the live timer with Pause, "
+          "Resume and End session, today's focus, your targets and, once a "
+          "week, last week's review</span></li>"
           "<li><i>";
   tail += NAV_CHART;
-  tail += "</i><b>History</b><span>past sessions, charts, "
-          "and JSON or CSV export</span></li>"
+  tail += "</i><b>History</b><span>past sessions, charts, the year, "
+          "patterns, and JSON or CSV export</span></li>"
           "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
-          "targets and calibration</span></li>"
+          "targets, rest days and calibration</span></li>"
           "<li><i>&#9679;</i><b>Device</b><span>Wi-Fi, sensors, power, time, "
-          "the PIN, automation and factory reset</span></li>"
+          "the PIN, automation, a backup of your settings and factory "
+          "reset</span></li>"
           "<li><i>";
   tail += NAV_GEAR;
   tail += "</i><b>Settings</b><span>appearance, screen and battery, timers, "
@@ -3155,6 +3339,55 @@ void Connectivity::handleHelp() {
                                        : REMINDER_CADENCES[helpCadence].name;
   tail += "). Every exact value is under <b>Advanced</b>; changing one makes the "
           "choice read Custom.</p>";
+  // D1, D2 and D3: three things the web app does that nothing on the glass
+  // points to.
+  tail += "<p class='muted'><b>Pause</b>, <b>Resume</b> and <b>End session</b> on "
+          "Today do what the cube's own controls do, by the same rules, and the "
+          "page shows the cube's answer - why it could not, too - rather than "
+          "assuming. <b>Download settings</b> on Device keeps your sides, targets, "
+          "reminders and the rest in one file, never the PIN, passwords or "
+          "tokens; <b>Restore settings</b> checks every value before it changes "
+          "anything. To keep this app on a phone's home screen, use Safari's "
+          "<b>Share</b>, then <b>Add to Home Screen</b>, or Chrome's menu on "
+          "Android.</p>";
+  // D4. Narrows the page as the owner types. The units are the cards and the
+  // answers - a gesture, a screen, a reminder, the cube, a question - and a
+  // heading stays only while something under it still matches; a section with
+  // no cards (Focus link, This app) is matched as a whole. Every word typed
+  // must appear, in any order, so "battery low" finds the answer that says
+  // both. A question that matches in its answer is opened to show it, and
+  // closed again when the search is cleared. Nothing is fetched: it reads the
+  // page it is on.
+  tail += "<script>(function(){var box=document.querySelector('.help-search'),"
+          "q=document.getElementById('help-q'),out=document.getElementById('help-count');"
+          "if(!box||!q)return;box.hidden=false;"
+          "var UNITS='article.gesture,article.screen,details.faq,section.reminder-card,section.cube-card';"
+          "var main=document.querySelector('main'),groups=[],g=null;"
+          "Array.prototype.forEach.call(main.children,function(n){"
+          "if(n.tagName==='H2'){g={els:[n],units:[]};groups.push(g);}else if(g){g.els.push(n);}});"
+          "groups.forEach(function(gr){gr.els.forEach(function(n){"
+          "if(n.matches(UNITS))gr.units.push(n);"
+          "Array.prototype.push.apply(gr.units,n.querySelectorAll(UNITS));});});"
+          "var faqGroups=main.querySelectorAll('.faq-group');"
+          "function norm(t){return (t||'').toLowerCase().replace(/\\s+/g,' ');}"
+          "function has(n,words){var t=norm(n.textContent);"
+          "return words.every(function(w){return t.indexOf(w)>=0;});}"
+          "function show(n,on){n.classList.toggle('help-off',!on);}"
+          "function run(){var words=norm(q.value).trim().split(' ').filter(Boolean),found=0;"
+          "groups.forEach(function(gr){var any=false;"
+          "if(!words.length){gr.els.concat(gr.units).forEach(function(n){show(n,true);});"
+          "gr.units.forEach(function(u){if(u.dataset.opened){u.open=false;delete u.dataset.opened;}});return;}"
+          "if(gr.units.length){gr.units.forEach(function(u){var hit=has(u,words);show(u,hit);"
+          "if(hit){any=true;found++;if(u.tagName==='DETAILS'&&!u.open){u.open=true;u.dataset.opened='1';}}});}"
+          "else{any=gr.els.some(function(n){return has(n,words);});if(any)found++;}"
+          "gr.els.forEach(function(n){if(gr.units.indexOf(n)<0)show(n,any);});});"
+          "Array.prototype.forEach.call(faqGroups,function(f){"
+          "show(f,!words.length||!!f.querySelector('details.faq:not(.help-off)'));});"
+          "out.textContent=!words.length?'':found?(found+(found===1?' match':' matches')):"
+          "'Nothing matches. Try another word, or use the links below.';}"
+          "q.addEventListener('input',run);"
+          "q.addEventListener('keydown',function(e){if(e.key==='Escape'){q.value='';run();}});"
+          "})();</script>";
   tail += "</main>";
   sendSplitPage(200, "Help", opening, body, tail);
 }

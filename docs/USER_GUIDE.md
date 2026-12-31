@@ -15,7 +15,7 @@ gesture and screen with your own side names and colours on it.
 | [Orientation calibration](#orientation-calibration) | teaching the cube its numerals |
 | [Operation](#operation) | sessions, timers, gestures, the menu, habits, offline mode, automation, carrying, the battery |
 | [Reminders](#reminders) | the four reminders and when they arrive |
-| [Your history](#your-history) | recent sessions, storage, corrections, CSV and JSON exports, the printed week |
+| [Your history](#your-history) | recent sessions, the year at a glance, patterns, storage, corrections, CSV and JSON exports, the printed week and the weekly review |
 | [Factory reset](#factory-reset) | erasing the cube to start again |
 | [Reporting a problem](#reporting-a-problem) | the diagnostic report, and what to do with the wrong board |
 | [Privacy and security](#privacy-and-security) | what is stored, sign-in, PINs and tokens |
@@ -323,12 +323,37 @@ pages:
 
 | Page | What it is for |
 | --- | --- |
-| **Today** | the live timer, *Focused today* against your targets, the daily rhythm, today's sessions, the next marks, **View history** and **Set up focus** |
-| **History** | charts by week and activity, recent sessions grouped by day, corrections and notes, the marks shelf, exports, import and **Delete history** |
-| **Sides** | each side's name, colour, Pomodoro or open timing, break presets, gentle start and daily target, and orientation calibration |
+| **Today** | the live timer with **Pause**, **Resume** and **End session**, *Focused today* against your targets, the daily rhythm, today's sessions, the next marks, **View history** and **Set up focus**; on the first day of your week, last week's review |
+| **History** | charts by week and activity, the year at a glance, patterns, recent sessions grouped by day, corrections and notes, the marks shelf, exports, import and **Delete history** |
+| **Sides** | each side's name, colour, Pomodoro or open timing, break presets, gentle start, daily and weekly targets, rest days, and orientation calibration |
 | **Device** | what the cube *is*: network, sensors, battery, time and memory, Wi-Fi, automation, security, restart, the diagnostic report and factory reset |
 | **Settings** | how the cube behaves, in five folded groups (below) |
-| **Help** | every face, gesture and screen drawn with your own sides, and the answers to common questions |
+| **Help** | every face, gesture and screen drawn with your own sides, and the answers to common questions, with a search box |
+
+**The timer from Today.** While a timer runs, the live card on **Today** has
+**Pause** and **End session**; while it is paused, **Resume** takes Pause's
+place. They do what the cube's own controls do, by the same rules as a phone
+shortcut's `POST /control`, and need only this browser to be signed in. The
+page never assumes the cube did it: it shows the cube's answer under the
+buttons - *The cube has paused the timer.*, or why it could not, such as
+*The cube's menu is open. Close it on the cube, then try again.* - and the
+timer moves when the cube says it has. A refused command is not kept for
+later. Starting a timer stays with the cube: you set a side down.
+
+**On a phone's home screen.** The web app can sit on a phone's home screen
+with the cube's own icon and open without the browser's bars. On an iPhone, in
+Safari, select **Share**, then **Add to Home Screen**. On Android, in Chrome,
+open the menu and select **Add to Home screen** (or **Install app**). It is the
+same web app: it needs the cube on the network, as the browser does, and
+signs in the same way. Some Android browsers add only a bookmark-style
+shortcut for a site served over plain `http`, as the cube's is; it opens the
+same pages.
+
+**Searching Help.** The top of **Help** has a list of its sections, as plain
+links that work everywhere. In a browser with scripts on, a search box sits
+above them: type a word or two and the page narrows to the cards and answers
+that mention all of them, opening the answers that match. **Esc** or an empty
+box brings the whole page back.
 
 ### Settings
 
@@ -338,7 +363,7 @@ keeps the lot:
 
 | Group | What is in it |
 | --- | --- |
-| Appearance | dark appearance, larger text on the glass, the time zone, clock, date order and week start |
+| Appearance | light, dark or follow the time, larger text on the glass, Pip's cameos, the time zone, clock, date order and week start |
 | Screen and battery | brightness and dimming, how a running timer dims, deep sleep, staying dark while carried |
 | Timers | long breaks, the nudge after a long unbroken timer, and how a finish asks for an answer |
 | Pausing and walking away | how long a paused timer can be picked back up, switching sides while paused, the idle guard, the inactive-session time and how the cube reads the desk |
@@ -397,6 +422,13 @@ screen off the cube is still awake and on the network; only the backlight and
 the panel are resting. Set **Switch the screen off after** to 0 under
 **Advanced** to keep the clock lit at the dim level instead.
 
+**Dimmer at night** (off on a new cube) scales every brightness the cube uses
+to a quarter, half or three quarters between **Night from** and **Night
+until** (22:00 to 07:00 on a new cube): the timer, the clock, a dimmed glass,
+and a finished Pomodoro's flashes, which rise to a softer peak. The cube has
+no light sensor, so this follows the clock, and without the time it does
+nothing. The lowest levels never scale below 3 of 255.
+
 Three things are deliberately outside the choices. **Deep sleep when idle**
 is its own switch, because it is the only setting that takes the cube off the
 network. It is on for a new cube: after **Deep sleep after** (an hour on
@@ -415,7 +447,16 @@ within a minute or two; the Device page says *On USB power* while it believes
 it is plugged in.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
-A new cube starts in the dark appearance. **Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
+A new cube starts in the dark appearance. **Appearance** is *Light*, *Dark* or
+*Follow the time*: light from the **Light from** time (07:00 on a new cube)
+and dark from the **Dark from** time (19:00), changing on the glass with the
+same brief dip as any change between paper and ink, and on these pages the
+next time one loads. Until the cube knows the time, Follow the time is dark.
+The menu's **Appearance** entry steps through the three; under Follow the time
+it reads *By time*. **Pip notices the day**, beside **Buddy cameos**, lets Pip
+look up when a side's daily target is met (once a day for each side) and hop
+when a timer earns a mark; it needs Buddy cameos on.
+**Time zone**, **Appearance**, **Larger text on the glass**, the clock
 format, the date order and the day a week starts sit together under
 Appearance, since all of them answer how the glass reads in the room it is
 standing in.
@@ -433,10 +474,26 @@ link's setup, then the folded groups:
 | **Security** | a new PIN, or a new PIN and setup password |
 | **Signed-in browsers** | each browser signed in, with **Sign out** |
 | **Restart** | **Restart cube**, which closes and saves a running timer first |
+| **Back up or restore your settings** | under *Keeping your settings*; see below |
 | **Diagnostic report** | under *Reporting a problem*; see [Reporting a problem](#reporting-a-problem) |
 | **Factory reset** | under *Starting over*; see [Factory reset](#factory-reset) |
 
 Each opens by itself when it is showing the result of what you just did.
+
+**Keeping your settings.** **Download settings** saves one file,
+`pomocube-settings-<date>.json`, holding every side's name, colour, timing,
+targets and break presets, the rest days, the reminders, the screen and power
+figures, the appearance, the clock and time zone, quiet hours and the webhook,
+with the settings schema it was written under. It never holds the PIN, the
+setup password, Wi-Fi networks or their passwords, the focus link or control
+tokens, or the orientation calibration, which belongs to the board. **Restore
+settings** reads such a file back: every value is checked on the cube as the
+forms check it, and if any one fails nothing changes and Device names the
+field. A file from firmware with another settings schema is refused rather
+than guessed at, and so is a file over 8 KB. Restoring replaces the settings
+listed above and keeps the rest, so you stay signed in and on the same
+network. Keep the file somewhere private: it carries your side names and the
+webhook address.
 Naming the sides, their colours, targets and break
 presets, and orientation calibration are all on **Sides**. **Set up focus**,
 at the foot of **Today**, opens the focus link's setup guides for a computer, an
@@ -453,6 +510,22 @@ it is that side's share of the day's total target. Untick **On** to leave a
 side out of the day altogether: its minutes are kept, but the dashboard, the
 rim on the glass and the **Today** menu entry stop counting it. **Save sides**
 saves the targets with everything else on the page.
+
+**Weekly targets** sit under each side's daily target, for work that does not
+happen every day - *Invoicing, 2 h a week*. Tick **On** and give the minutes
+(30 to 10080). A weekly target is shown as a small ring per side on Today's
+**This week** figure and in History's weekly table. It is not on the glass:
+the rim stays the day's, so a side with only a weekly target is not on it.
+Switching one off keeps its minutes for next time.
+
+**Rest days** are the row of weekdays under the day's target ring. Tick the
+days you do not plan to work. On a rest day no target applies to any side: the
+rim on the glass is the plain line, **Today** in the menu says *Rest day*, and
+the dashboard says so in place of the day's rings. If you do nothing on a rest
+day your streak carries on past it, and it is left out of the *5 of last 7
+days* count. Anything you do on a rest day still counts, towards your totals
+and towards your streak. The best streak the cube had already kept before
+rest days arrived (1.7) stays as it was counted; a longer run replaces it.
 
 The cube's own **Screen** menu entry cycles the same three brightness choices,
 and its line names the one in force.
@@ -562,7 +635,14 @@ is still enough to read, and fills a thin rim round its edge as it holds:
   above the date and a **Start session** button below it. Above and below the clock sit the
   day's two figures - *2h 15m focused today* and *3 day streak*. Pressing the
   button asks **Ready to start?**; confirm with
-  **Start** or dismiss with **Cancel**. A tap anywhere else on standby does
+  **Start** or dismiss with **Cancel**. After **Start** the glass asks you to
+  **Pick a side**: set the cube down on the side you want and leave it there
+  for a second and a half, and that side begins - so the tilt of the cube as
+  you press no longer starts a break by mistake. **Cancel** on that screen
+  takes Start back and saves nothing.
+- On the break selector - the four presets or your own length - a swipe up
+  from the bottom edge asks **End this session?**, so a session left on its
+  base can be ended from the glass without turning the cube. A tap anywhere else on standby does
   nothing: the face used to answer a tap anywhere, which meant every long press
   on it raised the start question on its way to the menu. A focus session can
   contain as many work timers, Pomodoros, and breaks as needed.
@@ -581,12 +661,15 @@ is still enough to read, and fills a thin rim round its edge as it holds:
   top, whichever way the cube stands - and the quarter fills clockwise in that
   side's colour as you work towards its target. A side that passes its target
   fills its quarter and stops - extra time on one side never spills into the
-  next. With no target switched on the rim is the plain hairline. A
-  day counts once it holds a minute of work. A run of three days or more reads as
-  a streak (*3 day streak*), and it holds until a whole day passes without any,
-  so it still reads that first thing in the morning. Below three days, or after
-  a gap, the row reports the week instead - *5 of last 7 days* - so one missed
-  day does not turn a good fortnight into "no streak". Neither figure is drawn before the clock has been set - they
+  next. With no target switched on, or on a rest day, the rim is the plain
+  hairline. A day counts once it holds a minute of work. A run of three days or
+  more reads as a streak (*3 day streak*), and it holds until a working day
+  passes without any, so it still reads that first thing in the morning. A rest
+  day with nothing done does not break it and is not counted in it. Below three
+  days, or after a gap, the row reports the week instead - *5 of last 7 days*,
+  with rest days you did not work left out, so *5 of last 5 days* on a Monday
+  after a weekend off - so one missed day does not turn a good fortnight into
+  "no streak". Neither figure is drawn before the clock has been set - they
   appear once NTP answers.
 - Clock standby and both paused screens follow the resting face like the timers
   do, so the cube can be left on — or held on — any of its four walls and still
@@ -719,16 +802,28 @@ is still enough to read, and fills a thin rim round its edge as it holds:
   on the desk or a firm tap or swipe on the glass is not a pick-up and leaves
   the timer running on whichever view you are on; a lift that lasts a moment,
   a few quick nudges in a row, or tipping the cube off its side all pause it.
-- **Turning the cube to a different side switches to it after the provisional
-  threshold.** The screen counts it down — *Writing in 3* — with **Keep** and
-  **Start**. **Start** switches at once; **Keep** holds the old timer paused
-  instead; picking the cube up again cancels the count. The old timer is closed
-  as switched and written to history either way.
+- **Turning a running timer to a different side is one movement.** While the
+  cube is in your hand for a turn, the running face stays as it is, frozen -
+  time in the hand is never counted. Held longer than a second and a half, it
+  changes to the paused screen. Set down on another side, the glass goes
+  straight to that side's count - *Reading*, *Starting*, *in 3*, *Tap to
+  cancel* - and then to its timer. Only then is the first timer closed as
+  switched and written to history, ending where you picked it up.
+  - **Tap the count** to cancel it: the first timer comes back, paused by the
+    tap, and asks *Start Reading?* while the cube rests on the new side.
+  - **Pick the cube up again** before the count ends and the first timer comes
+    back paused in your hand: set it back on its side to carry on.
+  - The count is the **When a running timer is turned to another side,
+    switch** setting under Settings → Pausing and walking away: the usual few
+    seconds, 10 or 30. With *Only when I press Start* there is no count; the
+    paused screen asks *Start Reading?* instead.
 - A **tap-paused** timer is never switched by itself, because you stopped it on
   purpose. Turned to another side it asks — *Start Writing?* — with **Start** and
   **End**, and waits as long as you like.
-- Resting on the base asks *Start a break?* and **Start** opens the break
-  selector. Resting on a side you have switched off offers no button and says
+- Turning a running timer onto the base opens the break selector at once; the
+  first timer is closed as switched when you choose a length, and set back on
+  its own side it carries on. A tap-paused timer on the base asks *Start a
+  break?* and **Start** opens the break selector. Resting on a side you have switched off offers no button and says
   the side is off, leaving the held timer untouched.
 - After five minutes away, returning to the timer's **own** side asks instead of
   resuming: tap **New timer**. Placed on a face, it closes the old timer and
@@ -817,7 +912,8 @@ is still enough to read, and fills a thin rim round its edge as it holds:
   against your targets - *3h 10m of 5h 30m* and *2 of 3 targets met* - from
   the counted sides only. Tap the middle to step through your sides one at a
   time: each shows its name, its time today against its own target (*1h 20m
-  of 2h*, *Target not met yet*), or its time alone with *No daily target*.
+  of 2h*, *Target not met yet*), or its time alone with *No daily target*. On
+  a rest day the day and each side give their time with *Rest day*.
   The tap after the last side brings back the day, and selecting Today again
   always opens on the day. **Device PIN** shows the PIN and *Tap for QR code*; tap
   the middle for a QR code your phone can scan to open the web app, with the PIN under it, so you
@@ -923,11 +1019,11 @@ its own choice and kept, rather than rounded to the nearest one on offer.
   until the run reaches the side's own length. The 10-minute timer is a
   Pomodoro record that does not count towards the long-break cycle; each +10 is
   an extension.
-- **Switching while paused.** How long a paused timer
-  set down on another side counts down before it switches there: the
-  usual few seconds (the same wait as a new side, set by **How the cube reads
-  the desk**), 10 seconds, 30 seconds, or only when **Start** is pressed. The
-  glass counts down with **Keep** beside it.
+- **Switching sides.** How long a running timer turned to another side
+  counts in before it switches there: the usual few seconds (the same wait as
+  a new side, set by **How the cube reads the desk**), 10 seconds, 30 seconds,
+  or only when **Start** is pressed. The glass shows the new side's count, and
+  a tap on it keeps the first timer, paused.
 - **The idle guard** (*Ask whether an open timer is still in use after*). It is
   there so a timer left running when you
   walk away does not count the time you were gone. An open-ended timer that has
@@ -1137,9 +1233,17 @@ as for anyone who finds starting hard every day.
   the real service. The relay waits 2.5 seconds for the service, inside the
   cube's own three. To keep it running after a restart, start it from cron
   (`@reboot`) or a systemd unit.
+- **The focus lock, per side.** The browser focus lock (set up from **Set up
+  focus** on Today; Chrome, Edge or Firefox) holds back one shared list of
+  sites while a work timer runs. Any side can have a list of its own instead -
+  a writing side that allows only your documents, a coding side that allows
+  the code sites - and the lock follows the side the cube reports. On a break
+  every site opens unless **During a break** is set to the shared list, and
+  the toolbar badge counts the break's minutes down in the break colour. Lock
+  0.7.0 starts from its defaults: after updating from 0.6.0, paste the link and
+  choose the lists again. The lock's README has the detail.
 - **Desktop notices from the focus lock.** The cube makes no sound, so the
-  browser focus lock (set up from **Set up focus** on Today) is its second
-  channel. When the cube's phase changes to *Pomodoro complete* or *Break
+  browser focus lock is its second channel. When the cube's phase changes to *Pomodoro complete* or *Break
   over*, the lock raises one silent desktop notice - "Pomodoro complete:
   *activity*" or "Break over" - and one for *Still on?*, which has a
   ten-minute deadline. It is raised once per change, not on every check, and
@@ -1169,8 +1273,8 @@ as for anyone who finds starting hard every day.
   glass.
 - **Totals for a status bar: `summary.json`.** `GET /summary.json?token=…`
   with the read-only focus token (the one in the focus link) answers with
-  today's and this week's focused time, each side's share of both, and your
-  streak:
+  today's and this week's focused time, each side's share of both and its
+  targets, and your streak:
   `{"valid":true,"todaySeconds":5400,"todayMinutes":90,"weekSeconds":18000,
   "weekMinutes":300,"weekStart":"monday","streakDays":4,"focusDaysLast7":5,
   "sides":[{"side":1,"name":"Writing","enabled":true,"todaySeconds":3600,
@@ -1179,7 +1283,10 @@ as for anyone who finds starting hard every day.
   "marks":{"partial":false,"hours":{"earned":[{"name":"Halite","at":1767000000},…],
   "next":"Spinel","secondsToNext":487800},"pomodoros":{…,"next":"Cairn of six",
   "pomodorosToNext":19}}}`. `dailyTargetOn` is false for a side whose target is
-  switched off on Sides. The figures are tracked
+  switched off on Sides. From 1.7 each side also carries `weeklyTargetMinutes`
+  and `weeklyTargetOn`, and the top level `restDay` (today is a rest day) and
+  `countedDaysLast7` (of the last seven days, those that count: all but rest
+  days with nothing done). The figures are tracked
   work only, as on the glass: breaks, pauses and movement are not in them, an
   excluded timer is not counted and a trimmed one counts to its new end. A
   timer across midnight gives each day its own minutes, and the week starts on
@@ -1547,7 +1654,29 @@ own colour, and beside it the day's work against those targets, for example
 *39 min of 2 h · 1 of 3 targets met so far*. Past days are measured against
 your targets as they are set now, because the history records the work and
 not what a target was on the day. With no target switched on, the heading
-gives the day's work alone.
+gives the day's work alone. A rest day's heading has no ring and says *rest
+day*.
+
+### The year at a glance
+
+Under the charts, **The year at a glance** shows the last twelve months as a
+square a day, a column a week, starting on the day your week starts. A square is
+shaded by that day's work against the day's targets as they are set now, in the
+colour of the side that did the most: darker as more of the targets were met,
+the full colour when every one was. A day with work but no target - a rest day,
+or a day with no target switched on - is shaded half way. Rest days are ringed,
+and today is outlined. Tap a square to list that day's sessions under the card,
+ready to correct; **Show a day** does the same for any date without a pointer.
+**Show the numbers** gives every day's minutes, a month a row.
+
+### Patterns
+
+**Patterns** reads the last four weeks and says what it sees in plain sentences:
+the hour you focus most, the hour by which half of each side's work is done,
+how long a stretch on each side lasts on average, how many Pomodoros you stopped
+early, and each side this week so far against the same days of an average week.
+The figures are in a table under the sentences. It appears once the cube holds
+two weeks of history.
 
 Under the heading is the day at a glance: its **Work**, **Sessions**,
 **Pomodoros**, **Open timers**, **Breaks**, and the time **Paused or idle**
@@ -1771,7 +1900,18 @@ as the daily summary's: excluded timers are left out, trimmed ones count to
 their new end, a timer across midnight gives each day its own minutes, and the
 week starts on the day set in Settings. The address is
 `/history?print=week` (add `&week=last` for last week), so it can be
-bookmarked.
+bookmarked. From 1.7 the page opens with the week in one card: the work and
+the days it fell on, the best day, your streak, the marks earned that week, and
+each side against its daily and weekly targets.
+
+### The weekly review
+
+On the first day of your week, **Today** opens with last week in one card: the
+week's work, your best day, your streak, the marks you earned, and each side
+against its daily target (met on so many days) and its weekly one. **Change
+your targets** goes to Sides. **Done** puts the card away until next week; it is
+remembered in that browser, not on the cube, so another browser still shows it.
+A week with no work has no card.
 
 ### Moving your history to a new cube
 
@@ -1865,7 +2005,10 @@ When you confirm, the cube erases itself and restarts within a few seconds into
 first-time setup, as it was out of the box, with a new PIN and setup password on
 its glass. It leaves your Wi-Fi, so the web app stops answering: join the setup
 network shown on the glass to set it up again. Export your history first if you
-want to keep it; the export can be imported into the fresh cube.
+want to keep it; the export can be imported into the fresh cube. Download your
+settings too (Device, *Keeping your settings*): once the fresh cube is set up,
+**Restore settings** puts the sides, targets, reminders and the rest back in one
+step.
 
 If you cannot reach the web app at all, reinstalling from the installer with
 **Erase device** ticked does the same, and reinstalls the firmware too.

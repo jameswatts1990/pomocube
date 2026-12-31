@@ -54,46 +54,30 @@ void Connectivity::handleConfig() {
   // the size of the type, and what the clock looks like. Larger text moved
   // here from Screen and power, which is about light and battery, not words.
   {
-    String state = appearanceDark(c) ? "Dark" : "Light";
+    String state = c.ext.appearanceMode == APPEARANCE_FOLLOW_TIME
+                       ? "Follows the time"
+                   : appearanceDark(c) ? "Dark"
+                                       : "Light";
     state += c.ext.clockFormat == CLOCK_FORMAT_12H ? ", 12-hour clock"
                                                    : ", 24-hour clock";
     if (c.ext.largerText) state += ", larger text";
     foldStart(body, "appearance", "Appearance", state, false);
   }
-  // The two marks the whole convention rests on, drawn rather than set: the
-  // page loads no icon font and no CDN, and an emoji sun renders as a different
-  // picture on every platform - including, on some, a colour one that ignores
-  // the ink it is meant to be drawn in. currentColor makes both inherit the
-  // knob's own text colour, so they invert with the knob and need no second
-  // copy for the dark palette.
-  // The eight rays run 6.6 to 9.8 of the 24-unit box, and the core is r=3.5.
-  // The first draft had a fat r=4.1 core with 2-unit rays and read as a fuzzy
-  // disc rather than as a sun: at this size the rays ARE the sun, so they get
-  // the room and the core gives it up. A round linecap adds half the stroke
-  // beyond each end, which is what keeps the outer reach at 11 of the 12 the
-  // box allows rather than clipping.
-  //
-  // The track is decoration and says so. The switch's accessible name is the
-  // words beside it, which is the same sentence the checkbox has always been
-  // labelled with - a sun and a moon are a convention, not a label, and a
-  // control announced as "sun, moon" would be worse than one announced plainly.
-  body += "<label class='ap-row'><input type='checkbox' name='darkMode'";
-  if (appearanceDark(c)) body += " checked";
-  body += "><span class='ap-track' aria-hidden='true'><span class='ap-knob'>"
-          "<svg class='ap-sun' viewBox='0 0 24 24' width='17' height='17' "
-          "fill='none' stroke='currentColor' stroke-width='2.4' "
-          "stroke-linecap='round'><circle cx='12' cy='12' r='3.5' "
-          "fill='currentColor' stroke='none'/>"
-          "<path d='M12 5.4L12 2.2M12 18.6L12 21.8M5.4 12L2.2 12M18.6 12L21.8 12"
-          "M16.67 7.33L18.93 5.07M7.33 7.33L5.07 5.07"
-          "M16.67 16.67L18.93 18.93M7.33 16.67L5.07 18.93'/></svg>"
-          // A disc with a disc taken out of its upper right, which is the same
-          // crescent the cube draws on the glass - see drawMoonMark().
-          "<svg class='ap-moon' viewBox='0 0 24 24' width='16' height='16' "
-          "fill='currentColor'><path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z'/>"
-          "</svg></span></span><span>Dark appearance</span></label>"
-          "<p class='muted'>For the cube's calm screens and this app. A running "
-          "timer is always dark.</p>";
+  // Light, Dark or Follow the time (1.9, E2), with the hour each starts. A
+  // select rather than the sun-and-moon switch this used to be: a switch has
+  // two ends, and the third answer is the one most owners want. The hours only
+  // mean anything under Follow the time, and are kept while they do not.
+  static const uint16_t APPEARANCE_VALUES[] = {APPEARANCE_LIGHT, APPEARANCE_DARK,
+                                               APPEARANCE_FOLLOW_TIME};
+  static const char* const APPEARANCE_NAMES[] = {"Light", "Dark",
+                                                 "Follow the time"};
+  body += durationSelect("Appearance", "appearance", c.ext.appearanceMode,
+                         APPEARANCE_VALUES, APPEARANCE_NAMES, 3, "");
+  body += timeField("Light from", "lightFrom", c.ext.lightFromMinute);
+  body += timeField("Dark from", "darkFrom", c.ext.darkFromMinute);
+  body += "<p class='muted'>For the cube's calm screens and this app. A running "
+          "timer is always dark. Follow the time changes at those hours, and "
+          "stays dark until the cube knows the time.</p>";
   // Larger text (A52), which Large names folded into. One switch for every
   // screen rather than one per screen: an owner who needs the larger face on
   // the timer needs it on the menu and the questions too.
@@ -110,9 +94,17 @@ void Connectivity::handleConfig() {
   if (!(c.buddyFlags & BUDDY_NO_CAMEOS)) body += " checked";
   body += "> Buddy cameos</label>"
           "<p class='muted'>Pip steps in for a moment when something happens - "
-          "a Pomodoro finished, the cube picked up or turned, a break over - "
+          "a Pomodoro finished, the cube held up, a break over - "
           "then hands back to the screen. Never longer than a second and a "
           "half; a tap skips it.</p>";
+  // The day cameos (1.9, E1): the schema 22 bit beneath Buddy cameos, so the
+  // owner can keep the moments of the cube and lose the moments of the day.
+  body += "<label><input type='checkbox' name='dayCameos'";
+  if (!(c.buddyFlags & BUDDY_NO_DAY_CAMEOS)) body += " checked";
+  body += "> Pip notices the day</label>"
+          "<p class='muted'>With Buddy cameos on, Pip also looks up when a "
+          "side's daily target is met - once a day for each side - and hops "
+          "when you earn a mark.</p>";
   // How a time and a date are written, here and on the glass (A39), and which
   // day a week starts on (A40). Beside the time zone because all four answer
   // the same question: what the cube's clock should look like where it lives.
@@ -197,6 +189,22 @@ void Connectivity::handleConfig() {
           "<p class='muted'>After a minute of movement with no session open, the "
           "glass stays off until the cube has rested a minute. A touch still "
           "wakes it.</p>";
+  // Dimmer at night (1.9, E3). The board has no light sensor, so this is a
+  // schedule: every level the cube sets is scaled inside the hours, a finish's
+  // flashes too. Off on a new cube. nightScaledLevel() in CoreSettings.h.
+  body += "<label><input type='checkbox' name='nightDim'";
+  if (c.ext.nightBrightnessEnabled) body += " checked";
+  body += "> Dimmer at night</label>";
+  body += timeField("Night from", "nightStart", c.ext.nightStartMinute);
+  body += timeField("Night until", "nightEnd", c.ext.nightEndMinute);
+  static const uint16_t NIGHT_VALUES[] = {25, 50, 75};
+  static const char* const NIGHT_NAMES[] = {"A quarter", "Half",
+                                            "Three quarters"};
+  body += durationSelect("At night, brightness is", "nightScale",
+                         c.ext.nightScalePercent, NIGHT_VALUES, NIGHT_NAMES, 3,
+                         "per cent");
+  body += "<p class='muted'>Every level, and a finish flashes more softly. "
+          "Needs the cube's clock.</p>";
   // The second half. See sendSplitPage(): this page is one of the two the heap
   // once could not find a single block for, and two halves never need one.
   String tail;
@@ -325,10 +333,11 @@ void Connectivity::handleConfig() {
   static const char* const SWITCH_NAMES[] = {"After the usual few seconds",
                                              "After 10 seconds", "After 30 seconds",
                                              "Only when I press Start"};
-  tail += durationSelect("When a paused timer is set down on another side, switch",
+  tail += durationSelect("When a running timer is turned to another side, switch",
                          "switchWait", c.switchWaitSeconds, SWITCH_VALUES,
                          SWITCH_NAMES, 4, "seconds");
-  tail += "<p class='muted'>The glass counts down with <b>Keep</b> beside it.</p>";
+  tail += "<p class='muted'>That side counts in on the glass; a tap keeps the "
+          "first timer, paused.</p>";
   // 30 and 45 for anyone who walks away often (A22); both sit inside
   // heldIdleGuardMinutes(), so the save path keeps them as chosen.
   static const uint16_t GUARD_VALUES[] = {0, 30, 45, 60, 90, 120, 240};
@@ -641,6 +650,14 @@ void Connectivity::handleSaveConfig() {
     c.buddyFlags &= ~BUDDY_SAME_ON_USB;
   }
   c.ext.travelQuiet = server_.hasArg("travelQuiet");
+  c.ext.nightBrightnessEnabled = server_.hasArg("nightDim");
+  c.ext.nightStartMinute = parseMinuteOfDay(server_.arg("nightStart").c_str(),
+                                            c.ext.nightStartMinute);
+  c.ext.nightEndMinute = parseMinuteOfDay(server_.arg("nightEnd").c_str(),
+                                          c.ext.nightEndMinute);
+  c.ext.nightScalePercent = static_cast<uint8_t>(
+      boundedArg(server_, "nightScale", c.ext.nightScalePercent,
+                 NIGHT_SCALE_MIN_PERCENT, NIGHT_SCALE_MAX_PERCENT));
   c.timerLevel = boundedArg(server_, "timerLevel", c.timerLevel, TIMER_LEVEL_DIM,
                             TIMER_LEVEL_FULL);
   c.ext.largerText = server_.hasArg("largerText");
@@ -648,6 +665,11 @@ void Connectivity::handleSaveConfig() {
     c.buddyFlags &= ~BUDDY_NO_CAMEOS;
   } else {
     c.buddyFlags |= BUDDY_NO_CAMEOS;
+  }
+  if (server_.hasArg("dayCameos")) {
+    c.buddyFlags &= ~BUDDY_NO_DAY_CAMEOS;
+  } else {
+    c.buddyFlags |= BUDDY_NO_DAY_CAMEOS;
   }
   c.switchWaitSeconds = boundedArg(server_, "switchWait", c.switchWaitSeconds, 0,
                                    SWITCH_WAIT_NEVER);
@@ -659,10 +681,15 @@ void Connectivity::handleSaveConfig() {
   c.hyperfocusMinutes = boundedArg(server_, "hyperfocus", c.hyperfocusMinutes, 0, 480);
   // An unchecked box posts nothing at all, so absence is the false value here -
   // the same reading the other checkboxes on this form get.
-  // The form's switch is light or dark. Follow the time has no control until
-  // 1.9 (ROADMAP_V2.md E2). The checkbox still posts as darkMode.
-  c.ext.appearanceMode =
-      server_.hasArg("darkMode") ? APPEARANCE_DARK : APPEARANCE_LIGHT;
+  // Absent keeps the stored choice, as for the clock below; validate() has
+  // the last word on the mode and on both hours.
+  c.ext.appearanceMode = static_cast<uint8_t>(
+      boundedArg(server_, "appearance", c.ext.appearanceMode, APPEARANCE_LIGHT,
+                 APPEARANCE_FOLLOW_TIME));
+  c.ext.lightFromMinute = parseMinuteOfDay(server_.arg("lightFrom").c_str(),
+                                           c.ext.lightFromMinute);
+  c.ext.darkFromMinute = parseMinuteOfDay(server_.arg("darkFrom").c_str(),
+                                          c.ext.darkFromMinute);
   // Absent keeps the stored choice: an older page posting without these
   // fields does not reset them. ConfigStore's validation is the final word.
   c.ext.clockFormat = static_cast<uint8_t>(

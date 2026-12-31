@@ -13,6 +13,11 @@ class HistoryStore {
     uint32_t todaySeconds = 0;
     uint16_t streakDays = 0;
     uint8_t weekDays = 0;  // Days of the last seven, today included, with focus.
+    // How many of those seven count at all: every day but a rest day with no
+    // work in it (C1). Seven with no rest days set.
+    uint8_t weekWindow = STREAK_WEEK_DAYS;
+    // Today is one of the owner's rest days: no target is shown on it.
+    bool restToday = false;
     // False until the clock has been set. Without a date there is no "today" to
     // count towards, and a figure guessed from an unsynced clock would be worse
     // than no figure at all.
@@ -342,14 +347,20 @@ class HistoryStore {
   // carries data-ring, data-target and data-base, so the dashboard script can
   // add the open timer to the base once a second without asking the store
   // again - see the figures() step in handleDashboard().
+  //
+  // weekRings is the week tile's weekly targets (C2), built by the caller from
+  // the settings and the summary pass, which the store never sees.
   String dashboardHtml(time_t now, time_t dayStart, time_t weekStart,
-                       uint32_t targetMinutes, const LiveFigures& live) const;
+                       uint32_t targetMinutes, const LiveFigures& live,
+                       const String& weekRings) const;
   // The session cards, each a session's overview followed by the individual
   // timers that made it up. Sessions are the unit an owner recognises - "this
   // morning" - and the timers inside one are the detail they go looking for
   // afterwards, so the list sits behind one "Show sessions" disclosure per
   // day rather than being spent on the page by default. since bounds the list
-  // to a day; 0 takes the whole file.
+  // to a day; 0 takes the whole file. until, where given, ends it: a session
+  // starting at or after it is left out, so one past day can be listed alone
+  // (C3: a tap on the year lists that day's sessions).
   //
   // editable is the history page (B11): each timer row carries Remove (an
   // exclusion) and, for a timer with an end, Edit, which opens a start and
@@ -371,11 +382,14 @@ class HistoryStore {
     // Each side's name as it is set now, for the day's "By activity"; the
     // caller's own storage, which outlives the call.
     const char* names[4] = {nullptr, nullptr, nullptr, nullptr};
+    // The rest days (C1): a rest day's heading has no target and says so.
+    uint8_t restMask = 0;
   };
   String sessionsHtml(time_t since, uint16_t limit, bool openFirst,
                       const TimeLocale& locale, bool editable = false,
                       uint32_t openSession = 0,
-                      const SessionDays* days = nullptr) const;
+                      const SessionDays* days = nullptr,
+                      time_t until = 0) const;
   // One day's heading in that list; sums are its four side totals, or null.
   static String dayHeadingHtml(int32_t day, int32_t today, const uint32_t* sums,
                                const SessionDays& days, const TimeLocale& locale);
@@ -456,7 +470,14 @@ class HistoryStore {
   // weekStart is WEEK_START_MONDAY or WEEK_START_SUNDAY, for the week figures
   // summary.json reads; the glass reads only today, the streak and weekDays,
   // which do not depend on it.
-  FocusSummary focusSummary(time_t now, uint8_t weekStart = WEEK_START_MONDAY) const;
+  // restMask is schema 22's rest days (C1): a rest day with no work neither
+  // breaks the streak nor counts in it, and is left out of weekDays.
+  FocusSummary focusSummary(time_t now, uint8_t weekStart, uint8_t restMask) const;
+  // The year at a glance and the patterns card (C3, C4): every work record's
+  // day, side, hour and length over the last 53 weeks, in one pass. False with
+  // no clock, when there is no today to count back from. One full read of the
+  // store, like focusSummary(); the caller holds the scan on the heap.
+  bool yearScan(time_t now, uint8_t weekStart, YearScan& scan) const;
   // The CSV. workOnly drops session and break rows, which is the file an
   // invoice is built from: one row per stretch of work, one column to sum.
   // Amendments are applied: an excluded timer has no row, a trimmed one has

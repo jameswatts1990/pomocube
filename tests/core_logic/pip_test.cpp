@@ -885,9 +885,10 @@ void testPip() {
       // and clear of the name in every mood, starting and ending on the pose
       // beneath, and drawn as a movement rather than a still.
       {
-        const Cameo cameos[9] = {Cameo::Celebrating, Cameo::PickedUp, Cameo::Turned,
-                                 Cameo::Nod, Cameo::Yawn, Cameo::Glance,
-                                 Cameo::Tired, Cameo::Proud, Cameo::PluggedIn};
+        const Cameo cameos[11] = {Cameo::Celebrating, Cameo::PickedUp, Cameo::Turned,
+                                  Cameo::Nod, Cameo::Yawn, Cameo::Glance,
+                                  Cameo::Tired, Cameo::Proud, Cameo::PluggedIn,
+                                  Cameo::TargetMet, Cameo::MarkEarned};
         for (const Cameo c : cameos) {
           const uint32_t len = cameoMs(c);
           assert(len > 0 && len <= CAMEO_MAX_MS);
@@ -922,6 +923,39 @@ void testPip() {
         assert(faceCameoPose(Cameo::Celebrating, 700, m).smilePct >= 50 &&
                faceCameoPose(Cameo::Celebrating, 700, m).blush);
         assert(faceCameoPose(Cameo::Glance, 400, m).pupilDy > 3);
+        // The day cameos (E1): a target met looks up at the ring and smiles;
+        // a mark earned smiles wide, blushes and hops.
+        assert(faceCameoPose(Cameo::TargetMet, 300, m).pupilDy < -3);
+        assert(faceCameoPose(Cameo::TargetMet, cameoPeakMs(Cameo::TargetMet), m).smilePct >= 30);
+        assert(faceCameoPose(Cameo::MarkEarned, cameoPeakMs(Cameo::MarkEarned), m).blush);
+        assert(faceCameoPose(Cameo::MarkEarned, 180, m).bob < 0);
+        // /help draws a cameo from the firmware's own pose at its peak.
+        const FacePose peak = faceCameoPose(Cameo::MarkEarned, cameoPeakMs(Cameo::MarkEarned), m);
+        const FaceShape drawn = faceShapeOfPose(peak);
+        assert(drawn.eyeW == peak.eyeW && drawn.mouthSag == peak.mouthSag &&
+               drawn.lidPct == peak.lidPct && drawn.blush == peak.blush);
+      }
+
+      // When the day cameos play (E1).
+      {
+        assert(dayCameosOn(0));
+        assert(!dayCameosOn(BUDDY_NO_DAY_CAMEOS));
+        // Buddy cameos off turns these off too.
+        assert(!dayCameosOn(BUDDY_NO_CAMEOS));
+        assert(dayCameosOn(BUDDY_SAME_ON_USB));
+        // A two-hour target crossed on this pass, and only then.
+        assert(targetMetCameoDue(true, 120, 7199, 7200, false));
+        assert(!targetMetCameoDue(true, 120, 7200, 7300, false));   // already met
+        assert(!targetMetCameoDue(true, 120, 7000, 7100, false));   // not yet
+        assert(!targetMetCameoDue(true, 120, 7199, 7200, true));    // shown today
+        assert(!targetMetCameoDue(false, 120, 7199, 7200, false));  // not counted
+        assert(!targetMetCameoDue(true, 0, 0, 10, false));          // no target
+        // A record written all at once can jump the line.
+        assert(targetMetCameoDue(true, 30, 0, 3600, false));
+        // A mark plays its own cameo, except on Pomodoro complete.
+        assert(markCameoDue(1, false));
+        assert(!markCameoDue(1, true));
+        assert(!markCameoDue(0, false));
       }
 
       // The finish's palette cost: Arduino_Canvas_Indexed never gives a slot

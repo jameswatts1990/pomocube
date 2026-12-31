@@ -849,6 +849,9 @@ enum class Cameo : uint8_t {
   Tired,        // the battery falling under the low line
   Proud,        // the session summary
   PluggedIn,    // external power arriving: a contented squint
+  // Pip noticing the day (1.9, E1), under Buddy cameos and the day-cameos bit.
+  TargetMet,    // a side's daily target reached: a look up at the ring, a nod
+  MarkEarned,   // a mark earned away from a finish: a delighted hop
 };
 
 constexpr uint32_t cameoMs(Cameo c) {
@@ -861,6 +864,8 @@ constexpr uint32_t cameoMs(Cameo c) {
        : c == Cameo::Tired       ? 1500
        : c == Cameo::Proud       ? 1500
        : c == Cameo::PluggedIn   ? 1200
+       : c == Cameo::TargetMet   ? 1300
+       : c == Cameo::MarkEarned  ? 1500
                                  : 0;
 }
 
@@ -875,8 +880,7 @@ constexpr uint32_t BUDDY_NO_CAMEOS = 0x01;
 constexpr uint32_t BUDDY_SAME_ON_USB = 0x02;
 
 // Pip's day cameos - a side's target met, a mark earned - off, under the
-// Buddy cameos switch. Stored from schema 22 with no control yet: 1.9 draws
-// them (ROADMAP_V2.md E1).
+// Buddy cameos switch (ROADMAP_V2.md E1). Settings -> Appearance.
 constexpr uint32_t BUDDY_NO_DAY_CAMEOS = 0x04;
 
 constexpr uint32_t BUDDY_FLAGS_KNOWN =
@@ -886,8 +890,40 @@ static_assert(cameoMs(Cameo::Celebrating) <= CAMEO_MAX_MS &&
                   cameoMs(Cameo::Yawn) <= CAMEO_MAX_MS &&
                   cameoMs(Cameo::Tired) <= CAMEO_MAX_MS &&
                   cameoMs(Cameo::Proud) <= CAMEO_MAX_MS &&
-                  cameoMs(Cameo::PluggedIn) <= CAMEO_MAX_MS,
+                  cameoMs(Cameo::PluggedIn) <= CAMEO_MAX_MS &&
+                  cameoMs(Cameo::TargetMet) <= CAMEO_MAX_MS &&
+                  cameoMs(Cameo::MarkEarned) <= CAMEO_MAX_MS,
               "no cameo lasts longer than 1.5 seconds");
+
+// The day cameos ask both switches: Buddy cameos, which covers every cameo,
+// and the day-cameos bit beneath it.
+constexpr bool dayCameosOn(uint32_t buddyFlags) {
+  return (buddyFlags & (BUDDY_NO_CAMEOS | BUDDY_NO_DAY_CAMEOS)) == 0;
+}
+
+// A side's daily target reached: the day's work on it crossing the target on
+// this pass, not standing above it, so a cube started on a day already done
+// does not congratulate itself, and only on a side whose target counts. Once a
+// day per side - shownToday is that bit, cleared at local midnight.
+constexpr bool targetMetCameoDue(bool counted, uint16_t targetMinutes,
+                                 uint32_t beforeSeconds, uint32_t nowSeconds,
+                                 bool shownToday) {
+  return counted && targetMinutes != 0 && !shownToday &&
+         beforeSeconds < static_cast<uint32_t>(targetMinutes) * 60UL &&
+         nowSeconds >= static_cast<uint32_t>(targetMinutes) * 60UL;
+}
+
+// A mark earned plays its own cameo except on a screen that already
+// celebrates: Pomodoro complete, where Celebrating plays for it
+// (PRODUCT_GUIDELINES.md, Cameos), and the session summary, where Proud does.
+// A second cameo would stand in front of the same news twice.
+constexpr bool markCameoDue(uint8_t marksCrossed, bool onCelebratingScreen) {
+  return marksCrossed != 0 && !onCelebratingScreen;
+}
+
+// The moment /help draws a cameo at: the middle of it, where the pose is held
+// fully rather than easing in or out.
+constexpr uint32_t cameoPeakMs(Cameo c) { return cameoMs(c) / 2; }
 
 // A cameo pops in already awake, rather than opening its eyes as a view does:
 // its pose is taken this far into Pip's own schedule.
@@ -969,6 +1005,23 @@ inline FacePose faceCameoPose(Cameo c, uint32_t t, FaceMood mood) {
       lidTo = 42; tiltTo = 0; smileTo = 44; halfTo = 13; sagTo = 6; blush = true;
       if (t < 800) bob = static_cast<int16_t>(lroundf(2.0f * sinf(pi * t / 800.0f)));
       break;
+    case Cameo::TargetMet:
+      // A look up at the ring the day has just filled, then a satisfied nod
+      // with a smile - quieter than a finish, which is the point.
+      smileTo = 38; halfTo = 13; sagTo = 7; blush = true;
+      lookY = t < 520 ? -6 : 0;
+      if (t >= 560 && t < 980) {
+        bob = static_cast<int16_t>(lroundf(4.0f * sinf(pi * (t - 560) / 420.0f)));
+      }
+      break;
+    case Cameo::MarkEarned:
+      // Eyes wide and a big smile, and three quick hops.
+      grow = 3; smileTo = 48; halfTo = 15; sagTo = 9; blush = true;
+      if (t < 1080) {
+        const float u = static_cast<float>(t % 360) / 360.0f;
+        bob = static_cast<int16_t>(-lroundf(4.0f * sinf(pi * u)));
+      }
+      break;
     case Cameo::None:
       break;
   }
@@ -990,6 +1043,22 @@ inline FacePose faceCameoPose(Cameo c, uint32_t t, FaceMood mood) {
   if (w > 0.5f) p.blush = blush;
   p.closed = p.lidPct >= 97;
   return p;
+}
+
+// The pose as the static shape /help draws Pip from (eyes, lids, mouth), so a
+// cameo on the page is the firmware's own pose at a moment rather than a
+// drawing made by eye.
+inline FaceShape faceShapeOfPose(const FacePose& p) {
+  FaceShape s{};
+  s.eyeW = p.eyeW;
+  s.eyeH = p.eyeH;
+  s.lidPct = p.lidPct;
+  s.lidTilt = p.lidTilt;
+  s.smilePct = p.smilePct;
+  s.mouthHalf = p.mouthHalf;
+  s.mouthSag = p.mouthSag;
+  s.blush = p.blush;
+  return s;
 }
 
 // The furthest any lit pixel of a pose sits from the centre of the glass, glow

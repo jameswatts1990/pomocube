@@ -121,10 +121,10 @@ SAMPLES = {
     "detail": "About 89 minutes / 100%",
     # The appearance entry's own value, kept apart from "detail" above. That
     # stand-in is the widest line any of the twelve entries can show; the
-    # marked row can only ever show one of these two words, so measuring it
+    # marked row can only ever show one of these three words, so measuring it
     # against the other would fail a line that fits on a screen that never
-    # draws it. "Light" is the wider of the pair at 38 px against 34.
-    "appearanceValue": "Light",
+    # draws it. "By time" (Follow the time, 1.9) is the widest of the three.
+    "appearanceValue": "By time",
     # The away prompt (1.1.0), in each size: awayWindowShortText() gives
     # "N sec" from 30 to 59 and "N min" from 1 to 30. Every form is listed, so
     # the widest digits are measured whichever they are. These had no stand-in
@@ -163,7 +163,7 @@ SAMPLES = {
     # CoreLogic.h), every wording it has; "Target not met yet" and "4 of 4
     # targets met" are the widest.
     "todayMet": ["Target met", "Target not met yet", "No daily targets",
-                 "No daily target"]
+                 "No daily target", "Rest day"]
                 + ["%d of %d targets met" % (m, n) for n in range(2, 5)
                    for m in range(0, n + 1)],
     # The Storage entry's second line (storageMenuLines() in CoreLogic.h),

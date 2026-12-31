@@ -91,7 +91,27 @@ void Connectivity::handleDashboard() {
   // phase (A9): the live panel, the strip that stands in for it, and the
   // figures. Each is always present, empty when it has nothing to show, so
   // the swap never has to work out where a region should go.
-  String body = "<main><div id='dash-top'>";
+  String body = "<main>";
+  // A Pause, Resume or End session posted with no script comes back here with
+  // the cube's verdict (handleLiveControl()). Said as the cube said it: a
+  // refusal in the cube's own sentence, and a yes only because the cube gave
+  // one.
+  if (server_.hasArg("control")) {
+    const RemoteVerdict verdict = remoteVerdictFromCode(server_.arg("control").c_str());
+    if (verdict == RemoteVerdict::Accept) {
+      const String did = server_.arg("did");
+      body += "<p class='cal-live ready' role='status'>";
+      body += did == "pause"    ? "The cube has paused the timer."
+              : did == "resume" ? "The cube has resumed the timer."
+                                : "The cube has ended the session.";
+      body += "</p>";
+    } else {
+      body += "<p class='error' role='alert'>";
+      body += remoteVerdictText(verdict);
+      body += "</p>";
+    }
+  }
+  body += "<div id='dash-top'>";
   if (liveFace) {
     body += "<div class='screen-dim' aria-hidden='true'></div>";
     body += livePanel();
@@ -99,6 +119,49 @@ void Connectivity::handleDashboard() {
   body += "</div>";
   body += "<div class='page-intro'>"
           "<h1>Today, at a glance.</h1><p class='lede'>Where your focus went today, side by side with your targets.</p></div>";
+  // The pass the glass reads (focusSummary()): the streak, this week by side,
+  // last week by day and side for the review, and the marks. Taken once, up
+  // here, for every figure on the page that needs it.
+  const DeviceConfig& c = config_->data();
+  const HistoryStore::FocusSummary summary =
+      history_->focusSummary(now, timeLocale().weekStart, c.ext.restDayMask);
+  // The weekly review (C5), on the first day of the owner's week, above the
+  // figures and outside the regions the script swaps, so Done stays done.
+  if (now > 0) {
+    struct tm local{};
+    localtime_r(&now, &local);
+    if (weekReviewDay(static_cast<uint8_t>(local.tm_wday), timeLocale().weekStart)) {
+      uint16_t daily[4];
+      uint8_t dailyCounted = 0;
+      dailyTargets(daily, dailyCounted);
+      uint8_t enabled = 0, weeklyCounted = 0;
+      for (uint8_t side = 1; side <= 4; ++side) {
+        const ActivityConfig& a = c.activities[side - 1];
+        if (a.enabled) enabled = static_cast<uint8_t>(enabled | (1U << (side - 1)));
+        if (weeklyTargetCounted(a.enabled, c.ext.weeklyTargetOnMask, side)) {
+          weeklyCounted = static_cast<uint8_t>(weeklyCounted | (1U << (side - 1)));
+        }
+      }
+      const int32_t today =
+          civilDayNumber(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+      const int32_t lastWeekFirst = today - 7;
+      const WeekReview review = weekReview(
+          summary.sides.lastWeek, weekdayOfCivilDay(lastWeekFirst), enabled, daily,
+          dailyCounted, c.ext.weeklyTargetMinutes, weeklyCounted, c.ext.restDayMask);
+      if (review.seconds > 0) {
+        // Last week's marks: those crossed between its first midnight and this
+        // week's, each the epoch the mark's record ended at.
+        struct tm lastWeekStart = local;
+        lastWeekStart.tm_hour = lastWeekStart.tm_min = lastWeekStart.tm_sec = 0;
+        lastWeekStart.tm_mday -= 7;
+        lastWeekStart.tm_isdst = -1;
+        const time_t from = mktime(&lastWeekStart);
+        body += weekReviewHtml(review, lastWeekFirst, summary.streakDays,
+                               marksEarnedBetween(summary.marks, from, weekMidnight),
+                               false);
+      }
+    }
+  }
   body += "<div id='dash-strip'>";
   if (!liveFace) {
     body += "<p class='cal-live' id='live-strip' role='status' aria-live='polite'>" +
@@ -129,8 +192,9 @@ void Connectivity::handleDashboard() {
 
   // The day's total target: the counted sides only, as the glass's day ring
   // counts them - enabled, and with their daily target switched on.
+  // None at all on a rest day (C1), as on the glass.
   uint32_t targetMinutes = 0;
-  for (uint8_t side = 1; side <= 4; ++side) {
+  for (uint8_t side = 1; side <= 4 && !summary.restToday; ++side) {
     const ActivityConfig& activity = config_->data().activities[side - 1];
     if (dailyTargetCounted(activity.enabled, config_->data().dailyTargetOffMask,
                            side)) {
@@ -151,7 +215,11 @@ void Connectivity::handleDashboard() {
   open.wall = liveWallSeconds();
   open.sessionToday = live_.sessionStart > 0 && live_.sessionStart >= localMidnight;
   open.sessionThisWeek = live_.sessionStart > 0 && live_.sessionStart >= weekMidnight;
-  body += history_->dashboardHtml(now, localMidnight, weekMidnight, targetMinutes, open);
+  body += history_->dashboardHtml(
+      now, localMidnight, weekMidnight, targetMinutes, open,
+      now > 0 ? weekRingsHtml(summary.sides.week, live_.onBreak ? 0 : live_.side,
+                              open.workToday)
+              : String());
   // Offered until something has read the focus link once, then gone for good.
   // The feature is worth having and nothing on the cube points to it, so the
   // one page every owner opens carries the way in.
@@ -218,7 +286,11 @@ void Connectivity::handleDashboard() {
                String(activity.dailyTargetMinutes) + "m</span></article>";
     }
     body += "<h2>Daily rhythm</h2>";
-    if (shown) {
+    if (summary.restToday) {
+      body += "<div class='empty'>A rest day, so no daily targets today. Anything "
+              "you do still counts, towards your totals and your streak. Rest days "
+              "are set in <a href='/sides'>Sides</a>.</div>";
+    } else if (shown) {
       body += "<div class='rhythm'>" + cards + "</div>";
     } else if (enabledSides) {
       body += "<div class='empty'>No side has a daily target switched on. Set "
@@ -244,13 +316,9 @@ void Connectivity::handleDashboard() {
   // question they ask second; on Today the sessions arrive shown, since they
   // are what the owner came to read.
   // Between the day's targets and its sessions: the other thing the day's work
-  // is climbing towards. One more pass over the store, on a page that is
-  // fetched when a timer starts or stops and not on a schedule.
-  {
-    const HistoryStore::FocusSummary marks =
-        history_->focusSummary(now, timeLocale().weekStart);
-    body += marksNextHtml(marks);
-  }
+  // is climbing towards. From the summary pass taken at the top of the page,
+  // which the weekly review and the week tile's rings read too.
+  body += marksNextHtml(summary);
   body += "<h2>Today's sessions</h2>";
   if (now > 0) {
     body += history_->sessionsHtml(localMidnight, 8, true, timeLocale());
@@ -292,16 +360,31 @@ void Connectivity::handleDashboard() {
   body += "<script>(function(){"
           "const el=function(id){return document.getElementById(id);};"
           // Bound again after a swap, which replaces the nodes they name.
-          "let panel,strip,lead,figEl,hint,nameEl,clockEl,kindEl,battEl,battText;"
+          "let panel,strip,lead,figEl,hint,nameEl,clockEl,kindEl,battEl,battText,acts,answer,said=null;"
           "function bind(){panel=el('live-panel');strip=el('live-strip');"
           "lead=el('live-lead');figEl=el('live-figure');hint=el('live-hint');"
           "nameEl=el('live-name');clockEl=el('live-clock');kindEl=el('live-kind');"
-          "battEl=el('live-battery');battText=el('live-battery-text');}"
+          "battEl=el('live-battery');battText=el('live-battery-text');"
+          "acts=el('live-actions');answer=el('live-answer');"
+          // A Pause swaps the panel when the cube confirms it; the answer the
+          // owner was just given is carried into the new one for a while.
+          "if(answer&&said&&Date.now()-said.at<20000){answer.className='live-answer'+(said.ok?'':' refused');"
+          "answer.textContent=said.text;}}"
           "bind();if(!panel&&!strip)return;"
           // Seeded with the object the panel above was built from, so the clock
           // is already ticking rather than holding its first value until the
           // first poll lands.
-          "let state=" + scriptJson(liveJson()) + ",last=null,stale=false,timer=0,busy=false;"
+          "let state=" + scriptJson(liveJson()) + ",stale=false,timer=0,busy=false;"
+          // face is in the key because the two forms of this element are chosen
+          // server-side: the panel appearing or leaving is a different page.
+          // The battery's level and closed notice are in it too, so the banner
+          // above the figures comes and goes with them without a reload.
+          "function keyOf(s){return s.session+'|'+s.timing+'|'+s.face+'|'+s.name+'|'+s.battery+'|'+s.batteryClosed;}"
+          // Keyed from the state the page was rendered from, not from nothing:
+          // a first poll that only took note of what it found let a timer
+          // started between the page loading and that poll keep the one-line
+          // strip for the whole of its run, with the face never arriving.
+          "let last=keyOf(state);"
           "const ORBIT=" + String(static_cast<uint32_t>(T_ORBIT_PIP_DEGREES)) + ";"
           "function pad(n){return (n<10?'0':'')+n;}"
           // timerDigitsText(), in the browser. The one place that rule is
@@ -384,6 +467,8 @@ void Connectivity::handleDashboard() {
           "battEl.className='live-battery'+(s.battery==='critical'?' critical':'');"
           "set(battText,s.batteryText||'');const g=battEl.querySelector('i');"
           "if(g)g.style.width=Math.min(100,s.batteryPercent||0)+'%';}"
+          "if(acts){const pb=acts.querySelector('[value=pause]'),rb=acts.querySelector('[value=resume]');"
+          "if(pb)pb.hidden=!!s.paused;if(rb)rb.hidden=!s.paused;}"
           "set(lead,s['break']?'On a break.':('Working on '+s.name+'.'));"
           "set(figEl,(s.paused?'Paused '+String.fromCharCode(183)+' ':'')+figure(s));"
           "set(hint,s.phase==='asking'"
@@ -433,12 +518,8 @@ void Connectivity::handleDashboard() {
           // A lapsed session must not be reported as an idle cube.
           "if(r.status===401){busy=false;halt('Signed out. Reload to sign in again.');return;}"
           "if(!r.ok)throw 0;const s=await r.json();"
-          // face is in the key because the two forms of this element are chosen
-          // server-side: the panel appearing or leaving is a different page.
-          // The battery's level and closed notice are in it too, so the banner
-          // above the figures comes and goes with them without a reload.
-          "const key=s.session+'|'+s.timing+'|'+s.face+'|'+s.name+'|'+s.battery+'|'+s.batteryClosed;"
-          "const swap=last!==null&&last!==key,faceSwap=swap&&state&&state.face!==s.face;"
+          "const key=keyOf(s);"
+          "const swap=last!==key,faceSwap=swap&&state.face!==s.face;"
           "last=key;state=s;"
           "if(swap)await refresh(faceSwap);"
           // An answer that lands after the tab was hidden is already old by the
@@ -473,6 +554,30 @@ void Connectivity::handleDashboard() {
           //
           // Only the ramp lives here. What a ramp of 1 or 0 looks like is in
           // the CSS, which scales both the darkness and the blur by it.
+          // D1. The answer is the cube's: a 202 is a command the glass will carry
+          // out, and a 409 carries the reason in the cube's own words. Either
+          // way the page polls at once rather than redrawing what it assumes
+          // happened, so the face changes only when the cube says it has.
+          // Delegated, because a swap replaces the form; a browser that cannot
+          // name the button pressed posts the form instead, as with no script.
+          "const DONE={pause:'The cube has paused the timer.',resume:'The cube has resumed the timer.',"
+          "end:'The cube has ended the session.'};"
+          "document.addEventListener('submit',async function(e){const f=e.target;"
+          "if(!f||f.id!=='live-actions'||!e.submitter)return;e.preventDefault();"
+          "const action=e.submitter.value,bs=f.querySelectorAll('button');"
+          "bs.forEach(function(b){b.disabled=true;});"
+          "if(answer){answer.className='live-answer';set(answer,'Asking the cube'+String.fromCharCode(8230));}"
+          "let text,ok=false;"
+          "try{const r=await fetch('/live/control',{method:'POST',cache:'no-store',"
+          "body:new URLSearchParams({action:action,reply:'json'})});"
+          "if(r.status===401){text='Signed out. Reload to sign in again.';}"
+          "else{let j={};try{j=await r.json();}catch(x){}"
+          "ok=r.status===202;text=ok?DONE[action]:(j.message||'The cube did not answer. Try again.');}"
+          "}catch(x){text='Lost contact with the cube. Try again.';}"
+          "bs.forEach(function(b){b.disabled=false;});"
+          "said={text:text,ok:ok,at:Date.now()};"
+          "if(answer){answer.className='live-answer'+(ok?'':' refused');set(answer,text);}"
+          "if(!busy){clearTimeout(timer);poll();}});"
           "let faded=-1;"
           "function shade(){const dim=document.querySelector('.screen-dim');if(!dim)return;"
           "const ramp=Math.max(0,1-window.scrollY/260);"
@@ -592,6 +697,19 @@ String Connectivity::livePanel() const {
     panel += htmlEscape(String(chip));
     panel += "</span></p>";
   }
+  // D1: the cube's own verbs, outside the live region above so a reader is
+  // not told about the buttons every time the figure changes. Posted as a
+  // form, so they work with no script: the cube answers with a redirect
+  // carrying its verdict. With script the answer lands in live-answer, and
+  // paint() shows Pause or Resume as the timer moves.
+  panel += "<form class='live-actions' id='live-actions' method='post' action='/live/control'>"
+           "<button type='submit' name='action' value='pause'";
+  if (live_.paused) panel += " hidden";
+  panel += ">Pause</button><button type='submit' name='action' value='resume'";
+  if (!live_.paused) panel += " hidden";
+  panel += ">Resume</button>"
+           "<button type='submit' name='action' value='end'>End session</button></form>"
+           "<p class='live-answer' id='live-answer' role='status' aria-live='polite'></p>";
   panel += "</div>";
   // aria-hidden because every word on it is already in .live-say, and a face
   // that announced itself would read the activity name and the figure twice.

@@ -1,7 +1,7 @@
 // The pause page. A redirect target, and an extension page, so it can read the
 // saved link from storage and ask the cube directly how long is left — the same
 // /focus.json the worker polls. Best-effort: if the cube cannot be reached the
-// page still stands on its static message.
+// page still stands on its static message. browser.js and sites.js load first.
 
 const params = new URLSearchParams(location.search);
 const site = params.get('site');
@@ -18,7 +18,8 @@ function parseLink(link) {
 }
 
 async function tick() {
-  const { link } = await chrome.storage.local.get({ link: '' });
+  const settings = await loadSettings();
+  const link = settings.link;
   const url = parseLink(link);
   if (!url) return;
   try {
@@ -26,12 +27,16 @@ async function tick() {
     if (!res.ok) return;
     const data = await res.json();
     const leftEl = document.getElementById('left');
-    if (data.focus) {
-      // Still focusing: show what and how long, so the wall has a visible end.
-      let msg = data.activity ? 'Focusing on ' + data.activity : 'Focusing';
-      if (Number(data.endsInSec) > 0) {
-        msg += ' · ' + Math.ceil(data.endsInSec / 60) + ' min left';
-      }
+    const left = Number(data.endsInSec) > 0
+      ? ' · ' + Math.ceil(data.endsInSec / 60) + ' min left' : '';
+    // A break holds this page only when the owner keeps the shared list on
+    // through breaks; it says so rather than claiming focus.
+    const breakHeld = data['break'] && data.timing && !data.paused && settings.breaks === 'shared';
+    if (data.focus || breakHeld) {
+      // Still held: show what and how long, so the wall has a visible end.
+      let msg = breakHeld ? 'On a break'
+        : data.activity ? 'Focusing on ' + data.activity : 'Focusing';
+      msg += left;
       leftEl.textContent = msg;
       document.getElementById('ended').hidden = true;
       document.getElementById('reload').hidden = true;

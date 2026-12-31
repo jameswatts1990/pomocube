@@ -437,9 +437,9 @@ constexpr bool breakSettlesCycle(bool longOwed, uint16_t minutes,
   return longOwed && minutes >= longMinutes;
 }
 
-// How long the switch offer waits before it switches by itself (A7). Zero
-// means the provisional threshold, as it always has; SWITCH_WAIT_NEVER means
-// it waits for a press.
+// How long the count on a turn runs (A7). Zero means the provisional threshold,
+// as it always has; SWITCH_WAIT_NEVER means the turn does not count at all and
+// asks for a press instead, as a tap-paused timer does.
 constexpr uint8_t SWITCH_WAIT_NEVER = 0xFF;
 
 constexpr uint32_t offerWaitMs(uint8_t switchWaitSeconds,
@@ -450,16 +450,63 @@ constexpr uint32_t offerWaitMs(uint8_t switchWaitSeconds,
              : static_cast<uint32_t>(switchWaitSeconds) * 1000UL;
 }
 
-// Seconds left on the glass; zero when nothing is counting, which includes an
-// offer that waits for a press.
-constexpr uint8_t offerCountdownSeconds(uint32_t waitMs, uint32_t restedMs) {
-  return waitMs == UINT32_MAX || restedMs >= waitMs
-             ? 0
-             : static_cast<uint8_t>((waitMs - restedMs + 999UL) / 1000UL);
+// ---------------------------------------------------------------------------
+// One countdown on a turn (1.9, ROADMAP_V2.md E0)
+// ---------------------------------------------------------------------------
+// A running timer turned to another side used to put three screens on the
+// glass in a row: the paused face on the lift, the same face counting the
+// switch down ("Writing in 3", with Keep and Start), and only then the new
+// side's circle count. The owner asked for the last of them alone, so a turn
+// now reads as one movement: the running face holds still in the hand, and the
+// landing goes straight to the new side's count. The old timer is held aside,
+// untouched, until that count decides what becomes of it.
+
+// How long the running face stays on the glass, frozen, once a lift has paused
+// it. A turn from one side to the next is over well inside this, so the paused
+// face - with its pills - never flashes up between the two timers; a cube held
+// longer than this is being looked at, and gets the face that says it is paused.
+// Time in the hand is not counted either way: the figure is frozen, not running.
+constexpr uint32_t TURN_GRACE_MS = 1500;
+
+constexpr bool turnGraceHoldsFace(bool liftedFromRunning, uint32_t sinceLiftMs) {
+  return liftedFromRunning && sinceLiftMs < TURN_GRACE_MS;
 }
 
-constexpr bool offerSwitchDue(uint32_t waitMs, uint32_t restedMs) {
-  return waitMs != UINT32_MAX && restedMs >= waitMs;
+// What landing on another face does to a timer paused by a lift. The offer
+// itself is offersSideStart()'s to judge; this decides only how it is answered.
+// A timer paused by a tap always asks, and so does every timer when the owner
+// has chosen "Only when I press Start"; otherwise the landing starts the count.
+enum class TurnLanding : uint8_t { None, Count, Ask };
+
+constexpr TurnLanding turnLanding(bool offered, bool pausedByLift,
+                                  uint32_t waitMs) {
+  return !offered                               ? TurnLanding::None
+         : pausedByLift && waitMs != UINT32_MAX ? TurnLanding::Count
+                                                : TurnLanding::Ask;
+}
+
+// What becomes of the timer held aside while the new side counts. Only the
+// count running out closes it, as switched; every other way out of the count
+// gives it back. A tap is the owner saying "not that one", so it comes back
+// held, as Keep used to make it. A lift is a cube moved out of the way, so it
+// comes back paused by the lift, and setting it back down resumes it. The
+// session ending closes it the way the session closes any timer.
+enum class TurnEvent : uint8_t { CountDone, Tapped, Lifted, SessionEnded };
+enum class HeldFate : uint8_t { CloseSwitched, BackHeld, BackLifted, CloseWithSession };
+
+constexpr HeldFate heldTimerFate(TurnEvent event) {
+  return event == TurnEvent::CountDone ? HeldFate::CloseSwitched
+         : event == TurnEvent::Tapped  ? HeldFate::BackHeld
+         : event == TurnEvent::Lifted  ? HeldFate::BackLifted
+                                       : HeldFate::CloseWithSession;
+}
+
+// The switched timer's record ends where it stopped counting - at the lift -
+// rather than when the new side established a few seconds later. Its tracked
+// duration never included that time; this keeps its end on the wall clock in
+// step, so the two records do not overlap in History.
+constexpr uint32_t heldEndBackdateSeconds(uint32_t sinceLiftMs) {
+  return sinceLiftMs / 1000UL;
 }
 
 // A finished screen the cube was turned away from without being answered.

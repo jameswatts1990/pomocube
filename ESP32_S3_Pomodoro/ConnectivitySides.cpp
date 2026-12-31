@@ -205,7 +205,73 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
   out += counted ? "of the day's total target"
                  : (a.enabled ? "Not counted: target off"
                               : "Not counted: side off");
-  out += "</p></div></div>";
+  out += "</p></div>";
+  // The weekly target (C2), beside the daily one: for work that does not
+  // happen every day. Its minutes are kept while it is off, as schema 22 keeps
+  // them, so switching it back on finds the figure it had. No step buttons:
+  // a week is set once, in hours, and the field takes them as minutes.
+  const bool weeklyOn = sideFlag(c.ext.weeklyTargetOnMask, side);
+  char weekSpan[12] = {};
+  minutesSpanText(c.ext.weeklyTargetMinutes[side - 1], weekSpan, sizeof(weekSpan));
+  out += "<input type='hidden' name='weeklyShown";
+  out += n;
+  out += "' value='1'><div class='target-head week-target-head'><span class='target-title'>"
+         "Weekly target</span><label class='target-switch'><input type='checkbox' "
+         "class='target-on' name='weeklyOn";
+  out += n;
+  out += "'";
+  if (weeklyOn) out += " checked";
+  out += " aria-label='Side ";
+  out += n;
+  out += " weekly target on'> On</label></div><label class='target-field week-field'>"
+         "<input type='number' min='";
+  out += String(WEEKLY_TARGET_MIN_MINUTES);
+  out += "' max='";
+  out += String(WEEKLY_TARGET_MAX_MINUTES);
+  out += "' step='1' inputmode='numeric' name='weekly";
+  out += n;
+  out += "' aria-label='Side ";
+  out += n;
+  out += " weekly target minutes' aria-describedby='weekly-note-";
+  out += n;
+  out += "' value='";
+  out += String(c.ext.weeklyTargetMinutes[side - 1]);
+  out += "'><span aria-hidden='true'>min</span></label><p class='muted' id='weekly-note-";
+  out += n;
+  out += "'>";
+  out += weekSpan;
+  out += " a week, for work that does not happen every day. Shown on Today and "
+         "History as a ring per side; the cube's rim keeps to the day.</p></div>";
+  return out;
+}
+
+// The rest days (C1), under the day's target: the weekdays with no target at
+// all. Seven boxes in the owner's week order, named by struct tm's weekday so
+// the post needs no week start to be read. The marker says the form carried
+// them, so a post from a page without them leaves the days as they were.
+String Connectivity::restDaysPanel() const {
+  const DeviceConfig& c = config_->data();
+  String out;
+  out.reserve(1400);
+  out += "<fieldset class='rest-days'><legend>Rest days</legend>"
+         "<input type='hidden' name='restShown' value='1'><div class='rest-day-row'>";
+  const uint8_t first = c.ext.weekStart == WEEK_START_SUNDAY ? 0 : 1;
+  for (uint8_t i = 0; i < 7; ++i) {
+    const uint8_t weekday = static_cast<uint8_t>((first + i) % 7);
+    out += "<label class='rest-day'><input type='checkbox' name='rest";
+    out += String(weekday);
+    out += "'";
+    if (restDayOn(c.ext.restDayMask, weekday)) out += " checked";
+    out += " aria-label='";
+    out += weekdayName(weekday);
+    out += " is a rest day'><span aria-hidden='true'>";
+    out += weekdayAbbrev(weekday);
+    out += "</span></label>";
+  }
+  out += "</div><p class='muted'>A rest day has no target. If you do nothing on "
+         "one, your streak carries on past it, and it is left out of the days the "
+         "cube's clock face counts. Anything you do on a rest day still counts, "
+         "towards your totals and your streak.</p></fieldset>";
   return out;
 }
 
@@ -222,7 +288,8 @@ void Connectivity::handleSides() {
   const DeviceConfig& c = config_->data();
   String body = "<main><div class='page-intro'>"
                 "<h1>Six sides, six jobs.</h1><p class='lede'>Name each face, give it a "
-                "colour and a daily target, and tell the cube which way up it is.</p></div>";
+                "colour and its targets, choose your rest days, and tell the cube which "
+                "way up it is.</p></div>";
   const String saved = server_.arg("saved");
   if (saved == "fail") {
     body += "<p class='error' role='alert'>" + saveNotice(saved) + "</p>";
@@ -232,6 +299,7 @@ void Connectivity::handleSides() {
 
   body += "<form class='side-form' method='post' action='/sides/save'>";
   body += dayTargetPanel();
+  body += restDaysPanel();
   body += "<div class='side-grid'>";
   uint32_t dayTotal = 0;
   for (uint8_t side = 1; side <= 4; ++side) {
@@ -426,6 +494,19 @@ void Connectivity::handleSaveSides() {
         c.dailyTargetOffMask |= targetBit;
       }
     }
+    // The weekly target (C2), held to schema 22's range on the device whatever
+    // the form allowed. The minutes are kept while the switch is off.
+    c.ext.weeklyTargetMinutes[i] =
+        boundedArg(server_, "weekly" + n, c.ext.weeklyTargetMinutes[i],
+                   WEEKLY_TARGET_MIN_MINUTES, WEEKLY_TARGET_MAX_MINUTES);
+    if (server_.hasArg("weeklyShown" + n)) {
+      const uint8_t weeklyBit = static_cast<uint8_t>(1U << i);
+      if (server_.hasArg("weeklyOn" + n)) {
+        c.ext.weeklyTargetOnMask |= weeklyBit;
+      } else {
+        c.ext.weeklyTargetOnMask &= static_cast<uint8_t>(~weeklyBit);
+      }
+    }
     // Hidden with the Pomodoro fields but still posted, like the durations.
     const uint8_t bit = static_cast<uint8_t>(1U << i);
     if (server_.hasArg("gentle" + n)) {
@@ -437,6 +518,17 @@ void Connectivity::handleSaveSides() {
   for (uint8_t i = 0; i < 4; ++i) {
     c.breakPresets[i] = boundedArg(server_, "preset" + String(i + 1),
                                    c.breakPresets[i], 1, 240);
+  }
+  // The rest days (C1): an unticked box is not posted, so a day is a rest day
+  // only while its box comes back ticked.
+  if (server_.hasArg("restShown")) {
+    uint8_t rest = 0;
+    for (uint8_t weekday = 0; weekday < 7; ++weekday) {
+      if (server_.hasArg("rest" + String(weekday))) {
+        rest = static_cast<uint8_t>(rest | (1U << weekday));
+      }
+    }
+    c.ext.restDayMask = rest;
   }
   // The result was previously discarded on the combined form, so a save that
   // reached RAM but never reached NVS redirected to a page rendering the

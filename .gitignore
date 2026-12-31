@@ -8,6 +8,7 @@ site/
 # the installer page. CI builds its own, so a committed one is only a binary in
 # the history that nothing reads.
 web/flash/firmware/
+web/flash/focus-lock*.zip
 
 # Python
 __pycache__/

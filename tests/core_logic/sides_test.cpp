@@ -348,4 +348,33 @@ void testSides() {
     assert(calibrationHoldStep(hold, 5, true, 3, true,
                                static_cast<uint32_t>(0xFFFFFF00UL + CALIBRATION_HOLD_MS)));
   }
+
+  // Choosing a side after Start session: the side is taken only once the cube
+  // has sat set down on it for SIDE_PICK_SETTLE_MS, timed afresh on any change.
+  {
+    SidePick pick{0, 0};
+    // Tipped back for the press: nothing set down, nothing due however long.
+    pick = sidePickStep(pick, 0, 1000);
+    assert(!sidePickDue(pick, 900000));
+    // Let go, and it lands on side 1.
+    pick = sidePickStep(pick, 1, 2000);
+    assert(pick.side == 1 && pick.since == 2000);
+    assert(!sidePickDue(pick, 2000 + SIDE_PICK_SETTLE_MS - 1));
+    // The same side again keeps its stamp.
+    pick = sidePickStep(pick, 1, 2500);
+    assert(pick.since == 2000);
+    assert(sidePickDue(pick, 2000 + SIDE_PICK_SETTLE_MS));
+    // Turned to the base before the wait was up: the wait starts again there.
+    pick = sidePickStep(pick, 1, 2100);
+    pick = sidePickStep(pick, 5, 3000);
+    assert(pick.side == 5 && !sidePickDue(pick, 3000 + SIDE_PICK_SETTLE_MS - 1));
+    assert(sidePickDue(pick, 3000 + SIDE_PICK_SETTLE_MS));
+    // Picked up again: the side is dropped, and with it the wait.
+    pick = sidePickStep(pick, 0, 4000);
+    assert(!sidePickDue(pick, 9000));
+    // Across the millis() rollover.
+    pick = sidePickStep(SidePick{0, 0}, 2, 0xFFFFFF00UL);
+    assert(!sidePickDue(pick, 0x00000100UL));
+    assert(sidePickDue(pick, static_cast<uint32_t>(0xFFFFFF00UL + SIDE_PICK_SETTLE_MS)));
+  }
 }
