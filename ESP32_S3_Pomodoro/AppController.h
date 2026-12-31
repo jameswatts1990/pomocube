@@ -934,6 +934,7 @@ class AppController {
   // Today against the counted daily targets, from the standby scan and the
   // current settings; see dayRing() in CoreLogic.h.
   DayRing dayRingNow() const;
+  bool restDayToday() const;
   // The standby face's rim: the day ring in the sides' colours, or the plain
   // hairline when there is no day to measure.
   void drawDayRim();

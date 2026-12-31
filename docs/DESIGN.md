@@ -926,8 +926,8 @@ ring to show; side colours rather than the accent, because the colours are how
 the cube already names a side. Nothing is written
 on the rim and nothing on it answers a touch; the figures stay in words above
 and below the clock, and the Today menu entry gives the sum. With no target
-switched on, or before the clock is set, the rim is the old 1 px hairline at
-117. `dayRing()` in `CoreLogic.h` lays the slots out, host-tested; the pale
+switched on, on a rest day (1.7: no target applies on one), or before the
+clock is set, the rim is the old 1 px hairline at 117. `dayRing()` in `CoreLogic.h` lays the slots out, host-tested; the pale
 sides on paper (lilac above all) are a bench check.
 
 The menu's last entry, **Today**, is the rim in words: *3h 10m of 5h 30m*, with
@@ -1724,6 +1724,45 @@ and the text hints retire after two uses each. So the edges say it in a mark:
   in is exactly what the pull brings. At most every two minutes, never under a
   finger, and any touch ends it where it stands. A unit without a back buffer
   cannot slide and keeps the text hints alone.
+
+### 21d. Time and targets on the web
+
+Release 1.7 adds four pieces to the web app and nothing to the glass but the
+rest day's bare rim. Each reuses a mark the site already has rather than
+inventing one.
+
+- **Rest days** are seven pill-shaped boxes under the day's target on Sides, in
+  the owner's week order, with the weekday's three letters visible and its full
+  name spoken. The copy says what a rest day does in one sentence each - no
+  target; nothing done does not break the streak; anything done still counts.
+- **Weekly targets** sit in each side's target block, under the daily one, as a
+  second switch and a minutes field with its span written beneath (*5h a
+  week*). No step buttons: a week is set once. On Today's week tile each is a
+  small rhythm dial (3rem) in the side's colour - the target mark (§5) - named
+  and with its figure, so the colour is never the only channel (§4a). In
+  History's weekly table, on the ink card, it is an 18 px ring per side with
+  the side's name and *4h 10m of 5h* beside it.
+- **The year at a glance** is an ink card (§4b): 53 columns of 10 px squares
+  with 4 px gaps, the owner's week start at the top, months named over the
+  column holding their first day, every other weekday in the margin. A square
+  is a fill, never text: the track colour for no work, then the side that did
+  the most at 35%, 60% and 80% mixed into the track, and the full colour for
+  every target met. Work on a day with no target is the middle step. A rest
+  day carries a 2 px inset ring in the muted ink grey, today and the chosen
+  day a 2 px white outline. A legend in words beneath, the table of minutes a
+  month a row behind *Show the numbers*, and a date field for the keyboard.
+- **Patterns** is a paper card: sentences first, in the owner's clock format
+  (*You focus most between 10:00 and 11:00*; *Half your Writing is done by
+  11:00, and a stretch of it lasts 34m on average*), then the figures in a
+  table. It says why it is empty rather than vanishing.
+- **The weekly review** is a paper card that opens Today on the first day of
+  the week: eyebrow *Last week*, heading *Week of 21 Dec 2026.*, one
+  paragraph of the week in sentences, then a row per side with a small dial -
+  the weekly target where there is one, otherwise the share of days whose daily
+  target was met - and the figure in words under the name. *Change your
+  targets* is the secondary button; **Done** is the primary, and appears only
+  where the script that keeps it can run. The printed week carries the same
+  card without the buttons.
 
 ## Marks
 

@@ -937,6 +937,54 @@ static const char STYLESHEET[] =
          ".rhythm-dial.share-dial{--dial:3.5rem;margin:0;flex:none}.share-dial:after{inset:6px}.share-dial .rhythm-pct{font-size:var(--text-sm)}"
          ".target-share-say{margin:0;color:var(--muted);font-size:var(--text-xs);font-weight:700}"
          ".side-target.is-off .target-row,.side-target.is-off .target-note{opacity:.55}"
+         // Time and targets (1.7). The weekly target sits under the daily one
+         // in the same block; the rest days are one row of seven boxes.
+         ".week-target-head{margin-top:var(--space-4)}.week-field{margin-top:var(--space-2)}"
+         ".rest-days{margin:0 0 var(--space-4);padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius)}"
+         ".rest-days legend{padding:0 var(--space-2);font-weight:800}.rest-days p{margin:var(--space-3) 0 0;font-size:var(--text-xs)}"
+         ".rest-day-row{display:flex;flex-wrap:wrap;gap:var(--space-2)}"
+         ".side-form .rest-day{display:flex;align-items:center;gap:var(--space-1);margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill);font-size:var(--text-sm);font-weight:700}"
+         ".rest-day input{margin:0}"
+         // A small ring per side: the week tile's weekly targets and the
+         // review's. The rhythm dial at the share dial's size.
+         ".week-rings{display:flex;flex-wrap:wrap;gap:var(--space-3);margin-top:var(--space-3)}"
+         ".week-ring{display:grid;justify-items:center;gap:var(--space-1);font-size:var(--text-xs);font-weight:700;color:var(--muted);text-align:center}"
+         ".rhythm-dial.week-dial{--dial:3rem;margin:0}.week-dial:after{inset:5px}.week-dial .rhythm-pct{font-size:var(--text-xs)}"
+         // The history table's weekly rings, on the ink card.
+         ".mini-ring{width:18px;height:18px;margin-right:var(--space-1);vertical-align:middle}"
+         ".mini-ring circle{fill:none;stroke:#2b322d;stroke-width:4;transform:rotate(-90deg);transform-origin:9px 9px}"
+         ".mini-ring .mr-1{stroke:var(--s1)}.mini-ring .mr-2{stroke:var(--s2)}.mini-ring .mr-3{stroke:var(--s3)}.mini-ring .mr-4{stroke:var(--s4)}"
+         ".week-target-cell{white-space:nowrap}"
+         // The year at a glance: 53 weeks in columns, the owner's week start at
+         // the top. A cell is a fill on the ink card (4b), in the colour of the
+         // side that did the most work, in four steps towards the day's
+         // targets; a rest day carries a ring of its own.
+         ".year-scroll{overflow-x:auto;padding-bottom:var(--space-2)}"
+         ".year-wrap{display:grid;grid-template-columns:auto max-content;gap:var(--space-1) var(--space-2);width:max-content}"
+         ".year-months,.year-grid{display:grid;grid-auto-flow:column;grid-auto-columns:10px;gap:var(--space-1)}"
+         ".year-months{grid-column:2;height:16px;color:#aeb6af;font-size:var(--text-xs);font-weight:700}"
+         ".year-months span{white-space:nowrap}"
+         ".year-days{display:grid;grid-template-rows:repeat(7,10px);gap:var(--space-1);color:#aeb6af;font-size:var(--text-xs);line-height:10px}"
+         ".year-grid{grid-template-rows:repeat(7,10px)}"
+         ".year-grid a,.year-grid i{display:block;width:10px;height:10px;border-radius:2px;background:#2b322d}"
+         ".year-grid .c1{--c:var(--s1)}.year-grid .c2{--c:var(--s2)}.year-grid .c3{--c:var(--s3)}.year-grid .c4{--c:var(--s4)}"
+         ".year-grid .l1{background:color-mix(in srgb,var(--c) 35%,#2b322d)}"
+         ".year-grid .l2{background:color-mix(in srgb,var(--c) 60%,#2b322d)}"
+         ".year-grid .l3{background:color-mix(in srgb,var(--c) 80%,#2b322d)}"
+         ".year-grid .l4{background:var(--c)}"
+         ".year-grid .r{box-shadow:inset 0 0 0 2px #6f786f}.year-grid .t{outline:2px solid #fff;outline-offset:1px}"
+         ".year-grid .gone{visibility:hidden}"
+         ".year-key{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin-top:var(--space-3);color:#aeb6af;font-size:var(--text-xs)}"
+         ".year-key i{display:inline-block;width:10px;height:10px;margin-right:var(--space-1);border-radius:2px;vertical-align:middle;background:#2b322d}"
+         ".year-key .l4{background:#fff}.year-key .l2{background:#8a918b}.year-key .r{box-shadow:inset 0 0 0 2px #6f786f}"
+         ".year-pick{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-3);margin-top:var(--space-4)}"
+         ".year-pick label{margin:0}"
+         // The patterns card and the weekly review: paper cards of sentences,
+         // the figures in a plain table beneath.
+         ".pattern-lines{margin:0;padding-left:var(--space-5)}.pattern-lines li{margin:var(--space-2) 0}"
+         ".review-sides{display:grid;gap:var(--space-3);margin:var(--space-4) 0;padding:0;list-style:none}"
+         ".review-sides li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-3);align-items:center}"
+         ".review-sides p{margin:0}.review-sides small{display:block;color:var(--muted);font-size:var(--text-xs)}"
          // ------------------------------------------------------------------
          // The help page
          // ------------------------------------------------------------------

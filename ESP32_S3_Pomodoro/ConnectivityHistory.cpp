@@ -175,6 +175,45 @@ void Connectivity::handleHistoryPrintWeek() {
   body += last ? "'>This week" : "&amp;week=last'>Last week";
   body += "</a><a class='button secondary' href='/history'>Back to history</a></p>";
 
+  // The weekly review's card at the head (C5), for the week printed: its days
+  // by side from the table's own rows, against the targets as set now, with
+  // the streak and the marks from the summary pass - one more read of the
+  // store, on a page fetched to be printed.
+  if (read) {
+    const DeviceConfig& c = config_->data();
+    uint32_t bySide[WeekGrid::DAYS][4] = {};
+    for (uint8_t d = 0; d < WeekGrid::DAYS; ++d) {
+      for (uint8_t i = 0; i < grid->seriesCount; ++i) {
+        const uint8_t side = grid->series[i].side;
+        if (side >= 1 && side <= 4) bySide[d][side - 1] += grid->seconds[d][i];
+      }
+    }
+    uint16_t daily[4];
+    uint8_t dailyCounted = 0;
+    dailyTargets(daily, dailyCounted);
+    uint8_t enabled = 0, weeklyCounted = 0;
+    for (uint8_t side = 1; side <= 4; ++side) {
+      const ActivityConfig& a = c.activities[side - 1];
+      if (a.enabled) enabled = static_cast<uint8_t>(enabled | (1U << (side - 1)));
+      if (weeklyTargetCounted(a.enabled, c.ext.weeklyTargetOnMask, side)) {
+        weeklyCounted = static_cast<uint8_t>(weeklyCounted | (1U << (side - 1)));
+      }
+    }
+    const WeekReview review =
+        weekReview(bySide, weekdayOfCivilDay(grid->firstDay), enabled, daily, dailyCounted,
+                   c.ext.weeklyTargetMinutes, weeklyCounted, c.ext.restDayMask);
+    const HistoryStore::FocusSummary summary =
+        history_->focusSummary(now, locale.weekStart, c.ext.restDayMask);
+    struct tm from = days[0];
+    struct tm to = days[WeekGrid::DAYS - 1];
+    from.tm_hour = to.tm_hour = 0;
+    to.tm_mday += 1;
+    from.tm_isdst = to.tm_isdst = -1;
+    body += weekReviewHtml(review, grid->firstDay, summary.streakDays,
+                           marksEarnedBetween(summary.marks, mktime(&from), mktime(&to)),
+                           true);
+  }
+
   body += "<section class='chart-card paper-table'><h2>Day by day</h2>";
   if (!read) {
     body += "<p class='error' role='alert'>The cube was short of memory for the "
@@ -597,13 +636,42 @@ void Connectivity::handleHistory() {
     for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
       body += "<th>" + seriesLabel(buckets.series[i]) + "</th>";
     }
-    body += "<th>Breaks</th></tr></thead><tbody>";
-    for (uint8_t b = 0; b < buckets.count; ++b) {
-      body += "<tr><td>" + String(buckets.labels[b]) + "</td>";
-      for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
-        body += "<td>" + String(buckets.seriesSeconds[b][i] / 60) + " min</td>";
+    body += "<th>Breaks</th>";
+    // A ring per side with a weekly target (C2), for each week: the side's
+    // work under every name it carried that week, against the target as set
+    // now. Weeks only - a weekly target says nothing about a month.
+    bool weeklyColumn = false;
+    if (!monthly) {
+      for (uint8_t side = 1; side <= 4; ++side) {
+        if (weeklyTargetCounted(config_->data().activities[side - 1].enabled,
+                                config_->data().ext.weeklyTargetOnMask, side)) {
+          weeklyColumn = true;
+        }
       }
-      body += "<td>" + String(buckets.breakSeconds[b] / 60) + " min</td></tr>";
+    }
+    if (weeklyColumn) body += "<th>Weekly targets</th>";
+    body += "</tr></thead><tbody>";
+    for (uint8_t b = 0; b < buckets.count; ++b) {
+      body += "<tr><td>";
+      body += buckets.labels[b];
+      body += "</td>";
+      uint32_t bySide[4] = {0, 0, 0, 0};
+      for (uint8_t i = 0; i < buckets.seriesCount; ++i) {
+        body += "<td>";
+        body += String(buckets.seriesSeconds[b][i] / 60);
+        body += " min</td>";
+        const uint8_t side = buckets.series[i].side;
+        if (side >= 1 && side <= 4) bySide[side - 1] += buckets.seriesSeconds[b][i];
+      }
+      body += "<td>";
+      body += String(buckets.breakSeconds[b] / 60);
+      body += " min</td>";
+      if (weeklyColumn) {
+        body += "<td class='week-target-cell'>";
+        body += weeklyTargetCell(bySide);
+        body += "</td>";
+      }
+      body += "</tr>";
     }
     body += "</tbody></table></div></details></section>";
 
@@ -619,15 +687,40 @@ void Connectivity::handleHistory() {
 
   // The shelf, after the charts: the same record read over the cube's whole
   // life rather than a window of it. Needs no clock - a total is a total.
+  //
+  // The year and the patterns come first, in a piece of their own: the
+  // calendar is the largest fragment the page carries, and sending the page in
+  // three pieces keeps any one of them from holding the rest (sendSplitPage).
+  String middle;
   {
-    const HistoryStore::FocusSummary marks =
-        history_->focusSummary(now, timeLocale().weekStart);
-    body += marksShelfHtml(marks, server_.arg("marks") == "open");
+    YearScan* scan = new (std::nothrow) YearScan();
+    if (scan == nullptr) {
+      middle += "<p class='error' role='alert'>The cube was short of memory for the "
+                "year and the patterns. Reload to try again.</p>";
+    } else {
+      // One more read of the store, for both: every work record's day, side,
+      // hour and length over the last 53 weeks.
+      if (history_->yearScan(now, timeLocale().weekStart, *scan)) {
+        int32_t selected = INT32_MIN;
+        const String dayArg = server_.arg("day");
+        if (dayArg.length() && !parseIsoDay(dayArg.c_str(), selected)) selected = INT32_MIN;
+        middle += yearHtml(*scan, selected);
+        middle += patternsHtml(readPatterns(*scan));
+        if (selected != INT32_MIN) middle += daySessionsHtml(selected, now, openSession);
+      }
+      delete scan;
+    }
+  }
+  String tail;
+  {
+    const HistoryStore::FocusSummary marks = history_->focusSummary(
+        now, timeLocale().weekStart, config_->data().ext.restDayMask);
+    tail += marksShelfHtml(marks, server_.arg("marks") == "open");
   }
 
   // A16: the week on paper, for a supervisor or a timesheet.
   if (buckets.valid) {
-    body += "<p class='actions'><a class='button secondary' href='/history?print=week'>"
+    tail += "<p class='actions'><a class='button secondary' href='/history?print=week'>"
             "This week, ready to print</a></p>";
   }
   // Each piece appended on its own: the session list is the largest fragment
@@ -638,8 +731,8 @@ void Connectivity::handleHistory() {
   // before the list now, so it is read before twenty sessions rather than
   // after them. The rings are today's targets laid over every day, as the
   // glass lays them; the history does not record what a target was.
-  body += "<h2>Recent sessions</h2>";
-  body += "<p class='muted'>The twenty most recent sessions, newest first, with "
+  tail += "<h2>Recent sessions</h2>";
+  tail += "<p class='muted'>The twenty most recent sessions, newest first, with "
           "each day's work against your daily targets as they are set now. Show "
           "a day's sessions to edit or remove a timer you forgot to stop, or to "
           "add a note. Export below for the full record the cube is holding.</p>";
@@ -655,7 +748,8 @@ void Connectivity::handleHistory() {
         days.countedMask |= static_cast<uint8_t>(1U << i);
       }
     }
-    body += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession,
+    days.restMask = config_->data().ext.restDayMask;
+    tail += history_->sessionsHtml(0, 20, false, timeLocale(), true, openSession,
                                    &days);
   }
   // Export, import and delete are each folded away. They are the page's
@@ -663,9 +757,9 @@ void Connectivity::handleHistory() {
   // forms under the sessions, more reading than the record above them. Each
   // opens on its own when the owner has just used it, or when the storage
   // banner is asking them to.
-  body += "<h2>Your data</h2><details class='fold' id='export'";
-  if (exportOpen) body += " open";
-  body += "><summary>Export your history</summary><div class='fold-body'>"
+  tail += "<h2>Your data</h2><details class='fold' id='export'";
+  if (exportOpen) tail += " open";
+  tail += "><summary>Export your history</summary><div class='fold-body'>"
           "<p class='muted'>Nothing here expires by date, but the cube's storage is finite: once it fills, the oldest sessions are deleted to make room for new ones, and this page says so well before that starts. An export is the only copy that neither expires nor outgrows the cube.</p>"
           "<p class='actions'><a class='button' href='/export.csv'>Export CSV</a><a class='button' href='/export.json'>Export JSON</a></p>"
           // Item 4. The two files built for an invoice rather than for a
@@ -676,14 +770,14 @@ void Connectivity::handleHistory() {
   // A12: the daily summary for an invoice period. A GET form, so the period is
   // in the address and a bookmark fetches next month's file the same way.
   if (summaryRefused == "baddates") {
-    body += "<p class='error' role='alert'>Those dates did not make a range. Use "
+    tail += "<p class='error' role='alert'>Those dates did not make a range. Use "
             "real dates, with the first no later than the last.</p>";
   } else if (summaryRefused == "noclock") {
-    body += "<p class='error' role='alert'>The cube does not know today's date yet, "
+    tail += "<p class='error' role='alert'>The cube does not know today's date yet, "
             "so it cannot tell which month this is. Choose all history or dates of "
             "your own.</p>";
   }
-  body += "<form method='get' action='/export-summary.csv'>"
+  tail += "<form method='get' action='/export-summary.csv'>"
           "<label>Daily summary for<select name='range'>"
           "<option value='all'>All history</option>"
           "<option value='this-month'>This month</option>"
@@ -694,11 +788,11 @@ void Connectivity::handleHistory() {
           "<p class='muted'>From and To are read only with <b>These dates</b>; leave "
           "either empty to run from the first record or to today. Both days are "
           "included.</p><button>Daily summary</button></form>";
-  body += "</div></details><details class='fold'";
-  if (importOpen) body += " open";
-  body += "><summary>Move your history to a new cube</summary><div class='fold-body'>";
+  tail += "</div></details><details class='fold'";
+  if (importOpen) tail += " open";
+  tail += "><summary>Move your history to a new cube</summary><div class='fold-body'>";
   if (history_->isEmpty()) {
-    body += "<p class='muted'>Upload a <b>JSON</b> export to restore it here. "
+    tail += "<p class='muted'>Upload a <b>JSON</b> export to restore it here. "
             "Every record carries a checksum, so the cube verifies each one and "
             "refuses any that were altered on the way — which also means the CSV "
             "cannot be imported, as it has no checksum to check. Records kept "
@@ -711,12 +805,12 @@ void Connectivity::handleHistory() {
   } else {
     // Said before it can be attempted rather than after: the button would
     // otherwise be a control whose only outcome is a refusal.
-    body += "<p class='muted'>An import has to be the oldest history on the cube, "
+    tail += "<p class='muted'>An import has to be the oldest history on the cube, "
             "so it can only go onto an empty one. This cube already holds "
             "sessions — export them first if you want to keep them, then use "
             "<b>Delete history</b> below, and the import form will appear here.</p>";
   }
-  body += "</div></details><details class='fold'" + String(deleteOpen ? " open" : "") +
+  tail += "</div></details><details class='fold'" + String(deleteOpen ? " open" : "") +
           "><summary>Delete history</summary><div class='fold-body'>"
           "<form method='post' action='/history/delete'>";
   // What is about to be lost, in the one place it can still be prevented.
@@ -732,19 +826,19 @@ void Connectivity::handleHistory() {
                              ? stampText(static_cast<time_t>(mark.takenAt))
                              : String("on a date the cube did not record");
     if (history_->isEmpty()) {
-      body += "<p class='muted'>There is nothing stored to delete.</p>";
+      tail += "<p class='muted'>There is nothing stored to delete.</p>";
     } else if (!everExported) {
-      body += "<p class='error'>This cube has not been exported. Deleting now "
+      tail += "<p class='error'>This cube has not been exported. Deleting now "
               "loses every session on it permanently — take an export above "
               "first.</p>";
     } else if (unexported == 0) {
-      body += "<p class='muted'>Everything on this cube was included in your "
+      tail += "<p class='muted'>Everything on this cube was included in your "
               "last export, taken " +
               taken +
               ". Deleting now frees the space without losing anything you do "
               "not already have in a file.</p>";
     } else {
-      body += "<p class='error'>" + String(unexported) +
+      tail += "<p class='error'>" + String(unexported) +
               (unexported == 1 ? " record has" : " records have") +
               " been added since your last export, taken " +
               taken +
@@ -752,13 +846,50 @@ void Connectivity::handleHistory() {
               "first.</p>";
     }
   }
-  body +=
+  tail +=
           "<p class='muted'>This permanently removes every stored session from the cube, including every sealed segment.</p>"
           // required and pattern stop the wrong word at the browser rather than
           // spending a round trip to say nothing happened.
           "<label>Type DELETE to confirm<input name='confirm' autocomplete='off' autocapitalize='off' spellcheck='false' required pattern='DELETE' title='Type DELETE in capitals'></label>"
           "<button class='danger'>Delete all history</button></form></div></details></main>";
-  sendPage(200, "History", body);
+  sendSplitPage(200, "History", body, middle, tail);
+}
+
+// One day's sessions, from a tap on the year (C3) or its date field: the same
+// editable cards the recent list carries, bounded to the day's two local
+// midnights, under the day's own heading and ring.
+String Connectivity::daySessionsHtml(int32_t day, time_t now, uint32_t openSession) const {
+  const CivilDate date = civilDateOf(day);
+  struct tm bound{};
+  bound.tm_year = date.year - 1900;
+  bound.tm_mon = date.month - 1;
+  bound.tm_mday = date.day;
+  bound.tm_isdst = -1;
+  struct tm next = bound;
+  const time_t from = mktime(&bound);
+  next.tm_mday += 1;
+  next.tm_isdst = -1;
+  const time_t until = mktime(&next);
+  char title[24] = {};
+  formatDate(date.year, date.month, date.day, weekdayOfCivilDay(day),
+             timeLocale().dateOrder, DateStyle::Weekday, title, sizeof(title));
+  String out = "<section id='day' aria-labelledby='day-title'><h2 id='day-title'>Sessions on ";
+  out += title;
+  out += "</h2>";
+  HistoryStore::SessionDays days;
+  days.now = now;
+  const DeviceConfig& c = config_->data();
+  for (uint8_t i = 0; i < 4; ++i) {
+    days.targetMinutes[i] = c.activities[i].dailyTargetMinutes;
+    days.names[i] = c.activities[i].name;
+    if (dailyTargetCounted(c.activities[i].enabled, c.dailyTargetOffMask, i + 1)) {
+      days.countedMask = static_cast<uint8_t>(days.countedMask | (1U << i));
+    }
+  }
+  days.restMask = c.ext.restDayMask;
+  out += history_->sessionsHtml(from, 20, true, timeLocale(), true, openSession, &days, until);
+  out += "</section>";
+  return out;
 }
 
 // Three registers, and the middle one is the point of the feature: history is

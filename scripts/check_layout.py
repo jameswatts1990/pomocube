@@ -150,7 +150,7 @@ SAMPLES = {
     # CoreLogic.h), every wording it has; "Target not met yet" and "4 of 4
     # targets met" are the widest.
     "todayMet": ["Target met", "Target not met yet", "No daily targets",
-                 "No daily target"]
+                 "No daily target", "Rest day"]
                 + ["%d of %d targets met" % (m, n) for n in range(2, 5)
                    for m in range(0, n + 1)],
     # The Storage entry's second line (storageMenuLines() in CoreLogic.h),

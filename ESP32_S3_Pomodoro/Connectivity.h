@@ -624,6 +624,7 @@ class Connectivity {
   void handleFactoryReset();
   // The Sides page's daily-target pieces; see ConnectivitySides.cpp.
   String dayTargetPanel() const;
+  String restDaysPanel() const;
   String sideTargetBlock(uint8_t side, uint32_t dayTotal) const;
   void handleRevokeSession();
   void signOutEveryBrowser();
@@ -701,6 +702,19 @@ class Connectivity {
   String markDistance(bool hours, const MarkTally& marks) const;
   String marksShelfHtml(const HistoryStore::FocusSummary& summary, bool open) const;
   String marksNextHtml(const HistoryStore::FocusSummary& summary) const;
+  // Time and targets (1.7), in ConnectivityTargets.cpp. The arithmetic is
+  // CoreTargets.h's; these write it out.
+  void dailyTargets(uint16_t minutes[4], uint8_t& counted) const;
+  // A side's name as set now, escaped for HTML; "Side N" when it has none.
+  String sideName(uint8_t side) const;
+  String weekRingsHtml(const uint32_t weekSeconds[4], uint8_t liveSide,
+                       uint32_t liveSeconds) const;
+  String weeklyTargetCell(const uint32_t sideSeconds[4]) const;
+  String weekReviewHtml(const WeekReview& review, int32_t firstDay, uint16_t streak,
+                        uint8_t marks, bool printed) const;
+  String yearHtml(const YearScan& scan, int32_t selected) const;
+  String patternsHtml(const Patterns& patterns) const;
+  String daySessionsHtml(int32_t day, time_t now, uint32_t openSession) const;
   void handleIcon();
   void handleClock();
   void handleControl();
