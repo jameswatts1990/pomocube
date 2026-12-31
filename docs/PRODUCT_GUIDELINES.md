@@ -853,6 +853,7 @@ cube, then hands the glass to the screen that was owed it.
 | --- | --- | --- |
 | Pomodoro complete | Celebrating, then the pills | 1.5 s |
 | Picked up and held past the turn's grace | Surprised, then the paused screen | 0.6 s |
+| Moved for 0.8 s while Pip is on the glass | Surprised, then Pip again | 0.6 s |
 | Start pressed on "Start *name*?" | Surprised, then that side's count | 0.5 s |
 | Session started | A nod; the timer is already running | 0.7 s |
 | Break complete | A stretch and a yawn | 1.2 s |
@@ -874,6 +875,16 @@ cube, then hands the glass to the screen that was owed it.
   show, and not again until the cell charges or is back above the line, so a
   reading wavering at the line cannot replay it. The external-power cameo waits
   for the external-power work.
+
+- **Moved while Pip is on the glass** is read off the motion rather than a
+  screen: one unbroken run of movement that began with Pip up - on a running
+  timer, on standby, or dimmed asleep and woken by the handling - and still
+  has Pip up 0.8 s in (`MOVED_CAMEO_GRACE_MS`) plays it, once a run. A knock or
+  a nudge is over before then. A running timer lifted from Pip keeps Pip, not
+  the frozen digits, through the turn's grace, so this is that lift's cameo:
+  it ends inside the grace, and the paused screen then arrives without the
+  picked-up cameo. A turn that lands while it plays ends it, since the turn's
+  count is the one screen a turn shows.
 
 - **No cameo lasts longer than 1.5 seconds**, and the screen behind it is
   already live: a timer keeps running, a completion's delays are measured from

@@ -976,6 +976,9 @@ void AppController::beginTurn(uint8_t side, uint32_t now) {
   pausedHadSession_ = false;
   decisionRequired_ = false;
   liftedFromRunning_ = false;
+  // A turn's count is the one screen a turn shows (E0): a moved cameo
+  // started in the hand gives way to it on landing.
+  if (cameo_ == Cameo::Moved) endCameo(now);
   // The re-arm startOfferedSide() documents: the cube is still being let go of.
   rearmLift();
   applySideRotation(side);
@@ -1978,6 +1981,11 @@ void AppController::updateOrientation(uint32_t now) {
   if (lifted && !wasMoving_ && timing) {
     movementStartedAt_ = now;
     const bool keepMenu = motionKeepsMenu(menuOnGlass());
+    // Read before changeState() puts the views back to the digits.
+    liftedFromPip_ = showingView(GlassView::Face);
+    // A lift recognised late in the run may follow Pip's start rather than
+    // lead it: that start was this lift's, and the grace's end owes no other.
+    liftCameoPlayed_ = liftedFromPip_ && motionSeen_ && movedCameoSpent_;
     // Collapse whichever face was standing over the timer, so the pause lands on
     // the timer rather than on the picture in front of it. Picking the cube up is
     // an answer to the timer, not to the clock or a question. The menu is the
@@ -3816,8 +3824,23 @@ void AppController::updateGlassDown(uint32_t now) {
 
 void AppController::updateMotionWake(uint32_t now) {
   const bool moving = orientation_.sensorAvailable && orientation_.moving;
-  if (moving && !motionSeen_) motionStartedAt_ = now;
+  if (moving && !motionSeen_) {
+    motionStartedAt_ = now;
+    pipAtMotionStart_ = pipOnGlass();
+    movedCameoSpent_ = false;
+  }
   motionSeen_ = moving;
+  // Pip notices being handled. Spent only once it has actually played, so a
+  // run that wakes a dim Pip, or waits out another cameo, still gets it.
+  if (cameo_ == Cameo::None &&
+      movedCameoDue(moving, pipAtMotionStart_, pipOnGlass(), movedCameoSpent_,
+                    now - motionStartedAt_)) {
+    startCameo(Cameo::Moved, now);
+    if (cameo_ == Cameo::Moved) {
+      movedCameoSpent_ = true;
+      if (liftedFromRunning_) liftCameoPlayed_ = true;
+    }
+  }
   // A held timer in the hand is being attended to, so handling it keeps its
   // face lit; the dim used to fall on a cube someone was turning over.
   if (moving && screenContext() == ScreenContext::Paused) {
@@ -5564,7 +5587,7 @@ void AppController::renderTimer(uint32_t now) {
   // Another view, if the sideways drag put one up. Tested against the call
   // that arms the gesture rather than against view_ alone: changeState()
   // resets it on every departure, and this is the belt to that brace.
-  if (showingView(GlassView::Face)) {
+  if (showingView(GlassView::Face) || pipHeldInGrace()) {
     renderFace(now);
     return;
   }
@@ -6209,7 +6232,16 @@ FaceMood AppController::faceMood() const {
 
 bool AppController::pipOnGlass() const {
   return showingView(GlassView::Face) ||
-         (state_ == DeviceState::DimStandby && dimPip_);
+         (state_ == DeviceState::DimStandby && dimPip_) || pipHeldInGrace();
+}
+
+// A running timer lifted from Pip holds Pip, not the digits, for the turn's
+// grace: the face the owner was looking at stays the face in their hand, and
+// the moved cameo has a Pip to play on before the paused face arrives.
+bool AppController::pipHeldInGrace() const {
+  return liftedFromRunning_ && liftedFromPip_ &&
+         state_ == DeviceState::MovingPaused && holdingTimer() &&
+         turnGraceHoldsFace(true, lastLoopAt_ - movementStartedAt_);
 }
 
 void AppController::updateFaceMood(uint32_t now) {
@@ -8413,7 +8445,8 @@ void AppController::loop(uint32_t now) {
     liftedFromRunning_ = false;
     if (state_ == DeviceState::MovingPaused && holdingTimer()) {
       redraw_ = true;
-      startCameo(Cameo::PickedUp, now);
+      // A lift from Pip has had its start already, inside the grace.
+      if (!liftCameoPlayed_) startCameo(Cameo::PickedUp, now);
     }
   }
   // The completion face is still now, so the quieter pill asks for its own

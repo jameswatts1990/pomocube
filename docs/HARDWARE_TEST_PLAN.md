@@ -2832,6 +2832,14 @@ start edge and holds the CPU at 160 MHz on power until they are measured.
   is ignored for a quarter of a second. Let the timer dim and finish: no cameo.
   Untick *Buddy cameos*: none at all. Note any that feel too long or arrive
   late.
+- **Moved with Pip up.** On standby showing Pip, pick the cube up and move it
+  about for two seconds: Pip starts once, about 0.8 s in, and not again until
+  the cube has been still. Knock the desk beside it: nothing. On a running
+  timer showing Pip, pick it up and hold it: Pip stays up (not the digits),
+  starts at about 0.8 s, then the paused face arrives at about 1.5 s with no
+  second start. Lift and turn to another side within half a second: no start,
+  straight to the count. Repeat on the digits view: the picked-up cameo as
+  before, and no moved one.
 - **Moods.** Run a timer past twenty minutes (Pip settles), into a Pomodoro's
   last minute (wide-eyed), and on a low cell (heavy lids). Leave standby on
   Pip untouched: drowsy about half way to the dim, then asleep on the dim with

@@ -885,10 +885,10 @@ void testPip() {
       // and clear of the name in every mood, starting and ending on the pose
       // beneath, and drawn as a movement rather than a still.
       {
-        const Cameo cameos[11] = {Cameo::Celebrating, Cameo::PickedUp, Cameo::Turned,
+        const Cameo cameos[12] = {Cameo::Celebrating, Cameo::PickedUp, Cameo::Turned,
                                   Cameo::Nod, Cameo::Yawn, Cameo::Glance,
                                   Cameo::Tired, Cameo::Proud, Cameo::PluggedIn,
-                                  Cameo::TargetMet, Cameo::MarkEarned};
+                                  Cameo::TargetMet, Cameo::MarkEarned, Cameo::Moved};
         for (const Cameo c : cameos) {
           const uint32_t len = cameoMs(c);
           assert(len > 0 && len <= CAMEO_MAX_MS);
@@ -920,6 +920,19 @@ void testPip() {
         assert(faceCameoPose(Cameo::PickedUp, 300, m).eyeW >
                facePoseAt(CAMEO_AWAKE_MS + 300, m).eyeW);
         assert(faceCameoPose(Cameo::Tired, 400, m).lidPct >= 40);
+        // Moved is the picked-up start, pose for pose.
+        for (uint32_t t = 0; t <= cameoMs(Cameo::Moved); t += 10) {
+          assert(facePoseKey(faceCameoPose(Cameo::Moved, t, m)) ==
+                 facePoseKey(faceCameoPose(Cameo::PickedUp, t, m)));
+        }
+        // ...due once a run, 0.8 s in, and only with Pip up at both ends.
+        assert(!movedCameoDue(true, true, true, false, MOVED_CAMEO_GRACE_MS - 1));
+        assert(movedCameoDue(true, true, true, false, MOVED_CAMEO_GRACE_MS));
+        assert(!movedCameoDue(true, true, true, true, MOVED_CAMEO_GRACE_MS));
+        assert(!movedCameoDue(false, true, true, false, MOVED_CAMEO_GRACE_MS));
+        assert(!movedCameoDue(true, false, true, false, MOVED_CAMEO_GRACE_MS));
+        assert(!movedCameoDue(true, true, false, false, MOVED_CAMEO_GRACE_MS));
+        assert(MOVED_CAMEO_GRACE_MS + cameoMs(Cameo::Moved) <= TURN_GRACE_MS);
         assert(faceCameoPose(Cameo::Celebrating, 700, m).smilePct >= 50 &&
                faceCameoPose(Cameo::Celebrating, 700, m).blush);
         assert(faceCameoPose(Cameo::Glance, 400, m).pupilDy > 3);

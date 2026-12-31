@@ -1048,7 +1048,8 @@ its own choice and kept, rather than rounded to the nearest one on offer.
   brightness.
 - **Buddy cameos** (on by default, under Appearance) lets Pip step in front of
   the screen for a moment when something happens: a celebration when a
-  Pomodoro finishes, a start when you pick the cube up or turn it, a nod when a
+  Pomodoro finishes, a start when you pick the cube up or turn it - or move it
+  for most of a second while Pip is showing - a nod when a
   session starts, a stretch and a yawn when a break is over, a glance at a
   reminder as it arrives, a tired look when the battery runs low, a proud
   one on the session summary, and a contented squint when USB power arrives.
