@@ -23,9 +23,11 @@ using RemoteCommand = RemoteVerb;
 // The screens sessionStrip() draws, Start to End.
 constexpr uint8_t SESSION_STRIP_STAGES = 9;
 
-// The setup wizard: network, Wi-Fi, first side, the others, orientation,
-// practice, finish. Practice asks for nothing and can be skipped.
-constexpr uint8_t SETUP_STEPS = 7;
+// The setup wizard: welcome, Wi-Fi, habits, sides, orientation, practice.
+// Practice asks for nothing and can be skipped, and it is the last step: its
+// summary is where setup ends, with Finish beside it, rather than a seventh
+// page of credentials after it. Setup saved still gives the PIN and address.
+constexpr uint8_t SETUP_STEPS = 6;
 constexpr uint8_t SETUP_PRACTICE_STEP = 6;
 // The practice marker walks the strip, one frame per stage.
 static_assert(SESSION_STRIP_STAGES == PRACTICE_DONE, "practice stages are the strip's frames");

@@ -156,7 +156,7 @@ constexpr const char* menuLabel(uint8_t entry) {
          : entry == MENU_SLEEP         ? "Sleep now"
          : entry == MENU_SCREEN        ? "Screen"
          : entry == MENU_APPEARANCE    ? "Appearance"
-         : entry == MENU_LIFE_SUPPORT  ? "Life support"
+         : entry == MENU_LIFE_SUPPORT  ? "Reminders"
          : entry == MENU_WIFI_STATUS   ? "WiFi status"
          : entry == MENU_WIFI_PASSWORD ? "WiFi password"
          : entry == MENU_BATTERY       ? "Battery status"

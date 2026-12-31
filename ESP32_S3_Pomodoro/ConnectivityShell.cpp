@@ -566,7 +566,18 @@ static const char STYLESHEET[] =
          "@keyframes said{from{opacity:0;transform:translateY(-6px)}}.cal-live.ready[role=status]{animation:said .18s ease-out}"
          "@keyframes changed{0%,25%{background-color:color-mix(in srgb,#1f5130 18%,var(--surface))}}main:has(.cal-live.ready[role=status]) .session-card:target{animation:changed 1.6s ease-out}"
          "@media(prefers-reduced-motion:reduce){.cal-live.ready[role=status]{animation:none}main:has(.cal-live.ready[role=status]) .session-card:target{animation:none;outline:2px solid #1f5130;outline-offset:2px}}"
-         ".cal-skip{margin:0 0 var(--space-5)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
+         // Setup step 2's time and date: a card whose closed face is the
+         // summary - each setting named, with what it looks like - and whose
+         // open face is the four fields.
+         "details.setup-locale{margin:var(--space-4) 0;padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg)}"
+         "details.setup-locale>summary{display:grid;gap:var(--space-3);cursor:pointer;list-style:none}"
+         "details.setup-locale>summary::-webkit-details-marker{display:none}"
+         ".setup-locale-head{display:grid;gap:var(--space-1)}.setup-locale-head .muted{font-size:var(--text-sm)}"
+         ".setup-locale-rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-2) var(--space-4);font-size:var(--text-sm)}"
+         ".setup-locale-key{color:var(--muted);font-weight:700}.setup-locale-rows [data-of]{font-weight:800}"
+         ".setup-locale-change{color:var(--ink);font-size:var(--text-sm);font-weight:800;text-decoration:underline}"
+         "details.setup-locale[open] .setup-locale-rows,details.setup-locale[open] .setup-locale-change{display:none}"
+         ".cal-skip{margin:0 0 var(--space-5);color:var(--muted);font-size:var(--text-xs)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
          ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto var(--space-5)}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto var(--space-6);border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs)}"
          ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
          ".session-list{display:grid}.session-card{margin:0;overflow:hidden;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}.session-list>.session-card:first-child{border-top:0}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head :is(h3,h4){margin:0;font-size:var(--text-lg);font-variant-numeric:tabular-nums}.session-sides{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-sm)}.session-sides span{display:inline-flex;align-items:center}.session-lead{flex:none;margin:0;text-align:right}.session-lead strong{display:block;font-size:var(--text-2xl);line-height:1.1;font-variant-numeric:tabular-nums}.session-lead span{color:var(--muted);font-size:var(--text-xs)}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}"
@@ -1014,6 +1025,13 @@ static const char STYLESHEET[] =
          ".practice-now{margin:var(--space-4) 0 0;padding:var(--space-3) var(--space-4);border-left:6px solid var(--lime);border-radius:12px;background:var(--surface);font-size:var(--text-lg)}"
          ".practice-now p{margin:0}"
          ".show-on-cube{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0}.show-on-cube button{min-height:0;padding:var(--space-1) var(--space-3);font-size:var(--text-xs)}"
+         // Practice's two ways to finish are forms (they post /setup/complete),
+         // not cards: they stand in the page as the link and button they look like.
+         ".practice-skip,.setup form.actions{margin:var(--space-3) 0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".practice-skip{color:var(--muted);font-size:var(--text-xs)}"
+         ".setup form.actions>button{margin-top:0}"
+         // Setup saved's address: the one line on that page worth keeping.
+         ".setup-address{margin:var(--space-4) 0;padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);text-align:center}.setup-address b{display:block;font-size:var(--text-lg);overflow-wrap:anywhere}.setup-address .muted{display:block;font-size:var(--text-sm)}"
          ".practice-extra{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-4) 0 0}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
@@ -1066,7 +1084,7 @@ static const char STYLESHEET[] =
          "@media(prefers-reduced-motion:reduce){.wl,.wg{animation:none}.wg0{opacity:1}}"
          // Every setup step ends in one action, and on a phone it is the width
          // of the thumb's reach rather than of its label.
-         "@media(max-width:719px){.setup form>button:not(.link-button),.setup .button{width:100%}.setup-keep{grid-template-columns:1fr}}"
+         "@media(max-width:719px){.setup form>button:not(.link-button),.setup .button{width:100%}}"
          // The four reminders, each on its own ground carrying its own icon -
          // the same pairing the glass shows, so the orange screen that arrives
          // mid-timer is one the owner has already seen here.

@@ -1333,13 +1333,14 @@ first, Monday): an English (United States) phone is the clearest, since it
 should change all three. A second run with a phone in English (United Kingdom)
 or German, which should change none, is worth the ten minutes.
 
-*Do.* Join the setup network from the phone and go through all seven steps
-without a laptop (skip the practice here; 4.6d covers it). On step 2, read the time zone, **Clock**, **Dates** and
-**Weeks start on** before touching them, then save with your Wi-Fi. On step 3,
+*Do.* Join the setup network from the phone and go through all six steps
+without a laptop (skip the practice here, which finishes setup; 4.6d covers it). On step 2, read the
+**Time and date** card - time zone, **Clock**, **Dates** and **Weeks start on**, each named in words -
+before opening it, then save with your Wi-Fi. On step 3,
 answer **Count up until I stop**, **Yes, keep it bright** and **Longest
 battery**, and switch one reminder on. On step 4, check every side card, then
 switch side 1 back to **Pomodoro**. Press **Back** from step 4 to step 3 and
-look at the first question, then go forward again. Finish, rejoin home Wi-Fi
+look at the first question, then go forward again. Skip the practice to finish, rejoin home Wi-Fi
 and open the cube's address. Afterwards rest side 2 and leave it untouched for
 a minute; open **Settings** and **Sides**.
 
@@ -1753,7 +1754,9 @@ shows the practice's figures. The finish preview shows Pomodoro complete for
 ten seconds in side 1's colour, then the clock; pressing it while a timer runs
 does nothing. With the phone locked, the glass returns to the PIN page about a
 minute later, and unlocking and reloading starts the practice again from the
-first frame. Finishing mid-practice lands on the clock with nothing running.
+first frame. Finishing mid-practice lands on the clock with nothing running,
+and the phone goes straight to *Setup saved*, with the `.local` address on its
+own card; there is no page between the practice and it.
 History is empty after all three runs. Hints the practice used once show once
 more in real use and then go.
 
@@ -1912,7 +1915,7 @@ had to leave different.
   **A running timer, once untouched**: *Dims to the timer level below*.
   **Deep sleep when idle**: off (a new cube ships with it on; untick it, or
   the idle runs end in sleep rather than at the cell's end).
-- Settings, **Life support breaks**: off. A reminder lights the glass on its
+- Settings, **Reminders**: off. A reminder lights the glass on its
   own schedule, and the runs should measure the cube left alone.
 - Settings: **Ask whether an open timer is still in use after**:
   *Never*; **Suggest stepping away after one unbroken timer of**: *Never*.

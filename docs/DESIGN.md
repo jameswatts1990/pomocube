@@ -1136,7 +1136,7 @@ running timer fills with progress, so the cube has one rim and one card rather
 than a second geometry for its one list.
 
 The order is **End session** at twelve, then Sleep now, Screen, Appearance,
-Life support, WiFi status, WiFi password, Battery status, Storage, Device PIN,
+Reminders, WiFi status, WiFi password, Battery status, Storage, Device PIN,
 About and Today. End session has the top because it is the entry reached for
 most while a session runs; Sleep sits one clockwise of it. The hold-to-sleep
 timer fills the whole ring from twelve, so it needs no particular entry there.
@@ -1556,7 +1556,7 @@ owner's finger may not turn their press into an action they did not choose.
 And it is off until it is asked for.
 §15 is "never interrupt a running timer"; this feature is the one deliberate
 exception to it, so it is the owner's to switch on rather than the product's to
-assume. The master switch is on the glass, under **Life support** in the menu,
+assume. The master switch is on the glass, under **Reminders** in the menu,
 because "not for the next hour" is a thing you want to say without opening a
 browser.
 

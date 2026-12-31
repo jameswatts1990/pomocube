@@ -2075,7 +2075,11 @@ String Connectivity::practiceStep() const {
   out += "<div class='page-intro'><h1>Try a session.</h1><p class='lede'>"
          "One real session, start to finish, with nothing saved. This page "
          "moves on each time the cube sees you do the step.</p></div>"
-         "<p><a href='/setup?step=7'>Skip, I&rsquo;ll learn as I go</a></p>"
+         // Practice is the last step, so skipping it finishes setup: the same
+         // post as the button at the foot of the page.
+         "<form class='practice-skip' method='post' action='/setup/complete'>"
+         "<button class='link-button'>Skip, I&rsquo;ll learn as I go</button>"
+         " <span class='muted'>and finish setup</span></form>"
          "<div class='practice-now' aria-live='polite'>";
   // One line a stage, the frame the cube says the owner has reached.
   const uint8_t STAGES = PRACTICE_DONE + 1;
@@ -2114,8 +2118,8 @@ String Connectivity::practiceStep() const {
          "id='practice-finish'>Show a Pomodoro finishing</button> "
          "<span class='muted'>On the glass for ten seconds, whenever it is "
          "showing the clock.</span></p>"
-         "<p class='actions'><a class='button' id='practice-next' "
-         "href='/setup?step=7'>Continue &rarr;</a></p>";
+         "<form class='actions' method='post' action='/setup/complete'>"
+         "<button id='practice-next'>Finish setup &rarr;</button></form>";
   // A failed poll changes nothing on the page; the device keeps the stage
   // for PRACTICE_KEEPALIVE_MS, so a phone that dropped off the setup network
   // and comes back carries on from where it was.
@@ -2408,7 +2412,7 @@ void Connectivity::handleHelp() {
   body += helpGesture(
       "Hold", "Open the menu",
       "About two thirds of a second, anywhere. Sleep, End session, Screen, "
-      "Appearance, Life support, WiFi, battery, storage, PIN, About and "
+      "Appearance, Reminders, WiFi, battery, storage, PIN, About and "
       "Today. Hold again or tap <b>Close</b> to leave. Moving the cube does "
       "not close it.",
       "",
@@ -2700,7 +2704,7 @@ void Connectivity::handleHelp() {
     }
     faq("", q);
     tail += "One notice per timer, over a timer with no end that has run this "
-            "long without a pause. It works with life support breaks switched off.";
+            "long without a pause. It works with reminders switched off.";
     faqEnd();
   }
   // History editing (B11). The one place the owner learns that the history
@@ -3062,8 +3066,8 @@ void Connectivity::handleHelp() {
   tail += "</section></div>";
 
   // ------------------------------------------------------------ life support
-  tail += "<h2>Life support breaks</h2><p class='muted'>Reminders over a running "
-          "timer: a pulse of colour for ";
+  tail += "<h2>Reminders</h2><p class='muted'>Reminders over a running "
+          "timer are a pulse of colour for ";
   tail += String(c.lifeSupportShowSeconds);
   tail += " seconds, then the timer again. They never pause or end it and are not "
           "recorded. A touch clears one early. Switch them on in <a "

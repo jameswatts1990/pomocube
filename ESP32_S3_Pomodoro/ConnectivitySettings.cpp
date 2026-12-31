@@ -424,15 +424,15 @@ void Connectivity::appendLifeSupportFold(String& out, bool open) const {
                                           : REMINDER_CADENCES[cadence].name;
       }
     }
-    foldStart(out, "reminders", "Life support breaks", state, open);
+    foldStart(out, "reminders", "Reminders", state, open);
   }
   out += "<p class='muted'>A pulse of colour with an icon and a name over a "
          "running timer. They never pause or end it, and are not recorded. "
          "Intervals count tracked work, not the wall clock.</p>"
          "<label><input type='checkbox' name='lifeSupport'";
   if (c.lifeSupportEnabled) out += " checked";
-  out += "> Enable life support breaks</label><p class='muted'>Also on the cube: "
-         "hold the glass, then <b>Life support</b>. Off keeps your intervals for "
+  out += "> Enable reminders</label><p class='muted'>Also on the cube: "
+         "hold the glass, then <b>Reminders</b>. Off keeps your intervals for "
          "next time.</p>";
 
   // The three product reminders as one rhythm. Their intervals were three

@@ -458,7 +458,11 @@ style, under a *Long break* eyebrow, and the presets follow without repeating
 it (`breakChoices()`). Any break at least as long as the long break settles the
 cycle, from the selector, its custom stepper or the completion pill (H1).
 
-## Life Support Breaks
+## Reminders
+
+Called *life support* in the code (`LifeSupport`, `LIFE_SUPPORT_*`); the
+owner sees *Reminders* everywhere: the menu entry, the Settings fold and Help.
+
 
 Four reminders that ask for the things a focused hour costs: water, a stretch, a
 look away from the glass, and one the owner defines. They are notices, not
@@ -545,7 +549,7 @@ are pre-filled so that asking for one costs a single checkbox.
 - The cube neither dims nor sleeps while a notice is up. A reminder exists to be
   looked at, so it takes the glass at full brightness however long the timer
   underneath it has been dimmed, and hands back whatever the timer was on.
-- The master switch is on the cube, under **Life support** in its menu, so a
+- The master switch is on the cube, under **Reminders** in its menu, so a
   session can be left alone without opening a browser. Which reminders run, how
   often, and what the manual one is called and coloured are set in the web app,
   the way side names and colours are.
@@ -973,7 +977,8 @@ picture: the page shows the strip with the frame the owner has reached marked,
 and above it one line saying what to do next.
 
 - **Offered, not required.** *Skip, I'll learn as I go* sits above the first
-  instruction, and Back, Skip and Continue all end the practice at once.
+  instruction and finishes setup, as **Finish setup** below the strip does;
+  Back leaves the practice without finishing. All three end it at once.
 - **Real states, real thresholds.** The glass leaves the PIN page for the
   clock and runs the ordinary state machine: the settle, the movement pause and
   resume window, the switch wait, the break selector, the swipe up and the
@@ -1015,7 +1020,7 @@ A long press opens a menu containing:
 - Sleep now
 - Screen
 - Appearance
-- Life support
+- Reminders
 - WiFi status
 - WiFi password
 - Battery status
@@ -1563,15 +1568,24 @@ cube spends more: Pip moves more smoothly and the whole cube answers faster.
 The ESP32 should host a responsive, entirely local webpage with no CDN dependencies.
 
 - First setup creates a Wi-Fi access point and captive configuration page.
-- First-time setup runs as seven steps: a welcome; the network, time zone and
-  how the clock is written; the cube's habits; the four work sides; orientation
-  calibration; a practice session; and the finish. Each step asks one thing;
-  the practice asks for nothing and can be skipped.
+- First-time setup runs as six steps, numbered *Step 1 of 6* to *Step 6 of
+  6*, and the README's table uses the same numbers: a welcome; the network,
+  time zone and how the clock is written; how the cube works; the four work
+  sides; orientation calibration; and a practice session. Each step asks one
+  thing; the practice asks for nothing and can be skipped. The practice is the
+  last step: its **Finish setup** and its skip both finish setup, so there is
+  no separate finishing page to read before *Setup saved*. That page gives the
+  cube's `.local` address on a card of its own, the IP fallback, the PIN, and
+  the recovery note about the setup network coming back.
+- Step 2's time zone, clock, date order and week start sit in one *Time and
+  date* card, closed by default, that names each setting in words with an
+  example (*Clock: 24-hour (13:05)*), so an owner can check them without
+  decoding a terse summary. A custom time zone opens it.
 - Step 2 preselects the time zone, the 12- or 24-hour clock, the date order and
-  the week start from the browser, and says so under the fields. It suggests
+  the week start from the browser, and the card says so. It suggests
   only while they are still the factory's, so an owner who comes back to the
   step keeps what they chose.
-- Step 3, the habits, asks in this order: *Count down in Pomodoros, or count up
+- Step 3, *How the cube works*, asks in this order: *Count down in Pomodoros, or count up
   until you stop?* (applied to all four sides, each still switchable on its
   own); *Keep the timer readable across the room?* (the running-timer level:
   yes is full brightness, no lets it dim); *Screen and battery*, each choice
@@ -1588,7 +1602,7 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   between any two of them and has to rejoin to carry on. The sides keep a step
   of their own because they are the owner's activities rather than the cube's
   habits.
-- Step 4 offers *Start from an example*: five personas (`SIDE_PERSONAS` in
+- Step 4 offers *Start from a template*: five personas (`SIDE_PERSONAS` in
   `CoreLogic.h`), each four sides that mix the two kinds: a Pomodoro where
   the work is best boxed in, a count-up timer where it runs as long as it
   takes or is billed by the hour (so the freelancer's client work counts up,
@@ -1611,7 +1625,7 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   reads *Preview* under the kind, and gives the glass back to the PIN page
   30 seconds after the last change (`SETUP_PREVIEW_MS`).
 - Step 6 is a practice session (see *Setup Practice* below), offered with a
-  visible skip above it.
+  visible skip above it, and finishes setup.
 - The on-device setup pages follow the browser, not the radio. The network page
   keeps the setup network name and password on the glass until a browser has
   been shown the PIN prompt, and hands over to the PIN page at that moment. A
@@ -1742,7 +1756,7 @@ Provide pages for:
   share a Save button with the ones set once at setup.
 - Settings — how the cube behaves, as five folded groups in the order owners
   come looking: Appearance (with the time zone and clock), Screen and battery,
-  Timers, Pausing and walking away, and Life support breaks. Each fold's
+  Timers, Pausing and walking away, and Reminders. Each fold's
   summary says how the group is set, so a page of closed folds still answers
   the question, and one Save keeps them all. The three things an owner cannot
   reason about one value at a time — brightness and dimming, how the cube

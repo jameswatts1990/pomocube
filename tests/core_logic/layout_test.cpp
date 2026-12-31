@@ -433,7 +433,7 @@ void testLayout() {
     assert(ringSegmentIndex(0, -105, T_MENU_SEGMENTS) == MENU_END_SESSION);
     const char* const expected[] = {
         "End session",   "Sleep now",      "Screen",     "Appearance",
-        "Life support",  "WiFi status",    "WiFi password", "Battery status",
+        "Reminders",     "WiFi status",    "WiFi password", "Battery status",
         "Storage",       "Device PIN",     "About",      "Today"};
     for (uint8_t i = 0; i < MENU_ENTRY_COUNT; ++i) {
       assert(strcmp(menuLabel(i), expected[i]) == 0);
