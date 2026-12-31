@@ -1,23 +1,42 @@
 # Release notes
 
-## Focus lock 0.8.1
+## 2.1.1
 
-A fix for the browser focus lock alone; the firmware stays at 2.1.0 and
-nothing on the cube changes. Settings are kept as 0.8.0 left them.
+The focus lock holds sites back in Chrome and Edge again, and the README
+shows Pip and the lock. Nothing stored changes shape: settings stay on schema
+22 and history, exports and the checkpoint are untouched, so updating from
+2.1.0 on the Device page keeps everything. On the cube itself only the version
+changes, with the lock's version in the drawing on the Focus link page.
 
-**The lock holds sites back in Chrome and Edge again.** The rule that keeps
-your own network open was written as one pattern too large for Chrome, which
-refused it - and with it every rule the lock had - so every site stayed open
-while the badge said the lock was on. It is now three smaller rules that let
-through the same addresses. Firefox gets the same rules.
+**Focus lock 0.8.1.** Download `focus-lock.zip` (or `focus-lock-firefox.zip`)
+again from the installer site and load it over 0.8.0; its settings are kept as
+0.8.0 left them.
 
-**A refused rule is said plainly.** If the browser ever turns the rules down
-again, the popup and settings say *Not held* and the badge shows an amber
-"!", rather than claiming the lock is shut.
+- **The lock holds sites back in Chrome and Edge again.** The rule that keeps
+  your own network open was written as one pattern too large for Chrome, which
+  refused it - and with it every rule the lock had - so every site stayed open
+  while the badge said the lock was on. It is now three smaller rules that let
+  through the same addresses. Firefox gets the same rules.
+- **A refused rule is said plainly.** If the browser ever turns the rules down
+  again, the popup and settings say *Not held* and the badge shows an amber
+  "!", rather than claiming the lock is shut.
+
+**The README.** Pip has a section of its own, *Meet Pip*, with a strip of
+Pip's screens drawn by the firmware. The focus lock is a section of its own
+too, with its padlock and pictures of its settings, the toolbar button and the
+*Back to it.* page. Corrected on the way: a new cube's standby opens on Pip,
+so starting a session from it takes a double tap first; the finish bell
+flashes the glass rather than pulsing it; the menu table follows the ring's
+order and says what About does; **Device** lists Firmware update; and the
+installer picture is the current page.
 
 **For developers.** `tests/focus_lock_browser_test.js` loads the lock in
 Playwright's Chromium with a stand-in cube and opens real pages through it;
-CI runs it.
+CI runs it. `scripts/capture_screenshots.py` now captures the focus lock with
+no cube, from the extension loaded unpacked against a stand-in cube, and
+`scripts/render_glass_screens.py` draws `pip-strip.png`. The firmware compiles
+with the pinned core (2,136,416 bytes, 68% of its slot) but has not run on a board;
+`HARDWARE_TEST_PLAN.md` 3.6f is the lock's check.
 
 ## 2.1.0
 
