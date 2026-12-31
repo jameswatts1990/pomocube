@@ -86,6 +86,10 @@ class AppController {
   uint32_t previewShownAt_ = 0;
   // Which line Saved or Break over last drew in its second row (-1 none yet).
   int8_t lastSessionHintShown_ = -1;
+  // Whether the last frame went out under the finish's flood (finishFloodShown()
+  // in CoreLogic.h): the face is otherwise still, so the bell's beats ask for
+  // their own repaints, one at each edge.
+  bool lastFloodShown_ = false;
   uint8_t repeatHit_ = 0;
   uint32_t repeatNextAt_ = 0;
   uint8_t repeatCount_ = 0;
@@ -1033,6 +1037,8 @@ class AppController {
   void renderSessionSummary();
   void renderTimer(uint32_t now);
   void updateCompletionLook(uint32_t now);
+  FinishCue finishCueNow(uint32_t now) const;
+  bool finishFloodNow(uint32_t now) const;
   void revealCompletion(uint32_t now);
   void updatePeekHint(uint32_t now);
   void drawGrabbers();

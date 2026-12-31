@@ -797,21 +797,37 @@ in a drawer.
 
 The finished screens - Pomodoro complete and Break over - are the ones waiting
 to be answered, so they are the ones that ask, and they ask with the
-**backlight**. The picture holds still. An earlier version breathed the ink
-ground 18% towards a pale tint of the activity colour; on the glass that read as
-the screen washing out and going dark again, never as light, and the eye takes
-only a change of duty as *brighter*.
+**backlight**, and on the bell with a **flood**. Between bells the picture holds
+still. An earlier version breathed the ink ground 18% towards a pale tint of the
+activity colour; on the glass that read as the screen washing out and going dark
+again, never as light, and the eye takes only a change of duty as *brighter*.
+The backlight alone then proved too quiet for the bell: Pomodoro complete is
+nearly all ink, and ink under a full backlight is still ink.
 
 Three phases, all `COMPLETION_*` in `CoreLogic.h` and under host test:
 
-- **The bell.** For the first three seconds, three pulses: 400 ms at full, then
-  the low level, every second. This is the finish itself, meant for the corner
-  of an eye. Break over rings one long swell in its place (11a).
+- **The bell.** For the first five seconds, ten flashes: 250 ms lit, then
+  250 ms of the face at the low level, twice a second. On each lit beat the
+  backlight goes to full and the whole glass floods in the opposite tone to the
+  face - white over an ink face, black over a paper one - pure `0xFFFF` and
+  `0x0000` rather than paper and ink, because the full swing is the point
+  (`finishFloodShown()`, `finishFloodColour()`). This is the finish itself,
+  meant for the corner of an eye. Break over rings two long flashes in its
+  place (11a). Two a second keeps clear of the photosensitivity bound of three
+  (WCAG 2.3.1), and a host test holds it there.
 - **The breath.** Until two minutes pass unanswered, a 3 s swing between the low
   level and the owner's own active brightness - never above it, since that level
   was set for the room. 1.2 s high, 1.8 s low.
 - **The reminder.** After that it rests at the active level and rings the bell
-  again once a minute - light, still not sound - until a press answers it.
+  again once a minute, flood and all - light, still not sound - until a press
+  answers it.
+
+The flood leaves a ring alone once someone has touched or lifted the cube
+during it, so the choices they came for are not under a flash, and it clears
+the frame's taps while it covers the face: a press on a white glass must not
+land on a pill nobody can see. It skips the ground dip (10) on every beat,
+which would otherwise swallow the swing. Quiet hours ring the opening bell with
+the backlight only - a white glass at night is what they exist to prevent.
 
 The low level is a quarter of the active one, floored at 6 so a dark room's cube
 does not pulse to black, and never above active. The firmware hands over only
@@ -850,17 +866,18 @@ happened before the eyes do. The cube's only voice is the backlight, and both
 finished screens used to ring the same bell. Now they ring differently
 (`completionBellBacklight()`, `FinishKind`):
 
-- **Work done** (Pomodoro complete) keeps the bell owners already know: three
-  400 ms pulses, one a second.
-- **Break over** rings once: a long swell, high for the first half of the bell
-  (`COMPLETION_SWELL_HIGH_MS`) and then down.
+- **Work done** (Pomodoro complete) rings fast: ten 250 ms flashes, two a
+  second.
+- **Break over** rings slow: two long flashes, each lit for 1.25 s of its
+  2.5 s beat (`COMPLETION_SWELL_*`).
 
-They differ in count, not speed. `BoardHardware` fades up over 250 ms and down
-over 900 ms, so any pattern quicker than the bell already is would blur into a
-flicker; three against one survives the fade and reads from the corner of an
-eye. Both bells are three seconds long, so the breath, the once-a-minute ring
-(which repeats the same shape), insistent finish and quiet hours are all phased
-exactly as before.
+They differ in speed and in count. Speed alone was once ruled out, because
+`BoardHardware` fades up over 250 ms and down over 900 ms and blurred anything
+quick; the flood is paint and lands on the next frame, so a fast pattern now
+arrives crisp, and the count is kept as well so the two read apart from the
+corner of an eye. Both bells are five seconds long, so the breath, the
+once-a-minute ring (which repeats the same shape), insistent finish and quiet
+hours are phased from the same point.
 
 ### 11b. Short look, then long look
 

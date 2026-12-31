@@ -851,9 +851,9 @@ is still enough to read, and fills a thin rim round its edge as it holds:
   it. A tap does the same thing again - another timer on that side, or another
   break.
 - A completed Pomodoro never rolls into the break by itself. The screen fills
-  the ring in the activity colour, flashes the backlight three times to catch
-  your eye (a finished break swells once instead, so you can tell which it is
-  from across the room), and at first shows only **Complete** and the
+  the ring in the activity colour, flashes the whole glass white twice a
+  second for five seconds to catch your eye (a finished break flashes twice,
+  slowly, so you can tell which it is from across the room), and at first shows only **Complete** and the
   activity's name, big enough to read from your chair, with *Tap or lift for
   choices* beneath. Pick the cube up or tap
   it (either does the same) and the choices appear; that first tap never
@@ -1070,17 +1070,19 @@ its own choice and kept, rather than rounded to the nearest one on offer.
   device menu the hint under an entry is left out, and a double-tap entry says
   *Tap again* in place of its value once it is waiting for the second tap.
   `/help` draws the larger face.
-- **How a finish calls you.** A finished Pomodoro flashes the backlight to full
-  three times; a finished break swells once instead, over the same three
-  seconds, so you can tell which it is from across the room. The glass then
-  swings slowly between dim and your brightness for two minutes, then rings
-  the same bell - three flashes, or the one swell - once a minute until it is
-  answered.
+- **How a finish calls you.** A finished Pomodoro flashes the whole glass
+  white and back, twice a second for five seconds; a finished break flashes
+  twice, slowly, over the same five seconds, so you can tell which it is from
+  across the room. The glass then swings slowly between dim and your
+  brightness for two minutes, then rings the same bell - the quick flashes, or
+  the two slow ones - once a minute until it is answered. Touching or lifting
+  the cube stops the flashing for that bell.
 - **Flash every minute from the start**
   drops the second calm minute: the once-a-minute bell starts at one minute
   instead of two. For when you look away and stay away.
 - **Quiet hours.** Inside these hours
-  an unanswered finish rings its opening bell and then stays at the
+  an unanswered finish rings its opening bell on the backlight alone, without
+  the white flashes, and then stays at the
   dim level, with no breathing and no once-a-minute bell, so a cube in a
   shared bedroom or flat does not pulse all night. The finish still waits for
   you, and the session can still close on its inactive-session time. Quiet

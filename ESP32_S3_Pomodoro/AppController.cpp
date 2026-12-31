@@ -3938,10 +3938,7 @@ void AppController::updatePower(uint32_t now) {
        state_ == DeviceState::BreakComplete) &&
       phase != ScreenPhase::Off) {
     const uint32_t sinceAnswered = now - lastStateChangeAt_;
-    const FinishCue cue = finishCue(
-        sinceAnswered, c.ext.insistentFinish, c.ext.quietHoursEnabled,
-        c.ext.quietStartMinute, c.ext.quietEndMinute,
-        c.ext.quietHoursEnabled ? localMinuteOfDay() : MINUTE_OF_DAY_UNKNOWN);
+    const FinishCue cue = finishCueNow(now);
     level = finishBacklight(
         now - completionShownAt_, sinceAnswered, cue, c.ext.insistentFinish,
         c.activeBrightness, level,
@@ -5811,6 +5808,30 @@ void AppController::renderTimer(uint32_t now) {
 // The short look becomes the long one when someone comes to the cube. A pickup
 // is the cube moving; a tap is handled in handleTouch(). Either is someone
 // there, so it keeps the face lit as a touch would.
+// The cue an unanswered finish is on now, shared by the backlight and the
+// flood so the two cannot ring different minutes.
+FinishCue AppController::finishCueNow(uint32_t now) const {
+  const DeviceConfig& c = config_->data();
+  return finishCue(
+      now - lastStateChangeAt_, c.ext.insistentFinish, c.ext.quietHoursEnabled,
+      c.ext.quietStartMinute, c.ext.quietEndMinute,
+      c.ext.quietHoursEnabled ? localMinuteOfDay() : MINUTE_OF_DAY_UNKNOWN);
+}
+
+bool AppController::finishFloodNow(uint32_t now) const {
+  if (state_ != DeviceState::PomodoroComplete &&
+      state_ != DeviceState::BreakComplete) {
+    return false;
+  }
+  // A cameo is drawn in front of the finish, and it is not the finish's to cover.
+  if (cameo_ != Cameo::None) return false;
+  return finishFloodShown(
+      now - completionShownAt_, now - lastStateChangeAt_, finishCueNow(now),
+      config_->data().ext.insistentFinish, now - lastInteractionAt_,
+      state_ == DeviceState::BreakComplete ? FinishKind::Break
+                                           : FinishKind::Work);
+}
+
 void AppController::updateCompletionLook(uint32_t now) {
   if (state_ != DeviceState::PomodoroComplete || completionLong_) return;
   if (completionShowsChoices(false, orientation_.sensorAvailable,
@@ -8284,6 +8305,17 @@ void AppController::render(uint32_t now) {
   if (viewsAvailable() && cameo_ == Cameo::None && !handOverShowing()) {
     drawViewDots(ground_);
   }
+  // The finish's flood (finishFloodShown() in CoreLogic.h): the face is drawn
+  // first and then covered, so the frame between beats is the face as it
+  // always is. Its taps go with it - a press on a glass showing nothing must
+  // not land on a pill the owner cannot see - and the dip is held off, since a
+  // dip on every beat would swallow the very swing the flood is for. The
+  // shown ground stays the face's, so the return to it does not dip either.
+  if (finishFloodNow(now)) {
+    resetHits();
+    hardware_->display()->fillScreen(finishFloodColour(groundTone_));
+    suppressDip_ = true;
+  }
   // A frame that changes register - paper to ink or back - goes out under the
   // ground dip (DESIGN.md 10). Judged on the tone actually filled, which is
   // the ground the eye sees; BoardHardware decides whether the glass is in a
@@ -8626,6 +8658,14 @@ void AppController::loop(uint32_t now) {
       lastSessionHintShown_ = hintShown;
       redraw_ = true;
     }
+  }
+
+  // The bell's flood beats on a face that otherwise holds still, so each edge
+  // of a beat asks for its frame.
+  const bool floodShown = finishFloodNow(now);
+  if (floodShown != lastFloodShown_) {
+    lastFloodShown_ = floodShown;
+    redraw_ = true;
   }
 
   // Pip carries its own tick rather than joining the animated screens at four

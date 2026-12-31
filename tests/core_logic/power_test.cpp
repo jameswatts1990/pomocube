@@ -150,9 +150,9 @@ void testPower() {
     assert(!timerTouchWakesFirst(C::Timing, P::Dim, false, false));
     assert(!timerTouchWakesFirst(C::Paused, P::Dim, false, true));
     assert(!timerTouchWakesFirst(C::Awaiting, P::Dim, false, true));
-    // Each finish its own light (DESIGN.md 11a): work rings three pulses, a
-    // break one long swell, the same three seconds, so the reminder ring and
-    // everything after the bell are phased as before.
+    // Each finish its own light (DESIGN.md 11a): work rings ten quick
+    // flashes, a break two long ones, over the same bell, so the reminder ring
+    // and everything after the bell are phased alike.
     {
       const uint8_t active = 128;
       const uint8_t low = completionLowBacklight(active);
@@ -166,7 +166,7 @@ void testPower() {
         lastWork = w;
         lastBreak = b;
       }
-      assert(workRises == COMPLETION_PULSES && breakRises == 1);
+      assert(workRises == COMPLETION_PULSES && breakRises == COMPLETION_SWELLS);
       assert(completionBellBacklight(COMPLETION_SWELL_HIGH_MS - 1, active,
                                      FinishKind::Break) == 255);
       assert(completionBellBacklight(COMPLETION_SWELL_HIGH_MS, active,
@@ -193,6 +193,55 @@ void testPower() {
                finishBacklight(t, t, FinishCue::Rest, false, active, active,
                                active, FinishKind::Work));
       }
+    }
+    // The flood (DESIGN.md 11): painted on exactly the lit beats of a bell,
+    // never in the breath or between rings, never in quiet hours, and no
+    // longer once someone has touched the cube during the ring.
+    {
+      const uint32_t idle = UINT32_MAX;
+      // Under three flashes a second, for photosensitivity (WCAG 2.3.1).
+      assert(1000 / COMPLETION_PULSE_MS <= 3 && 1000 / COMPLETION_SWELL_MS <= 3);
+      for (uint32_t t = 0; t < COMPLETION_BELL_MS; t += 50) {
+        for (FinishKind k : {FinishKind::Work, FinishKind::Break}) {
+          assert(finishFloodShown(t, t, FinishCue::Rest, false, idle, k) ==
+                 (completionBellBacklight(t, 128, k) == 255));
+          assert(!finishFloodShown(t, t, FinishCue::Dim, false, idle, k));
+        }
+      }
+      // The interaction that is the finish itself does not stop it.
+      assert(finishFloodShown(0, 0, FinishCue::Rest, false, 0));
+      // A touch a second into the bell does.
+      assert(!finishFloodShown(COMPLETION_PULSE_MS * 2, COMPLETION_PULSE_MS * 2,
+                               FinishCue::Rest, false, COMPLETION_PULSE_MS));
+      // The breath is the backlight's alone.
+      for (uint32_t t = COMPLETION_BELL_MS; t < COMPLETION_CALM_MS; t += 125) {
+        assert(!finishFloodShown(t, t, FinishCue::Rest, false, idle));
+      }
+      // The once-a-minute ring floods again, and the minute between does not.
+      const uint32_t ring = COMPLETION_CALM_MS;
+      assert(finishFloodShown(ring, ring, FinishCue::Pulse, false, idle));
+      assert(!finishFloodShown(ring + COMPLETION_PULSE_HIGH_MS,
+                               ring + COMPLETION_PULSE_HIGH_MS,
+                               FinishCue::Pulse, false, idle));
+      assert(!finishFloodShown(ring + COMPLETION_BELL_MS,
+                               ring + COMPLETION_BELL_MS, FinishCue::Pulse,
+                               false, idle));
+      assert(finishFloodShown(ring + COMPLETION_FLASH_PERIOD_MS,
+                              ring + COMPLETION_FLASH_PERIOD_MS,
+                              FinishCue::Pulse, false, idle));
+      // Insistent rings from the first minute.
+      assert(finishFloodShown(COMPLETION_CALM_INSISTENT_MS,
+                              COMPLETION_CALM_INSISTENT_MS, FinishCue::Pulse,
+                              true, idle));
+      // A touch before this ring began does not hold it back; one during it does.
+      assert(finishFloodShown(ring + 10, ring + 10, FinishCue::Pulse, false,
+                              5000));
+      assert(!finishFloodShown(ring + COMPLETION_PULSE_MS,
+                               ring + COMPLETION_PULSE_MS, FinishCue::Pulse,
+                               false, 100));
+      // White over ink, black over paper.
+      assert(finishFloodColour(T_INK) == FINISH_FLOOD_ON_DARK);
+      assert(finishFloodColour(T_PAPER) == FINISH_FLOOD_ON_LIGHT);
     }
     // The rim hint (DESIGN.md 21c): both ways, twice, top first.
     assert(peekHintEdge(0) == SwipeEdge::Top);

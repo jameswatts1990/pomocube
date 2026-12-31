@@ -1197,7 +1197,8 @@ session, turn on **Remind me outside sessions too** with working hours around
 now and only the screen break on at a 1-minute interval and a 20-second
 **Show for**, and leave the cube on the standby clock until the glass goes dark.
 
-*Expect.* In quiet hours: three flashes at the finish, then the glass holds the
+*Expect.* In quiet hours: the opening bell on the backlight only, with no white
+flood, then the glass holds the
 dim level with no breathing and no flash at two or three minutes. Insistent:
 the first once-a-minute flash comes at about one minute, not two. With no clock,
 quiet hours change nothing: the finish breathes and flashes as usual. Outside a
@@ -1476,10 +1477,31 @@ by how much (a close photo helps). Note whether the bell or flashes went
 unnoticed.
 
 *Then.* Let a break run out and watch the Break over screen from your seat
-without reading it. It should swell once - up, holding about a second and a
-half, then down - where the Pomodoro flashed three times, and the difference
-should be clear from the corner of an eye. If the two looked alike, note it:
-the swell is `COMPLETION_SWELL_HIGH_MS` in `CoreLogic.h`.
+without reading it. It should flash twice, slowly - each lit for about a
+second and a quarter - where the Pomodoro flashed ten times quickly, and the
+difference should be clear from the corner of an eye. If the two looked alike,
+note it: the slow beat is `COMPLETION_SWELL_MS` in `CoreTimer.h`.
+
+### 4.2a The finish flood
+
+*Do.* Set a side to a one-minute Pomodoro, let it finish, and watch from your
+seat, then from across the room, then with the cube at the edge of your vision
+while looking at a monitor. Let the following break run out the same way.
+Then let a finish ring and, during the five seconds, tap the glass once.
+
+*Expect.* Pomodoro complete: for five seconds the whole glass alternates
+between pure white and the ink completion face, twice a second, ten white
+flashes in all, each crisp rather than smeared. Break over: two slow
+flashes of about a second and a quarter each, black over the paper face in the
+light appearance and white over the dark one. Neither dips to black between
+beats (the ground dip is held off). The tap stops the flashing at once and
+shows the choices. The once-a-minute ring after two minutes floods the same
+way. In quiet hours, no flood at all. Nothing flickers or tears mid-flash.
+
+*If not.* Note whether a flash was missed or doubled, whether the face showed
+through the white, any tearing, and whether the flashing felt too strong for
+the room - the rate is `COMPLETION_PULSE_MS` and the bell length
+`COMPLETION_BELL_MS` in `CoreTimer.h`.
 
 ### 4.3 The new rows and pills
 

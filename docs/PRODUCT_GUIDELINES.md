@@ -357,12 +357,14 @@ no target to fill towards, and a filling ring reads as one nearing completion.
 - A finished work timer never advances to the break on its own. It holds the
   glass and waits to be answered, for as long as that takes.
 - Fill the circular progress ring solid in the activity colour on a still ink
-  ground, and catch the eye with the backlight: three pulses to full brightness
-  at the finish, a slow swing between dim and the owner's brightness for two
-  minutes, then three pulses once a minute until answered. Break over keeps the
-  same rhythm but rings one long swell where work rings three pulses, so the
-  two finishes are told apart before either is read (`DESIGN.md` 11a). See the
-  Visual Design System.
+  ground, and catch the eye with a bell: for five seconds at the finish the
+  glass flashes twice a second, each flash flooding the whole glass white over
+  the ink face (black over a paper one) at full backlight; then a slow swing
+  between dim and the owner's brightness for two minutes; then the bell again
+  once a minute until answered. Break over keeps the same rhythm but rings two
+  long flashes where work rings ten quick ones, so the two finishes are told
+  apart before either is read (`DESIGN.md` 11a). A touch or a pickup during a
+  bell stops that bell's flood. See the Visual Design System.
 - Pomodoro complete opens on a short look - "Complete", the activity's name,
   and how to see the choices - and puts the pills up once the owner comes to
   the cube. Picking it up and tapping it do exactly the same thing: either
@@ -439,9 +441,9 @@ no target to fill towards, and a filling ring reads as one nearing completion.
   owner who looks away and stays away. *Quiet hours* (off; 22:00 to 07:00)
   replace the breath and the once-a-minute bell with the timer's dim level for
   as long as the window lasts, because a cube that pulses all night in a shared
-  room is a cube that gets unplugged. The opening three pulses still come: they
-  are the finish itself, and whoever set a timer late at night is usually there
-  to see it end. The finish still waits, and the inactive-session timeout may
+  room is a cube that gets unplugged. The opening bell still comes, on the
+  backlight alone and without the flood: it is the finish itself, and whoever
+  set a timer late at night is usually there to see it end. The finish still waits, and the inactive-session timeout may
   close it as from any prompt. A window needs a clock: without a valid one,
   quiet hours do nothing and the finish behaves as it always has, never the
   other way round. A window whose start and end are the same minute is empty.
