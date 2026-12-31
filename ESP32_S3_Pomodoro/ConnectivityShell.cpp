@@ -23,19 +23,23 @@ String Connectivity::navigation(const String& path) {
     const char* icon;
     const char* label;
   };
-  static const Tab TABS[] = {{"/", "&#9675;", "Today"},
+  // The marks are drawn, one set, in ConnectivityPages.h (DESIGN.md 2e).
+  static const Tab TABS[] = {{"/", NAV_TODAY, "Today"},
                              {"/history", NAV_CHART, "History"},
-                             {"/sides", "&#9635;", "Sides"},
-                             {"/status", "&#9679;", "Device"},
+                             {"/sides", NAV_SIDES, "Sides"},
+                             {"/status", NAV_DEVICE, "Device"},
                              {"/config", NAV_GEAR, "Settings"},
-                             // Last, and a question mark rather than a shape:
+                             // Last, and a question mark rather than an object:
                              // the other five name a place in the app and this
                              // one names a question about the cube, so it reads
                              // as the odd tab out on purpose.
-                             {"/help", "?", "Help"}};
-  String nav = "<header class='topbar'><a class='brand' href='/' aria-label='Pomocube home'>"
-               "<span class='brand-mark' aria-hidden='true'></span><span>Pomocube</span></a>"
-               "<nav aria-label='Primary'>";
+                             {"/help", NAV_HELP, "Help"}};
+  String nav;
+  // The six marks are most of the bar; reserved so the loop does not realloc.
+  nav.reserve(2560);
+  nav = "<header class='topbar'><a class='brand' href='/' aria-label='Pomocube home'>"
+        "<span class='brand-mark' aria-hidden='true'></span><span>Pomocube</span></a>"
+        "<nav aria-label='Primary'>";
   for (const Tab& tab : TABS) {
     // Exact match only. "/" is a prefix of every path, and /config carries a
     // ?cal= notice, so a startsWith test would light two tabs at once.
@@ -44,16 +48,19 @@ String Connectivity::navigation(const String& path) {
     nav += tab.href;
     nav += "'";
     if (current) nav += " aria-current='page'";
-    // The glyphs are ornament beside the word they sit next to. Left exposed a
-    // screen reader read the tab bar as "white circle Today, north east arrow
-    // History, black circle Device, gear Settings".
+    // The marks are ornament beside the word they sit next to. Left exposed,
+    // the typed glyphs they replaced had a screen reader read the tab bar as
+    // "white circle Today, north east arrow History, black circle Device".
     nav += "><span class='nav-icon' aria-hidden='true'>";
     nav += tab.icon;
     nav += "</span>";
     nav += tab.label;
     nav += "</a>";
   }
-  return nav + "</nav></header>";
+  // +=, not a returned operator+: a failed reallocation there empties the
+  // whole bar rather than dropping its last fragment.
+  nav += "</nav></header>";
+  return nav;
 }
 
 // ---------------------------------------------------------------------------
@@ -178,7 +185,14 @@ static const char STYLESHEET[] =
          // rectangle nested in the bar rather than a circle that meets its edge.
          "nav{display:flex;gap:var(--space-1);padding:var(--space-1);border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--navbar);box-shadow:0 10px 30px rgba(20,25,22,.14)}"
          "nav a{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:15px;color:#aeb5af;font-size:var(--text-xs);font-weight:700;text-decoration:none}nav a:hover{background:#29302b;color:#fff}"
-         ".nav-icon{display:inline-grid;place-items:center;width:1.15em;height:1.15em;font-size:.9em;line-height:1}.nav-icon svg{width:100%;height:100%}"
+         // The marks (ConnectivityPages.h) are drawn a quarter larger than the
+         // label's em, which puts a 2.25-unit stroke at about the weight of
+         // the bold label beside it: 1.5 px on a desktop, 2 px on a phone.
+         ".nav-icon{display:inline-grid;place-items:center;flex:none;width:1.25em;height:1.25em}.nav-icon svg{width:100%;height:100%}"
+         // The pen every mark shares, here once rather than on each <svg> of
+         // every page. A part that keeps its own fill or weight says so in its
+         // own attributes, which win over what it inherits from here.
+         ".glyph{fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}"
          // The tab you are on, marked by fill rather than by colour alone so it
          // survives a greyscale render and a colour-blind reader.
          "nav a[aria-current=page]{background:#f3f1eb;color:#141916}"
@@ -610,7 +624,9 @@ static const char STYLESHEET[] =
          ".faq>summary:after{content:'+';flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--inset);color:var(--muted);font-weight:800;line-height:1}.faq[open]>summary:after{content:'\\2212'}"
          ".faq>p{margin:0 0 var(--space-4);color:var(--muted);font-size:var(--text-sm);line-height:1.55}"
          "@media(min-width:960px){.faq-groups{display:block;columns:2;column-gap:var(--space-3)}.faq-groups>.faq-group{break-inside:avoid;margin:0 0 var(--space-3)}}"
-         ".help-tabs i svg{width:1em;height:1em}"
+         // The tab bar's marks at the tab bar's desktop size: 1.15 of the
+         // legend's 14 px is the 16 px the bar draws them at.
+         ".help-tabs i svg{width:1.15em;height:1.15em}"
          ".tip-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-4) var(--space-5);border-left:6px solid var(--lime)}.tip-card h2{margin:0 0 var(--space-1);font-size:var(--text-lg)}.tip-card p{margin:0}"
          // The battery, low (DESIGN.md 13a): the tip card in coral rather than
          // lime, a chip under the live timer, and the Device card's ring. The
@@ -1134,9 +1150,10 @@ static const char STYLESHEET[] =
 // between them without ever holding the finished document in memory.
 String Connectivity::pageHead(const String& title, const String& bodyClass) {
   String html;
-  // Without the stylesheet the shell is a little over a kilobyte. Reserved with
-  // room for a long title and the nav, so the assembly below does not realloc.
-  html.reserve(2048);
+  // Without the stylesheet the shell is about 3 KB, two thirds of it the tab
+  // bar and most of that its six drawn marks. Reserved with room for a long
+  // title, so the assembly below does not realloc.
+  html.reserve(3584);
   // lang is not decoration: without it a screen reader pronounces this British
   // English copy with whatever voice the reader defaults to, which turns
   // "Pomodoro", "minutes" and the activity names into noise.

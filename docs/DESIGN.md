@@ -421,10 +421,30 @@ nests inside the bar instead of meeting its edge as a circle. Because the bar is
 always ink, the selected tab is always paper on ink — as a theme variable it
 drew dark ink on the dark bar in the light theme.
 
-Most glyphs are text. History's mark is a small bar chart and Settings' an
-outline gear, both SVG in `currentColor`: the chart says what the page leads
-with, where the arrow it replaced read as "opens elsewhere", and phones drew
-U+2699 as a shaded coloured cog among five flat marks.
+Every tab's mark is drawn, and the six are one set: a 24-unit grid, a
+2.25-unit stroke with round caps and joins, in `currentColor`, the pen set once
+in the sheet's `.glyph` rule. Each has a closed outline and holds one part back
+at 45% - a track, a frame, the pins - with the cube's faces filled at 40% and
+15%, so the marks have depth while staying the one colour the tab's ink sets.
+Drawn a quarter larger than the label's em, the stroke lands at the bold
+label's weight: 1.5 px on a desktop, 2 px on a phone.
+
+- **Today** is the glass's ring with a run under way.
+- **History** is a chart in a frame, because the page leads with one. The arrow
+  it once had read as "opens elsewhere".
+- **Sides** is the cube, its top face lit.
+- **Device** is the board inside it. The cube front-on - a rounded square
+  holding a round glass - is truer, but at this size it reads as a camera.
+- **Settings** is a gear.
+- **Help** is a question mark in a circle: the other five name a place, and
+  this one a question.
+
+They were typed glyphs - a hollow circle, a boxed square, a dot, a bare
+question mark - beside two drawn ones, each in its own font's weight and on its
+own baseline, so the bar read as six unrelated symbols. A typed glyph can also
+be promoted to an emoji, as phones did with U+2699, drawing a shaded coloured
+cog. Help's *This app* list draws the same six, so the legend shows the marks
+the owner taps.
 
 ### 3. The accents are fills, not text on paper
 

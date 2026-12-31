@@ -15,9 +15,10 @@ So this checks the shape of the fix rather than the symptom:
      served from its own cached route rather than pasted into each page.
   2. Nothing assembles a page with a String operator+ chain. The whole document
      goes out through sendPage(), in pieces, with += everywhere else.
-  3. pageHead() reserves at least the shell it then builds. The reserve that
-     drifted 3 KB short of the sheet is what made every page realloc on a
-     fragmented heap in the first place, and nothing noticed for months.
+  3. pageHead() reserves at least the shell it then builds, the tab bar's
+     drawn marks included. The reserve that drifted 3 KB short of the sheet
+     is what made every page realloc on a fragmented heap in the first place,
+     and nothing noticed for months.
   4. The stylesheet URL carries the firmware version, so an immutable cache
      entry can never outlive the sheet it holds.
   5. Every page offers the browser's clock, the sign-in page included, and
@@ -41,6 +42,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # Connectivity is split across one file per page or route family; the checks
 # below read them as one, so a function is found whichever file it lives in.
 SOURCES = sorted((ROOT / "ESP32_S3_Pomodoro").glob("Connectivity*.cpp"))
+# Where the tab bar's drawn marks live; they are part of every page's shell.
+PAGES = ROOT / "ESP32_S3_Pomodoro" / "ConnectivityPages.h"
 HISTORY = ROOT / "ESP32_S3_Pomodoro" / "HistoryStore.cpp"
 
 # Calls that return a String, so a + beside one is a String operator+.
@@ -182,14 +185,23 @@ def main():
         # part of what the reserve has to cover. Measuring the head alone is how
         # the old reserve came to sit 3 KB under what it was reserving for.
         shell = literal_text(head) + literal_text(nav)
-        # The Settings tab's gear is a file-scope SVG the nav appends, so its
-        # bytes are part of the shell even though they sit outside the function.
-        gear_at = next((i for i, l in enumerate(lines)
-                        if l.startswith("static const char NAV_GEAR[] =")), None)
-        if gear_at is not None:
-            gear_end = next(i for i in range(gear_at, len(lines))
-                            if lines[i].rstrip().endswith(";"))
-            shell += literal_text(lines[gear_at:gear_end + 1])
+        # The tabs' marks are SVGs in ConnectivityPages.h that the nav appends,
+        # so their bytes are part of the shell even though they sit outside the
+        # function - most of it, in fact. This used to look for the gear as a
+        # static in the .cpp files, as it was declared before it moved to the
+        # header, found nothing, and measured the shell without any mark; one
+        # that cannot be found now fails rather than counting as nothing.
+        pages = PAGES.read_text(encoding="utf-8").splitlines()
+        for name in sorted(set(re.findall(r"\bNAV_[A-Z]+\b", code_only(nav)))):
+            at = next((i for i, l in enumerate(pages)
+                       if l.startswith("inline const char %s[] =" % name)), None)
+            if at is None:
+                failures.append("the nav appends %s, which is not defined in "
+                                "ConnectivityPages.h; its bytes go unmeasured" % name)
+                continue
+            end = next(i for i in range(at, len(pages))
+                       if code_only([pages[i]]).rstrip().endswith(";"))
+            shell += literal_text(pages[at:end + 1])
         reserve = re.search(r"html\.reserve\((\d+)\)", "\n".join(head))
         if not reserve:
             failures.append("pageHead() no longer reserves before assembling")
