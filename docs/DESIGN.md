@@ -1818,10 +1818,23 @@ Release 1.7 adds four pieces to the web app and nothing to the glass but the
 rest day's bare rim. Each reuses a mark the site already has rather than
 inventing one.
 
-- **Rest days** are seven pill-shaped boxes under the day's target on Sides, in
-  the owner's week order, with the weekday's three letters visible and its full
-  name spoken. The copy says what a rest day does in one sentence each - no
-  target; nothing done does not break the streak; anything done still counts.
+- **Rest days** are seven circles in one row under the day's target on Sides,
+  in the owner's week order, with the weekday's three letters visible and its
+  full name spoken. A rest day's circle fills in mint, because mint is the
+  recovery register (§3) and a rest day is recovery by the week; a working day
+  is a hairline ring with muted letters. They are chips, not switches, so the
+  fill is §3's accent filling a chip and setup's Pomodoro switch stays the one
+  switch with an accent track. Mint sits within a few percent of paper's
+  luminance, so on paper a lit day also takes an ink edge and ink letters, and
+  lit from unlit is never hue alone; forced colours draw it in the system's
+  highlight. Each is still a checkbox - posted, focusable, working with no
+  script - hidden as the switches hide theirs, its focus ring drawn on the
+  circle. On a desktop they are 44 px; on a phone the seven share the width
+  rather than wrap four and three, which stops reading as a week, and drop to
+  two letters (*Mo Tu We*), about 31 px a circle at 320 px. The press is the
+  label, which there fills its column edge to edge and stands 44 px tall.
+  The copy says what a rest day does in one sentence each - no target;
+  nothing done does not break the streak; anything done still counts.
 - **Weekly targets** sit in each side's target block, under the daily one, as a
   second switch and a minutes field with its span written beneath (*5h a
   week*). No step buttons: a week is set once. On Today's week tile each is a

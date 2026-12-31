@@ -991,13 +991,38 @@ static const char STYLESHEET[] =
          ".target-share-say{margin:0;color:var(--muted);font-size:var(--text-xs);font-weight:700}"
          ".side-target.is-off .target-row,.side-target.is-off .target-note{opacity:.55}"
          // Time and targets (1.7). The weekly target sits under the daily one
-         // in the same block; the rest days are one row of seven boxes.
+         // in the same block; the rest days are one row of seven days.
          ".week-target-head{margin-top:var(--space-4)}.week-field{margin-top:var(--space-2)}"
          ".rest-days{margin:0 0 var(--space-4);padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius)}"
          ".rest-days legend{padding:0 var(--space-2);font-weight:800}.rest-days p{margin:var(--space-3) 0 0;font-size:var(--text-xs)}"
-         ".rest-day-row{display:flex;flex-wrap:wrap;gap:var(--space-2)}"
-         ".side-form .rest-day{display:flex;align-items:center;gap:var(--space-1);margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill);font-size:var(--text-sm);font-weight:700}"
-         ".rest-day input{margin:0}"
+         // Each day is a circle, filled in mint when it is a rest day: mint is
+         // the recovery register (DESIGN.md 3), and a rest day is recovery
+         // by the week. The checkbox stays - posted, focusable, working with
+         // no script - hidden as the switches hide theirs, its focus ring on
+         // the circle. Mint is within a few percent of paper's luminance, so
+         // a lit day also takes an ink edge and ink text, and is not told
+         // from an unlit one by hue alone; forced colours draw it in the
+         // system's highlight instead of a fill that mode would discard.
+         //
+         // Seven 44 px circles in a row. A week wrapped four and three stops
+         // reading as a week, so on a phone they share the width instead and
+         // the third letter goes (ConnectivitySides.cpp): at 320 px a circle
+         // is about 31 px. The press is the label, not the circle, so there
+         // the columns lose their gap and each label fills its own, 44 px
+         // tall - about 35 by 44 to touch, edge to edge with its neighbours,
+         // the space between circles drawn inside the labels. The circle is
+         // a flex row, not a grid: a grid makes the third letter a cell of
+         // its own, under the two.
+         ".rest-day-row{display:grid;grid-template-columns:repeat(7,minmax(0,2.75rem));gap:var(--space-2)}"
+         ".side-form .rest-day{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;margin:0;cursor:pointer}"
+         ".side-form .rest-day input{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;opacity:0}"
+         ".rest-day input:focus-visible{outline:0}.rest-day input:focus-visible+span{outline:3px solid #7769ef;outline-offset:2px}"
+         ".rest-day>span{display:flex;flex:none;align-items:center;justify-content:center;width:100%;max-width:2.75rem;aspect-ratio:1;border:1px solid var(--line);border-radius:50%;color:var(--muted);font-size:var(--text-sm);font-weight:700;letter-spacing:0;transition:background-color .15s,border-color .15s,color .15s}"
+         ".rest-day:hover>span{border-color:var(--muted);color:var(--ink)}"
+         ".rest-day input:checked+span{border-color:#141916;background:var(--mint);color:#141916}"
+         "@media(forced-colors:active){.rest-day input:checked+span{forced-color-adjust:none;border-color:Highlight;background:Highlight;color:HighlightText}}"
+         "@media(prefers-reduced-motion:reduce){.rest-day>span{transition:none}}"
+         "@media(max-width:719px){.rest-day-row{grid-template-columns:repeat(7,minmax(0,3rem));gap:0}.rest-day>span{width:calc(100% - var(--space-1))}.day-tail{display:none}}"
          // A small ring per side: the week tile's weekly targets and the
          // review's. The rhythm dial at the share dial's size.
          ".week-rings{display:flex;flex-wrap:wrap;gap:var(--space-3);margin-top:var(--space-3)}"

@@ -246,13 +246,19 @@ String Connectivity::sideTargetBlock(uint8_t side, uint32_t dayTotal) const {
 }
 
 // The rest days (C1), under the day's target: the weekdays with no target at
-// all. Seven boxes in the owner's week order, named by struct tm's weekday so
+// all. Seven days in the owner's week order, named by struct tm's weekday so
 // the post needs no week start to be read. The marker says the form carried
 // them, so a post from a page without them leaves the days as they were.
+//
+// Each is still a checkbox, posted as before; the sheet hides the box and
+// draws the day as a circle that fills in mint when ticked (DESIGN.md 21d).
+// The name is split after two letters so a phone, where seven circles share
+// about 250 px, can drop the third and read Mo Tu We; the full name is what
+// a screen reader says either way.
 String Connectivity::restDaysPanel() const {
   const DeviceConfig& c = config_->data();
   String out;
-  out.reserve(1400);
+  out.reserve(1792);
   out += "<fieldset class='rest-days'><legend>Rest days</legend>"
          "<input type='hidden' name='restShown' value='1'><div class='rest-day-row'>";
   const uint8_t first = c.ext.weekStart == WEEK_START_SUNDAY ? 0 : 1;
@@ -265,8 +271,14 @@ String Connectivity::restDaysPanel() const {
     out += " aria-label='";
     out += weekdayName(weekday);
     out += " is a rest day'><span aria-hidden='true'>";
-    out += weekdayAbbrev(weekday);
-    out += "</span></label>";
+    // strnlen rather than two fixed indexes: weekdayAbbrev() answers "" out
+    // of range, and the split must not read past it if that ever arrives.
+    const char* abbrev = weekdayAbbrev(weekday);
+    const size_t head = strnlen(abbrev, 2);
+    for (size_t k = 0; k < head; ++k) out += abbrev[k];
+    out += "<span class='day-tail'>";
+    out += abbrev + head;
+    out += "</span></span></label>";
   }
   out += "</div><p class='muted'>A rest day has no target. If you do nothing on "
          "one, your streak carries on past it, and it is left out of the days the "

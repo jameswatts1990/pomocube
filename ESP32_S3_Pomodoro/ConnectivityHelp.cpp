@@ -2708,8 +2708,8 @@ void Connectivity::handleHelp() {
           "never do.";
   faqEnd();
   faq("rest-days", "What do rest days and weekly targets do?");
-  tail += "Tick your rest days under the daily target on the <a href='/sides'>Sides</a> "
-          "page. A rest day has no target: the cube's rim is a plain line and "
+  tail += "Tap your rest days in the row of weekdays under the daily target on the "
+          "<a href='/sides'>Sides</a> page; a rest day fills in mint. A rest day has no target: the cube's rim is a plain line and "
           "<b>Today</b> says <b>Rest day</b>. If you do nothing on a rest day, your "
           "streak carries on past it, and it is left out of the days the clock face "
           "counts. Anything you do on one still counts, towards your totals and your "
