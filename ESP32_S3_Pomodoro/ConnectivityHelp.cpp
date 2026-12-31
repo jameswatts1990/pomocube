@@ -950,6 +950,30 @@ String Connectivity::helpScreens() const {
         standby);
   }
 
+  // Standby on a rest day (C1): drawDayRim() with nothing counted, so the
+  // hairline the glass draws with no target, and the streak's row going on
+  // past the rest days. Built with += (CLAUDE.md).
+  {
+    String rest = disc;
+    rest += calm;
+    rest += "'/><circle cx='120' cy='120' r='117' fill='none' stroke='";
+    rest += calmHair;
+    rest += "' stroke-width='1.5'/>";
+    rest += sWifiMark(120, 26, 3, calmText, trackCalm, colourHex(theme().dangerText));
+    rest += sEyebrow(figureDate, 40, calmMuted);
+    rest += sMeta("No focus yet today", 70, calmMuted);
+    rest += sClock(10, 5, 101, calmText, locale.clockFormat);
+    rest += sMeta("5 day streak", 150, calmMuted);
+    rest += sPill(57, 174, 126, 28, "Start session", primFill, primInk, "");
+    rest += sViewDots(0, true, calmText, trackCalm, !calmIsInk, 2, colourHex(T_APRICOT));
+    out += helpScreen(
+        "Clock standby, on a rest day",
+        "On a day you have made a rest day on the Sides page, the rim is a plain "
+        "line: there is no target to fill. A rest day with nothing done does not "
+        "break your streak, and anything you do on one still counts towards it.",
+        rest);
+  }
+
   // Standby somewhere no saved network reaches (A51): the same rows, with the
   // open status mark in the danger text and renderClock()'s line in the
   // streak's row at 150. Built with += - see CLAUDE.md on operator+.
@@ -1586,7 +1610,8 @@ String Connectivity::helpScreens() const {
         "The day ring in words: today's work on the sides with a target, "
         "against their total, and how many targets are met. Tap the middle to "
         "step through the sides one at a time, each against its own target, "
-        "and back to the day. Set the targets on the Sides page.",
+        "and back to the day. Set the targets on the Sides page. On a rest "
+        "day it gives the day's work and says Rest day, with no target.",
         today);
   }
 
@@ -2586,6 +2611,26 @@ void Connectivity::handleHelp() {
           "count for nothing. A session's wall time may include them; your totals "
           "never do.";
   faqEnd();
+  faq("rest-days", "What do rest days and weekly targets do?");
+  tail += "Tick your rest days under the daily target on the <a href='/sides'>Sides</a> "
+          "page. A rest day has no target: the cube's rim is a plain line and "
+          "<b>Today</b> says <b>Rest day</b>. If you do nothing on a rest day, your "
+          "streak carries on past it, and it is left out of the days the clock face "
+          "counts. Anything you do on one still counts, towards your totals and your "
+          "streak. A weekly target, beside each side's daily one, is for work that "
+          "does not happen every day. It is shown as a ring on Today's week figure "
+          "and in History's weekly table; the cube's rim keeps to the day.";
+  faqEnd();
+  faq("year", "What are the year, the patterns and the weekly review?");
+  tail += "History shows the last twelve months as a square a day, shaded by the "
+          "day's work against its targets in the colour of the side that did the "
+          "most, with rest days ringed. Choose a day to list its sessions. "
+          "<b>Patterns</b> beneath it reads the last four weeks: the hours you focus "
+          "most, how long a stretch on each side lasts, the Pomodoros stopped early, "
+          "and each side this week against an average week. It appears once there are "
+          "two weeks of history. On the first day of your week, Today opens with last "
+          "week in one card; <b>Done</b> puts it away in that browser until next week.";
+  faqEnd();
   // The ladders from CoreLogic.h's own tables, so a mark that moves takes its
   // answer with it.
   faq("marks", "What are marks?");
@@ -3133,13 +3178,14 @@ void Connectivity::handleHelp() {
   const uint8_t helpCadence = matchReminderCadenceOf(c);
   tail += "<h2 id='this-app'>This app</h2><ul class='help-tabs'>"
           "<li><i>&#9675;</i><b>Today</b><span>the live timer with Pause, "
-          "Resume and End session, today's focus and your targets</span></li>"
+          "Resume and End session, today's focus, your targets and, once a "
+          "week, last week's review</span></li>"
           "<li><i>";
   tail += NAV_CHART;
-  tail += "</i><b>History</b><span>past sessions, charts, "
-          "and JSON or CSV export</span></li>"
+  tail += "</i><b>History</b><span>past sessions, charts, the year, "
+          "patterns, and JSON or CSV export</span></li>"
           "<li><i>&#9635;</i><b>Sides</b><span>names, colours, durations, "
-          "targets and calibration</span></li>"
+          "targets, rest days and calibration</span></li>"
           "<li><i>&#9679;</i><b>Device</b><span>Wi-Fi, sensors, power, time, "
           "the PIN, automation, a backup of your settings and factory "
           "reset</span></li>"

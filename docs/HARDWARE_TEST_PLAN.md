@@ -3,7 +3,10 @@
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
 through after flashing 1.8.0. 1.8.0 adds the smoke check for 1.8 below, and
 3.6c to 3.6e, the focus lock per side, in Firefox and its break badge; it
-changes no stored format, so 1.1 still checks the cut 1.6.0 made. 1.6.0 is the clean cut: it reads settings schema
+changes no stored format, so 1.1 still checks the cut 1.6.0 made. 1.7.0 added
+rest days, weekly targets, the year at a glance, patterns and the weekly
+review, and its steps are in *Checks for 1.7.0* below, after the 1.6.0 smoke
+check. 1.6.0 is the clean cut: it reads settings schema
 22 only and clears the history store once, so the old update steps (1.1 to
 1.1b, which checked migrations) are retired and 1.1 is now first-time setup
 after the cut; the smoke check below is rewritten for it. 1.5.0 added its own
@@ -144,6 +147,68 @@ here fails, stop and report it with the serial log.
 
 Note: boot fine / version and schema shown; second boot quiet; session
 recorded with side and minutes; any page that arrived short or not at all.
+
+## Checks for 1.7.0
+
+**Not yet run on a board.** The rest-day streak, the year, the patterns and
+the weekly review are host-tested in `tests/core_logic/targets_test.cpp`, the
+glass's strings and screens pass the layout and render checks, and the
+firmware compiles. Nothing below has been seen on the cube or in a browser
+served by it. 1.7.0 adds no settings fields and no history format: schema 22
+already held the rest days and weekly targets, so flashing it over 1.6.0 keeps
+both.
+
+1. **A rest day on the glass.** On **Sides**, tick today's weekday as a rest
+   day and save. Return the cube to standby. *Expect:* the rim is the 1 px
+   hairline, not the day's quarters, within a frame of the save. Open the
+   menu: **Today** reads the day's work and *Rest day*; tap through the sides
+   and each reads its time and *Rest day*. Untick the day and save: the rim's
+   quarters come back. *Note:* a rim that keeps its quarters, or a Today line
+   that clips.
+2. **A streak across rest days.** Over a real weekend (or any two days):
+   tick two days you will not work as rest days, work at least a minute on
+   the day before them and the day after. *Expect:* on the day after, the
+   streak row counts on past the two rest days (*3 day streak* from three
+   working days running), and below three days the week row reads *N of last
+   M days* with the rest days left out of M. The streak reaches the glass on
+   the next return to standby, not the moment the box is saved. *Note:* the
+   row's wording each morning.
+3. **Today with a weekly target.** Switch on a weekly target for one side and
+   run a timer on it with Today open. *Expect:* a ring for that side on the
+   **This week** figure, stepping with the timer like the day's rings, and
+   still right after the timer ends and the page swaps its figures.
+4. **The weekly review.** On the first day of your week (Monday, or Sunday if
+   set), with work recorded last week, open Today. *Expect:* the *Last week*
+   card above the figures, with the week's work, the best day, the streak and
+   each side. **Done** removes it; a reload keeps it away; a second browser
+   still shows it. Open `/history?print=week&week=last`: the same card heads
+   the page, without the buttons, and prints. *Note:* any figure that
+   disagrees with the History charts.
+5. **History, whole, with the year.** With a store holding several months
+   (import a large JSON export into an empty cube, as in 1.5), open History
+   on a phone and on a computer, in both appearances, and note the free heap
+   on Device before and after. *Expect:* the page arrives whole - charts, the
+   year, Patterns, Recent sessions and the folds below - and the year's
+   squares are shaded in the side colours, rest days ringed and today
+   outlined. Tap a square: the page reloads with that day's sessions under
+   the card, editable. **Show a day** does the same. *Note:* a page cut short
+   (the heap refusing it), how long it took to arrive, and the heap figures.
+6. **Patterns after two weeks.** On a store whose oldest work is under two
+   weeks old, Patterns says it will appear once there are two weeks. On one
+   older than that, it reads in sentences with the table beneath, in the
+   clock format set in Settings.
+7. **Scan time (measurement).** 1.7 adds full reads of the store: History
+   now reads it four times (the charts, the year and patterns, the marks, the
+   session list) and five with a day chosen; the printed week reads it three
+   times (its table, the charts, the summary for its streak and marks). Today
+   reads it as often as 1.6 did - the weekly review and the week rings come out
+   of the pass it already made. Time History on the large store of step 5 and
+   compare with the dashboard. *Note:* the seconds each takes, with the storage
+   percentage.
+
+Note: rest-day rim and Today line seen / missed; streak wording each morning;
+week ring steps; review card and Done; History whole or cut short, with heap
+and time; patterns wording.
 
 ---
 
@@ -2615,6 +2680,15 @@ Boot / version / schema 22:       ...  (second boot quiet: yes/no)
 One session recorded:             ...  (side ..., minutes ...)
 Pages whole:                      ...  (any short: ...)
 Appearance kept:                  ...
+
+Checks for 1.7.0
+Rest day on the glass:            ...  (rim hairline: yes/no; Today reads Rest day: yes/no)
+Streak across rest days:          ...  (wording each morning: ...)
+Weekly ring on Today:             ...
+Weekly review and Done:           ...  (printed week card: ...)
+History whole with the year:      ...  (heap before ... after ...; seconds to arrive ...)
+Patterns after two weeks:         ...
+Scan time, History vs Today:      ...  (storage ...%)
 
 Pomocube hardware test results
 Firmware: ... (built from: ...)   Previous firmware: ...

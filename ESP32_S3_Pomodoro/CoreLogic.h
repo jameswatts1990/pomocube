@@ -27,6 +27,7 @@
 #include "CoreDiagnostics.h"
 #include "CoreHistory.h"
 #include "CoreMarks.h"
+#include "CoreTargets.h"
 #include "CoreQr.h"
 #include "CoreBackup.h"
 

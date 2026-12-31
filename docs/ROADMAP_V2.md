@@ -18,6 +18,7 @@ that changes a rule written there rewrites that rule in the same pull request.
 | 1.6: history (31 December 2026) | **Wipe it.** 1.6 formats the history store once on first start; a JSON export of version 5 records imports back. |
 | 1.6: signed-in browsers (31 December 2026) | **Go.** Every browser is signed out once. |
 | 1.6: going back to 1.4 (31 December 2026) | **Understood.** Going back is first-time setup on the older firmware. |
+| 1.7: the best streak already kept (31 December 2026) | **Go.** The best streak in the marks ledger stays as it was counted, without rest days; a longer run under the new rule replaces it. |
 | 1.8: focus lock lists (31 December 2026) | **Start from defaults.** Focus lock 0.7.0 clears what 0.6.0 stored and opens its settings, with the link and the lists to set again. |
 
 ## What backwards compatibility exists today

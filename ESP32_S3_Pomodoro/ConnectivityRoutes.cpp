@@ -577,7 +577,7 @@ static void appendMarksJson(String& json, const HistoryStore::FocusSummary& summ
 
 // Totals for a status bar, a Home Assistant sensor or a script (A05): today's
 // tracked work, this week's from the owner's week start, each side's share of
-// both, and the streak. Behind the read-only focus token, because it says no
+// both and its targets, the streak, and whether today is a rest day. Behind the read-only focus token, because it says no
 // more than the dashboard's tiles and changes nothing; the history itself -
 // rows, notes, times of day - stays behind the PIN.
 //
@@ -596,9 +596,9 @@ void Connectivity::handleSummaryJson() {
   config_->markFocusLinkUsed();
   const uint8_t weekStart = timeLocale().weekStart;
   const HistoryStore::FocusSummary summary =
-      history_->focusSummary(epochNow(), weekStart);
+      history_->focusSummary(epochNow(), weekStart, c.ext.restDayMask);
   String json;
-  json.reserve(1100);
+  json.reserve(1400);
   json += "{\"valid\":";
   json += summary.valid ? "true" : "false";
   json += ",\"todaySeconds\":";
@@ -615,6 +615,12 @@ void Connectivity::handleSummaryJson() {
   json += summary.streakDays;
   json += ",\"focusDaysLast7\":";
   json += summary.weekDays;
+  // 1.7 (C1): of those seven, the days that count at all - every one but a rest
+  // day with no work in it - and whether today is a rest day, with no target.
+  json += ",\"countedDaysLast7\":";
+  json += summary.weekWindow;
+  json += ",\"restDay\":";
+  json += summary.restToday ? "true" : "false";
   json += ",\"sides\":[";
   for (uint8_t side = 1; side <= 4; ++side) {
     const ActivityConfig& activity = c.activities[side - 1];
@@ -637,6 +643,11 @@ void Connectivity::handleSummaryJson() {
     json += sideFlag(static_cast<uint8_t>(c.dailyTargetOffMask), side)
                 ? "false"
                 : "true";
+    // 1.7 (C2): the weekly target, kept while off like the daily one.
+    json += ",\"weeklyTargetMinutes\":";
+    json += c.ext.weeklyTargetMinutes[side - 1];
+    json += ",\"weeklyTargetOn\":";
+    json += sideFlag(c.ext.weeklyTargetOnMask, side) ? "true" : "false";
     json += '}';
   }
   json += ']';

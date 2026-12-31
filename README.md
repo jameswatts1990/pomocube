@@ -77,7 +77,7 @@ later on **Sides**.
 | ⏱️ | **Pomodoro or open timers** | Each side is a Pomodoro or a timer that counts up. Long breaks every few Pomodoros, a **+5 minutes** option when one ends, and custom break lengths. |
 | 🧊 | **Turn to focus** | Up to four named, coloured activities and a break side. Picking the cube up pauses; turning it switches. |
 | 🔵 | **A glanceable round display** | Text stays upright on every face. A progress ring, a clock you can check without stopping the timer, 12- or 24-hour time, larger text if you want it, and a light or dark look. |
-| 📊 | **A local dashboard** | What the cube is doing now, today's focus time and streak, daily targets, and weekly and monthly charts, in any browser on your network. |
+| 📊 | **A local dashboard** | What the cube is doing now, today's focus time and streak, daily and weekly targets with rest days, a review of each week, the year at a glance and the patterns in it, in any browser on your network. |
 | 🗂️ | **History you own** | Sessions are stored on the cube and survive power cuts. Export CSV (ready for a spreadsheet or timesheet) or JSON, which a new cube can import. Exclude or trim a timer that should not count, and add notes. |
 | 💎 | **Marks** | A small collection of earned marks, minerals and cairns, for Pomodoros and hours of focus. |
 | 🌿 | **Life support breaks** (optional) | Gentle reminders to stretch, drink water and rest your eyes, counted in minutes worked, with quiet hours. |

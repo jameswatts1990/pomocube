@@ -170,14 +170,25 @@ Implement explicit states rather than scattered Boolean flags:
   clock the record was written under, so changing zone, or travelling, leaves
   past days where they fell. Records from before the zone was kept are read in
   the zone set now.
-- A day counts once it holds a minute of tracked work, and a streak holds until
-  a whole day passes without any - so it counts from yesterday before the first
-  timer of the day rather than reading zero every morning.
+- A day counts once it holds a minute of tracked work. A streak is the run of
+  such days back from today, and it holds until a working day passes without
+  any - so it counts from yesterday before the first timer of the day rather
+  than reading zero every morning.
+- Rest days (1.7). The owner may tick any weekdays as rest days on the Sides
+  page. A rest day with no work is neither kept nor missed: it does not break a
+  streak and it is not counted in one, so Thursday, Friday and Monday with the
+  weekend at rest is a three-day streak. Work done on a rest day still counts,
+  towards the totals and towards the streak, because the minutes were real.
+  The best streak the cube had already kept before 1.7 was counted without
+  rest days and is kept as it was, not recounted (the owner's go, 31 December
+  2026); a longer run under the new rule replaces it, as any longer run does.
 - The streak is named only from three days ("3 day streak"). Below that, or
   after a gap, the row reports the week instead ("5 of last 7 days"), and with
-  nothing in the last seven days it reads "No focus this week". A streak is all
-  or nothing, and one missed Saturday must not turn a good fortnight into a
-  line that reads as failure.
+  nothing in the last seven days it reads "No focus this week". A rest day with
+  no work is left out of that count, so a week with the weekend at rest reads
+  "5 of last 5 days" on Monday rather than scolding the owner for a weekend
+  they planned. A streak is all or nothing, and one missed Saturday must not
+  turn a good fortnight into a line that reads as failure.
 - Both figures are hidden until the clock has been set. A cube that does not
   know the date cannot say what was done today.
 - Start Session is a button, not the whole face: a tap on it shows “Ready to
@@ -286,6 +297,18 @@ Each of sides 1–4 supports:
   whose target is off keeps its minutes for when it is switched back on, and
   is left out of the day: the standby rim, the menu's Today entry, the Sides
   page's day ring and the dashboard's rings all skip it.
+- Weekly target, in minutes (30 to 10080), and whether it is switched on; off
+  on a new cube, and kept while off like the daily one (1.7). It is for work
+  that does not happen every day. It is shown as a ring per side on the
+  dashboard's week tile and in History's weekly table, and nowhere on the
+  glass: the rim is the day's, and a side with only a weekly target is not on
+  it.
+
+The rest days are one setting for the whole cube, beside the targets on Sides:
+on a rest day no daily target applies to any side. The standby rim is the bare
+hairline, Today in the menu reads the day's work and *Rest day*, the
+dashboard's day ring and target cards give way to a line saying so, and
+History's heading for that day carries no ring.
 - Side number
 
 Pomodoro activities count down. Open-ended activities count upward until the cube
@@ -1079,7 +1102,8 @@ restarts a cube that cannot be reached.
 the sum of their targets (*3h 10m of 5h 30m*), and the line under it says how
 many are met (*2 of 3 targets met*, or *Target met* / *Target not met yet* with
 one side counted). With no side counted it gives the day's work alone and *No
-daily targets*; without a set clock, *Clock not set*. The figures are gathered
+daily targets*; on a rest day, the day's work and *Rest day*; without a set
+clock, *Clock not set*. The figures are gathered
 when the menu opens, as standby's are, and the met line is left out under
 larger text and when the value has taken both rows.
 
@@ -1089,7 +1113,7 @@ page puts the side's name in the name row - the filled segment still says which
 entry this is - its work today against its own target in the value row (*1h
 20m of 2h*), and *Target met* or *Target not met yet* under it. A side whose
 target is switched off is still visited, with its time alone (*1h 20m today*)
-and *No daily target*: its work is still the day's. The hint reads *Tap for
+and *No daily target* (*Rest day* on one): its work is still the day's. The hint reads *Tap for
 each side* on the day, *Tap for next side* on a side, and *Tap for the day* on
 the last. It is the one press in the menu that changes nothing: it pages a
 readout, so it takes a single tap and is not counted. Selecting another entry,
@@ -1732,8 +1756,10 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   the decision, as with five more minutes. The break side is not offered,
   because a break is chosen from presets on the glass.
 - **`summary.json`**, behind the read-only focus token: today's tracked work,
-  this week's from the owner's week start, each side's share of both, the
-  streak and the days with focus in the last seven. It comes out of the one
+  this week's from the owner's week start, each side's share of both and its
+  daily and weekly targets, the streak, the days with focus in the last seven
+  and how many of the seven count (`countedDaysLast7`, every day but a rest day
+  with no work), and whether today is a rest day. It comes out of the one
   pass the standby glass reads, amendments applied, and says no more than the
   dashboard's tiles: no rows, notes or times of day.
 - Offer a way to sign out of a browser session.
@@ -1896,8 +1922,9 @@ and in the web app. There are two ladders, and nothing else earns a mark:
   marks start again, as the streak and the totals do.
 - **Streaks are encouraged and stay forgiving.** The standby row is unchanged.
   The best streak the cube has seen is kept - the longest run in the 400-day
-  streak window, or the longest the cube has remembered, whichever is longer -
-  and written only when a run beats it. Streaks earn no mark.
+  streak window under the rest-day rule, or the longest the cube has
+  remembered, whichever is longer - and written only when a run beats it.
+  Streaks earn no mark.
 - `summary.json` carries the lifetime totals, the best streak, and each
   ladder's earned marks with their dates and the distance to the next.
 
@@ -2228,6 +2255,27 @@ contains, so a week with no work is a visible gap rather than a week that
 silently disappears and slides the others along. Every figure a chart draws is
 also available as a table on the same page.
 
+From 1.7 History also carries (ROADMAP_V2.md C3, C4):
+
+- **The year at a glance.** The last 53 weeks, a cell a day in columns from the
+  owner's week start, each shaded in four steps by its work against that day's
+  targets as they are set now - none on a rest day - in the colour of the side
+  that did the most, with rest days ringed. A day with work is a link that lists
+  its sessions under the card (`/history?day=YYYY-MM-DD`), and a date field does
+  the same without a pointer; the cells are kept out of the tab order and away
+  from a screen reader, which reads the table of minutes beneath, a month a
+  row. Nothing new is stored: the history window already reaches 400 days.
+- **Patterns.** Read over the last four weeks: the hour of the day with the
+  most work, and for each side the hour by which half its work is done, the
+  average unbroken stretch (one work timer), the Pomodoros stopped early, and
+  this week so far against the same days of the week averaged over the four
+  weeks before. Within a tenth either way is "about level". Plain sentences
+  first, the figures in a table beneath. Hidden until the history reaches back
+  two weeks.
+
+The weekly targets (C2) appear in the weekly chart's table as a ring per side
+for each week, against the target as set now.
+
 ### Dashboard Metrics
 
 - Total tracked time. The headline figure for today is tracked work, matching
@@ -2237,6 +2285,18 @@ also available as a table on the same page.
   target they can never move.
 - Daily target progress counts the sides whose target is switched on; a side
   whose target is off is left out, as a disabled side is.
+- On a rest day there are no daily targets: no day ring, and a line in place of
+  the target cards saying so.
+- Weekly target progress, on the "This week" tile: a ring per side whose
+  weekly target is on, stepped by the running timer like the day's rings.
+- The weekly review (1.7). On the first day of the owner's week, Today opens
+  with last week in one card: the week's work and the days it fell on, the best
+  day, the streak, the marks earned, and each side against its daily target
+  (met on so many of the week's targeted days) and its weekly one, with a link
+  to Sides to change them. **Done** hides it until the next week; which week was
+  last seen is kept in that browser (`localStorage`), never on the cube. A week
+  with no work has no card. The printed week (`/history?print=week`) opens
+  with the same card for the week it prints.
 - Daily target progress is a filling ring, the same mark the glass uses for
   progress towards a target — not a bar, which is an idiom this product uses
   nowhere else.
