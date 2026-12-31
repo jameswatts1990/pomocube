@@ -3064,6 +3064,44 @@ void Connectivity::handleHelp() {
           "Week start sets the weekly chart, This week on the dashboard and the "
           "week column of the daily summary.";
   faqEnd();
+  // Appearance by the time of day and dimmer at night (1.9, E2 and E3). The
+  // hours quoted are the owner's own, so the answer is what the cube will do.
+  {
+    const DeviceConfig& hc = config_->data();
+    const uint8_t hfmt = timeLocaleOf(hc.ext).clockFormat;
+    char from[12];
+    char until[12];
+    faq("clock", "Can it change between light and dark by itself?");
+    formatClock(hc.ext.lightFromMinute / 60, hc.ext.lightFromMinute % 60, hfmt,
+                from, sizeof(from));
+    formatClock(hc.ext.darkFromMinute / 60, hc.ext.darkFromMinute % 60, hfmt,
+                until, sizeof(until));
+    tail += "Yes. Under Appearance in <a href='/config#appearance'>Settings</a>, "
+            "choose <b>Follow the time</b>: light from ";
+    tail += from;
+    tail += " and dark from ";
+    tail += until;
+    tail += ", or the hours you set. The glass changes with a brief dip and "
+            "these pages follow it. Until the cube knows the time it stays "
+            "dark. The menu's Appearance entry reads <i>By time</i>.";
+    faqEnd();
+    faq("clock", "Can it be dimmer at night?");
+    formatClock(hc.ext.nightStartMinute / 60, hc.ext.nightStartMinute % 60, hfmt,
+                from, sizeof(from));
+    formatClock(hc.ext.nightEndMinute / 60, hc.ext.nightEndMinute % 60, hfmt,
+                until, sizeof(until));
+    tail += "Yes. <b>Dimmer at night</b>, under Screen and battery in <a "
+            "href='/config#screen'>Settings</a>, scales every brightness to a "
+            "quarter, half or three quarters from ";
+    tail += from;
+    tail += " to ";
+    tail += until;
+    tail += ", and a finished Pomodoro flashes more softly. The cube has no "
+            "light sensor, so it follows the clock; without the time it does "
+            "nothing.";
+    tail += hc.ext.nightBrightnessEnabled ? " It is on." : " It is off.";
+    faqEnd();
+  }
   faq("", "Can other things react to the cube?");
   tail += "Yes. A webhook hears each change of phase, and a control token lets a "
           "shortcut start, pause, resume or end. Both are on <a "

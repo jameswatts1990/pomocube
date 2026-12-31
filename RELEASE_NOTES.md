@@ -1,5 +1,59 @@
 # Release notes
 
+## 1.9.0
+
+The glass. Nothing stored changes shape: settings stay on schema 22 and every
+new control uses a field 1.6 already holds, so flashing 1.9 over 1.6 keeps
+your settings, history and signed-in browsers.
+
+**One countdown when a running timer is turned.** Pick the cube up, turn it
+to another side and set it down: the next thing on the glass is that side's
+circle count, then its timer. The paused face with *Writing in 3*, **Keep**
+and **Start** no longer appears in between. While the cube is in your hand
+for the turn the running face stays as it is, frozen - time in the hand is
+still never counted - and only if you hold it longer than a second and a half
+does it change to the paused face. During the count:
+
+- a **tap** cancels it and keeps the first timer, paused, in place of **Keep**;
+- **lifting** the cube again brings the first timer back paused in your hand,
+  so a cube moved out of the way is still protected;
+- only when the count runs out is the first timer saved, as switched, ending
+  where you picked it up.
+
+A tap-paused timer turned to another side still asks *Start name?*; the base
+still opens the break selector at once (the first timer is saved when you
+choose a length); a switched-off side still says it is off. The *switch*
+setting under Pausing and walking away keeps its four choices: the usual few
+seconds, 10 or 30 set the length of the count, and *Only when I press Start*
+asks instead.
+
+**Pip notices the day.** With Buddy cameos on, Pip looks up at the ring and
+nods when a side's daily target is met - once a day for each side - and hops
+when a timer you have just saved earns a mark (on Pomodoro complete it
+celebrates, as before). **Pip notices the day**, under Appearance, turns just
+these two off. Both are drawn on Help.
+
+**Appearance by the time of day.** Appearance is now *Light*, *Dark* or
+*Follow the time*, light from one hour and dark from another (07:00 and 19:00
+to start). The change arrives on the glass under the same brief dip as any
+change between paper and ink, and the web app follows the cube. Until the
+cube knows the time, Follow the time is dark. The menu's Appearance entry
+steps through all three, reading *By time* for the third.
+
+**Dimmer at night.** Off to start, under Screen and battery: between two times
+(22:00 to 07:00 to start) every brightness the cube uses is scaled to a
+quarter, half or three quarters, and a finished Pomodoro flashes more softly.
+The cube has no light sensor, so it follows the clock; without the time it
+does nothing. No level is scaled below 3 of 255.
+
+The pure decisions - the turn's grace, landing and held timer, the appearance
+across midnight and with no clock, the night window and scale, the day
+cameos - are in the core logic with host tests. All the host tests and script
+checks pass and the sketch compiles with the pinned core; the image is
+2,018,354 bytes, up from 2,009,910 for 1.6.0 built
+the same way (8.3 KB larger). None of it has been run on a board: 4.6i to 4.6l and 5.16
+in `docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
 ## 1.6.0
 
 **Flashing 1.6 onto a cube you already use starts it again.** Before you
