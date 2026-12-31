@@ -1,12 +1,15 @@
-# Pomocube hardware test plan (firmware 1.8.0)
+# Pomocube hardware test plan (firmware 1.9.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.8.0. 1.8.0 adds the smoke check for 1.8 below, and
-3.6c to 3.6e, the focus lock per side, in Firefox and its break badge; it
-changes no stored format, so 1.1 still checks the cut 1.6.0 made. 1.7.0 added
-rest days, weekly targets, the year at a glance, patterns and the weekly
-review, and its steps are in *Checks for 1.7.0* below, after the 1.6.0 smoke
-check. 1.6.0 is the clean cut: it reads settings schema
+through after flashing 1.9.0. 1.9.0 added 4.6i to 4.6l (one countdown on a
+turn, Pip's day cameos, the appearance by the time of day, the night levels)
+and 5.16 (whether the night levels read); none of them is claimed until run.
+1.8.0 added the smoke check for 1.8 below, and 3.6c to 3.6e, the focus lock
+per side, in Firefox and its break badge. Neither 1.8.0 nor 1.9.0 changes a
+stored format, so 1.1 still checks the cut 1.6.0 made. 1.7.0 added rest days,
+weekly targets, the year at a glance, patterns and the weekly review, and its
+steps are in *Checks for 1.7.0* below, after the 1.6.0 smoke check. 1.6.0 is
+the clean cut: it reads settings schema
 22 only and clears the history store once, so the old update steps (1.1 to
 1.1b, which checked migrations) are retired and 1.1 is now first-time setup
 after the cut; the smoke check below is rewritten for it. 1.5.0 added its own
@@ -1435,7 +1438,8 @@ question at the standard size.
 *Do.* With **Larger text** on, repeat 4.3a. Then press each re-sized pill near
 its new ends: **Start** on standby; **Cancel** and **Start** on the start
 question, **Cancel** and **End** on the end question, from the outside edge of
-each; **Keep**, **Start** and **End** on the hand-over face; **Resume** and
+each; **Start** and **End** on the hand-over face under *Only when I press
+Start*, and a tap anywhere on a turn's count; **Resume** and
 **End** on a paused timer; **Start break** and **+5 minutes** on a finished
 Pomodoro; **Custom** and the Custom page's **Back**; the menu's **Close**;
 **End session** on the moving face; **Continue** and **Back** during setup, if
@@ -1599,7 +1603,7 @@ fell back.
 
 *Do.* With the serial monitor open, start a timer on side 1 and roll the cube
 onto side 2, then on round 3, 4 and back to 1, pausing on each until the
-switch count appears. Roll it back the other way. Then roll from 1 straight
+new side's count appears. Roll it back the other way. Then roll from 1 straight
 over to 3 in one quick movement. Last, let the screen go off, turn the cube
 and wake it.
 
@@ -2013,6 +2017,107 @@ and `[display] palette full` lines.
 shows `[boot] loop watchdog unavailable`. In every case, attach the report and
 decode the backtrace (`docs/DEVELOPMENT.md`, *Decoding a backtrace*) against
 this build's ELF.
+
+### 4.6i One countdown on a turn (1.9, E0)
+
+*Needs the board; not yet run.* Settings → Pausing and walking away, switch
+after the usual few seconds.
+
+*Do.* Start a session and a timer on side 1, let it establish and run a
+minute. Pick the cube up and turn it straight onto side 2 in one movement, as
+quickly as feels natural, and set it down.
+
+*Expect.* The glass shows side 1's running face, frozen, while the cube is in
+the hand, then side 2's circle count (*Reading*, *Starting*, *in 3*, *Tap to
+cancel*), then side 2's timer. No paused face, no *Reading in 3*, no **Keep**
+or **Start** pill, and no Pip cameo anywhere in the turn. The serial log shows
+`[session] turned to side 2; side 1 held for its count` and then `the
+turned-from timer closed as switched`. History shows side 1's record as
+*switched*, ending at the moment of the lift, and side 2's starting after it
+with no overlap.
+
+*Do.* Pick the cube up and hold it still in the hand, glass towards you, for
+three seconds.
+
+*Expect.* The frozen running face for about a second and a half, then the
+paused face (*Set it back to resume* or *Paused*, **Keep** and **End**) with
+Pip's picked-up cameo. The figure does not move at any point in the hand.
+
+*Do.* Turn to side 3 and, while it counts, tap the glass. Then turn to side 4
+and, while it counts, lift the cube and set it back on the side the first
+timer was on. Then turn to side 2 and, during the count, open the menu and
+end the session.
+
+*Expect.* The tap brings the first timer back paused by a tap, asking *Start
+Writing?* (side 3's name) with **Start** and **End**; nothing is written. The
+lift brings it back paused in the hand, and setting it on its own side resumes
+it where it stopped. Ending the session during a count writes the first timer
+as ended and nothing for the side that was counting.
+
+*Do.* Turn a running timer onto the base, side 5; set it back on its own side;
+then turn it onto the base again and press a break length. Last, set **Only
+when I press Start** and turn a running timer to side 2.
+
+*Expect.* The break selector opens at once each time; set back, the first
+timer resumes; a length pressed writes it as switched and starts the break.
+Under *Only when I press Start* the paused face asks *Start Reading?* with
+**Start** and **End** and nothing counts.
+
+*If not.* Note which screen appeared between the two timers, how long the cube
+was in the hand, and the serial lines around it.
+
+### 4.6j Pip notices the day (1.9, E1)
+
+*Needs the board and a clock; not yet run.* Buddy cameos and **Pip notices
+the day** on; side 1's daily target set a few minutes above today's total on
+the dashboard.
+
+*Do.* Run a timer on side 1 past the target. Then end a timer long enough to
+cross an hour mark (or import a history a few minutes short of one). Then
+switch **Pip notices the day** off and repeat the first step on side 2.
+
+*Expect.* On the second the target is crossed, Pip looks up at the ring and
+nods, for no more than a second and a half, framed by the timer's ring and
+name, and the timer keeps counting behind it; `[pip] side 1 met its target`
+in the log. It does not play again on side 1 that day, even across a restart
+of the timer. The mark earned plays three hops on the Saved screen (not on
+Pomodoro complete, which celebrates instead). With the switch off neither
+plays; with Buddy cameos off neither plays whatever the other switch says. On
+a dimmed timer nothing plays.
+
+*If not.* Note the totals on the dashboard before and after, and the log.
+
+### 4.6k Appearance by the time of day (1.9, E2)
+
+*Needs the board; not yet run.* Settings → Appearance, *Follow the time*,
+**Light from** and **Dark from** set two minutes and four minutes ahead of the
+cube's clock.
+
+*Do.* Leave the cube on the standby clock and watch both hours pass. Keep a
+page of the web app open and reload it after each. Then power the cube with
+Wi-Fi off (offline mode), so it has no clock, and look at the clock.
+
+*Expect.* At the light hour the glass changes from ink to paper under the
+brief ground dip, within a pass of the minute; at the dark hour it changes
+back the same way. A reload shows the page in the glass's appearance each
+time. The menu's Appearance entry reads *By time* with the mark of the
+appearance the glass is in. Without a clock it stays dark. A running timer
+looks the same throughout.
+
+*If not.* Note the clock, the two hours and what the glass showed.
+
+### 4.6l Dimmer at night (1.9, E3)
+
+*Needs the board; not yet run.* Screen and battery, **Dimmer at night** on, a
+quarter, **Night from** a minute ahead of the clock.
+
+*Do.* Watch standby, then a running timer, then a finished Pomodoro, across
+the start of the window.
+
+*Expect.* Each level drops to about a quarter at the start of the window
+without the glass going dark; a finish's flashes rise to a softer peak in the
+same rhythm. Switching it off, or the window ending, restores the daytime
+levels. Without a clock nothing changes. 5.16 is the legibility half.
 
 ### 4.7 Week-long impressions
 
@@ -2589,6 +2694,20 @@ start edge and holds the CPU at 160 MHz on power until they are measured.
   how long until every row is back, including the timer dimming. Set *When
   plugged in* to *Same as on battery* and check none of it happens. Record the
   case temperature after an hour on the cable at 160 MHz.
+
+### 5.16 Do the night levels still read? (1.9, E3)
+
+*Needs the board in a dark room; not yet run.* **Dimmer at night** on at a
+quarter, then at half.
+
+*Do.* At night, with the room lights off, read the standby clock, the dimmed
+running timer and the finished Pomodoro face from the desk chair and from
+across the room. Then set the Brightness preset to its dimmest and repeat.
+
+*Expect.* Every face still reads from the chair at a quarter; none of them
+lights the room. The dimmest preset at a quarter holds at the floor of 3 of
+255 and is still visibly lit. Record whether the floor is too dark to read,
+and the level at which the dimmed timer stops reading at a glance.
 
 ### 5.9 Contributing a power measurement (A60)
 

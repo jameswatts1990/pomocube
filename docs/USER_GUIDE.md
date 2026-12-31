@@ -336,7 +336,7 @@ keeps the lot:
 
 | Group | What is in it |
 | --- | --- |
-| Appearance | dark appearance, larger text on the glass, the time zone, clock, date order and week start |
+| Appearance | light, dark or follow the time, larger text on the glass, Pip's cameos, the time zone, clock, date order and week start |
 | Screen and battery | brightness and dimming, how a running timer dims, deep sleep, staying dark while carried |
 | Timers | long breaks, the nudge after a long unbroken timer, and how a finish asks for an answer |
 | Pausing and walking away | how long a paused timer can be picked back up, switching sides while paused, the idle guard, the inactive-session time and how the cube reads the desk |
@@ -395,6 +395,13 @@ screen off the cube is still awake and on the network; only the backlight and
 the panel are resting. Set **Switch the screen off after** to 0 under
 **Advanced** to keep the clock lit at the dim level instead.
 
+**Dimmer at night** (off on a new cube) scales every brightness the cube uses
+to a quarter, half or three quarters between **Night from** and **Night
+until** (22:00 to 07:00 on a new cube): the timer, the clock, a dimmed glass,
+and a finished Pomodoro's flashes, which rise to a softer peak. The cube has
+no light sensor, so this follows the clock, and without the time it does
+nothing. The lowest levels never scale below 3 of 255.
+
 Three things are deliberately outside the choices. **Deep sleep when idle**
 is its own switch, because it is the only setting that takes the cube off the
 network. It is on for a new cube: after **Deep sleep after** (an hour on
@@ -413,7 +420,16 @@ within a minute or two; the Device page says *On USB power* while it believes
 it is plugged in.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
-A new cube starts in the dark appearance. **Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
+A new cube starts in the dark appearance. **Appearance** is *Light*, *Dark* or
+*Follow the time*: light from the **Light from** time (07:00 on a new cube)
+and dark from the **Dark from** time (19:00), changing on the glass with the
+same brief dip as any change between paper and ink, and on these pages the
+next time one loads. Until the cube knows the time, Follow the time is dark.
+The menu's **Appearance** entry steps through the three; under Follow the time
+it reads *By time*. **Pip notices the day**, beside **Buddy cameos**, lets Pip
+look up when a side's daily target is met (once a day for each side) and hop
+when a timer earns a mark; it needs Buddy cameos on.
+**Time zone**, **Appearance**, **Larger text on the glass**, the clock
 format, the date order and the day a week starts sit together under
 Appearance, since all of them answer how the glass reads in the room it is
 standing in.
@@ -750,16 +766,28 @@ is still enough to capture:
   on the desk or a firm tap or swipe on the glass is not a pick-up and leaves
   the timer running on whichever view you are on; a lift that lasts a moment,
   a few quick nudges in a row, or tipping the cube off its side all pause it.
-- **Turning the cube to a different side switches to it after the provisional
-  threshold.** The screen counts it down — *Writing in 3* — with **Keep** and
-  **Start**. **Start** switches at once; **Keep** holds the old timer paused
-  instead; picking the cube up again cancels the count. The old timer is closed
-  as switched and written to history either way.
+- **Turning a running timer to a different side is one movement.** While the
+  cube is in your hand for a turn, the running face stays as it is, frozen -
+  time in the hand is never counted. Held longer than a second and a half, it
+  changes to the paused screen. Set down on another side, the glass goes
+  straight to that side's count - *Reading*, *Starting*, *in 3*, *Tap to
+  cancel* - and then to its timer. Only then is the first timer closed as
+  switched and written to history, ending where you picked it up.
+  - **Tap the count** to cancel it: the first timer comes back, paused by the
+    tap, and asks *Start Reading?* while the cube rests on the new side.
+  - **Pick the cube up again** before the count ends and the first timer comes
+    back paused in your hand: set it back on its side to carry on.
+  - The count is the **When a running timer is turned to another side,
+    switch** setting under Settings → Pausing and walking away: the usual few
+    seconds, 10 or 30. With *Only when I press Start* there is no count; the
+    paused screen asks *Start Reading?* instead.
 - A **tap-paused** timer is never switched by itself, because you stopped it on
   purpose. Turned to another side it asks — *Start Writing?* — with **Start** and
   **End**, and waits as long as you like.
-- Resting on the base asks *Start a break?* and **Start** opens the break
-  selector. Resting on a side you have switched off offers no button and says
+- Turning a running timer onto the base opens the break selector at once; the
+  first timer is closed as switched when you choose a length, and set back on
+  its own side it carries on. A tap-paused timer on the base asks *Start a
+  break?* and **Start** opens the break selector. Resting on a side you have switched off offers no button and says
   the side is off, leaving the held timer untouched.
 - After five minutes away, returning to the timer's **own** side asks instead of
   resuming: tap **New timer**. Placed on a face, it closes the old timer and
@@ -955,11 +983,11 @@ its own choice and kept, rather than rounded to the nearest one on offer.
   until the run reaches the side's own length. The 10-minute timer is a
   Pomodoro record that does not count towards the long-break cycle; each +10 is
   an extension.
-- **Switching while paused.** How long a paused timer
-  set down on another side counts down before it switches there: the
-  usual few seconds (the same wait as a new side, set by **How the cube reads
-  the desk**), 10 seconds, 30 seconds, or only when **Start** is pressed. The
-  glass counts down with **Keep** beside it.
+- **Switching sides.** How long a running timer turned to another side
+  counts in before it switches there: the usual few seconds (the same wait as
+  a new side, set by **How the cube reads the desk**), 10 seconds, 30 seconds,
+  or only when **Start** is pressed. The glass shows the new side's count, and
+  a tap on it keeps the first timer, paused.
 - **The idle guard** (*Ask whether an open timer is still in use after*). It is
   there so a timer left running when you
   walk away does not count the time you were gone. An open-ended timer that has

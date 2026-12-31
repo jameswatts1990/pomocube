@@ -214,6 +214,16 @@ break side still opens its selector at once. The switching rule in
 `PRODUCT_GUIDELINES.md`, the user guide and the switch on `/help` are
 rewritten with it.
 
+*Built in 1.9 (31 December 2026), with the owner's answers:* the grace in the
+hand is 1.5 s (`TURN_GRACE_MS`); the switch wait keeps all four choices - the
+usual few seconds, 10 and 30 set the length of the turn's count, and *Only
+when I press Start* asks instead of counting; a lift during the count brings
+the previous timer back paused by the lift, so setting it on its own side
+resumes it; the break side holds the previous timer aside until a length is
+pressed. The decisions are `turnGraceHoldsFace()`, `turnLanding()` and
+`heldTimerFate()` in `CoreTimer.h`, host-tested. Follow the time with no clock
+is dark (the owner's answer for E2).
+
 **E1. Pip notices the day.** A cameo when a side's target is met (once a day
 per side) and when a mark is earned, each at most a second and a half, under
 the existing *Buddy cameos* switch and a new *day cameos* bit. Drawn on

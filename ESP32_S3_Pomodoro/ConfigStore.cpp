@@ -366,7 +366,21 @@ bool ConfigStore::save() {
 // they are made to agree here rather than at each of the places that can change
 // it - the web form, the menu entry, a factory reset. Called on every load and
 // every save, which between them are every moment the setting can move.
-void ConfigStore::applyAppearance() { setThemeDark(appearanceDark(config_)); }
+//
+// Follow the time is the exception: which of the two it is depends on the
+// clock, which this side does not read, so AppController::updateAppearance()
+// keeps the palette in step with the hour on every pass. Here it is only set
+// to dark the first time, so the cube boots in the appearance it waits in
+// until the time is known, and a save during the day does not flash it.
+void ConfigStore::applyAppearance() {
+  const uint8_t mode = config_.ext.appearanceMode;
+  if (mode != APPEARANCE_FOLLOW_TIME || !appearanceApplied_) {
+    setThemeDark(appearanceDarkAt(mode, MINUTE_OF_DAY_UNKNOWN,
+                                  config_.ext.lightFromMinute,
+                                  config_.ext.darkFromMinute));
+  }
+  appearanceApplied_ = true;
+}
 
 bool ConfigStore::markSetupComplete() {
   if (!calibrationComplete(calibrationMask_)) return false;

@@ -332,13 +332,43 @@ void testTimer() {
     assert(offerWaitMs(0, 3) == 3000UL);
     assert(offerWaitMs(10, 3) == 10000UL);
     assert(offerWaitMs(SWITCH_WAIT_NEVER, 3) == UINT32_MAX);
-    assert(offerCountdownSeconds(3000UL, 0) == 3);
-    assert(offerCountdownSeconds(3000UL, 2500) == 1);
-    assert(offerCountdownSeconds(3000UL, 3000) == 0);
-    assert(offerCountdownSeconds(UINT32_MAX, 5000) == 0);
-    assert(!offerSwitchDue(UINT32_MAX, 999999UL));
-    assert(offerSwitchDue(3000UL, 3000UL));
-    assert(!offerSwitchDue(3000UL, 2999UL));
+  }
+
+  // One countdown on a turn (E0). The running face holds still in the hand
+  // for the grace, and only for a timer the lift paused while it ran.
+  {
+    assert(turnGraceHoldsFace(true, 0));
+    assert(turnGraceHoldsFace(true, TURN_GRACE_MS - 1));
+    assert(!turnGraceHoldsFace(true, TURN_GRACE_MS));
+    // A tap-paused timer lifted is already on its paused face.
+    assert(!turnGraceHoldsFace(false, 0));
+    // The grace is short enough that a turn is over inside it, and no longer
+    // than the shortest provisional threshold the form allows plus a beat.
+    assert(TURN_GRACE_MS >= 1000 && TURN_GRACE_MS <= 2000);
+
+    // Landing on another face: a lift-paused timer counts, a tap-paused one
+    // asks, and "Only when I press Start" asks for both.
+    const uint32_t usual = offerWaitMs(0, 3);
+    assert(turnLanding(true, true, usual) == TurnLanding::Count);
+    assert(turnLanding(true, false, usual) == TurnLanding::Ask);
+    assert(turnLanding(true, true, offerWaitMs(SWITCH_WAIT_NEVER, 3)) ==
+           TurnLanding::Ask);
+    assert(turnLanding(true, true, offerWaitMs(30, 3)) == TurnLanding::Count);
+    // Nothing offered - the timer's own face, a side switched off, the air.
+    assert(turnLanding(false, true, usual) == TurnLanding::None);
+    assert(turnLanding(false, false, usual) == TurnLanding::None);
+
+    // Only the count running out closes the held timer; a tap or a lift gives
+    // it back, held or lift-paused, and the end of the session closes it.
+    assert(heldTimerFate(TurnEvent::CountDone) == HeldFate::CloseSwitched);
+    assert(heldTimerFate(TurnEvent::Tapped) == HeldFate::BackHeld);
+    assert(heldTimerFate(TurnEvent::Lifted) == HeldFate::BackLifted);
+    assert(heldTimerFate(TurnEvent::SessionEnded) == HeldFate::CloseWithSession);
+
+    // The switched record ends at the lift: a three-second count on a cube
+    // lifted 1.4 s before landing ends 4 s back, in whole seconds.
+    assert(heldEndBackdateSeconds(4400) == 4);
+    assert(heldEndBackdateSeconds(999) == 0);
   }
 
   // A finished screen left in the hand comes back when the cube lands on the

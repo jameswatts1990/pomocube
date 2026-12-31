@@ -42,7 +42,7 @@ picture of the glass in this README is drawn by the firmware's own render code.<
 | 2 | **Start a session** | Tap **Start session** on the clock. Nothing is timed until you do, so moving the cube around never records anything by accident. |
 | 3 | **Turn to focus** | Rest a side on the desk. After a few seconds its timer starts: a Pomodoro, or an open timer that counts up. |
 | 4 | **Pick it up to pause** | Lift the cube and the timer stops. Put it back on the same side within five minutes to carry on. |
-| 5 | **Turn to switch** | Turn to another side and the cube switches activity after a short countdown. |
+| 5 | **Turn to switch** | Turn to another side and that side counts in, then takes over. Tap the count to keep the first timer. |
 | 6 | **See where the time went** | Open `http://pomocube.local/` for today's figures, targets, streaks and weekly and monthly charts. |
 
 Only time the cube actually tracked counts. Pauses, time in your hand and idle
@@ -272,9 +272,9 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
     <td>Set it back on the same side within five minutes to carry on.</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/glass/switching.png" alt="Switching: Admin in 2 seconds, with Keep and Start buttons" width="170"></td>
-    <td><strong>Switching.</strong> You turned to another side; the cube switches after a short countdown.</td>
-    <td><strong>Keep</strong> the current activity, or <strong>Start</strong> the new one now.</td>
+    <td align="center"><img src="docs/images/glass/switching.png" alt="Switching: Reading starting in 7, tap to cancel" width="170"></td>
+    <td><strong>Switching.</strong> You turned a running timer to another side; that side counts in, then its timer starts and the first one is saved.</td>
+    <td>Tap to cancel and keep the first timer, paused, or lift the cube to put it back.</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/glass/pomodoro-complete.png" alt="Pomodoro complete, with Start break and +5 minutes buttons" width="170"></td>
@@ -320,7 +320,7 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 | Rest a side on the desk | start that activity | in a session |
 | **Tap** a running timer | pause it (**Resume** or **End**) | running timers |
 | **Pick the cube up** | pause; put it back on the same side within 5 minutes to carry on | running timers |
-| **Turn** to another side | switch activity after a short countdown | any time in a session |
+| **Turn** to another side | switch activity after that side's count | any time in a session |
 | **Swipe down** from the top | check the clock without stopping the timer | running and paused timers |
 | **Swipe up** from the bottom | end the session (it asks first) | running and paused timers |
 | **Drag across** the middle | step through the timer, the face and your marks | running timers and standby |
@@ -347,7 +347,7 @@ that end something or take the cube off the network ask for a second tap.
 | End session | whether a session is running | end it (tap twice) |
 | Today | today's focus against your targets | step through the sides, each against its own target |
 | Screen | the brightness preset | step through the three presets |
-| Appearance | light or dark | switch |
+| Appearance | light, dark or by time | step through the three |
 | Life support | how many reminders are set | turn all reminders off, or back on |
 | WiFi status | the IP address, or why it is offline | try now, switch the radio off (tap twice), or back on |
 | Battery status | charge and the time left | — |

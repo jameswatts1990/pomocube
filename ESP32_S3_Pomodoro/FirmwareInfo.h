@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-constexpr char POMO_FIRMWARE_VERSION[] = "1.8.0";
+constexpr char POMO_FIRMWARE_VERSION[] = "1.9.0";
 // The cube's web address, http://pomocube.local/, and its DHCP hostname. The
 // same on every cube; only the setup network carries a per-board suffix.
 constexpr char POMO_MDNS_HOSTNAME[] = "pomocube";

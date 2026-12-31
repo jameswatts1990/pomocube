@@ -471,11 +471,11 @@ static const char STYLESHEET[] =
          "details.advanced>summary:after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}"
          "details.advanced[open]>summary:after{transform:translateY(1px) rotate(-135deg)}"
          // ------------------------------------------------------------------
-         // The appearance switch
+         // The switch, as setup's Pomodoro switch and the reminders' wear it
          // ------------------------------------------------------------------
          // A real checkbox restyled, rather than a div wearing a role. It keeps
          // the native semantics a screen reader and a keyboard already
-         // understand, the form posts the same darkMode field it always did,
+         // understand, the form posts an ordinary checkbox field,
          // and it needs no script - which matters on a page the cube serves
          // itself with nothing to fall back on.
          //
@@ -507,11 +507,6 @@ static const char STYLESHEET[] =
          ".setup-sides .side-switch input:checked+.ap-track .ap-knob{background:#141916}"
          ".ap-knob{transition:transform .2s ease}"
          "@media(prefers-reduced-motion:reduce){.ap-knob{transition:none}}"
-         // One mark at a time, and it is the one the cube is in rather than the
-         // one a press would move it to: the knob's position and its mark say
-         // the same thing, so neither has to be read against the other.
-         ".ap-knob .ap-moon,.ap-row input[type=checkbox]:checked+.ap-track .ap-sun{display:none}"
-         ".ap-row input[type=checkbox]:checked+.ap-track .ap-moon{display:block}"
          "button,.button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:50px;border:0;border-radius:999px;padding:var(--space-3) var(--space-5);background:var(--ink);color:var(--on-invert);font-family:inherit;font-size:var(--text-base);font-weight:800;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 8px 20px rgba(20,25,22,.14)}button:hover,.button:hover{transform:translateY(-1px)}"
          // The lift eases rather than snapping, and a press sinks a pixel, so
          // the page answers the finger before the cube's reply arrives - the
@@ -1209,7 +1204,9 @@ String Connectivity::pageHead(const String& title, const String& bodyClass) {
   // arrives already in it: the attribute is on the element and the palette is
   // resolved before first paint. Nothing flashes and no script is needed.
   // Except the printable week (A16), which is drawn for paper.
-  const bool dark = config_ && appearanceDark(config_->data()) && bodyClass != "paper";
+  // The appearance the cube is in, which under Follow the time is the hour's
+  // (AppController::updateAppearance()), so the web app follows the cube.
+  const bool dark = config_ && themeIsDark() && bodyClass != "paper";
   html = "<!doctype html><html lang='en'";
   if (dark) html += " data-theme='dark'";
   html += "><head><meta charset='utf-8'>"

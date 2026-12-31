@@ -144,9 +144,17 @@ differs by what can honestly be pressed:
 | tap-paused on its own side | Paused | **Resume** · **End** |
 | in the hand, or on its own side | Paused | **Keep** · **End** |
 | tap-paused, resting on a side that can be started | *Start Writing?* | **Start** · **End** |
-| set down on a side that can be started | *Writing in 3* | **Keep** · **Start** |
+| in the hand, under *Only when I press Start*, on a side that can be started | *Start Writing?* | **Start** · **End** |
 | resting on a side switched off | That side is off | **Keep** · **End** |
 | back on its own side past the resume window | Away over 5 min | **New timer** |
+
+A running timer turned to another side shows neither paused row (1.9). For
+the first 1.5 s in the hand (`TURN_GRACE_MS`) the glass keeps the running
+face, frozen and without its grabbers, and the landing goes straight to the
+new side's count - the provisional screen in that side's name and colour,
+*Starting*, *in 3*, *Tap to cancel* - so a turn is one screen between two
+timers. The count's ring fills over the switch wait rather than the
+provisional threshold when the owner has set a longer one.
 
 Inside the ring a pair of pills has 156 px, which is why the danger answer is
 **End** rather than **End timer**: the longer label fitted only by running into
