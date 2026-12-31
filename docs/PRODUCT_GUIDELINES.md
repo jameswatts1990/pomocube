@@ -896,9 +896,17 @@ Session button presses nothing.
 An upward swipe that begins near the bottom of the glass raises the end-session
 question. It is offered from exactly the screens the glance is offered from — a
 running work timer, a running open-ended timer, a running break and a
-tap-paused timer — and from nowhere else. On the paused face it used to fall
+tap-paused timer — and from the break selector, presets or custom
+(`endSwipeFromBreaks()`). On the paused face it used to fall
 through to a tap, and a tap on empty space there meant resume: the gesture that
-asked to end the session resumed the timer instead.
+asked to end the session resumed the timer instead. The break selector had no
+way to end the session at all: no timer runs on it, so neither this swipe nor
+the movement pause's End session was offered, and the only way off it was a
+turn off the base. Only the swipe up is armed there - the glance stays a
+timer's - and no grabber is drawn, because the Custom pill reaches the row the
+bar would take; `/help` teaches it. Cancel, or the pull down, returns to the
+selector as it was, custom stepper included. With no timer under it the
+question carries no *will be saved* line.
 
 - The two bands are mirror images, each a quarter of the picture deep, and both
   gestures share one set of thresholds: the travel, the sideways drift, and the

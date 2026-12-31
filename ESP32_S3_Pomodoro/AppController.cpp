@@ -688,6 +688,16 @@ bool AppController::swipeGesturesAvailable() const {
          state_ == DeviceState::ManualPaused;
 }
 
+// The break selector, preset or custom, has the swipe up and nothing else.
+// Its only other way out was a turn off the base, so an owner who wanted to
+// stop - with the cube left on its base at the end of the day - had nothing on
+// the glass to do it with: no timer runs there, so neither the end swipe nor
+// the movement pause's End session was offered. The glance stays off it, as it
+// does over every screen that is not a timer.
+bool AppController::endSwipeFromBreaks() const {
+  return state_ == DeviceState::BreakDurationSelection && focusSessionActive_;
+}
+
 // The sideways drag reaches the other three views, and standby has them too: a
 // clock face with nothing running behind it is the emptiest screen the cube draws and
 // the one that spends the longest in front of the owner. The two rim gestures
@@ -2779,7 +2789,8 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
   // control it could be dispatched against. The driver only offers it while
   // swipeGesturesAvailable() armed it, and the test is repeated rather than
   // assumed so the branch stands on its own.
-  if (touch.gesture == TouchGesture::SwipeUp && swipeGesturesAvailable()) {
+  if (touch.gesture == TouchGesture::SwipeUp &&
+      (swipeGesturesAvailable() || endSwipeFromBreaks())) {
     if (slideFromGesture(touch.gesture, now)) return;
     raiseEndQuestion();
     return;
@@ -6401,6 +6412,13 @@ void AppController::raiseEndQuestion() {
 // Which renderer draws a view in a slide. The first view is the screen's own:
 // the clock over standby, the digits over a timer.
 AppController::SlideView AppController::slideViewOf(GlassView view) const {
+  // The break selector draws no views, so whichever one was last up over a
+  // timer does not come into it; and coming back from the end question it
+  // raised, the selector is the screen that returns.
+  const DeviceState under = state_ == DeviceState::EndSessionConfirmation
+                                ? endConfirmReturnState_
+                                : state_;
+  if (under == DeviceState::BreakDurationSelection) return SlideView::Breaks;
   switch (view) {
     case GlassView::Face: return SlideView::Face;
     case GlassView::HourMarks: return SlideView::HourMarks;
@@ -6726,6 +6744,7 @@ void AppController::drawSlideViewAs(SlideView view, uint32_t now,
       break;
     }
     case SlideView::EndConfirm: renderEndConfirmation(); break;
+    case SlideView::Breaks: renderBreakSelection(); break;
   }
 }
 
@@ -7842,7 +7861,9 @@ void AppController::loop(uint32_t now) {
   const bool backDown = state_ == DeviceState::EndSessionConfirmation;
   const bool backUp = state_ == DeviceState::TimerGlance;
   // The middle's upright axis only while a Marks view is up, where it browses.
-  hardware_->setSwipeArmed(rims || backDown, rims || backUp, viewsAvailable(),
+  hardware_->setSwipeArmed(rims || backDown,
+                           rims || backUp || endSwipeFromBreaks(),
+                           viewsAvailable(),
                            glassViewShowsMarks(view_));
   hardware_->setDoubleTapArmed(viewsAvailable());
   TouchEvent touch = hardware_->pollTouch(now);

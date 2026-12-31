@@ -2183,7 +2183,8 @@ slop, at two pixels per pixel of travel, and the lift decides (`SLIDE_*`,
   towards; drag back across the start and it comes from the other side.
 - **Top**: the glance's clock face drops in from above and pushes the timer
   down ahead of it.
-- **Bottom**: *End this session?* rises from below and pushes the timer up.
+- **Bottom**: *End this session?* rises from below and pushes the timer up -
+  or, on the break selector, the selector, whole, with its ring.
 
 A slow drag commits only past a full fingertip of travel, where the two views
 share the glass exactly; short of that it settles back, so a peek is free. A

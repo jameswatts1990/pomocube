@@ -1454,7 +1454,7 @@ String Connectivity::helpScreens() const {
                     ink, "");
   }
   breaks += sPill(76, 160, 88, 38, "Custom", hairFill, hairInk, hairLine);
-  out += helpScreen("Break selector", "Rest the cube on its base. Four presets, or your own.", breaks, "breaks");
+  out += helpScreen("Break selector", "Rest the cube on its base. Four presets, or your own. Swipe up to end the session.", breaks, "breaks");
 
   // The same selector with a long break owed: the long break first, in the
   // primary style, and the presets after it without repeating it
@@ -2493,8 +2493,9 @@ void Connectivity::handleHelp() {
       "with your finger and falls back if you let go before halfway. Past "
       "that it asks first and says what would be saved; the timer runs on "
       "behind the question. Cancel, or pull down from the bar at the top, "
-      "to go back.",
-      "Running and paused timers",
+      "to go back. The break selector takes it too, presets or your own, "
+      "so a session left on the base can be ended without turning the cube.",
+      "Running and paused timers, the break selector",
       gGlass() + gRing(accent) + gGrabbers() +
           gBand(G_TOP + 2 * G_R - G_BAND, G_BAND, true, false) +
           gTrail(178, 190, 44) + gHand(118, 196));

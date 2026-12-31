@@ -352,7 +352,7 @@ class AppController {
   // state machine still changes exactly once, when a committed slide lands -
   // so it lives here beside the face view it moves, not in DeviceState.
   enum class SlideView : uint8_t {
-    TimerBody, Face, HourMarks, PomodoroMarks, Clock, Glance, EndConfirm
+    TimerBody, Face, HourMarks, PomodoroMarks, Clock, Glance, EndConfirm, Breaks
   };
   enum class SlidePhase : uint8_t { Idle, Following, Settling };
   struct Slide {
@@ -747,6 +747,7 @@ class AppController {
   // drawn control in either band. Splitting the test would invite a second
   // answer to a question that has one.
   bool swipeGesturesAvailable() const;
+  bool endSwipeFromBreaks() const;
   // Which screens offer the four views. A superset of the two rim gestures:
   // standby has views worth reaching but nothing to end and no clock to reveal
   // over itself, so the bands are no longer armed together. That divergence is

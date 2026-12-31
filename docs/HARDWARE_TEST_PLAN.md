@@ -209,7 +209,7 @@ and time; patterns wording.
 
 ---
 
-## Checks for the pick-a-side step
+## Checks for the pick-a-side step and the break selector swipe
 
 **Not yet run on a board.** The wait is host-tested (`sidePickStep()` in
 `tests/core_logic/sides_test.cpp`) and the screen passes the layout and render
@@ -227,6 +227,13 @@ checks; how it feels in the hand has not been seen.
    *Expect:* the break selector after the wait.
 4. **Cancel.** After Start, tap **Cancel**. *Expect:* the clock, and no new
    session on History.
+5. **Ending from the break selector.** Rest the cube on its base, tap
+   **Custom**, and swipe up from the bottom edge. *Expect:* the question rises
+   with the finger over the selector and asks **End this session?** with no
+   *will be saved* line. Pull down: the custom stepper returns at the length it
+   showed. Swipe up again and tap **End**: the session summary, then the clock.
+   Repeat on the preset selector. *Note:* a swipe that presses **Start** or
+   **Custom** on its way.
 
 ## Part 1. Data safety
 

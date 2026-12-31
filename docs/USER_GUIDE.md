@@ -553,7 +553,10 @@ is still enough to capture:
   **Pick a side**: set the cube down on the side you want and leave it there
   for a second and a half, and that side begins - so the tilt of the cube as
   you press no longer starts a break by mistake. **Cancel** on that screen
-  takes Start back and saves nothing. A tap anywhere else on standby does
+  takes Start back and saves nothing.
+- On the break selector - the four presets or your own length - a swipe up
+  from the bottom edge asks **End this session?**, so a session left on its
+  base can be ended from the glass without turning the cube. A tap anywhere else on standby does
   nothing: the face used to answer a tap anywhere, which meant every long press
   on it raised the start question on its way to the menu. A focus session can
   contain as many work timers, Pomodoros, and breaks as needed.
