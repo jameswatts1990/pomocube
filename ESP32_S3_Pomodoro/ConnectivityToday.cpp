@@ -5,6 +5,7 @@
 // few file-local helpers more than one page uses.
 
 #include "Connectivity.h"
+#include "LockMark.h"
 #include "Theme.h"
 
 #include <time.h>
@@ -222,9 +223,10 @@ void Connectivity::handleDashboard() {
               : String());
   // Offered until something has read the focus link once, then gone for good.
   // The feature is worth having and nothing on the cube points to it, so the
-  // one page every owner opens carries the way in.
+  // one page every owner opens carries the way in, wearing the lock's own mark
+  // so the add-on is recognisable as the thing this card set up.
   if (!config_->focusLinkUsed()) {
-    body += "<section class='tip-card'><div><h2>Quiet distractions while you work</h2>"
+    body += "<section class='tip-card'>" LOCK_MARK_SVG "<div><h2>Quiet distractions while you work</h2>"
             "<p class='muted'>Your browser or phone can set distracting sites aside "
             "whenever a work timer runs.</p></div>"
             "<a class='button' href='/focus'>Set up the focus link &rarr;</a></section>";

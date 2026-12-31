@@ -569,6 +569,15 @@ it fills the opening under the arch and the lock closes into a blob; and it
 stays at the web mark's .5 rather than the app icon's .35, because a toolbar
 may be dark and the halo is what keeps an ink shackle visible there.
 
+The web app shows the padlock, shut, wherever it talks about the focus lock
+and nowhere else: heading the Focus link page, on the focus link tip cards on
+Today and Device, beside Help's Focus link heading, and in the /focus figure
+of the browser's add-on list. Seeing it there first, the owner recognises the
+toolbar button once the add-on is installed. Its disc and shackle take
+`--brand-disc`, as the topbar mark's disc does, so it lifts off the dark
+ground. The same generator writes it into `LockMark.h`, so the pages and the
+toolbar cannot drift apart.
+
 ### 6. Designed for a circle, not cropped to one
 
 Only the inscribed circle of the 240x240 panel is visible, and the hardware drops
@@ -1945,7 +1954,12 @@ see it, with a lime callout on **Copy link** as the focus guides number theirs
 
 A group of sites shows its first six as their own logos, in their own colours,
 on round chips - other people's marks drawn as they draw them, for §21a's
-reason - with a hairline ring so a black mark holds on the dark ground. A site
+reason - with a hairline ring so a black mark holds on the dark ground.
+**Show all** opens the card's whole list in place and widens the card to the
+row, so the domains read as lines; it is a button beside the card's label
+rather than inside it, so opening a list never ticks a group. The guide to
+finding the link is setting-up material: once the link in the field has had
+an answer from the cube it is hidden, and stays hidden while the cube sleeps. A site
 whose owner keeps its mark out of Simple Icons shows its initial on the plain
 chip instead; a hand-drawn stand-in would be a guess at somebody else's brand.
 

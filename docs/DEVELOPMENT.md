@@ -1061,7 +1061,8 @@ differently at run time is in `web/focus-extension/browser.js`.
 `release_metadata_test.py --site` opens both zips and checks their versions and
 scripts. Two generators feed the folder and are never hand-edited:
 `scripts/focuslockicons.py` draws the lock's mark (the PNGs, `mark.svg`,
-`mark-open.svg` and `mark.js`), and `scripts/sitelogos.py PACKAGE` writes
+`mark-open.svg` and `mark.js`, and the sketch's `LockMark.h`, which the web
+app's focus link pages draw it from), and `scripts/sitelogos.py PACKAGE` writes
 `logos.js` from an unpacked `npm pack simple-icons`. Release Firefox loads an unsigned add-on only until it restarts; the
 lock's README says how an owner keeps it. The `.ino` sketch and Arduino IDE remain the
 source workflow; PlatformIO is not introduced.

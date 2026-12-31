@@ -135,12 +135,26 @@ function logoChip(domain) {
 }
 
 // A group's card shows its first six sites as logos and says how many it
-// holds, so "Social" says what it means without opening anything; the whole
-// list is under What each group covers, and in the card's tooltip.
+// holds, so "Social" says what it means without opening anything; Show all
+// opens the whole list in the card itself. The button sits outside the
+// card's label, so opening the list never ticks the group.
+const openGroups = new Set();
+
+function siteChips(sites) {
+  const chips = document.createElement('div');
+  chips.className = 'chips';
+  for (const s of sites) {
+    const c = document.createElement('code');
+    c.textContent = s;
+    chips.append(c);
+  }
+  return chips;
+}
+
 function groupCard(g) {
+  const card = document.createElement('div');
+  card.className = 'group';
   const label = document.createElement('label');
-  label.className = 'group';
-  label.title = g.sites.join(', ');
   const box = document.createElement('input');
   box.type = 'checkbox';
   box.value = g.id;
@@ -159,7 +173,34 @@ function groupCard(g) {
   count.textContent = g.sites.length + ' sites';
   text.append(name, logos, count);
   label.append(box, text);
-  return label;
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'show-sites';
+  const list = document.createElement('div');
+  list.id = 'sites-' + g.id;
+  list.append(siteChips(g.sites));
+  if (g.except && g.except.length) {
+    const except = document.createElement('p');
+    except.className = 'except';
+    except.textContent = 'Never blocks ' + g.except.join(', ') + '.';
+    list.append(except);
+  }
+  toggle.setAttribute('aria-controls', list.id);
+  const show = (open) => {
+    list.hidden = !open;
+    card.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? 'Hide the sites' : 'Show all ' + g.sites.length + ' sites';
+  };
+  show(openGroups.has(g.id));
+  toggle.addEventListener('click', () => {
+    const open = !openGroups.has(g.id);
+    if (open) openGroups.add(g.id); else openGroups.delete(g.id);
+    show(open);
+  });
+  card.append(label, toggle, list);
+  return card;
 }
 
 // The groups usually chosen in this mode come first; the rest wait under
@@ -195,16 +236,9 @@ function renderCoverage() {
     if (g.except && g.except.length) {
       head.append(' \u00b7 never blocks ' + g.except.join(', '));
     }
-    const chips = document.createElement('div');
-    chips.className = 'chips';
-    for (const s of g.sites) {
-      const c = document.createElement('code');
-      c.textContent = s;
-      chips.append(c);
-    }
     const block = document.createElement('div');
     block.style.marginBottom = 'var(--space-4)';
-    block.append(head, chips);
+    block.append(head, siteChips(g.sites));
     body.append(block);
   }
 }
@@ -317,6 +351,35 @@ function describeAnswer(res, link) {
     (saved ? '' : ' Save to start the lock with this link.'), 'ok'];
 }
 
+// The guide to finding the link is for setting up. Once the link in the field
+// has had an answer from the cube it steps out of the way, and stays out
+// while the cube sleeps: the link that answered is remembered in this
+// browser, and the guide returns only for a different link or one the cube
+// has refused.
+function connectedLink() {
+  try {
+    return localStorage.getItem('connectedLink') || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function noteConnected(link, answered) {
+  if (!link) return;
+  try {
+    if (answered) localStorage.setItem('connectedLink', link);
+    else if (connectedLink() === link) localStorage.removeItem('connectedLink');
+  } catch (_) {
+    /* the guide simply stays */
+  }
+  renderWhere();
+}
+
+function renderWhere() {
+  const link = el('link').value.trim();
+  el('where').hidden = Boolean(link) && link === connectedLink();
+}
+
 // Check now tests the link in the field - pasted a moment ago or saved long
 // since - rather than the saved one, so a link can be proved before Save.
 // The browser's leave to reach the cube is asked for first, while the click
@@ -352,6 +415,9 @@ async function testLink(link) {
   if (el('link').value.trim() !== link) return; // the field moved on meanwhile
   const [text, tone] = res ? describeAnswer(res, link) : ['The lock did not answer. Reload this page.', 'bad'];
   showLinkResult(text, tone);
+  if (res && (res.state === 'answered' || res.state === 'badtoken')) {
+    noteConnected(link, res.state === 'answered');
+  }
   // A saved link's answer is the lock's own state too: refresh the panel.
   if (link === savedLink) refreshStatus(true);
 }
@@ -363,6 +429,7 @@ let pasteTimer = 0;
 function onLinkInput() {
   markDirty();
   renderAppLink();
+  renderWhere();
   clearTimeout(pasteTimer);
   const link = el('link').value.trim();
   if (!link) {
@@ -392,7 +459,10 @@ const NOW_IDS = { mark: 'nowMark', pill: 'nowPill', state: 'nowState', left: 'no
 
 async function refreshStatus(poll) {
   const st = await askBackground(poll ? 'pollNow' : 'getStatus');
-  if (st) renderNow(st, NOW_IDS);
+  if (!st) return;
+  renderNow(st, NOW_IDS);
+  if (st.state === 'blocking' || st.state === 'watching') noteConnected(savedLink, true);
+  else if (st.state === 'badtoken') noteConnected(savedLink, false);
 }
 
 const SUN = '<circle class="glyph" cx="12" cy="12" r="4"/><path class="glyph" d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>';
@@ -441,6 +511,7 @@ async function load() {
   el('notify').checked = s.notify !== false;
   renderMoreState();
   renderAppLink();
+  renderWhere();
   markClean();
   refreshStatus(false);
   if (!savedLink) el('link').focus();
