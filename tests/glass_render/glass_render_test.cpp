@@ -138,6 +138,7 @@ struct GlassRenderTest {
            r.app.state_ = S::ClockStandby; }},
         {"timer glance", [](Rig& r) { session(r, "Writing", 0, 36000, false); r.app.state_ = S::TimerGlance; }},
         {"start a session?", [](Rig& r) { r.app.state_ = S::StartSessionConfirmation; }},
+        {"pick a side", [](Rig& r) { r.app.focusSessionActive_ = true; r.app.state_ = S::ChoosingSide; }},
         {"standby, practised", [](Rig& r) { learnAll(r); r.app.state_ = S::ClockStandby; }},
         {"session ended", [](Rig& r) { r.app.summaryWorkSeconds_ = 102 * 60; r.app.summaryWallSeconds_ = 125 * 60; r.app.state_ = S::SessionSummary; }},
         {"session ended, widest figures", [](Rig& r) { r.app.summaryWorkSeconds_ = 359940; r.app.summaryWallSeconds_ = 359940; r.app.state_ = S::SessionSummary; }},

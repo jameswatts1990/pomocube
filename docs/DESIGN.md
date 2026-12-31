@@ -866,6 +866,10 @@ tracked eyebrow label. Prompts state the choice and offer two ways out —
 "Ready to start a session?" with Start and Cancel. A session's two bookends ask
 in the same shape: "End this session?" with Cancel and End, on the same face
 and the same two pill rectangles, so the second is recognised before it is read.
+Start answered leads to *Session open* / **Pick a side** / *Set it down to begin*
+(*Set it down* under larger text) on the calm ground, in the empty movement
+pause's rows, with one hairline **Cancel** centred at 152 - where the question's
+own Cancel was, so the way back is under the finger that came.
 Nothing exclaims, nothing congratulates.
 
 Words that only made sense to whoever designed the device are replaced by the
@@ -2214,7 +2218,8 @@ slop, at two pixels per pixel of travel, and the lift decides (`SLIDE_*`,
   towards; drag back across the start and it comes from the other side.
 - **Top**: the glance's clock face drops in from above and pushes the timer
   down ahead of it.
-- **Bottom**: *End this session?* rises from below and pushes the timer up.
+- **Bottom**: *End this session?* rises from below and pushes the timer up -
+  or, on the break selector, the selector, whole, with its ring.
 
 A slow drag commits only past a full fingertip of travel, where the two views
 share the glass exactly; short of that it settles back, so a peek is free. A

@@ -262,6 +262,9 @@ class AppController {
   uint8_t cancelledSide_ = 0;
   uint32_t cancelledAt_ = 0;
   bool cancelMoved_ = false;
+  // DeviceState::ChoosingSide's wait: the side the cube is set down on and
+  // since when. Reset as the state is entered.
+  SidePick sidePick_{0, 0};
   uint8_t lastActivitySide_ = 1;
   uint32_t provisionalStartedAt_ = 0;
   uint32_t movementStartedAt_ = 0;
@@ -360,7 +363,7 @@ class AppController {
   // state machine still changes exactly once, when a committed slide lands -
   // so it lives here beside the face view it moves, not in DeviceState.
   enum class SlideView : uint8_t {
-    TimerBody, Face, HourMarks, PomodoroMarks, Clock, Glance, EndConfirm
+    TimerBody, Face, HourMarks, PomodoroMarks, Clock, Glance, EndConfirm, Breaks
   };
   enum class SlidePhase : uint8_t { Idle, Following, Settling };
   struct Slide {
@@ -681,6 +684,7 @@ class AppController {
   void followGravityRotation();
   bool applySideRotation(uint8_t side);
   void beginCurrentSide(uint32_t now);
+  void updateChoosingSide(uint32_t now);
   void startProvisional(uint8_t side, uint32_t now);
   void startExtension(uint32_t now, uint16_t minutes);
   void startBreak(uint16_t minutes, uint32_t now);
@@ -730,6 +734,7 @@ class AppController {
   const char* livePhase() const;
   void beginFocusSession(uint32_t now);
   void endFocusSession(uint32_t now, bool automatic = false);
+  void cancelFocusSession(uint32_t now);
   // The running timer's tracked seconds - what finishSession() would write to
   // history, which is NOT what the timer face is showing. displaySeconds()
   // counts a Pomodoro DOWN, so a confirmation built from it would promise to
@@ -764,6 +769,7 @@ class AppController {
   // drawn control in either band. Splitting the test would invite a second
   // answer to a question that has one.
   bool swipeGesturesAvailable() const;
+  bool endSwipeFromBreaks() const;
   // Which screens offer the four views. A superset of the two rim gestures:
   // standby has views worth reaching but nothing to end and no clock to reveal
   // over itself, so the bands are no longer armed together. That divergence is
@@ -1055,6 +1061,7 @@ class AppController {
   void drawPipStroke(int16_t cx, int16_t cy, int16_t half, int16_t sag,
                      int16_t radius, uint16_t colour);
   void renderMoving();
+  void renderChoosingSide();
   void renderTimerEnded();
   void renderCompletion(uint32_t now);
   void renderBreakSelection();
