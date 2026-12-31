@@ -153,6 +153,12 @@ Open the installer in Chrome or Edge:
 | A new cube | ✅ ticked | The board is cleared and the cube starts at setup. |
 | A cube you already use | ⬜ unticked | Settings and history are kept, and the cube restarts by itself when done. |
 
+> **Moving to 1.6 from an earlier version starts again.** 1.6 begins a new
+> storage format: the cube goes back to first-time setup, its history is
+> cleared and every browser is signed out. Export your history as JSON on
+> History first; it imports back once the cube is set up. From 1.6 on, an
+> update keeps settings and history as the table says.
+
 #### No Chrome?
 
 Only the install needs Chrome or Edge, because only they can reach a USB

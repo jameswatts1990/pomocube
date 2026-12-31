@@ -35,11 +35,11 @@ void testReminders() {
     assert(!lifeSupportDue(10UL * 60000UL - 1UL, 10));
 
     // The shipped intervals are the ones the product promises: half an hour,
-    // an hour, twenty minutes, and nothing at all for the owner's own.
+    // half an hour (A62), twenty minutes, and nothing at all for the owner's own.
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
                LifeSupportKind::Stretch)] == 30);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
-               LifeSupportKind::Hydration)] == 60);
+               LifeSupportKind::Hydration)] == 30);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(
                LifeSupportKind::Screen)] == 20);
     assert(LIFE_SUPPORT_DEFAULT_MINUTES[lifeSupportIndex(

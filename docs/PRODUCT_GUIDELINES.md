@@ -423,14 +423,12 @@ walking away**, with the defaults given here.
   that timer has run unbroken for the interval.
 - **Running timer level** (dims to the timer level). Under Screen and battery:
   dims to the timer level, to a quarter or half of the active brightness (never
-  below the timer level), or stays at full brightness, which is what the
-  schema-14 *Keep the timer bright* box becomes.
+  below the timer level), or stays at full brightness.
 - **Switch after** (the provisional threshold). How long the switch offer on a
   paused timer counts down: the threshold, 10 s, 30 s, or never - then the offer
   stands as Start and End until pressed.
 - **Larger text** (off). Metadata and pill labels on the glass in the 12 pt
-  face, and the running timer's name in the body face, own case. Replaces
-  *Large names*, which the schema 19 migration carries over. A layout that
+  face, and the running timer's name in the body face, own case. A layout that
   cannot hold the larger face gives up its secondary row rather than shrinking
   anything; a pill label its pill cannot hold at 12 pt keeps the 9 pt face.
   `check_layout.py` checks every screen in both sizes (DESIGN.md 8).
@@ -469,8 +467,7 @@ straight back.
 
 - **Stretch break**, every 30 minutes by default. A figure with its arms up, on
   orange.
-- **Hydration break**, pre-filled at every 30 minutes on a new cube. A cube set
-  up on earlier firmware keeps the interval it already holds. A water drop, on blue.
+- **Hydration break**, every 30 minutes by default. A water drop, on blue.
   Every ten minutes, as it once shipped, was often enough that owners switched it
   off on the first day; a drink each half hour is the advice and costs one notice
   where the old figure cost three.
@@ -480,9 +477,8 @@ straight back.
   product has nothing to guess.
 
 Each can be switched on or off independently, and one master switch governs all
-four. Every reminder ships **off**, on a new cube and on one upgrading to this
-firmware alike: a reminder takes the glass from whatever is on it, and a screen
-an owner never asked for is not something a migration may turn on. The intervals
+four. Every reminder ships **off**: a reminder takes the glass from whatever is
+on it, and a screen an owner never asked for is not one the cube may turn on. The intervals
 are pre-filled so that asking for one costs a single checkbox.
 
 - The reminders run inside a focus session, and their clocks are reset by its
@@ -539,9 +535,9 @@ are pre-filled so that asking for one costs a single checkbox.
   row, then two body rows, and only then an ellipsis. Every built-in name fits
   a title layout, and `scripts/check_layout.py` measures them.
 - The notice stands for the owner's display time - **Show each reminder for**,
-  3 to 60 seconds, 10 by default (schema 18) - rounded to whole 2.4 s pulses so
+  3 to 60 seconds, 10 by default - rounded to whole 2.4 s pulses so
   it ends on the ink frame it opened on. The screen break has its own display
-  time (schema 19, 3 to 60 seconds, 10 by default), so twenty seconds of looking
+  time (3 to 60 seconds, 10 by default), so twenty seconds of looking
   away can be twenty seconds without holding a drink on the glass as long; Help
   says that 20 suits the 20-20-20 rule. A touch anywhere retires it early. That touch does not pause the timer: the running screen teaches that a
   tap is a pause, and a notice that arrived unbidden under the owner's finger may
@@ -961,10 +957,8 @@ and never changes the count. Every face whose rims are armed carries a short
 - The counts are kept in NVS beside `setupDone`, as `taught`: two bits a
   lesson, saturating at two (`Lesson` in `CoreLogic.h`, host-tested), written
   only when a count moves - at most twelve writes in the cube's life.
-- A cube set up on firmware from before lessons were kept starts with all of
-  them learned, so an owner of a year does not meet a beginner's line. A cube
-  still in setup, and one whose settings were reset for an unsupported schema,
-  starts with none.
+- Every cube starts with none learned: a new one, one still in setup, and one
+  whose stored settings were not schema 22 and so began first-time setup.
 - Under larger text the settle's line and the finished screens' second row are
   the rows given up, as their neighbours already are; the other lines take a
   shorter wording.
@@ -1449,9 +1443,7 @@ in `CoreLogic.h`, under host test:
   up feels every pause, so the setup access point stays at full attention.
 - Offer a light or dark appearance, settable both on the cube and in the
   browser, applying to the cube's screens and the web app alike. Dark is the
-  default on a new cube (1.2.1). A cube upgrading keeps the appearance it had
-  stored: a stored light may be the owner's choice or the old default, and the
-  two cannot be told apart.
+  default.
 - Present it with the sun and moon the rest of the world already uses for this
   setting, on both surfaces, and always beside the word rather than instead of
   it. The convention is worth borrowing; it is not worth losing a plain
@@ -1464,8 +1456,7 @@ in `CoreLogic.h`, under host test:
 - **Deep sleep is on by default for a new cube**, after the Balanced hour
   idle with no session open. Touch wake through CST816S INT on GPIO5, with the
   touch controller left powered, has passed on the owner's board
-  (`HARDWARE_TEST_PLAN.md` 5.7, owner-reported, 28 December 2026). Only the
-  first-boot default changed: an upgrading cube keeps its stored setting.
+  (`HARDWARE_TEST_PLAN.md` 5.7, owner-reported, 28 December 2026).
 - Allow automatic deep sleep to be disabled.
 - Never deep sleep on external power (see *On external power*).
 - Wake from deep sleep only through a touchscreen event.
@@ -2002,6 +1993,17 @@ serial cable or a developer at their elbow.
 
 Use LittleFS or another appropriate ESP32-native persistent store.
 
+**One stored format each, and no migration without the owner's go.** Settings
+are read only when they are schema 22, the one layout 2.0 starts from; a cube
+holding anything else - older, newer, damaged or absent - is a new cube and
+starts first-time setup with the first-boot defaults, which also issues a new
+PIN and so signs every browser out. History is read only as record version 5.
+Moving to 1.6 from any earlier firmware therefore resets the settings and,
+by the owner's decision recorded in `ROADMAP_V2.md`, clears the history store
+once; an export taken first imports back. Going back to firmware before 1.6
+is first-time setup on that firmware too. A later change to either format is
+put to the owner as a go / no-go before it is built.
+
 **Nothing is dropped on age, and recording never stops.** A session is kept
 until the owner deletes it or the store needs its room for a newer one. The
 earlier 90-day limit lost the oldest records silently and without a date, which
@@ -2111,7 +2113,9 @@ CSV files, where an excluded timer has no row, a trimmed one says so, and a
 session's note goes in a column of its own. The JSON export carries amendments
 as their own lines with their checksums, and an import reproduces them byte for
 byte; it refuses an amendment whose target is not in the file, and says how
-many it refused. Records written before version 5 read exactly as they did.
+many it refused. Version 5 is the only record version read: a line of any
+other version counts for nothing, and an import refuses it and counts it
+refused.
 
 Amendments are made on the history page and nowhere else. Each timer row there
 carries **Remove** (an exclusion) and, for a timer with a recorded start and

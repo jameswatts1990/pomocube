@@ -101,27 +101,6 @@ constexpr int8_t defaultSideAxis(uint8_t side) {
        : 0;
 }
 
-// The factory map earlier firmware shipped (USB-C edge assumed on side 4,
-// with Y reversed and the base read as +Z). A real board cannot capture it -
-// its side 5 is the glass - so a stored map equal to it is a cube that took
-// "Skip and use the standard layout" on the old firmware, and ConfigStore
-// moves it onto the corrected map.
-constexpr int8_t retiredDefaultSideAxis(uint8_t side) {
-  return side == 1 ? 2
-       : side == 2 ? 1
-       : side == 3 ? -2
-       : side == 4 ? -1
-       : side == POMO_BREAK_SIDE ? 3
-       : 0;
-}
-
-inline bool isRetiredDefaultSideMap(const int8_t* sideAxis) {
-  for (uint8_t side = 1; side <= POMO_SIDES; ++side) {
-    if (sideAxis[side - 1] != retiredDefaultSideAxis(side)) return false;
-  }
-  return true;
-}
-
 // Where the resting face sits in the reference pose, given the axis measured
 // while the cube rests on it. This is what makes a capture checkable by eye:
 // ask for side 2 and the cube should answer "above". Any other answer means

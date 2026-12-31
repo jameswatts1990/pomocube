@@ -314,15 +314,6 @@ void testTimer() {
     assert(T_SIDE_DEFAULTS[0] == T_APRICOT);
     assert(hex24ToRgb565(0xFFCE94) == T_APRICOT);
     for (uint8_t i = 0; i < 4; ++i) assert(T_SIDE_DEFAULTS[i] != T_ACCENT_BREAK);
-    // Schema 17 moves side 1 off mint only when mint is still the old default
-    // sitting on side 1. Mint chosen for another side, or any other colour on
-    // side 1, is the owner's and stays.
-    assert(sideColourForSchema17(0, T_MINT) == T_APRICOT);
-    assert(sideColourForSchema17(0, T_CORAL) == T_CORAL);
-    assert(sideColourForSchema17(0, 0x0010) == 0x0010);
-    assert(sideColourForSchema17(1, T_MINT) == T_MINT);
-    assert(sideColourForSchema17(3, T_MINT) == T_MINT);
-    assert(sideColourForSchema17(1, T_LILAC) == T_LILAC);
     for (uint32_t c = 0; c < 65536; c += 97) {
       const uint16_t r = readableAccentRgb565(static_cast<uint16_t>(c), T_INK, T_PAPER);
       assert(luminanceRgb565(r) >= minAccentLuminance(T_INK));
@@ -591,14 +582,17 @@ void testTimer() {
       const Lesson l = static_cast<Lesson>(i);
       if (l != Lesson::Glance) assert(lessonUses(t, l) == 0);
     }
-    const uint16_t all = allLessonsLearned();
+    uint16_t all = 0;
+    for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
+      for (uint8_t use = 0; use < LESSON_USES; ++use) {
+        all = noteLessonUse(all, static_cast<Lesson>(i));
+      }
+    }
     for (uint8_t i = 0; i < LESSON_COUNT; ++i) {
       assert(lessonLearned(all, static_cast<Lesson>(i)));
       assert(noteLessonUse(all, static_cast<Lesson>(i)) == all);
     }
     assert(all == 0x0AAA);
-    assert(initialLessons(false) == 0);
-    assert(initialLessons(true) == all);
     // The finished screens alternate until learned, and never after.
     assert(!showSessionOpenHint(0, 0) && showSessionOpenHint(0, 4000));
     assert(!showSessionOpenHint(0, 8000));

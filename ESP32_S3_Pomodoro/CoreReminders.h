@@ -48,10 +48,9 @@ constexpr uint8_t lifeSupportIndex(LifeSupportKind kind) {
 //
 // The three are the common workplace advice rather than a standard - the UK's
 // display screen rules ask for short, frequent breaks without fixing a number:
-// move every half hour, the 20-20-20 rule for eyes, a drink each hour. This
-// table is what the schema-11 migration fills and must not move; a new cube's
-// drink is HYDRATION_FIRST_BOOT_MINUTES, half an hour, which is Regular.
-constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {30, 60,
+// move every half hour, the 20-20-20 rule for eyes, a drink each half hour
+// (A62). A new cube's intervals, which is the Regular rhythm.
+constexpr uint16_t LIFE_SUPPORT_DEFAULT_MINUTES[LIFE_SUPPORT_KINDS] = {30, 30,
                                                                       20, 0};
 
 constexpr uint16_t LIFE_SUPPORT_MAX_MINUTES = 240;

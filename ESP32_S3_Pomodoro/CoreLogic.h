@@ -38,26 +38,6 @@ static_assert(timerDisplaySeconds(500U, 1500U) == 1U,
 static_assert(dominantAxis(0.1f, -0.9f, 0.2f) == -2,
               "orientation axis selection changed unexpectedly");
 
-static_assert(nextConfigSchemaVersion(3) == 4 &&
-                  nextConfigSchemaVersion(4) == 5 &&
-                  nextConfigSchemaVersion(5) == 6 &&
-                  nextConfigSchemaVersion(6) == 7 &&
-                  nextConfigSchemaVersion(7) == 8 &&
-                  nextConfigSchemaVersion(8) == 9 &&
-                  nextConfigSchemaVersion(9) == 10 &&
-                  nextConfigSchemaVersion(10) == 11 &&
-                  nextConfigSchemaVersion(11) == 12 &&
-                  nextConfigSchemaVersion(12) == 13 &&
-                  nextConfigSchemaVersion(13) == 14 &&
-                  nextConfigSchemaVersion(14) == 15 &&
-                  nextConfigSchemaVersion(15) == 16 &&
-                  nextConfigSchemaVersion(16) == 17 &&
-                  nextConfigSchemaVersion(17) == 18 &&
-                  nextConfigSchemaVersion(18) == 19 &&
-                  nextConfigSchemaVersion(19) == 20 &&
-                  nextConfigSchemaVersion(20) == 21,
-              "the supported migration chain must be retained");
-
 // The pulse has to visit every one of its steps, and the slot has to outlast
 // the 250 ms animation cadence in loop() or a sample steps over one.
 static_assert(LIFE_PULSE_SLOT_MS > 250,

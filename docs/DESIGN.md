@@ -270,9 +270,10 @@ space below it.
 ### 2b. Dark moves the calm ground and nothing else
 
 The owner may set the cube and the dashboard to a dark appearance. It is one
-setting, stored on the device (`DeviceConfig::darkMode`), offered as
+setting, stored on the device (`DeviceConfig::ext.appearanceMode`), offered as
 **Appearance** in the device menu and as **Dark appearance** in the browser's
-settings. A new cube starts dark; one upgrading keeps what it had stored.
+settings. A new cube starts dark. The stored mode also has *Follow the time*,
+which has no control yet and is drawn dark until it does.
 
 It is also the one setting in this product that arrives with a convention
 already attached, so it uses it: **a sun for light and a moon for dark**, on
@@ -443,13 +444,11 @@ the brand's own idea. Every other switch marks its state with the knob alone.
 A side's configured colour drives the ring on the glass, its card accent in the
 configuration form, and its row on the dashboard. Side 3 is the same colour in
 your hand and in your browser. The four accents are the shipped defaults; a
-colour the owner chose is never overwritten by a migration.
+colour the owner chose is never overwritten.
 
-Side 1 shipped mint until settings schema 17, which made a default cube's
-first side and its breaks one colour (A8). It ships apricot now, the fifth light
-value: ΔE 40 or more from each of the others, 12:1 under ink, exactly encodable.
-The schema 17 migration moves side 1 only while it is still mint, so a colour
-chosen for any side is left alone. `scripts/check_theme.py` holds each side
+Side 1 once shipped mint, which made a default cube's first side and its
+breaks one colour (A8). It ships apricot, the fifth light value: ΔE 40 or more
+from each of the others, 12:1 under ink, exactly encodable. `scripts/check_theme.py` holds each side
 accent's CSS value to its Theme.h constant, so a default changed on one surface
 and not the other fails there.
 
@@ -1554,7 +1553,7 @@ explicitly *not* a pause, though the running screen it covers spends its whole
 life teaching that a tap is one — a notice that arrived unbidden under the
 owner's finger may not turn their press into an action they did not choose.
 
-And it is off until it is asked for, on a new cube and on one upgrading alike.
+And it is off until it is asked for.
 §15 is "never interrupt a running timer"; this feature is the one deliberate
 exception to it, so it is the owner's to switch on rather than the product's to
 assume. The master switch is on the glass, under **Life support** in the menu,

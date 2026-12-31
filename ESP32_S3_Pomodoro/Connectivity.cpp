@@ -760,8 +760,8 @@ void Connectivity::loadJoinOrder() {
   for (uint8_t slot = 1; slot <= NETWORK_SLOTS; ++slot) {
     saved[slot - 1] = networkSsid(c, slot)[0] != '\0';
   }
-  joinCount_ = networkJoinOrder(saved, c.s19.networkJoinOrder,
-                                c.s19.lastJoinedNetwork, joinOrder_);
+  joinCount_ = networkJoinOrder(saved, c.ext.networkJoinOrder,
+                                c.ext.lastJoinedNetwork, joinOrder_);
   if (joinCount_ == 0) {
     joinOrder_[0] = 1;
     joinCount_ = 1;
@@ -820,8 +820,8 @@ void Connectivity::noteJoined() {
       }
     }
   }
-  if (slot == 0 || slot == c.s19.lastJoinedNetwork) return;
-  c.s19.lastJoinedNetwork = slot;
+  if (slot == 0 || slot == c.ext.lastJoinedNetwork) return;
+  c.ext.lastJoinedNetwork = slot;
   if (!config_->save()) {
     Log.println("[network] could not store the network last joined");
   }
@@ -963,7 +963,7 @@ bool Connectivity::syncTimeNow() {
 }
 
 TimeLocale Connectivity::timeLocale() const {
-  return config_ ? timeLocaleOf(config_->data().s19) : TimeLocale{};
+  return config_ ? timeLocaleOf(config_->data().ext) : TimeLocale{};
 }
 
 // The time now in the owner's clock format, split for the glass: the digits
@@ -1088,21 +1088,11 @@ void Connectivity::loadSessions() {
       sessions_ = stored;
       loaded = true;
     }
-  } else if (length == sizeof(SessionTableV1)) {
-    // An upgrading cube keeps its browsers. Layout 1 has no PIN tag, so it is
-    // trusted only on a cube whose setup is complete: the factory reset that
-    // left a dead table behind always reopens setup.
-    SessionTableV1 old{};
-    prefs.getBytes(SESSION_KEY, &old, sizeof(old));
-    if (old.version == 1 && config_ && config_->isSetupComplete()) {
-      sessions_.next = old.next;
-      memcpy(sessions_.slots, old.slots, sizeof(old.slots));
-      loaded = true;
-    }
   }
   prefs.end();
-  // Anything else is discarded rather than migrated: the cost of losing it is
-  // one PIN entry per browser.
+  // Anything else is discarded, never migrated: the cost of losing it is one
+  // PIN entry per browser. The clean cut's new PIN (1.6) retires every table
+  // written before it the same way.
   if (!loaded) {
     sessions_ = SessionTable{};
     return;

@@ -300,7 +300,7 @@ void testTime() {
     assert(daysIntoWeek(0, WEEK_START_MONDAY) == 6);
     assert(daysIntoWeek(1, WEEK_START_SUNDAY) == 1);
     // The settings carry through, and a corrupt byte reads as the default.
-    Schema19Settings s = schema19FirstBoot();
+    ExtendedSettings s = extendedSettingsFirstBoot();
     TimeLocale l = timeLocaleOf(s);
     assert(l.clockFormat == CLOCK_FORMAT_24H && l.dateOrder == DATE_ORDER_DAY_MONTH &&
            l.weekStart == WEEK_START_MONDAY);

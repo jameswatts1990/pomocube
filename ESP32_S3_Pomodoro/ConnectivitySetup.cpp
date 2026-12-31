@@ -22,15 +22,15 @@
 static String setupLocaleFields(const DeviceConfig& c) {
   String out;
   out.reserve(1500);
-  out += pairSelect("Clock", "clockFormat", c.s19.clockFormat,
+  out += pairSelect("Clock", "clockFormat", c.ext.clockFormat,
                     "24-hour (13:05)", "12-hour (1:05 pm)");
-  out += pairSelect("Dates", "dateOrder", c.s19.dateOrder,
+  out += pairSelect("Dates", "dateOrder", c.ext.dateOrder,
                     "Day first (28 Dec)", "Month first (Dec 28)");
-  out += pairSelect("Weeks start on", "weekStart", c.s19.weekStart, "Monday",
+  out += pairSelect("Weeks start on", "weekStart", c.ext.weekStart, "Monday",
                     "Sunday");
-  const bool factory = c.s19.clockFormat == CLOCK_FORMAT_24H &&
-                       c.s19.dateOrder == DATE_ORDER_DAY_MONTH &&
-                       c.s19.weekStart == WEEK_START_MONDAY;
+  const bool factory = c.ext.clockFormat == CLOCK_FORMAT_24H &&
+                       c.ext.dateOrder == DATE_ORDER_DAY_MONTH &&
+                       c.ext.weekStart == WEEK_START_MONDAY;
   if (!factory) return out;
   out += "<p class='muted' id='locale-hint' hidden></p>"
          "<script>(function(){try{"
@@ -510,8 +510,8 @@ void Connectivity::finishWifiTrial(WifiTrial result) {
       // its order would ask first anyway: network 1 by slot, or any network
       // when the last one joined leads. Otherwise it goes back to the top.
       stayOnIt = tried.slot == 1 ||
-                 c.s19.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS;
-      if (stayOnIt) c.s19.lastJoinedNetwork = tried.slot;
+                 c.ext.networkJoinOrder == NETWORK_ORDER_LAST_SUCCESS;
+      if (stayOnIt) c.ext.lastJoinedNetwork = tried.slot;
       if (!config_->save()) {
         // Joined, but not stored: it works until the next restart. Said on
         // the Device page rather than hidden behind "saved".
@@ -732,14 +732,14 @@ void Connectivity::handleSetupNetwork() {
   }
   // Absent keeps the stored choice, as on Settings; ConfigStore's validation
   // is the final word.
-  c.s19.clockFormat = static_cast<uint8_t>(
-      boundedArg(server_, "clockFormat", c.s19.clockFormat, CLOCK_FORMAT_24H,
+  c.ext.clockFormat = static_cast<uint8_t>(
+      boundedArg(server_, "clockFormat", c.ext.clockFormat, CLOCK_FORMAT_24H,
                  CLOCK_FORMAT_12H));
-  c.s19.dateOrder = static_cast<uint8_t>(
-      boundedArg(server_, "dateOrder", c.s19.dateOrder, DATE_ORDER_DAY_MONTH,
+  c.ext.dateOrder = static_cast<uint8_t>(
+      boundedArg(server_, "dateOrder", c.ext.dateOrder, DATE_ORDER_DAY_MONTH,
                  DATE_ORDER_MONTH_DAY));
-  c.s19.weekStart = static_cast<uint8_t>(
-      boundedArg(server_, "weekStart", c.s19.weekStart, WEEK_START_MONDAY,
+  c.ext.weekStart = static_cast<uint8_t>(
+      boundedArg(server_, "weekStart", c.ext.weekStart, WEEK_START_MONDAY,
                  WEEK_START_SUNDAY));
   if (!config_->save()) {
     sendPage(500, "Setup", setupFailurePage(

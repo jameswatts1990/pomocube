@@ -354,8 +354,7 @@ configured reads as a name rather than as *Custom*. Every underlying number is
 still there under **Advanced** with its own range and explanation; move one and
 the choice above reads *Custom*, and the disclosure arrives open so the reason
 is visible. Picking a named choice again replaces what you set. Nothing extra is
-stored for any of this — a choice is read off the fields you already had, which
-is why upgrading needs no migration for it.
+stored for any of this — a choice is read off the fields you already had.
 
 **Screen and battery** decides when the glass dims and when it switches off.
 On **Balanced**, with nothing running, the clock dims after 2 minutes and the
@@ -371,22 +370,12 @@ screen off the cube is still awake and on the network; only the backlight and
 the panel are resting. Set **Switch the screen off after** to 0 under
 **Advanced** to keep the clock lit at the dim level instead.
 
-Upgrading from earlier firmware: a cube still on one of the four named choices
-moves to the new version of that choice, which dims an idle clock in minutes
-rather than a quarter of an hour. Figures you typed yourself are kept, and the
-screen switches off after four times your dim delay. Upgrading to 1.0.0, a cube
-still on a named choice also takes its brighter timer level (Balanced from 12
-to 30 of 255); a level you set yourself is kept. 1.0.1 offers three choices
-where 1.0.0 had four: a cube left on **Brighter screen** keeps exactly what it
-had, and reads *Custom* until you pick one of the three.
-
 Three things are deliberately outside the choices. **Deep sleep when idle**
 is its own switch, because it is the only setting that takes the cube off the
 network. It is on for a new cube: after **Deep sleep after** (an hour on
 Balanced) with no session open, the cube sleeps, drawing almost nothing, and a
 tap on the glass restarts it to the standby clock. It never sleeps while a
-timer runs. A cube upgraded from earlier firmware keeps the setting it had.
-If a tap ever fails to wake it, press RESET on the board.
+timer runs. If a tap ever fails to wake it, press RESET on the board.
 **When plugged in** (*Livelier* by default) is what the cube does on USB
 power, where the battery is paying for nothing: Pip moves more smoothly and
 looks about with tiny resting eye movements, a running timer stays at its
@@ -399,8 +388,7 @@ within a minute or two; the Device page says *On USB power* while it believes
 it is plugged in.
 **Stay dark while carried** (on) holds the glass dark in a bag; see
 [Carrying the cube](#carrying-the-cube).
-A new cube starts in the dark appearance; one upgraded from earlier firmware
-keeps the one it had. **Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
+A new cube starts in the dark appearance. **Time zone**, **Dark appearance**, **Larger text on the glass**, the clock
 format, the date order and the day a week starts sit together under
 Appearance, since all of them answer how the glass reads in the room it is
 standing in.
@@ -890,8 +878,8 @@ table they are named as the page labels them:
 | **End an inactive session after** | Pausing and walking away | 15 minutes, 30 minutes, 1 hour, 2 hours, 8 hours | 30 minutes |
 | **Gentle start** | each side's card on Sides | on or off | off |
 
-A value set on earlier firmware that is not in a list is shown as its own
-choice and kept, rather than rounded to the nearest one on offer.
+A value that is not in a list - one set through **Advanced**, say - is shown as
+its own choice and kept, rather than rounded to the nearest one on offer.
 
 - **Long breaks.** Dots on the
   finished-Pomodoro face count the cycle; on the last one the primary button
@@ -929,8 +917,7 @@ choice and kept, rather than rounded to the nearest one on offer.
   the reminders' master switch.
 - **A running timer, once untouched** (under Screen and battery) dims to the
   timer level, to a quarter or half of the active brightness, or stays at full
-  brightness. Schema 15 carried the old *Keep the timer bright* box over as
-  *Stays at full brightness*.
+  brightness.
 - **Buddy cameos** (on by default, under Appearance) lets Pip step in front of
   the screen for a moment when something happens: a celebration when a
   Pomodoro finishes, a start when you pick the cube up or turn it, a nod when a
@@ -1427,13 +1414,12 @@ shortened.
 | Reminder | Default interval | On the glass |
 | --- | --- | --- |
 | Stretch break | every 30 minutes | a figure reaching up, on orange |
-| Hydration break | every 30 minutes on a new cube (whatever it held, on one set up earlier) | a water drop, on blue |
+| Hydration break | every 30 minutes | a water drop, on blue |
 | Screen break | every 20 minutes | an eye, on jade |
 | Manual break | none — you set it | a bell, in your colour, under your name |
 
-**They are all off until you switch them on.** That is true of a new cube and of
-one upgrading to this firmware: a reminder takes the glass from whatever is on
-it, so it is yours to ask for. First-time setup shows the three with the
+**They are all off until you switch them on.** A reminder takes the glass from
+whatever is on it, so it is yours to ask for. First-time setup shows the three with the
 intervals above, each behind its own switch; Settings has them too. The
 intervals follow common workplace advice - move every half hour, the 20-20-20
 rule for eyes, a drink every half hour - rather than any fixed standard.
@@ -1455,9 +1441,7 @@ leave the glass before the twenty seconds are up; keep looking anyway.
   setting the stretch, water and screen intervals together
   — *Occasional*, *Regular*, *Frequent*, with the figures in the table under
   [Settings](#settings) — the four reminders' own switches, and
-  the manual one's interval. *Regular* is 30, 30 and 20 minutes; a cube that was
-  set to the old *Regular* (a drink each hour) keeps its figures and reads
-  *Custom* until you pick a rhythm again. Each reminder's exact interval is under
+  the manual one's interval. *Regular* is 30, 30 and 20 minutes. Each reminder's exact interval is under
   **Advanced** on its card, as **Every (minutes of tracked work)**, up to 240
   minutes; the manual one's name and colour are there too. **Show each reminder
   for** and **Remind me outside sessions too** are under **More options**.
@@ -1734,8 +1718,7 @@ In more detail:
   turned to another activity), `ended` (you ended the timer or the session),
   `kept` (overtime filed with **Keep**) or `interrupted` (the cube closed it:
   the session timed out, the battery ran low, a restart, or nobody answered
-  *Still on*). Older records are read the same way; an open timer you ended,
-  which older firmware wrote as `completed`, reads `ended`.
+  *Still on*).
 - **unconfirmed** is `yes` for a timer the idle guard closed with nobody there.
 - **Corrections are applied.** The history is never edited in place: a
   correction is kept beside the record it corrects. A timer that has been
@@ -1790,8 +1773,9 @@ Corrections travel with the history: an excluded or trimmed timer and a
 session's note arrive on the new cube exactly as they were. Each correction
 names the record it changes, so one whose record is not in the file - usually
 because the old cube had already deleted that record to make room - is left out
-and counted in the outcome, rather than applied to something else. An export
-from older firmware, which has no corrections, imports as it always did.
+and counted in the outcome, rather than applied to something else. Records
+made before firmware 1.0 are refused, and counted with those that failed their
+checksum; everything 1.0 and later recorded imports.
 
 ### Export, delete, carry on
 
@@ -1815,8 +1799,7 @@ The watermark is a place in the store rather than a date, so a record written
 before the clock was set is covered by the next export like any other. It is
 only moved once the whole file has been handed to the browser: a download cut
 off part way through leaves the count of unexported records where it was. The
-form quotes the date the export was taken; an export from older firmware is
-still honoured, but its date is not known.
+form quotes the date the export was taken.
 
 **This does not extend how far back the cube can show you.** The store is still
 2 MB. What the cycle buys is control over *which* window lives on the device;
@@ -1955,7 +1938,8 @@ laptop can be signed in at once and the fifth login evicts the oldest; the
 cookie carries `Max-Age=2592000` (30 days) and `SameSite=Lax` so a bookmarked
 dashboard survives a browser restart. The ring is kept in NVS (its own
 `pomosess` namespace, outside the settings schema), so a restart, a flat
-battery or a firmware update no longer signs every browser out. Only a SHA-256
+battery or a firmware update does not sign every browser out. (Moving to 1.6
+from an earlier version does, once: its new PIN retires every stored sign-in.) Only a SHA-256
 of each token is stored, salted with the device PIN, so the flash holds nothing
 a browser could present. A session is refused on the device once it is older
 than 30 days. One signed in before the clock was set is dated when the clock

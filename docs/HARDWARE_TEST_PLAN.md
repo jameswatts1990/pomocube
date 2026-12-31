@@ -1,15 +1,17 @@
-# Pomocube hardware test plan (firmware 1.5.0)
+# Pomocube hardware test plan (firmware 1.6.0)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 1.5.0. 1.5.0 adds the smoke check below, for the split
-of the source into more files, which changes nothing the cube does; its other
-changes since 1.4.0 brought their own steps (4.5h, 4.5n, 4.6h). 1.4.0 added 3.3d to 3.3f, the setup network on
+through after flashing 1.6.0. 1.6.0 is the clean cut: it reads settings schema
+22 only and clears the history store once, so the old update steps (1.1 to
+1.1b, which checked migrations) are retired and 1.1 is now first-time setup
+after the cut; the smoke check below is rewritten for it. 1.5.0 added its own
+steps (4.5h, 4.5n, 4.6h). 1.4.0 added 3.3d to 3.3f, the setup network on
 its own, the offline reasons and About's help code; 3.3g and 3.3h, the taps on
 Device PIN and Today; 3.6b, the focus lock's allow and block modes; 4.5m, the
 swing onto a new wall; 5.10 to 5.14, the battery estimate and the browser's
 warnings; and 5.15, Pip and external power. 1.3.0 added 1.5a, the session list by day; 4.5h,
 4.5j and 4.5k, the lessons from the Watch; 4.5l, the lit reminder icons; 4.6f, the
-standby polish; and 4.6g, the factory reset. 1.2.0 added 1.1b, the schema 20 migration, the
+standby polish; and 4.6g, the factory reset. 1.2.0 added the
 day rim and Today; 3.7, rewritten for no timers outside a session; 3.13, the
 diagnostic report; 3.14, the board check; 4.5e to 4.5g, the marks; and 4.6a
 to 4.6e, the lessons, the session summary, setup's previews and practice, and
@@ -107,18 +109,21 @@ the plan relies on them:
 
 ---
 
-## Smoke check for 1.5.0
+## Smoke check for 1.6.0
 
-**Not yet run on a board.** 1.5.0 moves code between files and nothing else:
-the host tests, the script checks and the compile all pass, and the image is
-within 0.13% of the same code unsplit. This is the short check that the move left
-the cube as it was. If anything here fails, stop and report it with the
-serial log; it is a fault in the split, not in the feature.
+**Not yet run on a board.** 1.6.0 removes code - every settings migration,
+the older history readers - and adds settings fields that nothing reads yet.
+The host tests, the script checks and the compile all pass. Run 1.1 first:
+it is the one step that checks what the cut does to a cube in use. This is the
+short check that what is left behaves as before on a new cube. If anything
+here fails, stop and report it with the serial log.
 
-1. **Boot.** Flash 1.5.0 over the cube as it is. The glass rises out of dark as
-   before, the serial log shows the version as 1.5.0 and no reset loop, and
-   the cube joins its network. Settings and history are as they were: the
-   same side names and colours, the same Today figures.
+1. **Boot.** After 1.1, the glass rises out of dark as before, the serial log
+   shows the version as 1.6.0 and `(config schema 22)` and no reset loop, and
+   after setup the cube joins its network. Restart it once: the second boot
+   logs neither the `[config] no schema 22 record` line nor the `[history]
+   store from before 1.6` line, and the settings and history from the first
+   boot are still there.
 2. **One session.** Rest a work side down and let a short Pomodoro run to its
    bell (or set a side to a couple of minutes for this). The timer counts,
    the bell and *Pomodoro complete* come up, and answering it starts the
@@ -132,96 +137,47 @@ serial log; it is a fault in the split, not in the feature.
    `/live`, `/focus.json?token=...` (the link on `/focus`) and
    `/summary.json?token=...` answer with JSON, and History's JSON and CSV
    exports download. Sign out, and the sign-in page comes up.
+4. **Appearance.** Toggle light and dark from the menu and from Settings, and
+   restart: the choice is kept, and the glass and the browser agree.
 
-Note: boot fine / version shown; session recorded with side and minutes; any
-page that arrived short or not at all.
+Note: boot fine / version and schema shown; second boot quiet; session
+recorded with side and minutes; any page that arrived short or not at all.
 
 ---
 
 ## Part 1. Data safety
 
-### 1.1 The update keeps settings and history
+### 1.1 First-time setup after the cut
 
-*Do.* Flash 0.13.0 over the existing firmware with **Erase device unticked**
-in the browser installer, or with esptool writing only the app image
-(`PomoCube-esp32s3-app.bin` at 0x10000). Watch the serial log through the
-first boot.
+*Do.* Start from a cube on 1.5.x that has been in use: history on it, a renamed
+side with its own colour, a browser signed in. Export the JSON history first
+(History, *Move your history to a new cube*). Flash 1.6.0 over it with **Erase
+device unticked** in the browser installer, or with esptool writing only the
+app image (`PomoCube-esp32s3-app.bin` at 0x10000), and watch the serial log
+through the first boot. Then go through setup, and import the export.
 
-*Expect.* The installer page promises that "your sides, Wi-Fi, PIN and history
-stay where they are". The log shows `[boot] Pomocube v0.13.0 (config schema
-17)` and `[config] migrated schema 14 -> 17` on a cube that was on 0.10.0, or
-`15 -> 17` on one that was on 0.11.0. A cube already on 0.12.0 is on schema
-17 and shows no migration line.
-No `[config] unsupported schema … starting first-time setup`, no `[history]
-LittleFS mount failed`, no `[boot] history storage unavailable`. The cube
-comes up on its own Wi-Fi without the setup network. History, the dashboard
-figures, the sides and their colours match what you noted in "Before you
-start". A browser that was signed in is still signed in (the session table
-moves from layout 1 to layout 2 and is carried over because setup is
-complete). Settings shows a timer level of full if "keep bright" had been on
-(migration 15 carries it over that way). Side 1 is apricot if it was still
-mint, and any other colour is unchanged (migration 17). Sessions recorded
-before the update still appear in History and the exports: 0.13.0 writes
-history records in format 4 and reads formats 1 to 3 as before.
+*Expect.* The installer page says, before you flash, that moving to 1.6 starts
+first-time setup and clears the history. The first boot logs `[boot] Pomocube
+v1.6.0 (config schema 22)`, `[config] no schema 22 record (N bytes stored);
+starting first-time setup` and `[history] store from before 1.6 formatted`.
+No reset loop, no `[history] LittleFS mount failed`, no `[boot] history
+storage unavailable`. The cube opens the setup network and the glass shows
+setup, as a new cube does; setup asks for calibration again. The browser that
+was signed in is signed out and its old session no longer works. Once set up,
+the sides are on the defaults, History is empty and Today shows nothing
+tracked. Importing the export brings back every session, timer and amendment
+in it: the import reports them accepted and none rejected, and History and the
+CSV match the export. A second import of the same file adds nothing.
 
-*If not.* Stop. Do not erase. Note the boot log in full, which of the above
-is missing, and the installer you used and whether Erase was ticked. Keep the
-JSON export from before: it is the way back (History, "Move your history to a
-new cube", on an empty cube).
+Battery learning is kept: Device's battery estimate is no worse than before
+the flash.
 
-*Note:* a cube on 0.9.0 or earlier loses its history once on this update by
-design (the partition moved; DEVELOPMENT.md, "Moving to this layout erases
-history once"). That is not a failure; import the JSON export afterwards.
+*If not.* Stop. Keep the full boot log and the export, and note which item
+differs. A cube that came up on its old settings, or with history still there,
+means the cut did not run; one that loops at boot is a fault in the loader.
 
-### 1.1a Schema 18 to 19 keeps settings and history
-
-*Do.* Start from a cube on 0.15.0 (config schema 18) that has been in use: at
-least a week of history, a renamed side with its own colour, a second network
-saved, **Large names** on, **Show each reminder for** set to something other
-than 10 seconds, and the idle guard on a value other than 90 minutes. Export
-the JSON history first. Flash this build over it with **Erase device unticked**,
-as in 1.1, and watch the serial log through the first boot. Then restart the
-cube once more.
-
-*Expect.* The first boot logs `(config schema 19)` and `[config] migrated
-schema 18 -> 19`; the second boot logs no migration line. No `unsupported
-schema … starting first-time setup`. The cube joins its saved network without
-the setup network, a signed-in browser stays signed in, and the PIN is
-unchanged. History, the dashboard figures, the sides and their colours, the
-second network, Large names, the reminder length, the reminder intervals
-(hydration included) and the idle guard all read as before. The clock still
-draws 24-hour, and nothing new appears in Settings. Device lists four
-networks, the saved two in slots 1 and 2, with **Always try network 1 first**
-unticked: the join order is the one schema-19 field this build reads, and its
-default is the network joined last. A JSON export afterwards matches the one taken before,
-session for session.
-
-*If not.* Stop. Do not erase. Keep the full boot log and the export, and note
-which item changed. A configuration that came back on factory defaults means
-the stored 712-byte layout was not recognised.
-
-### 1.1b Schema 19 to 20, the day rim and Today
-
-*Do.* Flash this build over a cube on 1.1.x (config schema 19) with **Erase
-device unticked** and watch the first boot. On Sides, give three sides targets
-(one with Pomodoro off), switch the fourth's target off, try the round − and +
-buttons and type a value, and save. Work a few minutes on two sides. Look at
-standby from across the desk in both appearances and with the glass dimmed,
-then open the menu on **Today**. Finally restart from **Device**, Restart,
-with a timer running.
-
-*Expect.* The first boot logs `(config schema 20)` and `[config] migrated
-schema 19 -> 20`, and every target is still on. The Sides ring and the share
-rings move as you edit, before saving; the steps go by the side's work length,
-or 15 minutes with Pomodoro off. The standby rim shows three quarters in the
-sides' colours, filling, and every colour can be told from the track - pale
-lilac and pale sides on paper especially - on the dimmed face too. The Today
-icon reads as a ring at 20 px, and the entry gives the sum and how many
-targets are met. The restart page loads, the cube comes back on its clock, and
-the timer that was running is in History, closed at the restart.
-
-*If not.* Note the side, the appearance and the brightness for a rim that does
-not read; keep the boot log for a migration that did not happen.
+*Note:* going back to 1.5 or earlier after this is first-time setup on that
+firmware too: it does not know schema 22.
 
 ### 1.2 A power cut mid-session is recovered
 
@@ -493,8 +449,7 @@ touch wake working on their board (5.7). The full check is 5.7: fifty cycles
 with the cube in its body, on USB and on the cell, through **Sleep now** and
 automatic sleep, and one night. Run that rather than this step on any other
 board or enclosure. **Sleep now** answers "Sleep disabled in settings" while
-**Deep sleep when idle** is unticked on Settings, as it stays on a cube
-upgraded from earlier firmware.
+**Deep sleep when idle** is unticked on Settings.
 
 If it does not wake, remove power to recover, and leave deep sleep off.
 
@@ -1737,13 +1692,13 @@ reloading, and the scroll position is kept.
 it inside the settle; turn it down again and let it run; lift it and set it
 back, twice; end the session from the Saved screen, twice; pull down and push
 up twice each. Then restart the cube, and separately let it deep-sleep and
-wake it. Repeat the first look on a cube upgraded from earlier firmware.
+wake it.
 
 *Expect.* The settle count always says *Tap to cancel*; a
 lifted timer says *Set it back to resume* until it has been set back twice;
 Saved and Break over alternate *Session still open* every four seconds until
 two sessions are ended; the swipe hints go after two uses each. None comes
-back after the restart or the wake. The upgraded cube shows none of them.
+back after the restart or the wake.
 
 *If not.* Note which line, and whether it returned after a restart or a wake.
 
@@ -2566,10 +2521,11 @@ Copy this, fill it in, and paste it into a session. "Pass", "Fail" or "Skipped"
 for each step, with a line of detail for anything not a pass.
 
 ```text
-Smoke check 1.5.0
-Boot / version / network:         ...
+Smoke check 1.6.0
+Boot / version / schema 22:       ...  (second boot quiet: yes/no)
 One session recorded:             ...  (side ..., minutes ...)
 Pages whole:                      ...  (any short: ...)
+Appearance kept:                  ...
 
 Pomocube hardware test results
 Firmware: ... (built from: ...)   Previous firmware: ...
@@ -2577,7 +2533,7 @@ Date: ...   Board: Waveshare ESP32-S3-Touch-LCD-1.28   Cell: ... mAh, age ...
 Serial port shown as: ...   Browsers/phones used: ...
 
 Part 1. Data safety
-1.1 Update keeps data:            ...  (migration line seen: yes/no)
+1.1 Setup after the cut:          ...  (cut lines seen: yes/no; import accepted ... rejected ...)
 1.2 Power-cut recovery:           ...  (tracked ... s vs ... on the glass)
 1.3 No duplicate after end+cut:   ...
 1.4 Exports in Excel:             ...  (interrupted export count: before ... after ...)

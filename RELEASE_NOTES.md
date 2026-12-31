@@ -1,5 +1,56 @@
 # Release notes
 
+## 1.6.0
+
+**Flashing 1.6 onto a cube you already use starts it again.** Before you
+flash, export your history as JSON (History, *Move your history to a new
+cube*). Then, on the first start:
+
+- **Your settings are reset.** The cube goes back to first-time setup: side
+  names, colours and targets, Wi-Fi networks, reminders, the screen and power
+  figures, the PIN and setup password, calibration and the glass's lessons are
+  all set again. Battery learning is kept; it describes the cell, not a choice.
+- **Your history is cleared.** The store is formatted once, with the marks and
+  any timer that was open. The JSON export imports back once the cube is set
+  up: every record from firmware 1.0 or later is accepted.
+- **Every browser is signed out**, by the new PIN setup issues.
+- **Going back** to 1.5 or earlier afterwards is first-time setup on that
+  firmware too, since it does not know the new settings format.
+
+The owner gave each of these a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
+
+This is the clean cut 2.0 starts from. Settings schema 22 is now the only one
+the cube reads, and any other stored record - older, newer or damaged - is
+treated as a new cube. History record version 5 is the only one read or
+imported.
+
+Schema 22 also holds the fields the rest of 2.0 needs, so no later release has
+to change the layout. None of them has a control yet, and each is range-checked
+on the device:
+
+- rest days, one per weekday;
+- a weekly target per side, with its own switch;
+- the appearance as light, dark or *follow the time*, with the times light and
+  dark begin - it replaces the dark switch, and *follow the time* is drawn
+  dark until it is wired up;
+- night brightness: a switch, its start and end, and how far it dims;
+- a switch for Pip's cameos by time of day;
+- the update notice.
+
+Removed with it: every settings migration (schemas 4 to 21) and each frozen
+older layout; the power presets of 1.0 and earlier and the old default side
+colours; the old rotation map; the rules that treated an upgraded cube
+differently from a new one (deep sleep, appearance, reminder intervals,
+calibration, the lessons, Pip's remembered view); the history readers for
+record versions 1 to 4, the legacy session card on History, the first timer
+checkpoint format, the pre-version-3 export mark and the first sign-in table.
+A new cube's hydration reminder is pre-filled at 30 minutes, as before.
+
+The image is 2,009,910 bytes, down from 2,014,650 for 1.5.0 built the same way
+(4.7 KB smaller). All the host tests and script checks pass and the sketch
+compiles with the pinned core. It has not been run on a board: 1.1 and the
+smoke check in `docs/HARDWARE_TEST_PLAN.md` are the steps for it.
+
 ## 1.5.0
 
 The source is split into smaller files, one per web page and one per topic of

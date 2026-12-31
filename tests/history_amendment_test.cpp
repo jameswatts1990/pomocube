@@ -1,6 +1,8 @@
 // Host tests for history record version 5: the amendment lines (exclude,
 // restore, trim, note), the fold every figure reads through, and the import
-// and export that have to carry them without moving a single line.
+// and export that have to carry them without moving a single line. Version 5
+// is the only version read: a line of any other is in no figure, and the
+// import refuses it.
 //
 // The store is simulated in memory with the same rules the cube's LittleFS
 // files follow - println line endings, segments sealed at a size, the oldest
@@ -422,9 +424,16 @@ int main() {
 
   // ---- Record kinds ----------------------------------------------------------
   {
-    assert(historyRecordKind("{\"v\":1,\"name\":\"Old\"}") == HistoryRecordKind::Activity);
-    assert(historyRecordKind("{\"v\":4,\"record\":\"activity\"}") == HistoryRecordKind::Activity);
-    assert(historyRecordKind("{\"v\":4,\"record\":\"session\"}") == HistoryRecordKind::Session);
+    assert(historyRecordKind("{\"v\":5,\"record\":\"activity\"}") == HistoryRecordKind::Activity);
+    assert(historyRecordKind("{\"v\":5,\"record\":\"session\"}") == HistoryRecordKind::Session);
+    // Version 5 is the only one read (the clean cut, 1.6). An older line - a
+    // version 1 timer with no "record", a version 4 one with it - or a line
+    // with no version or no kind at all is in no figure.
+    assert(historyRecordKind("{\"v\":1,\"name\":\"Old\"}") == HistoryRecordKind::Unknown);
+    assert(historyRecordKind("{\"v\":4,\"record\":\"activity\"}") == HistoryRecordKind::Unknown);
+    assert(historyRecordKind("{\"v\":4,\"record\":\"session\"}") == HistoryRecordKind::Unknown);
+    assert(historyRecordKind("{\"record\":\"activity\"}") == HistoryRecordKind::Unknown);
+    assert(historyRecordKind("{\"v\":5,\"name\":\"Old\"}") == HistoryRecordKind::Unknown);
     assert(historyRecordKind("{\"v\":5,\"record\":\"exclude\"}") == HistoryRecordKind::Exclude);
     assert(historyRecordKind("{\"v\":5,\"record\":\"restore\"}") == HistoryRecordKind::Restore);
     assert(historyRecordKind("{\"v\":5,\"record\":\"trim\"}") == HistoryRecordKind::Trim);
@@ -768,39 +777,27 @@ int main() {
     assert(fold(store).on(2) == before.on(2) + 600);
   }
 
-  // ---- A mixed version 4 and version 5 store ---------------------------------
+  // ---- Lines older than version 5 count for nothing --------------------------
   {
+    // The cut formats a store written before it, so none should be there; one
+    // that is, or a later firmware's version, is in no figure and never a
+    // guess - while the version 5 lines around it count as ever.
     SimStore store;
     store.segmentBytes = 100000;
     writeMorning(store, 4);
-    // Version 4 lines read exactly as before: the fold changes nothing.
     const Totals v4 = fold(store);
-    assert(v4.work == 6600 && v4.breaks == 300 && v4.timers == 4 && v4.sessions == 2);
+    assert(v4.work == 0 && v4.breaks == 0 && v4.timers == 0 && v4.sessions == 0);
     for (const Placed& p : store.lines()) {
       AmendmentIndex empty;
       FoldedRecord r;
-      assert(foldHistoryLine(p.line.c_str(), p.line.size(), p.segment, p.offset, empty, r));
-      assert(r.start == jsonFieldInt(p.line.c_str(), "start"));
-      assert(r.end == jsonFieldInt(p.line.c_str(), "end"));
-      assert(r.duration == jsonFieldInt(p.line.c_str(), "duration"));
-      assert(!r.trimmed);
+      assert(!foldHistoryLine(p.line.c_str(), p.line.size(), p.segment, p.offset, empty, r));
     }
-    // Version 1 timers, which carry no "record", are timers.
     store.append("{\"v\":1,\"name\":\"Old\",\"side\":3,\"start\":1700000000,"
                  "\"end\":1700000600,\"duration\":600,\"kind\":\"work\"}");
-    // Then version 5 work and amendments of version 4 lines.
-    store.append(timerPayload(5, 33, 4, "Reading", T0 + 9000, T0 + 9600, 600));
-    store.append(sessionPayload(5, 33, T0 + 9000, T0 + 9600, 600));
-    Totals t = fold(store);
-    assert(t.work == 6600 + 600 + 600 && t.on(3) == 600 && t.on(4) == 600);
-    const Placed v4Writing = findLine(store, "\"Writing\"", 1);
-    assert(store.amend(kindOf(HistoryRecordKind::Exclude), v4Writing));
-    const Placed v1 = findLine(store, "\"Old\"");
-    HistoryAmendment trim = kindOf(HistoryRecordKind::Trim);
-    trim.until = 1700000300;
-    assert(store.amend(trim, v1));
-    t = fold(store);
-    assert(t.on(1) == 1500 && t.on(3) == 300 && t.work == 1500 + 3600 + 300 + 600);
+    writeMorning(store);
+    const Totals t = fold(store);
+    assert(t.work == 6600 && t.breaks == 300 && t.timers == 4 && t.sessions == 2);
+    assert(t.on(3) == 0);
     // An unknown kind from newer firmware sits in the store and counts for
     // nothing.
     store.append("{\"v\":6,\"record\":\"reminder\",\"type\":\"water\",\"at\":1767260000}");
@@ -1144,30 +1141,39 @@ int main() {
     assert(fold(store).on(4) == 0 && fold(store).on(3) == 600);
   }
 
-  // ---- An export from older firmware still imports as it always did -----
+  // ---- An export with no markers is sealed by size; older records are refused
   {
-    SimStore old;
-    old.segmentBytes = 700;
-    for (int day = 0; day < 6; ++day) writeMorning(old, 4);
-    // What firmware before version 5 exported: the lines, no markers.
-    std::string json = "[";
-    bool first = true;
-    for (const std::string& line : recordLines(old)) {
-      if (!first) json += ",";
-      json += line;
-      first = false;
-    }
-    json += "]";
-    SimStore restored;
-    restored.segmentBytes = 700;
-    const ImportCounts counts = importJson(json, restored);
-    assert(counts.accepted == old.lines().size() && counts.rejected == 0);
-    assert(recordLines(restored) == recordLines(old));
-    assert(fold(restored) == fold(old));
-    // Sealed by size, as the cube's own rotation seals.
-    for (const auto& segment : restored.sealed) {
-      if (segment.first != restored.sealed.rbegin()->first) {
-        assert(segment.second.size() >= 700);
+    for (const int version : {5, 4}) {
+      SimStore old;
+      old.segmentBytes = 700;
+      for (int day = 0; day < 6; ++day) writeMorning(old, version);
+      // The lines alone, with no markers between them.
+      std::string json = "[";
+      bool first = true;
+      for (const std::string& line : recordLines(old)) {
+        if (!first) json += ",";
+        json += line;
+        first = false;
+      }
+      json += "]";
+      SimStore restored;
+      restored.segmentBytes = 700;
+      const ImportCounts counts = importJson(json, restored);
+      if (version == 4) {
+        // Firmware before 1.0 wrote version 4: every record is refused, as a
+        // damaged one would be, and nothing lands.
+        assert(counts.accepted == 0 && counts.rejected == old.lines().size());
+        assert(recordLines(restored).empty());
+        continue;
+      }
+      assert(counts.accepted == old.lines().size() && counts.rejected == 0);
+      assert(recordLines(restored) == recordLines(old));
+      assert(fold(restored) == fold(old));
+      // Sealed by size, as the cube's own rotation seals.
+      for (const auto& segment : restored.sealed) {
+        if (segment.first != restored.sealed.rbegin()->first) {
+          assert(segment.second.size() >= 700);
+        }
       }
     }
   }

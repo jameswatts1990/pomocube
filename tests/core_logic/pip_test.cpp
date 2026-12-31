@@ -765,17 +765,13 @@ void testPip() {
              faceMotionFor(FaceMood::Working).eyeSharePct);
 
       // The remembered view. A new cube opens standby on Pip and the timers
-      // on the digits; one set up before the view was remembered keeps the
-      // clock. Arriving on Pip or the digits is remembered, per screen;
+      // on the digits. Arriving on Pip or the digits is remembered, per screen;
       // arriving on a Marks view changes nothing. A byte of any other shape
       // reads as the defaults rather than as a view.
       {
-        const uint8_t fresh = viewMemoryDefault(false);
-        const uint8_t old = viewMemoryDefault(true);
+        const uint8_t fresh = viewMemoryDefault();
         assert(viewMemoryOpening(fresh, true) == GlassView::Face);
         assert(viewMemoryOpening(fresh, false) == GlassView::Main);
-        assert(viewMemoryOpening(old, true) == GlassView::Main);
-        assert(viewMemoryOpening(old, false) == GlassView::Main);
         uint8_t m = fresh;
         m = viewMemoryAfter(m, false, GlassView::Face);
         assert(viewMemoryOpening(m, false) == GlassView::Face);
@@ -791,14 +787,13 @@ void testPip() {
         // What is stored is what loads, for every reachable memory.
         for (uint8_t bits = 0; bits < 4; ++bits) {
           const uint8_t stored = static_cast<uint8_t>((VIEW_MEMORY_VERSION << 6) | bits);
-          assert(viewMemoryLoaded(stored, true, true) == stored);
+          assert(viewMemoryLoaded(stored, true) == stored);
         }
         // Absent, from another version, or with stray bits: the defaults.
-        assert(viewMemoryLoaded(0, false, false) == fresh);
-        assert(viewMemoryLoaded(0, false, true) == old);
-        assert(viewMemoryLoaded(0x00, true, false) == fresh);
-        assert(viewMemoryLoaded(0xC1, true, true) == old);
-        assert(viewMemoryLoaded(static_cast<uint8_t>((VIEW_MEMORY_VERSION << 6) | 0x04), true, false) == fresh);
+        assert(viewMemoryLoaded(0, false) == fresh);
+        assert(viewMemoryLoaded(0x00, true) == fresh);
+        assert(viewMemoryLoaded(0xC1, true) == fresh);
+        assert(viewMemoryLoaded(static_cast<uint8_t>((VIEW_MEMORY_VERSION << 6) | 0x04), true) == fresh);
       }
 
       // Taps on Pip (PRODUCT_GUIDELINES.md, The Face View). Taps within four

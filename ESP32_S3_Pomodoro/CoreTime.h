@@ -30,7 +30,7 @@ struct TimeLocale {
   uint8_t weekStart = WEEK_START_MONDAY;
 };
 
-inline TimeLocale timeLocaleOf(const Schema19Settings& s) {
+inline TimeLocale timeLocaleOf(const ExtendedSettings& s) {
   TimeLocale locale;
   locale.clockFormat = s.clockFormat == CLOCK_FORMAT_12H ? CLOCK_FORMAT_12H
                                                          : CLOCK_FORMAT_24H;

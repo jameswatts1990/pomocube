@@ -284,15 +284,8 @@ class Connectivity {
     uint8_t used;
     uint8_t reserved[3];
   };
-  // Layout 1, read once to carry an upgrading cube's browsers across.
-  struct SessionTableV1 {
-    uint8_t version;
-    uint8_t next;
-    uint8_t reserved[2];
-    StoredSession slots[SESSION_SLOTS];
-  };
-  // Layout 2 adds which browser each slot is, for the Device page's list,
-  // and a tag of the PIN the hashes were made with. A table whose tag does not
+  // Layout 2, the only one read: which browser each slot is, for the Device
+  // page's list, and a tag of the PIN the hashes were made with. A table whose tag does not
   // match the PIN in force is dead - every hash in it was salted with another
   // PIN - so it no longer tells onboarding that a browser is signed in. That
   // is what a factory reset used to leave behind (stress test 5).

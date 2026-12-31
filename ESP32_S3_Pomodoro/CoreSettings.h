@@ -1,7 +1,7 @@
 #pragma once
 
-// Settings: the schema 19 fields and their validation, and the named groups
-// (presets) the configuration offers.
+// Settings: the stored record (schema 22), the fields with their defaults and
+// validation, and the named groups (presets) the configuration offers.
 
 #include <math.h>
 #include <stddef.h>
@@ -12,37 +12,19 @@
 
 #include "CoreReminders.h"
 
-// Returns the next supported schema, or zero when no safe migration exists.
-constexpr uint32_t nextConfigSchemaVersion(uint32_t current) {
-  return current == 3 ? 4 : current == 4 ? 5 : current == 5 ? 6
-       : current == 6 ? 7 : current == 7 ? 8 : current == 8 ? 9
-       : current == 9 ? 10 : current == 10 ? 11 : current == 11 ? 12
-       : current == 12 ? 13 : current == 13 ? 14 : current == 14 ? 15
-       : current == 15 ? 16
-       : current == 16 ? 17 : current == 17 ? 18 : current == 18 ? 19
-       : current == 19 ? 20 : current == 20 ? 21 : 0;
-}
-
 // ---------------------------------------------------------------------------
-// Schema 19: the release's settings, stored ahead of the code that reads them
+// The extended settings: the fields whose defaults and checks are host-tested
 // ---------------------------------------------------------------------------
-// One schema for every field this release needs, rather than one per feature:
-// ConfigStore migrates a step at a time, and seven small bumps would be seven
-// chances to strand a cube between them. Nothing reads these yet - the batches
-// that build each behaviour wire them up - so every default below is the cube
-// exactly as it behaved before the field existed.
-//
-// Kept here as one struct, appended whole to DeviceConfig, so that the defaults,
-// the migration and the range checks are host-tested on the very type the cube
-// stores. DeviceConfig itself cannot be: it lives behind Arduino.h.
+// Kept as one struct inside DeviceConfig so that the defaults and the range
+// checks are host-tested on the very type the cube stores. The rest of the
+// record is validated by ConfigStore, which needs the palette and the random
+// source.
 
 // The order the saved networks are tried in. Last-success first tries
 // lastJoinedNetwork before the rest, so a cube carried between home and office
-// spends its first stage on the network it most likely sits beside. By slot is
-// how the cube joined before it held four, and stays on offer on the Device
-// page for an owner who wants network 1 asked first every time. The one
-// default in this block that is not the old behaviour: B9 owns the behaviour
-// the field was stored for, and that behaviour is the point of it.
+// spends its first stage on the network it most likely sits beside. By slot
+// stays on offer on the Device page for an owner who wants network 1 asked
+// first every time.
 constexpr uint8_t NETWORK_ORDER_BY_SLOT = 0;
 
 constexpr uint8_t NETWORK_ORDER_LAST_SUCCESS = 1;
@@ -80,18 +62,47 @@ constexpr uint16_t IDLE_GUARD_MIN_MINUTES = 15;
 
 constexpr uint16_t IDLE_GUARD_MAX_MINUTES = 480;
 
-// A new cube's hydration pre-fill. Every reminder still ships off; this is
-// only the figure already in the box when the owner ticks it. Not applied by
-// any migration - an existing owner's interval is theirs - and not written into
-// LIFE_SUPPORT_DEFAULT_MINUTES, which is what the schema-11 step has always
-// filled and must go on filling for a cube coming up from that far back.
-constexpr uint16_t HYDRATION_FIRST_BOOT_MINUTES = 30;
+// ---- Schema 22's new fields. Stored, defaulted and range-checked now, with no
+// control yet: later releases wire them up (ROADMAP_V2.md C1, C2, E2, E3, G2),
+// so none of them needs a schema of its own.
+
+// Rest days, one bit per weekday in struct tm's numbering: Sunday in bit 0,
+// Saturday in bit 6. None on a new cube. Read from 1.7 (C1).
+constexpr uint8_t REST_DAY_MASK_ALL = 0x7F;
+
+// A weekly target per side, beside the daily one. The minutes are kept while a
+// side's switch is off, so switching it on finds the figure it had. A week
+// holds 10080 minutes. Read from 1.7 (C2).
+constexpr uint16_t WEEKLY_TARGET_MIN_MINUTES = 30;
+constexpr uint16_t WEEKLY_TARGET_MAX_MINUTES = 7 * 24 * 60;
+constexpr uint16_t WEEKLY_TARGET_DEFAULT_MINUTES = 5 * 60;
+
+// The appearance: light, dark, or following the time of day between the two
+// hours below. Replaces the dark-appearance switch. Until 1.9 wires up Follow
+// the time (E2), nothing sets it, and a record holding it is drawn dark - the
+// new cube's appearance - rather than guessed from a clock.
+constexpr uint8_t APPEARANCE_LIGHT = 0;
+constexpr uint8_t APPEARANCE_DARK = 1;
+constexpr uint8_t APPEARANCE_FOLLOW_TIME = 2;
+constexpr uint16_t APPEARANCE_LIGHT_FROM_DEFAULT = 7 * 60;   // 07:00
+constexpr uint16_t APPEARANCE_DARK_FROM_DEFAULT = 19 * 60;   // 19:00
+
+constexpr bool appearanceDark(uint8_t mode) { return mode != APPEARANCE_LIGHT; }
+
+// Night brightness: between start and end every backlight level is scaled to
+// this percentage. Off on a new cube. The floor keeps the lowest levels from
+// scaling to nothing; whether they still read is a bench question (E3).
+constexpr uint16_t NIGHT_START_DEFAULT = 22 * 60;            // 22:00
+constexpr uint16_t NIGHT_END_DEFAULT = 7 * 60;               // 07:00
+constexpr uint8_t NIGHT_SCALE_MIN_PERCENT = 10;
+constexpr uint8_t NIGHT_SCALE_MAX_PERCENT = 90;
+constexpr uint8_t NIGHT_SCALE_DEFAULT_PERCENT = 50;
 
 constexpr uint16_t SSID_SIZE = 33;
 
 constexpr uint16_t WIFI_PASSWORD_SIZE = 65;
 
-struct Schema19Settings {
+struct ExtendedSettings {
   // Networks 3 and 4, tried after the two the cube already holds.
   char wifiSsid3[SSID_SIZE];
   char wifiPassword3[WIFI_PASSWORD_SIZE];
@@ -111,8 +122,7 @@ struct Schema19Settings {
   // The once-a-minute finish pulse from the first minute rather than after
   // two quiet ones.
   bool insistentFinish;
-  // Larger text on the glass. Large names folds into it; the migration carries
-  // that flag over, and largeNames itself is left for the batch that retires it.
+  // Larger text on the glass, the running name included.
   bool largerText;
   // Screen off and no move-triggered network retry while the cube is carried
   // with no session open. On: it only ever darkens a screen nobody is reading.
@@ -125,7 +135,31 @@ struct Schema19Settings {
   // How long the screen break stands on the glass, apart from the other three,
   // so that twenty seconds of looking away can be twenty seconds. 3..60 s.
   uint16_t screenBreakShowSeconds;
+  // ---- New in schema 22, with no control yet (see the constants above).
+  uint8_t restDayMask;
+  // One bit per activity side (sideFlag()), SET for a weekly target that is on.
+  uint8_t weeklyTargetOnMask;
+  uint16_t weeklyTargetMinutes[4];
+  uint8_t appearanceMode;
+  uint16_t lightFromMinute;
+  uint16_t darkFromMinute;
+  bool nightBrightnessEnabled;
+  uint8_t nightScalePercent;
+  uint16_t nightStartMinute;
+  uint16_t nightEndMinute;
+  // The Device page's notice of a newer release, asked by the browser and
+  // never by the cube. Off on a new cube (ROADMAP_V2.md Q5). Read from 2.0.
+  bool updateNotice;
 };
+
+// A stored bool held to 0 or 1. A corrupt record can hold any byte where a
+// bool sits, and reading that byte as a bool is undefined, so it is read as a
+// byte. Used for the fields that arrived with no control to rewrite them.
+inline void holdStoredBool(bool& value) {
+  uint8_t byte = 0;
+  memcpy(&byte, &value, 1);
+  value = byte != 0;
+}
 
 constexpr bool validMinuteOfDay(uint16_t minute) {
   return minute < MINUTES_PER_DAY;
@@ -184,8 +218,8 @@ constexpr uint16_t heldScreenBreakShowSeconds(uint32_t seconds) {
 }
 
 // Every field as a new cube receives it.
-inline Schema19Settings schema19FirstBoot() {
-  Schema19Settings s;
+inline ExtendedSettings extendedSettingsFirstBoot() {
+  ExtendedSettings s;
   memset(&s, 0, sizeof(s));
   s.networkJoinOrder = NETWORK_ORDER_LAST_SUCCESS;
   s.lastJoinedNetwork = 0;
@@ -202,18 +236,19 @@ inline Schema19Settings schema19FirstBoot() {
   s.workdayStartMinute = WORKDAY_START_DEFAULT;
   s.workdayEndMinute = WORKDAY_END_DEFAULT;
   s.screenBreakShowSeconds = LIFE_SHOW_DEFAULT_SECONDS;
-  return s;
-}
-
-// Every field as a cube upgrading from schema 18 receives it: the first-boot
-// values, except where a schema-18 setting already said what the owner wanted.
-// Large names becomes larger text, and the screen break keeps standing as long
-// as every reminder stood before it had a length of its own.
-inline Schema19Settings schema19FromSchema18(bool largeNames,
-                                             uint32_t lifeSupportShowSeconds) {
-  Schema19Settings s = schema19FirstBoot();
-  s.largerText = largeNames;
-  s.screenBreakShowSeconds = heldScreenBreakShowSeconds(lifeSupportShowSeconds);
+  s.restDayMask = 0;
+  s.weeklyTargetOnMask = 0;
+  for (uint8_t i = 0; i < 4; ++i) {
+    s.weeklyTargetMinutes[i] = WEEKLY_TARGET_DEFAULT_MINUTES;
+  }
+  s.appearanceMode = APPEARANCE_DARK;
+  s.lightFromMinute = APPEARANCE_LIGHT_FROM_DEFAULT;
+  s.darkFromMinute = APPEARANCE_DARK_FROM_DEFAULT;
+  s.nightBrightnessEnabled = false;
+  s.nightScalePercent = NIGHT_SCALE_DEFAULT_PERCENT;
+  s.nightStartMinute = NIGHT_START_DEFAULT;
+  s.nightEndMinute = NIGHT_END_DEFAULT;
+  s.updateNotice = false;
   return s;
 }
 
@@ -221,8 +256,8 @@ inline Schema19Settings schema19FromSchema18(bool largeNames,
 // half-written record rather than a choice, so it falls back to the field's
 // default rather than to the nearest legal value - a quiet-hours start of
 // 25:00 says nothing about which hour was meant.
-inline void validateSchema19(Schema19Settings& s) {
-  const Schema19Settings d = schema19FirstBoot();
+inline void validateExtendedSettings(ExtendedSettings& s) {
+  const ExtendedSettings d = extendedSettingsFirstBoot();
   s.wifiSsid3[sizeof(s.wifiSsid3) - 1] = '\0';
   s.wifiPassword3[sizeof(s.wifiPassword3) - 1] = '\0';
   s.wifiSsid4[sizeof(s.wifiSsid4) - 1] = '\0';
@@ -245,6 +280,166 @@ inline void validateSchema19(Schema19Settings& s) {
     s.workdayEndMinute = d.workdayEndMinute;
   }
   s.screenBreakShowSeconds = heldScreenBreakShowSeconds(s.screenBreakShowSeconds);
+  s.restDayMask &= REST_DAY_MASK_ALL;
+  s.weeklyTargetOnMask &= 0x0FU;
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (s.weeklyTargetMinutes[i] < WEEKLY_TARGET_MIN_MINUTES ||
+        s.weeklyTargetMinutes[i] > WEEKLY_TARGET_MAX_MINUTES) {
+      s.weeklyTargetMinutes[i] = d.weeklyTargetMinutes[i];
+    }
+  }
+  if (s.appearanceMode > APPEARANCE_FOLLOW_TIME) s.appearanceMode = d.appearanceMode;
+  if (!validMinuteOfDay(s.lightFromMinute)) s.lightFromMinute = d.lightFromMinute;
+  if (!validMinuteOfDay(s.darkFromMinute)) s.darkFromMinute = d.darkFromMinute;
+  if (s.nightScalePercent < NIGHT_SCALE_MIN_PERCENT ||
+      s.nightScalePercent > NIGHT_SCALE_MAX_PERCENT) {
+    s.nightScalePercent = d.nightScalePercent;
+  }
+  if (!validMinuteOfDay(s.nightStartMinute)) s.nightStartMinute = d.nightStartMinute;
+  if (!validMinuteOfDay(s.nightEndMinute)) s.nightEndMinute = d.nightEndMinute;
+  holdStoredBool(s.nightBrightnessEnabled);
+  holdStoredBool(s.updateNotice);
+}
+
+// ---------------------------------------------------------------------------
+// The stored record, schema 22
+// ---------------------------------------------------------------------------
+// One layout, written whole to NVS by ConfigStore. There is no other: a
+// stored record of any other size or version is not read at all, and the cube
+// starts first-time setup with the defaults (decided 30 December 2026,
+// docs/ROADMAP_V2.md B1). So a field can go anywhere in the struct, and one
+// that changes the layout changes POMO_CONFIG_SCHEMA_VERSION with it, with the
+// owner's go first (CLAUDE.md, No backwards compatibility without a go).
+
+struct ActivityConfig {
+  char name[25];
+  uint16_t colour;
+  bool enabled;
+  bool pomodoro;
+  uint16_t workMinutes;
+  uint16_t breakMinutes;
+  uint16_t dailyTargetMinutes;
+  uint8_t side;
+};
+
+// One life-support reminder, as stored. Only the two fields an owner can move
+// for every kind are here: the three fixed reminders take their name and colour
+// from the product (lifeSupportName() and lifeSupportColour()), and storing
+// those would be storing four copies of a constant that could then disagree
+// with it. The manual reminder's name and colour sit in DeviceConfig.
+struct LifeSupportConfig {
+  bool enabled;
+  // Of TRACKED WORK, not of wall time. Zero means the reminder has no interval
+  // yet, which is the manual one's shipped state and never fires.
+  uint16_t intervalMinutes;
+};
+
+struct DeviceConfig {
+  uint32_t version;
+  ActivityConfig activities[4];
+  uint16_t breakPresets[4];
+  uint16_t provisionalSeconds;
+  uint16_t stableOrientationMs;
+  uint16_t resumeWindowSeconds;
+  uint16_t sessionInactivityMinutes;
+  uint8_t activeBrightness;
+  uint8_t standbyBrightness;
+  // The running timer's own backlight level, and how long the glass waits
+  // before falling to it. Separate from standbyBrightness because they answer
+  // different questions: a cube in standby is not being read and can go almost
+  // dark; a cube counting down is still doing its job across a desk, so this
+  // floor is set by legibility rather than by how little the backlight draws.
+  uint8_t timerBrightness;
+  uint32_t timerDimAfterSeconds;
+  uint32_t dimAfterSeconds;
+  // How long after the last touch the glass switches off, on every screen that
+  // can (screenPhase() in CorePower.h). Zero is never.
+  uint32_t screenOffAfterSeconds;
+  uint32_t deepSleepAfterSeconds;
+  bool deepSleepEnabled;
+  char timezone[65];
+  char wifiSsid[SSID_SIZE];
+  char wifiPassword[WIFI_PASSWORD_SIZE];
+  // A second network, tried when the first is not in range: home and office.
+  // Networks 3 and 4 are in ext; networkSsid() in AppTypes.h reads all four.
+  char wifiSsid2[SSID_SIZE];
+  char wifiPassword2[WIFI_PASSWORD_SIZE];
+  char devicePin[7];
+  char setupPassword[17];
+  // Bearer token for the read-only /focus.json endpoint, so a browser add-on or
+  // a phone shortcut can watch the cube's focus state without holding the
+  // dashboard PIN cookie. Sixteen characters from the setup-password alphabet
+  // (~78 bits); regenerated alongside the PIN and setup password.
+  char focusToken[17];
+  // Bearer token for /control, which can pause, resume and end from a script
+  // or the browser add-on. Separate from the read-only focus token, so that
+  // the link pasted into a blocker cannot also stop a session.
+  char controlToken[17];
+  // Indexed by side number - 1, for sides 1..5 as defined in CoreSides.h.
+  int8_t sideAxis[5];       // Axis pointing up while that side rests on the
+                            // desk: +1/-1 X, +2/-2 Y, +3/-3 Z.
+  uint8_t sideRotation[5];  // Arduino_GFX rotations 0..3.
+  // The master switch is asked before any of the four, so an owner can put the
+  // whole system down for one deep session without losing the intervals they
+  // set - which is also the one thing the device menu can change on its own.
+  bool lifeSupportEnabled;
+  // Indexed by LifeSupportKind, in the order it declares.
+  LifeSupportConfig lifeSupport[LIFE_SUPPORT_KINDS];
+  // The manual reminder's, and only its. Held already darkened into legibility
+  // by readableGroundRgb565(), so the panel paints and the browser shows the
+  // one value.
+  uint16_t manualLifeSupportColour;
+  char manualLifeSupportName[LIFE_SUPPORT_NAME_SIZE];
+  // How long a reminder stands on the glass, in seconds (lifeSupportShowMs()
+  // rounds it to whole pulses).
+  uint32_t lifeSupportShowSeconds;
+  // The radio stays off: timers, history and the clock carry on, and the web
+  // app is unreachable until it is switched back. Toggled from the menu.
+  bool offlineMode;
+  // Every Nth completed Pomodoro in a session offers a long break as its
+  // primary pill. Zero switches it off.
+  uint8_t longBreakEvery;
+  uint16_t longBreakMinutes;
+  // An open-ended timer left untouched and unmoved this long asks whether it is
+  // still being worked; unanswered, it closes at the moment it asked. Zero off.
+  uint16_t idleGuardMinutes;
+  // A notice, in the life-support manner, after this long on one open-ended
+  // timer. Zero off - the shipped state, since it takes the glass.
+  uint16_t hyperfocusMinutes;
+  // A local URL the cube POSTs a small JSON body to whenever its phase changes.
+  // Empty is off. http only - the cube carries no certificate store.
+  char webhookUrl[129];
+  // What a running timer dims to (TIMER_LEVEL_* in CorePower.h).
+  uint8_t timerLevel;
+  // How long the switch offer counts down before it switches by itself:
+  // zero for the provisional threshold, or SWITCH_WAIT_NEVER to wait for a
+  // press. See offerWaitMs().
+  uint8_t switchWaitSeconds;
+  // Gentle start, one bit per activity side (sideFlag()).
+  uint8_t gentleStartMask;
+  // A daily target each side can do without: one bit per activity side, SET
+  // for a side whose target is switched off. The minutes stay in
+  // ActivityConfig while it is off, so switching it back on finds the figure.
+  uint8_t dailyTargetOffMask;
+  // The buddy's switches (BUDDY_* in CorePip.h), each SET to turn something of
+  // Pip's OFF, so zero is the buddy as designed.
+  uint32_t buddyFlags;
+  ExtendedSettings ext;
+};
+
+// The stored record, or false. Only schema 22 at exactly this size is read;
+// anything else - an older cube's record, a newer firmware's, a short write,
+// nothing stored at all - is refused whole and out is left untouched, so the
+// caller starts first-time setup on the defaults rather than reading a field
+// out of what used to be another. Host-tested in settings_test.cpp.
+inline bool readStoredConfig(const void* bytes, size_t size, uint32_t schema,
+                             DeviceConfig& out) {
+  if (bytes == nullptr || size != sizeof(DeviceConfig)) return false;
+  uint32_t version = 0;
+  memcpy(&version, bytes, sizeof(version));
+  if (version != schema) return false;
+  memcpy(&out, bytes, sizeof(DeviceConfig));
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -301,14 +496,8 @@ struct PowerPreset {
 };
 
 // Three, like the desk and reminder groups, and the three setup has always
-// offered. 1.0.0 had a fourth, Brighter screen, between Balanced and Brightest;
-// a step that small read as a fourth thing to decide rather than a choice, and
-// Settings was the only place it appeared. Its figures are kept below
-// (POWER_BRIGHTER_SCREEN_1_0) for the cubes that hold them.
+// offered.
 constexpr uint8_t POWER_PRESET_COUNT = 3;
-
-// The length of the lists schemas 15 to 18 shipped, which had all four.
-constexpr uint8_t LEGACY_POWER_PRESET_COUNT = 4;
 
 // deepSleepEnabled is deliberately absent. It takes the cube off the network,
 // which is a different kind of choice from how bright the glass is, so picking
@@ -348,60 +537,6 @@ constexpr PowerPreset POWER_PRESETS[POWER_PRESET_COUNT] = {
      {200, 10, 50, 300, 900UL, 3600UL, 14400UL}},
 };
 
-// Brighter screen as 1.0.0 shipped it. No longer offered: a cube that holds
-// these figures keeps them and reads Custom, which is what any hand-set screen
-// reads, and its Advanced block shows them. Kept so the schema-19 step below
-// still moves an 0.15.0 owner who picked it to what 1.0.0 would have given
-// them, rather than to the neighbour that took its index.
-constexpr PowerSettings POWER_BRIGHTER_SCREEN_1_0 = {120, 6, 40, 180, 300UL,
-                                                     1800UL, 7200UL};
-
-// The list as schemas 16 to 18 shipped it, which differs from 1.0.0's only in
-// the timer levels (6, 12, 20 and 30). The schema-19 step moves an owner still
-// on one of these exactly to the same name's new level, through
-// legacyPowerPresetValues(); anything else keeps its figures.
-constexpr PowerSettings POWER_PRESETS_V18[LEGACY_POWER_PRESET_COUNT] = {
-    {30, 1, 6, 20, 60UL, 300UL, 900UL},
-    {60, 3, 12, 60, 120UL, 600UL, 3600UL},
-    {120, 6, 20, 180, 300UL, 1800UL, 7200UL},
-    {200, 10, 30, 300, 900UL, 3600UL, 14400UL},
-};
-
-// The list as schema 15 shipped it, kept only so that migration can tell an
-// owner who picked a name from one who typed numbers. A cube still on one of
-// these is moved to the preset of the same name; anything else keeps its
-// figures and is given an off delay in proportion (migratedScreenOffSeconds).
-struct PowerSettingsV15 {
-  uint8_t activeBrightness;
-  uint8_t standbyBrightness;
-  uint8_t timerBrightness;
-  uint16_t timerDimAfterSeconds;
-  uint32_t dimAfterSeconds;
-  uint32_t deepSleepAfterSeconds;
-};
-
-constexpr PowerSettingsV15 POWER_PRESETS_V15[LEGACY_POWER_PRESET_COUNT] = {
-    {30, 1, 6, 20, 120UL, 900UL},
-    {60, 3, 12, 60, 900UL, 3600UL},
-    {120, 6, 20, 180, 1800UL, 7200UL},
-    {200, 10, 30, 300, 3600UL, 14400UL},
-};
-
-constexpr uint8_t matchPowerPresetV15(const PowerSettingsV15& v) {
-  for (uint8_t index = 0; index < LEGACY_POWER_PRESET_COUNT; ++index) {
-    const PowerSettingsV15& p = POWER_PRESETS_V15[index];
-    if (v.activeBrightness == p.activeBrightness &&
-        v.standbyBrightness == p.standbyBrightness &&
-        v.timerBrightness == p.timerBrightness &&
-        v.timerDimAfterSeconds == p.timerDimAfterSeconds &&
-        v.dimAfterSeconds == p.dimAfterSeconds &&
-        v.deepSleepAfterSeconds == p.deepSleepAfterSeconds) {
-      return index;
-    }
-  }
-  return PRESET_CUSTOM;
-}
-
 constexpr bool powerSettingsEqual(const PowerSettings& a,
                                   const PowerSettings& b) {
   return a.activeBrightness == b.activeBrightness &&
@@ -419,30 +554,6 @@ constexpr uint8_t matchPowerPreset(const PowerSettings& current) {
   }
   return PRESET_CUSTOM;
 }
-
-// Which schema-16-to-18 preset a stored record is still on exactly, or
-// PRESET_CUSTOM. Only the schema-19 migration asks.
-constexpr uint8_t matchPowerPresetV18(const PowerSettings& stored) {
-  for (uint8_t index = 0; index < LEGACY_POWER_PRESET_COUNT; ++index) {
-    if (powerSettingsEqual(stored, POWER_PRESETS_V18[index])) return index;
-  }
-  return PRESET_CUSTOM;
-}
-
-// What a preset from one of the four-entry lists above (an index from
-// matchPowerPresetV15() or matchPowerPresetV18()) becomes on this firmware: the
-// same name's figures, and for the retired Brighter screen the figures 1.0.0
-// gave it. Indexing POWER_PRESETS with a legacy index would put Brighter screen
-// owners on Brightest, and read past the end for Brightest itself.
-constexpr PowerSettings legacyPowerPresetValues(uint8_t legacyIndex) {
-  return legacyIndex == 0   ? POWER_PRESETS[0].values
-         : legacyIndex == 1 ? POWER_PRESETS[1].values
-         : legacyIndex == 2 ? POWER_BRIGHTER_SCREEN_1_0
-                            : POWER_PRESETS[2].values;
-}
-
-static_assert(LEGACY_POWER_PRESET_COUNT == 4 && POWER_PRESET_COUNT == 3,
-              "legacyPowerPresetValues() maps the four old names onto three");
 
 // How the cube reads the desk: the grace period before a new side starts
 // timing, and the hold that qualifies a side as chosen. These two were the
@@ -501,10 +612,7 @@ constexpr uint8_t REMINDER_CADENCE_COUNT = 3;
 
 constexpr ReminderCadence REMINDER_CADENCES[REMINDER_CADENCE_COUNT] = {
     {"Occasional", "Fewer interruptions.", {60, 90, 30}},
-    // The shipped default: a new cube's intervals (HYDRATION_FIRST_BOOT_MINUTES
-    // moved the drink from an hour to half an hour). An owner still on the old
-    // Regular of 30, 60 and 20 keeps those figures and reads as Custom until a
-    // rhythm is picked; no migration moves an interval the owner holds.
+    // The shipped default: a new cube's intervals (LIFE_SUPPORT_DEFAULT_MINUTES).
     {"Regular", "Move and drink every 30 minutes, eyes every 20. Never two at once.", {30, 30, 20}},
     {"Frequent", "More often, for long desk days.", {20, 30, 15}},
 };

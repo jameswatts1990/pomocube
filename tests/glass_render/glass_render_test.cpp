@@ -67,7 +67,7 @@ struct GlassRenderTest {
   }
 
   static void dark(Rig& r) {
-    r.config.data().darkMode = true;
+    r.config.data().ext.appearanceMode = APPEARANCE_DARK;
     setThemeDark(true);
   }
 
@@ -588,7 +588,7 @@ struct GlassRenderTest {
         Serial.log.clear();
         Rig* r = new Rig();
         r->config.factoryDefaults();
-        r->config.data().s19.largerText = larger;
+        r->config.data().ext.largerText = larger;
         r->app.begin(r->config, r->history, r->hardware, r->net);
         r->app.standbyStatsValid_ = true;
         strcpy(r->app.standbyFocusText_, "2h 15m focused today");

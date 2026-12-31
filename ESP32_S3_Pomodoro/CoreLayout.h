@@ -1053,18 +1053,15 @@ constexpr uint8_t VIEW_MEMORY_TIMERS_FACE = 0x01;
 
 constexpr uint8_t VIEW_MEMORY_STANDBY_FACE = 0x02;
 
-// A new cube opens standby on Pip and the timers on the digits. A cube set up
-// on firmware from before the view was remembered keeps the clock its owner
-// is used to: the same courtesy the lessons pay (initialLessons()).
-constexpr uint8_t viewMemoryDefault(bool setUpBefore) {
-  return static_cast<uint8_t>((VIEW_MEMORY_VERSION << 6) |
-                              (setUpBefore ? 0 : VIEW_MEMORY_STANDBY_FACE));
+// A new cube opens standby on Pip and the timers on the digits.
+constexpr uint8_t viewMemoryDefault() {
+  return static_cast<uint8_t>((VIEW_MEMORY_VERSION << 6) | VIEW_MEMORY_STANDBY_FACE);
 }
 
-constexpr uint8_t viewMemoryLoaded(uint8_t stored, bool present, bool setUpBefore) {
+constexpr uint8_t viewMemoryLoaded(uint8_t stored, bool present) {
   return present && (stored >> 6) == VIEW_MEMORY_VERSION && (stored & 0x3C) == 0
              ? stored
-             : viewMemoryDefault(setUpBefore);
+             : viewMemoryDefault();
 }
 
 constexpr GlassView viewMemoryOpening(uint8_t memory, bool standby) {

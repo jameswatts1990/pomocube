@@ -273,9 +273,8 @@ class HistoryStore {
   // an unset clock.
   static bool localOffsetMinutes(time_t t, int16_t& out);
   // A record's start on the local wall clock it was written under, read as if
-  // it were UTC, so localDayOf() gives the day it fell on. Lines from before
-  // version 3 carry no zone and are read in the zone installed now, which is
-  // what every reader did before.
+  // it were UTC, so localDayOf() gives the day it fell on. A line written
+  // without a zone is read in the zone installed now.
   static int64_t localStartOf(const String& line, int64_t start);
 
   // ---- Import ---------------------------------------------------------------

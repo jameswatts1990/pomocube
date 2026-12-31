@@ -874,7 +874,13 @@ constexpr uint32_t BUDDY_NO_CAMEOS = 0x01;
 // the cube is allowed to be. See powerProfileFor().
 constexpr uint32_t BUDDY_SAME_ON_USB = 0x02;
 
-constexpr uint32_t BUDDY_FLAGS_KNOWN = BUDDY_NO_CAMEOS | BUDDY_SAME_ON_USB;
+// Pip's day cameos - a side's target met, a mark earned - off, under the
+// Buddy cameos switch. Stored from schema 22 with no control yet: 1.9 draws
+// them (ROADMAP_V2.md E1).
+constexpr uint32_t BUDDY_NO_DAY_CAMEOS = 0x04;
+
+constexpr uint32_t BUDDY_FLAGS_KNOWN =
+    BUDDY_NO_CAMEOS | BUDDY_SAME_ON_USB | BUDDY_NO_DAY_CAMEOS;
 
 static_assert(cameoMs(Cameo::Celebrating) <= CAMEO_MAX_MS &&
                   cameoMs(Cameo::Yawn) <= CAMEO_MAX_MS &&

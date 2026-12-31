@@ -335,18 +335,6 @@ void testPower() {
       assert(liftStep(LiftGate{}, false, false, false, 0).lifted);
     }
 
-    // A cube on an older layout keeps its own proportion, within a day.
-    assert(migratedScreenOffSeconds(900UL) == 3600UL);
-    assert(migratedScreenOffSeconds(86400UL) == 86400UL);
-    // Schema 15's own presets are recognised so they can be moved by name, and
-    // its shipped default is the Balanced one.
-    for (uint8_t index = 0; index < LEGACY_POWER_PRESET_COUNT; ++index) {
-      assert(matchPowerPresetV15(POWER_PRESETS_V15[index]) == index);
-    }
-    const PowerSettingsV15 shippedV15 = {60, 3, 12, 60, 900UL, 3600UL};
-    assert(matchPowerPresetV15(shippedV15) == 1);
-    const PowerSettingsV15 typedV15 = {60, 3, 12, 60, 901UL, 3600UL};
-    assert(matchPowerPresetV15(typedV15) == PRESET_CUSTOM);
   }
 
   // Hold to sleep: a grace that shows nothing, a sweep that fills in steps

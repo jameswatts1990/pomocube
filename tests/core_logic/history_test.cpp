@@ -627,16 +627,6 @@ void testHistory() {
     assert(strcmp(timerOutcomeName(TimerOutcome::Ended), "ended") == 0);
     assert(strcmp(timerOutcomeName(TimerOutcome::Kept), "kept") == 0);
     assert(strcmp(timerOutcomeName(TimerOutcome::Interrupted), "interrupted") == 0);
-    // The reader for lines written before version 3. An open timer the owner
-    // ended was written "completed" then; it means "ended" now. Everything
-    // else an old line says is kept as written, because nothing on it tells
-    // an extension or a kept overtime apart from what it was filed as.
-    assert(strcmp(recordStatusName(2, "open", "completed"), "ended") == 0);
-    assert(strcmp(recordStatusName(2, "pomodoro", "completed"), "completed") == 0);
-    assert(strcmp(recordStatusName(2, "open", "interrupted"), "interrupted") == 0);
-    assert(strcmp(recordStatusName(0, "open", "completed"), "ended") == 0);
-    assert(strcmp(recordStatusName(3, "open", "completed"), "completed") == 0);
-    assert(strcmp(recordStatusName(3, "open", "kept"), "kept") == 0);
   }
 
   // D8. The offset column, and names that are never cut inside a character.
@@ -736,13 +726,13 @@ void testHistory() {
     assert(!afterExportMark(mark, 3, 1199));
     assert(afterExportMark(mark, 3, 1200));
     assert(afterExportMark(mark, 4, 0));
-    // The old mark was a bare start time. Read, never rewritten, until the
-    // next export replaces it.
-    ExportMark legacy{};
-    assert(parseExportMark("1767225600", legacy));
-    assert(!legacy.positional && legacy.legacyThrough == 1767225600);
-    assert(!parseExportMark("", legacy));
-    assert(!parseExportMark("P x", legacy));
+    // Only the positional mark is read. A bare start time, the mark before
+    // record version 3, is no mark at all.
+    ExportMark other{};
+    assert(!parseExportMark("1767225600", other));
+    assert(!other.positional);
+    assert(!parseExportMark("", other));
+    assert(!parseExportMark("P x", other));
   }
 
   // D9, item 21. A recovered timer that is already the newest record is not
@@ -904,26 +894,28 @@ void testHistory() {
     }
   }
 
-  // Batch I. A record's end is shown in the zone the end fell in. Version 4
-  // writes "tzEnd" when that differs from the start's; an older zoned line is
-  // read through the zone installed now, but only if that zone agrees with
-  // the line about the start - otherwise the start's offset is all there is.
+  // Batch I. A record's end is shown in the zone the end fell in. A line
+  // writes "tzEnd" when that differs from the start's. A trimmed end is not
+  // the end the line describes, so it is read through the zone installed now,
+  // but only if that zone agrees with the line about the start - otherwise
+  // the start's offset is all there is.
   {
-    static_assert(HISTORY_RECORD_VERSION >= 4, "tzEnd is version 4");
     // London, a timer across the October change: started in BST, ended in GMT.
     static_assert(endOffsetMinutes(60, 60, 0) == 0, "follows the installed zone");
     // Written in Tokyo, read in London: the installed zone says nothing.
     static_assert(endOffsetMinutes(540, 60, 0) == 540, "keeps the start's");
-    // A version 4 line with tzEnd says it outright.
-    static_assert(recordEndOffset(4, true, 60, true, 0, 0, 0) == 0, "");
-    // A version 4 line without it ended in the start's zone, whatever is
-    // installed now.
-    static_assert(recordEndOffset(4, true, 60, false, 0, 60, 0) == 60, "");
-    // A version 3 line is derived.
-    static_assert(recordEndOffset(3, true, 60, false, 0, 60, 0) == 0, "");
-    static_assert(recordEndOffset(3, true, 540, false, 0, 60, 0) == 540, "");
-    // A line with no zone at all is shown in the zone installed now.
-    static_assert(recordEndOffset(2, false, 0, false, 0, 60, 0) == 0, "");
+    // A line with tzEnd says it outright.
+    static_assert(recordEndOffset(true, 60, true, 0, false, 0, 0) == 0, "");
+    // A line without it ended in the start's zone, whatever is installed now.
+    static_assert(recordEndOffset(true, 60, false, 0, false, 60, 0) == 60, "");
+    // A trimmed end is derived, whether or not the line had a tzEnd.
+    static_assert(recordEndOffset(true, 60, false, 0, true, 60, 0) == 0, "");
+    static_assert(recordEndOffset(true, 60, true, 120, true, 60, 0) == 0, "");
+    static_assert(recordEndOffset(true, 540, false, 0, true, 60, 0) == 540, "");
+    // A line with no zone at all - a timer recovered at boot - is shown in
+    // the zone installed now.
+    static_assert(recordEndOffset(false, 0, false, 0, false, 60, 0) == 0, "");
+    static_assert(recordEndOffset(false, 0, false, 0, true, 60, 0) == 0, "");
   }
 
   // D10. Chart series keyed by side and name.
