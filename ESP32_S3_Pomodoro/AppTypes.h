@@ -16,6 +16,9 @@ constexpr uint8_t PIN_I2C_SDA = 6;
 constexpr uint8_t PIN_I2C_SCL = 7;
 constexpr uint8_t PIN_TOUCH_RST = 13;
 constexpr uint8_t PIN_BATTERY_ADC = 1;
+// External passive buzzer through 220 ohm, on one of the six GPIOs Waveshare
+// bring out on the SH1.0 header. Not a strapping pin, and unused on the board.
+constexpr uint8_t PIN_BUZZER = 15;
 
 constexpr uint8_t CST816S_ADDRESS = 0x15;
 constexpr uint8_t QMI8658_ADDRESS_HIGH = 0x6B;
@@ -179,6 +182,10 @@ struct CalibrationPrompt {
   uint8_t side = 0;
   uint8_t resultSide = 0;
   bool resultSaved = false;
+  // How far through the hold that captures it by itself, 0 to 1, and whether
+  // the face down is one another side has already taken.
+  float held = 0.0f;
+  bool taken = false;
 };
 
 // What a setup page is choosing, for the glass to show while it is chosen:
@@ -187,6 +194,9 @@ struct CalibrationPrompt {
 // page has sent one lately (SETUP_PREVIEW_MS).
 struct SetupPreview {
   uint8_t side = 0;
+  // The setup step that sent it, 3 or 4: the glass keeps it while the browser
+  // is still on that step, and goes back to the step face when it leaves.
+  uint8_t step = 0;
   bool pomodoro = true;
   uint16_t workMinutes = 25;
   uint16_t colour = 0;

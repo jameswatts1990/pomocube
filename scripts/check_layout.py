@@ -137,6 +137,19 @@ SAMPLES = {
     # side is measured as written - see core_strings().
     "sideText": [],
     "sideTextShort": [],
+    # Setup's step face: the browser's step at its widest, and every name and
+    # line the face can give it, read from CoreLayout.h below.
+    "setupStepText": ["Signed in", "Step 5 of 5"],
+    # Setup's practice: the running face's kind at its widest, and every
+    # instruction the glass can give, standard and larger, from CoreTimer.h.
+    "practiceKind": "Practice 5 of 5",
+    "practiceCueText": [],
+    "practiceCueShortText": [],
+    "practiceClockCue": [],
+    "practiceClockCueShort": [],
+    "practiceWaitCue": [],
+    "setupStepTitle(step)": [],
+    "setupStepLine(step)": [],
     # The hold-to-sleep timer's figure: whole seconds left, 3 at most.
     "sleepHoldDigits": "3",
     # The menu's action hint, every wording: "Tap twice to sleep" was the
@@ -264,6 +277,12 @@ def core_strings(function):
 
 SAMPLES["sideText"] = core_strings("sideDescription")
 SAMPLES["sideTextShort"] = core_strings("sideDescriptionShort")
+SAMPLES["setupStepTitle(step)"] = core_strings("setupStepTitle")
+SAMPLES["setupStepLine(step)"] = core_strings("setupStepLine")
+for _name in ("practiceCueText", "practiceClockCue", "practiceWaitCue"):
+    SAMPLES[_name] = core_strings("practiceCue")
+for _name in ("practiceCueShortText", "practiceClockCueShort"):
+    SAMPLES[_name] = core_strings("practiceCueShort")
 
 
 def wraps_whole(text, font_file, budget):

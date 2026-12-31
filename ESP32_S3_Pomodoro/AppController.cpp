@@ -425,21 +425,11 @@ void AppController::enterState(DeviceState state) {
   // here where every one of them is entered, rather than at each route in.
   if (practice_) {
     switch (state) {
-      case DeviceState::ProvisionalActivity:
-        notePractice(PracticeEvent::Provisional);
-        break;
-      case DeviceState::MovingPaused:
-        if (session_.valid && session_.established) notePractice(PracticeEvent::Lifted);
-        break;
-      case DeviceState::TimerEnded:
-      case DeviceState::PomodoroComplete:
-        notePractice(PracticeEvent::Finished);
+      case DeviceState::TimerGlance:
+        notePractice(PracticeEvent::Glance);
         break;
       case DeviceState::BreakDurationSelection:
         notePractice(PracticeEvent::BreakSide);
-        break;
-      case DeviceState::EndSessionConfirmation:
-        notePractice(PracticeEvent::EndAsked);
         break;
       case DeviceState::SessionSummary:
         notePractice(PracticeEvent::Summary);
@@ -2175,7 +2165,6 @@ void AppController::updatePractice(uint32_t now) {
     Log.println("[practice] started");
     practice_ = true;
     practiceStage_ = 0;
-    practiceFirstSide_ = 0;
     practiceWorkSeconds_ = 0;
     // A setup preview from steps 3 and 4 would otherwise draw over the clock
     // practice starts on, for whatever is left of its thirty seconds.
@@ -2208,7 +2197,6 @@ void AppController::abandonPractice(uint32_t now) {
   heldTimer_ = RuntimeSession{};
   liftedFromRunning_ = false;
   practiceStage_ = 0;
-  practiceFirstSide_ = 0;
   practiceWorkSeconds_ = 0;
   previewScreen_ = PreviewScreen::None;
   resetLifeSupport(now);
@@ -2224,6 +2212,16 @@ void AppController::notePractice(PracticeEvent event) {
   if (next == practiceStage_) return;
   practiceStage_ = next;
   Log.printf("[practice] stage %u\n", static_cast<unsigned>(practiceStage_));
+  // A practice seen through has pulled the clock down and pushed up to end
+  // with the glass telling it how. The running face's turns teaching the two
+  // rim gestures would only repeat that, so both count as learned; an owner
+  // who skipped the practice still gets them.
+  if (practiceStage_ >= PRACTICE_DONE) {
+    for (uint8_t use = 0; use < LESSON_USES; ++use) {
+      config_->noteLesson(Lesson::Glance);
+      config_->noteLesson(Lesson::EndSwipe);
+    }
+  }
 }
 
 // What a screen shown from the browser would cover, for previewVerdict().
@@ -2355,15 +2353,21 @@ void AppController::updateCalibrationLink(uint32_t now) {
   // may claim to know it yet.
   const bool steady = hardware_->currentAxisStable();
   const bool rightKind = sideAxisPlausible(prompt.side, axis);
+  // In 24 steps, so the rim asks for a frame about every 60 ms while it
+  // fills rather than on every pass of the loop.
+  const float held = floorf(prompt.held * 24.0f) / 24.0f;
   if (prompt.side != calibrationSide_ ||
       prompt.resultSide != calibrationResultSide_ ||
       prompt.resultSaved != calibrationResultSaved_ ||
-      steady != calibrationSteady_ || rightKind != calibrationRightKind_) {
+      steady != calibrationSteady_ || rightKind != calibrationRightKind_ ||
+      held != calibrationHeld_ || prompt.taken != calibrationTaken_) {
     calibrationSide_ = prompt.side;
     calibrationResultSide_ = prompt.resultSide;
     calibrationResultSaved_ = prompt.resultSaved;
     calibrationSteady_ = steady;
     calibrationRightKind_ = rightKind;
+    calibrationHeld_ = held;
+    calibrationTaken_ = prompt.taken;
     redraw_ = true;
   }
 }
@@ -2404,16 +2408,7 @@ void AppController::updateSession(uint32_t now, uint32_t delta) {
       // something: one use each of the two lessons that teach exactly that.
       config_->noteLesson(Lesson::LiftToCancel);
       if (session_.kind == SessionKind::Work) config_->noteLesson(Lesson::TurnToStart);
-      if (practice_) {
-        notePractice(PracticeEvent::Established);
-        // The second side to establish is the switch the strip's fifth frame
-        // draws; the first is remembered so a lift and set-back is not one.
-        if (practiceFirstSide_ == 0) {
-          practiceFirstSide_ = session_.side;
-        } else if (session_.side != practiceFirstSide_) {
-          notePractice(PracticeEvent::Switched);
-        }
-      }
+      notePractice(PracticeEvent::Established);
       changeState(activeStateForSession());
     }
   }
@@ -3051,6 +3046,16 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
 
   switch (state_) {
     case DeviceState::BootSetup:
+      // Over a setup preview or a reminder's pulse a tap is "show me the
+      // PIN": the preview has no controls, and it is the one way back to the
+      // PIN while a page is still choosing.
+      if (setupReminderShowing_ != LIFE_SUPPORT_NONE ||
+          connectivity_->setupPreview(lastLoopAt_).side != 0) {
+        setupReminderShowing_ = LIFE_SUPPORT_NONE;
+        connectivity_->clearSetupPreview();
+        redraw_ = true;
+        break;
+      }
       if (pressed == HIT_BOOT_BACK && onboardingPage_ > 0) {
         --onboardingPage_;
       } else if (pressed == HIT_BOOT_NEXT && onboardingPage_ < 2) {
@@ -3071,6 +3076,14 @@ void AppController::handleTouch(const TouchEvent& touch, uint32_t now) {
       changeState(DeviceState::ClockStandby);
       break;
     case DeviceState::ClockStandby:
+      // The hand-over's code has no button under it: a tap anywhere puts it
+      // away and brings the clock, until the next restart.
+      if (handOverShowing()) {
+        handOverDismissed_ = true;
+        handOverDrawn_ = false;
+        redraw_ = true;
+        break;
+      }
       // The button, and nothing else. Empty space on the calm face used to raise
       // the start question, which made every long press on it a question raised
       // and withdrawn - see HIT_START_SESSION. A press that misses now does
@@ -5256,6 +5269,15 @@ void AppController::renderClock(bool dimmed) {
     // 12 pt, and even "No known network" is 4 px over this row.
     centred(sized("No known network here", "Unknown network"), sized(150, 147),
             Text::Meta, theme().muted);
+  } else if (practice_ && practiceCue(practiceStage_, PracticeFace::Clock)[0] != '\0') {
+    // Setup's practice: the next step, in the streak's row, which has nothing
+    // to report on a cube that has not kept a session yet. Text, not muted:
+    // it is the line the owner is reading the glass for.
+    const char* practiceClockCue = practiceCue(practiceStage_, PracticeFace::Clock);
+    const char* practiceClockCueShort =
+        practiceCueShort(practiceStage_, PracticeFace::Clock);
+    centredSecondary(practiceClockCue, 150, Text::Meta, theme().text);
+    centredLarger(practiceClockCueShort, 147, Text::Meta, theme().text);
   } else if (standbyStatsValid_) {
     centredSecondary(standbyStreakText_, 150, Text::Meta, theme().muted);
     // 147 rather than 150 under larger text: the closest row the digits rule
@@ -5392,16 +5414,25 @@ void AppController::renderChoosingSide() {
   clear(theme().groundCalm);
   centredEyebrow("Session open", 62, theme().muted);
   centred("Pick a side", 88, Text::Body, theme().text);
-  centred(sized("Set it down to begin", "Set it down"), sized(130, 118),
-          Text::Meta, theme().muted);
+  // Setup's practice names the side to start on, in the text colour, in place
+  // of the general instruction: it is the line the owner is reading for.
+  if (practice_ && practiceCue(practiceStage_, PracticeFace::Waiting)[0] != '\0') {
+    const char* practiceWaitCue = practiceCue(practiceStage_, PracticeFace::Waiting);
+    centred(practiceWaitCue, sized(130, 118), Text::Meta, theme().text);
+  } else {
+    centred(sized("Set it down to begin", "Set it down"), sized(130, 118),
+            Text::Meta, theme().muted);
+  }
   drawPill(sized(80, 74), sized(152, 148), sized(80, 93), sized(36, 30),
            "Cancel", Pill::Hairline, HIT_CANCEL);
 }
 
-// The same face as the start question, down to both pill rectangles: starting a
-// session and ending one are the two bookends of the same thing, and an owner
-// who has answered one should recognise the other before reading it. Only the
-// question, the fill on the answering pill, and the line between them differ.
+// The same face as the start question, the question and the pair of pills on the
+// same rows: starting a session and ending one are the two bookends of the
+// same thing, and an owner who has answered one should recognise the other
+// before reading it. The question, the fill on the answering pill, the line
+// between them and the pills' widths differ - Continue needs more room than
+// Cancel did.
 //
 // It is raised over a running timer, which DESIGN.md 19 otherwise forbids a face
 // to act on. The distinction that section now draws is that a REVEALED face -
@@ -5412,7 +5443,7 @@ void AppController::renderChoosingSide() {
 void AppController::renderEndConfirmation() {
   clear(theme().groundCalm);
   // The way back the pull up came by: a pull down from the top edge answers
-  // Cancel, and lands where Cancel does.
+  // Continue, and lands where Continue does.
   drawGrabber(T_GRABBER_TOP_Y, theme().muted);
   centred("End this", sized(56, 52), Text::Title, theme().text);
   centred("session?", sized(88, 84), Text::Title, theme().text);
@@ -5430,7 +5461,11 @@ void AppController::renderEndConfirmation() {
   // wording needs 244 px at 12 pt, and the consequence is the one row this face
   // may not give up. At standard size it sits at 134, not 132: at 132 the 9 pt
   // digits met the foot of the question with no clear row between them.
-  if (session_.valid) {
+  if (practice_) {
+    // Setup's practice writes nothing, so the row promises nothing.
+    centred(sized("Practice: nothing saved", "Nothing saved"), sized(134, 124),
+            Text::Meta, theme().muted);
+  } else if (session_.valid) {
     const String endConfirmDigits = durationText(sessionSavedSeconds());
     centred(endConfirmDigits + sized(" will be saved", " saved"),
             sized(134, 124), Text::Meta, theme().muted);
@@ -5440,9 +5475,15 @@ void AppController::renderEndConfirmation() {
   // register DESIGN.md 1 reserves for a button whose consequence has to be read
   // before it is pressed, and the only other thing on the glass that wears it is
   // End timer.
-  drawPill(sized(36, 24), sized(152, 148), sized(80, 93), sized(36, 30),
-           "Cancel", Pill::Hairline, HIT_CANCEL);
-  drawPill(sized(124, 123), sized(152, 148), sized(80, 93), sized(36, 30),
+  // "Continue" rather than "Cancel": the timer has been running behind the
+  // question, and what declining does is carry on with it. Cancel read as
+  // undoing something.
+  // Continue takes the wider pill its label needs and End the narrower, the
+  // pair spanning the whole row the glass allows at 152 (148 under larger
+  // text), with the same gap between them as the start face's.
+  drawPill(sized(31, 24), sized(152, 148), sized(96, 112), sized(36, 30),
+           "Continue", Pill::Hairline, HIT_CANCEL);
+  drawPill(sized(135, 142), sized(152, 148), sized(74, 74), sized(36, 30),
            "End", Pill::Danger, HIT_CONFIRM);
 }
 
@@ -5636,7 +5677,7 @@ void AppController::renderTimer(uint32_t now) {
       centred("That side is off", 134, Text::Meta, T_MUTED_ON_INK,
               T_SAFE_R_RING);
     } else if (state_ == DeviceState::MovingPaused &&
-               !config_->lessonLearned(Lesson::SetBack)) {
+               (practice_ || !config_->lessonLearned(Lesson::SetBack))) {
       // Lifted, a timer offers Keep and End and says nothing of the third
       // answer, which is the one most owners want: put it down again. Until
       // that has been done twice (Lesson::SetBack) the row says so in place
@@ -5680,12 +5721,31 @@ void AppController::renderTimer(uint32_t now) {
     centredEyebrow("Battery low", 136, T_CORAL, T_SAFE_R_RING);
   } else {
     // Setup's practice says so where the kind would go, so a rehearsal that
-    // writes nothing is never mistaken for a timer that is being kept.
-    centredEyebrow(!session_.established ? "Starting" :
-                       practice_ ? "Practice" :
-                       (session_.kind == SessionKind::Break ? "Break" :
+    // writes nothing is never mistaken for a timer that is being kept, and
+    // counts the beat the owner is on, as the page's map does.
+    String practiceKind = "Practice ";
+    practiceKind += String(practiceBeatShown(practiceStage_));
+    practiceKind += " of ";
+    practiceKind += String(PRACTICE_BEATS);
+    centredEyebrow(!session_.established ? String("Starting") :
+                       practice_ ? practiceKind :
+                       String(session_.kind == SessionKind::Break ? "Break" :
                        (session_.pomodoro ? "Pomodoro" : "Open timer")),
                    136, T_MUTED_ON_INK, T_SAFE_R_RING);
+  }
+  // In practice the row under the kind says what to do next, in place of the
+  // hints and "Tap to pause": the owner is following the glass, and a line
+  // that took turns with two others would be gone when they looked. Brighter
+  // than the hints, because it is the one thing on the face asking for them.
+  if (practice_ && practiceCue(practiceStage_, PracticeFace::Running)[0] != '\0') {
+    const char* practiceCueText = practiceCue(practiceStage_, PracticeFace::Running);
+    const char* practiceCueShortText =
+        practiceCueShort(practiceStage_, PracticeFace::Running);
+    centredSecondary(practiceCueText, 156, Text::Meta, T_TEXT_ON_INK, T_SAFE_R_RING);
+    centredLarger(practiceCueShortText, 156, Text::Meta, T_TEXT_ON_INK, T_SAFE_R_RING);
+    centredSecondary("hold for menu", 172, Text::Meta, T_MUTED_ON_INK,
+                     T_SAFE_R_RING);
+    return;
   }
   // Until the owner has used each rim gesture twice (Lesson, CoreLogic.h -
   // kept across restarts, so a wake from deep sleep does not start again),
@@ -5783,6 +5843,13 @@ void AppController::renderMoving() {
   } else {
     centredEyebrow("In the air", 62, theme().muted);
     centred("Place on a side", 88, Text::Body, theme().text);
+  }
+  // Setup's practice names the side to start on, in the row the cancelled
+  // face uses for its instruction.
+  if (practice_ && focusSessionActive_ &&
+      practiceCue(practiceStage_, PracticeFace::Waiting)[0] != '\0') {
+    const char* practiceWaitCue = practiceCue(practiceStage_, PracticeFace::Waiting);
+    centred(practiceWaitCue, sized(130, 118), Text::Meta, theme().text);
   }
   if (focusSessionActive_) {
     drawPill(sized(59, 46), 156, sized(122, 148), 38, "End session",
@@ -7220,7 +7287,7 @@ void AppController::renderBreakComplete() {
 // was reached (DESIGN.md 6); no chip of the timer's digits, because unlike the
 // glance this face was not gone to in order to look at something; and no
 // control, because a touch anywhere ends it.
-void AppController::renderLifeSupport(uint32_t now) {
+void AppController::renderLifeSupport(uint32_t now, uint8_t index) {
   const uint8_t step = lifePulseStep(now - lifeSupportShownAt_);
   clear(T_GROUND_FOCUS, lifePulseTone(T_INK, lifeSupportGround_, step));
   // The name is the whole message, so it takes the title face, and it is
@@ -7248,11 +7315,11 @@ void AppController::renderLifeSupport(uint32_t now) {
     return split;
   };
   if (advanceWidth(name, Text::Title) <= LIFE_ONE_ROW_BUDGET) {
-    drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y);
+    drawLifeSupportIcon(index, T_CENTRE, LIFE_ICON_Y);
     centred(name, LIFE_NAME_Y, Text::Title, T_TEXT_ON_INK);
     return;
   }
-  drawLifeSupportIcon(lifeSupportShowing_, T_CENTRE, LIFE_ICON_Y_TWO_ROWS);
+  drawLifeSupportIcon(index, T_CENTRE, LIFE_ICON_Y_TWO_ROWS);
   const int titleSplit = splitAt(Text::Title, LIFE_TWO_ROW_BUDGET);
   if (titleSplit >= 0) {
     centred(name.substring(0, titleSplit), LIFE_ROW_1_Y, Text::Title,
@@ -7343,10 +7410,12 @@ void AppController::drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy) {
   }
 }
 
-// The mirror for browser-driven calibration. Nothing is captured here - the
-// button in the browser stays the only way to commit a side - so this screen
-// only ever reports: which numeral the page is asking for, whether the cube is
-// readable yet, and what the last capture did.
+// The mirror for browser-driven calibration. Nothing is decided here: the
+// capture is Connectivity's, by itself after a steady hold or from the
+// browser's quieter button. This screen reports which numeral the page is
+// asking for, whether the cube is readable yet, how far through the hold it
+// is - the ring round the glass fills over CALIBRATION_HOLD_MS - and what the
+// last capture did.
 //
 // Paper ground, because this is an informational face rather than a focused one.
 // Status is carried by ink and the danger red rather than by an accent: mint or
@@ -7391,16 +7460,28 @@ void AppController::renderCalibration() {
   // Only the kind of face is judged, wall against base, and by the same rule
   // the capture itself applies: which numeral sits where is the thing being
   // measured, so this screen may not claim to know it yet.
+  // The hold, as a thin rim filling clockwise from twelve over the hairline
+  // this face already draws: the timer's ring would cross the rows above,
+  // which are laid out for a face with no ring.
+  if (calibrationHeld_ > 0.0f) {
+    const float start = T_ARC_ZERO_OFFSET_DEGREES;
+    hardware_->display()->fillArc(T_CENTRE, T_CENTRE, 119, 114, start,
+                                  start + 360.0f * constrain(calibrationHeld_, 0.0f, 1.0f),
+                                  theme().text);
+  }
   if (!calibrationSteady_) {
     centred("Hold it still", 132, Text::Body, theme().text);
   } else if (!calibrationRightKind_) {
     centred("Wrong kind of face", 132, Text::Body, theme().dangerText);
+  } else if (calibrationTaken_) {
+    // Usually the face just captured, still on the desk: not wrong, only
+    // not this side yet.
+    centred(sized("Already captured", "Captured"), 132, Text::Body, theme().text);
   } else {
-    centred("Ready to capture", 132, Text::Body, theme().text);
+    centred("Capturing", 132, Text::Body, theme().text);
   }
-  // Given up under larger text: the browser's own Capture button says the same
-  // thing, and the owner is looking at it while this face is up.
-  centredSecondary("Capture in the browser", 170, Text::Meta, theme().muted);
+  // Given up under larger text, where the row above says enough.
+  centredSecondary("Captures by itself", 170, Text::Meta, theme().muted);
 }
 
 // The two codes the menu can stand over the glass. About's is the installer
@@ -7413,24 +7494,28 @@ void AppController::renderCalibration() {
 // Dark modules on a light square in both appearances: a phone's reader expects
 // a light quiet zone, and an inverted code is one some readers refuse. Both
 // are version 3, so one geometry in Theme.h holds them.
-void AppController::renderMenuCode() {
-  static const QrCode help = qrEncode(POMO_HELP_URL, -1, T_QR_VERSION);
-  const QrCode& code = menuCode_ == MenuCode::WebApp ? webAppCode_ : help;
-  clear(theme().groundCalm);
+// A code in its paper box, ink on paper in both themes: a scanner wants the
+// dark modules on the light ground, whichever the glass is wearing.
+void AppController::drawCode(const QrCode& code) {
+  if (code.size != T_QR_MODULES) return;
   Arduino_GFX* d = hardware_->display();
   const int16_t left = T_CENTRE - T_QR_BOX / 2;
-  if (code.size == T_QR_MODULES) {
-    d->fillRoundRect(left, T_QR_TOP, T_QR_BOX, T_QR_BOX, 8, T_PAPER);
-    const int16_t origin = T_QR_QUIET_MODULES * T_QR_MODULE_PX;
-    for (uint8_t y = 0; y < code.size; ++y) {
-      for (uint8_t x = 0; x < code.size; ++x) {
-        if (!code.module(x, y)) continue;
-        d->fillRect(left + origin + x * T_QR_MODULE_PX,
-                    T_QR_TOP + origin + y * T_QR_MODULE_PX, T_QR_MODULE_PX,
-                    T_QR_MODULE_PX, T_INK);
-      }
+  d->fillRoundRect(left, T_QR_TOP, T_QR_BOX, T_QR_BOX, 8, T_PAPER);
+  const int16_t origin = T_QR_QUIET_MODULES * T_QR_MODULE_PX;
+  for (uint8_t y = 0; y < code.size; ++y) {
+    for (uint8_t x = 0; x < code.size; ++x) {
+      if (!code.module(x, y)) continue;
+      d->fillRect(left + origin + x * T_QR_MODULE_PX,
+                  T_QR_TOP + origin + y * T_QR_MODULE_PX, T_QR_MODULE_PX,
+                  T_QR_MODULE_PX, T_INK);
     }
   }
+}
+
+void AppController::renderMenuCode() {
+  static const QrCode help = qrEncode(POMO_HELP_URL, -1, T_QR_VERSION);
+  clear(theme().groundCalm);
+  drawCode(menuCode_ == MenuCode::WebApp ? webAppCode_ : help);
   // Read before it is scanned, so it says where the code goes, or what the
   // page it opens will ask for - not how to close it: a tap anywhere does
   // that, as the owner will find at once.
@@ -7762,10 +7847,107 @@ void AppController::renderSetupPreview(const SetupPreview& preview,
   centred("Preview", 156, Text::Meta, T_MUTED_ON_INK, T_SAFE_R_RING);
 }
 
+// The setup glass follows the browser: a reminder switched on in the habits
+// step is taken here and pulses once, and a change to what the step face says
+// - the browser's step, the Wi-Fi trial, the sign-in - asks for a frame, since
+// the PIN page has no tick of its own.
+void AppController::updateSetupGlass(uint32_t now) {
+  const uint8_t asked = connectivity_->takeSetupReminder();
+  if (state_ != DeviceState::BootSetup) {
+    setupReminderShowing_ = LIFE_SUPPORT_NONE;
+    return;
+  }
+  if (asked < LIFE_SUPPORT_FIXED_KINDS) {
+    const DeviceConfig& c = config_->data();
+    setupReminderShowing_ = asked;
+    lifeSupportShownAt_ = now;
+    lifeSupportGround_ = lifeSupportColour(static_cast<LifeSupportKind>(asked),
+                                           c.manualLifeSupportColour);
+    strlcpy(lifeSupportName_, lifeSupportLabel(asked).c_str(),
+            sizeof(lifeSupportName_));
+    redraw_ = true;
+  } else if (setupReminderShowing_ != LIFE_SUPPORT_NONE &&
+             elapsedMs(now, lifeSupportShownAt_, LIFE_PULSE_MS)) {
+    // One pulse: up to the colour and back to ink, then the glass returns to
+    // whatever the page had on it.
+    setupReminderShowing_ = LIFE_SUPPORT_NONE;
+    redraw_ = true;
+  }
+  const uint16_t key = static_cast<uint16_t>(
+      connectivity_->setupStep() |
+      (static_cast<uint16_t>(connectivity_->wifiTrial()) << 4) |
+      (connectivity_->browserSignedIn() ? 0x100 : 0) |
+      (connectivity_->setupPreview(now).side != 0 ? 0x200 : 0));
+  if (key != lastSetupGlassKey_) {
+    lastSetupGlassKey_ = key;
+    redraw_ = true;
+  }
+}
+
+// The hand-over. Setup ends on the phone's captive page, on the setup
+// network, and that way back to the cube closes with it: the phone has to find
+// the cube again on home Wi-Fi, and not every phone resolves pomocube.local.
+// So the first standby wears the code Device PIN draws in the menu - the
+// address by number - with the PIN under it, until the dashboard has been
+// opened from home (ConfigStore::dashboardOpened()). Only on the clock itself:
+// the views, the glance and the dim face keep their own faces.
+bool AppController::handOverShowing() const {
+  return state_ == DeviceState::ClockStandby && view_ == GlassView::Main &&
+         !handOverDismissed_ && !practice_ && config_->isSetupComplete() &&
+         !config_->dashboardOpened() && !config_->data().offlineMode &&
+         connectivity_->wifiConnected() && handOverIp_[0] != '\0' &&
+         handOverCode_.size == T_QR_MODULES;
+}
+
+// Encodes the code when the address changes, and asks for a frame when the
+// face comes or goes - the dashboard opened elsewhere, the network dropped -
+// since standby otherwise redraws only on its own tick. Nothing once the
+// dashboard has been opened, which is every pass on a cube past its first day.
+void AppController::updateHandOver() {
+  if (config_->dashboardOpened() || !config_->isSetupComplete()) {
+    if (handOverDrawn_) redraw_ = true;
+    handOverDrawn_ = false;
+    return;
+  }
+  if (state_ == DeviceState::ClockStandby && connectivity_->wifiConnected()) {
+    const String ip = connectivity_->stationIp();
+    if (ip != handOverIp_) {
+      char url[WEB_APP_URL_SIZE] = {};
+      webAppUrl(ip.c_str(), url, sizeof(url));
+      handOverCode_ = qrEncode(url, -1, T_QR_VERSION);
+      strlcpy(handOverIp_, ip.c_str(), sizeof(handOverIp_));
+      if (handOverDrawn_) redraw_ = true;
+    }
+  }
+  const bool showing = handOverShowing();
+  if (showing != handOverDrawn_) {
+    handOverDrawn_ = showing;
+    redraw_ = true;
+  }
+}
+
+// The menu's Device PIN face, word for word: the owner who later looks for the
+// code finds the one they first scanned. The PIN is the caption here too, so
+// the page the code opens can be answered from the glass. It is the one time
+// the standby carries the PIN (DESIGN.md 13), and it goes once the dashboard
+// has been opened or the face tapped.
+void AppController::renderHandOver() {
+  clear(theme().groundCalm);
+  drawCode(handOverCode_);
+  centred("PIN " + String(config_->data().devicePin), T_QR_CAPTION_Y,
+          Text::Meta, theme().muted);
+}
+
 void AppController::renderBoot() {
-  // A setup page choosing a side has the glass until it stops sending: the
-  // owner is looking at the cube to see the choice, not to reread the PIN,
-  // which comes back by itself SETUP_PREVIEW_MS after the last change.
+  // A reminder switched on in the habits step goes over everything for one
+  // pulse, the preview included: it is the newest choice on the page.
+  if (setupReminderShowing_ != LIFE_SUPPORT_NONE) {
+    renderLifeSupport(lastLoopAt_, setupReminderShowing_);
+    return;
+  }
+  // A setup page choosing a side has the glass while the browser stays on
+  // that step: the owner is looking at the cube to see the choice, not to
+  // reread the PIN, which a tap brings back (see handleTouch()).
   const SetupPreview preview = connectivity_->setupPreview(lastLoopAt_);
   if (preview.side != 0) {
     renderSetupPreview(preview, lastLoopAt_);
@@ -7870,16 +8052,46 @@ void AppController::renderBoot() {
   // phone that locked, cleared its cookies, or was handed to someone else left
   // the owner with no route to the PIN at all, mid-setup, on a device whose
   // only other surface is behind that PIN.
+  //
+  // Signed in, the page names the browser's step rather than only saying that
+  // setup is elsewhere, so the cube reads as the thing being set up and not
+  // as a card holding a PIN. The PIN keeps its rows under it.
   if (connectivity_->browserSignedIn()) {
-    centredEyebrow("Signed in", 88, theme().muted);
-    centred("Setup continues", 110, Text::Body, theme().text);
-    centred("in your browser", 130, Text::Body, theme().text);
+    const uint8_t step = connectivity_->setupStep();
+    const WifiTrial trial = connectivity_->wifiTrial();
+    String setupStepText = "Signed in";
+    if (step != 0) {
+      setupStepText = "Step ";
+      setupStepText += String(step);
+      setupStepText += " of ";
+      setupStepText += String(SETUP_STEPS);
+    }
+    centredEyebrow(setupStepText, 86, theme().muted);
+    // The password being tried is the one thing the phone is waiting on, so
+    // the glass says the cube is doing it, and names the network it is doing
+    // it to. Spelled out rather than as a ternary for check_layout.py.
+    if (step == SETUP_WIFI_STEP && trial == WifiTrial::Running) {
+      centred("Trying your Wi-Fi", 106, Text::Body, theme().text);
+      centred(fitted(String(config_->data().wifiSsid), 184, Text::Meta), 132,
+              Text::Meta, theme().muted);
+    } else if (step == SETUP_WIFI_STEP && trial == WifiTrial::Passed) {
+      centred("Wi-Fi joined", 106, Text::Body, theme().text);
+      centred(fitted(String(config_->data().wifiSsid), 184, Text::Meta), 132,
+              Text::Meta, theme().muted);
+    } else {
+      // The line under the name is the page's to say in full, so larger text
+      // gives it up rather than shortening it (A52).
+      centred(setupStepTitle(step), 106, Text::Body, theme().text);
+      centredSecondary(setupStepLine(step), 132, Text::Meta, theme().muted);
+    }
   } else {
     centredEyebrow("Browser setup", 94, theme().muted);
     centred("192.168.4.1", 116, Text::Body, theme().text);
   }
-  centredEyebrow("Device PIN", 152, theme().muted);
-  centred(config_->data().devicePin, 170, Text::Body, theme().text);
+  // Eight rows lower than they were, now that the step face puts three rows
+  // above them: the line under the step's name needs the air.
+  centredEyebrow("Device PIN", 160, theme().muted);
+  centred(config_->data().devicePin, 178, Text::Body, theme().text);
 }
 
 // The ring as a timer. Every segment drops its icon and returns to the track,
@@ -7979,6 +8191,8 @@ void AppController::render(uint32_t now) {
       } else if (showingView(GlassView::HourMarks) ||
                  showingView(GlassView::PomodoroMarks)) {
         renderMarks(view_ == GlassView::HourMarks);
+      } else if (handOverShowing()) {
+        renderHandOver();
       } else {
         renderClock(false);
       }
@@ -8010,7 +8224,7 @@ void AppController::render(uint32_t now) {
       if (holdingTimer()) renderTimer(now); else renderMoving();
       break;
     case DeviceState::PomodoroComplete: renderCompletion(now); break;
-    case DeviceState::LifeSupportReminder: renderLifeSupport(now); break;
+    case DeviceState::LifeSupportReminder: renderLifeSupport(now, lifeSupportShowing_); break;
     case DeviceState::IdleGuardPrompt: renderIdleGuard(); break;
     case DeviceState::BreakDurationSelection: renderBreakSelection(); break;
     case DeviceState::BreakComplete: renderBreakComplete(); break;
@@ -8021,7 +8235,7 @@ void AppController::render(uint32_t now) {
   }
   // The dots, on every screen that has views and on all four of them - drawn
   // here once rather than by four renderers that would each have to remember.
-  if (viewsAvailable() && cameo_ == Cameo::None) {
+  if (viewsAvailable() && cameo_ == Cameo::None && !handOverShowing()) {
     drawViewDots(ground_);
   }
   // A frame that changes register - paper to ink or back - goes out under the
@@ -8136,9 +8350,12 @@ void AppController::loop(uint32_t now) {
   updateCheckpoint(now);
   updateCalibrationLink(now);
   // After the calibration link, which hands the glass back to BootSetup when
-  // step 5's poll lapses: practice waits for that before taking it.
+  // the calibration step's poll lapses: practice waits for that before taking
+  // it.
   updatePractice(now);
   updatePreviewRequest(now);
+  updateSetupGlass(now);
+  updateHandOver();
   // Unbuffered, a panel that has just left Sleep In needs the face drawn to it
   // again; buffered, BoardHardware re-sends the back buffer itself. See
   // panelSleepStep() in CoreLogic.h.
@@ -8285,7 +8502,8 @@ void AppController::loop(uint32_t now) {
   const bool animated = state_ == DeviceState::ProvisionalActivity ||
                         state_ == DeviceState::LifeSupportReminder ||
                         (state_ == DeviceState::BootSetup &&
-                         connectivity_->setupPreview(now).side != 0) ||
+                         (setupReminderShowing_ != LIFE_SUPPORT_NONE ||
+                          connectivity_->setupPreview(now).side != 0)) ||
                         (state_ == DeviceState::BootSetup &&
                          (onboardingPage_ == 1 ||
                           (onboardingPage_ == 0 &&

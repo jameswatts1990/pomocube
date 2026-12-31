@@ -1,5 +1,6 @@
 #include "AppController.h"
 #include "BoardHardware.h"
+#include "Buzzer.h"
 #include "ConfigStore.h"
 #include "Connectivity.h"
 #include "DiagnosticLog.h"
@@ -16,6 +17,12 @@ AppController app;
 // The settings were read from NVS rather than defaulted in RAM: one of the
 // three things a new image has to show before it keeps itself (UpdateGuard).
 bool settingsRead = false;
+Buzzer buzzer;
+
+// TEMPORARY bench test for the external buzzer on PIN_BUZZER: three 200 ms
+// tones once at startup. Remove the play() call in setup() when done.
+const BuzzerNote BUZZER_STARTUP_TEST[] = {{1000, 200}, {2000, 200}, {4000, 200}};
+constexpr uint16_t BUZZER_STARTUP_TEST_GAP_MS = 100;
 
 void setup() {
   // The UART and the kept log together (DiagnosticLog.h): every line from
@@ -58,6 +65,12 @@ void setup() {
   connectivity.begin(configStore, historyStore, boardHardware);
   app.begin(configStore, historyStore, boardHardware, connectivity);
 
+  buzzer.begin(PIN_BUZZER);
+  Log.printf("[buzzer] startup test on GPIO%u\n", PIN_BUZZER);
+  buzzer.play(BUZZER_STARTUP_TEST,
+              sizeof(BUZZER_STARTUP_TEST) / sizeof(BUZZER_STARTUP_TEST[0]),
+              BUZZER_STARTUP_TEST_GAP_MS);
+
   // Last, so nothing slow in setup() counts against it. The core starts the
   // task watchdog at 5 s watching core 0's idle task only; the loop joins it
   // at LOOP_WATCHDOG_MS (CoreLogic.h), and core 0's idle task keeps its watch
@@ -98,6 +111,7 @@ void loop() {
   Log.step(LoopStep::Network);
   Updates.loop(millis(), settingsRead, connectivity.reachable(),
                connectivity.radioOff());
+  buzzer.update(millis());
   Log.step(LoopStep::Power);
   boardHardware.updateBrightness(now);
   boardHardware.updateBattery(now);
@@ -107,5 +121,5 @@ void loop() {
   // Idle time is time both cores spend waiting for an interrupt, which is
   // most of what modem sleep leaves the cube drawing. See loopDelayMs(). On
   // external power the battery is not paying for it (powerProfileFor()).
-  delay(loopDelayMs(boardHardware.busy() || app.fastLoop()));
+  delay(loopDelayMs(boardHardware.busy() || app.fastLoop() || buzzer.busy()));
 }

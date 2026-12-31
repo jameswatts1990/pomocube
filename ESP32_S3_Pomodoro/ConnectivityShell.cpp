@@ -527,7 +527,7 @@ static const char STYLESHEET[] =
          "form>button,form>.button{margin-top:var(--space-2)}.danger{background:#ffe3df;color:#8d281e;box-shadow:none}.muted{color:var(--muted)}.error{padding:var(--space-3) var(--space-3);border-radius:12px;background:#ffe3df;color:#8d281e;font-weight:700}"
          // Setup's head, on the scale. The back link is a fixed 24 px row, and
          // step 1 - which has none - pads its title down by the row and its gap,
-         // so all seven steps start their title on the same line and the page does
+         // so all five steps start their title on the same line and the page does
          // not jump when Back appears. Padding rather than margin: a margin would
          // collapse into the bar's and leave step 1 short by that much.
          ".setup-progress{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-4)}.setup-progress span{height:5px;flex:1;border-radius:var(--radius-pill);background:var(--step-track)}.setup-progress .done{background:var(--ink)}"
@@ -547,6 +547,7 @@ static const char STYLESHEET[] =
          // form with no margin, Continue a link with none, and the two pills
          // touched.
          ".cal-redo,.cal-skip,.cal-step form,.cal-restart{padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".cal-now{color:var(--muted);font-size:var(--text-xs)}"
          ".cal-redo,.cal-step form{margin:0}.cal-step form>button,.cal-redo>button{margin-top:0}.cal-redo+.button{margin-top:var(--space-3)}"
          ".cal-track{display:flex;gap:var(--space-2);margin:0 0 var(--space-4);padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:var(--text-xs);font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
          ".cal-step{margin:0 0 var(--space-4)}.cal-step h3{margin:var(--space-2) 0 var(--space-3);font-size:var(--text-2xl);letter-spacing:-.03em}.cal-live{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-3);border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"
@@ -562,7 +563,18 @@ static const char STYLESHEET[] =
          "@keyframes said{from{opacity:0;transform:translateY(-6px)}}.cal-live.ready[role=status]{animation:said .18s ease-out}"
          "@keyframes changed{0%,25%{background-color:color-mix(in srgb,#1f5130 18%,var(--surface))}}main:has(.cal-live.ready[role=status]) .session-card:target{animation:changed 1.6s ease-out}"
          "@media(prefers-reduced-motion:reduce){.cal-live.ready[role=status]{animation:none}main:has(.cal-live.ready[role=status]) .session-card:target{animation:none;outline:2px solid #1f5130;outline-offset:2px}}"
-         ".cal-skip{margin:0 0 var(--space-5)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
+         // Setup step 1's time and date: a card whose closed face is the
+         // summary - each setting named, with what it looks like - and whose
+         // open face is the four fields.
+         "details.setup-locale{margin:var(--space-4) 0;padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg)}"
+         "details.setup-locale>summary{display:grid;gap:var(--space-3);cursor:pointer;list-style:none}"
+         "details.setup-locale>summary::-webkit-details-marker{display:none}"
+         ".setup-locale-head{display:grid;gap:var(--space-1)}.setup-locale-head .muted{font-size:var(--text-sm)}"
+         ".setup-locale-rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-2) var(--space-4);font-size:var(--text-sm)}"
+         ".setup-locale-key{color:var(--muted);font-weight:700}.setup-locale-rows [data-of]{font-weight:800}"
+         ".setup-locale-change{color:var(--ink);font-size:var(--text-sm);font-weight:800;text-decoration:underline}"
+         "details.setup-locale[open] .setup-locale-rows,details.setup-locale[open] .setup-locale-change{display:none}"
+         ".cal-skip{margin:0 0 var(--space-5);color:var(--muted);font-size:var(--text-xs)}.cal-skip button{margin-top:0}.cal-mirror{margin:calc(var(--space-2) * -1) 0 var(--space-4);font-size:var(--text-xs)}.cal-restart{margin:0 0 var(--space-2);color:var(--muted);font-size:var(--text-xs);font-weight:700}.link-button{width:auto;min-height:0;margin:0;padding:0;background:none;color:var(--muted);font-size:var(--text-xs);font-weight:800;text-decoration:underline;box-shadow:none}.link-button:hover{color:var(--ink);transform:none}"
          ".login{max-width:440px;padding-top:9vh;text-align:center}.login h1{font-size:clamp(2.8rem,13vw,4.2rem)}.login .lede{margin:0 auto var(--space-5)}.login form{text-align:left;box-shadow:var(--shadow)}.login button{width:100%}.login-mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto var(--space-6);border-radius:50%;background:var(--brand-disc);box-shadow:0 0 0 10px rgba(223,255,114,.5)}.login-mark span{width:28px;height:28px;border:7px solid var(--lime);border-radius:50%;border-top-color:transparent}.privacy-note{margin-top:var(--space-4);color:var(--muted);font-size:var(--text-xs)}"
          ".table-wrap{width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}th,td{text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:var(--text-xs);letter-spacing:.08em;text-transform:uppercase}tr:last-child td{border-bottom:0}"
          ".session-list{display:grid}.session-card{margin:0;overflow:hidden;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}.session-list>.session-card:first-child{border-top:0}.session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4)}.session-head :is(h3,h4){margin:0;font-size:var(--text-lg);font-variant-numeric:tabular-nums}.session-sides{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);margin:var(--space-1) 0 0;color:var(--muted);font-size:var(--text-sm)}.session-sides span{display:inline-flex;align-items:center}.session-lead{flex:none;margin:0;text-align:right}.session-lead strong{display:block;font-size:var(--text-2xl);line-height:1.1;font-variant-numeric:tabular-nums}.session-lead span{color:var(--muted);font-size:var(--text-xs)}.session-outcomes{margin:var(--space-3) 0 0;color:var(--muted);font-size:var(--text-xs)}.session-outcomes b{color:var(--ink)}"
@@ -1070,10 +1082,24 @@ static const char STYLESHEET[] =
          ".strip .done i{background:var(--ink);color:var(--paper)}.strip .done{opacity:.7}"
          "@media(min-width:720px){.strip{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}}"
          "@media(prefers-reduced-motion:reduce){.strip li{transition:none}}"
-         // Setup's practice: the next thing to do, above the strip it walks.
-         ".practice-now{margin:var(--space-4) 0 0;padding:var(--space-3) var(--space-4);border-left:6px solid var(--lime);border-radius:12px;background:var(--surface);font-size:var(--text-lg)}"
-         ".practice-now p{margin:0}"
+         // Setup's practice: the five beats as a map the cube moves on, numbered
+         // in the strip's own discs. The beat being done is outlined in lime as
+         // the strip's current frame is; beats behind it fade.
+         ".practice-beats{counter-reset:beat;display:grid;gap:var(--space-2);margin:var(--space-4) 0 0;padding:0;list-style:none}"
+         ".practice-beats li{counter-increment:beat;display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 var(--space-3);margin:0;padding:var(--space-3);border:1px solid var(--card-line);border-radius:18px;background:var(--surface);transition:border-color .2s,opacity .2s}"
+         ".practice-beats li::before{content:counter(beat);grid-row:span 2;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--inset);color:var(--muted);font-size:var(--text-xs);font-weight:800}"
+         ".practice-beats b{color:var(--ink);font-size:var(--text-sm)}.practice-beats .muted{font-size:var(--text-xs);line-height:1.4}"
+         ".practice-beats .now{border-color:var(--ink);box-shadow:0 0 0 2px var(--lime)}.practice-beats .now::before{background:var(--lime);color:#141916}"
+         ".practice-beats .done{opacity:.7}.practice-beats .done::before{background:var(--ink);color:var(--paper)}"
+         "@media(prefers-reduced-motion:reduce){.practice-beats li{transition:none}}"
          ".show-on-cube{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0}.show-on-cube button{min-height:0;padding:var(--space-1) var(--space-3);font-size:var(--text-xs)}"
+         // Practice's two ways to finish are forms (they post /setup/complete),
+         // not cards: they stand in the page as the link and button they look like.
+         ".practice-skip,.setup form.actions{margin:var(--space-3) 0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".practice-skip{color:var(--muted);font-size:var(--text-xs)}"
+         ".setup form.actions>button{margin-top:0}"
+         // Setup saved's address: the one line on that page worth keeping.
+         ".setup-address{margin:var(--space-4) 0;padding:var(--card-pad);border:1px solid var(--card-line);border-radius:var(--radius);background:var(--card-bg);text-align:center}.setup-address b{display:block;font-size:var(--text-lg);overflow-wrap:anywhere}.setup-address .muted{display:block;font-size:var(--text-sm)}"
          ".practice-extra{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-4) 0 0}"
          // Setup's two kinds of side. Two columns at every width, so the pair
          // reads as a comparison rather than as the first two of help's four.
@@ -1095,7 +1121,7 @@ static const char STYLESHEET[] =
          ".setup form p.muted,.setup .choice p.muted{margin:var(--space-3) 0 0}.setup form>button{margin-top:var(--space-6)}.setup form>button.link-button,.setup .cal-skip button,.setup .cal-step button,.setup .cal-redo button{margin-top:0}.setup .error{margin:0 0 var(--space-4)}"
          ".setup .grid{margin:var(--space-4) 0}.setup .actions{margin:var(--space-5) 0 0}.setup .cal-live{margin:0 0 var(--space-3)}.setup .cal-mirror{margin:var(--space-3) 0 var(--space-4)}"
          ".setup-h2{margin:var(--space-6) 0 var(--space-1);font-size:var(--text-lg)}.setup .choice{margin:var(--space-6) 0 0}.setup .choice legend{margin-bottom:var(--space-1);color:var(--ink);font-size:var(--text-lg);font-weight:800;letter-spacing:-.03em}"
-         // Step 3's reminders. The figure and its caption share one card; the
+         // Step 2's reminders. The figure and its caption share one card; the
          // reminders are the side cards' kin - a colour stripe, the switch top
          // right - standing upright, three across from 720 px. Switched off,
          // a card greys its icon and quietens its interval.
@@ -1116,17 +1142,21 @@ static const char STYLESHEET[] =
          ".reminder-card{display:flex;flex-direction:column;align-items:stretch}.rem-top{display:flex;align-items:center;justify-content:space-between}"
          ".reminder-card h2{margin:var(--space-4) 0 var(--space-1)}.reminder-card h2,.setup form .reminder-card>p.muted{align-self:auto}.every{margin-top:auto;padding-top:var(--space-4)}}"
          "@media(prefers-reduced-motion:reduce){.rem-icon{transition:none}}.setup .cal-restart{margin:var(--space-4) 0 var(--space-2)}"
-         // Step 1's cube: each wall lit in turn for two of eight seconds, the
-         // glass naming its activity while it is. Negative delays start the
-         // later walls mid-cycle, so the first frame already has one lit.
+         // The setup sign-in page's cube: each wall lit in turn for two of
+         // eight seconds, the glass naming its activity while it is. Negative
+         // delays start the later walls mid-cycle, so the first frame already
+         // has one lit.
          ".welcome{max-width:230px;margin:var(--space-1) auto var(--space-6)}.welcome svg{display:block;width:100%;height:auto;font-family:inherit}"
+         // Smaller on the sign-in page, where it heads the PIN field rather
+         // than a page of its own, so the field stays above a phone's fold.
+         ".login .welcome{max-width:170px;margin-top:calc(-1 * var(--space-5));margin-bottom:var(--space-4)}"
          "@keyframes wl{0%,22%{opacity:1}28%,94%{opacity:.25}100%{opacity:1}}@keyframes wg{0%,22%{opacity:1}26%,96%{opacity:0}100%{opacity:1}}"
          ".wl{animation:wl 8s ease-in-out infinite both}.wg{opacity:0;animation:wg 8s ease-in-out infinite both}"
          ".wl1,.wg1{animation-delay:-6s}.wl2,.wg2{animation-delay:-4s}.wl3,.wg3{animation-delay:-2s}"
          "@media(prefers-reduced-motion:reduce){.wl,.wg{animation:none}.wg0{opacity:1}}"
          // Every setup step ends in one action, and on a phone it is the width
          // of the thumb's reach rather than of its label.
-         "@media(max-width:719px){.setup form>button:not(.link-button),.setup .button{width:100%}.setup-keep{grid-template-columns:1fr}}"
+         "@media(max-width:719px){.setup form>button:not(.link-button),.setup .button{width:100%}}"
          // The four reminders, each on its own ground carrying its own icon -
          // the same pairing the glass shows, so the orange screen that arrives
          // mid-timer is one the owner has already seen here.

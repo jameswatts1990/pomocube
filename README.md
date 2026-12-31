@@ -80,7 +80,7 @@ later on **Sides**.
 | 📊 | **A local dashboard** | What the cube is doing now, today's focus time and streak, daily and weekly targets with rest days, a review of each week, the year at a glance and the patterns in it, in any browser on your network. |
 | 🗂️ | **History you own** | Sessions are stored on the cube and survive power cuts. Export CSV (ready for a spreadsheet or timesheet) or JSON, which a new cube can import. Exclude or trim a timer that should not count, and add notes. |
 | 💎 | **Marks** | A small collection of earned marks, minerals and cairns, for Pomodoros and hours of focus. |
-| 🌿 | **Life support breaks** (optional) | Gentle reminders to stretch, drink water and rest your eyes, counted in minutes worked, with quiet hours. |
+| 🌿 | **Reminders** (optional) | Gentle reminders to stretch, drink water and rest your eyes, counted in minutes worked, with quiet hours. |
 | 📶 | **Up to four Wi-Fi networks** | Home, the office and anywhere between. Timers and history carry on without any network at all. |
 | 🔋 | **Battery or USB** | Runs from USB, or from an optional LiPo cell with an estimate of the time left. |
 | 🧩 | **Extras** | A browser extension that blocks distracting sites while you focus, a webhook, and a control link for phone shortcuts. |
@@ -199,16 +199,23 @@ normally.
 
 ### 3. Follow the setup wizard
 
-The wizard in the browser takes a few minutes:
+The wizard in the browser has five steps and takes five to ten minutes. The
+sign-in page that opens it says what the cube is and what the next few minutes
+hold. Its page counter and this table use the same numbers:
 
 | Step | What you do |
 | :-: | --- |
-| 1 | **Network and time zone.** Choose your Wi-Fi. The cube tests the password before moving on and tells you if it fails. The time zone, 12- or 24-hour clock, date order and first day of the week are filled in from your browser; check them. |
-| 2 | **How the cube keeps time.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
-| 3 | **Your four sides.** Name them yourself, or start from an example such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
-| 4 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk, wait until the page says the cube is steady, and press **Capture**. The display follows along. |
-| 5 | **Try a session.** A minute of practice with the cube in your hand: the page says what to do next and moves on when the cube sees you do it. Nothing is saved, and you can skip it. |
-| 6 | **Finish.** Rejoin your normal Wi-Fi and open the address on the last page, usually `http://pomocube.local/`. Your browser asks for the PIN once more. |
+| 1 | **Network and time.** Choose your Wi-Fi. The cube tests the password before moving on and tells you if it fails. The time zone, clock, date order and first day of the week are filled in from your browser and shown as one card; check it, and open it to change anything. |
+| 2 | **How the cube works.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
+| 3 | **Your four sides.** Name them yourself, or start from a template such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
+| 4 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk and hold it still: after a moment the cube captures that side by itself, with a ring on its display filling as it does, and the page moves on. The phone can stay on the desk. |
+| 5 | **Try a session.** A couple of minutes of practice in five beats - start, pause by lifting, glance at the clock, rest on break, end. The cube's screen says what to do next and the page keeps up. Nothing is saved. **Finish setup** (or **Skip**) ends the wizard. |
+
+The last page tells you to rejoin your normal Wi-Fi and gives the cube's
+address, usually `http://pomocube.local/`. Your browser asks for the PIN once
+more there. If your phone cannot open that address, scan the code on the
+cube's display instead: until the dashboard has been opened from home Wi-Fi,
+the cube's first standby shows it, with the PIN underneath.
 
 <p align="center">
   <img src="docs/images/glass/calibrating.png" alt="The display during calibration, asking for side 1, the wall on your left" width="180">
@@ -312,8 +319,8 @@ it there a few seconds and it goes to sleep. Tap the glass to wake it.
 
 | | | |
 | :-: | :-: | :-: |
-| <img src="docs/images/glass/face.png" alt="The face view: Pip, the buddy, and the time" width="170"> | <img src="docs/images/glass/marks.png" alt="An earned mark: Diamond, with a column of dots for browsing" width="170"> | <img src="docs/images/glass/life-support.png" alt="A life support reminder: Stretch break" width="170"> |
-| **Pip.** Drag across the middle or double tap; the timer becomes Pip, a small buddy who looks about, blinks and reacts to a tap, above the time. | **Marks.** Earned for Pomodoros and hours of focus. Drag up or down to browse older and newer ones. | **Life support.** A reminder to stretch, drink water or rest your eyes, if you turned them on. |
+| <img src="docs/images/glass/face.png" alt="The face view: Pip, the buddy, and the time" width="170"> | <img src="docs/images/glass/marks.png" alt="An earned mark: Diamond, with a column of dots for browsing" width="170"> | <img src="docs/images/glass/life-support.png" alt="A reminder: Stretch break" width="170"> |
+| **Pip.** Drag across the middle or double tap; the timer becomes Pip, a small buddy who looks about, blinks and reacts to a tap, above the time. | **Marks.** Earned for Pomodoros and hours of focus. Drag up or down to browse older and newer ones. | **Reminders.** A reminder to stretch, drink water or rest your eyes, if you turned them on. |
 | <img src="docs/images/glass/in-the-air.png" alt="In the air: place on a side, with an End session button" width="170"> | <img src="docs/images/glass/still-on.png" alt="Still on Writing? Last seen 12:59 pm, with Yes and End buttons" width="170"> | <img src="docs/images/glass/asleep.png" alt="Resting: tap to wake" width="170"> |
 | **In the air.** The cube is moving and no side is down. | **Still on?** An open timer left untouched for a while. **Yes** keeps it all; **End** keeps it to when you were last seen. | **Resting.** Tap the glass to wake the cube. |
 
@@ -355,7 +362,7 @@ that end something or take the cube off the network ask for a second tap.
 | Today | today's focus against your targets | step through the sides, each against its own target |
 | Screen | the brightness preset | step through the three presets |
 | Appearance | light, dark or by time | step through the three |
-| Life support | how many reminders are set | turn all reminders off, or back on |
+| Reminders | how many reminders are set | turn all reminders off, or back on |
 | WiFi status | the IP address, or why it is offline | try now, switch the radio off (tap twice), or back on |
 | Battery status | charge and the time left | — |
 | Storage | how full the history is | — |
