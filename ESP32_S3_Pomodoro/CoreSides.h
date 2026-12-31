@@ -69,6 +69,53 @@ constexpr bool sideAxisPlausible(uint8_t side, int8_t axis) {
              : (side == POMO_BREAK_SIDE ? glassNormalAxis(axis) : false);
 }
 
+// Calibration captures a side by itself once the cube has rested on a face
+// that side could be, steady, for CALIBRATION_HOLD_MS: the owner's hands are
+// on the cube, and a Capture button on a phone was the one thing pulling
+// them off it five times running. The hold restarts whenever the face or the
+// side asked for changes, so a cube turned mid-hold never captures the face it
+// left. It holds only for a capture that would be accepted - a plausible face
+// that no other side already answers to - so the cube never commits a refusal.
+constexpr uint32_t CALIBRATION_HOLD_MS = 1500;
+
+struct CalibrationHold {
+  uint8_t side = 0;    // the side being held for; 0 when nothing is held
+  int8_t axis = 0;     // the face resting on the desk while it is
+  uint32_t since = 0;  // when that face became steady
+};
+
+// One step of the hold: the side the page asks for (0 for none), whether the
+// reading is steady, the face down, whether that face would be accepted for
+// the side, and now. Returns true on the step the hold completes, and clears
+// the hold then, so a capture is asked for once. Rollover-safe: only
+// differences of uint32_t are compared.
+inline bool calibrationHoldStep(CalibrationHold& hold, uint8_t side, bool steady,
+                                int8_t axis, bool acceptable, uint32_t now) {
+  if (side == 0 || !steady || !acceptable) {
+    hold = CalibrationHold{};
+    return false;
+  }
+  if (hold.side != side || hold.axis != axis) {
+    hold.side = side;
+    hold.axis = axis;
+    hold.since = now;
+    return false;
+  }
+  if (now - hold.since < CALIBRATION_HOLD_MS) return false;
+  hold = CalibrationHold{};
+  return true;
+}
+
+// How far through the hold, for the ring the glass fills: 0 with nothing
+// held, 1 at the moment of capture.
+constexpr float calibrationHoldFill(const CalibrationHold& hold, uint32_t now) {
+  return hold.side == 0 ? 0.0f
+         : now - hold.since >= CALIBRATION_HOLD_MS
+             ? 1.0f
+             : static_cast<float>(now - hold.since) /
+                   static_cast<float>(CALIBRATION_HOLD_MS);
+}
+
 // How the board sits in the reference enclosure: its USB-C edge faces side 3,
 // the wall on the right. This is the mounting "Skip and use the standard
 // layout" assumes, confirmed on a built cube; any other mounting

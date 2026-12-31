@@ -42,6 +42,9 @@ class ConfigStore {
   bool sideCalibrated(uint8_t side) const;
   bool markSideCalibrated(uint8_t side);
   SideCapture captureSideCalibration(uint8_t side, int8_t axis);
+  // Another captured side already answers to this face, so capturing it for
+  // `side` would be refused (SideCapture::AxisInUse).
+  bool axisTakenByOther(uint8_t side, int8_t axis) const;
   // The axis measured with the cube on its base, which names the two glass
   // normal directions for restingFaceText() without assuming a sign.
   int8_t baseAxis() const { return config_.sideAxis[POMO_BREAK_SIDE - 1]; }

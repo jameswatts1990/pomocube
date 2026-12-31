@@ -44,7 +44,7 @@ SCREENS = {
     "face": "face-view",
     "marks": "hour-marks--earned",
     "menu": "menu-0--session",
-    "life-support": "life-support-0",
+    "life-support": "reminder-0",
     "in-the-air": "moving--in-the-air",
     "still-on": "still-on-",
     "hold-to-sleep": "hold-to-sleep",

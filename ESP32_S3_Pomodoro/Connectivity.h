@@ -497,7 +497,13 @@ class Connectivity {
   uint32_t calibrationResultAt_ = 0;
   // Comfortably longer than the panel's poll interval, so a slow reply or a
   // dropped packet does not blink the screen back to the clock mid-capture.
-  static constexpr uint32_t CALIBRATION_PROMPT_MS = 4000;
+  // Long enough, too, that a phone put down on the desk while the cube
+  // captures by itself - which may poll late - does not end it. Leaving
+  // setup's step 5 clears it at once (handleSetup()).
+  static constexpr uint32_t CALIBRATION_PROMPT_MS = 15000;
+  CalibrationHold calibrationHold_;
+  bool calibrationTaken_ = false;
+  void updateCalibrationHold(uint32_t now);
   // The preview stays while its step is open - the owner is still choosing,
   // and a glass that gave up after half a minute looked as though the cube had
   // forgotten the choice. This is only the ceiling for a page left open with

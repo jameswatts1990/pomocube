@@ -551,6 +551,7 @@ static const char STYLESHEET[] =
          // form with no margin, Continue a link with none, and the two pills
          // touched.
          ".cal-redo,.cal-skip,.cal-step form,.cal-restart{padding:0;border:0;border-radius:0;background:none;box-shadow:none}"
+         ".cal-now{color:var(--muted);font-size:var(--text-xs)}"
          ".cal-redo,.cal-step form{margin:0}.cal-step form>button,.cal-redo>button{margin-top:0}.cal-redo+.button{margin-top:var(--space-3)}"
          ".cal-track{display:flex;gap:var(--space-2);margin:0 0 var(--space-4);padding:0;list-style:none}.cal-track li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:var(--text-xs);font-weight:850}.cal-track .done{border-color:var(--ink);background:var(--ink);color:var(--on-invert)}.cal-track .now{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px var(--halo)}"
          ".cal-step{margin:0 0 var(--space-4)}.cal-step h3{margin:var(--space-2) 0 var(--space-3);font-size:var(--text-2xl);letter-spacing:-.03em}.cal-live{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-3);border-radius:12px;background:var(--inset);font-weight:700}.cal-live.ready{background:#e2f0e4;color:#1f5130}.cal-live.muted{color:var(--muted)}"

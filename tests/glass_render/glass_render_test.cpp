@@ -311,11 +311,15 @@ struct GlassRenderTest {
     }
     // Calibration names each side in turn.
     for (uint8_t side = 1; side <= 6; ++side) {
-      for (int steady = 0; steady < 3; ++steady) {
+      // 0 moving, 1 the wrong kind of face, 2 just steady, 3 half through the
+      // hold that captures it, 4 on a face another side has taken.
+      for (int steady = 0; steady < 5; ++steady) {
         list.push_back({"calibrating side " + std::to_string(side) + "." + std::to_string(steady), [side, steady](Rig& r) {
           r.app.calibrationSide_ = side;
           r.app.calibrationSteady_ = steady > 0;
           r.app.calibrationRightKind_ = steady > 1;
+          r.app.calibrationHeld_ = steady == 3 ? 0.5f : 0.0f;
+          r.app.calibrationTaken_ = steady == 4;
           r.app.state_ = S::Calibrating;
         }});
       }

@@ -517,15 +517,25 @@ clock:
   `AppController`, which shows `CALIBRATING / SIDE N` plus the same steadiness
   the page reports. Both read `BoardHardware::currentAxisStable()`, so they
   cannot disagree about when the cube is readable.
-- The poll is the heartbeat. Close the tab and the prompt lapses after four
-  seconds, returning the screen to the clock or to onboarding. Nothing has to
-  be dismissed on the device.
+- The poll is the heartbeat, about twice a second. Close the tab and the
+  prompt lapses after `CALIBRATION_PROMPT_MS` (15 s - long enough for a phone
+  put down while the cube captures by itself), returning the screen to the
+  clock or to onboarding; a setup page on any other step clears it at once.
+  Nothing has to be dismissed on the device.
 - The screen judges the kind of face only - wall against base, by
   `sideAxisPlausible()` - because which numeral sits where is precisely what
   the capture is about to measure.
+- The cube captures by itself. `Connectivity::updateCalibrationHold()` runs
+  `calibrationHoldStep()` (`CoreSides.h`, host-tested) every loop: a face
+  the asked-for side could be, steady and not already taken by another side
+  (`ConfigStore::axisTakenByOther()`), held for `CALIBRATION_HOLD_MS` (1.5 s),
+  is captured through the same `captureSideCalibration()` as the page's
+  **Capture side N now** link. Only an acceptable face is held for, so the
+  hold never stores a refusal. The prompt moves to the next side at once,
+  and `/orientation` reports the count captured, so the panel reloads onto
+  it. The glass fills a thin rim over the hold.
 - A capture is confirmed on the glass as `SAVED` or `NOT SAVED` for a moment
-  before the next numeral appears. The browser button remains the only way to
-  commit a side; the screen never captures anything.
+  before the next numeral appears.
 - Screen rotation during calibration follows the axis the IMU is measuring via
   `rotationForAxis()`, not the stored side map, so the prompt stays upright on
   every wall even before that wall has been taught.

@@ -131,10 +131,14 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    reopening the page shows the answer. This needs confirming on hardware.
 4. The browser calibration step is guided: it asks for one numeral at a time,
    starting with side 4 face down so the screen faces the owner, then sides 1,
-   2, 3 and the base. Rest the numeral it names on the desk, wait for the live
-   line to report the cube is steady, and capture. Refusals - a repeated
-   orientation, a wall offered for side 5, the base offered for sides 1-4, or a
-   cube still moving - come back to the same step with the reason above it.
+   2, 3 and the base. Rest the numeral it names on the desk and hold it still:
+   after a second and a half steady on a face that side could be, the cube
+   captures it by itself and the page moves on to the next. A wall offered for
+   side 5, the base offered for sides 1-4, or a face another side has already
+   taken is never captured; the live line says which, and so does the glass.
+   **Capture side N now**, a small link under the live line, captures at once
+   instead, and a refusal from it comes back to the same step with the reason
+   above it.
    **Start again** clears the captures and returns to the first prompt. Use
    **Back** to revisit an earlier stage, or **Skip and use the
    standard layout** - a small line above the captures, after *Can't do this
@@ -144,9 +148,10 @@ seconds. Serial Monitor prints `[touch] ready ...` after a successful start.
    unavailable. Skipping leaves the sides on an assumed map, so it is worth
    coming back to the orientation panel in settings.
    While that panel is open the cube's own screen follows it: it names the
-   same numeral, warns when the wrong kind of face is down, and turns green
-   once the cube is still enough to read. Captures are still committed only in
-   the browser.
+   same numeral, warns when the wrong kind of face is down, and fills a thin
+   rim round its edge while it holds, then says *Saved*. The page keeps the
+   panel alive by asking about once every half second; with it closed, or left
+   on another step, the glass goes back to setup.
 5. **Try a session.** With the cube in your hand, one real session in five
    beats: **Start** (press **Start session**, turn side 1 down and let it
    settle), **Pause by lifting** (pick it up, set it back), **Glance** (pull
@@ -533,16 +538,18 @@ wrong activity.
 2. Under **Orientation calibration**, press **Recalibrate** if a
    complete map is already stored. The panel then asks for one numeral at a
    time, in the order 4, 1, 2, 3, 5.
-3. Rest the numeral it names on the desk and wait for the live line to report the cube steady. It also says when the wrong
-   kind of face is down, checking wall against base only, because which numeral
-   sits where is what the capture is about to measure.
-4. Press **Capture side N**. The prompt advances to the next numeral; a
-   reload resumes at the right face rather than starting again.
+3. Rest the numeral it names on the desk and hold it still. The live line says
+   when the wrong kind of face is down, checking wall against base only,
+   because which numeral sits where is what the capture is about to measure,
+   and when the face is one another side has already taken.
+4. After a second and a half steady, the cube captures the side by itself and
+   the panel moves to the next numeral; **Capture side N now** does it at
+   once. A reload resumes at the right face rather than starting again.
 
-While the panel is open the glass names the same numeral and says when the cube
-is still enough to capture:
+While the panel is open the glass names the same numeral, says when the cube
+is still enough to read, and fills a thin rim round its edge as it holds:
 
-<img src="images/glass/calibrating.png" alt="The glass during calibration: Calibration, Side 1, the wall on your left, Hold it still, Capture in the browser" width="180">
+<img src="images/glass/calibrating.png" alt="The glass during calibration: Calibration, Side 1, the wall on your left, Hold it still, Captures by itself" width="180">
 
 ## Operation
 

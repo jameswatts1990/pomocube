@@ -495,6 +495,7 @@ void Connectivity::loop(uint32_t now) {
     if (elapsedMs(millis(), serviceStart, 2)) break;
   }
   updateWifiTrial(now);
+  updateCalibrationHold(now);
   updateNetworkLifecycle(now);
   // Sampled rather than event-driven. Association is the transition that
   // matters here and it changes no Wi-Fi mode, so none of the call sites above

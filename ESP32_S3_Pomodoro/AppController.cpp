@@ -2196,15 +2196,21 @@ void AppController::updateCalibrationLink(uint32_t now) {
   // may claim to know it yet.
   const bool steady = hardware_->currentAxisStable();
   const bool rightKind = sideAxisPlausible(prompt.side, axis);
+  // In 24 steps, so the rim asks for a frame about every 60 ms while it
+  // fills rather than on every pass of the loop.
+  const float held = floorf(prompt.held * 24.0f) / 24.0f;
   if (prompt.side != calibrationSide_ ||
       prompt.resultSide != calibrationResultSide_ ||
       prompt.resultSaved != calibrationResultSaved_ ||
-      steady != calibrationSteady_ || rightKind != calibrationRightKind_) {
+      steady != calibrationSteady_ || rightKind != calibrationRightKind_ ||
+      held != calibrationHeld_ || prompt.taken != calibrationTaken_) {
     calibrationSide_ = prompt.side;
     calibrationResultSide_ = prompt.resultSide;
     calibrationResultSaved_ = prompt.resultSaved;
     calibrationSteady_ = steady;
     calibrationRightKind_ = rightKind;
+    calibrationHeld_ = held;
+    calibrationTaken_ = prompt.taken;
     redraw_ = true;
   }
 }
@@ -7084,10 +7090,12 @@ void AppController::drawLifeSupportIcon(uint8_t index, int16_t cx, int16_t cy) {
   }
 }
 
-// The mirror for browser-driven calibration. Nothing is captured here - the
-// button in the browser stays the only way to commit a side - so this screen
-// only ever reports: which numeral the page is asking for, whether the cube is
-// readable yet, and what the last capture did.
+// The mirror for browser-driven calibration. Nothing is decided here: the
+// capture is Connectivity's, by itself after a steady hold or from the
+// browser's quieter button. This screen reports which numeral the page is
+// asking for, whether the cube is readable yet, how far through the hold it
+// is - the ring round the glass fills over CALIBRATION_HOLD_MS - and what the
+// last capture did.
 //
 // Paper ground, because this is an informational face rather than a focused one.
 // Status is carried by ink and the danger red rather than by an accent: mint or
@@ -7132,16 +7140,28 @@ void AppController::renderCalibration() {
   // Only the kind of face is judged, wall against base, and by the same rule
   // the capture itself applies: which numeral sits where is the thing being
   // measured, so this screen may not claim to know it yet.
+  // The hold, as a thin rim filling clockwise from twelve over the hairline
+  // this face already draws: the timer's ring would cross the rows above,
+  // which are laid out for a face with no ring.
+  if (calibrationHeld_ > 0.0f) {
+    const float start = T_ARC_ZERO_OFFSET_DEGREES;
+    hardware_->display()->fillArc(T_CENTRE, T_CENTRE, 119, 114, start,
+                                  start + 360.0f * constrain(calibrationHeld_, 0.0f, 1.0f),
+                                  theme().text);
+  }
   if (!calibrationSteady_) {
     centred("Hold it still", 132, Text::Body, theme().text);
   } else if (!calibrationRightKind_) {
     centred("Wrong kind of face", 132, Text::Body, theme().dangerText);
+  } else if (calibrationTaken_) {
+    // Usually the face just captured, still on the desk: not wrong, only
+    // not this side yet.
+    centred(sized("Already captured", "Captured"), 132, Text::Body, theme().text);
   } else {
-    centred("Ready to capture", 132, Text::Body, theme().text);
+    centred("Capturing", 132, Text::Body, theme().text);
   }
-  // Given up under larger text: the browser's own Capture button says the same
-  // thing, and the owner is looking at it while this face is up.
-  centredSecondary("Capture in the browser", 170, Text::Meta, theme().muted);
+  // Given up under larger text, where the row above says enough.
+  centredSecondary("Captures by itself", 170, Text::Meta, theme().muted);
 }
 
 // The two codes the menu can stand over the glass. About's is the installer

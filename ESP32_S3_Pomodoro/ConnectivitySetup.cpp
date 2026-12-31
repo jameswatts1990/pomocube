@@ -81,6 +81,10 @@ void Connectivity::handleSetup() {
   // The glass names the step the browser is on (renderBoot()), and drops a
   // preview sent from another step.
   setupStep_ = step;
+  // The calibration prompt now outlives a lapsed poll by CALIBRATION_PROMPT_MS,
+  // so a page that has left step 5 ends it here: the practice waits for the
+  // glass to leave calibration, and must not wait out the prompt.
+  if (step != 5) noteCalibrationPrompt(0);
   // The checking and result screens replace the form, and a channel-hopping
   // scan while the radio is mid-association would only slow the verdict down.
   const bool checkingCredentials =

@@ -1147,8 +1147,11 @@ opens the break selector, and screen-down pauses rather than opening it. (The
 standard layout before this release was a quarter turn and a mirror out: it
 swapped 1 with 2 and 3 with 4, and took screen-down for the base.) The summary reads `1 left`, `2 above`, `3 right`, `4 below`,
 `5 base` against the printed inserts. The mirrored calibration screen shows
-the same numeral as the browser, turns green when the page says steady, and
-nothing is clipped by the bezel. Text is upright on every wall. Colours match
+the same numeral as the browser; with the phone put down, each side is captured
+about a second and a half after the cube settles on it, the rim filling round
+the glass's edge, and the page moves to the next side by itself. Turning the
+cube mid-hold restarts the rim; the face just captured, still down, reads
+*Already captured*. Nothing is clipped by the bezel. Text is upright on every wall. Colours match
 (no red and blue swapped), and touches land where the finger is, including
 near the rim.
 

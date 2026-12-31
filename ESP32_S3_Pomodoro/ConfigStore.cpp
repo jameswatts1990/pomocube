@@ -441,17 +441,22 @@ SideCapture ConfigStore::captureSideCalibration(uint8_t side, int8_t axis) {
   if (!sideAxisPlausible(side, axis)) {
     return wallAxis(axis) ? SideCapture::WantsBase : SideCapture::WantsWall;
   }
-  for (uint8_t other = 1; other <= POMO_SIDES; ++other) {
-    if (other != side && sideCalibrated(other) &&
-        config_.sideAxis[other - 1] == axis) {
-      return SideCapture::AxisInUse;
-    }
-  }
+  if (axisTakenByOther(side, axis)) return SideCapture::AxisInUse;
 
   config_.sideAxis[side - 1] = axis;
   config_.sideRotation[side - 1] = rotationForAxis(axis);
   if (!save() || !markSideCalibrated(side)) return SideCapture::StorageFailed;
   return SideCapture::Saved;
+}
+
+bool ConfigStore::axisTakenByOther(uint8_t side, int8_t axis) const {
+  for (uint8_t other = 1; other <= POMO_SIDES; ++other) {
+    if (other != side && sideCalibrated(other) &&
+        config_.sideAxis[other - 1] == axis) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void ConfigStore::clearCalibration() {

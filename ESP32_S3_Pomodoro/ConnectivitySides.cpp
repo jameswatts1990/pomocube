@@ -5,6 +5,7 @@
 // few file-local helpers more than one page uses.
 
 #include "Connectivity.h"
+#include "DiagnosticLog.h"
 #include "Theme.h"
 
 #include <string.h>
@@ -529,18 +530,32 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
                 ? " ready'>Steady - the cube reads <b>" +
                       String(restingFaceText(live, base)) + "</b> against the desk."
                 : String(" muted'>Set the cube down and let it settle.");
-    body += "</p><p class='muted cal-mirror'>The cube&rsquo;s screen shows the same.</p>"
-            "<form method='post' action='/calibrate'>";
+    // No button to press: the cube captures by itself once the face has been
+    // still for a moment (updateCalibrationHold()), so the owner's hands can
+    // stay on it. The form stays as a quiet way to capture at once, for a
+    // cube whose reading is steady but which the owner would rather not wait
+    // on; the server applies the same checks to both.
+    body += "</p><p class='muted cal-mirror'>The cube captures each side by itself once "
+            "it has been still for a moment, and its screen shows the same. You "
+            "can put the phone down.</p>"
+            "<form class='cal-now' method='post' action='/calibrate'>";
     if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
     body += "<input type='hidden' name='side' value='" + String(next) +
-            "'><button>Capture side " + String(next) + "</button></form></div>";
+            "'><button class='link-button'>Capture side " + String(next) +
+            " now</button></form></div>";
     // Only the kind of face is checked here, wall against base: which numeral
     // sits where is exactly what calibration is measuring, so the page must not
     // pretend to know it in advance. The server re-checks everything anyway.
     body += "<script>(function(){const live=document.getElementById('cal-live');"
             "if(!live)return;const walls=['above','below','left','right'];"
             "const wantsWall=" + String(next <= POMO_ACTIVITY_SIDES ? "true" : "false") +
-            ";const side='" + String(next) + "';"
+            ";const side='" + String(next) + "';const captured=" + String(captured) + ";"
+            // Where the panel lives, without any refusal code in the address:
+            // the cube moved on by itself, so the last refusal is history. The
+            // count rides in the Sides address so a fragment-only change cannot
+            // leave the page where it was.
+            "const home=" + String(duringSetup ? "function(n){return '/setup?step=5';}"
+                                              : "function(n){return '/sides?at='+n+'#calibration';}") + ";"
             "function show(text,ready){live.textContent=text;live.className='cal-live '+(ready?'ready':'muted');}"
             "async function tick(){let reading=null;"
             "try{const response=await fetch('/orientation?side='+side,{cache:'no-store'});"
@@ -550,12 +565,15 @@ String Connectivity::calibrationPanel(bool duringSetup, const String& notice) co
             // A reply that is not a reading means the session went away: leave
             // the last message standing rather than polling a login page.
             "if(parts[0]!=='steady'&&parts[0]!=='moving')return;"
+            // The cube captured a side by itself: show the next one.
+            "if(parts[2]!==undefined&&Number(parts[2])!==captured){location.replace(home(parts[2]));return;}"
             "const face=parts[1]||'--';const isWall=walls.includes(face);"
             "if(parts[0]!=='steady'){show('Set the cube down and let it settle.',false);}"
             "else if(wantsWall&&!isWall){show('The base or the glass is on the desk - turn side '+side+' face down.',false);}"
             "else if(!wantsWall&&isWall){show('A wall is on the desk - side 5 is the base, so the screen faces the ceiling.',false);}"
-            "else{show('Steady - ready to capture side '+side+'.',true);}"
-            "setTimeout(tick,900);}tick();})();</script>";
+            "else if(parts[3]==='taken'){show('That face is captured already - turn side '+side+' face down.',false);}"
+            "else{show('Steady - hold it there and side '+side+' is captured.',true);}"
+            "setTimeout(tick,500);}tick();})();</script>";
     if (captured > 0) {
       body += "<form class='cal-restart' method='post' action='/calibrate'>";
       if (duringSetup) body += "<input type='hidden' name='setup' value='1'>";
@@ -651,6 +669,36 @@ void Connectivity::handleCalibration() {
   server_.send(303);
 }
 
+// The capture without a button: while the panel is asking for a side, a face
+// that side could be, held steady for CALIBRATION_HOLD_MS, is captured here
+// (calibrationHoldStep() in CoreSides.h, host-tested). Only a capture that
+// would be accepted is held for, so this never stores a refusal; the face a
+// different side already took is reported instead, for the glass and the
+// panel to say so. The outcome is announced as a button press's is, and the
+// prompt moves to the next side at once, so the glass names it before the
+// page has reloaded.
+void Connectivity::updateCalibrationHold(uint32_t now) {
+  const uint8_t side =
+      calibrationSide_ != 0 && !elapsedMs(now, calibrationSeenAt_, CALIBRATION_PROMPT_MS)
+          ? calibrationSide_
+          : 0;
+  const bool steady = hardware_->currentAxisStable();
+  const int8_t axis = hardware_->currentDominantAxis();
+  calibrationTaken_ = side != 0 && steady && sideAxisPlausible(side, axis) &&
+                      config_->axisTakenByOther(side, axis);
+  const bool acceptable = side != 0 && sideAxisPlausible(side, axis) && !calibrationTaken_;
+  if (!calibrationHoldStep(calibrationHold_, side, steady, axis, acceptable, now)) return;
+  const SideCapture outcome = config_->captureSideCalibration(side, axis);
+  calibrationResultSide_ = side;
+  calibrationResultSaved_ = outcome == SideCapture::Saved;
+  calibrationResultAt_ = now;
+  Log.printf("[calibration] side %u held on axis %d: %s\n", static_cast<unsigned>(side),
+             static_cast<int>(axis), calibrationResultSaved_ ? "saved" : "not saved");
+  if (calibrationResultSaved_) {
+    noteCalibrationPrompt(nextCalibrationSide(config_->calibrationMask()));
+  }
+}
+
 // Side 0 clears the prompt rather than refreshing it, which is what a finished
 // sequence or a page that has moved on sends: the screen leaves calibration on
 // the same pass instead of waiting out the timeout.
@@ -670,6 +718,10 @@ CalibrationPrompt Connectivity::calibrationPrompt(uint32_t now) const {
     prompt.resultSide = calibrationResultSide_;
     prompt.resultSaved = calibrationResultSaved_;
   }
+  if (prompt.side != 0 && calibrationHold_.side == prompt.side) {
+    prompt.held = calibrationHoldFill(calibrationHold_, now);
+  }
+  prompt.taken = prompt.side != 0 && calibrationTaken_;
   return prompt;
 }
 
@@ -682,8 +734,16 @@ void Connectivity::handleOrientation() {
   // The side rides along on the poll so the screen keeps naming the face the
   // page is asking for, without a second timer to keep the two in step.
   noteCalibrationPrompt(boundedArg(server_, "side", 0, 1, POMO_SIDES));
+  // Then how many sides are captured, so a page can see that the cube
+  // captured one by itself and reload onto the next, and what the hold is
+  // doing: holding, taken (another side has this face), or waiting.
+  String reply = hardware_->currentAxisStable() ? "steady " : "moving ";
+  reply += restingFaceText(hardware_->currentDominantAxis(), config_->baseAxis());
+  reply += " ";
+  reply += String(calibrationCaptured(config_->calibrationMask()));
+  reply += calibrationTaken_ ? " taken"
+           : calibrationHold_.side != 0 ? " holding"
+                                        : " waiting";
   server_.sendHeader("Cache-Control", "no-store");
-  server_.send(200, "text/plain",
-               String(hardware_->currentAxisStable() ? "steady " : "moving ") +
-                   restingFaceText(hardware_->currentDominantAxis(), config_->baseAxis()));
+  server_.send(200, "text/plain", reply);
 }

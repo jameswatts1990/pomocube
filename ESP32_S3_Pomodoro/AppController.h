@@ -559,6 +559,11 @@ class AppController {
   bool calibrationResultSaved_ = false;
   bool calibrationSteady_ = false;
   bool calibrationRightKind_ = false;
+  // The hold that captures the side by itself, as Connectivity reports it:
+  // how far through (the ring fills with it), and whether the face down is
+  // one another side has already taken.
+  float calibrationHeld_ = 0.0f;
+  bool calibrationTaken_ = false;
   String menuMessage_;
   // What the Battery status row last showed, compared rather than timed: the
   // reading itself only moves in whole percentage points and named minute

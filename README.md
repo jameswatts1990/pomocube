@@ -201,7 +201,7 @@ page counter and this table use the same numbers:
 | 2 | **Network and time.** Choose your Wi-Fi. The cube tests the password before moving on and tells you if it fails. The time zone, clock, date order and first day of the week are filled in from your browser and shown as one card; check it, and open it to change anything. |
 | 3 | **How the cube works.** Whether your sides count down in Pomodoros or count up until you stop, whether a running timer stays readable across the room, how bright the screen is against battery, and which reminders you want. |
 | 4 | **Your four sides.** Name them yourself, or start from a template such as *Student* or *Freelancer* (see [Who it's for](#who-its-for)) and change what you like. Each can still be a Pomodoro or a timer on its own. |
-| 5 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk, wait until the page says the cube is steady, and press **Capture**. The display follows along. |
+| 5 | **Calibration.** The page asks for each numbered face in turn. Rest it on the desk and hold it still: after a moment the cube captures that side by itself, with a ring on its display filling as it does, and the page moves on. The phone can stay on the desk. |
 | 6 | **Try a session.** A couple of minutes of practice in five beats - start, pause by lifting, glance at the clock, rest on break, end. The cube's screen says what to do next and the page keeps up. Nothing is saved. **Finish setup** (or **Skip**) ends the wizard. |
 
 The last page tells you to rejoin your normal Wi-Fi and gives the cube's
