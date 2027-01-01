@@ -96,7 +96,7 @@ later on **Sides**.
 
 | Item | Details |
 | --- | --- |
-| **Board** | [Waveshare ESP32-S3-Touch-LCD-1.28](https://link.amazon/B0dndIC5O)\*: a round 240×240 touch display with a built-in motion sensor ([Waveshare's documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28)). Other ESP32-S3 boards install but stay dark. |
+| **Board** | [Waveshare ESP32-S3-Touch-LCD-1.28](https://link.amazon/B0fPk3vt7)\*: a round 240×240 touch display with a built-in motion sensor ([Waveshare's documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28)). Other ESP32-S3 boards install but stay dark. |
 | **Enclosure** | A 3D-printed cube with faces labelled 1 to 5, from the Pomocube model on MakerWorld. The board goes in with its USB-C edge towards side 3, the wall on the right (see [Which side is which](#which-side-is-which) and [Mounting the board](docs/USER_GUIDE.md#mounting-the-board)). |
 | **Cable** | A USB-C cable that carries data, not a charge-only one. |
 | **Computer** | Desktop **Chrome** or **Edge**, for the one-off install only (see [No Chrome?](#no-chrome)). |
