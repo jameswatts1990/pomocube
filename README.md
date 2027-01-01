@@ -101,7 +101,7 @@ later on **Sides**.
 | **Cable** | A USB-C cable that carries data, not a charge-only one. |
 | **Computer** | Desktop **Chrome** or **Edge**, for the one-off install only (see [No Chrome?](#no-chrome)). |
 | **Wi-Fi** | A **2.4 GHz** WPA2 network with a password. Networks that ask for a username (eduroam, most office Wi-Fi) need the cube registered on their device network instead (see [Troubleshooting](#troubleshooting)). |
-| **Battery** *(optional)* | A single 3.7 V LiPo cell **with a protection circuit** and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug. See below. |
+| **Battery** *(optional)* | A single 3.7 V LiPo cell **with a protection circuit** and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug, such as [this cell](https://link.amazon/B0hBJdNOi)\*, which has the right plug. See below. |
 
 <details>
 <summary><strong>Choosing a battery</strong></summary>
@@ -114,7 +114,7 @@ later on **Sides**.
 | Largest that fits | A 103450 (50 × 34 × 10 mm), such as this [2000 mAh cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK. |
 | Plug | 2-pin **1.25 mm**. A PH 2.0 plug is too big for the board's socket. |
 | Protection | Required: the board has none of its own. |
-| Battery life | Roughly 18 hours with a timer running on a 1000 mAh cell. This is an estimate from the [power model](docs/HARDWARE_NOTES.md#where-the-current-goes), not yet measured; the cube learns its own drain and refines the figure it shows. |
+| Battery life | Not yet measured on a board. The [power model](docs/HARDWARE_NOTES.md#where-the-current-goes) suggests up to about 18 hours with a timer running on a 1000 mAh cell; treat that as a ceiling rather than a promise, and expect to charge the cube every day it is in use. Once it has run down a charge, the **Battery** card on **Device** shows how long yours actually lasted. |
 
 > [!WARNING]
 > Before plugging a battery in, check that its red wire lines up with **+** on
@@ -132,7 +132,7 @@ later on **Sides**.
 | Filament for the body | £5 |
 | **Total** | **≈ £35** |
 
-<sub>\* The Amazon link is an affiliate link: as an Amazon Associate I earn from
+<sub>\* The Amazon links are affiliate links: as an Amazon Associate I earn from
 qualifying purchases, at no extra cost to you.</sub>
 
 ## Getting set up
@@ -682,8 +682,8 @@ Under **Settings → How the cube reads the desk**, choose **Ignores knocks**.
 Most of the power goes on Wi-Fi. Choose **Longest battery** under **Settings →
 Screen and battery**, or switch the radio off from the cube's menu (two taps on
 **WiFi status**) when you don't need the web app. A new cube goes into deep sleep
-after an hour idle with no session open, which saves the most; tap the glass to
-wake it. If a tap ever fails to wake it, press RESET on the board, so keep
+after an hour idle with no session open, which should save the most (how much
+is still to be measured); tap the glass to wake it. If a tap ever fails to wake it, press RESET on the board, so keep
 RESET reachable. See [hardware notes](docs/HARDWARE_NOTES.md).
 </details>
 

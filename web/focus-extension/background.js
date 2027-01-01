@@ -434,8 +434,9 @@ async function init() {
 
 // A fresh install opens the settings, so the owner lands on the one page that
 // finishes the job rather than hunting for the add-on's icon. So does an
-// update that found an older layout: 0.7.0 starts from its defaults (see
-// SETTINGS_LAYOUT), and the owner has a link and lists to set again.
+// update that found a layout from before 0.7.0, which starts from the defaults
+// (see SETTINGS_LAYOUT): the owner has a link and lists to set again. An
+// update from 0.8.1 on keeps everything and opens nothing.
 api.runtime.onInstalled.addListener(async (details) => {
   const cleared = await ensureSettingsLayout();
   init();

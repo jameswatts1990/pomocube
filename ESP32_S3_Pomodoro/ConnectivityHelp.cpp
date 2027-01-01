@@ -3252,8 +3252,8 @@ void Connectivity::handleHelp() {
           "Download the file again and retry; if it goes back twice, report it "
           "with the diagnostic report. Unplugging the cube in its first minute "
           "after an update sends it back too. One exception: a release that "
-          "stores settings in a new format keeps itself at once, because the "
-          "older firmware could not read them.";
+          "moves your settings to a new format keeps itself at once, because "
+          "the older firmware could not read them.";
   faqEnd();
   faq("update-notice", "How do I know a new release is out?");
   tail += "With <b>Release notice</b> on, under Firmware update on Device, that "

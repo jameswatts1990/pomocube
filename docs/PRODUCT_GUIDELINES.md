@@ -1078,7 +1078,7 @@ and never changes the count. Every face whose rims are armed carries a short
   lesson, saturating at two (`Lesson` in `CoreLogic.h`, host-tested), written
   only when a count moves - at most twelve writes in the cube's life.
 - Every cube starts with none learned: a new one, one still in setup, and one
-  whose stored settings were not schema 22 and so began first-time setup.
+  whose stored settings could not be read and so began first-time setup.
 - Under larger text the settle's line and the finished screens' second row are
   the rows given up, as their neighbours already are; the other lines take a
   shorter wording.
@@ -1957,8 +1957,9 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   (`SETTINGS_BACKUP_MAX_BYTES`), and read field by field by the same visitor
   that wrote it (`CoreBackup.h`, host-tested): every field must be present
   and pass the range the forms enforce, or nothing changes and Device names
-  the first field that failed. A file from another schema is refused, never
-  migrated (no backwards compatibility). What is not in the file is kept, so
+  the first field that failed. A file from 2.1.1 or any later firmware up to
+  the cube's own is read; one from newer firmware is refused. What is not in
+  the file is kept, so
   a restore leaves the owner signed in and on the same network.
 - **The web app on a home screen.** Every page names a web app manifest and
   an Apple touch icon, served from flash on routes versioned by the firmware
@@ -2270,15 +2271,18 @@ serial cable or a developer at their elbow.
 
 Use LittleFS or another appropriate ESP32-native persistent store.
 
-**One stored format each, and no migration without the owner's go.** Settings
-are read only when they are schema 22, the one layout 2.0 starts from; a cube
-holding anything else - older, newer, damaged or absent - is a new cube and
-starts first-time setup with the first-boot defaults, which also issues a new
-PIN and so signs every browser out. History is read only as record version 5.
-Moving to 1.6 from any earlier firmware therefore resets the settings and,
-clears the history store once; an export taken first imports back. Going back to firmware before 1.6
-is first-time setup on that firmware too. A later change to either format is
-put to the owner as a go / no-go before it is built.
+**Every format from 2.1.1 on is read.** 2.1.1 is the first public release,
+and an owner who updates from it to any later release keeps everything.
+Settings are read from schema 22 - the layout 2.1.1 stores - and from every
+later schema, an older record carried forward field by field. History is read
+as record version 5, and a later version is added beside it rather than in its
+place. A settings backup from 2.1.1 on restores, and the focus lock keeps what
+0.8.1 stored. The files 2.1.1 itself wrote are kept in the repository and
+read by the tests on every push (`tests/compat/v2.1.1/`). A cube holding
+settings it cannot read - from before 1.6, from newer firmware, damaged or
+absent - is a new cube and starts first-time setup with the first-boot
+defaults, which also issues a new PIN and so signs every browser out. Going
+back to older firmware is not supported.
 
 **Nothing is dropped on age, and recording never stops.** A session is kept
 until the owner deletes it or the store needs its room for a newer one. The

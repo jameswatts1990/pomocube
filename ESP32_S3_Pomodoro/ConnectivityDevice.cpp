@@ -625,9 +625,10 @@ void Connectivity::handleStatus() {
       body += "<p class='error' role='alert'>Nothing was restored. That file is from "
               "settings version ";
       body += htmlEscape(server_.arg("found").substring(0, 10));
-      body += ", and this firmware reads version ";
-      body += POMO_CONFIG_SCHEMA_VERSION;
-      body += " only. Take a new backup from a cube on this firmware.</p>";
+      body += ". This firmware, ";
+      body += POMO_FIRMWARE_VERSION;
+      body += ", reads backups taken on 2.1.1 or later, up to its own. If the file "
+              "came from a cube on newer firmware, update this one first.</p>";
     } else if (backup == "bad") {
       body += "<p class='error' role='alert'>Nothing was restored. The file's <code>";
       body += htmlEscape(server_.arg("field").substring(0, 40));
@@ -653,9 +654,10 @@ void Connectivity::handleStatus() {
           "onsubmit=\"return confirm('Replace this cube\\'s settings with the file\\'s?')\">"
           "<label>Restore from a backup file<input type='file' name='backup' "
           "accept='.json,application/json' required></label>"
-          "<p class='muted'>Every field is checked as the forms check it, and a file "
-          "from another settings version is refused whole. This cube keeps its own "
-          "Wi-Fi networks, PIN, links and calibration.</p>"
+          "<p class='muted'>Every field is checked as the forms check it. A backup "
+          "from 2.1.1 or any later firmware up to this one is read; one from newer "
+          "firmware is refused whole. This cube keeps its own Wi-Fi networks, PIN, "
+          "links and calibration.</p>"
           "<button class='secondary'>Restore settings</button></form>"
           "</div></details>";
 

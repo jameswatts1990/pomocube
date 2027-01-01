@@ -25,5 +25,6 @@ int main() {
   testQr();
   testBackup();
   testUpdate();
+  testCompat();
   return 0;
 }

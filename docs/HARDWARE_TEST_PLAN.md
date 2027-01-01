@@ -377,6 +377,36 @@ what to note.
   the cube. Switch it off: reload Device, *expect* no request. With the
   laptop offline and the notice on, *expect* "Could not reach GitHub".
 
+## Check for every release after 2.1.1: an update from 2.1.1 keeps everything
+
+**Run before each release.** Every later build reads what 2.1.1 left behind,
+and `tests/compat/v2.1.1/` holds it to that on the host; this is the same
+promise on a board, through the real NVS, LittleFS and bootloader.
+
+*Set-up.* Install 2.1.1 from its release with Erase device ticked, and set it
+up: two networks, a side renamed with an accent, a colour and a daily target
+changed, a reminder on, quiet hours on. Run a few timers across two sessions,
+then on History exclude one, trim one and write a note. Download the settings
+backup and export the history. Note the week's figures on Today and History,
+and the marks on Marks.
+
+- **C1 The update.** From Device, install the new release's `.bin`. *Expect:*
+  the cube restarts, confirms itself, and Device says *Updated from 2.1.1 to
+  …* and *It started, read its settings …*, or, for a release that moved the
+  settings format, *It moved your settings to a new format …*. The serial log
+  has no `[config] no settings record` line and no `[history] store from
+  before 1.6` line.
+- **C2 Everything kept.** *Expect:* no first-time setup; the same PIN, both
+  networks, the signed-in browser still signed in; the side names, colours,
+  targets, reminders and quiet hours as set; the same figures on Today and
+  History, the exclusion, the trim and the note in place; the same marks.
+- **C3 The old files.** Restore the 2.1.1 settings backup on Device. *Expect:*
+  *Restored*. Import the 2.1.1 history export over a deleted history.
+  *Expect:* every record accepted and the same figures as before.
+- **C4 The focus lock.** With the lock set up on 0.8.1, install the new
+  release's lock over it. *Expect:* the settings page stays shut, and the
+  link, lists and options are as they were.
+
 ---
 
 ## Part 1. Data safety

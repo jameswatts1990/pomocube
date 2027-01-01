@@ -37,8 +37,9 @@ old 2. That adds ~2 mA to the total, ~48 to ~50 mA, and 900 mAh (90% of
 1000 mAh) / 50 mA ≈ 18 hours, against ~19 before. The other presets follow
 the same line: Longest battery's 20/255 models at ~2.7 mA and Brighter
 screen's 40/255 at ~5.3 mA, each about half an hour either side of Balanced on
-this cell - smaller than the model's own uncertainty. The README's "roughly 18
-hours" is this figure, and is an estimate.
+this cell - smaller than the model's own uncertainty. The README's "up to
+about 18 hours" is this figure, given as a ceiling: it is an estimate, and no
+charge has yet been timed on a board.
 
 Dropping the CPU from 240 to 160 MHz is expected to take another 10-15 mA off,
 for something in the region of 24 hours - but that figure is the least certain

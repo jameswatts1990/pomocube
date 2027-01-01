@@ -491,8 +491,9 @@ setup password, Wi-Fi networks or their passwords, the focus link or control
 tokens, or the orientation calibration, which belongs to the board. **Restore
 settings** reads such a file back: every value is checked on the cube as the
 forms check it, and if any one fails nothing changes and Device names the
-field. A file from firmware with another settings schema is refused rather
-than guessed at, and so is a file over 8 KB. Restoring replaces the settings
+field. A backup from 2.1.1 or any later firmware up to the cube's own
+restores; one from newer firmware is refused rather than guessed at, and so is
+a file over 8 KB. Restoring replaces the settings
 listed above and keeps the rest, so you stay signed in and on the same
 network. Keep the file somewhere private: it carries your side names and the
 webhook address.
@@ -2021,10 +2022,11 @@ while the last update is still confirming itself (wait a few minutes).
 
 **What an update keeps.** Everything: settings, history, Wi-Fi networks, the
 PIN, sign-ins, calibration, the focus link and the control token. Only the
-firmware changes. The one exception is a release whose notes say it stores
-settings in a new format; it starts first-time setup, so download your
-settings (Device, *Keeping your settings*) first, though a backup from the
-older format cannot be restored into it either.
+firmware changes. From 2.1.1 on, a release that stores settings or history in
+a new format converts what the cube holds on its first start, and a settings
+backup from 2.1.1 or later still restores into it. Going back to an older
+release is not supported: download your settings (Device, *Keeping your
+settings*) and export your history before you update if you might want to.
 
 **If it goes back by itself.** A new firmware keeps itself only once it has
 started, read its settings and reached a network - your Wi-Fi, or the cube's

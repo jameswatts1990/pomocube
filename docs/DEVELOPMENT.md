@@ -46,8 +46,8 @@ and copy in [DESIGN.md](DESIGN.md), power and battery research in
   try for it, so reach the second by its IP.
 - Wi-Fi/NTP with POSIX time zones and daylight-saving rules, the zone installed
   at boot and preselected from the browser at setup
-- Explicit firmware and settings schema versions; any schema other than 22 is
-  a new cube and starts first-time setup
+- Explicit firmware and settings schema versions; settings from 2.1.1's schema
+  22 on are read, and anything else is a new cube and starts first-time setup
 - Calibrated, filtered battery gauge over Waveshare's GPIO1 divider, mapped
   through a lithium discharge curve and reporting time remaining from the rate
   it is actually falling
@@ -661,8 +661,8 @@ matched side, they follow a cube that is being handled and one resting on a face
 that has never been calibrated. If every label is turned by the same amount because the board is mounted
 in a different in-plane orientation, step that map round by one; a future UI can
 expose an additional rotation offset. Changing the map changes what a stored
-rotation means, so it is a schema bump and needs the owner's go or a step that
-re-derives the stored rotations.
+rotation means, so it is a schema bump with a step in `loadStoredConfig()` that
+re-derives the stored rotations (see Changing the layout from here).
 
 ## Visual design system
 
@@ -854,14 +854,17 @@ schema number, `POMO_CONFIG_SCHEMA_VERSION`.
 **2.0 starts at schema 22.** Release 1.6 is the clean cut: every migration
 (schemas 4 to 21), every frozen `DeviceConfigV*` layout, the legacy power
 presets and old default colours, and every rule that treated an upgraded cube
-differently from a new one were removed together. There is one layout, `DeviceConfig` in `CoreSettings.h`,
-and `readStoredConfig()` accepts a stored blob only when its size is
-`sizeof(DeviceConfig)` and its version is 22. Anything else - an older schema,
-a newer one, a blob of the wrong size, no blob at all - is a new cube:
-`ConfigStore::startAsNewCube()` writes first-boot defaults, clears setup,
-calibration, the lessons and the remembered view, and the cube opens on
+differently from a new one were removed together. 2.1.1, the first public
+release, stores schema 22, and from there on every older layout is read again:
+`ConfigStore::begin()` reads whatever size NVS holds, up to
+`POMO_CONFIG_MAX_STORED_BYTES`, and hands it to `loadStoredConfig()`, which
+reads a record of the running schema as it is and carries one from
+`POMO_CONFIG_OLDEST_SCHEMA` (22, fixed) up to it. Anything else - a schema
+from before 2.1.1, a newer one, a blob of the wrong size, no blob at all - is a
+new cube: `ConfigStore::startAsNewCube()` writes first-boot defaults, clears
+setup, calibration, the lessons and the remembered view, and the cube opens on
 first-time setup. The serial log says so in one line,
-`[config] no schema 22 record (N bytes stored); starting first-time setup`.
+`[config] no settings record from schema 22 to 22 (N bytes stored); starting first-time setup`.
 Going back to firmware older than 1.6 is the same in reverse: that firmware
 does not know schema 22 and starts setup.
 
@@ -879,13 +882,33 @@ nearest legal one, and a corrupt bool byte is read through `holdStoredBool()`
 rather than as a `bool`. They exist now so that no later 2.0 release has to
 change the layout.
 
-**Changing the layout from here** means a new schema number, and by the rule in
-`CLAUDE.md` the clash goes to the owner as a go / no-go before it is built.
-Do not quietly bump the number: a bump is a reset of every cube's settings.
+**Changing the layout from here.** Every later build reads 2.1.1's schema 22
+(`CLAUDE.md`, Backwards compatible from 2.1.1), so a change to `DeviceConfig`
+is a new schema and a step that carries the old one forward:
+
+1. Copy `DeviceConfig` and the structs inside it, as they stand, into
+   `DeviceConfigV22` and its parts in `CoreSettings.h`. They are never edited
+   again.
+2. Change `DeviceConfig`, raise `POMO_CONFIG_SCHEMA_VERSION` in
+   `FirmwareInfo.h`, and move the size pin in `ConfigStore.cpp` to the new
+   schema and size.
+3. In `loadStoredConfig()`, take a schema-22 record of exactly
+   `sizeof(DeviceConfigV22)`, copy it into a `DeviceConfigV22`, start `out`
+   from the first-boot defaults and carry every field across; a new field keeps
+   its default. The next layout change adds its own step after this one, so a
+   2.1.1 record passes through each in turn. `ConfigStore` validates the result
+   as it does every load, and saves it at once, so the old layout is read once.
+4. In `visitSettingsBackup()`, read a field added in schema N only from files
+   of schema N on, and leave it as the cube has it in an older file.
+5. Run the tests. `tests/core_logic/compat_test.cpp` loads 2.1.1's own record
+   and restores 2.1.1's own backup from `tests/compat/v2.1.1/`. If it fails,
+   the step is wrong: the files there and the values the test expects of them
+   do not change.
 
 `tests/core_logic/settings_test.cpp` holds the round trip (a schema-22 record
-reads back byte for byte), the refusal of every other version and size, and the
-defaults and range checks of each field.
+reads back byte for byte), the refusal of every version and size
+`loadStoredConfig()` cannot read, and the defaults and range checks of each
+field.
 
 History records are versioned separately from the settings schema. Version 5
 is the only one read, and arrived in 1.0.0; a line with any other `"v"` folds
@@ -894,6 +917,14 @@ history store once: `HistoryStore::begin()` formats LittleFS when the marker
 file `/v5` is missing, along with the open-session checkpoint and the marks
 seen, then writes the marker. After a factory reset the next boot formats the
 already empty store again, which costs a moment and nothing else.
+
+2.1.1 writes version 5, so a later record version is written beside it and
+version 5 is still folded, exported and imported. The marker stays `/v5`:
+renaming it would format every 2.1.1 store on its first start.
+`tests/history_amendment_test.cpp` ends by reading the store and the export
+2.1.1 itself wrote (`tests/compat/v2.1.1/`), amendments and a note included,
+to the figures 2.1.1 showed; the marks ledger (`/marks`) and the export mark
+(`/exported`) are read in `compat_test.cpp`.
 
 Version 5 makes history amendable without rewriting it: four line kinds -
 `exclude`, `restore`, `trim` and `note` - each sealed with the store's CRC like

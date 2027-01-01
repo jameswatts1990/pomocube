@@ -30,6 +30,11 @@ number when this is released, since its code has changed.
   than jumping to calibration.
 - A layout change to the settings without a new schema number now fails to
   build, rather than sending every cube back to setup after an update.
+- **Every update from 2.1.1 on keeps what you have.** A later release that
+  stores settings or history in a new way converts them on its first start
+  instead of starting first-time setup, and a settings backup from 2.1.1 or
+  later restores into any later release. The files 2.1.1 writes are kept with
+  the tests, which read them on every change.
 
 **Focus lock**
 
@@ -41,10 +46,14 @@ number when this is released, since its code has changed.
   survives the browser stopping the lock's background worker, and a cube that
   cannot be reached no longer shows OFF while sites are still held back.
 - The Firefox package says it collects no data, as Firefox's add-ons site asks.
+- Later versions keep what 0.8.1 stored - the link, every list and the
+  options - rather than clearing it when its layout changes.
 
 **Docs and the installer**
 
-- The notes about moving to 1.6 are gone from the README and the installer.
+- The notes about moving to 1.6 are gone from the README and the installer,
+  which now says an update converts what it must rather than starting setup.
+- The README links a battery with the right plug.
 - The installer's last step and Today's first-run card mention the double
   tap from Pip to the clock; the printed card says what dragging across does;
   and the menu is tapped, not turned, to reach **Device PIN**.

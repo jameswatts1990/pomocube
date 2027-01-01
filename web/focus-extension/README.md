@@ -108,7 +108,8 @@ lists to set again. 0.8.0 keeps 0.7.0's settings as they are: its new
 sites join the groups they belong to, and its new group starts unticked.
 0.8.1 keeps 0.8.0's, and makes Chrome and Edge hold sites back again: 0.8.0's
 rule for your own network was too large for Chrome, which refused
-every rule while the badge said the lock was on.
+every rule while the badge said the lock was on. Every later version keeps
+what 0.8.1 stored, converting it if the way settings are stored changes.
 
 ### Groups
 

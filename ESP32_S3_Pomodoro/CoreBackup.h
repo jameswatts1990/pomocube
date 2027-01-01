@@ -1,6 +1,6 @@
 #pragma once
 
-// The settings backup (ROADMAP_V2.md D3): one JSON file of every setting the
+// The settings backup: one JSON file of every setting the
 // owner chose - sides, colours, targets, rest days, reminders, the glass, the
 // clock - with the schema it was taken from. Device offers it for download and
 // takes it back.
@@ -16,10 +16,13 @@
 // One list of fields, visitSettingsBackup(), drives both directions, so the
 // writer and the reader cannot disagree about a key or a range. The reader is
 // strict: every field must be present, of the right type and in the range the
-// forms allow, or nothing is restored and the owner is told which field. It
-// refuses a file from any schema but this firmware's (CLAUDE.md, No backwards
-// compatibility without a go). ConfigStore::validate() still has the last
-// word once a file has passed, as it does after every form.
+// forms allow, or nothing is restored and the owner is told which field. A
+// file from any schema back to POMO_CONFIG_OLDEST_SCHEMA - 2.1.1's - is read
+// (CLAUDE.md, Backwards compatible from 2.1.1), so a field added later must be
+// read only from files of its own schema on and left as the cube has it in an
+// older one; tests/core_logic/compat_test.cpp restores 2.1.1's own file to
+// prove it. A file from a newer firmware is refused. ConfigStore::validate()
+// still has the last word once a file has passed, as it does after every form.
 //
 // Flat keys, one per line, rather than nested objects: the reader finds a key
 // the way the history reader does, without building a tree on a heap that
@@ -559,7 +562,8 @@ void writeSettingsBackup(const DeviceConfig& config, uint32_t schema,
 // of current, so the fields a backup never carries - networks, PIN, tokens,
 // calibration, offline mode - stay as they are on this cube. into is written
 // only when the whole file passes. failed names the field at fault for
-// BadField, and the schema found for WrongSchema.
+// BadField, and the schema found for WrongSchema. schema is the running
+// firmware's.
 inline BackupResult readSettingsBackup(const char* json, size_t length, uint32_t schema,
                                        const DeviceConfig& current, DeviceConfig& into,
                                        char* failed, size_t failedSize) {
@@ -574,7 +578,7 @@ inline BackupResult readSettingsBackup(const char* json, size_t length, uint32_t
   }
   uint32_t found = 0;
   if (!backupReadUnsigned(json, "schema", found)) return BackupResult::NotBackup;
-  if (found != schema) {
+  if (found < POMO_CONFIG_OLDEST_SCHEMA || found > schema) {
     if (failed && failedSize) snprintf(failed, failedSize, "%lu", static_cast<unsigned long>(found));
     return BackupResult::WrongSchema;
   }
