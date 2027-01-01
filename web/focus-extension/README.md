@@ -104,11 +104,10 @@ browser only.
 
 0.7.0 starts from its defaults: a lock that was set up on 0.6.0 or earlier
 opens its settings on the first start after the update, with the link and the
-lists to set again. That was the owner's go of 31 December 2026
-(`docs/ROADMAP_V2.md`). 0.8.0 keeps 0.7.0's settings as they are: its new
+lists to set again. 0.8.0 keeps 0.7.0's settings as they are: its new
 sites join the groups they belong to, and its new group starts unticked.
 0.8.1 keeps 0.8.0's, and makes Chrome and Edge hold sites back again: 0.8.0's
-rule for the owner's own network was too large for Chrome, which refused
+rule for your own network was too large for Chrome, which refused
 every rule while the badge said the lock was on.
 
 ### Groups

@@ -59,9 +59,11 @@ void noteNtpAnswer(struct timeval*) { ntpAnswered.store(true); }
 // The three X-Pomo-Update headers carry the updater's token, the PIN and the
 // file's size, which have to be known before the first byte of the upload is
 // handled (ConnectivityUpdate.cpp).
+// Origin is how a POST from another site's page is told apart from one of the
+// cube's own (postOriginAllowed() in CoreNetwork.h).
 const char* KEPT_HEADERS[] = {"Cookie", "If-None-Match", "Accept", "X-Pomo-Token",
                               "User-Agent", "X-Pomo-Update-Token", "X-Pomo-Update-Pin",
-                              "X-Pomo-Update-Size"};
+                              "X-Pomo-Update-Size", "Origin"};
 
 }
 
@@ -1281,7 +1283,7 @@ void Connectivity::requireLogin(bool invalidPin, uint32_t waitMs) {
             // The PIN is only ever on the cube, and someone reaching this page
             // after a regeneration has no way to know that.
             "<p class='privacy-note'>The PIN is shown on the cube itself: long-press "
-            "the glass, turn to <b>Device PIN</b> and read it. Your focus data stays on this device.</p></main>";
+            "the glass, tap <b>Device PIN</b> on the ring and read it. Your focus data stays on this device.</p></main>";
   }
   server_.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   // Captive assistants frequently suppress or retry a 401 response. This is
@@ -1418,6 +1420,20 @@ void Connectivity::handleNotFound() {
 }
 
 void Connectivity::configureRoutes() {
+  // Before any handler: a POST another site's page sent is refused whole, so
+  // no route has to remember to ask. It runs after the body is read, which is
+  // why the uploads keep their own checks - a session, and for an update a
+  // token only a script on the cube's own page can send as a header.
+  server_.addMiddleware([](WebServer& server, Middleware::Callback next) {
+    if (server.method() == HTTP_POST &&
+        !postOriginAllowed(server.header("Origin").c_str(), server.hostHeader().c_str())) {
+      server.send(403, "text/plain",
+                  "This form came from another website, so the cube refused it. "
+                  "Open the cube's own page and try again.");
+      return true;
+    }
+    return next();
+  });
   server_.on("/", HTTP_GET, [this]() { handleDashboard(); });
   server_.on("/login", HTTP_GET, [this]() { requireLogin(); });
   server_.on("/login", HTTP_POST, [this]() { handleLogin(); });

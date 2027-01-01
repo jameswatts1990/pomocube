@@ -38,7 +38,7 @@ static const char FOCUS_GUIDE_HTML[] PROGMEM =
     "<li>Go to <b>chrome://extensions</b> (in Edge, <b>edge://extensions</b>) and turn on <b>Developer"
     " mode</b>.</li>"
     "<li>Select <b>Load unpacked</b> and choose the unzipped folder.</li>"
-    "<li>Its settings open. Paste your link, tick the groups of sites, such as Google Workspace or News, and"
+    "<li>Its settings open. Paste your link, tick the groups of sites you work in, such as Google Workspace, and"
     " select <b>Save</b>, then <b>Allow</b>.</li>"
     "</ol>"
     "<p><b>In Firefox</b>, <a href='https://jameswatts1990.github.io/pomocube/focus-lock-firefox.zip'>download"

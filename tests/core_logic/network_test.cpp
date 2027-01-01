@@ -441,6 +441,26 @@ void testNetwork() {
     assert(strchr(label, '<') == nullptr);
   }
 
+  // A POST is refused when another site's page sent it, and let through from
+  // the cube's own pages, whatever name the owner reached it by, and from
+  // programs that send no Origin at all.
+  {
+    assert(postOriginAllowed("http://pomocube.local", "pomocube.local"));
+    assert(postOriginAllowed("http://192.168.1.50", "192.168.1.50"));
+    assert(postOriginAllowed("http://192.168.4.1", "192.168.4.1"));
+    assert(postOriginAllowed("http://PomoCube.local", "pomocube.local"));
+    assert(postOriginAllowed("http://192.168.1.50:8080", "192.168.1.50:8080"));
+    assert(postOriginAllowed(nullptr, "pomocube.local"));
+    assert(postOriginAllowed("", "pomocube.local"));
+    assert(!postOriginAllowed("https://evil.example", "pomocube.local"));
+    assert(!postOriginAllowed("http://pomocube.local.evil.example", "pomocube.local"));
+    assert(!postOriginAllowed("http://192.168.1.50", "192.168.1.5"));
+    assert(!postOriginAllowed("http://192.168.1.50:8080", "192.168.1.50"));
+    assert(!postOriginAllowed("null", "pomocube.local"));
+    assert(!postOriginAllowed("chrome-extension://abc", "pomocube.local"));
+    assert(!postOriginAllowed("http://pomocube.local", ""));
+  }
+
   // The stylesheet key: the published FNV-1a vectors, and one byte moves it.
   {
     assert(fnv1a32("", 0) == 0x811C9DC5UL);

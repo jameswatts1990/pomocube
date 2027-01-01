@@ -62,7 +62,11 @@ function parseLink(link) {
 // arrives while one is in flight shares its result instead.
 let inFlight = null;
 function pollOnce() {
-  if (!inFlight) inFlight = pollCube().finally(() => { inFlight = null; });
+  if (!inFlight) {
+    inFlight = pollCube()
+      .then(() => api.storage.session.set({ lastStatus: status }))
+      .finally(() => { inFlight = null; });
+  }
   return inFlight;
 }
 
@@ -115,12 +119,26 @@ async function pollCube() {
   } catch (_) {
     // Timed out, offline, cube asleep. Fail-open unblocks; fail-closed holds the
     // last rules in place rather than inventing a new verdict from no data.
-    status = { state: 'unreachable', at: Date.now(), ...IDLE,
-      blocking: settings.failOpen ? false : status.blocking };
+    // Whether anything is held is read from the rules themselves: the worker
+    // may have been stopped and woken since the last answer, and its memory
+    // of it with it.
+    const held = !settings.failOpen &&
+      (await api.declarativeNetRequest.getDynamicRules()).length > 0;
+    status = { state: 'unreachable', at: Date.now(), ...IDLE, blocking: held };
     if (settings.failOpen) await applyBlocking(null, settings);
     await announceUnreachable(settings);
   }
   updateBadge();
+}
+
+// The browser stops this worker whenever it likes, and the status in memory
+// goes with it. The last one is kept in storage.session, so the popup and the
+// settings page read what the lock is doing rather than a fresh "Starting".
+async function currentStatus() {
+  if (status.at) return status;
+  const { lastStatus } = await api.storage.session.get({ lastStatus: null });
+  if (lastStatus && lastStatus.at) status = lastStatus;
+  return status;
 }
 
 // One read of the cube, for the poll and for the settings page's Check now.
@@ -242,10 +260,12 @@ function buildRules(list, settings) {
 }
 
 // The whole address is matched, so the substitution replaces all of it; the
-// first group is the host, handed to the pause page to name.
+// first group is the host, handed to the pause page to name. The whole match
+// rides in the fragment, so once the timer ends the pause page can send the
+// owner on to the page they asked for rather than reload itself.
 const SITE_PATTERN = '^https?://([^/:?#]+)[^#]*';
 function pauseUrl() {
-  return api.runtime.getURL(PAUSE_PAGE) + '?site=\\1';
+  return api.runtime.getURL(PAUSE_PAGE) + '?site=\\1#\\0';
 }
 
 // The glass is the only thing on the cube that can say a Pomodoro has finished,
@@ -437,7 +457,8 @@ api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true; // async response
   }
   if (msg === 'getStatus') {
-    sendResponse(status);
+    currentStatus().then(sendResponse);
+    return true;
   }
   if (msg && msg.type === 'testLink') {
     testLink(msg.link).then(sendResponse);

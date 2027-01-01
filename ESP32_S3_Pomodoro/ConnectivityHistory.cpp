@@ -1022,6 +1022,10 @@ void Connectivity::handleJsonExport() {
   // the lines go the place markers that let an import put each one back at
   // the offset its amendments name (version 5).
   history_->forEachExportObject([&](const char* object, size_t length) {
+    // The whole store goes out in one turn of the web server, and a long
+    // history on a slow link is more than the loop watchdog (LOOP_WATCHDOG_MS)
+    // would wait for. Fed per record, as the updater feeds it per chunk.
+    feedLoopWDT();
     if (!first) server_.sendContent(",");
     server_.sendContent(object, length);
     first = false;
@@ -1088,6 +1092,9 @@ void Connectivity::handleImportUpload() {
   }
   if (!importOpen_) return;  // Refused: the bytes are read and dropped.
   if (upload.status == UPLOAD_FILE_WRITE) {
+    // One turn of the web server for the whole file, with a flash write and a
+    // storage check per record: fed per chunk, as the updater is.
+    feedLoopWDT();
     importFeed(upload.buf, upload.currentSize);
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
     // Whatever landed is kept and the store is closed properly. An abandoned
@@ -1149,6 +1156,7 @@ void Connectivity::handleCsvExport() {
   beginCsv("pomocube-history.csv", HistoryStore::csvHeader());
   const TimeLocale locale = timeLocale();
   history_->csvRows(false, locale, [&](const String& csv) {
+    feedLoopWDT();  // as the JSON export: one turn of the server for the store
     server_.sendContent(csv);
     return server_.client().connected();
   });
@@ -1166,6 +1174,7 @@ void Connectivity::handleWorkCsvExport() {
   beginCsv("pomocube-work.csv", HistoryStore::csvHeader());
   const TimeLocale locale = timeLocale();
   history_->csvRows(true, locale, [&](const String& csv) {
+    feedLoopWDT();  // as the JSON export: one turn of the server for the store
     server_.sendContent(csv);
     return server_.client().connected();
   });

@@ -111,6 +111,8 @@ if "--site" in sys.argv:
         firefox = json.loads(archive.read("manifest.json"))
     assert "service_worker" not in firefox["background"], "Firefox runs the background as an event page"
     assert firefox["browser_specific_settings"]["gecko"]["id"], "Firefox needs the add-on's id"
+    assert firefox["browser_specific_settings"]["gecko"].get("data_collection_permissions") == {
+        "required": ["none"]}, "Firefox's add-ons site needs the lock to say it collects nothing"
     assert "options_page" not in firefox and firefox["options_ui"]["page"] == "options.html"
     # Firefox's default would upgrade the read of http://pomocube.local to https.
     assert "upgrade-insecure-requests" not in firefox["content_security_policy"]["extension_pages"]

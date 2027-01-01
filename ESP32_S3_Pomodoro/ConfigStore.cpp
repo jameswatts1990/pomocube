@@ -48,6 +48,16 @@ void applyDefaultOrientation(DeviceConfig& config) {
 }
 }  // namespace
 
+// The stored record is read only when its size is sizeof(DeviceConfig) and its
+// version is this firmware's, so a field added without a new schema number
+// would make every cube, on its first start after the update, a new cube -
+// Wi-Fi, PIN and calibration gone - and the update would still confirm itself
+// on the setup network. The size is pinned to the schema here: moving one
+// without the other does not build. A new schema updates both numbers.
+static_assert(POMO_CONFIG_SCHEMA_VERSION != 22 || sizeof(DeviceConfig) == 952,
+              "DeviceConfig changed size: a new layout needs a new "
+              "POMO_CONFIG_SCHEMA_VERSION, and this check updated to match");
+
 // Schema 22 is the only record this firmware reads (docs/ROADMAP_V2.md B1).
 // Anything else in NVS - an earlier firmware's record, a later one's, a short
 // write, nothing at all - makes this a new cube: first-time setup on the

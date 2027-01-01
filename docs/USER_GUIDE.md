@@ -1629,7 +1629,9 @@ writes nothing and touches no total. Outside your working hours the reminders'
 clocks rest at zero, so the first one each day comes a full interval after the
 hours begin. It needs the cube's clock, and it runs every day of the week.
 Starting a session starts the reminders' count again from
-zero.
+zero. Inside your working hours it also keeps the cube out of deep sleep, so
+the reminders are still coming after an hour with nobody touching it; that
+costs battery, and outside the hours deep sleep works as before.
 
 ### When a reminder is due but the glass is busy
 
@@ -1995,9 +1997,9 @@ reading further back than that means reading the export files, not the cube.
 
 ## Updating the cube
 
-From 2.0 the cube updates itself from the web app; a cable and the browser
-installer are needed only for the first install of 2.0, or if the cube cannot
-be reached at all.
+After the first install the cube updates itself from the web app; a cable
+and the browser installer are needed only for that first install, or if the
+cube cannot be reached at all.
 
 1. On the [release page](https://github.com/jameswatts1990/pomocube/releases),
    open the newest release and download the file ending **-app.bin** - for
@@ -2204,6 +2206,13 @@ it does not check the PIN at all, right or wrong, and the sign-in page says how
 long is left. A right PIN clears the count, and so does a day without a wrong
 one. The count is kept in memory, so a restart clears it, but a restart needs
 the cube in hand, and the PIN is in its menu anyway.
+
+The PIN itself is shown only on the cube, under **Device PIN**: the Device
+page does not print it, so a signed-in browser left open, or its cookie, does
+not give the PIN away with it. And the cube refuses any form that another
+website's page sends it. A sign-in, a clock correction or a setting has to
+come from the cube's own pages, or from a program that names no website at
+all, such as a phone shortcut using the control link.
 
 **Signed-in browsers** on the Device page lists each one by browser and system
 ("Chrome on Windows", taken from what the browser says it is), when it signed

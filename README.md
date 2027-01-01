@@ -159,18 +159,12 @@ Open the installer in Chrome or Edge:
 | A new cube | ✅ ticked | The board is cleared and the cube starts at setup. |
 | A cube you already use | ⬜ unticked | Settings and history are kept, and the cube restarts by itself when done. |
 
-**From 2.0, updates need no cable.** Once a cube runs 2.0, install each later
+**After the first install, updates need no cable.** Install each later
 release from the web app: download the release's file ending **-app.bin**,
 then open **Device → Firmware update**, choose it and type the PIN. Settings
 and history are kept, and if the new firmware cannot start properly the cube
 goes back to the old one by itself. See the
 [user guide](docs/USER_GUIDE.md#updating-the-cube).
-
-> **Moving to 1.6 from an earlier version starts again.** 1.6 begins a new
-> storage format: the cube goes back to first-time setup, its history is
-> cleared and every browser is signed out. Export your history as JSON on
-> History first; it imports back once the cube is set up. From 1.6 on, an
-> update keeps settings and history as the table says.
 
 #### No Chrome?
 
@@ -574,7 +568,10 @@ itself after a few seconds.
 <summary><strong>The setup page doesn't open</strong></summary>
 
 Go to `http://192.168.4.1/` yourself. On a phone, turn off "switch to mobile
-data" for that Wi-Fi network while you set up.
+data" for that Wi-Fi network while you set up. If the phone says the network
+has no internet, choose to stay connected: the cube's network never has any.
+On an iPhone, if the setup window closes, choose **Use Without Internet** and
+open `http://192.168.4.1/` in Safari.
 </details>
 
 <details>
@@ -642,8 +639,8 @@ first.
 <details>
 <summary><strong>I don't know the PIN or setup password</strong></summary>
 
-Both are in the cube's menu: long press, then turn the ring to **Device PIN**
-or **WiFi password**. The value shows as soon as the entry is selected. A new PIN can be made on the
+Both are in the cube's menu: long press, then tap **Device PIN** or
+**WiFi password** on the ring. The value shows as soon as the entry is selected. A new PIN can be made on the
 **Device** page.
 </details>
 
@@ -821,5 +818,5 @@ the firmware itself.
 | README, documentation, images and the enclosure model | [CC BY-NC 4.0](LICENSE-DESIGN) |
 | Display font (Nunito) | SIL Open Font License 1.1 |
 
-Versions published before this change were released under the MIT licence;
-copies obtained then keep those terms.
+Versions before 1.4.0 were released under the MIT licence; copies obtained
+then keep those terms.

@@ -112,8 +112,8 @@ back's gestures with `/help`:
 > **Lift it** pauses the timer; **Glass down** pauses, then sleeps.
 >
 > Touch the glass: **Tap** start, pause, resume; **Hold** the menu;
-> **Swipe down** the clock; **Swipe up** end the session; **Swipe across**
-> the face.
+> **Swipe down** the clock; **Swipe up** end the session; **Drag across**
+> Pip and marks.
 >
 > PIN: hold, then **Device PIN**. More at `pomocube.local/help`
 
@@ -854,8 +854,7 @@ schema number, `POMO_CONFIG_SCHEMA_VERSION`.
 **2.0 starts at schema 22.** Release 1.6 is the clean cut: every migration
 (schemas 4 to 21), every frozen `DeviceConfigV*` layout, the legacy power
 presets and old default colours, and every rule that treated an upgraded cube
-differently from a new one were removed together, with the owner's go recorded
-in `docs/ROADMAP_V2.md`. There is one layout, `DeviceConfig` in `CoreSettings.h`,
+differently from a new one were removed together. There is one layout, `DeviceConfig` in `CoreSettings.h`,
 and `readStoredConfig()` accepts a stored blob only when its size is
 `sizeof(DeviceConfig)` and its version is 22. Anything else - an older schema,
 a newer one, a blob of the wrong size, no blob at all - is a new cube:

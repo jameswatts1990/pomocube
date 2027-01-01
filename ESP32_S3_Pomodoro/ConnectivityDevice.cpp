@@ -476,9 +476,12 @@ void Connectivity::handleStatus() {
     body += saveNotice(saved);
     body += "</p>";
   }
-  body += "<p>PIN: <b>";
-  body += c.devicePin;
-  body += "</b>. Setup credentials are also shown on the device.</p>"
+  // The PIN is read from the glass, not from here. A page that showed it would
+  // hand it to anyone holding a signed-in browser or its cookie, and the PIN
+  // the updater asks for again would then prove nothing.
+  body += "<p>The PIN is shown on the cube: long-press the glass and tap "
+          "<b>Device PIN</b> on the ring. The setup password is there too, "
+          "under <b>WiFi password</b>.</p>"
           // P3. First, because it costs least: the one an owner whose PIN was
           // seen over their shoulder reaches for, and it leaves the focus lock
           // and phone shortcuts working.
@@ -751,6 +754,8 @@ void Connectivity::handleStatus() {
           "</div></details>";
   body += foldFromHashScript();
   body += "</main>";
+  // The control link's token is on this page: keep it out of the disk cache.
+  server_.sendHeader("Cache-Control", "no-store");
   sendPage(200, "Status", body);
 }
 
@@ -963,8 +968,8 @@ void Connectivity::handleRegenerateSecurity() {
       "<main class='login'><h1>New PIN issued.</h1>"
       "<p class='lede'>Every browser has been signed out, and the setup network's "
       "password has changed too.</p>"
-      "<p>Your new six-digit PIN is on the cube: long-press the glass, turn to "
-      "<b>Device PIN</b>. The old PIN " + htmlEscape(pin) + " no longer works.</p>"
+      "<p>Your new six-digit PIN is on the cube: long-press the glass and tap "
+      "<b>Device PIN</b> on the ring. The old PIN " + htmlEscape(pin) + " no longer works.</p>"
       "<p class='actions'><a class='button' href='/login'>Sign in again &rarr;</a></p></main>";
   sendPage(200, "New PIN issued", body);
 }
@@ -990,8 +995,8 @@ void Connectivity::handleRegeneratePin() {
   body += "<main class='login'><h1>New PIN issued.</h1>"
           "<p class='lede'>Every browser has been signed out. The setup network's "
           "password, the focus link and the control token are unchanged.</p>"
-          "<p>Your new six-digit PIN is on the cube: long-press the glass, turn to "
-          "<b>Device PIN</b>. The old PIN ";
+          "<p>Your new six-digit PIN is on the cube: long-press the glass and tap "
+          "<b>Device PIN</b> on the ring. The old PIN ";
   body += htmlEscape(pin);
   body += " no longer works.</p>"
           "<p class='actions'><a class='button' href='/login'>Sign in again &rarr;</a></p></main>";
