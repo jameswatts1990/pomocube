@@ -31,8 +31,8 @@ release notice point at a repository with no release in it. Nothing breaks on
 a cube - the notice says it could not reach GitHub - but anyone opening the
 installer in that window finds nothing there.
 
-The next update is called 2.1.2 below, and the focus lock 0.8.2. If you would
-rather mark it as 2.2.0, use that number everywhere 2.1.2 appears.
+The next update is 2.1.2, with focus lock 0.8.2. It is already prepared in
+the branch A1 merges: part D builds it, tests it on the cube and releases it.
 
 **What you need:** a computer with git (the commands below) or GitHub
 Desktop, signed in to GitHub; the cube, on 2.1.1, on USB power; and for part D
@@ -232,28 +232,24 @@ From now on every merge to main here publishes by itself, within a minute.
 update*, with *Release notice* on. It says the cube runs 2.1.1, the newest
 release: the cube's release check reaches the public repository.
 
-The move is done. Part D ships the fixes waiting in `## Unreleased`.
+The move is done. Part D ships the fixes under `## 2.1.2`.
 
 ---
 
 ## Part D: release the next update (2.1.2)
 
-**D1. Prepare the release on a branch.** The quickest way is a Claude Code
-session on `pomocube-dev` (see E1) asked to *prepare release 2.1.2 with focus
-lock 0.8.2*. By hand, on a new branch:
+**D1. Build the release.** 2.1.2 is already prepared: the branch merged in
+A1 holds the new version numbers, its notes under `## 2.1.2` in
+`RELEASE_NOTES.md`, and its bench checks under *Checks for 2.1.2* in
+`docs/HARDWARE_TEST_PLAN.md`. Build it from main, in your clone:
 
-| File | Change |
-| --- | --- |
-| `ESP32_S3_Pomodoro/FirmwareInfo.h` | `POMO_FIRMWARE_VERSION` to `"2.1.2"` |
-| `web/flash/manifest.json` | `"version"` to `"2.1.2"` |
-| `web/flash/index.html` | `v2.1.1` to `v2.1.2` in the chip and the footer, and `Pomocube 2.1.1?` to `Pomocube 2.1.2?` in the two lines of the Confirm Installation figure |
-| `web/focus-extension/manifest.json` | `"version"` to `"0.8.2"` (its code changed in this release) |
-| `ESP32_S3_Pomodoro/FocusGuide.h` | the drawn `0.8.1` to `0.8.2` |
-| `RELEASE_NOTES.md` | `## Unreleased` to `## 2.1.2`, and delete the sentence *Give the focus lock a new version number when this is released, since its code has changed.* |
+```bash
+git checkout main
+```
 
-Do not touch `tests/compat/`: those files are 2.1.1's, and stay 2.1.1's.
-
-Then run the checks and the build:
+```bash
+git pull
+```
 
 ```bash
 pwsh scripts/verify_all.ps1
@@ -263,16 +259,29 @@ pwsh scripts/verify_all.ps1
 pwsh scripts/build-release.ps1
 ```
 
-`verify_all` must end with every line *pass*; `release_metadata_test` in it
-fails if any of the version numbers above disagree. `build-release` compiles
-the firmware and leaves the update image at
+`verify_all` must end with every line *pass*. `build-release` compiles the
+firmware and leaves the update image at
 `web/flash/firmware/PomoCube-esp32s3.bin` and the focus lock at
-`web/flash/focus-lock.zip`. Push the branch and open a pull request into
-main, but do not merge it yet.
+`web/flash/focus-lock.zip`.
+
+For a later release, the numbers to change, on a branch, are these;
+`release_metadata_test` (in `verify_all`) fails if any of them disagree:
+
+| File | Change |
+| --- | --- |
+| `ESP32_S3_Pomodoro/FirmwareInfo.h` | `POMO_FIRMWARE_VERSION` |
+| `web/flash/manifest.json` | `"version"` |
+| `web/flash/index.html` | the chip and the footer (`vX.Y.Z`), and `Pomocube X.Y.Z?` in the two lines of the Confirm Installation figure |
+| `web/focus-extension/manifest.json` | `"version"`, whenever the lock's code changed |
+| `ESP32_S3_Pomodoro/FocusGuide.h` | the lock's version drawn on the extension card |
+| `RELEASE_NOTES.md` | `## Unreleased` to `## X.Y.Z` |
+| `docs/HARDWARE_TEST_PLAN.md` | the title, and a *Checks for X.Y.Z* section for what only a board can prove |
+
+Do not touch `tests/compat/`: those files are 2.1.1's, and stay 2.1.1's.
 
 **D2. Test it on the cube before releasing.** The bench checks in
 `docs/HARDWARE_TEST_PLAN.md` under *Check for every release after 2.1.1*,
-with the image from D1:
+then under *Checks for 2.1.2*, with the image from D1:
 
 1. *Set-up* as the test plan describes, on the cube running 2.1.1: two
    networks, a renamed side, a changed colour and target, a reminder, quiet
@@ -292,28 +301,30 @@ with the image from D1:
    unpacked extension by its folder: unzipped anywhere else, it is a new
    extension with empty settings.)
 
-Then the checks this release's own changes need:
+Then R1 to R7 there, the checks this release's own changes need. The two
+that matter most:
 
-6. **Setup from a phone.** 2.1.2 refuses forms sent from another website, so
-   first-time setup from a phone's sign-in pop-up is the case to prove. On a
+6. **R1, setup from a phone.** 2.1.2 refuses forms sent from another website,
+   so first-time setup from a phone's sign-in pop-up is the case to prove. On a
    spare board, or on this cube after a factory reset (Device, *Factory
    reset*; restore the backup afterwards): run first-time setup from an
    iPhone, then again from an Android phone, each through the pop-up that
    appears on joining the cube's network. Every step must save. If any step
    answers *This form came from another website*, stop: do not release, and
    report what the phone did.
-7. **The PIN.** Device no longer shows the PIN; long-press the glass and tap
-   **Device PIN** on the ring to read it there.
+7. **R3, the PIN.** Device no longer shows the PIN; long-press the glass and
+   tap **Device PIN** on the ring to read it there.
 
-If anything fails, fix it on the branch, rebuild, and test again.
+If anything fails, fix it on a branch, merge it, rebuild, and test again.
 
-**D3. Merge the release.** Merge the pull request into main. The publish
-workflow runs (this repository, **Actions**): wait for it to go green. Its log
-ends `publish: pushed main`, and the public repository gains *Update from
-development* with the 2.1.2 source - but no release yet.
+**D3. Check main is published.** C5 published main with the 2.1.2 source,
+and installers and releases build only from tags, so nobody has been offered
+2.1.2 yet. If you merged fixes after D2, each merge published by itself: in
+this repository, **Actions**, the newest *Publish to the public repository* run
+is green and its log ends `publish: pushed main`.
 
-Wait for that run to finish before D4. A tag pushed while it is still running
-can race it to the public main.
+Wait for the newest run to finish before D4. A tag pushed while it is still
+running can race it to the public main.
 
 **D4. Tag the release.** In your clone:
 
@@ -350,8 +361,8 @@ minutes each).
 - v2.1.2 is marked **Latest**, with `PomoCube-esp32s3-v2.1.2-full.bin`,
   `PomoCube-esp32s3-v2.1.2-app.bin` and `PomoCube-esp32s3-v2.1.2.elf`.
 - Its text is the `## 2.1.2` section of `RELEASE_NOTES.md`. (If the release
-  workflow failed with *RELEASE_NOTES.md has no '## 2.1.2' section*, D1's
-  heading change is missing: fix it in a pull request here, merge, then
+  workflow failed with *RELEASE_NOTES.md has no '## 2.1.2' section*, that
+  heading is missing from main: fix it in a pull request here, merge, then
   re-run the failed workflow in the public repository.)
 - The installer page says *Firmware v2.1.2*, and its focus lock download
   (`…/pomocube/focus-lock.zip`) unzips to a `manifest.json` saying `0.8.2`.

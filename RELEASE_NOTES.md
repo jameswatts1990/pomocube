@@ -1,11 +1,10 @@
 # Release notes
 
-## Unreleased
+## 2.1.2
 
-Fixes found in a review before the repository went public. Nothing stored
-changes shape: settings stay on schema 22 and history is untouched, so an
-update from the Device page keeps everything. Give the focus lock a new version
-number when this is released, since its code has changed.
+Fixes found in a review before the repository went public, with focus lock
+0.8.2. Nothing stored changes shape: settings stay on schema 22 and history is
+untouched, so an update from the Device page keeps everything.
 
 **The cube**
 
@@ -36,7 +35,10 @@ number when this is released, since its code has changed.
   later restores into any later release. The files 2.1.1 writes are kept with
   the tests, which read them on every change.
 
-**Focus lock**
+**Focus lock 0.8.2.** Download `focus-lock.zip` (or `focus-lock-firefox.zip`)
+again from the installer site and unzip it over the folder 0.8.1 is in, then
+press **Update** on the browser's extensions page. Its settings are kept as
+0.8.1 left them.
 
 - **Reload the page takes you where you were going.** When the timer ends, the
   pause page's button now opens the page that was held back, with its full

@@ -158,9 +158,6 @@ assert installer, "README no longer states the installer address in bold"
 card = (ROOT / "web" / "flash" / "card.html").read_text(encoding="utf-8").replace("<wbr>", "")
 assert installer.group(1) in card, "The box card does not carry the README's installer address"
 
-print(f"Release metadata is consistent for firmware v{version}.")
-
-
 # The cube's /focus page sends owners to the zipped focus lock on the installer
 # site. The page is in flash and the zip is built by the workflow; nothing else
 # connects the two, and a stale link is a download that 404s on the device.
@@ -173,3 +170,15 @@ assert "https://%s/focus-lock.zip" % installer.group(1).rstrip("/") in guide, (
     "The focus guide's download link does not point at the installer site's focus-lock.zip")
 assert "https://%s/focus-lock-firefox.zip" % installer.group(1).rstrip("/") in guide, (
     "The focus guide's Firefox link does not point at the installer site's focus-lock-firefox.zip")
+
+# The Focus link page draws the browser's extension card with the lock's
+# version on it, so an owner can see whether the lock they loaded is current.
+# Only the manifest moves that number otherwise.
+lock_version = json.loads((ROOT / "web" / "focus-extension" / "manifest.json")
+                          .read_text(encoding="utf-8"))["version"]
+drawn = re.search(r"font-size='12' fill='#5f6368'>(\d+\.\d+\.\d+)</text>", guide)
+assert drawn, "The focus guide no longer draws the lock's version"
+assert drawn.group(1) == lock_version, (
+    f"The focus guide draws focus lock {drawn.group(1)}, the manifest says {lock_version}")
+
+print(f"Release metadata is consistent for firmware v{version}.")

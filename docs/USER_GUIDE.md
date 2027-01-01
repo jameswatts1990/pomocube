@@ -1254,9 +1254,9 @@ as for anyone who finds starting hard every day.
   every site opens unless **During a break** is set to the shared list, and
   the toolbar badge counts the break's minutes down in the break colour. Lock
   0.7.0 starts from its defaults: after updating from 0.6.0, paste the link and
-  choose the lists again. Lock 0.8.0 keeps them (so does 0.8.1, which makes
-  Chrome and Edge hold sites back again), and wears the web app's look:
-  its settings open in a tab, dark unless you choose light, with **Check now**
+  choose the lists again. Lock 0.8.0 keeps them (so do 0.8.1, which makes
+  Chrome and Edge hold sites back again, and 0.8.2), and wears the web app's
+  look: its settings open in a tab, dark unless you choose light, with **Check now**
   beside the link to test it before you save, the groups shown by their sites'
   logos, and a Help section. The toolbar button is a padlock made of the
   Pomocube mark, shut while sites are held back. The cube's web app and

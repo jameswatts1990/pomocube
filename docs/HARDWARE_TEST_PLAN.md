@@ -1,7 +1,12 @@
-# Pomocube hardware test plan (firmware 2.1.1)
+# Pomocube hardware test plan (firmware 2.1.2)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 2.1.1. 2.1.1 changes nothing on the glass; its check is
+through after flashing 2.1.2. 2.1.2 changes nothing on the glass; its checks
+are in *Checks for 2.1.2* below - setup from a phone now that forms from other
+websites are refused, the PIN off Device, reminders outside sessions across
+deep sleep, a long export, and focus lock 0.8.2 - with C1 to C4, an update
+from 2.1.1 that keeps everything, which every later release runs too. 2.1.1
+changed nothing on the glass; its check is
 3.6f with focus lock 0.8.1, that Chrome holds sites back at all. 2.1.0 added 3.6f, focus lock 0.8.0's look,
 Check now and the local network; 3.7a, a lifted timer and a break from the
 pill set back down (the first of two steps numbered 3.7a); 4.2a, the finish
@@ -406,6 +411,54 @@ and the marks on Marks.
 - **C4 The focus lock.** With the lock set up on 0.8.1, install the new
   release's lock over it. *Expect:* the settings page stays shut, and the
   link, lists and options are as they were.
+
+## Checks for 2.1.2
+
+None of these has run on a board. Run C1 to C4 above first, then these on the
+same cube.
+
+- **R1 Setup from a phone.** 2.1.2 refuses any form sent from a page that is
+  not the cube's own, and the sign-in pop-up a phone opens on joining the
+  setup network is the page most likely to be taken for another one. On a
+  spare board, or after **Factory reset** on Device (restore the backup
+  afterwards), run first-time setup from an iPhone through that pop-up, then
+  again from an Android phone. *Expect:* every step saves. Any step answering
+  *This form came from another website* is a release blocker: note the phone,
+  its system version and the step.
+- **R2 Another website is refused.** On a computer on the cube's network, save
+  a file holding `<form method=post action="http://pomocube.local/login"><input
+  name=pin value=0000><button>Send</button></form>` (use the cube's own name),
+  open it in a browser and press **Send** five times. *Expect:* each answer is
+  *This form came from another website, so the cube refused it*; the serial log
+  has no `[security] wrong PIN` line, and signing in from the cube's own page
+  straight after works at once, with no wait. Shortcuts and scripts using the
+  control link still start and stop timers.
+- **R3 The PIN stays on the glass.** *Expect:* Device no longer shows the PIN.
+  Long-press the glass and tap **Device PIN** on the ring: it is there.
+- **R4 Reminders outside sessions across deep sleep** (only after 2.7 has
+  passed). Turn on **Deep sleep when idle** with a short **Deep sleep after**,
+  **Remind me outside sessions too**, and working hours that include now. End
+  any session and leave the cube untouched for longer than the sleep delay.
+  *Expect:* the cube stays out of deep sleep and the reminders keep coming.
+  Move the end of working hours to a minute from now and wait. *Expect:* once
+  working hours are over, the cube deep sleeps after the delay, and a touch
+  wakes it as in 2.7.
+- **R5 A long export.** On the full store from 1.5, export the history on
+  History over Wi-Fi, ideally from a phone at the far end of the house.
+  *Expect:* the file downloads whole and imports back; the cube does not
+  restart, and Device's start history shows no watchdog restart.
+- **R6 Focus lock 0.8.2: back to the page.** With the lock holding sites back,
+  open a held-back page at an address with a path and a query (a search
+  results page, say). Let the timer end. *Expect:* **Reload the page** on the
+  pause page opens that address, path and query included, not the pause page.
+  Restart the browser while a timer runs and a held-back tab is open, let the
+  timer end and press the button again. *Expect:* the same.
+- **R7 Focus lock 0.8.2: the popup after a rest.** With a timer running and
+  sites held back, leave the browser alone for ten minutes so it stops the
+  lock's background worker, then open the popup. *Expect:* it says what the
+  lock is doing, never *Starting…*. Turn the cube off and open the popup.
+  *Expect:* it says the cube cannot be reached while sites are still held
+  back, not OFF.
 
 ---
 
