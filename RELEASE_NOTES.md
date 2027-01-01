@@ -54,6 +54,10 @@ number when this is released, since its code has changed.
 - The notes about moving to 1.6 are gone from the README and the installer,
   which now says an update converts what it must rather than starting setup.
 - The README links a battery with the right plug.
+- **The installer no longer loads its flashing code from a CDN.** It is served
+  from the installer's own site, built from one exact release that is checked
+  against a pinned fingerprint, so the page cannot be made to write anything
+  else onto a cube, and it keeps working whatever happens to the CDN.
 - `SECURITY.md` says how to report a security problem privately, and each
   release's text now comes from these notes.
 - The installer's last step and Today's first-run card mention the double

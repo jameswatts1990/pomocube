@@ -1068,6 +1068,21 @@ the owner's browser. The installer is deliberately one self-contained file — t
 workflow copies `index.html` and `manifest.json` and nothing else, and the test
 fails if that copy step and the page disagree.
 
+The flashing code, ESP Web Tools, is served from the same site rather than a
+CDN, so the code that writes an owner's cube is a file that was checked, and
+the installer does not depend on a third party staying up.
+`scripts/fetch_esp_web_tools.py` downloads one exact release from npm at build
+time, refuses it unless its SHA-512 matches the pinned `INTEGRITY` (npm's own
+`dist.integrity` for that release), checks that every module it imports is in
+the package, and writes the browser build and its Apache-2.0 licence to
+`site/esp-web-tools/`. `release_metadata_test.py` fails if the page loads a
+script from another site, if the workflow skips the script, or if the page's
+figures name a version other than the one pinned. To move to a new release,
+change `VERSION` and `INTEGRITY` together (`npm view esp-web-tools@X.Y.Z
+dist.integrity`) and check the dialog wording the figures copy. For a local
+preview of `web/flash/`, run the script with `web/flash` as its folder;
+`build-release.ps1` and `capture_screenshots.py` do so themselves.
+
 Web Serial needs a secure context, so the installer works from the Pages URL and
 from `http://localhost`, but not from a `file://` copy — the page says so rather
 than presenting a button that cannot work. `new_install_improv_wait_time` is `0`

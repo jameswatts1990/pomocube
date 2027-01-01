@@ -92,6 +92,8 @@ if "--site" in sys.argv:
     site = pathlib.Path(sys.argv[sys.argv.index("--site") + 1])
     for path in offsets:
         assert (site / path).is_file(), f"{path} is missing from the assembled site"
+    for path in ("esp-web-tools/install-button.js", "esp-web-tools/LICENSE"):
+        assert (site / path).is_file(), f"{path} is missing from the assembled site"
     import zipfile
     import json
     lock = json.loads((ROOT / "web" / "focus-extension" / "manifest.json").read_text(encoding="utf-8"))
@@ -125,6 +127,24 @@ if "--site" in sys.argv:
 assert "web/flash/index.html web/flash/manifest.json" in flasher, (
     "The flasher workflow copies a fixed file list; keep the installer a single self-contained page"
 )
+
+# The flashing code is served beside the page, never from a CDN, where nobody
+# checks the file each time an owner opens the page. The page loads it by
+# relative path; the workflow puts it there through the script that refuses it
+# unless it matches a pinned hash; and the page - whose figures copy that
+# version's dialog - names the version the script pins.
+assert 'src="esp-web-tools/install-button.js"' in page, (
+    "The installer must load ESP Web Tools from its own site")
+assert not re.search(r"<script[^>]*\ssrc=[\"']?(https?:)?//", page), (
+    "The installer loads a script from another site")
+assert "python scripts/fetch_esp_web_tools.py site" in flasher, (
+    "The flasher workflow does not put ESP Web Tools beside the page")
+fetcher = (ROOT / "scripts" / "fetch_esp_web_tools.py").read_text(encoding="utf-8")
+pinned = re.search(r'^VERSION = "([0-9.]+)"$', fetcher, re.M)
+assert pinned and re.search(r'^INTEGRITY = "sha512-[A-Za-z0-9+/]{86}=="$', fetcher, re.M), (
+    "fetch_esp_web_tools.py must pin one version and its SHA-512")
+assert f"esp-web-tools {pinned.group(1)}" in page, (
+    f"The installer names another ESP Web Tools than the {pinned.group(1)} its build fetches")
 
 # The card in the box carries the installer's address on paper. It is published
 # beside the installer so it can be printed from there, and it must name the
