@@ -20,7 +20,7 @@
 
 void testSettings() {
   // -------------------------------------------------------------------------
-  // The stored record: schema 22, and nothing else
+  // The stored record: schema 22, 2.1.1's, and every later one
   // -------------------------------------------------------------------------
   {
     static_assert(POMO_CONFIG_SCHEMA_VERSION == 22, "2.0 starts at schema 22");
@@ -58,9 +58,10 @@ void testSettings() {
     assert(loaded.ext.appearanceMode == APPEARANCE_FOLLOW_TIME);
     assert(loaded.ext.weeklyTargetMinutes[1] == 120);
 
-    // Any other schema is a new cube: refused whole, with nothing of it read,
-    // so ConfigStore starts first-time setup on the defaults. 21 is 1.4 and
-    // 1.5's; 23 is a later firmware's; 0 is erased or never written.
+    // readStoredConfig reads the running schema only, refusing any other
+    // whole with nothing of it read; an older record is loadStoredConfig's to
+    // carry forward. 21 is 1.4 and 1.5's; 23 is a later firmware's; 0 is
+    // erased or never written.
     const uint32_t others[] = {0, 3, 20, 21, 23, 0xFFFFFFFFu};
     for (uint32_t version : others) {
       DeviceConfig stale = saved;
@@ -78,6 +79,29 @@ void testSettings() {
     assert(!readStoredConfig(blob, sizeof(blob) - 4, POMO_CONFIG_SCHEMA_VERSION, loaded));
     assert(!readStoredConfig(blob, 0, POMO_CONFIG_SCHEMA_VERSION, loaded));
     assert(!readStoredConfig(nullptr, sizeof(blob), POMO_CONFIG_SCHEMA_VERSION, loaded));
+    // loadStoredConfig, which ConfigStore reads through, takes this schema and
+    // every older one back to 2.1.1's (compat_test.cpp reads 2.1.1's record);
+    // a newer firmware's record, one from before 2.1.1 or a torn write that
+    // leaves no schema is a new cube, and out is left as it was.
+    assert(POMO_CONFIG_OLDEST_SCHEMA <= POMO_CONFIG_SCHEMA_VERSION);
+    memset(&loaded, 0xA5, sizeof(loaded));
+    assert(loadStoredConfig(blob, sizeof(blob), POMO_CONFIG_SCHEMA_VERSION, loaded));
+    assert(memcmp(&loaded, &saved, sizeof(saved)) == 0);
+    for (uint32_t schema : {0u, POMO_CONFIG_OLDEST_SCHEMA - 1, POMO_CONFIG_SCHEMA_VERSION + 1,
+                            0xFFFFFFFFu}) {
+      DeviceConfig copy = saved;
+      copy.version = schema;
+      memcpy(blob, &copy, sizeof(copy));
+      DeviceConfig untouched;
+      memset(&untouched, 0xA5, sizeof(untouched));
+      const DeviceConfig before = untouched;
+      assert(!loadStoredConfig(blob, sizeof(blob), POMO_CONFIG_SCHEMA_VERSION, untouched));
+      assert(memcmp(&untouched, &before, sizeof(before)) == 0);
+    }
+    memcpy(blob, &saved, sizeof(saved));
+    assert(!loadStoredConfig(blob, 3, POMO_CONFIG_SCHEMA_VERSION, loaded));
+    assert(!loadStoredConfig(blob, sizeof(blob) - 4, POMO_CONFIG_SCHEMA_VERSION, loaded));
+    assert(!loadStoredConfig(nullptr, sizeof(blob), POMO_CONFIG_SCHEMA_VERSION, loaded));
     // A day cameo bit is a known one, so validation keeps it.
     assert((BUDDY_FLAGS_KNOWN & BUDDY_NO_DAY_CAMEOS) != 0);
   }

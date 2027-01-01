@@ -491,8 +491,9 @@ setup password, Wi-Fi networks or their passwords, the focus link or control
 tokens, or the orientation calibration, which belongs to the board. **Restore
 settings** reads such a file back: every value is checked on the cube as the
 forms check it, and if any one fails nothing changes and Device names the
-field. A file from firmware with another settings schema is refused rather
-than guessed at, and so is a file over 8 KB. Restoring replaces the settings
+field. A backup from 2.1.1 or any later firmware up to the cube's own
+restores; one from newer firmware is refused rather than guessed at, and so is
+a file over 8 KB. Restoring replaces the settings
 listed above and keeps the rest, so you stay signed in and on the same
 network. Keep the file somewhere private: it carries your side names and the
 webhook address.
@@ -1253,9 +1254,9 @@ as for anyone who finds starting hard every day.
   every site opens unless **During a break** is set to the shared list, and
   the toolbar badge counts the break's minutes down in the break colour. Lock
   0.7.0 starts from its defaults: after updating from 0.6.0, paste the link and
-  choose the lists again. Lock 0.8.0 keeps them (so does 0.8.1, which makes
-  Chrome and Edge hold sites back again), and wears the web app's look:
-  its settings open in a tab, dark unless you choose light, with **Check now**
+  choose the lists again. Lock 0.8.0 keeps them (so do 0.8.1, which makes
+  Chrome and Edge hold sites back again, and 0.8.2), and wears the web app's
+  look: its settings open in a tab, dark unless you choose light, with **Check now**
   beside the link to test it before you save, the groups shown by their sites'
   logos, and a Help section. The toolbar button is a padlock made of the
   Pomocube mark, shut while sites are held back. The cube's web app and
@@ -1629,7 +1630,9 @@ writes nothing and touches no total. Outside your working hours the reminders'
 clocks rest at zero, so the first one each day comes a full interval after the
 hours begin. It needs the cube's clock, and it runs every day of the week.
 Starting a session starts the reminders' count again from
-zero.
+zero. Inside your working hours it also keeps the cube out of deep sleep, so
+the reminders are still coming after an hour with nobody touching it; that
+costs battery, and outside the hours deep sleep works as before.
 
 ### When a reminder is due but the glass is busy
 
@@ -1995,9 +1998,9 @@ reading further back than that means reading the export files, not the cube.
 
 ## Updating the cube
 
-From 2.0 the cube updates itself from the web app; a cable and the browser
-installer are needed only for the first install of 2.0, or if the cube cannot
-be reached at all.
+After the first install the cube updates itself from the web app; a cable
+and the browser installer are needed only for that first install, or if the
+cube cannot be reached at all.
 
 1. On the [release page](https://github.com/jameswatts1990/pomocube/releases),
    open the newest release and download the file ending **-app.bin** - for
@@ -2019,10 +2022,11 @@ while the last update is still confirming itself (wait a few minutes).
 
 **What an update keeps.** Everything: settings, history, Wi-Fi networks, the
 PIN, sign-ins, calibration, the focus link and the control token. Only the
-firmware changes. The one exception is a release whose notes say it stores
-settings in a new format; it starts first-time setup, so download your
-settings (Device, *Keeping your settings*) first, though a backup from the
-older format cannot be restored into it either.
+firmware changes. From 2.1.1 on, a release that stores settings or history in
+a new format converts what the cube holds on its first start, and a settings
+backup from 2.1.1 or later still restores into it. Going back to an older
+release is not supported: download your settings (Device, *Keeping your
+settings*) and export your history before you update if you might want to.
 
 **If it goes back by itself.** A new firmware keeps itself only once it has
 started, read its settings and reached a network - your Wi-Fi, or the cube's
@@ -2204,6 +2208,13 @@ it does not check the PIN at all, right or wrong, and the sign-in page says how
 long is left. A right PIN clears the count, and so does a day without a wrong
 one. The count is kept in memory, so a restart clears it, but a restart needs
 the cube in hand, and the PIN is in its menu anyway.
+
+The PIN itself is shown only on the cube, under **Device PIN**: the Device
+page does not print it, so a signed-in browser left open, or its cookie, does
+not give the PIN away with it. And the cube refuses any form that another
+website's page sends it. A sign-in, a clock correction or a setting has to
+come from the cube's own pages, or from a program that names no website at
+all, such as a phone shortcut using the control link.
 
 **Signed-in browsers** on the Device page lists each one by browser and system
 ("Chrome on Windows", taken from what the browser says it is), when it signed

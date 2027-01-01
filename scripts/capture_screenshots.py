@@ -120,9 +120,11 @@ def serve_flash():
 def proxy_settings(cube):
     """Chromium ignores HTTPS_PROXY, so pass it on where one is set.
 
-    Only the installer's CDN script leaves the machine. The local server and
-    the cube are always reached directly: a cube is on the owner's own network,
-    and a proxy would not find it.
+    Nothing the captures load should leave the machine - the installer's
+    flashing code is served beside it - so this only keeps a stray request
+    behaving as it would in the owner's browser. The local server and the cube
+    are always reached directly: a cube is on the owner's own network, and a
+    proxy would not find it.
     """
     server = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
     if not server:
@@ -135,7 +137,7 @@ def proxy_settings(cube):
 
 def settle(page):
     # The pages are static once delivered, apart from the live panel's poll
-    # and the installer's CDN element. Fonts are the system stack, so once the
+    # and the installer's script module. Fonts are the system stack, so once the
     # network is quiet what is on screen is what an owner would see.
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(400)
@@ -164,20 +166,26 @@ def section_clip(page, heading, grid_selector):
 
 
 def capture_installer(browser, written):
+    # The page loads its flashing code from beside itself, as on the
+    # published site; put the pinned copy there if it is not already.
+    if not (FLASH / "esp-web-tools" / "install-button.js").is_file():
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import fetch_esp_web_tools
+        fetch_esp_web_tools.fetch(FLASH)
     server, url = serve_flash()
     try:
         context = browser.new_context(viewport=INSTALLER, device_scale_factor=SCALE)
         page = context.new_page()
         page.goto(url)
         settle(page)
-        # The custom element comes from unpkg. Give it its own few seconds; if
-        # it never arrives the page shows its stalled note, which is not what
-        # the README should picture.
+        # The custom element is a script module. Give it its own few seconds;
+        # if it never arrives the page shows its stalled note, which is not
+        # what the README should picture.
         try:
             page.wait_for_function("!!customElements.get('esp-web-install-button')",
                                    timeout=8000)
         except Exception as error:
-            print("  warning: the installer's button script did not load from unpkg.com"
+            print("  warning: the installer's button script did not load"
                   " (%s); the capture shows the page without it" % error.__class__.__name__,
                   file=sys.stderr)
         page.wait_for_timeout(300)

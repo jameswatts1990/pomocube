@@ -38,7 +38,7 @@ static const char FOCUS_GUIDE_HTML[] PROGMEM =
     "<li>Go to <b>chrome://extensions</b> (in Edge, <b>edge://extensions</b>) and turn on <b>Developer"
     " mode</b>.</li>"
     "<li>Select <b>Load unpacked</b> and choose the unzipped folder.</li>"
-    "<li>Its settings open. Paste your link, tick the groups of sites, such as Google Workspace or News, and"
+    "<li>Its settings open. Paste your link, tick the groups of sites you work in, such as Google Workspace, and"
     " select <b>Save</b>, then <b>Allow</b>.</li>"
     "</ol>"
     "<p><b>In Firefox</b>, <a href='https://jameswatts1990.github.io/pomocube/focus-lock-firefox.zip'>download"
@@ -168,7 +168,7 @@ static const char FOCUS_FIG_BROWSER[] PROGMEM =
     // The lock's own mark (scripts/focuslockicons.py), as the browser lists it.
     "<g transform='translate(32 210) scale(.56)'>" LOCK_MARK_SHAPES "</g>"
     "<text x='76' y='224' font-weight='600'>Pomocube focus lock</text>"
-    "<text x='76' y='242' font-size='12' fill='#5f6368'>0.8.1</text>"
+    "<text x='76' y='242' font-size='12' fill='#5f6368'>0.8.2</text>"
     "<text x='38' y='270' font-size='12' fill='#5f6368'>Blocks distracting sites while your</text>"
     "<text x='38' y='286' font-size='12' fill='#5f6368'>cube reports a running focus timer.</text>"
     "<rect x='270' y='284' width='34' height='18' rx='9' fill='#8ab4f8'/>"

@@ -1,0 +1,5 @@
+{"v":5,"record":"exclude","segBack":3,"offset":432,"target":"94AC86D0","crc":"761D9029"}
+{"v":5,"record":"restore","segBack":3,"offset":432,"target":"94AC86D0","crc":"244C8107"}
+{"v":5,"record":"exclude","segBack":2,"offset":572,"target":"FADDEE04","crc":"E2513027"}
+{"v":5,"record":"trim","segBack":2,"offset":352,"target":"A26C6F83","until":1774747800,"from":1774745400,"crc":"F23AA4F8"}
+{"v":5,"record":"note","segBack":2,"offset":216,"target":"E62CC2F3","sessionId":11,"text":"Drafted chapter two — \u0022nearly\u0022 done","crc":"4B49BB6E"}

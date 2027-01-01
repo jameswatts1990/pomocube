@@ -2,7 +2,9 @@
 // restore, trim, note), the fold every figure reads through, and the import
 // and export that have to carry them without moving a single line. Version 5
 // is the only version read: a line of any other is in no figure, and the
-// import refuses it.
+// import refuses it. It is also 2.1.1's, so a later version is added beside it
+// and never in its place; the last section reads 2.1.1's own files to hold
+// every build to that.
 //
 // The store is simulated in memory with the same rules the cube's LittleFS
 // files follow - println line endings, segments sealed at a size, the oldest
@@ -17,6 +19,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -367,6 +371,15 @@ Placed findLine(const SimStore& store, const char* needle, int nth = 0) {
   }
   assert(false && "line not found");
   return {};
+}
+
+// A file 2.1.1 wrote, from tests/compat/v2.1.1 beside this one.
+std::string compatFile(const char* name) {
+  std::string dir = __FILE__;
+  dir = dir.substr(0, dir.find_last_of("/\\") + 1);
+  std::ifstream in(dir + "compat/v2.1.1/" + name, std::ios::binary);
+  assert(in && "a file from tests/compat/v2.1.1 is missing");
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
 // A morning: two sessions, work on sides 1 and 2, a break between.
@@ -1321,6 +1334,59 @@ int main() {
     assert(from == lateStart + 3600 && until == lateEnd - 3600);
     // No date, nothing to move.
     assert(trimRangeFromClock(0, 60, 0, 0, 0, 0, 1, from, until) == TrimClock::OutOfRange);
+  }
+
+  // ---------------------------------------------------------------------------
+  // What 2.1.1 wrote (tests/compat/v2.1.1, never regenerated): its store as it
+  // lies on flash after an update, and its export brought back by Import.
+  // Every later build reads both to the same figures, amendments and note -
+  // a history format that moves on still reads version 5 (PRODUCT_GUIDELINES.md,
+  // Every format from 2.1.1 on is read).
+  // ---------------------------------------------------------------------------
+  {
+    SimStore onFlash;
+    onFlash.segmentBytes = 700;
+    onFlash.sealed[1] = compatFile("history/h00001.jsonl");
+    onFlash.sealed[2] = compatFile("history/h00002.jsonl");
+    onFlash.sealed[3] = compatFile("history/h00003.jsonl");
+    onFlash.active = compatFile("history/history.jsonl");
+    AmendmentIndex index;
+    const Totals totals = fold(onFlash, &index);
+    // Twelve records across three sessions; one timer excluded, one excluded
+    // and restored, one trimmed from an hour to forty minutes.
+    assert(totals.timers == 8 && totals.sessions == 3 && totals.trimmed == 1);
+    assert(totals.work == 11700 && totals.breaks == 300);
+    assert(totals.on(1) == 4500 && totals.on(2) == 3600 && totals.on(3) == 2700 &&
+           totals.on(4) == 900);
+    const SessionNoteRef* ref = index.notes.find(11);
+    assert(ref != nullptr && index.notes.count() == 1);
+    std::string noteLine;
+    assert(onFlash.lineAt(ref->segment, ref->offset, noteLine));
+    char words[HISTORY_NOTE_MAX_BYTES + 1];
+    historyNoteText(noteLine.c_str(), words, sizeof(words));
+    assert(strcmp(words, "Drafted chapter two \xE2\x80\x94 \"nearly\" done") == 0);
+    // The zones as written: a timer across each clock change, and one with
+    // no zone at all.
+    assert(findLine(onFlash, "\"activityId\":6,").line.find("\"tz\":0,") != std::string::npos);
+    assert(findLine(onFlash, "\"activityId\":6,").line.find("\"tzEnd\":60,") != std::string::npos);
+    assert(findLine(onFlash, "\"activityId\":9,").line.find("\"tz\"") == std::string::npos);
+
+    // The export, into a store of the same segment size and into one of the
+    // cube's own, which places every line differently.
+    for (uint32_t segmentBytes : {700u, 48000u}) {
+      SimStore imported;
+      imported.segmentBytes = segmentBytes;
+      const ImportCounts counts = importJson(compatFile("history-export.json"), imported);
+      assert(counts.accepted == 17 && counts.rejected == 0 && counts.unmatched == 0);
+      assert(!counts.full);
+      AmendmentIndex importedIndex;
+      assert(fold(imported, &importedIndex) == totals);
+      const SessionNoteRef* importedNote = importedIndex.notes.find(11);
+      assert(importedNote != nullptr);
+      assert(imported.lineAt(importedNote->segment, importedNote->offset, noteLine));
+      historyNoteText(noteLine.c_str(), words, sizeof(words));
+      assert(strcmp(words, "Drafted chapter two \xE2\x80\x94 \"nearly\" done") == 0);
+    }
   }
 
   printf("History amendment tests passed.\n");

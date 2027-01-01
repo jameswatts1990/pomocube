@@ -1,0 +1,4 @@
+{"v":5,"record":"session","sessionId":12,"start":1774744800,"tz":0,"end":1774749600,"tzEnd":60,"duration":4800,"status":"auto-ended","crc":"0EF664C4"}
+{"v":5,"record":"activity","sessionId":13,"activityId":8,"name":"Deep \"work\"","side":1,"start":1792888200,"tz":60,"end":1792890900,"tzEnd":0,"duration":2700,"kind":"work","mode":"pomodoro","status":"completed","crc":"3BA9DC84"}
+{"v":5,"record":"activity","sessionId":13,"activityId":9,"name":"Creative","side":4,"start":1792890900,"end":1792891800,"duration":900,"kind":"work","mode":"open","status":"ended","crc":"69C5196D"}
+{"v":5,"record":"session","sessionId":13,"start":1792888200,"tz":60,"end":1792891800,"tzEnd":0,"duration":3600,"status":"ended","crc":"97400A2A"}

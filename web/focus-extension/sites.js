@@ -206,11 +206,15 @@ function starterList() {
 }
 
 // The stored layout's version. 0.7.0 holds a shared list and a list per side
-// where 0.6.0 held one list. The owner chose to start 0.7.0 from its defaults
-// rather than carry the old list across (31 December 2026), so a stored
-// layout of any other version is cleared whole, link included, and the
-// settings page opens to set it again. See ensureSettingsLayout().
+// where 0.6.0 held one list. Layout 2 is what 0.8.1 - the lock beside cube
+// 2.1.1 - stores, and every later version keeps what the owner set in it: a
+// new layout raises SETTINGS_LAYOUT and adds a step to migrateSettings(), and
+// never clears the store (tests/compat/v2.1.1). A layout from before 0.7.0 is
+// still cleared whole, link included, and the settings page opens to set it
+// again. See ensureSettingsLayout().
 const SETTINGS_LAYOUT = 2;
+// The oldest layout carried forward rather than cleared. It never moves.
+const OLDEST_KEPT_LAYOUT = 2;
 
 const SIDES = [1, 2, 3, 4];
 
@@ -229,11 +233,24 @@ const SETTINGS_DEFAULTS = {
   notify: true, // say so on the desktop when a Pomodoro or a break is over
 };
 
+// Lifts a stored layout from OLDEST_KEPT_LAYOUT to SETTINGS_LAYOUT, one step
+// per layout, each keeping every field it does not change. There is no step
+// yet: layout 2 is the current one.
+function migrateSettings(stored) {
+  return { ...stored, layout: SETTINGS_LAYOUT };
+}
+
 // True when it cleared something an earlier version stored, so the update
-// can open the settings page for the owner to set the lock up again.
+// can open the settings page for the owner to set the lock up again. A layout
+// it can carry forward is migrated in place and reads as nothing cleared.
 async function ensureSettingsLayout() {
   const stored = await api.storage.local.get(null);
   if (stored.layout === SETTINGS_LAYOUT) return false;
+  if (Number.isInteger(stored.layout) && stored.layout >= OLDEST_KEPT_LAYOUT &&
+      stored.layout < SETTINGS_LAYOUT) {
+    await api.storage.local.set(migrateSettings(stored));
+    return false;
+  }
   await api.storage.local.clear();
   await api.storage.local.set({ layout: SETTINGS_LAYOUT });
   return Object.keys(stored).length > 0;

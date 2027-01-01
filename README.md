@@ -101,7 +101,7 @@ later on **Sides**.
 | **Cable** | A USB-C cable that carries data, not a charge-only one. |
 | **Computer** | Desktop **Chrome** or **Edge**, for the one-off install only (see [No Chrome?](#no-chrome)). |
 | **Wi-Fi** | A **2.4 GHz** WPA2 network with a password. Networks that ask for a username (eduroam, most office Wi-Fi) need the cube registered on their device network instead (see [Troubleshooting](#troubleshooting)). |
-| **Battery** *(optional)* | A single 3.7 V LiPo cell **with a protection circuit** and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug. See below. |
+| **Battery** *(optional)* | A single 3.7 V LiPo cell **with a protection circuit** and a **2-pin 1.25 mm** (Micro JST 1.25 / MX1.25) plug, such as [this cell](https://link.amazon/B0hBJdNOi)\*, which has the right plug. See below. |
 
 <details>
 <summary><strong>Choosing a battery</strong></summary>
@@ -114,7 +114,7 @@ later on **Sides**.
 | Largest that fits | A 103450 (50 × 34 × 10 mm), such as this [2000 mAh cell](https://www.ebay.co.uk/itm/157912794953) on eBay UK. |
 | Plug | 2-pin **1.25 mm**. A PH 2.0 plug is too big for the board's socket. |
 | Protection | Required: the board has none of its own. |
-| Battery life | Roughly 18 hours with a timer running on a 1000 mAh cell. This is an estimate from the [power model](docs/HARDWARE_NOTES.md#where-the-current-goes), not yet measured; the cube learns its own drain and refines the figure it shows. |
+| Battery life | Not yet measured on a board. The [power model](docs/HARDWARE_NOTES.md#where-the-current-goes) suggests up to about 18 hours with a timer running on a 1000 mAh cell; treat that as a ceiling rather than a promise, and expect to charge the cube every day it is in use. Once it has run down a charge, the **Battery** card on **Device** shows how long yours actually lasted. |
 
 > [!WARNING]
 > Before plugging a battery in, check that its red wire lines up with **+** on
@@ -132,7 +132,7 @@ later on **Sides**.
 | Filament for the body | £5 |
 | **Total** | **≈ £35** |
 
-<sub>\* The Amazon link is an affiliate link: as an Amazon Associate I earn from
+<sub>\* The Amazon links are affiliate links: as an Amazon Associate I earn from
 qualifying purchases, at no extra cost to you.</sub>
 
 ## Getting set up
@@ -159,18 +159,12 @@ Open the installer in Chrome or Edge:
 | A new cube | ✅ ticked | The board is cleared and the cube starts at setup. |
 | A cube you already use | ⬜ unticked | Settings and history are kept, and the cube restarts by itself when done. |
 
-**From 2.0, updates need no cable.** Once a cube runs 2.0, install each later
+**After the first install, updates need no cable.** Install each later
 release from the web app: download the release's file ending **-app.bin**,
 then open **Device → Firmware update**, choose it and type the PIN. Settings
 and history are kept, and if the new firmware cannot start properly the cube
 goes back to the old one by itself. See the
 [user guide](docs/USER_GUIDE.md#updating-the-cube).
-
-> **Moving to 1.6 from an earlier version starts again.** 1.6 begins a new
-> storage format: the cube goes back to first-time setup, its history is
-> cleared and every browser is signed out. Export your history as JSON on
-> History first; it imports back once the cube is set up. From 1.6 on, an
-> update keeps settings and history as the table says.
 
 #### No Chrome?
 
@@ -574,7 +568,10 @@ itself after a few seconds.
 <summary><strong>The setup page doesn't open</strong></summary>
 
 Go to `http://192.168.4.1/` yourself. On a phone, turn off "switch to mobile
-data" for that Wi-Fi network while you set up.
+data" for that Wi-Fi network while you set up. If the phone says the network
+has no internet, choose to stay connected: the cube's network never has any.
+On an iPhone, if the setup window closes, choose **Use Without Internet** and
+open `http://192.168.4.1/` in Safari.
 </details>
 
 <details>
@@ -642,8 +639,8 @@ first.
 <details>
 <summary><strong>I don't know the PIN or setup password</strong></summary>
 
-Both are in the cube's menu: long press, then turn the ring to **Device PIN**
-or **WiFi password**. The value shows as soon as the entry is selected. A new PIN can be made on the
+Both are in the cube's menu: long press, then tap **Device PIN** or
+**WiFi password** on the ring. The value shows as soon as the entry is selected. A new PIN can be made on the
 **Device** page.
 </details>
 
@@ -685,8 +682,8 @@ Under **Settings → How the cube reads the desk**, choose **Ignores knocks**.
 Most of the power goes on Wi-Fi. Choose **Longest battery** under **Settings →
 Screen and battery**, or switch the radio off from the cube's menu (two taps on
 **WiFi status**) when you don't need the web app. A new cube goes into deep sleep
-after an hour idle with no session open, which saves the most; tap the glass to
-wake it. If a tap ever fails to wake it, press RESET on the board, so keep
+after an hour idle with no session open, which should save the most (how much
+is still to be measured); tap the glass to wake it. If a tap ever fails to wake it, press RESET on the board, so keep
 RESET reachable. See [hardware notes](docs/HARDWARE_NOTES.md).
 </details>
 
@@ -821,5 +818,5 @@ the firmware itself.
 | README, documentation, images and the enclosure model | [CC BY-NC 4.0](LICENSE-DESIGN) |
 | Display font (Nunito) | SIL Open Font License 1.1 |
 
-Versions published before this change were released under the MIT licence;
-copies obtained then keep those terms.
+Versions before 1.4.0 were released under the MIT licence; copies obtained
+then keep those terms.

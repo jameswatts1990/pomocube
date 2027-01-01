@@ -12,10 +12,13 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23141916'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23dfff72' stroke-width='5' stroke-dasharray='47.1 15.7' transform='rotate(-45 16 16)'/%3E%3C/svg%3E">
 
   <!-- ESP Web Tools does the flashing itself, over Web Serial, in this tab.
-       Pinned to an exact version rather than a range: the steps below name
-       buttons that belong to its dialog, so a floating major could reword the
-       instructions out from under them. -->
-  <script type="module" src="https://unpkg.com/esp-web-tools@10.4.0/dist/web/install-button.js?module"></script>
+       Served from this site, not a CDN: scripts/fetch_esp_web_tools.py puts
+       esp-web-tools 10.4.0 here at build time, refused unless it matches a
+       pinned hash, so the code that writes an owner's cube is the code that
+       was checked. One exact version: the steps below name buttons that
+       belong to its dialog, so a new one could reword the instructions out
+       from under them. -->
+  <script type="module" src="esp-web-tools/install-button.js"></script>
 
   <style>
     /* The installer's half of the palette (DESIGN.md 1). Every value is copied
@@ -192,7 +195,7 @@
 <body>
   <header class="topbar">
     <span class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Pomocube</span></span>
-    <span class="chip">Firmware v2.1.1</span>
+    <span class="chip">Firmware v2.1.2</span>
   </header>
 
   <main>
@@ -216,8 +219,7 @@
         <div class="path">
           <h3>Updating a cube</h3>
           <p>You will leave <b>Erase device</b> unticked. Your settings and
-            history stay on the cube, except when you move to 1.6 from an
-            earlier version: then the cube starts again at setup. See
+            history stay on the cube. See
             <a href="#updating">What an update changes</a>.</p>
         </div>
       </div>
@@ -244,8 +246,8 @@
               computer.</p>
           </esp-web-install-button>
           <p class="stalled-note refusal">The installer did not load. Reload the
-            page. If something on your computer blocks <b>unpkg.com</b>, allow it
-            for this page. Developers can use esptool instead, with the release
+            page. If an extension blocks scripts on this page, allow it here.
+            Developers can use esptool instead, with the release
             files: <b>PomoCube-esp32s3-v…-full.bin</b> at 0x0 replaces everything,
             and <b>PomoCube-esp32s3-v…-app.bin</b> at 0x10000 updates and keeps your
             data.</p>
@@ -350,12 +352,12 @@
           <figure>
             <svg viewBox="0 0 300 170" role="img" aria-labelledby="fig-confirm">
               <title id="fig-confirm">A window titled Confirm Installation,
-                asking Do you want to install Pomocube 2.1.1? Back and Install are
+                asking Do you want to install Pomocube 2.1.2? Back and Install are
                 at the bottom. Install is ringed and marked 6.</title>
               <rect width="300" height="170" rx="12" fill="#dcdbd6"/>
               <rect x="14" y="14" width="272" height="142" rx="24" fill="#fff"/>
               <text x="38" y="52" font-size="20" fill="#1d1b20">Confirm Installation</text>
-              <text x="38" y="86" font-size="12.5" fill="#49454f">Do you want to install Pomocube 2.1.1?</text>
+              <text x="38" y="86" font-size="12.5" fill="#49454f">Do you want to install Pomocube 2.1.2?</text>
               <g font-size="13" font-weight="600" fill="#03a9f4" text-anchor="middle">
                 <text x="190" y="134">Back</text><text x="248" y="134">Install</text>
               </g>
@@ -405,20 +407,14 @@
     <section class="card" id="updating">
       <h2>What an update changes</h2>
       <dl class="facts">
-        <dt>Moving to 1.6 from an earlier version</dt>
-        <dd>1.6 is a clean start. The cube starts first-time setup: side names,
-          colours, targets, Wi-Fi, reminders, the PIN and calibration are all set
-          again, every browser signs in again, and the history is cleared. Export
-          your history as <b>JSON</b> first and import it afterwards: records
-          made on 1.0 or later import, and older ones are refused.</dd>
         <dt>What the cube keeps</dt>
-        <dd>From 1.6 on, all of your settings: side names, colours and
+        <dd>All of your settings: side names, colours and
           calibration, timers and reminders, Wi-Fi, the PIN and the browsers
           signed in to the web app. All of your history stays too.</dd>
         <dt>What changes</dt>
-        <dd>The firmware. A version that has to store settings in a new way
-          starts first-time setup instead of converting them, and its release
-          notes say so before you update.</dd>
+        <dd>The firmware. From 2.1.1 on, a version that stores settings or
+          history in a new way converts what you have, so an update never
+          starts you again from first-time setup.</dd>
         <dt>Before you update</dt>
         <dd>End any running timer, so it is saved as you expect. To keep a copy
           of your history, open <b>History</b> in the web app, then <b>Export
@@ -451,9 +447,9 @@
         <li><span class="said">Choose your Wi-Fi, name sides 1 to 4, and rest each
           side on the desk once to calibrate.</span>
           The cube then leaves its setup network and joins yours. The last page
-          gives the cube's new address, where you enter the PIN once more. Press
-          Start session on the glass, then rest a numbered side on the desk to
-          start its timer.</li>
+          gives the cube's new address, where you enter the PIN once more. On
+          the glass, double tap Pip for the clock and press Start session, then
+          rest a numbered side on the desk to start its timer.</li>
       </ol>
       <p class="note">The setup password and the PIN are only shown on the cube,
         and your history is stored only on the cube.</p>
@@ -580,7 +576,7 @@
     </details>
   </main>
 
-  <footer>Pomocube &nbsp;&middot;&nbsp; v2.1.1 &nbsp;&middot;&nbsp; Waveshare ESP32-S3-Touch-LCD-1.28
+  <footer><a href="https://github.com/jameswatts1990/pomocube#readme">Pomocube</a> &nbsp;&middot;&nbsp; v2.1.2 &nbsp;&middot;&nbsp; Waveshare ESP32-S3-Touch-LCD-1.28
     &nbsp;&middot;&nbsp; <a href="https://github.com/jameswatts1990/pomocube/blob/main/LICENSE">Personal use only</a></footer>
 
   <script>
@@ -596,8 +592,8 @@
     openHelp();
     addEventListener("hashchange", openHelp);
 
-    // The button is a custom element fetched from a CDN. If that request never
-    // lands the page otherwise shows a button that silently does nothing, which
+    // The button is a custom element loaded as a script module. If that load
+    // never lands the page otherwise shows a button that silently does nothing, which
     // is the one failure this page cannot afford: it is the first thing an owner
     // touches, and they have no way to tell a slow install from a dead script.
     addEventListener("load", function () {

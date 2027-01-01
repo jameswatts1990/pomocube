@@ -1,5 +1,73 @@
 # Release notes
 
+## 2.1.2
+
+Fixes found in a review before the repository went public, with focus lock
+0.8.2. Nothing stored changes shape: settings stay on schema 22 and history is
+untouched, so an update from the Device page keeps everything.
+
+**The cube**
+
+- **Reminders outside sessions keep coming.** With *Remind me outside sessions
+  too* on, the cube now stays out of deep sleep inside your working hours.
+  Before, an hour with nobody touching it sent the cube to sleep and the
+  reminders stopped until someone did.
+- **Another website cannot post to the cube.** A form or script on someone
+  else's page could sign in with wrong PINs, keeping you out behind the
+  back-off, or move the clock of a cube with no time server. The cube now
+  refuses any form sent from a page that is not its own. Phone shortcuts and
+  scripts using the control link are unaffected.
+- **The PIN is shown on the cube only.** Device no longer prints it, so a
+  signed-in browser or its cookie does not give the PIN away. Read it from
+  **Device PIN** in the cube's menu. Device and the Focus link page are no
+  longer kept in the browser's cache, since they carry the cube's tokens.
+- **Long exports and imports no longer risk a restart.** The watchdog is now
+  fed while history streams out or comes in, as it already was for updates.
+- **The motion sensor is stopped before deep sleep**, which it kept running
+  before. What deep sleep draws in all still needs measuring on a board.
+- **Setup:** choosing a template without script reloads the sides step rather
+  than jumping to calibration.
+- A layout change to the settings without a new schema number now fails to
+  build, rather than sending every cube back to setup after an update.
+- **Every update from 2.1.1 on keeps what you have.** A later release that
+  stores settings or history in a new way converts them on its first start
+  instead of starting first-time setup, and a settings backup from 2.1.1 or
+  later restores into any later release. The files 2.1.1 writes are kept with
+  the tests, which read them on every change.
+
+**Focus lock 0.8.2.** Download `focus-lock.zip` (or `focus-lock-firefox.zip`)
+again from the installer site and unzip it over the folder 0.8.1 is in, then
+press **Update** on the browser's extensions page. Its settings are kept as
+0.8.1 left them.
+
+- **Reload the page takes you where you were going.** When the timer ends, the
+  pause page's button now opens the page that was held back, with its full
+  address, rather than reloading the pause page. That includes tabs a browser
+  reopened after a restart.
+- **The popup no longer says Starting… while the lock holds sites.** Its status
+  survives the browser stopping the lock's background worker, and a cube that
+  cannot be reached no longer shows OFF while sites are still held back.
+- The Firefox package says it collects no data, as Firefox's add-ons site asks.
+- Later versions keep what 0.8.1 stored - the link, every list and the
+  options - rather than clearing it when its layout changes.
+
+**Docs and the installer**
+
+- The notes about moving to 1.6 are gone from the README and the installer,
+  which now says an update converts what it must rather than starting setup.
+- The README links a battery with the right plug.
+- **The installer no longer loads its flashing code from a CDN.** It is served
+  from the installer's own site, built from one exact release that is checked
+  against a pinned fingerprint, so the page cannot be made to write anything
+  else onto a cube, and it keeps working whatever happens to the CDN.
+- `SECURITY.md` says how to report a security problem privately, and each
+  release's text now comes from these notes.
+- The installer's last step and Today's first-run card mention the double
+  tap from Pip to the clock; the printed card says what dragging across does;
+  and the menu is tapped, not turned, to reach **Device PIN**.
+- Troubleshooting says what to do when a phone warns that the setup network
+  has no internet.
+
 ## 2.1.1
 
 The focus lock holds sites back in Chrome and Edge again, and the README
@@ -257,8 +325,7 @@ on schema 22 and history on record version 5, so updating from 1.6 or 1.7 keeps 
   the packaging script. Release Firefox keeps an unsigned add-on only until it
   restarts; the lock's README says how to keep it.
 - **It starts from its defaults.** After updating from 0.6.0 the lock opens
-  its settings with no link: paste it and choose the lists again. The owner
-  gave this a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
+  its settings with no link: paste it and choose the lists again.
 
 The image is 2,082,222 bytes, up from 2,041,054 for 1.7.0 built the same way
 (40.2 KB larger, 17.6 KB of it the three home-screen icons). All the host
@@ -300,7 +367,6 @@ too; 1.6 simply ignores the new choices.
 **The best streak is kept as it was counted.** The best streak already in the
 marks ledger was reached under the old rule, where every day counted. It is
 not recounted with rest days; only streaks from now on follow the new rule.
-The owner gave this a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
 
 **New reads of the history store.** The year and the patterns come from one
 extra pass over the store, so History now reads it four times per load (five
@@ -329,8 +395,6 @@ cube*). Then, on the first start:
 - **Every browser is signed out**, by the new PIN setup issues.
 - **Going back** to 1.5 or earlier afterwards is first-time setup on that
   firmware too, since it does not know the new settings format.
-
-The owner gave each of these a go on 31 December 2026 (`docs/ROADMAP_V2.md`).
 
 This is the clean cut 2.0 starts from. Settings schema 22 is now the only one
 the cube reads, and any other stored record - older, newer or damaged - is

@@ -11,7 +11,7 @@ body:
     attributes:
       label: Firmware version
       description: As shown on the Device page or in the boot log.
-      placeholder: "0.15.0"
+      placeholder: "2.1.2"
     validations:
       required: true
   - type: input

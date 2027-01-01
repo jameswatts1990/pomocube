@@ -184,8 +184,8 @@ void Connectivity::handleDashboard() {
     // nothing since turn to start was retired, and this is the first thing a
     // new owner reads on their own network. Worded as the strip's first frame.
     body += "<section class='first-run'><h2>Your first session</h2><p class='muted'>"
-            "Press <b>Start session</b> on the clock, then rest a numbered side "
-            "on the desk. These are the screens you will meet, in order. "
+            "Press <b>Start session</b> on the clock (double tap Pip for the "
+            "clock first), then rest a numbered side on the desk. These are the screens you will meet, in order. "
             "<a href='/help'>Help</a> has every gesture.</p>";
     body += sessionStrip(-1);
     body += "</section>";

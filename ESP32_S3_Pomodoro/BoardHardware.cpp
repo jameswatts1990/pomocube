@@ -1243,6 +1243,12 @@ bool BoardHardware::enterDeepSleep() {
     Log.printf("[power] ext0 setup failed: %d\n", result);
     return false;
   }
+  // The motion sensor sits on the 3V3 rail and keeps sampling at 125 Hz
+  // through deep sleep unless told to stop: CTRL7 = 0 turns the accelerometer
+  // and gyro off (the reverse of beginImu()'s 0x03). It is not a wake source,
+  // and the wake is a reset, where beginImu() resets and starts it again. The
+  // panel is left as screen off leaves it (PANEL_SLEEPS_AT_SCREEN_OFF).
+  if (imuAddress_ != 0) i2cWrite(imuAddress_, QMI_CTRL7, 0x00);
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
   setBrightnessImmediate(0);
   Serial.flush();

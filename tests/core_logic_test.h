@@ -22,3 +22,4 @@ void testQr();
 void testTargets();
 void testBackup();
 void testUpdate();
+void testCompat();

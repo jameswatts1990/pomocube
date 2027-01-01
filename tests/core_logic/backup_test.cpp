@@ -179,7 +179,7 @@ void testBackup() {
     if (field) assert(strcmp(failed, field) == 0);
   };
 
-  // Another schema, or not a backup at all.
+  // A schema from before 2.1.1 or from newer firmware, or not a backup at all.
   refused(replaced(json, "\"schema\": 22", "\"schema\": 21"), BackupResult::WrongSchema, "21");
   refused(replaced(json, "\"schema\": 22", "\"schema\": 23"), BackupResult::WrongSchema, "23");
   refused(replaced(json, "\"pomocube\": \"settings\"", "\"pomocube\": \"history\""),

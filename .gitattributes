@@ -1,0 +1,13 @@
+# Kept in the development repository only. scripts/publish_public.sh leaves
+# every path marked export-ignore out of the public repository, and refuses to
+# publish if one of them turns up there. One literal path per line, from the
+# repository's root: the script checks each by name.
+/CLAUDE.md export-ignore
+/docs/ROADMAP_V2.md export-ignore
+/docs/RELEASE_BATCH_PLAN.md export-ignore
+/docs/RELEASE_REVIEW_PLAN.md export-ignore
+/docs/ONBOARDING_PLAN.md export-ignore
+/docs/PUBLISHING.md export-ignore
+/scripts/publish_public.sh export-ignore
+/.github/workflows/publish-public.yml export-ignore
+/.gitattributes export-ignore

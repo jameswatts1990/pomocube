@@ -3229,7 +3229,9 @@ void Connectivity::handleHelp() {
   // update, so this and the Device fold are where the owner learns it exists.
   tail += "<section class='faq-group'><h3>Updates</h3>";
   faq("update", "How do I update the cube?");
-  tail += "From a release's page, download the file ending <b>-app.bin</b>. Open "
+  tail += "From a <a href='";
+  tail += POMO_RELEASES_URL;
+  tail += "'>release's page</a>, download the file ending <b>-app.bin</b>. Open "
           "<a href='/status#update'>Device</a>, open <b>Firmware update</b>, "
           "choose the file, type the PIN and press <b>Install update</b>. The "
           "glass holds still while the file arrives; then the cube checks the "
@@ -3250,8 +3252,8 @@ void Connectivity::handleHelp() {
           "Download the file again and retry; if it goes back twice, report it "
           "with the diagnostic report. Unplugging the cube in its first minute "
           "after an update sends it back too. One exception: a release that "
-          "stores settings in a new format keeps itself at once, because the "
-          "older firmware could not read them.";
+          "moves your settings to a new format keeps itself at once, because "
+          "the older firmware could not read them.";
   faqEnd();
   faq("update-notice", "How do I know a new release is out?");
   tail += "With <b>Release notice</b> on, under Firmware update on Device, that "
@@ -3326,8 +3328,9 @@ void Connectivity::handleHelp() {
     tail += " and ";
     tail += until;
     tail += ", counting the wall clock instead of tracked work - even with the "
-            "glass dimmed or dark, which they light for their display time. A "
-            "session started meanwhile starts their count again.</p>";
+            "glass dimmed or dark, which they light for their display time, and "
+            "the cube stays out of deep sleep in those hours so they keep coming. "
+            "A session started meanwhile starts their count again.</p>";
   }
 
   // --------------------------------------------------------------- focus link

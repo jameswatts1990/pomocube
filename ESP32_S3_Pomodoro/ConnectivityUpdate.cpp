@@ -283,9 +283,9 @@ void Connectivity::appendUpdateFold(String& body) {
       body += htmlEscape(String(record.fromVersion));
       body += " to ";
       body += htmlEscape(String(record.toVersion));
-      body += ". It stores settings in a new format, so it was kept at once: "
+      body += ". It moved your settings to a new format, so it was kept at once: "
               "going back would start the older firmware on settings it cannot "
-              "read. The cube started first-time setup.</p>";
+              "read.</p>";
       break;
     case UpdateState::RolledBack:
       body += "<p class='error' role='alert'>The last update did not confirm "

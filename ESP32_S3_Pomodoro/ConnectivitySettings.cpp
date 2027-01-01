@@ -580,7 +580,8 @@ void Connectivity::appendLifeSupportFold(String& out, bool open) const {
   out += timeField("Working hours until", "workEnd", c.ext.workdayEndMinute);
   out += "<p class='muted'>On the standby clock, in these hours, counting the "
          "wall clock rather than tracked work, even with the glass dark. Every "
-         "day; needs the cube's clock.</p></details></div></details>";
+         "day; needs the cube's clock. It keeps the cube out of deep sleep in "
+         "these hours.</p></details></div></details>";
 }
 
 void Connectivity::handleSaveConfig() {

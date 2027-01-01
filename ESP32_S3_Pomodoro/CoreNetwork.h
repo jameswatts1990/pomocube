@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "CoreSides.h"
 #include "CoreSettings.h"
@@ -631,6 +632,26 @@ inline uint32_t pinWaitRemainingMs(uint16_t failures, uint32_t sinceLastFailureM
 
 inline uint16_t pinFailuresAfterQuiet(uint16_t failures, uint32_t sinceLastFailureMs) {
   return sinceLastFailureMs >= PIN_FAILURES_FORGOTTEN_MS ? 0 : failures;
+}
+
+// A form on someone else's web page can post to the cube: the session cookie is
+// SameSite=Lax, so it is not sent, but /login, /clock and /logout need none.
+// One page left open could post a wrong PIN every few minutes and keep the
+// owner out for good, or move the clock of a cube with no time server. Every
+// browser names the page a POST came from in Origin, so a POST whose Origin is
+// not the address it was sent to is refused. "null" - a sandboxed frame, a
+// data: page - is refused too, since a page can choose to send it; the cube's
+// own pages set no referrer policy, so theirs always carry the real origin.
+// No Origin at all is a program (a phone shortcut, a script, curl), which
+// reaches /control with its own token and is let through.
+inline bool postOriginAllowed(const char* origin, const char* host) {
+  if (origin == nullptr || origin[0] == '\0') return true;
+  if (host == nullptr || host[0] == '\0') return false;
+  const char* rest = nullptr;
+  if (strncasecmp(origin, "http://", 7) == 0) rest = origin + 7;
+  else if (strncasecmp(origin, "https://", 8) == 0) rest = origin + 8;
+  else return false;  // "null", or anything that is not a web origin
+  return strcasecmp(rest, host) == 0;
 }
 
 // Rounded up, so a wait of 400 ms is "1 second" rather than "0 seconds".

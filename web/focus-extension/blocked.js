@@ -69,7 +69,14 @@ async function tick() {
   }
 }
 
-document.getElementById('reload').addEventListener('click', () => location.reload());
+// The page the owner asked for rides in the fragment (pauseUrl() in
+// background.js). Only an http or https address is followed; anything else
+// reloads this page, which the worker has by then lifted or kept.
+document.getElementById('reload').addEventListener('click', () => {
+  const asked = location.hash.slice(1);
+  if (/^https?:\/\//i.test(asked)) location.replace(asked);
+  else location.reload();
+});
 showAppLink();
 tick();
 setInterval(tick, 10000);

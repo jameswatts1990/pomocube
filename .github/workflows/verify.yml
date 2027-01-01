@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Read-only: this runs on pull requests from anyone, and it only builds and
+# tests. Publishing is release.yml's and web-flasher.yml's job.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest

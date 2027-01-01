@@ -9,6 +9,9 @@ site/
 # the history that nothing reads.
 web/flash/firmware/
 web/flash/focus-lock*.zip
+# ESP Web Tools for a local preview of the installer, put there by
+# scripts/fetch_esp_web_tools.py as the web-flasher workflow puts it in the site.
+web/flash/esp-web-tools/
 
 # Python
 __pycache__/

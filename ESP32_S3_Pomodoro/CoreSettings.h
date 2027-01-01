@@ -364,12 +364,14 @@ inline void validateExtendedSettings(ExtendedSettings& s) {
 // ---------------------------------------------------------------------------
 // The stored record, schema 22
 // ---------------------------------------------------------------------------
-// One layout, written whole to NVS by ConfigStore. There is no other: a
-// stored record of any other size or version is not read at all, and the cube
-// starts first-time setup with the defaults (decided 30 December 2026,
-// docs/ROADMAP_V2.md B1). So a field can go anywhere in the struct, and one
-// that changes the layout changes POMO_CONFIG_SCHEMA_VERSION with it, with the
-// owner's go first (CLAUDE.md, No backwards compatibility without a go).
+// One layout, written whole to NVS by ConfigStore. Schema 22 is the layout
+// firmware 2.1.1 stores, and every later build reads it: an owner who updates
+// keeps every setting (decided 1 January 2027; PRODUCT_GUIDELINES.md, Every
+// format from 2.1.1 on is read). So a change to the layout is a new
+// POMO_CONFIG_SCHEMA_VERSION and a step in loadStoredConfig() that carries a
+// schema 22 record into it - the old layout frozen as a struct of its own,
+// never edited again - and tests/core_logic/compat_test.cpp reads 2.1.1's own
+// record to prove it.
 
 struct ActivityConfig {
   char name[25];
@@ -487,11 +489,12 @@ struct DeviceConfig {
   ExtendedSettings ext;
 };
 
-// The stored record, or false. Only schema 22 at exactly this size is read;
-// anything else - an older cube's record, a newer firmware's, a short write,
-// nothing stored at all - is refused whole and out is left untouched, so the
-// caller starts first-time setup on the defaults rather than reading a field
-// out of what used to be another. Host-tested in settings_test.cpp.
+// The stored record of this firmware's own schema, or false. Only that schema
+// at exactly this size is read; anything else - a short write, nothing stored,
+// a record from a newer firmware - is refused whole and out is left untouched,
+// so the caller never reads a field out of what used to be another. An older
+// record goes through loadStoredConfig() instead. Host-tested in
+// settings_test.cpp.
 inline bool readStoredConfig(const void* bytes, size_t size, uint32_t schema,
                              DeviceConfig& out) {
   if (bytes == nullptr || size != sizeof(DeviceConfig)) return false;
@@ -500,6 +503,36 @@ inline bool readStoredConfig(const void* bytes, size_t size, uint32_t schema,
   if (version != schema) return false;
   memcpy(&out, bytes, sizeof(DeviceConfig));
   return true;
+}
+
+// The oldest settings schema this firmware still reads: 2.1.1's. It never
+// moves forward, so an owner can update from 2.1.1 straight to any later build.
+constexpr uint32_t POMO_CONFIG_OLDEST_SCHEMA = 22;
+
+// Room for a stored record of any layout from POMO_CONFIG_OLDEST_SCHEMA on.
+// ConfigStore reads this much at most, whatever size NVS says is stored.
+constexpr size_t POMO_CONFIG_MAX_STORED_BYTES = 2048;
+static_assert(sizeof(DeviceConfig) <= POMO_CONFIG_MAX_STORED_BYTES,
+              "a stored record must fit the buffer ConfigStore reads it into");
+
+// The one way ConfigStore reads what NVS holds, given the running schema: a
+// record of that schema is read as it is, and one from an older schema back to
+// POMO_CONFIG_OLDEST_SCHEMA is carried forward into the current layout. False
+// - and out untouched - for anything else, which makes this a new cube. The
+// schema is the record's first four bytes in every layout, which is how an
+// older record is told apart before its size is trusted.
+//
+// There is no older schema yet. The first layout change adds its step here:
+// freeze schema 22 as DeviceConfigV22, check size == sizeof(DeviceConfigV22),
+// copy it out, and carry each field across with a first-boot value for what is
+// new (docs/DEVELOPMENT.md, Changing the settings layout).
+inline bool loadStoredConfig(const void* bytes, size_t size, uint32_t current,
+                             DeviceConfig& out) {
+  if (bytes == nullptr || size < sizeof(uint32_t)) return false;
+  uint32_t schema = 0;
+  memcpy(&schema, bytes, sizeof(schema));
+  if (schema < POMO_CONFIG_OLDEST_SCHEMA || schema > current) return false;
+  return readStoredConfig(bytes, size, current, out);
 }
 
 // ---------------------------------------------------------------------------

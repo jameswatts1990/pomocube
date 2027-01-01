@@ -1,0 +1,4 @@
+{"v":5,"record":"activity","sessionId":11,"activityId":5,"name":"Admin\\desk","side":3,"start":1767260100,"tz":0,"end":1767260400,"duration":300,"kind":"work","mode":"pomodoro","status":"switched","crc":"6FFB1BD2"}
+{"v":5,"record":"session","sessionId":11,"start":1767254400,"tz":0,"end":1767260400,"duration":6000,"status":"ended","crc":"E62CC2F3"}
+{"v":5,"record":"activity","sessionId":12,"activityId":6,"name":"Admin\\desk","side":3,"start":1774744800,"tz":0,"end":1774748400,"tzEnd":60,"duration":3600,"kind":"work","mode":"open","status":"kept","crc":"A26C6F83"}
+{"v":5,"record":"activity","sessionId":12,"activityId":7,"name":"Café notes","side":2,"start":1774748400,"tz":60,"end":1774749600,"duration":1200,"kind":"work","mode":"open","status":"interrupted","unconfirmed":true,"crc":"FADDEE04"}

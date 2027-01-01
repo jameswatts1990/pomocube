@@ -92,6 +92,8 @@ if "--site" in sys.argv:
     site = pathlib.Path(sys.argv[sys.argv.index("--site") + 1])
     for path in offsets:
         assert (site / path).is_file(), f"{path} is missing from the assembled site"
+    for path in ("esp-web-tools/install-button.js", "esp-web-tools/LICENSE"):
+        assert (site / path).is_file(), f"{path} is missing from the assembled site"
     import zipfile
     import json
     lock = json.loads((ROOT / "web" / "focus-extension" / "manifest.json").read_text(encoding="utf-8"))
@@ -111,6 +113,8 @@ if "--site" in sys.argv:
         firefox = json.loads(archive.read("manifest.json"))
     assert "service_worker" not in firefox["background"], "Firefox runs the background as an event page"
     assert firefox["browser_specific_settings"]["gecko"]["id"], "Firefox needs the add-on's id"
+    assert firefox["browser_specific_settings"]["gecko"].get("data_collection_permissions") == {
+        "required": ["none"]}, "Firefox's add-ons site needs the lock to say it collects nothing"
     assert "options_page" not in firefox and firefox["options_ui"]["page"] == "options.html"
     # Firefox's default would upgrade the read of http://pomocube.local to https.
     assert "upgrade-insecure-requests" not in firefox["content_security_policy"]["extension_pages"]
@@ -124,6 +128,24 @@ assert "web/flash/index.html web/flash/manifest.json" in flasher, (
     "The flasher workflow copies a fixed file list; keep the installer a single self-contained page"
 )
 
+# The flashing code is served beside the page, never from a CDN, where nobody
+# checks the file each time an owner opens the page. The page loads it by
+# relative path; the workflow puts it there through the script that refuses it
+# unless it matches a pinned hash; and the page - whose figures copy that
+# version's dialog - names the version the script pins.
+assert 'src="esp-web-tools/install-button.js"' in page, (
+    "The installer must load ESP Web Tools from its own site")
+assert not re.search(r"<script[^>]*\ssrc=[\"']?(https?:)?//", page), (
+    "The installer loads a script from another site")
+assert "python scripts/fetch_esp_web_tools.py site" in flasher, (
+    "The flasher workflow does not put ESP Web Tools beside the page")
+fetcher = (ROOT / "scripts" / "fetch_esp_web_tools.py").read_text(encoding="utf-8")
+pinned = re.search(r'^VERSION = "([0-9.]+)"$', fetcher, re.M)
+assert pinned and re.search(r'^INTEGRITY = "sha512-[A-Za-z0-9+/]{86}=="$', fetcher, re.M), (
+    "fetch_esp_web_tools.py must pin one version and its SHA-512")
+assert f"esp-web-tools {pinned.group(1)}" in page, (
+    f"The installer names another ESP Web Tools than the {pinned.group(1)} its build fetches")
+
 # The card in the box carries the installer's address on paper. It is published
 # beside the installer so it can be printed from there, and it must name the
 # address the README gives - a card pointing at a stale address is a box with
@@ -135,9 +157,6 @@ assert installer, "README no longer states the installer address in bold"
 # <wbr> marks where the printed address may break; it is not part of it.
 card = (ROOT / "web" / "flash" / "card.html").read_text(encoding="utf-8").replace("<wbr>", "")
 assert installer.group(1) in card, "The box card does not carry the README's installer address"
-
-print(f"Release metadata is consistent for firmware v{version}.")
-
 
 # The cube's /focus page sends owners to the zipped focus lock on the installer
 # site. The page is in flash and the zip is built by the workflow; nothing else
@@ -151,3 +170,15 @@ assert "https://%s/focus-lock.zip" % installer.group(1).rstrip("/") in guide, (
     "The focus guide's download link does not point at the installer site's focus-lock.zip")
 assert "https://%s/focus-lock-firefox.zip" % installer.group(1).rstrip("/") in guide, (
     "The focus guide's Firefox link does not point at the installer site's focus-lock-firefox.zip")
+
+# The Focus link page draws the browser's extension card with the lock's
+# version on it, so an owner can see whether the lock they loaded is current.
+# Only the manifest moves that number otherwise.
+lock_version = json.loads((ROOT / "web" / "focus-extension" / "manifest.json")
+                          .read_text(encoding="utf-8"))["version"]
+drawn = re.search(r"font-size='12' fill='#5f6368'>(\d+\.\d+\.\d+)</text>", guide)
+assert drawn, "The focus guide no longer draws the lock's version"
+assert drawn.group(1) == lock_version, (
+    f"The focus guide draws focus lock {drawn.group(1)}, the manifest says {lock_version}")
+
+print(f"Release metadata is consistent for firmware v{version}.")

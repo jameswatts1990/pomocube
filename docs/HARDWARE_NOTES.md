@@ -37,8 +37,9 @@ old 2. That adds ~2 mA to the total, ~48 to ~50 mA, and 900 mAh (90% of
 1000 mAh) / 50 mA ≈ 18 hours, against ~19 before. The other presets follow
 the same line: Longest battery's 20/255 models at ~2.7 mA and Brighter
 screen's 40/255 at ~5.3 mA, each about half an hour either side of Balanced on
-this cell - smaller than the model's own uncertainty. The README's "roughly 18
-hours" is this figure, and is an estimate.
+this cell - smaller than the model's own uncertainty. The README's "up to
+about 18 hours" is this figure, given as a ceiling: it is an estimate, and no
+charge has yet been timed on a board.
 
 Dropping the CPU from 240 to 160 MHz is expected to take another 10-15 mA off,
 for something in the region of 24 hours - but that figure is the least certain
@@ -66,8 +67,12 @@ numbers inherit that uncertainty. The protocols that will replace them - four
 runtime runs, the current in each state, and what an open dashboard tab costs -
 are Part 5 of [HARDWARE_TEST_PLAN.md](HARDWARE_TEST_PLAN.md). And **the largest win is not here at all**:
 deep sleep is 6.9 uA against the 13 uA the battery divider itself draws, which
-is months of idle standby rather than a day of it. It is on by default for a
-new cube now that touch wake has passed on the owner's board (below). Before
+is months of idle standby rather than a day of it - for the chip. The board
+draws more: the motion sensor is stopped before deep sleep, but the panel is
+left awake with its backlight off (see screen off, below), and its current
+has not been measured, so the real standby figure is the meter's to give
+(Part 5 of the test plan). Deep sleep is on by default for a new cube now that
+touch wake has passed on the author's board (below). Before
 it, **screen off** is the first dark: the backlight at zero, which removes the
 backlight row from the table, with the radio and CPU unchanged. The GC9A01 is
 no longer sent SLPIN there (see Waking the panel), so the panel row stays;
@@ -383,8 +388,8 @@ pin. The firmware leaves CST816S automatic standby enabled and configures GPIO5
 as an EXT0 active-low wake source. It deliberately does not issue the CST816S
 deep-sleep command, because that controller mode requires reset to wake.
 
-**Touch wake has passed on the owner's board** (`HARDWARE_TEST_PLAN.md` 5.7,
-owner-reported on 28 December 2026). The owner reports that a touch woke the
+**Touch wake has passed on the author's board** (`HARDWARE_TEST_PLAN.md` 5.7,
+reported on 28 December 2026). The author reports that a touch woke the
 cube from deep sleep reliably; the cycles were not counted, so this is a
 reported pass rather than the plan's counted fifty. On that basis automatic
 deep sleep is **on by default**, and since 1.6 every cube starts from that
@@ -485,8 +490,7 @@ first minute after an update.
 (`UpdateRecord`, NVS namespace `pomo-ota`, outside the settings schema) holds
 the schema of the firmware that wrote it. A new image whose schema differs
 keeps itself at once, before `ConfigStore` reads anything, so a later reset
-cannot start the old firmware on settings it would read as a new cube (the
-owner's choice, `ROADMAP_V2.md` Q3). The cost: such an image has no automatic
+cannot start the old firmware on settings it would read as a new cube. The cost: such an image has no automatic
 way back; a cable and the installer are the fallback.
 
 **What the updater does not cover.** The bootloader, the partition table and

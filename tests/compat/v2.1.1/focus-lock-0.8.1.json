@@ -1,0 +1,46 @@
+{
+  "layout": 2,
+  "link": "http://192.168.1.50/focus.json?token=focustokenAAAAAA",
+  "shared": {
+    "mode": "allow",
+    "allowGroups": ["google", "microsoft", "meetings", "reference", "code"],
+    "allowlist": ["intranet.example.org"],
+    "blockGroups": ["social", "video"],
+    "blocklist": []
+  },
+  "sideUse": { "1": "shared", "2": "own", "3": "shared", "4": "own" },
+  "lists": {
+    "1": {
+      "mode": "allow",
+      "allowGroups": ["google", "microsoft", "meetings", "reference"],
+      "allowlist": [],
+      "blockGroups": ["social", "video"],
+      "blocklist": []
+    },
+    "2": {
+      "mode": "block",
+      "allowGroups": ["google", "microsoft", "meetings", "reference"],
+      "allowlist": [],
+      "blockGroups": ["social", "news"],
+      "blocklist": ["reddit.com", "news.ycombinator.com"]
+    },
+    "3": {
+      "mode": "allow",
+      "allowGroups": ["google", "microsoft", "meetings", "reference"],
+      "allowlist": [],
+      "blockGroups": ["social", "video"],
+      "blocklist": []
+    },
+    "4": {
+      "mode": "allow",
+      "allowGroups": ["research", "reference"],
+      "allowlist": ["arxiv.org"],
+      "blockGroups": ["social", "video"],
+      "blocklist": []
+    }
+  },
+  "breaks": "shared",
+  "intervalSec": 45,
+  "failOpen": false,
+  "notify": false
+}

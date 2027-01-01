@@ -4027,7 +4027,12 @@ void AppController::updatePower(uint32_t now) {
   // Web traffic counts as activity alongside touch. Both stamps go through
   // elapsedMs() rather than max(): these are raw millis() values, so comparing
   // them directly breaks across the ~49-day rollover.
+  // Reminders the owner asked for outside sessions hold deep sleep off inside
+  // their working hours: nothing touches the glass in the meetings they are
+  // for, so an hour on, deep sleep would end them until someone did. The
+  // battery this costs is the one the owner chose to spend.
   if (c.deepSleepEnabled && power_.deepSleepAllowed && !focusSessionActive_ &&
+      !remindersCountingOutside() &&
       elapsedMs(now, lastInteractionAt_, c.deepSleepAfterSeconds * 1000UL) &&
       elapsedMs(now, connectivity_->lastRequestAt(),
                 c.deepSleepAfterSeconds * 1000UL)) {

@@ -363,8 +363,11 @@ void Connectivity::handleSetup() {
         ? boundedArg(server_, "persona", 0, 0, SIDE_PERSONA_COUNT) : 0;
     const SidePersona* persona =
         personaArg > 0 ? &SIDE_PERSONAS[personaArg - 1] : nullptr;
+    // Back to this step, not the next: the persona fills the cards below.
     body += "<form class='setup-persona' method='get' action='/setup'>"
-            "<input type='hidden' name='step' value='4'>"
+            "<input type='hidden' name='step' value='";
+    body += String(SETUP_SIDES_STEP);
+    body += "'>"
             "<label>Start from a template<select name='persona'>"
             "<option value='0'>Choose who the cube is for</option>";
     for (uint8_t p = 0; p < SIDE_PERSONA_COUNT; ++p) {
@@ -923,8 +926,8 @@ void Connectivity::handleSetupComplete() {
                           "Five sides still need capturing.",
                           "Setup finishes once the cube knows all five of its "
                           "resting positions. Go back to the orientation step to "
-                          "capture the ones still outstanding, or accept the "
-                          "factory positions there.",
+                          "capture the ones still outstanding, or choose "
+                          "Skip and use the standard layout there.",
                           "/setup?step=4", "Back to orientation"));
     return;
   }

@@ -8,8 +8,9 @@
 //
 // No packages: the browser API is a stub, and browser.js, sites.js and
 // background.js are loaded into one context as Firefox's event page loads
-// them. It also proves an 0.6.0 store is cleared whole (the owner's go of
-// 31 December 2026: 0.7.0 starts from defaults).
+// them. It also proves an 0.6.0 store is cleared whole (0.7.0 starts from
+// defaults), and that what 0.8.1 - the lock beside cube 2.1.1 - saved is kept
+// whole and used (tests/compat/v2.1.1).
 const fs=require('fs'),vm=require('vm');
 const dir=require('path').join(__dirname,'..','web','focus-extension');
 let store={}, rules=[], badge={}, notices=[], fetchReply=null, fetchStatus=200, opened=0, refuse=false;
@@ -92,5 +93,22 @@ const assert=require('assert');
  assert.strictEqual(rules.length,0); assert.strictEqual(st.state,'refused'); assert.strictEqual(st.blocking,false);
  assert.strictEqual(badge.text,'!'); assert.strictEqual(badge.icon,'icon-open16.png'); assert.ok(/refused/.test(badge.title));
  refuse=false; await ctx.__poll(); assert.strictEqual(ctx.__status().state,'blocking');
+ // What 0.8.1 saved, as it lies in storage: kept whole by the update, the
+ // settings page left shut, and every list in it used.
+ const saved=JSON.parse(fs.readFileSync(require('path').join(__dirname,'compat','v2.1.1','focus-lock-0.8.1.json'),'utf8'));
+ store=JSON.parse(JSON.stringify(saved));
+ assert.strictEqual(await ctx.__ensure(),false); assert.deepStrictEqual(store,saved);
+ fetchReply={focus:true,active:true,timing:true,paused:false,break:false,phase:'running',endsInSec:600,side:2};
+ await ctx.__poll(); assert.strictEqual(ctx.__status().state,'blocking');
+ assert.strictEqual(byId(2).condition.urlFilter,'|http://192.168.1.50/');
+ for(const d of ['reddit.com','news.ycombinator.com'])assert.ok(byId(1).condition.requestDomains.includes(d),d);
+ fetchReply={...fetchReply,side:4};
+ await ctx.__poll(); assert.ok(byId(1).condition.excludedRequestDomains.includes('arxiv.org'));
+ assert.ok(!byId(1).condition.excludedRequestDomains.includes('docs.google.com'));
+ fetchReply={...fetchReply,side:1};
+ await ctx.__poll(); assert.ok(byId(1).condition.excludedRequestDomains.includes('intranet.example.org'));
+ fetchReply={focus:false,active:true,timing:true,paused:false,break:true,phase:'running',endsInSec:290,side:5};
+ await ctx.__poll(); assert.strictEqual(ctx.__status().state,'blocking');
+ assert.ok(byId(1).condition.excludedRequestDomains.includes('intranet.example.org'));
  console.log('Focus lock scenarios pass.');
 })().catch(e=>{console.error(e);process.exit(1);});

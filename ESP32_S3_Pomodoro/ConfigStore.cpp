@@ -6,6 +6,7 @@
 #include <esp_system.h>
 #include <nvs.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace {
@@ -48,13 +49,26 @@ void applyDefaultOrientation(DeviceConfig& config) {
 }
 }  // namespace
 
-// Schema 22 is the only record this firmware reads (docs/ROADMAP_V2.md B1).
-// Anything else in NVS - an earlier firmware's record, a later one's, a short
-// write, nothing at all - makes this a new cube: first-time setup on the
-// defaults, with the calibration, the lessons, the remembered views, the
-// focus link's first read and the dashboard's first opening forgotten with it,
-// since each belonged to the setup that is being replaced. What the cube has learned about its cell is kept: it
-// is a fact about the battery rather than a setting, and versioned on its own.
+// A record of this firmware's schema is read only when its size is
+// sizeof(DeviceConfig), so a field added without a new schema number would
+// make every cube, on its first start after the update, a new cube - Wi-Fi,
+// PIN and calibration gone - and the update would still confirm itself on the
+// setup network. The size is pinned to the schema here: moving one without the
+// other does not build. A new schema updates both numbers, and adds the step
+// that carries schema 22 forward.
+static_assert(POMO_CONFIG_SCHEMA_VERSION != 22 || sizeof(DeviceConfig) == 952,
+              "DeviceConfig changed size: a new layout needs a new "
+              "POMO_CONFIG_SCHEMA_VERSION, and this check updated to match");
+
+// Every settings record from schema 22 - 2.1.1's - to this firmware's own is
+// read, an older one carried forward by loadStoredConfig() (PRODUCT_GUIDELINES.md,
+// Every format from 2.1.1 on is read). Anything else in NVS - a later firmware's
+// record, a short write, nothing at all - makes this a new cube: first-time
+// setup on the defaults, with the calibration, the lessons, the remembered
+// views, the focus link's first read and the dashboard's first opening
+// forgotten with it, since each belonged to the setup that is being replaced.
+// What the cube has learned about its cell is kept: it is a fact about the
+// battery rather than a setting, and versioned on its own.
 bool ConfigStore::begin() {
   if (!preferences_.begin("pomocube", false)) return false;
   setupComplete_ = preferences_.getBool("setupDone", false);
@@ -68,17 +82,26 @@ bool ConfigStore::begin() {
 
   const size_t storedSize = preferences_.getBytesLength("config");
   bool loaded = false;
-  if (storedSize == sizeof(DeviceConfig)) {
+  uint32_t storedSchema = 0;
+  if (storedSize >= sizeof(uint32_t) && storedSize <= POMO_CONFIG_MAX_STORED_BYTES) {
+    // Whatever size is stored, not only this build's: a record from an
+    // older schema is a different size and is carried forward, not refused.
     // Read whole into a copy first, so a refused record leaves nothing of
-    // itself in config_.
-    DeviceConfig stored{};
-    preferences_.getBytes("config", &stored, sizeof(stored));
-    loaded = readStoredConfig(&stored, storedSize, POMO_CONFIG_SCHEMA_VERSION,
-                              config_);
+    // itself in config_. On the heap: 2 KB is a large share of the loop
+    // task's stack, and this runs once.
+    uint8_t* stored = static_cast<uint8_t*>(malloc(storedSize));
+    if (stored != nullptr) {
+      if (preferences_.getBytes("config", stored, storedSize) == storedSize) {
+        memcpy(&storedSchema, stored, sizeof(storedSchema));
+        loaded = loadStoredConfig(stored, storedSize, POMO_CONFIG_SCHEMA_VERSION, config_);
+      }
+      free(stored);
+    }
   }
   if (!loaded) {
-    Log.printf("[config] no schema %lu record (%u bytes stored); starting "
-               "first-time setup\n",
+    Log.printf("[config] no settings record from schema %lu to %lu (%u bytes "
+               "stored); starting first-time setup\n",
+               static_cast<unsigned long>(POMO_CONFIG_OLDEST_SCHEMA),
                static_cast<unsigned long>(POMO_CONFIG_SCHEMA_VERSION),
                static_cast<unsigned>(storedSize));
     startAsNewCube();
@@ -110,7 +133,15 @@ bool ConfigStore::begin() {
     Log.println("[config] repaired invalid setup security credentials");
   }
   applyAppearance();
-  return repairedSecurity ? save() : true;
+  // A record carried forward from an older schema is written back in this
+  // one at once, so the old layout is read once rather than on every start.
+  const bool carried = storedSchema != POMO_CONFIG_SCHEMA_VERSION;
+  if (carried) {
+    Log.printf("[config] settings carried from schema %lu to %lu\n",
+               static_cast<unsigned long>(storedSchema),
+               static_cast<unsigned long>(POMO_CONFIG_SCHEMA_VERSION));
+  }
+  return repairedSecurity || carried ? save() : true;
 }
 
 void ConfigStore::startAsNewCube() {

@@ -568,7 +568,8 @@ are pre-filled so that asking for one costs a single checkbox.
   while a timer runs is silent through all of them. So an owner may opt in to
   reminders on the standby clock, and only there: with no session open, inside
   their working hours, on the lit, dimmed or dark clock - a reminder that waited
-  for someone to touch the glass would never arrive. With no timer there is no
+  for someone to touch the glass would never arrive. For the same reason it
+  holds deep sleep off inside those hours, at the battery's cost. With no timer there is no
   tracked work to count, so this one mode counts **wall time**, and it is the
   only place the product does. It is a deliberate exception to the rule below,
   bounded three ways: the owner asks for it, it never touches a session or a
@@ -1077,7 +1078,7 @@ and never changes the count. Every face whose rims are armed carries a short
   lesson, saturating at two (`Lesson` in `CoreLogic.h`, host-tested), written
   only when a count moves - at most twelve writes in the cube's life.
 - Every cube starts with none learned: a new one, one still in setup, and one
-  whose stored settings were not schema 22 and so began first-time setup.
+  whose stored settings could not be read and so began first-time setup.
 - Under larger text the settle's line and the finished screens' second row are
   the rows given up, as their neighbours already are; the other lines take a
   shorter wording.
@@ -1907,7 +1908,19 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   through the same code (`answerRemoteCommand()`), but authorised by the
   signed-in browser's session instead of the control token: the session
   cookie is `SameSite=Lax` and `HttpOnly`, which is what stops another site's
-  form posting one. Start is not offered: a side starts when it is set down.
+  form posting one with the owner's session. Every POST is also refused
+  whole, before any handler, when it carries an `Origin` other than the
+  address it was sent to, `null` included (`postOriginAllowed()`): that is
+  what covers `/login`, `/clock` and `/logout`, which take no session, so
+  another site's page can neither walk the PIN back-off to keep the owner
+  out nor move a clock no time server has set. A POST with no `Origin` is a
+  program, not a page, and goes through to its route's own checks.
+- **The PIN is shown on the glass only.** Device's Security fold says where
+  to read it (**Device PIN** on the menu) rather than printing it: a session
+  or its cookie would otherwise hand over the PIN, and with it a fresh
+  sign-in after the owner signed that browser out, and the PIN the updater
+  asks for again would prove nothing. Device and the Focus link page, which
+  carry the control and focus tokens, are sent `Cache-Control: no-store`. Start is not offered: a side starts when it is set down.
   The page never assumes success. With script it shows the cube's sentence
   under the buttons and polls for the timer to move; without, the post
   answers with a redirect to Today that carries the cube's answer.
@@ -1944,8 +1957,9 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   (`SETTINGS_BACKUP_MAX_BYTES`), and read field by field by the same visitor
   that wrote it (`CoreBackup.h`, host-tested): every field must be present
   and pass the range the forms enforce, or nothing changes and Device names
-  the first field that failed. A file from another schema is refused, never
-  migrated (no backwards compatibility). What is not in the file is kept, so
+  the first field that failed. A file from 2.1.1 or any later firmware up to
+  the cube's own is read; one from newer firmware is refused. What is not in
+  the file is kept, so
   a restore leaves the owner signed in and on the same network.
 - **The web app on a home screen.** Every page names a web app manifest and
   an Apple touch icon, served from flash on routes versioned by the firmware
@@ -1979,10 +1993,9 @@ The ESP32 should host a responsive, entirely local webpage with no CDN dependenc
   another update are refused while it is confirming. An image that moves
   the settings schema keeps itself at once, before reading its settings, and
   says so: going back would start the older firmware on settings it reads as
-  a new cube (decided 31 December 2026, `ROADMAP_V2.md` Q3). Images are not
-  signed; the docs say so plainly (Q4).
-- **The release notice** (2.0), on Device under *Firmware*, on for a new cube
-  (Q5). When on, the Device page's script asks GitHub's latest release for
+  a new cube. Images are not signed; the docs say so plainly.
+- **The release notice** (2.0), on Device under *Firmware*, on for a new cube.
+  When on, the Device page's script asks GitHub's latest release for
   `jameswatts1990/pomocube` from the browser, caches the answer for six
   hours, and says whether it is newer than the cube's version, with a link.
   The cube never makes the request; with the notice off the page has nothing
@@ -2258,16 +2271,18 @@ serial cable or a developer at their elbow.
 
 Use LittleFS or another appropriate ESP32-native persistent store.
 
-**One stored format each, and no migration without the owner's go.** Settings
-are read only when they are schema 22, the one layout 2.0 starts from; a cube
-holding anything else - older, newer, damaged or absent - is a new cube and
-starts first-time setup with the first-boot defaults, which also issues a new
-PIN and so signs every browser out. History is read only as record version 5.
-Moving to 1.6 from any earlier firmware therefore resets the settings and,
-by the owner's decision recorded in `ROADMAP_V2.md`, clears the history store
-once; an export taken first imports back. Going back to firmware before 1.6
-is first-time setup on that firmware too. A later change to either format is
-put to the owner as a go / no-go before it is built.
+**Every format from 2.1.1 on is read.** 2.1.1 is the first public release,
+and an owner who updates from it to any later release keeps everything.
+Settings are read from schema 22 - the layout 2.1.1 stores - and from every
+later schema, an older record carried forward field by field. History is read
+as record version 5, and a later version is added beside it rather than in its
+place. A settings backup from 2.1.1 on restores, and the focus lock keeps what
+0.8.1 stored. The files 2.1.1 itself wrote are kept in the repository and
+read by the tests on every push (`tests/compat/v2.1.1/`). A cube holding
+settings it cannot read - from before 1.6, from newer firmware, damaged or
+absent - is a new cube and starts first-time setup with the first-boot
+defaults, which also issues a new PIN and so signs every browser out. Going
+back to older firmware is not supported.
 
 **Nothing is dropped on age, and recording never stops.** A session is kept
 until the owner deletes it or the store needs its room for a newer one. The
@@ -2458,7 +2473,7 @@ contains, so a week with no work is a visible gap rather than a week that
 silently disappears and slides the others along. Every figure a chart draws is
 also available as a table on the same page.
 
-From 1.7 History also carries (ROADMAP_V2.md C3, C4):
+From 1.7 History also carries:
 
 - **The year at a glance.** The last 53 weeks, a cell a day in columns from the
   owner's week start, each shaded in four steps by its work against that day's

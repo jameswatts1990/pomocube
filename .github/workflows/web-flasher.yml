@@ -21,6 +21,9 @@ concurrency:
 
 jobs:
   build:
+    # The installer is served from the public repository's Pages, at the
+    # address the README, the box card and the cube's help link give.
+    if: github.repository == 'jameswatts1990/pomocube'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -58,6 +61,9 @@ jobs:
           # diagnostic report can be decoded. The report's build ID is the first
           # eight hex digits of this file's SHA-256.
           cp build/ESP32_S3_Pomodoro.ino.elf site/firmware/PomoCube-esp32s3.elf
+          # The flashing code itself, from this site rather than a CDN, and
+          # only if it matches the hash pinned in the script.
+          python scripts/fetch_esp_web_tools.py site
           # The browser focus lock, which the cube's /focus page links to: one
           # zip for Chrome and Edge, one for Firefox, built from the one source.
           python scripts/build_focus_lock.py site

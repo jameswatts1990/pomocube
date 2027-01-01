@@ -58,8 +58,15 @@ def firefox_manifest() -> dict:
     manifest["background"] = {"scripts": ["browser.js", "sites.js", worker]}
     manifest["options_ui"] = {"page": manifest.pop("options_page"), "open_in_tab": True}
     manifest["content_security_policy"] = {"extension_pages": FIREFOX_CSP}
+    # addons.mozilla.org refuses a new add-on that does not declare what data
+    # it collects, signing an unlisted one included. The lock collects none:
+    # it reads the cube on the owner's own network and sends nothing on.
     manifest["browser_specific_settings"] = {
-        "gecko": {"id": FIREFOX_ID, "strict_min_version": FIREFOX_MIN}
+        "gecko": {
+            "id": FIREFOX_ID,
+            "strict_min_version": FIREFOX_MIN,
+            "data_collection_permissions": {"required": ["none"]},
+        }
     }
     return manifest
 

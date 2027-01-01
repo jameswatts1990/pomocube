@@ -31,8 +31,9 @@ dashboard. Hardware is the Waveshare ESP32-S3-Touch-LCD-1.28.
     (the JSON and control routes, `/focus`);
     `ConnectivityPages.h` holds the few non-member helpers more than one uses
   - `ConfigStore` — Preferences/NVS settings. It reads settings schema 22
-    only (the `DeviceConfig` layout in `CoreSettings.h`); any other stored
-    record is a new cube and starts first-time setup with defaults
+    (2.1.1's `DeviceConfig` layout in `CoreSettings.h`) and every later one,
+    through `loadStoredConfig()`; anything else is a new cube and starts
+    first-time setup with defaults
   - `HistoryStore` — LittleFS session records
   - `UpdateGuard` — after an update: the record of what was written, the new
     image confirming itself or rolling back (the bootloader's rollback; see
@@ -123,13 +124,21 @@ version; history is appended, not rewritten each tick, and must survive a reset
 or power loss mid-write. Validate every configuration value before saving and
 provide sensible first-boot defaults.
 
-**No backwards compatibility without a go.** The cube is a one-owner prototype
-(decided 30 December 2026, `docs/ROADMAP_V2.md`). Do not write migrations,
-readers for older formats, or rules that treat an upgraded cube differently
-from a new one. Before building anything that would clash with what an
-earlier build left behind - settings, history, exports, the signed-in
-browsers, the focus lock's stored lists, rolling back to older firmware -
-list the clash for the owner as a go / no-go and wait for the answer.
+**Backwards compatible from 2.1.1.** 2.1.1 is the first public release
+(decided 1 January 2027), and every later build reads what it left behind: an
+owner updates from 2.1.1 to any later release and keeps everything. That
+covers the settings record, the settings backup file, the history store and
+its export, the marks ledger and export mark, the record an update leaves for
+the new image, and the focus lock's stored lists. A change to any of those
+formats adds a reader for the old one beside the new - a schema step in
+`loadStoredConfig()`, a layout step in the focus lock's `migrateSettings()` -
+and never replaces it. `tests/compat/v2.1.1/` holds files 2.1.1's own code
+wrote; they are never regenerated, and the tests that read them are never
+loosened to make a change pass. State the cube rebuilds by itself - signed-in
+browsers, a timer checkpoint, battery learning, remembered views, the
+diagnostic log - is kept too where it can be; a change that cannot keep it
+says so in the release notes. Formats from before 2.1.1 stay unread, and going
+back to older firmware stays unsupported.
 
 **Treat owner input as hostile.** Escape activity names before rendering them in
 HTML, bound their length, and range-check numeric settings on the device rather
@@ -209,6 +218,9 @@ goes in `docs/`.
   `docs/DEVELOPMENT.md`
 - Power, battery, deep sleep and other board research → `docs/HARDWARE_NOTES.md`
 - Anything still needing a physical board → `docs/HARDWARE_TEST_PLAN.md`
+- The public repository, what reaches it and how → `docs/PUBLISHING.md`.
+  This repository is private and is published as snapshots; anything that
+  must stay private gets an `export-ignore` line in `.gitattributes`
 - Anything the owner has to learn to use the cube - a gesture, a screen, a side,
   a reminder → the `/help` page in `ConnectivityHelp.cpp`, as well as the file above
 

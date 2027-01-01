@@ -716,5 +716,7 @@ void Connectivity::handleFocus() {
           "Regenerating the PIN and setup password on "
           "<a href='/status#security'>Device</a> replaces it.</p></section>";
   // <main> stays open: the flash half carries on inside it and closes it.
+  // The focus link's token is on this page: keep it out of the disk cache.
+  server_.sendHeader("Cache-Control", "no-store");
   sendFlashTailPage(200, "Focus link", body, FOCUS_GUIDE_HTML);
 }

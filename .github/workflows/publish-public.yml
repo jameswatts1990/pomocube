@@ -1,0 +1,64 @@
+name: Publish to the public repository
+
+# This repository is the development one, private: CLAUDE.md, the plans and
+# this workflow stay here. Every push to main is published to the public
+# repository as one snapshot commit, and every vX.Y.Z tag is published and
+# tagged there, which starts that repository's release and installer builds.
+# scripts/publish_public.sh does the work; docs/PUBLISHING.md has the set-up.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "What to publish: main, a commit, or a tag such as v2.1.1"
+        required: true
+        default: main
+      allow_foreign:
+        description: "Publish over a public commit that did not come from here (docs/PUBLISHING.md)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One group per ref. GitHub keeps one waiting run per group and cancels an
+# older waiting one, which is right for main - only its newest state matters -
+# and would be wrong for a release: a tag pushed while main was publishing
+# could be dropped. A tag pushed while main's run is still going can race it
+# to the public main; push the tag once main's run is done (docs/PUBLISHING.md),
+# and re-run a tag that failed by hand.
+concurrency:
+  group: publish-public-${{ inputs.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Never in the public repository itself, should this file ever reach it.
+    if: github.repository != 'jameswatts1990/pomocube'
+    runs-on: ubuntu-latest
+    steps:
+      # All history and tags: a manual run may publish any ref, and the
+      # script compares the ref with what the public main holds.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Publish
+        env:
+          DEPLOY_KEY: ${{ secrets.PUBLIC_REPO_DEPLOY_KEY }}
+          REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref_name }}
+          ALLOW_FOREIGN: ${{ inputs.allow_foreign && '1' || '0' }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "The PUBLIC_REPO_DEPLOY_KEY secret is not set (docs/PUBLISHING.md)." >&2
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/publish_key
+          chmod 600 ~/.ssh/publish_key
+          # GitHub's published host key, pinned rather than fetched.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/publish_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          scripts/publish_public.sh git@github.com:jameswatts1990/pomocube.git "$REF"

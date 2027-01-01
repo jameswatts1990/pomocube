@@ -37,3 +37,8 @@ Write-Host "Browser-flash parts ready in $firmwareDir"
 $webDir = Join-Path $projectDir "web\flash"
 & python (Join-Path $PSScriptRoot "build_focus_lock.py") $webDir
 if ($LASTEXITCODE -ne 0) { throw "Packaging the focus lock failed." }
+
+# The flashing code the page loads, checked against its pinned hash, as the
+# web-flasher workflow puts it beside the published page.
+& python (Join-Path $PSScriptRoot "fetch_esp_web_tools.py") $webDir
+if ($LASTEXITCODE -ne 0) { throw "Fetching ESP Web Tools failed." }
