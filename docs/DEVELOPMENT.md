@@ -1052,6 +1052,11 @@ esptool at 0x0 (it replaces everything), and `-app.bin`, for an update at
 installer part could reach a data partition. GitHub Pages must be configured to use **GitHub
 Actions** before the installer is published.
 
+Both publishing workflows run only in `jameswatts1990/pomocube`, where the
+cube's update check, the installer address and the focus lock downloads point.
+`release.yml` takes the release's text from the version's section of
+`RELEASE_NOTES.md` (`## X.Y.Z`), and fails if there is none.
+
 `web-flasher.yml` publishes when a `v*` release tag is pushed, or when it is run
 by hand from the Actions tab. It used to publish on every push to `main`, which
 put each merged batch of a release in front of owners before the release was

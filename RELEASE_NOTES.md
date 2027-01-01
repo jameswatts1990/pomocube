@@ -54,6 +54,8 @@ number when this is released, since its code has changed.
 - The notes about moving to 1.6 are gone from the README and the installer,
   which now says an update converts what it must rather than starting setup.
 - The README links a battery with the right plug.
+- `SECURITY.md` says how to report a security problem privately, and each
+  release's text now comes from these notes.
 - The installer's last step and Today's first-run card mention the double
   tap from Pip to the clock; the printed card says what dragging across does;
   and the menu is tapped, not turned, to reach **Device PIN**.

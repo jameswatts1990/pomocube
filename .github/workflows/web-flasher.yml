@@ -21,6 +21,9 @@ concurrency:
 
 jobs:
   build:
+    # The installer is served from the public repository's Pages, at the
+    # address the README, the box card and the cube's help link give.
+    if: github.repository == 'jameswatts1990/pomocube'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

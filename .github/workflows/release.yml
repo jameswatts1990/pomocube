@@ -10,6 +10,10 @@ permissions:
 
 jobs:
   release:
+    # Releases live in the public repository, where the cube's update check
+    # and the installer look for them. The development repository pushes a
+    # tag there (publish-public.yml) rather than releasing itself.
+    if: github.repository == 'jameswatts1990/pomocube'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -37,9 +41,21 @@ jobs:
           cp build/ESP32_S3_Pomodoro.ino.bin PomoCube-esp32s3-${{ github.ref_name }}-app.bin
           # Symbols for decoding the backtrace in a diagnostic report.
           cp build/ESP32_S3_Pomodoro.ino.elf PomoCube-esp32s3-${{ github.ref_name }}.elf
+      # The release's text is its version's section of RELEASE_NOTES.md. The
+      # public history is one commit per publish, so the notes GitHub would
+      # generate from it say nothing an owner can use.
+      - name: Release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v heading="## $version" '$0 == heading { on = 1; next } on && /^## / { exit } on' \
+            RELEASE_NOTES.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "RELEASE_NOTES.md has no '## $version' section" >&2
+            exit 1
+          fi
       - uses: softprops/action-gh-release@v3
         with:
-          generate_release_notes: true
+          body_path: release-notes.md
           files: |
             PomoCube-esp32s3-${{ github.ref_name }}-full.bin
             PomoCube-esp32s3-${{ github.ref_name }}-app.bin

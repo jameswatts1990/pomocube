@@ -218,6 +218,9 @@ goes in `docs/`.
   `docs/DEVELOPMENT.md`
 - Power, battery, deep sleep and other board research → `docs/HARDWARE_NOTES.md`
 - Anything still needing a physical board → `docs/HARDWARE_TEST_PLAN.md`
+- The public repository, what reaches it and how → `docs/PUBLISHING.md`.
+  This repository is private and is published as snapshots; anything that
+  must stay private gets an `export-ignore` line in `.gitattributes`
 - Anything the owner has to learn to use the cube - a gesture, a screen, a side,
   a reminder → the `/help` page in `ConnectivityHelp.cpp`, as well as the file above
 
