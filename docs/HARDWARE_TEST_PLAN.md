@@ -1,7 +1,8 @@
-# Pomocube hardware test plan (firmware 2.1.0)
+# Pomocube hardware test plan (firmware 2.1.1)
 
 One ordered checklist for a single Waveshare ESP32-S3-Touch-LCD-1.28, to work
-through after flashing 2.1.0. 2.1.0 added 3.6f, focus lock 0.8.0's look,
+through after flashing 2.1.1. 2.1.1 changes nothing on the glass; its check is
+3.6f with focus lock 0.8.1, that Chrome holds sites back at all. 2.1.0 added 3.6f, focus lock 0.8.0's look,
 Check now and the local network; 3.7a, a lifted timer and a break from the
 pill set back down (the first of two steps numbered 3.7a); 4.2a, the finish
 flood; and *Moved with Pip up* under 5.15. It also changed 3.3f, 3.3g and

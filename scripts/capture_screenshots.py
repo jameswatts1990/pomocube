@@ -8,18 +8,22 @@ the first thing a prospective owner judges the product by, and nothing in CI
 can tell an old picture from a new one, so they are rebuilt from the pages
 themselves rather than touched up by hand.
 
-Two sources, because the pages live in two places:
+Three sources, because the pages live in three places:
 
   * The installer is a static file in web/flash/. It is served from a local
     http://127.0.0.1 server (Web Serial needs a secure context, and localhost
     counts as one) and captured with no cube at all.
+  * The focus lock is the extension in web/focus-extension/, loaded unpacked
+    into Playwright's own Chromium. A stand-in cube on 127.0.0.1 answers its
+    /focus.json with a work timer running, so the lock is pictured holding
+    sites back. No cube is needed for this either.
   * Everything else is served by the cube. There is no host build of the web
     app - the Connectivity pages need the board's WebServer, Wi-Fi and stores - so
     these are captured from a real cube on the network, signed in with its PIN.
 
 Usage:
 
-    python scripts/capture_screenshots.py                     # installer only
+    python scripts/capture_screenshots.py                     # installer and focus lock
     python scripts/capture_screenshots.py --cube http://pomocube.local --pin 123456
     python scripts/capture_screenshots.py --cube http://192.168.1.40 --only dashboard,history
 
@@ -36,15 +40,19 @@ just been installed with Erase device ticked.
 Needs Python Playwright (pip install playwright). It uses an installed
 Chromium where one is found - set CHROMIUM to its path to choose - and
 Playwright's own browser otherwise (python -m playwright install chromium).
+The focus lock always uses Playwright's full Chromium, unless CHROMIUM names
+one: the headless shell loads no extensions.
 """
 
 import argparse
 import functools
 import http.server
+import json
 import os
 import shutil
 import socketserver
 import sys
+import tempfile
 import threading
 import urllib.parse
 from pathlib import Path
@@ -52,6 +60,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "images"
 FLASH = ROOT / "web" / "flash"
+LOCK = ROOT / "web" / "focus-extension"
 
 # Widths in CSS pixels, at device scale factor 2, so each file is twice these.
 # They are the widths the README's existing images were taken at: 1100 is wide
@@ -60,10 +69,22 @@ DESKTOP = {"width": 1100, "height": 900}
 PHONE = {"width": 390, "height": 844}
 INSTALLER = {"width": 640, "height": 900}
 SETUP = {"width": 820, "height": 800}
+# The lock's settings open in a tab; above 1000 px they take two columns, the
+# steps beside the Now panel. The popup is drawn 340 px wide (popup.html).
+# The settings window is taller than the picture, so the sticky Save bar sits
+# below the part captured rather than across the group cards.
+LOCK_SETTINGS = {"width": 1100, "height": 1600}
+LOCK_POPUP = {"width": 340, "height": 200}
+LOCK_PAUSE = {"width": 900, "height": 640}
 SCALE = 2
 
 CUBE_SHOTS = ("dashboard", "dashboard-phone", "history", "help-gestures", "help-screens")
-ALL_SHOTS = ("installer",) + CUBE_SHOTS + ("setup",)
+ALL_SHOTS = ("installer", "focus-lock") + CUBE_SHOTS + ("setup",)
+
+# What the stand-in cube tells the lock: side 1, Writing, a Pomodoro with
+# eighteen minutes and a bit to go - the README's own example.
+LOCK_ANSWER = {"focus": True, "active": True, "timing": True, "paused": False, "break": False,
+               "phase": "running", "endsInSec": 1100, "activity": "Writing", "side": 1}
 
 
 def find_chromium():
@@ -173,6 +194,96 @@ def capture_installer(browser, written):
         context.close()
     finally:
         server.shutdown()
+
+
+def serve_stand_in_cube():
+    """A cube that only answers the focus link, always with LOCK_ANSWER."""
+    body = json.dumps(LOCK_ANSWER).encode()
+
+    class Cube(QuietHandler):
+        def do_GET(self):
+            focus = self.path.startswith("/focus.json")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json" if focus else "text/html")
+            self.end_headers()
+            self.wfile.write(body if focus else b"<p>cube</p>")
+
+    server = socketserver.TCPServer(("127.0.0.1", 0), Cube)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, "http://127.0.0.1:%d" % server.server_address[1]
+
+
+def capture_focus_lock(playwright, written):
+    """The lock's settings, its toolbar popup and the pause page, holding sites back."""
+    server, stand_in = serve_stand_in_cube()
+    # The link reads as an owner's does: pomocube.local, which this browser
+    # alone resolves to the stand-in.
+    port = stand_in.rsplit(":", 1)[1]
+    with tempfile.TemporaryDirectory() as tmp:
+        # Host access granted up front, as the owner grants it at Save.
+        ext = Path(tmp) / "ext"
+        shutil.copytree(LOCK, ext)
+        manifest = json.loads((ext / "manifest.json").read_text(encoding="utf-8"))
+        manifest["host_permissions"] = manifest.get("optional_host_permissions", [])
+        (ext / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        options = {"headless": True, "viewport": LOCK_SETTINGS, "device_scale_factor": SCALE,
+                   "args": ["--disable-extensions-except=%s" % ext, "--load-extension=%s" % ext,
+                            "--host-resolver-rules=MAP pomocube.local:80 127.0.0.1:%s" % port]}
+        if os.environ.get("CHROMIUM"):
+            options["executable_path"] = os.environ["CHROMIUM"]
+        else:
+            options["channel"] = "chromium"
+        context = playwright.chromium.launch_persistent_context(str(Path(tmp) / "profile"),
+                                                                **options)
+        try:
+            worker = context.service_workers[0] if context.service_workers \
+                else context.wait_for_event("serviceworker")
+            base = worker.url.rsplit("/", 1)[0]
+            # The starter lists as a new install has them, the link pasted and
+            # checked. Two polls: one already in flight read the store before
+            # the write.
+            worker.evaluate(
+                """async (link) => {
+                     await ensureSettingsLayout();
+                     await api.storage.local.set({ layout: SETTINGS_LAYOUT, link });
+                     await pollOnce();
+                     await pollOnce();
+                   }""",
+                "http://pomocube.local/focus.json?token=5d1e8a0c47b9f236")
+            # The tab the install opened by itself is not the one pictured.
+            for page in context.pages:
+                if page.url.startswith(base):
+                    page.close()
+
+            page = context.new_page()
+            page.goto(base + "/options.html")
+            settle(page)
+            # Down to the first two rows of group cards, with their logos.
+            bottom = page.evaluate(
+                "[...document.querySelectorAll('#groupsMain .group')].slice(0, 4)"
+                ".reduce((b, e) => Math.max(b, e.getBoundingClientRect().bottom), 0) + 6")
+            path = OUT / "focus-lock-settings.png"
+            page.screenshot(path=str(path),
+                            clip={"x": 0, "y": 0, "width": LOCK_SETTINGS["width"], "height": bottom})
+            written.append(path)
+
+            page.set_viewport_size(LOCK_POPUP)
+            page.goto(base + "/popup.html")
+            settle(page)
+            path = OUT / "focus-lock-popup.png"
+            page.screenshot(path=str(path), full_page=True)
+            written.append(path)
+
+            page.set_viewport_size(LOCK_PAUSE)
+            page.goto(base + "/blocked.html?site=youtube.com")
+            settle(page)
+            path = OUT / "focus-lock-paused.png"
+            page.screenshot(path=str(path))
+            written.append(path)
+        finally:
+            context.close()
+            server.shutdown()
 
 
 def sign_in(context, cube, pin):
@@ -302,6 +413,8 @@ def main():
         try:
             if "installer" in wanted:
                 capture_installer(browser, written)
+            if "focus-lock" in wanted:
+                capture_focus_lock(p, written)
             if cube and wanted & (set(CUBE_SHOTS) | {"setup"}):
                 capture_cube(browser, cube, args.pin, wanted, args.setup, written)
         except RuntimeError as error:
