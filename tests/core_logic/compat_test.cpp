@@ -3,9 +3,9 @@
 // ledger and its export mark. The files in tests/compat/v2.1.1 were written by
 // the v2.1.1 tag's own code and are never regenerated (tests/compat/README.md),
 // so a change that stops a later build reading any of them fails here rather
-// than on an owner's cube after an update (CLAUDE.md, Backwards compatible from
-// 2.1.1). Its history store and export are read in history_amendment_test.cpp,
-// beside the store simulation they need.
+// than on an owner's cube after an update (PRODUCT_GUIDELINES.md, Every format
+// from 2.1.1 on is read). Its history store and export are read in
+// history_amendment_test.cpp, beside the store simulation they need.
 
 #include "../../ESP32_S3_Pomodoro/CoreLogic.h"
 #include "../../ESP32_S3_Pomodoro/FirmwareInfo.h"

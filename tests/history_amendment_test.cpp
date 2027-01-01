@@ -1340,8 +1340,8 @@ int main() {
   // What 2.1.1 wrote (tests/compat/v2.1.1, never regenerated): its store as it
   // lies on flash after an update, and its export brought back by Import.
   // Every later build reads both to the same figures, amendments and note -
-  // a history format that moves on still reads version 5 (CLAUDE.md,
-  // Backwards compatible from 2.1.1).
+  // a history format that moves on still reads version 5 (PRODUCT_GUIDELINES.md,
+  // Every format from 2.1.1 on is read).
   // ---------------------------------------------------------------------------
   {
     SimStore onFlash;

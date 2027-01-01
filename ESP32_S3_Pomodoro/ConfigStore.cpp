@@ -61,8 +61,8 @@ static_assert(POMO_CONFIG_SCHEMA_VERSION != 22 || sizeof(DeviceConfig) == 952,
               "POMO_CONFIG_SCHEMA_VERSION, and this check updated to match");
 
 // Every settings record from schema 22 - 2.1.1's - to this firmware's own is
-// read, an older one carried forward by loadStoredConfig() (CLAUDE.md,
-// Backwards compatible from 2.1.1). Anything else in NVS - a later firmware's
+// read, an older one carried forward by loadStoredConfig() (PRODUCT_GUIDELINES.md,
+// Every format from 2.1.1 on is read). Anything else in NVS - a later firmware's
 // record, a short write, nothing at all - makes this a new cube: first-time
 // setup on the defaults, with the calibration, the lessons, the remembered
 // views, the focus link's first read and the dashboard's first opening

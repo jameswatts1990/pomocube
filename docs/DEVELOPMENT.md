@@ -883,8 +883,8 @@ rather than as a `bool`. They exist now so that no later 2.0 release has to
 change the layout.
 
 **Changing the layout from here.** Every later build reads 2.1.1's schema 22
-(`CLAUDE.md`, Backwards compatible from 2.1.1), so a change to `DeviceConfig`
-is a new schema and a step that carries the old one forward:
+(`PRODUCT_GUIDELINES.md`, *Every format from 2.1.1 on is read*), so a change
+to `DeviceConfig` is a new schema and a step that carries the old one forward:
 
 1. Copy `DeviceConfig` and the structs inside it, as they stand, into
    `DeviceConfigV22` and its parts in `CoreSettings.h`. They are never edited

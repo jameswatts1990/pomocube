@@ -366,11 +366,12 @@ inline void validateExtendedSettings(ExtendedSettings& s) {
 // ---------------------------------------------------------------------------
 // One layout, written whole to NVS by ConfigStore. Schema 22 is the layout
 // firmware 2.1.1 stores, and every later build reads it: an owner who updates
-// keeps every setting (decided 1 January 2027, CLAUDE.md, Backwards compatible
-// from 2.1.1). So a change to the layout is a new POMO_CONFIG_SCHEMA_VERSION
-// and a step in loadStoredConfig() that carries a schema 22 record into it -
-// the old layout frozen as a struct of its own, never edited again - and
-// tests/core_logic/compat_test.cpp reads 2.1.1's own record to prove it.
+// keeps every setting (decided 1 January 2027; PRODUCT_GUIDELINES.md, Every
+// format from 2.1.1 on is read). So a change to the layout is a new
+// POMO_CONFIG_SCHEMA_VERSION and a step in loadStoredConfig() that carries a
+// schema 22 record into it - the old layout frozen as a struct of its own,
+// never edited again - and tests/core_logic/compat_test.cpp reads 2.1.1's own
+// record to prove it.
 
 struct ActivityConfig {
   char name[25];

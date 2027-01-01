@@ -1,9 +1,9 @@
 # Files firmware 2.1.1 wrote
 
 2.1.1 is the first public release, and every later build reads what it left
-behind (`CLAUDE.md`, Backwards compatible from 2.1.1). These are those files,
-written by the `v2.1.1` tag's own code and kept so the tests can hold every
-later build to them:
+behind (`docs/PRODUCT_GUIDELINES.md`, *Every format from 2.1.1 on is read*).
+These are those files, written by the `v2.1.1` tag's own code and kept so the
+tests can hold every later build to them:
 
 | File | What it is on the cube | Read by |
 | --- | --- | --- |

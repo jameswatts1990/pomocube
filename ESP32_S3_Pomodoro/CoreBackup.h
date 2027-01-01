@@ -18,10 +18,10 @@
 // strict: every field must be present, of the right type and in the range the
 // forms allow, or nothing is restored and the owner is told which field. A
 // file from any schema back to POMO_CONFIG_OLDEST_SCHEMA - 2.1.1's - is read
-// (CLAUDE.md, Backwards compatible from 2.1.1), so a field added later must be
-// read only from files of its own schema on and left as the cube has it in an
-// older one; tests/core_logic/compat_test.cpp restores 2.1.1's own file to
-// prove it. A file from a newer firmware is refused. ConfigStore::validate()
+// (PRODUCT_GUIDELINES.md, Every format from 2.1.1 on is read), so a field
+// added later must be read only from files of its own schema on and left as
+// the cube has it in an older one; tests/core_logic/compat_test.cpp restores
+// 2.1.1's own file to prove it. A file from a newer firmware is refused. ConfigStore::validate()
 // still has the last word once a file has passed, as it does after every form.
 //
 // Flat keys, one per line, rather than nested objects: the reader finds a key
